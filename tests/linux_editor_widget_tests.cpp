@@ -1220,7 +1220,6 @@ void windows_editor_platform_exclusions();
 #define LAYERC_NATIVE_CAPTURE_CASE , LAYERC_TEST_CASE(calibration_unavailable_and_owned_capture)
 #define LAYERC_TASK_PICK_CASES
 #endif
-
 void profile_identity_and_browse();
 void disabled_action_reasons();
 void panel_items_fit_their_fields();
@@ -1228,20 +1227,23 @@ void fltk_kit_main_control_geometry();
 void fltk_kit_dialog_control_geometry();
 void fltk_kit_layout_geometry();
 void fltk_kit_label_accessibility();
+void fltk_kit_painter_contracts(); void fltk_kit_disabled_ink_contracts();
+void fltk_kit_appearance_floor_contracts();
 
 int main() {
 #ifdef _WIN32
   layerc::test::disable_ime_off_input_desktop();
 #endif
   return layerc::test::run({
+  LAYERC_TEST_CASE(fltk_kit_disabled_ink_contracts),
   LAYERC_PLATFORM_WIDGET_CASES
-  LAYERC_TEST_CASE(profile_identity_and_browse),
-  LAYERC_TEST_CASE(disabled_action_reasons),
+  LAYERC_TEST_CASE(profile_identity_and_browse), LAYERC_TEST_CASE(disabled_action_reasons),
   LAYERC_TEST_CASE(panel_items_fit_their_fields),
   LAYERC_TEST_CASE(fltk_kit_main_control_geometry),
   LAYERC_TEST_CASE(fltk_kit_dialog_control_geometry),
-  LAYERC_TEST_CASE(fltk_kit_layout_geometry),
-  LAYERC_TEST_CASE(fltk_kit_label_accessibility),
+  LAYERC_TEST_CASE(fltk_kit_layout_geometry), LAYERC_TEST_CASE(fltk_kit_label_accessibility),
+  LAYERC_TEST_CASE(fltk_kit_painter_contracts),
+  LAYERC_TEST_CASE(fltk_kit_appearance_floor_contracts),
   LAYERC_TEST_CASE(linux_editor_review_regressions),
   LAYERC_TEST_CASE(linux_editor_shortcuts_columns),
   LAYERC_TEST_CASE(linux_editor_diagnostic_text_contracts),

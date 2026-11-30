@@ -63,18 +63,6 @@ constexpr std::array<std::string_view, editor_role_count> role_labels{
     "Window", "Menu bar", "Profile list", "Labels", "Buttons", "Text fields", "Lists",
     "Check boxes", "Preview", "Status text"};
 
-std::uint32_t blend(const std::uint32_t base, const std::uint32_t over, const unsigned amount) {
-  std::uint32_t out{};
-  for (unsigned shift = 0; shift <= 16; shift += 8) {
-    const auto from = (base >> shift) & 0xFFU;
-    const auto to = (over >> shift) & 0xFFU;
-    const auto mixed = from <= to ? from + (to - from) * amount / 255U
-                                  : from - (from - to) * amount / 255U;
-    out |= (mixed & 0xFFU) << shift;
-  }
-  return out;
-}
-
 std::optional<std::uint32_t> color_field(const json::Value &object, const std::string_view key,
                                          std::string &error) {
   const auto *value = object.find(key);
@@ -140,7 +128,7 @@ EditorTokens editor_tokens(const EditorAppearance &appearance) noexcept {
   auto tokens = neutral_tokens;
   tokens.accent = accent;
   // About a quarter of the accent over the window, as on Windows.
-  tokens.selection = blend(neutral_tokens.background, accent, 60);
+  tokens.selection = rgb_blend(neutral_tokens.background, accent, 60);
   tokens.on_accent = rgb_on_accent(accent);
   tokens.accent_2 = rgb_accent_2(accent);
   return tokens;
@@ -195,18 +183,17 @@ RoleColors resolved_role_colors(const EditorAppearance &appearance,
   return colors;
 }
 
-// One role's own pairs: Text / Fill, and Text / Selection where the
-// selection sits behind text.
-std::optional<RoleContrastFailure> nominal_role_failure(const EditorAppearance &appearance,
-                                                        const SystemRoleColors &system,
-                                                        const EditorRole role,
-                                                        const bool input_field) {
+// One role's own pairs: Text / Fill, Text / Hover on the painted Buttons
+// hover fill, then Text / Selection where the selection sits behind text.
+std::optional<RoleContrastFailure> nominal_role_failure(
+    const EditorAppearance &appearance, const SystemRoleColors &system,
+    const EditorRole role, const bool input_field,
+    const std::optional<std::uint32_t> button_hover_fill) {
   const bool system_theme = appearance.theme == EditorTheme::system;
   const auto &item = appearance.overrides[static_cast<std::size_t>(role)];
   const auto colors = resolved_role_colors(appearance, system, role, input_field);
   // Check boxes draw their selection colour as the mark, not behind text.
-  // Disabled / Fill and Text / Hover need role parts FLTK overrides do not
-  // have yet; both arrive with the Phase 3 painters.
+  // Disabled / Fill arrives with the role parts (K3c).
   const bool selection_behind_text = role == EditorRole::button ||
                                      role == EditorRole::list || role == EditorRole::sidebar;
   const auto measure = [&](const ContrastPairKind pair, const std::uint32_t background,
@@ -219,6 +206,9 @@ std::optional<RoleContrastFailure> nominal_role_failure(const EditorAppearance &
   if (auto failure = measure(ContrastPairKind::text_fill, colors.fill,
                              item.text.has_value() || item.fill.has_value()))
     return failure;
+  if (role == EditorRole::button && button_hover_fill)
+    if (auto failure = measure(ContrastPairKind::text_hover, *button_hover_fill, item.text.has_value()))
+      return failure;
   if (!selection_behind_text) return std::nullopt;
   return measure(ContrastPairKind::text_selection, colors.selection,
                  item.text.has_value() || item.selection.has_value());
@@ -238,15 +228,18 @@ first_role_contrast_failure(const EditorAppearance &appearance,
 
 std::optional<RoleContrastFailure>
 first_role_contrast_failure(const EditorAppearance &appearance, const SystemRoleColors &system,
-                            const std::span<const PaintedTextPair> painted) {
+                            const std::span<const PaintedTextPair> painted,
+                            const std::optional<std::uint32_t> button_hover_fill) {
   const bool system_theme = appearance.theme == EditorTheme::system;
   for (std::size_t index = 0; index < editor_role_count; ++index) {
     const auto role = static_cast<EditorRole>(index);
-    if (auto failure = nominal_role_failure(appearance, system, role, true)) return failure;
+    if (auto failure = nominal_role_failure(appearance, system, role, true, button_hover_fill))
+      return failure;
     // Under System a choice fills with the window colour, a field with the
     // input colour: the edit role is measured as both.
     if (system_theme && role == EditorRole::edit)
-      if (auto failure = nominal_role_failure(appearance, system, role, false)) return failure;
+      if (auto failure = nominal_role_failure(appearance, system, role, false, std::nullopt))
+        return failure;
   }
   auto tokens = editor_tokens(appearance);
   const auto window_index = static_cast<std::size_t>(EditorRole::window);
@@ -327,7 +320,7 @@ std::string role_contrast_failure_text(const RoleContrastFailure &failure) {
 std::uint32_t control_border(const std::uint32_t fill) noexcept {
   const auto luma = (((fill >> 16U) & 0xFFU) * 299U + ((fill >> 8U) & 0xFFU) * 587U +
                      (fill & 0xFFU) * 114U) / 1000U;
-  return blend(fill, luma < 128U ? 0xFFFFFFU : 0x000000U, 91);
+  return rgb_blend(fill, luma < 128U ? 0xFFFFFFU : 0x000000U, 91);
 }
 
 std::optional<DesktopFont> parse_desktop_font(const std::string_view description) {

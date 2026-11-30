@@ -1,6 +1,8 @@
 #pragma once
 
+#include "editor_geometry.hpp"
 #include "kit/metrics.hpp"
+#include "kit/painters.hpp"
 #include "platform/contrast.hpp"
 #include "status_kind.hpp"
 
@@ -8,9 +10,11 @@
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Choice.H>
+#include <FL/Fl_Input_.H>
 
 #include <cstdint>
 #include <string_view>
+#include <type_traits>
 
 namespace layerc::editor {
 
@@ -36,6 +40,8 @@ void draw_editor_status_glyph(StatusKind kind, int x, int y, int size = 12);
 
 // The palette authored drawing resolves for the applied appearance.
 [[nodiscard]] EditorTokens current_editor_tokens();
+[[nodiscard]] EditorTokens editor_style_tokens(const EditorAppearance &appearance,
+                                               const std::optional<ContrastPalette> &contrast);
 
 void draw_editor_focus(int x, int y, int width, int height, bool primary = false);
 void primary_button(Fl_Button &button);
@@ -53,10 +59,44 @@ public:
   }
 protected:
   void draw() override {
+    if constexpr (std::is_base_of_v<Fl_Input_, Base>) {
+      if (this->input_type() == FL_HIDDEN_INPUT) return;
+      if (!this->active_r()) {
+        draw_disabled();
+        return;
+      }
+    }
     Base::draw();
-    if (Fl::focus() == this && this->active_r() && this->visible_focus() &&
-        Fl::visible_focus())
+    if (Fl::focus() == this && this->active_r() && this->visible_focus() && Fl::visible_focus())
       draw_editor_focus(this->x(), this->y(), this->w(), this->h());
+  }
+
+private:
+  void draw_disabled() {
+    const auto ink = kit::control_ink(EditorRole::edit, kit::rgb_of(this->color()));
+    const auto box = this->box();
+    if (box != FL_NO_BOX)
+      kit::paint_field({this->x(), this->y(), this->w(), this->h()}, {.enabled = false}, ink);
+
+    struct DrawState {
+      EditorField &field;
+      Fl_Group *parent = field.parent();
+      Fl_Color text = field.textcolor();
+      uchar damage = field.damage();
+      bool active = field.active() != 0;
+      ~DrawState() {
+        field.parent(parent);
+        field.textcolor(text);
+        field.clear_damage(damage);
+        if (!active) field.set_flag(field.INACTIVE);
+      }
+    } old{*this};
+    if (old.parent && !old.parent->active_r()) this->parent(nullptr);
+    this->clear_flag(this->INACTIVE);
+    this->textcolor(kit::fl_of(ink.disabled));
+    this->clear_damage(FL_DAMAGE_ALL);
+    this->drawtext(this->x() + Fl::box_dx(box), this->y() + Fl::box_dy(box),
+                   this->w() - Fl::box_dw(box), this->h() - Fl::box_dh(box), false);
   }
 };
 

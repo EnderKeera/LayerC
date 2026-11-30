@@ -3,6 +3,7 @@
 #include "platform/editor_options.hpp"
 #include "editor_style.hpp"
 #include "editor_popup.hpp"
+#include "kit/pointer_state.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Group.H>
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -138,7 +140,19 @@ int EditorWindow::dispatch(int event, Fl_Window *window) {
     const auto owner = std::find(owners.begin(), owners.end(), window);
     if (owner != owners.end() && (*owner)->document_shortcut()) return 1;
   }
-  return Fl::handle_(event, window);
+  std::optional<Fl_Widget_Tracker> key_window;
+  if (window && (event == FL_KEYBOARD || event == FL_SHORTCUT)) key_window.emplace(window);
+  const int result = Fl::handle_(event, window);
+  switch (event) {
+  case FL_MOVE: case FL_ENTER: case FL_LEAVE: case FL_PUSH:
+  case FL_RELEASE: case FL_DRAG: case FL_HIDE: case FL_DEACTIVATE:
+  case FL_KEYBOARD: case FL_SHORTCUT: case FL_KEYUP:
+    kit::refresh_pointer_state(result && key_window
+        ? static_cast<Fl_Window *>(key_window->widget()) : nullptr);
+    break;
+  default: break;
+  }
+  return result;
 }
 int EditorWindow::handle(int event) {
   // Esc in the editor ends Direct drag before FLTK's Esc-closes-window path.

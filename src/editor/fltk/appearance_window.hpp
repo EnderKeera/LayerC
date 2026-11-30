@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 
+class Fl_Button;
 class Fl_Widget;
 class Fl_Window;
 
@@ -35,6 +36,9 @@ void apply_editor_window_appearance(Fl_Window &window);
                                                               const Fl_Widget *sidebar,
                                                               const Fl_Widget *preview,
                                                               bool preset);
+
+[[nodiscard]] std::optional<RoleContrastFailure>
+primary_contrast_failure(const Fl_Button &button, const EditorAppearance &appearance);
 
 // FLTK's colour chooser for a #RRGGBB value; nullopt when cancelled.
 [[nodiscard]] std::optional<std::uint32_t> choose_color(const char *title, std::uint32_t initial);

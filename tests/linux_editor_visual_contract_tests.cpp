@@ -494,6 +494,41 @@ void linux_editor_appearance_contrast_floor_dialog() {
   expect(reset.delivered() && reset_refused, "a second unreadable draft refuses again");
   expect(reset_cleared, "Reset role colors clears the line and the glyph");
   expect(restored && *restored == initial, "Apply after Reset role colors returns the preset");
+
+#ifndef _WIN32
+  constexpr auto buttons = static_cast<int>(editor::EditorRole::button);
+  const std::string hover_refusal =
+      "Buttons: Text / Hover contrast is 4.3:1; at least 4.5:1 is required.";
+  ModalAction hover([&](Fl_Window &modal) {
+    const auto dialog = find(modal);
+    auto *selection = dynamic_cast<Fl_Input *>(control(modal, "Role selection"));
+    if (!expect(dialog.role && dialog.text && dialog.apply && dialog.mark && selection,
+                "Appearance owns the button color controls and warning mark")) {
+      modal.hide();
+      return;
+    }
+    dialog.role->value(buttons);
+    dialog.role->do_callback();
+    selection->value("#1F1F1F");
+    selection->do_callback();
+    dialog.text->value("#9D9D9D");
+    dialog.text->do_callback();
+    expect(dialog.mark->kind() == editor::StatusKind::warning && status_label(modal) == hover_refusal,
+           "the dialog warns on the painted Buttons hover fill");
+    expect(editor::accessibility::accessible_description(*dialog.text) == hover_refusal,
+           "the Buttons text field is described by the hover warning");
+    dialog.role->value(0);
+    dialog.role->do_callback();
+    dialog.apply->do_callback();
+    expect(modal.shown() && dialog.role->value() == buttons && Fl::focus() == dialog.text &&
+               status_label(modal) == hover_refusal,
+           "Apply refuses the painted hover pair and focuses Buttons text");
+    if (modal.shown()) modal.hide();
+  });
+  const auto hover_result = editor::edit_editor_appearance(initial, root, nullptr, nullptr);
+  expect(hover.delivered() && !hover_result, "the unreadable painted hover draft was not applied");
+#endif
+
   editor::apply_editor_appearance({}, root);
 }
 

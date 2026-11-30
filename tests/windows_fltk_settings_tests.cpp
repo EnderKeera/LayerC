@@ -857,16 +857,41 @@ void appearance_shared_record_floors() {
     apply->do_callback();
     refused = modal.shown() && role->value() == static_cast<int>(buttons) &&
               Fl::focus() == text && appearance_line(modal).first == refusal;
+    if (!refused) return;
+    const auto kept = platform::read_editor_appearance();
+    expect(kept.value && kept.value->overrides[buttons].fields == platform::editor_hover &&
+               kept.value->overrides[buttons].hover == 0xFFFFFFU,
+           "the refused draft leaves the shared record unchanged");
+
+    auto *selection = dynamic_cast<Fl_Input *>(child(modal, "Role selection"));
+    if (!expect(selection && seed(0x101010U), "give the retained Win32 hover a readable fill"))
+      return;
+    editor::EditorAppearance draft;
+    draft.overrides[buttons].text = 0x9D9D9DU;
+    draft.overrides[buttons].selection = 0x1F1F1FU;
+    expect(!editor::shared_appearance_failure(draft),
+           "the draft clears the shared record floors independently of the FLTK hover");
+    const std::string hover_refusal =
+        "Buttons: Text / Hover contrast is 4.3:1; at least 4.5:1 is required.";
+    selection->value("#1F1F1F");
+    text->value("#9D9D9D");
+    text->do_callback();
+    const auto [hover_line, hover_warning] = appearance_line(modal);
+    expect(hover_warning && hover_line == hover_refusal,
+           "the dialog warns on the painted Buttons hover fill");
+    expect(editor::accessibility::accessible_description(*text) == hover_refusal,
+           "the Buttons text field is described by the hover warning");
+    expect(selection->take_focus(), "move focus away from Buttons text before Apply");
+    apply->do_callback();
+    expect(modal.shown() && Fl::focus() == text && appearance_line(modal).first == hover_refusal,
+           "Apply refuses the painted hover pair and focuses Buttons text");
   }, delivered);
   expect(delivered && warned, "the dialog warns with the shared record's refusal");
   expect(described, "the role text field is described by the warning line");
-  expect(refused && !refused_result,
-         "Apply refuses, selects Buttons and focuses its text; the dialog is cancelled");
-  const auto kept = platform::read_editor_appearance();
-  expect(kept.value && kept.value->overrides[buttons].fields == platform::editor_hover &&
-             kept.value->overrides[buttons].hover == 0xFFFFFFU,
-         "the refused draft leaves the shared record unchanged");
+  expect(refused, "Apply refuses the shared pair, selects Buttons and focuses its text");
+  expect(!refused_result, "the unreadable painted hover draft was not applied");
 
+  if (!expect(seed(0xFFFFFFU), "restore the white retained Buttons hover")) return;
   // A contrast theme sets every floor aside, the shared record's included.
   platform::set_native_high_contrast_override(true);
   bool quiet{};

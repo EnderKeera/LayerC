@@ -31,6 +31,10 @@ widgets.
 - **Kit dialog layout:** FLTK Options uses the shared form and button row.
   Its side label focuses the drop-down with an access key and names it for
   screen readers ([Dialog](#dialog)).
+- **Kit control painters:** both FLTK editors share painters for buttons, edits,
+  drop-downs and number fields, with hover and pressed states. Disabled outlines
+  use `divider`; disabled labels and menu items use `disabled` in presets and contrast.
+  Appearance refuses Buttons text that fails on the hover fill ([Roles](#roles)).
 
 ## Changes from v2
 
@@ -165,6 +169,9 @@ beside or under a field; `verbose` for diagnostics and trace lines, always in
 the mono face; `disabled` only for disabled text and glyphs. Use `on_accent`
 on any `accent` fill. Outline enabled Windows controls in `border`; use
 `divider` for disabled outlines and the menu-bar and status-strip lines.
+In FLTK, disabled labels and menu items draw `disabled` in every preset and
+under a contrast palette. The System theme without a contrast palette keeps
+FLTK's own inactive label ink (System follows the platform toolkit).
 
 Derived colors are computed from `accent` and the ramp, never hard-coded
 anywhere else:
@@ -183,7 +190,7 @@ anywhere else:
   when its luma is below 128, else toward black, so every outline clears 3:1
   against its fill — `linux-outline-background` on `background` (the same
   #6e6e6e as Windows' `border`), `linux-outline-panel` on `panel`. A disabled
-  control's outline fades halfway into its fill (exempt from the 3:1).
+  control's outline is `divider`.
 
 ### Status and information
 
@@ -244,9 +251,13 @@ surface: "Labels: Text / Fill contrast is 1.3:1 on the Window fill; at least
 4.5:1 is required." On Windows it also checks the record it shares with the
 Win32 editor, including the hover and disabled colors it keeps but cannot
 edit; border contrast remains advisory. It checks that merged record again
-before writing. Primary actions must also clear 4.5:1 on the accent and
-their painted hover and pressed fills. This uses each painter's actual ink,
-so a custom accent can be refused without changing the preset token rule.
+before writing. The FLTK editor refuses Buttons text below 4.5:1 on the
+painted neutral hover fill. Primary actions must also clear 4.5:1 on the
+accent and their painted hover and pressed fills, including the FLTK primary
+label on the primary hover fill. System skips the separate hover check because
+hover keeps the rest fill. A contrast palette keeps the
+[contrast theme bypass](#contrast-themes). These checks use each painter's
+actual ink, so a custom accent can be refused without changing the preset rule.
 Appearance checks open tool windows and both Diagnostics text modes. It also
 checks the fixed ink a control paints on its fill or the fill beneath it:
 empty-list titles and hints (including the dimmed list fill with no profile
@@ -300,7 +311,7 @@ Every value, from the design system's `tokens.json` (also in
 | `preset-teal` | #5ab6aa | Graphite / Teal's accent as a fixed value, for showing presets side by side (Appearance swatches, the cover). In UI, use `accent`. |
 | `preset-plum` | #b382e2 | Graphite / Plum's accent as a fixed value, for showing presets side by side (Appearance swatches, the cover). In UI, use `accent`. |
 | `preset-slate` | #8fa3b8 | Graphite / Slate's accent as a fixed value, for showing presets side by side (Appearance swatches, the cover). In UI, use `accent`. Called `dark` in code. |
-| `linux-outline-background` | #6e6e6e | Linux outline on a `background` fill: `control_border` blends the fill 91/255 toward white, which lands exactly on Windows' `border`. 3.2:1 on `background`. A disabled control's outline fades halfway into its fill and needs no minimum. |
+| `linux-outline-background` | #6e6e6e | Linux outline on a `background` fill: `control_border` blends the fill 91/255 toward white, which lands exactly on Windows' `border`. 3.2:1 on `background`. A disabled control's outline is `divider`. |
 | `linux-outline-panel` | #777777 | Linux outline on a `panel` fill (buttons, unselected tabs): 3.1:1 on `panel` at 91/255. An edit's outline on `input` is #696969, 3.3:1. |
 
 | Token | Copper | Teal | Plum | Slate | Use |
@@ -676,7 +687,13 @@ surface.
   under the pointer, `pressed` while pressed.
 - **Primary:** the dialog's default button (`DM_GETDEFID`), one per surface
   (OK, Close). `accent` fill and outline, `on_accent` label; `primary_hover`
-  under the pointer, `primary_pressed` while pressed.
+  under the pointer, `primary_pressed` while pressed (see the blends in
+  [Color](#color)).
+- **Pressed in FLTK:** the pressed fill shows while the pointer is held
+  down over the button or briefly after Space, Enter or an access key.
+  Dragging off a held button shows its rest or hover fill. In System, hover
+  and pressed keep the role fill with an `accent` outline, as in
+  [Contrast themes](#contrast-themes).
 - **Disabled:** `panel` fill kept, `divider` outline, `disabled` label.
 - **Why disabled:** when the reason isn't visible nearby, a one-sentence
   `subtext` line under the button says what holds it ("A profile needs at least one
@@ -700,8 +717,10 @@ color. Real labels: Show advanced, Browse..., Choose running..., Add cooldown,
 Remove cooldown, Capture key, Calibrate..., Add..., Edit..., Remove, Move up,
 Move down, Position on window, Validate, Close.
 
-Painted by `paint_native_button` (Windows) and the flat box types of
-`install_editor_style` (Linux).
+Painted by `paint_native_button` (Win32 editor) and `kit::paint_button`
+(FLTK on Windows and Linux; [`painters.hpp`](../src/editor/fltk/kit/painters.hpp)).
+At rest, neutral buttons use `border` in Win32 and `control_border` of the
+rest fill in FLTK on both platforms.
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.
@@ -896,16 +915,19 @@ px) zone at its right.
 
 - **Height:** scaled `win-combo-height` (23 px at a 12 px body), not
   `win-control-height`.
-- **Hover and open:** `row_hover` fill.
-- **Focused or open:** a 2 px `accent` ring (`focus-width`) in place of the 1
-  px outline, as on an Edit.
+- **Win32 hover and open:** `row_hover` fill.
+- **Win32 focused or open:** a 2 px `accent` ring (`focus-width`) in place
+  of the 1 px outline, as on an [Edit](#edit).
 - **Disabled:** the window's fill (`background`), `divider` outline,
   `disabled` text and chevron.
 - **The list itself** keeps the dark theme.
-- **Linux:** an FLTK choice with the same ring; no tint on focus.
+- **FLTK:** hover and an open list tint the field `row_hover`; focus and an
+  open list draw the same ring. In System and [contrast themes](#contrast-themes),
+  the fill stays and hover uses an `accent` outline.
 
 The consumer supplies the options, the current value, a label and the enabled
-state. Painted by `paint_flat_combo` (Windows).
+state. Painted by `paint_flat_combo` (Win32 editor) and `kit::paint_dropdown`
+(FLTK on Windows and Linux; [`painters.hpp`](../src/editor/fltk/kit/painters.hpp)).
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.
@@ -935,6 +957,10 @@ A single-line text field: `input` fill in a 1 px `border` outline, text inset
 
 The consumer supplies the value, the label and the enabled state. Never round
 the corners or change the fill on focus: the ring is the whole focus signal.
+Painted by `paint_flat_frame` (Win32 editor frame) and `kit::paint_field`
+(FLTK on Windows and Linux; [`painters.hpp`](../src/editor/fltk/kit/painters.hpp)).
+At rest, Win32 uses `border`; FLTK uses `control_border` of the rest fill
+on both platforms.
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.
@@ -1057,6 +1083,8 @@ spin arrows.
   the field; the status line says "Not autosaved — finish the invalid field."
 
 The consumer supplies the value, its step, range and unit.
+Painted by `paint_flat_frame` (Win32 editor frame) and `kit::paint_field`
+(FLTK on Windows and Linux; [`painters.hpp`](../src/editor/fltk/kit/painters.hpp)).
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.

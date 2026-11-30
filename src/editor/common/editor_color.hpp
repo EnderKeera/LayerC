@@ -21,5 +21,7 @@ inline constexpr std::uint32_t accent_2_violet = 0xB99BFF;
 // Ink on an accent fill: #141414 on light accents (weighted luma
 // r*299 + g*587 + b*114 >= 140000), else white.
 [[nodiscard]] std::uint32_t rgb_on_accent(std::uint32_t accent) noexcept;
+[[nodiscard]] std::uint32_t rgb_blend(std::uint32_t base, std::uint32_t over,
+                                      unsigned amount) noexcept;
 
 } // namespace layerc::editor

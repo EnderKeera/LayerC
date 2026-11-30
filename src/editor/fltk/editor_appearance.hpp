@@ -156,12 +156,14 @@ struct SystemRoleColors {
   bool operator==(const SystemRoleColors &) const = default;
 };
 // The nominal pairs above (the System edit role measured as a field and as a
-// choice), then each painted pair: the text role's colour on the ground
-// role's fill or selection. A preset measures every painted pair; System
-// only those whose text or used ground part is overridden.
+// choice, and Buttons Text / Hover if its painted fill is supplied), then
+// each painted pair: the text role's colour on the ground role's fill or
+// selection. A preset measures every painted pair; System only those whose
+// text or used ground part is overridden.
 [[nodiscard]] std::optional<RoleContrastFailure>
 first_role_contrast_failure(const EditorAppearance &appearance, const SystemRoleColors &system,
-                            std::span<const PaintedTextPair> painted);
+                            std::span<const PaintedTextPair> painted,
+                            std::optional<std::uint32_t> button_hover_fill = std::nullopt);
 // "Lists: Text / Fill contrast is 1.0:1; at least 4.5:1 is required.", and
 // for a painted pair "Labels: Text / Fill contrast is 1.3:1 on the Window
 // fill; at least 4.5:1 is required."

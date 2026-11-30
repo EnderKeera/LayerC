@@ -3,6 +3,7 @@
 #include "diagnostics_window.hpp"
 #include "editor_color.hpp"
 #include "editor_style.hpp"
+#include "kit/painters.hpp"
 #include "options_window.hpp"
 #include "profile_mutations.hpp"
 #include "platform/editor_appearance_store.hpp"
@@ -277,31 +278,6 @@ void collect_pairs(Fl_Widget &widget, PairScope &scope, const PaintedSurface gro
   }
 }
 
-// Fl_Button::draw may change the ink when pressed; Fl_Return_Button::draw
-// (used by primary OK buttons) keeps it. Check the states of both against
-// the colors refresh_primary_button assigned, not a separate approximation.
-std::optional<RoleContrastFailure> primary_contrast_failure(const Fl_Button &button,
-                                                            const EditorAppearance &appearance) {
-  const bool system_accent = appearance.theme == EditorTheme::system && !appearance.accent;
-  constexpr auto role = static_cast<std::size_t>(EditorRole::button);
-  const auto check = [](const ContrastPairKind pair, const Fl_Color ink, const Fl_Color fill)
-      -> std::optional<RoleContrastFailure> {
-    const double ratio = rgb_contrast_ratio(rgb_of(ink), rgb_of(fill));
-    if (ratio < contrast_floor(pair))
-      return RoleContrastFailure{EditorRole::button, pair, ratio, {}, SurfacePart::fill, true};
-    return std::nullopt;
-  };
-  const auto ink = button.labelcolor();
-  if (!system_accent) {
-    if (auto failure = check(ContrastPairKind::text_fill, ink, button.color())) return failure;
-  } else if (!appearance.overrides[role].fill) {
-    return std::nullopt;
-  }
-  const auto pressed = button.selection_color();
-  if (auto failure = check(ContrastPairKind::text_selection, ink, pressed)) return failure;
-  return check(ContrastPairKind::text_selection, fl_contrast(ink, pressed), pressed);
-}
-
 bool appearance_document_window(const Fl_Window &window) {
   return !window.parent() && !window.menu_window() && !window.tooltip_window();
 }
@@ -406,7 +382,9 @@ public:
           if (window != &root_ && window != this && appearance_document_window(*window))
             collect_pairs(*window, scope, background);
         for (const auto &hint : options_painted_text) scope.add(hint, background);
-        failure_ = first_role_contrast_failure(staged, system_role_set(), scope.pairs);
+        const auto button_hover_fill = staged.theme == EditorTheme::system
+            ? std::nullopt : std::optional{kit::neutral_button_hover_fill(staged, std::nullopt)};
+        failure_ = first_role_contrast_failure(staged, system_role_set(), scope.pairs, button_hover_fill);
         if (!failure_) failure_ = primary_contrast_failure(*apply_, staged);
         if (!failure_) failure_ = shared_appearance_failure(staged);
       }
@@ -649,6 +627,34 @@ std::vector<PaintedTextPair> painted_text_pairs(Fl_Widget &root, const Fl_Widget
   PairScope scope{sidebar, preview, preset, {}};
   collect_pairs(root, scope, {EditorRole::window, false, SurfacePart::fill});
   return std::move(scope.pairs);
+}
+
+// Fl_Button::draw may change the ink when pressed; Fl_Return_Button::draw
+// (used by primary OK buttons) keeps it. Check the states of both against
+// the colors assigned by refresh_primary_button and the kit's painted hover fill.
+std::optional<RoleContrastFailure> primary_contrast_failure(const Fl_Button &button,
+                                                            const EditorAppearance &appearance) {
+  const bool system_accent = appearance.theme == EditorTheme::system && !appearance.accent;
+  constexpr auto role = static_cast<std::size_t>(EditorRole::button);
+  const auto check = [](const ContrastPairKind pair, const Fl_Color ink, const Fl_Color fill)
+      -> std::optional<RoleContrastFailure> {
+    const double ratio = rgb_contrast_ratio(rgb_of(ink), rgb_of(fill));
+    if (ratio < contrast_floor(pair))
+      return RoleContrastFailure{EditorRole::button, pair, ratio, {}, SurfacePart::fill, true};
+    return std::nullopt;
+  };
+  const auto ink = button.labelcolor();
+  if (!system_accent) {
+    if (auto failure = check(ContrastPairKind::text_fill, ink, button.color())) return failure;
+  } else if (!appearance.overrides[role].fill) {
+    return std::nullopt;
+  }
+  const auto fills = kit::primary_button_fills(appearance, std::nullopt);
+  if (fills.hover != fills.rest)
+    if (auto failure = check(ContrastPairKind::text_hover, ink, fl(fills.hover))) return failure;
+  const auto pressed = button.selection_color();
+  if (auto failure = check(ContrastPairKind::text_selection, ink, pressed)) return failure;
+  return check(ContrastPairKind::text_selection, fl_contrast(ink, pressed), pressed);
 }
 
 void apply_editor_appearance(const EditorAppearance &appearance, Fl_Window &root,
