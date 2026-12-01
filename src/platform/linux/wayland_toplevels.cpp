@@ -26,6 +26,7 @@ constexpr std::size_t text_limit = 512;
 struct State {
   std::string title;
   std::string app_id;
+  std::vector<wl_output *> outputs;
   bool active{};
   bool fullscreen{};
   bool hidden{};
@@ -40,7 +41,6 @@ struct Toplevel {
   // Protocol state is double-buffered: events fill `pending`, done applies.
   State pending;
   State current;
-  std::vector<wl_output *> outputs;
   bool ready{};
 };
 
@@ -74,15 +74,11 @@ const zwlr_foreign_toplevel_handle_v1_listener handle_listener{
       assign(static_cast<Toplevel *>(data)->pending.app_id, app_id);
     },
     [](void *data, zwlr_foreign_toplevel_handle_v1 *, wl_output *output) {
-      auto &toplevel = *static_cast<Toplevel *>(data);
-      if (std::ranges::find(toplevel.outputs, output) == toplevel.outputs.end())
-        toplevel.outputs.push_back(output);
-      toplevel.owner->changed = toplevel.ready || toplevel.owner->changed;
+      auto &outputs = static_cast<Toplevel *>(data)->pending.outputs;
+      if (std::ranges::find(outputs, output) == outputs.end()) outputs.push_back(output);
     },
     [](void *data, zwlr_foreign_toplevel_handle_v1 *, wl_output *output) {
-      auto &toplevel = *static_cast<Toplevel *>(data);
-      std::erase(toplevel.outputs, output);
-      toplevel.owner->changed = toplevel.ready || toplevel.owner->changed;
+      std::erase(static_cast<Toplevel *>(data)->pending.outputs, output);
     },
     [](void *data, zwlr_foreign_toplevel_handle_v1 *, wl_array *states) {
       auto &pending = static_cast<Toplevel *>(data)->pending;
@@ -178,10 +174,13 @@ void WaylandToplevels::release() noexcept { impl_->release(); }
 
 void WaylandToplevels::forget_outputs(const std::vector<const wl_output *> &outputs) {
   if (outputs.empty()) return;
-  for (auto &toplevel : impl_->toplevels)
-    std::erase_if(toplevel.outputs, [&](const wl_output *output) {
-      return std::ranges::find(outputs, output) != outputs.end();
-    });
+  const auto removed = [&](const wl_output *output) {
+    return std::ranges::find(outputs, output) != outputs.end();
+  };
+  for (auto &toplevel : impl_->toplevels) {
+    std::erase_if(toplevel.pending.outputs, removed);
+    std::erase_if(toplevel.current.outputs, removed);
+  }
   impl_->changed = true;
 }
 
@@ -214,7 +213,7 @@ WindowScan WaylandToplevels::scan(const WaylandMonitors &monitors) const {
     window.fullscreen = toplevel.current.fullscreen;
     window.hidden = toplevel.current.hidden;
     std::optional<Monitor> placed;
-    for (const auto *output : toplevel.outputs)
+    for (const auto *output : toplevel.current.outputs)
       if ((placed = monitors.monitor(output))) break;
     if (!placed && only) placed = *only;
     if (placed) {

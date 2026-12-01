@@ -361,6 +361,19 @@ if(NOT WIN32)
     layerc_add_test(layerc_linux_display_adapters_tests
         SOURCES tests/linux_display_adapters_tests.cpp
         LINK layerc_daemon_linux TIMEOUT 30)
+    if(TARGET layerc_wayland AND LAYERC_WAYLAND_TEST_SERVER_FOUND)
+        set(toplevel_protocol wlr-foreign-toplevel-management-unstable-v1)
+        set(toplevel_xml "${CMAKE_CURRENT_SOURCE_DIR}/third_party/wayland-protocols/${toplevel_protocol}.xml")
+        set(toplevel_header "${LAYERC_WAYLAND_GENERATED_DIR}/${toplevel_protocol}-server-protocol.h")
+        add_custom_command(OUTPUT "${toplevel_header}"
+            COMMAND "${LAYERC_WAYLAND_SCANNER_BIN}" server-header "${toplevel_xml}" "${toplevel_header}"
+            DEPENDS "${toplevel_xml}" VERBATIM)
+        target_sources(layerc_linux_display_adapters_tests PRIVATE
+            tests/linux_wayland_toplevels_tests.cpp "${toplevel_header}")
+        target_compile_definitions(layerc_linux_display_adapters_tests PRIVATE LAYERC_TEST_WAYLAND_TOPLEVELS)
+        target_link_libraries(layerc_linux_display_adapters_tests PRIVATE
+            layerc_wayland PkgConfig::LAYERC_WAYLAND_TEST_SERVER)
+    endif()
     if(LAYERC_HAVE_X11)
         layerc_add_test(layerc_linux_display_x11_tests
             SOURCES tests/linux_display_x11_tests.cpp

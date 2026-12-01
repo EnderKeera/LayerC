@@ -62,8 +62,10 @@ layerc::runtime::DisplayCompositor detect_compositor(
     std::string_view desktop, bool kwin_owner, bool gnome_owner,
     bool layer_shell, bool foreign_toplevel) noexcept {
   using enum layerc::runtime::DisplayCompositor;
-  if (kwin_owner || contains_ascii(desktop, "KDE")) return kwin;
-  if (gnome_owner || contains_ascii(desktop, "GNOME")) return gnome;
+  if (kwin_owner != gnome_owner) return kwin_owner ? kwin : gnome;
+  if (contains_ascii(desktop, "KDE")) return kwin;
+  if (contains_ascii(desktop, "GNOME")) return gnome;
+  if (kwin_owner && gnome_owner) return kwin;
   if (layer_shell && foreign_toplevel) return wlroots;
   return unknown;
 }

@@ -304,7 +304,7 @@ The `x11` object stays byte-identical. A `display` object follows it:
 "display":{"session":"wayland","override":"auto","desktop":"KDE",
  "compositor":"kwin","wayland":{"connected":true,"globals":{"wl_compositor":6,
  "zwlr_layer_shell_v1":4}},"bus":{"connected":true},
- "providers":{"windows":{"name":"kwin_script","state":"active","reasons":[]},
+ "providers":{"windows":{"name":"kwin_dbus","state":"active","reasons":[]},
  "monitors":{…},"input":{…},"overlay":{…},"capture":{…}}}
 ```
 
@@ -358,8 +358,9 @@ This is not a V2.7 support claim.
   prints a display/provider summary. Native providers that have not landed
   report `not_built` rather than active capabilities. Compositor detection
   uses desktop hints and advertised registry globals; once window tracking
-  opens the session bus, the owner of `org.kde.KWin` or `org.gnome.Shell`
-  overrides the desktop hint. The bus remains closed until demanded.
+  opens the session bus, a sole owner of `org.kde.KWin` or `org.gnome.Shell`
+  overrides the desktop hint. With both names owned, the hint selects the
+  compositor, defaulting to KWin. The bus remains closed until demanded.
 - Automated Debian WSL evidence: private transport/server tests, seam tests,
   Xvfb X11 compatibility/idle-loop tests, and a no-X11/no-Wayland build.
   MSVC runtime and editor diagnostics tests also pass. These are not physical
@@ -479,7 +480,7 @@ This is not a V2.7 support claim.
 | --- | --- | --- |
 | `wayland` | headless sway (`WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1`, private `XDG_RUNTIME_DIR`) via `tools/wayland-test-session.sh` | sway is missing |
 | `dbus` | `dbus-run-session` with fake `org.kde.KWin`, `org.gnome.Shell`, and portal services | `dbus-run-session` is missing |
-| `evdev` | synthetic event streams and capability bitmaps; optional uinput probe | — (uinput probe only) |
+| `evdev` | synthetic event streams and capability bitmaps | — |
 | `gjs` | `gjs -m` tests of the KWin script and the GNOME extension (glue under `dbus-run-session`), plus its datadir install | gjs (or `dbus-run-session` for the glue) is missing |
 
 The reusable gate is `tools/run-linux-tests.sh --wayland required` (combine
@@ -487,7 +488,7 @@ with `--editor required --flatpak required` for editor/Flatpak coverage).
 `required` fails on missing registrations, labels, harness tools, transports or
 any skip; `auto` records unavailable coverage rather than claiming a pass.
 `ci.yml` passes `--wayland required` in both Linux container jobs. The `evdev`
-unit/boundary suites run in the headless gate; uinput stays optional/test-only.
+unit/boundary suites run in the headless gate.
 Root containers drop only the sway fixture to their existing unprivileged
 `nobody` account; a root host is refused. No host compositor is used.
 
