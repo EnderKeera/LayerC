@@ -7,7 +7,6 @@
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Input.H>
 
@@ -16,6 +15,7 @@
 #include <utility>
 
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
 
 namespace layerc::editor {
 namespace {
@@ -54,7 +54,7 @@ PanelItemDialog::PanelItemDialog(
   if (!current_) kind_->add("Timer preset");
   kind_->value(current_ ? static_cast<int>(current_->content.index()) : 0);
   source_ = new EditorChoice(235, 78, 380, kit::metric(kit::Metric::combo_height), "Source");
-  custom_label_ = new Fl_Check_Button(20, 130, 200, kit::metric(kit::Metric::control_height), "Custom label");
+  custom_label_ = new kit::CheckBox(20, 130, 200, kit::metric(kit::Metric::control_height), "Custom label");
   label_ = input(166, "Item label");
   label_->tooltip("An explicitly empty custom label is preserved.");
   maximum_ = input(222, "Counter maximum (optional)");

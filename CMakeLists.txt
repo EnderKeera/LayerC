@@ -673,6 +673,10 @@ if(LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
             message(FATAL_ERROR "Linux LayerE required but not buildable: X11 development files were not found")
         endif()
     endif()
+    if(TARGET layerc_editor_fltk)
+        target_sources(layerc_editor_fltk PRIVATE
+            src/editor/fltk/kit/check_box.cpp src/editor/fltk/kit/color_button.cpp)
+    endif()
 endif()
 
 # The Windows services are independent of the shell and are linked unchanged

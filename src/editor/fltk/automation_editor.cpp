@@ -8,10 +8,10 @@
 #include "automation_simulator.hpp"
 
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Hold_Browser.H>
@@ -227,7 +227,7 @@ struct LinuxAutomationEditor::Impl {
     return widget;
   }
   Fl_Check_Button *check(int x, int y, int width, const char *label) {
-    auto *widget = new Fl_Check_Button(x, y, width, kit::metric(kit::Metric::control_height), label);
+    auto *widget = new kit::CheckBox(x, y, width, kit::metric(kit::Metric::control_height), label);
     bind(*widget);
     return widget;
   }

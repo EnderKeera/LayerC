@@ -4,14 +4,15 @@
 #endif
 #include "editor_appearance.hpp"
 #include "editor_popup.hpp"
+#include "kit/color_button.hpp"
 #include "kit/disabled_ink.hpp"
 #include "kit/pointer_state.hpp"
 #include "platform/services.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Browser_.H>
+#include <FL/Fl_Button.H>
 #include <FL/Fl_Input_.H>
-#include <FL/Fl_Light_Button.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_draw.H>
 
@@ -40,13 +41,7 @@ std::optional<ContrastPalette> contrast_palette;
 
 // An inactive control's outline fades halfway into its fill.
 Fl_Color legacy_outline_for(const Fl_Color fill) {
-  if (contrast_palette) {
-    const auto &tokens = contrast_palette->tokens;
-    return fl_of(!Fl::draw_box_active() ? tokens.disabled
-                 : fill == fl_of(tokens.accent) ? tokens.accent : tokens.border);
-  }
-  const auto rgb = rgb_of(fill);
-  const auto border = fl_of(control_border(rgb));
+  const auto border = fl_of(control_border(rgb_of(fill)));
   return Fl::draw_box_active() ? border : fl_color_average(border, fill, 0.5F);
 }
 
@@ -84,12 +79,6 @@ const Fl_Widget *inactive_box_owner(const Fl_Group &group, const EditorBounds &b
     } else if (const auto *button = dynamic_cast<const Fl_Button *>(widget)) {
       if (button->active_r()) continue;
       if (matches(button, box) && (button->color() == color || button->selection_color() == color))
-        return button;
-      if (dynamic_cast<const Fl_Light_Button *>(button) &&
-          button->down_box() != FL_NO_BOX && color == FL_BACKGROUND2_COLOR &&
-          box.x >= button->x() && box.y >= button->y() &&
-          box.x + box.width <= button->x() + button->w() &&
-          box.y + box.height <= button->y() + button->h())
         return button;
     } else if (const auto *input = dynamic_cast<const Fl_Input_ *>(widget)) {
       if (matches(input, box) && input->color() == color && !input->active_r()) return input;
@@ -150,9 +139,7 @@ void flat_frame(const int x, const int y, const int w, const int h, const Fl_Col
   } else {
     const auto fill = Fl::box_color(color);
     const auto ink = kit::control_ink(EditorRole::count, rgb_of(fill));
-    const auto outline = dynamic_cast<const Fl_Light_Button *>(widget)
-        ? rgb_of(legacy_outline_for(fill)) : outline_for(ink, enabled);
-    kit::paint_control_outline(box, outline);
+    kit::paint_control_outline(box, outline_for(ink, enabled));
     focused_frame(box);
   }
 }
@@ -161,10 +148,7 @@ void flat_box(const int x, const int y, const int w, const int h, const Fl_Color
   const EditorBounds box{x, y, w, h};
   const bool enabled = Fl::draw_box_active() != 0;
   const auto *widget = box_owner(box, color, enabled);
-  if (dynamic_cast<const Fl_Light_Button *>(widget)) {
-    const auto fill = Fl::box_color(color);
-    kit::paint_control_box(box, rgb_of(fill), rgb_of(legacy_outline_for(fill)));
-  } else if (const auto *button = dynamic_cast<const Fl_Button *>(widget)) {
+  if (const auto *button = dynamic_cast<const Fl_Button *>(widget)) {
     const bool pressed = button->value() != 0;
     const auto fill = rgb_of(pressed || !enabled ? button->color() : color);
     kit::paint_button(box, {.enabled = enabled, .hot = kit::hot_widget() == button,
@@ -312,6 +296,7 @@ bool is_primary_button(const Fl_Widget &widget) noexcept {
 }
 
 void refresh_primary_button(Fl_Button &button) {
+  if (dynamic_cast<kit::ColorButton *>(&button)) return;
   const auto ink = kit::control_ink(EditorRole::button, rgb_of(button.color()));
   button.color(fl_of(ink.accent));
   button.selection_color(fl_of(ink.primary_pressed));
@@ -320,6 +305,7 @@ void refresh_primary_button(Fl_Button &button) {
 }
 
 void primary_button(Fl_Button &button) {
+  if (dynamic_cast<kit::ColorButton *>(&button)) return;
   button.box(primary_box);
   button.down_box(primary_box);
   refresh_primary_button(button);

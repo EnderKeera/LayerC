@@ -4,6 +4,7 @@
 #include "editor_popup.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "kit/check_box.hpp"
 #include "kit/painters.hpp"
 #include "kit/pointer_state.hpp"
 #ifdef _WIN32
@@ -133,7 +134,7 @@ struct PainterFixture {
   Fl_Button primary{160, 12, 124, kit::metric(Metric::control_height), "MMMM"};
   editor::EditorChoice choice{160, 60, 124, kit::metric(Metric::combo_height)};
   Fl_Box unrelated{12, 110, 124, kit::metric(Metric::control_height)};
-  Fl_Check_Button check{160, 110, 124, kit::metric(Metric::control_height), "Check"};
+  kit::CheckBox check{160, 110, 124, kit::metric(Metric::control_height), "Check"};
   Fl_Group field_group{10, 58, 128, kit::metric(Metric::control_height) + 4};
   editor::EditorField<Fl_Input> field{12, 60, 124, kit::metric(Metric::control_height)};
   const PaintSettings restore{.window = window};
@@ -287,13 +288,11 @@ void field_contract(PainterFixture &f, const std::string &name) {
   const Pixels pixels(f.window);
   frame(pixels, f.unrelated, kit::rgb_of(fl_inactive(f.unrelated.color())), divider,
         Metric::outline, name + " unmatched box retains FLTK-dimmed fill and takes divider outline");
-  const auto check_fill = fl_inactive(FL_BACKGROUND2_COLOR);
-  const auto legacy = contrast ? tokens.disabled : kit::rgb_of(fl_color_average(
-      kit::fl_of(editor::control_border(kit::rgb_of(check_fill))), check_fill, 0.5F));
-  const int check_x = f.check.x() + Fl::box_dx(f.check.box()) + 2;
-  const int check_y = f.check.y() + (f.check.h() - f.check.labelsize()) / 2;
-  equal_pixel(pixels.at(check_x, check_y), legacy, name + " check box retains the old disabled edge");
-  equal_pixel(pixels.at(check_x + 1, check_y + 1), kit::rgb_of(check_fill), name + " check box retains fill");
+  const int check_x = f.check.x();
+  const int check_y = f.check.y() + (f.check.h() - kit::metric(Metric::checkbox)) / 2;
+  equal_pixel(pixels.at(check_x, check_y), divider, name + " check box takes the disabled divider");
+  equal_pixel(pixels.at(check_x + 1, check_y + 1), kit::rgb_of(f.check.color()),
+              name + " check box takes the disabled role fill");
   f.check.activate();
   f.unrelated.activate();
 }
@@ -452,7 +451,10 @@ void pointer_contract() {
 
 } // namespace
 
+void fltk_kit_check_contracts();
+
 void fltk_kit_painter_contracts() {
+  fltk_kit_check_contracts();
   const layerc::test::EditorTestEnvironment store("layerc-kit-painters", layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
   for (const int body : {12, 14}) {

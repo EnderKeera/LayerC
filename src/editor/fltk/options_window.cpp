@@ -4,10 +4,10 @@
 #include "appearance_window.hpp"
 #include "editor_app.hpp"
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
 #include "kit/layout.hpp"
 
 #include <FL/Fl_Box.H>
-#include <FL/Fl_Check_Button.H>
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
 
@@ -38,20 +38,6 @@ std::string capture_hint_with_warning(const std::string_view warning) {
   return std::string(capture_hint) + "\n" + std::string(warning);
 }
 
-class OptionCheck final : public EditorField<Fl_Check_Button> {
-public:
-  using EditorField::EditorField;
-private:
-  void draw() override {
-    const auto type = labeltype();
-    labeltype(FL_NO_LABEL);
-    EditorField::draw();
-    labeltype(type);
-    const int offset = kit::check_label_offset();
-    draw_label(x() + offset, y(), w() - offset - kit::check_ring_margin(), h());
-  }
-};
-
 } // namespace
 
 OptionsWindow::OptionsWindow(const EditorOptions &initial, const EditorAppearance &appearance,
@@ -60,7 +46,7 @@ OptionsWindow::OptionsWindow(const EditorOptions &initial, const EditorAppearanc
       applied_(std::move(applied)), failed_(std::move(failed)) {
   auto &form = *new kit::Form;
   const auto check = [&](const char *label, const bool checked) {
-    auto *control = new OptionCheck(0, 0, 0, kit::metric(kit::Metric::control_height), label);
+    auto *control = new kit::CheckBox(0, 0, 0, kit::metric(kit::Metric::control_height), label);
     form.check_row(*control);
     control->value(checked);
     control->callback([](Fl_Widget *, void *data) { static_cast<OptionsWindow *>(data)->enable_apply(); },

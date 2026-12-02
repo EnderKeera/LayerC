@@ -15,7 +15,6 @@
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
@@ -25,6 +24,7 @@
 #include <cstring>
 
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
 
 namespace layerc::editor {
 namespace {
@@ -167,7 +167,7 @@ Fl_Choice *FormBuilder::choice(int x, int y, int width, const char *label,
 }
 
 Fl_Check_Button *FormBuilder::check(int x, int y, int width, const char *label) {
-  auto *field = new Fl_Check_Button(x, y, width, kit::metric(kit::Metric::control_height), label);
+  auto *field = new kit::CheckBox(x, y, width, kit::metric(kit::Metric::control_height), label);
   field->callback([](Fl_Widget *w, void *data) {
     static_cast<EditorApp *>(data)->field_changed(w);
   }, &app_);
@@ -563,7 +563,7 @@ void PanelPage::build(FormBuilder &builder) {
       "Place the bars directly on the running game window");
   if (on_window_edit_sessions()) {
     // Its own callback: the choice is session state, not a profile field.
-    direct_drag_ = new Fl_Check_Button(285, 400, 190, kit::metric(kit::Metric::control_height),
+    direct_drag_ = new kit::CheckBox(285, 400, 190, kit::metric(kit::Metric::control_height),
                                        "Direct drag in game");
     direct_drag_->callback([](Fl_Widget *w, void *data) {
       static_cast<EditorApp *>(data)->direct_drag_changed(

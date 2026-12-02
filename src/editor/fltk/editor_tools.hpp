@@ -12,7 +12,7 @@ struct PanelColorValues {
 };
 
 // Modal panel colours (#RRGGBB fields plus a chooser per colour); nullopt when
-// the user cancels. Validation and layout are unchanged.
+// the user cancels.
 [[nodiscard]] std::optional<PanelColorValues>
 edit_panel_colors(const PanelColorValues &current);
 
@@ -25,6 +25,7 @@ struct PanelColorsLayout {
   int label_width{};
   int input_x{};
   int button_x{};
+  int button_width{};
   int window_width{};
 };
 

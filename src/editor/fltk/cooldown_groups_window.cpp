@@ -4,11 +4,11 @@
 #include "profile_mutations.hpp"
 
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Input.H>
@@ -46,7 +46,7 @@ CooldownGroupsDialog::CooldownGroupsDialog(EditorSession &session)
   scroll->begin();
   for (std::size_t i{}; i < source_.cooldowns.size(); ++i) {
     const auto &cooldown = source_.cooldowns[i];
-    auto *check = new Fl_Check_Button(280, 310 + static_cast<int>(i) * std::max(28, kit::metric(kit::Metric::control_height)), 435, kit::metric(kit::Metric::control_height));
+    auto *check = new kit::CheckBox(280, 310 + static_cast<int>(i) * std::max(28, kit::metric(kit::Metric::control_height)), 435, kit::metric(kit::Metric::control_height));
     check->copy_label((cooldown.name + " (" + cooldown.id + ")").c_str());
     members.push_back(check);
   }

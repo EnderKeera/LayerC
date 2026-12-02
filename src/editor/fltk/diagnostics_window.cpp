@@ -1,6 +1,7 @@
 #include "diagnostics_window.hpp"
 #include "appearance_window.hpp"
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
 #include "daemon_link.hpp"
 #include "editor_promise_text.hpp"
 #include "platform/product_text.hpp"
@@ -16,7 +17,6 @@
 #include <FL/Fl_Multiline_Output.H>
 #include <FL/fl_draw.H>
 
-#include <FL/Fl_Round_Button.H>
 #include "layerc/core/json.hpp"
 
 #include <algorithm>
@@ -105,8 +105,8 @@ DiagnosticsWindow::DiagnosticsWindow(std::function<DaemonStatus()> status,
       status_(std::move(status)), retry_(std::move(retry)) {
   window_->begin();
   mode_ = new Fl_Group(margin, margin, diagnostics_width - 2 * margin, kit::metric(kit::Metric::control_height));
-  summary_mode_ = new Fl_Round_Button(margin, margin, 110, kit::metric(kit::Metric::control_height), "&Summary");
-  raw_ = new Fl_Round_Button(margin + 120, margin, 110, kit::metric(kit::Metric::control_height), "Raw &JSON");
+  summary_mode_ = new kit::RadioButton(margin, margin, 110, kit::metric(kit::Metric::control_height), "&Summary");
+  raw_ = new kit::RadioButton(margin + 120, margin, 110, kit::metric(kit::Metric::control_height), "Raw &JSON");
   for (auto *button : {summary_mode_, raw_}) {
     button->type(FL_RADIO_BUTTON);
     button->callback(on_mode, this);

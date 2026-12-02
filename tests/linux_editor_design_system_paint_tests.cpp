@@ -6,13 +6,14 @@
 #include "editor_menus.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "kit/check_box.hpp"
+#include "kit/layout.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "linux_editor_test_access.hpp"
 #include "platform/services.hpp"
 #include "profile_edit.hpp"
 
 #include <FL/Fl_Box.H>
-#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Image_Surface.H>
@@ -127,7 +128,7 @@ void linux_editor_design_system_paint_contracts() {
   editor::EditorChoice choice(20, 80, 260, editor::kit::metric(editor::kit::Metric::combo_height));
   choice.add("Copper|Teal");
   choice.value(0);
-  Fl_Check_Button check(20, 130, 260, editor::kit::metric(editor::kit::Metric::control_height), "Whole checkbox label");
+  editor::kit::CheckBox check(20, 130, 260, editor::kit::metric(editor::kit::Metric::control_height), "Whole checkbox label");
   Fl_Button apply(310, 25, 110, editor::kit::metric(editor::kit::Metric::control_height), "Apply");
   editor::primary_button(apply);
   window.end();
@@ -153,7 +154,19 @@ void linux_editor_design_system_paint_contracts() {
                  before.at(choice.x() + choice.w() - 35, choice.y() + choice.h() / 2),
          "a focused choice keeps both its selection and its ordinary fill");
   Fl::focus(&check);
-  ring(capture(window), check, tokens.accent);
+  const auto focused_check = capture(window);
+  fl_font(check.labelfont(), check.labelsize());
+  int label_width = 0, label_height = 0;
+  fl_measure(check.label(), label_width, label_height);
+  const int right = check.x() + editor::kit::check_label_offset() + label_width +
+                    editor::kit::check_ring_margin();
+  expect(focused_check.at(check.x(), check.y()) == tokens.accent &&
+             focused_check.at(right - 1, check.y()) == tokens.accent &&
+             focused_check.at(right - 1, check.y() + check.h() - 1) == tokens.accent &&
+             focused_check.at(right, check.y()) == before.at(right, check.y()) &&
+             focused_check.at(check.x() + check.w() - 1, check.y()) ==
+                 before.at(check.x() + check.w() - 1, check.y()),
+         "a checkbox ring encloses its indicator and label, not the full widget");
   Fl::focus(&apply);
   ring(capture(window), apply, tokens.text);
 }

@@ -105,6 +105,8 @@ Widget &automation_control(layerc::editor::EditorApp &app,
 
 } // namespace
 
+void fltk_kit_color_button_contracts();
+
 void linux_editor_diagnostic_text_contracts() {
   namespace editor = layerc::editor;
 #ifndef _WIN32
@@ -115,8 +117,9 @@ void linux_editor_diagnostic_text_contracts() {
          "the widest label fits left of the first input");
   expect(layout.button_x >= layout.input_x + 140,
          "the chooser column follows the input column");
-  expect(layout.window_width >= layout.button_x + 155 + 15,
-         "the window is wide enough for both columns and the trailing margin");
+  expect(layout.button_width >= 155 && layout.window_width == layout.button_x + layout.button_width + 15,
+         "the window uses the measured chooser column and preserves its trailing margin");
+  fltk_kit_color_button_contracts();
 }
 
 void linux_editor_field_error_contracts() {

@@ -3,6 +3,7 @@
 #include "diagnostics_window.hpp"
 #include "editor_color.hpp"
 #include "editor_style.hpp"
+#include "kit/color_button.hpp"
 #include "kit/painters.hpp"
 #include "options_window.hpp"
 #include "profile_mutations.hpp"
@@ -25,6 +26,7 @@
 #include <FL/Fl_Tabs.H>
 #include <FL/Fl_Tooltip.H>
 #include <FL/Fl_Window.H>
+#include <FL/fl_draw.H>
 
 #include <algorithm>
 #include <array>
@@ -304,8 +306,7 @@ public:
       const auto item = theme->add(("theme-" + std::to_string(index)).c_str());
       theme->replace(item, std::string(theme_label(static_cast<EditorTheme>(index))).c_str());
     }
-    accent = input(150, 55, 200, "Accent #RRGGBB");
-    chooser(360, 55, "Choose accent...", &AppearanceDialog::choose_accent);
+    accent = color_field(55, "Accent #RRGGBB", "Choose accent...", &AppearanceDialog::choose_accent);
     auto *note = new Fl_Box(15, 90, 490, 40, "An empty accent uses the preset's. Colors below "
         "override one role; empty fields use the theme.");
     note->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
@@ -318,12 +319,9 @@ public:
       dialog.load_role();
       dialog.preview_changes();
     }, this);
-    fill = input(150, 175, 200, "Role fill");
-    chooser(360, 175, "Choose fill...", &AppearanceDialog::choose_fill);
-    text = input(150, 210, 200, "Role text");
-    chooser(360, 210, "Choose text...", &AppearanceDialog::choose_text);
-    selection = input(150, 245, 200, "Role selection");
-    chooser(360, 245, "Choose selection...", &AppearanceDialog::choose_selection);
+    fill = color_field(175, "Role fill", "Choose fill...", &AppearanceDialog::choose_fill);
+    text = color_field(210, "Role text", "Choose text...", &AppearanceDialog::choose_text);
+    selection = color_field(245, "Role selection", "Choose selection...", &AppearanceDialog::choose_selection);
     auto *reset_role = new Fl_Button(150, 285, 170, kit::metric(kit::Metric::control_height), "Reset role colors");
     reset_role->callback([](Fl_Widget *, void *self) {
       auto &dialog = *static_cast<AppearanceDialog *>(self);
@@ -464,27 +462,34 @@ private:
     }, this);
     return field;
   }
-  void chooser(int x, int y, const char *label, Choose choose) {
-    auto *button = new Fl_Button(x, y, 145, kit::metric(kit::Metric::control_height), label);
+  Fl_Input *color_field(int y, const char *field_label, const char *label, Choose choose) {
+    constexpr int field_x = 150, gap = 10, right = 505, min_width = 145;
+    const int height = kit::metric(kit::Metric::control_height);
+    fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
+    int label_width = 0, label_height = 0;
+    fl_measure(label, label_width, label_height);
+    const int width = std::max(min_width, label_width + kit::color_button_label_padding(height));
+    const int x = right - width;
+    auto *field = input(field_x, y, x - gap - field_x, field_label);
+    auto *button = new kit::ColorButton(x, y, width, height, label);
     choosers_[chooser_count_] = {this, choose, button, label};
     button->callback([](Fl_Widget *, void *data) {
       const auto &target = *static_cast<const Target *>(data);
       (target.dialog->*target.choose)();
     }, &choosers_[chooser_count_++]);
+    return field;
   }
   // Each chooser button says the colour it would open with: what its field
   // parses, else the fallback pick() starts from (DesignSystem.md, Screen
   // readers).
-  void name_choosers() {
+  void sync_choosers() {
     const std::array<Fl_Input *, 4> fields{accent, fill, text, selection};
     for (std::size_t index = 0; index < chooser_count_; ++index) {
       const auto &target = choosers_[index];
       if (target.button == nullptr || target.label == nullptr) continue;
       const auto color =
           parse_rgb(fields[index]->value()).value_or(fallback_color(index));
-      accessibility::set_accessible_name(
-          *target.button,
-          accessibility::color_button_name(target.label, format_rgb(color)));
+      kit::set_color_button(*target.button, target.label, color);
     }
   }
   [[nodiscard]] std::uint32_t fallback_color(const std::size_t chooser) const {
@@ -526,7 +531,7 @@ private:
     // The fields now hold valid staged colours: re-read them so a stale
     // invalid-field message gives way to the live contrast line.
     (void)read_fields();
-    name_choosers();
+    sync_choosers();
   }
   // Empty means "not overridden"; anything else must be #RRGGBB.
   [[nodiscard]] bool read_fields() {
@@ -546,6 +551,7 @@ private:
       status_mark->kind(StatusKind::none);
       status->copy_label((invalid + " must be #RRGGBB or empty; the last valid colors stay previewed.").c_str());
       status->redraw();
+      sync_choosers();
       return false;
     }
     staged.accent = accent_value;
@@ -555,7 +561,7 @@ private:
   }
   void preview_changes() {
     apply_desktop_appearance(staged, root_, sidebar_, preview_, this);
-    name_choosers();
+    sync_choosers();
   }
 
   bool invalid_fields_{};
@@ -564,7 +570,7 @@ private:
   struct Target {
     AppearanceDialog *dialog{};
     Choose choose{};
-    Fl_Button *button{};
+    kit::ColorButton *button{};
     const char *label{};
   };
   std::array<Target, 4> choosers_{};

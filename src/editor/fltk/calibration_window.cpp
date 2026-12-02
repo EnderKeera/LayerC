@@ -9,10 +9,10 @@
 #include "layerc/platform/profile_visual_assets.hpp"
 
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Group.H>
@@ -165,7 +165,7 @@ private:
     w->value(0); bind(*w); return w;
   }
   Fl_Check_Button *check(int x, int y, int width, const char *label) {
-    auto *w = new Fl_Check_Button(x, y, width, kit::metric(kit::Metric::control_height), label); bind(*w); return w;
+    auto *w = new kit::CheckBox(x, y, width, kit::metric(kit::Metric::control_height), label); bind(*w); return w;
   }
   void message(const std::string &text) { outcome_->value(text.c_str()); }
   void fill_region() {

@@ -17,7 +17,7 @@ namespace kit {
 
 struct ControlInk {
   std::uint32_t fill, text, border, hover, pressed, disabled, divider;
-  std::uint32_t accent, on_accent, background, row_hover, primary_hover, primary_pressed;
+  std::uint32_t accent, on_accent, background, input, row_hover, primary_hover, primary_pressed;
   std::uint32_t button_fill, primary_focus;
   bool state_outline;
 };

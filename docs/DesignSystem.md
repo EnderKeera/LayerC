@@ -237,9 +237,10 @@ What the contrast test asserts, in every preset (`layerc_editor_tests`, and
 People can override each role's fill, text and selection in Tools > Appearance
 (Windows also border, hover and disabled). The roles: `window`, `toolbar`
 (menu bar and status strip), `sidebar` (profile list), `label`, `button`,
-`edit`, `list`, `checkbox`, `preview`, `status`. Linux check boxes and light
-buttons take the full `accent` as their selection color (the check mark). Read
-colors through the role, so an override reaches every control. On Windows,
+`edit`, `list`, `checkbox`, `preview`, `status`. Check boxes and radios
+keep their `accent` and `on_accent` inks for checked indicators. A
+`selection` override does not recolor them. Read role fill and text through
+the role, so the overrides reach every control. On Windows,
 Appearance checks every role's overrides when you press Apply or OK and refuses to save
 below these minimums, naming the role, the pair and the ratio: Text / Fill
 4.5:1, Disabled / Fill 3:1, Text / Hover 4.5:1 (buttons and check boxes), Text
@@ -401,8 +402,8 @@ Windows values are 96-DPI logical pixels, scaled by DPI and text size
   changes on focus.
 - **List rows** are `win-list-row` (27) in item lists and `win-profile-row`
   (21) in the profile list, inset 1 px inside the list's outline.
-- **Check boxes** are 16 px squares (`checkbox`); FLTK uses its down box,
-  square.
+- **Check boxes** are 16 px squares (`checkbox`). In FLTK the kit scales the
+  box and label gap with the body size.
 - **Corners** are `radius-none` everywhere. Windows windows set
   `DWMWCP_DONOTROUND`.
 
@@ -483,8 +484,8 @@ and the radius tokens are not kit metrics.
 | `outline` | 1px | Every control outline, on both platforms. |
 | `focus-width` | 2px | 2 px focus on both platforms (`paint_focus_ring`): an `accent` ring inside the edge of the focused button, edit, drop-down, list row, tab or check box (around box and label); on the primary button the ring is `text`. On edits and drop-downs it replaces the 1 px outline. A focused list takes a 2 px `accent` bottom edge and rings its focused row. |
 | `accent-rail` | 3px | The `accent` rail on a selected list row, and the bar along the top of the selected Linux tab. |
-| `checkbox` | 16px | Check box and radio size (`native_check_box_size`); the label starts 8 px after it, and the whole width is the click area. |
-| `swatch` | 16px | The square swatch in a color button. |
+| `checkbox` | 16px | Check box and radio size in `native_check_box_size` and `kit::paint_check_box`; the label starts 8 px after it, and the whole width is the click area. |
+| `swatch` | 16px | Square color chip in `paint_native_button` and `kit::paint_color_swatch`. |
 | `win-control-height` | 26px | Base height for all single-line controls except drop-downs. In code: `kit::metric(Metric::control_height)` and Win32 `native_control_height`. |
 | `win-combo-height` | 23px | Base drop-down height. FLTK uses `kit::metric(Metric::combo_height)`; Win32 sets it from the font. |
 | `win-row-pitch` | 34px | Windows: one form row (control height + 8). In code: `DialogLayout` (`dialog_layout.hpp`). |
@@ -513,7 +514,7 @@ and the radius tokens are not kit metrics.
 | `win-margin` | 12px | Windows: main window and dialog margin. In code: `DialogLayout` and `editor_layout.cpp`. |
 | `win-gap-main` | 16px | Windows: between groups in the main window. In code: `DialogLayout` and `editor_layout.cpp`. |
 | `win-section-gap` | 12px | Windows: between groups in the profile column (Timing and key, Overlay bar, Visual trigger). In code: `section_gap` (`editor_layout.cpp`). |
-| `swatch-inset` | 8px | Inset of the 16 px swatch inside a color button. |
+| `swatch-inset` | 8px | Left inset and label gap for the swatch in `paint_native_button` and `kit::ColorButton`. |
 | `key-chip-padding` | 6px | Horizontal padding in a keyboard shortcut chip. |
 | `button-text-pad` | 24px | Total horizontal padding to add to a dialog button’s text width. |
 | `radius-none` | 0px | Every control, focus ring and window frame (Windows sets DWMWCP_DONOTROUND). |
@@ -701,9 +702,13 @@ surface.
   sentence is the button's tooltip and accessible description. The line goes
   when the button is enabled. Never only a tooltip: a disabled control may
   not show one.
-- **Color button:** a `swatch` (16 px, with its own 1 px `border` outline)
-  inset `swatch-inset` (8 px) from the left edge, then 8 px, then the
-  left-aligned text (Fill, Background, Border, Text).
+- **Color button:** neutral, never primary. The square `swatch` is at most
+  16 px before scaling. A 1 px `border` frames it; disabled, the frame is
+  `disabled`. The swatch starts `swatch-inset` from the left edge. The
+  single-line, left-aligned label starts another `swatch-inset` after it.
+  Win32 uses `paint_native_button` with the swatch color. On Windows and
+  Linux, `kit::ColorButton` uses `kit::paint_button` and
+  `kit::paint_color_swatch`. Its accessible name reports the swatch color.
 - **Focus:** a 2 px ring inside the edge (`paint_focus_ring`): `accent` on
   neutral buttons, `text` on the primary one.
 - **Access key:** one letter (`&Browse...`), underlined when Windows shows
@@ -737,10 +742,14 @@ metrics stay unchanged.
 
 - **Unchecked:** `input` fill, `border` outline. Under the pointer the fill
   turns `button_hover` and the outline `text`; pressed, the fill is `pressed`.
+  In FLTK, System and contrast keep the `input` fill and outline in
+  `accent` on hover and press. Win32 System uses the hover fill and
+  `text` outline on hover. This is a known difference for Phase 4 review.
 - **Checked:** `accent` fill and outline with an `on_accent` tick: a 2 px
   mitred line through (4, 9), (7, 12) and (12, 5) in the 16 px box. Under the
-  pointer `primary_hover`; pressed, `accent` blended 60/255 toward the check
-  box's own fill.
+  pointer, `accent` blended 40/255 toward the check box role's `text`;
+  pressed, `accent` blended 60/255 toward the role's fill. Contrast and FLTK
+  System keep the checked fill and outline in `accent`.
 - **Disabled:** the role's fill (`background`), `divider` outline, `disabled`
   label; a checked one fills with `divider` and draws its tick in `disabled`.
 - **Focus:** a 2 px `accent` ring around the box and its label, on both
@@ -748,12 +757,12 @@ metrics stay unchanged.
 - **Radio:** a 16 px circle with an 8 px `accent` dot; disabled, the dot turns
   `disabled`. Runtime diagnostics' Summary / Raw JSON pair uses it
   ([DiagnosticsDialog](#diagnosticsdialog)).
-- **Linux:** the FLTK down box, square; the check mark takes the full `accent`
-  as its selection color.
 
 The consumer supplies the label with its access key (&Show text), the checked
-state and the enabled state. Painted by `paint_native_check_box` through
-`NM_CUSTOMDRAW` (Windows).
+state and the enabled state. Win32 uses `paint_native_check_box` through
+`NM_CUSTOMDRAW`. On Windows and Linux, `kit::CheckBox` and
+`kit::RadioButton` use `kit::paint_check_box`. The indicator sits beside
+the first line of a wrapped label.
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.
@@ -1425,7 +1434,7 @@ listed under [Verification](#verification).
 | --- | --- | --- |
 | Tokens and roles | `native_theme.hpp/.cpp` (`neutral_theme`, `native_theme_colors`); shared color math below | `editor_appearance.hpp/.cpp` (`editor_tokens`, `theme_role_colors`, `control_border`); shared color math below |
 | Fonts | `create_native_font`, `ui_face` | `editor_style.cpp` (`apply_desktop_font`, `parse_desktop_font`, `xsettings_string`) |
-| Control painting | `native_controls.cpp` (`paint_native_button`, `paint_native_check_box`, `paint_flat_combo`, `paint_flat_frame`, menu bar); `native_theme.cpp` (`paint_focus_ring`, `paint_status_glyph`, `high_contrast_colors`) | `editor_style.hpp/.cpp` (`install_editor_style`, `EditorField`, `EditorChoice`, `draw_editor_focus`, `primary_button`); `editor_geometry.cpp` (`EditorTabs::draw`); `editor_menus.cpp` (`ContextBrowser::draw`) |
+| Control painting | Win32: `native_controls.cpp` (`paint_native_button`, `paint_native_check_box`, `paint_flat_combo`, `paint_flat_frame`, menu bar); `native_theme.cpp` (`paint_focus_ring`, `paint_status_glyph`, `high_contrast_colors`). Windows FLTK uses the same kit as Linux. | FLTK on both platforms: `kit/check_box.cpp` (`kit::paint_check_box`, `kit::CheckBox`, `kit::RadioButton`); `kit/color_button.cpp` (`kit::paint_color_swatch`, `kit::ColorButton`); `editor_style.hpp/.cpp` (`install_editor_style`, `EditorField`, `EditorChoice`, `draw_editor_focus`, `primary_button`); `editor_geometry.cpp` (`EditorTabs::draw`); `editor_menus.cpp` (`ContextBrowser::draw`) |
 | Applying a theme | `editor_theme.cpp`; `EditorWindow` drawing in `editor_draw.cpp` | `appearance_window.cpp` (`apply_editor_appearance`) |
 | Metrics | `dialog_layout.hpp` (`native_control_height`, `DialogLayout`), `editor_dialog_layouts.cpp` (Options, Appearance, Choose color, Keyboard shortcuts), `editor_layout.cpp`, `editor_automation_layout.cpp` | `kit/metrics.hpp/.cpp` for both FLTK platforms; form builders in `editor_pages.cpp`; `desktop_text_metrics` and `apply_desktop_font` for app-local text scaling |
 | Contrast checks | `contrast/appearance_contrast.cpp` (Appearance refusal and live lines, Choose color line); floors and wording from the shared `appearance_floor.cpp` | `editor_appearance.cpp` (`first_role_contrast_failure`: Text / Fill, Text / Selection where the selection sits behind text, and each painted pair) and `appearance_window.cpp` (`painted_text_pairs`, warning line, Apply refusal), with the same `appearance_floor.cpp`; on Windows also `shared_appearance_failure` through the Win32 `contrast/appearance_contrast.cpp` |

@@ -3,11 +3,11 @@
 #include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
 #include "profile_mutations.hpp"
 #include "layerc/core/hid.hpp"
 
 #include <FL/Fl.H>
-#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Input.H>
@@ -37,7 +37,7 @@ public:
       : Fl_Double_Window(hid_width, hid_height, "Capture HID binding"),
         capture_(capture), accept_(accept), announce_(announce) {
     begin();
-    include_system_ = new Fl_Check_Button(hid_margin, hid_margin, hid_content_width, kit::metric(kit::Metric::control_height),
+    include_system_ = new kit::CheckBox(hid_margin, hid_margin, hid_content_width, kit::metric(kit::Metric::control_height),
                                           "Include keyboard and mouse devices (advanced)");
     include_system_->callback([](Fl_Widget *, void *self) {
       static_cast<HidBindingDialog *>(self)->scan(true);
@@ -80,7 +80,7 @@ public:
     threshold_ = field(1, "Axis threshold (%)");
     hysteresis_ = field(2, "Axis hysteresis (%)");
 
-    replace_ = new Fl_Check_Button(hid_margin, 378, hid_content_width, kit::metric(kit::Metric::control_height),
+    replace_ = new kit::CheckBox(hid_margin, 378, hid_content_width, kit::metric(kit::Metric::control_height),
                                    "Allow replacing another device in this slot");
     replace_->tooltip(replace_warning);
     auto *replace_note = new Fl_Box(hid_margin + 20, 408, hid_content_width - 20, 18, replace_warning);

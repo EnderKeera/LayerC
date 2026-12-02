@@ -12,6 +12,7 @@
 #include "profile_mutations.hpp"
 
 #include "editor_style.hpp"
+#include "kit/color_button.hpp"
 
 #include "layerc/platform/text.hpp"
 
@@ -36,22 +37,25 @@ struct PanelColorSet {
 };
 constexpr std::array<const char *, 4> color_names{"Fill", "Background", "Border", "Text"};
 constexpr int input_width = 140;
-constexpr int button_width = 155;
+constexpr int min_button_width = 155;
+
+std::string chooser_label(const char *name) {
+  return "Choose " + std::string(name) + "...";
+}
 
 // Modal panel colours: a #RRGGBB field and a chooser per bar colour.
 std::optional<PanelColorSet> edit_panel_colors_internal(const PanelColorSet &current) {
   const auto layout = panel_colors_layout();
   Fl_Double_Window dialog(layout.window_width, 250, "Panel colors — LayerE");
   std::array<Fl_Input *, 4> fields{};
-  std::array<Fl_Button *, 4> buttons{};
+  std::array<kit::ColorButton *, 4> buttons{};
   struct Pick {
     Fl_Input *field;
-    Fl_Button *button;
+    kit::ColorButton *button;
     const char *title;
-    void sync_name() const {
+    void sync() const {
       const auto color = parse_rgb(field->value()).value_or(current_editor_tokens().disabled);
-      accessibility::set_accessible_name(
-          *button, accessibility::color_button_name(title, format_rgb(color)));
+      kit::set_color_button(*button, title, color);
     }
   };
   std::array<Pick, 4> picks{};
@@ -60,21 +64,22 @@ std::optional<PanelColorSet> edit_panel_colors_internal(const PanelColorSet &cur
     fields[index] = new EditorField<Fl_Input>(layout.input_x, y, input_width, kit::metric(kit::Metric::control_height), nullptr);
     fields[index]->copy_label((std::string(color_names[index]) + " #RRGGBB").c_str());
     fields[index]->value(format_rgb(current.values[index]).c_str());
-    auto *choose = new Fl_Button(layout.button_x, y, button_width, kit::metric(kit::Metric::control_height), nullptr);
+    auto *choose = new kit::ColorButton(layout.button_x, y, layout.button_width,
+                                         kit::metric(kit::Metric::control_height), nullptr);
     buttons[index] = choose;
-    choose->copy_label(("Choose " + std::string(color_names[index]) + "...").c_str());
+    choose->copy_label(chooser_label(color_names[index]).c_str());
     picks[index] = {fields[index], choose, color_names[index]};
-    picks[index].sync_name();
+    picks[index].sync();
     fields[index]->when(FL_WHEN_CHANGED);
     fields[index]->callback([](Fl_Widget *, void *data) {
-      static_cast<const Pick *>(data)->sync_name();
+      static_cast<const Pick *>(data)->sync();
     }, &picks[index]);
     choose->callback([](Fl_Widget *, void *data) {
       auto &pick = *static_cast<Pick *>(data);
       const auto initial = parse_rgb(pick.field->value()).value_or(current_editor_tokens().disabled);
       if (const auto color = choose_color(pick.title, initial)) {
         pick.field->value(format_rgb(*color).c_str());
-        pick.sync_name();
+        pick.sync();
       }
     }, &picks[index]);
   }
@@ -127,16 +132,21 @@ const char *options_text() { return editor_options_text(); }
 
 PanelColorsLayout panel_colors_layout() {
   fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
-  int label_width{};
+  int label_width{}, chooser_width{};
   for (const auto *name : color_names) {
     const auto label = std::string(name) + " #RRGGBB";
     label_width = std::max(label_width, static_cast<int>(fl_width(label.c_str())));
+    int width = 0, height = 0;
+    fl_measure(chooser_label(name).c_str(), width, height);
+    chooser_width = std::max(chooser_width, width);
   }
   PanelColorsLayout layout;
   layout.label_width = label_width;
   layout.input_x = 15 + label_width + 12;
   layout.button_x = layout.input_x + input_width + 10;
-  layout.window_width = layout.button_x + button_width + 15;
+  const int padding = kit::color_button_label_padding(kit::metric(kit::Metric::control_height));
+  layout.button_width = std::max(min_button_width, chooser_width + padding);
+  layout.window_width = layout.button_x + layout.button_width + 15;
   return layout;
 }
 

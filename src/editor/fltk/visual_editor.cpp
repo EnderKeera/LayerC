@@ -9,7 +9,6 @@
 #include "profile_edit.hpp"
 
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Multiline_Output.H>
@@ -23,6 +22,7 @@
 #include <utility>
 
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
 
 namespace layerc::editor {
 namespace core = layerc::core;
@@ -54,8 +54,8 @@ struct LinuxVisualEditor::Impl {
     summary = new EditorField<Fl_Multiline_Output>(290, 165, 730, 90, "Visual assignment");
     summary->wrap(1);
     summary->align(FL_ALIGN_TOP_LEFT);
-    enabled = new Fl_Check_Button(290, 265, 300, kit::metric(kit::Metric::control_height), "Visual trigger enabled");
-    isolated = new Fl_Check_Button(620, 265, 400, kit::metric(kit::Metric::control_height), "Isolated visual runtime");
+    enabled = new kit::CheckBox(290, 265, 300, kit::metric(kit::Metric::control_height), "Visual trigger enabled");
+    isolated = new kit::CheckBox(620, 265, 400, kit::metric(kit::Metric::control_height), "Isolated visual runtime");
     calibrate = new Fl_Button(290, 310, 350, kit::metric(kit::Metric::control_height), "Calibrate visual...");
     remove = new Fl_Button(660, 310, 360, kit::metric(kit::Metric::control_height), "Remove visual assignment");
     hint = new EditorField<Fl_Multiline_Output>(290, 370, 730, 75, "Visual availability / preservation");

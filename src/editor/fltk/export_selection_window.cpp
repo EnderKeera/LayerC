@@ -2,10 +2,10 @@
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Check_Button.H>
 #include "editor_scroll.hpp"
 
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
 
 #include <algorithm>
 
@@ -19,7 +19,7 @@ void ExportSelectionDialog::build(const std::vector<std::string> &entries,
   auto *scroll = new EditorScroll(15, 65, 590, 270, "Saved profiles");
   scroll->begin();
   for (std::size_t i{}; i < entries.size(); ++i) {
-    auto *check = new Fl_Check_Button(25, 70 + static_cast<int>(i) * std::max(30, kit::metric(kit::Metric::control_height)), 545, kit::metric(kit::Metric::control_height));
+    auto *check = new kit::CheckBox(25, 70 + static_cast<int>(i) * std::max(30, kit::metric(kit::Metric::control_height)), 545, kit::metric(kit::Metric::control_height));
     check->copy_label(entries[i].c_str());
     check->value(i == selected);
     profiles.push_back(check);

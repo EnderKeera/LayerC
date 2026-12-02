@@ -4,12 +4,12 @@
 #include "daemon_link.hpp"
 #include "platform/services.hpp"
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
 
 #include <FL/Fl.H>
 #include <FL/platform.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Hold_Browser.H>
 
@@ -74,9 +74,9 @@ TasksWindow::TasksWindow(Actions actions) : actions_(std::move(actions)) {
   detail_ = new Fl_Box(margin, 255, width - 2 * margin, 40, "Executable");
   detail_->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_WRAP);
   detail_->box(FL_THIN_DOWN_BOX);
-  show_all_ = new Fl_Check_Button(margin, 300, 200, kit::metric(kit::Metric::control_height), "Show all windows");
+  show_all_ = new kit::CheckBox(margin, 300, 200, kit::metric(kit::Metric::control_height), "Show all windows");
   show_all_->callback(on_refresh, this);
-  exact_path_ = new Fl_Check_Button(220, 300, 260, kit::metric(kit::Metric::control_height), "Match the exact path");
+  exact_path_ = new kit::CheckBox(220, 300, 260, kit::metric(kit::Metric::control_height), "Match the exact path");
   message_ = new Fl_Box(margin, 330, width - 2 * margin, 36);
   message_->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_WRAP);
   const int y = height - margin - button_height();
