@@ -31,7 +31,10 @@ EditorAppearance to_editor_appearance(const platform::EditorAppearanceSettings &
     auto &target = appearance.overrides[i];
     if (source.fields & platform::editor_fill) target.fill = source.fill;
     if (source.fields & platform::editor_text) target.text = source.text;
+    if (source.fields & platform::editor_border) target.border = source.border;
+    if (source.fields & platform::editor_hover) target.hover = source.hover;
     if (source.fields & platform::editor_selection) target.selection = source.selection;
+    if (source.fields & platform::editor_disabled) target.disabled = source.disabled;
   }
   return appearance;
 }
@@ -46,13 +49,20 @@ merge_editor_appearance(const EditorAppearance &appearance,
   for (std::size_t i = 0; i < appearance.overrides.size(); ++i) {
     const auto &source = appearance.overrides[i];
     auto &target = current.overrides[i];
-    target.fields &= ~(platform::editor_fill | platform::editor_text | platform::editor_selection);
+    target.fields &= ~(platform::editor_fill | platform::editor_text | platform::editor_border |
+                       platform::editor_hover | platform::editor_selection | platform::editor_disabled);
     if (source.fill) target.fields |= platform::editor_fill;
     if (source.text) target.fields |= platform::editor_text;
+    if (source.border) target.fields |= platform::editor_border;
+    if (source.hover) target.fields |= platform::editor_hover;
     if (source.selection) target.fields |= platform::editor_selection;
+    if (source.disabled) target.fields |= platform::editor_disabled;
     target.fill = source.fill.value_or(0);
     target.text = source.text.value_or(0);
+    target.border = source.border.value_or(0);
+    target.hover = source.hover.value_or(0);
     target.selection = source.selection.value_or(0);
+    target.disabled = source.disabled.value_or(0);
   }
   return current;
 }

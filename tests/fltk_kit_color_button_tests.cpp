@@ -14,6 +14,7 @@
 #endif
 
 #include <FL/Fl.H>
+#include <FL/Fl_Color_Chooser.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Input.H>
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -282,25 +284,236 @@ void chooser_screenshot(Fl_Window &window, const std::string &id,
     }
 }
 
-void dialog_contract(Fl_Window &root, const int body, const std::filesystem::path &captures) {
-  const editor::EditorAppearance appearance{};
-  const auto tokens = editor::editor_tokens(appearance);
-  const auto colors = editor::theme_role_colors(appearance, editor::EditorRole::window);
-  if (!expect(colors.has_value(), "Copper resolves the initial Appearance role")) return;
-  const auto suffix = "-body-" + std::to_string(body);
-  const std::array appearance_fields{"Accent #RRGGBB", "Role fill", "Role text", "Role selection"};
-  const std::array appearance_labels{"Choose accent...", "Choose fill...", "Choose text...", "Choose selection..."};
-  const std::array expected{tokens.accent, colors->fill, colors->text, colors->selection};
-  DialogProbe appearance_probe{[&](Fl_Window &window) {
-    chooser_screenshot(window, "dialog-appearance" + suffix, captures);
-    for (std::size_t i = 0; i < expected.size(); ++i)
-      check_chooser(window, appearance_fields[i], appearance_labels[i], appearance_labels[i],
-                    true, body, expected[i], expected[i]);
+constexpr std::array appearance_fields{"Accent #RRGGBB", "Role fill", "Role text", "Role border",
+                                       "Role hover", "Role selection", "Role disabled"};
+constexpr std::array appearance_choosers{"Choose accent...", "Choose fill...", "Choose text...", "Choose border...",
+                                         "Choose hover...", "Choose selection...", "Choose disabled..."};
+
+Fl_Widget *appearance_child(Fl_Window &window, const char *label) {
+  for (int i = 0; i < window.children(); ++i) {
+    auto *child = window.child(i);
+    if (child->label() && std::string_view(child->label()) == label) return child;
+  }
+  return nullptr;
+}
+
+void appearance_geometry(Fl_Window &window) {
+  const std::array order{"Theme", appearance_fields[0], appearance_choosers[0], "Role",
+      appearance_fields[1], appearance_choosers[1], appearance_fields[2], appearance_choosers[2],
+      appearance_fields[3], appearance_choosers[3], appearance_fields[4], appearance_choosers[4],
+      appearance_fields[5], appearance_choosers[5], appearance_fields[6], appearance_choosers[6],
+      "Reset role colors", "Reset all colors", "Cancel", "Apply"};
+  std::size_t index{};
+  for (int i = 0; i < window.children(); ++i) {
+    const auto &child = *window.child(i);
+    expect(child.x() >= 0 && child.y() >= 0 && child.x() + child.w() <= window.w() &&
+               child.y() + child.h() <= window.h(), "Appearance contains every child");
+    if (dynamic_cast<const Fl_Box *>(&child)) continue;
+    expect(index < order.size() && child.label() && std::string_view(child.label()) == order[index],
+           "Appearance creates the controls in tab order");
+    ++index;
+  }
+  expect(index == order.size() && window.w() == 520 && window.h() == 535,
+         "Appearance has exactly the expected controls and window size");
+  int bottom{};
+  for (std::size_t i = 1; i < appearance_fields.size(); ++i) {
+    auto *field = appearance_child(window, appearance_fields[i]);
+    auto *chooser = appearance_child(window, appearance_choosers[i]);
+    if (!expect(field && chooser, "Appearance has both controls in the row")) continue;
+    const int y = 175 + 35 * static_cast<int>(i - 1);
+    expect(field->y() == y && chooser->y() == y && y >= bottom &&
+               field->h() == kit::metric(Metric::control_height) && field->h() == chooser->h(),
+           "Appearance rows have the prescribed pitch and do not overlap");
+    bottom = y + field->h();
+  }
+}
+
+void appearance_picker(Fl_Window &window, const std::size_t row, const char *title,
+                       const std::uint32_t expected) {
+  auto *button = appearance_child(window, appearance_choosers[row]);
+  if (!expect(button, "Appearance owns the chooser being opened")) return;
+  DialogProbe picker{[&](Fl_Window &dialog) {
+    const auto *chooser = dynamic_cast<const Fl_Color_Chooser *>(dialog.child(0));
+    if (!expect(dialog.label() && std::string_view(dialog.label()) == title && chooser,
+                "the picker names its target role part")) return;
+    const auto rgb = (static_cast<std::uint32_t>(std::lround(chooser->r() * 255.0)) << 16U) |
+                     (static_cast<std::uint32_t>(std::lround(chooser->g() * 255.0)) << 8U) |
+                      static_cast<std::uint32_t>(std::lround(chooser->b() * 255.0));
+    expect(rgb == expected, "the picker opens at the painted default shown in its swatch");
   }};
-  Fl::add_timeout(0, DialogProbe::run, &appearance_probe);
+  Fl::add_timeout(0, DialogProbe::run, &picker);
+  button->do_callback();
+  Fl::remove_timeout(DialogProbe::run, &picker);
+  expect(picker.delivered, "the new chooser opens its picker");
+}
+
+void appearance_contract(const editor::EditorTheme theme, const char *name, const int body,
+                         const std::filesystem::path &captures) {
+  using editor::EditorRole;
+  PaintWindow root(240, 155);
+  const int h = kit::metric(Metric::control_height);
+  Fl_Button button(10, 10, 150, h, "MMMM");
+  editor::EditorChoice choice(10, 46, 150, kit::metric(Metric::combo_height), "Choice");
+  editor::EditorField<Fl_Input> field(10, 82, 150, h);
+  kit::CheckBox check(10, 118, 150, h, "MMMM");
+  root.end();
+  choice.add("MMMM");
+  choice.value(0);
+  choice.textfont(FL_HELVETICA_BOLD);
+  choice.textsize(kit::body());
+  for (auto *widget : std::array<Fl_Widget *, 2>{&button, &check}) {
+    widget->labelfont(FL_HELVETICA_BOLD);
+    widget->labelsize(kit::body());
+  }
+  editor::EditorAppearance appearance{};
+  appearance.theme = theme;
+  const auto id = std::string("dialog-appearance-") + name + "-body-" + std::to_string(body);
+  DialogProbe probe{[&](Fl_Window &window) {
+    Fl::focus(nullptr);
+    chooser_screenshot(window, id, captures);
+    appearance_geometry(window);
+    auto *role = dynamic_cast<Fl_Choice *>(appearance_child(window, "Role"));
+    if (!expect(role, "Appearance has a role selector")) return;
+    const bool system = theme == editor::EditorTheme::system;
+    for (std::size_t index = 0; index < editor::editor_role_count; ++index) {
+      const auto selected = static_cast<EditorRole>(index);
+      role->value(static_cast<int>(selected));
+      role->do_callback();
+      const auto tokens = editor::current_editor_tokens();
+      const bool input = selected == EditorRole::edit || selected == EditorRole::list ||
+                         selected == EditorRole::sidebar || selected == EditorRole::preview ||
+                         selected == EditorRole::status;
+      const auto colors = editor::theme_role_colors(appearance, selected).value_or(editor::RoleColors{
+          input ? tokens.input : tokens.background, tokens.text,
+          selected == EditorRole::button || selected == EditorRole::window ? tokens.background :
+          selected == EditorRole::checkbox ? tokens.text : tokens.selection});
+      const auto ink = kit::control_ink(selected, colors.fill);
+      const auto system_hover = selected == EditorRole::edit ? tokens.background :
+                                selected == EditorRole::checkbox ? tokens.input : colors.fill;
+      const std::array defaults{editor::preset_accent(theme), colors.fill, colors.text, ink.border,
+                               system ? system_hover : ink.hover, colors.selection, ink.disabled};
+      if (selected == EditorRole::window) {
+        for (std::size_t i = 0; i < defaults.size(); ++i)
+          check_chooser(window, appearance_fields[i], appearance_choosers[i], appearance_choosers[i],
+                        true, body, defaults[i], defaults[i]);
+      } else {
+        for (const std::size_t i : {3U, 4U, 6U}) {
+          auto *chooser = dynamic_cast<kit::ColorButton *>(appearance_child(window, appearance_choosers[i]));
+          expect(chooser && chooser->swatch() == defaults[i], "the role's new chooser shows its default ink");
+        }
+      }
+      Fl_Widget *hot = selected == EditorRole::button ? static_cast<Fl_Widget *>(&button) :
+                       selected == EditorRole::edit ? static_cast<Fl_Widget *>(&choice) :
+                       selected == EditorRole::checkbox ? static_cast<Fl_Widget *>(&check) : nullptr;
+      if (!hot) continue;
+      const int y = hot->y() + hot->h() / 2;
+      const auto &outlined = selected == EditorRole::edit ? static_cast<Fl_Widget &>(field) : *hot;
+      const Probe rest(root, id + "-rest", {}, &root);
+      expect(rest.at(outlined.x(), outlined.y() + outlined.h() / 2) == defaults[3],
+             "the Border fallback matches the actual control outline");
+      kit::set_pointer_state_for_test(hot, nullptr);
+      const Probe hovered(root, id + "-hover", {}, &root);
+      expect(hovered.at(hot->x() + 4, y) == defaults[4],
+             "the Hover fallback matches the button, drop-down or unchecked indicator pixels");
+      kit::clear_pointer_state_for_test();
+      hot->deactivate();
+      const Probe dim(root, id + "-disabled", {}, &root);
+      hot->activate();
+      const int left = hot->x() + (selected == EditorRole::checkbox ? kit::check_label_offset() : 2);
+      std::optional<std::uint32_t> actual;
+      bool same_ink{};
+      for (int dy = hot->y() + 2; dy < hot->y() + hot->h() - 2 && !same_ink; ++dy)
+        for (int dx = left; dx < hot->x() + hot->w() - 2 && !same_ink; ++dx) {
+          if (rest.at(dx, dy) != colors.text) continue;
+          actual = dim.at(dx, dy);
+          same_ink = actual == defaults[6];
+        }
+      expect(same_ink, id + " " + role->text() + " Disabled fallback " + editor::format_rgb(defaults[6]) +
+                 (actual ? ", drew " + editor::format_rgb(*actual)
+                         : ", no opaque enabled text in " + editor::format_rgb(colors.text)));
+      if (selected == EditorRole::button) {
+        appearance_picker(window, 3, "Role border color", defaults[3]);
+        appearance_picker(window, 4, "Role hover color", defaults[4]);
+        appearance_picker(window, 6, "Role disabled color", defaults[6]);
+      }
+    }
+  }};
+  Fl::add_timeout(0, DialogProbe::run, &probe);
   const auto draft = editor::edit_editor_appearance(appearance, root, nullptr, nullptr);
-  Fl::remove_timeout(DialogProbe::run, &appearance_probe);
-  expect(appearance_probe.delivered && !draft, "Appearance probes its own modal and cancels");
+  Fl::remove_timeout(DialogProbe::run, &probe);
+  expect(probe.delivered && !draft, "Appearance probes its own modal and cancels");
+}
+
+void appearance_refusal_contract(Fl_Window &root, const int body, const std::filesystem::path &captures) {
+  using editor::ContrastPairKind;
+  using editor::EditorRole;
+  using editor::RoleOverride;
+  for (const auto &[pair, part] : std::array{
+           std::pair{ContrastPairKind::text_fill, &RoleOverride::text},
+           std::pair{ContrastPairKind::disabled_fill, &RoleOverride::disabled},
+           std::pair{ContrastPairKind::text_hover, &RoleOverride::hover},
+           std::pair{ContrastPairKind::text_selection, &RoleOverride::selection}}) {
+    const auto focus = editor::role_contrast_focus({}, {EditorRole::button, pair, 2.0, {}});
+    expect(focus.role == EditorRole::button && focus.part == part,
+           "a preset failure with neither part overridden uses the Win32 default field");
+  }
+  DialogProbe probe{[&](Fl_Window &window) {
+    auto *role = dynamic_cast<Fl_Choice *>(appearance_child(window, "Role"));
+    auto *fill = dynamic_cast<Fl_Input *>(appearance_child(window, "Role fill"));
+    auto *hover = dynamic_cast<Fl_Input *>(appearance_child(window, "Role hover"));
+    auto *disabled = dynamic_cast<Fl_Input *>(appearance_child(window, "Role disabled"));
+    auto *apply = appearance_child(window, "Apply");
+    if (!expect(role && fill && hover && disabled && apply, "Appearance has the refusal focus targets")) return;
+    const auto select = [&](const EditorRole selected) {
+      role->value(static_cast<int>(selected));
+      role->do_callback();
+    };
+    const auto refuse = [&](const EditorRole expected_role, Fl_Input &field, const std::string_view message,
+                            const char *test) {
+      apply->do_callback();
+      expect(window.shown() && role->value() == static_cast<int>(expected_role) &&
+                 Fl::focus() == &field && editor::accessibility::accessible_description(field).starts_with(message),
+             test);
+    };
+    select(EditorRole::button);
+    disabled->value("#5B5B5B");
+    disabled->do_callback();
+    for (const auto &controls : {appearance_fields, appearance_choosers})
+      for (const auto label : controls) {
+        const auto *control = appearance_child(window, label);
+        expect(control && editor::accessibility::accessible_description(*control).starts_with("Buttons: Disabled / Fill"),
+               "all seven fields and choosers describe the refusal");
+      }
+    refuse(EditorRole::button, *disabled, "Buttons: Disabled / Fill contrast is 2.0:1",
+           "Buttons Disabled / Fill refusal focuses Role disabled");
+    chooser_screenshot(window, "dialog-appearance-copper-refusal-body-" + std::to_string(body), captures);
+    disabled->value("");
+    hover->value("#F3F3F3");
+    hover->do_callback();
+    refuse(EditorRole::button, *hover, "Buttons: Text / Hover",
+           "a hover-only refusal focuses Role hover");
+    hover->value("");
+    hover->do_callback();
+    select(EditorRole::window);
+    disabled->value("#FFFFFF");
+    fill->value("#484848");
+    fill->do_callback();
+    select(EditorRole::button);
+    refuse(EditorRole::window, *fill, "Labels: Disabled / Fill",
+           "a Labels disabled failure without a Labels override focuses the Window fill");
+  }};
+  Fl::add_timeout(0, DialogProbe::run, &probe);
+  const auto draft = editor::edit_editor_appearance({}, root, nullptr, nullptr);
+  Fl::remove_timeout(DialogProbe::run, &probe);
+  expect(probe.delivered && !draft, "none of the refusals applies the draft");
+}
+
+void dialog_contract(Fl_Window &root, const int body, const std::filesystem::path &captures) {
+  const auto tokens = editor::editor_tokens({});
+  const auto suffix = "-body-" + std::to_string(body);
+  appearance_contract(editor::EditorTheme::copper, "copper", body, captures);
+  appearance_contract(editor::EditorTheme::system, "system", body, captures);
+  appearance_refusal_contract(root, body, captures);
 
   const editor::PanelColorValues panel{{tokens.yes, tokens.input, tokens.accent, tokens.text}};
   const std::array panel_names{"Fill", "Background", "Border", "Text"};
@@ -372,7 +585,8 @@ void fltk_kit_color_button_contracts() {
   const auto previous_size = FL_NORMAL_SIZE;
   const int previous_body = kit::body(), previous_focus = Fl::visible_focus();
   const auto captures = capture_directory();
-  Fl_Double_Window root(100, 60);
+  Fl_Double_Window root(180, 60);
+  Fl_Box label(12, 12, 120, kit::metric(Metric::control_height), "Unboxed label");
   root.end();
   Fl::focus(nullptr);
   Fl::visible_focus(1);

@@ -10,10 +10,13 @@
 #include "editor_color.hpp"
 #include "editor_menus.hpp"
 #include "editor_style.hpp"
+#include "kit/painters.hpp"
+#include "kit/pointer_state.hpp"
 #include "profile_edit.hpp"
 #include "profile_mutations.hpp"
 #include "linux_editor_test_access.hpp"
 #include "options_window.hpp"
+#include "platform/editor_appearance_store.hpp"
 #include "editor_test_environment.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/profile_store.hpp"
@@ -29,6 +32,7 @@
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Hold_Browser.H>
+#include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Menu_Button.H>
@@ -44,10 +48,12 @@
 #include <array>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -392,6 +398,161 @@ void linux_editor_black_accent_dialog_contracts() {
   editor::apply_editor_appearance({}, root);
 }
 
+namespace {
+
+void appearance_preserves_role_parts(Fl_Window &root) {
+  constexpr auto edit = static_cast<std::size_t>(editor::EditorRole::edit);
+  constexpr auto list = static_cast<std::size_t>(editor::EditorRole::list);
+  const layerc::test::EditorTestEnvironment store("layerc-role-parts", layerc::test::EditorTestScope::widget);
+  editor::EditorAppearance initial;
+  initial.overrides[edit] = {0x232323, 0xF3F3F3, 0x525252, 0x383838, 0x123456, 0xABABAB};
+  initial.overrides[list] = {0x242424, 0xFFFFFF, 0x606060, 0x3A3A3A, 0x234567, 0xA0A0A0};
+  if (!expect(!editor::save_platform_appearance(initial, false), "seed two roles in the private appearance store"))
+    return;
+  const auto loaded = editor::load_platform_appearance();
+  if (!expect(loaded.error.empty() && loaded.appearance == initial, "load all the saved role parts")) return;
+  const auto apply = [&](const bool reset, const editor::EditorAppearance &current) {
+    ModalAction action([&](Fl_Window &modal) {
+      auto *role = dynamic_cast<Fl_Choice *>(control(modal, "Role"));
+      auto *fill = dynamic_cast<Fl_Input *>(control(modal, "Role fill"));
+      auto *reset_role = control(modal, "Reset role colors");
+      auto *apply_button = control(modal, "Apply");
+      if (expect(role && fill && reset_role && apply_button, "Appearance owns the role and apply controls")) {
+        role->value(static_cast<int>(edit));
+        role->do_callback();
+        if (reset) {
+          reset_role->do_callback();
+        } else {
+          fill->value("#282828");
+          fill->do_callback();
+        }
+        apply_button->do_callback();
+      }
+      if (modal.shown()) modal.hide();
+    });
+    const auto result = editor::edit_editor_appearance(current, root, nullptr, nullptr);
+    if (!expect(action.delivered() && result, "apply the role changes in Appearance")) return false;
+    return expect(!editor::save_platform_appearance(*result, false), "save the resulting role changes");
+  };
+
+  if (!apply(false, loaded.appearance)) return;
+  auto expected = initial;
+  expected.overrides[edit].fill = 0x282828;
+  const auto changed = editor::load_platform_appearance();
+  expect(changed.error.empty() && changed.appearance == expected,
+         "Apply preserves Border, Hover and Disabled for both the edited and untouched roles");
+  if (!apply(true, changed.appearance)) return;
+  expected.overrides[edit] = {};
+  const auto reset = editor::load_platform_appearance();
+  expect(reset.error.empty() && reset.appearance == expected,
+         "Reset role colors clears all six parts only for the selected role");
+}
+
+void appearance_edits_role_parts() {
+  namespace kit = editor::kit;
+  PrivateStore store;
+  editor::EditorApp app;
+  app.build();
+  using Access = editor::EditorAppTestAccess;
+  auto &root = Access::window(app);
+  root.show();
+  app.command(editor::EditorCommand::automation_page);
+  Fl::check();
+  auto *button = dynamic_cast<Fl_Button *>(control(root, "Load trace..."));
+  if (!expect(button && button->visible_r() && button->active_r(),
+              "the main window has an active Load trace button")) return;
+
+  constexpr auto role_index = static_cast<std::size_t>(editor::EditorRole::button);
+  const editor::RoleOverride colors{0x303030, 0xF0F0F0, 0x303030, 0x454545, 0x3C434B, 0x91B7D1};
+  const auto paint = [&]() -> std::unique_ptr<Fl_RGB_Image> {
+    Fl_Image_Surface surface(root.w(), root.h());
+    surface.draw(&root);
+    return std::unique_ptr<Fl_RGB_Image>{surface.image()};
+  };
+  const auto rgb = [](const Fl_RGB_Image &image, const int x, const int y) {
+    const int stride = image.ld() ? image.ld() : image.data_w() * image.d();
+    const auto *p = image.array + y * stride + x * image.d();
+    return (static_cast<std::uint32_t>(p[0]) << 16U) |
+           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
+  };
+  const auto image_ok = [&](const std::unique_ptr<Fl_RGB_Image> &image) {
+    return expect(image && image->data_w() == root.w() && image->data_h() == root.h() && image->d() == 3,
+                  "Appearance preview yields main-window RGB pixels");
+  };
+  ModalAction drive([&](Fl_Window &modal) {
+    auto *role = dynamic_cast<Fl_Choice *>(control(modal, "Role"));
+    auto *apply = control(modal, "Apply");
+    std::array<Fl_Input *, 6> fields{};
+    const std::array names{"Role fill", "Role text", "Role border", "Role hover",
+                           "Role selection", "Role disabled"};
+    const std::array values{colors.fill, colors.text, colors.border, colors.hover,
+                            colors.selection, colors.disabled};
+    for (std::size_t i = 0; i < names.size(); ++i)
+      fields[i] = dynamic_cast<Fl_Input *>(control(modal, names[i]));
+    if (!expect(role && apply && std::ranges::all_of(fields, [](auto *field) { return field != nullptr; }),
+                "Appearance exposes all six role fields")) {
+      modal.hide();
+      return;
+    }
+    role->value(static_cast<int>(role_index));
+    role->do_callback();
+    for (std::size_t i = 0; i < fields.size(); ++i)
+      fields[i]->value(editor::format_rgb(*values[i]).c_str());
+    fields.back()->do_callback();
+    kit::set_pointer_state_for_test(button, nullptr);
+    const auto hot = paint();
+    const int x = button->x(), y = button->y() + button->h() / 2;
+    const bool hot_ok = image_ok(hot);
+    if (hot_ok) {
+      expect(rgb(*hot, x, y) == colors.border, "the button paints the staged border");
+      expect(rgb(*hot, x + 3, y) == colors.hover, "the button paints the staged hover fill");
+    }
+    kit::clear_pointer_state_for_test();
+    button->deactivate();
+    const auto dim = paint();
+    button->activate();
+    if (hot_ok && image_ok(dim)) {
+      bool label_ink{};
+      for (int iy = button->y() + 2; iy < button->y() + button->h() - 2; ++iy)
+        for (int ix = x + 2; ix < x + button->w() - 2; ++ix)
+          label_ink |= rgb(*hot, ix, iy) == colors.text && rgb(*dim, ix, iy) == colors.disabled;
+      expect(label_ink, "the disabled button label paints the staged Disabled ink");
+    }
+
+    auto &disabled = *fields.back();
+    disabled.value("invalid");
+    fields[3]->value("#FEFEFE");
+    disabled.do_callback();
+    expect(editor::accessibility::accessible_description(disabled) ==
+               "Role disabled must be #RRGGBB or empty; the last valid colors stay previewed.",
+           "invalid disabled input names the field and describes the retained draft");
+    kit::set_pointer_state_for_test(button, nullptr);
+    if (const auto retained = paint(); image_ok(retained))
+      expect(rgb(*retained, x + 3, y) == colors.hover, "invalid disabled input keeps the last valid preview");
+    kit::clear_pointer_state_for_test();
+    fields[3]->value(editor::format_rgb(*colors.hover).c_str());
+    disabled.value(editor::format_rgb(*colors.disabled).c_str());
+    disabled.do_callback();
+    apply->do_callback();
+    if (modal.shown()) modal.hide();
+  });
+  const auto draft = editor::edit_editor_appearance({}, root, Access::profiles(app), Access::preview(app));
+  if (!expect(drive.delivered() && draft && draft->overrides[role_index] == colors,
+              "Apply keeps all six edited parts, even a border at 1:1")) return;
+  if (!expect(!editor::save_platform_appearance(*draft, false) &&
+                  editor::load_platform_appearance().appearance == *draft,
+              "all six edited parts survive platform persistence")) return;
+#ifndef _WIN32
+  std::ifstream file(editor::editor_appearance_path(), std::ios::binary);
+  const std::string json{std::istreambuf_iterator<char>{file}, {}};
+  expect(json.find(R"("button":{"fill":"#303030","text":"#F0F0F0","border":"#303030","hover":"#454545","selection":"#3C434B","disabled":"#91B7D1"})") !=
+             std::string::npos,
+         "Linux writes the six edited parts in Fill, Text, Border, Hover, Selection, Disabled order");
+#endif
+}
+
+} // namespace
+
 // DesignSystem.md, Roles: Appearance names the first role below a floor with
 // the warning glyph and Apply refuses until the colours are readable again.
 void linux_editor_appearance_contrast_floor_dialog() {
@@ -404,6 +565,8 @@ void linux_editor_appearance_contrast_floor_dialog() {
     std::cout << "Not applicable: a desktop contrast theme sets the overrides aside\n";
     return;
   }
+  appearance_preserves_role_parts(root);
+  appearance_edits_role_parts();
   constexpr auto list_role = static_cast<int>(editor::EditorRole::list);
   const std::string refusal = "Lists: Text / Fill contrast is 1.1:1; at least 4.5:1 is required.";
   struct Dialog {
@@ -566,7 +729,8 @@ void linux_editor_appearance_painted_pairs_dialog() {
   std::map<std::string, int> counts;
   for (const auto &pair : pairs) {
     std::string key(editor::role_label(pair.text));
-    key += pair.ink == TextInk::verbose ? " (verbose) -> " : " -> ";
+    key += pair.ink == TextInk::disabled ? " (disabled) -> "
+           : pair.ink == TextInk::verbose ? " (verbose) -> " : " -> ";
     key += editor::role_label(pair.ground.role);
     key += pair.ground.input_field ? " field" : "";
     key += pair.ground.part == SurfacePart::selection ? " selection" : " fill";
@@ -653,7 +817,7 @@ void linux_editor_appearance_painted_pairs_dialog() {
     selection_warned = status_line(modal) == std::pair<std::string, editor::StatusKind>{
                                                  lists_refusal, editor::StatusKind::warning};
     apply->do_callback();
-    selection_refused = modal.shown() && role->value() == lists && Fl::focus() == text &&
+    selection_refused = modal.shown() && role->value() == lists && Fl::focus() == selection &&
                         status_line(modal).first == lists_refusal;
     selection->value("");
     selection->do_callback();
@@ -712,7 +876,21 @@ void linux_editor_fixed_painters_in_real_tree() {
   expect(profiles->size() > 0 && cooldowns->size() > 0 && !cooldowns->visible_r() &&
              reason->label() && *reason->label(),
          "finding painters does not depend on an empty browser or a visible tab");
-  (void)tree_contract();
+  const auto painted = tree_contract();
+  const auto count_disabled = [&](EditorRole role, PaintedSurface ground) {
+    return std::count(painted.begin(), painted.end(), PaintedTextPair{role, TextInk::disabled, ground});
+  };
+  expect(count_disabled(EditorRole::label, {EditorRole::window}) == 1 &&
+             count_disabled(EditorRole::button, {EditorRole::button}) == 1 &&
+             count_disabled(EditorRole::checkbox, {EditorRole::window}) == 1,
+         "the main tree collects deduplicated disabled Labels, Buttons and Check boxes on their surfaces");
+  expect(count_disabled(EditorRole::edit, {EditorRole::window}) == 1 &&
+             count_disabled(EditorRole::edit, {EditorRole::edit, true}) == 1 &&
+             count_disabled(EditorRole::edit, {EditorRole::status, true}) == 1,
+         "the main tree collects disabled choices on Window and disabled field values on their own fills");
+  expect(std::none_of(painted.begin(), painted.end(), [](const auto &pair) {
+           return pair.ink == TextInk::disabled && pair.ground.part == SurfacePart::selection;
+         }), "tab selection grounds do not contribute disabled pairs");
   expect(painted_text_pairs(*reason, nullptr, nullptr, true) == std::vector{reason_pair},
          "a labelled reason contributes its fixed ink only, not a generic Labels pair");
   const PaintedTextPair caption{EditorRole::label, TextInk::role_text, {EditorRole::window}};
@@ -732,7 +910,9 @@ void linux_editor_fixed_painters_in_real_tree() {
              painted_text_pairs(*reason, nullptr, nullptr, true) == std::vector{reason_pair},
          "a hidden reason with an empty label still contributes its declaration");
   EditorAppearance copper;
-  copper.overrides[static_cast<std::size_t>(EditorRole::sidebar)].fill = 0x444444;
+  auto &parts = copper.overrides[static_cast<std::size_t>(EditorRole::sidebar)];
+  parts.fill = 0x444444;
+  parts.disabled = 0xABABAB;
   const auto failure = first_role_contrast_failure(copper, SystemRoleColors{}, tree_contract());
   expect(failure && failure->purpose == PaintedPurpose::empty_list_hint &&
              failure->ground == EditorRole::sidebar && !failure->dimmed,
@@ -781,9 +961,10 @@ void linux_editor_fixed_ink_appearance_dialog() {
   auto *preview = EditorAppTestAccess::preview(app);
   window.show();
   Fl::check();
-  const EditorAppearance copper;
+  EditorAppearance copper;
   expect(profiles->size() == 0, "the private Copper Profiles list starts empty");
   constexpr auto sidebar = static_cast<int>(EditorRole::sidebar);
+  copper.overrides[sidebar].disabled = 0xABABAB;
   const std::string refusal = "Profile list: empty-list hint contrast is " +
       contrast_ratio_label(rgb_contrast_ratio(editor_tokens(copper).subtext, 0x444444)) +
       " on the fill; at least 4.5:1 is required.";

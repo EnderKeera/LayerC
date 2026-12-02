@@ -334,10 +334,11 @@ void appearance_checks_diagnostics_both_modes() {
     if (!expect(role && fill && apply, "find the Appearance controls")) return;
     role->value(static_cast<int>(editor::EditorRole::status));
     role->do_callback();
-    fill->value("#444444");
+    // This fill keeps the default disabled ink above the 3:1 floor.
+    fill->value("#343434");
     fill->do_callback();
     const auto [summary_ink, ground] = colors(*details);
-    expect(summary->value() && ground == 0x444444U &&
+    expect(summary->value() && ground == 0x343434U &&
                editor::rgb_contrast_ratio(summary_ink, ground) >= 4.5,
            "live preview paints the modeless details field and its Summary pair is readable");
     const auto warning = editor::accessibility::accessible_description(*fill);

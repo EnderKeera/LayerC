@@ -134,6 +134,14 @@ EditorTokens editor_tokens(const EditorAppearance &appearance) noexcept {
   return tokens;
 }
 
+RoleStateColors role_state_colors(const EditorRole role, const EditorTokens &tokens,
+                                  const RoleOverride &overrides) noexcept {
+  const bool button_hover = role == EditorRole::button || role == EditorRole::toolbar ||
+                            role == EditorRole::checkbox || role == EditorRole::count;
+  return {overrides.hover.value_or(button_hover ? tokens.button_hover : tokens.row_hover),
+          overrides.disabled.value_or(tokens.disabled), overrides.hover.has_value()};
+}
+
 DesktopTextMetrics desktop_text_metrics(const std::optional<int> pixels) noexcept {
   const int size = std::max(11, pixels.value_or(14));
   return {std::min(size, 14), std::max(1.0F, static_cast<float>(size) / 14.0F)};
@@ -183,35 +191,55 @@ RoleColors resolved_role_colors(const EditorAppearance &appearance,
   return colors;
 }
 
-// One role's own pairs: Text / Fill, Text / Hover on the painted Buttons
-// hover fill, then Text / Selection where the selection sits behind text.
+// Check the existing text pairs before the new pairs for each role.
 std::optional<RoleContrastFailure> nominal_role_failure(
-    const EditorAppearance &appearance, const SystemRoleColors &system,
-    const EditorRole role, const bool input_field,
-    const std::optional<std::uint32_t> button_hover_fill) {
+    const EditorAppearance &appearance, const SystemRoleColors &system, const EditorTokens &tokens,
+    const EditorRole role, const std::optional<std::uint32_t> button_hover_fill) {
   const bool system_theme = appearance.theme == EditorTheme::system;
+  const bool system_choice = system_theme && role == EditorRole::edit;
   const auto &item = appearance.overrides[static_cast<std::size_t>(role)];
-  const auto colors = resolved_role_colors(appearance, system, role, input_field);
+  const auto colors = resolved_role_colors(appearance, system, role, true);
+  const auto choice = system_choice ? resolved_role_colors(appearance, system, role, false) : colors;
+  const auto parts = role_state_colors(role, tokens, item);
   // Check boxes draw their selection colour as the mark, not behind text.
-  // Disabled / Fill arrives with the role parts (K3c).
   const bool selection_behind_text = role == EditorRole::button ||
                                      role == EditorRole::list || role == EditorRole::sidebar;
-  const auto measure = [&](const ContrastPairKind pair, const std::uint32_t background,
+  const auto measure = [&](const ContrastPairKind pair, const std::uint32_t foreground,
+                           const std::uint32_t background,
                            const bool overridden) -> std::optional<RoleContrastFailure> {
     if (system_theme && !overridden) return std::nullopt;
-    const double ratio = rgb_contrast_ratio(colors.text, background);
+    const double ratio = rgb_contrast_ratio(foreground, background);
     if (ratio < contrast_floor(pair)) return RoleContrastFailure{role, pair, ratio, {}, SurfacePart::fill};
     return std::nullopt;
   };
-  if (auto failure = measure(ContrastPairKind::text_fill, colors.fill,
-                             item.text.has_value() || item.fill.has_value()))
+  const bool text_or_fill = item.text.has_value() || item.fill.has_value();
+  if (auto failure = measure(ContrastPairKind::text_fill, colors.text, colors.fill, text_or_fill))
     return failure;
-  if (role == EditorRole::button && button_hover_fill)
-    if (auto failure = measure(ContrastPairKind::text_hover, *button_hover_fill, item.text.has_value()))
+  if (system_choice)
+    if (auto failure = measure(ContrastPairKind::text_fill, choice.text, choice.fill, text_or_fill))
       return failure;
-  if (!selection_behind_text) return std::nullopt;
-  return measure(ContrastPairKind::text_selection, colors.selection,
-                 item.text.has_value() || item.selection.has_value());
+  const bool text_or_hover = item.text.has_value() || parts.hover_override;
+  if (role == EditorRole::button) {
+    const auto hover = system_theme
+        ? (parts.hover_override ? std::optional{parts.hover} : std::nullopt) : button_hover_fill;
+    if (hover)
+      if (auto failure = measure(ContrastPairKind::text_hover, colors.text, *hover, text_or_hover))
+        return failure;
+  }
+  if (selection_behind_text)
+    if (auto failure = measure(ContrastPairKind::text_selection, colors.text, colors.selection,
+                               item.text.has_value() || item.selection.has_value()))
+      return failure;
+  const auto disabled_fill = [&](const std::uint32_t fill) {
+    return measure(ContrastPairKind::disabled_fill, parts.disabled, fill,
+                   item.disabled.has_value() || item.fill.has_value());
+  };
+  if (auto failure = disabled_fill(colors.fill)) return failure;
+  if (system_choice)
+    if (auto failure = disabled_fill(choice.fill)) return failure;
+  if (role == EditorRole::edit && (!system_theme || parts.hover_override))
+    return measure(ContrastPairKind::text_hover, choice.text, parts.hover, text_or_hover);
+  return std::nullopt;
 }
 
 } // namespace
@@ -219,10 +247,11 @@ std::optional<RoleContrastFailure> nominal_role_failure(
 std::optional<RoleContrastFailure>
 first_role_contrast_failure(const EditorAppearance &appearance,
                             const std::array<RoleColors, editor_role_count> &system_roles) {
+  const auto &window = system_roles[static_cast<std::size_t>(EditorRole::window)];
   const SystemRoleColors system{
       system_roles, system_roles,
-      system_roles[static_cast<std::size_t>(EditorRole::status)].text,
-      system_roles[static_cast<std::size_t>(EditorRole::window)].text};
+      system_roles[static_cast<std::size_t>(EditorRole::status)].text, window.text,
+      fltk_inactive_rgb(window.text, window.fill)};
   return first_role_contrast_failure(appearance, system, {});
 }
 
@@ -231,17 +260,12 @@ first_role_contrast_failure(const EditorAppearance &appearance, const SystemRole
                             const std::span<const PaintedTextPair> painted,
                             const std::optional<std::uint32_t> button_hover_fill) {
   const bool system_theme = appearance.theme == EditorTheme::system;
-  for (std::size_t index = 0; index < editor_role_count; ++index) {
-    const auto role = static_cast<EditorRole>(index);
-    if (auto failure = nominal_role_failure(appearance, system, role, true, button_hover_fill))
-      return failure;
-    // Under System a choice fills with the window colour, a field with the
-    // input colour: the edit role is measured as both.
-    if (system_theme && role == EditorRole::edit)
-      if (auto failure = nominal_role_failure(appearance, system, role, false, std::nullopt))
-        return failure;
-  }
   auto tokens = editor_tokens(appearance);
+  if (system_theme) tokens.disabled = system.disabled;
+  for (std::size_t index = 0; index < editor_role_count; ++index)
+    if (auto failure = nominal_role_failure(appearance, system, tokens,
+                                          static_cast<EditorRole>(index), button_hover_fill))
+      return failure;
   const auto window_index = static_cast<std::size_t>(EditorRole::window);
   auto partner = system.control[window_index].fill;
   if (system_theme) {
@@ -269,30 +293,61 @@ first_role_contrast_failure(const EditorAppearance &appearance, const SystemRole
     }
     const auto &text_item = appearance.overrides[static_cast<std::size_t>(pair.text)];
     const auto &ground_item = appearance.overrides[static_cast<std::size_t>(pair.ground.role)];
-    const bool selection = pair.ground.part == SurfacePart::selection;
-    const bool overridden = text_item.text.has_value() ||
+    const bool disabled = pair.ink == TextInk::disabled;
+    const bool selection = !disabled && pair.ground.part == SurfacePart::selection;
+    const bool overridden = (disabled ? text_item.disabled : text_item.text).has_value() ||
                             (selection ? ground_item.selection : ground_item.fill).has_value();
     if (system_theme && !overridden) continue;
     // Mono diagnostics keep the verbose ink until their role's text is set.
-    const auto ink = pair.ink == TextInk::verbose && !text_item.text
-                         ? tokens.verbose
+    const auto ink = disabled ? role_state_colors(pair.text, tokens, text_item).disabled
+                     : pair.ink == TextInk::verbose && !text_item.text ? tokens.verbose
                          : resolved_role_colors(appearance, system, pair.text,
                                                 pair.text != pair.ground.role ||
                                                     pair.ground.input_field)
                                .text;
     const auto ground = resolved_role_colors(appearance, system, pair.ground.role,
                                              pair.ground.input_field);
-    const auto kind = selection ? ContrastPairKind::text_selection : ContrastPairKind::text_fill;
+    const auto kind = disabled ? ContrastPairKind::disabled_fill
+                     : selection ? ContrastPairKind::text_selection : ContrastPairKind::text_fill;
     const double ratio = rgb_contrast_ratio(ink, selection ? ground.selection : ground.fill);
     if (ratio >= contrast_floor(kind)) continue;
     RoleContrastFailure failure{pair.text, kind, ratio, {}, SurfacePart::fill};
     if (pair.ground.role != pair.text) {
       failure.ground = pair.ground.role;
-      failure.ground_part = pair.ground.part;
+      failure.ground_part = selection ? SurfacePart::selection : SurfacePart::fill;
     }
     return failure;
   }
   return std::nullopt;
+}
+
+// Ordinary role pairs (primary and fixed ink have their own paths):
+//   pair              foreground  background  Win32 default
+//   Text / Fill       text        fill        text
+//   Disabled / Fill   disabled    fill        disabled
+//   Text / Hover      text        hover       hover
+//   Text / Selection  text        selection   selection
+RoleContrastFocus role_contrast_focus(const EditorAppearance &appearance,
+                                     const RoleContrastFailure &failure) noexcept {
+  RoleColorPart foreground = &RoleOverride::text;
+  RoleColorPart background = &RoleOverride::fill;
+  switch (failure.pair) {
+  case ContrastPairKind::text_fill: break;
+  case ContrastPairKind::disabled_fill: foreground = &RoleOverride::disabled; break;
+  case ContrastPairKind::text_hover: background = &RoleOverride::hover; break;
+  case ContrastPairKind::text_selection: background = &RoleOverride::selection; break;
+  }
+  const auto &item = appearance.overrides[static_cast<std::size_t>(failure.role)];
+  if (item.*foreground) return {failure.role, foreground};
+  if (failure.ground) {
+    const auto &ground = appearance.overrides[static_cast<std::size_t>(*failure.ground)];
+    const auto part = failure.ground_part == SurfacePart::selection
+        ? &RoleOverride::selection : &RoleOverride::fill;
+    return ground.*part ? RoleContrastFocus{*failure.ground, part}
+                        : RoleContrastFocus{failure.role, foreground};
+  }
+  const auto fallback = background == &RoleOverride::fill ? foreground : background;
+  return {failure.role, item.*background ? background : fallback};
 }
 
 std::string role_contrast_failure_text(const RoleContrastFailure &failure) {
@@ -434,7 +489,7 @@ std::string appearance_json(const EditorAppearance &appearance) {
   bool first_role = true;
   for (std::size_t index = 0; index < editor_role_count; ++index) {
     const auto &item = appearance.overrides[index];
-    if (!item.fill && !item.text && !item.selection) continue;
+    if (item == RoleOverride{}) continue;
     out += first_role ? ",\"overrides\":{" : ",";
     first_role = false;
     json::append_quoted(out, role_names[index]);
@@ -442,7 +497,10 @@ std::string appearance_json(const EditorAppearance &appearance) {
     bool first = true;
     append_color_member(out, first, "fill", item.fill);
     append_color_member(out, first, "text", item.text);
+    append_color_member(out, first, "border", item.border);
+    append_color_member(out, first, "hover", item.hover);
     append_color_member(out, first, "selection", item.selection);
+    append_color_member(out, first, "disabled", item.disabled);
     out += '}';
   }
   if (!first_role) out += '}';
@@ -480,15 +538,13 @@ std::variant<EditorAppearance, std::string> parse_appearance(const std::string_v
       const auto role = std::ranges::find(role_names, key);
       if (role == role_names.end()) return "unknown override role \"" + key + "\"";
       if (!value.is_object()) return "override " + key + " must be an object";
-      for (const auto &[field, ignored] : value.as_object()) {
-        (void)ignored;
-        if (field != "fill" && field != "text" && field != "selection")
-          return "unknown override colour \"" + field + "\" for " + key;
-      }
       auto &item = appearance.overrides[static_cast<std::size_t>(role - role_names.begin())];
       item.fill = color_field(value, "fill", error);
       item.text = color_field(value, "text", error);
+      item.border = color_field(value, "border", error);
+      item.hover = color_field(value, "hover", error);
       item.selection = color_field(value, "selection", error);
+      item.disabled = color_field(value, "disabled", error);
       if (!error.empty()) return key + ": " + error;
     }
   }

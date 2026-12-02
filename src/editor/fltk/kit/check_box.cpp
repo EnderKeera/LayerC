@@ -2,6 +2,7 @@
 
 #include "editor_appearance.hpp"
 #include "editor_color.hpp"
+#include "kit/disabled_ink.hpp"
 #include "kit/layout.hpp"
 #include "kit/metrics.hpp"
 #include "kit/pointer_state.hpp"
@@ -41,6 +42,7 @@ void draw_check(const Fl_Light_Button &button, const bool radio) {
   };
   const auto ink = control_ink(EditorRole::checkbox, rgb_of(button.color()));
   paint_check_box(row, state, ink);
+  note_disabled_label_role(&button, EditorRole::checkbox);
   button.Fl_Widget::draw_label(button.x() + offset, button.y(), label_width, button.h(), align);
   if (state.focused)
     paint_focus_ring({button.x(), button.y(),
@@ -68,6 +70,7 @@ EditorBounds paint_check_box(const EditorBounds &row, const CheckState state, co
   } else if (state.pressed || state.hot) {
     if (ink.state_outline) {
       outline = ink.accent;
+      if (!state.pressed && ink.hover_override) fill = ink.hover;
     } else if (state.pressed) {
       fill = ink.pressed;
     } else {

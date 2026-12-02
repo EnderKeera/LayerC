@@ -92,14 +92,16 @@ void appearance_mapping() {
       source.accent = accent;
       for (std::size_t i = 0; i < source.overrides.size(); ++i) {
         const auto n = static_cast<std::uint32_t>(i);
-        source.overrides[i] = {.fill = n, .text = n + 10U, .selection = n + 20U};
+        source.overrides[i] = {.fill = n, .text = n + 10U, .border = n + 20U,
+                               .hover = n + 30U, .selection = n + 40U, .disabled = n + 50U};
       }
       const auto native = editor::merge_editor_appearance(source, {});
       expect(native.theme == static_cast<platform::EditorTheme>(theme) &&
                  native.accent == accent.value_or(0), "theme and preset/explicit accent map");
       for (const auto &role : native.overrides)
-        expect(role.fields == (platform::editor_fill | platform::editor_text | platform::editor_selection),
-               "each editable field maps to the shared role bit");
+        expect(role.fields == (platform::editor_fill | platform::editor_text | platform::editor_border |
+                               platform::editor_hover | platform::editor_selection | platform::editor_disabled),
+               "all six parts map to their shared role bits");
       expect(editor::to_editor_appearance(native) == source, "appearance round trips for each theme");
     }
   }
@@ -122,18 +124,24 @@ void shared_appearance_record() {
     role.disabled = 0x808080U;
   }
   if (!expect(static_cast<bool>(platform::write_editor_appearance(native)), "seed Win32 appearance")) return;
-  editor::EditorAppearance choice;
+  const auto loaded = editor::load_platform_appearance();
+  if (!expect(loaded.error.empty() && loaded.appearance == editor::to_editor_appearance(native),
+              "FLTK loads the shared appearance record")) return;
+  auto choice = loaded.appearance;
   choice.theme = editor::EditorTheme::plum;
+  choice.overrides.front().border.reset();
   choice.overrides.front().selection = 0;
+  for (auto &part : choice.overrides) part.fill.reset();
   expect(!editor::save_platform_appearance(choice, false), "save through the FLTK appearance store");
   const auto saved = platform::read_editor_appearance();
   if (!expect(saved.value.has_value(), "Win32 reads FLTK's save")) return;
   for (std::size_t i = 0; i < saved.value->overrides.size(); ++i) {
     const auto &role = saved.value->overrides[i];
-    const auto preserved = platform::editor_border | platform::editor_hover | platform::editor_disabled;
-    const auto fields = i == 0 ? preserved | platform::editor_selection : preserved;
-    expect(role.fields == fields && role.border == 1 && role.hover == 2 && role.disabled == 0x808080U,
-           "Win32-only fields and values survive and stale FLTK fields are replaced");
+    constexpr auto preserved = platform::editor_hover | platform::editor_disabled;
+    const auto fields = preserved | (i == 0 ? platform::editor_selection : platform::editor_border);
+    expect(role.fields == fields && role.fill == 0 && role.border == (i == 0 ? 0U : 1U) &&
+               role.hover == 2 && role.disabled == 0x808080U,
+           "the save clears unset parts and preserves the mapped role parts");
   }
   expect(editor::load_platform_appearance().appearance == choice, "FLTK reads its saved choice");
 }
@@ -174,10 +182,9 @@ void unreadable_appearance_record_requires_consent() {
   if (!expect(static_cast<bool>(platform::write_editor_appearance(native)), "restore a readable record")) return;
   expect(!editor::save_platform_appearance(choice, false), "retry merges the readable record without consent");
   const auto merged = platform::read_editor_appearance();
-  expect(merged.value && merged.value->overrides[buttons].fields == platform::editor_hover &&
-             merged.value->overrides[buttons].hover == native.overrides[buttons].hover &&
+  expect(merged.value && merged.value->overrides[buttons].fields == 0 &&
              editor::to_editor_appearance(*merged.value) == choice,
-         "the saved choice keeps the retained hover from the fresh merge read");
+         "the saved choice clears the fresh record's Hover when unset");
 
   if (!expect(invalidate_appearance(), "the merge read fails again")) return;
   expect(!editor::save_platform_appearance(choice, true), "consent replaces the unreadable record");
@@ -694,10 +701,11 @@ bool drive_appearance_dialogs(const std::function<void()> &run,
 
 // Runs `action` on the Appearance dialog once FLTK has mapped it.
 std::optional<editor::EditorAppearance>
-drive_appearance(Fl_Window &root, ModalAction action, bool &delivered) {
+drive_appearance(Fl_Window &root, ModalAction action, bool &delivered,
+                 const editor::EditorAppearance &initial = {}) {
   std::optional<editor::EditorAppearance> result;
   delivered = drive_appearance_dialogs([&] {
-    result = editor::edit_editor_appearance({}, root, nullptr, nullptr);
+    result = editor::edit_editor_appearance(initial, root, nullptr, nullptr);
   }, {std::move(action)});
   return result;
 }
@@ -721,6 +729,7 @@ void appearance_contrast_theme_sets_fixed_ink_aside() {
   constexpr auto index = static_cast<std::size_t>(role);
   draft.overrides[index].fill = 0x444444;
   draft.overrides[index].text = 0xFFFFFF;
+  draft.overrides[index].disabled = 0xABABAB;
   const auto pairs = editor::painted_text_pairs(root, profiles, preview, true);
   const auto failure = editor::first_role_contrast_failure(draft, editor::SystemRoleColors{}, pairs);
   expect(failure && failure->purpose == editor::PaintedPurpose::empty_list_hint &&
@@ -806,8 +815,7 @@ std::pair<std::string, bool> appearance_line(Fl_Window &modal) {
   return {"<no mark>", false};
 }
 
-// review layer55 F-01: FLTK's Appearance measures the shared record the
-// Win32 editor paints, with the hover part FLTK keeps but cannot edit.
+// review layer55 F-01: FLTK's Appearance measures the record it shares with Win32.
 void appearance_shared_record_floors() {
   const SettingsFixture fixture;
   if (!expect(fixture.ready(), "isolate registry and profile store")) return;
@@ -820,21 +828,24 @@ void appearance_shared_record_floors() {
     native.overrides[buttons].hover = hover;
     return static_cast<bool>(platform::write_editor_appearance(native));
   };
-  editor::EditorAppearance white_text;
+  if (!expect(seed(0x101010U), "seed a dark Buttons hover")) return;
+  auto white_text = editor::load_platform_appearance().appearance;
   white_text.overrides[buttons].text = 0xFFFFFFU;
-  expect(!editor::first_role_contrast_failure(white_text, {}),
-         "white Buttons text clears FLTK's own floors");
-  if (!expect(seed(0x101010U), "seed a dark retained Buttons hover")) return;
   expect(!editor::shared_appearance_failure(white_text),
-         "white text reads on the dark hover the Win32 editor paints");
-  if (!expect(seed(0xFFFFFFU), "seed a white retained Buttons hover")) return;
+         "white text reads on the loaded dark hover the Win32 editor paints");
+  if (!expect(seed(0xFFFFFFU), "seed a white Buttons hover")) return;
+  const auto initial = editor::load_platform_appearance().appearance;
+  white_text = initial;
+  white_text.overrides[buttons].text = 0xFFFFFFU;
   const std::string refusal =
       "Buttons: Text / Hover contrast is 1.0:1; at least 4.5:1 is required.";
   const auto failure = editor::shared_appearance_failure(white_text);
   expect(failure && failure->role == editor::EditorRole::button &&
              failure->pair == editor::ContrastPairKind::text_hover && !failure->ground &&
              editor::role_contrast_failure_text(*failure) == refusal,
-         "white text on the retained white hover refuses in the Win32 editor's words");
+         "white text on the loaded white hover refuses in the Win32 editor's words");
+  expect(!editor::shared_appearance_failure({}),
+         "an unset FLTK hover is not reintroduced from the shared record");
 
   Fl_Double_Window root(220, 100, "Appearance shared record fixture");
   root.end();
@@ -857,20 +868,24 @@ void appearance_shared_record_floors() {
     apply->do_callback();
     refused = modal.shown() && role->value() == static_cast<int>(buttons) &&
               Fl::focus() == text && appearance_line(modal).first == refusal;
-    if (!refused) return;
-    const auto kept = platform::read_editor_appearance();
-    expect(kept.value && kept.value->overrides[buttons].fields == platform::editor_hover &&
-               kept.value->overrides[buttons].hover == 0xFFFFFFU,
-           "the refused draft leaves the shared record unchanged");
+  }, delivered, initial);
+  expect(delivered && warned, "the dialog warns with the shared record's refusal");
+  expect(described, "the role text field is described by the warning line");
+  expect(refused, "Apply refuses the loaded pair, selects Buttons and focuses its text");
+  expect(!refused_result, "the unreadable loaded hover draft was not applied");
+  const auto kept = platform::read_editor_appearance();
+  expect(kept.value && kept.value->overrides[buttons].fields == platform::editor_hover &&
+             kept.value->overrides[buttons].hover == 0xFFFFFFU,
+         "the refused draft leaves the shared record unchanged");
 
+  const auto default_hover_result = drive_appearance(root, [&](Fl_Window &modal) {
+    auto *role = dynamic_cast<Fl_Choice *>(child(modal, "Role"));
+    auto *text = dynamic_cast<Fl_Input *>(child(modal, "Role text"));
+    auto *apply = child(modal, "Apply");
     auto *selection = dynamic_cast<Fl_Input *>(child(modal, "Role selection"));
-    if (!expect(selection && seed(0x101010U), "give the retained Win32 hover a readable fill"))
-      return;
-    editor::EditorAppearance draft;
-    draft.overrides[buttons].text = 0x9D9D9DU;
-    draft.overrides[buttons].selection = 0x1F1F1FU;
-    expect(!editor::shared_appearance_failure(draft),
-           "the draft clears the shared record floors independently of the FLTK hover");
+    if (!expect(role && text && apply && selection, "the dialog owns the Buttons color controls")) return;
+    role->value(static_cast<int>(buttons));
+    role->do_callback();
     const std::string hover_refusal =
         "Buttons: Text / Hover contrast is 4.3:1; at least 4.5:1 is required.";
     selection->value("#1F1F1F");
@@ -886,12 +901,8 @@ void appearance_shared_record_floors() {
     expect(modal.shown() && Fl::focus() == text && appearance_line(modal).first == hover_refusal,
            "Apply refuses the painted hover pair and focuses Buttons text");
   }, delivered);
-  expect(delivered && warned, "the dialog warns with the shared record's refusal");
-  expect(described, "the role text field is described by the warning line");
-  expect(refused, "Apply refuses the shared pair, selects Buttons and focuses its text");
-  expect(!refused_result, "the unreadable painted hover draft was not applied");
+  expect(delivered && !default_hover_result, "the unreadable default hover draft was not applied");
 
-  if (!expect(seed(0xFFFFFFU), "restore the white retained Buttons hover")) return;
   // A contrast theme sets every floor aside, the shared record's included.
   platform::set_native_high_contrast_override(true);
   bool quiet{};
@@ -907,11 +918,39 @@ void appearance_shared_record_floors() {
     const auto [line, warning] = appearance_line(modal);
     quiet = !warning && line == "A contrast theme is on, so Windows colors are in use.";
     apply->do_callback();
-  }, delivered);
+  }, delivered, initial);
   expect(delivered && quiet, "a contrast theme shows its notice instead of the shared refusal");
-  expect(contrast_result && contrast_result->overrides[buttons].text == 0xFFFFFFU,
-         "Apply keeps the draft while a contrast theme is on");
+  expect(contrast_result && contrast_result->overrides[buttons].text == 0xFFFFFFU &&
+             contrast_result->overrides[buttons].hover == 0xFFFFFFU,
+         "Apply keeps the loaded hover and edited text while a contrast theme is on");
   platform::set_native_high_contrast_override(false);
+  const auto six_parts = drive_appearance(root, [](Fl_Window &modal) {
+    auto *role = dynamic_cast<Fl_Choice *>(child(modal, "Role"));
+    auto *apply = child(modal, "Apply");
+    if (!expect(role && apply, "Appearance owns Role and Apply")) return;
+    role->value(static_cast<int>(buttons));
+    role->do_callback();
+    const std::pair<const char *, const char *> edits[]{
+        {"Role fill", "#303030"}, {"Role text", "#F0F0F0"}, {"Role border", "#303030"},
+        {"Role hover", "#454545"}, {"Role selection", "#3C434B"}, {"Role disabled", "#91B7D1"}};
+    for (const auto &[label, value] : edits) {
+      auto *field = dynamic_cast<Fl_Input *>(child(modal, label));
+      if (!expect(field, label)) return;
+      field->value(value);
+    }
+    apply->do_callback();
+  }, delivered);
+  if (expect(delivered && six_parts, "Apply accepts all six edited parts and a 1:1 border") &&
+      expect(!editor::save_platform_appearance(*six_parts, false), "save the edited Windows record")) {
+    const auto record = platform::read_editor_appearance();
+    const auto fields = platform::editor_fill | platform::editor_text | platform::editor_border |
+                        platform::editor_hover | platform::editor_selection | platform::editor_disabled;
+    expect(record.value && record.value->overrides[buttons].fields == fields &&
+               record.value->overrides[buttons].border == 0x303030U &&
+               record.value->overrides[buttons].hover == 0x454545U &&
+               record.value->overrides[buttons].disabled == 0x91B7D1U,
+           "the Windows record stores all six edited bits and the new colors");
+  }
   editor::apply_editor_appearance({}, root);
 }
 
@@ -1010,13 +1049,14 @@ void appearance_primary_button_and_system_floors() {
   later.overrides.front().fields = platform::editor_border;
   later.overrides[buttons].fields = platform::editor_hover;
   later.overrides[buttons].hover = 0xF3F3F3U;
-  expect(static_cast<bool>(platform::write_editor_appearance(later)),
-         "a later registry record carries an unreadable Win32-only part");
-  const auto hover = editor::shared_appearance_failure(system);
-  expect(hover && hover->role == editor::EditorRole::button &&
+  if (!expect(static_cast<bool>(platform::write_editor_appearance(later)),
+              "a later registry record carries an unreadable hover")) return;
+  const auto loaded = editor::load_platform_appearance();
+  const auto hover = editor::shared_appearance_failure(loaded.appearance);
+  expect(loaded.error.empty() && hover && hover->role == editor::EditorRole::button &&
              hover->pair == editor::ContrastPairKind::text_hover && !hover->primary_button,
-         "a retained System hover checks its pair even with an unrelated border override");
-  const auto refused = editor::save_platform_appearance(system, false);
+         "a loaded System hover checks its pair even with an unrelated border override");
+  const auto refused = editor::save_platform_appearance(loaded.appearance, false);
   const auto kept = platform::read_editor_appearance();
   expect(refused && !refused->unreadable &&
              refused->text.find("Buttons: Text / Hover contrast is 1.0:1") != std::string::npos &&

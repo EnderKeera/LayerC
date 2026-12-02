@@ -13,6 +13,7 @@
 #include <FL/Fl_Browser_.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Input_.H>
+#include <FL/Fl_Light_Button.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_draw.H>
 
@@ -69,19 +70,20 @@ const Fl_Widget *state_widget(const EditorBounds &box) {
   return nullptr;
 }
 
-const Fl_Widget *inactive_box_owner(const Fl_Group &group, const EditorBounds &box,
-                                    const Fl_Color color) {
+const Fl_Widget *matching_box_owner(const Fl_Group &group, const EditorBounds &box,
+                                    const Fl_Color color, const bool enabled) {
   for (int i = group.children(); i-- > 0;) {
     const auto *widget = group.child(i);
     if (!widget->visible() || widget->as_window()) continue;
     if (const auto *nested = widget->as_group()) {
-      if (const auto *owner = inactive_box_owner(*nested, box, color)) return owner;
+      if (const auto *owner = matching_box_owner(*nested, box, color, enabled)) return owner;
     } else if (const auto *button = dynamic_cast<const Fl_Button *>(widget)) {
-      if (button->active_r()) continue;
+      if ((button->active_r() != 0) != enabled) continue;
       if (matches(button, box) && (button->color() == color || button->selection_color() == color))
         return button;
     } else if (const auto *input = dynamic_cast<const Fl_Input_ *>(widget)) {
-      if (matches(input, box) && input->color() == color && !input->active_r()) return input;
+      if (matches(input, box) && input->color() == color && (input->active_r() != 0) == enabled)
+        return input;
     }
   }
   return nullptr;
@@ -90,7 +92,34 @@ const Fl_Widget *inactive_box_owner(const Fl_Group &group, const EditorBounds &b
 const Fl_Widget *box_owner(const EditorBounds &box, const Fl_Color color, const bool enabled) {
   if (const auto *widget = state_widget(box)) return widget;
   const auto *window = Fl_Window::current();
-  return enabled || !window ? nullptr : inactive_box_owner(*window, box, color);
+  return enabled || !window ? nullptr : matching_box_owner(*window, box, color, false);
+}
+
+EditorRole idle_border_role(const EditorBounds &box, const Fl_Color color, const bool enabled) {
+  constexpr auto button = static_cast<std::size_t>(EditorRole::button);
+  constexpr auto edit = static_cast<std::size_t>(EditorRole::edit);
+  const auto &overrides = style_appearance.overrides;
+  const auto *window = Fl_Window::current();
+  if (!enabled || !window || contrast_palette || (!overrides[button].border && !overrides[edit].border))
+    return EditorRole::count;
+  const auto *owner = matching_box_owner(*window, box, color, true);
+  if (dynamic_cast<const Fl_Button *>(owner)) return EditorRole::button;
+  if (dynamic_cast<const Fl_Input_ *>(owner)) return EditorRole::edit;
+  return EditorRole::count;
+}
+
+void hint_box_label(const Fl_Widget *owner, const bool enabled) {
+  if (enabled) {
+    kit::clear_disabled_label_hint();
+  } else if (dynamic_cast<const Fl_Light_Button *>(owner)) {
+    kit::note_disabled_label_role(owner, EditorRole::checkbox);
+  } else if (dynamic_cast<const Fl_Button *>(owner)) {
+    kit::note_disabled_label_role(owner, EditorRole::button);
+  } else if (dynamic_cast<const Fl_Input_ *>(owner)) {
+    kit::note_disabled_label_role(owner, EditorRole::edit);
+  } else {
+    kit::clear_disabled_label_hint();
+  }
 }
 
 std::uint32_t outline_for(const kit::ControlInk &ink, const bool enabled) {
@@ -125,8 +154,9 @@ void focus_box(Fl_Boxtype, const int x, const int y, const int w, const int h,
   draw_editor_focus(x, y, w, h, is_primary_button(*focus));
 }
 
-void no_box(int, int, int, int, Fl_Color) {}
+void no_box(int, int, int, int, Fl_Color) { kit::clear_disabled_label_hint(); }
 void solid_box(int x, int y, int w, int h, Fl_Color color) {
+  kit::clear_disabled_label_hint();
   fl_rectf(x, y, w, h, Fl::box_color(color));
 }
 
@@ -134,11 +164,12 @@ void flat_frame(const int x, const int y, const int w, const int h, const Fl_Col
   const EditorBounds box{x, y, w, h};
   const bool enabled = Fl::draw_box_active() != 0;
   const auto *widget = box_owner(box, color, enabled);
+  hint_box_label(widget, enabled);
   if (dynamic_cast<const Fl_Input_ *>(widget) && focused_field(widget)) {
     draw_editor_focus(x, y, w, h);
   } else {
     const auto fill = Fl::box_color(color);
-    const auto ink = kit::control_ink(EditorRole::count, rgb_of(fill));
+    const auto ink = kit::control_ink(idle_border_role(box, color, enabled), rgb_of(fill));
     kit::paint_control_outline(box, outline_for(ink, enabled));
     focused_frame(box);
   }
@@ -148,6 +179,7 @@ void flat_box(const int x, const int y, const int w, const int h, const Fl_Color
   const EditorBounds box{x, y, w, h};
   const bool enabled = Fl::draw_box_active() != 0;
   const auto *widget = box_owner(box, color, enabled);
+  hint_box_label(widget, enabled);
   if (const auto *button = dynamic_cast<const Fl_Button *>(widget)) {
     const bool pressed = button->value() != 0;
     const auto fill = rgb_of(pressed || !enabled ? button->color() : color);
@@ -157,7 +189,7 @@ void flat_box(const int x, const int y, const int w, const int h, const Fl_Color
     kit::paint_field(box, {.enabled = enabled, .focused = focused_field(widget)},
                      kit::control_ink(EditorRole::edit, rgb_of(color)));
   } else {
-    const auto ink = kit::control_ink(EditorRole::count, rgb_of(Fl::box_color(color)));
+    const auto ink = kit::control_ink(idle_border_role(box, color, enabled), rgb_of(Fl::box_color(color)));
     kit::paint_control_box(box, ink.fill, outline_for(ink, enabled));
     focused_frame(box);
   }
@@ -165,14 +197,17 @@ void flat_box(const int x, const int y, const int w, const int h, const Fl_Color
 
 void primary_button_box(const int x, const int y, const int w, const int h, const Fl_Color color) {
   const EditorBounds box{x, y, w, h};
-  const auto *button = dynamic_cast<const Fl_Button *>(state_widget(box));
-  kit::paint_button(box, {.enabled = Fl::draw_box_active() != 0,
+  const bool enabled = Fl::draw_box_active() != 0;
+  const auto *button = dynamic_cast<const Fl_Button *>(box_owner(box, color, enabled));
+  kit::note_disabled_label_role(enabled ? nullptr : button, EditorRole::button);
+  kit::paint_button(box, {.enabled = enabled,
                           .hot = button && kit::hot_widget() == button,
                           .pressed = button && button->value() != 0,
                           .primary = true}, kit::control_ink(EditorRole::button, rgb_of(color)));
 }
 
 void bar_box(const int x, const int y, const int w, const int h, const Fl_Color color) {
+  kit::clear_disabled_label_hint();
   const Fl_Color fill = Fl::box_color(color);
   fl_rectf(x, y, w, h, fill);
   fl_color(contrast_palette ? fl_of(contrast_palette->tokens.divider)
@@ -320,10 +355,12 @@ void EditorChoice::draw() {
     selected.type = static_cast<uchar>(item->labeltype());
   }
   const auto ink = kit::control_ink(EditorRole::edit, rgb_of(color()));
+  kit::note_disabled_label_role(this, EditorRole::edit);
   kit::paint_dropdown({x(), y(), w(), h()},
                       {.enabled = active_r() != 0, .hot = kit::hot_widget() == this,
                        .focused = Fl::focus() == this && has_visible_focus(this),
                        .open = popup_owner() == this}, ink, selected);
+  kit::note_disabled_label_role(this, EditorRole::edit);
   draw_label();
 }
 

@@ -255,6 +255,26 @@ void appearance_persistence() {
              !std::get<EditorAppearance>(legacy).accent &&
              theme_role_colors(std::get<EditorAppearance>(legacy), EditorRole::list)->selection == 0x2C423F,
          "existing version-one files without accent retain the preset");
+  const std::string three_parts = "{\"appearanceVersion\":1,\"theme\":\"teal\","
+      "\"overrides\":{\"edit\":{\"fill\":\"#101010\",\"text\":\"#F3F3F3\",\"selection\":\"#123456\"}}}\n";
+  const auto three_parsed = parse_appearance(three_parts);
+  if (expect(std::holds_alternative<EditorAppearance>(three_parsed), "load a three-part appearance")) {
+    auto all_parts = std::get<EditorAppearance>(three_parsed);
+    expect(appearance_json(all_parts) == three_parts, "a three-part appearance round-trips byte-for-byte");
+    auto &parts = all_parts.overrides[static_cast<std::size_t>(EditorRole::edit)];
+    parts.border = 0;
+    parts.hover = 0xABCDEF;
+    parts.disabled = 0x808080;
+    const std::string six_parts = "{\"appearanceVersion\":1,\"theme\":\"teal\","
+        "\"overrides\":{\"edit\":{\"fill\":\"#101010\",\"text\":\"#F3F3F3\",\"border\":\"#000000\","
+        "\"hover\":\"#ABCDEF\",\"selection\":\"#123456\",\"disabled\":\"#808080\"}}}\n";
+    expect(appearance_json(all_parts) == six_parts && parse_appearance(six_parts) == decltype(three_parsed){all_parts},
+           "all six role parts round-trip in Win32 order, including explicit black");
+    auto with_unknown = six_parts;
+    with_unknown.insert(with_unknown.find("\"disabled\""), "\"future\":{\"data\":7},");
+    expect(parse_appearance(with_unknown) == decltype(three_parsed){all_parts},
+           "an unknown override member is ignored without dropping any known role parts");
+  }
   const std::string invalid_text = "{\"appearanceVersion\":1,\"theme\":\"neon\"}";
   expect(layerc::test::write_file(path, invalid_text), "write an invalid appearance file");
   const auto invalid = load_editor_appearance(path);
@@ -265,7 +285,7 @@ void appearance_persistence() {
                           "{\"appearanceVersion\":1,\"theme\":\"teal\",\"extra\":1}",
                           "{\"appearanceVersion\":1,\"theme\":\"teal\",\"accent\":\"#12345\"}",
                           "{\"appearanceVersion\":1,\"theme\":\"teal\",\"overrides\":{\"menu\":{}}}",
-                          "{\"appearanceVersion\":1,\"theme\":\"teal\",\"overrides\":{\"edit\":{\"hover\":\"#000000\"}}}"})
+                          "{\"appearanceVersion\":1,\"theme\":\"teal\",\"overrides\":{\"edit\":{\"hover\":\"red\"}}}"})
     expect(std::holds_alternative<std::string>(parse_appearance(bad)),
            "malformed appearance JSON is refused");
   std::filesystem::remove_all(root);
@@ -500,9 +520,11 @@ void appearance_floor_contracts() {
   system.theme = EditorTheme::system;
   expect(!first_role_contrast_failure(system, navy),
          "untouched System roles never refuse, even black text on a navy selection");
-  system.overrides[static_cast<std::size_t>(EditorRole::window)].fill = 0xF0F0F0;
+  auto &window = system.overrides[static_cast<std::size_t>(EditorRole::window)];
+  window.fill = 0xF0F0F0;
+  window.disabled = 0x606060;
   expect(!first_role_contrast_failure(system, navy),
-         "a readable System fill override passes and leaves the selection pair alone");
+         "a readable System fill and disabled ink pass and leave the selection pair alone");
   system.overrides[static_cast<std::size_t>(EditorRole::list)].text = 0xFFFFFF;
   const auto system_failure = first_role_contrast_failure(system, navy);
   expect(system_failure && system_failure->role == EditorRole::list &&
@@ -587,6 +609,7 @@ void painted_pair_floor_contracts() {
   // not the verbose ink (3.6:1) until the Status text is set.
   EditorAppearance status;
   status.overrides[role(EditorRole::status)].fill = 0x404040;
+  status.overrides[role(EditorRole::status)].disabled = 0xA0A0A0;
   const std::array<PaintedTextPair, 1> verbose_pairs{representative[6]};
   expect(!first_role_contrast_failure(status, unused_system, {}),
          "the Status text alone reads on a #404040 fill");
@@ -607,6 +630,7 @@ void painted_pair_floor_contracts() {
   for (auto &colors : system.field) colors = RoleColors{0xFFFFFF, 0x000000, 0x000080};
   for (auto &colors : system.control) colors = RoleColors{0xC0C0C0, 0x000000, 0x000080};
   system.verbose = 0x808080;
+  system.disabled = 0x808080;
   EditorAppearance system_theme;
   system_theme.theme = EditorTheme::system;
   expect(!first_role_contrast_failure(system_theme, system, representative),
@@ -687,6 +711,7 @@ void fixed_painted_ink_floor_contracts() {
     EditorAppearance copper;
     auto &override_ = copper.overrides[index(role)];
     override_.fill = 0x444444;
+    override_.disabled = 0xABABAB;
     const std::array pairs{
         pair(role, FixedInk::secondary, PaintedPurpose::empty_list_title),
         pair(role, FixedInk::subtext, PaintedPurpose::empty_list_hint)};
@@ -709,6 +734,7 @@ void fixed_painted_ink_floor_contracts() {
   system.control.fill({0x303030, 0x000000, 0xFFFFFF});
   system.field = system.control;
   system.foreground = 0x000000;
+  system.disabled = 0x808080;
   EditorAppearance appearance;
   appearance.theme = EditorTheme::system;
   expect(!first_role_contrast_failure(appearance, system, window_pairs),
@@ -733,6 +759,7 @@ void fixed_painted_ink_floor_contracts() {
   system.control[index(EditorRole::window)].fill = 0x008C00;
   window.fill = 0x181818;
   appearance.overrides[index(EditorRole::list)].fill = 0xFF0000;
+  appearance.overrides[index(EditorRole::list)].disabled = 0x000000;
   const std::array system_lists{
       pair(EditorRole::list, FixedInk::subtext, PaintedPurpose::empty_list_hint),
       pair(EditorRole::list, FixedInk::subtext, PaintedPurpose::empty_list_hint, true)};

@@ -366,8 +366,10 @@ void fltk_kit_check_contracts() {
       appearance.theme = theme;
       if (theme == editor::EditorTheme::teal) {
         const auto t = editor::editor_tokens(appearance);
-        appearance.overrides[static_cast<std::size_t>(editor::EditorRole::checkbox)] =
-            {.fill = t.panel, .text = t.secondary, .selection = t.warning};
+        auto &parts = appearance.overrides[static_cast<std::size_t>(editor::EditorRole::checkbox)];
+        parts.fill = t.panel;
+        parts.text = t.secondary;
+        parts.selection = t.warning;
       }
       editor::apply_editor_appearance(appearance, window, nullptr, nullptr);
       expect(editor::editor_style_contrast_palette().has_value() == contrast,

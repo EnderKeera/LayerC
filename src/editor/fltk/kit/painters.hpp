@@ -17,9 +17,9 @@ namespace kit {
 
 struct ControlInk {
   std::uint32_t fill, text, border, hover, pressed, disabled, divider;
-  std::uint32_t accent, on_accent, background, input, row_hover, primary_hover, primary_pressed;
+  std::uint32_t accent, on_accent, background, input, primary_hover, primary_pressed;
   std::uint32_t button_fill, primary_focus;
-  bool state_outline;
+  bool state_outline, hover_override;
 };
 
 struct ControlState {
@@ -40,6 +40,7 @@ struct PrimaryFills {
                                                 const std::optional<ContrastPalette> &contrast);
 [[nodiscard]] std::uint32_t neutral_button_hover_fill(const EditorAppearance &appearance,
                                                       const std::optional<ContrastPalette> &contrast);
+[[nodiscard]] std::uint32_t painted_neutral_hover_fill(const ControlInk &ink);
 [[nodiscard]] std::uint32_t focus_ring_color(const ControlInk &ink, bool primary);
 
 void paint_control_box(const EditorBounds &box, std::uint32_t fill, std::uint32_t outline);

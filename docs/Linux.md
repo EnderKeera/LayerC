@@ -420,8 +420,9 @@ fontconfig's sans. Sizes from 11 to 14 px set the text directly; smaller sizes
 stay at 11 px. Above 14 px, app-local FLTK screen scaling grows the authored
 layout with the text. The LayerD status pane uses the body size. Tools >
 Appearance applies the Windows presets (Graphite / Copper by default; System
-keeps FLTK's palette), an accent and per-role colors, stored in
-`<config>/layerc/editor-appearance.json`; Tools >
+keeps FLTK's palette), an accent and the per-role Fill, Text, Border, Hover,
+Selection and Disabled colors. `<config>/layerc/editor-appearance.json` stores
+only overridden role parts; unknown part names are ignored on load. Tools >
 Options states that capture exclusion and isolated recognition are unavailable
 on X11. Tools > Detected tasks (Ctrl+T) lists top-level EWMH windows (never the
 editor) through a short-lived X11 connection, scanned only on open and Refresh,

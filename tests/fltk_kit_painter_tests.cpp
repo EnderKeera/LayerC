@@ -5,10 +5,12 @@
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
 #include "kit/check_box.hpp"
+#include "kit/color_button.hpp"
 #include "kit/painters.hpp"
 #include "kit/pointer_state.hpp"
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
+#include <windows.h>
 #endif
 
 #include <FL/Fl_Check_Button.H>
@@ -20,6 +22,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <initializer_list>
 #include <iostream>
@@ -56,6 +61,27 @@ struct PaintSettings {
   }
 };
 
+std::filesystem::path capture_directory() {
+#ifdef _WIN32
+  constexpr auto name = L"LAYERC_TEST_KIT_ROLE_CAPTURES";
+  const auto size = GetEnvironmentVariableW(name, nullptr, 0);
+  if (!size) return {};
+  std::wstring value(size, L'\0');
+  const auto copied = GetEnvironmentVariableW(name, value.data(), size);
+  if (!copied || copied >= size) return {};
+  value.resize(copied);
+  return value;
+#else
+  const auto *value = std::getenv("LAYERC_TEST_KIT_ROLE_CAPTURES");
+  return value ? std::filesystem::path(value) : std::filesystem::path{};
+#endif
+}
+
+struct PixelTap {
+  const char *name;
+  int x, y;
+};
+
 class Pixels {
 public:
   explicit Pixels(Fl_Window &window) {
@@ -81,6 +107,22 @@ public:
       for (int x = left; x < right; ++x)
         if (at(x, y) == color) return true;
     return false;
+  }
+
+  void capture(const std::filesystem::path &dir, const std::string &id,
+               std::initializer_list<PixelTap> taps) const {
+    if (dir.empty() || !image_) return;
+    std::ofstream ppm(dir / (id + ".ppm"), std::ios::binary);
+    const int width = image_->data_w(), height = image_->data_h();
+    const int stride = image_->ld() ? image_->ld() : width * image_->d();
+    ppm << "P6\n" << width << ' ' << height << "\n255\n";
+    for (int y = 0; y < height; ++y)
+      ppm.write(image_->data()[0] + y * stride, width * image_->d());
+    std::ofstream samples(dir / (id + ".samples"));
+    for (const auto &tap : taps)
+      samples << std::dec << tap.name << '@' << tap.x << ',' << tap.y << "=#" << std::uppercase
+              << std::hex << std::setfill('0') << std::setw(6) << at(tap.x, tap.y) << '\n';
+    expect(ppm.good() && samples.good(), id + " writes the RGB capture and samples");
   }
 
 private:
@@ -129,12 +171,13 @@ void button_label(const Pixels &pixels, const Fl_Button &button, std::uint32_t e
 }
 
 struct PainterFixture {
-  Fl_Double_Window window{300, 160, "FLTK painter fixture"};
+  Fl_Double_Window window{300, 192, "FLTK painter fixture"};
   Fl_Button button{12, 12, 124, kit::metric(Metric::control_height), "MMMM"};
   Fl_Button primary{160, 12, 124, kit::metric(Metric::control_height), "MMMM"};
   editor::EditorChoice choice{160, 60, 124, kit::metric(Metric::combo_height)};
   Fl_Box unrelated{12, 110, 124, kit::metric(Metric::control_height)};
   kit::CheckBox check{160, 110, 124, kit::metric(Metric::control_height), "Check"};
+  kit::ColorButton color{12, 150, 124, kit::metric(Metric::control_height), "Color"};
   Fl_Group field_group{10, 58, 128, kit::metric(Metric::control_height) + 4};
   editor::EditorField<Fl_Input> field{12, 60, 124, kit::metric(Metric::control_height)};
   const PaintSettings restore{.window = window};
@@ -356,6 +399,78 @@ void dropdown_contract(PainterFixture &f, const std::string &name) {
   choice.activate();
 }
 
+void role_parts_contract(PainterFixture &f, editor::EditorAppearance appearance, const bool contrast,
+                         const std::string &id, const std::filesystem::path &captures) {
+  constexpr std::uint32_t button_hover = 0x32644B, button_border = 0xBD8848, edit_hover = 0x3D6693,
+                          edit_border = 0x5B8399, disabled = 0xA53655, window_fill = 0x344E61,
+                          check_hover = 0x6B4475;
+  auto &parts = appearance.overrides;
+  parts[static_cast<std::size_t>(EditorRole::button)].hover = button_hover;
+  parts[static_cast<std::size_t>(EditorRole::button)].border = button_border;
+  parts[static_cast<std::size_t>(EditorRole::edit)].hover = edit_hover;
+  parts[static_cast<std::size_t>(EditorRole::edit)].border = edit_border;
+  parts[static_cast<std::size_t>(EditorRole::edit)].disabled = disabled;
+  parts[static_cast<std::size_t>(EditorRole::window)].fill = window_fill;
+  parts[static_cast<std::size_t>(EditorRole::checkbox)].hover = check_hover;
+  editor::apply_editor_appearance(appearance, f.window, nullptr, nullptr);
+  Fl::focus(nullptr);
+  kit::clear_pointer_state_for_test();
+  const auto tokens = editor::current_editor_tokens();
+  const bool system = appearance.theme == EditorTheme::system;
+  const bool outline = contrast || system;
+  const auto border = contrast ? tokens.border : button_border;
+  const auto hot_edge = outline ? tokens.accent : border;
+  const auto pad = kit::metric(Metric::outline);
+  const auto sample = [&](Fl_Widget &widget, const char *state, const bool hot,
+                          const std::uint32_t fill, const std::uint32_t edge) {
+    if (hot) kit::set_pointer_state_for_test(&widget, nullptr);
+    const auto name = id + '-' + state;
+    const Pixels pixels(f.window);
+    frame(pixels, widget, fill, edge, Metric::outline, name);
+    pixels.capture(captures, name, {{"fill", widget.x() + widget.w() / 2, widget.y() + pad},
+                                   {"outline", widget.x(), widget.y()}});
+  };
+  const auto rest = kit::rgb_of(f.button.color());
+  sample(f.button, "button-rest", false, rest, border);
+  sample(f.button, "button-hot", true, contrast ? rest : button_hover, hot_edge);
+  sample(f.color, "color-hot", true, contrast ? kit::rgb_of(f.color.color()) : button_hover, hot_edge);
+  sample(f.choice, "edit-hot", true, contrast ? kit::rgb_of(f.choice.color()) : edit_hover,
+         outline ? tokens.accent : edit_border);
+  kit::clear_pointer_state_for_test();
+  f.choice.deactivate();
+  {
+    const Pixels pixels(f.window);
+    const auto divider = system ? kit::rgb_of(fl_inactive(FL_FOREGROUND_COLOR)) : tokens.divider;
+    const auto ink = contrast ? tokens.disabled : disabled;
+    const auto name = id + "-edit-disabled";
+    frame(pixels, f.choice, contrast ? tokens.background : window_fill, divider, Metric::outline, name);
+    const int inset = kit::metric(Metric::swatch_inset), focus = kit::metric(Metric::focus_width);
+    int ink_x = -1, ink_y = -1;
+    for (int y = f.choice.y() + focus; y < f.choice.y() + f.choice.h() - focus && ink_x < 0; ++y)
+      for (int x = f.choice.x() + inset; x < f.choice.x() + inset + kit::scaled(5); ++x)
+        if (pixels.at(x, y) == ink) {
+          ink_x = x;
+          ink_y = y;
+          break;
+        }
+    expect(ink_x >= 0, name + " draws the resolved disabled value ink");
+    if (ink_x >= 0)
+      pixels.capture(captures, name,
+                     {{"fill", f.choice.x() + f.choice.w() / 2, f.choice.y() + pad},
+                      {"base-divider", f.choice.x(), f.choice.y()}, {"value-ink", ink_x, ink_y}});
+  }
+  f.choice.activate();
+  kit::set_pointer_state_for_test(&f.check, nullptr);
+  const Pixels pixels(f.window);
+  const int size = std::min(kit::metric(Metric::checkbox), f.check.h());
+  const int x = f.check.x(), y = f.check.y() + (f.check.h() - size) / 2;
+  const auto name = id + "-check-hot";
+  equal_pixel(pixels.at(x + size / 2, y + size / 2), contrast ? tokens.input : check_hover, name);
+  equal_pixel(pixels.at(x, y), outline ? tokens.accent : kit::rgb_of(f.check.labelcolor()), name);
+  pixels.capture(captures, name, {{"fill", x + size / 2, y + size / 2}, {"outline", x, y}});
+  kit::clear_pointer_state_for_test();
+}
+
 struct CountButton : Fl_Button {
   using Fl_Button::Fl_Button;
   int draws{};
@@ -457,6 +572,7 @@ void fltk_kit_painter_contracts() {
   fltk_kit_check_contracts();
   const layerc::test::EditorTestEnvironment store("layerc-kit-painters", layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
+  const auto captures = capture_directory();
   for (const int body : {12, 14}) {
     const auto old_body = kit::body();
     const auto old_font = FL_NORMAL_SIZE;
@@ -485,6 +601,11 @@ void fltk_kit_painter_contracts() {
         button_contract(fixture, name);
         field_contract(fixture, name);
         dropdown_contract(fixture, name);
+        if (theme != EditorTheme::teal || high_contrast) {
+          const auto state = high_contrast ? "contrast" : theme == EditorTheme::system ? "system" : "copper";
+          role_parts_contract(fixture, appearance, high_contrast,
+                              std::string(state) + '-' + std::to_string(body), captures);
+        }
       };
       run(EditorTheme::copper, false, "Copper");
       run(EditorTheme::teal, false, "Teal with button overrides");

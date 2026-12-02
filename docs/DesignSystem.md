@@ -33,8 +33,12 @@ widgets.
   screen readers ([Dialog](#dialog)).
 - **Kit control painters:** both FLTK editors share painters for buttons, edits,
   drop-downs and number fields, with hover and pressed states. Disabled outlines
-  use `divider`; disabled labels and menu items use `disabled` in presets and contrast.
-  Appearance refuses Buttons text that fails on the hover fill ([Roles](#roles)).
+  use `divider`; hooked disabled labels and menu items use their role's Disabled
+  color ([Roles](#roles)).
+- **Per-role parts:** both editors let you override Fill, Text, Border, Hover,
+  Selection and Disabled in Appearance. FLTK checks disabled text on the
+  surfaces it measures and checks the painted hover fills of neutral buttons
+  and drop-downs ([Roles](#roles)).
 
 ## Changes from v2
 
@@ -169,9 +173,10 @@ beside or under a field; `verbose` for diagnostics and trace lines, always in
 the mono face; `disabled` only for disabled text and glyphs. Use `on_accent`
 on any `accent` fill. Outline enabled Windows controls in `border`; use
 `divider` for disabled outlines and the menu-bar and status-strip lines.
-In FLTK, disabled labels and menu items draw `disabled` in every preset and
-under a contrast palette. The System theme without a contrast palette keeps
-FLTK's own inactive label ink (System follows the platform toolkit).
+In FLTK, hooked disabled labels and menu items draw their role's Disabled
+color in every preset and use the palette's `disabled` under a contrast theme.
+In System without a contrast palette, they keep FLTK's own inactive label
+ink unless their role overrides Disabled.
 
 Derived colors are computed from `accent` and the ramp, never hard-coded
 anywhere else:
@@ -234,31 +239,38 @@ What the contrast test asserts, in every preset (`layerc_editor_tests`, and
 
 ### Roles
 
-People can override each role's fill, text and selection in Tools > Appearance
-(Windows also border, hover and disabled). The roles: `window`, `toolbar`
-(menu bar and status strip), `sidebar` (profile list), `label`, `button`,
-`edit`, `list`, `checkbox`, `preview`, `status`. Check boxes and radios
-keep their `accent` and `on_accent` inks for checked indicators. A
-`selection` override does not recolor them. Read role fill and text through
-the role, so the overrides reach every control. On Windows,
-Appearance checks every role's overrides when you press Apply or OK and refuses to save
-below these minimums, naming the role, the pair and the ratio: Text / Fill
-4.5:1, Disabled / Fill 3:1, Text / Hover 4.5:1 (buttons and check boxes), Text
-/ Selection 4.5:1 (buttons, check boxes, lists and the profile list). The
-FLTK editor checks the same floors where it paints the text: on the role's
-own fill when its control draws one, otherwise on the surface beneath (a
-label or check box on the window, a tab label on its tab), and names that
-surface: "Labels: Text / Fill contrast is 1.3:1 on the Window fill; at least
-4.5:1 is required." On Windows it also checks the record it shares with the
-Win32 editor, including the hover and disabled colors it keeps but cannot
-edit; border contrast remains advisory. It checks that merged record again
-before writing. The FLTK editor refuses Buttons text below 4.5:1 on the
-painted neutral hover fill. Primary actions must also clear 4.5:1 on the
-accent and their painted hover and pressed fills, including the FLTK primary
-label on the primary hover fill. System skips the separate hover check because
-hover keeps the rest fill. A contrast palette keeps the
-[contrast theme bypass](#contrast-themes). These checks use each painter's
-actual ink, so a custom accent can be refused without changing the preset rule.
+People can override each role's fill, text, border, hover, selection and
+disabled colors in Tools > Appearance in both editors. The roles: `window`,
+`toolbar` (menu bar and status strip), `sidebar` (profile list), `label`,
+`button`, `edit`, `list`, `checkbox`, `preview`, `status`. Check boxes
+and radios keep their `accent` and `on_accent` inks for checked indicators.
+A `selection` override does not recolor them. Read role fill and text through
+the role, so the overrides reach every control. Win32 Appearance checks every
+role's overrides when you press Apply or OK and refuses to save below these
+minimums, naming the role, the pair and the ratio: Text / Fill 4.5:1,
+Disabled / Fill 3:1, Text / Hover 4.5:1 (buttons and check boxes), Text /
+Selection 4.5:1 (buttons, check boxes, lists and the profile list).
+
+FLTK checks Text / Fill at 4.5:1 and Disabled / Fill at 3:1 on each role's
+own colors and on the surfaces it measures for painted text. A label or
+check box can draw on the fill beneath it; a disabled drop-down draws on the
+Window fill, not its Text fields fill. Text / Selection uses 4.5:1, including
+tab labels on the selected tab. A refusal names another role's surface when
+it fails there: "Labels: Text / Fill contrast is 1.3:1 on the Window fill; at
+least 4.5:1 is required." FLTK checks Text / Hover at 4.5:1 for Buttons on
+their painted neutral hover fill and for Text fields on their drop-down
+hover fill. In System, FLTK checks a role pair only if one of its parts is
+overridden. These controls keep their rest fill on hover unless Hover is
+overridden, and only then is the separate hover pair checked. The check box
+label does not sit on its hover fill. On Windows, FLTK also checks the record
+it shares with Win32, then checks the merged record again before writing.
+Border contrast remains advisory.
+
+Primary actions must also clear 4.5:1 on the accent and their painted hover
+and pressed fills, including the FLTK primary label on the primary hover
+fill. A contrast palette keeps the [contrast theme bypass](#contrast-themes).
+These checks use each painter's actual ink, so a custom accent can be refused
+without changing the preset rule.
 Appearance checks open tool windows and both Diagnostics text modes. It also
 checks the fixed ink a control paints on its fill or the fill beneath it:
 empty-list titles and hints (including the dimmed list fill with no profile
@@ -1410,6 +1422,14 @@ takes the renderer's edit-mode outline, 2 px #E0A15A.
 ## Known deviations in the shipped editor
 
 Existing FLTK dialogs keep their fixed margins and gaps until Phase 4.
+
+- FLTK dims inactive browser rows with its own ink, including Automation and
+  document-pane browsers; those rows do not use their role's Disabled color.
+- Stock input text and the stock color chooser's child controls do not use
+  kit disabled ink. The editor does not deactivate those controls; it uses
+  the kit's editor fields when it deactivates a field.
+- Kit color-button labels fall back to the Labels role's Disabled color.
+  The editor does not deactivate its color buttons.
 
 Until v2.1 lands, the shipped editor differs from these rules here; don't copy
 any of it:

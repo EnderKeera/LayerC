@@ -39,10 +39,6 @@ PrimaryFills painted_primary_fills(const ControlInk &ink) {
           ink.state_outline ? ink.accent : ink.primary_pressed};
 }
 
-std::uint32_t painted_neutral_hover_fill(const ControlInk &ink) {
-  return ink.state_outline ? ink.fill : ink.hover;
-}
-
 ControlInk default_button_ink(const EditorAppearance &appearance,
                               const std::optional<ContrastPalette> &contrast) {
   const auto colors = control_role_colors(appearance, contrast,
@@ -51,6 +47,12 @@ ControlInk default_button_ink(const EditorAppearance &appearance,
 }
 
 } // namespace
+
+// What a neutral control paints while hot: its hover colour, or under
+// System and contrast themes its own fill unless the hover is overridden.
+std::uint32_t painted_neutral_hover_fill(const ControlInk &ink) {
+  return ink.state_outline && !ink.hover_override ? ink.fill : ink.hover;
+}
 
 std::uint32_t rgb_of(const Fl_Color color) {
   uchar r{}, g{}, b{};
@@ -66,24 +68,30 @@ Fl_Color fl_of(const std::uint32_t rgb) {
 ControlInk control_ink(const EditorAppearance &appearance,
                        const std::optional<ContrastPalette> &contrast, const EditorRole role,
                        const std::uint32_t rest_fill) {
-  const auto tokens = editor_style_tokens(appearance, contrast);
+  auto tokens = editor_style_tokens(appearance, contrast);
   const bool system = !contrast && appearance.theme == EditorTheme::system;
   const bool state_outline = system || contrast.has_value();
+  if (system) tokens.disabled = rgb_of(fl_inactive(FL_FOREGROUND_COLOR));
   const auto colors = control_role_colors(appearance, contrast, tokens, role);
   const auto button = role == EditorRole::button ? colors
       : control_role_colors(appearance, contrast, tokens, EditorRole::button);
+  const auto window = role == EditorRole::window ? colors
+      : control_role_colors(appearance, contrast, tokens, EditorRole::window);
+  const RoleOverride empty;
+  const auto &overrides = contrast || role == EditorRole::count
+      ? empty : appearance.overrides[static_cast<std::size_t>(role)];
+  const auto parts = role_state_colors(role, tokens, overrides);
   const auto border = contrast ? (rest_fill == tokens.accent ? tokens.accent : tokens.border)
-                               : control_border(rest_fill);
-  const auto disabled = system ? rgb_of(fl_inactive(FL_FOREGROUND_COLOR)) : tokens.disabled;
-  return {.fill = rest_fill, .text = colors.text, .border = border, .hover = tokens.button_hover,
-          .pressed = tokens.pressed, .disabled = disabled,
-          .divider = system ? disabled : tokens.divider,
-          .accent = tokens.accent, .on_accent = tokens.on_accent, .background = tokens.background,
-          .input = tokens.input, .row_hover = tokens.row_hover,
+                               : overrides.border.value_or(control_border(rest_fill));
+  return {.fill = rest_fill, .text = colors.text, .border = border, .hover = parts.hover,
+          .pressed = tokens.pressed, .disabled = parts.disabled,
+          .divider = system ? tokens.disabled : tokens.divider,
+          .accent = tokens.accent, .on_accent = tokens.on_accent, .background = window.fill,
+          .input = tokens.input,
           .primary_hover = contrast ? tokens.accent : rgb_blend(tokens.accent, button.text, 40),
           .primary_pressed = contrast ? tokens.accent : rgb_blend(tokens.accent, button.fill, 60),
           .button_fill = button.fill, .primary_focus = state_outline ? tokens.on_accent : tokens.text,
-          .state_outline = state_outline};
+          .state_outline = state_outline, .hover_override = parts.hover_override};
 }
 
 ControlInk control_ink(const EditorRole role, const std::uint32_t rest_fill) {
@@ -146,7 +154,7 @@ void paint_dropdown(const EditorBounds &box, const ControlState state, const Con
                     Fl_Label value) {
   const bool hot = state.enabled && (state.hot || state.open);
   const auto fill = !state.enabled ? ink.background
-      : hot && !ink.state_outline ? ink.row_hover : ink.fill;
+      : hot ? painted_neutral_hover_fill(ink) : ink.fill;
   paint_fill(box, fill);
   if (state.enabled && (state.focused || state.open)) paint_focus_ring(box, ink.accent);
   else paint_control_outline(box, !state.enabled ? ink.divider

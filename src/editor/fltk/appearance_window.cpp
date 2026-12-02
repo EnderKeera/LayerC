@@ -118,7 +118,7 @@ RoleColors system_colors(Fl_Widget *widget, const EditorRole role) {
 }
 
 // What the System theme measures each role against: FLTK's colours as an
-// input field and as another control paint it, and the verbose ink.
+// input field and as another control paint it, and the System text inks.
 SystemRoleColors system_role_set() {
   SystemRoleColors colors;
   for (std::size_t index = 0; index < editor_role_count; ++index) {
@@ -127,6 +127,7 @@ SystemRoleColors system_role_set() {
   }
   colors.verbose = current_editor_tokens().verbose;
   colors.foreground = rgb_of(FL_FOREGROUND_COLOR);
+  colors.disabled = rgb_of(fl_inactive(FL_FOREGROUND_COLOR));
   return colors;
 }
 
@@ -223,27 +224,37 @@ void collect_pairs(Fl_Widget &widget, PairScope &scope, const PaintedSurface gro
   if (&widget == scope.preview) return; // its contents keep the profile's colours
   const auto role = role_of(&widget, scope.sidebar, scope.preview);
   const auto *tabs = dynamic_cast<const Fl_Tabs *>(widget.parent());
+  const bool input = dynamic_cast<Fl_Input_ *>(&widget) != nullptr;
   PaintedSurface beneath = ground;
-  if (role && paints_surface(widget))
-    beneath = {*role, dynamic_cast<Fl_Input_ *>(&widget) != nullptr, SurfacePart::fill};
+  if (role && paints_surface(widget)) beneath = {*role, input, SurfacePart::fill};
   const auto *painter = dynamic_cast<const PaintedTextSource *>(&widget);
   if (painter)
     for (const auto &text : painter->painted_text())
       scope.add(text, text.ground == PaintedGround::own_fill && role
                           ? PaintedSurface{*role, false, SurfacePart::fill} : ground);
-  // All primary buttons use the same accent palette, checked separately.
+  // Enabled primary buttons use the same accent palette, checked separately.
   const bool primary = is_primary_button(widget);
-  if (role && !primary) {
+  if (role) {
+    const bool choice = dynamic_cast<Fl_Choice *>(&widget) != nullptr;
+    const bool can_dim = *role != EditorRole::window && *role != EditorRole::preview &&
+                         (*role != EditorRole::status || input);
+    const auto disabled_ground = choice ? PaintedSurface{EditorRole::window}
+                                 : input && widget.box() != FL_NO_BOX ? PaintedSurface{*role, true}
+                                 : beneath;
+    const auto add_value = [&](TextInk ink) {
+      scope.add(*role, ink, beneath);
+      if (can_dim)
+        scope.add(input ? EditorRole::edit : *role, TextInk::disabled, disabled_ground);
+    };
     if (has_diagnostics_text_modes(widget)) {
       // Both faces can be selected after Apply, no matter which is showing.
-      scope.add(*role, TextInk::role_text, beneath);
-      scope.add(*role, TextInk::verbose, beneath);
+      add_value(TextInk::role_text);
+      add_value(TextInk::verbose);
     } else if (auto *output = dynamic_cast<Fl_Multiline_Output *>(&widget);
                output != nullptr && output->textfont() == FL_COURIER) {
-      scope.add(*role, TextInk::verbose, beneath);
-    } else if (dynamic_cast<Fl_Input_ *>(&widget) || dynamic_cast<Fl_Browser_ *>(&widget) ||
-               dynamic_cast<Fl_Menu_ *>(&widget)) {
-      scope.add(*role, TextInk::role_text, beneath);
+      add_value(TextInk::verbose);
+    } else if (input || dynamic_cast<Fl_Browser_ *>(&widget) || dynamic_cast<Fl_Menu_ *>(&widget)) {
+      add_value(TextInk::role_text);
     }
     const char *label = widget.label();
     // A painting box draws its label in its fixed ink (declared above); a
@@ -267,8 +278,16 @@ void collect_pairs(Fl_Widget &widget, PairScope &scope, const PaintedSurface gro
         const bool own_ink = dynamic_cast<Fl_Button *>(&widget) || dynamic_cast<Fl_Box *>(&widget);
         const auto align = widget.align();
         const bool inside = (align & 15U) == 0 || (align & FL_ALIGN_INSIDE) != 0;
-        scope.add(own_ink ? *role : EditorRole::label, TextInk::role_text,
-                  inside ? beneath : ground);
+        const auto text = own_ink ? *role : EditorRole::label;
+        const auto surface = inside ? beneath : ground;
+        if (!primary) scope.add(text, TextInk::role_text, surface);
+        if (can_dim && !(inside && input)) {
+          const auto disabled_role = inside && choice ? EditorRole::edit
+                                     : inside ? text : EditorRole::label;
+          const auto disabled_surface = inside && primary ? PaintedSurface{EditorRole::button}
+                                        : inside && choice ? disabled_ground : surface;
+          scope.add(disabled_role, TextInk::disabled, disabled_surface);
+        }
       }
     }
   }
@@ -297,7 +316,7 @@ class AppearanceDialog final : public Fl_Double_Window {
 public:
   AppearanceDialog(const EditorAppearance &current, Fl_Window &root, const Fl_Widget *sidebar,
                    const Fl_Widget *preview)
-      : Fl_Double_Window(520, 430, "Appearance — LayerE"), staged(current), root_(root),
+      : Fl_Double_Window(520, 535, "Appearance — LayerE"), staged(current), root_(root),
         sidebar_(sidebar), preview_(preview) {
     begin();
     theme = new EditorChoice(150, 15, 355, kit::metric(kit::Metric::combo_height), "Theme");
@@ -319,16 +338,20 @@ public:
       dialog.load_role();
       dialog.preview_changes();
     }, this);
+    // The six parts of a role in Win32 order, one 35 px row each.
     fill = color_field(175, "Role fill", "Choose fill...", &AppearanceDialog::choose_fill);
     text = color_field(210, "Role text", "Choose text...", &AppearanceDialog::choose_text);
-    selection = color_field(245, "Role selection", "Choose selection...", &AppearanceDialog::choose_selection);
-    auto *reset_role = new Fl_Button(150, 285, 170, kit::metric(kit::Metric::control_height), "Reset role colors");
+    border = color_field(245, "Role border", "Choose border...", &AppearanceDialog::choose_border);
+    hover = color_field(280, "Role hover", "Choose hover...", &AppearanceDialog::choose_hover);
+    selection = color_field(315, "Role selection", "Choose selection...", &AppearanceDialog::choose_selection);
+    disabled = color_field(350, "Role disabled", "Choose disabled...", &AppearanceDialog::choose_disabled);
+    auto *reset_role = new Fl_Button(150, 390, 170, kit::metric(kit::Metric::control_height), "Reset role colors");
     reset_role->callback([](Fl_Widget *, void *self) {
       auto &dialog = *static_cast<AppearanceDialog *>(self);
       dialog.staged.overrides[static_cast<std::size_t>(dialog.role->value())] = {};
       dialog.load_role(); dialog.preview_changes();
     }, this);
-    auto *reset_all = new Fl_Button(335, 285, 170, kit::metric(kit::Metric::control_height), "Reset all colors");
+    auto *reset_all = new Fl_Button(335, 390, 170, kit::metric(kit::Metric::control_height), "Reset all colors");
     reset_all->callback([](Fl_Widget *, void *self) {
       auto &dialog = *static_cast<AppearanceDialog *>(self);
       dialog.staged.overrides = {}; dialog.staged.accent.reset();
@@ -336,18 +359,16 @@ public:
     }, this);
     // DesignSystem.md, Roles: the first role below a floor shows here with
     // the warning glyph, in the refusal's words; the row stays while empty.
-    status_mark = new EditorStatusMark(15, 325, 18, 50);
-    status = new Fl_Box(33, 325, 472, 50);
+    status_mark = new EditorStatusMark(15, 430, 18, 50);
+    status = new Fl_Box(33, 430, 472, 50);
     status->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
     // The line under the fields explains every colour control the way the
     // role list's contrast line does (DesignSystem.md, Screen readers).
-    for (Fl_Widget *control : std::array<Fl_Widget *, 8>{
-             accent, fill, text, selection, choosers_[0].button, choosers_[1].button,
-             choosers_[2].button, choosers_[3].button})
-      accessibility::describe_with(*control, *status);
-    auto *cancel = new Fl_Button(265, 385, 115, kit::metric(kit::Metric::control_height), "Cancel");
+    for (Fl_Input *field : color_fields()) accessibility::describe_with(*field, *status);
+    for (const auto &target : choosers_) accessibility::describe_with(*target.button, *status);
+    auto *cancel = new Fl_Button(265, 490, 115, kit::metric(kit::Metric::control_height), "Cancel");
     cancel->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
-    apply_ = new Fl_Button(390, 385, 115, kit::metric(kit::Metric::control_height), "Apply");
+    apply_ = new Fl_Button(390, 490, 115, kit::metric(kit::Metric::control_height), "Apply");
     // Cancel stays left, the primary Apply right (DesignSystem.md, Dialogs).
     primary_button(*apply_);
     apply_->callback([](Fl_Widget *, void *self) {
@@ -410,21 +431,28 @@ public:
 
 private:
   using Choose = void (AppearanceDialog::*)();
+  [[nodiscard]] Fl_Input *role_field(const RoleColorPart part) const {
+    constexpr std::array parts{&RoleOverride::fill, &RoleOverride::text, &RoleOverride::border,
+                               &RoleOverride::hover, &RoleOverride::selection, &RoleOverride::disabled};
+    const auto index = std::find(parts.begin(), parts.end(), part) - parts.begin();
+    return color_fields()[static_cast<std::size_t>(index) + 1];
+  }
+
   // Apply refuses below a floor unless a contrast theme sets the overrides
   // aside; reading the fields measures the shared record once more first.
-  // It selects the failing role and focuses its text, the colour every text
-  // pair involves, or its fill for Disabled / Fill. Accent and mixed pairs
-  // focus the corresponding color field instead.
+  // It selects the failing role and focuses the part to adjust: the pair's
+  // foreground if the role overrides it, else its background if overridden,
+  // else the part Win32 focuses. Text painted on another role's surface
+  // focuses the failing role's foreground if overridden, else the ground
+  // role's overridden fill or selection, else the foreground. Accent, primary
+  // and fixed-ink pairs focus the corresponding color field instead.
   void apply_changes() {
     if (!read_fields()) return;
     preview_changes();
     if (failure_) {
       auto selected = failure_->role;
       const auto &overrides = staged.overrides[static_cast<std::size_t>(selected)];
-      const bool fill_failure = failure_->pair == ContrastPairKind::disabled_fill ||
-          (failure_->pair == ContrastPairKind::text_fill && !failure_->ground &&
-           !overrides.text && overrides.fill);
-      Fl_Input *focus = fill_failure ? fill : text;
+      Fl_Input *focus{};
       if (failure_->primary_button) {
         if (failure_->pair == ContrastPairKind::text_selection && overrides.fill)
           focus = fill;
@@ -436,14 +464,10 @@ private:
       if (failure_->purpose) {
         selected = *failure_->ground;
         focus = fill;
-      } else if (failure_->ground &&
-                 !staged.overrides[static_cast<std::size_t>(failure_->role)].text) {
-        const auto &ground = staged.overrides[static_cast<std::size_t>(*failure_->ground)];
-        const bool on_selection = failure_->ground_part == SurfacePart::selection;
-        if (on_selection ? ground.selection.has_value() : ground.fill.has_value()) {
-          selected = *failure_->ground;
-          focus = on_selection ? selection : fill;
-        }
+      } else if (!failure_->primary_button) {
+        const auto target = role_contrast_focus(staged, *failure_);
+        selected = target.role;
+        focus = role_field(target.part);
       }
       role->value(static_cast<int>(selected));
       load_role();
@@ -483,7 +507,7 @@ private:
   // parses, else the fallback pick() starts from (DesignSystem.md, Screen
   // readers).
   void sync_choosers() {
-    const std::array<Fl_Input *, 4> fields{accent, fill, text, selection};
+    const auto fields = color_fields();
     for (std::size_t index = 0; index < chooser_count_; ++index) {
       const auto &target = choosers_[index];
       if (target.button == nullptr || target.label == nullptr) continue;
@@ -492,12 +516,31 @@ private:
       kit::set_color_button(*target.button, target.label, color);
     }
   }
+  // The accent, then the role parts in field order. Border, hover and
+  // disabled open with what the kit painters paint for the selected role in
+  // the staged draft: its outline, its hover fill and its disabled ink.
   [[nodiscard]] std::uint32_t fallback_color(const std::size_t chooser) const {
-    const auto role_colors = current_role_colors();
     if (chooser == 0) return staged.accent.value_or(preset_accent(staged.theme));
-    return chooser == 1   ? role_colors.fill
-           : chooser == 2 ? role_colors.text
-                          : role_colors.selection;
+    const auto selected = static_cast<EditorRole>(role->value());
+    const auto role_colors = current_role_colors(selected, true);
+    auto ink = kit::control_ink(staged, editor_style_contrast_palette(), selected, role_colors.fill);
+    switch (chooser) {
+    case 1: return role_colors.fill;
+    case 2: return role_colors.text;
+    case 3: return ink.border;
+    case 4:
+      if (selected == EditorRole::edit)
+        ink.fill = current_role_colors(selected, false).fill;
+      else if (selected == EditorRole::checkbox)
+        ink.fill = ink.input;
+      return kit::painted_neutral_hover_fill(ink);
+    case 5: return role_colors.selection;
+    default: return ink.disabled;
+    }
+  }
+  // The accent and the six role parts, in chooser order.
+  [[nodiscard]] std::array<Fl_Input *, 7> color_fields() const {
+    return {accent, fill, text, border, hover, selection, disabled};
   }
   void pick(Fl_Input *field, const char *title, std::uint32_t fallback) {
     const auto initial = parse_rgb(field->value()).value_or(fallback);
@@ -506,17 +549,22 @@ private:
       if (read_fields()) preview_changes();
     }
   }
-  [[nodiscard]] RoleColors current_role_colors() const {
-    const auto colors = theme_role_colors(staged, static_cast<EditorRole>(role->value()));
-    const auto tokens = current_editor_tokens();
-    return colors.value_or(RoleColors{tokens.input, tokens.text, tokens.selection});
+  [[nodiscard]] RoleColors current_role_colors(const EditorRole selected, const bool input_field) const {
+    if (const auto colors = applied_role_colors(staged, selected)) return *colors;
+    const auto system = system_role_colors(selected, input_field);
+    const auto &item = staged.overrides[static_cast<std::size_t>(selected)];
+    return {item.fill.value_or(system.fill), item.text.value_or(system.text),
+            item.selection.value_or(system.selection)};
   }
   void choose_accent() {
     pick(accent, "Accent color", staged.accent.value_or(preset_accent(staged.theme)));
   }
-  void choose_fill() { pick(fill, "Role fill color", current_role_colors().fill); }
-  void choose_text() { pick(text, "Role text color", current_role_colors().text); }
-  void choose_selection() { pick(selection, "Role selection color", current_role_colors().selection); }
+  void choose_fill() { pick(fill, "Role fill color", fallback_color(1)); }
+  void choose_text() { pick(text, "Role text color", fallback_color(2)); }
+  void choose_border() { pick(border, "Role border color", fallback_color(3)); }
+  void choose_hover() { pick(hover, "Role hover color", fallback_color(4)); }
+  void choose_selection() { pick(selection, "Role selection color", fallback_color(5)); }
+  void choose_disabled() { pick(disabled, "Role disabled color", fallback_color(6)); }
 
   void load() {
     theme->value(static_cast<int>(staged.theme));
@@ -527,7 +575,10 @@ private:
     const auto &item = staged.overrides[static_cast<std::size_t>(role->value())];
     fill->value(hex_or_empty(item.fill).c_str());
     text->value(hex_or_empty(item.text).c_str());
+    border->value(hex_or_empty(item.border).c_str());
+    hover->value(hex_or_empty(item.hover).c_str());
     selection->value(hex_or_empty(item.selection).c_str());
+    disabled->value(hex_or_empty(item.disabled).c_str());
     // The fields now hold valid staged colours: re-read them so a stale
     // invalid-field message gives way to the live contrast line.
     (void)read_fields();
@@ -545,7 +596,13 @@ private:
     };
     const auto accent_value = read(accent, "Accent");
     auto &item = staged.overrides[static_cast<std::size_t>(role->value())];
-    RoleOverride next{read(fill, "Role fill"), read(text, "Role text"), read(selection, "Role selection")};
+    auto next = item;
+    next.fill = read(fill, "Role fill");
+    next.text = read(text, "Role text");
+    next.border = read(border, "Role border");
+    next.hover = read(hover, "Role hover");
+    next.selection = read(selection, "Role selection");
+    next.disabled = read(disabled, "Role disabled");
     if (!invalid.empty()) {
       invalid_fields_ = true;
       status_mark->kind(StatusKind::none);
@@ -573,10 +630,10 @@ private:
     kit::ColorButton *button{};
     const char *label{};
   };
-  std::array<Target, 4> choosers_{};
+  std::array<Target, 7> choosers_{};
   std::size_t chooser_count_{};
   Fl_Choice *theme{}, *role{};
-  Fl_Input *accent{}, *fill{}, *text{}, *selection{};
+  Fl_Input *accent{}, *fill{}, *text{}, *border{}, *hover{}, *selection{}, *disabled{};
   Fl_Button *apply_{};
   Fl_Box *status{};
   EditorStatusMark *status_mark{};

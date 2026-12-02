@@ -1,6 +1,7 @@
 #pragma once
 
 #include "editor_geometry.hpp"
+#include "kit/disabled_ink.hpp"
 #include "kit/metrics.hpp"
 #include "kit/painters.hpp"
 #include "platform/contrast.hpp"
@@ -77,6 +78,7 @@ private:
     const auto box = this->box();
     if (box != FL_NO_BOX)
       kit::paint_field({this->x(), this->y(), this->w(), this->h()}, {.enabled = false}, ink);
+    kit::note_disabled_label_role(this, EditorRole::edit);
 
     struct DrawState {
       EditorField &field;
