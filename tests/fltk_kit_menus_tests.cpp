@@ -220,10 +220,18 @@ struct ExpectedMenu {
 void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const int selected,
                    const kit::MenuInk &ink, const ExpectedMenu &expected, const std::string &name,
                    const std::filesystem::path &captures) {
-  const auto local = editor::popup_item_bounds(owner, selected);
-  if (!expect(local.has_value(), name + " active popup row has bounds")) return;
-  const int y = window.y_root() + local->y - popup.y();
-  if (!editor::popup_current(owner, selected)) menu_move(popup, 3, y + 2);
+  const auto popup_row = [&](const int index) {
+    auto bounds = editor::popup_item_bounds(owner, index);
+    if (bounds) {
+      bounds->x += window.x_root() - popup.x();
+      bounds->y += window.y_root() - popup.y();
+    }
+    return bounds;
+  };
+  const auto row = popup_row(selected);
+  if (!expect(row.has_value(), name + " active popup row has bounds")) return;
+  const int x = row->x + 2, y = row->y;
+  if (!editor::popup_current(owner, selected)) menu_move(popup, x, y + 2);
   expect(editor::popup_current(owner, selected), name + " painted row can be highlighted");
   const auto *bar = dynamic_cast<editor::EditorMenuBar *>(&owner);
   const int top = bar ? bar->h() : 0;
@@ -231,17 +239,24 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
   const int width = bar ? std::max(left + popup.w(), bar->w()) : popup.w();
   Fl_Image_Surface surface(width, top + popup.h());
   if (bar) {
+    Fl_Image_Surface popup_surface(popup.w(), popup.h());
+    popup_surface.draw(&popup);
+    const std::unique_ptr<Fl_RGB_Image> popup_image(popup_surface.image());
+    if (!expect(popup_image != nullptr, name + " captured its popup pixels")) return;
     Fl_Surface_Device::push_current(&surface);
     fl_rectf(0, 0, width, top + popup.h(), kit::fl_of(editor::current_editor_tokens().background));
-    Fl_Surface_Device::pop_current();
     surface.draw(&owner);
+    popup_image->draw(left, top);
+    Fl_Surface_Device::pop_current();
+  } else {
+    surface.draw(&popup);
   }
-  surface.draw(&popup, left, top);
   const MenuPixels pixels(surface);
-  std::vector<Tap> taps{{"frame", left, top}, {"hot", left + 3, top + y + 2}, {"hot-edge", left + 3, top + y}};
+  const int hot_x = left + x, hot_y = top + y;
+  std::vector<Tap> taps{{"frame", left, top}, {"hot", hot_x, hot_y + 2}, {"hot-edge", hot_x, hot_y}};
   const auto hot = ink.state_outline ? expected.fill : expected.hover;
-  expect(pixels.at(left, top) == expected.border && pixels.at(left + 3, top + y + 2) == hot &&
-             pixels.at(left + 3, top + y) == (ink.state_outline ? ink.accent : hot),
+  expect(pixels.at(left, top) == expected.border && pixels.at(hot_x, hot_y + 2) == hot &&
+             pixels.at(hot_x, hot_y) == (ink.state_outline ? ink.accent : hot),
          name + " tracked popup paints its role highlight and frame");
   if (bar) {
     const auto title = editor::popup_item_bounds(owner, owner.find_index("&File"));
@@ -264,13 +279,12 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
   bool saw_disabled = false;
   for (int i = 0; i < owner.size() - 1; ++i) {
     if (owner.menu()[i].active()) continue;
-    const auto bounds = editor::popup_item_bounds(owner, i);
+    const auto bounds = popup_row(i);
     if (!bounds) continue;
-    const int dy = top + window.y_root() + bounds->y - popup.y();
-    const int dx = left + 3;
+    const int dx = left + bounds->x + 2, dy = top + bounds->y;
     taps.push_back({"disabled-fill", dx, dy + bounds->height / 2});
     expect(pixels.at(dx, dy + bounds->height / 2) == expected.fill, name + " disabled row rests on its role fill");
-    const auto text = pixels.find("disabled-text", expected.disabled, {dx + 3, dy + 1, popup.w() - 9, bounds->height - 2});
+    const auto text = pixels.find("disabled-text", expected.disabled, {dx + 3, dy + 1, bounds->width - 7, bounds->height - 2});
     if (text) taps.push_back(*text);
     if (context) expect(text.has_value(), name + " disabled context row paints the Toolbar disabled ink");
     saw_disabled = true;
