@@ -659,6 +659,7 @@ if(LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
             src/editor/fltk/platform/linux/automation_trace_client.cpp
             src/editor/fltk/platform/linux/live_draft_client.cpp
             src/editor/fltk/platform/linux/paths.cpp
+            src/editor/fltk/platform/linux/editor_settings.cpp
             src/editor/fltk/platform/linux/folder_opener.cpp
             ${LAYERC_EDITOR_FLTK_PORTABLE_SUPPORT_SOURCES})
         target_include_directories(layerc_editor_linux PUBLIC src/editor/fltk)

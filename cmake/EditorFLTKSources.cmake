@@ -10,12 +10,17 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_SUPPORT_SOURCES
     src/editor/fltk/task_list.cpp)
 
 set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
+    src/editor/fltk/kit/access_keys.cpp
     src/editor/fltk/kit/dialog_keys.cpp
     src/editor/fltk/kit/disabled_ink.cpp
+    src/editor/fltk/kit/key_chip.cpp
     src/editor/fltk/kit/layout.cpp
     src/editor/fltk/kit/menus.cpp
     src/editor/fltk/kit/painters.cpp
     src/editor/fltk/kit/pointer_state.cpp
+    src/editor/fltk/kit/status.cpp
+    src/editor/fltk/kit/text_scale.cpp
+    src/editor/fltk/kit/tooltip.cpp
     src/editor/fltk/editor_app.cpp
     src/editor/fltk/editor_style.cpp
     src/editor/fltk/editor_popup.cpp
