@@ -207,24 +207,46 @@ std::string clean_label(const char *label) {
 
 std::string accelerator(int shortcut) {
   const int key = shortcut & FL_KEY_MASK;
-  if (!shortcut || key < 0x21 || key > 0x7e) return {};
+  if (!shortcut) return {};
   std::string result;
   if (shortcut & FL_CTRL) result += "<Control>";
   if (shortcut & FL_SHIFT) result += "<Shift>";
   if (shortcut & FL_ALT) result += "<Alt>";
   if (shortcut & FL_META) result += "<Super>";
-  return result + static_cast<char>(std::tolower(key));
+  if (key >= 0x21 && key <= 0x7e) return result + static_cast<char>(std::tolower(key));
+  if (key > FL_F && key <= FL_F_Last) return result + 'F' + std::to_string(key - FL_F);
+  return {};
+}
+
+std::string mnemonic_key(const char *label) {
+  const auto key = Fl_Widget::label_shortcut(label);
+  return key < 0x80 && std::isalnum(static_cast<int>(key))
+      ? std::string(1, static_cast<char>(std::tolower(static_cast<int>(key)))) : std::string{};
 }
 
 std::string mnemonic(const char *label) {
-  if (label)
-    for (const char *p = label; *p; ++p) {
-      if (*p == '&' && p[1] == '&') { ++p; continue; }
-      if (*p == '&' && std::isalnum(static_cast<unsigned char>(p[1])))
-        return std::string("<Alt>") +
-               static_cast<char>(std::tolower(static_cast<unsigned char>(p[1])));
+  const auto key = mnemonic_key(label);
+  return key.empty() ? std::string{} : "<Alt>" + key;
+}
+
+std::string menu_access_path(const Fl_Menu_ &menu, int index, const std::string &key) {
+  if (key.empty() || !dynamic_cast<const Fl_Menu_Bar *>(&menu)) return {};
+  std::vector<std::string> parents;
+  const auto *items = menu.menu();
+  for (int i = 0; i < index; ++i) {
+    if (!items[i].label()) {
+      if (parents.empty()) return {};
+      parents.pop_back();
+    } else if (items[i].flags & FL_SUBMENU) {
+      parents.push_back(mnemonic_key(items[i].label()));
     }
-  return {};
+  }
+  std::string path = "<Alt>";
+  for (const auto &parent : parents) {
+    if (parent.empty()) return {};
+    path += parent + ':';
+  }
+  return path + key;
 }
 
 std::string valid_utf8(const std::string &text) {
@@ -302,10 +324,14 @@ bool focused(const Target &target) {
   if (auto *owner = popup_owner())
     return target.kind == TargetKind::menu_item && owner == w &&
            popup_current(*owner, target.index);
-  if (target.kind == TargetKind::menu_item || Fl::focus() != w) return false;
+  if (Fl::focus() != w) return false;
+  if (target.kind == TargetKind::menu_item) {
+    const auto *menu = menu_owner(target);
+    return menu && popup_current(*menu, target.index);
+  }
   // A focused list reports its current row, as native toolkits do.
   if (target.kind == TargetKind::row) return static_cast<Fl_Browser *>(w)->value() == target.index;
-  return dynamic_cast<Fl_Browser *>(w) == nullptr;
+  return !dynamic_cast<Fl_Browser *>(w) && !dynamic_cast<Fl_Menu_Bar *>(w);
 }
 
 bool selected(const Target &target) {
@@ -456,8 +482,10 @@ std::string description(const Target &target, std::string inherited) {
 
 std::string keybinding(const Target &target) {
   if (const auto *item = menu_item_of(target)) {
+    const auto key = mnemonic_key(item->label());
     const auto shortcut = accelerator(item->shortcut());
-    return shortcut.empty() ? std::string() : ";;" + shortcut;
+    if (key.empty() && shortcut.empty()) return {};
+    return key + ';' + menu_access_path(*menu_owner(target), target.index, key) + ';' + shortcut;
   }
   if (target.kind != TargetKind::widget || !target.widget) return {};
   if (const auto *label = accessibility::accessible_label(*target.widget)) {

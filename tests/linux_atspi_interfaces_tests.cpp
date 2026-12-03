@@ -1,5 +1,6 @@
 #include "linux_atspi_interfaces_fixture.hpp"
 
+#include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Widget.H>
 
 #include <algorithm>
@@ -358,10 +359,28 @@ void action_names_and_activation_reach_the_widget() {
   const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
                                                     std::nullopt};
   RichFixture fixture;
+  fixture.window->begin();
+  Fl_Menu_Bar menu(0, 0, fixture.window->w(), fixture.button->y());
+  fixture.window->end();
+  menu.add("&File/&New profile", FL_CTRL | 'n', nullptr);
+  menu.add("&File/&Modes/&Zoom", FL_CTRL | (FL_F + 2), nullptr);
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
   if (!expect(embed(harness, adaptor), "the application embeds")) return;
   harness.spin(ms(250));
+
+  for (const auto &[name, binding] : {std::pair{"File", "f;<Alt>f;"},
+                                    std::pair{"New profile", "n;<Alt>f:n;<Control>n"},
+                                    std::pair{"Zoom", "z;<Alt>f:m:z;<Control>F2"}}) {
+    const auto item = node_path_named(harness, name);
+    if (!expect(item.has_value(), "the menu node has an AT-SPI path")) continue;
+    const auto reply = harness.ask(harness.embed_name(), *item, "org.a11y.atspi.Action",
+                                   "GetKeyBinding", [](sd_bus_message *call) {
+                                     return sd_bus_message_append(call, "i", 0);
+                                   });
+    expect(reply_text(reply.reply) == std::optional<std::string>{binding},
+           "AT-SPI menu GetKeyBinding exports mnemonic, complete path and accelerator");
+  }
 
   const auto path = node_path_named(harness, "Apply");
   if (!expect(path.has_value(), "the button has a path")) return;

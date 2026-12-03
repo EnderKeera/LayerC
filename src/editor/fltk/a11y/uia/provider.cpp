@@ -14,6 +14,38 @@ HRESULT string_value(const std::string &text, BSTR *result) {
   return *result != nullptr ? S_OK : E_OUTOFMEMORY;
 }
 
+std::string shortcut_text(std::string_view chord) {
+  std::string result;
+  while (chord.starts_with('<')) {
+    const auto end = chord.find('>');
+    if (end == std::string_view::npos) return {};
+    const auto modifier = chord.substr(1, end - 1);
+    if (modifier == "Control") result += "Ctrl+";
+    else if (modifier == "Shift") result += "Shift+";
+    else if (modifier == "Alt") result += "Alt+";
+    else if (modifier == "Super") result += "Win+";
+    else return {};
+    chord.remove_prefix(end + 1);
+  }
+  if (chord.size() == 1 && chord[0] >= 'a' && chord[0] <= 'z')
+    result += static_cast<char>(chord[0] - 'a' + 'A');
+  else
+    result += chord;
+  return result;
+}
+
+std::string menu_key(const Node &node, bool accelerator) {
+  const std::string_view binding = node.keybinding;
+  const auto first = binding.find(';');
+  if (first == std::string_view::npos) return {};
+  const auto second = binding.find(';', first + 1);
+  if (second == std::string_view::npos) return {};
+  if (accelerator) return shortcut_text(binding.substr(second + 1));
+  const auto path = binding.substr(first + 1, second - first - 1);
+  return shortcut_text(path.starts_with("<Alt>") && path.find(':') == std::string_view::npos
+                           ? path : binding.substr(0, first));
+}
+
 CONTROLTYPEID control_type(const Role role) {
   switch (role) {
   case Role::application: case Role::window: case Role::dialog:
@@ -158,6 +190,11 @@ public:
         break;
       case UIA_NamePropertyId: return text(current->name);
       case UIA_HelpTextPropertyId: return text(current->description);
+      case UIA_AccessKeyPropertyId: case UIA_AcceleratorKeyPropertyId:
+        if (current->role == Role::menu || current->role == Role::menu_item ||
+            current->role == Role::check_menu_item || current->role == Role::radio_menu_item)
+          return text(menu_key(*current, property == UIA_AcceleratorKeyPropertyId));
+        break;
       case UIA_AutomationIdPropertyId:
         return text("layerc-" + std::to_string(id_));
       case UIA_FrameworkIdPropertyId: return text("LayerC.FLTK");

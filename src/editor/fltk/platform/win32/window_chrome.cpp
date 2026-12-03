@@ -12,8 +12,11 @@
 #include <FL/Fl_Window.H>
 #include <FL/platform.H>
 
+#include <imm.h>
+
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <utility>
 
 namespace layerc::editor {
@@ -36,6 +39,28 @@ HWND root_of(const Fl_Window &window) {
 }
 
 } // namespace
+
+bool windows_access_key_cues() noexcept {
+  BOOL enabled = FALSE;
+  return SystemParametersInfoW(SPI_GETKEYBOARDCUES, 0, &enabled, 0) != FALSE && enabled != FALSE;
+}
+
+bool windows_text_composition_active(const Fl_Window &window) noexcept {
+  const auto hwnd = fl_xid(&window);
+  const auto module = GetModuleHandleW(L"imm32.dll");
+  if (!hwnd || !module) return false;
+  const auto get = std::bit_cast<decltype(&ImmGetContext)>(GetProcAddress(module, "ImmGetContext"));
+  const auto read = std::bit_cast<decltype(&ImmGetCompositionStringW)>(
+      GetProcAddress(module, "ImmGetCompositionStringW"));
+  const auto release = std::bit_cast<decltype(&ImmReleaseContext)>(
+      GetProcAddress(module, "ImmReleaseContext"));
+  if (!get || !read || !release) return false;
+  const auto context = get(hwnd);
+  if (!context) return false;
+  const bool composing = read(context, GCS_COMPSTR, nullptr, 0) > 0;
+  release(hwnd, context);
+  return composing;
+}
 
 WindowsWindowDecorator::WindowsWindowDecorator()
     : WindowsWindowDecorator(platform::apply_capture_exclusion) {}

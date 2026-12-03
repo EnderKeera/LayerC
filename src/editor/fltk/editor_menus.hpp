@@ -16,6 +16,7 @@ class Fl_Menu_Button;
 
 namespace layerc::editor {
 class EditorApp;
+class EditorMenuBar;
 
 // Linux frontend menus use the same accepted-edit commands as its buttons.
 // Menu widgets are owned by the window; their callback data is owned here.
@@ -61,6 +62,10 @@ public:
   int handle(int event) override;
 private:
   EditorApp &app_;
+  int alt_down_{};
+  bool alt_tap_{};
+  [[nodiscard]] EditorMenuBar *menu_bar() const;
+  [[nodiscard]] bool menu_key(int event);
   [[nodiscard]] bool document_shortcut();
   static int dispatch(int event, Fl_Window *window);
 };

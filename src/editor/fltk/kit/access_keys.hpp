@@ -1,9 +1,17 @@
 #pragma once
 
+class Fl_Window;
+
 namespace layerc::editor::kit {
 
-// Access-key cue state and menu access keys (Phase 3 P3-D2).
-// Wave-base anchor; remove when the real code lands.
-void access_keys_translation_unit_anchor() noexcept;
+enum class AccessKeyCues { hidden, shown };
+
+[[nodiscard]] AccessKeyCues access_key_cues(const Fl_Window *window = nullptr) noexcept;
+void show_access_key_cues(Fl_Window &window);
+void reset_access_key_cues(const Fl_Window &window);
+[[nodiscard]] bool text_composition_active(const Fl_Window &window) noexcept;
+
+using AccessKeyCueQuery = bool (*)() noexcept;
+void set_access_key_cue_query_for_test(AccessKeyCueQuery query) noexcept;
 
 } // namespace layerc::editor::kit

@@ -1,5 +1,6 @@
 #include "kit/menus.hpp"
 
+#include "kit/access_keys.hpp"
 #include "kit/check_box.hpp"
 #include "kit/metrics.hpp"
 #include "kit/painters.hpp"
@@ -46,7 +47,7 @@ void paint_label(const EditorBounds &box, const MenuLabel label, const std::uint
                  const Fl_Align align) {
   if (box.width <= 0) return;
   const auto cues = fl_draw_shortcut;
-  if (!cues) fl_draw_shortcut = 1;
+  fl_draw_shortcut = access_key_cues(label.window) == AccessKeyCues::shown ? 1 : 2;
   set_font(label);
   fl_color(fl_of(color));
   fl_draw(label.text, box.x, box.y, box.width, box.height, align | FL_ALIGN_CLIP);

@@ -3,6 +3,7 @@
 #include "platform/editor_options.hpp"
 #include "editor_style.hpp"
 #include "editor_popup.hpp"
+#include "kit/access_keys.hpp"
 #include "kit/pointer_state.hpp"
 
 #include <FL/Fl.H>
@@ -16,6 +17,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace layerc::editor {
@@ -91,6 +93,10 @@ bool EditorMenus::shortcut(int key, int modifiers) {
 }
 
 namespace {
+constexpr int key_modifiers = FL_SHIFT | FL_CTRL | FL_ALT | FL_META;
+
+bool alt_key(int key) { return key == FL_Alt_L || key == FL_Alt_R; }
+
 // Live editor windows; each pre-empts history keys sent to itself.
 std::vector<EditorWindow *> &keyboard_owners() {
   static std::vector<EditorWindow *> owners;
@@ -114,6 +120,49 @@ EditorWindow::~EditorWindow() {
   owners.erase(std::remove(owners.begin(), owners.end(), this), owners.end());
   if (owners.empty()) Fl::event_dispatch(nullptr);
 }
+EditorMenuBar *EditorWindow::menu_bar() const {
+  for (int i = 0; i < children(); ++i)
+    if (auto *bar = dynamic_cast<EditorMenuBar *>(child(i))) return bar;
+  return nullptr;
+}
+bool EditorWindow::menu_key(int event) {
+  const int key = Fl::event_key();
+  const int modifiers = Fl::event_state() & key_modifiers;
+  const bool alt = alt_key(key);
+  const bool unmodified_alt = alt && !(modifiers & ~FL_ALT);
+  auto *bar = menu_bar();
+  if (!bar) return false;
+  const bool in_mode = bar->keyboard_title() >= 0;
+  if (!in_mode && !alt_down_ && !alt && key != FL_F + 10) return false;
+
+  if (event == FL_KEYUP) {
+    const bool tap = std::exchange(alt_tap_, false) && key == alt_down_ && unmodified_alt;
+    if (key == alt_down_) alt_down_ = 0;
+    if (!tap) return false;
+  } else {
+    if (alt && !alt_down_) {
+      alt_down_ = key;
+      alt_tap_ = unmodified_alt && !in_mode;
+    } else if (key != alt_down_ || !unmodified_alt) {
+      alt_tap_ = false;
+    }
+  }
+
+  const auto *focus = Fl::focus();
+  if (Fl::grab() || Fl::modal() || (focus && focus != this && focus->top_window() != this) ||
+      kit::text_composition_active(*this)) {
+    alt_tap_ = false;
+    bar->leave_keyboard_mode(false);
+    return false;
+  }
+  if (event == FL_KEYUP) return bar->enter_keyboard_mode();
+  if (in_mode && alt) {
+    bar->leave_keyboard_mode(true);
+    return true;
+  }
+  if (key == FL_F + 10 && !modifiers) return in_mode || bar->enter_keyboard_mode();
+  return in_mode && bar->handle_keyboard_mode(key, modifiers);
+}
 bool EditorWindow::document_shortcut() {
   return (!Fl::modal() || Fl::modal() == this) &&
          (!Fl::grab() || Fl::grab() == this) &&
@@ -124,16 +173,42 @@ bool EditorWindow::document_shortcut() {
 // popup menus, dialogs and other windows keep their own keyboard handling.
 int EditorWindow::dispatch(int event, Fl_Window *window) {
   const auto &owners = keyboard_owners();
+  auto *const root = window && window->parent() ? window->top_window() : window;
+  const bool deactivate = event == FL_UNFOCUS || event == FL_HIDE || event == FL_DEACTIVATE;
+  const bool keyboard = event == FL_KEYBOARD || event == FL_KEYUP;
+  if (root && !root->menu_window()) {
+    if (deactivate && root == window) kit::reset_access_key_cues(*root);
+    if (event == FL_KEYBOARD && alt_key(Fl::event_key()) && !Fl::grab())
+      kit::show_access_key_cues(*root);
+  }
+  if (event == FL_PUSH || keyboard || deactivate) {
+    for (auto *owner : owners) {
+      if (deactivate && window == owner) {
+        owner->alt_down_ = 0;
+        owner->alt_tap_ = false;
+        if (auto *bar = owner->menu_bar()) bar->leave_keyboard_mode(false);
+      } else if (event == FL_PUSH || (keyboard && owner != root)) {
+        owner->alt_tap_ = false;
+        if (event == FL_KEYUP && Fl::event_key() == owner->alt_down_) owner->alt_down_ = 0;
+        if (event == FL_PUSH && root && owner == root && !Fl::grab())
+          if (auto *bar = owner->menu_bar()) bar->leave_keyboard_mode(!Fl::modal());
+      }
+    }
+  }
+  bool ended_direct_drag = false;
   if (event == FL_KEYBOARD && Fl::event_key() == FL_Escape) {
     // Esc in any editor window, popup or dialog ends Direct drag before the
     // focused popup or dialog takes it; their own Esc still runs afterwards.
-    bool ended = false;
     for (auto *const owner : std::vector<EditorWindow *>(owners))
-      ended = owner->app_.cancel_direct_drag() || ended;
-    // The main window would close on Esc, so there the key ends only the mode.
-    if (ended && !Fl::grab() && !Fl::modal() &&
-        std::find(owners.begin(), owners.end(), window) != owners.end())
-      return 1;
+      ended_direct_drag = owner->app_.cancel_direct_drag() || ended_direct_drag;
+  }
+  if (keyboard) {
+    const auto owner = std::find(owners.begin(), owners.end(), root);
+    if (owner != owners.end()) {
+      if ((*owner)->menu_key(event)) return 1;
+      // The main window would close on Esc, so there the key ends only the mode.
+      if (ended_direct_drag && !Fl::grab() && !Fl::modal()) return 1;
+    }
   }
   if (event == FL_KEYBOARD && history_key()) {
     const auto owner = std::find(owners.begin(), owners.end(), window);
@@ -315,22 +390,22 @@ int ContextBrowser::handle(int event) {
     redraw();
     return result;
   }
-  if constexpr (windows_editor_keys) {
-    if (event == FL_KEYDOWN && Fl::focus() == this && active_r()) {
-      constexpr int modifiers = FL_CTRL | FL_SHIFT | FL_ALT | FL_META;
-      const int shortcut = Fl::event_key() | (Fl::event_state() & modifiers);
+  if (event == FL_KEYDOWN && Fl::focus() == this && active_r()) {
+    const int shortcut = Fl::event_key() | (Fl::event_state() & key_modifiers);
+    const int row = value();
+    const bool has_target = row > 0 && row <= size();
+    if (shortcut == (FL_SHIFT | (FL_F + 10)) || shortcut == FL_Menu) {
+      if (auto *window = top_window()) kit::show_access_key_cues(*window);
+      if (has_target && !row_bounds(row)) display(row);
+      app_.show_context_menu(context_, has_target,
+          row_bounds(row).value_or(EditorBounds{x(), y(), 0, 0}));
+      return 1;
+    }
+    if constexpr (windows_editor_keys) {
       for (const auto &item : editor_list_shortcuts()) {
-        if (item.shortcut != shortcut || (item.contexts & context_bit(context_)) == 0)
+        if (!item.command || item.shortcut != shortcut || (item.contexts & context_bit(context_)) == 0)
           continue;
-        const int row = value();
-        const bool has_target = row > 0 && row <= size();
-        if (item.command) {
-          if (has_target) run_command(app_, *item.command);
-        } else {
-          if (has_target && !row_bounds(row)) display(row);
-          app_.show_context_menu(context_, has_target,
-              row_bounds(row).value_or(EditorBounds{x(), y(), 0, 0}));
-        }
+        if (has_target) run_command(app_, *item.command);
         return 1;
       }
     }

@@ -2,6 +2,7 @@
 
 #include "editor_appearance.hpp"
 #include "editor_style.hpp"
+#include "kit/access_keys.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Window.H>
@@ -56,7 +57,10 @@ void draw_normal_label(const Fl_Label *label, int x, int y, int w, int h, Fl_Ali
   const auto color = static_cast<Fl_Color>(label->color);
   fl_font(label->font, label->size);
   fl_color(disabled_label_ink(color, role).value_or(color));
+  const auto cues = fl_draw_shortcut;
+  if (cues) fl_draw_shortcut = access_key_cues(window) == AccessKeyCues::shown ? 1 : 2;
   fl_draw(label->value, x, y, w, h, align, label->image, 1, label->spacing);
+  fl_draw_shortcut = cues;
 }
 
 } // namespace

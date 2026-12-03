@@ -1,6 +1,7 @@
 #include "editor_popup.hpp"
 #include "a11y/fltk_hooks.hpp"
 #include "editor_style.hpp"
+#include "kit/access_keys.hpp"
 #include "kit/menus.hpp"
 #include "kit/metrics.hpp"
 #include <FL/Fl.H>
@@ -8,6 +9,7 @@
 #include <FL/Fl_Menu_Item.H>
 #include <FL/Fl_Menu_Window.H>
 #include <FL/fl_draw.H>
+#include <FL/fl_utf8.h>
 #include <algorithm>
 #include <memory>
 #include <vector>
@@ -25,7 +27,7 @@ std::vector<int> level_items(const Fl_Menu_ &owner, int first) {
 kit::MenuLabel menu_label(const Fl_Menu_ &owner, const Fl_Menu_Item &item) {
   return {item.label(),
           item.labelsize() || item.labelfont() ? item.labelfont() : owner.textfont(),
-          item.labelsize() ? item.labelsize() : owner.textsize()};
+          item.labelsize() ? item.labelsize() : owner.textsize(), owner.top_window()};
 }
 kit::MenuRow menu_row(const Fl_Menu_Item &item, const bool highlighted = false) {
   const auto mark = !item.value() ? kit::MenuMark::none
@@ -52,6 +54,41 @@ int title_at(const Fl_Menu_ &owner, const int x, const int y) {
   for (const int index : level_items(owner, 0))
     if (const auto bounds = title_bounds(owner, index); bounds && contains_point(*bounds, x, y))
       return index;
+  return -1;
+}
+int adjacent_title(const Fl_Menu_ &owner, int current, int direction) {
+  const auto titles = level_items(owner, 0);
+  if (titles.empty()) return -1;
+  const auto count = static_cast<int>(titles.size());
+  const auto found = std::find(titles.begin(), titles.end(), current);
+  int row = found != titles.end() ? static_cast<int>(found - titles.begin())
+                                 : direction > 0 ? count - 1 : 0;
+  for (int i = 0; i < count; ++i) {
+    row = (row + direction + count) % count;
+    const int index = titles[static_cast<std::size_t>(row)];
+    if (owner.menu()[index].activevisible()) return index;
+  }
+  return -1;
+}
+// A typed character as a native menu bar reads it: case-folded, or 0 for
+// keys that produce no printable text.
+int typed_character() {
+  const char *text = Fl::event_text();
+  const int length = Fl::event_length();
+  if (!text || length <= 0) return 0;
+  const auto character = fl_utf8decode(text, text + length, nullptr);
+  return character > 0x20 && character != 0x7f ? fl_tolower(character) : 0;
+}
+// Native bars match a title's access key regardless of case, so a plain 'h'
+// opens "&Help" (FLTK's own label test compares the exact case).
+int mnemonic_title(const Fl_Menu_ &owner, int character) {
+  if (!character) return -1;
+  for (const int index : level_items(owner, 0)) {
+    const auto &item = owner.menu()[index];
+    if (item.activevisible() && item.submenu() &&
+        fl_tolower(Fl_Widget::label_shortcut(item.label())) == character)
+      return index;
+  }
   return -1;
 }
 class PopupSession;
@@ -225,15 +262,8 @@ void PopupSession::move(int direction, bool edge) {
   }
 }
 void PopupSession::switch_title(int direction) {
-  const auto titles = level_items(owner, 0);
-  if (titles.empty()) return;
-  const auto found = std::find(titles.begin(), titles.end(), title);
-  int row = found == titles.end() ? 0 : static_cast<int>(found - titles.begin());
-  for (std::size_t attempt = 0; attempt < titles.size(); ++attempt) {
-    row = (row + direction + static_cast<int>(titles.size())) % static_cast<int>(titles.size());
-    const int index = titles[static_cast<std::size_t>(row)];
-    if (array[index].activevisible()) { highlight(-1, index); return; }
-  }
+  if (const int index = adjacent_title(owner, title, direction); index >= 0)
+    highlight(-1, index);
 }
 void PopupSession::choose(int index) {
   if (index < 0 || index >= owner.size() - 1 || !array[index].activevisible()) return;
@@ -253,6 +283,9 @@ int PopupSession::handle(int event) {
   case FL_KEYBOARD:
     switch (Fl::event_key()) {
     case FL_Escape: finish(); return 1;
+    case FL_Alt_L: case FL_Alt_R:
+      if (bar) { finish(); return 1; }
+      break;
     case FL_Up: move(-1); return 1;
     case FL_Down: move(1); return 1;
     case FL_Home: move(1, true); return 1;
@@ -351,7 +384,11 @@ void track_editor_popup(Fl_Menu_ &owner, int title, const std::optional<EditorBo
 }
 Fl_Menu_ *popup_owner() { return tracking && !tracking->tracker.deleted() ? &tracking->owner : nullptr; }
 bool popup_current(const Fl_Menu_ &owner, int index) {
-  return popup_owner() == &owner && tracking->current == index && owner.menu()[index].activevisible();
+  if (auto *open = popup_owner())
+    return open == &owner && tracking->current == index && owner.menu()[index].activevisible();
+  const auto *bar = dynamic_cast<const EditorMenuBar *>(&owner);
+  return bar && Fl::focus() == bar && index >= 0 && bar->keyboard_title() == index &&
+         bar->active_r() && bar->visible_r();
 }
 std::optional<EditorBounds> popup_item_bounds(const Fl_Menu_ &owner, int index) {
   if (auto bounds = title_bounds(owner, index)) return bounds;
@@ -372,6 +409,53 @@ bool popup_pick(Fl_Menu_ &owner, int index) {
   if (popup_owner() != &owner) return false;
   tracking->choose(index); return true;
 }
+bool EditorMenuBar::enter_keyboard_mode() {
+  if (!visible_r() || !active_r() || !visible_focus() || !top_window()) return false;
+  const int index = adjacent_title(*this, -1, 1);
+  if (index < 0) return false;
+  previous_focus_.emplace(Fl::focus());
+  keyboard_title_ = index;
+  Fl::focus(this);
+  kit::show_access_key_cues(*top_window());
+  redraw();
+  return true;
+}
+
+void EditorMenuBar::leave_keyboard_mode(bool restore_focus) {
+  if (keyboard_title_ < 0) return;
+  auto *previous = previous_focus_ ? previous_focus_->widget() : nullptr;
+  previous_focus_.reset();
+  keyboard_title_ = -1;
+  redraw();
+  if (!restore_focus || Fl::focus() != this) return;
+  if (!previous || !previous->active_r() || !previous->visible_r() ||
+      previous->top_window() != top_window() || !previous->take_focus())
+    Fl::focus(nullptr);
+}
+
+bool EditorMenuBar::handle_keyboard_mode(int key, int modifiers) {
+  if (key == FL_Escape || key == FL_Alt_L || key == FL_Alt_R) {
+    leave_keyboard_mode(true);
+    return true;
+  }
+  if (modifiers & (FL_CTRL | FL_ALT | FL_META)) return false;
+  if (key == FL_Left || key == FL_Right) {
+    if (const int next = adjacent_title(*this, keyboard_title_, key == FL_Right ? 1 : -1); next >= 0)
+      keyboard_title_ = next;
+    redraw();
+    return true;
+  }
+  const int character = typed_character();
+  const int open = key == FL_Down || key == FL_Enter || key == FL_KP_Enter || key == ' '
+      ? keyboard_title_ : mnemonic_title(*this, character);
+  // An unmatched character stays in the bar, as on a native bar, rather than
+  // reaching an &x label shortcut behind it; other keys keep their meaning.
+  if (open < 0) return character != 0;
+  leave_keyboard_mode(true);
+  track_editor_popup(*this, open);
+  return true;
+}
+
 int EditorMenuBar::handle(int event) {
   if (event == FL_ENTER || event == FL_MOVE) {
     const int hot = title_at(*this, Fl::event_x(), Fl::event_y());
@@ -379,9 +463,11 @@ int EditorMenuBar::handle(int event) {
     return 1;
   }
   if (event == FL_LEAVE || event == FL_HIDE || event == FL_DEACTIVATE) {
+    if (event != FL_LEAVE) leave_keyboard_mode(false);
     if (hot_title_ != -1) { hot_title_ = -1; redraw(); }
     return event == FL_LEAVE;
   }
+  if (event == FL_UNFOCUS) leave_keyboard_mode(false);
   if (event == FL_PUSH) {
     const int index = title_at(*this, Fl::event_x(), Fl::event_y());
     hot_title_ = -1;
@@ -391,6 +477,7 @@ int EditorMenuBar::handle(int event) {
   }
   if (event == FL_SHORTCUT && visible_r() && menu()) {
     if (const auto *item = menu()->find_shortcut(nullptr, true); item && item->submenu()) {
+      if (auto *window = top_window()) kit::show_access_key_cues(*window);
       track_editor_popup(*this, static_cast<int>(item - menu())); return 1;
     }
     return test_shortcut() != nullptr;
@@ -400,7 +487,8 @@ int EditorMenuBar::handle(int event) {
 void EditorMenuBar::draw() {
   draw_box();
   const auto ink = kit::menu_ink(EditorRole::toolbar);
-  const int hot = popup_owner() == this ? tracking->title : hot_title_;
+  const int hot = popup_owner() == this ? tracking->title
+      : keyboard_title_ >= 0 ? keyboard_title_ : hot_title_;
   for (const int index : level_items(*this, 0))
     if (const auto bounds = title_bounds(*this, index))
       kit::paint_menu_title(*bounds, ink, menu_label(*this, menu()[index]),

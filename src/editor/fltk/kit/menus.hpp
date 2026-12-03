@@ -5,6 +5,8 @@
 #include <FL/Enumerations.H>
 #include <cstdint>
 
+class Fl_Window;
+
 namespace layerc::editor {
 enum class EditorRole : std::uint8_t;
 
@@ -19,6 +21,7 @@ struct MenuLabel {
   const char *text;
   Fl_Font font;
   Fl_Fontsize size;
+  const Fl_Window *window{};
 };
 
 enum class MenuMark { none, check, radio };

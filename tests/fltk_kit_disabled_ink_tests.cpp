@@ -1,6 +1,7 @@
 #include "appearance_window.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "kit/access_keys.hpp"
 #include "kit/check_box.hpp"
 #include "kit/disabled_ink.hpp"
 #include "kit/layout.hpp"
@@ -312,6 +313,9 @@ void fltk_kit_disabled_ink_contracts() {
 
   const int old_body = kit::body();
   const auto captures = capture_directory();
+  // The underline probe needs drawn cues. Windows hides them until Alt unless
+  // SPI_GETKEYBOARDCUES is on, so pin that setting rather than the host's.
+  kit::set_access_key_cue_query_for_test(+[]() noexcept { return true; });
   for (const int body : {12, 14}) {
     kit::set_body(body);
     Fixture fixture;
@@ -323,5 +327,6 @@ void fltk_kit_disabled_ink_contracts() {
     palette_contract(fixture, EditorTheme::copper, true, true, "contrast-overrides", captures);
 #endif
   }
+  kit::set_access_key_cue_query_for_test(nullptr);
   kit::set_body(old_body);
 }

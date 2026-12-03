@@ -1,6 +1,7 @@
 #pragma once
 
 #include "editor_geometry.hpp"
+#include <FL/Fl.H>
 #include <FL/Fl_Menu_Bar.H>
 #include <cstdint>
 #include <optional>
@@ -23,10 +24,16 @@ void track_editor_popup(Fl_Menu_ &owner, int title = -1,
 class EditorMenuBar final : public Fl_Menu_Bar {
 public:
   using Fl_Menu_Bar::Fl_Menu_Bar;
+  [[nodiscard]] int keyboard_title() const noexcept { return keyboard_title_; }
+  [[nodiscard]] bool enter_keyboard_mode();
+  void leave_keyboard_mode(bool restore_focus);
+  [[nodiscard]] bool handle_keyboard_mode(int key, int modifiers);
   int handle(int event) override;
 protected:
   void draw() override;
 private:
   int hot_title_{-1};
+  int keyboard_title_{-1};
+  std::optional<Fl_Widget_Tracker> previous_focus_;
 };
 } // namespace layerc::editor

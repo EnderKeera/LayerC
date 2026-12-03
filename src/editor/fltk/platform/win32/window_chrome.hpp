@@ -11,6 +11,9 @@ class Fl_Window;
 
 namespace layerc::editor {
 
+[[nodiscard]] bool windows_access_key_cues() noexcept;
+[[nodiscard]] bool windows_text_composition_active(const Fl_Window &window) noexcept;
+
 class WindowsWindowDecorator final {
 public:
   using SetAffinity = bool (*)(HWND, bool);
