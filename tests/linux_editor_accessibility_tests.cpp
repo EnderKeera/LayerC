@@ -214,13 +214,35 @@ void linux_editor_accessibility_tree_rows() {
     a11y::FltkTree tree;
     atspi::Adaptor adaptor{tree};
     if (!expect(enabled(harness), "a consumer enables the adaptor")) return;
-    harness.spin(ms(200));
     const auto owner = named(harness, "Panel list");
     expect(!list.visible_r(), "browser is hidden by its parent tab");
-    expect(owner.has_value() && children(harness, *owner).empty(),
-           "a hidden browser exports no row objects");
-    tabs.value(&panels);
-    harness.spin(ms(300));
+    if (!expect(owner.has_value() && children(harness, *owner).empty(),
+                "a hidden browser exports no row objects")) return;
+
+    // The adaptor publishes the snapshot before sending its row notifications.
+    // Wait for the browser's showing event, which follows those notifications:
+    // a GetChildren queued behind thousands of them can time out on a busy bus.
+    const auto change_visibility = [&](bool showing, auto change) {
+      auto cursor = harness.signals().size();
+      change();
+      return expect(harness.spin_until([&] {
+        while (cursor < harness.signals().size()) {
+          const auto &event = harness.signals()[cursor++];
+          if (event.sender == harness.embed_name() && event.path == *owner &&
+              event.interface == "org.a11y.atspi.Event.Object" &&
+              event.member == "StateChanged" && event.name == "showing" &&
+              event.detail1 == (showing ? 1 : 0)) return true;
+        }
+        return false;
+      }, ms(15000)), showing ? "browser reported showing" : "browser reported hiding");
+    };
+    // No visibility event is due for an unchanged list or a hidden rebuild.
+    const auto next_snapshot = [&] {
+      const auto before = adaptor.snapshot_count();
+      return expect(harness.spin_until([&] { return adaptor.snapshot_count() > before; },
+                                       ms(3000)), "adaptor published another snapshot");
+    };
+    if (!change_visibility(true, [&] { tabs.value(&panels); })) return;
     expect(list.visible_r(), "panel browser is now showing");
     const auto shown = named(harness, "Panel list");
     if (!expect(shown.has_value(), "showing browser is exported")) return;
@@ -256,12 +278,11 @@ void linux_editor_accessibility_tree_rows() {
                                  "IsChildSelected", 0)
                           .reply) == false,
            "an unselected child does not");
-    harness.spin(ms(200));
+    if (!next_snapshot()) return;
     const auto stable = children(harness, *shown);
     expect(stable.size() == 5843 && stable[2499].path == row,
            "unchanged showing rows keep their object path");
-    tabs.value(&profile);
-    harness.spin(ms(300));
+    if (!change_visibility(false, [&] { tabs.value(&profile); })) return;
     const auto hidden_rows = children(harness, *shown);
     expect(hidden_rows.empty(), "hidden rows are removed");
     expect(harness.property(row, kAccessibleInterface, "Parent").error ==
@@ -272,8 +293,7 @@ void linux_editor_accessibility_tree_rows() {
            "a removed row rejects its action");
     expect(list.size() == 5843 && list.value() == 2500,
            "hiding accessibility rows does not mutate the list or its selection");
-    tabs.value(&panels);
-    harness.spin(ms(300));
+    if (!change_visibility(true, [&] { tabs.value(&panels); })) return;
     const auto restored = children(harness, *shown);
     if (!expect(restored.size() == 5843, "row returns after tab reactivation")) return;
     expect(restored[2499].path != row,
@@ -281,15 +301,13 @@ void linux_editor_accessibility_tree_rows() {
     expect(selected_children(harness, *shown) ==
                std::vector<std::string>{restored[2499].path},
            "original selection returns after reactivation");
-    tabs.value(&profile);
-    harness.spin(ms(200));
+    if (!change_visibility(false, [&] { tabs.value(&profile); })) return;
     list.clear();
     list.add("Replacement");
     list.value(1);
-    harness.spin(ms(300));
+    if (!next_snapshot()) return;
     expect(children(harness, *shown).empty(), "hidden list rebuild stays lazy");
-    tabs.value(&panels);
-    harness.spin(ms(300));
+    if (!change_visibility(true, [&] { tabs.value(&panels); })) return;
     const auto rebuilt = children(harness, *shown);
     if (!expect(rebuilt.size() == 1, "rebuilt row is reachable")) return;
     expect(text_property(harness, rebuilt[0].path, "Name") == "Replacement",
@@ -297,12 +315,10 @@ void linux_editor_accessibility_tree_rows() {
     expect(harness.property(restored[2499].path, kAccessibleInterface, "Name").error ==
                "org.freedesktop.DBus.Error.UnknownObject",
            "hidden rebuild cannot retarget an old row");
-    list.hide();
-    harness.spin(ms(300));
+    if (!change_visibility(false, [&] { list.hide(); })) return;
     expect(children(harness, *shown).empty(),
            "directly hiding the browser also retires its rows");
-    list.show();
-    harness.spin(ms(300));
+    if (!change_visibility(true, [&] { list.show(); })) return;
     expect(children(harness, *shown).size() == 1,
            "directly showing the browser recreates its rows");
   }
