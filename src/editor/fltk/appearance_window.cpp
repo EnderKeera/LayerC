@@ -16,7 +16,7 @@
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
-#include <FL/Fl_Double_Window.H>
+#include "kit/dialog_keys.hpp"
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Multiline_Output.H>
 #include <FL/Fl_Light_Button.H>
@@ -312,11 +312,11 @@ std::string hex_or_empty(const std::optional<std::uint32_t> &color) {
   return color ? format_rgb(*color) : std::string{};
 }
 
-class AppearanceDialog final : public Fl_Double_Window {
+class AppearanceDialog final : public kit::DialogWindow {
 public:
   AppearanceDialog(const EditorAppearance &current, Fl_Window &root, const Fl_Widget *sidebar,
                    const Fl_Widget *preview)
-      : Fl_Double_Window(520, 535, "Appearance — LayerE"), staged(current), root_(root),
+      : DialogWindow(520, 535, "Appearance — LayerE"), staged(current), root_(root),
         sidebar_(sidebar), preview_(preview) {
     begin();
     theme = new EditorChoice(150, 15, 355, kit::metric(kit::Metric::combo_height), "Theme");
@@ -371,6 +371,7 @@ public:
     apply_ = new Fl_Button(390, 490, 115, kit::metric(kit::Metric::control_height), "Apply");
     // Cancel stays left, the primary Apply right (DesignSystem.md, Dialogs).
     primary_button(*apply_);
+    dialog_actions(*apply_, *cancel);
     apply_->callback([](Fl_Widget *, void *self) {
       static_cast<AppearanceDialog *>(self)->apply_changes();
     }, this);

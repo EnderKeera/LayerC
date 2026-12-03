@@ -36,7 +36,6 @@ EditorMenus::EditorMenus(EditorApp &app, Fl_Window &window)
   bar_ = new EditorMenuBar(0, 0, window_.w(), bar_height);
   // A strip with a bottom divider; its drop-down menus keep a full outline.
   bar_->box(editor_menu_bar_box());
-  bar_->menu_box(FL_UP_BOX);
   for (std::size_t i = 0; i < actions_.size(); ++i)
     actions_[i] = Action{&app, static_cast<EditorCommand>(i)};
   for (const auto &spec : editor_command_specs())
@@ -184,7 +183,7 @@ void EditorMenus::popup(EditorMenuContext context, bool has_target,
   Fl_Menu_Button menu(Fl::event_x(), Fl::event_y(), 0, 0);
   Fl_Group::current(previous);
   configure_context(menu, context, has_target);
-  track_editor_popup(menu, -1, anchor);
+  track_editor_popup(menu, -1, anchor, EditorRole::toolbar);
 }
 
 EditorEmptyState editor_empty_state(EditorMenuContext context) noexcept {

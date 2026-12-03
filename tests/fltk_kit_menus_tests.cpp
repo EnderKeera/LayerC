@@ -1,3 +1,455 @@
+#include "a11y/fltk_semantics.hpp"
+#include "appearance_window.hpp"
+#include "editor_app.hpp"
+#include "editor_popup.hpp"
+#include "editor_style.hpp"
+#include "editor_test_environment.hpp"
+#include "kit/check_box.hpp"
 #include "kit/menus.hpp"
+#include "kit/metrics.hpp"
+#include "kit/painters.hpp"
+#ifdef _WIN32
+#include "layerc/platform/native_theme.hpp"
+#endif
 
-void fltk_kit_menus_contracts() {}
+#include <FL/Fl_Image_Surface.H>
+#include <FL/fl_draw.H>
+#include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iomanip>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+namespace editor = layerc::editor;
+namespace a11y = editor::a11y;
+namespace kit = editor::kit;
+using editor::EditorBounds;
+using editor::EditorRole;
+using editor::EditorTheme;
+using kit::Metric;
+using layerc::test::expect;
+
+struct Tap {
+  const char *name;
+  int x, y;
+};
+
+class MenuPixels {
+public:
+  explicit MenuPixels(Fl_Image_Surface &surface) : image_(surface.image()) {}
+
+  std::uint32_t at(const int x, const int y) const {
+    if (!image_ || image_->d() != 3 || x < 0 || y < 0 || x >= image_->data_w() || y >= image_->data_h())
+      return 0x1000000U;
+    const auto *p = image_->array + y * stride() + 3 * x;
+    return (static_cast<std::uint32_t>(p[0]) << 16U) |
+           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
+  }
+
+  std::optional<Tap> find(const char *name, const std::uint32_t color, const EditorBounds &box) const {
+    for (int y = box.y; y < box.y + box.height; ++y)
+      for (int x = box.x; x < box.x + box.width; ++x)
+        if (at(x, y) == color) return Tap{name, x, y};
+    return {};
+  }
+
+  void capture(const std::filesystem::path &path, const std::vector<Tap> &samples) const {
+    if (path.empty() || !image_) return;
+    std::ofstream ppm(path.string() + ".ppm", std::ios::binary);
+    ppm << "P6\n" << image_->data_w() << ' ' << image_->data_h() << "\n255\n";
+    for (int y = 0; y < image_->data_h(); ++y)
+      ppm.write(image_->data()[0] + y * stride(), 3 * image_->data_w());
+    std::ofstream log(path.string() + ".samples");
+    for (const auto &tap : samples)
+      log << std::dec << tap.name << '@' << tap.x << ',' << tap.y << "=#" << std::uppercase
+          << std::hex << std::setfill('0') << std::setw(6) << at(tap.x, tap.y) << '\n';
+    expect(ppm && log, "write menu probe and RGB samples");
+  }
+
+private:
+  std::unique_ptr<Fl_RGB_Image> image_;
+  int stride() const { return image_->ld() ? image_->ld() : 3 * image_->data_w(); }
+};
+
+std::filesystem::path menu_capture_dir() {
+#ifdef _WIN32
+  constexpr const auto name = L"LAYERC_TEST_KIT_MENU_CAPTURES";
+  const auto size = GetEnvironmentVariableW(name, nullptr, 0);
+  if (!size) return {};
+  std::wstring value(size, L'\0');
+  const auto copied = GetEnvironmentVariableW(name, value.data(), size);
+  if (!copied || copied >= size) return {};
+  value.resize(copied);
+  return value;
+#else
+  const auto *value = std::getenv("LAYERC_TEST_KIT_MENU_CAPTURES");
+  return value ? std::filesystem::path(value) : std::filesystem::path{};
+#endif
+}
+
+void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::string &name,
+                           const std::filesystem::path &capture) {
+  const kit::MenuLabel label{"&Hamburg", FL_HELVETICA_BOLD, static_cast<Fl_Fontsize>(body)};
+  const kit::MenuRow enabled{.shortcut = "Ctrl+H", .highlighted = true};
+  const kit::MenuRow disabled{.shortcut = "Ctrl+H", .enabled = false, .highlighted = true};
+  const kit::MenuRow radio{.mark = kit::MenuMark::radio, .mark_slot = true};
+  const kit::MenuRow check{.mark = kit::MenuMark::check, .mark_slot = true};
+  const kit::MenuRow submenu{.submenu = true};
+  int measured{};
+  (void)kit::menu_row_width(label, enabled, measured);
+  const int width = 230, pitch = kit::menu_item_pitch(measured);
+  expect(pitch == (body == 12 ? 24 : 28) && kit::menu_item_pitch(40) == 44,
+         name + " measured menu pitch and large-label floor");
+  const int edge = kit::metric(Metric::outline), height = 2 * edge + 5 * pitch + edge;
+  Fl_Image_Surface surface(width, height);
+  Fl_Surface_Device::push_current(&surface);
+  const auto row = [&](int y) { return EditorBounds{edge, y, width - 2 * edge, pitch}; };
+  const int divided = edge + pitch, second = divided + edge;
+  kit::paint_menu_frame({0, 0, width, height}, ink);
+  kit::paint_menu_row(row(edge), ink, label, enabled);
+  kit::paint_menu_divider({edge, divided, width - 2 * edge, edge}, ink);
+  kit::paint_menu_row(row(second), ink, label, disabled);
+  kit::paint_menu_row(row(second + pitch), ink, label, radio);
+  kit::paint_menu_row(row(second + 2 * pitch), ink, label, check);
+  kit::paint_menu_row(row(second + 3 * pitch), ink, label, submenu);
+  Fl_Surface_Device::pop_current();
+  const MenuPixels pixels(surface);
+  const auto hot_fill = ink.state_outline ? ink.fill : ink.hover;
+  expect(pixels.at(0, 0) == ink.border && pixels.at(0, height / 2) == ink.border &&
+             pixels.at(width - 1, height - 1) == ink.border && pixels.at(2, height - 2) == ink.fill,
+         name + " frame is one role-border pixel");
+  expect(pixels.at(2, edge + 2) == hot_fill &&
+             pixels.at(2, edge) == (ink.state_outline ? ink.accent : hot_fill),
+         name + " menu row paints the role hover or accent outline");
+  expect(pixels.at(2, divided) == ink.divider && pixels.at(2, second) == ink.fill &&
+             pixels.at(width - 2, second + pitch / 2) == ink.fill,
+         name + " divider is one pixel and disabled fill does not highlight");
+  // ListRow insets: `margin` before the label, `gap_dialog` after the shortcut.
+  const int inset = kit::metric(Metric::gap_dialog);
+  const int left = edge + kit::metric(Metric::margin), right = width - edge - inset;
+  expect(pixels.find("label", ink.disabled, {left, second, 78, pitch}).has_value() &&
+             pixels.find("shortcut", ink.disabled, {right - 65, second, 65, pitch}).has_value(),
+         name + " both disabled columns take role disabled ink");
+  expect(pixels.find("shortcut", ink.secondary, {right - 65, edge, 65, pitch}).has_value() &&
+             !pixels.find("shortcut", ink.secondary, {right, 2 * edge, inset, pitch - 2 * edge}),
+         name + " enabled secondary shortcut is right-aligned at the text inset");
+  const int mark = kit::metric(Metric::checkbox);
+  expect(pixels.at(left + mark / 2, second + pitch + pitch / 2) == ink.accent,
+         name + " selected radio uses accent");
+  // The menu check is the check box's tick: the same stroke in the same square,
+  // probed where the check-box test probes it (the solid stroke centre).
+  const int square_y = second + 2 * pitch + pitch / 2 - mark / 2;
+  const int start_x = mark * 7 / 16, start_y = mark * 12 / 16;
+  const int dx = mark * 12 / 16 - start_x, dy = start_y - mark * 5 / 16;
+  const int tx = dx / 2, ty = start_y - (tx * dy + dx / 2) / dx;
+  const Tap tick{"tick", left + start_x + tx, square_y + ty};
+  expect(pixels.at(tick.x, tick.y) == ink.text, name + " check tick stroke centre uses text ink");
+  Fl_Image_Surface reference_surface(mark, mark);
+  Fl_Surface_Device::push_current(&reference_surface);
+  fl_rectf(0, 0, mark, mark, kit::fl_of(ink.fill));
+  kit::paint_tick({0, 0, mark, mark}, ink.text);
+  Fl_Surface_Device::pop_current();
+  const MenuPixels reference(reference_surface);
+  // Compare the region the stroke can reach. The square's last column borders
+  // the label, whose anti-aliased first glyph reaches into it under Xft.
+  bool same_tick = reference.at(tick.x - left, tick.y - square_y) == ink.text;
+  const int stroke = std::max(2, kit::metric(Metric::focus_width));
+  for (int y = std::max(0, mark * 5 / 16 - stroke); y <= std::min(mark - 1, mark * 12 / 16 + stroke); ++y)
+    for (int x = std::max(0, mark * 4 / 16 - stroke); x <= std::min(mark - 2, mark * 12 / 16 + stroke); ++x)
+      same_tick &= pixels.at(left + x, square_y + y) == reference.at(x, y);
+  expect(same_tick, name + " menu check paints the kit check-box tick");
+  expect(pixels.find("submenu", ink.text, {right - mark, second + 3 * pitch, mark, pitch}).has_value(),
+         name + " submenu arrow uses text ink");
+  pixels.capture(capture, {{"frame", 0, 0}, {"radio", left + mark / 2, second + pitch + pitch / 2}, tick});
+}
+
+void menu_move(Fl_Window &popup, const int x, const int y) {
+  const int old_x = Fl::e_x_root, old_y = Fl::e_y_root;
+  Fl::e_x_root = popup.x() + x;
+  Fl::e_y_root = popup.y() + y;
+  popup.handle(FL_MOVE);
+  Fl::e_x_root = old_x;
+  Fl::e_y_root = old_y;
+}
+
+void menu_scroll(Fl_Window &popup, const int lines) {
+  const int old = Fl::e_dy;
+  Fl::e_dy = lines;
+  popup.handle(FL_MOUSEWHEEL);
+  Fl::e_dy = old;
+}
+
+struct MenuProbe {
+  Fl_Window &document;
+  std::function<void(Fl_Menu_ &, Fl_Window &)> inspect;
+  bool ran{};
+
+  static void run(void *context) {
+    auto &probe = *static_cast<MenuProbe *>(context);
+    auto *owner = editor::popup_owner();
+    auto *popup = Fl::grab();
+    probe.ran = owner && popup;
+    if (!probe.ran) { probe.document.hide(); return; }
+    probe.inspect(*owner, *popup);
+    const int key = Fl::e_keysym;
+    Fl::e_keysym = FL_Escape;
+    popup->handle(FL_KEYBOARD);
+    Fl::e_keysym = key;
+  }
+
+  void track(const std::function<void()> &open) {
+    Fl::add_timeout(0.0, run, this);
+    open();
+    Fl::remove_timeout(run, this);
+    expect(ran && !Fl::grab() && !editor::popup_owner(), "menu probe ran inside tracking and dismissed the popup");
+  }
+};
+
+struct ExpectedMenu {
+  std::uint32_t fill, hover, disabled, border;
+};
+
+void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const int selected,
+                   const kit::MenuInk &ink, const ExpectedMenu &expected, const std::string &name,
+                   const std::filesystem::path &captures) {
+  const auto local = editor::popup_item_bounds(owner, selected);
+  if (!expect(local.has_value(), name + " active popup row has bounds")) return;
+  const int y = window.y_root() + local->y - popup.y();
+  if (!editor::popup_current(owner, selected)) menu_move(popup, 3, y + 2);
+  expect(editor::popup_current(owner, selected), name + " painted row can be highlighted");
+  const auto *bar = dynamic_cast<editor::EditorMenuBar *>(&owner);
+  const int top = bar ? bar->h() : 0;
+  const int left = bar ? popup.x() - window.x_root() : 0;
+  const int width = bar ? std::max(left + popup.w(), bar->w()) : popup.w();
+  Fl_Image_Surface surface(width, top + popup.h());
+  if (bar) {
+    Fl_Surface_Device::push_current(&surface);
+    fl_rectf(0, 0, width, top + popup.h(), kit::fl_of(editor::current_editor_tokens().background));
+    Fl_Surface_Device::pop_current();
+    surface.draw(&owner);
+  }
+  surface.draw(&popup, left, top);
+  const MenuPixels pixels(surface);
+  std::vector<Tap> taps{{"frame", left, top}, {"hot", left + 3, top + y + 2}, {"hot-edge", left + 3, top + y}};
+  const auto hot = ink.state_outline ? expected.fill : expected.hover;
+  expect(pixels.at(left, top) == expected.border && pixels.at(left + 3, top + y + 2) == hot &&
+             pixels.at(left + 3, top + y) == (ink.state_outline ? ink.accent : hot),
+         name + " tracked popup paints its role highlight and frame");
+  if (bar) {
+    const auto title = editor::popup_item_bounds(owner, owner.find_index("&File"));
+    if (expect(title.has_value(), name + " File title has bounds")) {
+      taps.insert(taps.end(), {{"title", title->x + 2, title->y + 2}, {"title-edge", title->x + 2, title->y},
+                               {"strip", 2, bar->h() / 2}, {"strip-line", 2, bar->h() - 1}});
+      expect(pixels.at(title->x + 2, title->y + 2) == hot &&
+                 pixels.at(title->x + 2, title->y) == (ink.state_outline ? ink.accent : hot) &&
+                 pixels.at(2, bar->h() / 2) == expected.fill && pixels.at(2, bar->h() - 1) == ink.divider &&
+                 pixels.at(2, bar->h() - 2) == expected.fill,
+             name + " open title highlight and one-pixel strip line");
+      fl_font(owner.textfont(), owner.textsize());
+      int label_width{}, label_height{};
+      fl_measure("File", label_width, label_height);
+      expect(bar->h() == 28 && label_height <= title->height, name + " title fits the fixed-height bar");
+      if (!captures.empty()) std::cout << "D1 " << name << " title " << label_height << '/' << title->height << '\n';
+    }
+  }
+  const bool context = !bar && !dynamic_cast<editor::EditorChoice *>(&owner);
+  bool saw_disabled = false;
+  for (int i = 0; i < owner.size() - 1; ++i) {
+    if (owner.menu()[i].active()) continue;
+    const auto bounds = editor::popup_item_bounds(owner, i);
+    if (!bounds) continue;
+    const int dy = top + window.y_root() + bounds->y - popup.y();
+    const int dx = left + 3;
+    taps.push_back({"disabled-fill", dx, dy + bounds->height / 2});
+    expect(pixels.at(dx, dy + bounds->height / 2) == expected.fill, name + " disabled row rests on its role fill");
+    const auto text = pixels.find("disabled-text", expected.disabled, {dx + 3, dy + 1, popup.w() - 9, bounds->height - 2});
+    if (text) taps.push_back(*text);
+    if (context) expect(text.has_value(), name + " disabled context row paints the Toolbar disabled ink");
+    saw_disabled = true;
+    break;
+  }
+  if (context) expect(saw_disabled, name + " real context menu has a visible disabled row");
+  pixels.capture(captures.empty() ? captures : captures / ("d1-" + name), taps);
+}
+
+void popup_geometry(Fl_Window &document, const int body) {
+  const int pitch = body == 12 ? 24 : 28, edge = 1;
+  int wx{}, wy{}, ww{}, wh{};
+  Fl::screen_work_area(wx, wy, ww, wh, document.x(), document.y());
+  const int count = wh / pitch + 7;
+  Fl_Group::current(&document);
+  editor::EditorChoice choice(180, 55, 168, kit::metric(Metric::combo_height));
+  Fl_Group::current(nullptr);
+  choice.textsize(static_cast<Fl_Fontsize>(body));
+  const auto divided = [count](int index) { return index % 3 == 0 && index + 1 < count; };
+  int content = 0;
+  for (int i = 0; i < count; ++i) {
+    choice.add(("Entry " + std::to_string(i + 1)).c_str(), 0, nullptr, nullptr, divided(i) ? FL_MENU_DIVIDER : 0);
+    content += pitch + (divided(i) ? edge : 0);
+  }
+  choice.value(0);
+  const auto ink = kit::menu_ink(EditorRole::edit);
+  const auto hot = ink.state_outline ? ink.fill : ink.hover;
+  MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+    expect(&owner == &choice && popup.h() == wh, "long popup is clamped to the work area");
+    const int scrolled = content + 2 * edge - popup.h();
+    expect(scrolled > 0, "long popup has real scroll overflow");
+    for (const int offset : {0, scrolled}) {
+      const int wheel = offset ? count : -count;
+      menu_scroll(popup, wheel);
+      int top = edge - offset;
+      for (int index = 0; index < count; ++index) {
+        const int bottom = top + pitch;
+        const int visible_top = std::max(edge, top), visible_bottom = std::min(popup.h() - edge, bottom);
+        const auto bounds = a11y::local_bounds({&owner, a11y::TargetKind::menu_item, index});
+        if (visible_top < visible_bottom) {
+          expect(bounds && bounds->left == popup.x() + edge - document.x_root() &&
+                     bounds->top == popup.y() + visible_top - document.y_root() &&
+                     bounds->width == popup.w() - 2 * edge && bounds->height == visible_bottom - visible_top,
+                 "menu a11y bounds equal the visible painted row before/after scrolling");
+          for (int y : {visible_top, visible_bottom - 1}) {
+            menu_move(popup, edge, y);
+            expect(editor::popup_current(owner, index), "menu hit test selects the painted row at either edge");
+            if (visible_top > top || visible_bottom < bottom) menu_scroll(popup, wheel);
+          }
+          if (visible_top == top && visible_bottom == bottom) {
+            Fl_Image_Surface surface(popup.w(), popup.h());
+            surface.draw(&popup);
+            const MenuPixels pixels(surface);
+            expect(pixels.at(3, top + 1) == hot && pixels.at(3, bottom - 2) == hot &&
+                       pixels.at(3, top) == (ink.state_outline ? ink.accent : hot) &&
+                       pixels.at(3, bottom - 1) == (ink.state_outline ? ink.accent : hot),
+                   "menu paint has the same first and last pixels as the hit rectangle");
+          }
+        } else expect(!bounds, "scrolled-out menu rows have no a11y rectangle");
+        if (divided(index) && bottom >= edge && bottom < popup.h() - edge) {
+          menu_move(popup, 3, bottom);
+          bool hit = false;
+          for (int i = 0; i < count; ++i) hit |= editor::popup_current(owner, i);
+          Fl_Image_Surface surface(popup.w(), popup.h());
+          surface.draw(&popup);
+          expect(!hit && MenuPixels(surface).at(3, bottom) == ink.divider,
+                 "painted separator pixel is not a row or hit target, even after scrolling");
+        }
+        top = bottom + (divided(index) ? edge : 0);
+      }
+    }
+  }};
+  probe.track([&] { editor::track_editor_popup(choice); });
+}
+
+void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor::EditorAppearance &appearance,
+               const bool contrast, const std::string &name, const std::filesystem::path &captures) {
+  const int body = kit::body();
+#ifdef _WIN32
+  layerc::platform::set_native_high_contrast_override(contrast);
+#endif
+  auto &window = *app.main_window();
+  bar.textsize(static_cast<Fl_Fontsize>(body));
+  editor::apply_editor_appearance(appearance, window, nullptr, nullptr);
+  const auto &palette = editor::editor_style_contrast_palette();
+  expect(palette.has_value() == contrast, name + " requested menu palette is active");
+  const auto tokens = editor::current_editor_tokens();
+  const bool system = appearance.theme == EditorTheme::system && !contrast;
+  const auto disabled = system ? kit::rgb_of(fl_inactive(FL_FOREGROUND_COLOR)) : tokens.disabled;
+  const auto expected = [&](EditorRole role) {
+    const auto index = static_cast<std::size_t>(role);
+    const auto &parts = appearance.overrides[index];
+    const auto fill = palette ? palette->roles[index].fill
+        : parts.fill.value_or(role == EditorRole::toolbar ? tokens.background : tokens.input);
+    return ExpectedMenu{fill, parts.hover.value_or(role == EditorRole::toolbar ? tokens.button_hover : tokens.row_hover),
+                        parts.disabled.value_or(disabled), palette ? tokens.border
+                            : parts.border.value_or(editor::control_border(fill))};
+  };
+  const auto tool_ink = kit::menu_ink(EditorRole::toolbar), edit_ink = kit::menu_ink(EditorRole::edit);
+  const auto tool = expected(EditorRole::toolbar), edit = expected(EditorRole::edit);
+  expect(tool_ink.state_outline == (system || contrast) && edit_ink.state_outline == (system || contrast) &&
+             tool_ink.secondary == tokens.secondary && tool_ink.divider == (system ? disabled : tokens.divider) &&
+             tool_ink.accent == tokens.accent && tool_ink.disabled == tool.disabled,
+         name + " menu ink is resolved by role and theme");
+  const auto id = name + "-body-" + std::to_string(body);
+  menu_painter_contract(body, tool_ink, name, captures.empty() ? captures : captures / ("d1-" + id + "-rows"));
+  const int title = bar.find_index("&File");
+  if (expect(title >= 0, "File menu is present")) {
+    MenuProbe file{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+      capture_popup(window, owner, popup, title + 1, tool_ink, tool, id + "-file", captures);
+    }};
+    file.track([&] { editor::track_editor_popup(bar, title); });
+  }
+  MenuProbe context{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+    int selected = -1;
+    for (int i = 0; i < owner.size() - 1; ++i)
+      if (owner.menu()[i].active()) { selected = i; break; }
+    if (expect(selected >= 0, "context has an enabled command"))
+      capture_popup(window, owner, popup, selected, tool_ink, tool, id + "-context", captures);
+  }};
+  context.track([&] { app.show_context_menu(editor::EditorMenuContext::profiles, false, EditorBounds{70, 72, 0, 0}); });
+  Fl_Group::current(&window);
+  editor::EditorChoice choice(72, 95, 180, kit::metric(Metric::combo_height));
+  Fl_Group::current(nullptr);
+  choice.textsize(static_cast<Fl_Fontsize>(body));
+  choice.add("Nearest|Automatic|Manual");
+  choice.value(1);
+  MenuProbe dropdown{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+    capture_popup(window, owner, popup, 1, edit_ink, edit, id + "-dropdown", captures);
+  }};
+  dropdown.track([&] { editor::track_editor_popup(choice); });
+}
+} // namespace
+
+void fltk_kit_menus_contracts() {
+  const layerc::test::EditorTestEnvironment store("layerc-kit-menus", layerc::test::EditorTestScope::widget);
+  editor::install_editor_style();
+  const auto captures = menu_capture_dir();
+  const auto saved = editor::current_editor_style_appearance();
+  const int body_before = kit::body();
+  const auto font_before = FL_NORMAL_SIZE;
+  editor::EditorApp app;
+  app.build();
+  auto &window = *app.main_window();
+  editor::EditorMenuBar *bar = nullptr;
+  for (int i = 0; i < window.children() && !bar; ++i)
+    bar = dynamic_cast<editor::EditorMenuBar *>(window.child(i));
+  if (!expect(bar != nullptr, "document owns an EditorMenuBar")) return;
+  window.position(40, 45);
+  window.show();
+  Fl::check();
+  for (const int body : {12, 14}) {
+    kit::set_body(body);
+    FL_NORMAL_SIZE = static_cast<Fl_Fontsize>(body);
+    for (const auto &[theme, name] : {std::pair{EditorTheme::dark, "graphite"},
+                                     std::pair{EditorTheme::copper, "copper"},
+                                     std::pair{EditorTheme::system, "system"}}) {
+      editor::EditorAppearance appearance;
+      appearance.theme = theme;
+      menu_mode(app, *bar, appearance, false, name, captures);
+    }
+#ifdef _WIN32
+    menu_mode(app, *bar, {}, true, "contrast", {});
+#endif
+    editor::EditorAppearance override;
+    override.theme = EditorTheme::copper;
+    auto &toolbar = override.overrides[static_cast<std::size_t>(EditorRole::toolbar)];
+    toolbar.fill = 0x302539;
+    toolbar.hover = 0x462D51;
+    toolbar.disabled = 0xDB82B6;
+    override.overrides[static_cast<std::size_t>(EditorRole::edit)].hover = 0x2B4C52;
+    menu_mode(app, *bar, override, false, "role-overrides", {});
+    popup_geometry(window, body);
+  }
+#ifdef _WIN32
+  layerc::platform::set_native_high_contrast_override(std::nullopt);
+#endif
+  FL_NORMAL_SIZE = font_before;
+  kit::set_body(body_before);
+  editor::apply_editor_appearance(saved, window, nullptr, nullptr);
+  window.hide();
+}

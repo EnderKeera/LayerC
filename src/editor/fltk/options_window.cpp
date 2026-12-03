@@ -42,7 +42,7 @@ std::string capture_hint_with_warning(const std::string_view warning) {
 
 OptionsWindow::OptionsWindow(const EditorOptions &initial, const EditorAppearance &appearance,
                              const int work_width, Commit commit, Applied applied, Failed failed)
-    : Fl_Double_Window(1, 1, title), commit_(std::move(commit)),
+    : DialogWindow(1, 1, title), commit_(std::move(commit)),
       applied_(std::move(applied)), failed_(std::move(failed)) {
   auto &form = *new kit::Form;
   const auto check = [&](const char *label, const bool checked) {
@@ -89,10 +89,9 @@ OptionsWindow::OptionsWindow(const EditorOptions &initial, const EditorAppearanc
     auto &dialog = *static_cast<OptionsWindow *>(data);
     if (!dialog.apply_->active() || dialog.apply()) dialog.hide();
   });
-  ok->shortcut(FL_Enter);
   primary_button(*ok);
   auto *cancel = action("Cancel", [](Fl_Widget *, void *data) { static_cast<OptionsWindow *>(data)->hide(); });
-  cancel->shortcut(FL_Escape);
+  dialog_actions(*ok, *cancel);
   apply_ = action("&Apply", [](Fl_Widget *, void *data) { (void)static_cast<OptionsWindow *>(data)->apply(); });
   apply_->deactivate();
 

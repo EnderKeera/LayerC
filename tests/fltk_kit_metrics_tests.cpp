@@ -86,6 +86,8 @@ void fltk_kit_metrics_change_notifications() {
 #include "calibration_window.hpp"
 #endif
 
+#include <FL/Fl_Browser.H>
+#include <FL/Fl_Input.H>
 #include <FL/Fl_Spinner.H>
 #include <FL/Fl_Value_Input.H>
 
@@ -94,6 +96,8 @@ void fltk_kit_metrics_change_notifications() {
 #include <string>
 #include <string_view>
 #include <utility>
+
+namespace layerc::test { void press_dialog_key(Fl_Window &, int); }
 
 namespace {
 namespace editor = layerc::editor;
@@ -203,7 +207,7 @@ private:
     if (window && window != self.prior_ && window->shown() && name(*window) == self.title_) {
       self.delivered_ = true;
       self.inspect_(*window);
-      window->do_callback();
+      if (window->shown()) window->do_callback();
     } else if (++self.attempts_ < 100) {
       Fl::add_timeout(.01, inspect_modal, data);
     } else if (window && window != self.prior_) {
@@ -237,11 +241,123 @@ core::GameProfile write_fixture() {
   return profile;
 }
 
+template<class Widget> Widget *control(Fl_Group &group, const char *label = nullptr) {
+  for (int i = 0; i < group.children(); ++i) {
+    auto *child = group.child(i);
+    if (auto *widget = dynamic_cast<Widget *>(child); widget && (!label || name(*widget) == label))
+      return widget;
+    if (auto *nested = child->as_group())
+      if (auto *widget = control<Widget>(*nested, label)) return widget;
+  }
+  return nullptr;
+}
+
+void close_by_key(Fl_Window &window, Fl_Widget *focus, int key) {
+  if (!expect(focus != nullptr, name(window) + ": key fixture found its control")) return;
+  Fl::focus(focus);
+  const auto original = window.callback();
+  // An unwired Esc would call the window's default callback and also hide it.
+  window.callback([](Fl_Widget *, void *) { expect(false, "key fell back to the window callback"); });
+  layerc::test::press_dialog_key(window, key);
+  window.callback(original);
+  expect(!window.shown(), name(window) + ": the button action hid the dialog");
+}
+
+void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profile) {
+  for (const int key : {FL_Escape, FL_Enter}) {
+    const bool accept = key == FL_Enter;
+    {
+      editor::CooldownGroupsDialog dialog(app.session);
+      dialog.show();
+      if (auto *add = control<Fl_Button>(dialog, "Add group")) add->do_callback();
+      dialog.mode->value(1); dialog.mode->do_callback();
+      dialog.name->value("Keyboard group");
+      close_by_key(dialog, dialog.name, key);
+      const auto &groups = app.session.document().profile().cooldown_groups;
+      expect(dialog.applied == accept && (accept ? groups.size() == 1 && groups[0].name == "Keyboard group"
+                                               : groups.empty()), "only Enter commits the staged group");
+    }
+    {
+      editor::ExportSelectionDialog dialog(app.session.profiles().profiles, 0);
+      dialog.show();
+      close_by_key(dialog, dialog.profiles.front(), key);
+      expect(accept ? dialog.selection == std::vector<std::size_t>{0} : !dialog.selection,
+             "only Enter returns the checked export rows");
+    }
+    {
+      std::optional<core::OverlayItem> applied;
+      editor::PanelItemDialog dialog(profile, {}, {}, [&](const auto &draft) {
+        applied = draft.item; return std::nullopt;
+      });
+      dialog.show();
+      close_by_key(dialog, control<Fl_Check_Button>(dialog), key);
+      expect(accept ? applied && std::get<core::CooldownItem>(applied->content).cooldown_id ==
+                                  profile.cooldowns.front().id : !applied,
+             "only Enter applies the overlay item for the selected cooldown");
+    }
+    {
+      std::optional<editor::EditorOptions> committed;
+      editor::OptionsWindow dialog({}, {}, 640, [&](const auto &value) {
+        committed = value; return std::nullopt;
+      }, [](const auto &) {}, {});
+      dialog.show();
+      auto *visual = control<Fl_Check_Button>(dialog, "Enable &visual recognition");
+      if (expect(visual != nullptr, "Options has the visual recognition field")) {
+        visual->value(0); visual->do_callback();
+        close_by_key(dialog, visual, key);
+        expect(accept ? committed && !committed->visual_recognition : !committed,
+               "only Enter commits the edited option");
+      }
+    }
+    {
+      ModalProbe probe("Panel colors — LayerE", [&](Fl_Window &window) {
+        auto *fill = control<Fl_Input>(window, "Fill #RRGGBB");
+        if (fill) fill->value("#123456");
+        close_by_key(window, fill, key);
+      });
+      const auto result = editor::edit_panel_colors({});
+      expect(accept ? result && result->values[0] == 0x123456 : !result,
+             "only Enter returns the edited panel color");
+    }
+    {
+      ModalProbe probe("Appearance — LayerE", [&](Fl_Window &window) {
+        auto *theme = control<Fl_Choice>(window, "Theme");
+        if (theme) { theme->value(static_cast<int>(editor::EditorTheme::system)); theme->do_callback(); }
+        close_by_key(window, control<Fl_Input>(window), key);
+      });
+      const auto result = editor::edit_editor_appearance({}, *app.main_window(), nullptr, nullptr);
+      expect(accept ? result && result->theme == editor::EditorTheme::system : !result,
+             "only Enter returns the staged appearance");
+    }
+    {
+      editor::DiagnosticsWindow dialog([] { return editor::DaemonStatus{}; });
+      dialog.show();
+      auto *window = Fl::first_window();
+      if (expect(window && name(*window) == "Runtime diagnostics — LayerE", "diagnostics is shown"))
+        close_by_key(*window, control<Fl_Input>(*window), key);
+      expect(!dialog.shown(), "either key closes diagnostics");
+    }
+    const auto text_dialog = [&](const char *title, auto open) {
+      ModalProbe probe(title, [&](Fl_Window &w) {
+        auto *field = control<Fl_Input>(w);
+        close_by_key(w, field ? static_cast<Fl_Widget *>(field) : control<Fl_Browser>(w), key);
+      });
+      open();
+    };
+    text_dialog("About LayerE", [] { editor::show_about_dialog("Offline", "Fixture"); });
+    text_dialog("Keyboard shortcuts — LayerE", [] { editor::show_shortcuts_dialog("F1\tHelp"); });
+    text_dialog("Text fixture", [] { editor::show_text_dialog("Text fixture", "Read-only text", ""); });
+  }
+}
+
 class HidFixture final : public editor::HidBindingCapture {
 public:
   std::vector<std::string> scan(bool) override { return {"Fixture HID controller"}; }
-  std::optional<std::string> start(std::size_t, Update) override { return "Not used"; }
-  void stop() noexcept override {}
+  Update update;
+  std::optional<std::string> start(std::size_t, Update next) override {
+    update = std::move(next); return std::nullopt;
+  }
+  void stop() noexcept override { update = {}; }
   std::optional<std::string> assign_slot(const core::HidDeviceSelector &, bool) override {
     return "Not used";
   }
@@ -292,9 +408,17 @@ void fltk_kit_dialog_control_geometry() {
                                  [](const auto &) { return std::nullopt; });
     show_and_inspect(item);
   }
+  dialog_key_outcomes(app, profile);
   inspect_modal("Appearance — LayerE", [&] { app.command(editor::EditorCommand::appearance); });
   inspect_modal("Capture focused binding", [] { (void)editor::capture_focused_binding(); });
-  inspect_modal("Fixture color", [&] { (void)editor::choose_color("Fixture color", 0x334455); });
+  {
+    ModalProbe probe("Fixture color", [](Fl_Window &window) {
+      inspect_surface(window, "Fixture color");
+      close_by_key(window, control<Fl_Button>(window, "OK"), FL_KP_Enter);
+    });
+    expect(editor::choose_color("Fixture color", 0x334455) == 0x334455,
+           "Choose color retains its keypad Enter return button");
+  }
   inspect_modal("Panel colors — LayerE", [&] { (void)editor::edit_panel_colors({}); });
   inspect_modal("Keyboard shortcuts — LayerE", [] { editor::show_shortcuts_dialog("Ctrl+P\tProfile"); });
   inspect_modal("About LayerE", [] { editor::show_about_dialog("Offline fixture", "Test fixture"); });
@@ -312,10 +436,18 @@ void fltk_kit_dialog_control_geometry() {
     }
   }
   HidFixture hid;
-  inspect_modal("Capture HID binding", [&] {
-    (void)editor::capture_hid_binding(hid, app.appearance(),
-                                     [](const auto &, bool) { return std::nullopt; });
-  });
+  {
+    ModalProbe probe("Capture HID binding", [&](Fl_Window &window) {
+      inspect_surface(window, "Capture HID binding");
+      if (auto *capture = control<Fl_Button>(window, "Capture")) capture->do_callback();
+      if (expect(static_cast<bool>(hid.update), "fixture is listening for a HID control")) {
+        hid.update({false, core::HidControlBinding{}, "Fixture control"});
+        close_by_key(window, control<Fl_Input>(window, "Stable slot (1–32)"), FL_KP_Enter);
+      }
+    });
+    expect(editor::capture_hid_binding(hid, app.appearance(), [](const auto &, bool) { return std::nullopt; }),
+           "HID binding retains its enabled keypad Enter return button");
+  }
 #ifdef _WIN32
   {
     editor::WindowsWindowDecorator decorator;

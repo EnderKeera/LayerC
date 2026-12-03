@@ -38,6 +38,7 @@ void ExportSelectionDialog::build(const std::vector<std::string> &entries,
   auto *cancel = new Fl_Button(375, 415, 110, kit::metric(kit::Metric::control_height), "Cancel");
   cancel->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
   auto *export_button = new Fl_Button(495, 415, 110, kit::metric(kit::Metric::control_height), "Export");
+  dialog_actions(*export_button, *cancel);
   export_button->callback([](Fl_Widget *, void *self) {
     static_cast<ExportSelectionDialog *>(self)->apply();
   }, this);

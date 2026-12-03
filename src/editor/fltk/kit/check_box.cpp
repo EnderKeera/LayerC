@@ -99,17 +99,20 @@ EditorBounds paint_check_box(const EditorBounds &row, const CheckState state, co
     fl_pop_clip();
   } else {
     paint_control_box(box, fill, outline);
-    if (filled) {
-      fl_color(fl_of(state.enabled ? ink.on_accent : ink.disabled));
-      fl_line_style(FL_SOLID | FL_CAP_FLAT | FL_JOIN_MITER,
-                    std::max(2, metric(Metric::focus_width)));
-      fl_line(box.x + size * 4 / 16, box.y + size * 9 / 16,
-              box.x + size * 7 / 16, box.y + size * 12 / 16,
-              box.x + size * 12 / 16, box.y + size * 5 / 16);
-      fl_line_style(0);
-    }
+    if (filled) paint_tick(box, state.enabled ? ink.on_accent : ink.disabled);
   }
   return box;
+}
+
+void paint_tick(const EditorBounds &square, const std::uint32_t color) {
+  const int size = std::min(square.width, square.height);
+  if (size <= 0) return;
+  fl_color(fl_of(color));
+  fl_line_style(FL_SOLID | FL_CAP_FLAT | FL_JOIN_MITER, std::max(2, metric(Metric::focus_width)));
+  fl_line(square.x + size * 4 / 16, square.y + size * 9 / 16,
+          square.x + size * 7 / 16, square.y + size * 12 / 16,
+          square.x + size * 12 / 16, square.y + size * 5 / 16);
+  fl_line_style(0);
 }
 
 void CheckBox::draw() {

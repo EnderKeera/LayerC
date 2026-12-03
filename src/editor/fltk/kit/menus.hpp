@@ -1,9 +1,45 @@
 #pragma once
 
-namespace layerc::editor::kit {
+#include "editor_geometry.hpp"
 
-// Menu bar, popup, context menu and drop-down list painters (Phase 3 P3-D1).
-// Wave-base anchor; remove when the painters land.
-void menus_translation_unit_anchor() noexcept;
+#include <FL/Enumerations.H>
+#include <cstdint>
 
-} // namespace layerc::editor::kit
+namespace layerc::editor {
+enum class EditorRole : std::uint8_t;
+
+namespace kit {
+
+struct MenuInk {
+  std::uint32_t fill, text, hover, disabled, border, divider, secondary, accent;
+  bool state_outline;
+};
+
+struct MenuLabel {
+  const char *text;
+  Fl_Font font;
+  Fl_Fontsize size;
+};
+
+enum class MenuMark { none, check, radio };
+
+struct MenuRow {
+  const char *shortcut{};
+  MenuMark mark{};
+  bool enabled{true}, highlighted{}, submenu{}, mark_slot{};
+};
+
+[[nodiscard]] MenuInk menu_ink(EditorRole role);
+[[nodiscard]] int menu_item_pitch(int label_height) noexcept;
+[[nodiscard]] int menu_title_width(MenuLabel label);
+[[nodiscard]] int menu_row_width(MenuLabel label, const MenuRow &row, int &label_height);
+
+void paint_menu_strip(const EditorBounds &box, const MenuInk &ink);
+void paint_menu_title(const EditorBounds &box, const MenuInk &ink, MenuLabel label,
+                      bool enabled, bool highlighted);
+void paint_menu_frame(const EditorBounds &box, const MenuInk &ink);
+void paint_menu_row(const EditorBounds &box, const MenuInk &ink, MenuLabel label, const MenuRow &row);
+void paint_menu_divider(const EditorBounds &box, const MenuInk &ink);
+
+} // namespace kit
+} // namespace layerc::editor

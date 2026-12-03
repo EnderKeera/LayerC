@@ -2,7 +2,7 @@
 
 #include "editor_session.hpp"
 
-#include <FL/Fl_Double_Window.H>
+#include "kit/dialog_keys.hpp"
 #include <vector>
 
 class Fl_Box;
@@ -14,7 +14,7 @@ class Fl_Input;
 namespace layerc::editor {
 // Demand-created modal. All fields remain local until a complete, validated
 // session edit succeeds; Cancel and failed Apply have no document effects.
-class CooldownGroupsDialog final : public Fl_Double_Window {
+class CooldownGroupsDialog final : public kit::DialogWindow {
 public:
   explicit CooldownGroupsDialog(EditorSession &session);
   Fl_Hold_Browser *groups{};

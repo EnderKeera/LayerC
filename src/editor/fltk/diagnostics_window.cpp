@@ -10,7 +10,7 @@
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Double_Window.H>
+#include "kit/dialog_keys.hpp"
 #include <FL/Fl_Browser.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Group.H>
@@ -34,10 +34,10 @@ public:
 
 // The window stretches its content; the action row stretches only its spacer.
 // Buttons are measured once and stay fixed-width and right-aligned on resize.
-class TextDialogShell final : public Fl_Double_Window {
+class TextDialogShell final : public kit::DialogWindow {
 public:
   TextDialogShell(int width, int height, const char *title)
-      : Fl_Double_Window(width, height, title) {
+      : DialogWindow(width, height, title) {
     body_ = new Fl_Group(margin, margin, width - 2 * margin,
                           height - 3 * margin - button_height());
     body_->end();
@@ -62,6 +62,13 @@ public:
     spacer_->resize(row_->x(), row_->y(), std::max(0, x - row_->x()), row_->h());
     row_->init_sizes();
     return *button;
+  }
+  Fl_Button &close_action() {
+    auto &close = action("Close");
+    primary_button(close);
+    close.callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
+    dialog_actions(close, close);
+    return close;
   }
   void minimum(int content_width, int content_height) {
     const int actions = row_->w() - spacer_->w();
@@ -100,7 +107,7 @@ void fit_text_view(Fl_Window &window, Fl_Multiline_Output &text) {
 
 DiagnosticsWindow::DiagnosticsWindow(std::function<DaemonStatus()> status,
                                      std::function<DaemonCommandResult()> retry)
-    : window_(std::make_unique<Fl_Double_Window>(diagnostics_width, diagnostics_height,
+    : window_(std::make_unique<kit::DialogWindow>(diagnostics_width, diagnostics_height,
                                                  "Runtime diagnostics — LayerE")),
       status_(std::move(status)), retry_(std::move(retry)) {
   window_->begin();
@@ -130,6 +137,7 @@ DiagnosticsWindow::DiagnosticsWindow(std::function<DaemonStatus()> status,
   auto *close = new Fl_Button(diagnostics_width - margin - 110, y, 110, button_height(), "Close");
   primary_button(*close);
   close->callback(on_close, this);
+  window_->dialog_actions(*close, *close);
   window_->resizable(text_);
   window_->size_range(530, 320);
   window_->end();
@@ -227,9 +235,7 @@ void show_text_dialog(const char *title, const std::string &text, const std::str
       Fl::copy(details.c_str(), static_cast<int>(details.size()), 1);
     }, const_cast<std::string *>(&copy_text));
   }
-  auto *close = &dialog.action("Close");
-  primary_button(*close);
-  close->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
+  auto *close = &dialog.close_action();
   fl_font(output->textfont(), output->textsize());
   dialog.minimum(static_cast<int>(fl_width("LayerE — Runtime diagnostics")) + 2 * margin,
                    8 * fl_height());
@@ -286,9 +292,7 @@ void show_shortcuts_dialog(const std::string_view rows) {
   for (const auto &[key, description] : pairs)
     browser->add((key + "\t" + description).c_str());
   body.resizable(browser); body.end();
-  auto *close = &dialog.action("Close");
-  primary_button(*close);
-  close->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
+  auto *close = &dialog.close_action();
   dialog.minimum(keys + descriptions, 6 * (fl_height() + 4));
   apply_editor_window_appearance(dialog);
   dialog.set_modal();

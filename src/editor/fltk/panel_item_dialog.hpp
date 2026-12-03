@@ -3,7 +3,7 @@
 #include "layerc/core/automation.hpp"
 #include "layerc/core/profile.hpp"
 
-#include <FL/Fl_Double_Window.H>
+#include "kit/dialog_keys.hpp"
 #include <functional>
 #include <optional>
 #include <string>
@@ -25,7 +25,7 @@ struct PanelItemDraft {
 
 // A local field buffer. Apply invokes one atomic document edit; refusal keeps
 // the dialog and every authored field intact. Cancel never edits the document.
-class PanelItemDialog final : public Fl_Double_Window {
+class PanelItemDialog final : public kit::DialogWindow {
 public:
   using Apply = std::function<std::optional<std::string>(const PanelItemDraft &)>;
   PanelItemDialog(const core::GameProfile &profile,

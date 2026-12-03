@@ -6,6 +6,7 @@
 #include "editor_popup.hpp"
 #include "kit/color_button.hpp"
 #include "kit/disabled_ink.hpp"
+#include "kit/menus.hpp"
 #include "kit/pointer_state.hpp"
 #include "platform/services.hpp"
 
@@ -39,12 +40,6 @@ using kit::rgb_of;
 // and the shell set it when they apply an appearance.
 EditorAppearance style_appearance;
 std::optional<ContrastPalette> contrast_palette;
-
-// An inactive control's outline fades halfway into its fill.
-Fl_Color legacy_outline_for(const Fl_Color fill) {
-  const auto border = fl_of(control_border(rgb_of(fill)));
-  return Fl::draw_box_active() ? border : fl_color_average(border, fill, 0.5F);
-}
 
 bool has_visible_focus(const Fl_Widget *widget) {
   return widget && widget->active_r() && widget->visible_focus() && Fl::visible_focus();
@@ -206,13 +201,9 @@ void primary_button_box(const int x, const int y, const int w, const int h, cons
                           .primary = true}, kit::control_ink(EditorRole::button, rgb_of(color)));
 }
 
-void bar_box(const int x, const int y, const int w, const int h, const Fl_Color color) {
+void bar_box(const int x, const int y, const int w, const int h, Fl_Color) {
   kit::clear_disabled_label_hint();
-  const Fl_Color fill = Fl::box_color(color);
-  fl_rectf(x, y, w, h, fill);
-  fl_color(contrast_palette ? fl_of(contrast_palette->tokens.divider)
-                            : fl_color_average(legacy_outline_for(fill), fill, 0.5F));
-  fl_xyline(x, y + h - 1, x + w - 1);
+  kit::paint_menu_strip({x, y, w, h}, kit::menu_ink(EditorRole::toolbar));
 }
 
 // FLTK names its sans faces " sans"/"Bsans" (Xft) or "Sans Bold" (Pango);

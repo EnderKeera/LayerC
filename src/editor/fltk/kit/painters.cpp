@@ -29,7 +29,8 @@ RoleColors control_role_colors(const EditorAppearance &appearance,
   if (contrast) return contrast->roles[index];
   if (const auto colors = theme_role_colors(appearance, role)) return *colors;
   const auto &item = appearance.overrides[index];
-  const auto fill = role == EditorRole::button ? tokens.panel : tokens.background;
+  const auto fill = role == EditorRole::edit ? tokens.input
+      : role == EditorRole::button ? tokens.panel : tokens.background;
   return {item.fill.value_or(fill), item.text.value_or(tokens.text),
           item.selection.value_or(tokens.selection)};
 }
@@ -65,9 +66,11 @@ Fl_Color fl_of(const std::uint32_t rgb) {
                       static_cast<uchar>(rgb));
 }
 
-ControlInk control_ink(const EditorAppearance &appearance,
-                       const std::optional<ContrastPalette> &contrast, const EditorRole role,
-                       const std::uint32_t rest_fill) {
+namespace {
+
+ControlInk resolve_control_ink(const EditorAppearance &appearance,
+                               const std::optional<ContrastPalette> &contrast, const EditorRole role,
+                               const std::optional<std::uint32_t> fill) {
   auto tokens = editor_style_tokens(appearance, contrast);
   const bool system = !contrast && appearance.theme == EditorTheme::system;
   const bool state_outline = system || contrast.has_value();
@@ -81,6 +84,7 @@ ControlInk control_ink(const EditorAppearance &appearance,
   const auto &overrides = contrast || role == EditorRole::count
       ? empty : appearance.overrides[static_cast<std::size_t>(role)];
   const auto parts = role_state_colors(role, tokens, overrides);
+  const auto rest_fill = fill.value_or(colors.fill);
   const auto border = contrast ? (rest_fill == tokens.accent ? tokens.accent : tokens.border)
                                : overrides.border.value_or(control_border(rest_fill));
   return {.fill = rest_fill, .text = colors.text, .border = border, .hover = parts.hover,
@@ -91,12 +95,25 @@ ControlInk control_ink(const EditorAppearance &appearance,
           .primary_hover = contrast ? tokens.accent : rgb_blend(tokens.accent, button.text, 40),
           .primary_pressed = contrast ? tokens.accent : rgb_blend(tokens.accent, button.fill, 60),
           .button_fill = button.fill, .primary_focus = state_outline ? tokens.on_accent : tokens.text,
-          .state_outline = state_outline, .hover_override = parts.hover_override};
+          .secondary = tokens.secondary, .state_outline = state_outline, .hover_override = parts.hover_override};
+}
+
+} // namespace
+
+ControlInk control_ink(const EditorAppearance &appearance,
+                       const std::optional<ContrastPalette> &contrast, const EditorRole role,
+                       const std::uint32_t rest_fill) {
+  return resolve_control_ink(appearance, contrast, role, rest_fill);
 }
 
 ControlInk control_ink(const EditorRole role, const std::uint32_t rest_fill) {
   return control_ink(current_editor_style_appearance(), editor_style_contrast_palette(),
                      role, rest_fill);
+}
+
+ControlInk control_ink(const EditorRole role) {
+  return resolve_control_ink(current_editor_style_appearance(), editor_style_contrast_palette(),
+                             role, std::nullopt);
 }
 
 PrimaryFills primary_button_fills(const EditorAppearance &appearance,

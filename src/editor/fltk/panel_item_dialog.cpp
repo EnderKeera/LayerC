@@ -40,7 +40,7 @@ PanelItemDialog::PanelItemDialog(
     const core::GameProfile &profile,
     const std::optional<core::AutomationProfile> &automation,
     std::optional<core::OverlayItem> current, Apply apply)
-    : Fl_Double_Window(640, 585, current ? "Edit overlay item — LayerE"
+    : DialogWindow(640, 585, current ? "Edit overlay item — LayerE"
                                         : "Add overlay item — LayerE"),
       profile_(profile), automation_(automation), current_(std::move(current)),
       apply_(std::move(apply)) {
@@ -69,6 +69,7 @@ PanelItemDialog::PanelItemDialog(
   cancel->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
   auto *apply_button = new Fl_Button(505, 540, 110, kit::metric(kit::Metric::control_height), "Apply item");
   primary_button(*apply_button);
+  dialog_actions(*apply_button, *cancel);
   apply_button->callback([](Fl_Widget *, void *data) {
     static_cast<PanelItemDialog *>(data)->accept();
   }, this);

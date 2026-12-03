@@ -1,7 +1,143 @@
 #include "kit/menus.hpp"
 
-namespace layerc::editor::kit {
+#include "kit/check_box.hpp"
+#include "kit/metrics.hpp"
+#include "kit/painters.hpp"
 
-void menus_translation_unit_anchor() noexcept {}
+#include <FL/fl_draw.H>
+#include <algorithm>
+#include <cmath>
+
+namespace layerc::editor::kit {
+namespace {
+
+// Rows inset their text like ListRow: `margin` before the label, `gap_dialog`
+// after the shortcut or arrow and between label and shortcut.
+int lead_inset() { return metric(Metric::margin); }
+int trail_inset() { return metric(Metric::gap_dialog); }
+int mark_width() { return metric(Metric::checkbox); }
+
+void set_font(const MenuLabel label) { fl_font(label.font, label.size); }
+
+int measure_label(const MenuLabel label, int &height) {
+  set_font(label);
+  int width = 0;
+  height = 0;
+  const auto cues = fl_draw_shortcut;
+  fl_draw_shortcut = 1;
+  fl_measure(label.text, width, height);
+  fl_draw_shortcut = cues;
+  return width;
+}
+
+int shortcut_width(const char *shortcut) {
+  return shortcut ? static_cast<int>(std::ceil(fl_width(shortcut))) : 0;
+}
+
+void paint_highlight(const EditorBounds &box, const bool hot, const MenuInk &ink) {
+  if (hot && ink.state_outline) {
+    paint_control_box(box, ink.fill, ink.accent);
+  } else {
+    fl_rectf(box.x, box.y, box.width, box.height, fl_of(hot ? ink.hover : ink.fill));
+  }
+}
+
+void paint_label(const EditorBounds &box, const MenuLabel label, const std::uint32_t color,
+                 const Fl_Align align) {
+  if (box.width <= 0) return;
+  const auto cues = fl_draw_shortcut;
+  if (!cues) fl_draw_shortcut = 1;
+  set_font(label);
+  fl_color(fl_of(color));
+  fl_draw(label.text, box.x, box.y, box.width, box.height, align | FL_ALIGN_CLIP);
+  fl_draw_shortcut = cues;
+}
+
+void paint_mark(const int left, const int middle, const MenuMark mark,
+                const std::uint32_t text, const std::uint32_t accent) {
+  if (mark == MenuMark::check) {
+    // The check box's own tick, in the row's text ink.
+    const int square = mark_width();
+    paint_tick({left, middle - square / 2, square, square}, text);
+  } else if (mark == MenuMark::radio) {
+    const int size = metric(Metric::gap_dialog);
+    fl_color(fl_of(accent));
+    fl_pie(left + (mark_width() - size) / 2, middle - size / 2, size, size, 0, 360);
+  }
+}
+
+} // namespace
+
+MenuInk menu_ink(const EditorRole role) {
+  const auto ink = control_ink(role);
+  return {ink.fill, ink.text, ink.hover, ink.disabled, ink.border, ink.divider,
+          ink.secondary, ink.accent, ink.state_outline};
+}
+
+int menu_item_pitch(const int label_height) noexcept {
+  return std::max(metric(Metric::menu_item), label_height + 4);
+}
+
+int menu_title_width(const MenuLabel label) {
+  int height{};
+  return measure_label(label, height) + 2 * metric(Metric::gap_dialog);
+}
+
+int menu_row_width(const MenuLabel label, const MenuRow &row, int &label_height) {
+  const int width = measure_label(label, label_height) + lead_inset() + trail_inset() +
+                    (row.mark_slot ? mark_width() : 0);
+  if (row.submenu) return width + mark_width();
+  return width + (row.shortcut ? trail_inset() + shortcut_width(row.shortcut) : 0);
+}
+
+void paint_menu_strip(const EditorBounds &box, const MenuInk &ink) {
+  const int edge = metric(Metric::outline);
+  fl_rectf(box.x, box.y, box.width, box.height, fl_of(ink.fill));
+  paint_menu_divider({box.x, box.y + box.height - edge, box.width, edge}, ink);
+}
+
+void paint_menu_title(const EditorBounds &box, const MenuInk &ink, const MenuLabel label,
+                      const bool enabled, const bool highlighted) {
+  paint_highlight(box, enabled && highlighted, ink);
+  paint_label(box, label, enabled ? ink.text : ink.disabled, FL_ALIGN_CENTER);
+}
+
+void paint_menu_frame(const EditorBounds &box, const MenuInk &ink) {
+  paint_control_box(box, ink.fill, ink.border);
+}
+
+void paint_menu_row(const EditorBounds &box, const MenuInk &ink, const MenuLabel label,
+                    const MenuRow &row) {
+  paint_highlight(box, row.enabled && row.highlighted, ink);
+  const auto text = row.enabled ? ink.text : ink.disabled;
+  const int middle = box.y + box.height / 2;
+  int left = box.x + lead_inset(), right = box.x + box.width - trail_inset();
+  if (row.mark_slot) {
+    paint_mark(left, middle, row.mark, text, ink.accent);
+    left += mark_width();
+  }
+  set_font(label);
+  if (row.submenu) {
+    const int size = metric(Metric::gap_dialog);
+    fl_draw_arrow(Fl_Rect(right - size, middle - size / 2, size, size),
+                  FL_ARROW_SINGLE, FL_ORIENT_RIGHT, fl_of(text));
+    right -= mark_width();
+  } else if (row.shortcut) {
+    const int width = std::min(shortcut_width(row.shortcut), right - left);
+    if (width > 0) {
+      const auto cues = fl_draw_shortcut;
+      fl_draw_shortcut = 0;
+      fl_color(fl_of(row.enabled ? ink.secondary : ink.disabled));
+      fl_draw(row.shortcut, right - width, box.y, width, box.height, FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
+      fl_draw_shortcut = cues;
+    }
+    right -= width + trail_inset();
+  }
+  paint_label({left, box.y, right - left, box.height}, label, text, FL_ALIGN_LEFT);
+}
+
+void paint_menu_divider(const EditorBounds &box, const MenuInk &ink) {
+  fl_rectf(box.x, box.y, box.width, box.height, fl_of(ink.divider));
+}
 
 } // namespace layerc::editor::kit

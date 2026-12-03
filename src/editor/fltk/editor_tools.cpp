@@ -20,7 +20,7 @@
 #include <FL/fl_draw.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Double_Window.H>
+#include "kit/dialog_keys.hpp"
 #include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Input.H>
 #include <FL/fl_ask.H>
@@ -46,7 +46,7 @@ std::string chooser_label(const char *name) {
 // Modal panel colours: a #RRGGBB field and a chooser per bar colour.
 std::optional<PanelColorSet> edit_panel_colors_internal(const PanelColorSet &current) {
   const auto layout = panel_colors_layout();
-  Fl_Double_Window dialog(layout.window_width, 250, "Panel colors — LayerE");
+  kit::DialogWindow dialog(layout.window_width, 250, "Panel colors — LayerE");
   std::array<Fl_Input *, 4> fields{};
   std::array<kit::ColorButton *, 4> buttons{};
   struct Pick {
@@ -107,6 +107,7 @@ std::optional<PanelColorSet> edit_panel_colors_internal(const PanelColorSet &cur
     *state.accepted = true;
     widget->window()->hide();
   }, &accept_state);
+  dialog.dialog_actions(*ok, *cancel);
   dialog.end();
   dialog.set_modal();
   dialog.show();

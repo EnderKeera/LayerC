@@ -14,6 +14,10 @@ struct CheckState {
 
 EditorBounds paint_check_box(const EditorBounds &row, CheckState state, const ControlInk &ink);
 
+// The kit's one check tick (DesignSystem Iconography): a square-capped stroke
+// across the square, shared by check boxes and checked menu items.
+void paint_tick(const EditorBounds &square, std::uint32_t color);
+
 class CheckBox final : public Fl_Check_Button {
 public:
   using Fl_Check_Button::Fl_Check_Button;

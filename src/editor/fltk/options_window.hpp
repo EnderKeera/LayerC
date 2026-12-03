@@ -4,7 +4,7 @@
 #include "kit/layout.hpp"
 #include "platform/editor_options.hpp"
 
-#include <FL/Fl_Double_Window.H>
+#include "kit/dialog_keys.hpp"
 
 #include <functional>
 
@@ -19,7 +19,7 @@ class EditorChoice;
 // FLTK-dimmed labels belong to the deferred Disabled / Fill class.
 inline constexpr auto &options_painted_text = kit::form_hint_painted_text;
 
-class OptionsWindow final : public Fl_Double_Window {
+class OptionsWindow final : public kit::DialogWindow {
 public:
   using Commit = std::function<std::optional<std::string_view>(const EditorOptions &)>;
   using Applied = std::function<void(const EditorOptions &)>;

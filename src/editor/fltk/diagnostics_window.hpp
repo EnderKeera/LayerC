@@ -8,7 +8,6 @@
 #include <string_view>
 
 class Fl_Button;
-class Fl_Double_Window;
 class Fl_Group;
 class Fl_Multiline_Output;
 class Fl_Round_Button;
@@ -16,6 +15,7 @@ class Fl_Widget;
 class Fl_Window;
 
 namespace layerc::editor {
+namespace kit { class DialogWindow; }
 
 // Modeless Runtime Diagnostics view of the daemon's status snapshot. It is
 // refreshed only on open and on request (no timers or threads) and its text
@@ -41,7 +41,7 @@ private:
   static void on_close(Fl_Widget *, void *);
   void refresh_details();
 
-  std::unique_ptr<Fl_Double_Window> window_;
+  std::unique_ptr<kit::DialogWindow> window_;
   Fl_Group *mode_{};
   Fl_Round_Button *summary_mode_{}, *raw_{};
   Fl_Multiline_Output *text_{};

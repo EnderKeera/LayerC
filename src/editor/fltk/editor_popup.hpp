@@ -2,14 +2,17 @@
 
 #include "editor_geometry.hpp"
 #include <FL/Fl_Menu_Bar.H>
+#include <cstdint>
 #include <optional>
 
 namespace layerc::editor {
+enum class EditorRole : std::uint8_t;
 
 // Tracking, drawing and accessibility share this one source of popup state.
 // It owns transient windows, never application commands or menu arrays.
 void track_editor_popup(Fl_Menu_ &owner, int title = -1,
-                        std::optional<EditorBounds> anchor = std::nullopt);
+                        std::optional<EditorBounds> anchor = std::nullopt,
+                        std::optional<EditorRole> role = std::nullopt);
 [[nodiscard]] Fl_Menu_ *popup_owner();
 [[nodiscard]] bool popup_current(const Fl_Menu_ &owner, int index);
 [[nodiscard]] std::optional<EditorBounds> popup_item_bounds(const Fl_Menu_ &owner, int index);
@@ -23,5 +26,7 @@ public:
   int handle(int event) override;
 protected:
   void draw() override;
+private:
+  int hot_title_{-1};
 };
 } // namespace layerc::editor

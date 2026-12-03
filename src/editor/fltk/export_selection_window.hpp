@@ -2,7 +2,7 @@
 
 #include "layerc/platform/profile_store.hpp"
 
-#include <FL/Fl_Double_Window.H>
+#include "kit/dialog_keys.hpp"
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -12,12 +12,12 @@ class Fl_Box;
 class Fl_Check_Button;
 
 namespace layerc::editor {
-class ExportSelectionDialog final : public Fl_Double_Window {
+class ExportSelectionDialog final : public kit::DialogWindow {
 public:
   // Complete and summary scan rows both name the profile they refer to.
   template <typename Rows>
   ExportSelectionDialog(const Rows &entries, const std::size_t selected)
-      : Fl_Double_Window(620, 460, "Select profiles to export — LayerE") {
+      : DialogWindow(620, 460, "Select profiles to export — LayerE") {
     build(profile_labels(entries), selected);
   }
   std::vector<Fl_Check_Button *> profiles;

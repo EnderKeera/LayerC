@@ -20,7 +20,7 @@
 
 namespace layerc::editor {
 CooldownGroupsDialog::CooldownGroupsDialog(EditorSession &session)
-    : Fl_Double_Window(760, 550, "Cooldown groups — LayerE"),
+    : DialogWindow(760, 550, "Cooldown groups — LayerE"),
       session_(session), source_(session.document().profile()),
       staged_(source_.cooldown_groups) {
   begin();
@@ -65,6 +65,7 @@ CooldownGroupsDialog::CooldownGroupsDialog(EditorSession &session)
   auto *cancel = new Fl_Button(510, 505, 110, kit::metric(kit::Metric::control_height), "Cancel");
   cancel->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
   auto *apply_button = new Fl_Button(630, 505, 110, kit::metric(kit::Metric::control_height), "Apply");
+  dialog_actions(*apply_button, *cancel);
   apply_button->callback([](Fl_Widget *, void *self) {
     static_cast<CooldownGroupsDialog *>(self)->apply();
   }, this);
