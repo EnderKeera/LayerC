@@ -682,7 +682,10 @@ std::string shortcut_help() {
     if (spec.alternate_shortcut != 0) describe(spec, spec.alternate_shortcut);
   for (const auto &item : editor_list_shortcuts())
     text += std::string(item.keys) + "\t" + item.label + "\n";
-  return text + "Tab / Shift+Tab\tMove between fields\n"
+  return text + "Ctrl+Plus\tIncrease text size\n"
+                "Ctrl+Minus\tDecrease text size\n"
+                "Ctrl+0\tReset text size\n"
+                "Tab / Shift+Tab\tMove between fields\n"
                 "Alt+letter\tOpen the menu with that underlined letter\n"
                 "Right-click\tList context menu\n"
                 "Arrow keys\tChange the focused list, choice or tab";

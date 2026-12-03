@@ -46,6 +46,9 @@ constexpr std::string_view shortcut_help_baseline =
     "Ctrl+T\tDetected tasks...\n"
     "F1\tKeyboard shortcuts\n"
     "Ctrl+Y\tRedo\n"
+    "Ctrl+Plus\tIncrease text size\n"
+    "Ctrl+Minus\tDecrease text size\n"
+    "Ctrl+0\tReset text size\n"
     "Tab / Shift+Tab\tMove between fields\n"
     "Alt+letter\tOpen the menu with that underlined letter\n"
     "Right-click\tList context menu\n"
@@ -167,7 +170,7 @@ void linux_editor_command_registry_contracts() {
     std::string expected(shortcut_help_baseline);
     constexpr std::string_view old_row = "Ctrl+D\tDuplicate\n";
     expected.replace(expected.find(old_row), old_row.size(), "Ctrl+D\tDuplicate cooldown\n");
-    expected.insert(expected.find("Tab / Shift+Tab"),
+    expected.insert(expected.find("Ctrl+Plus"),
                     "Delete\tDelete the selected profile\n"
                     "Delete\tRemove the selected cooldown\n"
                     "Shift+F10\tOpen the focused list's context menu\n"

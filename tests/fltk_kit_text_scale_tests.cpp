@@ -1,3 +1,122 @@
 #include "kit/text_scale.hpp"
+#include "editor_commands.hpp"
+#include "test_support.hpp"
 
-void fltk_kit_text_scale_contracts() {}
+#ifndef _WIN32
+#include "editor_test_environment.hpp"
+#include "platform/editor_options.hpp"
+#include "platform/linux/editor_settings.hpp"
+
+#include <FL/Fl.H>
+#include <FL/Fl_Window.H>
+
+#include <cmath>
+#include <utility>
+
+namespace {
+using namespace layerc;
+
+// Deliver an FLTK shortcut only to this test's window. In particular, use the
+// shifted text '+' with the physical '=' keysym the way FLTK delivers it.
+int shortcut(Fl_Window &window, char key) {
+  char text[]{key, '\0'};
+  const auto old_key = std::exchange(Fl::e_keysym, key == '+' ? '=' : key);
+  const auto old_state = std::exchange(Fl::e_state, FL_CTRL | (key == '+' ? FL_SHIFT : 0));
+  auto *old_text = std::exchange(Fl::e_text, text);
+  const auto old_length = std::exchange(Fl::e_length, 1);
+  const int result = Fl::handle(FL_SHORTCUT, &window);
+  Fl::e_keysym = old_key;
+  Fl::e_state = old_state;
+  Fl::e_text = old_text;
+  Fl::e_length = old_length;
+  return result;
+}
+
+void linux_scale_contracts() {
+  const test::EditorTestEnvironment env("layerc-text-scale", test::EditorTestScope::widget);
+  const auto path = env.path() / "config/layerc/editor-settings.json";
+  Fl_Window window(220, 100, "Text size fixture");
+  window.end();
+  window.show();
+  const float original_scale = Fl::screen_scale(0);
+  Fl::screen_scale(0, original_scale * 1.25F); // stand in for a larger desktop on Xvfb
+  const float baseline = Fl::screen_scale(0);
+  const auto at = [&](const int percent) {
+    const float ratio = static_cast<float>(percent) / 100.0F;
+    return editor::current_editor_text_scale() == percent &&
+           std::abs(Fl::screen_scale(0) - ratio * baseline) < 1e-3F;
+  };
+  std::string message;
+  editor::StatusKind kind{};
+  const auto report = [&](editor::StatusKind severity, std::string text) {
+    kind = severity;
+    message = std::move(text);
+  };
+  {
+    const auto keys = editor::start_editor_text_scale(report);
+    test::expect(at(100) && message.empty() && !std::filesystem::exists(path),
+                 "missing settings start at 100 percent without a status message or a write");
+    test::expect(shortcut(window, '+') && at(115) && kind == editor::StatusKind::success &&
+                     message == "Text size 115 %." && test::read_file(path) == "{\"textScale\":115}\n",
+                 "one Ctrl+Plus applies exactly one step and publishes stable settings bytes");
+    test::expect(shortcut(window, '+') && at(130) && shortcut(window, '+') && at(130),
+                 "Ctrl+Plus stops at the upper bound");
+    test::expect(shortcut(window, '-') && at(115) && shortcut(window, '-') && at(100),
+                 "Ctrl+Minus follows both discrete steps back to the desktop baseline");
+    Fl_Window popup(100, 50, "Grab fixture");
+    popup.end();
+    popup.show();
+    Fl::grab(&popup);
+    (void)shortcut(popup, '+');
+    Fl::grab(nullptr);
+    popup.hide();
+    test::expect(at(100) && test::read_file(path) == "{\"textScale\":100}\n",
+                 "a popup grab prevents both the scale change and the write");
+    test::expect(shortcut(window, '+') && shortcut(window, '+') && shortcut(window, '0') && at(100),
+                 "Ctrl+0 resets directly from 130 percent");
+    test::expect(shortcut(window, '+') && at(115), "leave a saved non-default choice");
+  }
+  // The kit consumes recognized keys, which could mask a lower-priority FLTK
+  // handler. With the owner gone, another Ctrl+Plus must NOT zoom or show its overlay.
+  Fl::focus(&window);
+  test::expect(!shortcut(window, '+') && at(115), "one-step zoom has no FLTK fallback after handler removal");
+  editor::kit::apply_text_scale(100); // fresh process baseline; keep the actual saved bytes
+  {
+    const auto restarted = editor::start_editor_text_scale(report);
+    test::expect(at(115), "startup reapplies the saved percentage over the screen baseline");
+  }
+  test::expect(test::write_file(path, "{\"future\":true,\"textScale\":130}"), "seed future settings member");
+  {
+    const auto keys = editor::start_editor_text_scale(report);
+    test::expect(at(130) && shortcut(window, '-') && test::read_file(path) == "{\"textScale\":115}\n",
+                 "unknown members are ignored on load and dropped on save");
+  }
+  for (const auto *invalid : {"{", "{}", "{\"textScale\":101}", "{\"textScale\":\"115\"}"}) {
+    test::expect(test::write_file(path, invalid), "seed invalid text size");
+    message.clear();
+    const auto keys = editor::start_editor_text_scale(report);
+    test::expect(at(100) && kind == editor::StatusKind::warning &&
+                     message == "Could not load the text size. Using 100 %." && test::read_file(path) == invalid,
+                 "invalid settings report the fallback and leave the original bytes alone");
+  }
+  // A non-directory component refuses the durable save even when CTest runs as root.
+  std::filesystem::remove_all(path.parent_path());
+  test::expect(test::write_file(path.parent_path(), "blocked"), "block the private settings directory");
+  const auto keys = editor::start_editor_text_scale(report);
+  test::expect(shortcut(window, '+') && at(115) && kind == editor::StatusKind::warning &&
+                   message == "Could not save the text size." && test::read_file(path.parent_path()) == "blocked",
+               "an unwritable settings directory reports the failure but the text size still applies");
+  editor::kit::apply_text_scale(100);
+  Fl::screen_scale(0, original_scale);
+}
+} // namespace
+#endif
+
+void fltk_kit_text_scale_contracts() {
+  const auto help = layerc::editor::shortcut_help();
+  for (const auto *row : {"Ctrl+Plus\tIncrease text size", "Ctrl+Minus\tDecrease text size", "Ctrl+0\tReset text size"})
+    layerc::test::expect(help.find(row) != std::string::npos, "F1 lists each editor text-size key");
+#ifndef _WIN32
+  linux_scale_contracts();
+#endif
+}

@@ -1,12 +1,14 @@
 #include "editor_app.hpp"
 #include "editor_style.hpp"
 #include "layerc/core/version.hpp"
+#include "platform/linux/editor_settings.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Window.H>
 #include <cstdio>
 #include <cstdlib>
 #include <string_view>
+#include <utility>
 
 int main(const int argc, char **argv) {
   if (argc == 2 && std::string_view(argv[1]) == "--help") {
@@ -39,6 +41,8 @@ int main(const int argc, char **argv) {
   layerc::editor::install_editor_style();
   layerc::editor::EditorApp app;
   app.build();
+  const auto text_shortcuts = layerc::editor::start_editor_text_scale(
+      [&app](layerc::editor::StatusKind kind, std::string text) { app.report(kind, std::move(text)); });
   app.show();
   return Fl::run();
 }

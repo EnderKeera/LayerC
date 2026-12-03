@@ -133,7 +133,7 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   decorator.set_warning_reporter([&app](std::string_view warning) {
     app.set_capture_exclusion_warning(warning);
   });
-  const WindowsTextScaleShortcuts text_shortcuts([&app](StatusKind kind, std::string text) {
+  const kit::TextScaleShortcuts text_shortcuts([&app](StatusKind kind, std::string text) {
     app.report(kind, std::move(text));
   });
   const WindowsDesktopListener desktop(instance, [&app] { app.refresh_desktop_appearance(); });

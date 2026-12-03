@@ -422,8 +422,12 @@ layout with the text. The LayerD status pane uses the body size. Tools >
 Appearance applies the Windows presets (Graphite / Copper by default; System
 keeps FLTK's palette), an accent and the per-role Fill, Text, Border, Hover,
 Selection and Disabled colors. `<config>/layerc/editor-appearance.json` stores
-only overridden role parts; unknown part names are ignored on load. Tools >
-Options states that capture exclusion and isolated recognition are unavailable
+only overridden role parts; unknown part names are ignored on load.
+Ctrl+Plus and Ctrl+Minus step the editor text size; Ctrl+0 resets it. The
+`textScale` integer in the adjacent `editor-settings.json` stores the percentage
+of the desktop size (100, 115 or 130). Unknown members are ignored on load and
+omitted on save. An invalid setting uses 100 % and shows a warning.
+Tools > Options states that capture exclusion and isolated recognition are unavailable
 on X11. Tools > Detected tasks (Ctrl+T) lists top-level EWMH windows (never the
 editor) through a short-lived X11 connection, scanned only on open and Refresh,
 and can set the profile's executable matcher. Position on window maps the
