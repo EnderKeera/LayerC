@@ -1264,8 +1264,8 @@ A status or information message: a glyph and a semibold status word in `yes`,
 - **yes ✓** worked or healthy; **no ✕** failed or stopped; **warning !** works
   but needs a look; **accent_2 …** neither good nor bad (in progress, notes,
   links).
-- **Glyphs** are the drawn ones from the Glyphs group, 12 px, in the status
-  color; never font characters.
+- **Glyphs** are the drawn ones from the Glyphs group, `status-glyph` (12 px
+  at a 12 px body), in the status color; never font characters.
 - The glyph or word is required: the hue alone is not enough under red–green
   color blindness, and `no` matches Copper's accent in lightness.
 - **In a validation or log box:** glyph in the status color, the message in
@@ -1282,11 +1282,11 @@ kind is assigned where the outcome is known and carried beside the message;
 renderers never read it back from the text. LayerD sends its visual
 recognition state as text only, so the Windows editor reads that one known
 vocabulary in `visual_runtime_status_kind`, and anything it does not know is
-`information`. Windows maps the kind with `status_glyph` and draws it with
-`paint_status_glyph` through `set_status_line` and `set_strip_status`; Linux
-uses `EditorStatusMark` and `draw_editor_status_glyph`. The adjacent text
-carries the accessible message; the decorative glyph is not a second tab stop
-or announcement.
+`information`. In both the Windows and Linux FLTK editors, `EditorStatusMark`
+draws the kind with `kit::paint_status_glyph`. The native Win32 editor uses
+`paint_status_glyph` through `set_status_line` and `set_strip_status`. The
+adjacent text carries the accessible message; the decorative glyph is not a
+second tab stop or announcement.
 
 The preview is a static HTML rendition of these rules.
 
@@ -1317,9 +1317,10 @@ Preview:
 
 ### Tooltip
 
-Windows' own tooltip control in its dark theme (`TOOLTIPS_CLASS` with
-`DarkMode_Explorer`, at most 360 px wide): Windows draws it, so the preview
-only approximates it.
+FLTK draws the tooltip in both the Windows and Linux editors. It uses the
+`toolbar` role's fill and text and the current body size. The wrapping budget
+includes the scaled margins: `tooltip-max` is 360 px at a 12 px body. The
+preview approximates the toolkit's drawing.
 
 - **Where it is used today:** New profile (Ctrl+N), Delete profile, More
   profile actions, Show advanced (what it reveals, Ctrl+Shift+A), the
@@ -1337,8 +1338,7 @@ only approximates it.
 
 The consumer supplies the text and the control it belongs to.
 
-The preview is a static HTML rendition of these rules; the painters named
-above are the source of truth. The Screens pages show it in place.
+The Screens pages show the tooltip in place.
 
 Preview:
 [`components/Tooltip/preview.html`](design-system/components/Tooltip/preview.html).

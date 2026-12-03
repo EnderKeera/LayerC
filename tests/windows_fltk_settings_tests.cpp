@@ -594,7 +594,9 @@ void contrast_mapping_and_desktop_listener() {
              Fl::get_color(FL_FOREGROUND_COLOR) == (text << 8U) &&
              Fl::get_color(Fl_Tooltip::color()) == (fill << 8U) &&
              Fl::get_color(Fl_Tooltip::textcolor()) == (text << 8U) &&
-             Fl_Tooltip::size() == FL_NORMAL_SIZE && Fl_Tooltip::wrap_width() == 360,
+             Fl_Tooltip::size() == FL_NORMAL_SIZE &&
+             Fl_Tooltip::wrap_width() + 2 * Fl_Tooltip::margin_width() ==
+                 editor::kit::metric(editor::kit::Metric::tooltip_max),
          "all shown windows, global palette, draw tokens and tooltips switch together");
   platform::set_native_high_contrast_override(false);
   SendMessageW(target, WM_SETTINGCHANGE, SPI_SETHIGHCONTRAST, 0);

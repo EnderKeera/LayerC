@@ -1,9 +1,10 @@
 #pragma once
 
+#include "status_kind.hpp"
+
 namespace layerc::editor::kit {
 
-// Status glyph painter (Phase 3 P3-K3d-3).
-// Wave-base anchor; remove when the real code lands.
-void status_translation_unit_anchor() noexcept;
+// Draws only the glyph, at the status_glyph metric; the caller owns the text.
+void paint_status_glyph(StatusKind kind, int x, int y);
 
 } // namespace layerc::editor::kit

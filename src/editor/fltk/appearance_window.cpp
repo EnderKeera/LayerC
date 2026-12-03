@@ -5,6 +5,7 @@
 #include "editor_style.hpp"
 #include "kit/color_button.hpp"
 #include "kit/painters.hpp"
+#include "kit/tooltip.hpp"
 #include "options_window.hpp"
 #include "profile_mutations.hpp"
 #include "platform/editor_appearance_store.hpp"
@@ -24,7 +25,6 @@
 #include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Output.H>
 #include <FL/Fl_Tabs.H>
-#include <FL/Fl_Tooltip.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_draw.H>
 
@@ -650,11 +650,7 @@ void set_appearance_palette(const EditorAppearance &appearance) {
   const auto edit = applied_role_colors(appearance, EditorRole::edit);
   if (window && edit) set_global(*window, *edit);
   else system_palette.restore();
-  const auto toolbar = current_editor_toolbar_colors();
-  Fl_Tooltip::color(fl(toolbar.fill));
-  Fl_Tooltip::textcolor(fl(toolbar.text));
-  Fl_Tooltip::size(FL_NORMAL_SIZE);
-  Fl_Tooltip::wrap_width(360);
+  kit::apply_tooltip_style();
 }
 
 void paint_appearance_window(const EditorAppearance &appearance, Fl_Window &root,

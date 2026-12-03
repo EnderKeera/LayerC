@@ -36,9 +36,6 @@ void set_editor_style_appearance(const EditorAppearance &appearance);
 [[nodiscard]] const std::optional<ContrastPalette> &editor_style_contrast_palette() noexcept;
 [[nodiscard]] RoleColors current_editor_toolbar_colors();
 
-// Paints the status strip's leading mark from the producer's semantic kind.
-void draw_editor_status_glyph(StatusKind kind, int x, int y, int size = 12);
-
 // The palette authored drawing resolves for the applied appearance.
 [[nodiscard]] EditorTokens current_editor_tokens();
 [[nodiscard]] EditorTokens editor_style_tokens(const EditorAppearance &appearance,
