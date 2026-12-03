@@ -1229,6 +1229,8 @@ void fltk_kit_layout_geometry();
 void fltk_kit_label_accessibility();
 void fltk_kit_painter_contracts(); void fltk_kit_disabled_ink_contracts();
 void fltk_kit_appearance_floor_contracts();
+void fltk_kit_menus_contracts();
+void fltk_kit_dialog_keys_contracts();
 
 int main() {
 #ifdef _WIN32
@@ -1244,6 +1246,8 @@ int main() {
   LAYERC_TEST_CASE(fltk_kit_layout_geometry), LAYERC_TEST_CASE(fltk_kit_label_accessibility),
   LAYERC_TEST_CASE(fltk_kit_painter_contracts),
   LAYERC_TEST_CASE(fltk_kit_appearance_floor_contracts),
+  LAYERC_TEST_CASE(fltk_kit_menus_contracts),
+  LAYERC_TEST_CASE(fltk_kit_dialog_keys_contracts),
   LAYERC_TEST_CASE(linux_editor_review_regressions),
   LAYERC_TEST_CASE(linux_editor_shortcuts_columns),
   LAYERC_TEST_CASE(linux_editor_diagnostic_text_contracts),

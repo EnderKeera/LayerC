@@ -109,6 +109,7 @@ if(WIN32 AND TARGET layerc_editor_fltk)
         SOURCES tests/linux_editor_widget_tests.cpp tests/fltk_kit_metrics_tests.cpp
             tests/fltk_kit_layout_tests.cpp tests/fltk_kit_painter_tests.cpp tests/fltk_kit_check_tests.cpp
             tests/fltk_kit_color_button_tests.cpp tests/fltk_kit_disabled_ink_tests.cpp tests/fltk_kit_appearance_floor_tests.cpp
+            tests/fltk_kit_menus_tests.cpp tests/fltk_kit_dialog_keys_tests.cpp
             tests/linux_editor_items_tests.cpp tests/linux_editor_dialog_tests.cpp
             tests/editor_steady_timer_fault_tests.cpp
             tests/linux_editor_visual_contract_tests.cpp tests/linux_editor_diagnostics_tests.cpp
@@ -512,6 +513,7 @@ if(NOT WIN32)
             SOURCES tests/linux_editor_widget_tests.cpp tests/fltk_kit_metrics_tests.cpp
                 tests/fltk_kit_layout_tests.cpp tests/fltk_kit_painter_tests.cpp tests/fltk_kit_check_tests.cpp
                 tests/fltk_kit_color_button_tests.cpp tests/fltk_kit_disabled_ink_tests.cpp tests/fltk_kit_appearance_floor_tests.cpp
+            tests/fltk_kit_menus_tests.cpp tests/fltk_kit_dialog_keys_tests.cpp
                 tests/linux_editor_items_tests.cpp
                 tests/linux_editor_dialog_tests.cpp
                 tests/editor_steady_timer_fault_tests.cpp
