@@ -1,8 +1,8 @@
 #include "fltk_semantics.hpp"
 
 #include "accessible_widgets.hpp"
-#include "editor_scroll.hpp"
 #include "fltk_hooks.hpp"
+#include "fltk_visible_bounds.hpp"
 
 #include "layerc/core/utf8.hpp"
 

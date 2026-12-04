@@ -134,6 +134,7 @@ int ListBrowser::item_width(void *item) const {
 }
 
 int ListBrowser::handle(const int event) {
+  scrollbar_chrome_.observe(event, *this, scrollbar, hscrollbar);
   if (event == FL_ENTER || event == FL_MOVE || event == FL_MOUSEWHEEL) {
     const int x = Fl::event_x(), y = Fl::event_y();
     if (!pointer_inside_ || y != pointer_y_ || viewport().contains(x, y) !=
@@ -197,6 +198,7 @@ void ListBrowser::draw() {
     paint_item(selection(), *deferred_focus_);
     fl_pop_clip();
   }
+  scrollbar_chrome_.paint(scrollbar, hscrollbar);
   paint_control_outline({x(), y(), w(), h()}, enabled ? ink.border : ink.divider);
   if (list_focused_) {
     const int edge = std::min(h(), metric(Metric::focus_width));

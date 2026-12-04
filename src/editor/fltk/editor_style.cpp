@@ -8,6 +8,7 @@
 #include "kit/disabled_ink.hpp"
 #include "kit/menus.hpp"
 #include "kit/pointer_state.hpp"
+#include "kit/scrollbar.hpp"
 #include "kit/status.hpp"
 #include "platform/services.hpp"
 
@@ -263,6 +264,7 @@ void install_editor_style() {
   Fl::set_boxtype(primary_box, primary_button_box, 1, 1, 2, 2, focus_box);
   Fl::set_boxtype(menu_bar_box, bar_box, 0, 0, 0, 1, focus_box);
   apply_desktop_font();
+  kit::apply_scrollbar_metrics();
 }
 
 Fl_Boxtype editor_menu_bar_box() noexcept { return installed ? menu_bar_box : FL_UP_BOX; }

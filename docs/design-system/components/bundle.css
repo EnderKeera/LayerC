@@ -138,8 +138,8 @@ body { margin: 0; background: var(--background); color: var(--text); font-family
 .le-menu-sep { height: 1px; margin: 4px 0; background: var(--divider); }
 
 /* Scrollbar */
-.le-scroll { position: relative; box-sizing: border-box; width: 12px; background: var(--input); border-left: var(--outline) solid var(--divider); }
-.le-thumb { position: absolute; left: 3px; width: 6px; background: var(--border); }
+.le-scroll { position: relative; box-sizing: border-box; width: var(--scrollbar-track); background: var(--input); border-left: var(--outline) solid var(--divider); }
+.le-thumb { position: absolute; left: calc((var(--scrollbar-track) - var(--scrollbar-thumb)) / 2 - var(--outline)); width: var(--scrollbar-thumb); background: var(--border); }
 .le-thumb.is-hover { background: var(--secondary); }
 
 /* Empty state */

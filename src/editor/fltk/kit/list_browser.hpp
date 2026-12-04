@@ -2,6 +2,7 @@
 
 #include "a11y/fltk_hooks.hpp"
 #include "kit/metrics.hpp"
+#include "kit/scrollbar.hpp"
 
 #include <FL/Fl_Hold_Browser.H>
 #include <cstdint>
@@ -61,6 +62,7 @@ private:
 
   EditorRole role_;
   MetricsSubscription metrics_changed_;
+  ScrollbarPair scrollbar_chrome_;
   int pointer_x_{}, pointer_y_{};
   bool pointer_inside_{}, list_focused_{};
   ListRowInk ink_{};

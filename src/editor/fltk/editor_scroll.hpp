@@ -1,9 +1,9 @@
 #pragma once
 
-#include "editor_geometry.hpp"
+#include "kit/metrics.hpp"
+#include "kit/scrollbar.hpp"
 #include <FL/Fl_Scroll.H>
 #include <memory>
-#include <optional>
 
 namespace layerc::editor {
 
@@ -15,14 +15,13 @@ public:
   ~EditorScroll() override;
   [[nodiscard]] EditorBounds viewport() const;
   void reveal(Fl_Widget &widget);
+  int handle(int event) override;
+protected:
+  void draw() override;
 private:
+  kit::MetricsSubscription metrics_changed_;
+  kit::ScrollbarPair scrollbar_chrome_;
   std::unique_ptr<Fl_Widget_Tracker> focus_;
   static void follow_focus(void *self);
 };
-
-// Geometry in the widget's window coordinates, clipped by ancestor scroll
-// viewports and the window. Hidden or completely clipped widgets have no bounds.
-[[nodiscard]] std::optional<EditorBounds> visible_bounds(const Fl_Widget &widget);
-[[nodiscard]] std::optional<EditorBounds> visible_bounds(const Fl_Widget &widget,
-                                                         EditorBounds bounds);
 } // namespace layerc::editor

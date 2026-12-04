@@ -21,7 +21,9 @@
 #endif
 #include "platform/services.hpp"
 #include "layerc/core/profile.hpp"
+#ifndef _WIN32
 #include "layerc/core/calibration_readiness.hpp"
+#endif
 #include "layerc/platform/profile_store.hpp"
 
 #include <FL/Fl.H>
@@ -1238,6 +1240,7 @@ void fltk_kit_text_scale_contracts();
 void fltk_kit_k3d3_contracts();
 void fltk_kit_list_browser_contracts();
 void fltk_kit_number_field_contracts();
+void fltk_kit_scrollbar_contracts();
 
 int main() {
 #ifdef _WIN32
@@ -1260,6 +1263,7 @@ int main() {
   LAYERC_TEST_CASE(fltk_kit_k3d3_contracts),
   LAYERC_TEST_CASE(fltk_kit_list_browser_contracts),
   LAYERC_TEST_CASE(fltk_kit_number_field_contracts),
+  LAYERC_TEST_CASE(fltk_kit_scrollbar_contracts),
   LAYERC_TEST_CASE(linux_editor_review_regressions),
   LAYERC_TEST_CASE(linux_editor_shortcuts_columns),
   LAYERC_TEST_CASE(linux_editor_diagnostic_text_contracts),

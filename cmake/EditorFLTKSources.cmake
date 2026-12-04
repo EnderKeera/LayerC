@@ -20,6 +20,7 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
     src/editor/fltk/kit/number_field.cpp
     src/editor/fltk/kit/painters.cpp
     src/editor/fltk/kit/pointer_state.cpp
+    src/editor/fltk/kit/scrollbar.cpp
     src/editor/fltk/kit/status.cpp
     src/editor/fltk/kit/text_scale.cpp
     src/editor/fltk/kit/tooltip.cpp
@@ -39,6 +40,7 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
     src/editor/fltk/visual_editor.cpp
     src/editor/fltk/editor_forms.cpp
     src/editor/fltk/editor_geometry.cpp
+    src/editor/fltk/editor_scroll.cpp
     src/editor/fltk/editor_import.cpp
     src/editor/fltk/editor_file_chooser.cpp
     src/editor/fltk/cooldown_groups_window.cpp
