@@ -27,6 +27,7 @@ enum class Metric {
   outline,
   focus_width,
   accent_rail,
+  list_text_inset,
   checkbox,
   swatch,
   swatch_inset,

@@ -11,7 +11,7 @@ using layerc::test::expect;
 
 void fltk_kit_metric_scaling() {
   constexpr std::array bodies{11, 12, 13, 14, 16};
-  struct Row { Metric metric; std::array<int, bodies.size()> expected; };
+  struct Row { Metric metric; std::array<int, std::tuple_size_v<decltype(bodies)>> expected; };
   constexpr std::array rows{
       Row{Metric::control_height, {26, 26, 28, 30, 35}},
       Row{Metric::combo_height, {23, 23, 25, 27, 31}},
@@ -20,6 +20,7 @@ void fltk_kit_metric_scaling() {
       Row{Metric::outline, {1, 1, 1, 1, 1}},
       Row{Metric::focus_width, {2, 2, 2, 2, 3}},
       Row{Metric::accent_rail, {3, 3, 3, 4, 4}},
+      Row{Metric::list_text_inset, {10, 10, 11, 12, 13}},
       Row{Metric::gap_dialog, {8, 8, 9, 9, 11}},
   };
   for (const auto &row : rows) {

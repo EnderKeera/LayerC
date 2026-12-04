@@ -496,6 +496,7 @@ and the radius tokens are not kit metrics.
 | `outline` | 1px | Every control outline, on both platforms. |
 | `focus-width` | 2px | 2 px focus on both platforms (`paint_focus_ring`): an `accent` ring inside the edge of the focused button, edit, drop-down, list row, tab or check box (around box and label); on the primary button the ring is `text`. On edits and drop-downs it replaces the 1 px outline. A focused list takes a 2 px `accent` bottom edge and rings its focused row. |
 | `accent-rail` | 3px | The `accent` rail on a selected list row, and the bar along the top of the selected Linux tab. |
+| `list-text-inset` | 10px | The distance from the rail to the label in an item list row. |
 | `checkbox` | 16px | Check box and radio size in `native_check_box_size` and `kit::paint_check_box`; the label starts 8 px after it, and the whole width is the click area. |
 | `swatch` | 16px | Square color chip in `paint_native_button` and `kit::paint_color_swatch`. |
 | `win-control-height` | 26px | Base height for all single-line controls except drop-downs. In code: `kit::metric(Metric::control_height)` and Win32 `native_control_height`. |
@@ -1024,13 +1025,15 @@ A row in a list on `input`: `row_hover` under the pointer, `selection` with a
   `secondary` at the right when the profile is switched off. "Off" is a state,
   so it never uses `disabled`.
 - **Item rows** (`win-list-row`, 27 px): cooldowns ("Dash · 6.5 s · Shift +
-  C"), panel items ("Cooldown: Dash"), control roles; text inset 10 px from
-  the rail.
+  C"), panel items ("Cooldown: Dash"), control roles. Text starts at
+  `list-text-inset` from the rail.
 - The list is inset 1 px inside its `border` outline.
 - `text` reads at 9.7:1 or more on `selection` in every preset.
 
 The consumer supplies the rows, the selected row, the focused row and the
-hovered row.
+hovered row. Both FLTK editors use `kit::paint_list_row` through
+[`kit::ListBrowser`](../src/editor/fltk/kit/list_browser.hpp). In System and
+contrast themes, hover keeps the fill and draws an `accent` outline.
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.

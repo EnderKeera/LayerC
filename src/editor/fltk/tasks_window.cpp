@@ -5,13 +5,13 @@
 #include "platform/services.hpp"
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
+#include "kit/list_browser.hpp"
 
 #include <FL/Fl.H>
 #include <FL/platform.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Double_Window.H>
-#include <FL/Fl_Hold_Browser.H>
 
 #include <bit>
 #include <utility>
@@ -30,10 +30,10 @@ PickOutcome decide_pick(const std::optional<TaskCandidate> &task, const std::uin
   return request == TaskRequest::calibrate ? PickOutcome::calibrate : PickOutcome::position;
 }
 
-class TasksWindow::Browser final : public Fl_Hold_Browser {
+class TasksWindow::Browser final : public kit::ListBrowser {
 public:
   Browser(const int width, TasksWindow &owner)
-      : Fl_Hold_Browser(margin, margin + 20, width, 220, "Detected tasks"), owner_(owner) {}
+      : kit::ListBrowser(margin, margin + 20, width, 220, "Detected tasks"), owner_(owner) {}
 
   int handle(const int event) override {
     if (event == FL_KEYDOWN &&
@@ -41,15 +41,12 @@ public:
       owner_.activate_selected(owner_.request_);
       return 1;
     }
-    return Fl_Hold_Browser::handle(event);
+    return kit::ListBrowser::handle(event);
   }
 
-  [[nodiscard]] bool double_clicked_row() {
-    int x{}, y{}, w{}, h{};
-    bbox(x, y, w, h);
+  [[nodiscard]] bool double_clicked_row() const {
     return Fl::event() == FL_RELEASE && Fl::event_button() == FL_LEFT_MOUSE &&
-           Fl::event_is_click() && Fl::event_clicks() &&
-           Fl::event_inside(x, y, w, h) && find_item(Fl::event_y()) != nullptr;
+           Fl::event_is_click() && Fl::event_clicks() && row_at(Fl::event_x(), Fl::event_y()) > 0;
   }
 
 private:
@@ -67,8 +64,6 @@ TasksWindow::TasksWindow(Actions actions) : actions_(std::move(actions)) {
   list_->align(FL_ALIGN_TOP_LEFT);
   static const int columns[] = {150, 380, 0};
   list_->column_widths(columns);
-  list_->column_char('\t');
-  list_->format_char(0); // window titles are literal text, never @ formatting
   list_->when(FL_WHEN_CHANGED | FL_WHEN_RELEASE_ALWAYS);
   list_->callback(on_select, this);
   detail_ = new Fl_Box(margin, 255, width - 2 * margin, 40, "Executable");

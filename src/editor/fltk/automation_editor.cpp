@@ -9,6 +9,7 @@
 
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
+#include "kit/list_browser.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
@@ -232,9 +233,8 @@ struct LinuxAutomationEditor::Impl {
     return widget;
   }
   Fl_Hold_Browser *browser(int x, int y, int width, int height, const char *label) {
-    auto *widget = new Fl_Hold_Browser(x, y, width, height, label);
+    auto *widget = new kit::ListBrowser(x, y, width, height, label);
     widget->align(FL_ALIGN_TOP_LEFT);
-    widget->format_char(0);
     bind(*widget);
     return widget;
   }

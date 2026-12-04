@@ -4,6 +4,7 @@
 #include "editor_color.hpp"
 #include "editor_style.hpp"
 #include "kit/color_button.hpp"
+#include "kit/list_browser.hpp"
 #include "kit/painters.hpp"
 #include "kit/tooltip.hpp"
 #include "options_window.hpp"
@@ -78,6 +79,7 @@ std::optional<EditorRole> role_of(Fl_Widget *widget, const Fl_Widget *sidebar,
   if (dynamic_cast<Fl_Menu_Bar *>(widget)) return EditorRole::toolbar;
   if (dynamic_cast<Fl_Output *>(widget)) return EditorRole::status;
   if (dynamic_cast<Fl_Input_ *>(widget) || dynamic_cast<Fl_Choice *>(widget)) return EditorRole::edit;
+  if (const auto *list = dynamic_cast<const kit::ListBrowser *>(widget)) return list->appearance_role();
   if (dynamic_cast<Fl_Browser_ *>(widget)) return EditorRole::list;
   if (dynamic_cast<Fl_Light_Button *>(widget)) return EditorRole::checkbox;
   if (dynamic_cast<Fl_Button *>(widget)) return EditorRole::button;

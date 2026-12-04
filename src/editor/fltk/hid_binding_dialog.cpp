@@ -4,6 +4,7 @@
 #include "appearance_window.hpp"
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
+#include "kit/list_browser.hpp"
 #include "profile_mutations.hpp"
 #include "layerc/core/hid.hpp"
 
@@ -47,9 +48,8 @@ public:
     include_system_->tooltip(system_warning);
     accessibility::describe_with(*include_system_, *system_note);
 
-    devices_ = new Fl_Hold_Browser(hid_margin, 112, hid_content_width, 96, "Connected devices");
+    devices_ = new kit::ListBrowser(hid_margin, 112, hid_content_width, 96, "Connected devices");
     devices_->align(FL_ALIGN_TOP_LEFT);
-    devices_->format_char(0);
     devices_->callback([](Fl_Widget *, void *self) {
       static_cast<HidBindingDialog *>(self)->select_device();
     }, this);

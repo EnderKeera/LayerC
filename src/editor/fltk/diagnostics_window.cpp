@@ -2,6 +2,7 @@
 #include "appearance_window.hpp"
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
+#include "kit/list_browser.hpp"
 #include "daemon_link.hpp"
 #include "editor_promise_text.hpp"
 #include "platform/product_text.hpp"
@@ -11,7 +12,6 @@
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
 #include "kit/dialog_keys.hpp"
-#include <FL/Fl_Browser.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Multiline_Output.H>
@@ -249,7 +249,7 @@ void show_text_dialog(const char *title, const std::string &text, const std::str
 
 void show_shortcuts_dialog(const std::string_view rows) {
   // Measure in the body font the browser draws with, never the default.
-  fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
+  fl_font(FL_HELVETICA, kit::body());
   // Both columns come from the rendered text, so no row is padded with
   // spaces and no width is guessed (DesignSystem.md, Keyboard).
   int key_width = 0;
@@ -272,28 +272,29 @@ void show_shortcuts_dialog(const std::string_view rows) {
     if (end == std::string_view::npos) break;
     start = end + 1;
   }
-  const int keys = key_width + 24;
-  const int descriptions = std::max(320, description_width + 24);
+  const int padding = kit::metric(kit::Metric::accent_rail) + kit::metric(kit::Metric::list_text_inset) +
+                      kit::metric(kit::Metric::gap_dialog);
+  const int keys = key_width + padding;
+  const int descriptions = std::max(320, description_width + padding);
   int screen_x{}, screen_y{}, screen_width{}, screen_height{};
   Fl::screen_xywh(screen_x, screen_y, screen_width, screen_height, 0);
   const int width = std::min(keys + descriptions + 2 * margin, screen_width);
   const int visible = std::min(static_cast<int>(pairs.size()), 22);
-  const int height = std::min(2 * margin + visible * 20 + kit::metric(kit::Metric::control_height) + margin,
-                              screen_height);
+  const int pitch = kit::metric(kit::Metric::list_row);
+  const int chrome = 3 * margin + button_height() + 2 * kit::metric(kit::Metric::outline);
+  const int height = std::min(visible * pitch + chrome, screen_height);
   TextDialogShell dialog(width, height, "Keyboard shortcuts — LayerE");
   auto &body = dialog.body(); body.begin();
-  auto *browser = new Fl_Browser(body.x(), body.y(), body.w(), body.h(), "Keyboard shortcuts");
+  auto *browser = new kit::ListBrowser(body.x(), body.y(), body.w(), body.h(), "Keyboard shortcuts");
   browser->labeltype(FL_NO_LABEL);
-  browser->type(FL_HOLD_BROWSER);
   browser->textfont(FL_HELVETICA);
-  browser->textsize(FL_NORMAL_SIZE);
   const int columns[]{keys, 0};
   browser->column_widths(columns);
   for (const auto &[key, description] : pairs)
     browser->add((key + "\t" + description).c_str());
   body.resizable(browser); body.end();
   auto *close = &dialog.close_action();
-  dialog.minimum(keys + descriptions, 6 * (fl_height() + 4));
+  dialog.minimum(width - 2 * margin, std::min(6 * pitch, body.h()));
   apply_editor_window_appearance(dialog);
   dialog.set_modal();
   dialog.show();

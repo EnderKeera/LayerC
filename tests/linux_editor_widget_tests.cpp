@@ -447,8 +447,8 @@ void context_rows_and_fixed_menu_geometry() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
   auto *list = dynamic_cast<editor::ContextBrowser *>(editor::EditorAppTestAccess::profiles(app));
-  expect(list != nullptr &&
-         list->row_at(list->x() + 10, list->y() + 10) == 1 &&
+  if (!expect(list != nullptr, "profiles use a context browser") || !list) return;
+  expect(list->row_at(list->x() + 10, list->y() + 10) == 1 &&
          list->row_at(list->x() + 10, list->y() + list->h() - 10) == 0,
          "FLTK row bounds distinguish a real row from empty list space");
   const auto row = list->row_bounds(1);
@@ -1234,6 +1234,7 @@ void fltk_kit_dialog_keys_contracts();
 void fltk_kit_access_keys_contracts();
 void fltk_kit_text_scale_contracts();
 void fltk_kit_k3d3_contracts();
+void fltk_kit_list_browser_contracts();
 
 int main() {
 #ifdef _WIN32
@@ -1254,6 +1255,7 @@ int main() {
   LAYERC_TEST_CASE(fltk_kit_access_keys_contracts),
   LAYERC_TEST_CASE(fltk_kit_text_scale_contracts),
   LAYERC_TEST_CASE(fltk_kit_k3d3_contracts),
+  LAYERC_TEST_CASE(fltk_kit_list_browser_contracts),
   LAYERC_TEST_CASE(linux_editor_review_regressions),
   LAYERC_TEST_CASE(linux_editor_shortcuts_columns),
   LAYERC_TEST_CASE(linux_editor_diagnostic_text_contracts),

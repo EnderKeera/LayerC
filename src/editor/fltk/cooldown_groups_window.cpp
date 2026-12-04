@@ -5,6 +5,7 @@
 
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
+#include "kit/list_browser.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
@@ -24,8 +25,7 @@ CooldownGroupsDialog::CooldownGroupsDialog(EditorSession &session)
       session_(session), source_(session.document().profile()),
       staged_(source_.cooldown_groups) {
   begin();
-  groups = new Fl_Hold_Browser(15, 30, 220, 350, "Groups");
-  groups->format_char(0);
+  groups = new kit::ListBrowser(15, 30, 220, 350, "Groups");
   groups->callback([](Fl_Widget *, void *self) {
     static_cast<CooldownGroupsDialog *>(self)->select();
   }, this);

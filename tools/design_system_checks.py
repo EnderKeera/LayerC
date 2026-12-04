@@ -21,7 +21,7 @@ NATIVE_METRICS = "src/editor/dialog_layout.hpp"
 KIT_METRICS = "src/editor/fltk/kit/metrics.cpp"
 METRIC_SOURCES = frozenset({NATIVE_METRICS, KIT_METRICS, "src/editor/fltk/kit/metrics.hpp"})
 KIT_SHARED_TOKENS = frozenset({
-    "outline", "focus-width", "accent-rail", "checkbox", "swatch", "swatch-inset",
+    "outline", "focus-width", "accent-rail", "list-text-inset", "checkbox", "swatch", "swatch-inset",
     "menu-item", "scrollbar-track", "scrollbar-thumb", "tooltip-max", "key-chip",
     "key-chip-padding", "button-min-width", "button-text-pad", "status-glyph",
 })

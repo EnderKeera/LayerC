@@ -133,7 +133,7 @@ class TokenRules(unittest.TestCase):
                 "menu-item": "24px", "scrollbar-track": "12px", "scrollbar-thumb": "6px",
                 "tooltip-max": "360px", "key-chip": "20px", "key-chip-padding": "6px",
                 "button-min-width": "88px", "button-text-pad": "24px", "status-glyph": "12px"}
-        spacing = {"win-gap-dialog": "8px", "swatch-inset": "8px"}
+        spacing = {"win-gap-dialog": "8px", "swatch-inset": "8px", "list-text-inset": "10px"}
         self.data: dict[str, TokenSection] = {section: {"tokens": [{"name": k, "value": v} for k, v in values.items()]}
                      for section, values in (("color", colors), ("size", size), ("spacing", spacing), ("radius", {}))}
         self.write_spec()

@@ -1,5 +1,7 @@
 #include "kit/pointer_state.hpp"
 
+#include "kit/list_browser.hpp"
+
 #include "editor_style.hpp"
 
 #include <FL/Fl_Light_Button.H>
@@ -30,7 +32,8 @@ Fl_Button *keyed_button(const Fl_Group &group, const Fl_Widget *pushed) {
 }
 
 void repaint(Fl_Widget *widget) {
-  if (!dynamic_cast<Fl_Button *>(widget) && !dynamic_cast<EditorChoice *>(widget)) return;
+  if (!dynamic_cast<Fl_Button *>(widget) && !dynamic_cast<EditorChoice *>(widget) &&
+      !dynamic_cast<ListBrowser *>(widget)) return;
   if (widget->box() == FL_NO_BOX) widget->redraw_label();
   else widget->redraw();
 }

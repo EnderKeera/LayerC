@@ -238,7 +238,6 @@ void linux_editor_empty_state_contracts() {
   editor::EditorApp app;
   PaintWindow window(300, 200, "LayerE empty-state fixture");
   editor::ContextBrowser empty(20, 20, 260, 160, nullptr, app, editor::EditorMenuContext::profiles);
-  empty.textsize(FL_NORMAL_SIZE);
   window.end();
   RestoreSystem restore(window);
   editor::EditorAppearance appearance;
@@ -255,7 +254,7 @@ void linux_editor_empty_state_contracts() {
     }
   expect(title && hint,
          "empty lists draw both a secondary title and subtext instruction inside the list");
-  const auto fill = editor::theme_role_colors(appearance, editor::EditorRole::list)->fill;
+  const auto fill = editor::theme_role_colors(appearance, editor::EditorRole::sidebar)->fill;
   const auto partner = editor::theme_role_colors(appearance, editor::EditorRole::window)->fill;
   expect(image.at(empty.x() + 12, empty.y() + 12) == fill,
          "the real list paints the active Lists fill under its ink");

@@ -6,6 +6,7 @@
 #include "editor_app.hpp"
 #include "layerc/core/panel_presentation.hpp"
 #include "editor_style.hpp"
+#include "kit/list_browser.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
@@ -65,9 +66,8 @@ void PanelItemsControls::build(const int top, const int bottom) {
   group_ = new Fl_Group(495, top, 540, bottom - top);
   group_->begin();
   // Created in focus order, then laid out from their measured text.
-  items_ = new Fl_Hold_Browser(500, top, 355, 0, "Panel items (ordered)");
+  items_ = new kit::ListBrowser(500, top, 355, 0, "Panel items (ordered)");
   items_->align(FL_ALIGN_TOP_LEFT);
-  items_->format_char(0);
   reason_ = make_disabled_reason(500, top, 355, 0);
   items_->callback([](Fl_Widget *, void *data) {
     static_cast<PanelItemsControls *>(data)->select();

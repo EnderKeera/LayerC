@@ -308,88 +308,19 @@ void draw_editor_empty_state(const EditorBounds &bounds, EditorEmptyState copy,
 
 ContextBrowser::ContextBrowser(int x, int y, int width, int height, const char *label,
                                EditorApp &app, EditorMenuContext context)
-    : Fl_Hold_Browser(x, y, width, height, label), app_(app), context_(context) { tooltip(editor_empty_state(context_).hint); }
-int ContextBrowser::row_at(int x, int y) {
-  int left{}, top{}, width{}, height{};
-  bbox(left, top, width, height);
-  if (x < left || y < top || x >= left + width || y >= top + height) return 0;
-  int row_top = top - vposition();
-  int row = 1;
-  for (auto *item = item_first(); item; item = item_next(item), ++row) {
-    const int row_height = item_height(item);
-    if (y >= row_top && y < row_top + row_height) return row;
-    row_top += row_height;
-  }
-  return 0;
+    : kit::ListBrowser(x, y, width, height, label,
+                       context == EditorMenuContext::profiles ? EditorRole::sidebar : EditorRole::list),
+      app_(app), context_(context) {
+  tooltip(editor_empty_state(context_).hint);
 }
-std::vector<int> ContextBrowser::row_tops() const {
-  std::vector<int> tops;
-  tops.reserve(static_cast<std::size_t>(std::max(0, size())) + 1);
-  // Rows start where FLTK draws them: the viewport top inside the box, the
-  // origin row_at() hit-tests against.
-  int left{}, top{}, width{}, height{};
-  bbox(left, top, width, height);
-  int row_top = top - vposition();
-  for (auto *item = item_first(); item; item = item_next(item)) {
-    tops.push_back(row_top);
-    row_top += item_height(item);
-  }
-  tops.push_back(row_top);
-  return tops;
-}
-std::optional<EditorBounds> ContextBrowser::row_bounds(int row) {
-  const std::vector<int> tops = row_tops();
-  return row_bounds(row, tops);
-}
-std::optional<EditorBounds> ContextBrowser::row_bounds(int row,
-                                                       const std::vector<int> &tops) const {
-  if (!visible_r() || row < 1 || row > size()) return std::nullopt;
-  int left{}, top{}, width{}, height{};
-  bbox(left, top, width, height);
-  if (width <= 0 || height <= 0) return std::nullopt;
-  const auto index = static_cast<std::size_t>(row - 1);
-  if (tops.size() <= index + 1) return std::nullopt;
-  const int visible_top = std::max(top, tops[index]);
-  const int bottom = std::min(top + height, tops[index + 1]);
-  if (bottom <= visible_top) return std::nullopt;
-  return EditorBounds{left, visible_top, width, bottom - visible_top};
-}
+
 void ContextBrowser::draw() {
-  const bool show_focus = visible_focus() != 0;
-  clear_visible_focus();
-  Fl_Hold_Browser::draw();
-  if (show_focus) set_visible_focus();
-  if (size() == 0) {
-    int left{}, top{}, width{}, height{};
-    bbox(left, top, width, height);
-    draw_editor_empty_state({left, top, width, height}, editor_empty_state(context_),
-                            textfont(), textsize());
-  }
-  const bool focused = Fl::focus() == this && active_r() && show_focus && Fl::visible_focus();
-  const auto accent = current_editor_tokens().accent;
-  const auto color = fl_rgb_color(static_cast<uchar>(accent >> 16U),
-                                 static_cast<uchar>(accent >> 8U), static_cast<uchar>(accent));
-  if (focused) {
-    fl_color(color);
-    fl_rectf(x(), y() + std::max(0, h() - 2), w(), std::min(h(), 2));
-  }
-  if (const auto row = row_bounds(value())) {
-    fl_push_clip(row->x, row->y, row->width, row->height);
-    if (focused) draw_editor_focus(row->x, row->y, row->width, row->height);
-    else {
-      fl_color(color);
-      fl_rectf(row->x, row->y, std::min(3, row->width), row->height);
-    }
-    fl_pop_clip();
-  }
+  kit::ListBrowser::draw();
+  if (size() == 0)
+    draw_editor_empty_state(viewport(), editor_empty_state(context_), textfont(), textsize());
 }
 
 int ContextBrowser::handle(int event) {
-  if (event == FL_FOCUS || event == FL_UNFOCUS) {
-    const int result = Fl_Hold_Browser::handle(event);
-    redraw();
-    return result;
-  }
   if (event == FL_KEYDOWN && Fl::focus() == this && active_r()) {
     const int shortcut = Fl::event_key() | (Fl::event_state() & key_modifiers);
     for (const auto &item : editor_list_shortcuts()) {
@@ -409,7 +340,7 @@ int ContextBrowser::handle(int event) {
     }
   }
   if (event != FL_PUSH || Fl::event_button() != FL_RIGHT_MOUSE)
-    return Fl_Hold_Browser::handle(event);
+    return kit::ListBrowser::handle(event);
   const int row = row_at(Fl::event_x(), Fl::event_y());
   if (row > 0) {
     if (context_ == EditorMenuContext::profiles) {

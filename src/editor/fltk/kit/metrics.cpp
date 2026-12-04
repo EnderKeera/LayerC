@@ -32,6 +32,7 @@ inline constexpr int win_section_gap = 12;
 inline constexpr int outline = 1;
 inline constexpr int focus_width = 2;
 inline constexpr int accent_rail = 3;
+inline constexpr int list_text_inset = 10;
 inline constexpr int checkbox = 16;
 inline constexpr int swatch = 16;
 inline constexpr int swatch_inset = 8;
@@ -68,6 +69,7 @@ int base_value(const Metric metric) noexcept {
   case Metric::outline: return outline;
   case Metric::focus_width: return focus_width;
   case Metric::accent_rail: return accent_rail;
+  case Metric::list_text_inset: return list_text_inset;
   case Metric::checkbox: return checkbox;
   case Metric::swatch: return swatch;
   case Metric::swatch_inset: return swatch_inset;

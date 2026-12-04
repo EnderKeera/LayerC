@@ -47,7 +47,7 @@ body { margin: 0; background: var(--background); color: var(--text); font-family
 
 /* List rows */
 .le-list { box-sizing: border-box; width: 280px; padding: 1px; background: var(--input); border: var(--outline) solid var(--border); }
-.le-row { display: flex; align-items: center; gap: var(--win-gap-dialog); height: var(--win-row-pitch); padding: 0 var(--win-gap-dialog) 0 var(--win-margin); }
+.le-row { display: flex; align-items: center; gap: var(--win-gap-dialog); height: var(--win-row-pitch); padding: 0 var(--win-gap-dialog) 0 calc(var(--accent-rail) + var(--list-text-inset)); }
 .le-row.is-hover { background: var(--row_hover); }
 .le-row.is-selected { background: var(--selection); box-shadow: inset var(--accent-rail) 0 0 var(--accent); }
 .le-row.is-ring { box-shadow: inset 0 0 0 var(--focus-width) var(--accent); }
