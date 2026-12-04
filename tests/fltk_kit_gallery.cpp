@@ -1,0 +1,516 @@
+// A native, offscreen specimen from the same painters the editor uses.
+// LAYERC_KIT_GALLERY_DIR optionally saves the rendered device pixels.
+#include "appearance_window.hpp"
+#include "editor_app.hpp"
+#include "editor_menus.hpp"
+#include "editor_test_environment.hpp"
+#include "kit/access_keys.hpp"
+#include "kit/check_box.hpp"
+#include "kit/color_button.hpp"
+#include "kit/key_chip.hpp"
+#include "kit/list_browser.hpp"
+#include "kit/menus.hpp"
+#include "kit/number_field.hpp"
+#include "kit/scrollbar.hpp"
+#include "kit/status.hpp"
+#ifdef _WIN32
+#include "layerc/platform/native_theme.hpp"
+#endif
+
+#include <FL/Fl_Image_Surface.H>
+#include <FL/Fl_Scrollbar.H>
+#include <FL/Fl_Tooltip.H>
+#include <FL/fl_draw.H>
+#include <FL/platform.H>
+#include <miniz.h>
+
+#include <array>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+namespace editor = layerc::editor;
+namespace kit = editor::kit;
+using editor::EditorBounds;
+using editor::EditorRole;
+using editor::EditorTheme;
+using editor::StatusKind;
+using kit::Metric;
+using kit::metric;
+using layerc::test::expect;
+
+std::filesystem::path output_directory() {
+#ifdef _WIN32
+  constexpr auto variable = L"LAYERC_KIT_GALLERY_DIR";
+  const auto size = GetEnvironmentVariableW(variable, nullptr, 0);
+  if (size == 0) return {};
+  std::wstring value(size, L'\0');
+  const auto length = GetEnvironmentVariableW(variable, value.data(), size);
+  if (!length || length >= size) return {};
+  value.resize(length);
+  return value;
+#else
+  const auto *value = std::getenv("LAYERC_KIT_GALLERY_DIR");
+  return value ? std::filesystem::path(value) : std::filesystem::path{};
+#endif
+}
+
+class Image {
+public:
+  Image(int width, int height, float scale)
+      : surface_(width, height, 1), width_(width), height_(height), scale_(scale) {}
+
+  template<class Draw> void draw(Draw paint) {
+    Fl_Surface_Device::push_current(&surface_);
+    paint(surface_);
+    Fl_Surface_Device::pop_current();
+    pixels_.reset(surface_.image());
+    expect(pixels_ && pixels_->d() == 3 &&
+               pixels_->data_w() == int(static_cast<float>(width_) * scale_) &&
+               pixels_->data_h() == int(static_cast<float>(height_) * scale_),
+           "gallery surface contains RGB device pixels at the requested scale");
+  }
+
+  std::uint32_t rgb(int x, int y) const {
+    if (!pixels_ || x < 0 || y < 0 || x >= pixels_->data_w() || y >= pixels_->data_h())
+      return 0x1000000U;
+    const auto *p = pixels_->array + y * stride() + x * 3;
+    return (static_cast<std::uint32_t>(p[0]) << 16U) |
+           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
+  }
+
+  bool save(const std::filesystem::path &file) const {
+    if (!pixels_ || pixels_->d() != 3) return false;
+    const int width = pixels_->data_w(), height = pixels_->data_h(), row = width * 3;
+    std::vector<unsigned char> tight;
+    const unsigned char *data = pixels_->array;
+    if (stride() != row) {
+      tight.reserve(static_cast<std::size_t>(row) * static_cast<std::size_t>(height));
+      for (int y = 0; y < height; ++y)
+        tight.insert(tight.end(), data + y * stride(), data + y * stride() + row);
+      data = tight.data();
+    }
+    std::size_t size{};
+    const std::unique_ptr<void, decltype(&mz_free)> png(
+        tdefl_write_image_to_png_file_in_memory(data, width, height, 3, &size), mz_free);
+    if (!png) return false;
+    std::ofstream stream(file, std::ios::binary);
+    stream.write(static_cast<const char *>(png.get()), static_cast<std::streamsize>(size));
+    return stream.good();
+  }
+
+private:
+  int stride() const { return pixels_->ld() ? pixels_->ld() : pixels_->data_w() * pixels_->d(); }
+  Fl_Image_Surface surface_;
+  int width_, height_;
+  float scale_;
+  std::unique_ptr<Fl_RGB_Image> pixels_;
+};
+
+class Gallery {
+public:
+  Gallery(const std::filesystem::path &directory, std::ostream &index, int body, int percent,
+          std::string_view theme)
+      : dir_(directory), index_(index), body_(body), percent_(percent), theme_(theme),
+        scale_(static_cast<float>(percent) / 100.0F) {}
+
+  template<class Draw> void page(std::string_view name, std::string_view states, int width,
+                                 int height, Draw paint) const {
+    Image image(width, height, scale_);
+    image.draw([&](Fl_Image_Surface &surface) {
+      fl_rectf(0, 0, width, height, kit::fl_of(editor::current_editor_tokens().background));
+      paint(surface);
+    });
+    if (dir_.empty()) return;
+    const auto filename = std::string(name) + '-' + std::string(theme_) + '-' +
+                          std::to_string(body_) + '-' + std::to_string(percent_) + ".png";
+    if (expect(image.save(dir_ / filename), "write gallery PNG " + filename))
+      index_ << name << '\t' << theme_ << '\t' << body_ << '\t' << percent_
+             << '\t' << states << '\t' << filename << '\n';
+  }
+
+  float scale() const { return scale_; }
+
+private:
+  const std::filesystem::path &dir_;
+  std::ostream &index_;
+  int body_, percent_;
+  std::string_view theme_;
+  float scale_;
+};
+
+void caption(const char *text, const EditorBounds &box, std::uint32_t color, Fl_Align align) {
+  fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
+  fl_color(kit::fl_of(color));
+  fl_draw(text, box.x, box.y, box.width, box.height, align | FL_ALIGN_CLIP);
+}
+
+struct Sample {
+  const char *label;
+  kit::ControlState state;
+};
+constexpr std::array buttons{Sample{"Rest", {}}, Sample{"Hover", {.hot = true}},
+  Sample{"Pressed", {.pressed = true}}, Sample{"Focus", {.focused = true}},
+  Sample{"Disabled", {.enabled = false}}};
+
+void controls(const Gallery &gallery) {
+  const int margin = metric(Metric::margin), pitch = metric(Metric::row_pitch);
+  const int height = metric(Metric::control_height), combo = metric(Metric::combo_height);
+  const int column = kit::scaled(114), gap = metric(Metric::gap_dialog);
+  const auto ink = kit::control_ink(EditorRole::button);
+  const auto field = kit::control_ink(EditorRole::edit);
+  gallery.page("Button", "rest,hover,pressed,focus,disabled; neutral and primary",
+               2 * margin + 2 * column + gap, 2 * margin + 5 * pitch, [&](auto &) {
+    for (std::size_t i = 0; i < buttons.size(); ++i) {
+      const auto &sample = buttons[i];
+      for (const bool primary : {false, true}) {
+        auto state = sample.state;
+        state.primary = primary;
+        const EditorBounds box{margin + (primary ? column + gap : 0),
+                               margin + static_cast<int>(i) * pitch, column, height};
+        kit::paint_button(box, state, ink);
+        caption(sample.label, box, !state.enabled ? ink.disabled : primary ? ink.on_accent : ink.text,
+                FL_ALIGN_CENTER);
+      }
+    }
+  });
+  gallery.page("Edit", "rest,focus,disabled", 2 * margin + column, 2 * margin + 3 * pitch,
+               [&](auto &) {
+    const std::array samples{buttons[0], buttons[3], buttons[4]};
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+      const auto &sample = samples[i];
+      const EditorBounds box{margin, margin + static_cast<int>(i) * pitch, column, height};
+      kit::paint_field(box, sample.state, field);
+      caption(sample.label, {box.x + gap, box.y, box.width - gap, box.height},
+              sample.state.enabled ? field.text : field.disabled, FL_ALIGN_LEFT);
+    }
+  });
+  gallery.page("DropDown", "rest,hover,open,focus,disabled", 2 * margin + column,
+               2 * margin + 5 * pitch, [&](auto &) {
+    const std::array samples{buttons[0], buttons[1], Sample{"Open", {.open = true}}, buttons[3], buttons[4]};
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+      const auto &sample = samples[i];
+      Fl_Label label{};
+      label.value = sample.label;
+      label.font = FL_HELVETICA;
+      label.size = FL_NORMAL_SIZE;
+      label.type = FL_NORMAL_LABEL;
+      kit::paint_dropdown({margin, margin + static_cast<int>(i) * pitch, column, combo},
+                          sample.state, field, label);
+    }
+  });
+  gallery.page("NumberField", "valid,focused,invalid buffer,disabled", 2 * margin + column,
+               2 * margin + 4 * pitch, [&](Fl_Image_Surface &surface) {
+    Fl_Window host(column + 2 * margin, 4 * pitch + margin);
+    const kit::NumberFieldDomain domain{1, 86400000, 100, 0, true};
+    kit::NumberField value(margin, margin, column, nullptr, domain, "Duration in seconds");
+    host.end();
+    editor::apply_editor_window_appearance(host);
+    value.value("1.234");
+    surface.draw(&value, margin, margin);
+    Fl::focus(&value);
+    surface.draw(&value, margin, margin + pitch);
+    Fl::focus(nullptr);
+    value.value("Invalid");
+    surface.draw(&value, margin, margin + 2 * pitch);
+    value.value("1.234");
+    value.deactivate();
+    surface.draw(&value, margin, margin + 3 * pitch);
+    expect(value.h() == height, "numeric field uses the shared control height");
+  });
+  const auto check_ink = kit::control_ink(EditorRole::checkbox);
+  gallery.page("CheckBox", "unchecked,checked,hover,pressed,focus,disabled; check and radio",
+               2 * margin + 2 * column + gap, 2 * margin + 6 * pitch, [&](auto &) {
+    for (const bool radio : {false, true}) {
+      const std::array states{kit::CheckState{}, kit::CheckState{.checked = true},
+        kit::CheckState{.hot = true}, kit::CheckState{.checked = true, .pressed = true},
+        kit::CheckState{.checked = true, .focused = true}, kit::CheckState{.checked = true, .enabled = false}};
+      const std::array names{"Unchecked", "Checked", "Hover", "Pressed", "Focus", "Disabled"};
+      for (std::size_t i = 0; i < states.size(); ++i) {
+        auto state = states[i];
+        state.radio = radio;
+        const EditorBounds row{margin + (radio ? column + gap : 0),
+                               margin + static_cast<int>(i) * pitch, column, height};
+        const auto square = kit::paint_check_box(row, state, check_ink);
+        const int inset = square.width + gap;
+        caption(names[i], {row.x + inset, row.y, row.width - inset, row.height},
+                state.enabled ? check_ink.text : check_ink.disabled, FL_ALIGN_LEFT);
+        if (state.focused) kit::paint_focus_ring(row, check_ink.accent);
+      }
+    }
+  });
+  gallery.page("ColorButton", "rest,hover,pressed,focus,disabled", 2 * margin + 2 * column,
+               2 * margin + 5 * pitch, [&](auto &) {
+    for (std::size_t i = 0; i < buttons.size(); ++i) {
+      const auto &sample = buttons[i];
+      const EditorBounds box{margin, margin + static_cast<int>(i) * pitch, 2 * column, height};
+      kit::paint_button(box, sample.state, ink);
+      const auto swatch = kit::paint_color_swatch(box, ink.accent, sample.state.enabled, ink);
+      const int pad = metric(Metric::swatch_inset);
+      const int inset = swatch.x + swatch.width - box.x + pad;
+      const auto disabled = kit::control_ink(EditorRole::label).disabled;
+      caption(sample.label, {box.x + inset, box.y, box.width - inset - pad / 2, box.height},
+              sample.state.enabled ? ink.text : disabled, FL_ALIGN_LEFT);
+    }
+  });
+  if (gallery.scale() == 1.0F) {
+    Image image(column, 2 * height, 1.0F);
+    image.draw([&](auto &) {
+      kit::paint_field({0, 0, column, height}, {}, field);
+      kit::paint_field({0, height, column, height}, {.focused = true}, field);
+    });
+    const auto border = metric(Metric::outline), ring = metric(Metric::focus_width);
+    expect(border == 1 && ring == 2 && height == (kit::body() == 12 ? 26 : 30),
+           "field outline, focus ring and height follow the Windows token scaling rule");
+    expect(image.rgb(border - 1, height / 2) == field.border &&
+               image.rgb(border, height / 2) == field.fill &&
+               image.rgb(ring - 1, height + height / 2) == field.accent &&
+               image.rgb(ring, height + height / 2) == field.fill,
+           "edit specimen has exactly the expected outline and focus width");
+  }
+}
+
+void lists(const Gallery &gallery) {
+  const int margin = metric(Metric::margin), gap = metric(Metric::gap_dialog);
+  const int width = kit::scaled(200), row = metric(Metric::list_row);
+  const auto tokens = editor::current_editor_tokens();
+  const auto role = kit::control_ink(EditorRole::list);
+  // Resolve the unmodified specimen's selection like ListBrowser does.
+  const auto selected_text = editor::editor_style_contrast_palette() ? role.on_accent
+      : editor::current_editor_style_appearance().theme == EditorTheme::system
+          ? kit::rgb_of(fl_contrast(kit::fl_of(role.text), kit::fl_of(tokens.selection))) : role.text;
+  const kit::ListRowInk ink{role.fill, role.text, role.hover, tokens.selection, selected_text,
+    role.disabled, role.accent, tokens.selection == role.accent ? role.on_accent : role.accent,
+    role.state_outline};
+  gallery.page("ListRow", "rest,hover,selected,focused selection,disabled", 2 * margin + width,
+               2 * margin + 5 * row, [&](auto &) {
+    const std::array states{kit::RowState{true, false, false, false, false},
+      kit::RowState{true, true, false, false, false}, kit::RowState{true, false, true, false, false},
+      kit::RowState{true, false, true, true, true}, kit::RowState{}};
+    const std::array names{"Ready", "Hover", "Selected", "Focus", "Disabled"};
+    for (std::size_t i = 0; i < states.size(); ++i)
+      kit::paint_list_row({margin, margin + static_cast<int>(i) * row, width, row}, ink, states[i],
+                          {names[i], FL_HELVETICA, FL_NORMAL_SIZE});
+  });
+  gallery.page("EmptyState", "empty profile list", 2 * margin + width, 2 * margin + 4 * row, [&](auto &) {
+    const EditorBounds box{margin, margin, width, 4 * row};
+    kit::paint_control_box(box, ink.fill, role.border);
+    editor::draw_editor_empty_state(box, editor::editor_empty_state(editor::EditorMenuContext::profiles),
+                                   FL_HELVETICA, FL_NORMAL_SIZE);
+  });
+  const int track = metric(Metric::scrollbar_track), length = 4 * row;
+  const auto scroll_ink = kit::scrollbar_ink();
+  gallery.page("Scrollbar", "vertical and horizontal; rest and hover", 2 * margin + length + 2 * (track + gap),
+               2 * margin + length + 2 * (track + gap), [&](auto &) {
+    for (bool hot : {false, true}) {
+      const int delta = hot ? track + gap : 0;
+      for (bool horizontal : {false, true}) {
+        Fl_Scrollbar bar(margin + (horizontal ? 0 : length + gap + delta),
+                         margin + (horizontal ? length + gap + delta : 0),
+                         horizontal ? length : track, horizontal ? track : length);
+        if (horizontal) bar.type(FL_HORIZONTAL);
+        bar.value(12, 22, 0, 80);
+        const auto geo = kit::scrollbar_geometry(bar, true);
+        expect((horizontal ? geo.thumb.height : geo.thumb.width) == metric(Metric::scrollbar_thumb),
+               "both scrollbar thumbs use the shared cross-axis metric");
+        kit::paint_scrollbar(scroll_ink, geo, hot);
+      }
+    }
+  });
+  if (gallery.scale() == 1.0F) {
+    Image image(width, row, 1.0F);
+    image.draw([&](auto &) {
+      kit::paint_list_row({0, 0, width, row}, ink, {true, false, true, false, false},
+                          {"Selected", FL_HELVETICA, FL_NORMAL_SIZE});
+    });
+    const int rail = metric(Metric::accent_rail);
+    expect(row == (kit::body() == 12 ? 27 : 32) && rail == (kit::body() == 12 ? 3 : 4) &&
+               image.rgb(rail - 1, row / 2) == role.accent && image.rgb(rail, row / 2) == tokens.selection,
+           "selected row uses the scaled pitch and exactly the scaled rail width");
+  }
+}
+
+void menus(const Gallery &gallery, Fl_Window &owner) {
+  const int margin = metric(Metric::margin), outline = metric(Metric::outline);
+  const int width = kit::scaled(220), pitch = metric(Metric::menu_item);
+  const auto ink = kit::menu_ink(EditorRole::toolbar);
+  const auto label = [&](const char *value) {
+    return kit::MenuLabel{value, FL_HELVETICA, FL_NORMAL_SIZE, &owner};
+  };
+  expect(pitch == (kit::body() == 12 ? 24 : 28) && kit::menu_item_pitch(FL_NORMAL_SIZE) == pitch,
+         "menu item pitch follows the 24 px token at body 12 and scales at body 14");
+  for (bool cues : {false, true}) {
+    if (cues) kit::show_access_key_cues(owner);
+    const bool shown = kit::access_key_cues(&owner) == kit::AccessKeyCues::shown;
+#ifdef _WIN32
+    expect(shown == cues, "menu specimen uses the requested Windows access-key cue state");
+#endif
+    const auto suffix = cues ? "-cues" : "-default";
+    const auto cue_state = shown ? "cues shown" : "cues hidden";
+    gallery.page(std::string("MenuBar") + suffix, cue_state, width + 2 * margin,
+                 2 * margin + pitch + outline, [&](auto &) {
+      kit::paint_menu_strip({margin, margin, width, pitch + outline}, ink);
+      int left = margin;
+      for (auto title : {"&File", "&Edit", "&View", "&Tools", "&Help"}) {
+        const int w = kit::menu_title_width(label(title));
+        kit::paint_menu_title({left, margin, w, pitch}, ink, label(title), true, left == margin);
+        left += w;
+      }
+    });
+    for (bool context : {false, true}) {
+      const auto state = std::string(cue_state) + "; rest,highlighted,disabled,check,radio,divider";
+      gallery.page(std::string(context ? "ContextMenu" : "DropDownMenu") + suffix, state,
+                   width + 2 * margin, 2 * margin + 5 * pitch + 3 * outline, [&](auto &) {
+        const int y = margin + outline;
+        kit::paint_menu_frame({margin, margin, width, 5 * pitch + 3 * outline}, ink);
+        const auto item = [&](int top, const char *text, kit::MenuRow mark) {
+          kit::paint_menu_row({margin + outline, top, width - 2 * outline, pitch}, ink, label(text), mark);
+        };
+        item(y, context ? "&Rename" : "&Open", {.shortcut = context ? "F2" : "Ctrl+O", .highlighted = true});
+        item(y + pitch, "&Duplicate", {.shortcut = "Ctrl+D", .enabled = false});
+        item(y + 2 * pitch, "&Remove...", {.shortcut = "Del"});
+        kit::paint_menu_divider({margin + outline, y + 3 * pitch, width - 2 * outline, outline}, ink);
+        item(y + 3 * pitch + outline, "&Enabled", {.mark = kit::MenuMark::check, .mark_slot = true});
+        item(y + 4 * pitch + outline, "&Compact", {.mark = kit::MenuMark::radio, .mark_slot = true});
+      });
+    }
+  }
+  kit::reset_access_key_cues(owner);
+}
+
+void status_and_keys(const Gallery &gallery) {
+  const int margin = metric(Metric::margin), gap = metric(Metric::gap_dialog);
+  const int pitch = metric(Metric::row_pitch), glyph = metric(Metric::status_glyph);
+  const auto tokens = editor::current_editor_tokens();
+  gallery.page("StatusText", "success,failure,warning,information", 2 * margin + kit::scaled(148),
+               2 * margin + 4 * pitch, [&](auto &) {
+    const std::array names{"Profile saved.", "Save failed.", "Check the profile.", "LayerD is idle."};
+    const std::array kinds{StatusKind::success, StatusKind::failure, StatusKind::warning, StatusKind::information};
+    for (std::size_t i = 0; i < kinds.size(); ++i) {
+      const int y = margin + static_cast<int>(i) * pitch;
+      kit::paint_status_glyph(kinds[i], margin, y + (pitch - glyph) / 2);
+      caption(names[i], {margin + glyph + gap, y, kit::scaled(130), pitch}, tokens.text, FL_ALIGN_LEFT);
+    }
+  });
+  using Sep = kit::KeyChipSeparator;
+  const std::array chord{kit::KeyChip{"Ctrl"}, kit::KeyChip{"Shift", Sep::plus}, kit::KeyChip{"S", Sep::plus}};
+  const std::array alternative{kit::KeyChip{"Up"}, kit::KeyChip{"Down", Sep::slash}};
+  gallery.page("ShortcutsDialog", "chord,alternatives", 2 * margin + kit::measure_key_chip(chord),
+               2 * margin + 2 * pitch, [&](auto &) {
+    kit::paint_key_chip(margin, margin, chord);
+    kit::paint_key_chip(margin, margin + pitch, alternative);
+  });
+}
+
+void tooltip(const Gallery &gallery, Fl_Window &owner, Fl_Widget &anchor) {
+  owner.show();
+  Fl_Tooltip::enable();
+  Fl_Tooltip::delay(0);
+  Fl_Tooltip::hoverdelay(0);
+  Fl_Tooltip::enter_area(&anchor, 0, 0, anchor.w(), anchor.h(),
+                         "Choose a profile from the list. The editor keeps your draft until you save it.");
+  Fl::check();
+  if (auto *tip = Fl_Tooltip::current_window(); expect(tip && tip->shown(), "native FLTK tooltip is shown")) {
+    expect(tip->w() <= metric(Metric::tooltip_max), "tooltip fits the logical width cap");
+    gallery.page("Tooltip", "visible,wrapped", tip->w(), tip->h(), [&](auto &surface) { surface.draw(tip); });
+  }
+  Fl_Tooltip::current(nullptr);
+  owner.hide();
+}
+
+void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::EditorAppearance &appearance) {
+  struct Capture {
+    const Gallery &gallery;
+    bool captured{};
+    static void modal(void *data) {
+      auto &self = *static_cast<Capture *>(data);
+      if (auto *dialog = Fl::modal()) {
+        struct Close { Fl_Window &window; ~Close() { window.hide(); } } close{*dialog};
+        self.gallery.page("AppearanceRoles", "six role parts,theme and accent", dialog->w(), dialog->h(),
+                          [&](auto &surface) { surface.draw(dialog); });
+        self.captured = true;
+      }
+    }
+  } capture{gallery};
+  Fl::add_timeout(0, Capture::modal, &capture);
+  (void)editor::edit_editor_appearance(appearance, owner, nullptr, nullptr);
+  Fl::remove_timeout(Capture::modal, &capture);
+  expect(capture.captured, "gallery captured the real Appearance role editor");
+
+  editor::EditorApp app;
+  // The isolated preview needs a draft, not the shell's autosave/status wiring.
+  app.session.set_change_listener({});
+  app.session.new_profile();
+  const int w = kit::scaled(320), h = kit::scaled(120);
+  owner.begin();
+  editor::PanelPreview preview(0, 0, w, h, app);
+  owner.end();
+  gallery.page("OverlayPreview", "default draft panel", w, h, [&](auto &surface) { surface.draw(&preview); });
+}
+
+void gallery_contracts() {
+  const layerc::test::EditorTestEnvironment isolated("layerc-fltk-kit-gallery", layerc::test::EditorTestScope::widget);
+  layerc::test::require_fltk_editor_window();
+  fl_open_display();
+  editor::install_editor_style();
+  const auto directory = output_directory();
+  std::ofstream index;
+  if (!directory.empty()) {
+    index.open(directory / "index.tsv");
+    if (!expect(index.good(), "gallery output directory is writable")) return;
+    index << "component\ttheme\tbody_px\tscale_percent\tstates\tfile\n";
+  }
+  Fl_Window context(280, 85, "Kit gallery tooltip target");
+  Fl_Box anchor(8, 8, 180, 40, "Profiles");
+  context.end();
+  kit::set_access_key_cue_query_for_test([]() noexcept { return false; });
+  for (const int body : {12, 14}) {
+    FL_NORMAL_SIZE = body;
+    kit::set_body(body);
+    for (const int percent : {100, 130}) {
+      // FLTK may wait for an expose when scaling a mapped native window.
+      // All of our windows (including the real tooltip) are hidden here.
+      Fl::screen_scale(0, static_cast<float>(percent) / 100.0F);
+      const auto sample = [&](EditorTheme theme, std::string_view name, bool contrast) {
+#ifdef _WIN32
+        layerc::platform::set_native_high_contrast_override(contrast);
+#else
+        (void)contrast;
+#endif
+        editor::EditorAppearance appearance;
+        appearance.theme = theme;
+        editor::apply_editor_appearance(appearance, context);
+        const Gallery gallery(directory, index, body, percent, name);
+        controls(gallery);
+        lists(gallery);
+        menus(gallery, context);
+        status_and_keys(gallery);
+        tooltip(gallery, context, anchor);
+        dialog_and_preview(gallery, context, appearance);
+      };
+      sample(EditorTheme::dark, "slate", false);
+      sample(EditorTheme::copper, "copper", false);
+      sample(EditorTheme::system, "system", false);
+#ifdef _WIN32
+      sample(EditorTheme::system, "contrast", true);
+#endif
+    }
+  }
+  if (!directory.empty()) { index.close(); expect(index.good(), "write gallery index"); }
+}
+
+} // namespace
+
+int main() {
+#ifdef _WIN32
+  layerc::test::disable_ime_off_input_desktop();
+#endif
+  return layerc::test::run({LAYERC_TEST_CASE(gallery_contracts)});
+}

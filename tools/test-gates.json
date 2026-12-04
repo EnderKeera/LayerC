@@ -24,6 +24,7 @@
         "layerc_editor_overlay_preview_tests",
         "layerc_editor_tests",
         "layerc_fltk_accessibility_tree_tests",
+        "layerc_fltk_kit_gallery_tests",
         "layerc_isolated_visual_tests",
         "layerc_launcher_tests",
         "layerc_launcher_win_tests",
@@ -135,6 +136,7 @@
       "required": [
         "layerc_editor_overlay_preview_tests",
         "layerc_fltk_accessibility_tree_tests",
+        "layerc_fltk_kit_gallery_tests",
         "layerc_linux_atspi_adaptor_tests",
         "layerc_linux_editor_atspi_mapping_tests",
         "layerc_linux_editor_autosave_tests",

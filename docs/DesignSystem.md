@@ -1,13 +1,14 @@
 # LayerE Design System
 
-The visual language of the LayerC editors: Windows `layere.exe` (Win32/GDI)
-and Linux `layere` (FLTK on X11). This document owns the editor look; source
+The visual language of LayerE. The shared kit is used by Windows
+`layere_fltk.exe` and Linux `layere` (FLTK on X11). Windows `layere.exe`
+is the existing Win32 editor. This document owns the editor look; source
 owns exact behavior. Behavior, support claims and evidence stay in
 [`README.md`](../README.md) and [`Linux.md`](Linux.md).
 
-**Version:** v2.2 (2026-11-25), a draft on top of v2.1: the LayerE kit
-(EditorUnificationPlan Phase 3). v2 is in the code at `design-v2-accessible`;
-see [Not yet in the code](#not-yet-in-the-code) for remaining v2.1 changes.
+**Version:** v2.2 (2026-11-25), the shared LayerE kit. v2 is in the code at
+`design-v2-accessible`; see [Not yet in the code](#not-yet-in-the-code) for
+remaining screen changes.
 **Previous look:** v1, tagged `design-v1-square-native`; before it
 `design-v0-rounded`. See [Revert or reimplement](#revert-or-reimplement).
 **Visual reference:** [`design-system/`](design-system/) holds the tokens,
@@ -28,17 +29,28 @@ widgets.
 - **Kit metrics:** both FLTK editors scale one set of control and layout
   metrics from the body font. Buttons and edits share a height; drop-downs
   use the combo height ([Geometry](#geometry)).
-- **Kit dialog layout:** FLTK Options uses the shared form and button row.
+- **Kit dialog layout:** FLTK Options on Windows uses the shared form and button row.
   Its side label focuses the drop-down with an access key and names it for
   screen readers ([Dialog](#dialog)).
 - **Kit control painters:** both FLTK editors share painters for buttons, edits,
   drop-downs and number fields, with hover and pressed states. Disabled outlines
   use `divider`; hooked disabled labels and menu items use their role's Disabled
   color ([Roles](#roles)).
-- **Per-role parts:** both editors let you override Fill, Text, Border, Hover,
-  Selection and Disabled in Appearance. FLTK checks disabled text on the
-  surfaces it measures and checks the painted hover fills of neutral buttons
+- **Per-role parts:** both FLTK editors let you override Fill, Text, Border,
+  Hover, Selection and Disabled in Appearance. They check disabled text on
+  the surfaces they measure and the painted hover fills of neutral buttons
   and drop-downs ([Roles](#roles)).
+- **Menus and keyboard:** both FLTK editors draw the menus, share menu-bar
+  and focused-list navigation, and offer the same text-size keys. Windows
+  follows system access-key cues ([MenuBar](#menubar), [Keyboard](#keyboard)).
+- **Lists and scrolling:** shared row painters draw selection, hover and
+  focus. Both axes use the same flat scrollbar ([ListRow](#listrow),
+  [Scrollbar](#scrollbar)).
+- **Numbers:** shared fields handle keyboard and wheel steps and expose
+  the same accessible range ([NumberField](#numberfield)).
+- **Tooltips, status and key chips:** the kit draws wrapped tooltips, status
+  marks and shortcut chips ([Tooltip](#tooltip), [StatusText](#statustext),
+  [ShortcutsDialog](#shortcutsdialog)).
 
 ## Changes from v2
 
@@ -556,6 +568,7 @@ shortcuts for the running editor.
 | Ctrl+D | Duplicate the selected cooldown |
 | Ctrl+Shift+A | Show or hide advanced settings |
 | Ctrl+, | Options |
+| Ctrl+Plus / Ctrl+Minus / Ctrl+0 | Increase / decrease / reset text size (both FLTK platforms) |
 | F2 | Rename the selected profile or cooldown |
 | Del | Delete the selected profile, or remove the selected cooldown (Windows only) |
 | Shift+F10 / Menu | Open the focused list's context menu (Windows and Linux) |
@@ -817,9 +830,9 @@ Preview:
 
 ### ContextMenu
 
-The menu opened by right-click or Shift+F10 on a list row: a flat box with a 1
-px `border` outline on `background` (Linux), or the dark system menu
-(Windows), with each item's shortcut right-aligned in `secondary`.
+The menu opened by right-click or Shift+F10 on a list row: a flat box drawn
+by LayerE on both platforms, with a 1 px `border` outline on `background`
+and each item's shortcut right-aligned in `secondary`.
 
 - Items are 24 px tall, `button_hover` under the pointer, `disabled` when
   unavailable; a 1 px `divider` separates groups.
@@ -1048,10 +1061,8 @@ View, Tools, Help. Items take `button_hover` under the pointer.
 
 - **The menus:** File, Edit, View, Tools, Help, each command in one of them;
   Menus lists their contents and the context menus. Sentence case throughout.
-- **Shortcuts** sit right-aligned in each item (`\t` in the menu resource).
-- **Drop-down menus:** the dark system menu on Windows
-  (`install_dark_menu_bar`); outlined flat boxes on Linux, whose bar line is
-  halfway between its outline and fill.
+- **Shortcuts** sit right-aligned in each item.
+- **Drop-down menus:** LayerE draws outlined flat boxes on both platforms.
 - **Text:** `text`, in the body style.
 
 The consumer supplies the menu titles and their commands.
@@ -1093,8 +1104,8 @@ group for the row you clicked.
   out of a profile (cooldowns, panel items). "..." marks an item that opens a
   window or a confirmation.
 
-The consumer supplies the commands and their enabled states; Linux builds the
-same menus from its command registry.
+The consumer supplies the commands and their enabled states. Both FLTK
+editors build the menus from the same command registry.
 
 Preview:
 [`components/Menus/preview.html`](design-system/components/Menus/preview.html).
@@ -1359,11 +1370,9 @@ Preview:
 
 ### WindowFrame
 
-The Windows 11 window frame: a dark caption, with caption and border colors
-taken from the menu role, and square corners (`DWMWCP_DONOTROUND`).
-
-The frame is drawn by the system (DWM), so it has no preview. Linux windows
-take the X11 window manager's frame.
+On Windows, DWM draws the frame. LayerE requests a dark caption with menu
+role colors, a `divider` border and square corners (`DWMWCP_DONOTROUND`).
+On Linux, the window manager draws the frame. Neither has a kit preview.
 
 ## Overlay
 
@@ -1437,8 +1446,6 @@ takes the renderer's edit-mode outline, 2 px #E0A15A.
 
 Existing FLTK dialogs keep their fixed margins and gaps until Phase 4.
 
-- FLTK dims inactive browser rows with its own ink, including Automation and
-  document-pane browsers; those rows do not use their role's Disabled color.
 - Stock input text and the stock color chooser's child controls do not use
   kit disabled ink. The editor does not deactivate those controls; it uses
   the kit's editor fields when it deactivates a field.
@@ -1448,7 +1455,8 @@ Existing FLTK dialogs keep their fixed margins and gaps until Phase 4.
 Until v2.1 lands, the shipped editor differs from these rules here; don't copy
 any of it:
 
-- Text size is in both View and Options.
+- Windows FLTK shows Text size in both View and Options; Linux FLTK has
+  the shared keyboard shortcuts but not the View submenu yet.
 - In the Edit menu, Undo and Duplicate cooldown share the access key U.
 - Rename profile and Turn on are only in the profile's context menu; panel
   items have no menu; Runtime diagnostics sits under Help and Split grouped
@@ -1464,17 +1472,19 @@ listed under [Verification](#verification).
 
 ## Implementation map
 
-| Concern | Windows | Linux |
-| --- | --- | --- |
-| Tokens and roles | `native_theme.hpp/.cpp` (`neutral_theme`, `native_theme_colors`); shared color math below | `editor_appearance.hpp/.cpp` (`editor_tokens`, `theme_role_colors`, `control_border`); shared color math below |
-| Fonts | `create_native_font`, `ui_face` | `editor_style.cpp` (`apply_desktop_font`, `parse_desktop_font`, `xsettings_string`) |
-| Control painting | Win32: `native_controls.cpp` (`paint_native_button`, `paint_native_check_box`, `paint_flat_combo`, `paint_flat_frame`, menu bar); `native_theme.cpp` (`paint_focus_ring`, `paint_status_glyph`, `high_contrast_colors`). Windows FLTK uses the same kit as Linux. | FLTK on both platforms: `kit/check_box.cpp` (`kit::paint_check_box`, `kit::CheckBox`, `kit::RadioButton`); `kit/color_button.cpp` (`kit::paint_color_swatch`, `kit::ColorButton`); `editor_style.hpp/.cpp` (`install_editor_style`, `EditorField`, `EditorChoice`, `draw_editor_focus`, `primary_button`); `editor_geometry.cpp` (`EditorTabs::draw`); `editor_menus.cpp` (`ContextBrowser::draw`) |
-| Applying a theme | `editor_theme.cpp`; `EditorWindow` drawing in `editor_draw.cpp` | `appearance_window.cpp` (`apply_editor_appearance`) |
-| Metrics | `dialog_layout.hpp` (`native_control_height`, `DialogLayout`), `editor_dialog_layouts.cpp` (Options, Appearance, Choose color, Keyboard shortcuts), `editor_layout.cpp`, `editor_automation_layout.cpp` | `kit/metrics.hpp/.cpp` for both FLTK platforms; form builders in `editor_pages.cpp`; `desktop_text_metrics` and `apply_desktop_font` for app-local text scaling |
-| Contrast checks | `contrast/appearance_contrast.cpp` (Appearance refusal and live lines, Choose color line); floors and wording from the shared `appearance_floor.cpp` | `editor_appearance.cpp` (`first_role_contrast_failure`: Text / Fill, Text / Selection where the selection sits behind text, and each painted pair) and `appearance_window.cpp` (`painted_text_pairs`, warning line, Apply refusal), with the same `appearance_floor.cpp`; on Windows also `shared_appearance_failure` through the Win32 `contrast/appearance_contrast.cpp` |
-| Status lines and text tones | `StatusKind` in the shared `status_kind.hpp`; `static_style.hpp` (`status_glyph`, `set_status_line`, `set_strip_status`, `set_text_tone`); `visual_runtime_status.hpp` (`visual_runtime_status_kind`); `EditorWindow::draw_status_line` | `StatusKind` in the shared `status_kind.hpp`; `EditorStatusMark`, `draw_editor_status_glyph`, `StatusPane`; `DaemonStatus::kind` and `save_report_kind` in `daemon_link.hpp` |
-| Keyboard shortcuts | `editor_shortcuts.cpp` (command table, `shortcut_rows` from the accelerators) | `editor_commands.cpp` (`shortcut_help`, including F1); `diagnostics_window.cpp` (`show_shortcuts_dialog`, measured browser columns) |
-| Startup | dialog chrome on create | `main.cpp` calls `install_editor_style()` before any widget |
+The paths below are under `src/editor/fltk/`. The Win32 editor takes fixes
+only until retirement.
+
+| Concern | Shared FLTK editor |
+| --- | --- |
+| Tokens, roles and themes | `editor_appearance.cpp` resolves tokens and role parts; `appearance_window.cpp` applies them. `platform/win32/window_chrome.cpp` applies DWM colors; Linux keeps its window manager's frame. |
+| Fonts, metrics and layout | `editor_style.cpp` applies the desktop font. `kit/metrics.cpp` scales the Windows metrics from that body size, and `kit/text_scale.cpp` owns text-size choices. `kit/layout.cpp` supplies the grid and button row. |
+| Control painting | `kit/painters.cpp`, `kit/check_box.cpp`, `kit/color_button.cpp`, `kit/list_browser.cpp`, `kit/number_field.cpp`, `kit/scrollbar.cpp` and `kit/tooltip.cpp`; the widget adapters use the painters through `editor_style.cpp`. |
+| Menus and keyboard | `kit/menus.cpp` paints and `editor_popup.cpp` tracks menus. `editor_commands.cpp` owns the commands and shortcut rows. `kit/access_keys.cpp` and `kit/dialog_keys.cpp` own cue visibility and dialog keys. |
+| Contrast checks | `editor_appearance.cpp` checks role parts and painted pairs; `appearance_window.cpp` applies refusal and focus. Windows contrast-theme colors come from the platform; Linux retains the System preset. |
+| Status and shortcuts | `kit/status.cpp` draws status marks; `kit/key_chip.cpp` supplies the key-chip painter; the current dialog in `diagnostics_window.cpp` still uses text columns. |
+| Overlay preview | `editor_preview.cpp` draws the profile using shared overlay geometry, not editor chrome colors. |
+| Startup | `main.cpp` calls `install_editor_style()` before any widget. |
 
 Both platforms use `src/editor/common/editor_color.hpp` for color calculations
 (`rgb_contrast_ratio`, `rgb_hue_degrees`, `rgb_accent_2`, `rgb_on_accent`); toolkit
@@ -1482,7 +1492,7 @@ color conversion and resources stay in their platform adapters.
 
 ## Not yet in the code
 
-The v2 changes are all in the code. The v2.1 changes are not yet:
+The v2 changes are in the code. The remaining screen work includes:
 
 - **Overlay preview ([OverlayPreview](#overlaypreview)):**
   `editor_item_dialog.cpp` lays the dialog out in two columns, adds Show,
@@ -1495,8 +1505,8 @@ The v2 changes are all in the code. The v2.1 changes are not yet:
   and the editor preview pick #141414 for a lit card's text when the item
   color's luma is at least 140000, through one core helper.
 - **Keyboard shortcuts ([ShortcutsDialog](#shortcutsdialog)):**
-  `editor_shortcuts.cpp` adds each command's group and draws the key chips;
-  Linux `show_shortcuts_dialog`.
+  The shared dialog still needs grouped rows and adoption of the kit's
+  key-chip painter.
 - **Runtime diagnostics ([DiagnosticsDialog](#diagnosticsdialog)):**
   `runtime_diagnostics_view` returns rows with a `StatusKind`;
   `IDD_RUNTIME_DIAGNOSTICS` swaps the check box for Summary / Raw JSON radio

@@ -146,6 +146,19 @@ if(WIN32 AND TARGET layerc_editor_fltk)
         SOURCES tests/windows_fltk_startup_tests.cpp
         LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
 endif()
+if(TARGET layerc_editor_fltk)
+    if(WIN32)
+        layerc_add_test(layerc_fltk_kit_gallery_tests WIN32
+            SOURCES tests/fltk_kit_gallery.cpp tests/windows_fltk_test_daemon.cpp
+            LINK layerc_editor_fltk layerc_miniz TIMEOUT 60 LABELS required editor)
+    else()
+        layerc_add_test(layerc_fltk_kit_gallery_tests
+            SOURCES tests/fltk_kit_gallery.cpp
+            LINK layerc_editor_fltk layerc_miniz TIMEOUT 60 SKIP_RETURN_CODE 77
+            LABELS required editor RESOURCE_LOCK layerc_x11_display)
+        layerc_editor_build_runtime(layerc_fltk_kit_gallery_tests)
+    endif()
+endif()
 if(TARGET layere_fltk)
     add_test(NAME layerc_windows_fltk_smoke COMMAND layere_fltk --smoke)
     string(SHA256 smoke_settings_id "${CMAKE_CURRENT_BINARY_DIR}")

@@ -12,4 +12,4 @@ Every command has one home in the menu bar; a context menu is that command's gro
 - **Access keys** are unique within each menu (Duplicate cooldown takes C, since U is Undo's).
 - **Words:** Delete takes a file off disk (profiles); Remove takes something out of a profile (cooldowns, panel items). "..." marks an item that opens a window or a confirmation.
 
-The consumer supplies the commands and their enabled states; Linux builds the same menus from its command registry.
+The consumer supplies the commands and their enabled states. Both FLTK editors build the menus from the same command registry.
