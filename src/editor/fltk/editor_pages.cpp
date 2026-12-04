@@ -9,22 +9,21 @@
 #include "profile_mutations.hpp"
 #include "layerc/platform/text.hpp"
 
-#include <algorithm>
-#include <charconv>
-#include <cmath>
+#include "editor_file_chooser.hpp"
+#include "editor_style.hpp"
+#include "kit/check_box.hpp"
+#include "kit/number_field.hpp"
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
-#include "editor_file_chooser.hpp"
 
 #include <algorithm>
-#include <cstring>
-
-#include "editor_style.hpp"
-#include "kit/check_box.hpp"
+#include <array>
+#include <string_view>
+#include <utility>
 
 namespace layerc::editor {
 namespace {
@@ -44,58 +43,6 @@ public:
 private:
   EditorApp &app_;
   EditorCommand action_;
-};
-
-class SteppedField final : public EditorField<Fl_Input> {
-public:
-  SteppedField(int x, int y, int width, const char *label, EditorApp &app,
-               NumberStep step)
-      : EditorField<Fl_Input>(x, y, width, kit::metric(kit::Metric::control_height), label), app_(app), step_(step) {
-    accessibility::describe_with_tooltip(*this, step == NumberStep::duration
-        ? "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)"
-        : "Up / Down or the mouse wheel step 1 px");
-  }
-
-  int handle(const int event) override {
-    if (Fl::focus() == this) {
-      const int key = Fl::event_key();
-      const int steps = event == FL_KEYDOWN ? (key == FL_Up ? 1 : key == FL_Down ? -1 : 0)
-                        : event == FL_MOUSEWHEEL ? -Fl::event_dy() : 0;
-      if (steps != 0) {
-        change(static_cast<std::int64_t>(steps) * (Fl::event_shift() ? 10 : 1));
-        return 1;
-      }
-    }
-    return EditorField<Fl_Input>::handle(event);
-  }
-
-private:
-  void change(const std::int64_t steps) {
-    const bool duration = step_ == NumberStep::duration;
-    const std::int64_t minimum = duration ? 1 : step_ == NumberStep::bar_width
-        ? core::min_bar_width : core::min_bar_height;
-    const std::int64_t maximum = duration ? core::max_cooldown_duration.count() / 100
-        : step_ == NumberStep::bar_width ? core::max_bar_width : core::max_bar_height;
-    const std::string_view text(value());
-    double current{};
-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), current);
-    const auto units = parsed.ec == std::errc{} && std::isfinite(current)
-        ? std::llround(std::clamp(current * (duration ? 10.0 : 1.0),
-                                 static_cast<double>(minimum), static_cast<double>(maximum)))
-        : minimum;
-    const auto next = std::clamp(static_cast<std::int64_t>(units) + steps, minimum, maximum);
-    const auto replacement = duration ? format_seconds(core::Milliseconds(next * 100))
-                                      : std::to_string(next);
-    if (value(replacement.c_str())) {
-      app_.session.end_text_edit();
-      do_callback();
-      app_.session.end_text_edit();
-    }
-    insert_position(size(), 0);
-  }
-
-  EditorApp &app_;
-  NumberStep step_;
 };
 
 void describe_application(Fl_Input &field, const core::GameMatch &game) {
@@ -143,13 +90,32 @@ void add_choice(Fl_Choice &choice, const std::string &name) {
 }
 
 Fl_Input *FormBuilder::input(int x, int y, int width, const char *label, NumberStep step) {
-  Fl_Input *field = windows_editor_keys && step != NumberStep::none
-      ? static_cast<Fl_Input *>(new SteppedField(x, y, width, label, app_, step))
-      : new EditorField<Fl_Input>(x, y, width, kit::metric(kit::Metric::control_height), label);
+  constexpr auto pixel_step = "Up / Down or the mouse wheel step 1 px (Shift: 10 px)";
+  auto *field = [&]() -> Fl_Input * {
+    switch (step) {
+    case NumberStep::duration:
+      return new kit::NumberField(x, y, width, label,
+          {1, core::max_cooldown_duration.count(), 100, 100, true},
+          "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)");
+    case NumberStep::bar_width:
+      return new kit::NumberField(x, y, width, label,
+          {core::min_bar_width, core::max_bar_width, 1, core::min_bar_width}, pixel_step);
+    case NumberStep::bar_height:
+      return new kit::NumberField(x, y, width, label,
+          {core::min_bar_height, core::max_bar_height, 1, core::min_bar_height}, pixel_step);
+    case NumberStep::none:
+      break;
+    }
+    return new EditorField<Fl_Input>(x, y, width, kit::metric(kit::Metric::control_height), label);
+  }();
   field->align(FL_ALIGN_TOP_LEFT);
   field->when(FL_WHEN_CHANGED);
   field->callback([](Fl_Widget *w, void *data) {
-    static_cast<EditorApp *>(data)->field_changed(w);
+    auto &app = *static_cast<EditorApp *>(data);
+    const bool stepped = Fl::callback_reason() == kit::NumberField::stepped;
+    if (stepped) app.session.end_text_edit();
+    app.field_changed(w);
+    if (stepped) app.session.end_text_edit();
   }, &app_);
   return field;
 }

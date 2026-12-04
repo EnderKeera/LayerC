@@ -655,10 +655,14 @@ bool set_scroll(const Target &target, double horizontal, double vertical) {
   return false;
 }
 
-std::optional<Range> range_of(const Fl_Valuator &valuator) {
-  return Range{std::min(valuator.minimum(), valuator.maximum()),
-               std::max(valuator.minimum(), valuator.maximum()), valuator.step(),
-               valuator.value()};
+std::optional<Range> range_of(const Fl_Widget &widget) {
+  if (const auto *field = dynamic_cast<const NumberValue *>(&widget)) return field->number_range();
+  if (const auto *valuator = dynamic_cast<const Fl_Valuator *>(&widget)) {
+    return Range{std::min(valuator->minimum(), valuator->maximum()),
+                 std::max(valuator->minimum(), valuator->maximum()), valuator->step(),
+                 valuator->value()};
+  }
+  return std::nullopt;
 }
 
 std::string input_text(const Target &target) {

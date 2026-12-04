@@ -10,7 +10,6 @@
 #include <FL/Fl.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Input_.H>
-#include <FL/Fl_Valuator.H>
 #include <FL/Fl_Widget.H>
 #include <FL/Fl_Window.H>
 
@@ -155,15 +154,15 @@ struct FltkTree::Impl {
     node.states = states(target);
     node.keybinding = keybinding(target);
     node.actions = action_names(target);
-    if (target.kind == TargetKind::widget) {
-      if (auto *field = dynamic_cast<Fl_Input_ *>(target.widget))
+    if (auto *const widget = target.widget; widget && target.kind == TargetKind::widget) {
+      if (auto *field = dynamic_cast<Fl_Input_ *>(widget))
         node.text = exportable(node.states, field_text(*field, &metrics));
-      if (const auto *choice = dynamic_cast<const Fl_Choice *>(target.widget)) {
+      if (const auto *choice = dynamic_cast<const Fl_Choice *>(widget)) {
         // A non-editable combo exposes its committed label, not popup focus.
         node.value = valid_utf8(clean_label(choice->text()));
         node.states.read_only = true;
       }
-      if (auto *valuator = dynamic_cast<Fl_Valuator *>(target.widget)) node.range = range_of(*valuator);
+      node.range = range_of(*widget);
       node.scroll = scroll_of(target);
     }
     if (const auto local = local_bounds(target))

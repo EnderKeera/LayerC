@@ -95,8 +95,8 @@ void editor_tooltips_keys_and_menu() {
       std::pair{"Capture HID binding...", "Bind a control on a generic HID device"},
       std::pair{"Position on window...", "Place the bars directly on the running game window"},
       std::pair{"Duration (seconds)", "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)"},
-      std::pair{"Bar width", "Up / Down or the mouse wheel step 1 px"},
-      std::pair{"Bar height", "Up / Down or the mouse wheel step 1 px"},
+      std::pair{"Bar width", "Up / Down or the mouse wheel step 1 px (Shift: 10 px)"},
+      std::pair{"Bar height", "Up / Down or the mouse wheel step 1 px (Shift: 10 px)"},
       std::pair{"Local panel preview", "Drag the selected bar. Arrow keys nudge it 1 px (Shift: 10 px)."},
   };
   for (const auto &[label, tip] : tips) {

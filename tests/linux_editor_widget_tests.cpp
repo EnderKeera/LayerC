@@ -60,6 +60,7 @@ void linux_editor_accessibility_hint_and_names();
 void linux_editor_accessibility_color_names();
 void linux_editor_accessibility_announcements();
 void linux_editor_accessibility_popup_focus_events();
+void linux_editor_number_field_value();
 void linux_editor_accessibility_keeps_fltk_file_chooser();
 void linux_editor_review_regressions();
 void linux_editor_empty_state_contracts();
@@ -211,14 +212,11 @@ void empty_draft_save_and_reopen() {
            "portable profile tooltip also supplies the accessible description");
   }
   auto *duration = editor::EditorAppTestAccess::duration(app);
-  if constexpr (editor::windows_editor_keys) {
-    constexpr std::string_view hint = "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)";
+  constexpr std::string_view hint = "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)";
+  if (expect(duration, "the Duration field exists before a profile is opened"))
     expect(duration->tooltip() && duration->tooltip() == hint &&
                editor::a11y::description({duration, editor::a11y::TargetKind::widget}) == hint,
-           "Windows Duration advertises its numeric stepping keys");
-  } else {
-    expect(!duration->tooltip(), "Windows numeric-step instructions are not advertised on Linux");
-  }
+           "Duration advertises its numeric stepping keys on both platforms");
   app.command(editor::EditorCommand::new_profile);
   expect(app.session.is_draft() && editor::EditorAppTestAccess::tabs(app)->active(), "New enables the draft controls");
   editor::EditorAppTestAccess::name(app)->value("Widget draft"); app.field_changed(editor::EditorAppTestAccess::name(app));
@@ -1199,7 +1197,10 @@ void linux_editor_focused_keyboard_capture_contracts();
 
 #ifdef _WIN32
 void windows_editor_platform_exclusions();
-#define LAYERC_PLATFORM_WIDGET_CASES LAYERC_TEST_CASE(windows_editor_platform_exclusions),
+void windows_fltk_number_field_range();
+#define LAYERC_PLATFORM_WIDGET_CASES \
+  LAYERC_TEST_CASE(windows_editor_platform_exclusions), \
+  LAYERC_TEST_CASE(windows_fltk_number_field_range),
 #define LAYERC_CALIBRATION_LAYOUT_CASE
 #define LAYERC_NATIVE_CAPTURE_CASE
 #define LAYERC_TASK_PICK_CASES \
@@ -1215,6 +1216,7 @@ void windows_editor_platform_exclusions();
   LAYERC_TEST_CASE(linux_editor_accessibility_color_names), \
   LAYERC_TEST_CASE(linux_editor_accessibility_announcements), \
   LAYERC_TEST_CASE(linux_editor_accessibility_popup_focus_events), \
+  LAYERC_TEST_CASE(linux_editor_number_field_value), \
   LAYERC_TEST_CASE(linux_editor_accessibility_keeps_fltk_file_chooser),
 #define LAYERC_CALIBRATION_LAYOUT_CASE LAYERC_TEST_CASE(linux_editor_calibration_layout_contracts),
 #define LAYERC_NATIVE_CAPTURE_CASE , LAYERC_TEST_CASE(calibration_unavailable_and_owned_capture)
@@ -1235,6 +1237,7 @@ void fltk_kit_access_keys_contracts();
 void fltk_kit_text_scale_contracts();
 void fltk_kit_k3d3_contracts();
 void fltk_kit_list_browser_contracts();
+void fltk_kit_number_field_contracts();
 
 int main() {
 #ifdef _WIN32
@@ -1256,6 +1259,7 @@ int main() {
   LAYERC_TEST_CASE(fltk_kit_text_scale_contracts),
   LAYERC_TEST_CASE(fltk_kit_k3d3_contracts),
   LAYERC_TEST_CASE(fltk_kit_list_browser_contracts),
+  LAYERC_TEST_CASE(fltk_kit_number_field_contracts),
   LAYERC_TEST_CASE(linux_editor_review_regressions),
   LAYERC_TEST_CASE(linux_editor_shortcuts_columns),
   LAYERC_TEST_CASE(linux_editor_diagnostic_text_contracts),

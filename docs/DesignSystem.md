@@ -545,8 +545,8 @@ underlines are always shown.
 In FLTK, tapping Alt or pressing F10 enters menu-bar keyboard mode on both
 platforms. Left and Right move between titles; Down, Enter, Space or the title's
 access key opens its menu. Esc returns focus to the previous control. The table
-lists the Windows bindings and notes shared menu keys; F1 shows the exact
-bindings for the running editor.
+lists the Windows bindings and notes shared bindings; F1 shows the exact
+shortcuts for the running editor.
 
 | Keys | Action |
 | --- | --- |
@@ -559,7 +559,7 @@ bindings for the running editor.
 | F2 | Rename the selected profile or cooldown |
 | Del | Delete the selected profile, or remove the selected cooldown (Windows only) |
 | Shift+F10 / Menu | Open the focused list's context menu (Windows and Linux) |
-| Up / Down, mouse wheel | Step the focused number: Duration 0.1 s (Shift: 1 s), bar width and height 1 px |
+| Up / Down, mouse wheel | Step the focused number: Duration 0.1 s (Shift: 1 s), bar width and height 1 px (Shift: 10 px); Windows and Linux |
 | Arrow keys | Nudge the selected bar in the preview 1 px (Shift: 10 px) |
 | Alt+letter | Jump to the underlined field |
 | F1 | Keyboard shortcuts (Help menu) |
@@ -1105,14 +1105,17 @@ An Edit that holds a number: same fill, outline, focus ring and size, with no
 spin arrows.
 
 - **Stepping:** Up/Down or the mouse wheel. Duration steps 0.1 s (Shift: 1 s);
-  bar width and height step 1 px. The control's tooltip says so ("Up/Down or
-  the mouse wheel step 0.1 s (Shift: 1 s)").
+  bar width and height step 1 px (Shift: 10 px). The control's tooltip and
+  accessible description give the step and its Shift multiplier.
 - The unit goes in the label, not the field: "Duration (s)", "Active (ms)".
 - Explain a special value with a `subtext` hint after the field: "0 = off".
 - On an invalid value, keep the person's text and say why in a `no` line under
   the field; the status line says "Not autosaved — finish the invalid field."
+  An explicit step with no usable number starts from the stepping minimum.
 
-The consumer supplies the value, its step, range and unit.
+The consumer supplies the value, its step, range and unit. Both FLTK editors
+use [`kit::NumberField`](../src/editor/fltk/kit/number_field.hpp) and expose the
+valid edited value and its range to UI Automation or AT-SPI.
 Painted by `paint_flat_frame` (Win32 editor frame) and `kit::paint_field`
 (FLTK on Windows and Linux; [`painters.hpp`](../src/editor/fltk/kit/painters.hpp)).
 

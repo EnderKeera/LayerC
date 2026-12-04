@@ -5,6 +5,7 @@
 // editor frontend, its styling or its platform services, and both platform
 // adaptors share it.
 #include "editor_geometry.hpp"
+#include "model.hpp"
 
 #include <optional>
 #include <vector>
@@ -24,6 +25,17 @@ public:
   [[nodiscard]] virtual std::vector<int> row_tops() const = 0;
   [[nodiscard]] virtual std::optional<EditorBounds>
   row_bounds(int row, const std::vector<int> &tops) const = 0;
+};
+
+// An editable numeric field that keeps FLTK's native text editing rather than
+// inheriting Fl_Valuator. Invalid text has no numeric range to publish.
+class NumberValue {
+public:
+  virtual ~NumberValue() = default;
+  [[nodiscard]] virtual std::optional<Range> number_range() const = 0;
+  // The caller checks editability and bounds. Return true for a changed buffer;
+  // the caller queues its normal callback on the editor thread.
+  [[nodiscard]] virtual bool replace_number(double number) = 0;
 };
 
 // The frontend's own popup menus. An empty member means the frontend has no

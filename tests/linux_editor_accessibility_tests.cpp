@@ -10,9 +10,13 @@
 #include "editor_app.hpp"
 #include "editor_commands.hpp"
 #include "editor_popup.hpp"
-#include "linux_atspi_test_fixture.hpp"
+#include "editor_test_environment.hpp"
+#include "linux_atspi_interfaces_fixture.hpp"
 #include "linux_editor_test_access.hpp"
+#include "profile_edit.hpp"
 #include "test_support.hpp"
+#include "layerc/core/profile.hpp"
+#include "layerc/platform/profile_store.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
@@ -741,6 +745,64 @@ void linux_editor_accessibility_in_the_window() {
          "the window's announce reaches the bus");
   editor::EditorAppTestAccess::window(app).hide();
   Fl::check();
+}
+
+void linux_editor_number_field_value() {
+  Session session;
+  Harness harness;
+  require_private_bus(harness);
+  // Keep the private D-Bus session; only the editor's storage is replaced.
+  const layerc::test::EditorTestEnvironment environment{"layerc-atspi-number"};
+  const layerc::test::ScopedEnvironment store("LAYERC_STORE_ROOT", std::nullopt);
+  const layerc::test::ScopedEnvironment cache("XDG_CACHE_HOME", environment.path() / "cache");
+  const layerc::test::ScopedEnvironment state("XDG_STATE_HOME", environment.path() / "state");
+  auto profile = editor::make_new_profile();
+  profile.game.executable_name = "fixture.exe";
+  const auto path = layerc::platform::profile_directory() / "fixture.json";
+  if (!expect(layerc::platform::write_profile_file(path, layerc::core::serialize_profile_json(profile)).ok(),
+              "seed the private editor profile")) return;
+  editor::EditorApp app;
+  using Access = editor::EditorAppTestAccess;
+  using namespace std::chrono_literals;
+  app.build();
+  auto &window = Access::window(app);
+  window.show();
+  Fl::check();
+  if (!expect(app.session.has_document(), "the editor opens the fixture")) return;
+  Access::tabs(app)->value(Access::cooldown_tab(app));
+  app.tab_changed();
+  auto *field = Access::duration(app);
+  if (!expect(field && field->visible_r() && field->active_r(), "the fixture has an editable Duration")) return;
+  field->value("1.234");
+  field->do_callback();
+  if (!expect(enabled(harness), "the editor embeds its own AT-SPI adaptor")) return;
+  const auto number = named(harness, "Duration (seconds)");
+  if (!expect(number.has_value(), "find the editor's Duration in the AT-SPI tree")) return;
+  expect(reply_text(harness.get(*number, kAccessibleInterface, "GetRoleName").reply) == "spin button",
+         "AT-SPI identifies Duration as a spin button");
+  constexpr auto value_interface = "org.a11y.atspi.Value";
+  const auto property = [&](const char *name) {
+    return variant_double(harness.property(*number, value_interface, name).reply);
+  };
+  expect(property("MinimumValue") == 0.001 && property("MaximumValue") == 86400.0 &&
+             property("MinimumIncrement") == 0.1 && property("CurrentValue") == 1.234,
+         "AT-SPI publishes Duration bounds, key step and exact millisecond value in seconds");
+  const auto set = [&](const double value) {
+    return harness.ask(harness.embed_name(), *number, kPropertiesInterface, "Set",
+        [&](sd_bus_message *call) {
+          return sd_bus_message_append(call, "ssv", value_interface, "CurrentValue", "d", value);
+        });
+  };
+  const auto duration = [&] { return app.session.document().profile().cooldowns.front().duration; };
+  if (expect(!set(2.751).failed, "an AT-SPI client can set Duration")) {
+    expect(harness.spin_until([&] { return duration() == 2751ms; }, ms(2500)) &&
+               property("CurrentValue") == 2.751 && std::string_view(field->value()) == "2.751",
+           "AT-SPI updates the edit buffer and the accepted document at millisecond precision");
+    expect(!set(0.0).failed && harness.spin_until([&] { return duration() == 1ms; }, ms(2500)) &&
+               property("CurrentValue") == 0.001,
+           "AT-SPI clamps a client value below the allowed range");
+  }
+  window.hide();
 }
 
 // GTK's file chooser would dlopen GTK and its own accessibility bridge into

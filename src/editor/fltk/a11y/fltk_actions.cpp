@@ -233,11 +233,23 @@ bool delete_text(const Target &target, std::size_t begin, std::size_t end) {
 }
 
 bool set_number(const Target &target, double value) {
+  if (target.kind != TargetKind::widget || !target.widget || !std::isfinite(value)) return false;
+  if (auto *field = dynamic_cast<NumberValue *>(target.widget)) {
+    if (!editable(target)) return false;
+    const auto range = field->number_range();
+    if (!range || value < range->minimum || value > range->maximum) return false;
+    if (field->replace_number(value)) {
+      target.widget->redraw();
+      queue_callback(*target.widget);
+      notify_changed();
+    }
+    return true;
+  }
   auto *valuator = valuator_of(target);
   if (valuator == nullptr || !enabled(target) || !showing(target)) return false;
   const auto low = std::min(valuator->minimum(), valuator->maximum());
   const auto high = std::max(valuator->minimum(), valuator->maximum());
-  if (!std::isfinite(value) || value < low || value > high) return false;
+  if (value < low || value > high) return false;
   if (valuator->value(value)) {
     notify_changed();
     queue_callback(*valuator);

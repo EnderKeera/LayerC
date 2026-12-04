@@ -17,6 +17,7 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
     src/editor/fltk/kit/layout.cpp
     src/editor/fltk/kit/list_browser.cpp
     src/editor/fltk/kit/menus.cpp
+    src/editor/fltk/kit/number_field.cpp
     src/editor/fltk/kit/painters.cpp
     src/editor/fltk/kit/pointer_state.cpp
     src/editor/fltk/kit/status.cpp

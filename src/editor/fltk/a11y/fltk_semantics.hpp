@@ -19,7 +19,6 @@
 
 class Fl_Input_;
 class Fl_Menu_;
-class Fl_Valuator;
 
 namespace layerc::editor::a11y {
 class RowGeometry;
@@ -102,7 +101,7 @@ private:
 // Widget-local logical bounds, or nothing when the target is not showing.
 // Adaptors add the owning window's screen origin and their own scale.
 [[nodiscard]] std::optional<Bounds> local_bounds(const Target &target);
-[[nodiscard]] std::optional<Range> range_of(const Fl_Valuator &valuator);
+[[nodiscard]] std::optional<Range> range_of(const Fl_Widget &widget);
 // Scrolled content of a list or scroll pane; nothing for any other widget.
 [[nodiscard]] std::optional<Scroll> scroll_of(const Target &target);
 // Moves a list or scroll pane; a negative percentage keeps that axis. FLTK
