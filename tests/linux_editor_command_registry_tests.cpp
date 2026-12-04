@@ -23,7 +23,7 @@ constexpr unsigned cooldowns = layerc::editor::context_bit(EditorMenuContext::co
 constexpr unsigned bindings = layerc::editor::context_bit(EditorMenuContext::bindings);
 constexpr unsigned panels = layerc::editor::context_bit(EditorMenuContext::panels);
 
-// Captured from the editor before the table replaced the switches.
+// The complete Linux help text; Windows adds its own focused-list bindings.
 constexpr std::string_view shortcut_help_baseline =
     "Ctrl+N\tNew profile\n"
     "Ctrl+O\tImport...\n"
@@ -46,6 +46,8 @@ constexpr std::string_view shortcut_help_baseline =
     "Ctrl+T\tDetected tasks...\n"
     "F1\tKeyboard shortcuts\n"
     "Ctrl+Y\tRedo\n"
+    "Shift+F10\tOpen the focused list's context menu\n"
+    "Menu\tOpen the focused list's context menu\n"
     "Ctrl+Plus\tIncrease text size\n"
     "Ctrl+Minus\tDecrease text size\n"
     "Ctrl+0\tReset text size\n"
@@ -170,15 +172,13 @@ void linux_editor_command_registry_contracts() {
     std::string expected(shortcut_help_baseline);
     constexpr std::string_view old_row = "Ctrl+D\tDuplicate\n";
     expected.replace(expected.find(old_row), old_row.size(), "Ctrl+D\tDuplicate cooldown\n");
-    expected.insert(expected.find("Ctrl+Plus"),
+    expected.insert(expected.find("Shift+F10"),
                     "Delete\tDelete the selected profile\n"
-                    "Delete\tRemove the selected cooldown\n"
-                    "Shift+F10\tOpen the focused list's context menu\n"
-                    "Menu\tOpen the focused list's context menu\n");
+                    "Delete\tRemove the selected cooldown\n");
     expect(layerc::editor::shortcut_help() == expected,
-           "Windows shortcut help also includes its focused-list bindings");
+           "Windows shortcut help also includes its focused-list Delete bindings");
   } else {
     expect(layerc::editor::shortcut_help() == shortcut_help_baseline,
-           "the shortcut help uses the v2 labels and unchanged bindings");
+           "Linux shortcut help includes both context-menu keys and no Delete bindings");
   }
 }

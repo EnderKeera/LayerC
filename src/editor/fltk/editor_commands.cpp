@@ -635,7 +635,6 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
 }
 
 std::span<const EditorListShortcut> editor_list_shortcuts() {
-  if constexpr (!windows_editor_keys) return {};
   static constexpr unsigned lists = profiles | cooldowns | bindings | context_bit(Context::panels);
   static constexpr EditorListShortcut table[]{
       {FL_Delete, "Delete", "Delete the selected profile", profiles, EditorCommand::delete_profile},
@@ -643,7 +642,9 @@ std::span<const EditorListShortcut> editor_list_shortcuts() {
       {FL_SHIFT | (FL_F + 10), "Shift+F10", "Open the focused list's context menu", lists, std::nullopt},
       {FL_Menu, "Menu", "Open the focused list's context menu", lists, std::nullopt},
   };
-  return table;
+  const std::span<const EditorListShortcut> shortcuts{table};
+  // Only Windows offers the two Delete shortcuts at the start of the table.
+  return windows_editor_keys ? shortcuts : shortcuts.subspan(2);
 }
 
 std::span<const EditorCommandSpec> editor_command_specs() {

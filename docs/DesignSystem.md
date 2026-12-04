@@ -535,11 +535,17 @@ and the radius tokens are not kit metrics.
 ## Keyboard
 
 On Windows, field labels and buttons carry an access key (the n of Profile
-name, the B of Browse..., the S of Show text), and Alt+letter moves to it. The underline
-follows Windows' keyboard cues: hidden until Alt is pressed, unless "Underline
-access keys" is on (`ODS_NOACCEL`, `UISF_HIDEACCEL`). Give each new control a
-letter that is unique on its surface. The Windows editor's shortcuts are below;
-Linux keeps its command registry's bindings, shown by F1.
+name, the B of Browse..., the S of Show text), and Alt+letter moves to it.
+Give each new control a letter that is unique on its surface. Access-key
+underlines follow Windows' keyboard cues: hidden until Alt is pressed, unless
+"Underline access keys" is on (`ODS_NOACCEL`, `UISF_HIDEACCEL`). On Linux the
+underlines are always shown.
+
+In FLTK, tapping Alt or pressing F10 enters menu-bar keyboard mode on both
+platforms. Left and Right move between titles; Down, Enter, Space or the title's
+access key opens its menu. Esc returns focus to the previous control. The table
+lists the Windows bindings and notes shared menu keys; F1 shows the exact
+bindings for the running editor.
 
 | Keys | Action |
 | --- | --- |
@@ -550,8 +556,8 @@ Linux keeps its command registry's bindings, shown by F1.
 | Ctrl+Shift+A | Show or hide advanced settings |
 | Ctrl+, | Options |
 | F2 | Rename the selected profile or cooldown |
-| Del | Delete the selected profile, or remove the selected cooldown |
-| Shift+F10 | Context menu |
+| Del | Delete the selected profile, or remove the selected cooldown (Windows only) |
+| Shift+F10 / Menu | Open the focused list's context menu (Windows and Linux) |
 | Up / Down, mouse wheel | Step the focused number: Duration 0.1 s (Shift: 1 s), bar width and height 1 px |
 | Arrow keys | Nudge the selected bar in the preview 1 px (Shift: 10 px) |
 | Alt+letter | Jump to the underlined field |

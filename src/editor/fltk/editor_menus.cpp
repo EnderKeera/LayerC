@@ -392,22 +392,20 @@ int ContextBrowser::handle(int event) {
   }
   if (event == FL_KEYDOWN && Fl::focus() == this && active_r()) {
     const int shortcut = Fl::event_key() | (Fl::event_state() & key_modifiers);
-    const int row = value();
-    const bool has_target = row > 0 && row <= size();
-    if (shortcut == (FL_SHIFT | (FL_F + 10)) || shortcut == FL_Menu) {
-      if (auto *window = top_window()) kit::show_access_key_cues(*window);
-      if (has_target && !row_bounds(row)) display(row);
-      app_.show_context_menu(context_, has_target,
-          row_bounds(row).value_or(EditorBounds{x(), y(), 0, 0}));
-      return 1;
-    }
-    if constexpr (windows_editor_keys) {
-      for (const auto &item : editor_list_shortcuts()) {
-        if (!item.command || item.shortcut != shortcut || (item.contexts & context_bit(context_)) == 0)
-          continue;
+    for (const auto &item : editor_list_shortcuts()) {
+      if (item.shortcut != shortcut || (item.contexts & context_bit(context_)) == 0)
+        continue;
+      const int row = value();
+      const bool has_target = row > 0 && row <= size();
+      if (item.command) {
         if (has_target) run_command(app_, *item.command);
-        return 1;
+      } else {
+        if (auto *window = top_window()) kit::show_access_key_cues(*window);
+        if (has_target && !row_bounds(row)) display(row);
+        app_.show_context_menu(context_, has_target,
+            row_bounds(row).value_or(EditorBounds{x(), y(), 0, 0}));
       }
+      return 1;
     }
   }
   if (event != FL_PUSH || Fl::event_button() != FL_RIGHT_MOUSE)

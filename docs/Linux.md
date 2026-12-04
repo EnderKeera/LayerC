@@ -408,8 +408,10 @@ reach the store, and module sidecars change only through the durable save.
 View > Runtime diagnostics shows the daemon's process, X11, capability,
 service, session and automation-fault state, refreshed on request, with the raw
 JSON available for copying. Help lists the keyboard shortcuts (F1) and the
-version. Captured bindings come from focused input only: keys, mouse buttons
-and buttons of XI2 gamepad-class devices; generic HID capture is unavailable.
+version. Access-key underlines are always visible; tap Alt or press F10 to
+focus the menu bar. Shift+F10 or the Menu key opens the focused list's context
+menu. Captured bindings come from focused input only: keys, mouse buttons and
+buttons of XI2 gamepad-class devices; generic HID capture is unavailable.
 File > Save as writes the open profile and its modules under a new name, and
 File > Open profiles folder starts `xdg-open` (or names the path when it is
 missing). The editor follows the [v2 design system](DesignSystem.md): flat,
