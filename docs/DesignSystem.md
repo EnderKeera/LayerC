@@ -269,14 +269,15 @@ check box can draw on the fill beneath it; a disabled drop-down draws on the
 Window fill, not its Text fields fill. Text / Selection uses 4.5:1, including
 tab labels on the selected tab. A refusal names another role's surface when
 it fails there: "Labels: Text / Fill contrast is 1.3:1 on the Window fill; at
-least 4.5:1 is required." FLTK checks Text / Hover at 4.5:1 for Buttons on
-their painted neutral hover fill and for Text fields on their drop-down
-hover fill. In System, FLTK checks a role pair only if one of its parts is
-overridden. These controls keep their rest fill on hover unless Hover is
-overridden, and only then is the separate hover pair checked. The check box
-label does not sit on its hover fill. On Windows, FLTK also checks the record
-it shares with Win32, then checks the merged record again before writing.
-Border contrast remains advisory.
+least 4.5:1 is required." FLTK checks Text / Hover at 4.5:1 for Buttons,
+Text fields (drop-downs), Menu bar (including its popups), Lists and Profile
+list. Menu shortcuts use `secondary`, checked at 4.5:1 on the normal and
+hover fills independently of the role's Text. In System, these controls keep
+their rest fill on hover unless Hover is overridden, and only then is the
+separate hover pair checked. System checks a pair only when an override
+affects it. The check box label does not sit on its hover fill. On Windows,
+FLTK also checks the record it shares with Win32, then checks the merged
+record again before writing. Border contrast remains advisory.
 
 Primary actions must also clear 4.5:1 on the accent and their painted hover
 and pressed fills, including the FLTK primary label on the primary hover
@@ -1046,7 +1047,8 @@ A row in a list on `input`: `row_hover` under the pointer, `selection` with a
 The consumer supplies the rows, the selected row, the focused row and the
 hovered row. Both FLTK editors use `kit::paint_list_row` through
 [`kit::ListBrowser`](../src/editor/fltk/kit/list_browser.hpp). In System and
-contrast themes, hover keeps the fill and draws an `accent` outline.
+contrast themes, hover draws an `accent` outline and keeps the fill unless
+System has an authored Hover. Contrast themes ignore color overrides.
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.
@@ -1061,7 +1063,9 @@ View, Tools, Help. Items take `button_hover` under the pointer.
 
 - **The menus:** File, Edit, View, Tools, Help, each command in one of them;
   Menus lists their contents and the context menus. Sentence case throughout.
-- **Shortcuts** sit right-aligned in each item.
+- **Shortcuts** sit right-aligned in each item, in `secondary`.
+- **System and contrast themes:** hover draws an `accent` outline and
+  keeps the fill unless System has an authored Hover.
 - **Drop-down menus:** LayerE draws outlined flat boxes on both platforms.
 - **Text:** `text`, in the body style.
 

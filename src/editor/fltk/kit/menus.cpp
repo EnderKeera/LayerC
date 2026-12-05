@@ -37,9 +37,9 @@ int shortcut_width(const char *shortcut) {
 
 void paint_highlight(const EditorBounds &box, const bool hot, const MenuInk &ink) {
   if (hot && ink.state_outline) {
-    paint_control_box(box, ink.fill, ink.accent);
+    paint_control_box(box, ink.hover_fill, ink.accent);
   } else {
-    fl_rectf(box.x, box.y, box.width, box.height, fl_of(hot ? ink.hover : ink.fill));
+    fl_rectf(box.x, box.y, box.width, box.height, fl_of(hot ? ink.hover_fill : ink.fill));
   }
 }
 
@@ -71,7 +71,7 @@ void paint_mark(const int left, const int middle, const MenuMark mark,
 
 MenuInk menu_ink(const EditorRole role) {
   const auto ink = control_ink(role);
-  return {ink.fill, ink.text, ink.hover, ink.disabled, ink.border, ink.divider,
+  return {ink.fill, ink.text, painted_neutral_hover_fill(ink), ink.disabled, ink.border, ink.divider,
           ink.secondary, ink.accent, ink.state_outline};
 }
 

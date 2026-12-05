@@ -173,8 +173,9 @@ void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &
              body.at(first.x + rail - 1, first.y + pitch / 2) == tokens.accent &&
              body.at(first.x + rail, first.y + pitch / 2) == selection,
          name + " selected row paints the selection fill and exact rail width");
-  expect(body.at(right, hot_row->y + pitch / 2) == (ink.state_outline ? fill : ink.hover) &&
-             body.at(right, hot_row->y) == (ink.state_outline ? tokens.accent : ink.hover) &&
+  const auto hover = contrast ? fill : overrides.hover.value_or(ink.state_outline ? fill : tokens.row_hover);
+  expect(body.at(right, hot_row->y + pitch / 2) == hover &&
+             body.at(right, hot_row->y) == (ink.state_outline ? tokens.accent : hover) &&
              body.at(right, plain_row->y) == fill,
          name + " only the hovered row tints or draws an outline");
   const EditorBounds label{first.x + inset, first.y, 90, first.height};
@@ -297,6 +298,10 @@ void fltk_kit_list_browser_contracts() {
              kit::rgb_of(rows.color()) == *sidebar.fill && kit::rgb_of(empty.color()) == colors.input,
          "the sidebar gets its own fill and Border, not the Lists colors");
   row_states(window, rows, "sidebar-override", captures);
+  custom.theme = EditorTheme::system;
+  editor::apply_editor_appearance(custom, window);
+  rows.vposition(0);
+  row_states(window, rows, "system-sidebar-override", captures);
 #ifdef _WIN32
   layerc::platform::set_native_high_contrast_override(true);
   editor::apply_editor_appearance(custom, window);

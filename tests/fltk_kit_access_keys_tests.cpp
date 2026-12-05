@@ -284,7 +284,7 @@ void keyboard_mode(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Widget &lis
     const auto pixels = capture(bar, window);
     const auto ink = kit::menu_ink(editor::EditorRole::toolbar);
     const int x = bounds->x - bar.x() + 2, y = bounds->y - bar.y() + 2;
-    expect(pixels.valid() && pixels.at(x, y) == (ink.state_outline ? ink.fill : ink.hover),
+    expect(pixels.valid() && pixels.at(x, y) == ink.hover_fill,
            "the keyboard title paints the toolbar role highlight");
     pixels.save(dir, "bar", "highlight", x, y);
   }

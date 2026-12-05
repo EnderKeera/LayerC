@@ -13,7 +13,7 @@ enum class EditorRole : std::uint8_t;
 namespace kit {
 
 struct MenuInk {
-  std::uint32_t fill, text, hover, disabled, border, divider, secondary, accent;
+  std::uint32_t fill, text, hover_fill, disabled, border, divider, secondary, accent;
   bool state_outline;
 };
 

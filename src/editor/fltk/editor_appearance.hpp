@@ -100,7 +100,7 @@ struct DesktopTextMetrics {
 // refuse.
 enum class PaintedGround : std::uint8_t { own_fill, beneath };
 enum class PaintedPurpose : std::uint8_t {
-  empty_list_title, empty_list_hint, disabled_reason, options_hint
+  empty_list_title, empty_list_hint, disabled_reason, options_hint, menu_shortcut
 };
 struct PaintedText {
   FixedInk ink;

@@ -237,8 +237,27 @@ std::optional<RoleContrastFailure> nominal_role_failure(
   if (auto failure = disabled_fill(colors.fill)) return failure;
   if (system_choice)
     if (auto failure = disabled_fill(choice.fill)) return failure;
-  if (role == EditorRole::edit && (!system_theme || parts.hover_override))
-    return measure(ContrastPairKind::text_hover, choice.text, parts.hover, text_or_hover);
+  const bool separate_hover = !system_theme || parts.hover_override;
+  if (separate_hover && (role == EditorRole::edit || role == EditorRole::toolbar ||
+                         role == EditorRole::list || role == EditorRole::sidebar))
+    if (auto failure = measure(ContrastPairKind::text_hover, choice.text, parts.hover, text_or_hover))
+      return failure;
+  if (role == EditorRole::toolbar) {
+    // The shortcut column keeps Secondary ink even if Menu bar Text changes.
+    const auto shortcut = [&](const ContrastPairKind pair, const std::uint32_t fill,
+                             const bool overridden) {
+      auto failure = measure(pair, tokens.secondary, fill, overridden);
+      if (failure) {
+        failure->ground = role;
+        failure->purpose = PaintedPurpose::menu_shortcut;
+      }
+      return failure;
+    };
+    if (auto failure = shortcut(ContrastPairKind::text_fill, colors.fill, item.fill.has_value()))
+      return failure;
+    if (separate_hover)
+      return shortcut(ContrastPairKind::text_hover, parts.hover, parts.hover_override);
+  }
   return std::nullopt;
 }
 
@@ -261,17 +280,18 @@ first_role_contrast_failure(const EditorAppearance &appearance, const SystemRole
                             const std::optional<std::uint32_t> button_hover_fill) {
   const bool system_theme = appearance.theme == EditorTheme::system;
   auto tokens = editor_tokens(appearance);
-  if (system_theme) tokens.disabled = system.disabled;
+  if (system_theme) {
+    tokens.disabled = system.disabled;
+    tokens.secondary = tokens.subtext = system.foreground;
+    tokens.verbose = system.verbose;
+  }
   for (std::size_t index = 0; index < editor_role_count; ++index)
     if (auto failure = nominal_role_failure(appearance, system, tokens,
                                           static_cast<EditorRole>(index), button_hover_fill))
       return failure;
   const auto window_index = static_cast<std::size_t>(EditorRole::window);
   auto partner = system.control[window_index].fill;
-  if (system_theme) {
-    tokens.secondary = tokens.subtext = system.foreground;
-    tokens.verbose = system.verbose;
-  } else {
+  if (!system_theme) {
     const auto fill = resolved_role_colors(appearance, system, EditorRole::window, false).fill;
     // Fl::background clamps each endpoint before building the gray ramp.
     const auto channel = [&](unsigned shift) {
@@ -337,6 +357,7 @@ RoleContrastFocus role_contrast_focus(const EditorAppearance &appearance,
   case ContrastPairKind::text_hover: background = &RoleOverride::hover; break;
   case ContrastPairKind::text_selection: background = &RoleOverride::selection; break;
   }
+  if (failure.purpose) return {failure.ground.value_or(failure.role), background};
   const auto &item = appearance.overrides[static_cast<std::size_t>(failure.role)];
   if (item.*foreground) return {failure.role, foreground};
   if (failure.ground) {
@@ -356,12 +377,13 @@ std::string role_contrast_failure_text(const RoleContrastFailure &failure) {
                                  primary_button_surface(failure.pair));
   if (failure.purpose) {
     constexpr std::array purposes{"empty-list title", "empty-list hint",
-                                  "disabled-button reason", "Options hint"};
+                                  "disabled-button reason", "Options hint", "menu shortcut"};
     std::string message{role_label(*failure.ground)};
     message += ": ";
     message += purposes[static_cast<std::size_t>(*failure.purpose)];
     message += " contrast is " + contrast_ratio_label(failure.ratio) + " on the ";
-    message += failure.dimmed ? "dimmed fill" : "fill";
+    message += failure.dimmed ? "dimmed fill"
+               : failure.pair == ContrastPairKind::text_hover ? "hover fill" : "fill";
     return message + "; at least 4.5:1 is required.";
   }
   std::string surface;

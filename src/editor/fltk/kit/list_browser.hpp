@@ -15,7 +15,7 @@ enum class EditorRole : std::uint8_t;
 namespace kit {
 
 struct ListRowInk {
-  std::uint32_t fill, text, hover, selection, selected_text, disabled, accent, selected_focus;
+  std::uint32_t fill, text, hover_fill, selection, selected_text, disabled, accent, selected_focus;
   bool outline_hover;
 };
 

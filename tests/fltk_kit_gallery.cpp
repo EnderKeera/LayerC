@@ -286,7 +286,8 @@ void lists(const Gallery &gallery) {
   const auto selected_text = editor::editor_style_contrast_palette() ? role.on_accent
       : editor::current_editor_style_appearance().theme == EditorTheme::system
           ? kit::rgb_of(fl_contrast(kit::fl_of(role.text), kit::fl_of(tokens.selection))) : role.text;
-  const kit::ListRowInk ink{role.fill, role.text, role.hover, tokens.selection, selected_text,
+  const kit::ListRowInk ink{role.fill, role.text, kit::painted_neutral_hover_fill(role),
+    tokens.selection, selected_text,
     role.disabled, role.accent, tokens.selection == role.accent ? role.on_accent : role.accent,
     role.state_outline};
   gallery.page("ListRow", "rest,hover,selected,focused selection,disabled", 2 * margin + width,

@@ -122,7 +122,7 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
   kit::paint_menu_row(row(second + 3 * pitch), ink, label, submenu);
   Fl_Surface_Device::pop_current();
   const MenuPixels pixels(surface);
-  const auto hot_fill = ink.state_outline ? ink.fill : ink.hover;
+  const auto hot_fill = ink.hover_fill;
   expect(pixels.at(0, 0) == ink.border && pixels.at(0, height / 2) == ink.border &&
              pixels.at(width - 1, height - 1) == ink.border && pixels.at(2, height - 2) == ink.fill,
          name + " frame is one role-border pixel");
@@ -254,7 +254,7 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
   const MenuPixels pixels(surface);
   const int hot_x = left + x, hot_y = top + y;
   std::vector<Tap> taps{{"frame", left, top}, {"hot", hot_x, hot_y + 2}, {"hot-edge", hot_x, hot_y}};
-  const auto hot = ink.state_outline ? expected.fill : expected.hover;
+  const auto hot = expected.hover;
   expect(pixels.at(left, top) == expected.border && pixels.at(hot_x, hot_y + 2) == hot &&
              pixels.at(hot_x, hot_y) == (ink.state_outline ? ink.accent : hot),
          name + " tracked popup paints its role highlight and frame");
@@ -311,7 +311,7 @@ void popup_geometry(Fl_Window &document, const int body) {
   }
   choice.value(0);
   const auto ink = kit::menu_ink(EditorRole::edit);
-  const auto hot = ink.state_outline ? ink.fill : ink.hover;
+  const auto hot = ink.hover_fill;
   MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
     expect(&owner == &choice && popup.h() == wh, "long popup is clamped to the work area");
     const int scrolled = content + 2 * edge - popup.h();
@@ -379,9 +379,10 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
     const auto &parts = appearance.overrides[index];
     const auto fill = palette ? palette->roles[index].fill
         : parts.fill.value_or(role == EditorRole::toolbar ? tokens.background : tokens.input);
-    return ExpectedMenu{fill, parts.hover.value_or(role == EditorRole::toolbar ? tokens.button_hover : tokens.row_hover),
-                        parts.disabled.value_or(disabled), palette ? tokens.border
-                            : parts.border.value_or(editor::control_border(fill))};
+    const auto hover = contrast ? fill : parts.hover.value_or(
+        system ? fill : role == EditorRole::toolbar ? tokens.button_hover : tokens.row_hover);
+    return ExpectedMenu{fill, hover, contrast ? disabled : parts.disabled.value_or(disabled),
+                        palette ? tokens.border : parts.border.value_or(editor::control_border(fill))};
   };
   const auto tool_ink = kit::menu_ink(EditorRole::toolbar), edit_ink = kit::menu_ink(EditorRole::edit);
   const auto tool = expected(EditorRole::toolbar), edit = expected(EditorRole::edit);
@@ -457,6 +458,13 @@ void fltk_kit_menus_contracts() {
     toolbar.disabled = 0xDB82B6;
     override.overrides[static_cast<std::size_t>(EditorRole::edit)].hover = 0x2B4C52;
     menu_mode(app, *bar, override, false, "role-overrides", {});
+    override.theme = EditorTheme::system;
+    menu_mode(app, *bar, override, false, "system-role-overrides", {});
+#ifdef _WIN32
+    menu_mode(app, *bar, override, true, "contrast-ignores-overrides", {});
+    layerc::platform::set_native_high_contrast_override(false);
+    editor::apply_editor_appearance({}, window, nullptr, nullptr);
+#endif
     popup_geometry(window, body);
   }
 #ifdef _WIN32

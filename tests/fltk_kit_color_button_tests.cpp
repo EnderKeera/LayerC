@@ -1,6 +1,7 @@
 #include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
 #include "diagnostics_window.hpp"
+#include "editor_color.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
 #include "editor_tools.hpp"
@@ -8,6 +9,7 @@
 #include "kit/color_button.hpp"
 #include "kit/pointer_state.hpp"
 #include "options_window.hpp"
+#include "platform/editor_appearance_store.hpp"
 #include "profile_mutations.hpp"
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
@@ -508,12 +510,72 @@ void appearance_refusal_contract(Fl_Window &root, const int body, const std::fil
   expect(probe.delivered && !draft, "none of the refusals applies the draft");
 }
 
+void appearance_hover_contract(Fl_Window &root) {
+  using editor::EditorRole;
+  using editor::EditorTheme;
+  // The real dialog previews the invalid candidate but returns a draft only
+  // after Apply succeeds. Nothing on the rejected path reaches the store.
+  for (const auto theme : {EditorTheme::copper, EditorTheme::system}) {
+    editor::EditorAppearance base;
+    base.theme = theme;
+    for (const auto role : {EditorRole::toolbar, EditorRole::list, EditorRole::sidebar}) {
+      const auto before = editor::load_platform_appearance().appearance;
+      const auto index = static_cast<std::size_t>(role);
+      auto accepted = base;
+      auto &parts = accepted.overrides[index];
+      DialogProbe probe{[&](Fl_Window &window) {
+        auto *choice = dynamic_cast<Fl_Choice *>(appearance_child(window, "Role"));
+        auto *hover = dynamic_cast<Fl_Input *>(appearance_child(window, "Role hover"));
+        auto *text = dynamic_cast<Fl_Input *>(appearance_child(window, "Role text"));
+        auto *apply = appearance_child(window, "Apply");
+        if (!expect(choice && hover && text && apply, "Appearance exposes the hover fields")) return;
+        choice->value(static_cast<int>(index));
+        choice->do_callback();
+        const auto ink = kit::control_ink(role);
+        const auto choose = [&](Fl_Input &field, std::uint32_t color) {
+          field.value(editor::format_rgb(color).c_str());
+          field.do_callback();
+        };
+        const auto refuse = [&](std::string_view message) {
+          apply->do_callback();
+          return expect(window.shown() && Fl::focus() == hover &&
+                     editor::accessibility::accessible_description(*hover).starts_with(message) &&
+                     editor::load_platform_appearance().appearance == before,
+                 std::string(editor::theme_name(theme)) + " " + std::string(message) +
+                     " focuses Hover and keeps the saved appearance");
+        };
+        choose(*hover, ink.text);
+        if (!refuse(std::string(editor::role_label(role)) + ": Text / Hover contrast is 1.0:1")) return;
+        if (theme == EditorTheme::copper && role == EditorRole::toolbar) {
+          parts.text = 0xFFFFFFU;
+          choose(*text, *parts.text);
+          choose(*hover, 0x666666U);
+          if (!refuse("Menu bar: menu shortcut contrast is 2.8:1 on the hover fill")) return;
+        }
+        parts.hover = editor::rgb_contrast_ratio(ink.text, 0x000000U) >= 4.5 ? 0x000000U : 0xFFFFFFU;
+        choose(*hover, *parts.hover);
+        apply->do_callback();
+        expect(!window.shown(), "a readable menu or list hover can be applied");
+      }};
+      Fl::add_timeout(0, DialogProbe::run, &probe);
+      const auto draft = editor::edit_editor_appearance(base, root, nullptr, nullptr);
+      Fl::remove_timeout(DialogProbe::run, &probe);
+      if (expect(probe.delivered && draft == accepted, "the readable draft keeps the authored Hover"))
+        expect(!editor::save_platform_appearance(*draft, false) &&
+                   editor::load_platform_appearance().appearance == accepted,
+               "only the accepted draft is persisted");
+    }
+  }
+}
+
 void dialog_contract(Fl_Window &root, const int body, const std::filesystem::path &captures) {
   const auto tokens = editor::editor_tokens({});
   const auto suffix = "-body-" + std::to_string(body);
   appearance_contract(editor::EditorTheme::copper, "copper", body, captures);
   appearance_contract(editor::EditorTheme::system, "system", body, captures);
   appearance_refusal_contract(root, body, captures);
+  appearance_hover_contract(root);
+  editor::apply_editor_appearance({}, root, nullptr, nullptr);
 
   const editor::PanelColorValues panel{{tokens.yes, tokens.input, tokens.accent, tokens.text}};
   const std::array panel_names{"Fill", "Background", "Border", "Text"};

@@ -463,11 +463,7 @@ private:
           focus = text;
         else
           focus = accent;
-      }
-      if (failure_->purpose) {
-        selected = *failure_->ground;
-        focus = fill;
-      } else if (!failure_->primary_button) {
+      } else {
         const auto target = role_contrast_focus(staged, *failure_);
         selected = target.role;
         focus = role_field(target.part);

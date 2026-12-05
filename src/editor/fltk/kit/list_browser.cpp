@@ -20,7 +20,7 @@ void paint_list_row(const EditorBounds &box, const ListRowInk &ink, const RowSta
   if (box.width <= 0 || box.height <= 0) return;
   const bool hot = state.enabled && state.hot && !state.selected;
   const bool ring = state.enabled && state.list_focused && state.focused_row;
-  const auto fill = state.selected ? ink.selection : hot && !ink.outline_hover ? ink.hover : ink.fill;
+  const auto fill = state.selected ? ink.selection : hot ? ink.hover_fill : ink.fill;
   fl_rectf(box.x, box.y, box.width, box.height, fl_of(fill));
 
   const int rail_width = metric(Metric::accent_rail);
@@ -183,7 +183,7 @@ void ListBrowser::draw() {
   const auto selected_text = contrast ? ink.on_accent
       : appearance.theme == EditorTheme::system && !overrides.text && !overrides.selection
           ? rgb_of(fl_contrast(fl_of(ink.text), selection_color())) : ink.text;
-  ink_ = {.fill = fill, .text = ink.text, .hover = ink.hover,
+  ink_ = {.fill = fill, .text = ink.text, .hover_fill = painted_neutral_hover_fill(ink),
           .selection = selected_fill, .selected_text = selected_text, .disabled = ink.disabled,
           .accent = ink.accent, .selected_focus = selected_fill == ink.accent ? ink.on_accent : ink.accent,
           .outline_hover = ink.state_outline};
