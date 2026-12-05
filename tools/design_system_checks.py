@@ -104,7 +104,8 @@ def visual_violations(text: str, relative: str) -> list[tuple[int, str, str]]:
 
     widget = (r"\b(?:make_unique\s*<\s*)?(?:(?:EditorField|FocusedWidget)\s*<\s*)?"
               r"(?:Fl_(?:Input|Int_Input|Float_Input|Secret_Input|Value_Input|Output|Choice|Button|"
-              r"Return_Button|Light_Button|Check_Button|Round_Button|Spinner)|EditorChoice|CommandButton)\b"
+              r"Return_Button|Light_Button|Check_Button|Round_Button|Spinner)|EditorChoice|CommandButton|"
+              r"(?:kit::)?(?:CheckBox|RadioButton|ColorButton))\b"
               r"(?:\s*>){0,2}(?:\s+\w+)?\s*\(")
     for match in re.finditer(widget, code):
         args = arguments(code, match.end() - 1)

@@ -74,6 +74,15 @@ class SourceRules(unittest.TestCase):
                      "const int button_h = 26;"):
             self.assertIn("control-height", [item[1] for item in self.visual(text)])
 
+    def test_kit_controls_check_the_height_argument(self):
+        for widget in ("CheckBox", "kit::RadioButton", "layerc::editor::kit::ColorButton"):
+            with self.subTest(widget=widget):
+                self.assertIn("control-height", [item[1] for item in
+                              self.visual(f"new {widget}(x, y, w, 28, label);")])
+                self.assertEqual([], self.visual(
+                    f"new {widget}(x, y, w, kit::metric(Metric::control_height), label);"))
+        self.assertEqual([], self.visual("new kit::NumberField(x, y, w, 0, domain, hint);"))
+
     def test_literal_height_in_check_button_factory_is_caught(self):
         for construct in ('new Fl_Check_Button(x, y, w, 28, label)',
                           'std::make_unique<EditorField<Fl_Check_Button>>(x, y, w, 28, label)'):
