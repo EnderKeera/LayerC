@@ -90,35 +90,38 @@ void add_choice(Fl_Choice &choice, const std::string &name) {
   choice.replace(index, label.c_str());
 }
 
-Fl_Input *FormBuilder::input(int x, int y, int width, const char *label, NumberStep step) {
-  constexpr auto pixel_step = "Up / Down or the mouse wheel step 1 px (Shift: 10 px)";
-  auto *field = [&]() -> Fl_Input * {
-    switch (step) {
-    case NumberStep::duration:
-      return new kit::NumberField(x, y, width, label,
-          {1, core::max_cooldown_duration.count(), 100, 100, true},
-          "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)");
-    case NumberStep::bar_width:
-      return new kit::NumberField(x, y, width, label,
-          {core::min_bar_width, core::max_bar_width, 1, core::min_bar_width}, pixel_step);
-    case NumberStep::bar_height:
-      return new kit::NumberField(x, y, width, label,
-          {core::min_bar_height, core::max_bar_height, 1, core::min_bar_height}, pixel_step);
-    case NumberStep::none:
-      break;
-    }
-    return new EditorField<Fl_Input>(x, y, width, kit::metric(kit::Metric::control_height), label);
-  }();
-  field->align(FL_ALIGN_TOP_LEFT);
-  field->when(FL_WHEN_CHANGED);
-  field->callback([](Fl_Widget *w, void *data) {
+Fl_Input *FormBuilder::input(int x, int y, int width, const char *label) {
+  auto *field = new EditorField<Fl_Input>(x, y, width, kit::metric(kit::Metric::control_height), label);
+  bind_input(*field);
+  return field;
+}
+
+kit::NumberField *FormBuilder::number_input(int x, int y, int width, const char *label,
+                                            NumberStep step) {
+  const bool duration = step == NumberStep::duration;
+  const bool bar_width = step == NumberStep::bar_width;
+  const auto minimum = bar_width ? core::min_bar_width : core::min_bar_height;
+  const auto maximum = bar_width ? core::max_bar_width : core::max_bar_height;
+  const auto domain = duration ? kit::NumberFieldDomain{1, core::max_cooldown_duration.count(), 100, 100, true}
+                               : kit::NumberFieldDomain{minimum, maximum, 1, minimum};
+  auto *field = new kit::NumberField(x, y, width, label, domain, duration
+      ? "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)"
+      : "Up / Down or the mouse wheel step 1 px (Shift: 10 px)");
+  bind_input(*field);
+  field->add_error_line();
+  return field;
+}
+
+void FormBuilder::bind_input(Fl_Input &field) {
+  field.align(FL_ALIGN_TOP_LEFT);
+  field.when(FL_WHEN_CHANGED);
+  field.callback([](Fl_Widget *w, void *data) {
     auto &app = *static_cast<EditorApp *>(data);
     const bool stepped = Fl::callback_reason() == kit::NumberField::stepped;
     if (stepped) app.session.end_text_edit();
     app.field_changed(w);
     if (stepped) app.session.end_text_edit();
   }, &app_);
-  return field;
 }
 
 Fl_Choice *FormBuilder::choice(int x, int y, int width, const char *label,
@@ -356,7 +359,7 @@ void CooldownPage::build(FormBuilder &builder) {
   cooldown_fields_ = new Fl_Group(535, 65, 495, 325);
   cooldown_fields_->begin();
   cooldown_name_ = builder.input(545, 90, 470, "Cooldown name");
-  duration_ = builder.input(545, 155, 220, "Duration (seconds)", NumberStep::duration);
+  duration_ = builder.number_input(545, 155, 220, "Duration (seconds)", NumberStep::duration);
   charges_ = builder.input(795, 155, 220, "Max charges");
   recovery_ = builder.choice(545, 225, 470, "Recovery mode", "Single|Sequential|Parallel");
   retrigger_ = builder.choice(545, 280, 470, "Retrigger policy", "Ignore|Restart");
@@ -386,6 +389,7 @@ void CooldownPage::fill_list(const layerc::core::GameProfile &profile,
 
 void CooldownPage::show(const layerc::core::GameProfile &profile,
                         const std::optional<std::size_t> index) {
+  duration_->error({});
   if (!index) {
     cooldown_fields_->deactivate();
     return;
@@ -400,23 +404,27 @@ void CooldownPage::show(const layerc::core::GameProfile &profile,
   retrigger_->value(static_cast<int>(item.retrigger));
 }
 
-std::optional<std::string>
-CooldownPage::read(layerc::core::CooldownDefinition &item) const {
+Fl_Input *CooldownPage::duration() const { return duration_; }
+
+std::optional<FieldBufferError> CooldownPage::read(layerc::core::CooldownDefinition &item) const {
   const auto seconds = parse_duration_seconds(duration_->value());
   const auto count = parse_count(charges_->value(), layerc::core::min_cooldown_charges,
                                  layerc::core::max_cooldown_charges);
-  if (!seconds)
-    return "Duration must be a positive number of seconds up to " +
-           std::to_string(layerc::core::max_cooldown_duration.count() / 1000) + ".";
+  if (!seconds) {
+    const auto maximum = std::to_string(layerc::core::max_cooldown_duration.count() / 1000);
+    duration_->error("Use 0.001–" + maximum + " s.");
+    return FieldBufferError{"Duration must be a positive number of seconds up to " + maximum + ".", true};
+  }
+  duration_->error({});
   if (!count)
-    return "Max charges must be between " +
+    return FieldBufferError{"Max charges must be between " +
            std::to_string(layerc::core::min_cooldown_charges) + " and " +
-           std::to_string(layerc::core::max_cooldown_charges) + ".";
+           std::to_string(layerc::core::max_cooldown_charges) + "."};
   const std::string_view active_text = active_duration_->value();
   const auto active = active_text.empty() || active_text == "0"
       ? std::optional<core::Milliseconds>(core::Milliseconds::zero())
       : parse_duration_seconds(active_text);
-  if (!active) return "Active duration must be 0 (off) or a valid positive number of seconds.";
+  if (!active) return FieldBufferError{"Active duration must be 0 (off) or a valid positive number of seconds."};
   item.active_duration = *active;
   item.name = cooldown_name_->value();
   item.duration = *seconds;
@@ -547,8 +555,8 @@ void PanelPage::build(FormBuilder &builder) {
   style_ = builder.choice(915, 85, 115, "Style", "Card|Bar");
   anchor_x_ = builder.input(500, 145, 120, "X (0–1)");
   anchor_y_ = builder.input(635, 145, 125, "Y (0–1)");
-  bar_width_ = builder.input(780, 145, 120, "Bar width", NumberStep::bar_width);
-  bar_height_ = builder.input(915, 145, 115, "Bar height", NumberStep::bar_height);
+  bar_width_ = builder.number_input(780, 145, 120, "Bar width", NumberStep::bar_width);
+  bar_height_ = builder.number_input(915, 145, 115, "Bar height", NumberStep::bar_height);
   fill_ = builder.input(500, 205, 120, "Fill #RRGGBB");
   background_ = builder.input(635, 205, 125, "Background");
   border_ = builder.input(780, 205, 120, "Border");
@@ -587,6 +595,8 @@ void PanelPage::fill_list(const layerc::core::GameProfile &profile,
 void PanelPage::show(const layerc::core::GameProfile &profile,
                      const std::optional<std::size_t> selected) {
   items_.show(profile, selected);
+  bar_width_->error({});
+  bar_height_->error({});
   if (!selected) {
     set_contrast({});
     panel_fields_->deactivate();
@@ -641,7 +651,7 @@ void PanelPage::set_contrast(const std::string &line) {
   panel_fields_->redraw();
 }
 
-std::optional<std::string> PanelPage::read(layerc::core::Panel &item) const {
+std::optional<FieldBufferError> PanelPage::read(layerc::core::Panel &item) const {
   const auto x = parse_anchor(anchor_x_->value());
   const auto y = parse_anchor(anchor_y_->value());
   const auto width = parse_count(bar_width_->value(), layerc::core::min_bar_width,
@@ -652,18 +662,26 @@ std::optional<std::string> PanelPage::read(layerc::core::Panel &item) const {
   const auto bg = parse_rgb(background_->value());
   const auto edge = parse_rgb(border_->value());
   const auto text = parse_rgb(text_color_->value());
-  if (!x) return "Anchor X must be between 0 and 1.";
-  if (!y) return "Anchor Y must be between 0 and 1.";
-  if (!width)
-    return "Bar width must be between " + std::to_string(layerc::core::min_bar_width) +
-           " and " + std::to_string(layerc::core::max_bar_width) + ".";
-  if (!height)
-    return "Bar height must be between " + std::to_string(layerc::core::min_bar_height) +
-           " and " + std::to_string(layerc::core::max_bar_height) + ".";
-  if (!fg) return "Fill must be #RRGGBB.";
-  if (!bg) return "Background must be #RRGGBB.";
-  if (!edge) return "Border must be #RRGGBB.";
-  if (!text) return "Text color must be #RRGGBB.";
+  const auto size_error = [](kit::NumberField &field, const char *name, bool valid,
+                             std::uint32_t minimum, std::uint32_t maximum)
+      -> std::optional<FieldBufferError> {
+    if (valid) { field.error({}); return std::nullopt; }
+    const auto low = std::to_string(minimum), high = std::to_string(maximum);
+    field.error(low + "–" + high + " px.");
+    return FieldBufferError{std::string(name) + " must be between " + low + " and " + high + ".", true};
+  };
+  auto width_error = size_error(*bar_width_, "Bar width", width.has_value(),
+                                core::min_bar_width, core::max_bar_width);
+  auto height_error = size_error(*bar_height_, "Bar height", height.has_value(),
+                                 core::min_bar_height, core::max_bar_height);
+  if (!x) return FieldBufferError{"Anchor X must be between 0 and 1."};
+  if (!y) return FieldBufferError{"Anchor Y must be between 0 and 1."};
+  if (width_error) return width_error;
+  if (height_error) return height_error;
+  if (!fg) return FieldBufferError{"Fill must be #RRGGBB."};
+  if (!bg) return FieldBufferError{"Background must be #RRGGBB."};
+  if (!edge) return FieldBufferError{"Border must be #RRGGBB."};
+  if (!text) return FieldBufferError{"Text color must be #RRGGBB."};
   item.name = panel_name_->value();
   item.anchor_x = *x;
   item.anchor_y = *y;

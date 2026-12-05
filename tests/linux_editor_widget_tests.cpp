@@ -252,7 +252,8 @@ void text_history_and_invalid_navigation() {
   tab(app, editor::EditorAppTestAccess::cooldown_tab(app));
   const auto duration = app.session.document().profile().cooldowns.front().duration;
   editor::EditorAppTestAccess::duration(app)->value("nan"); app.field_changed(editor::EditorAppTestAccess::duration(app));
-  expect(std::string(editor::EditorAppTestAccess::status(app)->value()).find("Invalid input") != std::string::npos &&
+  expect(std::string_view(editor::EditorAppTestAccess::status(app)->value()).starts_with(
+             "Not autosaved — finish the invalid field.") &&
          app.session.document().profile().cooldowns.front().duration == duration,
          "invalid numeric text stays visible without modifying accepted data");
   tab(app, editor::EditorAppTestAccess::panel_tab(app));

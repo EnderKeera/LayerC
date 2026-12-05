@@ -1,9 +1,16 @@
 // A native, offscreen specimen from the same painters the editor uses.
 // LAYERC_KIT_GALLERY_DIR optionally saves the rendered device pixels.
 #include "appearance_window.hpp"
+#include "accessible_widgets.hpp"
 #include "editor_app.hpp"
 #include "editor_menus.hpp"
+#include "editor_popup.hpp"
 #include "editor_test_environment.hpp"
+#include "editor_tools.hpp"
+#include "linux_editor_test_access.hpp"
+#include "profile_edit.hpp"
+#include "layerc/core/profile.hpp"
+#include "layerc/platform/profile_store.hpp"
 #include "kit/access_keys.hpp"
 #include "kit/check_box.hpp"
 #include "kit/color_button.hpp"
@@ -44,6 +51,7 @@ using editor::EditorTheme;
 using editor::StatusKind;
 using kit::Metric;
 using kit::metric;
+using Access = editor::EditorAppTestAccess;
 using layerc::test::expect;
 
 std::filesystem::path output_directory() {
@@ -206,9 +214,9 @@ void controls(const Gallery &gallery) {
                           sample.state, field, label);
     }
   });
-  gallery.page("NumberField", "valid,focused,invalid buffer,disabled", 2 * margin + column,
-               2 * margin + 4 * pitch, [&](Fl_Image_Surface &surface) {
-    Fl_Window host(column + 2 * margin, 4 * pitch + margin);
+  gallery.page("NumberField", "isolated control: valid,focused,disabled", 2 * margin + column,
+               2 * margin + 3 * pitch, [&](Fl_Image_Surface &surface) {
+    Fl_Window host(column + 2 * margin, 3 * pitch + margin);
     const kit::NumberFieldDomain domain{1, 86400000, 100, 0, true};
     kit::NumberField value(margin, margin, column, nullptr, domain, "Duration in seconds");
     host.end();
@@ -218,11 +226,8 @@ void controls(const Gallery &gallery) {
     Fl::focus(&value);
     surface.draw(&value, margin, margin + pitch);
     Fl::focus(nullptr);
-    value.value("Invalid");
-    surface.draw(&value, margin, margin + 2 * pitch);
-    value.value("1.234");
     value.deactivate();
-    surface.draw(&value, margin, margin + 3 * pitch);
+    surface.draw(&value, margin, margin + 2 * pitch);
     expect(value.h() == height, "numeric field uses the shared control height");
   });
   const auto check_ink = kit::control_ink(EditorRole::checkbox);
@@ -246,13 +251,13 @@ void controls(const Gallery &gallery) {
       }
     }
   });
-  gallery.page("ColorButton", "rest,hover,pressed,focus,disabled", 2 * margin + 2 * column,
+  gallery.page("ColorButton", "painter specimen: rest,hover,pressed,focus,disabled", 2 * margin + 2 * column,
                2 * margin + 5 * pitch, [&](auto &) {
     for (std::size_t i = 0; i < buttons.size(); ++i) {
       const auto &sample = buttons[i];
       const EditorBounds box{margin, margin + static_cast<int>(i) * pitch, 2 * column, height};
       kit::paint_button(box, sample.state, ink);
-      const auto swatch = kit::paint_color_swatch(box, ink.accent, sample.state.enabled, ink);
+      const auto swatch = kit::paint_color_swatch(box, editor::current_editor_tokens().yes, sample.state.enabled, ink);
       const int pad = metric(Metric::swatch_inset);
       const int inset = swatch.x + swatch.width - box.x + pad;
       const auto disabled = kit::control_ink(EditorRole::label).disabled;
@@ -366,8 +371,8 @@ void menus(const Gallery &gallery, Fl_Window &owner) {
       }
     });
     for (bool context : {false, true}) {
-      const auto state = std::string(cue_state) + "; rest,highlighted,disabled,check,radio,divider";
-      gallery.page(std::string(context ? "ContextMenu" : "DropDownMenu") + suffix, state,
+      const auto state = std::string("illustrative commands; ") + cue_state + "; rest,highlighted,disabled,check,radio,divider";
+      gallery.page(std::string(context ? "ContextMenuSpecimen" : "DropDownMenuSpecimen") + suffix, state,
                    width + 2 * margin, 2 * margin + 5 * pitch + 3 * outline, [&](auto &) {
         const int y = margin + outline;
         kit::paint_menu_frame({margin, margin, width, 5 * pitch + 3 * outline}, ink);
@@ -456,9 +461,127 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
   gallery.page("OverlayPreview", "default draft panel", w, h, [&](auto &surface) { surface.draw(&preview); });
 }
 
+void production_samples(const Gallery &gallery, const editor::EditorAppearance &appearance) {
+  // Open the disposable profile through the normal editor. Its edits never
+  // publish or autosave; capture the real widgets, not replicas.
+  editor::EditorApp app;
+  app.session.set_change_listener({});
+  app.session.rescan();
+  app.build(editor::AppearanceLoad{appearance, {}});
+  if (!expect(app.session.has_document(), "the editor opens the isolated gallery profile")) return;
+  auto &window = Access::window(app);
+  window.position(20, 20);
+  window.show();
+  Fl::check();
+
+  struct PopupCapture {
+    const Gallery &gallery;
+    Fl_Window &document;
+    bool captured{};
+    static void run(void *data) {
+      auto &self = *static_cast<PopupCapture *>(data);
+      auto *popup = Fl::grab();
+      auto *owner = editor::popup_owner();
+      if (!popup || !owner) { self.document.hide(); return; }
+      const int first = owner->find_index("&New profile");
+      if (expect(first >= 0 && owner->menu()[first].active() &&
+                   owner->menu()[first].shortcut() == 0 && editor::popup_item_bounds(*owner, first),
+                 "tracked Profiles context contains its real command without a fabricated shortcut")) {
+        self.gallery.page("ContextMenu", "production Profiles commands", popup->w(), popup->h(),
+                          [&](auto &surface) { surface.draw(popup); });
+        self.captured = true;
+      }
+      const int key = Fl::e_keysym;
+      Fl::e_keysym = FL_Escape;
+      popup->handle(FL_KEYBOARD);
+      Fl::e_keysym = key;
+    }
+  } popup{gallery, window};
+  Fl::add_timeout(0, PopupCapture::run, &popup);
+  app.show_context_menu(editor::EditorMenuContext::profiles, false, EditorBounds{70, 72, 0, 0});
+  Fl::remove_timeout(PopupCapture::run, &popup);
+  expect(popup.captured && !Fl::grab(), "production Profiles popup is captured and dismissed");
+
+  Access::tabs(app)->value(Access::panel_tab(app));
+  app.tab_changed();
+  auto *field = Access::bar_height(app);
+  if (expect(field && field->visible_r(), "production Bar height is visible")) {
+    field->take_focus();
+    const auto before = app.session.document().profile().panels.front().bar.height;
+    field->value("0");
+    field->do_callback();
+    const auto description = editor::accessibility::accessible_description(*field);
+    auto &group = *field->parent();
+    const auto reason = std::to_string(layerc::core::min_bar_height) + "–" +
+                        std::to_string(layerc::core::max_bar_height) + " px.";
+    const Fl_Widget *line = nullptr;
+    for (int i = 0; i < group.children(); ++i) {
+      const auto *child = group.child(i);
+      if (child->visible_r() && child->label() && child->label() == reason) line = child;
+    }
+    if (expect(line && line->x() == field->x() && line->y() == field->y() + field->h() &&
+                 description.ends_with(reason) && std::string_view(field->value()) == "0" &&
+                 app.session.document().profile().panels.front().bar.height == before &&
+                 std::string_view(Access::status(app)->value()).starts_with(
+                     "Not autosaved — finish the invalid field."),
+               "production invalid number keeps its buffer and shows an accessible reason below")) {
+      const int top = field->y() - FL_NORMAL_SIZE - metric(Metric::outline);
+      const int pad = metric(Metric::gap_dialog);
+      const int height = line->y() + line->h() - top;
+      gallery.page("NumberFieldRefusal", "production invalid Bar height and associated reason",
+                   field->w() + 2 * pad, height + 2 * pad, [&](auto &surface) {
+        surface.draw(&group, group.x() - field->x() + pad, group.y() - top + pad);
+        // The neighboring labels are outside this specimen. Mask the margin
+        // after FLTK draws; a clip set before its surface translation moves.
+        const auto ground = kit::fl_of(editor::current_editor_tokens().background);
+        fl_rectf(0, pad + height, field->w() + 2 * pad, pad, ground);
+      });
+    }
+    field->value(std::to_string(before).c_str());
+    field->do_callback();
+    expect(!line || !line->visible(), "correcting the number hides its reason");
+  }
+  window.hide();
+
+  struct ColorCapture {
+    const Gallery &gallery;
+    std::uint32_t swatch;
+    bool captured{};
+    static void run(void *data) {
+      auto &self = *static_cast<ColorCapture *>(data);
+      auto *dialog = Fl::modal();
+      if (!dialog) return;
+      struct Close { Fl_Window &window; ~Close() { window.hide(); } } close{*dialog};
+      for (int i = 0; i < dialog->children(); ++i) {
+        auto *button = dynamic_cast<kit::ColorButton *>(dialog->child(i));
+        if (!button || !button->label() || std::string_view(button->label()) != "Choose Fill...") continue;
+        const auto ink = kit::control_ink(EditorRole::button, kit::rgb_of(button->color()));
+        if (!expect(button->swatch() == self.swatch && self.swatch != ink.accent,
+                    "production color button shows its profile swatch, not the accent")) return;
+        self.gallery.page("PanelColorButtons", "production chooser buttons and authored swatches",
+                          dialog->w(), dialog->h(), [&](auto &surface) { surface.draw(dialog); });
+        self.captured = true;
+        return;
+      }
+    }
+  };
+  const auto tokens = editor::current_editor_tokens();
+  const auto swatch = tokens.yes != tokens.accent ? tokens.yes : tokens.input;
+  ColorCapture color{gallery, swatch};
+  Fl::add_timeout(0, ColorCapture::run, &color);
+  const auto result = editor::edit_panel_colors({{swatch, tokens.input, tokens.border, tokens.text}});
+  Fl::remove_timeout(ColorCapture::run, &color);
+  expect(color.captured && !result, "production Panel colors is captured without changing the profile");
+}
+
 void gallery_contracts() {
   const layerc::test::EditorTestEnvironment isolated("layerc-fltk-kit-gallery", layerc::test::EditorTestScope::widget);
   layerc::test::require_fltk_editor_window();
+  auto profile = editor::make_new_profile();
+  profile.game.executable_name = "gallery.exe";
+  const auto path = layerc::platform::profile_directory() / "gallery.json";
+  if (!expect(layerc::platform::write_profile_file(path, layerc::core::serialize_profile_json(profile)).ok(),
+              "seed the isolated gallery profile")) return;
   fl_open_display();
   editor::install_editor_style();
   const auto directory = output_directory();
@@ -495,6 +618,7 @@ void gallery_contracts() {
         status_and_keys(gallery);
         tooltip(gallery, context, anchor);
         dialog_and_preview(gallery, context, appearance);
+        production_samples(gallery, appearance);
       };
       sample(EditorTheme::dark, "slate", false);
       sample(EditorTheme::copper, "copper", false);

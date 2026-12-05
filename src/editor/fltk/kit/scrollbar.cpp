@@ -26,10 +26,15 @@ void apply_scrollbar_metrics() {
 
 ScrollbarInk scrollbar_ink() {
   const auto colors = current_editor_tokens();
-  const bool system = !editor_style_contrast_palette() &&
-                      current_editor_style_appearance().theme == EditorTheme::system;
-  return {colors.input, system ? rgb_of(fl_inactive(FL_FOREGROUND_COLOR)) : colors.divider,
-          system ? control_border(colors.input) : colors.border, colors.secondary};
+  const bool contrast = editor_style_contrast_palette().has_value();
+  const bool system = !contrast && current_editor_style_appearance().theme == EditorTheme::system;
+  ScrollbarInk ink{colors.input, system ? rgb_of(fl_inactive(FL_FOREGROUND_COLOR)) : colors.divider,
+                   system ? control_border(colors.input) : colors.border, colors.secondary, {}};
+  if (contrast) {
+    if (colors.accent != ink.track && colors.accent != ink.thumb) ink.hot_thumb = colors.accent;
+    else ink.hot_outline = ink.track;
+  }
+  return ink;
 }
 
 ScrollbarGeometry scrollbar_geometry(const Fl_Scrollbar &bar, const bool leading_edge) {
@@ -64,6 +69,10 @@ void paint_scrollbar(const ScrollbarInk &ink, const ScrollbarGeometry &geometry,
   fill(geometry.track, ink.track);
   fill(geometry.edge, ink.edge);
   fill(geometry.thumb, hot ? ink.hot_thumb : ink.thumb);
+  if (hot && ink.hot_outline && geometry.thumb.width > 1 && geometry.thumb.height > 1) {
+    const auto &box = geometry.thumb;
+    fl_rect(box.x, box.y, box.width, box.height, fl_of(*ink.hot_outline));
+  }
 }
 
 bool ScrollbarPair::hot(const ScrollbarGeometry &geometry) const {

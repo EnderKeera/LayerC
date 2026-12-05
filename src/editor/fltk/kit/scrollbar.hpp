@@ -13,6 +13,7 @@ namespace layerc::editor::kit {
 
 struct ScrollbarInk {
   std::uint32_t track, edge, thumb, hot_thumb;
+  std::optional<std::uint32_t> hot_outline;
 };
 
 struct ScrollbarGeometry {

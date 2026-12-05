@@ -184,9 +184,13 @@ void check_paint(ScrollPaintWindow &window, kit::ListBrowser &list, editor::Edit
   const auto hg = kit::scrollbar_geometry(h, true);
   const auto ink = kit::scrollbar_ink();
   const auto tokens = editor::current_editor_tokens();
-  expect(ink.track == tokens.input && ink.hot_thumb == tokens.secondary,
-         "scrollbar ground and hover follow theme tokens");
-  if (editor::current_editor_style_appearance().theme != EditorTheme::system)
+  const bool contrast = editor::editor_style_contrast_palette().has_value();
+  const bool distinct_highlight = tokens.accent != tokens.input && tokens.accent != tokens.border;
+  expect(ink.track == tokens.input &&
+             ink.hot_thumb == (contrast && distinct_highlight ? tokens.accent : tokens.secondary) &&
+             ink.hot_outline == (contrast && !distinct_highlight ? std::optional{tokens.input} : std::nullopt),
+         "scrollbar ground and hover follow the preset or system contrast tokens");
+  if (contrast || editor::current_editor_style_appearance().theme != EditorTheme::system)
     expect(ink.edge == tokens.divider && ink.thumb == tokens.border,
            "preset and contrast track borders use divider and border");
   expect(v.w() == kit::metric(Metric::scrollbar_track) && h.h() == v.w(),
@@ -212,13 +216,19 @@ void check_paint(ScrollPaintWindow &window, kit::ListBrowser &list, editor::Edit
          "both orientations paint the resting thumb, content edge and corner");
   move_pointer(window, vx, vy);
   const ScrollPixels hot_list(window);
-  expect(hot_list.at(vx, vy) == ink.hot_thumb && hot_list.at(hx, hy) == ink.thumb,
-         "list thumb hover uses secondary without recoloring the pane");
+  expect(hot_list.at(vx, vy) == ink.hot_thumb && hot_list.at(hx, hy) == ink.thumb &&
+             hot_list.at(vg.thumb.x, vy) == ink.hot_outline.value_or(ink.hot_thumb) &&
+             (hot_list.at(vx, vy) != rest.at(vx, vy) ||
+              hot_list.at(vg.thumb.x, vy) != rest.at(vg.thumb.x, vy)),
+         "vertical hover has a visible cue without recoloring the pane");
   hot_list.save(dir, name + "-list");
   move_pointer(window, hx, hy);
   const ScrollPixels hot_pane(window);
-  expect(hot_pane.at(vx, vy) == ink.thumb && hot_pane.at(hx, hy) == ink.hot_thumb,
-         "leaving the list restores its thumb and hovering the pane highlights only its thumb");
+  expect(hot_pane.at(vx, vy) == ink.thumb && hot_pane.at(hx, hy) == ink.hot_thumb &&
+             hot_pane.at(hx, hg.thumb.y) == ink.hot_outline.value_or(ink.hot_thumb) &&
+             (hot_pane.at(hx, hy) != rest.at(hx, hy) ||
+              hot_pane.at(hx, hg.thumb.y) != rest.at(hx, hg.thumb.y)),
+         "leaving the list restores its thumb and horizontal hover has a visible cue");
   hot_pane.save(dir, name + "-pane");
   move_pointer(window, h.x() + 1, hy);
   expect(ScrollPixels(window).at(hx, hy) == ink.thumb, "the track end is not a hovered thumb");

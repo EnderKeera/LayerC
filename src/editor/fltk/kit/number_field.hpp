@@ -25,6 +25,9 @@ public:
   NumberField(int x, int y, int width, const char *label, NumberFieldDomain domain,
               const char *step_description);
   int handle(int event) override;
+  // Create the optional error line as a sibling in the field's owning group.
+  void add_error_line();
+  void error(std::string_view message);
 
 private:
   [[nodiscard]] std::optional<a11y::Range> number_range() const override;
@@ -34,6 +37,7 @@ private:
   [[nodiscard]] double scale() const noexcept { return domain_.seconds ? 1000.0 : 1.0; }
 
   NumberFieldDomain domain_;
+  Fl_Box *error_line_{};
 };
 
 } // namespace layerc::editor::kit

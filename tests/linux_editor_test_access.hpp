@@ -4,6 +4,7 @@
 // them through this friend struct instead of public Fl_* members.
 #include "editor_app.hpp"
 #include "editor_style.hpp"
+#include "kit/number_field.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>

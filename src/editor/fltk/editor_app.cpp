@@ -135,33 +135,36 @@ void EditorApp::refresh() {
 bool EditorApp::apply_fields(const bool text_change) {
   if (const auto error = apply_field_buffers(text_change)) {
     // Repeated on every keystroke while the field stays invalid.
-    report(StatusKind::failure, *error, StatusVoice::changed);
+    report(StatusKind::failure, error->inline_number ? invalid_number_status : error->message,
+           StatusVoice::changed);
     return false;
   }
   return true;
 }
 
-std::optional<std::string> EditorApp::apply_field_buffers(const bool text_change) {
+std::optional<FieldBufferError> EditorApp::apply_field_buffers(const bool text_change) {
   if (!session.has_document()) return std::nullopt;
-  if (automation && active_tab_ == automation->group())
-    return automation->apply_pending();
+  if (automation && active_tab_ == automation->group()) {
+    if (auto error = automation->apply_pending()) return FieldBufferError{std::move(*error)};
+    return std::nullopt;
+  }
   auto candidate = session.document().profile();
-  std::string parse_error;
+  std::optional<FieldBufferError> error;
   if (active_tab_ == profile_tab) {
     profile_page_->read(candidate);
   } else if (active_tab_ == cooldown_tab) {
     if (const auto index = cooldown_index())
-      parse_error = cooldown_page_->read(candidate.cooldowns[*index]).value_or("");
+      error = cooldown_page_->read(candidate.cooldowns[*index]);
   } else if (active_tab_ == panel_tab) {
     if (const auto index = panel_index())
-      parse_error = panel_page_->read(candidate.panels[*index]).value_or("");
+      error = panel_page_->read(candidate.panels[*index]);
   }
-  std::optional<std::string> error;
-  if (!parse_error.empty()) error = std::move(parse_error);
-  else error = session.edit([&](auto &profile) { profile = std::move(candidate); }, text_change);
+  if (!error)
+    if (auto failure = session.edit([&](auto &profile) { profile = std::move(candidate); }, text_change))
+      error = FieldBufferError{std::move(*failure)};
   pending_fields_ = error.has_value();
-  if (error) return "Invalid input: " + *error;
-  return std::nullopt;
+  if (error) error->message.insert(0, "Invalid input: ");
+  return error;
 }
 
 void EditorApp::module_fields_changed(const bool pending) {
@@ -230,7 +233,7 @@ bool EditorApp::save() {
   if (const auto error = apply_field_buffers()) {
     saving_ = false;
     observed_generation_ = session.edit_generation();
-    report(StatusKind::failure, "Not saved. " + *error);
+    report(StatusKind::failure, "Not saved. " + error->message);
     return false;
   }
   session.end_text_edit();

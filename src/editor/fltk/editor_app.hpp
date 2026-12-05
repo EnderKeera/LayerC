@@ -129,8 +129,6 @@ public:
   void selection_changed(Fl_Widget *widget);
   void tab_changed();
   [[nodiscard]] bool apply_fields(bool text_change = false);
-  // The typed failure text of the visible field buffers, without reporting.
-  [[nodiscard]] std::optional<std::string> apply_field_buffers(bool text_change = false);
   [[nodiscard]] bool save();
   [[nodiscard]] bool flush_autosave();
   [[nodiscard]] bool may_leave();
@@ -151,6 +149,8 @@ public:
   [[nodiscard]] std::optional<TaskCandidate> window_target(TaskRequest request);
 
 private:
+  static constexpr auto invalid_number_status = "Not autosaved — finish the invalid field.";
+  [[nodiscard]] std::optional<FieldBufferError> apply_field_buffers(bool text_change = false);
   EditorApp(SteadyTimeout::Now now, SteadyTimeout::Scheduler scheduler);
   const SteadyTimeout::Now timer_now_;
   const SteadyTimeout::Scheduler timer_scheduler_;

@@ -27,21 +27,28 @@ struct Panel;
 namespace layerc::editor {
 class EditorApp;
 class EditorStatusMark;
+namespace kit { class NumberField; }
+
+struct FieldBufferError {
+  std::string message;
+  bool inline_number{};
+};
 
 // Adds an authored name as a labelled choice item ('/' and '&' are text).
 void add_choice(Fl_Choice &choice, const std::string &name);
 
 [[nodiscard]] Fl_Box *make_disabled_reason(int x, int y, int width, int height);
 
-enum class NumberStep { none, duration, bar_width, bar_height };
+enum class NumberStep { duration, bar_width, bar_height };
 
 // Builds the main window's standard controls with EditorApp's field, selection
 // and command callbacks. Geometry and creation order belong to the callers.
 class FormBuilder final {
 public:
   explicit FormBuilder(EditorApp &app) noexcept : app_(app) {}
-  [[nodiscard]] Fl_Input *input(int x, int y, int width, const char *label,
-                                NumberStep step = NumberStep::none);
+  [[nodiscard]] Fl_Input *input(int x, int y, int width, const char *label);
+  [[nodiscard]] kit::NumberField *number_input(int x, int y, int width, const char *label,
+                                               NumberStep step);
   [[nodiscard]] Fl_Choice *choice(int x, int y, int width, const char *label,
                                   const char *items);
   [[nodiscard]] Fl_Check_Button *check(int x, int y, int width, const char *label);
@@ -50,6 +57,7 @@ public:
   [[nodiscard]] Fl_Button *button(int x, int y, int width, const char *label,
                                   EditorCommand action);
 private:
+  void bind_input(Fl_Input &field);
   EditorApp &app_;
 };
 
@@ -133,8 +141,7 @@ public:
                  std::optional<std::size_t> selected);
   void show(const layerc::core::GameProfile &profile, std::optional<std::size_t> index);
   // The F17 field-specific messages, verbatim, or nullopt when the buffer is valid.
-  [[nodiscard]] std::optional<std::string>
-  read(layerc::core::CooldownDefinition &item) const;
+  [[nodiscard]] std::optional<FieldBufferError> read(layerc::core::CooldownDefinition &item) const;
   void focus_name();
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
@@ -142,7 +149,7 @@ private:
   friend struct EditorAppTestAccess;
   [[nodiscard]] ContextBrowser *list() const { return cooldowns_; }
   [[nodiscard]] Fl_Input *name() const { return cooldown_name_; }
-  [[nodiscard]] Fl_Input *duration() const { return duration_; }
+  [[nodiscard]] Fl_Input *duration() const;
   [[nodiscard]] Fl_Input *active_duration() const { return active_duration_; }
   [[nodiscard]] Fl_Input *charges() const { return charges_; }
   [[nodiscard]] Fl_Choice *recovery() const { return recovery_; }
@@ -154,7 +161,8 @@ private:
   Fl_Button *remove_{};
   Fl_Box *remove_reason_{};
   Fl_Input *cooldown_name_{};
-  Fl_Input *duration_{}, *active_duration_{};
+  kit::NumberField *duration_{};
+  Fl_Input *active_duration_{};
   Fl_Input *charges_{};
   Fl_Choice *recovery_{};
   Fl_Choice *retrigger_{};
@@ -199,7 +207,7 @@ public:
   void fill_list(const layerc::core::GameProfile &profile,
                  std::optional<std::size_t> selected);
   void show(const layerc::core::GameProfile &profile, std::optional<std::size_t> selected);
-  [[nodiscard]] std::optional<std::string> read(layerc::core::Panel &item) const;
+  [[nodiscard]] std::optional<FieldBufferError> read(layerc::core::Panel &item) const;
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
   void show_position(bool active);
@@ -214,7 +222,8 @@ private:
   EditorApp &app_;
   Fl_Group *panel_tab_{}, *panel_fields_{};
   ContextBrowser *panels_{};
-  Fl_Input *panel_name_{}, *anchor_x_{}, *anchor_y_{}, *bar_width_{}, *bar_height_{};
+  Fl_Input *panel_name_{}, *anchor_x_{}, *anchor_y_{};
+  kit::NumberField *bar_width_{}, *bar_height_{};
   Fl_Input *fill_{}, *background_{}, *border_{}, *text_color_{};
   Fl_Choice *layout_{}, *style_{};
   Fl_Check_Button *show_text_{}, *hide_ready_{};

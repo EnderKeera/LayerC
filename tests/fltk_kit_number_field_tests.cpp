@@ -1,4 +1,5 @@
 #include "a11y/fltk_semantics.hpp"
+#include "accessible_widgets.hpp"
 #include "editor_test_environment.hpp"
 #include "linux_editor_test_access.hpp"
 #include "profile_edit.hpp"
@@ -94,11 +95,18 @@ void fltk_kit_number_field_contracts() {
 
   field->value("nan");
   field->do_callback();
+  const auto durable = layerc::test::read_file(app.session.document().path());
   expect(std::string_view(field->value()) == "nan" && fixture.duration() == initial &&
              !editor::a11y::range_of(*field), "invalid text stays editable without publishing a number");
+  expect(!app.flush_autosave() && layerc::test::read_file(app.session.document().path()) == durable &&
+             std::string_view(Access::status(app)->value()).starts_with("Not autosaved — finish the invalid field.") &&
+             editor::accessibility::accessible_description(*field).ends_with("Use 0.001–86400 s."),
+         "a rejected numeric buffer exposes its reason and never reaches the durable profile");
   if (!expect(field->take_focus() && Fl::focus() == field, "refocus Duration to correct invalid text")) return;
   expect(dispatch(*field, FL_KEYDOWN, FL_Up) && fixture.duration() == 200ms,
          "explicit stepping with no usable number starts at the stepping minimum");
+  expect(editor::accessibility::accessible_description(*field) == field->tooltip(),
+         "a valid step clears the numeric error and retains the step description");
   expect(dispatch(*field, FL_KEYDOWN, FL_Down, FL_SHIFT) && fixture.duration() == 100ms,
          "Duration clamps at its stepping minimum");
   field->value("0.001");
