@@ -45,7 +45,8 @@ Fl_Menu_ *menu_owner(const Target &target) {
   return target.kind == TargetKind::menu_item ? dynamic_cast<Fl_Menu_ *>(target.widget) : nullptr;
 }
 Fl_Input_ *input_of(const Target &target) {
-  return target.kind == TargetKind::widget ? dynamic_cast<Fl_Input_ *>(target.widget) : nullptr;
+  return target.kind == TargetKind::widget || target.kind == TargetKind::number_edit
+             ? dynamic_cast<Fl_Input_ *>(target.widget) : nullptr;
 }
 
 // The menu a node expands: a drop-down widget owns its popup, a submenu title
@@ -399,6 +400,7 @@ Role role_of(const Target &target) {
   if (target.kind == TargetKind::application) return Role::application;
   if (!live(target) || !w) return Role::group;
   if (target.kind == TargetKind::row) return Role::list_row;
+  if (target.kind == TargetKind::number_edit) return Role::text_field;
   if (target.kind == TargetKind::menu_item) {
     const auto *item = menu_item_of(target);
     if (item && item->submenu()) return Role::menu;
@@ -448,7 +450,7 @@ std::string name(const Target &target) {
     const auto *item = menu_item_of(target);
     return item ? valid_utf8(clean_label(item->label())) : "";
   }
-  case TargetKind::widget: break;
+  case TargetKind::widget: case TargetKind::number_edit: break;
   }
   const auto label = clean_label(w->label());
   // A registered name wins over the label: it is what the control says
@@ -468,7 +470,7 @@ std::string description(const Target &target, std::string inherited) {
   auto *w = target.widget;
   if (!live(target)) return {};
   std::string text;
-  if (w && target.kind == TargetKind::widget) {
+  if (w && (target.kind == TargetKind::widget || target.kind == TargetKind::number_edit)) {
     text = accessibility::accessible_description(*w);
     if (text.empty() && !clean_label(w->label()).empty() && w->tooltip()) text = w->tooltip();
   }
@@ -527,7 +529,7 @@ States states(const Target &target) {
   result.showing = showing(target);
   const bool is_enabled = enabled(target);
   result.disabled = !is_enabled;
-  if (target.kind == TargetKind::widget && w) {
+  if (w && (target.kind == TargetKind::widget || target.kind == TargetKind::number_edit)) {
     if (auto *window = dynamic_cast<Fl_Window *>(w)) {
       result.modal = window->modal() != 0;
       result.active = Fl::focus() != nullptr && Fl::focus()->top_window() == window;

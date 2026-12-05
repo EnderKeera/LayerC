@@ -289,7 +289,7 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
     refresh_timer.cancel();
     stale = false;
     // Scroll and caret geometry settle in FLTK's own draw pass.
-    const Snapshot full = tree.snapshot();
+    const Snapshot full = tree.snapshot(NumberFieldLayout::edit_child);
     std::optional<AdaptorError> failure;
     HWND caret_owner{};
     Bounds caret_bounds{};

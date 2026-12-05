@@ -1,6 +1,7 @@
 #include "fltk_tree.hpp"
 
 #include "../accessible_widgets.hpp"
+#include "fltk_hooks.hpp"
 #include "input.hpp"
 #include "text_metrics.hpp"
 #include "window_geometry.hpp"
@@ -25,7 +26,7 @@
 namespace layerc::editor::a11y {
 namespace {
 
-// Target as an identity: one widget, one browser row, one inline menu item.
+// Identity includes the part of the widget, not just its address.
 struct Key {
   Fl_Widget *widget{};
   TargetKind kind{TargetKind::widget};
@@ -140,7 +141,7 @@ struct FltkTree::Impl {
   }
 
   [[nodiscard]] NodeId visit(const Target &target, NodeId parent, Snapshot &snapshot,
-                             std::vector<std::pair<Target, NodeId>> &next,
+                             NumberFieldLayout numbers, std::vector<std::pair<Target, NodeId>> &next,
                              const std::map<NodeId, std::vector<Target>> &previous_children) {
     const auto id = slot(target, parent);
     next.emplace_back(target, parent);
@@ -154,9 +155,19 @@ struct FltkTree::Impl {
     node.states = states(target);
     node.keybinding = keybinding(target);
     node.actions = action_names(target);
-    if (auto *const widget = target.widget; widget && target.kind == TargetKind::widget) {
+    auto *const widget = target.widget;
+    const bool whole_widget = target.kind == TargetKind::widget && widget;
+    const bool split = whole_widget && numbers == NumberFieldLayout::edit_child &&
+                       dynamic_cast<const NumberValue *>(widget) && dynamic_cast<Fl_Input_ *>(widget);
+    if (split) {
+      // The real input is the only tab stop. Its Edit owns focus and the
+      // caret; the spinner parent stays addressable for range actions.
+      node.states.focusable = node.states.focused = node.states.editable = false;
+    } else if (whole_widget || target.kind == TargetKind::number_edit) {
       if (auto *field = dynamic_cast<Fl_Input_ *>(widget))
         node.text = exportable(node.states, field_text(*field, &metrics));
+    }
+    if (whole_widget) {
       if (const auto *choice = dynamic_cast<const Fl_Choice *>(widget)) {
         // A non-editable combo exposes its committed label, not popup focus.
         node.value = valid_utf8(clean_label(choice->text()));
@@ -177,8 +188,11 @@ struct FltkTree::Impl {
     std::vector<Target> previous_list;
     if (const auto found = previous_children.find(id); found != previous_children.end())
       previous_list = found->second;
+    if (split)
+      node.children.push_back(visit({widget, TargetKind::number_edit}, id, snapshot,
+                                    numbers, next, previous_children));
     for (const auto &child : desired_children(target, previous_list))
-      node.children.push_back(visit(child, id, snapshot, next, previous_children));
+      node.children.push_back(visit(child, id, snapshot, numbers, next, previous_children));
     snapshot.nodes[id] = std::move(node);
     return id;
   }
@@ -204,7 +218,7 @@ struct FltkTree::Impl {
 FltkTree::FltkTree() : impl_(std::make_unique<Impl>()) {}
 FltkTree::~FltkTree() = default;
 
-Snapshot FltkTree::snapshot() {
+Snapshot FltkTree::snapshot(NumberFieldLayout numbers) {
   // One pass: every menu's size is walked once, not once per question, and
   // every exported field's text geometry once per glyph.
   TreePass pass;
@@ -216,14 +230,15 @@ Snapshot FltkTree::snapshot() {
   for (const auto &[target, parent] : impl_->previous) previous_children[parent].push_back(target);
   std::vector<std::pair<Target, NodeId>> next;
   next.reserve(impl_->previous.size() + 16);
-  (void)impl_->visit({nullptr, TargetKind::application, 0}, no_node, snapshot, next,
-                     previous_children);
+  (void)impl_->visit({nullptr, TargetKind::application, 0}, no_node, snapshot, numbers,
+                     next, previous_children);
   impl_->finish(next);
-  for (const auto &[widget, id] : impl_->widgets) {
-    const auto *label = accessibility::accessible_label(*widget);
+  for (const auto &[key, entry] : impl_->live) {
+    if (key.kind != TargetKind::widget && key.kind != TargetKind::number_edit) continue;
+    const auto *label = accessibility::accessible_label(*key.widget);
     if (label) {
       const auto label_id = id_for(*label);
-      if (label_id != no_node) snapshot.nodes.at(id).labelled_by = {label_id};
+      if (label_id != no_node) snapshot.nodes.at(entry->id).labelled_by = {label_id};
     }
   }
   return snapshot;

@@ -67,8 +67,8 @@ std::optional<ModelError> validate(const Snapshot &snapshot) {
     if (node.range) {
       const auto &r = *node.range;
       if (!std::isfinite(r.minimum) || !std::isfinite(r.maximum) ||
-          !std::isfinite(r.step) || !std::isfinite(r.value) ||
-          r.minimum > r.maximum || r.step < 0 ||
+          !std::isfinite(r.step) || !std::isfinite(r.large_step) || !std::isfinite(r.value) ||
+          r.minimum > r.maximum || r.step < 0 || r.large_step < r.step ||
           r.value < r.minimum || r.value > r.maximum)
         return error(id, "invalid accessibility numeric range");
     }

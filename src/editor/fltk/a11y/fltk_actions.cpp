@@ -63,8 +63,8 @@ void queue_callback(Fl_Widget &widget) {
 }
 
 Fl_Input_ *input_of(const Target &target) {
-  if (target.kind != TargetKind::widget || target.widget == nullptr) return nullptr;
-  return dynamic_cast<Fl_Input_ *>(target.widget);
+  return target.kind == TargetKind::widget || target.kind == TargetKind::number_edit
+             ? dynamic_cast<Fl_Input_ *>(target.widget) : nullptr;
 }
 
 Fl_Valuator *valuator_of(const Target &target) {

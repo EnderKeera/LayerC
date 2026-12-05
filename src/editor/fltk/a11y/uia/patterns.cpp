@@ -115,7 +115,7 @@ public:
     return read(result, &Range::minimum);
   }
   HRESULT STDMETHODCALLTYPE get_LargeChange(double *result) override {
-    return read(result, &Range::step);
+    return read(result, &Range::large_step);
   }
   HRESULT STDMETHODCALLTYPE get_SmallChange(double *result) override {
     return read(result, &Range::step);

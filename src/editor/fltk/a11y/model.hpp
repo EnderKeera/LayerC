@@ -51,6 +51,7 @@ struct Text {
 
 struct Range {
   double minimum{}, maximum{}, step{}, value{};
+  double large_step{step};
 };
 
 // Scrollable content: percentages, and -1 for an axis that cannot scroll.

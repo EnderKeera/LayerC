@@ -162,17 +162,64 @@ void windows_fltk_number_field_range() {
     if (!uia::ok(number->GetCurrentPatternAs(UIA_RangeValuePatternId, IID_IUIAutomationRangeValuePattern,
                                             reinterpret_cast<void **>(range.put())), "UIA RangeValue") ||
         !expect(static_cast<bool>(range), "Duration exposes a UIA RangeValue pattern")) return;
-    double minimum{}, maximum{}, step{}, current{};
+    double minimum{}, maximum{}, step{}, large_step{}, current{};
     expect(SUCCEEDED(range->get_CurrentMinimum(&minimum)) && minimum == 0.001 &&
                SUCCEEDED(range->get_CurrentMaximum(&maximum)) && maximum == 86400.0 &&
                SUCCEEDED(range->get_CurrentSmallChange(&step)) && step == 0.1 &&
+               SUCCEEDED(range->get_CurrentLargeChange(&large_step)) && large_step == 1.0 &&
                SUCCEEDED(range->get_CurrentValue(&current)) && current == 1.234,
-           "UIA publishes Duration bounds, key step and exact millisecond value in seconds");
+           "UIA publishes Duration bounds, ordinary and Shift steps, and exact milliseconds");
+
+    uia::Ref<IUIAutomationTreeWalker> walker;
+    uia::Ref<IUIAutomationElement> edit;
+    if (!uia::ok(api.automation->get_ControlViewWalker(walker.put()), "UIA control walker") || !walker ||
+        !uia::ok(walker->GetFirstChildElement(number.get(), edit.put()), "walk the Spinner child") ||
+        !expect(static_cast<bool>(edit), "the Spinner contains an Edit")) return;
+    expect(SUCCEEDED(edit->get_CurrentControlType(&kind)) && kind == UIA_EditControlTypeId,
+           "the Spinner child is an Edit control");
+    const auto text = uia::text_of(*edit);
+    uia::Ref<IUIAutomationValuePattern> edit_value;
+    if (!text || !uia::ok(edit->GetCurrentPatternAs(UIA_ValuePatternId, IID_IUIAutomationValuePattern,
+                        reinterpret_cast<void **>(edit_value.put())), "the Edit owns the text Value") ||
+        !expect(static_cast<bool>(edit_value), "Duration's child is editable")) return;
+    const auto buffer_is = [&](std::wstring_view expected) {
+      const auto doc = uia::document_of(*text);
+      return doc && uia::range_text(*doc) == expected;
+    };
+    expect(buffer_is(L"1.234"), "the child holds the field's original text");
+    uia::Ref<IUnknown> pattern;
+    (void)number->GetCurrentPattern(UIA_TextPatternId, pattern.put());
+    expect(!pattern, "the Spinner does not also own the text pattern");
+    (void)edit->GetCurrentPattern(UIA_RangeValuePatternId, pattern.put());
+    expect(!pattern, "the child does not also own the numeric range");
+    if (!uia::ok(edit->SetFocus(), "set focus through the Edit child")) return;
+    expect(uia::wait_for([&] {
+      BOOL edit_focus{}, spinner_focus{};
+      return SUCCEEDED(edit->get_CurrentHasKeyboardFocus(&edit_focus)) && edit_focus &&
+             SUCCEEDED(number->get_CurrentHasKeyboardFocus(&spinner_focus)) && !spinner_focus;
+    }), "only the Edit child reports the real input focus");
+
+    const uia::String invalid(L"nan"), corrected(L"1.234");
+    if (!uia::ok(edit_value->SetValue(invalid.value), "enter an invalid numeric buffer through the Edit")) return;
+    expect(uia::wait_for([&] { return buffer_is(L"nan"); }),
+           "the same Edit preserves invalid text");
+    // The platform may return a default through a client pattern obtained
+    // earlier. It must not report the last accepted value as the current one.
+    expect(FAILED(range->get_CurrentValue(&current)) || current == 0.0,
+           "a previously obtained pattern does not report the old value for an invalid buffer");
+    expect(uia::wait_for([&] {
+      (void)number->GetCurrentPattern(UIA_RangeValuePatternId, pattern.put());
+      return !pattern;
+    }), "the invalid Spinner no longer exposes a new RangeValue pattern");
+    if (!uia::ok(edit_value->SetValue(corrected.value), "correct the invalid buffer through the same Edit")) return;
+    expect(uia::wait_for([&] {
+      return buffer_is(L"1.234") && SUCCEEDED(range->get_CurrentValue(&current)) && current == 1.234;
+    }), "correcting the buffer restores the range without replacing either accessible node");
     expect(range->SetValue(0.0) == E_INVALIDARG, "UIA rejects an out-of-range Duration");
     if (!uia::ok(range->SetValue(2.751), "set Duration through UIA RangeValue")) return;
     expect(uia::wait_for([&] {
-      return SUCCEEDED(range->get_CurrentValue(&current)) && current == 2.751;
-    }), "UIA publishes the new Duration with millisecond precision");
+      return SUCCEEDED(range->get_CurrentValue(&current)) && current == 2.751 && buffer_is(L"2.751");
+    }), "a RangeValue write updates the numeric parent and the Edit child");
   });
   while (!done.load()) Fl::wait(.01);
   client.join();

@@ -10,6 +10,9 @@
 #include <string_view>
 
 namespace layerc::editor::kit {
+namespace {
+constexpr int shift_step_multiplier = 10;
+}
 
 NumberField::NumberField(const int x, const int y, const int width, const char *label,
                          const NumberFieldDomain domain, const char *step_description)
@@ -24,7 +27,7 @@ int NumberField::handle(const int event) {
     const std::int64_t steps = event == FL_KEYDOWN ? (key == FL_Up ? 1 : key == FL_Down ? -1 : 0)
         : event == FL_MOUSEWHEEL ? -static_cast<std::int64_t>(Fl::event_dy()) : 0;
     if (steps != 0) {
-      step_by(steps * (Fl::event_shift() ? 10 : 1));
+      step_by(steps * (Fl::event_shift() ? shift_step_multiplier : 1));
       return 1;
     }
   }
@@ -66,10 +69,10 @@ std::optional<a11y::Range> NumberField::number_range() const {
     if (!whole) return std::nullopt;
     units = *whole;
   }
+  const double step = static_cast<double>(domain_.step) / scale();
   return a11y::Range{static_cast<double>(domain_.minimum) / scale(),
-                     static_cast<double>(domain_.maximum) / scale(),
-                     static_cast<double>(domain_.step) / scale(),
-                     static_cast<double>(units) / scale()};
+                     static_cast<double>(domain_.maximum) / scale(), step,
+                     static_cast<double>(units) / scale(), step * shift_step_multiplier};
 }
 
 bool NumberField::replace_number(const double number) {

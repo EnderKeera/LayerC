@@ -10,8 +10,11 @@ class Fl_Widget;
 
 namespace layerc::editor::a11y {
 
-// Exports the live FLTK widget tree as the toolkit-free model: one node per
-// widget, browser row and inline menu item, in reading order. Toolkit only:
+// Protocols differ on whether a spin button owns its text or wraps an Edit.
+enum class NumberFieldLayout { inline_text, edit_child };
+
+// Exports the live FLTK widget tree as the toolkit-free model in reading order.
+// Toolkit only:
 // the FLTK thread calls snapshot(), an adaptor publishes the result into Model,
 // and the tree never publishes itself. Ids are stable while a target survives
 // and are never reused, including after clear().
@@ -22,7 +25,7 @@ public:
   FltkTree(const FltkTree &) = delete;
   FltkTree &operator=(const FltkTree &) = delete;
 
-  [[nodiscard]] Snapshot snapshot();
+  [[nodiscard]] Snapshot snapshot(NumberFieldLayout numbers = NumberFieldLayout::inline_text);
   // The target a snapshot's node id named, or nothing once its widget was
   // deleted or the target left the tree.
   [[nodiscard]] std::optional<Target> target(NodeId id) const;

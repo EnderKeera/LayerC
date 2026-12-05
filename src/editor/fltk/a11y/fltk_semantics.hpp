@@ -24,8 +24,8 @@ namespace layerc::editor::a11y {
 class RowGeometry;
 
 // The equivalent of an ATK object's identity: a whole widget, one browser row,
-// or one inline menu item of a menu widget.
-enum class TargetKind { application, widget, row, menu_item };
+// an inline menu item of a menu widget, or a number field's editing part.
+enum class TargetKind { application, widget, row, menu_item, number_edit };
 
 struct Target {
   Fl_Widget *widget{};

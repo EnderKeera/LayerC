@@ -50,6 +50,10 @@ void validated_atomic_publication() {
   bad = fixture();
   bad.nodes.at(2).range = Range{0, 10, 1, 11};
   expect(model.publish(bad).has_value(), "out-of-range number rejected");
+  bad.nodes.at(2).range = Range{0, 10, 1, 4, 0.5};
+  expect(model.publish(bad).has_value(), "a large step smaller than the ordinary step is rejected");
+  bad.nodes.at(2).range->large_step = std::numeric_limits<double>::infinity();
+  expect(model.publish(bad).has_value(), "a non-finite large step is rejected");
 }
 
 void text_geometry_is_validated_atomically() {
