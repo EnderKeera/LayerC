@@ -17,6 +17,8 @@
 #include <string_view>
 #include <type_traits>
 
+class Fl_Window;
+
 namespace layerc::editor {
 
 // LayerE's flat, square look on every FLTK surface, matching the Windows
@@ -26,6 +28,10 @@ namespace layerc::editor {
 // fontconfig's sans) for FLTK's sans faces, at a size the fixed form geometry
 // fits. Call once after the display opens and before any widget is built.
 void install_editor_style();
+
+// FLTK retains the last paint target even after it is destroyed. Only
+// resolve it through the live window list; an offscreen widget can have none.
+[[nodiscard]] const Fl_Window *live_paint_window() noexcept;
 
 // The menu bar's box once the style is installed, else FL_UP_BOX.
 [[nodiscard]] Fl_Boxtype editor_menu_bar_box() noexcept;

@@ -1,5 +1,6 @@
 #include "a11y/fltk_tree.hpp"
 #include "accessible_widgets.hpp"
+#include "editor_scroll.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
 #include "kit/layout.hpp"
@@ -13,12 +14,21 @@
 #include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Input.H>
 #include <FL/fl_draw.H>
+#ifdef _WIN32
+#include <FL/platform.H>
+#endif
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
 #include <memory>
 #include <string>
 #include <string_view>
+
+namespace layerc::test { void press_dialog_key(Fl_Window &window, int key); }
 
 namespace {
 namespace editor = layerc::editor;
@@ -101,7 +111,7 @@ void form_contract() {
   auto &choice = *new editor::EditorChoice(0, 0, 0, 0);
   const auto &combo_label = form.field_row("Longest field &label", choice, 110);
   const auto &field_hint = form.hint(choice, "A hint for the menu.");
-  form.gap(Metric::section_gap);
+  form.gap_row(Metric::section_gap);
   auto &check = *new Fl_Check_Button(0, 0, 0, 0,
       "&Check a long enough label to wrap on a narrow dialog instead of losing the words about the setting");
   form.check_row(check);
@@ -188,9 +198,17 @@ void form_contract() {
          "frame moves only as far as needed for the decorated window to fit the work area");
 }
 
+kit::Form *options_form(editor::OptionsWindow &options) {
+  auto *scroll = dynamic_cast<editor::EditorScroll *>(options.child(0));
+  if (!scroll) return nullptr;
+  for (int i = 0; i < scroll->children(); ++i)
+    if (auto *form = dynamic_cast<kit::Form *>(scroll->child(i))) return form;
+  return nullptr;
+}
+
 void options_contract() {
   editor::OptionsWindow options({}, {}, 335, {}, {}, {});
-  auto *form = dynamic_cast<kit::Form *>(options.child(0));
+  auto *form = options_form(options);
   auto *row = dynamic_cast<kit::ButtonRow *>(options.child(1));
   if (!expect(form && row, "Options uses the kit grid and flex row")) return;
   const Fl_Choice *choice = nullptr;
@@ -243,6 +261,107 @@ void options_contract() {
          "live Options refits back to its initial geometry without rebuilding");
 }
 
+void capture_options(Fl_Window &options, const char *name) {
+#ifdef _WIN32
+  constexpr auto variable = L"LAYERC_TEST_KIT_LAYOUT_CAPTURES";
+  const auto size = GetEnvironmentVariableW(variable, nullptr, 0);
+  if (!size) return;
+  std::wstring directory(size, L'\0');
+  const auto copied = GetEnvironmentVariableW(variable, directory.data(), size);
+  if (copied == 0 || copied >= size) return;
+  directory.resize(copied);
+#else
+  const auto *directory = std::getenv("LAYERC_TEST_KIT_LAYOUT_CAPTURES");
+  if (!directory || !*directory) return;
+#endif
+  Fl_Image_Surface surface(options.w(), options.h());
+  surface.draw(&options);
+  const std::unique_ptr<Fl_RGB_Image> image(surface.image());
+  if (!expect(image && image->d() == 3, "Options capture provides RGB pixels")) return;
+  std::ofstream out(std::filesystem::path(directory) / name, std::ios::binary);
+  const int width = image->data_w(), height = image->data_h();
+  const int stride = image->ld() ? image->ld() : 3 * width;
+  out << "P6\n" << width << ' ' << height << "\n255\n";
+  for (int y = 0; y < height; ++y)
+    out.write(image->data()[0] + y * stride, 3 * width);
+  expect(out.good(), "write the Options capture");
+}
+
+void options_constrained_scale() {
+  int commits = 0;
+  editor::OptionsWindow options({}, {}, 0,
+      [&](const editor::EditorOptions &) -> std::optional<std::string_view> { ++commits; return {}; },
+      [](const editor::EditorOptions &) {}, {});
+  options.show();
+  Fl::check();
+  auto *form = options_form(options);
+  auto *scroll = dynamic_cast<editor::EditorScroll *>(options.child(0));
+  auto *row = dynamic_cast<kit::ButtonRow *>(options.child(1));
+  if (!expect(form && scroll && row, "mapped Options has a scrolling form and separate actions")) return;
+  Fl_Check_Button *last = nullptr;
+  for (int i = 0; i < form->children(); ++i)
+    if (auto *check = dynamic_cast<Fl_Check_Button *>(form->child(i))) last = check;
+  if (!expect(last, "Options has its last checkbox")) return;
+  auto *cancel = row->child(row->children() - 2);
+  auto *apply = row->child(row->children() - 1);
+  expect(!scroll->scrollbar.visible(), "the unconstrained Options form does not scroll");
+  last->do_callback();
+  Fl::focus(last);
+  Fl::check();
+  const auto initial = bounds(options);
+  capture_options(options, "options-natural.ppm");
+  const int screen = options.screen_num();
+  struct RestoreScale {
+    int screen;
+    float scale;
+    ~RestoreScale() { if (Fl::screen_scale(screen) != scale) Fl::screen_scale(screen, scale); }
+  } restore{screen, Fl::screen_scale(screen)};
+  int x{}, y{}, width{}, height{};
+  Fl::screen_work_area(x, y, width, height, screen);
+  // Derive the limit from the client, not the decoration, which can get
+  // smaller in logical units as the effective display scale increases.
+  const int constrained_height = options.h() - 2 * kit::metric(Metric::row_pitch);
+  const float target = std::min(static_cast<float>(height) / static_cast<float>(constrained_height),
+                                static_cast<float>(width) / static_cast<float>(row->width() +
+                                    2 * kit::metric(Metric::margin) + 16));
+  if (!expect(target > 1.0F, "test work area can shrink around the Options actions")) return;
+  Fl::screen_scale(screen, restore.scale * target);
+  Fl::check();
+  Fl::screen_work_area(x, y, width, height, options.screen_num());
+  const int edge = (options.decorated_w() - options.w()) / 2;
+  const int top = options.decorated_h() - options.h() - edge;
+  const auto view = scroll->viewport();
+  const bool fits = expect(options.x() - edge >= x && options.y() - top >= y &&
+                               right(options) + edge <= x + width && bottom(options) + edge <= y + height &&
+                               options.h() < initial.h && form->h() > view.height && scroll->scrollbar.visible(),
+                           "mapped Options refits its decorated bounds and scrolls after the work area shrinks");
+  const bool revealed = expect(Fl::focus() == last && last->y() >= view.y && bottom(*last) <= view.y + view.height &&
+                                   scroll->yposition() > 0,
+                               "refitting reveals the already focused bottom field without moving focus");
+  if (!fits || !revealed) {
+    std::cerr << "work area " << x << ',' << y << ' ' << width << 'x' << height
+              << "; dialog " << options.x() << ',' << options.y() << ' ' << options.w() << 'x' << options.h()
+              << " (initial height " << initial.h << ", frame edge " << edge << ", top " << top
+              << "); viewport y=" << view.y << ", height=" << view.height << "; form height=" << form->h()
+              << "; scroll y=" << scroll->yposition() << ", visible=" << scroll->scrollbar.visible()
+              << "; last field " << last->y() << ".." << bottom(*last)
+              << ", focused=" << (Fl::focus() == last) << '\n';
+  }
+  expect(apply->active() && bottom(*apply) == options.h() - kit::metric(Metric::margin) &&
+             bottom(*cancel) == bottom(*apply) && apply->y() >= bottom(*scroll),
+         "Apply and Cancel stay visible outside the viewport");
+  capture_options(options, "options-constrained.ppm");
+  Fl::focus(apply);
+  layerc::test::press_dialog_key(options, FL_Enter);
+  expect(commits == 1 && options.shown(), "keyboard can apply inside the constrained dialog");
+  Fl::screen_scale(screen, restore.scale);
+  Fl::check();
+  expect(!scroll->scrollbar.visible() && scroll->yposition() == 0 && options.h() == initial.h,
+         "restoring the work area restores the natural height and clears overflow");
+  layerc::test::press_dialog_key(options, FL_Escape);
+  expect(!options.shown() && commits == 1, "Escape cancels without another commit");
+}
+
 std::unique_ptr<Fl_RGB_Image> paint_form(kit::Form &form, const Fl_Window &window) {
   Fl_Image_Surface surface(window.w(), window.h());
   Fl_Surface_Device::push_current(&surface);
@@ -280,6 +399,15 @@ void check_label_ink(kit::Form &form, const Fl_Window &window, Fl_Widget &label,
 }
 
 void label_paint_contract() {
+  {
+    Fl_Double_Window retired(100, 100);
+    retired.end();
+    retired.show();
+    Fl::check();
+    retired.make_current();
+    expect(editor::live_paint_window() == &retired, "shown paint target resolves to its live window");
+  }
+  expect(!editor::live_paint_window(), "destroyed paint target is not used by offscreen painters");
   Fl_Double_Window window(1, 1);
   auto &form = *new kit::Form;
   auto &input = *new Fl_Input(0, 0, 0, 0);
@@ -338,6 +466,7 @@ void fltk_kit_layout_geometry() {
   BodySize::set(12);
   form_contract();
   options_contract();
+  options_constrained_scale();
   label_paint_contract();
 }
 
@@ -347,7 +476,7 @@ void fltk_kit_label_accessibility() {
   editor::OptionsWindow options({}, {}, 640, {}, {}, {});
   options.show();
   Fl::check();
-  auto *form = dynamic_cast<kit::Form *>(options.child(0));
+  auto *form = options_form(options);
   if (!expect(form, "Options exposes the real kit form")) return;
   Fl_Choice *choice = nullptr;
   for (int i = 0; i < form->children(); ++i)

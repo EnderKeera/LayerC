@@ -1,6 +1,7 @@
 #include "layout.hpp"
 
 #include "../accessible_widgets.hpp"
+#include "../editor_scroll.hpp"
 #include "../editor_style.hpp"
 
 #include <FL/Fl_Check_Button.H>
@@ -133,7 +134,7 @@ Fl_Box &Form::hint(Fl_Widget &owner, const char *text,
   return line;
 }
 
-void Form::gap(const Metric value) {
+void Form::gap_row(const Metric value) {
   Row row{};
   row.gap = value;
   rows_.push_back(std::move(row));
@@ -287,60 +288,121 @@ void ButtonRow::resize(const int x, const int y, const int w, const int h) {
   Fl_Flex::resize(x, y, w, h);
 }
 
+namespace {
+EditorScroll &wrap_dialog_form(Fl_Window &window, Form &form) {
+  // Keep the scroll host in the form's original tab position; the action row
+  // remains outside it. The window owns the host, which in turn owns the form.
+  auto *current = Fl_Group::current();
+  Fl_Group::current(nullptr);
+  auto *viewport = new EditorScroll(0, 0, 0, 0);
+  viewport->end();
+  // FLTK establishes scrollbar bounds and visibility at the first paint.
+  viewport->scrollbar.hide();
+  viewport->hscrollbar.hide();
+  window.insert(*viewport, &form);
+  viewport->add(form);
+  Fl_Group::current(current);
+  return *viewport;
+}
+} // namespace
+
 DialogFrame::DialogFrame(Fl_Window &window, Form &form, ButtonRow &buttons,
                          const int preferred_logical_width, const int work_width,
                          const DialogSizing sizing)
-    : window_(window), form_(form), buttons_(buttons),
+    : window_(window), form_(form), buttons_(buttons), viewport_(wrap_dialog_form(window, form)),
       preferred_logical_width_(preferred_logical_width), work_width_(work_width), sizing_(sizing) {
-  refit();
   form_.finish();
+  refit();
   subscription_ = subscribe_metrics_changed([this] { refit(); });
+  Fl::add_check(check_work_area, this);
 }
 
-DialogFrame::~DialogFrame() { unsubscribe_metrics_changed(subscription_); }
+DialogFrame::~DialogFrame() {
+  Fl::remove_check(check_work_area, this);
+  unsubscribe_metrics_changed(subscription_);
+}
 
 int DialogFrame::minimum_width() const {
   return std::max(form_.minimum_width(), buttons_.width()) + 2 * metric(Metric::margin);
 }
 
+DialogFrame::WorkArea DialogFrame::work_area() const {
+  WorkArea area{};
+  area.screen = window_.screen_num();
+  area.scale = Fl::screen_scale(area.screen);
+  Fl::screen_work_area(area.x, area.y, area.width, area.height, area.screen);
+  area.frame_width = window_.decorated_w() - window_.w();
+  area.frame_height = window_.decorated_h() - window_.h();
+  return area;
+}
+
+void DialogFrame::check_work_area(void *data) {
+  auto &frame = *static_cast<DialogFrame *>(data);
+  // No timer: notice monitor, DPI, zoom and decoration changes before the
+  // event loop blocks again. A move within the same work area needs no refit.
+  if (frame.window_.shown() && frame.fitted_area_ != frame.work_area()) frame.refit();
+}
+
 void DialogFrame::refit(const int requested_client_width) {
   if (fitting_) return;
   fitting_ = true;
+  const auto area = work_area();
+  fitted_area_ = area;
   const int margin = metric(Metric::margin);
-  const int minimum = minimum_width();
-  int x = 0, y = 0, work_w = 0, work_h = 0;
-  Fl::screen_work_area(x, y, work_w, work_h, window_.screen_num());
-  const int client_cap = work_w - (window_.decorated_w() - window_.w());
-  const int maximum = std::max(minimum, work_width_ > 0 ? std::min(client_cap, work_width_) : client_cap);
+  const int action_width = buttons_.width() + 2 * margin;
+  const int client_cap = area.width - area.frame_width;
+  const int maximum = std::max(action_width, work_width_ > 0 ? std::min(client_cap, work_width_) : client_cap);
+  const int minimum = std::min(minimum_width(), maximum);
   const int natural = std::max(scaled(preferred_logical_width_), form_.widest_check() + 2 * margin);
   const int width = std::clamp(requested_client_width > 0 ? requested_client_width : natural, minimum, maximum);
   const int content = width - 2 * margin;
-  const int form_height = form_.height_for(content);
-  const int buttons_top = margin + form_height + metric(Metric::gap_main);
+  const int gap = metric(Metric::gap_main);
   const int button_height = metric(Metric::control_height);
+  const int fixed_height = 2 * margin + gap + button_height;
+  const int available = std::max(1, area.height - area.frame_height - fixed_height);
+  const int track = Fl::scrollbar_size();
+  int form_width = std::max(content, form_.minimum_width());
+  int form_height = form_.height_for(form_width);
+  // A horizontal bar can force a vertical one. Once the vertical bar is
+  // needed, measure the wrapping again in the width it actually leaves.
+  const bool vertical = form_height > available - (form_width > content ? track : 0);
+  if (vertical) {
+    form_width = std::max(content - track, form_.minimum_width());
+    form_height = form_.height_for(form_width);
+  }
+  const int horizontal_track = form_width > content - (vertical ? track : 0) ? track : 0;
+  const int viewport_height = std::min(form_height + horizontal_track, available);
+  const int height = fixed_height + viewport_height;
 
-  const int height = buttons_top + button_height + margin;
   if (sizing_ == DialogSizing::fixed)
     window_.size_range(width, height, width, height);
   else
-    window_.size_range(minimum, 2 * margin + form_.height_for(maximum - 2 * margin) +
-                       metric(Metric::gap_main) + button_height);
+    window_.size_range(minimum, fixed_height + std::min(available, form_.height_for(maximum - 2 * margin)));
   window_.size(width, height);
-  form_.resize(margin, margin, content, form_height);
-  buttons_.resize(margin, buttons_top, content, button_height);
-  place();
+
+  const int scroll_x = viewport_.xposition(), scroll_y = viewport_.yposition();
+  viewport_.scroll_to(0, 0);
+  viewport_.resize(margin, margin, content, viewport_height);
+  form_.resize(margin, margin, form_width, form_height);
+  const auto view = viewport_.viewport();
+  viewport_.scroll_to(std::clamp(scroll_x, 0, std::max(0, form_width - view.width)),
+                      std::clamp(scroll_y, 0, std::max(0, form_height - view.height)));
+  if (auto *focus = Fl::focus(); focus && form_.contains(focus)) viewport_.reveal(*focus);
+  viewport_.redraw();
+  buttons_.resize(margin, margin + viewport_height + gap, content, button_height);
+  place(area);
   fitting_ = false;
 }
 
-void DialogFrame::place() {
-  int x = 0, y = 0, w = 0, h = 0;
-  Fl::screen_work_area(x, y, w, h, window_.screen_num());
-  const int edge = (window_.decorated_w() - window_.w()) / 2;
-  const int top = window_.decorated_h() - window_.h() - edge;
-  const int left = x + edge;
-  const int upper = y + top;
-  const int fitted_x = std::clamp(window_.x(), left, std::max(left, x + w - window_.w() - edge));
-  const int fitted_y = std::clamp(window_.y(), upper, std::max(upper, y + h - window_.h() - edge));
+void DialogFrame::place() { place(work_area()); }
+
+void DialogFrame::place(const WorkArea &area) {
+  const int edge = area.frame_width / 2;
+  const int top = area.frame_height - edge;
+  const int left = area.x + edge;
+  const int upper = area.y + top;
+  const int fitted_x = std::clamp(window_.x(), left, std::max(left, area.x + area.width - window_.w() - edge));
+  const int fitted_y = std::clamp(window_.y(), upper, std::max(upper, area.y + area.height - window_.h() - edge));
   if (window_.x() != fitted_x || window_.y() != fitted_y) window_.position(fitted_x, fitted_y);
 }
 

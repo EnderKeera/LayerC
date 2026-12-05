@@ -12,6 +12,7 @@ namespace layerc::editor {
 namespace {
 int applied_text_scale = text_scale_choices.front();
 const kit::TextScaleShortcuts::Reporter *reporter{};
+unsigned shortcut_pauses{};
 
 int text_scale_shortcut(const int event) {
   if (event != FL_SHORTCUT || !Fl::event_command() || Fl::grab()) return 0;
@@ -29,12 +30,15 @@ int text_scale_shortcut(const int event) {
   } else {
     return 0;
   }
-  select_editor_text_scale(*next);
+  if (shortcut_pauses == 0) select_editor_text_scale(*next);
   return 1;
 }
 } // namespace
 
 namespace kit {
+TextScaleShortcutPause::TextScaleShortcutPause() { ++shortcut_pauses; }
+TextScaleShortcutPause::~TextScaleShortcutPause() { --shortcut_pauses; }
+
 void multiply_screen_scales(const float ratio) {
   // Some FLTK drivers update every monitor with one setter call. Compute the
   // targets first, so two equal-DPI monitors never compound the multiplier.

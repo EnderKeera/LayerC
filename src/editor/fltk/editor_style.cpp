@@ -28,6 +28,16 @@
 #include <string>
 
 namespace layerc::editor {
+
+const Fl_Window *live_paint_window() noexcept {
+  const auto *current = Fl_Window::current();
+  if (current) {
+    for (auto *shown = Fl::first_window(); shown; shown = Fl::next_window(shown))
+      if (shown == current) return shown;
+  }
+  return nullptr;
+}
+
 namespace {
 
 // FLTK's first free slot; registered only by install_editor_style.
@@ -53,7 +63,7 @@ bool matches(const Fl_Widget *widget, const EditorBounds &box) {
 }
 
 bool matches_current(const Fl_Widget *widget, const EditorBounds &box) {
-  const auto *window = Fl_Window::current();
+  const auto *window = live_paint_window();
   return matches(widget, box) && (!window || widget->window() == window);
 }
 
@@ -88,17 +98,18 @@ const Fl_Widget *matching_box_owner(const Fl_Group &group, const EditorBounds &b
 
 const Fl_Widget *box_owner(const EditorBounds &box, const Fl_Color color, const bool enabled) {
   if (const auto *widget = state_widget(box)) return widget;
-  const auto *window = Fl_Window::current();
-  return enabled || !window ? nullptr : matching_box_owner(*window, box, color, false);
+  const auto *window = enabled ? nullptr : live_paint_window();
+  return window ? matching_box_owner(*window, box, color, false) : nullptr;
 }
 
 EditorRole idle_border_role(const EditorBounds &box, const Fl_Color color, const bool enabled) {
   constexpr auto button = static_cast<std::size_t>(EditorRole::button);
   constexpr auto edit = static_cast<std::size_t>(EditorRole::edit);
   const auto &overrides = style_appearance.overrides;
-  const auto *window = Fl_Window::current();
-  if (!enabled || !window || contrast_palette || (!overrides[button].border && !overrides[edit].border))
+  if (!enabled || contrast_palette || (!overrides[button].border && !overrides[edit].border))
     return EditorRole::count;
+  const auto *window = live_paint_window();
+  if (!window) return EditorRole::count;
   const auto *owner = matching_box_owner(*window, box, color, true);
   if (dynamic_cast<const Fl_Button *>(owner)) return EditorRole::button;
   if (dynamic_cast<const Fl_Input_ *>(owner)) return EditorRole::edit;

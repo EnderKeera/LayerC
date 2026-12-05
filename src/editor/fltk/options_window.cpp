@@ -103,8 +103,14 @@ OptionsWindow::OptionsWindow(const EditorOptions &initial, const EditorAppearanc
 }
 
 void OptionsWindow::show() {
+  if (!pause_zoom_) pause_zoom_.emplace();
   Fl_Double_Window::show();
-  frame_->place();
+  frame_->refit();
+}
+
+void OptionsWindow::hide() {
+  Fl_Double_Window::hide();
+  pause_zoom_.reset();
 }
 
 void OptionsWindow::refresh_capture_warning() {
@@ -140,7 +146,7 @@ void show_options_dialog(EditorApp &app) {
   auto &owner = *app.main_window();
   int x = 0, y = 0, w = 0, h = 0;
   Fl::screen_work_area(x, y, w, h, owner.screen_num());
-  OptionsWindow dialog(loaded.options, app.appearance(), w - (owner.decorated_w() - owner.w()),
+  OptionsWindow dialog(loaded.options, app.appearance(), 0,
       [](const EditorOptions &options) { return commit_editor_options(options); },
       [&app](const EditorOptions &options) {
         apply_editor_options_live(options);
@@ -151,6 +157,7 @@ void show_options_dialog(EditorApp &app) {
         fl_message_title(title);
         fl_alert("%s", std::string(error).c_str());
       });
+  dialog.screen_num(owner.screen_num());
   dialog.position(
       std::clamp(owner.x() + (owner.w() - dialog.w()) / 2, x, std::max(x, x + w - dialog.w())),
       std::clamp(owner.y() + (owner.h() - dialog.h()) / 2, y, std::max(y, y + h - dialog.h())));

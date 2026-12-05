@@ -17,6 +17,7 @@
 
 #include <FL/Fl.H>
 #include <FL/Fl_Check_Button.H>
+#include <FL/Fl_Choice.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Tooltip.H>
@@ -521,6 +522,58 @@ void text_scale_startup_and_keys() {
   editor::load_startup_text_scale();
   expect(editor::current_editor_text_scale() == 100 && matches_scale(1.0F),
          "an unsupported stored text size normalizes to 100 percent");
+}
+
+void options_owns_text_scale_until_close() {
+  const SettingsFixture fixture;
+  if (!expect(fixture.ready(), "isolate Options writes from real settings")) return;
+  struct RestoreScale {
+    int previous = editor::current_editor_text_scale();
+    ~RestoreScale() { editor::kit::apply_text_scale(previous); }
+  } restore;
+  if (!expect(static_cast<bool>(platform::write_editor_text_scale(100)), "seed Options text size")) return;
+  editor::load_startup_text_scale();
+  const editor::WindowsTextScaleShortcuts keys([](editor::StatusKind, std::string) {});
+  const auto initial = editor::load_editor_options(false, editor::current_editor_text_scale()).options;
+  editor::OptionsWindow options(initial, {}, 0,
+      [](const editor::EditorOptions &value) { return editor::commit_editor_options(value, count_reload); },
+      [](const editor::EditorOptions &value) { editor::kit::apply_text_scale(value.text_scale); },
+      [](std::string_view) { expect(false, "fixture Options write should succeed"); });
+  options.show();
+  Fl::check();
+  auto *choice = dynamic_cast<Fl_Choice *>(child(options, "&Text size"));
+  auto *visual = dynamic_cast<Fl_Check_Button *>(child(options, "Enable &visual recognition"));
+  auto *apply = child(options, "&Apply");
+  auto *cancel = child(options, "Cancel");
+  if (!expect(choice && visual && apply && cancel, "mapped Options has the production controls")) return;
+  const auto is_scale = [](int percent) {
+    return editor::current_editor_text_scale() == percent &&
+           platform::read_editor_text_scale().value == static_cast<std::uint32_t>(percent);
+  };
+  char plus[] = "+", zero[] = "0";
+  expect(shortcut(options, '=', FL_CTRL | FL_SHIFT, plus) && is_scale(100) && choice->value() == 0,
+         "Ctrl+Plus does not change live, saved, or staged text size inside Options");
+  visual->value(0);
+  visual->do_callback();
+  apply->do_callback();
+  expect(is_scale(100) && platform::read_bool_setting(platform::BoolSetting::visual_recognition).value == false,
+         "applying an unrelated setting does not rewrite a shortcut change");
+  choice->value(1);
+  choice->do_callback();
+  apply->do_callback();
+  expect(is_scale(115) && options.shown(), "the dialog applies the staged text size while it remains open");
+  choice->value(2);
+  choice->do_callback();
+  expect(shortcut(options, '0', FL_CTRL, zero) && is_scale(115) && choice->value() == 2,
+         "Ctrl+0 does not discard an explicit staged selection");
+  cancel->do_callback();
+  expect(!options.shown() && is_scale(115), "Cancel discards the staged selection, not the applied size");
+
+  Fl_Double_Window document(220, 100, "Text size after Options");
+  document.end();
+  document.show();
+  Fl::check();
+  expect(shortcut(document, '0', FL_CTRL, zero) && is_scale(100), "zoom keys resume when Options closes");
 }
 
 struct ContrastOverride {
@@ -1209,6 +1262,7 @@ int main(const int argc, char **argv) {
       Fl::add_timeout(0.25, show_evidence_tooltip);
     return editor::run_windows_editor(GetModuleHandleW(nullptr), L"");
   }
+  layerc::test::disable_ime_off_input_desktop();
   Fl::keyboard_screen_scaling(0);
   fl_open_display();
   return layerc::test::run({
@@ -1222,6 +1276,7 @@ int main(const int argc, char **argv) {
       LAYERC_TEST_CASE(capture_exclusion_on_existing_and_new_windows),
       LAYERC_TEST_CASE(capture_exclusion_failure_and_recovery),
       LAYERC_TEST_CASE(text_scale_startup_and_keys),
+      LAYERC_TEST_CASE(options_owns_text_scale_until_close),
       LAYERC_TEST_CASE(contrast_mapping_and_desktop_listener),
       LAYERC_TEST_CASE(appearance_contrast_theme_sets_floors_aside),
       LAYERC_TEST_CASE(appearance_contrast_theme_sets_fixed_ink_aside),

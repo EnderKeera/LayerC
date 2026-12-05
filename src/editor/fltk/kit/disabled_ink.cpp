@@ -44,7 +44,7 @@ bool is_painted_inactive_ink(const Fl_Color label, const EditorAppearance &appea
 
 void draw_normal_label(const Fl_Label *label, int x, int y, int w, int h, Fl_Align align) {
   const auto hint = std::exchange(label_role_hint, std::nullopt);
-  const auto *window = Fl_Window::current();
+  const auto *window = live_paint_window();
   auto role = EditorRole::label;
   if (window && window->menu_window()) {
     role = EditorRole::toolbar;

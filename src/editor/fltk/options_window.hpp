@@ -1,10 +1,10 @@
 #pragma once
 
 #include "editor_appearance.hpp"
-#include "kit/layout.hpp"
-#include "platform/editor_options.hpp"
-
 #include "kit/dialog_keys.hpp"
+#include "kit/layout.hpp"
+#include "kit/text_scale.hpp"
+#include "platform/editor_options.hpp"
 
 #include <functional>
 
@@ -28,6 +28,7 @@ public:
   OptionsWindow(const EditorOptions &initial, const EditorAppearance &appearance, int work_width,
                 Commit commit, Applied applied, Failed failed);
   void show() override;
+  void hide() override;
   void refresh_capture_warning();
 
 private:
@@ -43,6 +44,7 @@ private:
   Applied applied_;
   Failed failed_;
   std::optional<kit::DialogFrame> frame_;
+  std::optional<kit::TextScaleShortcutPause> pause_zoom_;
 };
 
 void show_options_dialog(EditorApp &app);

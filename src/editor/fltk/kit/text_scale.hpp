@@ -17,6 +17,15 @@ namespace kit {
 void multiply_screen_scales(float ratio);
 void apply_text_scale(int percent);
 
+// A modal settings transaction owns text size, including while showing alerts.
+class TextScaleShortcutPause final {
+public:
+  TextScaleShortcutPause();
+  ~TextScaleShortcutPause();
+  TextScaleShortcutPause(const TextScaleShortcutPause &) = delete;
+  TextScaleShortcutPause &operator=(const TextScaleShortcutPause &) = delete;
+};
+
 // One owner for the editor event loop. Only unhandled shortcuts delivered to
 // this FLTK process are considered; a popup grab retains its keyboard input.
 class TextScaleShortcuts final {

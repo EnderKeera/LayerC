@@ -578,6 +578,9 @@ shortcuts for the running editor.
 | Alt+letter | Jump to the underlined field |
 | F1 | Keyboard shortcuts (Help menu) |
 
+While Options is open, change text size in its drop-down. The zoom keys do
+not bypass Apply or Cancel.
+
 Help > Keyboard shortcuts (F1) groups the shortcuts by menu, one per row, with
 each key drawn as a square chip in a column as wide as its longest entry and
 the action in `text` beside it, F1 included
@@ -897,9 +900,11 @@ margins and `win-row-pitch` rows, and one row of buttons along the bottom.
   [kit layout](../src/editor/fltk/kit/layout.hpp), starting with Options.
   Win32 keeps `DialogLayout` until that editor retires; it lays out the
   controls after the resource template loads and refits on text-size and DPI
-  changes. FLTK uses its screen scale for DPI and refits when the body font
-  changes. Hints sit under their control in `subtext`, indented to its label.
-  Options measures labels and wrapped hints in their own font. Resizable
+  changes. FLTK refits when the body font, effective screen scale or monitor
+  work area changes. If the form cannot fit, it scrolls to keep the focused
+  control visible while the action row stays in place below it. Hints sit
+  under their control in `subtext`, indented to its label. Options measures
+  labels and wrapped hints in their own font. Resizable
   dialogs derive their minimum extent from the layout that places their
   content, including wrapped validation text.
 - **Placement:** content fitting preserves the user's position while the

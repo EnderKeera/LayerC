@@ -17,6 +17,8 @@ class Fl_Button;
 class Fl_Check_Button;
 class Fl_Window;
 
+namespace layerc::editor { class EditorScroll; }
+
 namespace layerc::editor::kit {
 
 // Layout and the FLTK measurements it uses belong to the UI thread.
@@ -47,7 +49,7 @@ public:
   void check_row(Fl_Check_Button &button);
   Fl_Box &hint(Fl_Widget &owner, const char *text,
                std::initializer_list<std::string> reserve = {});
-  void gap(Metric metric);
+  void gap_row(Metric metric);
 
   [[nodiscard]] int label_column() const;
   [[nodiscard]] int widest_check() const;
@@ -98,12 +100,24 @@ public:
   [[nodiscard]] int minimum_width() const;
 
 private:
+  struct WorkArea {
+    int screen, x, y, width, height, frame_width, frame_height;
+    float scale;
+    bool operator==(const WorkArea &) const = default;
+  };
+
+  [[nodiscard]] WorkArea work_area() const;
+  void place(const WorkArea &area);
+  static void check_work_area(void *data);
+
   Fl_Window &window_;
   Form &form_;
   ButtonRow &buttons_;
+  EditorScroll &viewport_;
   int preferred_logical_width_;
   int work_width_;
   DialogSizing sizing_;
+  std::optional<WorkArea> fitted_area_;
   MetricsSubscription subscription_{};
   bool fitting_{};
 };
