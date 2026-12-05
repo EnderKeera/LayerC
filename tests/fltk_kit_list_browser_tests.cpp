@@ -137,7 +137,7 @@ void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &
   const auto plain_row = rows.row_bounds(3);
   if (!expect(span && hot_row && plain_row, name + " three rows are visible")) return;
   const auto &first = *span;
-  const int pitch = kit::metric(Metric::list_row);
+  const int pitch = kit::metric(Metric::profile_row);
   const int rail = kit::metric(Metric::accent_rail);
   const int inset = rail + kit::metric(Metric::list_text_inset);
   const int focus = kit::metric(Metric::focus_width);
@@ -225,7 +225,7 @@ void scroll_and_refit(PaintWindow &window, kit::ListBrowser &rows) {
   const ListPixels after(window);
   const int old = rows.vposition();
   const auto clipped = rows.row_bounds(2);
-  expect(old == kit::metric(Metric::list_row) && !rows.row_bounds(1) && clipped &&
+  expect(old == kit::metric(Metric::profile_row) && !rows.row_bounds(1) && clipped &&
              clipped->y == first->y && rows.row_at(x, y) == 3 &&
              after.at(x, y) == tokens.row_hover && after.at(x, first->y + first->height / 2) == tokens.input,
          "wheel scrolling moves the hover to the new row under a still pointer");
@@ -235,7 +235,7 @@ void scroll_and_refit(PaintWindow &window, kit::ListBrowser &rows) {
   rows.vposition(old + 3);
   kit::set_body(14);
   static_cast<void>(ListPixels(window));
-  const int pitch = kit::metric(Metric::list_row);
+  const int pitch = kit::metric(Metric::profile_row);
   const auto tops = rows.row_tops();
   const auto resized = rows.row_bounds(2, tops);
   expect(rows.value() == 3 && rows.selected(3) && rows.textsize() == 14 &&
@@ -244,6 +244,104 @@ void scroll_and_refit(PaintWindow &window, kit::ListBrowser &rows) {
          "changing the body preserves selection and scrolled row slices");
   rows.value(4);
   expect(rows.selected(4) && !rows.selected(3), "refitting never leaves an old row selected");
+}
+
+void dispatch(Fl_Window &window, int event, int x, int y,
+              int key = FL_Button + FL_LEFT_MOUSE, int state = 0) {
+  const int old_event = Fl::e_number, old_key = Fl::e_keysym, old_original = Fl::e_original_keysym;
+  const int old_x = Fl::e_x, old_y = Fl::e_y, old_root_x = Fl::e_x_root, old_root_y = Fl::e_y_root;
+  const int old_state = Fl::e_state, old_clicks = Fl::e_clicks, old_length = Fl::e_length;
+  Fl::e_keysym = Fl::e_original_keysym = key;
+  Fl::e_x = x;
+  Fl::e_y = y;
+  Fl::e_x_root = window.x_root() + x;
+  Fl::e_y_root = window.y_root() + y;
+  Fl::e_state = state;
+  Fl::e_clicks = 0;
+  Fl::e_length = 0;
+  Fl::handle(event, &window);
+  Fl::e_number = old_event;
+  Fl::e_keysym = old_key;
+  Fl::e_original_keysym = old_original;
+  Fl::e_x = old_x;
+  Fl::e_y = old_y;
+  Fl::e_x_root = old_root_x;
+  Fl::e_y_root = old_root_y;
+  Fl::e_state = old_state;
+  Fl::e_clicks = old_clicks;
+  Fl::e_length = old_length;
+}
+
+void select_rows(PaintWindow &window, kit::ListBrowser &rows, kit::ListBrowser &other) {
+  struct Selection {
+    int count{}, row{}, veto{};
+    Fl_Callback_Reason reason{};
+  } selection;
+  rows.callback([](Fl_Widget *widget, void *data) {
+    auto &browser = *static_cast<kit::ListBrowser *>(widget);
+    auto &state = *static_cast<Selection *>(data);
+    ++state.count;
+    state.row = browser.value();
+    state.reason = Fl::callback_reason();
+    if (state.veto) browser.value(state.veto);
+  }, &selection);
+  rows.when(FL_WHEN_RELEASE_ALWAYS);
+
+  for (int body : {12, 14}) {
+    kit::set_body(body);
+    other.vposition(0);
+    rows.value(3);
+    rows.vposition(kit::metric(Metric::profile_row) + 3);
+    static_cast<void>(ListPixels(window));
+    const auto row = rows.row_bounds(3);
+    const auto item = other.row_bounds(1);
+    if (!expect(row && item && row->height == kit::metric(Metric::profile_row) &&
+                item->height == kit::metric(Metric::list_row),
+                "scrolled profile and ordinary item rows use their own metrics")) break;
+    const int x = row->x + row->width / 2, boundary = row->y;
+    const auto press = [&](int y) { dispatch(window, FL_PUSH, x, y, FL_Button + FL_LEFT_MOUSE, FL_BUTTON1); };
+    selection = {};
+    press(boundary - 1);
+    dispatch(window, FL_RELEASE, x, boundary - 1);
+    expect(rows.value() == 2 && selection.count == 1 && selection.row == 2 &&
+               selection.reason == FL_REASON_CHANGED,
+           "click one pixel before a scrolled row boundary selects the preceding row");
+    rows.vposition(kit::metric(Metric::profile_row) + 3);
+    static_cast<void>(ListPixels(window));
+    press(boundary);
+    dispatch(window, FL_RELEASE, x, boundary);
+    expect(rows.value() == 3 && selection.count == 2 && selection.row == 3,
+           "click on the scrolled row boundary selects the painted and accessible row");
+
+    press(boundary);
+    dispatch(window, FL_DRAG, x, boundary + row->height, FL_Button + FL_LEFT_MOUSE, FL_BUTTON1);
+    dispatch(window, FL_RELEASE, x, boundary + row->height);
+    expect(rows.value() == 4 && selection.count == 3 && selection.row == 4,
+           "drag across a row boundary follows the same half-open geometry");
+
+    rows.when(FL_WHEN_CHANGED);
+    selection.veto = 3;
+    rows.value(3);
+    press(boundary + row->height);
+    dispatch(window, FL_RELEASE, x, boundary + row->height);
+    expect(rows.value() == 3 && selection.row == 4 && selection.count == 4,
+           "an ordinary selection callback can veto and restore the previous row");
+    selection.veto = 0;
+    rows.when(FL_WHEN_RELEASE_ALWAYS);
+
+    Fl::focus(&rows);
+    const int elsewhere_x = item->x + item->width / 2;
+    dispatch(window, FL_MOVE, elsewhere_x, item->y);
+    dispatch(window, FL_KEYDOWN, elsewhere_x, item->y, FL_Page_Down);
+    const int next = rows.value();
+    expect(next > 4 && selection.row == next && rows.row_bounds(next) && other.value() == 0,
+           "Page Down moves by a visible page in the focused list, not the list under the pointer");
+    dispatch(window, FL_KEYDOWN, elsewhere_x, item->y, FL_Page_Up);
+    expect(rows.value() == 3 && selection.row == 3 && Fl::focus() == &rows,
+           "Page Up reverses the page and retains focus in the list");
+  }
+
+  rows.callback(static_cast<Fl_Callback *>(nullptr), nullptr);
 }
 } // namespace
 
@@ -311,4 +409,6 @@ void fltk_kit_list_browser_contracts() {
 #endif
   editor::apply_editor_appearance(editor::EditorAppearance{}, window);
   scroll_and_refit(window, rows);
+  empty.add("An item row");
+  select_rows(window, rows, empty);
 }

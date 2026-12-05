@@ -70,16 +70,20 @@ ListBrowser::ListBrowser(const int x, const int y, const int width, const int he
 
 ListBrowser::~ListBrowser() { unsubscribe_metrics_changed(metrics_changed_); }
 
+Metric ListBrowser::row_metric() const noexcept {
+  return role_ == EditorRole::sidebar ? Metric::profile_row : Metric::list_row;
+}
+
 void ListBrowser::refit_rows() {
   if (textsize() == body()) return;
   const int selected = value(), vertical = vposition(), horizontal = hposition();
-  const int old_pitch = metric_at(Metric::list_row, textsize()) + linespacing();
+  const int old_pitch = metric_at(row_metric(), textsize()) + linespacing();
   // Fl_Browser::textsize rebuilds its height and clears its scroll/focus cache.
   // Deselect first so it does not leave the former line's selected flag set.
   deselect();
   textsize(body());
   value(selected);
-  const int pitch = metric_at(Metric::list_row, textsize()) + linespacing();
+  const int pitch = metric_at(row_metric(), textsize()) + linespacing();
   vposition(static_cast<int>(static_cast<long long>(vertical) * pitch / old_pitch));
   hposition(horizontal);
   redraw();
@@ -92,7 +96,7 @@ EditorBounds ListBrowser::viewport() const {
 }
 
 int ListBrowser::item_height(void *item) const {
-  return Fl_Browser::item_height(item) > 0 ? metric_at(Metric::list_row, textsize()) : 0;
+  return Fl_Browser::item_height(item) > 0 ? metric_at(row_metric(), textsize()) : 0;
 }
 
 std::vector<int> ListBrowser::row_tops() const {
@@ -133,6 +137,32 @@ int ListBrowser::item_width(void *item) const {
   return Fl_Browser::item_width(item) + text_start();
 }
 
+void ListBrowser::select_pointer_row(const int row) {
+  // Latch the change before entering a callback (which can run a modal loop
+  // or rebuild the list). Do not use the old row or item after that callback.
+  selection_changed_ = select_only(row ? item_at(row) : nullptr) != 0;
+  if (selection_changed_ && (when() & FL_WHEN_CHANGED)) {
+    set_changed();
+    do_callback(FL_REASON_CHANGED);
+  }
+}
+
+void ListBrowser::page(const int direction) {
+  const auto box = viewport();
+  if (!size() || box.height <= 0) return;
+  const auto tops = row_tops();
+  if (tops.front() == tops.back()) return;
+  const int row = value();
+  const int pitch = metric_at(row_metric(), textsize()) + linespacing();
+  const int distance = std::max(1, box.height / pitch) * pitch;
+  const int y = std::clamp(row ? tops[static_cast<std::size_t>(row - 1)] + direction * distance : box.y,
+                           tops.front(), tops.back() - 1);
+  const int next = static_cast<int>(std::upper_bound(tops.begin(), tops.end(), y) - tops.begin());
+  // A Hold Browser has one selection. Unlike select_only with callbacks,
+  // select displays the item before the callback can veto or rebuild the rows.
+  Fl_Browser_::select(item_at(next), 1, when());
+}
+
 int ListBrowser::handle(const int event) {
   scrollbar_chrome_.observe(event, *this, scrollbar, hscrollbar);
   if (event == FL_ENTER || event == FL_MOVE || event == FL_MOUSEWHEEL) {
@@ -146,6 +176,61 @@ int ListBrowser::handle(const int event) {
   } else if (event == FL_LEAVE || event == FL_HIDE || event == FL_DEACTIVATE) {
     if (pointer_inside_) redraw_lines();
     pointer_inside_ = false;
+    if (event != FL_LEAVE) selecting_ = false;
+  }
+  if (!active_r()) return Fl_Hold_Browser::handle(event);
+  if (event == FL_KEYDOWN && Fl::focus() == this &&
+      !Fl::event_state(FL_SHIFT | FL_CTRL | FL_ALT | FL_META)) {
+    const int key = Fl::event_key();
+    if (key == FL_Page_Up || key == FL_Page_Down) {
+      page(key == FL_Page_Down ? 1 : -1);
+      return 1;
+    }
+  }
+
+  if (event == FL_PUSH && Fl::event_button() == FL_LEFT_MOUSE) {
+    const auto box = viewport();
+    if (box.contains(Fl::event_x(), Fl::event_y())) {
+      selecting_ = true;
+      previous_drag_y_ = Fl::event_y();
+      if (Fl::visible_focus()) {
+        Fl_Widget_Tracker alive(this);
+        Fl::focus(this);
+        if (alive.deleted()) return 1;
+        redraw();
+      }
+      select_pointer_row(row_at(Fl::event_x(), previous_drag_y_));
+      return 1;
+    }
+  } else if (event == FL_DRAG && selecting_) {
+    const auto box = viewport();
+    const int x = Fl::event_x(), y = Fl::event_y();
+    const int bottom = box.y + box.height;
+    const int delta = y < box.y && y < previous_drag_y_ ? y - box.y
+                    : y >= bottom && y > previous_drag_y_ ? y - bottom : 0;
+    previous_drag_y_ = y;
+    if (delta) vposition(std::clamp(vposition() + delta, 0, std::max(0, full_height() - box.height)));
+    if (box.width > 0 && box.height > 0 && x >= this->x() && x < this->x() + w()) {
+      const int row = row_at(std::clamp(x, box.x, box.x + box.width - 1), std::clamp(y, box.y, bottom - 1));
+      select_pointer_row(row);
+    } else {
+      selection_changed_ = false;
+    }
+    return 1;
+  } else if (event == FL_RELEASE && selecting_ && Fl::event_button() == FL_LEFT_MOUSE) {
+    selecting_ = false;
+    Fl_Widget_Tracker alive(this);
+    if (selection_changed_) {
+      set_changed();
+      if (when() & FL_WHEN_RELEASE) do_callback(FL_REASON_CHANGED);
+    } else if (when() & FL_WHEN_NOT_CHANGED) {
+      do_callback(FL_REASON_RESELECTED);
+    }
+    if (alive.exists() && Fl::event_clicks() && (when() & FL_WHEN_ENTER_KEY)) {
+      set_changed();
+      do_callback(FL_REASON_CHANGED);
+    }
+    return 1;
   }
   return Fl_Hold_Browser::handle(event);
 }

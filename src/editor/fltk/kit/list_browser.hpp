@@ -57,7 +57,10 @@ protected:
   [[nodiscard]] EditorBounds viewport() const;
 
 private:
+  [[nodiscard]] Metric row_metric() const noexcept;
   void refit_rows();
+  void select_pointer_row(int row);
+  void page(int direction);
   void paint_item(void *item, const EditorBounds &box) const;
 
   EditorRole role_;
@@ -65,6 +68,8 @@ private:
   ScrollbarPair scrollbar_chrome_;
   int pointer_x_{}, pointer_y_{};
   bool pointer_inside_{}, list_focused_{};
+  bool selecting_{}, selection_changed_{};
+  int previous_drag_y_{};
   ListRowInk ink_{};
   // FLTK paints its own frame over the focused item after item_draw().
   mutable std::optional<EditorBounds> deferred_focus_;
