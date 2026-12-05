@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace {
@@ -81,6 +82,14 @@ public:
       for (int x = area.x; x < area.x + area.width; ++x)
         if (at(x, y) == color) return true;
     return false;
+  }
+
+  [[nodiscard]] std::optional<int> first_ink_x(const EditorBounds &area, const std::uint32_t fill) const {
+    if (!image_) return std::nullopt;
+    for (int x = area.x; x < area.x + area.width; ++x)
+      for (int y = area.y; y < area.y + area.height; ++y)
+        if (at(x, y) != fill) return x;
+    return std::nullopt;
   }
 
   void save(const std::filesystem::path &path) const {
@@ -182,10 +191,12 @@ void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &
   const EditorBounds before_label{first.x + rail, first.y, inset - rail, first.height};
   expect(body.has(label, selected_text) && !body.has(before_label, selected_text),
          name + " selected text uses its role ink and starts after the inset");
-  const int second_x = first.x + rows.column_widths()[0] + inset;
-  expect(body.has({second_x, first.y, 105, first.height}, selected_text) &&
-             !body.has({second_x - inset, first.y, inset, first.height}, selected_text),
-         name + " the second column starts at its own inset");
+  const int second_cell = first.x + rows.column_widths()[0];
+  const int second_x = second_cell + inset;
+  // Small glyphs can be entirely antialiased. Check the empty gutter and first
+  // em of the label against the row fill; the first column checks the ink role.
+  const auto second_ink = body.first_ink_x({second_cell, first.y, inset + rows.textsize(), first.height}, selection);
+  expect(second_ink && *second_ink >= second_x, name + " the second column starts at its own inset");
 
   Fl::focus(&rows);
   const ListPixels focused(window);
