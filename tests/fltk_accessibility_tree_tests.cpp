@@ -143,19 +143,22 @@ struct FakePopup {
   }
   static Fl_Window *document_window(const Fl_Window *) { return nullptr; }
   static bool pick(Fl_Menu_ &, int) { return false; }
-  static void open(Fl_Menu_ &menu, int title) {
+  static bool open(Fl_Menu_ &menu, int title) {
     open_owner = &menu;
     open_title = title;
+    return true;
   }
-  static bool dismiss(Fl_Menu_ &menu) {
-    if (open_owner != &menu) return false;
+  static bool dismiss(Fl_Menu_ &menu, int index) {
+    if (!expanded(menu, index)) return false;
     open_owner = nullptr;
     open_title = -1;
     return true;
   }
-  static int title(const Fl_Menu_ &menu) { return open_owner == &menu ? open_title : -1; }
+  static bool expanded(const Fl_Menu_ &menu, int index) {
+    return open_owner == &menu && open_title == index;
+  }
   static a11y::PopupMenus menus() {
-    return {&owner, &current, &item_bounds, &document_window, &pick, &open, &dismiss, &title};
+    return {&owner, &current, &item_bounds, &document_window, &pick, &open, &dismiss, &expanded};
   }
 };
 
@@ -694,14 +697,14 @@ void fltk_accessibility_expansion_and_scroll() {
   snapshot = tree.snapshot();
   expect(named(snapshot, "Units")->states.expanded, "an open drop-down publishes expanded");
   expect(!named(snapshot, "Units")->states.collapsed, "an open drop-down is not collapsed");
-  FakePopup::dismiss(choice);
+  FakePopup::dismiss(choice, -1);
   snapshot = tree.snapshot();
   expect(named(snapshot, "Units")->states.collapsed, "a dismissed drop-down is collapsed again");
   FakePopup::open(bar, file_index);
   snapshot = tree.snapshot();
   expect(named(snapshot, "File")->states.expanded, "an open submenu title publishes expanded");
   expect(named(snapshot, "Help")->states.collapsed, "a closed sibling title stays collapsed");
-  FakePopup::dismiss(bar);
+  FakePopup::dismiss(bar, file_index);
   snapshot = tree.snapshot();
 
   const auto *pane_node = named(snapshot, "Pane");

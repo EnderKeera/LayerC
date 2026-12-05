@@ -29,19 +29,21 @@ bool popup_pick(Fl_Menu_ &owner, int index) {
   return installed.pick && installed.pick(owner, index);
 }
 
-bool popup_open(Fl_Menu_ &owner, int title) {
-  if (!installed.open) return false;
-  installed.open(owner, title);
-  return true;
+bool popup_open(Fl_Menu_ &owner, int index) {
+  return installed.open && installed.open(owner, index);
 }
 
 bool popup_supported() { return installed.open != nullptr; }
 
-bool popup_dismiss(Fl_Menu_ &owner) {
-  return installed.dismiss && installed.dismiss(owner);
+bool popup_dismiss(Fl_Menu_ &owner, int index) {
+  return installed.dismiss && installed.dismiss(owner, index);
 }
 
-int popup_title(const Fl_Menu_ &owner) {
-  return installed.title ? installed.title(owner) : -1;
+bool popup_expanded(const Fl_Menu_ &owner, int index) {
+  return installed.expanded && installed.expanded(owner, index);
+}
+
+std::uint64_t popup_revision(const Fl_Menu_ &owner) {
+  return installed.revision ? installed.revision(owner) : 0;
 }
 } // namespace layerc::editor::a11y

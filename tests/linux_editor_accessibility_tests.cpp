@@ -3,6 +3,7 @@
 // case talks AT-SPI over D-Bus to the editor's own adaptor, the same path a real
 // assistive technology takes.
 #include "a11y/atspi/adaptor.hpp"
+#include "a11y/atspi/mapping.hpp"
 #include "a11y/fltk_semantics.hpp"
 #include "a11y/fltk_tree.hpp"
 #include "accessible_widgets.hpp"
@@ -29,6 +30,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <new>
@@ -588,6 +590,9 @@ void linux_editor_accessibility_popup_focus_events() {
   bar.add("&Help/&First", 0, callback, &invoked);
   bar.add("&Help/Disabled", 0, callback, &invoked, FL_MENU_INACTIVE);
   bar.add("&Help/&Last", 0, callback, &invoked);
+  bar.add("&View/&Size/Disabled inside", 0, callback, &invoked, FL_MENU_INACTIVE);
+  bar.add("&View/&Size/&Small", 0, callback, &invoked);
+  bar.add("&View/&Size/&Large", 0, callback, &invoked);
   Fl_Button previous(20, 150, 150, 30, "Previous focus");
   window.end();
   window.show();
@@ -628,6 +633,69 @@ void linux_editor_accessibility_popup_focus_events() {
   }
   expect(!editor::popup_owner() && invoked == 0,
          "Escape closes the popup without invoking a row");
+  const auto view = named(harness, "View");
+  const auto size = named(harness, "Size");
+  const auto small = named(harness, "Small");
+  const auto prior = named(harness, "Previous focus");
+  if (!expect(view && size && small && prior, "AT-SPI exports the nested menu and prior focus")) return;
+  const auto state = [&](const std::string &path, atspi::State flag) -> std::optional<bool> {
+    const auto call = harness.get(path, kAccessibleInterface, "GetState");
+    const void *bits{};
+    std::size_t bytes{};
+    if (!call.reply ||
+        sd_bus_message_read_array(call.reply, 'u', &bits, &bytes) <= 0 ||
+        !bits || bytes != sizeof(atspi::StateSet)) return std::nullopt;
+    const auto index = static_cast<std::uint32_t>(flag);
+    return (static_cast<const std::uint32_t *>(bits)[index / 32] & (1U << (index % 32))) != 0;
+  };
+  const auto is = [&](const std::string &path, atspi::State flag, bool expected) {
+    return state(path, flag) == expected;
+  };
+  const auto action = [&](const std::string &path, int index, std::string_view name) {
+    constexpr auto interface = "org.a11y.atspi.Action";
+    return reply_text(with_index(harness, path, interface, "GetName", index).reply) == name &&
+           reply_bool(with_index(harness, path, interface, "DoAction", index).reply) == true;
+  };
+  previous.take_focus();
+  {
+    // The bus pump can enter the deferred popup before DoAction returns.
+    DuringPopup probe([&] {
+      using enum atspi::State;
+      const auto parent_open = [&] {
+        return is(*view, expanded, true) && is(*size, showing, true) &&
+               is(*size, collapsed, true) && is(*small, showing, false);
+      };
+      const auto child_closed = [&] { return parent_open() && is(*size, focused, true); };
+      expect(harness.spin_until(parent_open, ms(2000)),
+             "AT-SPI shows the title open and its nested subtree closed");
+      popup_key(FL_Down);
+      expect(harness.spin_until(child_closed, ms(2000)),
+             "Down focuses the submenu without expanding it");
+      expect(action(*size, 1, "expand"), "AT-SPI accepts expanding a visible submenu");
+      const auto child_open = [&] {
+        return is(*size, expanded, true) && is(*small, showing, true) && is(*small, focused, true);
+      };
+      expect(harness.spin_until(child_open, ms(2000)),
+             "AT-SPI reports expansion and focus on the first enabled child");
+      popup_key(FL_Left);
+      expect(harness.spin_until(child_closed, ms(2000)),
+             "Left closes only that submenu and returns focus to its opener");
+      popup_key(FL_Right);
+      expect(harness.spin_until(child_open, ms(2000)),
+             "Right reopens the selected submenu and focuses its first enabled child");
+      expect(action(*size, 2, "collapse"), "AT-SPI accepts collapsing one submenu");
+      expect(harness.spin_until(child_closed, ms(2000)),
+             "AT-SPI Collapse preserves the parent and returns focus to its submenu opener");
+      popup_key(FL_Escape);
+    });
+    expect(action(*view, 1, "expand"), "AT-SPI accepts opening the root title");
+    expect(probe.delivered || harness.spin_until([&] { return probe.delivered; }, ms(1500)),
+           "the AT-SPI nested menu opened and received the probe");
+  }
+  expect(harness.spin_until([&] {
+    return is(*view, atspi::State::collapsed, true) && is(*prior, atspi::State::focused, true);
+  }, ms(2000)) && !Fl::grab() && invoked == 0,
+         "Escape restores prior focus and invokes nothing");
   window.hide();
   Fl::check();
 }

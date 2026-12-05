@@ -10,7 +10,7 @@ namespace layerc::editor {
 enum class EditorRole : std::uint8_t;
 
 // Tracking, drawing and accessibility share this one source of popup state.
-// It owns transient windows, never application commands or menu arrays.
+// It owns transient windows and a presentation copy, never application commands.
 void track_editor_popup(Fl_Menu_ &owner, int title = -1,
                         std::optional<EditorBounds> anchor = std::nullopt,
                         std::optional<EditorRole> role = std::nullopt);
@@ -20,6 +20,8 @@ void track_editor_popup(Fl_Menu_ &owner, int title = -1,
 [[nodiscard]] Fl_Window *popup_document_window(const Fl_Window *transient);
 // An accessible action closes tracking before Fl_Menu_::picked runs callbacks.
 [[nodiscard]] bool popup_pick(Fl_Menu_ &owner, int index);
+// Structural edits must cancel an open session before FLTK can reuse its storage.
+void clear_editor_menu(Fl_Menu_ &owner);
 
 class EditorMenuBar final : public Fl_Menu_Bar {
 public:

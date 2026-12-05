@@ -12,17 +12,20 @@
 #include <FL/fl_utf8.h>
 #include <algorithm>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace layerc::editor {
 namespace {
-std::vector<int> level_items(const Fl_Menu_ &owner, int first) {
+std::vector<int> level_items(const Fl_Menu_Item *array, const int first, const int count) {
   std::vector<int> result;
-  const auto *array = owner.menu();
-  if (!array || first < 0 || first >= owner.size() - 1) return result;
+  if (!array || first < 0 || first >= count - 1) return result;
   for (auto *item = array + first; item->label(); item = item->next())
     if (item->visible()) result.push_back(static_cast<int>(item - array));
   return result;
+}
+std::vector<int> level_items(const Fl_Menu_ &owner, int first) {
+  return level_items(owner.menu(), first, owner.size());
 }
 kit::MenuLabel menu_label(const Fl_Menu_ &owner, const Fl_Menu_Item &item) {
   return {item.label(),
@@ -93,15 +96,17 @@ int mnemonic_title(const Fl_Menu_ &owner, int character) {
 }
 class PopupSession;
 PopupSession *tracking{}; // FLTK's single UI thread; lifetime is one tracking loop.
+std::uint64_t next_revision{};
 class PopupWindow final : public Fl_Menu_Window {
 public:
-  PopupWindow(PopupSession &session, int first, int x, int y, int minimum_width);
+  PopupWindow(PopupSession &session, int opener_index, int x, int y, int minimum_width);
   std::optional<EditorBounds> bounds(int index) const;
   int row_at(int x, int y) const;
   void reveal(int index);
   void scroll(int lines);
   int handle(int event) override;
-  std::vector<int> items;
+  const int opener;
+  const std::vector<int> items;
   int selected{-1};
 private:
   PopupSession &session_;
@@ -115,36 +120,96 @@ private:
 };
 class PopupSession final {
 public:
-  PopupSession(Fl_Menu_ &menu, const EditorRole paint_role)
-      : owner(menu), tracker(&menu), array(menu.menu()), role(paint_role),
-        bar(dynamic_cast<Fl_Menu_Bar *>(&menu) != nullptr) {}
+  PopupSession(Fl_Menu_ &menu, EditorRole paint_role);
   Fl_Menu_ &owner;
-  Fl_Widget_Tracker tracker;
-  const Fl_Menu_Item *array;
+  mutable Fl_Widget_Tracker tracker; // FLTK's liveness accessors are not const.
+  const Fl_Menu_Item *const live_array;
   const EditorRole role;
-  bool bar{}, done{}, pushed{};
-  int current{-1}, title{-1}, picked{-1};
+  const std::uint64_t revision = ++next_revision;
+  const bool bar;
+  // Present only the owned copy; picked() always receives the live item.
+  std::vector<Fl_Menu_Item> items;
+  std::vector<std::string> labels;
+  bool done{}, pushed{};
+  int current{-1}, picked{-1};
   std::vector<std::unique_ptr<PopupWindow>> windows;
-  void highlight(int level, int index);
+  // Hiding may happen inside handle() or a request nested in Fl::wait().
+  // Keep the pane alive until that dispatch returns.
+  std::vector<std::unique_ptr<PopupWindow>> retired;
+  [[nodiscard]] bool live() const;
+  [[nodiscard]] bool unchanged() const;
+  [[nodiscard]] bool enabled(int index) const;
+  [[nodiscard]] int title() const { return bar && !windows.empty() ? windows.front()->opener : -1; }
+  [[nodiscard]] std::optional<std::size_t> level_of(int index) const;
+  [[nodiscard]] std::optional<std::size_t> opened_by(int index) const;
+  [[nodiscard]] bool open(int index, bool focus_first = false);
+  [[nodiscard]] bool close(int index);
+  void select(std::size_t level, int index);
   void move(int direction, bool edge = false);
   void switch_title(int direction);
-  void choose(int index);
-  void finish() {
-    done = true;
-    // Also end the native modal wait when an AT-SPI deferred action (rather
-    // than an X event) closes the popup. Keep the handling window alive.
-    for (auto &window : windows) window->hide();
-  }
+  [[nodiscard]] bool choose(int index);
+  void cancel() { picked = -1; finish(); }
   int handle(int event);
   void start(int initial_title, std::optional<EditorBounds> anchor);
+private:
+  void finish(int index = -1);
+  void retire_from(std::size_t first);
+  void add_window(int opener, int x, int y, int minimum_width = 0);
 };
-PopupWindow::PopupWindow(PopupSession &session, int first, int x, int y, int minimum_width)
-    : Fl_Menu_Window(x, y, 1, 1), items(level_items(session.owner, first)), session_(session) {
+
+bool text_item(const Fl_Menu_Item &item) {
+  return !(item.flags & FL_SUBMENU_POINTER) && item.labeltype() < _FL_MULTI_LABEL;
+}
+
+PopupSession::PopupSession(Fl_Menu_ &menu, EditorRole paint_role)
+    : owner(menu), tracker(&menu), live_array(menu.menu()), role(paint_role),
+      bar(dynamic_cast<Fl_Menu_Bar *>(&menu) != nullptr),
+      items(live_array, live_array + menu.size()), labels(items.size()) {
+  for (std::size_t i = 0; i < items.size(); ++i) {
+    if (!items[i].label()) continue;
+    labels[i] = items[i].label();
+    items[i].label(labels[i].c_str());
+  }
+}
+
+bool PopupSession::live() const {
+  if (tracker.deleted() || owner.menu() != live_array || !owner.active_r() || !owner.visible_r())
+    return false;
+  auto *document = owner.top_window();
+  return document && document->shown();
+}
+
+bool PopupSession::unchanged() const {
+  if (!live() || static_cast<std::size_t>(owner.size()) != items.size()) return false;
+  for (std::size_t i = 0; i < items.size(); ++i) {
+    const auto &before = items[i], &now = owner.menu()[i];
+    if (!before.label() || !now.label()) {
+      if (before.label() != now.label()) return false;
+      continue;
+    }
+    if (!text_item(now) || now.labeltype() != before.labeltype() || labels[i] != now.label() ||
+        now.flags != before.flags || now.shortcut() != before.shortcut() ||
+        now.labelfont() != before.labelfont() || now.labelsize() != before.labelsize() ||
+        now.callback() != before.callback() || now.user_data() != before.user_data())
+      return false;
+  }
+  return true;
+}
+
+bool PopupSession::enabled(int index) const {
+  return index >= 0 && static_cast<std::size_t>(index) < items.size() &&
+         items[index].label() && items[index].activevisible();
+}
+
+PopupWindow::PopupWindow(PopupSession &session, int opener_index, int x, int y, int minimum_width)
+    : Fl_Menu_Window(x, y, 1, 1), opener(opener_index),
+      items(level_items(session.items.data(), opener + 1, static_cast<int>(session.items.size()))),
+      session_(session) {
   end();
   set_menu_window(); set_modal(); clear_border();
   int width = minimum_width, label_height = 0;
   for (const int index : items) {
-    const auto &item = session.array[index];
+    const auto &item = session.items[index];
     int height{};
     const auto measured = kit::menu_row_width(menu_label(session.owner, item), menu_row(item), height);
     label_height = std::max(label_height, height);
@@ -163,7 +228,7 @@ PopupWindow::PopupWindow(PopupSession &session, int first, int x, int y, int min
   resize(std::clamp(x, sx, sx + sw - width), std::clamp(y, sy, sy + sh - height), width, height);
 }
 bool PopupWindow::divider_after(const std::size_t row) const {
-  return row + 1 < items.size() && (session_.array[items[row]].flags & FL_MENU_DIVIDER);
+  return row + 1 < items.size() && (session_.items[items[row]].flags & FL_MENU_DIVIDER);
 }
 EditorBounds PopupWindow::row_rect(const std::size_t row) const {
   return {edge_, edge_ + row_tops_[row] - offset_, w() - 2 * edge_, pitch_};
@@ -200,6 +265,7 @@ void PopupWindow::scroll(const int lines) {
   redraw();
 }
 void PopupWindow::draw() {
+  if (session_.done || !session_.unchanged()) return;
   const auto ink = kit::menu_ink(session_.role);
   kit::paint_menu_frame({0, 0, w(), h()}, ink);
   if (w() <= 2 * edge_ || h() <= 2 * edge_) return;
@@ -207,7 +273,7 @@ void PopupWindow::draw() {
   for (std::size_t row = 0; row < items.size(); ++row) {
     const auto rect = row_rect(row);
     if (rect.y >= h() - edge_) break;
-    const auto &item = session_.array[items[row]];
+    const auto &item = session_.items[items[row]];
     const int bottom = rect.y + rect.height;
     if (bottom > edge_)
       kit::paint_menu_row(rect, ink, menu_label(session_.owner, item), menu_row(item, items[row] == selected));
@@ -217,68 +283,132 @@ void PopupWindow::draw() {
   fl_pop_clip();
 }
 int PopupWindow::handle(int event) { return session_.handle(event); }
-void PopupSession::highlight(int level, int index) {
-  if (level < 0) {
-    if (index == title) { current = index; return; }
-    windows.clear(); title = current = index;
-    owner.redraw();
-    if (index < 0 || !array[index].activevisible() || !(array[index].flags & FL_SUBMENU)) return;
-    const auto bounds = title_bounds(owner, index);
-    if (!bounds) return;
-    windows.push_back(std::make_unique<PopupWindow>(*this, index + 1,
-        owner.top_window()->x_root() + bounds->x, owner.top_window()->y_root() + owner.y() + owner.h(), 0));
-  } else {
-    auto &window = *windows[static_cast<std::size_t>(level)];
-    current = index;
-    window.selected = index >= 0 && array[index].activevisible() ? index : -1;
-    window.reveal(index); window.redraw();
-    // Keep the submenu only when it still belongs to the same row.
-    const auto keep = static_cast<std::size_t>(level + 1);
-    if (windows.size() > keep && window.selected == index && index >= 0 &&
-        (array[index].flags & FL_SUBMENU) && windows[keep]->items == level_items(owner, index + 1)) return;
-    windows.resize(keep);
-    if (index >= 0 && array[index].activevisible() && (array[index].flags & FL_SUBMENU)) {
-      const auto bounds = window.bounds(index);
-      if (bounds) windows.push_back(std::make_unique<PopupWindow>(*this, index + 1,
-          window.x() + window.w(), bounds->y, 0));
-    }
+std::optional<std::size_t> PopupSession::level_of(int index) const {
+  for (std::size_t level = 0; level < windows.size(); ++level) {
+    const auto &rows = windows[level]->items;
+    if (std::find(rows.begin(), rows.end(), index) != rows.end()) return level;
   }
-  for (auto &window : windows) if (!window->shown()) window->show();
-  if (!windows.empty()) Fl::grab(windows.front().get());
+  return {};
 }
+
+std::optional<std::size_t> PopupSession::opened_by(int index) const {
+  for (std::size_t level = 0; level < windows.size(); ++level)
+    if (windows[level]->opener == index) return level;
+  return {};
+}
+
+void PopupSession::retire_from(std::size_t first) {
+  while (windows.size() > first) {
+    auto pane = std::move(windows.back());
+    windows.pop_back();
+    pane->hide();
+    retired.push_back(std::move(pane));
+  }
+  if (first == 0 && Fl::grab() &&
+      std::any_of(retired.begin(), retired.end(), [](const auto &pane) { return pane.get() == Fl::grab(); }))
+    Fl::grab(nullptr);
+}
+
+void PopupSession::add_window(int opener, int x, int y, int minimum_width) {
+  auto *group = Fl_Group::current();
+  Fl_Group::current(nullptr);
+  windows.push_back(std::make_unique<PopupWindow>(*this, opener, x, y, minimum_width));
+  Fl_Group::current(group);
+  if (windows.size() == 1) Fl::grab(windows.front().get());
+  windows.back()->show();
+}
+
+void PopupSession::finish(int index) {
+  if (done) return;
+  picked = index;
+  done = true;
+  retire_from(0);
+}
+
+void PopupSession::select(std::size_t level, int index) {
+  auto &pane = *windows[level];
+  current = pane.selected = enabled(index) ? index : -1;
+  if (windows.size() > level + 1 && windows[level + 1]->opener != current)
+    retire_from(level + 1);
+  pane.reveal(current);
+  pane.redraw();
+}
+
+bool PopupSession::open(int index, bool focus_first) {
+  if (done || !unchanged() || !enabled(index) || !(items[index].flags & FL_SUBMENU))
+    return false;
+  std::size_t child_level{};
+  if (const auto bounds = title_bounds(owner, index)) {
+    if (title() != index) {
+      retire_from(0);
+      current = index;
+      const auto *document = owner.top_window();
+      add_window(index, document->x_root() + bounds->x, document->y_root() + owner.y() + owner.h());
+      owner.redraw();
+    }
+  } else if (const auto level = level_of(index)) {
+    child_level = *level + 1;
+    select(*level, index);
+    auto &pane = *windows[*level];
+    if (!opened_by(index)) {
+      const auto row = pane.bounds(index);
+      if (!row) return false;
+      add_window(index, pane.x() + pane.w(), row->y);
+    }
+  } else {
+    return false;
+  }
+  if (focus_first) {
+    retire_from(child_level + 1);
+    move(1, true);
+  }
+  return true;
+}
+
+bool PopupSession::close(int index) {
+  if (done || !unchanged()) return false;
+  const auto level = opened_by(index);
+  if (!level) return false;
+  if (*level == 0) finish();
+  else {
+    retire_from(*level);
+    select(*level - 1, index);
+  }
+  return true;
+}
+
 void PopupSession::move(int direction, bool edge) {
   if (windows.empty()) return;
-  std::size_t level = windows.size() - 1;
-  // A newly opened submenu has no current child yet.
-  auto &window = *windows[level];
-  const auto found = std::find(window.items.begin(), window.items.end(), current);
-  int row = found == window.items.end() ? (direction > 0 ? -1 : static_cast<int>(window.items.size()))
-                                      : static_cast<int>(found - window.items.begin());
-  if (edge) row = direction > 0 ? -1 : static_cast<int>(window.items.size());
-  for (std::size_t attempt = 0; attempt < window.items.size(); ++attempt) {
-    row = (row + direction + static_cast<int>(window.items.size())) % static_cast<int>(window.items.size());
-    const int index = window.items[static_cast<std::size_t>(row)];
-    if (array[index].activevisible()) { highlight(static_cast<int>(level), index); return; }
+  const auto level = windows.size() - 1;
+  auto &pane = *windows[level];
+  const auto found = std::find(pane.items.begin(), pane.items.end(), current);
+  const auto count = static_cast<int>(pane.items.size());
+  int row = edge || found == pane.items.end() ? (direction > 0 ? -1 : count)
+                                             : static_cast<int>(found - pane.items.begin());
+  for (int i = 0; i < count; ++i) {
+    row = (row + direction + count) % count;
+    const int index = pane.items[static_cast<std::size_t>(row)];
+    if (enabled(index)) { select(level, index); return; }
   }
 }
+
 void PopupSession::switch_title(int direction) {
-  if (const int index = adjacent_title(owner, title, direction); index >= 0)
-    highlight(-1, index);
+  if (const int index = adjacent_title(owner, title(), direction); index >= 0)
+    (void)open(index);
 }
-void PopupSession::choose(int index) {
-  if (index < 0 || index >= owner.size() - 1 || !array[index].activevisible()) return;
-  if (array[index].submenu()) {
-    if (bar && title_bounds(owner, index)) highlight(-1, index);
-    else for (std::size_t level = 0; level < windows.size(); ++level)
-      if (std::find(windows[level]->items.begin(), windows[level]->items.end(), index) != windows[level]->items.end()) {
-        highlight(static_cast<int>(level), index); break;
-      }
-    move(1, true); return;
-  }
-  picked = index; finish();
+
+bool PopupSession::choose(int index) {
+  if (done || !unchanged() || !enabled(index)) return false;
+  if (items[index].submenu()) return open(index, true);
+  if (!level_of(index)) return false;
+  finish(index);
+  return true;
 }
+
 int PopupSession::handle(int event) {
-  if (tracker.deleted() || owner.menu() != array) { finish(); return 1; }
+  if (event == FL_FOCUS || event == FL_UNFOCUS) return 1;
+  if (done) return 0;
+  if (!unchanged()) { finish(); return 1; }
   switch (event) {
   case FL_KEYBOARD:
     switch (Fl::event_key()) {
@@ -292,26 +422,27 @@ int PopupSession::handle(int event) {
     case FL_End: move(-1, true); return 1;
     case FL_Tab: move(Fl::event_shift() ? -1 : 1); return 1;
     case FL_Right:
-      if (windows.size() > 1) move(1, true);
-      else if (bar) switch_title(1);
+      if (level_of(current) && open(current, true)) return 1;
+      if (bar && windows.size() == 1) switch_title(1);
       return 1;
     case FL_Left:
-      if (windows.size() > 1) {
-        windows.pop_back(); current = windows.back()->selected;
-      } else if (bar) switch_title(-1);
+      if (windows.size() > 1) (void)close(windows.back()->opener);
+      else if (bar) switch_title(-1);
       return 1;
-    case FL_Enter: case FL_KP_Enter: case ' ': choose(current); return 1;
+    case FL_Enter: case FL_KP_Enter: case ' ': (void)choose(current); return 1;
     default: break;
     }
     break;
   case FL_SHORTCUT:
     for (auto it = windows.rbegin(); it != windows.rend(); ++it)
-      if (!(*it)->items.empty())
-        if (const auto *item = (array + (*it)->items.front())->find_shortcut()) {
-          const int index = static_cast<int>(item - array);
-          highlight(static_cast<int>(windows.rend() - it - 1), index);
-          choose(index); return 1;
+      for (const int index : (*it)->items) {
+        const auto &item = items[index];
+        if (enabled(index) && ((item.shortcut() && Fl::test_shortcut(item.shortcut())) ||
+                              Fl_Widget::test_shortcut(item.label(), false))) {
+          (void)choose(index);
+          return 1;
         }
+      }
     break;
   case FL_MOUSEWHEEL:
     if (!windows.empty()) windows.back()->scroll(Fl::event_dy());
@@ -321,71 +452,87 @@ int PopupSession::handle(int event) {
     if (bar) {
       const auto *window = owner.top_window();
       const int index = title_at(owner, x - window->x_root(), y - window->y_root());
-      if (index >= 0) { highlight(-1, index); return 1; }
+      if (index >= 0) { (void)open(index); return 1; }
     }
     for (std::size_t level = windows.size(); level-- > 0;) {
       const int index = windows[level]->row_at(x, y);
       if (index >= 0) {
-        highlight(static_cast<int>(level), index);
+        select(level, index);
+        if (enabled(index) && items[index].submenu()) (void)open(index);
         if (event == FL_PUSH) pushed = true;
         return 1;
       }
     }
     if (event == FL_PUSH) finish();
-    else if (!windows.empty()) { windows.back()->selected = -1; current = -1; windows.back()->redraw(); }
+    else if (!windows.empty()) select(windows.size() - 1, -1);
     return 1;
   }
   case FL_RELEASE:
-    if (pushed || !Fl::event_is_click()) choose(current);
+    if (pushed || !Fl::event_is_click()) (void)choose(current);
     return 1;
-  case FL_FOCUS: case FL_UNFOCUS: return 1;
   default: break;
   }
   return 0;
 }
 void PopupSession::start(int initial_title, const std::optional<EditorBounds> anchor) {
-  if (bar) { highlight(-1, initial_title); return; }
+  if (bar) { (void)open(initial_title); return; }
   auto *window = owner.top_window();
   const bool choice = dynamic_cast<Fl_Choice *>(&owner) != nullptr;
   const int x = anchor ? window->x_root() + anchor->x
       : choice ? window->x_root() + owner.x() : Fl::event_x_root();
   const int y = anchor ? window->y_root() + anchor->y
       : choice ? window->y_root() + owner.y() : Fl::event_y_root();
-  windows.push_back(std::make_unique<PopupWindow>(*this, 0, x, y, choice ? owner.w() : 0));
-  if (choice && owner.mvalue()) {
-    current = static_cast<int>(owner.mvalue() - array);
-    windows.front()->selected = current;
-    windows.front()->reveal(current);
-  }
-  Fl::grab(windows.front().get());
-  windows.front()->show();
+  add_window(-1, x, y, choice ? owner.w() : 0);
+  if (choice && owner.mvalue()) select(0, owner.find_index(owner.mvalue()));
+}
+
+bool tracks(const Fl_Menu_ &owner) {
+  return tracking && tracking->tracker.widget() == &owner;
+}
+
+bool can_track(const Fl_Menu_ &owner) {
+  if (!owner.menu() || !owner.menu()->label() || !owner.active_r() ||
+      !owner.visible_r() || !owner.top_window() || !owner.top_window()->shown()) return false;
+  // These painters support LayerE's inline text menu representation only.
+  for (int i = 0, count = owner.size(); i < count; ++i)
+    if (owner.menu()[i].label() && !text_item(owner.menu()[i])) return false;
+  return true;
 }
 }
+
 void track_editor_popup(Fl_Menu_ &owner, int title, const std::optional<EditorBounds> anchor,
                         const std::optional<EditorRole> role) {
-  if (tracking || !owner.menu() || !owner.menu()->label() || !owner.active_r() || !owner.top_window()) return;
-  auto *group = Fl_Group::current(); Fl_Group::current(nullptr);
+  if (tracking || !can_track(owner)) return;
   PopupSession session(owner, role.value_or(dynamic_cast<const Fl_Choice *>(&owner)
                                                 ? EditorRole::edit : EditorRole::toolbar));
   Fl_Widget_Tracker focus(Fl::focus());
   tracking = &session;
   session.start(title, anchor);
-  while (!session.done && !session.windows.empty() && !session.tracker.deleted() &&
-         owner.menu() == session.array && owner.visible_r() && owner.top_window()->shown()) Fl::wait();
-  session.windows.clear();
-  Fl::grab(nullptr);
-  tracking = nullptr;
-  Fl_Group::current(group);
+  while (!session.done && !session.windows.empty() && session.unchanged()) {
+    Fl::wait();
+    session.retired.clear();
+  }
+  if (!session.done) session.cancel();
   if (auto *previous = focus.widget(); previous && previous->visible_r() && previous->active_r() &&
       (!Fl::modal() || previous->top_window() == Fl::modal())) previous->take_focus();
+  tracking = nullptr;
   if (session.tracker.deleted()) return;
   owner.redraw();
-  if (session.picked >= 0 && owner.menu() == session.array) (void)owner.picked(session.array + session.picked);
+  if (session.picked >= 0 && session.unchanged())
+    (void)owner.picked(owner.menu() + session.picked);
 }
-Fl_Menu_ *popup_owner() { return tracking && !tracking->tracker.deleted() ? &tracking->owner : nullptr; }
+
+void clear_editor_menu(Fl_Menu_ &owner) {
+  if (tracks(owner)) tracking->cancel();
+  owner.clear();
+}
+
+Fl_Menu_ *popup_owner() {
+  return tracking && !tracking->done && tracking->unchanged() ? &tracking->owner : nullptr;
+}
 bool popup_current(const Fl_Menu_ &owner, int index) {
   if (auto *open = popup_owner())
-    return open == &owner && tracking->current == index && owner.menu()[index].activevisible();
+    return open == &owner && tracking->current == index && tracking->enabled(index);
   const auto *bar = dynamic_cast<const EditorMenuBar *>(&owner);
   return bar && Fl::focus() == bar && index >= 0 && bar->keyboard_title() == index &&
          bar->active_r() && bar->visible_r();
@@ -406,8 +553,7 @@ Fl_Window *popup_document_window(const Fl_Window *transient) {
   return nullptr;
 }
 bool popup_pick(Fl_Menu_ &owner, int index) {
-  if (popup_owner() != &owner) return false;
-  tracking->choose(index); return true;
+  return tracks(owner) && tracking->choose(index);
 }
 bool EditorMenuBar::enter_keyboard_mode() {
   if (!visible_r() || !active_r() || !visible_focus() || !top_window()) return false;
@@ -487,7 +633,7 @@ int EditorMenuBar::handle(int event) {
 void EditorMenuBar::draw() {
   draw_box();
   const auto ink = kit::menu_ink(EditorRole::toolbar);
-  const int hot = popup_owner() == this ? tracking->title
+  const int hot = popup_owner() == this ? tracking->title()
       : keyboard_title_ >= 0 ? keyboard_title_ : hot_title_;
   for (const int index : level_items(*this, 0))
     if (const auto bounds = title_bounds(*this, index))
@@ -504,19 +650,28 @@ int EditorChoice::handle(int event) {
   return Fl_Choice::handle(event);
 }
 namespace {
-// A dismissed popup ends its loop without choosing an item, so no application
-// callback runs and the owner keeps its previous state.
-bool dismiss_session(Fl_Menu_ &owner) {
-  if (!tracking || tracking->tracker.deleted() || &tracking->owner != &owner) return false;
-  tracking->finish();
+bool open_session(Fl_Menu_ &owner, int index) {
+  if (tracking) return tracks(owner) && tracking->open(index, true);
+  if (!can_track(owner)) return false;
+  if (dynamic_cast<const Fl_Menu_Bar *>(&owner)) {
+    if (index < 0 || index >= owner.size() - 1 || !title_bounds(owner, index) ||
+        !owner.menu()[index].activevisible() || !(owner.menu()[index].flags & FL_SUBMENU)) return false;
+  } else if (index != -1) {
+    return false;
+  }
+  track_editor_popup(owner, index);
   return true;
 }
-int open_title(const Fl_Menu_ &owner) {
-  if (!tracking || tracking->tracker.deleted() || &tracking->owner != &owner) return -1;
-  return tracking->title;
+bool dismiss_session(Fl_Menu_ &owner, int index) {
+  return tracks(owner) && tracking->close(index);
 }
-} // namespace
-namespace {
+bool session_expanded(const Fl_Menu_ &owner, int index) {
+  return popup_owner() == &owner && tracking->opened_by(index).has_value();
+}
+std::uint64_t session_revision(const Fl_Menu_ &owner) {
+  return tracks(owner) ? tracking->revision : 0;
+}
+
 // Every executable that can open an editor popup links this file, so the
 // accessibility layer knows the popups before the first one opens.
 [[maybe_unused]] const bool popup_menus_installed = [] {
@@ -524,8 +679,7 @@ namespace {
                          &layerc::editor::popup_item_bounds,
                          &layerc::editor::popup_document_window,
                          &layerc::editor::popup_pick,
-                         +[](Fl_Menu_ &owner, int title) { track_editor_popup(owner, title); },
-                         &layerc::editor::dismiss_session, &layerc::editor::open_title});
+                         &open_session, &dismiss_session, &session_expanded, &session_revision});
   return true;
 }();
 } // namespace

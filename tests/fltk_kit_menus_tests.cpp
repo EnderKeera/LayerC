@@ -10,6 +10,12 @@
 #include "kit/painters.hpp"
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
+#include "linux_editor_test_access.hpp"
+#include "platform/editor_options.hpp"
+#include "windows_fltk_uia_text_client.hpp"
+#include <FL/platform.H>
+#include <atomic>
+#include <thread>
 #endif
 
 #include <FL/Fl_Image_Surface.H>
@@ -419,6 +425,121 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
   dropdown.track([&] { editor::track_editor_popup(choice); });
 }
 } // namespace
+
+#ifdef _WIN32
+void windows_fltk_nested_menu_uia() {
+  namespace uia = layerc::test::uia_text;
+  uia::Apartment sta(COINIT_APARTMENTTHREADED);
+  if (!uia::ok(sta.result, "initialize the editor COM STA")) return;
+  const layerc::test::EditorTestEnvironment store("layerc-uia-menu", layerc::test::EditorTestScope::widget);
+  editor::install_editor_style();
+  editor::EditorApp app;
+  app.build();
+  app.show();
+  app.command(editor::EditorCommand::new_profile);
+  auto &window = *app.main_window();
+  auto *name = editor::EditorAppTestAccess::name(app);
+  if (!expect(name && name->take_focus(), "focus the Profile name field before opening View") ||
+      !expect(app.sync_accessibility(), "publish the editor's native UIA provider") ||
+      !expect(Fl::lock() == 0, "initialize FLTK for the UIA client thread")) return;
+  Fl::check();
+  const HWND hwnd = fl_xid(&window);
+  const int original_scale = editor::current_editor_text_scale();
+  const auto key = +[](void *data) {
+    const int old_key = Fl::e_keysym;
+    Fl::e_keysym = *static_cast<const int *>(data);
+    if (auto *popup = Fl::grab()) (void)popup->handle(FL_KEYBOARD);
+    Fl::e_keysym = old_key;
+  };
+  int end = FL_End, left = FL_Left, right = FL_Right, escape = FL_Escape;
+  const auto popup_key = [&](int &symbol) {
+    expect(Fl::awake(key, &symbol) == 0, "queue a key to the fixture popup");
+  };
+  std::atomic<bool> done{};
+  std::jthread client([&] {
+    struct Finish {
+      Fl_Awake_Handler key;
+      int &escape;
+      std::atomic<bool> &flag;
+      ~Finish() {
+        // Every return, including a failed assertion, escapes the nested wait.
+        (void)Fl::awake(key, &escape);
+        flag.store(true);
+      }
+    } finish{key, escape, done};
+    uia::Client api;
+    const auto root = api.root(hwnd);
+    if (!expect(api && root, "UIA exposes the production editor")) return;
+    const auto view = uia::find(*api.automation, *root, L"View");
+    const auto size = uia::find(*api.automation, *root, L"Text size");
+    const auto first = uia::find(*api.automation, *root, L"100 %");
+    const auto prior = uia::find(*api.automation, *root, L"Profile name");
+    if (!view || !size || !first || !prior) return;
+    const auto pattern = [](IUIAutomationElement &element) {
+      uia::Ref<IUIAutomationExpandCollapsePattern> expansion;
+      uia::ok(element.GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
+                                          IID_IUIAutomationExpandCollapsePattern,
+                                          reinterpret_cast<void **>(expansion.put())),
+              "UIA ExpandCollapse pattern");
+      return expansion;
+    };
+    const auto view_pattern = pattern(*view);
+    const auto size_pattern = pattern(*size);
+    if (!expect(view_pattern && size_pattern, "both menu openers publish ExpandCollapse")) return;
+    const auto expanded = [](IUIAutomationExpandCollapsePattern &p, bool open) {
+      ExpandCollapseState state{};
+      return SUCCEEDED(p.get_CurrentExpandCollapseState(&state)) &&
+             state == (open ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed);
+    };
+    const auto has_focus = [](IUIAutomationElement &element) {
+      BOOL flag{};
+      return SUCCEEDED(element.get_CurrentHasKeyboardFocus(&flag)) && flag != FALSE;
+    };
+    const auto offscreen = [](IUIAutomationElement &element, bool hidden) {
+      BOOL flag{};
+      return SUCCEEDED(element.get_CurrentIsOffscreen(&flag)) && (flag != FALSE) == hidden;
+    };
+    const auto parent_open = [&] {
+      return expanded(*view_pattern, true) && offscreen(*size, false);
+    };
+    const auto child_open = [&] {
+      return expanded(*size_pattern, true) && offscreen(*first, false) && has_focus(*first);
+    };
+    const auto child_closed = [&] {
+      return parent_open() && expanded(*size_pattern, false) &&
+             offscreen(*first, true) && has_focus(*size);
+    };
+    if (!uia::ok(view_pattern->Expand(), "UIA opens View") ||
+        !expect(uia::wait_for([&] {
+          return parent_open() && expanded(*size_pattern, false) && offscreen(*first, true);
+        }), "View opens without exposing the Text size rows")) return;
+    popup_key(end);
+    expect(uia::wait_for(child_closed), "End selects the last View item without opening it");
+    if (!uia::ok(size_pattern->Expand(), "UIA opens the visible Text size submenu") ||
+        !expect(uia::wait_for(child_open), "UIA reports the visible and focused first text size")) return;
+    popup_key(left);
+    expect(uia::wait_for(child_closed), "Left closes only Text size and focuses its opener");
+    popup_key(right);
+    expect(uia::wait_for(child_open), "Right reopens Text size and focuses its first row");
+    if (!uia::ok(size_pattern->Collapse(), "UIA collapses Text size")) return;
+    expect(uia::wait_for(child_closed), "UIA Collapse preserves View and focuses the submenu opener");
+    popup_key(escape);
+    expect(uia::wait_for([&] {
+      return expanded(*view_pattern, false) && offscreen(*first, true) && has_focus(*prior);
+    }), "Escape closes View and restores Profile name focus");
+  });
+  // Bound a broken popup without relying on delivery from the client thread.
+  Fl::add_timeout(25.0, key, &escape);
+  while (!done.load()) Fl::wait(.01);
+  Fl::remove_timeout(key, &escape);
+  client.join();
+  Fl::check();
+  Fl::unlock();
+  expect(!Fl::grab() && !editor::popup_owner() && editor::current_editor_text_scale() == original_scale,
+         "menu navigation releases tracking without changing text size");
+  window.hide();
+}
+#endif
 
 void fltk_kit_menus_contracts() {
   const layerc::test::EditorTestEnvironment store("layerc-kit-menus", layerc::test::EditorTestScope::widget);

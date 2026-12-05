@@ -1,6 +1,5 @@
 #include "a11y/atspi/objects.hpp"
 
-#include "a11y/atspi/mapping.hpp"
 #include "a11y/atspi/objects_detail.hpp"
 #include "a11y/fltk_actions.hpp"
 
@@ -11,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace layerc::editor::a11y::atspi {
@@ -139,14 +139,16 @@ int do_action(sd_bus_message *message, void *data, sd_bus_error *error) {
   if (!index) return -EINVAL;
   const Node *node = request_node(source, message, error);
   if (!node) return -ENOENT;
-  if (action_at(*node, *index, error) == nullptr) return -EINVAL;
-  // Visibility is the shared layer's rule, not the snapshot's: an item of a
-  // closed menu is not showing, yet it is invoked through its visible menu.
+  const auto *action = action_at(*node, *index, error);
+  if (!action) return -EINVAL;
+  // Visibility is the shared layer's rule, not the snapshot's.
   if (node->states.disabled) return reply_bool(message, false);
   const auto target = target_of(source, *node);
   if (!target) return reply_bool(message, false);
-  // True means queued on FLTK's loop; the application callback runs there, so
-  // the protocol call never re-enters widget code.
+  const std::string_view name{action};
+  if (name == "expand") return reply_bool(message, a11y::expand(*target));
+  if (name == "collapse") return reply_bool(message, a11y::collapse(*target));
+  // Application callbacks run later, on FLTK's loop.
   return reply_bool(message, a11y::activate(*target));
 }
 

@@ -10,6 +10,7 @@
 #include "layerc/platform/text.hpp"
 
 #include "editor_file_chooser.hpp"
+#include "editor_popup.hpp"
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
 #include "kit/number_field.hpp"
@@ -495,7 +496,7 @@ void BindingPage::fill_list(const layerc::core::GameProfile &profile, const int 
 
 void BindingPage::show(const layerc::core::GameProfile &profile) {
   const auto target = binding_target_->value();
-  binding_target_->clear();
+  clear_editor_menu(*binding_target_);
   for (const auto &item : profile.cooldowns) add_choice(*binding_target_, item.name);
   const auto count = static_cast<int>(profile.cooldowns.size());
   binding_target_->value(count ? std::clamp(target, 0, count - 1) : -1);

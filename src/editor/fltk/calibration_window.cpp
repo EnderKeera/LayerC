@@ -8,6 +8,7 @@
 #include "layerc/platform/template_png.hpp"
 #include "layerc/platform/profile_visual_assets.hpp"
 
+#include "editor_popup.hpp"
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
 
@@ -224,7 +225,7 @@ private:
     stop_capture(); live_->value(0);
     preview_->frame.reset(); preview_->redraw();
     readiness_.invalidate();
-    target_->clear(); windows_.clear();
+    clear_editor_menu(*target_); windows_.clear();
     refresh_apply_readiness();
     auto scan = source_.scan(model_.profile().game);
     if (scan.fault) { message("Unavailable: " + *scan.fault); return; }
@@ -258,7 +259,7 @@ private:
     }
     if (started.state == CalibrationStartState::identity_changed) {
       stop_capture(); live_->value(0); notice_->value(0);
-      target_->clear(); windows_.clear();
+      clear_editor_menu(*target_); windows_.clear();
       message("Unavailable: the selected window disappeared or changed identity. Rescan and acknowledge capture again.");
       return;
     }
@@ -273,7 +274,7 @@ private:
     if (poll.identity_changed) {
       preview_->frame.reset(); preview_->redraw(); stop_capture();
       readiness_.invalidate(); refresh_apply_readiness();
-      live_->value(0); notice_->value(0); target_->clear(); windows_.clear();
+      live_->value(0); notice_->value(0); clear_editor_menu(*target_); windows_.clear();
       message("Unavailable: the selected window disappeared or changed identity. Rescan and acknowledge capture again.");
       return;
     }

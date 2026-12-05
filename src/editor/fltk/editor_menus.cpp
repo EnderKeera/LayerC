@@ -238,7 +238,7 @@ int EditorWindow::handle(int event) {
 
 void EditorMenus::configure_context(Fl_Menu_Button &menu, EditorMenuContext context,
                                     bool has_target) {
-  menu.clear();
+  clear_editor_menu(menu);
   const unsigned bit = context_bit(context);
   for (const auto &spec : editor_command_specs()) {
     if ((spec.contexts & bit) == 0) continue;

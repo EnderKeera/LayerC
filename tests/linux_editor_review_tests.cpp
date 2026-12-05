@@ -1,5 +1,6 @@
 // Regressions for review/archiv/layer2.review-2026-11-15.md. Native widgets in a
 // disposable X11 display; these checks are not physical/Orca speech evidence.
+#include "a11y/fltk_actions.hpp"
 #include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
 #include "diagnostics_window.hpp"
@@ -12,6 +13,7 @@
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
+#include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Menu_Button.H>
 #include <FL/Fl_Slider.H>
@@ -26,6 +28,7 @@
 #include <array>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string_view>
 
 namespace {
@@ -243,6 +246,51 @@ void popup_semantics_and_recovery() {
          "LNX-02 closed temporary context owner is removed");
   window.hide();
 }
+
+void popup_owner_changes_during_dispatch() {
+  Fl_Window window(460, 300);
+  auto choice = std::make_unique<editor::EditorChoice>(
+      20, 80, 200, editor::kit::metric(editor::kit::Metric::combo_height), "Mode");
+  const auto count = [](Fl_Widget *, void *data) { ++*static_cast<int *>(data); };
+  int invoked = 0;
+  choice->add("One|Two");
+  choice->value(0);
+  choice->callback(count, &invoked);
+  Fl_Button previous(20, 150, 150, editor::kit::metric(editor::kit::Metric::control_height),
+                     "Previous focus");
+  window.end();
+  window.show();
+  previous.take_focus();
+  Fl::check();
+  for (const bool destroy : {false, true}) {
+    DuringModal change([&](Fl_Window &pane) {
+      // The queued action was valid when offered, but must never fall
+      // through to a live callback in a replaced or destroyed model.
+      expect(a11y::activate({choice.get(), a11y::TargetKind::menu_item, 1}),
+             "a row in the old popup queues an accessibility pick");
+      pane.redraw();
+      const char *what = destroy ? "owner deletion" : "menu replacement";
+      if (destroy) {
+        choice.reset();
+      } else {
+        // Exercise the snapshot backstop without the production clear helper.
+        choice->clear();
+        choice->add("New one|New two");
+        choice->value(0);
+      }
+      expect(!editor::popup_owner(), what);
+      // FLTK can flush damage after this timeout, before leaving Fl::wait.
+      Fl_Image_Surface surface(pane.w(), pane.h());
+      surface.draw(&pane);
+    });
+    editor::track_editor_popup(*choice);
+    Fl::check();
+    expect(!editor::popup_owner() && !Fl::grab() && Fl::focus() == &previous && invoked == 0,
+           "invalidated popup releases the grab, restores focus and invokes no stale action");
+    if (!destroy) expect(choice->value() == 0, "replacement retains its own selection");
+  }
+  window.hide();
+}
 void text_dialog_layouts() {
   const auto inspect = [](Fl_Window &modal) {
     auto *close = control<Fl_Button>(modal, "Close");
@@ -336,6 +384,7 @@ void linux_editor_review_regressions() {
   layerc::test::require_editor_window();
   scroll_focus_and_effective_extents();
   popup_semantics_and_recovery();
+  popup_owner_changes_during_dispatch();
   text_dialog_layouts();
   named_color_chooser_and_roles();
 }

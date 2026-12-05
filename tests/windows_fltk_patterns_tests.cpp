@@ -189,24 +189,25 @@ struct FakePopups {
     (void)index;
     return true;
   }
-  static void open(Fl_Menu_ &owner_menu, int title) {
+  static bool open(Fl_Menu_ &owner_menu, int title) {
     open_owner.store(&owner_menu);
     open_title.store(title);
     ++opens;
+    return true;
   }
-  static bool dismiss(Fl_Menu_ &owner_menu) {
-    if (open_owner.load() != &owner_menu) return false;
+  static bool dismiss(Fl_Menu_ &owner_menu, int index) {
+    if (!expanded(owner_menu, index)) return false;
     open_owner.store(nullptr);
     open_title.store(-1);
     ++dismisses;
     return true;
   }
-  static int title(const Fl_Menu_ &owner_menu) {
-    return open_owner.load() == &owner_menu ? open_title.load() : -1;
+  static bool expanded(const Fl_Menu_ &owner_menu, int index) {
+    return open_owner.load() == &owner_menu && open_title.load() == index;
   }
   static void install() {
     set_popup_menus(PopupMenus{&owner, &current, &item_bounds, &document_window, &pick, &open,
-                               &dismiss, &title});
+                               &dismiss, &expanded});
   }
   static void reset() {
     set_popup_menus(PopupMenus{});

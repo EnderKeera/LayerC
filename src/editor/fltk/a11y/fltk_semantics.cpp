@@ -391,9 +391,7 @@ bool expansion_published(const Target &target) {
 bool expanded_now(const Target &target) {
   if (!expansion_published(target)) return false;
   auto *menu = expansion_owner(target);
-  if (menu == nullptr || popup_owner() != menu) return false;
-  // A submenu title is open only while that title's own level is the open one.
-  return target.kind != TargetKind::menu_item || popup_title(*menu) == target.index;
+  return menu && popup_expanded(*menu, target.kind == TargetKind::menu_item ? target.index : -1);
 }
 
 Role role_of(const Target &target) {
@@ -502,9 +500,13 @@ std::string keybinding(const Target &target) {
 
 std::vector<std::string> action_names(const Target &target) {
   if (!live(target)) return {};
-  if (target.kind == TargetKind::menu_item && !menu_item_of(target)) return {};
-  if (target.kind == TargetKind::row || target.kind == TargetKind::menu_item)
+  if (target.kind == TargetKind::menu_item) {
+    const auto *item = menu_item_of(target);
+    if (!item) return {};
+    if (item->flags & FL_SUBMENU) return {"select", "expand", "collapse"};
     return {"select"};
+  }
+  if (target.kind == TargetKind::row) return {"select"};
   switch (role_of(target)) {
   case Role::check_box: return {"toggle"};
   case Role::button: case Role::radio_button: case Role::tab: return {"activate"};

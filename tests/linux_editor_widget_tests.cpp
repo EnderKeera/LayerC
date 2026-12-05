@@ -1200,9 +1200,11 @@ void linux_editor_focused_keyboard_capture_contracts();
 #ifdef _WIN32
 void windows_editor_platform_exclusions();
 void windows_fltk_number_field_range();
+void windows_fltk_nested_menu_uia();
 #define LAYERC_PLATFORM_WIDGET_CASES \
   LAYERC_TEST_CASE(windows_editor_platform_exclusions), \
-  LAYERC_TEST_CASE(windows_fltk_number_field_range),
+  LAYERC_TEST_CASE(windows_fltk_number_field_range), \
+  LAYERC_TEST_CASE(windows_fltk_nested_menu_uia),
 #define LAYERC_CALIBRATION_LAYOUT_CASE
 #define LAYERC_NATIVE_CAPTURE_CASE
 #define LAYERC_TASK_PICK_CASES \

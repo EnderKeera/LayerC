@@ -2,6 +2,7 @@
 
 #include "accessible_widgets.hpp"
 #include "editor_app.hpp"
+#include "editor_popup.hpp"
 #include "platform/calibration_service.hpp"
 #ifdef _WIN32
 #include "platform/editor_options.hpp"
@@ -69,7 +70,7 @@ struct LinuxVisualEditor::Impl {
   }
   void refresh() {
     const auto &session = app.session;
-    target->clear();
+    clear_editor_menu(*target);
     if (!session.has_document()) return;
     const auto &document = session.document();
     const auto &profile = document.profile();

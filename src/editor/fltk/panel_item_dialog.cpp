@@ -3,6 +3,7 @@
 #include <array>
 #include "accessible_widgets.hpp"
 #include "editor_pages.hpp"
+#include "editor_popup.hpp"
 #include "profile_edit.hpp"
 
 #include <FL/Fl_Box.H>
@@ -116,7 +117,7 @@ PanelItemDialog::PanelItemDialog(
 }
 
 void PanelItemDialog::fill_sources(const std::string &selected) {
-  source_->clear();
+  clear_editor_menu(*source_);
   source_ids_.clear();
   const auto add = [&](const std::string &id, const std::string &name) {
     if (std::ranges::find(source_ids_, id) != source_ids_.end()) return;

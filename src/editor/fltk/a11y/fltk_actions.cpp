@@ -112,7 +112,28 @@ bool activate(const Target &target) {
   if (widget == nullptr || !enabled(target) ||
       (target.kind == TargetKind::menu_item ? !widget->visible_r() : !showing(target)))
     return false;
-  if (target.kind == TargetKind::menu_item && menu_item_of(target) == nullptr) return false;
+  if (target.kind == TargetKind::menu_item) {
+    auto *menu = static_cast<Fl_Menu_ *>(widget);
+    const auto *item = menu_item_of(target);
+    if (!item || !item->label() || !item->activevisible()) return false;
+    const auto revision = popup_revision(*menu);
+    const bool tracking = revision != 0 || popup_owner() == menu;
+    // A visible popup row may only be chosen by its own tracking session.
+    if (tracking && !showing(target)) return false;
+    defer(menu, [index = target.index, revision, tracking, array = menu->menu()](Fl_Widget &chosen) {
+      auto &owner = static_cast<Fl_Menu_ &>(chosen);
+      if (popup_revision(owner) != revision || owner.menu() != array) return;
+      if (tracking) {
+        (void)popup_pick(owner, index);
+        return;
+      }
+      const auto *live_item = menu_item_of({&owner, TargetKind::menu_item, index});
+      if (!live_item || !live_item->label() || !live_item->activevisible()) return;
+      if (live_item->submenu()) (void)popup_open(owner, index);
+      else (void)owner.picked(live_item);
+    });
+    return true;
+  }
   const auto kind = target.kind;
   const int index = target.index;
   defer(widget, [kind, index](Fl_Widget &chosen) {
@@ -123,13 +144,6 @@ bool activate(const Target &target) {
       list.redraw();
       // Application callbacks may destroy the list or its window.
       list.do_callback();
-    } else if (kind == TargetKind::menu_item) {
-      auto &menu = static_cast<Fl_Menu_ &>(chosen);
-      if (index >= menu_size(menu) - 1 || !menu.menu()[index].activevisible()) return;
-      if (popup_pick(menu, index)) return;
-      // FLTK's own popup only when no frontend popup can open this title.
-      if (menu.menu()[index].submenu() && popup_open(menu, index)) return;
-      (void)menu.picked(&menu.menu()[index]);
     } else if (auto *tabs = dynamic_cast<Fl_Tabs *>(chosen.parent())) {
       const bool changed = tabs->value(&chosen) != 0;
       tabs->redraw();
@@ -264,15 +278,19 @@ bool expand(const Target &target) {
   // A popup runs its own modal loop, so it opens from FLTK's loop and only when
   // a frontend owns popups; otherwise the caller sees the failure.
   if (!popup_supported() || !enabled(target) || !showing(target)) return false;
-  const int title = target.kind == TargetKind::menu_item ? target.index : -1;
-  defer(menu,
-        [title](Fl_Widget &owner) { (void)popup_open(static_cast<Fl_Menu_ &>(owner), title); });
+  const int index = target.kind == TargetKind::menu_item ? target.index : -1;
+  defer(menu, [index, revision = popup_revision(*menu), array = menu->menu()](Fl_Widget &widget) {
+    auto &owner = static_cast<Fl_Menu_ &>(widget);
+    if (popup_revision(owner) == revision && owner.menu() == array)
+      (void)popup_open(owner, index);
+  });
   return true;
 }
 
 bool collapse(const Target &target) {
   auto *menu = expansion_menu(target);
-  if (menu == nullptr || !expanded_now(target) || !popup_dismiss(*menu)) return false;
+  const int index = target.kind == TargetKind::menu_item ? target.index : -1;
+  if (menu == nullptr || !expanded_now(target) || !popup_dismiss(*menu, index)) return false;
   notify_changed();
   return true;
 }

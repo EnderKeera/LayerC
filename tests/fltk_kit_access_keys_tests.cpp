@@ -200,7 +200,7 @@ struct PopupCheck {
     auto &probe = *static_cast<PopupCheck *>(data);
     auto *const owner = editor::popup_owner();
     auto *const grab = Fl::grab();
-    probe.seen = owner && grab && (probe.bar ? owner == probe.bar && a11y::popup_title(*owner) == probe.title
+    probe.seen = owner && grab && (probe.bar ? owner == probe.bar && a11y::popup_expanded(*owner, probe.title)
                                           : dynamic_cast<Fl_Menu_Button *>(owner) != nullptr);
     if (grab) key(*grab, FL_Escape);
   }
