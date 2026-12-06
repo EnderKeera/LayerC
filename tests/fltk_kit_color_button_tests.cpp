@@ -7,6 +7,7 @@
 #include "editor_tools.hpp"
 #include "kit/check_box.hpp"
 #include "kit/color_button.hpp"
+#include "kit/layout.hpp"
 #include "kit/pointer_state.hpp"
 #include "options_window.hpp"
 #include "platform/editor_appearance_store.hpp"
@@ -209,17 +210,14 @@ int text_width(const char *label, const Fl_Font font, const Fl_Fontsize size) {
   return width;
 }
 
+template <class Widget>
+Widget *appearance_child(Fl_Group &group, std::string_view label);
+
 void check_chooser(Fl_Window &window, const std::string_view field_label, const std::string_view button_label,
                    const std::string_view name, const bool appearance, const int body,
                    const std::uint32_t initial, const std::uint32_t fallback) {
-  Fl_Input *field{};
-  kit::ColorButton *button{};
-  for (int i = 0; i < window.children(); ++i) {
-    auto *child = window.child(i);
-    if (!child->label()) continue;
-    if (field_label == child->label()) field = dynamic_cast<Fl_Input *>(child);
-    if (button_label == child->label()) button = dynamic_cast<kit::ColorButton *>(child);
-  }
+  auto *field = appearance_child<Fl_Input>(window, field_label);
+  auto *button = appearance_child<kit::ColorButton>(window, button_label);
   const std::string id = (appearance ? "appearance" : "panel-colors") +
                          std::string(" body=") + std::to_string(body) + " " + std::string(button_label);
   if (!expect(button && field, id + " has its input and kit color button")) return;
@@ -234,9 +232,14 @@ void check_chooser(Fl_Window &window, const std::string_view field_label, const 
                field->x() + field->w() + 10 == button->x(), id + " keeps its hex input and right edge");
     std::cout << " field=" << field->w() << " field-min=" << field_min;
   } else {
-    const auto layout = editor::panel_colors_layout();
-    expect(button->x() == layout.button_x && button->w() == layout.button_width &&
-               window.w() == layout.button_x + layout.button_width + 15, id + " uses the measured chooser column");
+    const auto *label = editor::accessibility::accessible_label(*field);
+    const int gap = kit::metric(Metric::gap_dialog), margin = kit::metric(Metric::margin);
+    const int hex = text_width("#FFFFFF", field->textfont(), field->textsize()) + Fl::box_dw(field->box());
+    expect(label && label->x() == margin && label->y() == field->y() && field->y() == button->y() &&
+               label->x() + label->w() + gap == field->x() && label->w() >= kit::text_width(label->label()) &&
+               field->w() >= hex && field->textsize() == body && field->textfont() == FL_COURIER &&
+               field->x() + field->w() + gap == button->x() && button->x() + button->w() + margin <= window.w(),
+           id + " fits the label, mono Hex and chooser in the measured row");
   }
   std::cout << '\n';
   const auto match = [&](const std::uint32_t color, const std::string_view state) {
@@ -273,15 +276,23 @@ struct DialogProbe {
   }
 };
 
+void check_color_swatches(Fl_Group &group, Probe &probe) {
+  for (int i = 0; i < group.children(); ++i) {
+    auto *child = group.child(i);
+    if (auto *button = dynamic_cast<kit::ColorButton *>(child)) {
+      const auto ink = kit::control_ink(editor::EditorRole::button, kit::rgb_of(button->color()));
+      swatch_pixels(probe, *button, ink, ink.fill);
+    } else if (auto *nested = child->as_group()) {
+      check_color_swatches(*nested, probe);
+    }
+  }
+}
+
 void chooser_screenshot(Fl_Window &window, const std::string &id,
                         const std::filesystem::path &captures) {
   if (captures.empty()) return;
   Probe probe(window, id, captures);
-  for (int i = 0; i < window.children(); ++i)
-    if (auto *button = dynamic_cast<kit::ColorButton *>(window.child(i))) {
-      const auto ink = kit::control_ink(editor::EditorRole::button, kit::rgb_of(button->color()));
-      swatch_pixels(probe, *button, ink, ink.fill);
-    }
+  check_color_swatches(window, probe);
 }
 
 constexpr std::array appearance_fields{"Accent #RRGGBB", "Role fill", "Role text", "Role border",
@@ -594,6 +605,38 @@ void dialog_contract(Fl_Window &root, const int body, const std::filesystem::pat
   const auto edit = editor::edit_panel_colors(root, panel, "panel fixture", true);
   Fl::remove_timeout(DialogProbe::run, &panel_probe);
   expect(panel_probe.delivered && !edit, "Panel colors probes its own modal and cancels");
+
+  constexpr auto refusal = "Background must be #RRGGBB; nothing was changed.";
+  DialogProbe correction{[&](Fl_Window &window) {
+    auto *background = appearance_child<Fl_Input>(window, "Background #RRGGBB");
+    auto *ok = appearance_child<Fl_Button>(window, "OK");
+    auto *cancel = appearance_child<Fl_Button>(window, "Cancel");
+    if (!expect(background && ok && cancel, "Panel colors has labelled fields and both actions")) return;
+    expect(editor::is_primary_button(*ok) && ok->x() + ok->w() + kit::metric(Metric::gap_dialog) == cancel->x(),
+           "primary OK comes before Cancel in the shared action row");
+    const int before = window.h();
+    background->value("#123");
+    background->do_callback();
+    ok->do_callback();
+    const auto *message = appearance_child(window, refusal);
+    expect(window.shown() && window.h() > before && Fl::focus() == background && message && message->visible_r() &&
+               editor::accessibility::accessible_description(*background) == refusal &&
+               message->y() + message->h() < ok->y() && ok->y() + ok->h() + kit::metric(Metric::margin) == window.h(),
+           "refusal focuses the bad Hex, describes it and fits above accessible actions");
+    chooser_screenshot(window, "dialog-panel-colors-refusal" + suffix, captures);
+    background->value("#123456");
+    background->do_callback();
+    expect(window.h() == before && editor::accessibility::accessible_description(*background).empty(),
+           "corrected Hex clears the refusal and restores the measured height");
+    ok->do_callback();
+  }};
+  Fl::add_timeout(0, DialogProbe::run, &correction);
+  const auto applied = editor::edit_panel_colors(root, panel, "panel fixture", true);
+  Fl::remove_timeout(DialogProbe::run, &correction);
+  auto expected = panel.values;
+  expected[1] = 0x123456;
+  expect(correction.delivered && applied && applied->values == expected,
+         "only successful acceptance returns the corrected color and preserves the other values");
 }
 
 void check_screenshot(Fl_Group &group, Probe &probe) {

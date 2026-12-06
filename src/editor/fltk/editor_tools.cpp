@@ -1,159 +1,232 @@
-// Tools and file commands beyond the core edit loop: Save As, the profiles
-// folder, Split grouped bars, panel colours, Options and editor Appearance.
+// Panel colors, editor appearance and opening the profiles folder.
 #include "editor_tools.hpp"
-#include "accessible_widgets.hpp"
-#include "editor_app.hpp"
-#include "platform/editor_appearance_store.hpp"
-#include "platform/product_text.hpp"
-#include "appearance_window.hpp"
-#include "editor_color_chooser.hpp"
-#include "cooldown_groups_window.hpp"
-#include "diagnostics_window.hpp"
-#include "profile_edit.hpp"
-#include "profile_mutations.hpp"
 
+#include "accessible_widgets.hpp"
+#include "appearance_window.hpp"
+#include "editor_app.hpp"
+#include "editor_color_chooser.hpp"
 #include "editor_style.hpp"
 #include "kit/color_button.hpp"
+#include "kit/dialog_keys.hpp"
+#include "kit/layout.hpp"
+#include "platform/editor_appearance_store.hpp"
+#include "platform/product_text.hpp"
+#include "profile_mutations.hpp"
 
 #include "layerc/platform/text.hpp"
 
 #include <FL/Fl.H>
-#include <FL/fl_draw.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
-#include "kit/dialog_keys.hpp"
-#include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Input.H>
-#include <FL/fl_ask.H>
+#include <FL/fl_draw.H>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <functional>
 #include <utility>
 
 namespace layerc::editor {
 namespace {
 
-constexpr std::array<const char *, 4> color_names{"Fill", "Background", "Border", "Text"};
-constexpr int input_width = 140;
-constexpr int min_button_width = 155;
+using kit::metric;
+using kit::Metric;
+constexpr std::array color_names{"Fill", "Background", "Border", "Text"};
 
-std::string chooser_label(const char *name) {
-  return "Choose " + std::string(name) + "...";
-}
+class PanelColorFields final : public Fl_Group, public kit::DialogContent {
+public:
+  PanelColorFields(const PanelColorValues &original, const std::string &location, bool show_text,
+                   std::function<void()> refit)
+      : Fl_Group(0, 0, 0, 0), original_(original), location_(location), show_text_(show_text),
+        refit_(std::move(refit)) {
+    for (std::size_t i = 0; i < rows_.size(); ++i) {
+      auto &row = rows_[i];
+      row.index = i;
+      row.field = new EditorField<Fl_Input>(0, 0, 0, metric(Metric::control_height));
+      row.field->textfont(FL_COURIER);
+      row.field->value(format_rgb(original.values[i]).c_str());
+      row.label = new kit::RowLabel((std::string(color_names[i]) + " #RRGGBB").c_str(), *row.field);
+      insert(*row.label, row.field);
+      row.button = new kit::ColorButton(0, 0, 0, metric(Metric::control_height));
+      row.button->copy_label(("Choose " + std::string(color_names[i]) + "...").c_str());
+      row.field->when(FL_WHEN_CHANGED);
+      row.field->callback([](Fl_Widget *widget, void *data) {
+        static_cast<PanelColorFields *>(widget->parent())->sync(*static_cast<Row *>(data));
+      }, &row);
+      row.button->callback([](Fl_Widget *widget, void *data) {
+        static_cast<PanelColorFields *>(widget->parent())->pick(*static_cast<Row *>(data));
+      }, &row);
+      sync(row);
+    }
+    mark_ = new EditorStatusMark(0, 0, 0, 0);
+    mark_->kind(StatusKind::failure);
+    mark_->hide();
+    message_ = new Fl_Box(0, 0, 0, 0);
+    message_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
+    message_->hide();
+    for (const auto &row : rows_) {
+      accessibility::describe_with(*row.field, *message_);
+      accessibility::describe_with(*row.button, *message_);
+    }
+    end();
+  }
+
+  [[nodiscard]] Fl_Group &group() override { return *this; }
+  [[nodiscard]] int minimum_width() const override {
+    const auto [label, hex, button] = columns();
+    return label + hex + button + 2 * metric(Metric::gap_dialog);
+  }
+  [[nodiscard]] int height_for(int width) const override {
+    const int rows_height = metric(Metric::row_pitch) * (static_cast<int>(rows_.size()) - 1) +
+                            metric(Metric::control_height);
+    return error_ ? rows_height + metric(Metric::gap_dialog) +
+                       std::max(metric(Metric::status_glyph), kit::wrapped_height(message_->label(), width - message_inset()))
+                  : rows_height;
+  }
+  void resize(int x, int y, int w, int h) override {
+    Fl_Widget::resize(x, y, w, h);
+    const auto [label, hex, button] = columns();
+    const int gap = metric(Metric::gap_dialog), control = metric(Metric::control_height);
+    int top = y;
+    for (const auto &row : rows_) {
+      row.label->labelsize(kit::body());
+      row.field->textsize(kit::body());
+      row.button->labelsize(kit::body());
+      row.label->resize(x, top, label, control);
+      row.field->resize(x + label + gap, top, hex, control);
+      row.button->resize(x + label + hex + 2 * gap, top, button, control);
+      top += metric(Metric::row_pitch);
+    }
+    if (error_) {
+      top = y + metric(Metric::row_pitch) * (static_cast<int>(rows_.size()) - 1) + control + gap;
+      mark_->resize(x, top, metric(Metric::status_glyph), y + h - top);
+      message_->labelsize(kit::body());
+      message_->resize(x + message_inset(), top, w - message_inset(), y + h - top);
+    }
+  }
+
+  [[nodiscard]] std::optional<PanelColorValues> accept() {
+    PanelColorValues colors;
+    for (const auto &row : rows_) {
+      const auto color = parse_rgb(row.field->value());
+      if (!color) {
+        error_ = row.index;
+        message_->copy_label((std::string(color_names[row.index]) +
+                              " must be #RRGGBB; nothing was changed.").c_str());
+        mark_->show();
+        message_->show();
+        row.field->take_focus();
+        refit_();
+        return std::nullopt;
+      }
+      colors.values[row.index] = *color;
+    }
+    return colors;
+  }
+
+  void focus_first() { rows_.front().field->take_focus(); }
+
+private:
+  struct Row {
+    std::size_t index{};
+    Fl_Input *field{};
+    kit::RowLabel *label{};
+    kit::ColorButton *button{};
+  };
+  struct Columns { int label, hex, button; };
+
+  [[nodiscard]] Columns columns() const {
+    Columns widths{0, metric(Metric::color_hex_width), metric(Metric::button_min_width)};
+    for (const auto &row : rows_) {
+      widths.label = std::max(widths.label, kit::text_width(row.label->label()));
+      const int text = kit::text_width(row.button->label());
+      widths.button = std::max(widths.button, text + kit::color_button_label_padding(metric(Metric::control_height)));
+    }
+    const auto &field = *rows_.front().field;
+    fl_font(field.textfont(), kit::body());
+    const int hex = static_cast<int>(std::ceil(fl_width("#FFFFFF"))) + Fl::box_dw(field.box()) +
+                    2 * metric(Metric::focus_width);
+    widths.hex = std::max(widths.hex, hex);
+    return widths;
+  }
+  [[nodiscard]] static int message_inset() { return metric(Metric::status_glyph) + metric(Metric::gap_dialog); }
+
+  void sync(const Row &row) {
+    const auto color = parse_rgb(row.field->value());
+    kit::set_color_button(*row.button, color_names[row.index], color.value_or(current_editor_tokens().disabled));
+    if (color && error_ == row.index) {
+      error_.reset();
+      message_->label(nullptr);
+      mark_->hide();
+      message_->hide();
+      refit_();
+    }
+  }
+  void pick(const Row &row) {
+    auto colors = original_.values;
+    for (const auto &other : rows_)
+      colors[other.index] = parse_rgb(other.field->value()).value_or(
+          other.index == row.index ? current_editor_tokens().disabled : colors[other.index]);
+    const auto choice = overlay_color_choice({colors[0], colors[1], colors[2], colors[3], show_text_},
+                                              static_cast<OverlayColorPart>(row.index), location_);
+    if (const auto color = choose_color(*row.button, choice)) {
+      row.field->value(format_rgb(*color).c_str());
+      sync(row);
+    }
+  }
+
+  const PanelColorValues &original_;
+  const std::string &location_;
+  bool show_text_;
+  std::function<void()> refit_;
+  std::array<Row, color_names.size()> rows_{};
+  EditorStatusMark *mark_{};
+  Fl_Box *message_{};
+  std::optional<std::size_t> error_;
+};
 
 } // namespace
 
 std::optional<PanelColorValues> edit_panel_colors(Fl_Window &owner, const PanelColorValues &current,
                                                  std::string location, const bool show_text) {
-  const auto layout = panel_colors_layout();
-  kit::DialogWindow dialog(layout.window_width, 250, "Panel colors — LayerE");
-  std::array<Fl_Input *, 4> fields{};
-  std::array<kit::ColorButton *, 4> buttons{};
-  struct Pick {
-    const std::array<Fl_Input *, 4> &fields;
-    const PanelColorValues &original;
-    const std::string &location;
-    std::size_t index;
-    kit::ColorButton &button;
-    bool show_text;
-    void sync() const {
-      const auto color = parse_rgb(fields[index]->value()).value_or(current_editor_tokens().disabled);
-      kit::set_color_button(button, color_names[index], color);
-    }
-    void open() const {
-      auto colors = original.values;
-      for (std::size_t i = 0; i < colors.size(); ++i)
-        colors[i] = parse_rgb(fields[i]->value()).value_or(
-            i == index ? current_editor_tokens().disabled : colors[i]);
-      const auto choice = overlay_color_choice(
-          {colors[0], colors[1], colors[2], colors[3], show_text},
-          static_cast<OverlayColorPart>(index), location);
-      if (const auto color = choose_color(button, choice)) {
-        fields[index]->value(format_rgb(*color).c_str());
-        sync();
-      }
-    }
-  };
-  std::array<std::optional<Pick>, 4> picks;
-  for (std::size_t index = 0; index < fields.size(); ++index) {
-    const int y = 15 + static_cast<int>(index) * 40;
-    fields[index] = new EditorField<Fl_Input>(layout.input_x, y, input_width, kit::metric(kit::Metric::control_height), nullptr);
-    fields[index]->copy_label((std::string(color_names[index]) + " #RRGGBB").c_str());
-    fields[index]->value(format_rgb(current.values[index]).c_str());
-    auto *choose = new kit::ColorButton(layout.button_x, y, layout.button_width,
-                                         kit::metric(kit::Metric::control_height), nullptr);
-    buttons[index] = choose;
-    choose->copy_label(chooser_label(color_names[index]).c_str());
-    auto &pick = picks[index].emplace(fields, current, location, index, *choose, show_text);
-    pick.sync();
-    fields[index]->when(FL_WHEN_CHANGED);
-    fields[index]->callback([](Fl_Widget *, void *data) {
-      static_cast<const Pick *>(data)->sync();
-    }, &pick);
-    choose->callback([](Fl_Widget *, void *data) {
-      static_cast<const Pick *>(data)->open();
-    }, &pick);
-  }
-  auto *message = new Fl_Box(15, 170, layout.window_width - 30, 28);
-  message->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_WRAP);
-  for (std::size_t index = 0; index < fields.size(); ++index) {
-    accessibility::describe_with(*fields[index], *message);
-    accessibility::describe_with(*buttons[index], *message);
-  }
-  bool accepted = false;
-  auto *cancel = new Fl_Button(layout.window_width - 250, 205, 110, kit::metric(kit::Metric::control_height), "Cancel");
-  cancel->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
-  struct Accept { bool *accepted; std::array<Fl_Input *, 4> *fields; Fl_Box *message; };
-  Accept accept_state{&accepted, &fields, message};
-  auto *ok = new Fl_Button(layout.window_width - 125, 205, 110, kit::metric(kit::Metric::control_height), "OK");
-  ok->callback([](Fl_Widget *widget, void *data) {
-    auto &state = *static_cast<Accept *>(data);
-    for (std::size_t index = 0; index < state.fields->size(); ++index)
-      if (!parse_rgb((*state.fields)[index]->value())) {
-        state.message->copy_label((std::string(color_names[index]) +
-                                   " must be #RRGGBB; nothing was changed.").c_str());
-        state.message->redraw();
-        return;
-      }
-    *state.accepted = true;
-    widget->window()->hide();
-  }, &accept_state);
-  dialog.dialog_actions(*ok, *cancel);
+  kit::DialogWindow dialog(1, 1, "Panel colors — LayerE");
+  std::optional<kit::DialogFrame> frame;
+  auto &fields = *new PanelColorFields(current, location, show_text, [&] {
+    frame->refit();
+    dialog.redraw();
+  });
+  auto &buttons = *new kit::ButtonRow;
+  auto &ok = *new Fl_Button(0, 0, 0, metric(Metric::control_height), "OK");
+  auto &cancel = *new Fl_Button(0, 0, 0, metric(Metric::control_height), "Cancel");
+  buttons.action(ok);
+  buttons.action(cancel);
+  buttons.end();
   dialog.end();
+  primary_button(ok);
+  dialog.dialog_actions(ok, cancel);
+  struct Accept { PanelColorFields &fields; std::optional<PanelColorValues> colors; } result{fields, {}};
+  ok.callback([](Fl_Widget *widget, void *data) {
+    auto &state = *static_cast<Accept *>(data);
+    if ((state.colors = state.fields.accept())) widget->window()->hide();
+  }, &result);
+  cancel.callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
+  dialog.callback([](Fl_Widget *widget, void *) { widget->hide(); });
   dialog.set_modal();
   dialog.screen_num(owner.screen_num());
-  dialog.position(owner.x() + (owner.w() - dialog.w()) / 2,
-                  owner.y() + (owner.h() - dialog.h()) / 2);
+  dialog.position(owner.x(), owner.y());
+  frame.emplace(dialog, fields, buttons, 0, 0, kit::DialogSizing::fixed);
+  dialog.position(owner.x() + (owner.w() - dialog.w()) / 2, owner.y() + (owner.h() - dialog.h()) / 2);
+  frame->place();
+  apply_editor_window_appearance(dialog);
   dialog.show();
+  frame->refit();
+  fields.focus_first();
   while (dialog.shown()) Fl::wait();
-  if (!accepted) return std::nullopt;
-  PanelColorValues result;
-  for (std::size_t index = 0; index < fields.size(); ++index)
-    result.values[index] = *parse_rgb(fields[index]->value());
-  return result;
+  return result.colors;
 }
 
 const char *options_text() { return editor_options_text(); }
-
-PanelColorsLayout panel_colors_layout() {
-  fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
-  int label_width{}, chooser_width{};
-  for (const auto *name : color_names) {
-    const auto label = std::string(name) + " #RRGGBB";
-    label_width = std::max(label_width, static_cast<int>(fl_width(label.c_str())));
-    int width = 0, height = 0;
-    fl_measure(chooser_label(name).c_str(), width, height);
-    chooser_width = std::max(chooser_width, width);
-  }
-  PanelColorsLayout layout;
-  layout.label_width = label_width;
-  layout.input_x = 15 + label_width + 12;
-  layout.button_x = layout.input_x + input_width + 10;
-  const int padding = kit::color_button_label_padding(kit::metric(kit::Metric::control_height));
-  layout.button_width = std::max(min_button_width, chooser_width + padding);
-  layout.window_width = layout.button_x + layout.button_width + 15;
-  return layout;
-}
 
 void EditorApp::load_appearance(std::optional<AppearanceLoad> startup_appearance) {
   auto loaded = startup_appearance ? std::move(*startup_appearance) : load_platform_appearance();

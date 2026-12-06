@@ -318,9 +318,12 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
     }
     {
       ModalProbe probe("Panel colors — LayerE", [&](Fl_Window &window) {
-        auto *fill = control<Fl_Input>(window, "Fill #RRGGBB");
-        if (fill) fill->value("#123456");
-        close_by_key(window, fill, key);
+        auto *fill = control<Fl_Input>(window);
+        auto *label = fill ? editor::accessibility::accessible_label(*fill) : nullptr;
+        if (expect(label && name(*label) == "Fill #RRGGBB", "Panel colors labels the first Hex field")) {
+          fill->value("#123456");
+          close_by_key(window, fill, key);
+        }
       });
       const auto result = editor::edit_panel_colors(*app.main_window(), {}, "panel fixture", true);
       expect(accept ? result && result->values[0] == 0x123456 : !result,

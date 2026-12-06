@@ -614,15 +614,14 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
     std::uint32_t swatch;
     bool captured{}, picker_captured{};
 
-    static Fl_Input *hex_field(Fl_Group &group) {
+    static Fl_Widget *labeled(Fl_Group &group, std::string_view name) {
       for (int i = 0; i < group.children(); ++i) {
         auto *child = group.child(i);
-        if (auto *field = dynamic_cast<Fl_Input *>(child)) {
-          const auto *label = editor::accessibility::accessible_label(*field);
-          if (label && label->label() && std::string_view(label->label()) == "He&x") return field;
-        }
+        const auto *buddy = editor::accessibility::accessible_label(*child);
+        const auto *label = buddy ? buddy->label() : child->label();
+        if (label && name == label && !dynamic_cast<Fl_Box *>(child)) return child;
         if (auto *nested = child->as_group())
-          if (auto *field = hex_field(*nested)) return field;
+          if (auto *match = labeled(*nested, name)) return match;
       }
       return nullptr;
     }
@@ -632,7 +631,7 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
       auto *dialog = Fl::modal();
       if (!dialog || !dialog->label() || std::string_view(dialog->label()) != "Choose color") return;
       struct Close { Fl_Window &window; ~Close() { window.hide(); } } close{*dialog};
-      auto *hex = hex_field(*dialog);
+      auto *hex = dynamic_cast<Fl_Input *>(labeled(*dialog, "He&x"));
       if (!expect(hex != nullptr, "production picker exposes its Hex field")) return;
       hex->value("#50BAC8");
       hex->do_callback();
@@ -649,20 +648,25 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
       auto *dialog = Fl::modal();
       if (!dialog) return;
       struct Close { Fl_Window &window; ~Close() { window.hide(); } } close{*dialog};
-      for (int i = 0; i < dialog->children(); ++i) {
-        auto *button = dynamic_cast<kit::ColorButton *>(dialog->child(i));
-        if (!button || !button->label() || std::string_view(button->label()) != "Choose Fill...") continue;
-        const auto ink = kit::control_ink(EditorRole::button, kit::rgb_of(button->color()));
-        if (!expect(button->swatch() == self.swatch && self.swatch != ink.accent,
-                    "production color button shows its profile swatch, not the accent")) return;
-        self.gallery.page("PanelColorButtons", "production chooser buttons and authored swatches",
+      auto *button = dynamic_cast<kit::ColorButton *>(labeled(*dialog, "Choose Fill..."));
+      auto *fill = dynamic_cast<Fl_Input *>(labeled(*dialog, "Fill #RRGGBB"));
+      auto *ok = dynamic_cast<Fl_Button *>(labeled(*dialog, "OK"));
+      if (!expect(button && fill && ok, "production panel color controls are present")) return;
+      const auto ink = kit::control_ink(EditorRole::button, kit::rgb_of(button->color()));
+      if (!expect(button->swatch() == self.swatch && self.swatch != ink.accent,
+                  "production color button shows its profile swatch, not the accent")) return;
+      self.gallery.page("PanelColorButtons", "production chooser buttons and authored swatches",
+                        dialog->w(), dialog->h(), [&](auto &surface) { surface.draw(dialog); });
+      self.captured = true;
+      Fl::add_timeout(0, picker, &self);
+      button->do_callback();
+      Fl::remove_timeout(picker, &self);
+      fill->value("#50B");
+      fill->do_callback();
+      ok->do_callback();
+      if (expect(dialog->shown(), "invalid panel color does not close its dialog"))
+        self.gallery.page("PanelColorRefusal", "invalid Fill, focused field and visible refusal",
                           dialog->w(), dialog->h(), [&](auto &surface) { surface.draw(dialog); });
-        self.captured = true;
-        Fl::add_timeout(0, picker, &self);
-        button->do_callback();
-        Fl::remove_timeout(picker, &self);
-        return;
-      }
     }
   };
   const auto tokens = editor::current_editor_tokens();

@@ -23,18 +23,5 @@ edit_panel_colors(Fl_Window &owner, const PanelColorValues &current,
 // The Options dialog body, owned here so the command table stays data-only.
 [[nodiscard]] const char *options_text();
 
-// Where the panel-colours dialog places its #RRGGBB inputs and choosers: the
-// widest "<Name> #RRGGBB" label, both columns and the resulting window width.
-struct PanelColorsLayout {
-  int label_width{};
-  int input_x{};
-  int button_x{};
-  int button_width{};
-  int window_width{};
-};
-
-// Measures with the inputs' default label font and size (FL_HELVETICA /
-// FL_NORMAL_SIZE).
-[[nodiscard]] PanelColorsLayout panel_colors_layout();
 
 } // namespace layerc::editor

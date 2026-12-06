@@ -9,7 +9,6 @@
 #include "editor_style.hpp"
 #include "layerc/core/json.hpp"
 #include "editor_menus.hpp"
-#include "editor_tools.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "layerc/core/profile.hpp"
 #include "profile_edit.hpp"
@@ -112,13 +111,6 @@ void linux_editor_diagnostic_text_contracts() {
 #ifndef _WIN32
   setenv("FLTK_BACKEND", "x11", 1);
 #endif
-  const auto layout = editor::panel_colors_layout();
-  expect(layout.label_width > 0 && 15 + layout.label_width <= layout.input_x - 12,
-         "the widest label fits left of the first input");
-  expect(layout.button_x >= layout.input_x + 140,
-         "the chooser column follows the input column");
-  expect(layout.button_width >= 155 && layout.window_width == layout.button_x + layout.button_width + 15,
-         "the window uses the measured chooser column and preserves its trailing margin");
   fltk_kit_color_button_contracts();
 }
 
