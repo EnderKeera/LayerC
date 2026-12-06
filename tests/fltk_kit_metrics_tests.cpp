@@ -351,7 +351,7 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
       });
       open();
     };
-    text_dialog("About LayerE", [] { editor::show_about_dialog("Offline", "Fixture"); });
+    text_dialog("About LayerE", [&] { editor::show_about_dialog(*app.main_window(), "Offline", "Fixture"); });
     {
       ModalProbe probe("Keyboard shortcuts — LayerE", [&](Fl_Window &window) {
         auto *ok = control<Fl_Button>(window, "OK");
@@ -360,7 +360,7 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
       });
       app.command(editor::EditorCommand::shortcuts_help);
     }
-    text_dialog("Text fixture", [] { editor::show_text_dialog("Text fixture", "Read-only text", ""); });
+    text_dialog("Text fixture", [&] { editor::show_text_dialog(*app.main_window(), "Text fixture", "Read-only text"); });
   }
 }
 
@@ -439,7 +439,7 @@ void fltk_kit_dialog_control_geometry() {
     (void)editor::edit_panel_colors(*app.main_window(), {}, "panel fixture", true);
   });
   inspect_modal("Keyboard shortcuts — LayerE", [&] { app.command(editor::EditorCommand::shortcuts_help); });
-  inspect_modal("About LayerE", [] { editor::show_about_dialog("Offline fixture", "Test fixture"); });
+  inspect_modal("About LayerE", [&] { app.command(editor::EditorCommand::about); });
   for (const auto &[command, title] : {
       std::pair{editor::EditorCommand::diagnostics, "Runtime diagnostics — LayerE"},
       std::pair{editor::EditorCommand::tasks, "Detected Tasks — LayerE"}}) {

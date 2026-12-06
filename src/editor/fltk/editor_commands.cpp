@@ -553,7 +553,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
          if (editor_options_supported()) show_options_dialog(app);
-         else show_text_dialog("Options — LayerE", options_text());
+         else show_text_dialog(*app.main_window(), "Options — LayerE", options_text());
        }},
       {EditorCommand::appearance, "&Tools/A&ppearance...", "A&ppearance...", 0, 0,
        FL_MENU_DIVIDER, 0, 0, +[](const EditorApp &) { return true; },
@@ -627,7 +627,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::about, "&Help/&About LayerE", "&About LayerE", 0, 0, 0, 0,
        0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
-         show_about_dialog(app.daemon_text_,
+         show_about_dialog(*app.main_window(), app.daemon_text_,
                            app.status_pane_->accessibility_text());
        }},
   }};

@@ -1088,33 +1088,46 @@ void linux_editor_main_window_text_and_tab_labels() {
 void linux_editor_text_views_fit_content() {
   layerc::test::ScopedEnvironment backend("FLTK_BACKEND", std::filesystem::path("x11"));
   layerc::test::require_editor_window();
-  Fl_Double_Window window(560, 400);
-  auto *text = new Fl_Multiline_Output(10, 10, 540, 340);
-  auto *close = new Fl_Button(440, 360, 110, 30, "Close");
-  window.resizable(text);
-  window.end();
-  window.show();
+  editor::install_editor_style();
+  Fl_Double_Window owner(560, 400);
+  owner.end();
+  owner.show();
   Fl::check();
-  text->wrap(1);
-  std::string value;
-  for (int line = 1; line <= 24; ++line) value += "Diagnostics line " + std::to_string(line) + "\n";
-  std::string long_line;
-  while (long_line.size() < 220) long_line += (long_line.empty() ? "" : " ") + std::string("word");
-  value += long_line;
-  text->value(value.c_str());
-  editor::fit_text_view(window, *text);
-  Fl::check();
-  fl_font(text->textfont(), text->textsize());
-  int measured_width = text->w() - Fl::box_dw(text->box()) - 6, measured_height = 0;
-  fl_measure(text->value(), measured_width, measured_height, 0);
-  expect(measured_height + Fl::box_dh(text->box()) <= text->h(),
-         "the fitted text view shows its whole wrapped value");
-  expect(close->y() >= text->y() + text->h() && close->y() + close->h() <= window.h(),
-         "the close button stays below the fitted text view inside the window");
-  int area_x = 0, area_y = 0, area_w = 0, area_h = 0;
-  Fl::screen_work_area(area_x, area_y, area_w, area_h, window.x(), window.y());
-  expect(window.h() <= area_h, "the fitted window stays inside the work area");
-  window.hide();
+  const auto verify_fit = [&](const std::string &value, bool full_text_fits) {
+    ModalAction verify([&](Fl_Window &window) {
+      auto *text = dynamic_cast<Fl_Multiline_Output *>(control(window, "Text fixture"));
+      auto *close = control(window, "Close");
+      if (expect(text && close && text->readonly() && value == text->value(),
+                 "the modal retains the whole selectable read-only value")) {
+        fl_font(text->textfont(), text->textsize());
+        int width = text->w() - Fl::box_dw(text->box()) - 2, height = 0;
+        fl_measure(value.c_str(), width, height, 0);
+        expect((height + Fl::box_dh(text->box()) <= text->h()) == full_text_fits,
+               "the fitted text shows the whole wrapped value when the work area allows it");
+        expect(close->y() >= text->y() + text->h() && close->y() + close->h() <= window.h(),
+               "Close stays reachable below the text, including with overflow");
+        int area_x = 0, area_y = 0, area_w = 0, area_h = 0;
+        Fl::screen_work_area(area_x, area_y, area_w, area_h, window.screen_num());
+        expect(window.decorated_w() <= area_w && window.decorated_h() <= area_h,
+               "the fitted window including decorations stays inside the work area");
+        text->take_focus();
+        text->insert_position(text->size());
+        expect(text->insert_position() == text->size(), "read-only overflow permits caret navigation to the end");
+      }
+      if (close) close->do_callback();
+      else window.hide();
+    });
+    editor::show_text_dialog(owner, "Text fixture", value);
+    expect(verify.delivered(), "the production text dialog was inspected");
+  };
+  const std::string paragraph = "The editor shows the complete text even when words wrap onto another line. ";
+  std::string normal;
+  for (int i = 0; i < 8; ++i) normal += paragraph;
+  verify_fit(normal, true);
+  std::string overflow;
+  for (int i = 0; i < 180; ++i) overflow += paragraph + '\n';
+  verify_fit(overflow, false);
+  owner.hide();
 }
 
 void linux_editor_empty_automation_simulator_ready() {

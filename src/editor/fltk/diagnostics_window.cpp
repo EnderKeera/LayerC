@@ -28,9 +28,6 @@
 
 namespace layerc::editor {
 namespace {
-constexpr int text_dialog_margin = 10; // Existing generic text dialogs.
-int button_height() noexcept { return kit::metric(kit::Metric::control_height); }
-
 using kit::Metric;
 using kit::metric;
 
@@ -159,52 +156,133 @@ private:
   bool empty_{true};
 };
 
-// The window stretches its content; the action row stretches only its spacer.
-// Buttons are measured once and stay fixed-width and right-aligned on resize.
-class TextDialogShell final : public kit::DialogWindow {
+struct WorkArea {
+  int x{}, y{}, width{}, height{}, side{}, top{};
+  float scale{};
+  bool operator==(const WorkArea &) const = default;
+};
+
+[[nodiscard]] WorkArea work_area(Fl_Window &window) {
+  WorkArea work;
+  const int screen = window.screen_num();
+  Fl::screen_work_area(work.x, work.y, work.width, work.height, screen);
+  work.side = std::max(0, (window.decorated_w() - window.w()) / 2);
+  work.top = std::max(0, window.decorated_h() - window.h() - work.side);
+  work.scale = Fl::screen_scale(screen);
+  return work;
+}
+
+// Native read-only text retains selection, copying and caret navigation
+// even when the work area is too short to show the entire value.
+class TextDialog final : public kit::DialogWindow {
 public:
-  TextDialogShell(int width, int height, const char *title)
-      : DialogWindow(width, height, title) {
-    body_ = new Fl_Group(text_dialog_margin, text_dialog_margin, width - 2 * text_dialog_margin,
-                         height - 3 * text_dialog_margin - button_height());
-    body_->end();
-    row_ = new Fl_Group(text_dialog_margin, height - text_dialog_margin - button_height(),
-                        width - 2 * text_dialog_margin, button_height());
-    spacer_ = new Fl_Box(row_->x(), row_->y(), row_->w(), row_->h());
-    row_->resizable(spacer_); row_->end();
-    end(); resizable(body_);
-  }
-  Fl_Group &body() { return *body_; }
-  Fl_Button &action(const char *label) {
-    row_->begin();
-    fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
-    const int width = std::max(110, static_cast<int>(fl_width(label)) + 2 * text_dialog_margin);
-    auto *button = new Fl_Button(0, row_->y(), width, button_height(), label);
-    row_->end();
-    int x = row_->x() + row_->w();
-    for (int i = row_->children(); i-- > 1;) {
-      auto *child = row_->child(i); x -= child->w();
-      child->position(x, row_->y()); x -= text_dialog_margin;
+  TextDialog(Fl_Window &owner, const char *title, const std::string &text,
+             const std::string &copy_text)
+      : DialogWindow(1, 1, title), copy_text_(copy_text) {
+    output_ = new EditorField<Fl_Multiline_Output>(0, 0, 0, 0, title);
+    output_->wrap(1);
+    output_->labeltype(FL_NO_LABEL);
+    output_->value(text.c_str());
+
+    buttons_ = new kit::ButtonRow;
+    const int control = metric(Metric::control_height);
+    if (!copy_text.empty()) {
+      auto &copy = *new Fl_Button(0, 0, 0, control, "&Copy details");
+      buttons_->leading(copy);
+      copy.callback([](Fl_Widget *, void *data) {
+        const auto &details = static_cast<const TextDialog *>(data)->copy_text_;
+        Fl::copy(details.c_str(), static_cast<int>(details.size()), 1);
+      }, this);
     }
-    spacer_->resize(row_->x(), row_->y(), std::max(0, x - row_->x()), row_->h());
-    row_->init_sizes();
-    return *button;
-  }
-  Fl_Button &close_action() {
-    auto &close = action("Close");
+    auto &close = *new Fl_Button(0, 0, 0, control, "Close");
+    buttons_->action(close);
     primary_button(close);
     close.callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
     dialog_actions(close, close);
-    return close;
+    buttons_->end();
+    end();
+    resizable(output_);
+    set_modal();
+    screen_num(owner.screen_num());
+    apply_editor_window_appearance(*this);
+    const int center_x = owner.x() + owner.w() / 2;
+    const int center_y = owner.y() + owner.h() / 2;
+    fit(work_area(*this), center_x, center_y, kit::scaled(560), 0);
+    show();
+    fit(work_area(*this), center_x, center_y, w(), 0);
+    close.take_focus();
+
+    subscription_ = kit::subscribe_metrics_changed([this] {
+      if (shown()) refit();
+    });
+    Fl::add_check(check_work_area, this);
   }
-  void minimum(int content_width, int content_height) {
-    const int actions = row_->w() - spacer_->w();
-    size_range(std::max(content_width, actions) + 2 * text_dialog_margin,
-               content_height + 3 * text_dialog_margin + button_height());
+
+  ~TextDialog() override {
+    Fl::remove_check(check_work_area, this);
+    kit::unsubscribe_metrics_changed(subscription_);
   }
+
+  void resize(int x, int y, int width, int height) override {
+    if (fitting_ || !shown() || (w() == width && h() == height))
+      Fl_Double_Window::resize(x, y, width, height);
+    else fit(work_area(*this), x, y, width, height);
+  }
+
 private:
-  Fl_Group *body_{}, *row_{};
-  Fl_Box *spacer_{};
+  static void check_work_area(void *data) {
+    auto &self = *static_cast<TextDialog *>(data);
+    if (self.shown() && self.fitted_area_ != work_area(self)) self.refit();
+  }
+
+  void refit() { fit(work_area(*this), x(), y(), w(), h()); }
+
+  [[nodiscard]] int text_height(int width) const {
+    fl_font(output_->textfont(), output_->textsize());
+    // Account for the field frame and FLTK's native input text insets.
+    width = std::max(1, width - Fl::box_dw(output_->box()) - 2 * metric(Metric::outline));
+    int height = 0;
+    fl_measure(output_->value(), width, height, 0);
+    return height + Fl::box_dh(output_->box()) + metric(Metric::outline);
+  }
+
+  void fit(WorkArea work, int x, int y, int requested_width, int requested_height) {
+    fitting_ = true;
+    fitted_area_ = work;
+    const int margin = metric(Metric::margin);
+    const int gap = metric(Metric::gap_main);
+    const int control = metric(Metric::control_height);
+    const int chrome = 2 * margin + gap + control;
+    const int max_width = std::max(2 * margin + 1, work.width - 2 * work.side);
+    const int min_width = std::min(max_width, 2 * margin + std::max(buttons_->width(),
+        kit::text_width(label()) + metric(Metric::button_text_pad)));
+    const int width = std::clamp(requested_width, min_width, max_width);
+    const int max_height = std::max(chrome + 1, work.height - work.top - work.side);
+    output_->textsize(kit::body());
+    const int min_height = std::min(max_height, chrome + std::max(control, text_height(max_width - 2 * margin)));
+    const int height = std::clamp(requested_height > 0 ? requested_height : chrome + text_height(width - 2 * margin),
+                                  min_height, max_height);
+    if (!requested_height) {
+      x -= width / 2;
+      y -= height / 2;
+    }
+    const int left = work.x + work.side, top = work.y + work.top;
+    size_range(min_width, min_height, max_width, max_height);
+    Fl_Double_Window::resize(std::clamp(x, left, std::max(left, work.x + work.width - width - work.side)),
+                             std::clamp(y, top, std::max(top, work.y + work.height - height - work.side)),
+                             width, height);
+    output_->resize(margin, margin, width - 2 * margin, height - chrome);
+    buttons_->resize(margin, height - margin - control, width - 2 * margin, control);
+    redraw();
+    fitting_ = false;
+  }
+
+  const std::string &copy_text_;
+  Fl_Multiline_Output *output_{};
+  kit::ButtonRow *buttons_{};
+  WorkArea fitted_area_{};
+  kit::MetricsSubscription subscription_{};
+  bool fitting_{};
 };
 
 std::string join_details(const RuntimeDiagnosticsView &view) {
@@ -219,20 +297,6 @@ std::string join_details(const RuntimeDiagnosticsView &view) {
   return text;
 }
 } // namespace
-
-void fit_text_view(Fl_Window &window, Fl_Multiline_Output &text) {
-  fl_font(text.textfont(), text.textsize());
-  // Fl_Input_ draws inside its box frame with a small text margin.
-  int width = text.w() - Fl::box_dw(text.box()) - 6, height = 0;
-  if (width <= 0) return;
-  fl_measure(text.value(), width, height, 0);
-  const int needed = height + Fl::box_dh(text.box()) + fl_height();
-  if (needed <= text.h()) return;
-  int x = 0, y = 0, w = 0, h = 0;
-  Fl::screen_work_area(x, y, w, h, window.x(), window.y());
-  const int limit = std::max(window.h(), h - 40); // room for decorations
-  window.size(window.w(), std::min(window.h() + needed - text.h(), limit));
-}
 
 class DiagnosticsWindow::View final : public kit::DialogWindow {
 public:
@@ -349,7 +413,7 @@ public:
       Fl_Double_Window::resize(x, y, width, height);
       return;
     }
-    fit(work_area(), x, y, width, height);
+    fit(work_area(*this), x, y, width, height);
   }
 
 private:
@@ -359,28 +423,12 @@ private:
     DiagnosticValue *value{};
   };
 
-  struct WorkArea {
-    int x{}, y{}, width{}, height{}, side{}, top{};
-    float scale{};
-    bool operator==(const WorkArea &) const = default;
-  };
-
-  [[nodiscard]] WorkArea work_area() {
-    WorkArea work;
-    const int screen = screen_num();
-    Fl::screen_work_area(work.x, work.y, work.width, work.height, screen);
-    work.side = std::max(0, (decorated_w() - w()) / 2);
-    work.top = std::max(0, decorated_h() - h() - work.side);
-    work.scale = Fl::screen_scale(screen);
-    return work;
-  }
-
   static void check_area(void *data) {
     auto &self = *static_cast<View *>(data);
-    if (self.shown() && self.fitted_ != self.work_area()) self.refit();
+    if (self.shown() && self.fitted_ != work_area(self)) self.refit();
   }
 
-  void refit() { fit(work_area(), x(), y(), w(), h()); }
+  void refit() { fit(work_area(*this), x(), y(), w(), h()); }
 
   void update_details() {
     details_->empty(empty_);
@@ -563,34 +611,14 @@ void DiagnosticsWindow::retry_visual() {
   refresh();
 }
 
-void show_text_dialog(const char *title, const std::string &text, const std::string &copy_text) {
-  TextDialogShell dialog(560, 400, title);
-  auto &body = dialog.body(); body.begin();
-  auto *output = new EditorField<Fl_Multiline_Output>(body.x(), body.y(), body.w(), body.h(), title);
-  output->wrap(1);
-  output->labeltype(FL_NO_LABEL);
-  output->value(text.c_str());
-  body.resizable(output); body.end();
-  if (!copy_text.empty()) {
-    auto *copy = &dialog.action("&Copy details");
-    copy->callback([](Fl_Widget *, void *data) {
-      const auto &details = *static_cast<const std::string *>(data);
-      Fl::copy(details.c_str(), static_cast<int>(details.size()), 1);
-    }, const_cast<std::string *>(&copy_text));
-  }
-  auto *close = &dialog.close_action();
-  fl_font(output->textfont(), output->textsize());
-  dialog.minimum(static_cast<int>(fl_width("LayerE — Runtime diagnostics")) + 2 * text_dialog_margin,
-                   8 * fl_height());
-  fit_text_view(dialog, *output);
-  apply_editor_window_appearance(dialog);
-  dialog.set_modal();
-  dialog.show();
-  close->take_focus();
+void show_text_dialog(Fl_Window &owner, const char *title, const std::string &text,
+                      const std::string &copy_text) {
+  TextDialog dialog(owner, title, text, copy_text);
   while (dialog.shown()) Fl::wait();
 }
 
-void show_about_dialog(const std::string &daemon_summary, const std::string &accessibility) {
+void show_about_dialog(Fl_Window &owner, const std::string &daemon_summary,
+                       const std::string &accessibility) {
 #ifdef NDEBUG
   constexpr const char *build = "release";
 #else
@@ -604,9 +632,9 @@ void show_about_dialog(const std::string &daemon_summary, const std::string &acc
       "Source and releases: github.com/EnderKeera/LayerC";
   const std::string details = "LayerE " + version + " (" + build + " build), FLTK " +
       std::to_string(Fl::api_version()) + ", display scale " +
-      std::to_string(static_cast<int>(Fl::screen_scale(0) * 100.0F + 0.5F)) + " %\n" +
+      std::to_string(static_cast<int>(Fl::screen_scale(owner.screen_num()) * 100.0F + 0.5F)) + " %\n" +
       accessibility + "\n" + daemon_summary;
-  show_text_dialog("About LayerE", text, details);
+  show_text_dialog(owner, "About LayerE", text, details);
 }
 
 } // namespace layerc::editor

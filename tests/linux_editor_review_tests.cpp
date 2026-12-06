@@ -10,6 +10,7 @@
 #include "editor_scroll.hpp"
 #include "editor_style.hpp"
 #include "fltk_a11y_snapshot_support.hpp"
+#include "kit/layout.hpp"
 #include "editor_test_environment.hpp"
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
@@ -294,6 +295,8 @@ void popup_owner_changes_during_dispatch() {
 }
 void text_dialog_layouts() {
   const auto inspect = [](Fl_Window &modal) {
+    using editor::kit::metric;
+    using editor::kit::Metric;
     const bool shortcuts = std::string_view(modal.label()) == "Keyboard shortcuts — LayerE";
     auto *close = control<Fl_Button>(modal, shortcuts ? "OK" : "Close");
     if (!expect(close && editor::is_primary_button(*close), "dialog has a primary dismissal action")) {
@@ -302,6 +305,10 @@ void text_dialog_layouts() {
     }
     const int width = close->w(), height = close->h();
     const int right = modal.w() - close->x() - width, bottom = modal.h() - close->y() - height;
+    const int margin = metric(Metric::margin);
+    expect(right == margin && bottom == margin && height == metric(Metric::control_height) &&
+               width == editor::kit::button_width(close->label()),
+           "dialog dismissal uses kit margins, height and measured width");
 #ifdef _WIN32
     int min_width{}, min_height{};
     modal.get_size_range(&min_width, &min_height, nullptr, nullptr, nullptr, nullptr, nullptr);
@@ -328,8 +335,10 @@ void text_dialog_layouts() {
                  modal.h() - close->y() - close->h() == bottom,
              "LNX-03 resizing preserves fixed action dimensions and right/bottom anchors");
       if (auto *copy = control<Fl_Button>(modal, "&Copy details"))
-        expect(copy->x() >= 0 && copy->x() + copy->w() < close->x() && copy->w() >= 110,
-               "LNX-03 About copy action stays fixed and does not overlap Close");
+        expect(copy->x() == margin && copy->y() == close->y() && copy->h() == height &&
+                   copy->x() + copy->w() + metric(Metric::gap_dialog) <= close->x() &&
+                   copy->w() == editor::kit::button_width(copy->label()),
+               "About keeps a measured leading copy action separate from Close");
     }
     close->do_callback();
   };
@@ -365,8 +374,8 @@ void text_dialog_layouts() {
     });
     editor::show_shortcuts_dialog(owner);
   }
-  { DuringModal probe(inspect); editor::show_text_dialog("Options — LayerE", "Options content"); }
-  { DuringModal probe(inspect); editor::show_text_dialog("About LayerE", "Version details", "Version details"); }
+  { DuringModal probe(inspect); editor::show_text_dialog(owner, "Options — LayerE", "Options content"); }
+  { DuringModal probe(inspect); editor::show_about_dialog(owner, "LayerD offline", "Accessibility fixture"); }
 }
 void named_color_chooser_and_roles() {
   Fl_Window owner(400, 250);

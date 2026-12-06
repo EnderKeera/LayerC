@@ -503,6 +503,18 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
   editor::show_shortcuts_dialog(owner);
   Fl::remove_timeout(Capture::modal, &shortcuts);
   expect(shortcuts.captured, "gallery captured the real Keyboard shortcuts dialog");
+  Capture about{gallery, "About", "production About with build details action"};
+  Fl::add_timeout(0, Capture::modal, &about);
+  editor::show_about_dialog(owner, "LayerD offline", "Accessibility fixture");
+  Fl::remove_timeout(Capture::modal, &about);
+  expect(about.captured, "gallery captured the real About dialog");
+#ifndef _WIN32
+  Capture options{gallery, "OptionsUnavailable", "Linux restrictions with no editable options"};
+  Fl::add_timeout(0, Capture::modal, &options);
+  editor::show_text_dialog(owner, "Options — LayerE", editor::options_text());
+  Fl::remove_timeout(Capture::modal, &options);
+  expect(options.captured, "gallery captured the Linux Options information");
+#endif
 
   editor::EditorApp app;
   // The isolated preview needs a draft, not the shell's autosave/status wiring.

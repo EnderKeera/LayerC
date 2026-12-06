@@ -6,7 +6,6 @@
 #include <memory>
 #include <string>
 
-class Fl_Multiline_Output;
 class Fl_Window;
 
 namespace layerc::editor {
@@ -39,13 +38,11 @@ private:
 
 // Modal read-only text with Close and, when copy_text is not empty, a
 // "Copy details" button that places copy_text on the clipboard.
-// Grows `window` (whose resizable() is `text`) until `text` shows its whole
-// wrapped value, never beyond the work area of the window's screen.
-void fit_text_view(Fl_Window &window, Fl_Multiline_Output &text);
-void show_text_dialog(const char *title, const std::string &text,
+void show_text_dialog(Fl_Window &owner, const char *title, const std::string &text,
                       const std::string &copy_text = {});
 
 // About LayerE, with a "Copy details" button for version and runtime state.
-void show_about_dialog(const std::string &daemon_summary, const std::string &accessibility);
+void show_about_dialog(Fl_Window &owner, const std::string &daemon_summary,
+                       const std::string &accessibility);
 
 } // namespace layerc::editor
