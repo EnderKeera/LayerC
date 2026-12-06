@@ -61,6 +61,7 @@
   --win-section-gap: 12px;
   --list-text-inset: 10px;
   --swatch-inset: 8px;
+  --palette-swatch-gap: 6px;
   --key-chip-padding: 6px;
   --button-text-pad: 24px;
   --radius-none: 0px;
@@ -86,6 +87,12 @@
   --win-timing-label: 84px;
   --win-diagnostics-label: 120px;
   --win-diagnostics-details: 120px;
+  --palette-swatch-width: 44px;
+  --palette-swatch-height: 26px;
+  --color-sample-width: 200px;
+  --color-sample-height: 44px;
+  --color-channel-width: 48px;
+  --color-hex-width: 80px;
   --menu-item: 24px;
   --scrollbar-track: 12px;
   --scrollbar-thumb: 6px;

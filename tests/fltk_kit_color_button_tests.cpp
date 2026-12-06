@@ -16,7 +16,6 @@
 #endif
 
 #include <FL/Fl.H>
-#include <FL/Fl_Color_Chooser.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Input.H>
@@ -24,7 +23,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -291,10 +289,17 @@ constexpr std::array appearance_fields{"Accent #RRGGBB", "Role fill", "Role text
 constexpr std::array appearance_choosers{"Choose accent...", "Choose fill...", "Choose text...", "Choose border...",
                                          "Choose hover...", "Choose selection...", "Choose disabled..."};
 
-Fl_Widget *appearance_child(Fl_Window &window, const char *label) {
-  for (int i = 0; i < window.children(); ++i) {
-    auto *child = window.child(i);
-    if (child->label() && std::string_view(child->label()) == label) return child;
+template <class Widget = Fl_Widget>
+Widget *appearance_child(Fl_Group &group, std::string_view label) {
+  for (int i = 0; i < group.children(); ++i) {
+    auto *child = group.child(i);
+    auto *buddy = editor::accessibility::accessible_label(*child);
+    if (auto *typed = dynamic_cast<Widget *>(child);
+        typed && ((child->label() && child->label() == label) ||
+                  (buddy && buddy->label() && buddy->label() == label)))
+      return typed;
+    if (auto *nested = child->as_group())
+      if (auto *found = appearance_child<Widget>(*nested, label)) return found;
   }
   return nullptr;
 }
@@ -335,18 +340,16 @@ void appearance_picker(Fl_Window &window, const std::size_t row, const char *tit
   auto *button = appearance_child(window, appearance_choosers[row]);
   if (!expect(button, "Appearance owns the chooser being opened")) return;
   DialogProbe picker{[&](Fl_Window &dialog) {
-    const auto *chooser = dynamic_cast<const Fl_Color_Chooser *>(dialog.child(0));
-    if (!expect(dialog.label() && std::string_view(dialog.label()) == title && chooser,
-                "the picker names its target role part")) return;
-    const auto rgb = (static_cast<std::uint32_t>(std::lround(chooser->r() * 255.0)) << 16U) |
-                     (static_cast<std::uint32_t>(std::lround(chooser->g() * 255.0)) << 8U) |
-                      static_cast<std::uint32_t>(std::lround(chooser->b() * 255.0));
-    expect(rgb == expected, "the picker opens at the painted default shown in its swatch");
+    const auto *hex = appearance_child<Fl_Input>(dialog, "He&x");
+    expect(dialog.label() && std::string_view(dialog.label()) == "Choose color" &&
+               appearance_child(dialog, title), "the picker names its target role part");
+    expect(hex && editor::parse_rgb(hex->value()) == expected,
+           "the picker opens at the painted default shown in its swatch");
   }};
   Fl::add_timeout(0, DialogProbe::run, &picker);
   button->do_callback();
   Fl::remove_timeout(DialogProbe::run, &picker);
-  expect(picker.delivered, "the new chooser opens its picker");
+  expect(picker.delivered && Fl::focus() == button, "the picker returns focus to its opener");
 }
 
 void appearance_contract(const editor::EditorTheme theme, const char *name, const int body,
@@ -434,9 +437,9 @@ void appearance_contract(const editor::EditorTheme theme, const char *name, cons
                  (actual ? ", drew " + editor::format_rgb(*actual)
                          : ", no opaque enabled text in " + editor::format_rgb(colors.text)));
       if (selected == EditorRole::button) {
-        appearance_picker(window, 3, "Role border color", defaults[3]);
-        appearance_picker(window, 4, "Role hover color", defaults[4]);
-        appearance_picker(window, 6, "Role disabled color", defaults[6]);
+        appearance_picker(window, 3, "Buttons border", defaults[3]);
+        appearance_picker(window, 4, "Buttons hover", defaults[4]);
+        appearance_picker(window, 6, "Buttons disabled", defaults[6]);
       }
     }
   }};
@@ -588,7 +591,7 @@ void dialog_contract(Fl_Window &root, const int body, const std::filesystem::pat
     }
   }};
   Fl::add_timeout(0, DialogProbe::run, &panel_probe);
-  const auto edit = editor::edit_panel_colors(panel);
+  const auto edit = editor::edit_panel_colors(root, panel, "panel fixture", true);
   Fl::remove_timeout(DialogProbe::run, &panel_probe);
   expect(panel_probe.delivered && !edit, "Panel colors probes its own modal and cancels");
 }

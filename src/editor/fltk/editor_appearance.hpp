@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 namespace layerc::editor {
 
@@ -104,6 +105,7 @@ enum class PaintedPurpose : std::uint8_t {
   shortcut_separator, shortcut_hint, diagnostics_intro, diagnostics_label,
   diagnostics_status, diagnostics_empty_title, diagnostics_empty_hint
 };
+[[nodiscard]] std::string_view painted_purpose_label(PaintedPurpose purpose) noexcept;
 struct PaintedText {
   FixedInk ink;
   PaintedGround ground;
@@ -185,6 +187,12 @@ struct SystemRoleColors {
 first_role_contrast_failure(const EditorAppearance &appearance, const SystemRoleColors &system,
                             std::span<const PaintedTextPair> painted,
                             std::optional<std::uint32_t> button_hover_fill = std::nullopt);
+// The same measurements, including passing pairs, for an edited part.
+// A null part shows what depends on the preset accent rather than a role override.
+[[nodiscard]] std::vector<RoleContrastFailure> measured_role_contrasts(
+    const EditorAppearance &appearance, const SystemRoleColors &system,
+    std::span<const PaintedTextPair> painted, RoleContrastFocus target,
+    std::optional<std::uint32_t> button_hover_fill = std::nullopt);
 // "Lists: Text / Fill contrast is 1.0:1; at least 4.5:1 is required.", and
 // for a painted pair "Labels: Text / Fill contrast is 1.3:1 on the Window
 // fill; at least 4.5:1 is required."

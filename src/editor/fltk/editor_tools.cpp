@@ -6,6 +6,7 @@
 #include "platform/editor_appearance_store.hpp"
 #include "platform/product_text.hpp"
 #include "appearance_window.hpp"
+#include "editor_color_chooser.hpp"
 #include "cooldown_groups_window.hpp"
 #include "diagnostics_window.hpp"
 #include "profile_edit.hpp"
@@ -32,9 +33,6 @@
 namespace layerc::editor {
 namespace {
 
-struct PanelColorSet {
-  std::array<std::uint32_t, 4> values{};
-};
 constexpr std::array<const char *, 4> color_names{"Fill", "Background", "Border", "Text"};
 constexpr int input_width = 140;
 constexpr int min_button_width = 155;
@@ -43,22 +41,40 @@ std::string chooser_label(const char *name) {
   return "Choose " + std::string(name) + "...";
 }
 
-// Modal panel colours: a #RRGGBB field and a chooser per bar colour.
-std::optional<PanelColorSet> edit_panel_colors_internal(const PanelColorSet &current) {
+} // namespace
+
+std::optional<PanelColorValues> edit_panel_colors(Fl_Window &owner, const PanelColorValues &current,
+                                                 std::string location, const bool show_text) {
   const auto layout = panel_colors_layout();
   kit::DialogWindow dialog(layout.window_width, 250, "Panel colors — LayerE");
   std::array<Fl_Input *, 4> fields{};
   std::array<kit::ColorButton *, 4> buttons{};
   struct Pick {
-    Fl_Input *field;
-    kit::ColorButton *button;
-    const char *title;
+    const std::array<Fl_Input *, 4> &fields;
+    const PanelColorValues &original;
+    const std::string &location;
+    std::size_t index;
+    kit::ColorButton &button;
+    bool show_text;
     void sync() const {
-      const auto color = parse_rgb(field->value()).value_or(current_editor_tokens().disabled);
-      kit::set_color_button(*button, title, color);
+      const auto color = parse_rgb(fields[index]->value()).value_or(current_editor_tokens().disabled);
+      kit::set_color_button(button, color_names[index], color);
+    }
+    void open() const {
+      auto colors = original.values;
+      for (std::size_t i = 0; i < colors.size(); ++i)
+        colors[i] = parse_rgb(fields[i]->value()).value_or(
+            i == index ? current_editor_tokens().disabled : colors[i]);
+      const auto choice = overlay_color_choice(
+          {colors[0], colors[1], colors[2], colors[3], show_text},
+          static_cast<OverlayColorPart>(index), location);
+      if (const auto color = choose_color(button, choice)) {
+        fields[index]->value(format_rgb(*color).c_str());
+        sync();
+      }
     }
   };
-  std::array<Pick, 4> picks{};
+  std::array<std::optional<Pick>, 4> picks;
   for (std::size_t index = 0; index < fields.size(); ++index) {
     const int y = 15 + static_cast<int>(index) * 40;
     fields[index] = new EditorField<Fl_Input>(layout.input_x, y, input_width, kit::metric(kit::Metric::control_height), nullptr);
@@ -68,20 +84,15 @@ std::optional<PanelColorSet> edit_panel_colors_internal(const PanelColorSet &cur
                                          kit::metric(kit::Metric::control_height), nullptr);
     buttons[index] = choose;
     choose->copy_label(chooser_label(color_names[index]).c_str());
-    picks[index] = {fields[index], choose, color_names[index]};
-    picks[index].sync();
+    auto &pick = picks[index].emplace(fields, current, location, index, *choose, show_text);
+    pick.sync();
     fields[index]->when(FL_WHEN_CHANGED);
     fields[index]->callback([](Fl_Widget *, void *data) {
       static_cast<const Pick *>(data)->sync();
-    }, &picks[index]);
+    }, &pick);
     choose->callback([](Fl_Widget *, void *data) {
-      auto &pick = *static_cast<Pick *>(data);
-      const auto initial = parse_rgb(pick.field->value()).value_or(current_editor_tokens().disabled);
-      if (const auto color = choose_color(pick.title, initial)) {
-        pick.field->value(format_rgb(*color).c_str());
-        pick.sync();
-      }
-    }, &picks[index]);
+      static_cast<const Pick *>(data)->open();
+    }, &pick);
   }
   auto *message = new Fl_Box(15, 170, layout.window_width - 30, 28);
   message->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_WRAP);
@@ -110,23 +121,16 @@ std::optional<PanelColorSet> edit_panel_colors_internal(const PanelColorSet &cur
   dialog.dialog_actions(*ok, *cancel);
   dialog.end();
   dialog.set_modal();
+  dialog.screen_num(owner.screen_num());
+  dialog.position(owner.x() + (owner.w() - dialog.w()) / 2,
+                  owner.y() + (owner.h() - dialog.h()) / 2);
   dialog.show();
   while (dialog.shown()) Fl::wait();
   if (!accepted) return std::nullopt;
-  PanelColorSet result;
+  PanelColorValues result;
   for (std::size_t index = 0; index < fields.size(); ++index)
     result.values[index] = *parse_rgb(fields[index]->value());
   return result;
-}
-
-} // namespace
-
-std::optional<PanelColorValues> edit_panel_colors(const PanelColorValues &current) {
-  PanelColorSet values;
-  values.values = current.values;
-  const auto chosen = edit_panel_colors_internal(values);
-  if (!chosen) return std::nullopt;
-  return PanelColorValues{chosen->values};
 }
 
 const char *options_text() { return editor_options_text(); }

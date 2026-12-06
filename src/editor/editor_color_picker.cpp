@@ -1,4 +1,5 @@
 #include "editor_window.hpp"
+#include "editor_palette.hpp"
 #include "accessible_text.hpp"
 #include "appearance_contrast.hpp"
 #include "editor_dialog_dispatch.hpp"
@@ -24,10 +25,6 @@ namespace layerc::editor {
 namespace {
 
 namespace theme = layerc::platform;
-
-constexpr const auto &color_palette = theme::color_palette;
-
-
 
 std::optional<std::uint32_t> channel_value(const HWND window, const int id) {
   return parse_bounded(window_text(GetDlgItem(window, id)), 0, 255);
@@ -174,7 +171,7 @@ void EditorWindow::initialize_color_picker(const HWND window) {
     // The swatch paints its color and no words, so its text is only the
     // name read out (DesignSystem.md, Screen readers).
     set_text(GetDlgItem(window, id),
-             swatch_name(color.name, hex_label(color.value),
+             swatch_name(layerc::platform::utf8_to_wide(color.name), hex_label(color.value),
                          id - IDC_COLOR_SWATCH_FIRST + 1, swatch_count));
     SetWindowSubclass(GetDlgItem(window, id), &swatch_proc, 1, 0);
     if (color.value == appearance_editor_.picker_color())

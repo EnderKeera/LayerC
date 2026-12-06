@@ -2,6 +2,8 @@
 
 #include "../editor_appearance.hpp"
 
+#include <vector>
+
 namespace layerc::editor {
 
 struct AppearanceSaveFailure {
@@ -15,12 +17,11 @@ struct AppearanceSaveFailure {
 [[nodiscard]] std::optional<AppearanceSaveFailure>
 save_platform_appearance(const EditorAppearance &appearance, bool replace_unreadable);
 [[nodiscard]] const char *appearance_replacement_prompt() noexcept;
-// Windows: the first floor the Win32 editor would refuse once `appearance`
-// is merged into the shared record it also paints, with the border, hover
-// and disabled parts FLTK keeps but cannot edit (layer55 F-01). Untouched
-// System roles never refuse, and an unreadable record is left to the save to
-// report. Linux has no shared record: nullopt.
+// The Win32 editor's save floors for the shared record. Untouched System pairs
+// never refuse; unreadable settings are left to the save to report. Empty on Linux.
 [[nodiscard]] std::optional<RoleContrastFailure>
 shared_appearance_failure(const EditorAppearance &appearance);
+[[nodiscard]] std::vector<RoleContrastFailure>
+shared_appearance_contrasts(const EditorAppearance &appearance, RoleContrastFocus target);
 
 } // namespace layerc::editor

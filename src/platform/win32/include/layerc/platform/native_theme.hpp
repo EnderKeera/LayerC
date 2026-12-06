@@ -93,37 +93,7 @@ inline constexpr std::uint32_t teal_accent = 0x5AB6AA;
 inline constexpr std::uint32_t plum_accent = 0xB382E2;
 inline constexpr std::uint32_t slate_accent = 0x8FA3B8;
 
-// Choose color's palette; order and names are preserved.
-struct PaletteColor {
-  std::uint32_t value;
-  std::wstring_view name;
-};
-inline constexpr std::array<PaletteColor, 24> color_palette{
-    PaletteColor{neutral_theme.background, L"Graphite"},
-    PaletteColor{neutral_theme.panel, L"Charcoal"},
-    PaletteColor{neutral_theme.border, L"Gray"},
-    PaletteColor{neutral_theme.secondary, L"Silver"},
-    PaletteColor{0xE9E4DD, L"Warm white"},
-    PaletteColor{0xF1F5F7, L"Ice white"},
-    PaletteColor{copper_accent, L"Copper"},
-    PaletteColor{0xE0A15A, L"Amber"},
-    PaletteColor{0xE85D5D, L"Red"},
-    PaletteColor{0xF08A5D, L"Coral"},
-    PaletteColor{0xE7C84B, L"Gold"},
-    PaletteColor{0x8BC34A, L"Lime"},
-    PaletteColor{0x4FCB83, L"Green"},
-    PaletteColor{teal_accent, L"Seafoam"},
-    PaletteColor{0x50BAC8, L"Teal"},
-    PaletteColor{0x5DADE2, L"Sky blue"},
-    PaletteColor{0x4B7BEC, L"Blue"},
-    PaletteColor{0x6C5CE7, L"Indigo"},
-    PaletteColor{0x9B72E8, L"Violet"},
-    PaletteColor{plum_accent, L"Plum"},
-    PaletteColor{0xD65DB1, L"Magenta"},
-    PaletteColor{0xF06292, L"Pink"},
-    PaletteColor{0x8D6E63, L"Brown"},
-    PaletteColor{0x607D8B, L"Blue gray"},
-};
+
 
 [[nodiscard]] COLORREF native_color_ref(std::uint32_t color);
 [[nodiscard]] std::uint32_t native_rgb_value(COLORREF color);

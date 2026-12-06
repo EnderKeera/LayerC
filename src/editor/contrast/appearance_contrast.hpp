@@ -37,6 +37,10 @@ struct ContrastFailure {
 // same check covers retained parts of the Windows record in both editors.
 [[nodiscard]] std::optional<ContrastFailure>
 first_contrast_failure(const layerc::platform::EditorAppearanceSettings &settings);
+// The Win32 save measurements affected by a candidate (zero field is Accent).
+[[nodiscard]] std::vector<ContrastFailure> measured_native_role_contrasts(
+    const layerc::platform::EditorAppearanceSettings &settings,
+    layerc::platform::EditorControlRole role, std::uint32_t field);
 
 // The control-role list's row text ("Saved profiles") and the singular noun
 // a contrast line names ("Profile list text").

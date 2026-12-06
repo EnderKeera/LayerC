@@ -228,7 +228,7 @@ void options_contract() {
   const auto inspect = [&] {
     const int margin = kit::metric(Metric::margin);
     const int min_width = std::max(form->minimum_width(), row->width()) + 2 * margin;
-    expect(options.w() == std::clamp(std::max(kit::scaled(480), form->widest_check() + 2 * margin),
+    expect(options.w() == std::clamp(std::max(kit::scaled(480), form->natural_width() + 2 * margin),
                                     min_width, std::max(min_width, 335)),
            "pilot measures preferred width and clamps it to the work area");
     expect(!choice->label() && std::string_view(side->label()) == "&Text size" &&

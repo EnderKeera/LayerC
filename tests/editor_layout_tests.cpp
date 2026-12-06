@@ -10,6 +10,7 @@
 #include "visual_runtime_status.hpp"
 
 #include "layerc/platform/native_theme.hpp"
+#include "editor_palette.hpp"
 
 #include <windows.h>
 
@@ -452,7 +453,7 @@ void editor_main_layout_contracts() {
       {L"Window disabled text", RGB(0x80, 0x80, 0x80), 4.5, true}};
   const auto swatches =
       layerc::editor::palette_swatch_descriptions(disabled_text);
-  const auto &palette = layerc::platform::color_palette;
+  const auto &palette = layerc::editor::color_palette;
   bool each_own = swatches.size() == palette.size();
   for (std::size_t index = 0; each_own && index < palette.size(); ++index) {
     const auto own = layerc::editor::picker_contrast_line(
@@ -461,8 +462,8 @@ void editor_main_layout_contracts() {
     each_own = own && swatches[index] == own->text;
   }
   expect(each_own, "each swatch describes the contrast of its own color");
-  expect(swatches.size() > 1 && palette[0].name == L"Graphite" &&
-             palette[1].name == L"Charcoal" && swatches[0] != swatches[1],
+  expect(swatches.size() > 1 && palette[0].name == "Graphite" &&
+             palette[1].name == "Charcoal" && swatches[0] != swatches[1],
          "Graphite and Charcoal describe different contrasts");
   expect(std::ranges::all_of(
              layerc::editor::palette_swatch_descriptions({}),

@@ -6,18 +6,15 @@
 #include <cstdio>
 
 namespace layerc::editor {
-namespace {
 
-std::string floor_label(const double minimum) {
+std::string contrast_floor_label(const double minimum) {
   std::array<char, 16> buffer{};
   if (minimum == std::floor(minimum))
     std::snprintf(buffer.data(), buffer.size(), "%d", static_cast<int>(minimum));
   else
     std::snprintf(buffer.data(), buffer.size(), "%.1f", minimum);
-  return buffer.data();
+  return std::string(buffer.data()) + ":1";
 }
-
-} // namespace
 
 double contrast_floor(const ContrastPairKind pair) noexcept {
   return pair == ContrastPairKind::disabled_fill ? 3.0 : 4.5;
@@ -61,8 +58,8 @@ std::string contrast_refusal_text(const std::string_view role_label,
     text += surface;
   }
   text += "; at least ";
-  text += floor_label(contrast_floor(pair));
-  text += ":1 is required.";
+  text += contrast_floor_label(contrast_floor(pair));
+  text += " is required.";
   return text;
 }
 

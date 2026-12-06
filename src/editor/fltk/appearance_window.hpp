@@ -40,9 +40,6 @@ void apply_editor_window_appearance(Fl_Window &window);
 [[nodiscard]] std::optional<RoleContrastFailure>
 primary_contrast_failure(const Fl_Button &button, const EditorAppearance &appearance);
 
-// FLTK's colour chooser for a #RRGGBB value; nullopt when cancelled.
-[[nodiscard]] std::optional<std::uint32_t> choose_color(const char *title, std::uint32_t initial);
-
 // Modal Tools > Appearance: preset, accent and per-role colours, previewed
 // live on `root`. Returns the applied choice, or nullopt when cancelled
 // (the current appearance is restored).

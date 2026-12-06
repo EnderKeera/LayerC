@@ -50,6 +50,10 @@ std::optional<RoleContrastFailure> shared_appearance_failure(const EditorAppeara
   return std::nullopt;
 }
 
+std::vector<RoleContrastFailure> shared_appearance_contrasts(const EditorAppearance &, RoleContrastFocus) {
+  return {};
+}
+
 std::optional<ContrastPalette> platform_contrast_palette() { return std::nullopt; }
 
 void refresh_editor_window_chrome() {}

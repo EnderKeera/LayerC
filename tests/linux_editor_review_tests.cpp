@@ -4,6 +4,7 @@
 #include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
 #include "diagnostics_window.hpp"
+#include "editor_color_chooser.hpp"
 #include "shortcuts_window.hpp"
 #include "editor_popup.hpp"
 #include "editor_scroll.hpp"
@@ -372,6 +373,7 @@ void named_color_chooser_and_roles() {
   Fl_Value_Input number(10, 10, 100, 28, "Number");
   Fl_Slider slider(10, 50, 200, 28, "Slider");
   Fl_Scrollbar scrollbar(10, 90, 200, 28, "Scrollbar");
+  Fl_Button opener(10, 130, 120, 28, "Choose color...");
   owner.end(); owner.show(); Fl::check();
   a11y::FltkTree tree;
   auto snapshot = tree.snapshot();
@@ -383,33 +385,88 @@ void named_color_chooser_and_roles() {
              slider_node->role == a11y::Role::slider &&
              scrollbar_node->role == a11y::Role::scroll_bar,
          "LNX-04 concrete valuators have spin/slider/scrollbar roles");
+  const auto choice = editor::overlay_color_choice({0x50BAC8, 0x202A31, 0x80D8E8, 0xF1F5F7, true},
+      editor::OverlayColorPart::fill, "panel fixture");
   {
     DuringModal probe([&](Fl_Window &modal) {
-      snapshot = tree.snapshot();
-      auto *mode = control<editor::EditorChoice>(modal, "Color mode");
-      auto *red = control<Fl_Value_Input>(modal, "Red");
-      auto *green = control<Fl_Value_Input>(modal, "Green");
-      auto *blue = control<Fl_Value_Input>(modal, "Blue");
-      expect(mode && red && green && blue && control<Fl_Widget>(modal, "Hue and saturation") &&
-                 control<Fl_Widget>(modal, "Value"), "LNX-04 native chooser controls have semantic names");
-      if (mode && red && green && blue) {
-        for (auto *channel : {red, green, blue}) {
-          const auto *node = find(tree, snapshot, *channel);
-          expect(node && node->role == a11y::Role::number_field,
-                 "LNX-04 chooser channels are spin buttons");
+      struct Close { Fl_Window &window; ~Close() { window.hide(); } } guard{modal};
+      const auto field = [&](std::string_view label) {
+        for (const auto &[id, node] : tree.snapshot().nodes) {
+          if (node.name != label) continue;
+          if (auto target = tree.target(id); target && target->widget &&
+              modal.contains(target->widget))
+            if (auto *input = dynamic_cast<Fl_Input *>(target->widget)) return input;
         }
-        mode->value(3); mode->do_callback(); snapshot = tree.snapshot();
-        expect(control<Fl_Value_Input>(modal, "Hue") == red && control<Fl_Value_Input>(modal, "Saturation") == green &&
-                   control<Fl_Value_Input>(modal, "Value") == blue,
-               "LNX-04 HSV mode renames the same native channel controls");
+        return static_cast<Fl_Input *>(nullptr);
+      };
+      auto *red = field("Red");
+      auto *green = field("Green");
+      auto *blue = field("Blue");
+      auto *hex = field("Hex");
+      auto *palette = control<Fl_Group>(modal, "Palette");
+      auto *teal = control<Fl_Button>(modal, "Teal #50BAC8, 15 of 24");
+      auto *sky = control<Fl_Button>(modal, "Sky blue #5DADE2, 16 of 24");
+      auto *ok = control<Fl_Button>(modal, "OK");
+      if (!expect(red && green && blue && hex && palette && teal && sky && ok,
+                  "LNX-04 picker names its radio and value controls")) return;
+      snapshot = tree.snapshot();
+      const auto *group = find(tree, snapshot, *palette);
+      const auto *swatch = find(tree, snapshot, *teal);
+      expect(group && group->children.size() == 24 &&
+                 swatch && swatch->role == a11y::Role::radio_button && swatch->states.checked &&
+                 swatch->description.find("Text 2.0") != std::string::npos &&
+                 swatch->description.find("won't save") == std::string::npos,
+             "the named palette radio reports its own advisory contrast and checked state");
+      for (auto *channel : {red, green, blue}) {
+        const auto *node = find(tree, snapshot, *channel);
+        expect(node && node->role == a11y::Role::number_field && node->range &&
+                   node->range->minimum == 0 && node->range->maximum == 255 &&
+                   node->range->step == 1, "RGB channels expose their numeric domain");
       }
-      control<Fl_Button>(modal, "Cancel")->do_callback();
+      expect(hex->textfont() == FL_COURIER, "Hex uses the native mono face");
+
+      const auto send = [&](int symbol, int mods = 0) {
+        const int key = Fl::e_keysym, state = Fl::e_state, len = Fl::e_length;
+        Fl::e_keysym = symbol; Fl::e_state = mods; Fl::e_length = 0;
+        Fl::handle(FL_KEYDOWN, &modal);
+        Fl::e_keysym = key; Fl::e_state = state; Fl::e_length = len;
+      };
+      (void)teal->take_focus();
+      send(FL_Right);
+      expect(Fl::focus() == sky && sky->value() && !teal->value() &&
+                 std::string_view(hex->value()) == "#5DADE2",
+             "arrow switches the selected swatch and synchronizes Hex");
+      send(FL_Tab);
+      expect(Fl::focus() == red, "palette is one Tab stop before the RGB fields");
+      send(FL_Tab, FL_SHIFT);
+      expect(Fl::focus() == sky, "Shift+Tab returns to the active swatch");
+
+      (void)hex->take_focus();
+      hex->value("#1"); hex->do_callback();
+      snapshot = tree.snapshot();
+      const auto *invalid = find(tree, snapshot, *hex);
+      expect(invalid && invalid->description.find("Hex must be #RRGGBB.") != std::string::npos &&
+                 !ok->active() && std::string_view(red->value()) == "93",
+             "invalid Hex explains itself, preserves the last valid RGB and disables OK");
+      send(FL_KP_Enter);
+      expect(modal.shown(), "invalid Hex cannot accept with Enter");
+      hex->value("#102030"); hex->do_callback();
+      (void)red->take_focus();
+      send(FL_Up);
+      expect(ok->active() && std::string_view(hex->value()) == "#112030",
+             "valid Hex re-enables OK and a channel step updates Hex");
+      send(FL_Escape);
+      expect(!modal.shown(), "Escape cancels after a valid change");
     });
-    expect(!editor::choose_color("Fill", 0x50BAC8), "LNX-04 cancel does not return a changed color");
+    expect(!editor::choose_color(opener, choice) && Fl::focus() == &opener,
+           "LNX-04 cancel returns no color and restores the opener");
   }
   {
-    DuringModal probe([](Fl_Window &modal) { control<Fl_Button>(modal, "OK")->do_callback(); });
-    expect(editor::choose_color("Fill", 0x50BAC8) == 0x50BAC8, "LNX-04 accepting preserves the initial RGB value");
+    DuringModal probe([](Fl_Window &modal) {
+      if (auto *ok = control<Fl_Button>(modal, "OK")) ok->do_callback(); else modal.hide();
+    });
+    expect(editor::choose_color(opener, choice) == 0x50BAC8,
+           "an overlay warning never refuses the initial value");
   }
   owner.hide();
 }

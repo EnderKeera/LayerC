@@ -200,9 +200,11 @@ RoleColors resolved_role_colors(const EditorAppearance &appearance,
 }
 
 // Check the existing text pairs before the new pairs for each role.
+template<class Measure>
 std::optional<RoleContrastFailure> nominal_role_failure(
     const EditorAppearance &appearance, const SystemRoleColors &system, const EditorTokens &tokens,
-    const EditorRole role, const std::optional<std::uint32_t> button_hover_fill) {
+    const EditorRole role, const std::optional<std::uint32_t> button_hover_fill,
+    const Measure &inspect) {
   const bool system_theme = appearance.theme == EditorTheme::system;
   const bool system_choice = system_theme && role == EditorRole::edit;
   const auto &item = appearance.overrides[static_cast<std::size_t>(role)];
@@ -214,11 +216,13 @@ std::optional<RoleContrastFailure> nominal_role_failure(
                                      role == EditorRole::list || role == EditorRole::sidebar;
   const auto measure = [&](const ContrastPairKind pair, const std::uint32_t foreground,
                            const std::uint32_t background,
-                           const bool overridden) -> std::optional<RoleContrastFailure> {
-    if (system_theme && !overridden) return std::nullopt;
-    const double ratio = rgb_contrast_ratio(foreground, background);
-    if (ratio < contrast_floor(pair)) return RoleContrastFailure{role, pair, ratio, {}, SurfacePart::fill};
-    return std::nullopt;
+                           const bool overridden,
+                           const std::optional<PaintedPurpose> purpose = {}) {
+    if (system_theme && !overridden) return std::optional<RoleContrastFailure>{};
+    RoleContrastFailure check{role, pair, rgb_contrast_ratio(foreground, background),
+                              purpose ? std::optional{role} : std::nullopt, SurfacePart::fill,
+                              false, purpose};
+    return inspect(check) ? std::optional{check} : std::nullopt;
   };
   const bool text_or_fill = item.text.has_value() || item.fill.has_value();
   if (auto failure = measure(ContrastPairKind::text_fill, colors.text, colors.fill, text_or_fill))
@@ -254,12 +258,7 @@ std::optional<RoleContrastFailure> nominal_role_failure(
     // The shortcut column keeps Secondary ink even if Menu bar Text changes.
     const auto shortcut = [&](const ContrastPairKind pair, const std::uint32_t fill,
                              const bool overridden) {
-      auto failure = measure(pair, tokens.secondary, fill, overridden);
-      if (failure) {
-        failure->ground = role;
-        failure->purpose = PaintedPurpose::menu_shortcut;
-      }
-      return failure;
+      return measure(pair, tokens.secondary, fill, overridden, PaintedPurpose::menu_shortcut);
     };
     if (auto failure = shortcut(ContrastPairKind::text_fill, colors.fill, item.fill.has_value()))
       return failure;
@@ -269,23 +268,12 @@ std::optional<RoleContrastFailure> nominal_role_failure(
   return std::nullopt;
 }
 
-} // namespace
-
+template<class Measure>
 std::optional<RoleContrastFailure>
-first_role_contrast_failure(const EditorAppearance &appearance,
-                            const std::array<RoleColors, editor_role_count> &system_roles) {
-  const auto &window = system_roles[static_cast<std::size_t>(EditorRole::window)];
-  const SystemRoleColors system{
-      system_roles, system_roles,
-      system_roles[static_cast<std::size_t>(EditorRole::status)].text, window.text,
-      fltk_inactive_rgb(window.text, window.fill)};
-  return first_role_contrast_failure(appearance, system, {});
-}
-
-std::optional<RoleContrastFailure>
-first_role_contrast_failure(const EditorAppearance &appearance, const SystemRoleColors &system,
-                            const std::span<const PaintedTextPair> painted,
-                            const std::optional<std::uint32_t> button_hover_fill) {
+inspect_role_contrasts(const EditorAppearance &appearance, const SystemRoleColors &system,
+                       const std::span<const PaintedTextPair> painted,
+                       const std::optional<std::uint32_t> button_hover_fill,
+                       const Measure &inspect) {
   const bool system_theme = appearance.theme == EditorTheme::system;
   auto tokens = editor_tokens(appearance);
   if (system_theme) {
@@ -296,7 +284,7 @@ first_role_contrast_failure(const EditorAppearance &appearance, const SystemRole
   }
   for (std::size_t index = 0; index < editor_role_count; ++index)
     if (auto failure = nominal_role_failure(appearance, system, tokens,
-                                          static_cast<EditorRole>(index), button_hover_fill))
+                                          static_cast<EditorRole>(index), button_hover_fill, inspect))
       return failure;
   const auto window_index = static_cast<std::size_t>(EditorRole::window);
   auto partner = system.control[window_index].fill;
@@ -315,9 +303,9 @@ first_role_contrast_failure(const EditorAppearance &appearance, const SystemRole
       auto fill = resolved_role_colors(appearance, system, role, pair.ground.input_field).fill;
       if (pair.dimmed) fill = fltk_inactive_rgb(fill, partner);
       const double ratio = rgb_contrast_ratio(fixed_ink(tokens, *pair.fixed), fill);
-      if (ratio < contrast_floor(ContrastPairKind::text_fill))
-        return RoleContrastFailure{role, ContrastPairKind::text_fill, ratio, role,
-                                   SurfacePart::fill, false, pair.purpose, pair.dimmed};
+      RoleContrastFailure check{role, ContrastPairKind::text_fill, ratio, role,
+                                SurfacePart::fill, false, pair.purpose, pair.dimmed};
+      if (inspect(check)) return check;
       continue;
     }
     const auto &text_item = appearance.overrides[static_cast<std::size_t>(pair.text)];
@@ -339,15 +327,69 @@ first_role_contrast_failure(const EditorAppearance &appearance, const SystemRole
     const auto kind = disabled ? ContrastPairKind::disabled_fill
                      : selection ? ContrastPairKind::text_selection : ContrastPairKind::text_fill;
     const double ratio = rgb_contrast_ratio(ink, selection ? ground.selection : ground.fill);
-    if (ratio >= contrast_floor(kind)) continue;
-    RoleContrastFailure failure{pair.text, kind, ratio, {}, SurfacePart::fill};
+    RoleContrastFailure check{pair.text, kind, ratio, {}, SurfacePart::fill};
     if (pair.ground.role != pair.text) {
-      failure.ground = pair.ground.role;
-      failure.ground_part = selection ? SurfacePart::selection : SurfacePart::fill;
+      check.ground = pair.ground.role;
+      check.ground_part = selection ? SurfacePart::selection : SurfacePart::fill;
     }
-    return failure;
+    if (inspect(check)) return check;
   }
   return std::nullopt;
+}
+
+RoleColorPart contrast_foreground(ContrastPairKind pair) {
+  return pair == ContrastPairKind::disabled_fill ? &RoleOverride::disabled : &RoleOverride::text;
+}
+
+RoleColorPart contrast_background(ContrastPairKind pair) {
+  if (pair == ContrastPairKind::text_hover) return &RoleOverride::hover;
+  if (pair == ContrastPairKind::text_selection) return &RoleOverride::selection;
+  return &RoleOverride::fill;
+}
+
+} // namespace
+
+std::optional<RoleContrastFailure>
+first_role_contrast_failure(const EditorAppearance &appearance,
+                            const std::array<RoleColors, editor_role_count> &system_roles) {
+  const auto &window = system_roles[static_cast<std::size_t>(EditorRole::window)];
+  const SystemRoleColors system{
+      system_roles, system_roles,
+      system_roles[static_cast<std::size_t>(EditorRole::status)].text, window.text,
+      fltk_inactive_rgb(window.text, window.fill)};
+  return first_role_contrast_failure(appearance, system, {});
+}
+
+std::optional<RoleContrastFailure>
+first_role_contrast_failure(const EditorAppearance &appearance, const SystemRoleColors &system,
+                            const std::span<const PaintedTextPair> painted,
+                            const std::optional<std::uint32_t> button_hover_fill) {
+  return inspect_role_contrasts(appearance, system, painted, button_hover_fill,
+      [](const RoleContrastFailure &check) { return check.ratio < contrast_floor(check.pair); });
+}
+
+std::vector<RoleContrastFailure> measured_role_contrasts(
+    const EditorAppearance &appearance, const SystemRoleColors &system,
+    const std::span<const PaintedTextPair> painted, const RoleContrastFocus target,
+    const std::optional<std::uint32_t> button_hover_fill) {
+  std::vector<RoleContrastFailure> checks;
+  (void)inspect_role_contrasts(appearance, system, painted, button_hover_fill,
+      [&](const RoleContrastFailure &check) {
+        const auto ground = check.ground.value_or(check.role);
+        const auto background = contrast_background(check.pair);
+        const bool matches = target.part
+            ? (target.role == ground && target.part == background) ||
+                (!check.purpose && target.role == check.role &&
+                 target.part == contrast_foreground(check.pair)) ||
+                (target.role == EditorRole::window && target.part == &RoleOverride::fill &&
+                 check.dimmed && appearance.theme != EditorTheme::system)
+            : appearance.theme != EditorTheme::system && background == &RoleOverride::selection &&
+                !appearance.overrides[static_cast<std::size_t>(ground)].selection;
+        if (matches && std::find(checks.begin(), checks.end(), check) == checks.end())
+          checks.push_back(check);
+        return false;
+      });
+  return checks;
 }
 
 // Ordinary role pairs (primary and fixed ink have their own paths):
@@ -358,14 +400,8 @@ first_role_contrast_failure(const EditorAppearance &appearance, const SystemRole
 //   Text / Selection  text        selection   selection
 RoleContrastFocus role_contrast_focus(const EditorAppearance &appearance,
                                      const RoleContrastFailure &failure) noexcept {
-  RoleColorPart foreground = &RoleOverride::text;
-  RoleColorPart background = &RoleOverride::fill;
-  switch (failure.pair) {
-  case ContrastPairKind::text_fill: break;
-  case ContrastPairKind::disabled_fill: foreground = &RoleOverride::disabled; break;
-  case ContrastPairKind::text_hover: background = &RoleOverride::hover; break;
-  case ContrastPairKind::text_selection: background = &RoleOverride::selection; break;
-  }
+  const auto foreground = contrast_foreground(failure.pair);
+  const auto background = contrast_background(failure.pair);
   if (failure.purpose) return {failure.ground.value_or(failure.role), background};
   const auto &item = appearance.overrides[static_cast<std::size_t>(failure.role)];
   if (item.*foreground) return {failure.role, foreground};
@@ -380,19 +416,23 @@ RoleContrastFocus role_contrast_focus(const EditorAppearance &appearance,
   return {failure.role, item.*background ? background : fallback};
 }
 
+std::string_view painted_purpose_label(const PaintedPurpose purpose) noexcept {
+  constexpr std::array purposes{"empty-list title", "empty-list hint",
+                                  "disabled-button reason", "Options hint", "menu shortcut",
+                                  "shortcut separator", "shortcut hint", "diagnostics intro",
+                                  "diagnostics label", "diagnostics status",
+                                  "empty snapshot title", "empty snapshot hint"};
+  return purposes[static_cast<std::size_t>(purpose)];
+}
+
 std::string role_contrast_failure_text(const RoleContrastFailure &failure) {
   if (failure.primary_button)
     return contrast_refusal_text(role_label(failure.role), failure.pair, failure.ratio,
                                  primary_button_surface(failure.pair));
   if (failure.purpose) {
-    constexpr std::array purposes{"empty-list title", "empty-list hint",
-                                  "disabled-button reason", "Options hint", "menu shortcut",
-                                  "shortcut separator", "shortcut hint", "diagnostics intro",
-                                  "diagnostics label", "diagnostics status",
-                                  "empty snapshot title", "empty snapshot hint"};
     std::string message{role_label(*failure.ground)};
     message += ": ";
-    message += purposes[static_cast<std::size_t>(*failure.purpose)];
+    message += painted_purpose_label(*failure.purpose);
     message += " contrast is " + contrast_ratio_label(failure.ratio) + " on the ";
     message += failure.dimmed ? "dimmed fill"
                : failure.pair == ContrastPairKind::text_hover ? "hover fill" : "fill";

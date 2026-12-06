@@ -600,7 +600,38 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
   struct ColorCapture {
     const Gallery &gallery;
     std::uint32_t swatch;
-    bool captured{};
+    bool captured{}, picker_captured{};
+
+    static Fl_Input *hex_field(Fl_Group &group) {
+      for (int i = 0; i < group.children(); ++i) {
+        auto *child = group.child(i);
+        if (auto *field = dynamic_cast<Fl_Input *>(child)) {
+          const auto *label = editor::accessibility::accessible_label(*field);
+          if (label && label->label() && std::string_view(label->label()) == "He&x") return field;
+        }
+        if (auto *nested = child->as_group())
+          if (auto *field = hex_field(*nested)) return field;
+      }
+      return nullptr;
+    }
+
+    static void picker(void *data) {
+      auto &self = *static_cast<ColorCapture *>(data);
+      auto *dialog = Fl::modal();
+      if (!dialog || !dialog->label() || std::string_view(dialog->label()) != "Choose color") return;
+      struct Close { Fl_Window &window; ~Close() { window.hide(); } } close{*dialog};
+      auto *hex = hex_field(*dialog);
+      if (!expect(hex != nullptr, "production picker exposes its Hex field")) return;
+      hex->value("#50BAC8");
+      hex->do_callback();
+      self.gallery.page("ColorPicker", "production panel picker, samples and advisory contrast",
+                        dialog->w(), dialog->h(), [&](auto &surface) { surface.draw(dialog); });
+      hex->value("#50B");
+      hex->do_callback();
+      self.gallery.page("ColorPickerRefusal", "invalid Hex retains the candidate and disables OK",
+                        dialog->w(), dialog->h(), [&](auto &surface) { surface.draw(dialog); });
+      self.picker_captured = true;
+    }
     static void run(void *data) {
       auto &self = *static_cast<ColorCapture *>(data);
       auto *dialog = Fl::modal();
@@ -615,6 +646,9 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
         self.gallery.page("PanelColorButtons", "production chooser buttons and authored swatches",
                           dialog->w(), dialog->h(), [&](auto &surface) { surface.draw(dialog); });
         self.captured = true;
+        Fl::add_timeout(0, picker, &self);
+        button->do_callback();
+        Fl::remove_timeout(picker, &self);
         return;
       }
     }
@@ -622,10 +656,15 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
   const auto tokens = editor::current_editor_tokens();
   const auto swatch = tokens.yes != tokens.accent ? tokens.yes : tokens.input;
   ColorCapture color{gallery, swatch};
+  window.show();
+  Fl::check();
   Fl::add_timeout(0, ColorCapture::run, &color);
-  const auto result = editor::edit_panel_colors({{swatch, tokens.input, tokens.border, tokens.text}});
+  const auto result = editor::edit_panel_colors(window, {{swatch, tokens.input, tokens.border, tokens.text}},
+                                                "panel gallery", true);
   Fl::remove_timeout(ColorCapture::run, &color);
-  expect(color.captured && !result, "production Panel colors is captured without changing the profile");
+  expect(color.captured && color.picker_captured && !result,
+         "production Panel colors and its picker are captured without changing the profile");
+  window.hide();
 }
 
 void gallery_contracts() {

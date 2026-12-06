@@ -20,6 +20,7 @@ enum class ContrastPairKind : std::uint8_t { text_fill, disabled_fill, text_hove
 // "12.9:1", rounded down to one decimal so a ratio just below a floor never
 // reads as it; ratios below 1 print as 1.0:1.
 [[nodiscard]] std::string contrast_ratio_label(double ratio);
+[[nodiscard]] std::string contrast_floor_label(double minimum);
 // "Buttons: Text / Hover contrast is 3.2:1; at least 4.5:1 is required."
 // UTF-8; the floor prints without decimals when it is whole. A `surface`
 // names where the text is painted when that is not the role's own colour:

@@ -289,9 +289,9 @@ void ButtonRow::resize(const int x, const int y, const int w, const int h) {
 }
 
 namespace {
-EditorScroll &wrap_dialog_form(Fl_Window &window, Form &form) {
-  // Keep the scroll host in the form's original tab position; the action row
-  // remains outside it. The window owns the host, which in turn owns the form.
+EditorScroll &wrap_dialog_content(Fl_Window &window, Fl_Group &content) {
+  // Keep the scroll host in the content's original tab position, with
+  // the action row outside it.
   auto *current = Fl_Group::current();
   Fl_Group::current(nullptr);
   auto *viewport = new EditorScroll(0, 0, 0, 0);
@@ -299,19 +299,20 @@ EditorScroll &wrap_dialog_form(Fl_Window &window, Form &form) {
   // FLTK establishes scrollbar bounds and visibility at the first paint.
   viewport->scrollbar.hide();
   viewport->hscrollbar.hide();
-  window.insert(*viewport, &form);
-  viewport->add(form);
+  window.insert(*viewport, &content);
+  viewport->add(content);
   Fl_Group::current(current);
   return *viewport;
 }
 } // namespace
 
-DialogFrame::DialogFrame(Fl_Window &window, Form &form, ButtonRow &buttons,
+DialogFrame::DialogFrame(Fl_Window &window, DialogContent &content, ButtonRow &buttons,
                          const int preferred_logical_width, const int work_width,
                          const DialogSizing sizing)
-    : window_(window), form_(form), buttons_(buttons), viewport_(wrap_dialog_form(window, form)),
+    : window_(window), content_(content), buttons_(buttons),
+      viewport_(wrap_dialog_content(window, content.group())),
       preferred_logical_width_(preferred_logical_width), work_width_(work_width), sizing_(sizing) {
-  form_.finish();
+  content_.finish();
   refit();
   subscription_ = subscribe_metrics_changed([this] { refit(); });
   Fl::add_check(check_work_area, this);
@@ -323,7 +324,7 @@ DialogFrame::~DialogFrame() {
 }
 
 int DialogFrame::minimum_width() const {
-  return std::max(form_.minimum_width(), buttons_.width()) + 2 * metric(Metric::margin);
+  return std::max(content_.minimum_width(), buttons_.width()) + 2 * metric(Metric::margin);
 }
 
 DialogFrame::WorkArea DialogFrame::work_area() const {
@@ -353,7 +354,7 @@ void DialogFrame::refit(const int requested_client_width) {
   const int client_cap = area.width - area.frame_width;
   const int maximum = std::max(action_width, work_width_ > 0 ? std::min(client_cap, work_width_) : client_cap);
   const int minimum = std::min(minimum_width(), maximum);
-  const int natural = std::max(scaled(preferred_logical_width_), form_.widest_check() + 2 * margin);
+  const int natural = std::max(scaled(preferred_logical_width_), content_.natural_width() + 2 * margin);
   const int width = std::clamp(requested_client_width > 0 ? requested_client_width : natural, minimum, maximum);
   const int content = width - 2 * margin;
   const int gap = metric(Metric::gap_main);
@@ -361,33 +362,34 @@ void DialogFrame::refit(const int requested_client_width) {
   const int fixed_height = 2 * margin + gap + button_height;
   const int available = std::max(1, area.height - area.frame_height - fixed_height);
   const int track = Fl::scrollbar_size();
-  int form_width = std::max(content, form_.minimum_width());
-  int form_height = form_.height_for(form_width);
+  const int minimum_content = content_.minimum_width();
+  int body_width = std::max(content, minimum_content);
+  int body_height = content_.height_for(body_width);
   // A horizontal bar can force a vertical one. Once the vertical bar is
   // needed, measure the wrapping again in the width it actually leaves.
-  const bool vertical = form_height > available - (form_width > content ? track : 0);
+  const bool vertical = body_height > available - (body_width > content ? track : 0);
   if (vertical) {
-    form_width = std::max(content - track, form_.minimum_width());
-    form_height = form_.height_for(form_width);
+    body_width = std::max(content - track, minimum_content);
+    body_height = content_.height_for(body_width);
   }
-  const int horizontal_track = form_width > content - (vertical ? track : 0) ? track : 0;
-  const int viewport_height = std::min(form_height + horizontal_track, available);
+  const int horizontal_track = body_width > content - (vertical ? track : 0) ? track : 0;
+  const int viewport_height = std::min(body_height + horizontal_track, available);
   const int height = fixed_height + viewport_height;
 
   if (sizing_ == DialogSizing::fixed)
     window_.size_range(width, height, width, height);
   else
-    window_.size_range(minimum, fixed_height + std::min(available, form_.height_for(maximum - 2 * margin)));
+    window_.size_range(minimum, fixed_height + std::min(available, content_.height_for(maximum - 2 * margin)));
   window_.size(width, height);
 
   const int scroll_x = viewport_.xposition(), scroll_y = viewport_.yposition();
   viewport_.scroll_to(0, 0);
   viewport_.resize(margin, margin, content, viewport_height);
-  form_.resize(margin, margin, form_width, form_height);
-  const auto view = viewport_.viewport();
-  viewport_.scroll_to(std::clamp(scroll_x, 0, std::max(0, form_width - view.width)),
-                      std::clamp(scroll_y, 0, std::max(0, form_height - view.height)));
-  if (auto *focus = Fl::focus(); focus && form_.contains(focus)) viewport_.reveal(*focus);
+  auto &body = content_.group();
+  body.resize(margin, margin, body_width, body_height);
+  viewport_.scroll_to(std::clamp(scroll_x, 0, std::max(0, body_width - content + (vertical ? track : 0))),
+                      std::clamp(scroll_y, 0, std::max(0, body_height - viewport_height + horizontal_track)));
+  if (auto *focus = Fl::focus(); focus && body.contains(focus)) viewport_.reveal(*focus);
   viewport_.redraw();
   buttons_.resize(margin, margin + viewport_height + gap, content, button_height);
   place(area);

@@ -295,13 +295,10 @@ positioning caption uses Preview text. In System, an untouched desktop pair
 never refuses, but each pair that uses an overridden color is checked. The
 refusal never comes as a surprise:
 
-- **While picking,** Choose color shows one line under its preview with the
-  pair nearest its minimum (the lowest ratio over minimum among the colors
-  the role measures it against) and that color: "Contrast with Window text:
-  12.9:1". Below that pair's minimum the
-  line leads with the `warning` glyph and names the minimum: "! Contrast with
-  Window text: 3.2:1; Appearance needs 4.5:1." A Border color is measured
-  against its role's fill and warns below 3:1, without a refusal.
+- **While picking,** the FLTK Choose color dialog shows each pair that uses
+  the color, nearest its minimum first (lowest ratio divided by minimum).
+  The legacy Win32 picker names only that first pair. A Border color is
+  measured against its role's fill and warns below 3:1, without a refusal.
 - **In Appearance,** while any role is below a minimum, a `warning` line
   above the buttons (under the role list while advanced colors show) names
   the first failing role, pair and ratio, the same words the refusal uses.
@@ -514,6 +511,12 @@ and the radius tokens are not kit metrics.
 | `list-text-inset` | 10px | The distance from the rail to the label in an item list row. |
 | `checkbox` | 16px | Check box and radio size in `native_check_box_size` and `kit::paint_check_box`; the label starts 8 px after it, and the whole width is the click area. |
 | `swatch` | 16px | Square color chip in `paint_native_button` and `kit::paint_color_swatch`. |
+| `palette-swatch-width` | 44px | Width of a Choose color palette swatch. |
+| `palette-swatch-height` | 26px | Height of a Choose color palette swatch. |
+| `color-sample-width` | 200px | Width of a Current or New color sample. |
+| `color-sample-height` | 44px | Height of a Current or New color sample. |
+| `color-channel-width` | 48px | Width of an RGB NumberField in Choose color. |
+| `color-hex-width` | 80px | Width of the Hex field in Choose color. |
 | `win-control-height` | 26px | Base height for all single-line controls except drop-downs. In code: `kit::metric(Metric::control_height)` and Win32 `native_control_height`. |
 | `win-combo-height` | 23px | Base drop-down height. FLTK uses `kit::metric(Metric::combo_height)`; Win32 sets it from the font. |
 | `win-row-pitch` | 34px | Windows: one form row (control height + 8). In code: `DialogLayout` (`dialog_layout.hpp`). |
@@ -545,6 +548,7 @@ and the radius tokens are not kit metrics.
 | `win-gap-main` | 16px | Windows: between groups in the main window. In code: `DialogLayout` and `editor_layout.cpp`. |
 | `win-section-gap` | 12px | Windows: between groups in the profile column (Timing and key, Overlay bar, Visual trigger). In code: `section_gap` (`editor_layout.cpp`). |
 | `swatch-inset` | 8px | Left inset and label gap for the swatch in `paint_native_button` and `kit::ColorButton`. |
+| `palette-swatch-gap` | 6px | Gap between Choose color palette swatches. |
 | `key-chip-padding` | 6px | Horizontal padding in a keyboard shortcut chip. |
 | `button-text-pad` | 24px | Total horizontal padding to add to a dialog button’s text width. |
 | `radius-none` | 0px | Every control, focus ring and window frame (Windows sets DWMWCP_DONOTROUND). |
@@ -1462,9 +1466,8 @@ takes the renderer's edit-mode outline, 2 px #E0A15A.
 
 Existing FLTK dialogs keep their fixed margins and gaps until Phase 4.
 
-- Stock input text and the stock color chooser's child controls do not use
-  kit disabled ink. The editor does not deactivate those controls; it uses
-  the kit's editor fields when it deactivates a field.
+- Stock input text does not use kit disabled ink. The editor uses the kit's
+  editor fields when it deactivates a field.
 - Kit color-button labels fall back to the Labels role's Disabled color.
   The editor does not deactivate its color buttons.
 
@@ -1494,7 +1497,7 @@ only until retirement.
 | Fonts, metrics and layout | `editor_style.cpp` applies the desktop font. `kit/metrics.cpp` scales the Windows metrics from that body size, and `kit/text_scale.cpp` owns text-size choices. `kit/layout.cpp` supplies the grid and button row. |
 | Control painting | `kit/painters.cpp`, `kit/check_box.cpp`, `kit/color_button.cpp`, `kit/list_browser.cpp`, `kit/number_field.cpp`, `kit/scrollbar.cpp` and `kit/tooltip.cpp`; the widget adapters use the painters through `editor_style.cpp`. |
 | Menus and keyboard | `kit/menus.cpp` paints and `editor_popup.cpp` tracks menus. `editor_commands.cpp` owns the commands and shortcut rows. `kit/access_keys.cpp` and `kit/dialog_keys.cpp` own cue visibility and dialog keys. |
-| Contrast checks | `editor_appearance.cpp` checks role parts and painted pairs; `appearance_window.cpp` applies refusal and focus. Windows contrast-theme colors come from the platform; Linux retains the System preset. |
+| Contrast checks | `editor_appearance.cpp` checks role parts and painted pairs; `appearance_window.cpp` applies refusal and focus. `editor_color_chooser.cpp` previews a candidate without committing it and shows the consumer's contrast pairs. Windows contrast-theme colors come from the platform; Linux retains the System preset. |
 | Status and shortcuts | `kit/status.cpp` draws status marks. `diagnostics_window.cpp` presents typed status rows and snapshot details. `shortcuts_window.cpp` groups the registry’s shortcut rows and draws their keys with `kit/key_chip.cpp`. |
 | Overlay preview | `editor_preview.cpp` draws the profile using shared overlay geometry, not editor chrome colors. |
 | Startup | `main.cpp` calls `install_editor_style()` before any widget. |
@@ -1517,11 +1520,6 @@ The v2 changes are in the code. The remaining screen work includes:
 - **Lit cards ([Overlay](#overlay)):** `overlay_render.cpp`, the X11 overlay
   and the editor preview pick #141414 for a lit card's text when the item
   color's luma is at least 140000, through one core helper.
-- **Choose color and Appearance ([ColorPicker](#colorpicker),
-  [AppearanceRoles](#appearanceroles)):** `editor_color_picker.cpp` (target
-  line, current and new, a line per pair) and `editor_appearance.cpp` (part
-  rows, Changed, a clickable preview), with `appearance_contrast.cpp` for the
-  ratios.
 - **Menus ([Menus](#menus)):** `IDR_EDITOR_MENU` and `IDR_CONTEXT_MENUS` in
   `editor_resources.rc` (new panel item and empty profile list menus),
   `IDD_OPTIONS` without Text size, and the Linux command registry in

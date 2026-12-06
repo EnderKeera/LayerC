@@ -20,6 +20,18 @@ AppearanceLoad decode_appearance(
   return {to_editor_appearance(read.value.value_or(platform::EditorAppearanceSettings{})), {}};
 }
 
+RoleContrastFailure role_measurement(const ContrastFailure &check) {
+  auto pair = ContrastPairKind::text_fill;
+  switch (check.pair) {
+  case ContrastPair::disabled_fill: pair = ContrastPairKind::disabled_fill; break;
+  case ContrastPair::text_hover: pair = ContrastPairKind::text_hover; break;
+  case ContrastPair::text_selection: pair = ContrastPairKind::text_selection; break;
+  case ContrastPair::text_fill: break;
+  }
+  return {static_cast<EditorRole>(check.role), pair, check.ratio, {},
+          SurfacePart::fill, check.primary_button};
+}
+
 } // namespace
 
 EditorAppearance to_editor_appearance(const platform::EditorAppearanceSettings &settings) {
@@ -107,16 +119,27 @@ std::optional<RoleContrastFailure> shared_appearance_failure(const EditorAppeara
   // The Win32 editor's own check over the record it paints.
   const auto failure = first_contrast_failure(merged);
   if (!failure) return std::nullopt;
-  const auto index = static_cast<std::size_t>(failure->role);
-  ContrastPairKind pair = ContrastPairKind::text_fill;
-  switch (failure->pair) {
-  case ContrastPair::disabled_fill: pair = ContrastPairKind::disabled_fill; break;
-  case ContrastPair::text_hover: pair = ContrastPairKind::text_hover; break;
-  case ContrastPair::text_selection: pair = ContrastPairKind::text_selection; break;
-  case ContrastPair::text_fill: break;
-  }
-  return RoleContrastFailure{static_cast<EditorRole>(index), pair, failure->ratio, {},
-                             SurfacePart::fill, failure->primary_button};
+  return role_measurement(*failure);
+}
+
+std::vector<RoleContrastFailure> shared_appearance_contrasts(const EditorAppearance &appearance,
+                                                            const RoleContrastFocus target) {
+  using namespace layerc::platform;
+  std::uint32_t field{};
+  if (target.part == &RoleOverride::fill) field = editor_fill;
+  if (target.part == &RoleOverride::text) field = editor_text;
+  if (target.part == &RoleOverride::border) field = editor_border;
+  if (target.part == &RoleOverride::hover) field = editor_hover;
+  if (target.part == &RoleOverride::selection) field = editor_selection;
+  if (target.part == &RoleOverride::disabled) field = editor_disabled;
+  // Only fields in the draft affect these measurements. Do not read the
+  // registry on color changes; the actual Apply path still checks and merges it.
+  const auto settings = merge_editor_appearance(appearance, {});
+  std::vector<RoleContrastFailure> checks;
+  for (const auto &check : measured_native_role_contrasts(
+           settings, static_cast<EditorControlRole>(target.role), field))
+    checks.push_back(role_measurement(check));
+  return checks;
 }
 
 int load_editor_text_scale() {

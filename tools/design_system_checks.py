@@ -13,8 +13,9 @@ NATIVE_THEME = "src/platform/win32/include/layerc/platform/native_theme.hpp"
 LINUX_THEME = "src/editor/fltk/editor_appearance.cpp"
 # The color math both editors share, with the two `accent_2` values.
 COLOR_MATH = "src/editor/common/editor_color.hpp"
+PICKER_PALETTE = "src/editor/common/editor_palette.hpp"
 TOKEN_SOURCES = frozenset({NATIVE_THEME, LINUX_THEME, "src/platform/win32/native_theme.cpp",
-                           COLOR_MATH, "src/editor/common/editor_color.cpp"})
+                           COLOR_MATH, PICKER_PALETTE, "src/editor/common/editor_color.cpp"})
 SHARED_CHROME = (NATIVE_THEME, "src/platform/win32/native_theme.cpp",
                  "src/platform/win32/native_controls.cpp")
 NATIVE_METRICS = "src/editor/dialog_layout.hpp"
@@ -24,6 +25,8 @@ KIT_SHARED_TOKENS = frozenset({
     "outline", "focus-width", "accent-rail", "list-text-inset", "checkbox", "swatch", "swatch-inset",
     "menu-item", "scrollbar-track", "scrollbar-thumb", "tooltip-max", "key-chip",
     "key-chip-padding", "button-min-width", "button-text-pad", "status-glyph",
+    "palette-swatch-width", "palette-swatch-height", "palette-swatch-gap",
+    "color-sample-width", "color-sample-height", "color-channel-width", "color-hex-width",
 })
 # These modules render a profile's overlay, not editor chrome. Only rounding
 # (not arbitrary colors/metrics) is exempt here.

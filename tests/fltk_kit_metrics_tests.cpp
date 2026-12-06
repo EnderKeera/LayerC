@@ -64,11 +64,13 @@ void fltk_kit_metrics_change_notifications() {
 }
 
 #ifdef LAYERC_KIT_WIDGET_TESTS
+#include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
 #include "binding_capture.hpp"
 #include "cooldown_groups_window.hpp"
 #include "diagnostics_window.hpp"
 #include "editor_commands.hpp"
+#include "editor_color_chooser.hpp"
 #include "editor_file_chooser.hpp"
 #include "editor_test_environment.hpp"
 #include "editor_tools.hpp"
@@ -136,6 +138,10 @@ std::optional<Metric> control_metric(const Fl_Widget &widget) {
   if (const auto *input = dynamic_cast<const Fl_Input_ *>(&widget);
       input && input->input_type() != FL_MULTILINE_INPUT)
     return Metric::control_height;
+  if (const auto *button = dynamic_cast<const Fl_Button *>(&widget);
+      button && button->type() == FL_RADIO_BUTTON && button->parent() &&
+      editor::accessibility::accessible_name(*button->parent()) == "Palette")
+    return Metric::palette_swatch_height;
   if (dynamic_cast<const Fl_Button *>(&widget) || dynamic_cast<const Fl_Spinner *>(&widget) ||
       dynamic_cast<const Fl_Value_Input *>(&widget))
     return Metric::control_height;
@@ -316,7 +322,7 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
         if (fill) fill->value("#123456");
         close_by_key(window, fill, key);
       });
-      const auto result = editor::edit_panel_colors({});
+      const auto result = editor::edit_panel_colors(*app.main_window(), {}, "panel fixture", true);
       expect(accept ? result && result->values[0] == 0x123456 : !result,
              "only Enter returns the edited panel color");
     }
@@ -420,14 +426,18 @@ void fltk_kit_dialog_control_geometry() {
   inspect_modal("Appearance — LayerE", [&] { app.command(editor::EditorCommand::appearance); });
   inspect_modal("Capture focused binding", [] { (void)editor::capture_focused_binding(); });
   {
-    ModalProbe probe("Fixture color", [](Fl_Window &window) {
-      inspect_surface(window, "Fixture color");
-      close_by_key(window, control<Fl_Button>(window, "OK"), FL_KP_Enter);
+    ModalProbe probe("Choose color", [](Fl_Window &window) {
+      inspect_surface(window, "Choose color");
+      close_by_key(window, control<Fl_Input>(window), FL_KP_Enter);
     });
-    expect(editor::choose_color("Fixture color", 0x334455) == 0x334455,
+    const auto choice = editor::overlay_color_choice({0x334455, 0, 0, 0xFFFFFF, true},
+        editor::OverlayColorPart::fill, "panel fixture");
+    expect(editor::choose_color(*app.main_window(), choice) == 0x334455,
            "Choose color retains its keypad Enter return button");
   }
-  inspect_modal("Panel colors — LayerE", [&] { (void)editor::edit_panel_colors({}); });
+  inspect_modal("Panel colors — LayerE", [&] {
+    (void)editor::edit_panel_colors(*app.main_window(), {}, "panel fixture", true);
+  });
   inspect_modal("Keyboard shortcuts — LayerE", [&] { app.command(editor::EditorCommand::shortcuts_help); });
   inspect_modal("About LayerE", [] { editor::show_about_dialog("Offline fixture", "Test fixture"); });
   for (const auto &[command, title] : {

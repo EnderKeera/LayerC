@@ -41,7 +41,20 @@ private:
 inline constexpr std::array form_hint_painted_text{
     PaintedText{FixedInk::subtext, PaintedGround::beneath, PaintedPurpose::options_hint, false}};
 
-class Form final : public Fl_Grid {
+// Measured content for DialogFrame. The window owns the actual FLTK group.
+class DialogContent {
+public:
+  [[nodiscard]] virtual Fl_Group &group() = 0;
+  [[nodiscard]] virtual int minimum_width() const = 0;
+  [[nodiscard]] virtual int natural_width() const { return minimum_width(); }
+  [[nodiscard]] virtual int height_for(int width) const = 0;
+  virtual void finish() {}
+
+protected:
+  ~DialogContent() = default;
+};
+
+class Form final : public Fl_Grid, public DialogContent {
 public:
   Form();
   RowLabel &field_row(const char *label, Fl_Widget &control,
@@ -52,10 +65,11 @@ public:
   void gap_row(Metric metric);
 
   [[nodiscard]] int label_column() const;
-  [[nodiscard]] int widest_check() const;
-  [[nodiscard]] int minimum_width() const;
-  [[nodiscard]] int height_for(int width) const;
-  void finish();
+  [[nodiscard]] Fl_Group &group() override { return *this; }
+  [[nodiscard]] int minimum_width() const override;
+  [[nodiscard]] int natural_width() const override { return widest_check(); }
+  [[nodiscard]] int height_for(int width) const override;
+  void finish() override;
   void resize(int x, int y, int w, int h) override;
 
 private:
@@ -68,6 +82,7 @@ private:
     std::vector<std::string> reserve;
   };
 
+  [[nodiscard]] int widest_check() const;
   [[nodiscard]] std::vector<int> row_heights(int width, int column) const;
   std::vector<Row> rows_;
   bool finished_{};
@@ -89,7 +104,7 @@ enum class DialogSizing { fixed, resizable };
 
 class DialogFrame final {
 public:
-  DialogFrame(Fl_Window &window, Form &form, ButtonRow &buttons,
+  DialogFrame(Fl_Window &window, DialogContent &content, ButtonRow &buttons,
               int preferred_logical_width, int work_width, DialogSizing sizing);
   ~DialogFrame();
   DialogFrame(const DialogFrame &) = delete;
@@ -111,7 +126,7 @@ private:
   static void check_work_area(void *data);
 
   Fl_Window &window_;
-  Form &form_;
+  DialogContent &content_;
   ButtonRow &buttons_;
   EditorScroll &viewport_;
   int preferred_logical_width_;

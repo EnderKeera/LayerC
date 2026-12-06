@@ -474,15 +474,16 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        +[](EditorApp &app) {
          const auto index = app.panel_index();
          if (!index || !app.apply_fields()) return;
-         const auto &bar = app.session.document().profile().panels[*index].bar;
-         const auto chosen = edit_panel_colors(
-             PanelColorValues{{bar.fill_color, bar.background_color,
-                               bar.border_color, bar.text_color}});
+         const auto &panel = app.session.document().profile().panels[*index];
+         const auto id = panel.id;
+         const auto &bar = panel.bar;
+         const auto chosen = edit_panel_colors(app.window,
+             PanelColorValues{{bar.fill_color, bar.background_color, bar.border_color, bar.text_color}},
+             "panel " + id, bar.show_text);
          if (!chosen) {
            app.report(StatusKind::information, "Panel colors unchanged.");
            return;
          }
-         const auto id = app.panel_id_;
          app.changed(app.session.edit([&](auto &profile) {
            for (auto &panel : profile.panels) {
              if (panel.id != id) continue;

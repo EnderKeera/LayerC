@@ -1,12 +1,12 @@
 #include "appearance_contrast.hpp"
 
 #include "appearance_floor.hpp"
+#include "editor_palette.hpp"
 
 #include "layerc/platform/native_theme.hpp"
 #include "layerc/platform/text.hpp"
 #include "overlay_contrast.hpp"
 
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -139,8 +139,11 @@ std::uint32_t contrast_pair_field(const ContrastPair pair) noexcept {
   return layerc::platform::editor_text;
 }
 
+namespace {
+
+template<class Inspect>
 std::optional<ContrastFailure>
-first_contrast_failure(const layerc::platform::EditorAppearanceSettings &settings) {
+inspect_contrasts(const layerc::platform::EditorAppearanceSettings &settings, const Inspect &inspect) {
   using namespace layerc::platform;
   const bool system = settings.theme == EditorTheme::system;
   const bool accent_overridden = settings.accent != 0;
@@ -153,8 +156,8 @@ first_contrast_failure(const layerc::platform::EditorAppearanceSettings &setting
         continue;
       const auto [foreground, background] = pair_colors(colors, pair);
       const double ratio = layerc::platform::contrast_ratio(foreground, background);
-      if (ratio < contrast_minimum(pair))
-        return ContrastFailure{role, pair, ratio};
+      const ContrastFailure check{role, pair, ratio};
+      if (inspect(check)) return check;
     }
   }
 
@@ -164,8 +167,8 @@ first_contrast_failure(const layerc::platform::EditorAppearanceSettings &setting
   const auto check_primary = [&](const ContrastPair pair, const bool pressed, const bool hot)
       -> std::optional<ContrastFailure> {
     const double ratio = contrast_ratio(colors.on_accent, native_primary_button_fill(colors, pressed, hot));
-    if (ratio < contrast_minimum(pair))
-      return ContrastFailure{role, pair, ratio, true};
+    const ContrastFailure check{role, pair, ratio, true};
+    if (inspect(check)) return check;
     return std::nullopt;
   };
   if (!system || accent_overridden)
@@ -175,6 +178,34 @@ first_contrast_failure(const layerc::platform::EditorAppearanceSettings &setting
   if (!system || accent_overridden || (fields & editor_fill) != 0)
     return check_primary(ContrastPair::text_selection, true, false);
   return std::nullopt;
+}
+
+} // namespace
+
+std::optional<ContrastFailure>
+first_contrast_failure(const layerc::platform::EditorAppearanceSettings &settings) {
+  return inspect_contrasts(settings, [](const ContrastFailure &check) {
+    return check.ratio < contrast_minimum(check.pair);
+  });
+}
+
+std::vector<ContrastFailure> measured_native_role_contrasts(
+    const layerc::platform::EditorAppearanceSettings &settings, const EditorControlRole role,
+    const std::uint32_t field) {
+  using namespace layerc::platform;
+  std::vector<ContrastFailure> checks;
+  (void)inspect_contrasts(settings, [&](const ContrastFailure &check) {
+    const auto fields = settings.overrides[static_cast<std::size_t>(check.role)].fields;
+    const bool matches = check.primary_button
+        ? (!field || (role == check.role &&
+             ((field == editor_text && check.pair == ContrastPair::text_hover) ||
+              (field == editor_fill && check.pair == ContrastPair::text_selection))))
+        : !field ? check.pair == ContrastPair::text_selection && !(fields & editor_selection)
+        : role == check.role && system_pair_changed(field, check.pair, false);
+    if (matches) checks.push_back(check);
+    return false;
+  });
+  return checks;
 }
 
 std::wstring_view appearance_role_label(const EditorControlRole role) noexcept {
@@ -269,8 +300,8 @@ picker_contrast_line(const COLORREF candidate,
 std::vector<std::wstring>
 palette_swatch_descriptions(const std::vector<ContrastTarget> &targets) {
   std::vector<std::wstring> descriptions;
-  descriptions.reserve(layerc::platform::color_palette.size());
-  for (const auto &swatch : layerc::platform::color_palette) {
+  descriptions.reserve(color_palette.size());
+  for (const auto &swatch : color_palette) {
     auto line = picker_contrast_line(
         layerc::platform::native_color_ref(swatch.value), targets);
     descriptions.push_back(line ? std::move(line->text) : std::wstring{});
