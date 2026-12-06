@@ -110,7 +110,15 @@ std::uint32_t preset_accent(const EditorTheme theme) noexcept {
 }
 
 std::uint32_t fixed_ink(const EditorTokens &tokens, const FixedInk ink) noexcept {
-  return ink == FixedInk::secondary ? tokens.secondary : tokens.subtext;
+  switch (ink) {
+  case FixedInk::secondary: return tokens.secondary;
+  case FixedInk::subtext: return tokens.subtext;
+  case FixedInk::yes: return tokens.yes;
+  case FixedInk::no: return tokens.no;
+  case FixedInk::warning: return tokens.warning;
+  case FixedInk::accent_2: return tokens.accent_2;
+  }
+  return tokens.text;
 }
 
 std::uint32_t fltk_inactive_rgb(const std::uint32_t fill, const std::uint32_t partner) noexcept {
@@ -283,6 +291,7 @@ first_role_contrast_failure(const EditorAppearance &appearance, const SystemRole
   if (system_theme) {
     tokens.disabled = system.disabled;
     tokens.secondary = tokens.subtext = system.foreground;
+    tokens.yes = tokens.no = tokens.warning = tokens.accent_2 = system.foreground;
     tokens.verbose = system.verbose;
   }
   for (std::size_t index = 0; index < editor_role_count; ++index)
@@ -378,7 +387,9 @@ std::string role_contrast_failure_text(const RoleContrastFailure &failure) {
   if (failure.purpose) {
     constexpr std::array purposes{"empty-list title", "empty-list hint",
                                   "disabled-button reason", "Options hint", "menu shortcut",
-                                  "shortcut separator", "shortcut hint"};
+                                  "shortcut separator", "shortcut hint", "diagnostics intro",
+                                  "diagnostics label", "diagnostics status",
+                                  "empty snapshot title", "empty snapshot hint"};
     std::string message{role_label(*failure.ground)};
     message += ": ";
     message += purposes[static_cast<std::size_t>(*failure.purpose)];

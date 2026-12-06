@@ -440,7 +440,8 @@ void fltk_kit_dialog_control_geometry() {
     if (expect(window && window != app.main_window(),
                std::string(title) + ": modeless command opens its own window")) {
       inspect_surface(*window, title);
-      window->hide();
+      if (command == editor::EditorCommand::diagnostics) window->do_callback();
+      else window->hide();
     }
   }
   HidFixture hid;

@@ -405,9 +405,11 @@ versioned `draft` request on the authenticated control socket). The draft is
 held by one editor under a 2.5 s monotonic lease that the editor renews; ending
 it, or letting the lease lapse, restores the committed profile. Drafts never
 reach the store, and module sidecars change only through the durable save.
-View > Runtime diagnostics shows the daemon's process, X11, capability,
-service, session and automation-fault state, refreshed on request, with the raw
-JSON available for copying. Help lists the keyboard shortcuts (F1) and the
+Tools > Runtime diagnostics shows connection and snapshot status, plus the
+daemon's process, X11, capability, service, session and automation-fault
+details. Refresh snapshot queries LayerD on request; Copy raw JSON copies
+the original response. Closing the window discards its snapshot. Help lists
+the keyboard shortcuts (F1) and the
 version. Access-key underlines are always visible; tap Alt or press F10 to
 focus the menu bar. Shift+F10 or the Menu key opens the focused list's context
 menu. Captured bindings come from focused input only: keys, mouse buttons and

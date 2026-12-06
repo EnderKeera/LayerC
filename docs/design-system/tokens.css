@@ -84,6 +84,8 @@
   --win-slot-min: 260px;
   --win-field-cap: 480px;
   --win-timing-label: 84px;
+  --win-diagnostics-label: 120px;
+  --win-diagnostics-details: 120px;
   --menu-item: 24px;
   --scrollbar-track: 12px;
   --scrollbar-thumb: 6px;

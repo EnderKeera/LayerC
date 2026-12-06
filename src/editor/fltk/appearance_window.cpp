@@ -1,6 +1,5 @@
 #include "appearance_window.hpp"
 #include "accessible_widgets.hpp"
-#include "diagnostics_window.hpp"
 #include "editor_color.hpp"
 #include "editor_style.hpp"
 #include "kit/color_button.hpp"
@@ -234,7 +233,7 @@ void collect_pairs(Fl_Widget &widget, PairScope &scope, const PaintedSurface gro
   if (painter)
     for (const auto &text : painter->painted_text())
       scope.add(text, text.ground == PaintedGround::own_fill && role
-                          ? PaintedSurface{*role, false, SurfacePart::fill} : ground);
+                          ? PaintedSurface{*role, input, SurfacePart::fill} : ground);
   // Enabled primary buttons use the same accent palette, checked separately.
   const bool primary = is_primary_button(widget);
   if (role) {
@@ -249,11 +248,7 @@ void collect_pairs(Fl_Widget &widget, PairScope &scope, const PaintedSurface gro
       if (can_dim)
         scope.add(input ? EditorRole::edit : *role, TextInk::disabled, disabled_ground);
     };
-    if (has_diagnostics_text_modes(widget)) {
-      // Both faces can be selected after Apply, no matter which is showing.
-      add_value(TextInk::role_text);
-      add_value(TextInk::verbose);
-    } else if (auto *output = dynamic_cast<Fl_Multiline_Output *>(&widget);
+    if (auto *output = dynamic_cast<Fl_Multiline_Output *>(&widget);
                output != nullptr && output->textfont() == FL_COURIER) {
       add_value(TextInk::verbose);
     } else if (input || dynamic_cast<Fl_Browser_ *>(&widget) || dynamic_cast<Fl_Menu_ *>(&widget)) {

@@ -203,12 +203,6 @@ const wchar_t *ui_face() {
   return face.data();
 }
 
-const wchar_t *monospace_face() {
-  static const wchar_t *const face =
-      font_face_installed(L"Cascadia Mono") ? L"Cascadia Mono" : L"Consolas";
-  return face;
-}
-
 // Windows "Text size" enlarges the message font; keep its ratio to the
 // 12 px (9 pt) default so the editor follows the accessibility setting.
 int system_text_percent(const UINT dpi) {
@@ -337,6 +331,12 @@ int native_text_percent(const UINT dpi) {
                 100);
 }
 
+const wchar_t *native_monospace_face() {
+  static const wchar_t *const face =
+      font_face_installed(L"Cascadia Mono") ? L"Cascadia Mono" : L"Consolas";
+  return face;
+}
+
 HFONT create_native_font(const NativeFontKind kind, const UINT dpi) {
   const UINT effective_dpi = dpi == 0 ? 96U : dpi;
   const int scale = native_text_percent(effective_dpi);
@@ -348,7 +348,7 @@ HFONT create_native_font(const NativeFontKind kind, const UINT dpi) {
                          ? FW_SEMIBOLD
                          : FW_NORMAL;
   const wchar_t *face =
-      kind == NativeFontKind::monospace ? monospace_face() : ui_face();
+      kind == NativeFontKind::monospace ? native_monospace_face() : ui_face();
   return CreateFontW(-height, 0, 0, 0, weight, FALSE, FALSE, FALSE,
                      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                      CLEARTYPE_QUALITY,

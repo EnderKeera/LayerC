@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <utility>
 #include <variant>
 
 namespace layerc::editor {
@@ -122,27 +123,40 @@ RuntimeDiagnosticsView runtime_diagnostics_view(const std::string_view source,
                                                 const bool authenticated,
                                                 const bool detailed) {
   RuntimeDiagnosticsView view{};
-  view.lines.push_back(std::string("Connection: ") +
-                       (!connected ? "LayerD disconnected"
-                        : !authenticated ? "LayerD connected; authentication pending"
-                                         : "LayerD connected and authenticated"));
+  auto &[connection, profile, visual, error] = view.summary;
+  connection = !connected
+      ? RuntimeDiagnosticsRow{"LayerD", StatusKind::failure, "Not connected.",
+                              "Start LayerC to run LayerD, then refresh."}
+      : !authenticated
+          ? RuntimeDiagnosticsRow{"LayerD", StatusKind::information, "Connected.", "Authentication pending."}
+          : RuntimeDiagnosticsRow{"LayerD", StatusKind::success, "Connected", "and authenticated."};
+  view.lines.push_back(!connected ? "Connection: LayerD disconnected"
+                      : !authenticated ? "Connection: LayerD connected; authentication pending"
+                                       : "Connection: LayerD connected and authenticated");
+  profile.label = "Active profile";
+  visual.label = "Visual worker";
+  error.label = "Last error";
+
+  const auto unavailable = [&](const char *legacy_state, std::string reason) {
+    profile.text = visual.text = "Unavailable";
+    profile.unavailable = visual.unavailable = true;
+    error.text = std::move(reason);
+    view.lines.push_back(std::string("Active profile: ") + legacy_state);
+    view.lines.push_back(std::string("Isolated visual worker: ") + legacy_state);
+    view.lines.push_back("Last error: " + error.text);
+  };
   if (source.empty()) {
-    const char *state = connected && authenticated ? "Waiting for snapshot" : "Unavailable";
-    view.lines.push_back(std::string("Active profile: ") + state);
-    view.lines.push_back(std::string("Isolated visual worker: ") + state);
-    view.lines.push_back(connected && authenticated
-                             ? "Last error: No diagnostics snapshot received"
-                             : "Last error: LayerD is unavailable");
+    const bool waiting = connected && authenticated;
+    unavailable(waiting ? "Waiting for snapshot" : "Unavailable",
+                waiting ? "No diagnostics snapshot received" : "LayerD is unavailable");
     return view;
   }
 
   const auto parsed = runtime::parse_runtime_diagnostics_json(source);
   const auto *diagnostics = std::get_if<runtime::RuntimeDiagnostics>(&parsed);
   if (diagnostics == nullptr) {
-    view.lines.push_back("Active profile: Unavailable");
-    view.lines.push_back("Isolated visual worker: Unavailable");
-    view.lines.push_back("Last error: Invalid diagnostics snapshot (" +
-                         std::get<core::json::FieldError>(parsed).describe() + ")");
+    unavailable("Unavailable", "Invalid diagnostics snapshot (" +
+                std::get<core::json::FieldError>(parsed).describe() + ")");
     return view;
   }
 
@@ -151,7 +165,8 @@ RuntimeDiagnosticsView runtime_diagnostics_view(const std::string_view source,
     if (profile_id.empty() || session.foreground) profile_id = session.profile_id;
     if (session.foreground) break;
   }
-  view.lines.push_back("Active profile: " + (profile_id.empty() ? std::string("None") : profile_id));
+  profile.text = profile_id.empty() ? "None" : std::move(profile_id);
+  view.lines.push_back("Active profile: " + profile.text);
 
   const auto helper_count = diagnostics->helpers.size();
   const auto running_count = static_cast<std::size_t>(std::ranges::count(
@@ -159,20 +174,30 @@ RuntimeDiagnosticsView runtime_diagnostics_view(const std::string_view source,
   const auto quarantined_count = static_cast<std::size_t>(std::ranges::count(
       diagnostics->helpers, true, &runtime::HelperDiagnostics::quarantined));
   view.retry_visual = quarantined_count != 0U;
-  std::string worker = "Isolated visual worker: ";
-  if (helper_count == 0U)
-    worker += "Not active";
-  else if (quarantined_count != 0U)
-    worker += "Quarantined (" + std::to_string(quarantined_count) + " of " +
-              std::to_string(helper_count) + ")";
-  else if (running_count == helper_count)
-    worker += "Running (" + std::to_string(helper_count) + ")";
-  else if (running_count == 0U)
-    worker += "Stopped (" + std::to_string(helper_count) + ")";
-  else
-    worker += "Degraded (" + std::to_string(running_count) + " of " +
-              std::to_string(helper_count) + " running)";
-  view.lines.push_back(std::move(worker));
+  if (helper_count == 0U) {
+    visual.text = "Not active";
+  } else if (quarantined_count != 0U) {
+    visual.kind = StatusKind::warning;
+    visual.status = "Quarantined";
+    visual.text = "(" + std::to_string(quarantined_count) + " of " +
+                  std::to_string(helper_count) + ")";
+  } else if (running_count == helper_count) {
+    visual.kind = StatusKind::success;
+    visual.status = "Running";
+    visual.text = "(" + std::to_string(helper_count) + ")";
+  } else if (running_count == 0U) {
+    visual.kind = StatusKind::failure;
+    visual.status = "Stopped";
+    visual.text = "(" + std::to_string(helper_count) + ")";
+  } else {
+    visual.kind = StatusKind::warning;
+    visual.status = "Degraded";
+    visual.text = "(" + std::to_string(running_count) + " of " +
+                  std::to_string(helper_count) + " running)";
+  }
+  view.lines.push_back(visual.status ? std::string("Isolated visual worker: ") +
+                                          visual.status + " " + visual.text
+                                     : "Isolated visual worker: " + visual.text);
 
   std::string last_error = first_last_error(diagnostics->helpers);
   if (last_error.empty()) last_error = first_last_error(diagnostics->services);
@@ -180,7 +205,8 @@ RuntimeDiagnosticsView runtime_diagnostics_view(const std::string_view source,
   if (last_error.empty()) last_error = diagnostics->settings.last_error;
   if (last_error.empty() && !diagnostics->overlay_faults.empty())
     last_error = diagnostics->overlay_faults.front();
-  view.lines.push_back("Last error: " + (last_error.empty() ? std::string("None reported") : last_error));
+  error.text = last_error.empty() ? "None reported" : std::move(last_error);
+  view.lines.push_back("Last error: " + error.text);
   if (detailed) append_details(view.lines, *diagnostics);
   return view;
 }

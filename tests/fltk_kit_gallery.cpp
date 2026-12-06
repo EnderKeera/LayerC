@@ -2,6 +2,7 @@
 // LAYERC_KIT_GALLERY_DIR optionally saves the rendered device pixels.
 #include "appearance_window.hpp"
 #include "accessible_widgets.hpp"
+#include "diagnostics_window.hpp"
 #include "editor_app.hpp"
 #include "editor_menus.hpp"
 #include "editor_popup.hpp"
@@ -26,6 +27,7 @@
 #endif
 
 #include <FL/Fl_Image_Surface.H>
+#include <FL/Fl_Round_Button.H>
 #include <FL/Fl_Scrollbar.H>
 #include <FL/Fl_Tooltip.H>
 #include <FL/fl_draw.H>
@@ -432,6 +434,51 @@ void tooltip(const Gallery &gallery, Fl_Window &owner, Fl_Widget &anchor) {
   owner.hide();
 }
 
+Fl_Round_Button *find_raw_mode(Fl_Group &group) {
+  for (int i = 0; i < group.children(); ++i) {
+    auto *child = group.child(i);
+    if (auto *radio = dynamic_cast<Fl_Round_Button *>(child); radio && radio->label() &&
+        std::string_view(radio->label()) == "Raw &JSON") return radio;
+    if (auto *nested = dynamic_cast<Fl_Group *>(child))
+      if (auto *radio = find_raw_mode(*nested)) return radio;
+  }
+  return nullptr;
+}
+
+void diagnostics(const Gallery &gallery) {
+  namespace runtime = layerc::runtime;
+  editor::DaemonStatus status;
+  status.socket_missing = true;
+  editor::DiagnosticsWindow dialog([&] { return status; });
+  dialog.show();
+  auto *window = Fl::first_window();
+  if (!expect(window && window->label() && std::string_view(window->label()) == "Runtime diagnostics — LayerE",
+              "gallery opens the real Runtime diagnostics dialog")) return;
+  const auto capture = [&](const char *name, const char *state) {
+    Fl::check();
+    gallery.page(name, state, window->w(), window->h(), [&](auto &surface) { surface.draw(window); });
+  };
+  capture("DiagnosticsEmpty", "daemon stopped, no snapshot");
+  runtime::RuntimeDiagnostics snapshot;
+  auto &session = snapshot.sessions.emplace_back();
+  session.profile_id = "gallery";
+  session.window = 0x10;
+  session.foreground = true;
+  snapshot.helpers.emplace_back().quarantined = true;
+  status.running = true;
+  status.socket_missing = false;
+  status.payload_json = runtime::serialize_runtime_diagnostics_json(snapshot);
+  dialog.refresh();
+  capture("DiagnosticsSummary", "fixture snapshot, quarantined worker");
+  if (auto *raw = find_raw_mode(*window); expect(raw && raw->active_r(), "fixture enables Raw JSON")) {
+    raw->setonly();
+    raw->do_callback();
+    capture("DiagnosticsRaw", "same snapshot in Raw JSON");
+  }
+  dialog.hide();
+  Fl::check();
+}
+
 void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::EditorAppearance &appearance) {
   struct Capture {
     const Gallery &gallery;
@@ -625,6 +672,7 @@ void gallery_contracts() {
         status_and_keys(gallery);
         tooltip(gallery, context, anchor);
         dialog_and_preview(gallery, context, appearance);
+        diagnostics(gallery);
         production_samples(gallery, appearance);
       };
       sample(EditorTheme::dark, "slate", false);

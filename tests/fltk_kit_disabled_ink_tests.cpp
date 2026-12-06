@@ -301,7 +301,8 @@ void fltk_kit_disabled_ink_contracts() {
   const layerc::test::EditorTestEnvironment store("layerc-kit-disabled-ink", layerc::test::EditorTestScope::widget);
   fl_open_display();
   Fl_Box measured(0, 0, 100, kit::metric(Metric::control_height), "&Measure MMM");
-  measured.labelfont(FL_COURIER);
+  // Use a face the editor doesn't remap, so this isolates label dispatch.
+  measured.labelfont(FL_TIMES);
   measured.labelsize(FL_NORMAL_SIZE);
   measured.shortcut_label(1);
   int old_w = 0, old_h = 0, new_w = 0, new_h = 0;

@@ -1009,6 +1009,15 @@ void appearance_shared_record_floors() {
   editor::apply_editor_appearance({}, root);
 }
 
+void fltk_uses_native_monospace_face() {
+  editor::install_editor_style();
+  const std::wstring_view native_face(platform::native_monospace_face());
+  const std::string_view fltk_face(Fl::get_font_name(FL_COURIER));
+  expect((native_face == L"Cascadia Mono" && fltk_face == "Cascadia Mono") ||
+             (native_face == L"Consolas" && fltk_face == "Consolas"),
+         "FLTK uses the same installed mono face as the native editor");
+}
+
 void appearance_primary_button_and_system_floors() {
   const SettingsFixture fixture;
   if (!expect(fixture.ready(), "isolate registry and profile store")) return;
@@ -1282,6 +1291,7 @@ int main(const int argc, char **argv) {
       LAYERC_TEST_CASE(appearance_contrast_theme_sets_fixed_ink_aside),
       LAYERC_TEST_CASE(appearance_shared_record_floors),
       LAYERC_TEST_CASE(appearance_primary_button_and_system_floors),
+      LAYERC_TEST_CASE(fltk_uses_native_monospace_face),
       LAYERC_TEST_CASE(caption_decoration_and_pruning),
       LAYERC_TEST_CASE(dpi_changes_keep_text_scale),
       LAYERC_TEST_CASE(editor_tooltips_keys_and_menu),

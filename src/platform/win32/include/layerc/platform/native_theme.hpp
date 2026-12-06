@@ -168,6 +168,8 @@ void set_native_text_scale(int percent) noexcept;
 [[nodiscard]] UINT native_window_dpi(HWND window);
 
 enum class NativeFontKind { body, heading, title, monospace };
+// Shared face selection for native controls and the FLTK font table.
+[[nodiscard]] const wchar_t *native_monospace_face();
 // Body text is the native 12 px (9 pt) at 96 DPI and 100 %, adjusted by the
 // Windows text-size setting (the message font's size relative to its 12 px
 // default) and by native_text_scale(). Face: the system message font (Segoe

@@ -20,6 +20,8 @@ enum class Metric {
   slot_min,
   field_cap,
   timing_label,
+  diagnostics_label,
+  diagnostics_details,
   gap_dialog,
   margin,
   gap_main,

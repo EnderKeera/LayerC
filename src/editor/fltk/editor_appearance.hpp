@@ -62,7 +62,7 @@ struct EditorTokens {
   std::uint32_t yes{}, no{}, warning{}, accent_2{}, on_status{};
   bool operator==(const EditorTokens &) const = default;
 };
-enum class FixedInk : std::uint8_t { secondary, subtext };
+enum class FixedInk : std::uint8_t { secondary, subtext, yes, no, warning, accent_2 };
 [[nodiscard]] std::uint32_t fixed_ink(const EditorTokens &tokens, FixedInk ink) noexcept;
 [[nodiscard]] EditorTokens editor_tokens(const EditorAppearance &appearance) noexcept;
 struct RoleStateColors {
@@ -101,7 +101,8 @@ struct DesktopTextMetrics {
 enum class PaintedGround : std::uint8_t { own_fill, beneath };
 enum class PaintedPurpose : std::uint8_t {
   empty_list_title, empty_list_hint, disabled_reason, options_hint, menu_shortcut,
-  shortcut_separator, shortcut_hint
+  shortcut_separator, shortcut_hint, diagnostics_intro, diagnostics_label,
+  diagnostics_status, diagnostics_empty_title, diagnostics_empty_hint
 };
 struct PaintedText {
   FixedInk ink;

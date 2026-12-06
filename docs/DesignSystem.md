@@ -285,10 +285,11 @@ and pressed fills, including the FLTK primary label on the primary hover
 fill. A contrast palette keeps the [contrast theme bypass](#contrast-themes).
 These checks use each painter's actual ink, so a custom accent can be refused
 without changing the preset rule.
-Appearance checks open tool windows and both Diagnostics text modes. It also
-checks the fixed ink a control paints on its fill or the fill beneath it:
-empty-list titles and hints (including the dimmed list fill with no profile
-open), disabled-button reasons and Options hints. These inks ignore Text
+Appearance checks open tool windows, including the verbose ink shared by both
+Diagnostics text modes. It also checks the fixed ink a control paints on its
+fill or the fill beneath it: empty-list titles and hints (including the dimmed
+list fill with no profile open), disabled-button reasons, Options hints and
+Diagnostics' fixed labels, status words and empty-state text. These inks ignore Text
 overrides; System checks them only when that fill is overridden. The
 positioning caption uses Preview text. In System, an untouched desktop pair
 never refuses, but each pair that uses an overridden color is checked. The
@@ -534,6 +535,8 @@ and the radius tokens are not kit metrics.
 | `key-chip` | 20px | Keyboard shortcut chip height. |
 | `button-min-width` | 88px | Minimum dialog action button width. |
 | `status-glyph` | 12px | Size of a status glyph. |
+| `win-diagnostics-label` | 120px | Label column in Runtime diagnostics. |
+| `win-diagnostics-details` | 120px | Minimum detail box height in Runtime diagnostics. |
 | `linux-sidebar` | 240px | Linux: profiles list and sidebar panes. In code: `editor_forms.cpp`. |
 | `linux-window-width` | 1080px | Linux main window width; it fits without scrolling. In code: `editor_forms.cpp`. |
 | `linux-window-height` | 790px | Linux main window height; smaller windows scroll rather than overlap. In code: `editor_forms.cpp`. |
@@ -1472,12 +1475,9 @@ any of it:
   the shared keyboard shortcuts but not the View submenu yet.
 - In the Edit menu, Undo and Duplicate cooldown share the access key U.
 - Rename profile and Turn on are only in the profile's context menu; panel
-  items have no menu; Runtime diagnostics sits under Help and Split grouped
-  bars under Tools.
+  items have no menu; Split grouped bars sits under Tools.
 - Add overlay item's primary button says "Apply item" though it closes the
   dialog, and the dialog has no preview.
-- Runtime diagnostics shows its summary as plain text, and a disabled, checked
-  "Show raw JSON" before any snapshot.
 - A lit indicator card keeps #E4E8EC text: 1.9:1 on #60B0FF.
 
 The v2 changes are all in the code. Platform and physical evidence limits are
@@ -1495,7 +1495,7 @@ only until retirement.
 | Control painting | `kit/painters.cpp`, `kit/check_box.cpp`, `kit/color_button.cpp`, `kit/list_browser.cpp`, `kit/number_field.cpp`, `kit/scrollbar.cpp` and `kit/tooltip.cpp`; the widget adapters use the painters through `editor_style.cpp`. |
 | Menus and keyboard | `kit/menus.cpp` paints and `editor_popup.cpp` tracks menus. `editor_commands.cpp` owns the commands and shortcut rows. `kit/access_keys.cpp` and `kit/dialog_keys.cpp` own cue visibility and dialog keys. |
 | Contrast checks | `editor_appearance.cpp` checks role parts and painted pairs; `appearance_window.cpp` applies refusal and focus. Windows contrast-theme colors come from the platform; Linux retains the System preset. |
-| Status and shortcuts | `kit/status.cpp` draws status marks. `shortcuts_window.cpp` groups the registry’s shortcut rows and draws their keys with `kit/key_chip.cpp`. |
+| Status and shortcuts | `kit/status.cpp` draws status marks. `diagnostics_window.cpp` presents typed status rows and snapshot details. `shortcuts_window.cpp` groups the registry’s shortcut rows and draws their keys with `kit/key_chip.cpp`. |
 | Overlay preview | `editor_preview.cpp` draws the profile using shared overlay geometry, not editor chrome colors. |
 | Startup | `main.cpp` calls `install_editor_style()` before any widget. |
 
@@ -1517,10 +1517,6 @@ The v2 changes are in the code. The remaining screen work includes:
 - **Lit cards ([Overlay](#overlay)):** `overlay_render.cpp`, the X11 overlay
   and the editor preview pick #141414 for a lit card's text when the item
   color's luma is at least 140000, through one core helper.
-- **Runtime diagnostics ([DiagnosticsDialog](#diagnosticsdialog)):**
-  `runtime_diagnostics_view` returns rows with a `StatusKind`;
-  `IDD_RUNTIME_DIAGNOSTICS` swaps the check box for Summary / Raw JSON radio
-  buttons and gains the empty state; Linux `diagnostics_window.cpp`.
 - **Choose color and Appearance ([ColorPicker](#colorpicker),
   [AppearanceRoles](#appearanceroles)):** `editor_color_picker.cpp` (target
   line, current and new, a line per pair) and `editor_appearance.cpp` (part

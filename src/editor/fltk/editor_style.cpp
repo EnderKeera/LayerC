@@ -1,6 +1,8 @@
 #include "editor_style.hpp"
 #ifdef _WIN32
 #include "platform/win32/window_settings.hpp"
+#include "layerc/core/utf8.hpp"
+#include "layerc/platform/native_theme.hpp"
 #endif
 #include "editor_appearance.hpp"
 #include "editor_popup.hpp"
@@ -275,6 +277,12 @@ void install_editor_style() {
   Fl::set_boxtype(primary_box, primary_button_box, 1, 1, 2, 2, focus_box);
   Fl::set_boxtype(menu_bar_box, bar_box, 0, 0, 0, 1, focus_box);
   apply_desktop_font();
+#ifdef _WIN32
+  // FLTK's GDI font table stores this pointer and expects a style prefix.
+  static const std::string mono = " " +
+      core::try_wide_to_utf8(platform::native_monospace_face()).value_or("Consolas");
+  Fl::set_font(FL_COURIER, mono.c_str());
+#endif
   kit::apply_scrollbar_metrics();
 }
 

@@ -38,8 +38,8 @@ constexpr std::array<std::string_view, 40> menu_path_baseline{
     "&Panels/&Add panel", "&Panels/&Remove panel...", "&Panels/Choose &colors...",
     "&Panels/&Position on window", "&View/&Profile", "&View/&Cooldowns",
     "&View/&Bindings", "&View/&Panels", "&View/&Automation", "&View/&Visual",
-    "&View/LayerD &status", "&View/Runtime &diagnostics...", "&Tools/&Options...",
-    "&Tools/A&ppearance...", "&Tools/Split grouped &bars", "&Tools/Detected &tasks...",
+    "&View/LayerD &status", "&Tools/&Options...", "&Tools/A&ppearance...",
+    "&Tools/Split grouped &bars", "&Tools/Detected &tasks...", "&Tools/Runtime &diagnostics...",
     "&Help/&Keyboard shortcuts", "&Help/&About LayerE"};
 
 // contexts and target contexts per command, in table order.

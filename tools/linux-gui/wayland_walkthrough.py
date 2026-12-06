@@ -18,7 +18,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from walkthrough import GAME, MINIMUM, Walk, check  # noqa: E402
 
 NATIVE = "LayerC Native Window"
-DIAGNOSTICS = "Runtime diagnostics"
 DAEMON = "LayerD status and capability faults"
 TASKS = "Detected Tasks — LayerE"
 SCOPE = "Wayland session: only XWayland windows are listed (degraded)"
@@ -95,13 +94,9 @@ class WaylandWalk(Walk):
 
     def case_wayland_diagnostics(self):
         _, display = self.daemon_display()
-        self.focus("LayerE", "wayland-diagnostics-focused")
-        self.key("alt+v", "wayland-diagnostics-menu")
-        for step in range(8):
-            self.key("Down", f"wayland-diagnostics-menu-{step}")
-        self.key("Return", "wayland-diagnostics-opened")
-        text = self.until(lambda n: (t := self.find("text", DIAGNOSTICS, n).get("text", "")) and
-                          "Display:" in t and t, "Runtime diagnostics shows no Display section")
+        self.open_runtime_diagnostics("wayland-diagnostics")
+        text = self.until(lambda n: (t := self.diagnostics_text(n)) and "Display:" in t and t,
+                          "Runtime diagnostics shows no Display section")
         check("Display: wayland session, compositor wlroots" in text,
               "the diagnostics display line differs from LayerD")
         rows = [f"  {name}: {provider_text(display['providers'][name])}" for name in PROVIDERS]

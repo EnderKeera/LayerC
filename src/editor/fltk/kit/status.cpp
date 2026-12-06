@@ -8,18 +8,19 @@
 
 namespace layerc::editor::kit {
 
+FixedInk status_ink(const StatusKind kind) noexcept {
+  switch (kind) {
+  case StatusKind::failure: return FixedInk::no;
+  case StatusKind::warning: return FixedInk::warning;
+  case StatusKind::success: return FixedInk::yes;
+  default: return FixedInk::accent_2;
+  }
+}
+
 void paint_status_glyph(const StatusKind kind, const int x, const int y) {
   if (kind == StatusKind::none) return;
   const int size = metric(Metric::status_glyph);
-  const auto tokens = current_editor_tokens();
-  const auto color = [&] {
-    switch (kind) {
-    case StatusKind::failure: return tokens.no;
-    case StatusKind::warning: return tokens.warning;
-    case StatusKind::success: return tokens.yes;
-    default: return tokens.accent_2;
-    }
-  }();
+  const auto color = fixed_ink(current_editor_tokens(), status_ink(kind));
   // The glyph itself is colored ink, not a tinted message background.
   const int unit = size / 6;
   fl_color(fl_of(color));

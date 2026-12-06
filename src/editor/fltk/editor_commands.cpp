@@ -548,13 +548,6 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::refresh, "&View/LayerD &status", "LayerD &status", 0, 0, 0,
        0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { app.query_status(); }},
-      {EditorCommand::diagnostics, "&View/Runtime &diagnostics...",
-       "Runtime &diagnostics...", 0, 0, 0, 0, 0,
-       +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) {
-         if (!app.diagnostics) app.diagnostics = std::make_unique<DiagnosticsWindow>();
-         app.diagnostics->show();
-       }},
       {EditorCommand::options, "&Tools/&Options...", "&Options...", FL_CTRL | ',',
        0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
@@ -619,6 +612,13 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::tasks, "&Tools/Detected &tasks...", "Detected &tasks...",
        FL_CTRL | 't', 0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { app.show_tasks(); }},
+      {EditorCommand::diagnostics, "&Tools/Runtime &diagnostics...",
+       "Runtime &diagnostics...", 0, 0, 0, 0, 0,
+       +[](const EditorApp &) { return true; },
+       +[](EditorApp &app) {
+         if (!app.diagnostics) app.diagnostics = std::make_unique<DiagnosticsWindow>();
+         app.diagnostics->show();
+       }},
       {EditorCommand::shortcuts_help, "&Help/&Keyboard shortcuts",
        "&Keyboard shortcuts", FL_F + 1, 0, 0, 0, 0,
        +[](const EditorApp &) { return true; },

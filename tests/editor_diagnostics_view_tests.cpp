@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
 
 namespace {
 using layerc::test::expect;
@@ -19,20 +20,27 @@ bool has_line(const layerc::editor::RuntimeDiagnosticsView &view, const std::str
 
 void summary_states() {
   using layerc::editor::runtime_diagnostics_view;
+  using enum layerc::editor::StatusKind;
   const auto offline = runtime_diagnostics_view("", false, false, true);
   expect(offline.lines.size() == 4 && offline.lines[0] == "Connection: LayerD disconnected" &&
              offline.lines[3] == "Last error: LayerD is unavailable",
          "no snapshot keeps the four-line summary and names the unavailable daemon");
+  expect(offline.summary[0].kind == failure && std::string_view(offline.summary[0].status) == "Not connected." &&
+             offline.summary[1].unavailable && offline.summary[2].unavailable &&
+             offline.summary[3].text == "LayerD is unavailable",
+         "offline rows carry a failure kind, a status word and explicit unavailable values");
   const auto pending = runtime_diagnostics_view("", true, false, false);
   expect(pending.lines[0] == "Connection: LayerD connected; authentication pending" &&
-             pending.lines[1] == "Active profile: Unavailable",
+             pending.lines[1] == "Active profile: Unavailable" && pending.summary[0].kind == information,
          "an unauthenticated connection reports pending authentication");
   const auto waiting = runtime_diagnostics_view("", true, true, false);
   expect(waiting.lines[1] == "Active profile: Waiting for snapshot" &&
-             waiting.lines[3] == "Last error: No diagnostics snapshot received",
+             waiting.lines[3] == "Last error: No diagnostics snapshot received" &&
+             waiting.summary[0].kind == success && waiting.summary[1].unavailable,
          "an authenticated connection without a snapshot waits for one");
   const auto invalid = runtime_diagnostics_view("{}", true, true, true);
-  expect(invalid.lines.size() == 4 && invalid.lines[3].starts_with("Last error: Invalid diagnostics snapshot ("),
+  expect(invalid.lines.size() == 4 && invalid.lines[3].starts_with("Last error: Invalid diagnostics snapshot (") &&
+             invalid.summary[3].text.starts_with("Invalid diagnostics snapshot ("),
          "an invalid snapshot is reported, never detailed");
 }
 
@@ -40,12 +48,15 @@ void windows_summary_and_linux_details() {
   runtime::RuntimeDiagnostics diagnostics;
   diagnostics.process.pid = 42;
   diagnostics.process.working_set_bytes = 12U * 1024U * 1024U;
-  diagnostics.sessions.push_back({.profile_id = "background", .window = 0x10});
-  diagnostics.sessions.push_back({.profile_id = "fixture", .window = 0x2a, .foreground = true,
-                                  .overlay_windows = 1, .last_input_match = "dash"});
-  diagnostics.services.push_back({.capability = runtime::Capability::overlay,
-                                  .state = runtime::ServiceState::active, .consumers = 1,
-                                  .last_error = "overlay lost"});
+  diagnostics.sessions.push_back({.profile_id = "background", .source_key = {}, .window = 0x10,
+                                  .last_input_match = {}});
+  diagnostics.sessions.push_back({.profile_id = "fixture", .source_key = {}, .window = 0x2a,
+                                  .foreground = true, .overlay_windows = 1, .last_input_match = "dash"});
+  auto &overlay = diagnostics.services.emplace_back();
+  overlay.capability = runtime::Capability::overlay;
+  overlay.state = runtime::ServiceState::active;
+  overlay.consumers = 1;
+  overlay.last_error = "overlay lost";
   diagnostics.automation_faults.push_back("checkpoint failed");
   diagnostics.overlay_faults.push_back(
       "profile typed, panel main, item future: unsupported item kind (preserved; not rendered)");
@@ -61,7 +72,8 @@ void windows_summary_and_linux_details() {
   const auto summary = layerc::editor::runtime_diagnostics_view(json, true, true, false);
   expect(summary.lines.size() == 4 && summary.lines[1] == "Active profile: fixture" &&
              summary.lines[2] == "Isolated visual worker: Not active" &&
-             summary.lines[3] == "Last error: overlay lost" && !summary.retry_visual,
+             summary.lines[3] == "Last error: overlay lost" && !summary.retry_visual &&
+             summary.summary[1].text == "fixture" && summary.summary[3].text == "overlay lost",
          "the summary picks the foreground session and the first reported error");
   const auto detailed = layerc::editor::runtime_diagnostics_view(json, true, true, true);
   expect(detailed.lines.size() > 4 && has_line(detailed, "process 42") &&
@@ -96,6 +108,8 @@ void windows_summary_and_linux_details() {
 }
 void worker_states_and_error_precedence() {
   using layerc::editor::runtime_diagnostics_view;
+  using layerc::editor::StatusKind;
+  using enum StatusKind;
   const auto view = [](const runtime::RuntimeDiagnostics &value) {
     return runtime_diagnostics_view(runtime::serialize_runtime_diagnostics_json(value), true, true, false);
   };
@@ -104,7 +118,9 @@ void worker_states_and_error_precedence() {
   expect(view(diagnostics).lines[3] == "Last error: settings", "settings errors are the last fallback");
   diagnostics.gamebar.last_error = "gamebar";
   expect(view(diagnostics).lines[3] == "Last error: gamebar", "Game Bar errors precede settings");
-  diagnostics.services.push_back({.capability = runtime::Capability::visual, .last_error = "service"});
+  auto &service = diagnostics.services.emplace_back();
+  service.capability = runtime::Capability::visual;
+  service.last_error = "service";
   expect(view(diagnostics).lines[3] == "Last error: service", "service errors precede Game Bar");
   diagnostics.overlay_faults = {
       "profile typed, panel main, item gone: missing source"};
@@ -116,17 +132,23 @@ void worker_states_and_error_precedence() {
   expect(view(diagnostics).lines[3] ==
                  "Last error: profile typed, panel main, item gone: missing source",
          "an overlay item warning is the compact last error when nothing else reports");
-  diagnostics.helpers = {{.window = 1, .running = true}, {.window = 2, .running = true}};
-  expect(view(diagnostics).lines[2] == "Isolated visual worker: Running (2)", "all helpers running");
+  diagnostics.helpers = {{.window = 1, .running = true, .last_error = {}},
+                         {.window = 2, .running = true, .last_error = {}}};
+  const auto worker = [&](std::string_view legacy, StatusKind kind) {
+    const auto result = view(diagnostics);
+    return result.lines[2] == legacy && result.summary[2].kind == kind;
+  };
+  expect(worker("Isolated visual worker: Running (2)", success), "all helpers running");
   diagnostics.helpers[1].running = false;
-  expect(view(diagnostics).lines[2] == "Isolated visual worker: Degraded (1 of 2 running)", "partially running");
+  expect(worker("Isolated visual worker: Degraded (1 of 2 running)", warning), "partially running");
   diagnostics.helpers[0].running = false;
-  expect(view(diagnostics).lines[2] == "Isolated visual worker: Stopped (2)", "no helper running");
+  expect(worker("Isolated visual worker: Stopped (2)", failure), "no helper running");
   diagnostics.helpers[1].quarantined = true;
   diagnostics.helpers[1].last_error = "helper";
   const auto quarantined = view(diagnostics);
   expect(quarantined.lines[2] == "Isolated visual worker: Quarantined (1 of 2)" &&
-             quarantined.lines[3] == "Last error: helper" && quarantined.retry_visual,
+             quarantined.lines[3] == "Last error: helper" && quarantined.retry_visual &&
+             quarantined.summary[2].kind == warning && quarantined.summary[3].text == "helper",
          "a quarantined helper offers retry and its error takes precedence");
 }
 } // namespace

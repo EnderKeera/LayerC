@@ -232,16 +232,29 @@ void diagnostics_summary_raw_and_retry() {
   Fl_Window *dialog = Fl::first_window();
   const bool shown = dialog && dialog->label() &&
       std::string_view(dialog->label()) == "Runtime diagnostics — LayerE";
-  expect(shown, "show the diagnostics tool window");
+  expect(shown && Fl::modal() == nullptr && queries == 1,
+         "show a modeless diagnostics tool window with exactly one query");
   if (!dialog || !shown) return;
   auto *summary = find_typed<Fl_Round_Button>(*dialog, "&Summary");
   auto *raw = find_typed<Fl_Round_Button>(*dialog, "Raw &JSON");
   auto *details = find_typed<Fl_Multiline_Output>(*dialog, "Runtime diagnostics");
   auto *retry = find_typed<Fl_Button>(*dialog, "Retry &visual");
-  expect(summary && raw && details && retry, "find the single details box and its controls");
-  if (!summary || !raw || !details || !retry) return;
-  expect(summary->value() && !raw->active_r() && !summary->active_r() && !retry->visible(),
-         "without a snapshot Summary is selected and unavailable actions are disabled");
+  auto *copy = find_typed<Fl_Button>(*dialog, "&Copy raw JSON");
+  auto *refresh = find_typed<Fl_Button>(*dialog, "&Refresh snapshot");
+  auto *close = find_typed<Fl_Button>(*dialog, "Close");
+  if (!expect(summary && raw && details && retry && copy && refresh && close,
+              "find the single details box and its controls")) return;
+  const auto label = [&](std::string_view name) { return find_typed<Fl_Box>(*dialog, name); };
+  const auto empty = [&] {
+    return std::string_view(details->value()) == "No snapshot yet.\nLayerD reports one while it runs.";
+  };
+  expect(summary->value() && !raw->active_r() && !summary->active_r() && !retry->visible() &&
+             !copy->active_r() && empty() && label("Not connected.") &&
+             label("Start LayerC to run LayerD, then refresh.") && label("Unavailable"),
+         "offline Summary shows the empty state and recovery text and disables snapshot actions");
+  Fl::check();
+  window.show();
+  expect(queries == 1, "checking events or focusing an already open window does not query LayerD");
   status.payload_json = snapshot;
   window.refresh();
   expect(!retry->visible(), "a quarantined snapshot without a running daemon cannot be retried");
@@ -253,14 +266,20 @@ void diagnostics_summary_raw_and_retry() {
   status.payload_json = snapshot;
   window.refresh();
   const std::string summary_text(details->value());
-  expect(raw->active_r() && summary->active_r() && summary_text.find("Quarantined") != std::string::npos &&
+  expect(raw->active_r() && summary->active_r() && copy->active_r() &&
+             label("Connected") && label("and authenticated.") && label("Quarantined") &&
+             details->readonly() && details->textfont() == FL_COURIER &&
+             summary_text.find("Services:") != std::string::npos &&
+             summary_text.find("Isolated visual worker:") == std::string::npos &&
              static_cast<bool>(retry->visible()) == editor::daemon_retry_supported(),
-         "the review state and platform support govern retry visibility");
+         "typed summary rows are separate from read-only mono details and retry requires support");
   auto formatted = layerc::core::json::format(snapshot);
   std::erase(formatted, '\r');
+  const int before_mode = queries;
   raw->setonly();
   raw->do_callback();
-  expect(details->value() == formatted, "Raw JSON shows formatted text in the details box");
+  expect(details->value() == formatted && queries == before_mode,
+         "Raw JSON shows formatted text in the details box without querying LayerD");
   window.refresh();
   expect(raw->value() && details->value() == formatted, "refresh preserves the details mode");
   status.payload_json = "{invalid";
@@ -282,6 +301,40 @@ void diagnostics_summary_raw_and_retry() {
     expect(retries == 2 && std::string_view(details->value()).ends_with("Visual retry failed: test refusal"),
            "retry displays the refusal in the refreshed summary");
   }
+
+  // A transient transport failure while Raw is selected also clears the old
+  // display. A later explicit refresh can populate it without reopening.
+  raw->setonly();
+  raw->do_callback();
+  status = {};
+  status.socket_missing = true;
+  refresh->do_callback();
+  expect(empty() && summary->value() && !raw->active_r() && !copy->active_r() &&
+             window.raw_json().empty() && label("LayerD is not running"),
+         "offline refresh discards the stale raw data and explains the outage");
+  status.running = true;
+  status.payload_json = snapshot;
+  refresh->do_callback();
+  expect(summary->value() && raw->active_r() && window.raw_json() == snapshot,
+         "the next explicit refresh restores a usable snapshot");
+
+  dialog->size(350, 220);
+  Fl::check();
+  expect(close->y() + close->h() <= dialog->h() && close->x() + close->w() <= dialog->w() &&
+             refresh->x() + refresh->w() <= copy->x() && copy->x() + copy->w() <= close->x(),
+         "the narrow dialog keeps the fixed action row visible and nonoverlapping");
+  raw->setonly();
+  raw->do_callback();
+  dialog->do_callback(); // The window manager's close uses the window callback.
+  expect(!window.shown() && window.raw_json().empty(), "window-manager close discards the snapshot");
+  const int before_reopen = queries;
+  window.show();
+  auto *reopened = Fl::first_window();
+  auto *selected = reopened ? find_typed<Fl_Round_Button>(*reopened, "&Summary") : nullptr;
+  expect(window.shown() && queries == before_reopen + 1 && selected && selected->value(),
+         "reopening fetches a fresh snapshot and starts in Summary");
+  window.hide();
+  Fl::check();
 }
 
 void appearance_checks_diagnostics_both_modes() {
@@ -339,11 +392,12 @@ void appearance_checks_diagnostics_both_modes() {
     fill->do_callback();
     const auto [summary_ink, ground] = colors(*details);
     expect(summary->value() && ground == 0x343434U &&
-               editor::rgb_contrast_ratio(summary_ink, ground) >= 4.5,
-           "live preview paints the modeless details field and its Summary pair is readable");
+               summary_ink == editor::current_editor_tokens().verbose &&
+               editor::rgb_contrast_ratio(summary_ink, ground) < 4.5,
+           "live preview actually paints the failing verbose pair in Summary");
     const auto warning = editor::accessibility::accessible_description(*fill);
-    expect(warning.starts_with("Status text: Text / Fill contrast is "),
-           "Appearance warns about Raw JSON with only Summary showing");
+    expect(!warning.empty() && warning.find("contrast is ") != std::string::npos,
+           "Appearance warns about the detail box while Summary is showing");
     raw->setonly();
     raw->do_callback();
     const auto [verbose_ink, raw_ground] = colors(*details);
@@ -357,7 +411,7 @@ void appearance_checks_diagnostics_both_modes() {
            "the auxiliary pair refuses Apply and focuses its edited fill");
     summary->setonly();
     summary->do_callback();
-    expect(colors(*details) == std::pair{summary_ink, ground}, "switching back restores Summary ink");
+    expect(colors(*details) == std::pair{summary_ink, ground}, "both detail modes use the same verbose ink");
   }};
   Fl::add_timeout(0, Drive::run, &drive);
   const auto choice = editor::edit_editor_appearance({}, root, nullptr, nullptr);

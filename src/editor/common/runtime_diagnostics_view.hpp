@@ -1,18 +1,28 @@
 #pragma once
 
 #include "layerc/runtime/display_diagnostics.hpp"
+#include "status_kind.hpp"
 
+#include <array>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace layerc::editor {
 
-// Toolkit-free text for a Runtime Diagnostics view, built from a daemon's
-// RuntimeDiagnostics JSON snapshot. Both frontends show the same summary;
-// the detailed form adds process, Linux/X11 capability, service, session and
-// automation-fault sections.
+struct RuntimeDiagnosticsRow {
+  const char *label{};
+  StatusKind kind{StatusKind::none};
+  const char *status{};
+  std::string text;
+  bool unavailable{};
+};
+
+// One interpretation of a daemon snapshot for both views. The first four
+// lines keep the legacy Win32 summary spelling; the detailed form follows
+// them with process, display, service, session and automation-fault sections.
 struct RuntimeDiagnosticsView {
+  std::array<RuntimeDiagnosticsRow, 4> summary;
   std::vector<std::string> lines;
   // An isolated visual worker is quarantined; the daemon can retry it.
   bool retry_visual{};

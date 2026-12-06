@@ -1314,7 +1314,8 @@ void runtime_diagnostics_copies_unformatted_json_and_closes() {
   copy->do_callback();
   expect(read_clipboard() == status.payload_json, "Copy raw JSON pastes the original snapshot bytes");
   close->do_callback();
-  expect(!diagnostics.shown(), "the Close button hides runtime diagnostics");
+  expect(!diagnostics.shown() && diagnostics.raw_json().empty(),
+         "the Close button hides runtime diagnostics and discards the raw snapshot");
 }
 
 void about_shows_product_and_copies_build_details() {

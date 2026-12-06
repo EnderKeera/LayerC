@@ -25,6 +25,8 @@ inline constexpr int win_preview_from = 1100;
 inline constexpr int win_slot_min = 260;
 inline constexpr int win_field_cap = 480;
 inline constexpr int win_timing_label = 84;
+inline constexpr int win_diagnostics_label = 120;
+inline constexpr int win_diagnostics_details = 120;
 inline constexpr int win_gap_dialog = 8;
 inline constexpr int win_margin = 12;
 inline constexpr int win_gap_main = 16;
@@ -62,6 +64,8 @@ int base_value(const Metric metric) noexcept {
   case Metric::slot_min: return win_slot_min;
   case Metric::field_cap: return win_field_cap;
   case Metric::timing_label: return win_timing_label;
+  case Metric::diagnostics_label: return win_diagnostics_label;
+  case Metric::diagnostics_details: return win_diagnostics_details;
   case Metric::gap_dialog: return win_gap_dialog;
   case Metric::margin: return win_margin;
   case Metric::gap_main: return win_gap_main;
