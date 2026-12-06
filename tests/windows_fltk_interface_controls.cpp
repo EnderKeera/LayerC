@@ -13,6 +13,7 @@
 #include <FL/Fl_Tooltip.H>
 #include <windows.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -115,8 +116,9 @@ void editor_tooltips_keys_and_menu() {
              keys[2].shortcut == (FL_SHIFT | (FL_F + 10)) && keys[3].shortcut == FL_Menu,
          "registry scopes both Delete commands and both context-menu keys");
   for (const auto &key : keys)
-    expect(help.find(std::string(key.keys) + '\t' + key.label) != std::string::npos,
-           "keyboard help includes the scoped shortcut and its action");
+    expect(std::ranges::any_of(help, [&](const auto &row) {
+      return row.group == editor::ShortcutGroup::list && row.keys == key.keys && row.action == key.label;
+    }), "keyboard help includes the scoped shortcut and its action");
   auto *bar = dynamic_cast<Fl_Menu_Bar *>(window.child(0));
   if (!expect(bar, "main menu bar")) return;
   const auto *size = bar->find_item("&View/&Text size/11&5 %");

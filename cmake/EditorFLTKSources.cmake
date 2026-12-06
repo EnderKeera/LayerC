@@ -30,6 +30,7 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
     src/editor/fltk/editor_color_chooser.cpp
     src/editor/fltk/editor_autosave.cpp
     src/editor/fltk/diagnostics_window.cpp
+    src/editor/fltk/shortcuts_window.cpp
     src/editor/fltk/appearance_window.cpp
     src/editor/fltk/editor_tools.cpp
     src/editor/fltk/options_window.cpp

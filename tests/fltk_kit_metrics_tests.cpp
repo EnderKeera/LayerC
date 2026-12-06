@@ -346,7 +346,14 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
       open();
     };
     text_dialog("About LayerE", [] { editor::show_about_dialog("Offline", "Fixture"); });
-    text_dialog("Keyboard shortcuts — LayerE", [] { editor::show_shortcuts_dialog("F1\tHelp"); });
+    {
+      ModalProbe probe("Keyboard shortcuts — LayerE", [&](Fl_Window &window) {
+        auto *ok = control<Fl_Button>(window, "OK");
+        expect(ok && editor::is_primary_button(*ok), "shortcuts use the primary OK action");
+        close_by_key(window, ok, key);
+      });
+      app.command(editor::EditorCommand::shortcuts_help);
+    }
     text_dialog("Text fixture", [] { editor::show_text_dialog("Text fixture", "Read-only text", ""); });
   }
 }
@@ -421,7 +428,7 @@ void fltk_kit_dialog_control_geometry() {
            "Choose color retains its keypad Enter return button");
   }
   inspect_modal("Panel colors — LayerE", [&] { (void)editor::edit_panel_colors({}); });
-  inspect_modal("Keyboard shortcuts — LayerE", [] { editor::show_shortcuts_dialog("Ctrl+P\tProfile"); });
+  inspect_modal("Keyboard shortcuts — LayerE", [&] { app.command(editor::EditorCommand::shortcuts_help); });
   inspect_modal("About LayerE", [] { editor::show_about_dialog("Offline fixture", "Test fixture"); });
   for (const auto &[command, title] : {
       std::pair{editor::EditorCommand::diagnostics, "Runtime diagnostics — LayerE"},

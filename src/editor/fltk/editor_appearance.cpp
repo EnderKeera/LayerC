@@ -377,7 +377,8 @@ std::string role_contrast_failure_text(const RoleContrastFailure &failure) {
                                  primary_button_surface(failure.pair));
   if (failure.purpose) {
     constexpr std::array purposes{"empty-list title", "empty-list hint",
-                                  "disabled-button reason", "Options hint", "menu shortcut"};
+                                  "disabled-button reason", "Options hint", "menu shortcut",
+                                  "shortcut separator", "shortcut hint"};
     std::string message{role_label(*failure.ground)};
     message += ": ";
     message += purposes[static_cast<std::size_t>(*failure.purpose)];

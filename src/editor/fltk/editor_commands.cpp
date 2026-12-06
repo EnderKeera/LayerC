@@ -3,6 +3,7 @@
 #include "binding_capture.hpp"
 #include "cooldown_groups_window.hpp"
 #include "diagnostics_window.hpp"
+#include "shortcuts_window.hpp"
 #include "editor_accessibility.hpp"
 #include "editor_app.hpp"
 #include "editor_menus.hpp"
@@ -621,9 +622,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::shortcuts_help, "&Help/&Keyboard shortcuts",
        "&Keyboard shortcuts", FL_F + 1, 0, 0, 0, 0,
        +[](const EditorApp &) { return true; },
-       +[](EditorApp &) {
-         show_shortcuts_dialog(shortcut_help());
-       }},
+       +[](EditorApp &app) { show_shortcuts_dialog(*app.main_window()); }},
       {EditorCommand::about, "&Help/&About LayerE", "&About LayerE", 0, 0, 0, 0,
        0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
@@ -669,27 +668,42 @@ void run_command(EditorApp &app, const EditorCommand command) {
   spec.run(app);
 }
 
-std::string shortcut_help() {
-  std::string text;
-  const auto describe = [&](const EditorCommandSpec &spec, const int key) {
-    std::string label = spec.label == nullptr ? std::string{} : spec.label;
-    std::erase(label, '&');
-    text += std::string(fl_shortcut_label(static_cast<unsigned>(key))) + "\t" + label +
-            "\n";
-  };
-  for (const auto &spec : EditorCommandRegistry::rows())
-    if (spec.shortcut != 0) describe(spec, spec.shortcut);
-  for (const auto &spec : EditorCommandRegistry::rows())
-    if (spec.alternate_shortcut != 0) describe(spec, spec.alternate_shortcut);
+std::vector<ShortcutHelpRow> shortcut_help() {
+  using Group = ShortcutGroup;
+  std::vector<ShortcutHelpRow> rows;
+  for (const auto &spec : editor_command_specs()) {
+    if (!spec.shortcut && !spec.alternate_shortcut) continue;
+    const std::string_view path = spec.menu_path ? spec.menu_path : "";
+    const auto menu = path.substr(0, path.find('/'));
+    Group group = Group::list;
+    if (menu == "&File") group = Group::file;
+    else if (menu == "&Edit") group = Group::edit;
+    else if (menu == "&View" || menu == "&Tools" || menu == "&Help") group = Group::view_tools_help;
+    std::string action = spec.label ? spec.label : "";
+    std::erase(action, '&');
+    for (const int key : {spec.shortcut, spec.alternate_shortcut})
+      if (key) rows.push_back({group, fl_shortcut_label(static_cast<unsigned>(key)), action});
+  }
   for (const auto &item : editor_list_shortcuts())
-    text += std::string(item.keys) + "\t" + item.label + "\n";
-  return text + "Ctrl+Plus\tIncrease text size\n"
-                "Ctrl+Minus\tDecrease text size\n"
-                "Ctrl+0\tReset text size\n"
-                "Tab / Shift+Tab\tMove between fields\n"
-                "Alt+letter\tOpen the menu with that underlined letter\n"
-                "Right-click\tList context menu\n"
-                "Arrow keys\tChange the focused list, choice or tab";
+    rows.push_back({Group::list, item.keys, item.label});
+  rows.insert(rows.end(), {
+      {Group::list, "Arrow keys", "Move the selection in a list"},
+      {Group::list, "Page Up", "Move up a page in a list"},
+      {Group::list, "Page Down", "Move down a page in a list"},
+      {Group::field_or_preview, "Up / Down", "Step the focused number (hold Shift for a larger step)"},
+      {Group::field_or_preview, "Arrow keys", "Nudge the selected bar 1 px (Shift: 10 px)"},
+      {Group::field_or_preview, "Tab", "Move to the next field"},
+      {Group::field_or_preview, "Shift+Tab", "Move to the previous field"},
+      {Group::field_or_preview, "Alt+letter", "Jump to the underlined control or open its menu"},
+      {Group::view_tools_help, "Alt", "Enter menu-bar keyboard mode"},
+      {Group::view_tools_help, "F10", "Enter menu-bar keyboard mode"},
+      {Group::view_tools_help, "Ctrl+Plus", "Increase text size"},
+      {Group::view_tools_help, "Ctrl+Minus", "Decrease text size"},
+      {Group::view_tools_help, "Ctrl+0", "Reset text size"},
+  });
+  std::stable_sort(rows.begin(), rows.end(),
+                   [](const auto &a, const auto &b) { return a.group < b.group; });
+  return rows;
 }
 
 } // namespace layerc::editor

@@ -9,6 +9,7 @@
 #include "editor_tools.hpp"
 #include "linux_editor_test_access.hpp"
 #include "profile_edit.hpp"
+#include "shortcuts_window.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "kit/access_keys.hpp"
@@ -408,7 +409,7 @@ void status_and_keys(const Gallery &gallery) {
   using Sep = kit::KeyChipSeparator;
   const std::array chord{kit::KeyChip{"Ctrl"}, kit::KeyChip{"Shift", Sep::plus}, kit::KeyChip{"S", Sep::plus}};
   const std::array alternative{kit::KeyChip{"Up"}, kit::KeyChip{"Down", Sep::slash}};
-  gallery.page("ShortcutsDialog", "chord,alternatives", 2 * margin + kit::measure_key_chip(chord),
+  gallery.page("KeyChipSpecimen", "chord,alternatives", 2 * margin + kit::measure_key_chip(chord),
                2 * margin + 2 * pitch, [&](auto &) {
     kit::paint_key_chip(margin, margin, chord);
     kit::paint_key_chip(margin, margin + pitch, alternative);
@@ -434,21 +435,27 @@ void tooltip(const Gallery &gallery, Fl_Window &owner, Fl_Widget &anchor) {
 void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::EditorAppearance &appearance) {
   struct Capture {
     const Gallery &gallery;
+    const char *name, *states;
     bool captured{};
     static void modal(void *data) {
       auto &self = *static_cast<Capture *>(data);
       if (auto *dialog = Fl::modal()) {
         struct Close { Fl_Window &window; ~Close() { window.hide(); } } close{*dialog};
-        self.gallery.page("AppearanceRoles", "six role parts,theme and accent", dialog->w(), dialog->h(),
+        self.gallery.page(self.name, self.states, dialog->w(), dialog->h(),
                           [&](auto &surface) { surface.draw(dialog); });
         self.captured = true;
       }
     }
-  } capture{gallery};
+  } capture{gallery, "AppearanceRoles", "six role parts,theme and accent"};
   Fl::add_timeout(0, Capture::modal, &capture);
   (void)editor::edit_editor_appearance(appearance, owner, nullptr, nullptr);
   Fl::remove_timeout(Capture::modal, &capture);
   expect(capture.captured, "gallery captured the real Appearance role editor");
+  Capture shortcuts{gallery, "ShortcutsDialog", "production grouped key chips"};
+  Fl::add_timeout(0, Capture::modal, &shortcuts);
+  editor::show_shortcuts_dialog(owner);
+  Fl::remove_timeout(Capture::modal, &shortcuts);
+  expect(shortcuts.captured, "gallery captured the real Keyboard shortcuts dialog");
 
   editor::EditorApp app;
   // The isolated preview needs a draft, not the shell's autosave/status wiring.

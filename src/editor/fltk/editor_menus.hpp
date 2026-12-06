@@ -39,8 +39,6 @@ public:
   void configure_context(Fl_Menu_Button &menu, EditorMenuContext context, bool has_target);
   void popup(EditorMenuContext context, bool has_target,
              std::optional<EditorBounds> anchor = std::nullopt);
-  // One "shortcut<TAB>action" line per keyboard shortcut.
-  [[nodiscard]] static std::string shortcut_help();
 private:
   struct Action { EditorApp *app{}; EditorCommand command{}; };
   std::array<Action, static_cast<std::size_t>(EditorCommand::count)> actions_{};

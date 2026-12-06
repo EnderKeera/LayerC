@@ -8,6 +8,7 @@
 #include "kit/painters.hpp"
 #include "kit/tooltip.hpp"
 #include "options_window.hpp"
+#include "shortcuts_window.hpp"
 #include "profile_mutations.hpp"
 #include "platform/editor_appearance_store.hpp"
 #include "platform/window_chrome.hpp"
@@ -404,6 +405,7 @@ public:
           if (window != &root_ && window != this && appearance_document_window(*window))
             collect_pairs(*window, scope, background);
         for (const auto &hint : options_painted_text) scope.add(hint, background);
+        for (const auto &shortcut : shortcuts_painted_text) scope.add(shortcut, background);
         const auto button_hover_fill = staged.theme == EditorTheme::system
             ? std::nullopt : std::optional{kit::neutral_button_hover_fill(staged, std::nullopt)};
         failure_ = first_role_contrast_failure(staged, system_role_set(), scope.pairs, button_hover_fill);

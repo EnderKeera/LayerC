@@ -58,7 +58,6 @@ void EditorMenus::invoke(Fl_Widget *widget, void *data) {
   }
   run_command(*action.app, action.command);
 }
-std::string EditorMenus::shortcut_help() { return layerc::editor::shortcut_help(); }
 void EditorMenus::update() {
   for (const auto &spec : editor_command_specs()) {
     if (spec.menu_path == nullptr) continue;

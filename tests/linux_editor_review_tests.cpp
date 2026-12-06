@@ -4,7 +4,7 @@
 #include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
 #include "diagnostics_window.hpp"
-#include "editor_commands.hpp"
+#include "shortcuts_window.hpp"
 #include "editor_popup.hpp"
 #include "editor_scroll.hpp"
 #include "editor_style.hpp"
@@ -293,8 +293,12 @@ void popup_owner_changes_during_dispatch() {
 }
 void text_dialog_layouts() {
   const auto inspect = [](Fl_Window &modal) {
-    auto *close = control<Fl_Button>(modal, "Close");
-    if (!expect(close != nullptr, "LNX-03 dialog has a Close action")) { modal.hide(); return; }
+    const bool shortcuts = std::string_view(modal.label()) == "Keyboard shortcuts — LayerE";
+    auto *close = control<Fl_Button>(modal, shortcuts ? "OK" : "Close");
+    if (!expect(close && editor::is_primary_button(*close), "dialog has a primary dismissal action")) {
+      modal.hide();
+      return;
+    }
     const int width = close->w(), height = close->h();
     const int right = modal.w() - close->x() - width, bottom = modal.h() - close->y() - height;
 #ifdef _WIN32
@@ -328,7 +332,38 @@ void text_dialog_layouts() {
     }
     close->do_callback();
   };
-  { DuringModal probe(inspect); editor::show_shortcuts_dialog(editor::shortcut_help()); }
+  Fl_Window owner(400, 250, "Shortcut fixture owner");
+  owner.end();
+  {
+    DuringModal probe([&](Fl_Window &modal) {
+      auto *scroll = control<editor::EditorScroll>(modal, "Keyboard shortcuts");
+      auto *ok = control<Fl_Button>(modal, "OK");
+      auto *row = control<Fl_Box>(modal, "Ctrl+Shift+S, Save as...");
+      if (expect(scroll && ok && row, "shortcuts export a complete row and a single action")) {
+        a11y::FltkTree tree;
+        const auto snapshot = tree.snapshot();
+        const auto *object = find(tree, snapshot, *row);
+        expect(object && object->name == "Ctrl+Shift+S, Save as..." &&
+                   object->role == a11y::Role::label && object->children.empty() &&
+                   object->actions.empty() && !object->states.focusable,
+               "one non-interactive accessible name per shortcut, no per-chip nodes");
+        const auto keys = Fl::e_keysym;
+        const auto state = Fl::e_state;
+        Fl::focus(ok);
+        Fl::e_state = 0;
+        for (const auto &[key, at_top] : {std::pair{FL_Home, true}, std::pair{FL_End, false},
+                                         std::pair{FL_Home, true}}) {
+          Fl::e_keysym = key;
+          expect(modal.handle(FL_KEYDOWN) == 1 && (scroll->yposition() == 0) == at_top &&
+                     Fl::focus() == ok, "keyboard scroll keeps focus on OK");
+        }
+        Fl::e_keysym = keys;
+        Fl::e_state = state;
+      }
+      inspect(modal);
+    });
+    editor::show_shortcuts_dialog(owner);
+  }
   { DuringModal probe(inspect); editor::show_text_dialog("Options — LayerE", "Options content"); }
   { DuringModal probe(inspect); editor::show_text_dialog("About LayerE", "Version details", "Version details"); }
 }

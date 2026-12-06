@@ -16,16 +16,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from automation_walkthrough import AutomationWalk  # noqa: E402
-from bridge import call  # noqa: E402
 from autosave_walkthrough import AutosaveWalk  # noqa: E402
-from runtime_walkthrough import RuntimeWalk  # noqa: E402
-from device_walkthrough import DeviceWalk  # noqa: E402
-from tools_walkthrough import ToolsWalk  # noqa: E402
-from parity_walkthrough import ParityWalk  # noqa: E402
-from visual_walkthrough import VisualWalk  # noqa: E402
-from overlay_walkthrough import OverlayWalk  # noqa: E402
-from items_walkthrough import ItemsWalk  # noqa: E402
+from bridge import call  # noqa: E402
 from cases import EXPECTED  # noqa: E402 -- the ordered required-case manifest
+from device_walkthrough import DeviceWalk  # noqa: E402
+from items_walkthrough import ItemsWalk  # noqa: E402
+from overlay_walkthrough import OverlayWalk  # noqa: E402
+from parity_walkthrough import ParityWalk  # noqa: E402
+from runtime_walkthrough import RuntimeWalk  # noqa: E402
+from tools_walkthrough import ToolsWalk  # noqa: E402
+from visual_walkthrough import VisualWalk  # noqa: E402
 
 EDITOR = "LayerE"  # Title prefix; the title also names the open profile.
 GAME = "LayerC Automation Fixture"
@@ -427,14 +427,18 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         self.select_fixture("invalid-fixture")
         self.base_hash = self.profile()[0]["sha256"]
         self.key("ctrl+2", "invalid-cooldowns")
-        self.type_into("entry", "Duration (seconds)", "nan", "invalid-typed")
-        typed = self.until(lambda n: "Invalid" in (t := self.find("text", STATUS, n).get("text", ""))
-                           and t, "invalid duration was not reported while typing")
+        self.type_into("spin button", "Duration (seconds)", "nan", "invalid-typed")
+        problem = "Not autosaved — finish the invalid field."
+        typed = self.until(lambda n: self.find("text", STATUS, n).get("text") == problem and
+                           any(row["role"] == "label" and row["name"] == "Use 0.001–86400 s." and
+                               row["showing"] for row in n) and problem,
+                           "invalid duration did not show the status and inline range")
         self.key("ctrl+s", "invalid-save")
         refused = self.text(STATUS)
-        check("Invalid" in refused, f"Save hid the invalid input: {refused!r}")
+        check(refused.startswith("Not saved. Invalid input: Duration"),
+              f"Save did not report the invalid duration: {refused!r}")
         check(self.profile()[0]["sha256"] == self.base_hash, "invalid input changed the durable profile")
-        return f"{typed!r} before and after Ctrl+S; profile bytes unchanged"
+        return f"{typed!r} while typing; {refused!r} after Ctrl+S; profile bytes unchanged"
 
     def case_edit_commit_reload_overlay(self):
         self.focus(GAME, "game-focused")
@@ -442,7 +446,7 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         before = self.overlay_x()
         self.focus(EDITOR, "editor-refocused")
         self.key("ctrl+2", "overlay-cooldowns")
-        self.type_into("entry", "Duration (seconds)", "3.25", "duration-typed")
+        self.type_into("spin button", "Duration (seconds)", "3.25", "duration-typed")
         self.key("ctrl+4", "overlay-panels")
         self.type_into("entry", "X (0\u20131)", "0.75", "panel-typed")
         self.save("saved")
@@ -546,7 +550,7 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
                              "stopped LayerD was not reported", seconds=8)
         del offline
         self.key("ctrl+2", "reconnect-cooldowns")
-        self.type_into("entry", "Duration (seconds)", "4.5", "offline-typed")
+        self.type_into("spin button", "Duration (seconds)", "4.5", "offline-typed")
         outcome = self.save("saved-offline")
         entry, daemon = self.profile()
         check((entry["json"] or {})["cooldowns"][0]["durationMs"] == 4500, "offline save not durable")
@@ -555,7 +559,7 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         self.capture("daemon-started")
         status = self.refresh_daemon("daemon-refresh-up")
         check("not running" not in status and "LayerD" in status, f"restart not reported: {status!r}")
-        self.type_into("entry", "Duration (seconds)", "5", "online-typed")
+        self.type_into("spin button", "Duration (seconds)", "5", "online-typed")
         online = self.save("saved-online")
         check("acknowledged" in online, f"reconnected Save not acknowledged: {online!r}")
         self.base_hash = self.profile()[0]["sha256"]

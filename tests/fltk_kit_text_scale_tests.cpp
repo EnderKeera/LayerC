@@ -2,6 +2,9 @@
 #include "editor_commands.hpp"
 #include "test_support.hpp"
 
+#include <algorithm>
+#include <utility>
+
 #ifndef _WIN32
 #include "editor_test_environment.hpp"
 #include "platform/editor_options.hpp"
@@ -11,7 +14,6 @@
 #include <FL/Fl_Window.H>
 
 #include <cmath>
-#include <utility>
 
 namespace {
 using namespace layerc;
@@ -114,8 +116,13 @@ void linux_scale_contracts() {
 
 void fltk_kit_text_scale_contracts() {
   const auto help = layerc::editor::shortcut_help();
-  for (const auto *row : {"Ctrl+Plus\tIncrease text size", "Ctrl+Minus\tDecrease text size", "Ctrl+0\tReset text size"})
-    layerc::test::expect(help.find(row) != std::string::npos, "F1 lists each editor text-size key");
+  for (const auto &[keys, action] : {std::pair{"Ctrl+Plus", "Increase text size"},
+                                     std::pair{"Ctrl+Minus", "Decrease text size"},
+                                     std::pair{"Ctrl+0", "Reset text size"}})
+    layerc::test::expect(std::ranges::any_of(help, [&](const auto &row) {
+      return row.group == layerc::editor::ShortcutGroup::view_tools_help &&
+             row.keys == keys && row.action == action;
+    }), "F1 lists each editor text-size key");
 #ifndef _WIN32
   linux_scale_contracts();
 #endif

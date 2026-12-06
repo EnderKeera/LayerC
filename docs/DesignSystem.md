@@ -6,9 +6,9 @@ is the existing Win32 editor. This document owns the editor look; source
 owns exact behavior. Behavior, support claims and evidence stay in
 [`README.md`](../README.md) and [`Linux.md`](Linux.md).
 
-**Version:** v2.2 (2026-11-25), the shared LayerE kit. v2 is in the code at
-`design-v2-accessible`; see [Not yet in the code](#not-yet-in-the-code) for
-remaining screen changes.
+**Version:** v2.2.1 (2026-12-06), the shared LayerE kit and grouped Keyboard
+shortcuts dialog. v2 is in the code at `design-v2-accessible`; see
+[Not yet in the code](#not-yet-in-the-code) for remaining screen changes.
 **Previous look:** v1, tagged `design-v1-square-native`; before it
 `design-v0-rounded`. See [Revert or reimplement](#revert-or-reimplement).
 **Visual reference:** [`design-system/`](design-system/) holds the tokens,
@@ -50,7 +50,8 @@ widgets.
   the same accessible range ([NumberField](#numberfield)).
 - **Tooltips, status and key chips:** the kit draws wrapped tooltips, status
   marks and shortcut chips ([Tooltip](#tooltip), [StatusText](#statustext),
-  [ShortcutsDialog](#shortcutsdialog)).
+  [ShortcutsDialog](#shortcutsdialog)). Both FLTK editors use those chips in
+  the grouped Keyboard shortcuts dialog.
 
 ## Changes from v2
 
@@ -1259,8 +1260,9 @@ Help > Keyboard shortcuts (F1): a message Dialog with a primary OK.
 - **Source:** the command table (`editor_shortcuts.cpp`; Linux
   `shortcut_help`). A command's group is its menu, so a new shortcut lands in
   the right group without an edit.
-- **Screen readers:** each row reads as one item, "Ctrl+Shift+S, Save as";
-  chips are drawn, not separate controls.
+- **Keyboard and screen readers:** the arrow keys, Page Up / Page Down and
+  Home / End scroll the read-only reference. Each row reads as one item,
+  "Ctrl+Shift+S, Save as..."; chips are drawn, not separate controls.
 
 The consumer supplies the command table.
 
@@ -1493,7 +1495,7 @@ only until retirement.
 | Control painting | `kit/painters.cpp`, `kit/check_box.cpp`, `kit/color_button.cpp`, `kit/list_browser.cpp`, `kit/number_field.cpp`, `kit/scrollbar.cpp` and `kit/tooltip.cpp`; the widget adapters use the painters through `editor_style.cpp`. |
 | Menus and keyboard | `kit/menus.cpp` paints and `editor_popup.cpp` tracks menus. `editor_commands.cpp` owns the commands and shortcut rows. `kit/access_keys.cpp` and `kit/dialog_keys.cpp` own cue visibility and dialog keys. |
 | Contrast checks | `editor_appearance.cpp` checks role parts and painted pairs; `appearance_window.cpp` applies refusal and focus. Windows contrast-theme colors come from the platform; Linux retains the System preset. |
-| Status and shortcuts | `kit/status.cpp` draws status marks; `kit/key_chip.cpp` supplies the key-chip painter; the current dialog in `diagnostics_window.cpp` still uses text columns. |
+| Status and shortcuts | `kit/status.cpp` draws status marks. `shortcuts_window.cpp` groups the registry’s shortcut rows and draws their keys with `kit/key_chip.cpp`. |
 | Overlay preview | `editor_preview.cpp` draws the profile using shared overlay geometry, not editor chrome colors. |
 | Startup | `main.cpp` calls `install_editor_style()` before any widget. |
 
@@ -1515,9 +1517,6 @@ The v2 changes are in the code. The remaining screen work includes:
 - **Lit cards ([Overlay](#overlay)):** `overlay_render.cpp`, the X11 overlay
   and the editor preview pick #141414 for a lit card's text when the item
   color's luma is at least 140000, through one core helper.
-- **Keyboard shortcuts ([ShortcutsDialog](#shortcutsdialog)):**
-  The shared dialog still needs grouped rows and adoption of the kit's
-  key-chip painter.
 - **Runtime diagnostics ([DiagnosticsDialog](#diagnosticsdialog)):**
   `runtime_diagnostics_view` returns rows with a `StatusKind`;
   `IDD_RUNTIME_DIAGNOSTICS` swaps the check box for Summary / Raw JSON radio

@@ -74,16 +74,11 @@ class RuntimeWalk:
     def case_help_and_commands(self: Any):
         self.focus("LayerE", "help-focused")
         self.key("F1", "help-shortcuts")
-        # Keyboard shortcuts is a two-column list: every row is "key<TAB>description".
-        shortcuts = self.until(lambda n: [row["name"] for row in n
-                                          if row["role"] == "list item"
-                                          and "\t" in (row.get("name") or "")],
-                               "F1 did not show the keyboard shortcuts")
-        require(any(row.startswith("F2\tRename") for row in shortcuts) and
-                any(row.startswith("Ctrl+S\tSave") for row in shortcuts) and
-                any(row.startswith("F1\tKeyboard shortcuts") for row in shortcuts),
-                f"shortcut help is incomplete: {shortcuts!r}"[:400])
-        self.press("Close", "help-shortcuts-closed")
+        names = {"File", "Edit", "In a list", "In a field or the preview", "View, tools and help",
+                 "F2, Rename", "Ctrl+S, Save", "F1, Keyboard shortcuts"}
+        self.until(lambda nodes: names <= {row["name"] for row in nodes if row["role"] == "label"},
+                   "F1 did not expose the grouped shortcuts as complete rows")
+        self.press("OK", "help-shortcuts-closed")
         self.key("alt+h", "help-menu")
         self.key("Down", "help-menu-shortcuts")
         self.key("Down", "help-menu-about")

@@ -4,17 +4,16 @@
 Runs out of process so an absent or wedged accessibility bus cannot stall the
 bridge. Reports `available: false` with a reason instead of guessing.
 """
-from collections import deque
 import json
 import os
 import sys
+from collections import deque
 
 MAX_NODES = 400
 MAX_DEPTH = 8
 MAX_TEXT = 400
 # Multi-line views whose full text the walkthrough verifies.
-LONG_TEXT = ("Advanced automation JSON", "Runtime diagnostics", "Keyboard shortcuts — LayerE",
-             "Simulator state")
+LONG_TEXT = ("Advanced automation JSON", "Runtime diagnostics", "Simulator state")
 
 
 def describe_one(node, budget):
