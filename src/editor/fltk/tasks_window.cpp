@@ -304,16 +304,19 @@ void TasksWindow::show(const std::string &reason, const TaskRequest request) {
   refresh();
   if (!reason.empty()) set_message(reason);
   apply_editor_window_appearance(*window_);
-  if (!was_shown && actions_.pick_owner && actions_.pick_owner->shown())
-    window_->screen_num(actions_.pick_owner->screen_num());
-  window_->show();
-  frame_->refit();
   if (!was_shown) {
-    if (actions_.pick_owner && actions_.pick_owner->shown())
+    // Centre and clamp before the first map: some window managers ignore a
+    // move requested after show(), leaving the chooser at (0, 0).
+    frame_->refit();
+    if (actions_.pick_owner && actions_.pick_owner->shown()) {
+      window_->screen_num(actions_.pick_owner->screen_num());
       window_->position(actions_.pick_owner->x() + (actions_.pick_owner->w() - window_->w()) / 2,
                         actions_.pick_owner->y() + (actions_.pick_owner->h() - window_->h()) / 2);
-    list_->take_focus();
+    }
+    frame_->place();
   }
+  window_->show();
+  if (!was_shown) list_->take_focus();
 }
 
 void TasksWindow::hide() {

@@ -1118,10 +1118,18 @@ void tasks_pick_needs_capture_watch() {
     return std::make_unique<StubWatch>(capture_available);
   };
   editor::TasksWindow tasks(std::move(actions));
+  {
+    int work_x{}, work_y{}, work_w{}, work_h{};
+    Fl::screen_work_area(work_x, work_y, work_w, work_h, owner.screen_num());
+    owner.position(work_x + (work_w - owner.w()) / 2, work_y + (work_h - owner.h()) / 2);
+  }
   tasks.show();
   auto *window = detected_tasks_window();
   auto *pick = window ? find_button(*window, "Pick &window") : nullptr;
   if (!expect(pick != nullptr, "the chooser offers Pick window")) return;
+  expect(window->x() == owner.x() + (owner.w() - window->w()) / 2 &&
+             window->y() == owner.y() + (owner.h() - window->h()) / 2,
+         "on first show Detected Tasks is centred on its owner before it maps");
   const auto prior = Fl::event_dispatch();
 
   pick->do_callback();
