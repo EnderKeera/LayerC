@@ -11,7 +11,9 @@
 #include "layerc/core/cooldown_engine.hpp"
 #include "layerc/core/panel_geometry.hpp"
 #include "layerc/core/panel_presentation.hpp"
+#include "panel_item_preview_state.hpp"
 #include "platform/overlay_preview.hpp"
+#include "platform/services.hpp"
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
@@ -73,22 +75,6 @@ int widest_label(const std::initializer_list<const char *> labels) {
   if (std::holds_alternative<core::IndicatorItem>(item.content))
     return "Indicator";
   return "Cooldown";
-}
-
-[[nodiscard]] std::string presented_state_word(
-    const core::ItemPresentation &row) {
-  if (row.unavailable) return "Unavailable";
-  switch (row.kind) {
-  case core::OverlayItemKind::cooldown:
-    return row.ready ? "Ready" : "Cooling";
-  case core::OverlayItemKind::timer:
-    return row.active ? "Running" : "Stopped";
-  case core::OverlayItemKind::counter:
-    return row.value_text;
-  case core::OverlayItemKind::indicator:
-    return row.active ? "Lit" : "Off";
-  }
-  return row.value_text;
 }
 
 [[nodiscard]] std::string hex_color(const std::uint32_t color) {
@@ -365,14 +351,16 @@ PanelItemDialog::PanelItemDialog(
     const core::GameProfile &profile,
     const std::optional<core::AutomationProfile> &automation,
     std::optional<core::OverlayItem> current, Apply apply, Fl_Window *owner,
-    std::string panel_caption, core::Panel panel, Announce announce)
+    std::string panel_caption, core::Panel panel, Announce announce,
+    SteadyTimeout::Now now, SteadyTimeout::Scheduler scheduler)
     : DialogWindow(1, 1, current ? "Edit overlay item — LayerE"
                                   : "Add overlay item — LayerE"),
       profile_(profile), automation_(automation), current_(std::move(current)),
       apply_(std::move(apply)), owner_(owner),
       panel_caption_(std::move(panel_caption)), panel_(std::move(panel)),
       announce_(std::move(announce)),
-      caption_text_(panel_caption_.empty() ? "Panel preview" : panel_caption_) {
+      caption_text_(panel_caption_.empty() ? "Panel preview" : panel_caption_),
+      wake_([this] { tick_preview(); }, now, scheduler), now_(now) {
   begin();
   content_ = new Content(*this);
   content_->begin();
@@ -523,7 +511,11 @@ PanelItemDialog::PanelItemDialog(
   apply_editor_window_appearance(*this);
 }
 
-PanelItemDialog::~PanelItemDialog() { delete frame_; }
+PanelItemDialog::~PanelItemDialog() {
+  wake_.cancel();
+  Fl_Double_Window::hide();
+  delete frame_;
+}
 
 void PanelItemDialog::fill_sources(const std::string &selected) {
   clear_editor_menu(*source_);
@@ -662,147 +654,75 @@ void PanelItemDialog::rebuild_show_items(const bool keep_index) {
                    : 0);
 }
 
+void PanelItemDialog::hide() {
+  wake_.cancel();
+  motion_active_ = false;
+  DialogWindow::hide();
+}
+
+void PanelItemDialog::arm_preview_timer(const StagedItemPreview &staged,
+                                        const core::TimePoint now) {
+  if (!motion_active_ || !staged.moving) {
+    wake_.cancel();
+    return;
+  }
+  if (staged.cooldown_moving) {
+    // The Windows overlay countdown cadence.
+    wake_.start(std::chrono::milliseconds{16});
+    return;
+  }
+  if (staged.next_wakeup) {
+    const auto minimum = std::chrono::milliseconds{1};
+    wake_.start(std::max<std::chrono::steady_clock::duration>(
+        *staged.next_wakeup - now, minimum));
+  } else {
+    wake_.cancel();
+  }
+}
+
+void PanelItemDialog::tick_preview() {
+  // A tick only restages and repaints: readability lines, the description
+  // and the layout are edit-time concerns and never change here.
+  if (!motion_active_ || !preview_) return;
+  if (!preview_motion_enabled()) {
+    motion_active_ = false;
+    refresh_preview();
+    return;
+  }
+  const auto now = now_();
+  const auto staged = stage_item_preview(
+      profile_, automation_, panel_, draft_item(), current_.has_value(),
+      show_ ? show_->value() : 0, motion_epoch_, now, true);
+  motion_epoch_ = staged.epoch;
+  preview_->set_paint(staged.paint, staged.width, staged.height,
+                      staged.panel.anchor_x, staged.panel.anchor_y);
+  arm_preview_timer(staged, now);
+}
+
 void PanelItemDialog::refresh_preview() {
   if (!preview_) return;
-  core::Panel panel = panel_;
-  if (!panel.items) panel.items = std::vector<core::OverlayItem>{};
   const auto draft = draft_item();
-  bool replaced = false;
-  if (current_) {
-    for (auto &item : *panel.items) {
-      if (item.id == current_->id) {
-        item = draft;
-        replaced = true;
-        break;
-      }
-    }
-  }
-  if (!replaced) panel.items->push_back(draft);
-  // Show stages one presented state without touching the draft: the
-  // presented inputs are adjusted exactly as a live session would produce
-  // them (an engine trigger, a snapshot variable or timer, the epoch).
-  const auto now = core::MonotonicClock::now();
   const int show = show_ ? show_->value() : 0;
-  const auto *cooldown = std::get_if<core::CooldownItem>(&draft.content);
-  const auto *active =
-      std::get_if<core::CooldownActiveTimerItem>(&draft.content);
-  const auto *timer = std::get_if<core::AutomationTimerItem>(&draft.content);
-  const auto *counter = std::get_if<core::CounterItem>(&draft.content);
-  const auto *indicator = std::get_if<core::IndicatorItem>(&draft.content);
-  std::vector<core::CooldownDefinition> definitions = profile_.cooldowns;
-  if ((cooldown || active) && show == 2) {
-    const std::string &missing =
-        cooldown ? cooldown->cooldown_id : active->cooldown_id;
-    definitions.erase(
-        std::remove_if(definitions.begin(), definitions.end(),
-                       [&](const core::CooldownDefinition &definition) {
-                         return definition.id == missing;
-                       }),
-        definitions.end());
-  }
-  core::CooldownEngine engine(definitions, profile_.cooldown_groups);
-  core::TimePoint present_now = now;
-  const auto find_definition =
-      [&](const std::string &id) -> const core::CooldownDefinition * {
-    const auto found =
-        std::ranges::find(definitions, id, &core::CooldownDefinition::id);
-    return found == definitions.end() ? nullptr : &*found;
-  };
-  if (cooldown && show == 1) {
-    if (const auto *definition = find_definition(cooldown->cooldown_id);
-        definition && engine.trigger(cooldown->cooldown_id, now))
-      present_now = now + definition->duration / 2;
-  } else if (active && show == 0) {
-    if (const auto *definition = find_definition(active->cooldown_id);
-        definition &&
-        definition->active_duration > core::Milliseconds::zero() &&
-        engine.trigger(active->cooldown_id, now))
-      present_now = now + definition->active_duration / 2;
-  }
-  const auto states = engine.snapshot(present_now);
-  std::optional<core::AutomationRuntimeSnapshot> automation;
-  if (automation_)
-    automation = core::automation_default_snapshot(*automation_);
-  if (timer && automation) {
-    if (show == 2) {
-      auto &declared = automation->declared_timer_ids;
-      declared.erase(
-          std::remove(declared.begin(), declared.end(), timer->timer_id),
-          declared.end());
-    } else if (show == 0) {
-      core::AutomationTimer entry;
-      entry.id = timer->timer_id;
-      entry.interval = core::Milliseconds{20000};
-      entry.due = now + core::Milliseconds{10000};
-      const auto found = std::ranges::find(automation->timers, entry.id,
-                                          &core::AutomationTimer::id);
-      if (found == automation->timers.end())
-        automation->timers.push_back(entry);
-      else
-        *found = entry;
-    }
-  }
-  if (counter) {
-    if (show == 3)
-      automation.reset();
-    else if (automation) {
-      std::int64_t value{};
-      if (counter->max) {
-        if (show == 1)
-          value = static_cast<std::int64_t>(std::floor(*counter->max / 2.0));
-        else if (show == 2)
-          value = static_cast<std::int64_t>(*counter->max);
-      } else if (show == 1) {
-        value = 1;
-      } else if (show == 2) {
-        value = 10;
-      }
-      automation->variables[counter->variable] = core::AutomationValue(value);
-    }
-  }
-  if (indicator) {
-    if (show == 0) {
-      // Steady Lit: the presented panel copy loses the flash rate; the
-      // draft (and any saved item) keeps its own flash_hz.
-      for (auto &item : *panel.items)
-        if (item.id == draft.id)
-          std::get<core::IndicatorItem>(item.content).flash_hz = 0.0;
-    }
-    if (show == 3)
-      automation.reset();
-    else if (automation)
-      automation->variables[indicator->variable] =
-          core::AutomationValue(show != 2);
-  }
-  core::PanelPresentationOverrides overrides;
-  overrides.edit_mode = true;
-  overrides.presentation_epoch = now;
-  const auto presentation = core::present_panel(
-      panel, definitions, states,
-      automation ? &*automation : nullptr, overrides, present_now);
-  const auto &presentations = presentation.items;
-  std::string name;
-  std::string state_word;
-  for (const auto &row : presentations) {
-    if (row.item_id == draft.id) {
-      name = row.label.empty() ? row.name : row.label;
-      state_word = presented_state_word(row);
-      if (indicator && show == 1 && !row.unavailable && row.active)
-        state_word = core::indicator_flash_hz(indicator->flash_hz) > 0.0
-                         ? "Lit flashing"
-                         : "Lit (Flash Hz is off)";
-      break;
-    }
-  }
+  const auto now = now_();
+  const bool moving_state =
+      (std::get_if<core::CooldownItem>(&draft.content) && show == 1) ||
+      (std::get_if<core::IndicatorItem>(&draft.content) && show == 1 &&
+       core::indicator_flash_hz(
+           std::get<core::IndicatorItem>(draft.content).flash_hz) > 0.0);
+  const bool want_motion = moving_state && preview_motion_enabled();
+  if (want_motion && !motion_active_) motion_epoch_ = now;
+  motion_active_ = want_motion;
+  const auto staged = stage_item_preview(
+      profile_, automation_, panel_, draft, current_.has_value(), show,
+      motion_epoch_, now, want_motion);
+  motion_epoch_ = staged.epoch;
   preview_->set_backdrop(backdrop_ && backdrop_->value() == 1
                               ? PreviewBackdropKind::bright
                               : PreviewBackdropKind::dark);
-  const auto paint = overlay_preview_paint(panel, presentations);
-  const auto geometry = core::panel_geometry(panel, presentations.size()).size;
-  preview_->set_paint(paint, geometry.width, geometry.height, panel.anchor_x,
-                      panel.anchor_y);
+  preview_->set_paint(staged.paint, staged.width, staged.height,
+                      staged.panel.anchor_x, staged.panel.anchor_y);
   auto new_lines =
-      readability_lines_for(panel, presentations, paint, draft.id);
+      readability_lines_for(staged.panel, staged.items, staged.paint, draft.id);
   const bool lines_changed = new_lines != readability_lines_;
   readability_lines_ = std::move(new_lines);
   for (std::size_t line = 0;
@@ -817,11 +737,12 @@ void PanelItemDialog::refresh_preview() {
   }
   std::string description = "Preview: " +
                             std::string(preview_kind_word(draft)) + " \u201C" +
-                            name + "\u201D \u00B7 " + state_word;
+                            staged.name + "\u201D \u00B7 " + staged.state_word;
   for (const auto &readability_line : readability_lines_)
     description += " " + readability_line;
   accessibility::set_accessible_description(*preview_, description);
   if (lines_changed && frame_) frame_->refit();
+  arm_preview_timer(staged, now);
 }
 
 void PanelItemDialog::accept() {

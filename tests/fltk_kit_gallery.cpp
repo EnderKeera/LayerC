@@ -38,6 +38,7 @@
 #include "kit/status.hpp"
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
+#include "platform/services.hpp"
 #include "layerc/platform/window_query.hpp"
 #include "platform/win32/window_chrome.hpp"
 #include "platform/win32/window_settings.hpp"
@@ -623,6 +624,8 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     // definition, like a validated profile's.
     cooldown.duration = layerc::core::Milliseconds{5000};
     profile.cooldowns.push_back(cooldown);
+    // Panel item previews are still there: force motion off.
+    editor::set_preview_motion_override_for_testing(false);
     Capture item_add{gallery, "PanelItemAdd", "add overlay item, live preview"};
     layerc::core::Panel add_panel;
     editor::PanelItemDialog add_dialog(

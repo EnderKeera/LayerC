@@ -36,6 +36,15 @@ inline constexpr bool windows_editor_keys = false;
 // when the desktop publishes one; parse_desktop_font interprets it.
 [[nodiscard]] std::optional<std::string> desktop_font_description();
 
+// Whether the editor's item preview may animate (cooldown countdown,
+// indicator flashing). Windows follows Show animations
+// (SPI_GETCLIENTAREAANIMATION), with failure counted as off; Linux starts
+// still. The dialog re-queries this on every tick.
+[[nodiscard]] bool preview_motion_enabled() noexcept;
+
+// Test seam: overrides preview_motion_enabled() when set.
+void set_preview_motion_override_for_testing(std::optional<bool> value) noexcept;
+
 // Where a file chooser starts before the user has picked a folder: the home
 // directory in the encoding FLTK's choosers take, or empty when unknown.
 [[nodiscard]] std::string file_chooser_start_directory();

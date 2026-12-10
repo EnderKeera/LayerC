@@ -4,7 +4,9 @@
 #include "layerc/core/profile.hpp"
 
 #include "editor_appearance.hpp"
+#include "panel_item_preview_state.hpp"
 #include "status_kind.hpp"
+#include "steady_timeout.hpp"
 #include "kit/dialog_keys.hpp"
 #include "kit/layout.hpp"
 #include <FL/Fl_Group.H>
@@ -41,8 +43,13 @@ public:
                   const std::optional<core::AutomationProfile> &automation,
                   std::optional<core::OverlayItem> current, Apply apply,
                   Fl_Window *owner = nullptr, std::string panel_caption = {},
-                  core::Panel panel = {}, Announce announce = {});
+                  core::Panel panel = {}, Announce announce = {},
+                  SteadyTimeout::Now now = &SteadyTimeout::Clock::now,
+                  SteadyTimeout::Scheduler scheduler = {steady_wake_add,
+                                                        steady_wake_remove});
   ~PanelItemDialog() override;
+  // Hiding stops the preview's motion; nothing stays armed while hidden.
+  void hide() override;
 
 private:
   class Content final : public kit::DialogContent, public Fl_Group {
@@ -65,6 +72,8 @@ private:
   void update_fields();
   [[nodiscard]] core::OverlayItem draft_item() const;
   void refresh_preview();
+  void tick_preview();
+  void arm_preview_timer(const StagedItemPreview &staged, core::TimePoint now);
   void accept();
   void error(const std::string &message, Fl_Widget *field);
   void set_status(const std::string &message, StatusKind kind);
@@ -77,6 +86,10 @@ private:
   core::Panel panel_;
   Announce announce_{};
   std::string caption_text_;
+  SteadyTimeout wake_;
+  SteadyTimeout::Now now_;
+  core::TimePoint motion_epoch_{};
+  bool motion_active_{};
   std::string status_text_;
   Content *content_{};
   kit::DialogFrame *frame_{};

@@ -1481,7 +1481,7 @@ any of it:
   items have no menu; Split grouped bars sits under Tools.
 - Add overlay item and Edit overlay item paint the draft in the well with a
   staged Show state, a Dark/Bright Backdrop and readability lines, and have
-  no motion or Color yet.
+  no Color yet.
 - A lit indicator card keeps #E4E8EC text: 1.9:1 on #60B0FF.
 
 The v2 changes are all in the code. Platform and physical evidence limits are
@@ -1519,7 +1519,7 @@ The v2 changes are in the code. The remaining screen work includes:
   `appearance_contrast.cpp`'s overlay checks. The FLTK editor's
   `panel_item_dialog.cpp` already has the two columns, the reserved well,
   Add item / Save item, the painted preview and its Show and Backdrop
-  choices; its motion and Color remain (slice B2).
+  choices; its Color remains (slice B2).
 - **Lit cards ([Overlay](#overlay)):** `overlay_render.cpp`, the X11 overlay
   and the editor preview pick #141414 for a lit card's text when the item
   color's luma is at least 140000, through one core helper.

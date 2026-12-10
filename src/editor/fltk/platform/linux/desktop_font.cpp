@@ -9,6 +9,21 @@
 namespace layerc::editor {
 
 // Gtk/FontName from the XSETTINGS manager of FLTK's screen, if one runs.
+namespace {
+std::optional<bool> preview_motion_override;
+}
+
+bool preview_motion_enabled() noexcept {
+  // Linux starts still: the preview never animates on this platform.
+  if (preview_motion_override) return *preview_motion_override;
+  return false;
+}
+
+void set_preview_motion_override_for_testing(
+    const std::optional<bool> value) noexcept {
+  preview_motion_override = value;
+}
+
 std::optional<std::string> desktop_font_description() {
   fl_open_display();
   Display *display = fl_display;

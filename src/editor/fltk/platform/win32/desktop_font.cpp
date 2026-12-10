@@ -8,6 +8,22 @@
 
 namespace layerc::editor {
 
+namespace {
+std::optional<bool> preview_motion_override;
+}
+
+bool preview_motion_enabled() noexcept {
+  if (preview_motion_override) return *preview_motion_override;
+  BOOL enabled = FALSE;
+  return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) &&
+         enabled;
+}
+
+void set_preview_motion_override_for_testing(
+    const std::optional<bool> value) noexcept {
+  preview_motion_override = value;
+}
+
 std::optional<std::string> desktop_font_description() {
   const UINT dpi = GetDpiForSystem();
   if (dpi == 0) return std::nullopt;
