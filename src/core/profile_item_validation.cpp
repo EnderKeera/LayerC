@@ -73,6 +73,8 @@ using Result = std::optional<ProfileError>;
     return ProfileError{path + ".id", "duplicate item id"};
   if (item.label.has_value())
     if (auto error = text(path, keys::item::label, *item.label, true)) return error;
+  if (item.color.has_value() && *item.color > 0xFFFFFFU)
+    return ProfileError{path + ".color", "expected a #RRGGBB color"};
 
   if (const auto *cooldown_item = std::get_if<CooldownItem>(&item.content)) {
     if (auto error = text(path, keys::item::cooldown_id,

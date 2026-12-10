@@ -359,6 +359,26 @@ void test_panel_item_presentation_values() {
   expect(flash.items.front().flash_on && !flash.next_wakeup && !flash.visible,
          "inactive indicators never flash or wake");
 
+  // Item color sits between an automation override and the panel fill.
+  {
+    auto colored = item("c", CounterItem{"stacks", std::nullopt, CounterDisplay::number});
+    colored.color = 0x60B0FFU;
+    auto panel = typed_panel({colored, item("plain", CounterItem{"stacks", std::nullopt,
+                                                                CounterDisplay::number})});
+    panel.bar.fill_color = 0x112233U;
+    const auto stacks = snapshot_with("stacks", AutomationValue(std::int64_t{1}));
+    const std::vector<CooldownDefinition> none;
+    auto colors = present_panel(panel, none, {}, &stacks, {}, now);
+    expect(row(colors, "c") && row(colors, "c")->color == 0x60B0FFU &&
+               row(colors, "plain") && row(colors, "plain")->color == 0x112233U,
+           "an item color replaces the fill; an unset one keeps it");
+    PanelPresentationOverrides tint;
+    tint.items = {{.item_id = "c", .color = 0xABCDEFU}};
+    colors = present_panel(panel, none, {}, &stacks, tint, now);
+    expect(row(colors, "c") && row(colors, "c")->color == 0xABCDEFU,
+           "an automation color override beats the item color");
+  }
+
   // Visibility.
   const auto counter_snapshot = snapshot_with("stacks", AutomationValue(std::int64_t{2}));
   PanelPresentationOverrides hide;

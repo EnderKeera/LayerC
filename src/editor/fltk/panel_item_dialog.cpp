@@ -7,6 +7,8 @@
 #include "editor_popup.hpp"
 #include "profile_edit.hpp"
 #include "editor_color.hpp"
+#include "editor_color_chooser.hpp"
+#include "profile_mutations.hpp"
 #include "item_preview.hpp"
 #include "layerc/core/cooldown_engine.hpp"
 #include "layerc/core/panel_geometry.hpp"
@@ -263,6 +265,7 @@ int PanelItemDialog::Content::place(const int x, const int y, const int width,
   row(dialog_.source_, combo_h, true, true);
   row(dialog_.custom_label_, control_h, true, false);
   row(dialog_.label_, control_h, true, true);
+  row(dialog_.color_, control_h, true, false);
   row(dialog_.maximum_, control_h, kind == 3, true);
   row(dialog_.display_, combo_h, kind == 3, true);
   row(dialog_.flash_, control_h, kind == 4, true);
@@ -384,6 +387,7 @@ PanelItemDialog::PanelItemDialog(
       0, 0, 1, kit::metric(kit::Metric::control_height), "Custom label");
   label_ = input("Item label");
   label_->tooltip("An explicitly empty custom label is preserved.");
+  color_ = new kit::ColorButton(0, 0, 1, kit::metric(kit::Metric::control_height));
   maximum_ = input("Counter maximum (optional)");
   display_ = new EditorChoice(0, 0, 1, kit::metric(kit::Metric::combo_height),
                               "Counter display");
@@ -469,13 +473,18 @@ PanelItemDialog::PanelItemDialog(
   backdrop_->callback([](Fl_Widget *, void *data) {
     static_cast<PanelItemDialog *>(data)->refresh_preview();
   }, this);
+  color_->callback([](Fl_Widget *, void *data) {
+    static_cast<PanelItemDialog *>(data)->pick_color();
+  }, this);
   for (Fl_Widget *field :
-       std::array<Fl_Widget *, 10>{kind_, source_, custom_label_, label_,
+       std::array<Fl_Widget *, 11>{kind_, source_, custom_label_, label_, color_,
                                    maximum_, display_, flash_, interval_,
                                    show_, backdrop_})
     accessibility::describe_with(*field, *status_);
 
   std::string source;
+  if (current_) item_color_ = current_->color;
+  sync_color_button();
   if (current_) {
     custom_label_->value(current_->label.has_value());
     label_->value(current_->label.value_or("").c_str());
@@ -564,6 +573,29 @@ void PanelItemDialog::fill_sources(const std::string &selected) {
       ? 0 : static_cast<int>(found - source_ids_.begin()));
 }
 
+void PanelItemDialog::sync_color_button() {
+  const auto shown = item_color_.value_or(panel_.bar.fill_color);
+  color_->copy_label(("Color " + format_rgb(shown)).c_str());
+  kit::set_color_button(*color_, "Color", shown);
+  color_->redraw();
+}
+
+void PanelItemDialog::pick_color() {
+  const auto &bar = panel_.bar;
+  const auto choice = overlay_color_choice(
+      {item_color_.value_or(bar.fill_color), bar.background_color,
+       bar.border_color, bar.text_color, bar.show_text},
+      OverlayColorPart::fill, caption_text_);
+  const auto chosen = choose_color(*color_, choice);
+  if (!chosen) return;
+  const bool was_set = current_ && current_->color.has_value();
+  item_color_ = !was_set && !item_color_ && *chosen == bar.fill_color
+                    ? std::nullopt
+                    : std::optional<std::uint32_t>(*chosen);
+  sync_color_button();
+  refresh_preview();
+}
+
 void PanelItemDialog::set_status(const std::string &message, StatusKind kind) {
   status_text_ = message;
   literal_label(*status_, review_text(status_text_));
@@ -597,6 +629,7 @@ core::OverlayItem PanelItemDialog::draft_item() const {
   item.label = custom_label_->value()
                    ? std::optional<std::string>(label_->value())
                    : std::nullopt;
+  item.color = item_color_;
   const auto source = source_->value();
   const std::string id =
       source >= 0 && static_cast<std::size_t>(source) < source_ids_.size()
@@ -758,6 +791,7 @@ void PanelItemDialog::accept() {
   if (current_) draft.item = *current_;
   draft.item.label = custom_label_->value()
       ? std::optional<std::string>(label_->value()) : std::nullopt;
+  draft.item.color = item_color_;
   switch (kind_->value()) {
   case 0: draft.item.content = core::CooldownItem{id}; break;
   case 1: draft.item.content = core::AutomationTimerItem{id}; break;

@@ -7,6 +7,7 @@
 #include "panel_item_preview_state.hpp"
 #include "status_kind.hpp"
 #include "steady_timeout.hpp"
+#include "kit/color_button.hpp"
 #include "kit/dialog_keys.hpp"
 #include "kit/layout.hpp"
 #include <FL/Fl_Group.H>
@@ -77,6 +78,8 @@ private:
   void accept();
   void error(const std::string &message, Fl_Widget *field);
   void set_status(const std::string &message, StatusKind kind);
+  void pick_color();
+  void sync_color_button();
   core::GameProfile profile_;
   std::optional<core::AutomationProfile> automation_;
   std::optional<core::OverlayItem> current_;
@@ -97,6 +100,10 @@ private:
   Fl_Input *label_{}, *maximum_{}, *flash_{}, *interval_{};
   Fl_Check_Button *custom_label_{};
   Fl_Button *primary_{};
+  // Unset draws the panel fill; choosing the fill for an unset item keeps
+  // it unset so the item follows later fill changes.
+  kit::ColorButton *color_{};
+  std::optional<std::uint32_t> item_color_;
   ItemPreview *preview_{};
   Fl_Choice *show_{}, *backdrop_{};
   kit::WrappedText *status_{}, *caption_{};

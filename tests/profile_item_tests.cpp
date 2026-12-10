@@ -162,6 +162,7 @@ void test_profile_items_round_trip() {
   Object counter = counter_item("stacks", "stackCount");
   put(counter, "max", Value(std::int64_t{5}));
   put(counter, "display", Value(std::string("pips")));
+  put(counter, "color", Value(std::string("#60B0FF")));
   Object indicator = indicator_item("warning", "lowHealth");
   put(indicator, "label", Value(std::string{}));
   put(indicator, "flashHz", Value(std::int64_t{0}));
@@ -194,6 +195,7 @@ void test_profile_items_round_trip() {
       make_item({}, OpaqueOverlayItem{opaque_value}),
   };
   expected.panels.front().cooldown_ids = {"ability", "ability"};
+  (*expected.panels.front().items)[4].color = 0x60B0FFU;
 
   const auto parsed = parse_root(std::move(root));
   const auto *profile = std::get_if<GameProfile>(&parsed);
@@ -276,6 +278,25 @@ void test_profile_items_validation() {
                 std::string(item_path) + "." + std::string(test.field),
                 "recognized fields for another payload are rejected at that field");
   }
+
+  for (const auto *bad : {"60B0FF", "#60B0F", "#GGGGGG", ""}) {
+    auto colored = cooldown_item("colored");
+    put(colored, "color", Value(std::string(bad)));
+    expect_path(parse_root(root_with(std::move(colored))),
+                std::string(item_path) + ".color", "item color must be #RRGGBB");
+  }
+  auto numeric_color = indicator_item("lit");
+  put(numeric_color, "color", Value(std::int64_t{0x60B0FF}));
+  expect_path(parse_root(root_with(std::move(numeric_color))),
+              std::string(item_path) + ".color", "item color is a string, not a number");
+  auto colored_timer = timer_item("colored-timer", "automation", "timerId", "t");
+  put(colored_timer, "color", Value(std::string("#112233")));
+  const auto colored_result = parse_root(root_with(std::move(colored_timer)));
+  const auto *colored_profile = std::get_if<GameProfile>(&colored_result);
+  expect(colored_profile &&
+             colored_profile->panels.front().items->front().color == 0x112233U &&
+             colored_profile->panels.front().items->front().extra_fields.empty(),
+         "every item kind accepts a color, parsed as a typed field");
 
   auto future = counter_item("counter", "missingVariable");
   put(future, "futurePayload", Value(Array{Value(std::int64_t{1}),

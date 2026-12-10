@@ -83,19 +83,20 @@ bool ProfileReader::read_item(const json::Value &value, const std::string &path,
 
   constexpr std::array cooldown_fields{
       keys::item::id, keys::item::kind, keys::item::label,
-      keys::item::cooldown_id};
+      keys::item::color, keys::item::cooldown_id};
   constexpr std::array automation_timer_fields{
       keys::item::id, keys::item::kind, keys::item::label,
-      keys::item::source, keys::item::timer_id};
+      keys::item::color, keys::item::source, keys::item::timer_id};
   constexpr std::array cooldown_timer_fields{
       keys::item::id, keys::item::kind, keys::item::label,
-      keys::item::source, keys::item::cooldown_id};
+      keys::item::color, keys::item::source, keys::item::cooldown_id};
   constexpr std::array counter_fields{
       keys::item::id, keys::item::kind, keys::item::label,
-      keys::item::variable, keys::item::max, keys::item::display};
+      keys::item::color, keys::item::variable, keys::item::max,
+      keys::item::display};
   constexpr std::array indicator_fields{
       keys::item::id, keys::item::kind, keys::item::label,
-      keys::item::variable, keys::item::flash_hz};
+      keys::item::color, keys::item::variable, keys::item::flash_hz};
   std::span<const std::string_view> allowed;
   switch (*parsed_kind) {
   case OverlayItemKind::cooldown:
@@ -124,6 +125,12 @@ bool ProfileReader::read_item(const json::Value &value, const std::string &path,
                         json::Required::yes, json::EmptyString::allow))
       return false;
     item.label = std::move(label);
+  }
+  if (value.find(keys::item::color) != nullptr) {
+    const auto color =
+        fields_.color(value, keys::item::color, path, json::Required::yes);
+    if (!color.has_value()) return false;
+    item.color = *color;
   }
 
   switch (*parsed_kind) {
@@ -204,6 +211,8 @@ Value serialize_overlay_item(const OverlayItem &item) {
   };
   if (item.label.has_value())
     fields.emplace(keys::item::label, text(*item.label));
+  if (item.color.has_value())
+    fields.emplace(keys::item::color, text(json::color_text(*item.color)));
 
   if (const auto *cooldown = std::get_if<CooldownItem>(&item.content)) {
     fields.emplace(keys::item::cooldown_id, text(cooldown->cooldown_id));

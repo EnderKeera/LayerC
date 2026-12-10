@@ -1479,9 +1479,8 @@ any of it:
 - In the Edit menu, Undo and Duplicate cooldown share the access key U.
 - Rename profile and Turn on are only in the profile's context menu; panel
   items have no menu; Split grouped bars sits under Tools.
-- Add overlay item and Edit overlay item paint the draft in the well with a
-  staged Show state, a Dark/Bright Backdrop and readability lines, and have
-  no Color yet.
+- The Win32 editor's Add overlay item and Edit overlay item have no Color;
+  they keep an item's stored color unchanged. The FLTK dialogs have it.
 - A lit indicator card keeps #E4E8EC text: 1.9:1 on #60B0FF.
 
 The v2 changes are all in the code. Platform and physical evidence limits are

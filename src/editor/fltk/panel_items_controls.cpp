@@ -218,6 +218,10 @@ void PanelItemsControls::edit(const bool adding) {
                     source.cooldown_id, draft.interval, draft.item.label);
                 if (const auto *failure = std::get_if<ItemEditError>(&result))
                   return failure->message;
+                const auto &created = std::get<TimerPresetResult>(result);
+                if (auto &items = profile.panels[*panel].items)
+                  for (auto &item : *items)
+                    if (item.id == created.item_id) item.color = draft.item.color;
                 return std::nullopt;
               }
               const auto failure = adding

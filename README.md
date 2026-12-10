@@ -500,7 +500,10 @@ as the ordered projection of known cooldown-kind items, not a second list to
 render. Unknown item kinds are preserved for round trips, skipped by rendering,
 and reported in diagnostics rather than deleted or guessed.
 
-Each known item has a stable `id`, a `kind`, and an optional `label`:
+Each known item has a stable `id`, a `kind`, an optional `label`, and an
+optional `color` (`"#RRGGBB"`) that replaces the panel's bar fill for that
+item; an automation color override still wins. Readers from v2.7.0 keep an
+item `color` as an unknown field and save it unchanged:
 
 | Kind | Source and options |
 | --- | --- |
