@@ -13,6 +13,8 @@
 #include "appearance_window.hpp"
 #include "editor_app.hpp"
 #include "editor_style.hpp"
+#include "kit/dialog_keys.hpp"
+#include "kit/layout.hpp"
 #include "platform/window_chrome.hpp"
 
 #include <FL/Fl.H>
@@ -22,6 +24,7 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <string_view>
 #include <variant>
 #endif
@@ -170,9 +173,6 @@ std::variant<TypedPath, const char *> typed_path(const EditorFileRequest &reques
   return TypedPath{std::move(*path), true};
 }
 
-constexpr int margin = 12, gap = 8, min_button_width = 88, preferred_width = 560;
-constexpr int mark_size = 12;
-
 int measured_width(const char *text) {
   int width = 0, height = 0;
   const auto saved = fl_draw_shortcut;
@@ -182,83 +182,175 @@ int measured_width(const char *text) {
   return width;
 }
 
-int wrapped_height(const char *text, int width) {
-  int height = 0;
-  fl_measure(text, width, height, 0);
-  return height;
+int longest_word(const char *text) {
+  int widest{};
+  std::string_view rest = text;
+  while (!rest.empty()) {
+    const auto space = rest.find(' ');
+    const std::string word(rest.substr(0, space));
+    int width{};
+    int height{};
+    fl_measure(word.c_str(), width, height);
+    widest = std::max(widest, width);
+    if (space == std::string_view::npos) break;
+    rest.remove_prefix(space + 1);
+  }
+  return widest;
 }
 
 std::string action_label(const std::string &label) { return '&' + label; }
 
-class FilePathDialog final : public Fl_Window {
+// Wrapped text drawn at exactly the width the layout measured. A plain
+// Fl_Box insets a left-aligned label by 3 px on each side, so text measured
+// at the box width would wrap one line later than it draws (the kit's form
+// hints draw the same way).
+class WrappedText final : public Fl_Box {
+public:
+  using Fl_Box::Fl_Box;
+
+private:
+  void draw() override {
+    draw_box();
+    draw_label(x(), y(), w(), h());
+  }
+};
+
+class FilePathDialog final : public kit::DialogWindow {
+  class Content final : public Fl_Group, public kit::DialogContent {
+  public:
+    Content() : Fl_Group(0, 0, 0, 0) {
+      fl_font(FL_HELVETICA, kit::body());
+      const int control = kit::metric(kit::Metric::control_height);
+      notice_ = new EditorStatusMark(0, 0, 0, 0);
+      notice_->kind(StatusKind::warning);
+      message_ = new WrappedText(0, 0, 0, 0, capture_notice);
+      message_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
+      input_ = new EditorField<Fl_Input>(0, 0, 0, control, "&File path");
+      input_->shortcut_label(1);
+      mark_ = new EditorStatusMark(0, 0, 0, 0);
+      reason_ = new WrappedText(0, 0, 0, 0);
+      reason_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
+      end();
+    }
+
+    [[nodiscard]] Fl_Group &group() override { return *this; }
+
+    [[nodiscard]] int minimum_width() const override {
+      fl_font(FL_HELVETICA, kit::body());
+      const int gap = kit::metric(kit::Metric::gap_dialog);
+      const int indent = kit::metric(kit::Metric::status_glyph) + gap;
+      int widest = indent + longest_word(capture_notice);
+      for (const auto *text : reason_texts)
+        widest = std::max(widest, indent + longest_word(text));
+      widest = std::max(widest, kit::button_width("&Replace") + gap +
+                                     kit::button_width("Open file &dialog...") + gap +
+                                     kit::button_width("&Cancel"));
+      widest = std::max(widest, measured_width("&File path") + gap + kit::scaled(160));
+      return widest;
+    }
+
+    [[nodiscard]] int natural_width() const override { return kit::scaled(560); }
+
+    [[nodiscard]] int height_for(const int width) const override {
+      return place(0, 0, width, false);
+    }
+
+    void resize(const int x, const int y, const int w, const int h) override {
+      Fl_Group::resize(x, y, w, h);
+      (void)place(x, y, w, true);
+    }
+
+    EditorStatusMark *notice_{};
+    EditorStatusMark *mark_{};
+    Fl_Box *message_{};
+    Fl_Box *reason_{};
+    EditorField<Fl_Input> *input_{};
+
+  private:
+    [[nodiscard]] int place(const int x, const int y, const int w, const bool apply) const {
+      fl_font(FL_HELVETICA, kit::body());
+      const int gap = kit::metric(kit::Metric::gap_dialog);
+      const int control = kit::metric(kit::Metric::control_height);
+      const int glyph = kit::metric(kit::Metric::status_glyph);
+      const int indent = glyph + gap;
+      const int text_w = w - indent;
+      // Measure with exactly the font, size and width the WrappedText boxes
+      // draw with; kit::wrapped_height forces FL_NORMAL_SIZE instead.
+      message_->labelsize(kit::body());
+      reason_->labelsize(kit::body());
+      const auto wrapped = [](const Fl_Box &box, const char *text, int width) {
+        fl_font(box.labelfont(), box.labelsize());
+        const int inset = box.box() ? Fl::box_dx(box.box()) : 0;
+        int measure_w = std::max(1, width - 2 * inset);
+        int measure_h = 0;
+        fl_measure(text, measure_w, measure_h, 0);
+        return measure_h;
+      };
+      const auto put = [apply](Fl_Widget *widget, const int px, const int py, const int pw,
+                               const int ph) {
+        if (apply) widget->resize(px, py, pw, ph);
+      };
+      int cy = y;
+      const int notice_h = wrapped(*message_, capture_notice, text_w);
+      put(notice_, x, cy, glyph, notice_h);
+      put(message_, x + indent, cy, text_w, notice_h);
+      cy += notice_h + gap;
+      const int label_w = measured_width("&File path");
+      put(input_, x + label_w + gap, cy, w - label_w - gap, control);
+      cy += control + gap;
+      int reason_h = glyph;
+      for (const auto *text : reason_texts)
+        reason_h = std::max(reason_h, wrapped(*reason_, text, text_w));
+      put(mark_, x, cy, glyph, reason_h);
+      put(reason_, x + indent, cy, text_w, reason_h);
+      cy += reason_h;
+      return cy - y;
+    }
+  };
+
 public:
   FilePathDialog(const EditorFileRequest &request, EditorAccessibility *accessibility)
-      : Fl_Window(1, 1), request_(request), accessibility_(accessibility),
-        action_label_(action_label(request.action)) {
-    copy_label(request.title.c_str());
-    fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
-    const auto button_width = [](const char *text) {
-      return std::max(min_button_width, measured_width(text) + 2 * margin);
-    };
-    constexpr auto open_dialog = "Open file &dialog...";
-    const int primary_width = std::max(button_width(action_label_.c_str()), button_width("&Replace"));
-    const int alternative_width = button_width(open_dialog);
-    const int cancel_width = button_width("&Cancel");
-    const int actions_width = primary_width + alternative_width + cancel_width + 2 * gap;
-
-    auto &owner = *request.app.main_window();
-    int work_x{}, work_y{}, work_width{}, work_height{};
-    Fl::screen_work_area(work_x, work_y, work_width, work_height, owner.screen_num());
-    const int minimum_width = actions_width + 2 * margin;
-    const int width = std::clamp(preferred_width, minimum_width, std::max(minimum_width, work_width));
-    const int text_x = margin + mark_size + gap;
-    const int text_width = width - margin - text_x;
-
+      : kit::DialogWindow(1, 1, request.title.c_str()), request_(request),
+        accessibility_(accessibility), action_label_(action_label(request.action)) {
     begin();
-    int y = margin;
-    auto *notice = new EditorStatusMark(margin, y, mark_size, fl_height());
-    notice->kind(StatusKind::warning);
-    message_ = line(text_x, y, text_width, wrapped_height(capture_notice, text_width), capture_notice);
-    y += message_->h() + kit::metric(kit::Metric::gap_dialog);
-    constexpr auto label = "&File path";
-    const int input_x = margin + measured_width(label) + gap;
-    input_ = new EditorField<Fl_Input>(input_x, y, width - margin - input_x, kit::metric(kit::Metric::control_height), label);
-    input_->shortcut_label(1);
+    content_ = new Content;
+    input_ = content_->input_;
+    message_ = content_->message_;
+    reason_ = content_->reason_;
+    mark_ = content_->mark_;
     accessibility::describe_with(*input_, *message_);
-    y += kit::metric(kit::Metric::control_height) + gap;
-
-    int reason_height = 0;
-    for (const auto *text : reason_texts)
-      reason_height = std::max(reason_height, wrapped_height(text, text_width));
-    mark_ = new EditorStatusMark(margin, y, mark_size, fl_height());
-    reason_ = line(text_x, y, text_width, reason_height, nullptr);
-    y += reason_height + kit::metric(kit::Metric::gap_dialog);
-
-    int x = width - margin - actions_width;
-    primary_ = new Fl_Button(x, y, primary_width, kit::metric(kit::Metric::control_height), action_label_.c_str());
+    auto &buttons = *new kit::ButtonRow;
+    const int control = kit::metric(kit::Metric::control_height);
+    primary_ = new Fl_Button(0, 0, 0, control, action_label_.c_str());
     primary_button(*primary_);
-    primary_->callback([](Fl_Widget *, void *self) {
-      static_cast<FilePathDialog *>(self)->submit();
-    }, this);
-    x += primary_width + gap;
-    alternative_ = new Fl_Button(x, y, alternative_width, kit::metric(kit::Metric::control_height), open_dialog);
+    primary_->callback(
+        [](Fl_Widget *, void *self) { static_cast<FilePathDialog *>(self)->submit(); }, this);
+    alternative_ = new Fl_Button(0, 0, 0, control, "Open file &dialog...");
     alternative_->shortcut(FL_ALT | 'd');
-    alternative_->callback([](Fl_Widget *, void *self) {
-      static_cast<FilePathDialog *>(self)->alternate();
-    }, this);
-    x += alternative_width + gap;
-    cancel_ = new Fl_Button(x, y, cancel_width, kit::metric(kit::Metric::control_height), "&Cancel");
+    alternative_->callback(
+        [](Fl_Widget *, void *self) { static_cast<FilePathDialog *>(self)->alternate(); }, this);
+    cancel_ = new Fl_Button(0, 0, 0, control, "&Cancel");
     cancel_->callback([](Fl_Widget *, void *self) { static_cast<FilePathDialog *>(self)->hide(); }, this);
+    // Request action (primary) · Open file dialog... · Cancel, right-aligned
+    // in that order (DesignSystem.md, FilePathDialog).
+    buttons.action(*primary_);
+    buttons.action(*alternative_);
+    buttons.action(*cancel_);
+    buttons.end();
+    dialog_actions(*primary_, *cancel_);
     input_->deactivate();
     primary_->deactivate();
+    callback([](Fl_Widget *, void *self) { static_cast<FilePathDialog *>(self)->hide(); }, this);
     end();
-    size(width, y + kit::metric(kit::Metric::control_height) + margin);
-    const auto fit = [](int position, int start, int extent, int length) {
-      return std::clamp(position, start, std::max(start, start + extent - length));
-    };
-    position(fit(owner.x() + (owner.w() - w()) / 2, work_x, work_width, w()),
-             fit(owner.y() + (owner.h() - h()) / 2, work_y, work_height, h()));
     set_modal();
+    auto &owner = *request.app.main_window();
+    screen_num(owner.screen_num());
+    position(owner.x(), owner.y());
+    frame_ = std::make_unique<kit::DialogFrame>(*this, *content_, buttons, 560, 0,
+                                                kit::DialogSizing::fixed);
+    position(owner.x() + (owner.w() - w()) / 2, owner.y() + (owner.h() - h()) / 2);
+    frame_->place();
+    apply_editor_window_appearance(*this);
   }
 
   void run() {
@@ -266,6 +358,7 @@ public:
     if (owner.shown()) Fl::first_window(&owner);
     apply_editor_appearance(request_.app.appearance(), *this, nullptr, nullptr);
     show();
+    frame_->refit();
     // Nothing private is in the prompt until the user types. Verify capture
     // exclusion synchronously after show(), before control returns to
     // Fl::wait and before any key or drop can reach the input.
@@ -287,27 +380,15 @@ public:
   bool consent{};
 
 private:
-  static Fl_Box *line(int x, int y, int width, int height, const char *label) {
-    auto *result = new Fl_Box(x, y, width, height, label);
-    result->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
-    return result;
-  }
-
   int handle(const int event) override {
-    if (event == FL_SHORTCUT) {
-      if (Fl::event_key() == FL_Escape) { hide(); return 1; }
-      if (input_->active() && input_->test_shortcut()) return input_->take_focus();
-      if ((Fl::event_key() == FL_Enter || Fl::event_key() == FL_KP_Enter) && primary_->active()) {
-        submit();
-        return 1;
-      }
-    }
-    return Fl_Window::handle(event);
+    if (event == FL_SHORTCUT && input_->active() && input_->test_shortcut())
+      return input_->take_focus();
+    return kit::DialogWindow::handle(event);
   }
 
   void draw() override {
     ++draw_count_;
-    Fl_Window::draw();
+    kit::DialogWindow::draw();
   }
 
   void observe(const FilePromptStage stage) {
@@ -377,6 +458,8 @@ private:
   Fl_Box *message_{}, *reason_{};
   EditorStatusMark *mark_{};
   Fl_Button *primary_{}, *alternative_{}, *cancel_{};
+  Content *content_{};
+  std::unique_ptr<kit::DialogFrame> frame_;
   unsigned draw_count_{};
 };
 #endif

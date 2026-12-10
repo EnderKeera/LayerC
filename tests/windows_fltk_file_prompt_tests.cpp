@@ -2,6 +2,7 @@
 #include "editor_app.hpp"
 #include "editor_file_chooser.hpp"
 #include "editor_style.hpp"
+#include "kit/layout.hpp"
 #include "layerc/platform/native_theme.hpp"
 #include "layerc/platform/text.hpp"
 #include "layerc/platform/window_query.hpp"
@@ -17,6 +18,7 @@
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Multiline_Output.H>
+#include <FL/fl_draw.H>
 #include <FL/platform.H>
 
 #include <algorithm>
@@ -149,6 +151,18 @@ public:
   HWND window{};
 };
 
+// The reserved height must cover what the box itself draws: measure with
+// the box's own label font/size at its inset-adjusted width.
+[[nodiscard]] bool wrapped_height_covered(const Fl_Box &box) {
+  if (!box.label() || !*box.label()) return true;
+  fl_font(box.labelfont(), box.labelsize());
+  const int inset = box.box() ? Fl::box_dx(box.box()) : 0;
+  int width = std::max(1, box.w() - 2 * inset);
+  int height = 0;
+  fl_measure(box.label(), width, height, FL_ALIGN_WRAP);
+  return box.h() >= height;
+}
+
 void file_prompt_verifies_before_paint_and_dispatch(editor::EditorApp &app) {
   const PromptSeams reset;
   editor::WindowsWindowDecorator decorator(Probe::set, Probe::read);
@@ -179,6 +193,10 @@ void file_prompt_verifies_before_paint_and_dispatch(editor::EditorApp &app) {
                view.primary.x() < view.alternative.x() && view.alternative.x() < view.cancel.x() &&
                editor::accessibility::accessible_description(view.input) == text(view.message.label()),
            "only the request action is primary, and the warning describes the input");
+    expect(wrapped_height_covered(view.message) &&
+               view.input.y() >= view.message.y() + view.message.h() +
+                                     editor::kit::metric(editor::kit::Metric::gap_dialog),
+           "the warning row reserves its full wrapped height before the File path row");
     expect(send_key(view.window, FL_KEYBOARD, 'd', 0, 'd') && view.window.shown() &&
                text(view.input.value()) == "d" && native == 0,
            "with verified affinity, bare d types into File path without consenting");
@@ -259,17 +277,24 @@ void file_prompt_typed_paths_and_inline_replacement(editor::EditorApp &app) {
 
   const auto refuse = [&](const auto mode, const std::string &input, std::string_view expected) {
     int errors{};
+    int input_y{-1};
+    int window_h{-1};
     editor::set_file_prompt_observer_for_test([&](const auto &view, const auto stage) {
       if (stage == shown_and_verified) {
+        input_y = view.input.y();
+        window_h = view.window.h();
         view.input.value(input.c_str());
         view.primary.do_callback();
         if (view.window.shown()) view.cancel.do_callback();
       } else if (stage == error) {
         ++errors;
-        expect(view.reason.visible_r() && text(view.reason.label()).starts_with(expected) &&
+        expect(view.input.y() == input_y && view.window.h() == window_h &&
+                   view.reason.visible_r() && text(view.reason.label()).starts_with(expected) &&
                    (input.empty() || text(view.reason.label()).find(input) == std::string_view::npos) &&
                    private_text_absent(view.window, utf8(root)),
                "the inline error explains how to fix the path without repeating it");
+        expect(wrapped_height_covered(view.reason),
+               "the reason row reserves its full wrapped height");
       }
     });
     expect(!editor::choose_editor_file(request(app, mode)) && errors == 1 && native == 0,
@@ -344,6 +369,37 @@ void file_prompt_typed_paths_and_inline_replacement(editor::EditorApp &app) {
          "chooser validation and replacement consent do not write files");
 }
 
+void file_prompt_fits_work_area_at_body_14(editor::EditorApp &app) {
+  const PromptSeams reset;
+  const int old_body = kit::body();
+  kit::set_body(14);
+  editor::set_editor_capture_exclusion(true);
+  editor::set_native_file_presenter_for_test([&](const auto &, const std::string &) {
+    return std::nullopt;
+  });
+  bool fitted{};
+  editor::set_file_prompt_observer_for_test([&](const auto &view, const auto stage) {
+    if (stage != shown_and_verified) return;
+    int work_x{}, work_y{}, work_width{}, work_height{};
+    Fl::screen_work_area(work_x, work_y, work_width, work_height, view.window.screen_num());
+    fitted = view.window.x() >= work_x && view.window.y() >= work_y &&
+             view.window.x() + view.window.w() <= work_x + work_width &&
+             view.window.y() + view.window.h() <= work_y + work_height;
+    expect(fitted, "the file prompt fits its work area at body 14");
+    expect(view.primary.x() < view.alternative.x() && view.alternative.x() < view.cancel.x() &&
+               view.primary.y() == view.alternative.y() &&
+               view.alternative.y() == view.cancel.y() &&
+               view.cancel.x() + view.cancel.w() <= view.window.w() &&
+               view.cancel.y() + view.cancel.h() <= view.window.h(),
+           "the file prompt footer is primary-first and fully visible at body 14");
+    view.cancel.do_callback();
+  });
+  (void)editor::choose_editor_file(request(app, Mode::save));
+  expect(fitted, "the body-14 file prompt was shown and measured");
+  kit::set_body(old_body);
+  editor::set_editor_capture_exclusion(false);
+}
+
 void capture_verdict_is_scoped_to_window_lifetime(Fl_Window &root) {
   const HWND window = fl_xid(&root);
   HiddenNativeDialog unrelated(window);
@@ -391,5 +447,6 @@ void file_prompt_and_capture_lifetime_contracts() {
   file_prompt_verifies_before_paint_and_dispatch(app);
   file_prompt_refuses_unverified_typing(app);
   file_prompt_typed_paths_and_inline_replacement(app);
+  file_prompt_fits_work_area_at_body_14(app);
   capture_verdict_is_scoped_to_window_lifetime(*app.main_window());
 }

@@ -4,6 +4,8 @@
 #include "accessible_widgets.hpp"
 #include "diagnostics_window.hpp"
 #include "editor_app.hpp"
+#include "editor_file_chooser.hpp"
+#include "platform/window_chrome.hpp"
 #include "editor_menus.hpp"
 #include "editor_popup.hpp"
 #include "editor_test_environment.hpp"
@@ -21,6 +23,7 @@
 #include "calibration_window.hpp"
 #endif
 #include "layerc/core/profile.hpp"
+#include "layerc/platform/text.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "kit/access_keys.hpp"
 #include "kit/check_box.hpp"
@@ -33,6 +36,9 @@
 #include "kit/status.hpp"
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
+#include "layerc/platform/window_query.hpp"
+#include "platform/win32/window_chrome.hpp"
+#include "platform/win32/window_settings.hpp"
 #endif
 
 #include <FL/Fl_Hold_Browser.H>
@@ -629,6 +635,86 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
       expect(imported.captured && !accepted, "gallery captures and cancels the real import review");
     }
   }
+#ifdef _WIN32
+  app.build();
+  {
+    const auto existing =
+        std::filesystem::temp_directory_path() / "layerc-filepath-gallery.json";
+    std::ofstream(existing, std::ios::binary) << "{}\n";
+    const auto existing_text =
+        layerc::platform::path_to_utf8(existing).value_or(std::string{});
+    editor::EditorFileRequest request{app, editor::EditorFileRequest::Mode::save, "Save profile",
+                                      "Save", "LayerC profile", {"json"}};
+    editor::set_native_file_presenter_for_test(
+        [](const auto &, const std::string &) { return std::nullopt; });
+    struct AffinityProbe {
+      static bool &allowed() {
+        static bool value{};
+        return value;
+      }
+      static bool set(const HWND window, const bool enabled) {
+        return allowed() && layerc::platform::apply_capture_exclusion(window, enabled);
+      }
+      static BOOL WINAPI read(const HWND window, LPDWORD out) {
+        return GetWindowDisplayAffinity(window, out);
+      }
+    };
+    editor::WindowsWindowDecorator decorator(AffinityProbe::set, AffinityProbe::read);
+    AffinityProbe::allowed() = true;
+    const auto capture_page = [&](const char *name, const char *state,
+                                  const editor::FilePromptView &view) {
+      Fl::check();
+      gallery.page(name, state, view.window.w(), view.window.h(),
+                   [&](auto &surface) { surface.draw(&view.window); });
+    };
+    bool verified_shot{}, refused_shot{}, invalid_shot{}, replace_shot{};
+    editor::set_editor_capture_exclusion(true);
+    editor::set_file_prompt_observer_for_test(
+        [&](const editor::FilePromptView &view, const editor::FilePromptStage stage) {
+          if (stage == editor::FilePromptStage::shown_and_verified) {
+            capture_page("FilePathVerified", "verified, empty path", view);
+            verified_shot = true;
+            view.input.value("x");
+            view.primary.do_callback();
+            if (view.window.shown()) view.cancel.do_callback();
+          } else if (stage == editor::FilePromptStage::error) {
+            capture_page("FilePathInvalid", "typed path refused inline", view);
+            invalid_shot = true;
+            if (view.window.shown()) view.cancel.do_callback();
+          }
+        });
+    (void)editor::choose_editor_file(request);
+    AffinityProbe::allowed() = false;
+    editor::set_file_prompt_observer_for_test(
+        [&](const editor::FilePromptView &view, const editor::FilePromptStage stage) {
+          if (stage != editor::FilePromptStage::shown_and_verified) return;
+          capture_page("FilePathRefused", "capture exclusion refused, Cancel focused", view);
+          refused_shot = true;
+          view.cancel.do_callback();
+        });
+    (void)editor::choose_editor_file(request);
+    AffinityProbe::allowed() = true;
+    editor::set_file_prompt_observer_for_test(
+        [&](const editor::FilePromptView &view, const editor::FilePromptStage stage) {
+          if (stage == editor::FilePromptStage::shown_and_verified) {
+            view.input.value(existing_text.c_str());
+            view.primary.do_callback();
+            if (view.window.shown()) view.cancel.do_callback();
+          } else if (stage == editor::FilePromptStage::confirm_replace) {
+            capture_page("FilePathReplace", "existing file, Replace confirmation", view);
+            replace_shot = true;
+            view.primary.do_callback();
+          }
+        });
+    (void)editor::choose_editor_file(request);
+    editor::set_file_prompt_observer_for_test({});
+    editor::set_native_file_presenter_for_test({});
+    editor::set_editor_capture_exclusion(false);
+    std::filesystem::remove(existing);
+    expect(verified_shot && refused_shot && invalid_shot && replace_shot,
+           "gallery captured the real file prompt states");
+  }
+#endif
   {
     std::vector<layerc::platform::StoredProfile> entries(3);
     entries[0].profile.name = "Weekend raids";
