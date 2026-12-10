@@ -13,6 +13,7 @@
 #include "layerc/platform/text.hpp"
 #include "linux_editor_test_access.hpp"
 #include "profile_edit.hpp"
+#include "editor_style.hpp"
 #include "editor_test_environment.hpp"
 #include "platform/services.hpp"
 #include "steady_wake.hpp"
@@ -617,9 +618,23 @@ Fl_Window *detected_tasks_window() {
   return nullptr;
 }
 
-Fl_Hold_Browser *task_rows(Fl_Window &window) {
-  for (int index = 0; index < window.children(); ++index)
-    if (auto *rows = dynamic_cast<Fl_Hold_Browser *>(window.child(index))) return rows;
+Fl_Hold_Browser *task_rows(Fl_Group &group) {
+  for (int index = 0; index < group.children(); ++index) {
+    auto *child = group.child(index);
+    if (auto *rows = dynamic_cast<Fl_Hold_Browser *>(child)) return rows;
+    if (auto *nested = dynamic_cast<Fl_Group *>(child))
+      if (auto *rows = task_rows(*nested)) return rows;
+  }
+  return nullptr;
+}
+
+editor::EditorStatusMark *find_status_mark(Fl_Group &group) {
+  for (int index = 0; index < group.children(); ++index) {
+    auto *child = group.child(index);
+    if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(child)) return mark;
+    if (auto *nested = dynamic_cast<Fl_Group *>(child))
+      if (auto *mark = find_status_mark(*nested)) return mark;
+  }
   return nullptr;
 }
 
@@ -719,7 +734,7 @@ void detected_tasks_refreshes_and_closes() {
     if (++scans == 1) return std::vector{task};
     auto next = task;
     next.window += 1;
-    next.title = "Refreshed fixture";
+    next.title = "@b evil\ttab";
     return std::vector{next};
   };
   editor::TasksWindow tasks(std::move(actions));
@@ -735,9 +750,36 @@ void detected_tasks_refreshes_and_closes() {
          "the original task appears");
   rows->value(1);
   refresh->do_callback();
-  expect(scans == 2 && rows->size() == 1 && rows->value() == 0 &&
-             std::string_view(rows->text(1)).find("Refreshed fixture") != std::string_view::npos,
+  expect(scans == 2 && rows->size() == 1 && rows->value() == 0 && rows->format_char() == 0,
          "Refresh repopulates rows and drops a vanished selection");
+  {
+    // The title's tab became a space inside its cell (task_row_text), so no
+    // cell holds a control character and review_text quotes none of them:
+    // three literal columns, no surrounding quotes, no literal \t text.
+    const std::string_view row = rows->text(1);
+    std::vector<std::string_view> cells;
+    for (std::size_t at = 0;;) {
+      const auto tab = row.find('\t', at);
+      cells.push_back(row.substr(at, tab == std::string_view::npos ? std::string_view::npos : tab - at));
+      if (tab == std::string_view::npos) break;
+      at = tab + 1;
+    }
+    expect(cells.size() == 3 && cells[0] == "fixture.exe" && cells[1] == "@b evil tab" &&
+               cells[2] == "-" && row.find("\\t") == std::string_view::npos,
+           "the '@' tab-title row keeps exactly three literal columns with no quoted cells");
+  }
+  {
+    auto *use = find_button(*window, "&Use selected task");
+    auto *position = find_button(*window, "&Position on window");
+    auto *calibrate = find_button(*window, "&Calibrate...");
+    expect(use && position && calibrate && refresh->x() < use->x() &&
+               use->x() < position->x() && position->x() < calibrate->x() &&
+               calibrate->x() < close->x() && close->label() &&
+               std::string_view(close->label()) == "Close" &&
+               editor::is_primary_button(*close),
+           "the footer runs Refresh, Use selected task, Position on window, Calibrate..., then "
+           "the primary Close");
+  }
   close->do_callback();
   expect(!tasks.shown() && !detected_tasks_window(), "the Close button hides Detected Tasks");
 }
@@ -795,17 +837,18 @@ void tasks_calibrate_button_uses_selected_task() {
   editor::TasksWindow tasks(std::move(actions));
   tasks.show();
   auto *window = detected_tasks_window();
-  auto *button = window ? find_button(*window, "&Calibrate") : nullptr;
+  auto *button = window ? find_button(*window, "&Calibrate...") : nullptr;
   auto *rows = window ? task_rows(*window) : nullptr;
   if (!expect(window && button && rows, "the chooser has a Calibrate button and a task list")) return;
   expect((find_button(*window, "Pick &window") != nullptr) == editor::window_picking_supported(),
          "the Pick window button appears only where point picking is supported");
+  auto *mark = find_status_mark(*window);
+  expect(mark && !mark->visible_r(), "a plain scan outcome carries no failure mark");
   button->do_callback();
-  bool needs_selection = false;
-  for (int index = 0; index < window->children(); ++index)
-    if (const auto *label = window->child(index)->label(); label &&
-        std::string_view(label) == "Select a task first.") needs_selection = true;
-  expect(calls.empty() && needs_selection, "Calibrate without a row explains the missing selection");
+  const bool needs_selection = find_control<Fl_Box>(*window, "Select a task first.") != nullptr;
+  expect(calls.empty() && needs_selection && mark && mark->visible_r() &&
+             mark->kind() == editor::StatusKind::failure,
+         "Calibrate without a row explains the missing selection under the failure mark");
   rows->value(1);
   button->do_callback();
   expect(calls == std::vector{task}, "Calibrate passes the selected task to the action");

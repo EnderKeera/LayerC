@@ -9,13 +9,17 @@
 #include <string>
 #include <vector>
 
-class Fl_Box;
 class Fl_Check_Button;
 class Fl_Double_Window;
 class Fl_Widget;
 class Fl_Window;
+class Fl_Widget_Tracker;
 
 namespace layerc::editor {
+class EditorAccessibility;
+namespace kit {
+class DialogFrame;
+}
 
 // A bounded scan of mapped top-level windows through a short-lived X11
 // connection of its own; `error` names why nothing could be scanned.
@@ -43,6 +47,7 @@ public:
     std::function<void(const TaskCandidate &)> position;
     std::function<void(const TaskCandidate &)> calibrate;
     Fl_Window *pick_owner{};
+    EditorAccessibility *a11y{};
     std::function<void(StatusKind, const std::string &)> report;
     std::function<std::optional<core::GameMatch>()> game_match;
     std::function<std::vector<TaskCandidate>(std::string &)> scan;
@@ -81,6 +86,11 @@ private:
   void activate_selected(TaskRequest action);
   void run_action(TaskRequest action, const TaskCandidate &task);
   void update_detail();
+  void refit_frame();
+  void note_frame_resize(int width, int height);
+  // Window-own status: failures raise the mark and announce; the public
+  // set_message stays plain for callers that carry no failure kind.
+  void set_status(const std::string &text, bool failed);
   void begin_pick();
   void finish_pick();
   void cancel_pick();
@@ -88,9 +98,15 @@ private:
   static int dispatch_pick(int event, Fl_Window *window);
   static TasksWindow *picker_;
   class Browser;
+  class FrameWindow;
+  struct Content;
   Actions actions_;
+  EditorAccessibility *a11y_{};
   std::unique_ptr<Fl_Double_Window> window_;
   Browser *list_{};
+  Content *content_{};
+  std::unique_ptr<kit::DialogFrame> frame_;
+  std::unique_ptr<Fl_Widget_Tracker> opener_focus_;
   TaskRequest request_{TaskRequest::none};
   TaskRequest pick_request_{TaskRequest::none};
   int (*previous_dispatch_)(int, Fl_Window *){};
@@ -98,8 +114,6 @@ private:
   Fl_Window *previous_grab_{};
   std::unique_ptr<PickCaptureWatch> capture_watch_;
   bool pick_was_shown_{};
-  Fl_Check_Button *show_all_{}, *exact_path_{};
-  Fl_Box *detail_{}, *message_{};
   std::vector<TaskCandidate> tasks_;
 };
 

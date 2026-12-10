@@ -15,6 +15,7 @@
 #include "import_review.hpp"
 #include "profile_edit.hpp"
 #include "shortcuts_window.hpp"
+#include "tasks_window.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "kit/access_keys.hpp"
@@ -30,6 +31,7 @@
 #include "layerc/platform/native_theme.hpp"
 #endif
 
+#include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Round_Button.H>
 #include <FL/Fl_Scrollbar.H>
@@ -138,6 +140,16 @@ public:
 
   template<class Draw> void page(std::string_view name, std::string_view states, int width,
                                  int height, Draw paint) const {
+    // FLTK sizes the X11 surface pixmap by truncating extent * scale but reads
+    // it back through a floor with a 0.001 epsilon. Where the two disagree
+    // (710 px at 130%), XGetImage fails and image() returns null, so widen
+    // that extent by one logical pixel; every other page keeps its size.
+    const auto agree = [this](int extent) {
+      const float device = static_cast<float>(extent) * scale_;
+      return static_cast<int>(device) == static_cast<int>(device + 0.001F) ? extent : extent + 1;
+    };
+    width = agree(width);
+    height = agree(height);
     Image image(width, height, scale_);
     image.draw([&](Fl_Image_Surface &surface) {
       fl_rectf(0, 0, width, height, kit::fl_of(editor::current_editor_tokens().background));
@@ -617,6 +629,64 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     (void)editor::capture_focused_binding(&owner);
     Fl::remove_timeout(BindingCapture::drive, &driver);
     expect(driver.captured, "gallery captured the real binding capture dialog");
+  }
+  {
+    auto find_window = [] {
+      for (auto *window = Fl::first_window(); window; window = Fl::next_window(window))
+        if (window->label() != nullptr &&
+            std::string_view(window->label()) == "Detected Tasks \u2014 LayerE")
+          return window;
+      return static_cast<Fl_Window *>(nullptr);
+    };
+    auto find_rows = [](auto &&self, Fl_Group &group) -> Fl_Hold_Browser * {
+      for (int index = 0; index < group.children(); ++index) {
+        auto *child = group.child(index);
+        if (auto *rows = dynamic_cast<Fl_Hold_Browser *>(child)) return rows;
+        if (auto *nested = child->as_group())
+          if (auto *rows = self(self, *nested)) return rows;
+      }
+      return nullptr;
+    };
+    {
+      editor::TasksWindow::Actions actions;
+      actions.scan = [](std::string &) {
+        editor::TaskCandidate game;
+        game.window = 101; game.title = "Fixture game";
+        game.executable_name = "fixture.exe"; game.executable_path = "/opt/games/fixture.exe";
+        game.pid = 4242; game.width = 1920; game.height = 1080; game.active = true;
+        auto storm = game;
+        storm.window = 102; storm.title = "@b storm\ttab";
+        storm.executable_name = "storm"; storm.pid = 4243; storm.active = false;
+        return std::vector{game, storm};
+      };
+      editor::TasksWindow tasks(std::move(actions));
+      tasks.show();
+      Fl::check();
+      if (auto *window = find_window()) {
+        if (auto *rows = find_rows(find_rows, *window)) { rows->value(1); rows->do_callback(); }
+        Fl::check();
+        gallery.page("DetectedTasks", "production chooser with scanned windows and the selected detail",
+                     window->w(), window->h(), [&](auto &surface) { surface.draw(window); });
+        if (auto *rows = find_rows(find_rows, *window)) rows->deselect();
+        if (auto *calibrate = Capture::button(*window, "&Calibrate...")) calibrate->do_callback();
+        Fl::check();
+        expect(window->shown(), "gallery tasks refusal keeps the production chooser open");
+        gallery.page("DetectedTasksRefusal", "acting with no selection refused under the failure mark",
+                     window->w(), window->h(), [&](auto &surface) { surface.draw(window); });
+      }
+      tasks.hide();
+    }
+    {
+      editor::TasksWindow::Actions actions;
+      actions.scan = [](std::string &) { return std::vector<editor::TaskCandidate>{}; };
+      editor::TasksWindow tasks(std::move(actions));
+      tasks.show();
+      Fl::check();
+      if (auto *window = find_window())
+        gallery.page("DetectedTasksEmpty", "no eligible windows detected",
+                     window->w(), window->h(), [&](auto &surface) { surface.draw(window); });
+      tasks.hide();
+    }
   }
   app.session.new_profile();
   const int w = kit::scaled(320), h = kit::scaled(120);

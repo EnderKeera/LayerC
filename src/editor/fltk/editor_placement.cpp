@@ -20,6 +20,7 @@ void EditorApp::show_tasks(const std::string &reason, const TaskRequest request)
         .position = [this](const TaskCandidate &task) { position_on(task); },
         .calibrate = [this](const TaskCandidate &task) { visual->calibrate_task(task); },
         .pick_owner = main_window(),
+        .a11y = accessibility.get(),
         .report = [this](StatusKind kind, const std::string &text) { report(kind, text); },
         .game_match = [this]() -> std::optional<core::GameMatch> {
           if (!session.has_document()) return std::nullopt;

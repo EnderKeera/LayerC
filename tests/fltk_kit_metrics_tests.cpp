@@ -92,6 +92,7 @@ void fltk_kit_metrics_change_notifications() {
 #endif
 
 #include <FL/Fl_Browser.H>
+#include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Spinner.H>
 #include <FL/Fl_Value_Input.H>
@@ -547,7 +548,21 @@ void fltk_kit_dialog_control_geometry() {
                std::string(title) + ": modeless command opens its own window")) {
       inspect_surface(*window, title);
       if (command == editor::EditorCommand::diagnostics) window->do_callback();
-      else window->hide();
+      else {
+        auto *rows = control<Fl_Hold_Browser>(*window);
+        auto *close = control<Fl_Button>(*window, "Close");
+        expect(rows && close && close->y() + close->h() <= window->h() &&
+                   close->x() + close->w() <= window->w(),
+               "Detected Tasks keeps its action row inside the window at the largest body");
+        if (rows && close) {
+          const int list_h = rows->h(), window_h = window->h();
+          window->size(window->w(), window_h + kit::scaled(120));
+          Fl::check();
+          expect(rows->h() > list_h && close->y() + close->h() <= window->h(),
+                 "Detected Tasks grows its list into a taller window with the action row kept");
+        }
+        window->hide();
+      }
     }
   }
   HidFixture hid;
