@@ -69,7 +69,7 @@ class ActiveWalk(Walk):
         self.calibrate("template-match-open")
         outcome = self.visual_start("template-match")
         check("template confidence" in outcome, "live capture did not evaluate the saved template")
-        self.click(self.find("button", "Cancel calibration"), "template-match-closed")
+        self.click(self.find("button", "Cancel"), "template-match-closed")
         return outcome
 
 

@@ -14,7 +14,11 @@
 #include <string>
 #include <vector>
 
+class Fl_Window;
+
 namespace layerc::editor {
+
+class EditorAccessibility;
 
 // No store effects occur inside the dialog. Assets and the complete module
 // are validated in memory; the caller's Save publishes them after Apply.
@@ -41,6 +45,7 @@ private:
 [[nodiscard]] std::optional<AcceptedCalibration> run_x11_calibration(
     const std::filesystem::path &profile_path, CalibrationModel model,
     const CalibrationAccept &accept,
-    std::span<const layerc::platform::EncodedTemplateAsset> owned = {});
+    std::span<const layerc::platform::EncodedTemplateAsset> owned = {},
+    Fl_Window *owner = nullptr, EditorAccessibility *accessibility = nullptr);
 
 } // namespace layerc::editor

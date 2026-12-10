@@ -102,6 +102,7 @@ public:
   void show();
   [[nodiscard]] bool shown() const;
   [[nodiscard]] Fl_Window *main_window() noexcept { return &window; }
+  [[nodiscard]] EditorAccessibility *accessibility_ptr() noexcept { return accessibility.get(); }
   void refresh_desktop_appearance();
 #ifdef _WIN32
   [[nodiscard]] bool sync_accessibility();

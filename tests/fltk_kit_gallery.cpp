@@ -16,6 +16,9 @@
 #include "profile_edit.hpp"
 #include "shortcuts_window.hpp"
 #include "tasks_window.hpp"
+#ifndef _WIN32
+#include "calibration_window.hpp"
+#endif
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "kit/access_keys.hpp"
@@ -688,6 +691,39 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
       tasks.hide();
     }
   }
+#ifndef _WIN32
+  {
+    struct CalibrationCapture {
+      const Gallery &gallery;
+      bool captured{};
+      static void drive(void *data) {
+        auto &self = *static_cast<CalibrationCapture *>(data);
+        auto *dialog = Fl::modal();
+        if (!dialog) return;
+        const auto shot = [&](const char *name, const char *state) {
+          self.gallery.page(name, state, dialog->w(), dialog->h(),
+                            [&](auto &surface) { surface.draw(dialog); });
+        };
+        shot("VisualCalibration", "production calibration dialog as opened, no capture session");
+        if (auto *apply = Capture::button(*dialog, "&Apply calibration")) apply->do_callback();
+        Fl::check();
+        expect(dialog->shown(), "gallery calibration refusal keeps the production dialog open");
+        shot("VisualCalibrationRefusal", "unsampled Apply refused in place under the failure mark");
+        self.captured = true;
+        dialog->hide();
+      }
+    } driver{gallery};
+    const auto &profile = app.session.document().profile();
+    auto seed = editor::CalibrationModel::open(profile, profile.cooldowns.front().id, std::nullopt);
+    if (expect(seed.has_value(), "gallery calibration has a selected cooldown")) {
+      Fl::add_timeout(0, CalibrationCapture::drive, &driver);
+      (void)editor::run_x11_calibration({}, std::move(*seed),
+                                        [](const auto &) { return std::string("Not used"); }, {}, &owner);
+      Fl::remove_timeout(CalibrationCapture::drive, &driver);
+      expect(driver.captured, "gallery captured the real visual calibration dialog");
+    }
+  }
+#endif
   app.session.new_profile();
   const int w = kit::scaled(320), h = kit::scaled(120);
   owner.begin();

@@ -239,9 +239,13 @@ struct LinuxVisualEditor::Impl {
         },
         .owner_window = owner.shown() ? std::bit_cast<std::uintptr_t>(fl_xid(&owner)) : 0,
         .wait = detail::fltk_calibration_pump(owner),
+        .owner = owner.shown() ? &owner : nullptr,
+        .accessibility = app.accessibility_ptr(),
     };
+    Fl_Widget_Tracker focus(Fl::focus());
     auto result = run_platform_calibration(host, session.document(), cooldown,
                                            std::move(*seed), accept, session.owned_template_assets());
+    if (auto *widget = focus.widget(); widget && owner.contains(widget)) (void)widget->take_focus();
     if (const auto *end = std::get_if<CalibrationEnd>(&result)) {
       if (*end == CalibrationEnd::cancelled)
         app.report(StatusKind::information, "Calibration cancelled. No calibration data or assets were written.");

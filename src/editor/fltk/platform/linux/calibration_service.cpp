@@ -8,10 +8,11 @@
 namespace layerc::editor {
 
 CalibrationRunResult run_platform_calibration(
-    const CalibrationHost &, const ProfileDocument &document,
+    const CalibrationHost &host, const ProfileDocument &document,
     const std::string &, CalibrationModel seed, const CalibrationAccept &accept,
     const std::span<const platform::EncodedTemplateAsset> owned) {
-  if (auto accepted = run_x11_calibration(document.path(), std::move(seed), accept, owned))
+  if (auto accepted = run_x11_calibration(document.path(), std::move(seed), accept, owned,
+                                          host.owner, host.accessibility))
     return std::move(*accepted);
   return CalibrationEnd::cancelled;
 }

@@ -97,7 +97,7 @@ class VisualWalk:
 
     def visual_apply(self: Any, label):
         self.click(self.find("button", "Apply calibration"), label)
-        self.until(lambda _: self.dialog() is None, "calibration did not close after Apply")
+        self.until(lambda _: self.dialog() is None, "calibration did not close after Apply calibration")
         outcome = self.text("Save / reload outcome")
         require("acknowledged" in outcome, f"calibration was not durably applied/reloaded: {outcome!r}")
         return outcome
@@ -156,7 +156,7 @@ class VisualWalk:
         before = self.visual_durable()
         self.calibrate("template-cancel-open")
         self.visual_import("reference-0.png", "template-cancel-import")
-        self.click(self.find("button", "Cancel calibration"), "template-cancelled")
+        self.click(self.find("button", "Cancel"), "template-cancelled")
         require(self.visual_durable() == before, "cancel published a template/module/base profile")
         self.calibrate("template-open")
         self.visual_start("template")
@@ -289,7 +289,7 @@ class VisualWalk:
         status = self.visual_status()
         time.sleep(1.0)
         require(self.visual_status() == status, "refused capture retained a polling timer")
-        self.click(self.find("button", "Cancel calibration"), "visual-stopped-close")
+        self.click(self.find("button", "Cancel"), "visual-stopped-close")
         require(self.visual_durable() == before, "lifecycle checks changed durable visual data")
         self.base_hash = self.profile()[0]["sha256"]
         return "unavailable isolated setting preserved, capture refusal visible; stopped view idle sample"

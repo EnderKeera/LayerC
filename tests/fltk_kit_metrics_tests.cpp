@@ -73,6 +73,8 @@ void fltk_kit_metrics_change_notifications() {
 #include "editor_color_chooser.hpp"
 #include "editor_file_chooser.hpp"
 #include "editor_scroll.hpp"
+#include "editor_style.hpp"
+#include "layerc/core/calibration_readiness.hpp"
 #include <FL/fl_draw.H>
 #include "editor_test_environment.hpp"
 #include "editor_tools.hpp"
@@ -607,9 +609,44 @@ void fltk_kit_dialog_control_geometry() {
 #else
   auto seed = editor::CalibrationModel::open(profile, profile.cooldowns.front().id, std::nullopt);
   if (expect(seed.has_value(), "the calibration fixture has a selected cooldown")) {
-    inspect_modal("LayerE — X11 visual calibration", [&] {
+    const int calibration_body = kit::body();
+    kit::set_body(14);
+    {
+      ModalProbe probe("LayerE — X11 visual calibration", [](Fl_Window &window) {
+        inspect_surface(window, "LayerE — X11 visual calibration");
+        int work_x{}, work_y{}, work_w{}, work_h{};
+        Fl::screen_work_area(work_x, work_y, work_w, work_h, window.screen_num());
+        auto *apply = control<Fl_Button>(window, "&Apply calibration");
+        auto *cancel = control<Fl_Button>(window, "&Cancel");
+        expect(window.w() <= work_w && window.h() <= work_h && apply && cancel &&
+                   apply->visible_r() && cancel->visible_r() && apply->y() == cancel->y() &&
+                   apply->x() < cancel->x() &&
+                   apply->y() + apply->h() <= window.h() && cancel->x() + cancel->w() <= window.w() &&
+                   editor::is_primary_button(*apply),
+               "the body-14 calibration dialog fits its work area with Apply before Cancel visible");
+        const std::function<editor::EditorStatusMark *(Fl_Group &)> find_mark =
+            [&find_mark](Fl_Group &group) -> editor::EditorStatusMark * {
+          for (int i = 0; i < group.children(); ++i) {
+            auto *child = group.child(i);
+            if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(child)) return mark;
+            if (auto *nested = dynamic_cast<Fl_Group *>(child))
+              if (auto *mark = find_mark(*nested)) return mark;
+          }
+          return nullptr;
+        };
+        auto *mark = find_mark(window);
+        expect(mark && mark->kind() == editor::StatusKind::none,
+               "the calibration dialog starts without a failure mark");
+        if (apply) apply->do_callback();
+        Fl::check();
+        auto *status = control<Fl_Multiline_Output>(window, "Capture / live match status");
+        expect(window.shown() && mark && mark->kind() == editor::StatusKind::failure && status &&
+                   std::string(status->value()) == core::calibration_sampling_required,
+               "an unsampled Apply is refused in place under the failure mark");
+      });
       (void)editor::run_x11_calibration({}, std::move(*seed), [](const auto &) { return std::string("Not used"); });
-    });
+    }
+    kit::set_body(calibration_body);
   }
 #endif
   app.main_window()->hide();

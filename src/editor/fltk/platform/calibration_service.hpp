@@ -13,8 +13,11 @@
 #include <string_view>
 #include <variant>
 
+class Fl_Window;
+
 namespace layerc::editor {
 
+class EditorAccessibility;
 class ProfileDocument;
 
 // Visual calibration is a platform service. Linux runs the in-process X11
@@ -32,6 +35,10 @@ struct CalibrationHost {
   std::uintptr_t owner_window{};
   // Pumps the editor loop for at most timeout; true if the owner closed.
   std::function<bool(std::chrono::milliseconds timeout)> wait;
+  // Optional editor window/accessibility handles for measured placement and
+  // announcements (the in-process Linux dialog; ignored by external hosts).
+  Fl_Window *owner{};
+  EditorAccessibility *accessibility{};
 };
 
 [[nodiscard]] CalibrationRunResult run_platform_calibration(

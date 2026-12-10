@@ -4,6 +4,7 @@
 // disposable GUI walkthrough.
 #include "editor_app.hpp"
 #include "editor_file_chooser.hpp"
+#include "editor_style.hpp"
 #include "a11y/fltk_semantics.hpp"
 #include "profile_edit.hpp"
 #include "automation_graph.hpp"
@@ -845,7 +846,7 @@ void visual_page_history_and_cancel() {
   const auto before = *app.session.document().visual();
 #ifndef _WIN32
   {
-    Answer cancel("Cancel calibration");
+    Answer cancel("&Cancel");
     visual_control<Fl_Button>(app, "Calibrate visual...").do_callback();
     expect(cancel.delivered(), "calibration Cancel belongs to the real modal");
   }
@@ -957,12 +958,27 @@ void exercise_calibration(void *data) {
   };
   auto &live = *dynamic_cast<Fl_Check_Button *>(control("Live preview"));
   auto &status = *dynamic_cast<Fl_Multiline_Output *>(control("Capture / live match status"));
-  auto *apply = control("Apply calibration");
+  auto *apply = control("&Apply calibration");
   expect(!apply->active(), "untouched calibration must disable Apply before any captured frame");
   apply->do_callback();
   expect(Fl::modal() == modal &&
              std::string(status.value()) == core::calibration_sampling_required,
          "programmatic Apply cannot bypass unsampled refusal or dismiss the draft");
+  {
+    const std::function<editor::EditorStatusMark *(Fl_Group &)> find_mark =
+        [&find_mark](Fl_Group &group) -> editor::EditorStatusMark * {
+      for (int i = 0; i < group.children(); ++i) {
+        auto *child = group.child(i);
+        if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(child)) return mark;
+        if (auto *nested = dynamic_cast<Fl_Group *>(child))
+          if (auto *mark = find_mark(*nested)) return mark;
+      }
+      return nullptr;
+    };
+    auto *mark = find_mark(*modal);
+    expect(mark && mark->kind() == editor::StatusKind::failure,
+           "the unsampled calibration refusal shows the failure mark");
+  }
   live.value(1); live.do_callback();
   expect(!live.value() && std::string(status.value()).find("Unavailable:") == 0,
          "capture without acknowledgement is refused visibly");
@@ -971,7 +987,7 @@ void exercise_calibration(void *data) {
     expect(!empty_target->active(), "LNX-05 a scan with no matching windows keeps the choice disabled");
     expect(std::string(status.value()).find("Unavailable:") == 0,
            "missing target has a visible unavailable reason");
-    control("Cancel calibration")->do_callback(); probe.delivered = true; return;
+    control("&Cancel")->do_callback(); probe.delivered = true; return;
   }
   control("Rescan windows")->do_callback();
   auto &target = *dynamic_cast<Fl_Choice *>(control("Calibration target window"));
@@ -992,12 +1008,12 @@ void exercise_calibration(void *data) {
   notice.value(0); notice.do_callback();
   expect(!live.value() && std::string(status.value()).find("Stopped.") == 0,
          "withdrawing acknowledgement stops the capture session");
-  control("Apply calibration")->do_callback();
+  control("&Apply calibration")->do_callback();
   if (probe.refuse_once) {
     expect(Fl::modal() == modal &&
                std::string(status.value()).find("Not applied: test refusal") == 0,
            "a refused Apply keeps the dialog and its draft open with the reason");
-    control("Apply calibration")->do_callback();
+    control("&Apply calibration")->do_callback();
   }
   probe.delivered = true;
 }
@@ -1040,6 +1056,26 @@ void calibration_mask_coalesced_pointer_strokes() {
   paint_rows(2);
   expect(std::all_of(image.alpha.begin(), image.alpha.end(), [](const auto alpha) { return alpha == 255; }),
          "a fully erased draft remains repairable by the restore brush");
+  // A region dragged before a resize must map to the same normalized
+  // profile coordinates after it: image_bounds() letterboxes from the
+  // current widget rect in both draw() and handle().
+  preview.tool = 0;
+  std::vector<core::NormalizedRegion> regions;
+  preview.selected = [&regions](const core::NormalizedRegion region) { regions.push_back(region); };
+  const auto drag_region = [&](const int x0, const int y0, const int x1, const int y1) {
+    Fl::e_keysym = FL_Button + FL_LEFT_MOUSE;
+    Fl::e_x = x0; Fl::e_y = y0;
+    expect(preview.handle(FL_PUSH) == 1, "begin a region drag at the resized preview");
+    Fl::e_x = x1; Fl::e_y = y1;
+    expect(preview.handle(FL_DRAG) == 1 && preview.handle(FL_RELEASE) == 1,
+           "finish a region drag at the resized preview");
+  };
+  drag_region(80, 80, 240, 160);
+  expect(regions.size() == 1, "the initial region drag reports one region");
+  preview.resize(0, 0, 160, 640);
+  drag_region(40, 280, 120, 320);
+  expect(regions.size() == 2 && regions[1] == regions[0],
+         "the same normalized region is dragged before and after the preview resize");
   preview.resize(0, 0, 0, 0);
   expect(preview.handle(FL_PUSH) == 0, "a collapsed preview refuses degenerate pointer coordinates");
 }
@@ -1159,7 +1195,7 @@ void calibration_unavailable_and_owned_capture() {
         expect(!live->value() && !notice->value() && !preview->frame &&
                    std::string(status->value()).find("changed identity") != std::string::npos,
                "live identity invalidation clears the frame and requires renewed capture consent");
-        find_control(*modal, "Cancel calibration")->do_callback(); probe.delivered = true;
+        find_control(*modal, "&Cancel")->do_callback(); probe.delivered = true;
       }
     } probe{.display = target.display, .window = target.window};
     Fl::add_timeout(.01, IdentityProbe::run, &probe);
