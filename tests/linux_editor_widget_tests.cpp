@@ -743,7 +743,7 @@ void editor_file_chooser_routing() {
     run("Export base JSON only", [&] { app.export_profile(false); });
     run("Export complete profile pack", [&] {
       prerequisite = false;
-      Answer selection("Export", [&] { prerequisite = true; });
+      Answer selection("&Export", [&] { prerequisite = true; });
       app.export_profile(true);
       expect(selection.delivered(), "Export pack shows the profile checklist first");
     });

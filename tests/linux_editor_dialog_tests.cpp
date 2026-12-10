@@ -436,26 +436,82 @@ void linux_editor_export_profile_checklist() {
     entries[i].profile.id = "profile-" + std::to_string(i);
     entries[i].profile.name = "Same visible name";
   }
+  const std::function<editor::EditorStatusMark *(Fl_Group &)> find_mark =
+      [&find_mark](Fl_Group &group) -> editor::EditorStatusMark * {
+    for (int i = 0; i < group.children(); ++i) {
+      auto *child = group.child(i);
+      if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(child)) return mark;
+      if (auto *nested = dynamic_cast<Fl_Group *>(child))
+        if (auto *mark = find_mark(*nested)) return mark;
+    }
+    return nullptr;
+  };
+  const std::function<Fl_Widget *(Fl_Group &, const std::string &)> find_label =
+      [&find_label](Fl_Group &group, const std::string &label) -> Fl_Widget * {
+    for (int i = 0; i < group.children(); ++i) {
+      auto *child = group.child(i);
+      if (child->label() && label == child->label()) return child;
+      if (auto *nested = dynamic_cast<Fl_Group *>(child))
+        if (auto *found = find_label(*nested, label)) return found;
+    }
+    return nullptr;
+  };
   {
     editor::ExportSelectionDialog dialog(entries, 1); dialog.show(); Fl::check();
     expect(dialog.profiles.size() == 3 && dialog.profiles[1]->value() &&
                !dialog.profiles[0]->value(),
            "the export checklist defaults to the selected saved profile");
-    find_button(dialog, "Select none")->do_callback();
-    find_button(dialog, "Export")->do_callback();
+    auto *export_button = find_button(dialog, "&Export");
+    auto *cancel_button = find_button(dialog, "&Cancel");
+    expect(export_button && cancel_button && export_button->x() < cancel_button->x() &&
+               export_button->y() == cancel_button->y(),
+           "the export footer orders Export before Cancel on one row");
+    auto *mark = find_mark(dialog);
+    expect(mark && !mark->visible_r(), "the status mark is hidden until an export refusal");
+    find_button(dialog, "Select &none")->do_callback();
+    export_button->do_callback();
     expect(dialog.shown() && !dialog.selection, "an empty export selection is refused");
-    dialog.profiles[0]->value(1); dialog.profiles[2]->value(1);
-    find_button(dialog, "Export")->do_callback();
+    expect(mark->visible_r() && mark->kind() == editor::StatusKind::failure &&
+               find_label(dialog, "Select at least one saved profile.") != nullptr,
+           "the refusal shows the failure mark and its reason in place");
+    dialog.profiles[0]->value(1); dialog.profiles[0]->do_callback();
+    expect(dialog.shown() && !mark->visible_r(), "checking a profile clears the refusal");
+    dialog.profiles[2]->value(1);
+    export_button->do_callback();
     expect(dialog.selection == std::vector<std::size_t>({0, 2}),
            "the export checklist accepts an arbitrary noncontiguous subset");
   }
   {
     editor::ExportSelectionDialog dialog(entries, 1); dialog.show(); Fl::check();
-    find_button(dialog, "Select all")->do_callback();
-    expect(std::ranges::all_of(dialog.profiles, [](auto *item) { return item->value(); }),
-           "Select all includes every profile");
-    find_button(dialog, "Cancel")->do_callback();
+    find_button(dialog, "Select &none")->do_callback();
+    find_button(dialog, "&Export")->do_callback();
+    auto *mark = find_mark(dialog);
+    expect(dialog.shown() && mark && mark->visible_r(), "the empty export refusal is showing");
+    find_button(dialog, "Select &all")->do_callback();
+    expect(std::ranges::all_of(dialog.profiles, [](auto *item) { return item->value(); }) &&
+               !mark->visible_r(),
+           "Select all includes every profile and clears the refusal");
+    find_button(dialog, "&Cancel")->do_callback();
     expect(!dialog.selection, "Cancel never returns an export intent");
+  }
+  {
+    std::vector<platform::StoredProfile> literal(3);
+    literal[0].profile.name = "Raid @ home & away";
+    literal[0].profile.id = "raid-1";
+    literal[1].profile.name = "Line\nbreak";
+    literal[1].profile.id = "line-2";
+    literal[2].profile.name = "Plain";
+    literal[2].profile.id = "plain-3";
+    editor::ExportSelectionDialog dialog(literal, 0); dialog.show(); Fl::check();
+    const auto at_name = editor::accessibility::accessible_name(*dialog.profiles[0]);
+    expect(at_name && *at_name == "Raid @ home & away (raid-1)" &&
+               dialog.profiles[0]->label() &&
+               std::string(dialog.profiles[0]->label()) == "Raid @@ home & away (raid-1)",
+           "'@' and '&' in a profile name stay literal text, never symbol or mnemonic syntax");
+    const auto control_name = editor::accessibility::accessible_name(*dialog.profiles[1]);
+    expect(control_name && *control_name == "\"Line\\nbreak (line-2)\"",
+           "control characters in a profile name are quoted, not drawn raw");
+    find_button(dialog, "&Cancel")->do_callback();
   }
 }
 

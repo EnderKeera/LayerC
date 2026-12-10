@@ -7,11 +7,10 @@
 #include "editor_scroll.hpp"
 #include "editor_style.hpp"
 #include "export_selection_window.hpp"
+#include "literal_text.hpp"
 #include "kit/check_box.hpp"
 #include "kit/dialog_keys.hpp"
 #include "kit/layout.hpp"
-
-#include "layerc/core/json.hpp"
 
 #include <FL/Fl.H>
 #include <FL/fl_draw.H>
@@ -34,29 +33,6 @@ constexpr auto review_hint = "Review the destinations before importing.";
 constexpr auto reviewed_hint = "Destinations reviewed. Check the filenames below, then choose Import.";
 constexpr auto empty_hint = "Select at least one profile to review.";
 constexpr int preferred_width = 440;
-
-std::string review_text(const std::string &value) {
-  // Do not let a line break or an embedded NUL change the visible destination.
-  if (std::ranges::any_of(value, [](unsigned char ch) { return ch < 32; })) {
-    std::string quoted;
-    core::json::append_quoted(quoted, value);
-    return quoted;
-  }
-  return value;
-}
-
-void literal_label(Fl_Widget &widget, const std::string &text) {
-  // FLTK's normal labels interpret @ as symbol syntax. The accessible name
-  // is the same literal text, not that syntax or a profile-supplied mnemonic.
-  std::string label;
-  for (const char ch : text) {
-    if (ch == '@') label += '@';
-    label += ch;
-  }
-  widget.shortcut_label(0);
-  widget.copy_label(label.c_str());
-  accessibility::set_accessible_name(widget, text);
-}
 
 Fl_Box &review_line(const char *text = nullptr) {
   auto &line = *new Fl_Box(0, 0, 0, 0, text);
@@ -392,12 +368,19 @@ void EditorApp::export_profile(const bool pack) {
   if (!selected) { report(StatusKind::failure, "Select a saved profile before exporting."); return; }
   std::vector<std::size_t> rows{*selected};
   if (pack) {
-    ExportSelectionDialog dialog(session.profiles().profiles, *selected);
-    apply_editor_appearance(appearance_, dialog, nullptr, nullptr);
-    dialog.show();
-    while (dialog.shown()) Fl::wait();
-    if (!dialog.selection) { report(StatusKind::information, "Export canceled. No files changed."); return; }
-    rows = std::move(*dialog.selection);
+    std::optional<std::vector<std::size_t>> chosen;
+    {
+      Fl_Widget_Tracker focus(Fl::focus());
+      {
+        ExportSelectionDialog dialog(session.profiles().profiles, *selected, &window,
+                                     accessibility.get());
+        dialog.run();
+        chosen = std::move(dialog.selection);
+      }
+      if (auto *widget = focus.widget(); widget && window.contains(widget)) (void)widget->take_focus();
+    }
+    if (!chosen) { report(StatusKind::information, "Export canceled. No files changed."); return; }
+    rows = std::move(*chosen);
   }
   const auto destination = pack
       ? choose_editor_file({*this, EditorFileRequest::Mode::save, "Export complete profile pack",

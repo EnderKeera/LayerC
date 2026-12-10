@@ -9,6 +9,7 @@
 #include "editor_test_environment.hpp"
 #include "editor_tools.hpp"
 #include "linux_editor_test_access.hpp"
+#include "export_selection_window.hpp"
 #include "import_review.hpp"
 #include "profile_edit.hpp"
 #include "shortcuts_window.hpp"
@@ -548,6 +549,25 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
       Fl::remove_timeout(Capture::modal, &imported);
       expect(imported.captured && !accepted, "gallery captures and cancels the real import review");
     }
+  }
+  {
+    std::vector<layerc::platform::StoredProfile> entries(3);
+    entries[0].profile.name = "Weekend raids";
+    entries[0].profile.id = "weekend-raids";
+    entries[1].profile.name = "Farm @ home & away";
+    entries[1].profile.id = "farm-away";
+    entries[2].profile.name = "Long-distance tournament practice evenings";
+    entries[2].profile.id = "tournament-practice";
+    editor::ExportSelectionDialog dialog(entries, 1, &owner);
+    dialog.show(); Fl::check();
+    gallery.page("ExportChecklist", "production checklist, selected profile checked and literal '@' and '&' names",
+                 dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
+    for (auto *profile : dialog.profiles) profile->value(0);
+    if (auto *export_button = Capture::button(dialog, "&Export")) export_button->do_callback();
+    expect(dialog.shown(), "gallery export refusal keeps the production dialog open");
+    gallery.page("ExportChecklistRefusal", "empty selection refused in place with its reason",
+                 dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
+    dialog.hide();
   }
   app.session.new_profile();
   const int w = kit::scaled(320), h = kit::scaled(120);

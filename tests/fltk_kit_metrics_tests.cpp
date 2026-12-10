@@ -421,6 +421,30 @@ void fltk_kit_dialog_control_geometry() {
     show_and_inspect(groups);
     editor::ExportSelectionDialog selection(app.session.profiles().profiles, 0);
     show_and_inspect(selection);
+    {
+      std::vector<platform::StoredProfile> many(64);
+      for (std::size_t i{}; i < many.size(); ++i) {
+        many[i].profile.name = "Profile " + std::to_string(i);
+        many[i].profile.id = "profile-" + std::to_string(i);
+      }
+      editor::ExportSelectionDialog dialog(many, 0);
+      dialog.show(); Fl::check();
+      int work_x{}, work_y{}, work_w{}, work_h{};
+      Fl::screen_work_area(work_x, work_y, work_w, work_h, dialog.screen_num());
+      auto *export_button = control<Fl_Button>(dialog, "&Export");
+      auto *cancel_button = control<Fl_Button>(dialog, "&Cancel");
+      expect(dialog.profiles.size() == 64 && dialog.w() <= work_w && dialog.h() <= work_h,
+             "the 64-row export dialog fits its work area");
+      expect(export_button && cancel_button && export_button->visible_r() &&
+                 cancel_button->visible_r() && export_button->y() == cancel_button->y() &&
+                 export_button->x() < cancel_button->x() &&
+                 export_button->y() + export_button->h() <= dialog.h(),
+             "the 64-row export dialog keeps Export before Cancel in a visible action row");
+      dialog.profiles.back()->take_focus(); Fl::check();
+      expect(Fl::focus() == dialog.profiles.back(),
+             "the last of 64 export check boxes is keyboard reachable");
+      dialog.hide();
+    }
     editor::PanelItemDialog item(profile, std::nullopt, std::nullopt,
                                  [](const auto &) { return std::nullopt; });
     show_and_inspect(item);
