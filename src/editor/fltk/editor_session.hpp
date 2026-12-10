@@ -42,6 +42,8 @@ struct SessionSaveOutcome {
 struct ImportRow {
   std::string name;
   std::string filename;
+  // Collision in the initial preview; retain the row's replacement affordance
+  // across subsequent reviews of its selected action.
   bool collides{};
   layerc::bundle::ImportAction action{layerc::bundle::ImportAction::copy};
 };
@@ -167,10 +169,10 @@ public:
                                              const std::vector<std::size_t> &rows);
   [[nodiscard]] std::variant<ImportPlan, std::string>
   plan_import(const std::filesystem::path &source);
-  // Rebind the entire winning effect set after any action changes. The UI
-  // displays the returned destinations before accepting this plan.
-  [[nodiscard]] std::variant<ImportPlan, std::string> review_import(ImportPlan plan);
-  [[nodiscard]] OperationOutcome import_pack(const ImportPlan &plan);
+  // Rebind the entire winning effect set after any action changes. Update the
+  // reviewed destinations only on success; a refusal leaves choices editable.
+  [[nodiscard]] std::optional<std::string> review_import(ImportPlan &plan);
+  [[nodiscard]] OperationOutcome import_pack(const ImportPlan &plan, bool pending_fields = false);
 
 private:
   void mark_changed(bool text_change = false);

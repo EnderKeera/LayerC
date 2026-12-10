@@ -22,7 +22,7 @@ from cases import EXPECTED  # noqa: E402 -- the ordered required-case manifest
 from device_walkthrough import DeviceWalk  # noqa: E402
 from items_walkthrough import ItemsWalk  # noqa: E402
 from overlay_walkthrough import OverlayWalk  # noqa: E402
-from parity_walkthrough import ParityWalk  # noqa: E402
+from parity_walkthrough import IMPORT, ParityWalk, reviewed_destinations  # noqa: E402
 from runtime_walkthrough import RuntimeWalk  # noqa: E402
 from tools_walkthrough import ToolsWalk  # noqa: E402
 from visual_walkthrough import VisualWalk  # noqa: E402
@@ -477,21 +477,28 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         self.until(lambda n: any("not-utf8" in x["name"] and "\ufffd" in x["name"] for x in n) or None,
                    "the chooser's non-UTF-8 file name was not exported as valid UTF-8")
         self.choose("Import", exchange + "/exported.json", "import-cancel-chosen")
-        self.until(lambda _: self.dialog(), "import did not review the collision")
-        self.press("Cancel import", "import-cancelled")
+        self.until(lambda n: self.window_open(IMPORT, n), "import checklist did not open")
+        self.press("Review", "import-cancel-reviewed")
+        self.press("Cancel", "import-cancelled")
         check(set(self.store()) == before, "a cancelled import wrote profiles")
         self.key("ctrl+o", "import-open")
         self.choose("Import", exchange + "/exported.json", "import-chosen")
-        prompts = []
-        for button in ("Include", "Copy", "Import"):
-            found = self.until(lambda _: self.dialog(), f"import stopped before {button}")
-            prompts.append(" | ".join(n["name"] for n in found[1] if n["role"] == "label"
-                                      and n["name"] != "?"))
-            self.press(button, f"import-{button.lower()}")
-        check("collision" in prompts[0], f"collision was not reported: {prompts[0]!r}")
+        self.until(lambda n: self.window_open(IMPORT, n), "import checklist did not open")
+        self.press("Select none", "import-empty")
+        found = self.dialog()
+        check(found and not any(n["enabled"] for n in found[1] if n["name"] in ("Review", "Import")),
+              "empty import still offered a final action")
+        self.press("Select all", "import-included")
+        self.press("Review", "import-reviewed")
+        destinations = reviewed_destinations(self.dialog())
+        check(len(destinations) == 1 and destinations[0].endswith(" — copy"),
+              f"review did not show a copy destination: {destinations!r}")
+        check(set(self.store()) == before, "review published a profile before confirmation")
+        self.press("Import", "import-confirmed")
         added = set(self.until(lambda _: set(self.store()) - before or None,
                                "import added no profile"))
-        check(len(added) == 1, f"import added {sorted(added)}")
+        check(added == {destinations[0].removesuffix(" — copy")},
+              f"import wrote {sorted(added)} instead of {destinations[0]!r}")
         self.notes["imported"] = sorted(added)
         return (f"exported saved bytes; cancelled import wrote nothing; copied import {sorted(added)[0]}; "
                 "a non-UTF-8 file name was exported with U+FFFD")

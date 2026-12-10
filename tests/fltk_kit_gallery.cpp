@@ -9,6 +9,7 @@
 #include "editor_test_environment.hpp"
 #include "editor_tools.hpp"
 #include "linux_editor_test_access.hpp"
+#include "import_review.hpp"
 #include "profile_edit.hpp"
 #include "shortcuts_window.hpp"
 #include "layerc/core/profile.hpp"
@@ -484,10 +485,27 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     const Gallery &gallery;
     const char *name, *states;
     bool captured{};
+    const char *action{};
+    static Fl_Button *button(Fl_Group &group, std::string_view label) {
+      for (int i = 0; i < group.children(); ++i) {
+        auto *child = group.child(i);
+        if (auto *candidate = dynamic_cast<Fl_Button *>(child);
+            candidate && candidate->label() && candidate->label() == label)
+          return candidate;
+        if (auto *nested = child->as_group())
+          if (auto *match = button(*nested, label)) return match;
+      }
+      return nullptr;
+    }
     static void modal(void *data) {
       auto &self = *static_cast<Capture *>(data);
       if (auto *dialog = Fl::modal()) {
         struct Close { Fl_Window &window; ~Close() { window.hide(); } } close{*dialog};
+        if (self.action) {
+          auto *action = button(*dialog, self.action);
+          if (!expect(action && action->active_r(), "gallery dialog has its review action")) return;
+          action->do_callback();
+        }
         self.gallery.page(self.name, self.states, dialog->w(), dialog->h(),
                           [&](auto &surface) { surface.draw(dialog); });
         self.captured = true;
@@ -519,6 +537,18 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
   editor::EditorApp app;
   // The isolated preview needs a draft, not the shell's autosave/status wiring.
   app.session.set_change_listener({});
+  const auto input = app.session.directory().parent_path() / "gallery.json";
+  if (expect(app.session.export_json(input, 0).ok, "export a copy of the disposable gallery profile")) {
+    auto review = app.session.plan_import(input);
+    if (auto *plan = std::get_if<editor::ImportPlan>(&review);
+        expect(plan && plan->rows.size() == 1 && plan->rows[0].collides, "gallery import has a collision")) {
+      Capture imported{gallery, "ImportReview", "reviewed copy destination, original preserved", false, "&Review"};
+      Fl::add_timeout(0, Capture::modal, &imported);
+      const bool accepted = editor::review_profile_import(owner, app.session, *plan, nullptr);
+      Fl::remove_timeout(Capture::modal, &imported);
+      expect(imported.captured && !accepted, "gallery captures and cancels the real import review");
+    }
+  }
   app.session.new_profile();
   const int w = kit::scaled(320), h = kit::scaled(120);
   owner.begin();

@@ -5,6 +5,7 @@ from automation_walkthrough import require
 
 GROUPS = "Cooldown groups — LayerE"
 EXPORT = "Select profiles to export — LayerE"
+IMPORT = "Import profiles — LayerE"
 EXPECTED = {
     "cooldown-groups": "Create a shared pool, refuse invalid timing without a write, "
                        "save its charge/recovery controls, undo/redo, cancel an edit, "
@@ -16,14 +17,11 @@ EXPECTED = {
 
 
 def reviewed_destinations(dialog):
-    """FLTK message boxes expose their message as a label name, not text."""
-    if not dialog:
+    if not dialog or dialog[0]["name"] != IMPORT:
         return []
-    for node in dialog[1]:
-        message = node.get("name", "")
-        if node.get("role") == "label" and message.startswith("Reviewed destinations:\n"):
-            return [line for line in message.splitlines()[1:] if line]
-    return []
+    return [node["name"] for node in dialog[1] if node["role"] == "label" and
+            node["name"].endswith((" — copy", " — replace"))]
+
 
 class ParityWalk:
     def open_groups(self: Any, label):
@@ -82,8 +80,8 @@ class ParityWalk:
         self.focus("LayerE", "checklist-focused")
         self.select_fixture("checklist-fixture")
         self.key("ctrl+alt+shift+e", "checklist-open")
-        nodes = self.until(lambda n: self.window_open(EXPORT, n) and n,
-                           "Export pack did not open its profile checklist")
+        self.until(lambda n: self.window_open(EXPORT, n),
+                   "Export pack did not open its profile checklist")
         dialog = self.dialog()
         require(dialog and dialog[0]["name"] == EXPORT, "the checklist is not the active dialog")
         items = [n for n in dialog[1] if n["role"] == "check box"]
@@ -92,9 +90,11 @@ class ParityWalk:
         self.press("Export", "checklist-empty-refused")
         require(self.window_open(EXPORT, self.nodes()), "an empty checklist closed")
         # Snapshot handles are not reused: every input grounds on a fresh tree.
-        names = [items[0]["name"], items[-1]["name"]]
-        for index, name in enumerate(names):
-            self.click(self.find("check box", name), f"checklist-picked-{index}")
+        labels = [items[0]["name"], items[-1]["name"]]
+        # Export qualifies names with saved IDs; import displays the names alone.
+        names = [label.rsplit(" (", 1)[0] for label in labels]
+        for index, label in enumerate(labels):
+            self.click(self.find("check box", label), f"checklist-picked-{index}")
         self.press("Export", "checklist-confirmed")
         self.choose("Export", self.state()["exchange"] + "/selected.layercprofile", "checklist-pack")
         require("selected.layercprofile" in self.state()["exchangeFiles"], "selected pack was not written")
@@ -103,10 +103,11 @@ class ParityWalk:
         # reach the summary rather than exporting every saved profile.
         self.key("ctrl+o", "checklist-review-open")
         self.choose("Import", self.state()["exchange"] + "/selected.layercprofile", "checklist-review")
-        for index in range(2):
-            self.until(lambda n: self.dialog(), "the pack did not offer the selected profile")
-            self.press("Include", f"checklist-review-include-{index}")
-            self.press("Copy", f"checklist-review-copy-{index}")
+        self.until(lambda n: self.window_open(IMPORT, n), "the pack checklist did not open")
+        found = self.dialog()
+        require(found and sorted(n["name"] for n in found[1] if n["role"] == "check box") == sorted(names),
+                "the pack did not offer exactly the two exported profiles")
+        self.press("Review", "checklist-reviewed")
         destinations = self.until(lambda _: reviewed_destinations(self.dialog()),
                                   "the exported pack did not reach its reviewed summary")
         require(len(destinations) == 2 and all(" — copy" in row for row in destinations),

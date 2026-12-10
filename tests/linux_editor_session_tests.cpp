@@ -2,7 +2,6 @@
 #include "profile_mutations.hpp"
 #include "profile_edit.hpp"
 #include "automation_presets.hpp"
-#include "automation_graph.hpp"
 #include "automation_simulator.hpp"
 #include "layerc/platform/text.hpp"
 #include "visual_calibration.hpp"
@@ -17,7 +16,6 @@
 #include "layerc/platform/win32_handle.hpp"
 #endif
 
-#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -275,9 +273,7 @@ void reviewed_import_export() {
   plan->rows.front().action = bundle::ImportAction::skip;
   expect(!session.import_pack(*plan).ok,
          "changing an import action requires a new complete preview");
-  result = session.review_import(std::move(*plan));
-  plan = std::get_if<editor::ImportPlan>(&result);
-  if (!expect(plan && session.import_pack(*plan).ok &&
+  if (!expect(!session.review_import(*plan) && session.import_pack(*plan).ok &&
                   session.profiles().profiles.size() == 1 &&
                   layerc::test::read_file(fixture.path) == original,
               "a reviewed skip publishes nothing")) return;
@@ -290,9 +286,9 @@ void reviewed_import_export() {
   plan = std::get_if<editor::ImportPlan>(&result);
   if (!expect(plan != nullptr, "plain validated JSON uses the same reviewed importer")) return;
   plan->rows.front().action = bundle::ImportAction::replace;
-  result = session.review_import(std::move(*plan));
-  plan = std::get_if<editor::ImportPlan>(&result);
-  if (!expect(plan != nullptr, "review a JSON replacement of the original")) return;
+  if (!expect(!session.review_import(*plan), "review a JSON replacement of the original")) return;
+  expect(!session.import_pack(*plan, true).ok && layerc::test::read_file(fixture.path) == original,
+         "replacement preserves an unapplied editor field buffer and the saved profile");
   expect(!session.edit([](auto &profile) { profile.name = "Pending"; }),
          "prepare an edit before import");
   expect(!session.import_pack(*plan).ok && session.document().dirty(),

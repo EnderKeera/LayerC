@@ -1,7 +1,7 @@
 """File and Tools menu cases: Options, Save As, profiles folder, Split grouped
 bars and editor Appearance. Real X input only."""
-from copy import deepcopy
 import json
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -158,7 +158,7 @@ class ToolsWalk:
         external.write_text(json.dumps(fixture, ensure_ascii=False) + "\n", encoding="utf-8")
         self.key("ctrl+o", "split-import-open")
         self.choose("Import", str(external), "split-import-chosen")
-        for button in ("Include", "Import"):
+        for button in ("Review", "Import"):
             self.until(lambda _: self.dialog(), f"split import stopped before {button}")
             self.press(button, "split-import-" + button.lower())
         added = self.until(lambda _: set(self.store()) - before or None,

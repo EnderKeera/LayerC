@@ -10,7 +10,12 @@
 #include "editor_scroll.hpp"
 #include "editor_style.hpp"
 #include "fltk_a11y_snapshot_support.hpp"
+#include "kit/check_box.hpp"
 #include "kit/layout.hpp"
+#include "import_review.hpp"
+#include "editor_session.hpp"
+#include "profile_edit.hpp"
+#include "layerc/core/profile.hpp"
 #include "editor_test_environment.hpp"
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
@@ -479,6 +484,109 @@ void named_color_chooser_and_roles() {
   }
   owner.hide();
 }
+
+void import_review_checks_destinations() {
+  const layerc::test::EditorTestEnvironment isolated("layerc-import-review");
+  const auto directory = layerc::platform::profile_directory();
+  const auto source = isolated.path() / "incoming.json";
+  const auto existing = directory / "existing.json";
+  const auto collision = directory / source.filename();
+  auto profile = editor::make_new_profile();
+  profile.game.executable_name = "review.exe";
+  profile.name = "@Profile & Tools";
+  const auto original = layerc::core::serialize_profile_json(profile);
+  profile.id += "-other";
+  const auto other = layerc::core::serialize_profile_json(profile);
+  if (!expect(layerc::test::write_file(source, original) &&
+              layerc::test::write_file(existing, original) &&
+              layerc::test::write_file(collision, other), "seed separate ID and filename conflicts"))
+    return;
+
+  editor::EditorSession session(directory);
+  auto result = session.plan_import(source);
+  auto *plan = std::get_if<editor::ImportPlan>(&result);
+  if (!expect(plan && plan->rows.size() == 1 && plan->rows[0].collides,
+              "initial import offers the colliding row")) return;
+  Fl_Window owner(400, 250);
+  Fl_Button opener(12, 12, 100, editor::kit::metric(editor::kit::Metric::control_height), "Opener");
+  owner.end(); owner.show(); opener.take_focus(); Fl::check();
+  std::string reviewed_filename;
+  {
+    DuringModal probe([&](Fl_Window &modal) {
+      auto *all = control<Fl_Button>(modal, "Select &all");
+      auto *none = control<Fl_Button>(modal, "Select &none");
+      auto *review = control<Fl_Button>(modal, "&Review");
+      auto *import = control<Fl_Button>(modal, "&Import");
+      auto *check = control<editor::kit::CheckBox>(modal, profile.name);
+      auto *action = control<editor::EditorChoice>(modal, "Action for " + profile.name);
+      if (!expect(all && none && review && import && check && action, "import exposes all review controls")) {
+        modal.hide();
+        return;
+      }
+      a11y::FltkTree tree;
+      const auto initial = tree.snapshot();
+      const auto *row = find(tree, initial, *check);
+      expect(row && row->role == a11y::Role::check_box && row->states.checked &&
+                 row->name == profile.name && row->description == "Existing profile collision." &&
+                 Fl::focus() == check && action->value() == 0 && !import->active_r(),
+             "included row has its literal name, collision description, focus and safe Copy default");
+
+      none->do_callback();
+      expect(!check->value() && !action->active_r() && !review->active_r() && !import->active_r(),
+             "empty selection disables every review and commit path");
+      all->do_callback();
+      expect(check->value() && action->active_r() && review->active_r(), "Select all restores inclusion");
+      action->value(1); action->do_callback();
+      review->do_callback();
+      const auto failure = editor::accessibility::accessible_description(*import);
+      expect(modal.shown() && !import->active_r() &&
+                 failure.find("conflict with different files") != std::string::npos &&
+                 failure.find("No files changed.") != std::string::npos,
+             "ambiguous replacement is refused in place with an accessible explanation");
+      action->value(0); action->do_callback();
+      review->take_focus();
+      review->do_callback();
+      review->do_callback();
+      reviewed_filename = plan->rows[0].filename;
+      const auto destination = reviewed_filename + " — copy";
+      expect(modal.shown() && import->active_r() && reviewed_filename != collision.filename().string() &&
+                 control<Fl_Box>(modal, destination) &&
+                 editor::accessibility::accessible_description(*check) == destination,
+             "review twice shows the exact copy destination without accepting");
+      check->value(0); check->do_callback();
+      expect(!import->active_r() && !control<Fl_Box>(modal, destination),
+             "changing a reviewed choice disables Import and removes the stale destination");
+      all->do_callback(); review->do_callback();
+      const int old_key = Fl::e_keysym, old_state = Fl::e_state;
+      Fl::e_keysym = FL_Escape; Fl::e_state = 0;
+      expect(modal.handle(FL_KEYDOWN) == 1 && !modal.shown(), "Escape cancels a reviewed import");
+      Fl::e_keysym = old_key; Fl::e_state = old_state;
+      if (modal.shown()) modal.hide();
+    });
+    expect(!editor::review_profile_import(owner, session, *plan, nullptr) && Fl::focus() == &opener,
+           "closed review restores its opener without accepting");
+  }
+  expect(!reviewed_filename.empty() && !std::filesystem::exists(directory / reviewed_filename) &&
+             layerc::test::read_file(existing) == original && layerc::test::read_file(collision) == other,
+         "failed, previewed, and canceled choices do not publish files");
+
+  {
+    DuringModal probe([&](Fl_Window &modal) {
+      auto *review = control<Fl_Button>(modal, "&Review");
+      auto *import = control<Fl_Button>(modal, "&Import");
+      if (expect(review && import, "second review has separate actions")) {
+        review->do_callback();
+        if (expect(import->active_r(), "a valid review authorizes final confirmation"))
+          import->do_callback();
+      }
+      if (modal.shown()) modal.hide();
+    });
+    expect(editor::review_profile_import(owner, session, *plan, nullptr) &&
+               !std::filesystem::exists(directory / plan->rows[0].filename),
+           "accepting the dialog returns a reviewed plan without publishing");
+  }
+  owner.hide();
+}
 } // namespace
 void linux_editor_review_regressions() {
   layerc::test::ScopedEnvironment backend("FLTK_BACKEND", std::filesystem::path("x11"));
@@ -488,4 +596,5 @@ void linux_editor_review_regressions() {
   popup_owner_changes_during_dispatch();
   text_dialog_layouts();
   named_color_chooser_and_roles();
+  import_review_checks_destinations();
 }

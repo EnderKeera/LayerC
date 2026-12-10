@@ -559,7 +559,7 @@ EditorSession::plan_import(const std::filesystem::path &source) {
   return plan;
 }
 
-std::variant<ImportPlan, std::string> EditorSession::review_import(ImportPlan plan) {
+std::optional<std::string> EditorSession::review_import(ImportPlan &plan) {
   if (plan.rows.size() != plan.reviewed.size())
     return std::string("Import failed: the reviewed plan is incomplete.");
   auto choices = plan.reviewed;
@@ -568,18 +568,16 @@ std::variant<ImportPlan, std::string> EditorSession::review_import(ImportPlan pl
     choices[index].expected_target.reset();
     choices[index].require_absent = false;
   }
-  const auto preview = bundle::preview_profile_import(plan.pack, choices, directory_);
+  auto preview = bundle::preview_profile_import(plan.pack, choices, directory_);
   if (preview.error) return pack_error_text("Import preview failed", *preview.error);
-  plan.reviewed = preview.choices;
-  for (std::size_t index = 0; index < preview.entries.size(); ++index) {
+  plan.reviewed = std::move(preview.choices);
+  for (std::size_t index = 0; index < preview.entries.size(); ++index)
     plan.rows[index].filename = platform::path_to_utf8(
         preview.entries[index].target.filename()).value_or("Profile file");
-    plan.rows[index].collides = preview.entries[index].collides;
-  }
-  return plan;
+  return std::nullopt;
 }
 
-OperationOutcome EditorSession::import_pack(const ImportPlan &plan) {
+OperationOutcome EditorSession::import_pack(const ImportPlan &plan, const bool pending_fields) {
   if (plan.rows.size() != plan.reviewed.size())
     return {StatusKind::failure, false, "Import failed: the reviewed plan is incomplete."};
   std::vector<bundle::ImportChoice> choices;
@@ -597,7 +595,7 @@ OperationOutcome EditorSession::import_pack(const ImportPlan &plan) {
         return choice.action != bundle::ImportAction::skip &&
                is_document_path(document_, *choice.expected_target);
       });
-  if (replaces_current && has_unsaved_changes())
+  if (replaces_current && (pending_fields || has_unsaved_changes()))
     return {StatusKind::failure, false, "Save or discard the open profile's edits before replacing it."};
   const auto path = document_.path();
   const auto result = bundle::import_profile_pack(plan.pack, choices, directory_);
