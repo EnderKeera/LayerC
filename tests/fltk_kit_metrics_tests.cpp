@@ -714,6 +714,110 @@ void fltk_kit_dialog_control_geometry() {
       expect(fits_clip.text == "Dash", "fitting clip text is unchanged");
     }
     {
+      core::GameProfile readme_profile = profile;
+      if (!readme_profile.panels.empty() && !readme_profile.cooldowns.empty()) {
+        auto &readme_panel = readme_profile.panels.front();
+        readme_panel.style = core::PanelStyle::bar;
+        readme_panel.bar.text_color = 0xF1F5F7U;
+        readme_panel.bar.fill_color = 0x50BAC8U;
+        readme_profile.cooldowns.front().name = "A";
+      }
+      core::GameProfile passing_profile = profile;
+      if (!passing_profile.panels.empty() &&
+          !passing_profile.cooldowns.empty()) {
+        auto &passing_panel = passing_profile.panels.front();
+        passing_panel.style = core::PanelStyle::bar;
+        passing_panel.bar.text_color = 0x141414U;
+        passing_panel.bar.background_color = 0xFFFFFFU;
+        passing_panel.bar.border_color = 0x141414U;
+        passing_panel.bar.fill_color = 0x6E8FB8U;
+        passing_profile.cooldowns.front().name = "A";
+      }
+      const auto preview_description =
+          [](editor::PanelItemDialog &dialog) {
+            editor::ItemPreview *found = nullptr;
+            const std::function<void(Fl_Group &)> visit =
+                [&](Fl_Group &group) {
+                  for (int i = 0; i < group.children() && !found; ++i) {
+                    auto *child = group.child(i);
+                    if (auto *candidate =
+                            dynamic_cast<editor::ItemPreview *>(child))
+                      found = candidate;
+                    else if (auto *nested = child->as_group())
+                      visit(*nested);
+                  }
+                };
+            if (auto *group = dialog.as_group()) visit(*group);
+            return found ? editor::accessibility::accessible_description(*found)
+                         : std::string{};
+          };
+      const auto contains = [](const std::string &text, const char *word) {
+        return text.find(word) != std::string::npos;
+      };
+      const auto described = [&](const core::GameProfile &dialog_profile) {
+        editor::PanelItemDialog dialog(
+            dialog_profile, std::nullopt, std::nullopt,
+            [](const auto &) { return std::nullopt; }, nullptr, "",
+            dialog_profile.panels.front());
+        dialog.show();
+        Fl::check();
+        const auto text = preview_description(dialog);
+        dialog.hide();
+        return text;
+      };
+      const auto failing = described(readme_profile);
+      expect(contains(failing, "Light text #F1F5F7 on the fill #50BAC8") &&
+                 contains(failing, "try #141414"),
+             "readability lines warn text against the fill with the "
+             "#141414 suggestion");
+      const auto passing = described(passing_profile);
+      expect(!contains(passing, "is only") &&
+                 !contains(passing, "is cut to fit"),
+             "a passing profile has no readability lines");
+      {
+        std::optional<editor::PanelItemDraft> saved;
+        editor::PanelItemDialog dialog(
+            readme_profile, std::nullopt, std::nullopt,
+            [&](const auto &draft) {
+              saved = draft;
+              return std::nullopt;
+            });
+        dialog.show();
+        Fl::check();
+        auto *kind_field = control<Fl_Choice>(dialog, "Item type");
+        auto *custom = control<Fl_Check_Button>(dialog, "Custom label");
+        auto *label = control<Fl_Input>(dialog, "Item label");
+        auto *primary = control<Fl_Button>(dialog, "&Add item");
+        const int kind_y_before = kind_field ? kind_field->y() : -1;
+        if (custom && label) {
+          custom->value(1);
+          custom->do_callback();
+          label->value("A very long custom label that cannot fit the card");
+          label->do_callback();
+        }
+        Fl::check();
+        const auto long_text = preview_description(dialog);
+        expect(contains(long_text,
+                        "A very long custom label that cannot fit the card") &&
+                   contains(long_text, "is cut to fit the"),
+               "a long label gives the cut readability line in the "
+               "description");
+        expect(kind_field && kind_field->y() == kind_y_before && primary &&
+                   primary->active() &&
+                   primary->y() + primary->h() <= dialog.h(),
+               "with readability lines the footer stays visible and the "
+               "left column does not move");
+        if (primary) primary->do_callback();
+        Fl::check();
+        expect(saved.has_value() &&
+                   saved->item.label ==
+                       "A very long custom label that cannot fit the card",
+               "readability lines never block saving and the draft is "
+               "unchanged");
+        dialog.hide();
+      }
+    }
+    {
       core::AutomationProfile show_automation;
       core::AutomationVariable count_variable;
       count_variable.id = "count";

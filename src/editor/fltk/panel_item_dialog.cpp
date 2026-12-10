@@ -6,6 +6,7 @@
 #include "editor_pages.hpp"
 #include "editor_popup.hpp"
 #include "profile_edit.hpp"
+#include "editor_color.hpp"
 #include "item_preview.hpp"
 #include "layerc/core/cooldown_engine.hpp"
 #include "layerc/core/panel_geometry.hpp"
@@ -19,6 +20,7 @@
 #include <FL/fl_draw.H>
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <string>
 #include <type_traits>
@@ -87,6 +89,138 @@ int widest_label(const std::initializer_list<const char *> labels) {
     return row.active ? "Lit" : "Off";
   }
   return row.value_text;
+}
+
+[[nodiscard]] std::string hex_color(const std::uint32_t color) {
+  char buffer[8]{};
+  std::snprintf(buffer, sizeof(buffer), "#%06X", color & 0xFFFFFFU);
+  return buffer;
+}
+
+[[nodiscard]] std::string ratio_text(const double ratio) {
+  char buffer[16]{};
+  std::snprintf(buffer, sizeof(buffer), "%.1f", ratio);
+  return buffer;
+}
+
+void add_line(std::vector<std::string> &lines, std::string line) {
+  if (std::ranges::find(lines, line) == lines.end())
+    lines.push_back(std::move(line));
+}
+
+// One readability warning: the pair, its ratio and the threshold. A light
+// text color that fails also gets the dark ink suggestion, per the
+// Readability rule, when that ink actually reads better on the same ground.
+void contrast_line(std::vector<std::string> &lines, const std::uint32_t text,
+                   const std::uint32_t against, const char *ground,
+                   const double minimum) {
+  const double ratio = rgb_contrast_ratio(text, against);
+  if (ratio >= minimum) return;
+  const bool light = rgb_relative_luminance(text) >= 0.5 &&
+                     rgb_contrast_ratio(dark_ink, against) > ratio;
+  std::string line = light ? "Light text " : "Text ";
+  line += hex_color(text) + " on " + ground + " " + hex_color(against) +
+          " is only " + ratio_text(ratio) + ":1 (needs " +
+          ratio_text(minimum) + ":1)";
+  line += light ? "; try " + hex_color(dark_ink) + "." : std::string{"."};
+  add_line(lines, std::move(line));
+}
+
+// The largest op of `kind` painted before `index` whose rect contains the
+// text op's centre: the ground, edge or card the text actually sits in.
+[[nodiscard]] const OverlayPreviewOp *enclosing_op(
+    const OverlayPreviewPaint &paint, const std::size_t index,
+    const OverlayPreviewOp::Kind kind) {
+  const auto &op = paint.ops[index];
+  const int center_x = op.x + op.width / 2;
+  const int center_y = op.y + op.height / 2;
+  const OverlayPreviewOp *best = nullptr;
+  int best_area = -1;
+  for (std::size_t prior = 0; prior < index; ++prior) {
+    const auto &candidate = paint.ops[prior];
+    if (candidate.kind != kind || center_x < candidate.x ||
+        center_x >= candidate.x + candidate.width || center_y < candidate.y ||
+        center_y >= candidate.y + candidate.height)
+      continue;
+    const int area = candidate.width * candidate.height;
+    if (area > best_area) {
+      best_area = area;
+      best = &candidate;
+    }
+  }
+  return best;
+}
+
+// Readability lines for the draft item as presented: text against its
+// ground and the panel background at 4.5:1, marks against the background
+// at 3:1, and a label the painter cuts to fit its rectangle. Derived from
+// the painted ops, so the lines match what the well draws.
+[[nodiscard]] std::vector<std::string> readability_lines_for(
+    const core::Panel &panel,
+    const std::vector<core::ItemPresentation> &rows,
+    const OverlayPreviewPaint &paint, const std::string &draft_id) {
+  std::vector<std::string> lines;
+  const auto row = std::ranges::find(rows, draft_id,
+                                     &core::ItemPresentation::item_id);
+  if (row == rows.end() || row->label.empty()) return lines;
+  // The bar painter composes label and state into one text op; match a
+  // text op that starts with the label as well as the exact card label.
+  const bool bar_style = panel.style == core::PanelStyle::bar;
+  std::uint32_t background = panel.bar.background_color;
+  if (!bar_style) {
+    for (const auto &candidate : paint.ops) {
+      if (candidate.kind == OverlayPreviewOp::Kind::fill) {
+        background = candidate.rgb;
+        break;
+      }
+    }
+  }
+  for (std::size_t index = 0; index < paint.ops.size(); ++index) {
+    const auto &op = paint.ops[index];
+    if (op.kind != OverlayPreviewOp::Kind::text ||
+        !(op.text == row->label || op.text.rfind(row->label, 0) == 0))
+      continue;
+    contrast_line(lines, op.rgb, background, "the background", 4.5);
+    const int center_x = op.x + op.width / 2;
+    const int center_y = op.y + op.height / 2;
+    bool fill_behind = false;
+    for (std::size_t prior = 0; prior < index && !fill_behind; ++prior) {
+      const auto &candidate = paint.ops[prior];
+      fill_behind =
+          candidate.kind == OverlayPreviewOp::Kind::fill &&
+          candidate.rgb == row->color && center_x >= candidate.x &&
+          center_x < candidate.x + candidate.width &&
+          center_y >= candidate.y &&
+          center_y < candidate.y + candidate.height;
+    }
+    if (fill_behind)
+      contrast_line(lines, op.rgb, row->color, "the fill", 4.5);
+    if (preview_text_is_cut(paint, op, 1.0)) {
+      // Name the card or bar the label must fit, from the shared overlay
+      // geometry, not the inset text box.
+      const auto &shown = row->name.empty() ? row->label : row->name;
+      const auto width =
+          bar_style ? static_cast<long long>(panel.bar.width)
+                    : static_cast<long long>(
+                          core::overlay_metrics.card_item_width);
+      add_line(lines, "\u201C" + review_text(shown) +
+                          "\u201D is cut to fit the " +
+                          std::to_string(width) +
+                          (bar_style ? " px bar." : " px card."));
+    }
+    if (const auto *edge =
+            enclosing_op(paint, index, OverlayPreviewOp::Kind::stroke)) {
+      for (const std::uint32_t mark : {row->color, edge->rgb}) {
+        const double ratio = rgb_contrast_ratio(mark, background);
+        if (ratio < 3.0)
+          add_line(lines, "Mark " + hex_color(mark) + " is only " +
+                              ratio_text(ratio) +
+                              ":1 against the background (needs 3:1).");
+      }
+    }
+    break;
+  }
+  return lines;
 }
 
 } // namespace
@@ -190,7 +324,35 @@ int PanelItemDialog::Content::place(const int x, const int y, const int width,
     dialog_.caption_->show();
     dialog_.caption_->resize(rx, ry, well_w, caption_h);
   }
-  return std::max(left_h, ry + caption_h - y);
+  // Readability lines under the caption: one warning-marked line per
+  // failing check. They warn and never block; the reserved height grows
+  // with the line count at the right column width.
+  ry += caption_h + gap;
+  const int lines_w = std::max(0, well_w - glyph - gap);
+  const std::size_t line_count =
+      std::min<std::size_t>(dialog_.readability_lines_.size(),
+                            kMaxReadabilityLines);
+  for (std::size_t line = 0;
+       line < static_cast<std::size_t>(kMaxReadabilityLines); ++line) {
+    if (line >= line_count) {
+      if (apply) {
+        dialog_.readability_marks_[line]->hide();
+        dialog_.readability_[line]->hide();
+      }
+      continue;
+    }
+    const int line_h = kit::wrapped_height(
+        dialog_.readability_lines_[line].c_str(), lines_w);
+    if (apply) {
+      dialog_.readability_marks_[line]->show();
+      dialog_.readability_marks_[line]->resize(rx, ry, glyph, glyph);
+      dialog_.readability_[line]->show();
+      dialog_.readability_[line]->resize(rx + glyph + gap, ry, lines_w,
+                                         line_h);
+    }
+    ry += line_h + gap;
+  }
+  return std::max(left_h, ry - gap - y);
 }
 
 void PanelItemDialog::Content::resize(const int x, const int y, const int w,
@@ -250,6 +412,15 @@ PanelItemDialog::PanelItemDialog(
                                  item_help);
   status_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
   preview_ = new ItemPreview(0, 0, 1, 1);
+  for (int line = 0; line < kMaxReadabilityLines; ++line) {
+    readability_marks_[line] = new EditorStatusMark(
+        0, 0, kit::scaled(18), kit::metric(kit::Metric::control_height));
+    readability_marks_[line]->kind(StatusKind::warning);
+    readability_[line] = new kit::WrappedText(
+        0, 0, 1, kit::metric(kit::Metric::control_height));
+    readability_[line]->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT |
+                              FL_ALIGN_WRAP);
+  }
   caption_ = new kit::WrappedText(0, 0, 1, kit::metric(kit::Metric::control_height));
   caption_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
   literal_label(*caption_, review_text(caption_text_));
@@ -288,6 +459,10 @@ PanelItemDialog::PanelItemDialog(
     dialog.update_fields();
   }, this);
   custom_label_->callback([](Fl_Widget *, void *data) {
+    static_cast<PanelItemDialog *>(data)->update_fields();
+  }, this);
+  label_->when(FL_WHEN_CHANGED);
+  label_->callback([](Fl_Widget *, void *data) {
     static_cast<PanelItemDialog *>(data)->update_fields();
   }, this);
   flash_->when(FL_WHEN_CHANGED);
@@ -610,7 +785,7 @@ void PanelItemDialog::refresh_preview() {
   std::string state_word;
   for (const auto &row : presentations) {
     if (row.item_id == draft.id) {
-      name = row.name;
+      name = row.label.empty() ? row.name : row.label;
       state_word = presented_state_word(row);
       if (indicator && show == 1 && !row.unavailable && row.active)
         state_word = core::indicator_flash_hz(indicator->flash_hz) > 0.0
@@ -626,9 +801,27 @@ void PanelItemDialog::refresh_preview() {
   const auto geometry = core::panel_geometry(panel, presentations.size()).size;
   preview_->set_paint(paint, geometry.width, geometry.height, panel.anchor_x,
                       panel.anchor_y);
-  accessibility::set_accessible_description(
-      *preview_, "Preview: " + std::string(preview_kind_word(draft)) +
-                     " \u201C" + name + "\u201D \u00B7 " + state_word);
+  auto new_lines =
+      readability_lines_for(panel, presentations, paint, draft.id);
+  const bool lines_changed = new_lines != readability_lines_;
+  readability_lines_ = std::move(new_lines);
+  for (std::size_t line = 0;
+       line < static_cast<std::size_t>(kMaxReadabilityLines); ++line) {
+    if (readability_[line])
+      literal_label(*readability_[line],
+                    line < readability_lines_.size()
+                        ? review_text(readability_lines_[line])
+                        : std::string{});
+    if (readability_marks_[line])
+      readability_marks_[line]->kind(StatusKind::warning);
+  }
+  std::string description = "Preview: " +
+                            std::string(preview_kind_word(draft)) + " \u201C" +
+                            name + "\u201D \u00B7 " + state_word;
+  for (const auto &readability_line : readability_lines_)
+    description += " " + readability_line;
+  accessibility::set_accessible_description(*preview_, description);
+  if (lines_changed && frame_) frame_->refit();
 }
 
 void PanelItemDialog::accept() {

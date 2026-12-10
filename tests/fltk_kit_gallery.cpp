@@ -733,6 +733,32 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
                "gallery captured the real Edit overlay item dialog (Bright)");
       }
     }
+    {
+      // The README example's pale text on its teal fill: the dialog paints
+      // the explicit panel, so the gallery profile needs no panel of its own.
+      layerc::core::Panel readability_panel;
+      readability_panel.style = layerc::core::PanelStyle::bar;
+      readability_panel.bar.text_color = 0xF1F5F7U;
+      readability_panel.bar.fill_color = 0x50BAC8U;
+      readability_panel.items =
+          std::vector<layerc::core::OverlayItem>{current};
+      Capture item_readability{gallery, "PanelItemReadability",
+                               "edit overlay item, readability lines"};
+      editor::PanelItemDialog readability_dialog(
+          profile, std::nullopt, current,
+          [](const auto &) { return std::optional<std::string>{}; }, &owner,
+          "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row",
+          readability_panel);
+      Fl::add_timeout(0, Capture::modal, &item_readability);
+      readability_dialog.show();
+      while (readability_dialog.shown() && !item_readability.captured)
+        Fl::wait();
+      Fl::remove_timeout(Capture::modal, &item_readability);
+      readability_dialog.hide();
+      expect(item_readability.captured,
+             "gallery captured the real Edit overlay item dialog "
+             "(readability)");
+    }
     layerc::core::OverlayItem indicator;
     indicator.content = layerc::core::IndicatorItem{"flag", 1.0};
     Capture item_failure{gallery, "PanelItemFailure", "a refused edit kept the dialog open", false, "&Save item"};

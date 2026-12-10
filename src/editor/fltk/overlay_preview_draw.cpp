@@ -60,12 +60,16 @@ OverlayPreviewTextPlan preview_text_plan(const OverlayPreviewTextBound bound,
   if (bound == OverlayPreviewTextBound::clip || fl_width(text.c_str()) <= w) {
     plan.text = text;
     plan.clipped = bound == OverlayPreviewTextBound::clip;
+    plan.cut = fl_width(text.c_str()) > w;
     return plan;
   }
   // DT_END_ELLIPSIS (overlay_render.cpp:38-41): the longest prefix that
   // still fits with "..." appended, on one line.
   const std::string ellipsis = "...";
-  if (fl_width(ellipsis.c_str()) > w) return plan;
+  if (fl_width(ellipsis.c_str()) > w) {
+    plan.cut = !text.empty();
+    return plan;
+  }
   std::size_t count = text.size();
   while (count > 0 &&
          fl_width((text.substr(0, count) + ellipsis).c_str()) > w)
@@ -73,8 +77,21 @@ OverlayPreviewTextPlan preview_text_plan(const OverlayPreviewTextBound bound,
   while (count > 0 && count < text.size() &&
          (static_cast<unsigned char>(text[count]) & 0xC0U) == 0x80U)
     --count;
+  // Only text wider than the box reaches here, so it is always cut.
   plan.text = text.substr(0, count) + ellipsis;
+  plan.cut = true;
   return plan;
+}
+
+bool preview_text_is_cut(const OverlayPreviewPaint &paint,
+                         const OverlayPreviewOp &op, const double scale) {
+  const Fl_Font face = paint.face == OverlayPreviewFace::monospace
+                           ? FL_COURIER
+                           : FL_HELVETICA_BOLD;
+  fl_font(face, std::max(8, static_cast<int>(op.font_px * scale)));
+  return preview_text_plan(paint.text_bound, op.text,
+                           std::max(op.width, 1))
+      .cut;
 }
 
 void draw_overlay_paint(const OverlayPreviewPaint &paint, const int left,

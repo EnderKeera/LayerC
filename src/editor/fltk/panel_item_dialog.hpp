@@ -88,6 +88,12 @@ private:
   Fl_Choice *show_{}, *backdrop_{};
   kit::WrappedText *status_{}, *caption_{};
   EditorStatusMark *status_mark_{};
+  // Readability lines shown under the preview; the accessible description
+  // always lists every line, even past this display cap.
+  static constexpr int kMaxReadabilityLines = 6;
+  EditorStatusMark *readability_marks_[kMaxReadabilityLines]{};
+  kit::WrappedText *readability_[kMaxReadabilityLines]{};
+  std::vector<std::string> readability_lines_;
   std::vector<std::string> source_ids_;
 };
 

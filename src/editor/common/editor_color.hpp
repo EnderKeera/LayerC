@@ -10,6 +10,10 @@ namespace layerc::editor {
 inline constexpr std::uint32_t accent_2_blue = 0x60B0FF;
 inline constexpr std::uint32_t accent_2_violet = 0xB99BFF;
 
+// The dark ink: the on-accent rule's text on light accents and lit cards,
+// and the Readability rule's suggestion for light overlay text that fails.
+inline constexpr std::uint32_t dark_ink = 0x141414U;
+
 // The editor-preview backdrops (DesignSystem "Editor preview"): preview
 // constants, not editor tokens - the Dark and Bright gradients painted
 // behind overlay previews on every surface.

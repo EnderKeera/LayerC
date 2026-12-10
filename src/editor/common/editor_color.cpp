@@ -51,7 +51,7 @@ std::uint32_t rgb_accent_2(const std::uint32_t accent) noexcept {
 std::uint32_t rgb_on_accent(const std::uint32_t accent) noexcept {
   const std::uint32_t luma = channel(accent, 16U) * 299U + channel(accent, 8U) * 587U +
                              channel(accent, 0U) * 114U;
-  return luma >= 140000U ? 0x141414U : 0xFFFFFFU;
+  return luma >= 140000U ? dark_ink : 0xFFFFFFU;
 }
 
 std::uint32_t rgb_blend(const std::uint32_t base, const std::uint32_t over,
