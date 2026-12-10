@@ -25,7 +25,7 @@ EXPECTED = {
                           "without a shared bar Tools > Split grouped bars is unavailable, "
                           "as in the Windows editor, and the profile is unchanged.",
     "editor-appearance": "Without a saved appearance the editor paints Graphite / Copper; Tools > "
-                         "Appearance previews a preset live, Apply persists it to "
+                         "Appearance previews a preset live, Save appearance persists it to "
                          "editor-appearance.json and repaints the editor, Cancel restores the "
                          "applied look, and System restores FLTK's colours.",
     "detected-tasks-placement": "Ctrl+T lists the game (never LayerE) with its executable and PID; "
@@ -202,10 +202,10 @@ class ToolsWalk:
                 f"{copper} copper selection pixels)")
         self.open_appearance("appearance-opened")
         self.automation_choice("Theme", 1, "appearance-teal")
-        self.click(self.find("button", "Apply"), "appearance-applied")
-        self.wait_closed(APPEARANCE, "appearance-apply-closed")
+        self.click(self.find("button", "Save appearance"), "appearance-applied")
+        self.wait_closed(APPEARANCE, "appearance-save-closed")
         self.until(lambda n: "Appearance saved: Graphite / Teal." in self.status_text(n),
-                   "Apply did not report the saved appearance")
+                   "Save appearance did not report the saved appearance")
         saved = self.state()["editorAppearance"]
         require(saved == {"appearanceVersion": 1, "theme": "teal"},
                 f"editor-appearance.json is unexpected: {saved!r}")
@@ -225,10 +225,10 @@ class ToolsWalk:
                 f"Cancel did not restore the applied look ({restored} pixels)")
         self.open_appearance("appearance-final")
         self.automation_choice("Theme", 3, "appearance-system")
-        self.click(self.find("button", "Apply"), "appearance-system-applied")
+        self.click(self.find("button", "Save appearance"), "appearance-system-applied")
         self.wait_closed(APPEARANCE, "appearance-system-closed")
         self.until(lambda n: "Appearance saved: System" in self.status_text(n),
-                   "Apply did not report the System appearance")
+                   "Save appearance did not report the System appearance")
         require(self.state()["editorAppearance"] == {"appearanceVersion": 1, "theme": "system"},
                 "System was not persisted")
         final = self.window_fill_pixels("appearance-system-restored")

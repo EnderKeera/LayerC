@@ -375,7 +375,7 @@ void appearance_checks_diagnostics_both_modes() {
   Drive drive{[&](Fl_Window &modal) {
     auto *role = find_typed<Fl_Choice>(modal, "Role");
     auto *fill = find_typed<Fl_Input>(modal, "Role fill");
-    auto *apply = find_typed<Fl_Button>(modal, "Apply");
+    auto *apply = find_typed<Fl_Button>(modal, "Save appearance");
     if (!expect(role && fill && apply, "find the Appearance controls")) return;
     role->value(static_cast<int>(editor::EditorRole::status));
     role->do_callback();

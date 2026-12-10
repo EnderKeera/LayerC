@@ -677,6 +677,23 @@ void contrast_mapping_and_desktop_listener() {
 
 // DesignSystem.md, Roles: a contrast theme sets the overrides aside, so an
 // unreadable override neither warns nor refuses while it is on.
+// The status mark and the line after it, through nested content groups.
+std::pair<std::string, bool> appearance_status_line(Fl_Group &group) {
+  for (int i = 0; i < group.children(); ++i) {
+    auto *widget = group.child(i);
+    if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(widget)) {
+      const auto *line = i + 1 < group.children() ? group.child(i + 1) : nullptr;
+      return {line && line->label() ? line->label() : "",
+              mark->kind() != editor::StatusKind::none};
+    }
+    if (auto *nested = widget->as_group()) {
+      auto found = appearance_status_line(*nested);
+      if (found.first != "<no mark>") return found;
+    }
+  }
+  return {"<no mark>", false};
+}
+
 void appearance_contrast_theme_sets_floors_aside() {
   const SettingsFixture fixture;
   if (!expect(fixture.ready(), "isolate registry and profile store")) return;
@@ -700,22 +717,14 @@ void appearance_contrast_theme_sets_floors_aside() {
       state.delivered = true;
       auto *role = dynamic_cast<Fl_Choice *>(child(*modal, "Role"));
       auto *text = dynamic_cast<Fl_Input *>(child(*modal, "Role text"));
-      auto *apply = child(*modal, "Apply");
+      auto *apply = child(*modal, "Save appearance");
       if (!role || !text || !apply) { modal->hide(); return; }
       role->value(static_cast<int>(editor::EditorRole::list));
       role->do_callback();
       text->value("#000000");
       text->do_callback();
-      bool warning_mark{};
-      std::string line;
-      for (int i = 0; i < modal->children(); ++i) {
-        if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(modal->child(i))) {
-          warning_mark = mark->kind() != editor::StatusKind::none;
-          if (i + 1 < modal->children() && modal->child(i + 1)->label())
-            line = modal->child(i + 1)->label();
-        }
-      }
-      state.quiet = !warning_mark && line == "A contrast theme is on, so Windows colors are in use.";
+      const auto [line, warning] = appearance_status_line(*modal);
+      state.quiet = !warning && line == "A contrast theme is on, so Windows colors are in use.";
       apply->do_callback();
       if (modal->shown()) modal->hide();
     }
@@ -796,14 +805,8 @@ void appearance_contrast_theme_sets_fixed_ink_aside() {
   const auto delivered = drive_appearance_dialogs([&] {
     result = editor::edit_editor_appearance(draft, root, profiles, preview);
   }, {[](Fl_Window &modal) {
-    auto *apply = child(modal, "Apply");
-    std::string_view line;
-    bool warning{};
-    for (int i = 0; i + 1 < modal.children(); ++i)
-      if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(modal.child(i))) {
-        warning = mark->kind() == editor::StatusKind::warning;
-        if (const auto *label = modal.child(i + 1)->label()) line = label;
-      }
+    auto *apply = child(modal, "Save appearance");
+    const auto [line, warning] = appearance_status_line(modal);
     expect(!warning && line == "A contrast theme is on, so Windows colors are in use.",
            "the contrast notice replaces the fixed-ink warning");
     if (expect(apply, "Appearance has an Apply action")) apply->do_callback();
@@ -828,20 +831,23 @@ void appearance_command_retries_after_failed_merge_read() {
   const auto run = [&] { app.command(editor::EditorCommand::appearance); };
   expect(drive_appearance_dialogs(run, {[](Fl_Window &modal) {
     auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "Theme"));
-    auto *apply = child(modal, "Apply");
+    auto *apply = child(modal, "Save appearance");
     if (!expect(theme && apply, "a readable startup opens Appearance without a replacement prompt")) return;
     theme->value(static_cast<int>(editor::EditorTheme::teal));
     theme->do_callback();
-    if (expect(invalidate_appearance(), "the saved record becomes unreadable before Apply"))
+    if (expect(invalidate_appearance(), "the saved record becomes unreadable before Apply")) {
       apply->do_callback();
+      const auto [line, warning] = appearance_status_line(modal);
+      expect(modal.shown() && warning && line == unreadable_appearance_text,
+             "the refused save keeps the dialog open on the failure");
+    }
   }}), "the first Appearance dialog ran");
   using Access = editor::EditorAppTestAccess;
   const auto *status = Access::status(app);
-  expect(status && Access::status_kind(app) == editor::StatusKind::warning &&
-             std::string_view(status->value()) == std::string(unreadable_appearance_text) +
-                 " The choice applies until LayerE closes." &&
-             app.appearance().theme == editor::EditorTheme::teal && platform::read_editor_appearance().failed(),
-         "the command keeps the in-memory choice, warns, and does not replace the unreadable record");
+  expect(status && Access::status_kind(app) == editor::StatusKind::information &&
+             std::string_view(status->value()) == "Appearance unchanged." &&
+             app.appearance().theme == editor::EditorTheme::plum && platform::read_editor_appearance().failed(),
+         "the refused save leaves the choice unapplied, reports unchanged, and does not replace the unreadable record");
 
   expect(drive_appearance_dialogs(run, {[](Fl_Window &modal) {
     auto *proceed = child(modal, "Continue");
@@ -850,7 +856,7 @@ void appearance_command_retries_after_failed_merge_read() {
                "reopening Appearance explains the failure and asks for replacement consent"))
       proceed->do_callback();
   }, [](Fl_Window &modal) {
-    if (auto *apply = child(modal, "Apply")) apply->do_callback();
+    if (auto *apply = child(modal, "Save appearance")) apply->do_callback();
     else expect(false, "consent opens the Appearance dialog");
   }}), "the consent prompt and Appearance dialog both ran");
   const auto replaced = platform::read_editor_appearance();
@@ -861,13 +867,7 @@ void appearance_command_retries_after_failed_merge_read() {
 
 // The warning line after the dialog's status mark, and whether it warns.
 std::pair<std::string, bool> appearance_line(Fl_Window &modal) {
-  for (int i = 0; i < modal.children(); ++i)
-    if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(modal.child(i))) {
-      const auto *line = i + 1 < modal.children() ? modal.child(i + 1) : nullptr;
-      return {line && line->label() ? line->label() : "",
-              mark->kind() == editor::StatusKind::warning};
-    }
-  return {"<no mark>", false};
+  return appearance_status_line(modal);
 }
 
 // review layer55 F-01: FLTK's Appearance measures the record it shares with Win32.
@@ -909,7 +909,7 @@ void appearance_shared_record_floors() {
   const auto refused_result = drive_appearance(root, [&](Fl_Window &modal) {
     auto *role = dynamic_cast<Fl_Choice *>(child(modal, "Role"));
     auto *text = dynamic_cast<Fl_Input *>(child(modal, "Role text"));
-    auto *apply = child(modal, "Apply");
+    auto *apply = child(modal, "Save appearance");
     if (!role || !text || !apply) return;
     role->value(static_cast<int>(buttons));
     role->do_callback();
@@ -936,7 +936,7 @@ void appearance_shared_record_floors() {
   const auto default_hover_result = drive_appearance(root, [&](Fl_Window &modal) {
     auto *role = dynamic_cast<Fl_Choice *>(child(modal, "Role"));
     auto *text = dynamic_cast<Fl_Input *>(child(modal, "Role text"));
-    auto *apply = child(modal, "Apply");
+    auto *apply = child(modal, "Save appearance");
     auto *selection = dynamic_cast<Fl_Input *>(child(modal, "Role selection"));
     if (!expect(role && text && apply && selection, "the dialog owns the Buttons color controls")) return;
     role->value(static_cast<int>(buttons));
@@ -964,7 +964,7 @@ void appearance_shared_record_floors() {
   const auto contrast_result = drive_appearance(root, [&](Fl_Window &modal) {
     auto *role = dynamic_cast<Fl_Choice *>(child(modal, "Role"));
     auto *text = dynamic_cast<Fl_Input *>(child(modal, "Role text"));
-    auto *apply = child(modal, "Apply");
+    auto *apply = child(modal, "Save appearance");
     if (!role || !text || !apply) return;
     role->value(static_cast<int>(buttons));
     role->do_callback();
@@ -981,7 +981,7 @@ void appearance_shared_record_floors() {
   platform::set_native_high_contrast_override(false);
   const auto six_parts = drive_appearance(root, [](Fl_Window &modal) {
     auto *role = dynamic_cast<Fl_Choice *>(child(modal, "Role"));
-    auto *apply = child(modal, "Apply");
+    auto *apply = child(modal, "Save appearance");
     if (!expect(role && apply, "Appearance owns Role and Apply")) return;
     role->value(static_cast<int>(buttons));
     role->do_callback();
@@ -1034,7 +1034,7 @@ void appearance_primary_button_and_system_floors() {
   bool delivered{};
   const auto fixed = drive_appearance(root, [&](Fl_Window &modal) {
     auto *accent = dynamic_cast<Fl_Input *>(child(modal, "Accent #RRGGBB"));
-    auto *apply = dynamic_cast<Fl_Button *>(child(modal, "Apply"));
+    auto *apply = dynamic_cast<Fl_Button *>(child(modal, "Save appearance"));
     if (!expect(accent && apply, "Appearance owns the accent field and primary Apply")) return;
     accent->value("#888888");
     accent->do_callback();
@@ -1071,7 +1071,7 @@ void appearance_primary_button_and_system_floors() {
   bool presets_readable{};
   (void)drive_appearance(root, [&](Fl_Window &modal) {
     auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "Theme"));
-    auto *apply = dynamic_cast<Fl_Button *>(child(modal, "Apply"));
+    auto *apply = dynamic_cast<Fl_Button *>(child(modal, "Save appearance"));
     auto *cancel = child(modal, "Cancel");
     if (!expect(theme && apply && cancel, "Appearance owns Theme, Apply and Cancel")) return;
     presets_readable = true;

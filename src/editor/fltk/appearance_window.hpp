@@ -3,7 +3,9 @@
 #include "editor_appearance.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <string>
 #include <vector>
 
 class Fl_Button;
@@ -11,6 +13,14 @@ class Fl_Widget;
 class Fl_Window;
 
 namespace layerc::editor {
+
+class EditorAccessibility;
+
+// Persists the staged appearance from inside the dialog; returns the
+// failure text to show when the record cannot be written. Nullopt saver
+// keeps the legacy contract: the caller persists after the dialog closes.
+using AppearanceSaver =
+    std::function<std::optional<std::string>(const EditorAppearance &)>;
 
 void reapply_editor_desktop_appearance(Fl_Window &root, const Fl_Widget *sidebar = nullptr,
                                        const Fl_Widget *preview = nullptr);
@@ -45,6 +55,7 @@ primary_contrast_failure(const Fl_Button &button, const EditorAppearance &appear
 // (the current appearance is restored).
 [[nodiscard]] std::optional<EditorAppearance>
 edit_editor_appearance(const EditorAppearance &current, Fl_Window &root,
-                       const Fl_Widget *sidebar, const Fl_Widget *preview);
+                       const Fl_Widget *sidebar, const Fl_Widget *preview,
+                       EditorAccessibility *a11y = nullptr, AppearanceSaver saver = nullptr);
 
 } // namespace layerc::editor

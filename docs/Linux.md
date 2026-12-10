@@ -423,9 +423,11 @@ the XSETTINGS `Gtk/FontName` family when a settings manager runs, else
 fontconfig's sans. Sizes from 11 to 14 px set the text directly; smaller sizes
 stay at 11 px. Above 14 px, app-local FLTK screen scaling grows the authored
 layout with the text. The LayerD status pane uses the body size. Tools >
-Appearance applies the Windows presets (Graphite / Copper by default; System
+Appearance previews the Windows presets (Graphite / Copper by default; System
 keeps FLTK's palette), an accent and the per-role Fill, Text, Border, Hover,
-Selection and Disabled colors. `<config>/layerc/editor-appearance.json` stores
+Selection and Disabled colors; Save appearance stores them, and a failed save
+keeps the dialog open with the failure shown (Cancel restores the previous
+look). `<config>/layerc/editor-appearance.json` stores
 only overridden role parts; unknown part names are ignored on load.
 Ctrl+Plus and Ctrl+Minus step the editor text size; Ctrl+0 resets it. The
 `textScale` integer in the adjacent `editor-settings.json` stores the percentage

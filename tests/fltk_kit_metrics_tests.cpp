@@ -336,6 +336,13 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
     }
     {
       ModalProbe probe("Appearance — LayerE", [&](Fl_Window &window) {
+        auto *save = control<Fl_Button>(window, "Save appearance");
+        auto *cancel = control<Fl_Button>(window, "Cancel");
+        expect(save && cancel && save->visible_r() && cancel->visible_r() &&
+                   save->y() == cancel->y() && save->x() < cancel->x() &&
+                   save->y() + save->h() <= window.h() && cancel->x() + cancel->w() <= window.w() &&
+                   editor::is_primary_button(*save),
+               "the appearance footer is Save appearance then Cancel, primary first, within the window");
         auto *theme = control<Fl_Choice>(window, "Theme");
         if (theme) { theme->value(static_cast<int>(editor::EditorTheme::system)); theme->do_callback(); }
         close_by_key(window, control<Fl_Input>(window), key);
@@ -343,6 +350,47 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
       const auto result = editor::edit_editor_appearance({}, *app.main_window(), nullptr, nullptr);
       expect(accept ? result && result->theme == editor::EditorTheme::system : !result,
              "only Enter returns the staged appearance");
+    }
+    {
+      // A failed save keeps the dialog open with the staged choices: the
+      // failure mark and text show, and focus returns to Save appearance.
+      ModalProbe probe("Appearance — LayerE", [&](Fl_Window &window) {
+        auto *save = control<Fl_Button>(window, "Save appearance");
+        if (!expect(save, "the appearance save-failure fixture finds Save appearance")) return;
+        save->do_callback();
+        const std::function<editor::EditorStatusMark *(Fl_Group &)> find_mark =
+            [&find_mark](Fl_Group &group) -> editor::EditorStatusMark * {
+          for (int i = 0; i < group.children(); ++i) {
+            auto *child = group.child(i);
+            if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(child)) return mark;
+            if (auto *nested = dynamic_cast<Fl_Group *>(child))
+              if (auto *found = find_mark(*nested)) return found;
+          }
+          return nullptr;
+        };
+        const std::function<bool(Fl_Group &)> shows_failure =
+            [&shows_failure](Fl_Group &group) {
+          for (int i = 0; i < group.children(); ++i) {
+            auto *child = group.child(i);
+            if (auto *box = dynamic_cast<Fl_Box *>(child); box && box->label() &&
+                std::string(box->label()).find("Could not save") != std::string::npos)
+              return true;
+            if (auto *nested = dynamic_cast<Fl_Group *>(child))
+              if (shows_failure(*nested)) return true;
+          }
+          return false;
+        };
+        auto *mark = find_mark(window);
+        expect(window.shown() && mark && mark->kind() == editor::StatusKind::failure &&
+                   shows_failure(window) && Fl::focus() == save,
+               "a failed appearance save stays open with the failure mark, its text, and focus on Save");
+      });
+      const auto result = editor::edit_editor_appearance(
+          {}, *app.main_window(), nullptr, nullptr, nullptr,
+          [](const editor::EditorAppearance &) -> std::optional<std::string> {
+            return std::string{"Could not save the appearance (test fixture)."};
+          });
+      expect(!result, "a failed appearance save returns no appearance");
     }
     {
       editor::DiagnosticsWindow dialog([] { return editor::DaemonStatus{}; });

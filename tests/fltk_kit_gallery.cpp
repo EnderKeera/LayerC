@@ -534,6 +534,15 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
   (void)editor::edit_editor_appearance(appearance, owner, nullptr, nullptr);
   Fl::remove_timeout(Capture::modal, &capture);
   expect(capture.captured, "gallery captured the real Appearance role editor");
+  Capture failure{gallery, "AppearanceFailure", "a failed save kept the dialog open", false, "Save appearance"};
+  Fl::add_timeout(0, Capture::modal, &failure);
+  (void)editor::edit_editor_appearance(
+      appearance, owner, nullptr, nullptr, nullptr,
+      [](const editor::EditorAppearance &) -> std::optional<std::string> {
+        return std::string{"Could not save the appearance (gallery fixture)."};
+      });
+  Fl::remove_timeout(Capture::modal, &failure);
+  expect(failure.captured, "gallery captured the real Appearance save failure");
   Capture shortcuts{gallery, "ShortcutsDialog", "production grouped key chips"};
   Fl::add_timeout(0, Capture::modal, &shortcuts);
   editor::show_shortcuts_dialog(owner);

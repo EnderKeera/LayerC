@@ -1,5 +1,6 @@
 #include "appearance_window.hpp"
 #include "accessible_widgets.hpp"
+#include "editor_accessibility.hpp"
 #include "editor_color.hpp"
 #include "editor_color_chooser.hpp"
 #include "editor_style.hpp"
@@ -338,75 +339,224 @@ std::string hex_or_empty(const std::optional<std::uint32_t> &color) {
 }
 
 class AppearanceDialog final : public kit::DialogWindow {
+  class Content final : public Fl_Group, public kit::DialogContent {
+  public:
+    static constexpr std::array field_labels{"Accent #RRGGBB", "Role fill", "Role text", "Role border",
+                                             "Role hover", "Role selection", "Role disabled"};
+    static constexpr std::array chooser_labels{"Choose accent...", "Choose fill...", "Choose text...",
+                                                "Choose border...", "Choose hover...", "Choose selection...",
+                                                "Choose disabled..."};
+    static constexpr const char *note_text =
+        "An empty accent uses the preset's. Colors below override one role; empty fields use the theme.";
+    // The longest line the status row can be asked to show (an invalid-field
+    // message); the band reserves its wrapped height so failures never
+    // push the rows above it around.
+    static constexpr const char *status_probe =
+        "Role selection must be #RRGGBB or empty; the last valid colors stay previewed.";
+    Content() : Fl_Group(0, 0, 0, 0) {
+      const int control = kit::metric(kit::Metric::control_height),
+                combo = kit::metric(kit::Metric::combo_height);
+      theme_ = new EditorChoice(0, 0, 0, combo, "Theme");
+      theme_->align(FL_ALIGN_TOP_LEFT);
+      // Menu paths treat '/' as a submenu: add a placeholder, then the label.
+      for (std::size_t index = 0; index < static_cast<std::size_t>(EditorTheme::count); ++index) {
+        const auto item = theme_->add(("theme-" + std::to_string(index)).c_str());
+        theme_->replace(item, std::string(theme_label(static_cast<EditorTheme>(index))).c_str());
+      }
+      // Creation order is tab order: theme, accent, then the role choice
+      // before the role fields it scopes (the note box is skipped).
+      const auto make_field = [&](std::size_t index) {
+        fields_[index] = new EditorField<Fl_Input>(0, 0, 0, control, field_labels[index]);
+        fields_[index]->align(FL_ALIGN_TOP_LEFT);
+        choosers_[index] = new kit::ColorButton(0, 0, 0, control, chooser_labels[index]);
+      };
+      make_field(0);
+      note_ = new Fl_Box(0, 0, 0, 0, note_text);
+      note_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
+      role_ = new EditorChoice(0, 0, 0, combo, "Role");
+      role_->align(FL_ALIGN_TOP_LEFT);
+      for (std::size_t index = 0; index < editor_role_count; ++index)
+        role_->add(std::string(role_label(static_cast<EditorRole>(index))).c_str());
+      role_->value(0);
+      for (std::size_t index = 1; index < fields_.size(); ++index) make_field(index);
+      reset_role_ = new Fl_Button(0, 0, 0, control, "Reset role colors");
+      reset_all_ = new Fl_Button(0, 0, 0, control, "Reset all colors");
+      mark_ = new EditorStatusMark(0, 0, 0, 0);
+      status_ = new Fl_Box(0, 0, 0, 0);
+      status_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
+      end();
+    }
+    [[nodiscard]] Fl_Group &group() override { return *this; }
+    [[nodiscard]] int minimum_width() const override {
+      fl_font(FL_HELVETICA, kit::body());
+      const int gap = kit::metric(kit::Metric::gap_dialog);
+      int widest = kit::button_width("Reset role colors") + gap + kit::button_width("Reset all colors");
+      for (std::size_t index = 0; index < fields_.size(); ++index) {
+        widest = std::max(widest, longest_word(field_labels[index]));
+        widest = std::max(widest, kit::scaled(145) + gap + chooser_width(index));
+      }
+      widest = std::max(widest, longest_word("Theme"));
+      widest = std::max(widest, longest_word("Role"));
+      widest = std::max(widest, longest_word(note_text));
+      widest = std::max(widest, longest_word(status_probe));
+      return widest;
+    }
+    [[nodiscard]] int height_for(int width) const override { return place(0, 0, width, false); }
+    void resize(int x, int y, int w, int h) override {
+      Fl_Group::resize(x, y, w, h);
+      (void)place(x, y, w, true);
+    }
+    EditorChoice *theme_{};
+    EditorChoice *role_{};
+    std::array<Fl_Input *, 7> fields_{};
+    std::array<kit::ColorButton *, 7> choosers_{};
+    Fl_Button *reset_role_{};
+    Fl_Button *reset_all_{};
+    EditorStatusMark *mark_{};
+    Fl_Box *status_{};
+  private:
+    [[nodiscard]] int chooser_width(const std::size_t index) const {
+      int label_w = 0, label_h = 0;
+      fl_measure(choosers_[index]->label(), label_w, label_h);
+      return std::max(kit::scaled(145),
+                      label_w + kit::color_button_label_padding(kit::metric(kit::Metric::control_height)));
+    }
+    static int longest_word(const char *text) {
+      int widest = 0;
+      std::string_view rest = text;
+      while (!rest.empty()) {
+        const auto word = rest.substr(0, rest.find(' '));
+        int word_w = 0, word_h = 0;
+        const std::string piece(word);
+        fl_measure(piece.c_str(), word_w, word_h);
+        widest = std::max(widest, word_w);
+        rest.remove_prefix(std::min(word.size() + 1, rest.size()));
+      }
+      return widest;
+    }
+    Fl_Box *note_{};
+    [[nodiscard]] int place(int x, int y, int w, const bool layout) const {
+      fl_font(FL_HELVETICA, kit::body());
+      const int caption = fl_height(), gap = kit::metric(kit::Metric::gap_dialog),
+                control = kit::metric(kit::Metric::control_height),
+                combo = kit::metric(kit::Metric::combo_height);
+      int cy = y;
+      const auto choice_row = [&](EditorChoice *choice) {
+        if (layout) choice->resize(x, cy + caption, w, combo);
+        cy += caption + combo + gap;
+      };
+      const auto field_row = [&](const std::size_t index) {
+        const int chosen = chooser_width(index), field_w = w - gap - chosen;
+        if (layout) {
+          fields_[index]->resize(x, cy + caption, field_w, control);
+          choosers_[index]->resize(x + field_w + gap, cy + caption, chosen, control);
+        }
+        cy += caption + control + gap;
+      };
+      choice_row(theme_);
+      field_row(0);
+      const int note_h = kit::wrapped_height(note_text, w);
+      if (layout) note_->resize(x, cy, w, note_h);
+      cy += note_h + gap;
+      choice_row(role_);
+      for (std::size_t index = 1; index < fields_.size(); ++index) field_row(index);
+      const int reset_w = kit::button_width("Reset role colors");
+      if (layout) {
+        reset_role_->resize(x, cy, reset_w, control);
+        reset_all_->resize(x + reset_w + gap, cy, kit::button_width("Reset all colors"), control);
+      }
+      cy += control + gap;
+      const int glyph = kit::metric(kit::Metric::status_glyph);
+      const int status_w = w - glyph - gap;
+      const int status_h = std::max({glyph, 3 * caption, kit::wrapped_height(status_probe, status_w)});
+      if (layout) {
+        mark_->resize(x, cy, glyph, status_h);
+        status_->resize(x + glyph + gap, cy, status_w, status_h);
+      }
+      cy += status_h;
+      return cy - y;
+    }
+  };
 public:
   AppearanceDialog(const EditorAppearance &current, Fl_Window &root, const Fl_Widget *sidebar,
-                   const Fl_Widget *preview)
-      : DialogWindow(520, 535, "Appearance — LayerE"), staged(current), root_(root),
-        sidebar_(sidebar), preview_(preview) {
-    begin();
-    theme = new EditorChoice(150, 15, 355, kit::metric(kit::Metric::combo_height), "Theme");
-    // Menu paths treat '/' as a submenu: add a placeholder, then the label.
-    for (std::size_t index = 0; index < static_cast<std::size_t>(EditorTheme::count); ++index) {
-      const auto item = theme->add(("theme-" + std::to_string(index)).c_str());
-      theme->replace(item, std::string(theme_label(static_cast<EditorTheme>(index))).c_str());
+                   const Fl_Widget *preview, EditorAccessibility *a11y, AppearanceSaver saver)
+      : DialogWindow(520, 535, "Appearance — LayerE"), staged(current), a11y_(a11y),
+        saver_(std::move(saver)), root_(root), sidebar_(sidebar), preview_(preview) {
+    content_ = new Content;
+    theme = content_->theme_;
+    role = content_->role_;
+    accent = content_->fields_[0];
+    fill = content_->fields_[1];
+    text = content_->fields_[2];
+    border = content_->fields_[3];
+    hover = content_->fields_[4];
+    selection = content_->fields_[5];
+    disabled = content_->fields_[6];
+    status_mark = content_->mark_;
+    status = content_->status_;
+    for (Fl_Input *field : color_fields()) {
+      field->when(FL_WHEN_CHANGED);
+      field->callback([](Fl_Widget *, void *self) {
+        auto &dialog = *static_cast<AppearanceDialog *>(self);
+        if (dialog.read_fields()) dialog.preview_changes();
+      }, this);
     }
-    accent = color_field(55, "Accent #RRGGBB", "Choose accent...");
-    auto *note = new Fl_Box(15, 90, 490, 40, "An empty accent uses the preset's. Colors below "
-        "override one role; empty fields use the theme.");
-    note->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
-    role = new EditorChoice(150, 135, 355, kit::metric(kit::Metric::combo_height), "Role");
-    for (std::size_t index = 0; index < editor_role_count; ++index)
-      role->add(std::string(role_label(static_cast<EditorRole>(index))).c_str());
-    role->value(0);
-    role->callback([](Fl_Widget *, void *self) {
-      auto &dialog = *static_cast<AppearanceDialog *>(self);
-      dialog.load_role();
-      dialog.preview_changes();
-    }, this);
-    // The six parts of a role in Win32 order, one 35 px row each.
-    fill = color_field(175, "Role fill", "Choose fill...");
-    text = color_field(210, "Role text", "Choose text...");
-    border = color_field(245, "Role border", "Choose border...");
-    hover = color_field(280, "Role hover", "Choose hover...");
-    selection = color_field(315, "Role selection", "Choose selection...");
-    disabled = color_field(350, "Role disabled", "Choose disabled...");
-    auto *reset_role = new Fl_Button(150, 390, 170, kit::metric(kit::Metric::control_height), "Reset role colors");
-    reset_role->callback([](Fl_Widget *, void *self) {
-      auto &dialog = *static_cast<AppearanceDialog *>(self);
-      dialog.staged.overrides[static_cast<std::size_t>(dialog.role->value())] = {};
-      dialog.load_role(); dialog.preview_changes();
-    }, this);
-    auto *reset_all = new Fl_Button(335, 390, 170, kit::metric(kit::Metric::control_height), "Reset all colors");
-    reset_all->callback([](Fl_Widget *, void *self) {
-      auto &dialog = *static_cast<AppearanceDialog *>(self);
-      dialog.staged.overrides = {}; dialog.staged.accent.reset();
-      dialog.load(); dialog.preview_changes();
-    }, this);
-    // DesignSystem.md, Roles: the first role below a floor shows here with
-    // the warning glyph, in the refusal's words; the row stays while empty.
-    status_mark = new EditorStatusMark(15, 430, 18, 50);
-    status = new Fl_Box(33, 430, 472, 50);
-    status->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
-    // The line under the fields explains every colour control the way the
-    // role list's contrast line does (DesignSystem.md, Screen readers).
-    for (Fl_Input *field : color_fields()) accessibility::describe_with(*field, *status);
-    for (const auto &target : choosers_) accessibility::describe_with(*target.button, *status);
-    auto *cancel = new Fl_Button(265, 490, 115, kit::metric(kit::Metric::control_height), "Cancel");
-    cancel->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
-    apply_ = new Fl_Button(390, 490, 115, kit::metric(kit::Metric::control_height), "Apply");
-    // Cancel stays left, the primary Apply right (DesignSystem.md, Dialogs).
-    primary_button(*apply_);
-    dialog_actions(*apply_, *cancel);
-    apply_->callback([](Fl_Widget *, void *self) {
-      static_cast<AppearanceDialog *>(self)->apply_changes();
-    }, this);
+    for (std::size_t index = 0; index < content_->choosers_.size(); ++index) {
+      choosers_[index] = {this, index, content_->choosers_[index], Content::chooser_labels[index]};
+      content_->choosers_[index]->callback([](Fl_Widget *, void *data) {
+        const auto &target = *static_cast<const Target *>(data);
+        target.dialog->pick(target.index);
+      }, &choosers_[index]);
+    }
+    chooser_count_ = choosers_.size();
     theme->callback([](Fl_Widget *, void *self) {
       auto &dialog = *static_cast<AppearanceDialog *>(self);
       dialog.staged.theme = static_cast<EditorTheme>(dialog.theme->value());
       dialog.preview_changes();
     }, this);
+    role->callback([](Fl_Widget *, void *self) {
+      auto &dialog = *static_cast<AppearanceDialog *>(self);
+      dialog.load_role();
+      dialog.preview_changes();
+    }, this);
+    content_->reset_role_->callback([](Fl_Widget *, void *self) {
+      auto &dialog = *static_cast<AppearanceDialog *>(self);
+      dialog.staged.overrides[static_cast<std::size_t>(dialog.role->value())] = {};
+      dialog.load_role(); dialog.preview_changes();
+    }, this);
+    content_->reset_all_->callback([](Fl_Widget *, void *self) {
+      auto &dialog = *static_cast<AppearanceDialog *>(self);
+      dialog.staged.overrides = {}; dialog.staged.accent.reset();
+      dialog.load(); dialog.preview_changes();
+    }, this);
+    // The line under the fields explains every colour control the way the
+    // role list's contrast line does (DesignSystem.md, Screen readers).
+    for (Fl_Input *field : color_fields()) accessibility::describe_with(*field, *status);
+    for (const auto &target : choosers_) accessibility::describe_with(*target.button, *status);
+    auto &buttons = *new kit::ButtonRow;
+    const int control = kit::metric(kit::Metric::control_height);
+    auto *cancel = new Fl_Button(0, 0, 0, control, "Cancel");
+    save_ = new Fl_Button(0, 0, 0, control, "Save appearance");
+    // The closing primary comes first, then Cancel (DesignSystem.md,
+    // Dialogs: the same OK / Cancel order at the right in every dialog).
+    buttons.action(*save_);
+    buttons.action(*cancel);
+    buttons.end();
+    primary_button(*save_);
+    dialog_actions(*save_, *cancel);
+    save_->callback([](Fl_Widget *, void *self) {
+      static_cast<AppearanceDialog *>(self)->apply_changes();
+    }, this);
+    cancel->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
     end();
     set_modal();
+    screen_num(root_.screen_num());
+    position(root_.x(), root_.y());
+    frame_ = std::make_unique<kit::DialogFrame>(*this, *content_, buttons, 520, 0,
+                                                kit::DialogSizing::fixed);
+    position(root_.x() + (root_.w() - w()) / 2, root_.y() + (root_.h() - h()) / 2);
+    frame_->place();
+    apply_editor_window_appearance(*this);
     load();
   }
 
@@ -420,7 +570,7 @@ public:
       if (!editor_style_contrast_palette()) {
         failure_ = first_role_contrast_failure(staged, system_role_set(), contrast_pairs(),
                                                button_hover_fill(staged));
-        if (!failure_) failure_ = primary_contrast_failure(*apply_, staged);
+        if (!failure_) failure_ = primary_contrast_failure(*save_, staged);
         if (!failure_) failure_ = shared_appearance_failure(staged);
       }
       if (editor_style_contrast_palette())
@@ -505,34 +655,26 @@ private:
       focus->take_focus();
       return;
     }
+    if (saver_) {
+      if (const auto failure = saver_(staged)) {
+        refuse_save(*failure);
+        return;
+      }
+    }
     applied = true;
     hide();
   }
-  Fl_Input *input(int x, int y, int width, const char *label) {
-    auto *field = new EditorField<Fl_Input>(x, y, width, kit::metric(kit::Metric::control_height), label);
-    field->when(FL_WHEN_CHANGED);
-    field->callback([](Fl_Widget *, void *self) {
-      auto &dialog = *static_cast<AppearanceDialog *>(self);
-      if (dialog.read_fields()) dialog.preview_changes();
-    }, this);
-    return field;
-  }
-  Fl_Input *color_field(int y, const char *field_label, const char *label) {
-    constexpr int field_x = 150, gap = 10, right = 505, min_width = 145;
-    const int height = kit::metric(kit::Metric::control_height);
-    fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
-    int label_width = 0, label_height = 0;
-    fl_measure(label, label_width, label_height);
-    const int width = std::max(min_width, label_width + kit::color_button_label_padding(height));
-    const int x = right - width;
-    auto *field = input(field_x, y, x - gap - field_x, field_label);
-    auto *button = new kit::ColorButton(x, y, width, height, label);
-    choosers_[chooser_count_] = {this, chooser_count_, button, label};
-    button->callback([](Fl_Widget *, void *data) {
-      const auto &target = *static_cast<const Target *>(data);
-      target.dialog->pick(target.index);
-    }, &choosers_[chooser_count_++]);
-    return field;
+  // A failed save keeps the dialog open with the staged choices: the
+  // failure shows on the status line, is announced, and focus returns to
+  // the button that has to be pressed again.
+  void refuse_save(const std::string &message) {
+    if (!invalid_fields_) {
+      status_mark->kind(StatusKind::failure);
+      status->copy_label(message.c_str());
+      status->redraw();
+    }
+    save_->take_focus();
+    if (a11y_) a11y_->announce(status, message);
   }
   // Each chooser button says the colour it would open with: what its field
   // parses, else the fallback pick() starts from (DesignSystem.md, Screen
@@ -735,7 +877,11 @@ private:
   std::size_t chooser_count_{};
   Fl_Choice *theme{}, *role{};
   Fl_Input *accent{}, *fill{}, *text{}, *border{}, *hover{}, *selection{}, *disabled{};
-  Fl_Button *apply_{};
+  Fl_Button *save_{};
+  Content *content_{};
+  std::unique_ptr<kit::DialogFrame> frame_;
+  EditorAccessibility *a11y_{};
+  AppearanceSaver saver_;
   Fl_Box *status{};
   EditorStatusMark *status_mark{};
   Fl_Window &root_;
@@ -814,8 +960,9 @@ void reapply_editor_desktop_appearance(Fl_Window &root, const Fl_Widget *sidebar
 
 std::optional<EditorAppearance>
 edit_editor_appearance(const EditorAppearance &current, Fl_Window &root,
-                       const Fl_Widget *sidebar, const Fl_Widget *preview) {
-  AppearanceDialog dialog(current, root, sidebar, preview);
+                       const Fl_Widget *sidebar, const Fl_Widget *preview,
+                       EditorAccessibility *a11y, AppearanceSaver saver) {
+  AppearanceDialog dialog(current, root, sidebar, preview, a11y, std::move(saver));
   apply_desktop_appearance(current, root, sidebar, preview, &dialog);
   dialog.show();
   while (dialog.shown()) Fl::wait();

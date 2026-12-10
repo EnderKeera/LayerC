@@ -573,21 +573,22 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
                          app.appearance_error_.c_str(), appearance_replacement_prompt()) != 1)
              return;
          }
-         const auto chosen =
-             edit_editor_appearance(app.appearance_, app.window, app.profiles, app.preview);
+         const auto chosen = edit_editor_appearance(
+             app.appearance_, app.window, app.profiles, app.preview, app.accessibility.get(),
+             [replace, &app](const EditorAppearance &appearance) -> std::optional<std::string> {
+               auto failure = save_platform_appearance(appearance, replace);
+               if (!failure) return std::nullopt;
+               if (failure->unreadable) app.appearance_error_ = failure->text;
+               return failure->text;
+             });
          if (!chosen) {
            app.report(StatusKind::information, "Appearance unchanged.");
            return;
          }
          app.appearance_ = *chosen;
-         if (const auto failure = save_platform_appearance(app.appearance_, replace)) {
-           if (failure->unreadable) app.appearance_error_ = failure->text;
-           app.report(StatusKind::warning, failure->text + " The choice applies until LayerE closes.");
-         } else {
-           app.appearance_error_.clear();
-           app.report(StatusKind::success, "Appearance saved: " +
-                      std::string(theme_label(app.appearance_.theme)) + ".");
-         }
+         app.appearance_error_.clear();
+         app.report(StatusKind::success, "Appearance saved: " +
+                    std::string(theme_label(app.appearance_.theme)) + ".");
        }},
       {EditorCommand::split_bars, "&Tools/Split grouped &bars",
        "Split grouped &bars", 0, 0, FL_MENU_DIVIDER, 0, 0,

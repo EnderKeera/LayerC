@@ -20,6 +20,7 @@
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Input.H>
+#include <FL/Fl_Scrollbar.H>
 #include <FL/fl_draw.H>
 
 #include <algorithm>
@@ -228,8 +229,10 @@ void check_chooser(Fl_Window &window, const std::string_view field_label, const 
   std::cout << "FIT " << id << " need=" << needed << " available=" << available << " button=" << button->w();
   if (appearance) {
     const int field_min = text_width("#DDDDDD", field->textfont(), field->textsize()) + Fl::box_dw(field->box()) + 2;
-    expect(field->x() == 150 && field->w() >= field_min && button->x() + button->w() == 505 &&
-               field->x() + field->w() + 10 == button->x(), id + " keeps its hex input and right edge");
+    const int gap = kit::metric(Metric::gap_dialog), margin = kit::metric(Metric::margin);
+    expect(field->x() == margin && field->w() >= field_min &&
+               button->x() + button->w() == window.w() - margin &&
+               field->x() + field->w() + gap == button->x(), id + " keeps its hex input and right edge");
     std::cout << " field=" << field->w() << " field-min=" << field_min;
   } else {
     const auto *label = editor::accessibility::accessible_label(*field);
@@ -320,28 +323,67 @@ void appearance_geometry(Fl_Window &window) {
       appearance_fields[1], appearance_choosers[1], appearance_fields[2], appearance_choosers[2],
       appearance_fields[3], appearance_choosers[3], appearance_fields[4], appearance_choosers[4],
       appearance_fields[5], appearance_choosers[5], appearance_fields[6], appearance_choosers[6],
-      "Reset role colors", "Reset all colors", "Cancel", "Apply"};
+      "Reset role colors", "Reset all colors", "Save appearance", "Cancel"};
   std::size_t index{};
-  for (int i = 0; i < window.children(); ++i) {
-    const auto &child = *window.child(i);
-    expect(child.x() >= 0 && child.y() >= 0 && child.x() + child.w() <= window.w() &&
-               child.y() + child.h() <= window.h(), "Appearance contains every child");
-    if (dynamic_cast<const Fl_Box *>(&child)) continue;
-    expect(index < order.size() && child.label() && std::string_view(child.label()) == order[index],
-           "Appearance creates the controls in tab order");
-    ++index;
-  }
-  expect(index == order.size() && window.w() == 520 && window.h() == 535,
-         "Appearance has exactly the expected controls and window size");
-  int bottom{};
+  const std::function<void(Fl_Group &)> collect = [&](Fl_Group &group) {
+    for (int i = 0; i < group.children(); ++i) {
+      auto *widget = group.child(i);
+      const auto &child = *widget;
+      if (dynamic_cast<Fl_Scrollbar *>(widget)) continue;
+      const bool inside = child.x() >= 0 && child.y() >= 0 &&
+                          child.x() + child.w() <= window.w() && child.y() + child.h() <= window.h();
+      const std::string detail =
+          "Appearance contains every child: " +
+          std::string(child.label() ? child.label() : "<nolabel>") + " x=" + std::to_string(child.x()) +
+          " y=" + std::to_string(child.y()) + " w=" + std::to_string(child.w()) +
+          " h=" + std::to_string(child.h()) + " win=" + std::to_string(window.w()) + "x" +
+          std::to_string(window.h());
+      expect(inside, inside ? std::string_view("Appearance contains every child") : std::string_view(detail));
+      if (auto *nested = widget->as_group()) {
+        collect(*nested);
+        continue;
+      }
+      if (dynamic_cast<const Fl_Box *>(&child)) continue;
+      const std::string_view actual = child.label() ? child.label() : "<nolabel>";
+      const std::string_view wanted = index < order.size() ? order[index] : "<end>";
+      const std::string order_detail =
+          "Appearance creates the controls in tab order: at " + std::to_string(index) +
+          " actual='" + std::string(actual) + "' expected='" + std::string(wanted) + "'";
+      expect(index < order.size() && child.label() && std::string_view(child.label()) == order[index],
+             actual == wanted ? std::string_view("Appearance creates the controls in tab order")
+                              : std::string_view(order_detail));
+      ++index;
+    }
+  };
+  collect(window);
+  const int margin = kit::metric(Metric::margin);
+  auto *cancel = appearance_child(window, "Cancel");
+  const std::string size_detail =
+      "Appearance has exactly the expected controls and fixed window width: index=" +
+      std::to_string(index) + "/" + std::to_string(order.size()) + " win=" +
+      std::to_string(window.w()) + "x" + std::to_string(window.h()) + " cancel_y=" +
+      std::to_string(cancel ? cancel->y() : -1) + " cancel_h=" +
+      std::to_string(cancel ? cancel->h() : -1) + " margin=" + std::to_string(margin);
+  expect(index == order.size() && window.w() == kit::scaled(520) && cancel &&
+             cancel->y() + cancel->h() + margin == window.h(),
+         index == order.size() && window.w() == kit::scaled(520) && cancel &&
+                 cancel->y() + cancel->h() + margin == window.h()
+             ? std::string_view("Appearance has exactly the expected controls and fixed window width")
+             : std::string_view(size_detail));
+  int bottom{}, prev_y{-1}, pitch{-1};
   for (std::size_t i = 1; i < appearance_fields.size(); ++i) {
     auto *field = appearance_child(window, appearance_fields[i]);
     auto *chooser = appearance_child(window, appearance_choosers[i]);
     if (!expect(field && chooser, "Appearance has both controls in the row")) continue;
-    const int y = 175 + 35 * static_cast<int>(i - 1);
-    expect(field->y() == y && chooser->y() == y && y >= bottom &&
+    const int y = field->y();
+    expect(chooser->y() == y && y >= bottom &&
                field->h() == kit::metric(Metric::control_height) && field->h() == chooser->h(),
-           "Appearance rows have the prescribed pitch and do not overlap");
+           "Appearance rows share their row and do not overlap");
+    if (prev_y >= 0) {
+      if (pitch < 0) pitch = y - prev_y;
+      expect(y - prev_y == pitch, "Appearance rows keep a uniform pitch");
+    }
+    prev_y = y;
     bottom = y + field->h();
   }
 }
@@ -478,7 +520,7 @@ void appearance_refusal_contract(Fl_Window &root, const int body, const std::fil
     auto *fill = dynamic_cast<Fl_Input *>(appearance_child(window, "Role fill"));
     auto *hover = dynamic_cast<Fl_Input *>(appearance_child(window, "Role hover"));
     auto *disabled = dynamic_cast<Fl_Input *>(appearance_child(window, "Role disabled"));
-    auto *apply = appearance_child(window, "Apply");
+    auto *apply = appearance_child(window, "Save appearance");
     if (!expect(role && fill && hover && disabled && apply, "Appearance has the refusal focus targets")) return;
     const auto select = [&](const EditorRole selected) {
       role->value(static_cast<int>(selected));
@@ -541,7 +583,7 @@ void appearance_hover_contract(Fl_Window &root) {
         auto *choice = dynamic_cast<Fl_Choice *>(appearance_child(window, "Role"));
         auto *hover = dynamic_cast<Fl_Input *>(appearance_child(window, "Role hover"));
         auto *text = dynamic_cast<Fl_Input *>(appearance_child(window, "Role text"));
-        auto *apply = appearance_child(window, "Apply");
+        auto *apply = appearance_child(window, "Save appearance");
         if (!expect(choice && hover && text && apply, "Appearance exposes the hover fields")) return;
         choice->value(static_cast<int>(index));
         choice->do_callback();

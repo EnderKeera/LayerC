@@ -88,6 +88,29 @@ void visit(Fl_Group &group, const std::function<void(Fl_Widget &)> &visit_widget
   }
 }
 
+// The status mark and the line that follows it, wherever the dialog's
+// content group nests them.
+editor::EditorStatusMark *status_mark(Fl_Group &group) {
+  for (int index = 0; index < group.children(); ++index) {
+    auto *child = group.child(index);
+    if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(child)) return mark;
+    if (auto *nested = child->as_group())
+      if (auto *found = status_mark(*nested)) return found;
+  }
+  return nullptr;
+}
+
+Fl_Widget *status_line_widget(Fl_Group &group) {
+  for (int index = 0; index < group.children(); ++index) {
+    auto *child = group.child(index);
+    if (dynamic_cast<editor::EditorStatusMark *>(child))
+      return index + 1 < group.children() ? group.child(index + 1) : nullptr;
+    if (auto *nested = child->as_group())
+      if (auto *found = status_line_widget(*nested)) return found;
+  }
+  return nullptr;
+}
+
 // Private store matching the widget suite's fixture environment: the main
 // window needs one open profile before its demand-created pages exist.
 class PrivateStore final {
@@ -334,7 +357,7 @@ void linux_editor_black_accent_dialog_contracts() {
   bool painted_black{};
   ModalAction apply_black([&](Fl_Window &modal) {
     auto *accent = dynamic_cast<Fl_Input *>(control(modal, "Accent #RRGGBB"));
-    auto *apply = dynamic_cast<Fl_Button *>(control(modal, "Apply"));
+    auto *apply = dynamic_cast<Fl_Button *>(control(modal, "Save appearance"));
     if (!accent || !apply) {
       expect(false, "the appearance dialog owns the accent field and Apply");
       modal.hide();
@@ -378,7 +401,7 @@ void linux_editor_black_accent_dialog_contracts() {
   bool reset_empty{};
   ModalAction reset([&](Fl_Window &modal) {
     auto *reset_all = dynamic_cast<Fl_Button *>(control(modal, "Reset all colors"));
-    auto *apply = dynamic_cast<Fl_Button *>(control(modal, "Apply"));
+    auto *apply = dynamic_cast<Fl_Button *>(control(modal, "Save appearance"));
     if (!reset_all || !apply) {
       expect(false, "the reopened dialog owns Reset all colors and Apply");
       modal.hide();
@@ -415,7 +438,7 @@ void appearance_preserves_role_parts(Fl_Window &root) {
       auto *role = dynamic_cast<Fl_Choice *>(control(modal, "Role"));
       auto *fill = dynamic_cast<Fl_Input *>(control(modal, "Role fill"));
       auto *reset_role = control(modal, "Reset role colors");
-      auto *apply_button = control(modal, "Apply");
+      auto *apply_button = control(modal, "Save appearance");
       if (expect(role && fill && reset_role && apply_button, "Appearance owns the role and apply controls")) {
         role->value(static_cast<int>(edit));
         role->do_callback();
@@ -480,7 +503,7 @@ void appearance_edits_role_parts() {
   };
   ModalAction drive([&](Fl_Window &modal) {
     auto *role = dynamic_cast<Fl_Choice *>(control(modal, "Role"));
-    auto *apply = control(modal, "Apply");
+    auto *apply = control(modal, "Save appearance");
     std::array<Fl_Input *, 6> fields{};
     const std::array names{"Role fill", "Role text", "Role border", "Role hover",
                            "Role selection", "Role disabled"};
@@ -577,7 +600,7 @@ void linux_editor_appearance_contrast_floor_dialog() {
   const auto find = [](Fl_Window &modal) {
     Dialog dialog{dynamic_cast<Fl_Choice *>(control(modal, "Role")),
                   dynamic_cast<Fl_Input *>(control(modal, "Role text")),
-                  dynamic_cast<Fl_Button *>(control(modal, "Apply")),
+                  dynamic_cast<Fl_Button *>(control(modal, "Save appearance")),
                   dynamic_cast<Fl_Button *>(control(modal, "Reset role colors")), nullptr};
     visit(modal, [&](Fl_Widget &widget) {
       if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(&widget)) dialog.mark = mark;
@@ -589,8 +612,7 @@ void linux_editor_appearance_contrast_floor_dialog() {
   const auto status_label = [&find](Fl_Window &modal) {
     const auto dialog = find(modal);
     if (!dialog.mark) return std::string("<no mark>");
-    const int next = modal.find(dialog.mark) + 1;
-    const auto *line = next < modal.children() ? modal.child(next) : nullptr;
+    const auto *line = status_line_widget(modal);
     return line && line->label() ? std::string(line->label()) : std::string{};
   };
 
@@ -768,12 +790,11 @@ void linux_editor_appearance_painted_pairs_dialog() {
   const std::string lists_refusal =
       "Lists: Text / Selection contrast is 1.0:1; at least 4.5:1 is required.";
   const auto status_line = [](Fl_Window &modal) {
-    for (int index = 0; index < modal.children(); ++index)
-      if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(modal.child(index))) {
-        const auto *line = index + 1 < modal.children() ? modal.child(index + 1) : nullptr;
-        return std::pair<std::string, editor::StatusKind>{
-            line && line->label() ? line->label() : "", mark->kind()};
-      }
+    if (auto *mark = status_mark(modal)) {
+      const auto *line = status_line_widget(modal);
+      return std::pair<std::string, editor::StatusKind>{
+          line && line->label() ? line->label() : "", mark->kind()};
+    }
     return std::pair<std::string, editor::StatusKind>{"<no mark>", editor::StatusKind::none};
   };
   bool warned{}, described{}, refused{}, selection_warned{}, selection_refused{}, repaired{};
@@ -782,7 +803,7 @@ void linux_editor_appearance_painted_pairs_dialog() {
     auto *fill = dynamic_cast<Fl_Input *>(control(modal, "Role fill"));
     auto *text = dynamic_cast<Fl_Input *>(control(modal, "Role text"));
     auto *selection = dynamic_cast<Fl_Input *>(control(modal, "Role selection"));
-    auto *apply = dynamic_cast<Fl_Button *>(control(modal, "Apply"));
+    auto *apply = dynamic_cast<Fl_Button *>(control(modal, "Save appearance"));
     if (!role || !fill || !text || !selection || !apply) {
       expect(false, "the appearance dialog owns Role, its colour fields and Apply");
       modal.hide();
@@ -971,15 +992,16 @@ void linux_editor_fixed_ink_appearance_dialog() {
     auto *role = dynamic_cast<Fl_Choice *>(control(modal, "Role"));
     auto *fill = dynamic_cast<Fl_Input *>(control(modal, "Role fill"));
     auto *text = dynamic_cast<Fl_Input *>(control(modal, "Role text"));
-    auto *apply = control(modal, "Apply");
-    Fl_Widget *status{};
-    for (int i = 0; i + 1 < modal.children(); ++i)
-      if (dynamic_cast<EditorStatusMark *>(modal.child(i))) status = modal.child(i + 1);
-    if (!expect(role && fill && text && apply && status, "Appearance owns its fields and warning line")) {
+    auto *apply = control(modal, "Save appearance");
+    Fl_Widget *status = status_line_widget(modal);
+    auto *mark = status_mark(modal);
+    if (!expect(role && fill && text && apply && status && mark, "Appearance owns its fields and warning line")) {
       modal.hide();
       return;
     }
-    expect(status->w() == 472 && status->h() == 50, "the warning line keeps its 472 x 50 row");
+    expect(mark->y() == status->y() && mark->h() == status->h() &&
+               status->x() + status->w() == modal.w() - mark->x(),
+           "the warning line shares its mark's row between equal margins");
     fl_font(status->labelfont(), FL_NORMAL_SIZE);
     for (std::size_t i = 0; i < editor_role_count; ++i) {
       const auto ground = static_cast<EditorRole>(i);
