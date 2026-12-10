@@ -9,6 +9,7 @@
 #include "editor_test_environment.hpp"
 #include "editor_tools.hpp"
 #include "linux_editor_test_access.hpp"
+#include "cooldown_groups_window.hpp"
 #include "export_selection_window.hpp"
 #include "import_review.hpp"
 #include "profile_edit.hpp"
@@ -566,6 +567,24 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     if (auto *export_button = Capture::button(dialog, "&Export")) export_button->do_callback();
     expect(dialog.shown(), "gallery export refusal keeps the production dialog open");
     gallery.page("ExportChecklistRefusal", "empty selection refused in place with its reason",
+                 dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
+    dialog.hide();
+  }
+  {
+    app.session.new_profile();
+    editor::CooldownGroupsDialog dialog(app.session, &owner);
+    dialog.show(); Fl::check();
+    gallery.page("CooldownGroups", "production groups dialog as opened",
+                 dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
+    if (auto *add_button = Capture::button(dialog, "&Add group")) add_button->do_callback();
+    dialog.mode->value(1); dialog.mode->do_callback();
+    dialog.name->value("Gallery pool");
+    gallery.page("CooldownGroupsSharedPool", "shared pool fields enabled with the subtext hint",
+                 dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
+    dialog.duration->value("nan");
+    if (auto *save_button = Capture::button(dialog, "&Save groups")) save_button->do_callback();
+    expect(dialog.shown(), "gallery groups refusal keeps the production dialog open");
+    gallery.page("CooldownGroupsRefusal", "invalid seconds refused in place with its field focused",
                  dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
     dialog.hide();
   }

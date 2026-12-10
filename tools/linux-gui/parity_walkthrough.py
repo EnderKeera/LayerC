@@ -40,7 +40,7 @@ class ParityWalk:
         self.type_into("entry", "Group name", "Walkthrough pool", "group-named")
         self.automation_choice("Group mode", 1, "group-shared-pool")
         self.type_into("entry", "Group seconds", "nan", "group-invalid-seconds")
-        self.press("Apply", "group-invalid-refused")
+        self.press("Save groups", "group-invalid-refused")
         require(self.window_open(GROUPS, self.nodes()) and
                 self.profile()[0]["sha256"] == before["sha256"],
                 "invalid group input changed the saved profile or closed the dialog")
@@ -48,7 +48,7 @@ class ParityWalk:
         self.type_into("entry", "Group charges", "3", "group-three-charges")
         self.automation_choice("Group recovery", 1, "group-sequential")
         self.automation_choice("Group retrigger", 1, "group-restart")
-        self.press("Apply", "group-applied")
+        self.press("Save groups", "group-applied")
         self.wait_closed(GROUPS, "group-dialog-closed")
         self.autosaved("group-saved", lambda: len(self.profile()[0]["json"]["cooldownGroups"]) == 1)
         saved = self.profile()[0]["json"]
@@ -72,7 +72,7 @@ class ParityWalk:
         require(self.profile()[0]["sha256"] == stable, "Cancel saved a staged group edit")
         self.open_groups("group-remove-open")
         self.press("Remove group", "group-removed")
-        self.press("Apply", "group-removal-applied")
+        self.press("Save groups", "group-removal-applied")
         self.autosaved("group-removal-saved", lambda: not self.profile()[0]["json"]["cooldownGroups"])
         return "shared pool controls saved; invalid/cancel paths inert; exact undo/redo; opaque data retained"
 

@@ -376,18 +376,37 @@ void linux_editor_cooldown_group_dialog_transactions() {
   editor::EditorSession session(fixture.path.parent_path());
   expect(!session.open(0), "open the private group fixture");
   const auto original = session.document().profile();
+  const std::function<editor::EditorStatusMark *(Fl_Group &)> find_group_mark =
+      [&find_group_mark](Fl_Group &group) -> editor::EditorStatusMark * {
+    for (int i = 0; i < group.children(); ++i) {
+      auto *child = group.child(i);
+      if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(child)) return mark;
+      if (auto *nested = dynamic_cast<Fl_Group *>(child))
+        if (auto *mark = find_group_mark(*nested)) return mark;
+    }
+    return nullptr;
+  };
   {
     editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
-    find_button(dialog, "Add group")->do_callback();
+    auto *save_button = find_button(dialog, "&Save groups");
+    auto *cancel_button = find_button(dialog, "&Cancel");
+    expect(save_button && cancel_button && save_button->x() < cancel_button->x() &&
+               save_button->y() == cancel_button->y(),
+           "the groups footer orders Save groups before Cancel on one row");
+    find_button(dialog, "&Add group")->do_callback();
     dialog.mode->value(1); dialog.mode->do_callback();
     dialog.duration->value("nan");
-    find_button(dialog, "Apply")->do_callback();
+    save_button->do_callback();
     expect(dialog.shown() && !dialog.applied && session.document().profile() == original,
            "invalid group timing leaves the dialog and document intact");
+    auto *mark = find_group_mark(dialog);
+    expect(mark && mark->visible_r() && mark->kind() == editor::StatusKind::failure &&
+               Fl::focus() == dialog.duration,
+           "the refusal shows the failure mark and focuses the offending seconds field");
     dialog.duration->value("2.5"); dialog.charges->value("3");
     dialog.recovery->value(1); dialog.retrigger->value(1);
     dialog.name->value("Shared charges");
-    find_button(dialog, "Apply")->do_callback();
+    save_button->do_callback();
     expect(dialog.applied, "valid complete group edit applies");
   }
   const auto grouped = session.document().profile();
@@ -402,12 +421,14 @@ void linux_editor_cooldown_group_dialog_transactions() {
          "the entire group dialog is one undoable session edit");
   {
     editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
-    find_button(dialog, "Add group")->do_callback();
+    find_button(dialog, "&Add group")->do_callback();
     dialog.mode->value(1); dialog.mode->do_callback();
-    find_button(dialog, "Apply")->do_callback();
+    find_button(dialog, "&Save groups")->do_callback();
     expect(dialog.shown() && !dialog.applied && session.document().profile() == grouped,
            "overlapping shared pools are refused without changing the document");
-    find_button(dialog, "Cancel")->do_callback();
+    auto *mark = find_group_mark(dialog);
+    expect(mark && mark->visible_r(), "the overlapping-pool refusal shows its mark in place");
+    find_button(dialog, "&Cancel")->do_callback();
   }
   expect(!session.edit([](auto &profile) {
     profile.cooldown_groups.front().extra_fields.emplace("future", core::json::Value(true));
@@ -415,17 +436,60 @@ void linux_editor_cooldown_group_dialog_transactions() {
   {
     editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
     dialog.name->value("Renamed group");
-    find_button(dialog, "Apply")->do_callback();
+    find_button(dialog, "&Save groups")->do_callback();
     expect(dialog.applied &&
                session.document().profile().cooldown_groups.front().extra_fields.contains("future"),
            "group field edits retain opaque metadata");
   }
   {
     editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
-    find_button(dialog, "Remove group")->do_callback();
-    find_button(dialog, "Apply")->do_callback();
+    find_button(dialog, "&Remove group")->do_callback();
+    find_button(dialog, "&Save groups")->do_callback();
     expect(dialog.applied && session.document().profile().cooldown_groups.empty(),
            "removing a group is an explicit validated edit");
+  }
+  {
+    const auto before = session.document().profile();
+    editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
+    find_button(dialog, "&Add group")->do_callback();
+    dialog.mode->value(1); dialog.mode->do_callback();
+    dialog.duration->value("nan");
+    find_button(dialog, "&Save groups")->do_callback();
+    auto *mark = find_group_mark(dialog);
+    expect(dialog.shown() && mark && mark->visible_r() && Fl::focus() == dialog.duration,
+           "the seconds refusal is showing with its field focused");
+    dialog.mode->value(0); dialog.mode->do_callback();
+    expect(dialog.shown() && !dialog.applied && mark && !mark->visible_r(),
+           "a later successful edit clears the refusal");
+    find_button(dialog, "&Cancel")->do_callback();
+    expect(session.document().profile() == before, "the cleared refusal never changed the document");
+  }
+  {
+    const auto before = session.document().profile();
+    editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
+    find_button(dialog, "&Add group")->do_callback();
+    find_button(dialog, "&Add group")->do_callback();
+    dialog.mode->value(1); dialog.mode->do_callback();
+    dialog.groups->value(1); dialog.groups->do_callback();
+    dialog.mode->value(1); dialog.mode->do_callback();
+    find_button(dialog, "&Save groups")->do_callback();
+    auto *mark = find_group_mark(dialog);
+    expect(dialog.shown() && !dialog.applied && mark && mark->visible_r() &&
+               session.document().profile() == before,
+           "an overlap reported in the unselected group refuses in place without changing the document");
+    expect(Fl::focus() != dialog.members.front(),
+           "an error in another group does not focus this group's member field");
+    find_button(dialog, "&Cancel")->do_callback();
+  }
+  {
+    editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
+    find_button(dialog, "&Add group")->do_callback();
+    dialog.name->value("@b Raid");
+    dialog.groups->value(1); dialog.groups->do_callback();
+    const char *text = dialog.groups->text(1);
+    expect(text && std::string(text).starts_with("@b Raid ("),
+           "the groups browser shows a leading '@' in a group name literally");
+    find_button(dialog, "&Cancel")->do_callback();
   }
 }
 

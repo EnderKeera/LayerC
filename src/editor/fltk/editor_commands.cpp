@@ -309,11 +309,16 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        +[](const EditorApp &app) { return app.session.has_document(); },
        +[](EditorApp &app) {
          if (!app.session.has_document() || !app.apply_fields()) return;
-         CooldownGroupsDialog dialog(app.session);
-         apply_editor_appearance(app.appearance_, dialog, nullptr, nullptr);
-         dialog.show();
-         while (dialog.shown()) Fl::wait();
-         if (dialog.applied)
+         Fl_Widget_Tracker focus(Fl::focus());
+         bool applied{};
+         {
+           CooldownGroupsDialog dialog(app.session, &app.window, app.accessibility.get());
+           dialog.run();
+           applied = dialog.applied;
+         }
+         if (auto *widget = focus.widget(); widget && app.window.contains(widget))
+           (void)widget->take_focus();
+         if (applied)
            app.changed(std::nullopt);
          else
            app.report(StatusKind::information, "Cooldown groups unchanged.");

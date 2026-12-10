@@ -72,6 +72,8 @@ void fltk_kit_metrics_change_notifications() {
 #include "editor_commands.hpp"
 #include "editor_color_chooser.hpp"
 #include "editor_file_chooser.hpp"
+#include "editor_scroll.hpp"
+#include <FL/fl_draw.H>
 #include "editor_test_environment.hpp"
 #include "editor_tools.hpp"
 #include "export_selection_window.hpp"
@@ -276,7 +278,7 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
     {
       editor::CooldownGroupsDialog dialog(app.session);
       dialog.show();
-      if (auto *add = control<Fl_Button>(dialog, "Add group")) add->do_callback();
+      if (auto *add = control<Fl_Button>(dialog, "&Add group")) add->do_callback();
       dialog.mode->value(1); dialog.mode->do_callback();
       dialog.name->value("Keyboard group");
       close_by_key(dialog, dialog.name, key);
@@ -419,6 +421,48 @@ void fltk_kit_dialog_control_geometry() {
     show_and_inspect(options);
     editor::CooldownGroupsDialog groups(app.session);
     show_and_inspect(groups);
+    {
+      const int old_body = kit::body();
+      kit::set_body(14);
+      editor::CooldownGroupsDialog dialog(app.session);
+      dialog.show(); Fl::check();
+      int work_x{}, work_y{}, work_w{}, work_h{};
+      Fl::screen_work_area(work_x, work_y, work_w, work_h, dialog.screen_num());
+      auto *save_button = control<Fl_Button>(dialog, "&Save groups");
+      auto *cancel_button = control<Fl_Button>(dialog, "&Cancel");
+      expect(dialog.w() <= work_w && dialog.h() <= work_h,
+             "the cooldown groups dialog fits its work area at body 14");
+      expect(save_button && cancel_button && save_button->visible_r() &&
+                 cancel_button->visible_r() && save_button->y() == cancel_button->y() &&
+                 save_button->x() < cancel_button->x() &&
+                 save_button->y() + save_button->h() <= dialog.h(),
+             "the body-14 groups dialog keeps Save groups before Cancel in a visible action row");
+      expect(dialog.members.size() == app.session.document().profile().cooldowns.size(),
+             "every cooldown has a group member row");
+      fl_font(FL_HELVETICA, kit::body());
+      const int caption_h = fl_height();
+      const std::function<Fl_Widget *(Fl_Group &)> find_members_scroll =
+          [&find_members_scroll](Fl_Group &group) -> Fl_Widget * {
+        for (int i = 0; i < group.children(); ++i) {
+          auto *child = group.child(i);
+          if (child->label() && std::string(child->label()) == "Group members") return child;
+          if (auto *nested = dynamic_cast<Fl_Group *>(child))
+            if (auto *match = find_members_scroll(*nested)) return match;
+        }
+        return nullptr;
+      };
+      auto *members_scroll = dynamic_cast<editor::EditorScroll *>(find_members_scroll(dialog));
+      expect((dialog.groups->align() & FL_ALIGN_TOP_LEFT) == FL_ALIGN_TOP_LEFT &&
+                 dialog.groups->y() - caption_h >= dialog.groups->parent()->y(),
+             "the Groups caption sits above its browser at its left edge, like Profiles");
+      expect(members_scroll && (members_scroll->align() & FL_ALIGN_TOP_LEFT) == FL_ALIGN_TOP_LEFT &&
+                 members_scroll->y() - caption_h >= dialog.retrigger->y() + dialog.retrigger->h() &&
+                 members_scroll->x() > dialog.groups->x() + dialog.groups->w() &&
+                 members_scroll->x() < dialog.retrigger->x(),
+             "the Group members caption sits above its scroll at the label column");
+      dialog.hide();
+      kit::set_body(old_body);
+    }
     editor::ExportSelectionDialog selection(app.session.profiles().profiles, 0);
     show_and_inspect(selection);
     {
