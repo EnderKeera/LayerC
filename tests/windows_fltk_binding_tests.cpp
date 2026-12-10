@@ -224,6 +224,7 @@ public:
   std::vector<std::string> scan(const bool include_system) override {
     stop();
     included_system = include_system;
+    if (!names.empty()) return names;
     if (include_system) return {"Fixture joystick", "Fixture keyboard"};
     return {"Fixture joystick"};
   }
@@ -257,6 +258,7 @@ public:
   std::uint16_t assigned_slot{};
   bool included_system{};
   Update update;
+  std::vector<std::string> names;
 };
 
 core::HidControlBinding fixture_axis() {
@@ -283,7 +285,7 @@ bool with_hid_dialog(HidFixture &fixture, const editor::AcceptHidBinding &accept
     if (window->shown()) window->hide();
   };
   Fl::add_timeout(0.01, step, &action);
-  const bool accepted = editor::capture_hid_binding(fixture, {}, accept, announce);
+  const bool accepted = editor::capture_hid_binding(fixture, {}, nullptr, accept, announce);
   Fl::remove_timeout(step, &action);
   return accepted;
 }
@@ -298,19 +300,19 @@ void hid_abort_does_not_assign() {
     auto *include = dynamic_cast<Fl_Check_Button *>(
         child(window, "Include keyboard and mouse devices (advanced)"));
     auto *capture = child(window, "Capture");
-    auto *use = child(window, "Use binding");
+    auto *save = child(window, "Use binding");
     auto *cancel = child(window, "Cancel");
-    if (!expect(include && capture && use && cancel, "HID capture has explicit actions")) return;
-    expect(!include->value() && !fixture.included_system && !use->active(),
+    if (!expect(include && capture && save && cancel, "HID capture has explicit actions")) return;
+    expect(!include->value() && !fixture.included_system && !save->active(),
            "system classes and acceptance start disabled");
     include->value(1);
     include->do_callback();
-    expect(fixture.included_system && !use->active(), "system-class scan is explicit");
+    expect(fixture.included_system && !save->active(), "system-class scan is explicit");
     capture->do_callback();
     fixture.baseline();
-    expect(fixture.update && !use->active(), "baseline is not a completed binding");
+    expect(fixture.update && !save->active(), "baseline is not a completed binding");
     fixture.end_capture(std::nullopt);
-    expect(!fixture.update && !use->active() && capture->active(),
+    expect(!fixture.update && !save->active() && capture->active(),
            "disconnect stops listening and permits capture again");
     capture->do_callback();
     expect(fixture.update && fixture.starts == 2, "capture can restart");
@@ -345,32 +347,38 @@ void hid_accept_validates_and_records_once() {
     });
   }, [&](Fl_Window &window) {
     auto *capture = child(window, "Capture");
-    auto *use = child(window, "Use binding");
+    auto *save = child(window, "Use binding");
     auto *slot = dynamic_cast<Fl_Input *>(child(window, "Stable slot (1–32)"));
     auto *hysteresis = dynamic_cast<Fl_Input *>(child(window, "Axis hysteresis (%)"));
     auto *replace = dynamic_cast<Fl_Check_Button *>(
         child(window, "Allow replacing another device in this slot"));
-    if (!expect(capture && use && slot && hysteresis && replace, "HID fields are labelled")) return;
+    if (!expect(capture && save && slot && hysteresis && replace, "HID fields are labelled")) return;
     capture->do_callback();
     fixture.end_capture(fixture_axis());
-    expect(use->active() && hysteresis->active() && !replace->value(),
+    expect(save->active() && hysteresis->active() && !replace->value(),
            "captured axis enables its settings without opting into slot replacement");
     slot->value("33");
-    use->do_callback();
+    save->do_callback();
     expect(fixture.slot_attempts == 0 && announcement.starts_with("Stable slot"),
            "invalid slot is announced without a write");
+    expect(Fl::focus() == static_cast<Fl_Widget *>(slot),
+           "invalid slot refusal focuses the slot field");
     slot->value("3");
     hysteresis->value("46");
-    use->do_callback();
+    save->do_callback();
     expect(fixture.slot_attempts == 0 && announcement == "Axis hysteresis crosses the threshold.",
            "hysteresis cannot cross the threshold");
+    expect(Fl::focus() == static_cast<Fl_Widget *>(hysteresis),
+           "threshold refusal focuses the hysteresis field");
     hysteresis->value("45"); // Exact 55 + 45 boundary, including floating-point conversion.
-    use->do_callback();
+    save->do_callback();
     expect(window.shown() && fixture.slot_attempts == 1 &&
                session.document().profile() == before && session.edit_generation() == generation,
            "occupied slot refuses without editing the profile or history");
+    expect(Fl::focus() == static_cast<Fl_Widget *>(slot) && window.shown(),
+           "slot refusal keeps the dialog open on the slot field");
     replace->value(1);
-    use->do_callback();
+    save->do_callback();
   }, [&](Fl_Widget *, const std::string &message) { announcement = message; });
   const auto after = session.document().profile();
   if (!expect(result && fixture.slot_attempts == 2 && fixture.assigned_slot == 3 &&
@@ -420,6 +428,21 @@ void xinput_held_and_reconnected_baselines() {
   expect(edges.sample(2, gamepad) == 0, "refocus records no controls held outside capture");
 }
 
+void hid_literal_device_name_is_literal() {
+  HidFixture fixture;
+  fixture.names = {"Raw@Device & Co"};
+  const auto result = with_hid_dialog(
+      fixture, [](const auto &, bool) { return std::nullopt; }, [&](Fl_Window &window) {
+        auto *devices = dynamic_cast<Fl_Hold_Browser *>(child(window, "Connected devices"));
+        expect(devices && devices->size() == 1 &&
+                   std::string_view(devices->text(1)) == "Raw@Device & Co",
+               "an untrusted device name is shown literally");
+        auto *cancel = child(window, "Cancel");
+        if (expect(cancel != nullptr, "literal-name dialog can cancel")) cancel->do_callback();
+      });
+  expect(!result, "cancelling the literal-name dialog assigns nothing");
+}
+
 // Optional rendered-evidence fixture: uses the real dialog, but never reads a
 // device, opens a profile, or writes a stable slot.
 int show_hid_fixture() {
@@ -430,7 +453,7 @@ int show_hid_fixture() {
     if (capture.update) capture.end_capture(fixture_axis());
   };
   Fl::add_check(sample, &fixture);
-  (void)editor::capture_hid_binding(fixture, {}, [](const auto &, bool) {
+  (void)editor::capture_hid_binding(fixture, {}, nullptr, [](const auto &, bool) {
     return "This slot belongs to another device. Choose a different slot.";
   });
   Fl::remove_check(sample, &fixture);
@@ -448,5 +471,6 @@ int main(const int argc, char *argv[]) {
                           LAYERC_TEST_CASE(background_dialog_records_nothing),
                           LAYERC_TEST_CASE(xinput_held_and_reconnected_baselines),
                           LAYERC_TEST_CASE(hid_abort_does_not_assign),
-                          LAYERC_TEST_CASE(hid_accept_validates_and_records_once)});
+                          LAYERC_TEST_CASE(hid_accept_validates_and_records_once),
+                          LAYERC_TEST_CASE(hid_literal_device_name_is_literal)});
 }

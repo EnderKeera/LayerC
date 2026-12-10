@@ -620,14 +620,32 @@ void fltk_kit_dialog_control_geometry() {
   {
     ModalProbe probe("Capture HID binding", [&](Fl_Window &window) {
       inspect_surface(window, "Capture HID binding");
+      auto *save = control<Fl_Button>(window, "Use binding");
+      auto *cancel = control<Fl_Button>(window, "Cancel");
+      expect(save && cancel && save->x() < cancel->x() && save->y() == cancel->y() &&
+                 save->x() + save->w() <= window.w() && cancel->x() + cancel->w() <= window.w(),
+             "HID dialog footer is primary-first with its action row inside the window");
       if (auto *capture = control<Fl_Button>(window, "Capture")) capture->do_callback();
       if (expect(static_cast<bool>(hid.update), "fixture is listening for a HID control")) {
         hid.update({false, core::HidControlBinding{}, "Fixture control"});
         close_by_key(window, control<Fl_Input>(window, "Stable slot (1–32)"), FL_KP_Enter);
       }
     });
-    expect(editor::capture_hid_binding(hid, app.appearance(), [](const auto &, bool) { return std::nullopt; }),
-           "HID binding retains its enabled keypad Enter return button");
+    expect(editor::capture_hid_binding(hid, app.appearance(), nullptr,
+                                       [](const auto &, bool) { return std::nullopt; }),
+           "HID binding retains its enabled keypad Enter activation");
+  }
+  {
+    ModalProbe probe("Capture HID binding", [&](Fl_Window &window) {
+      if (auto *capture = control<Fl_Button>(window, "Capture")) capture->do_callback();
+      if (expect(static_cast<bool>(hid.update), "fixture is listening for a HID control")) {
+        hid.update({false, core::HidControlBinding{}, "Fixture control"});
+        close_by_key(window, control<Fl_Input>(window, "Stable slot (1–32)"), FL_Enter);
+      }
+    });
+    expect(editor::capture_hid_binding(hid, app.appearance(), nullptr,
+                                       [](const auto &, bool) { return std::nullopt; }),
+           "HID binding retains its enabled Enter activation");
   }
 #ifdef _WIN32
   {

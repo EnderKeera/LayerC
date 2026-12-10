@@ -409,6 +409,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          auto capture = make_hid_binding_capture();
          if (!capture) return;
          const bool accepted = capture_hid_binding(*capture, app.appearance_,
+             app.main_window(),
              [&](const core::HidControlBinding &binding, const bool replace)
                  -> std::optional<std::string> {
                if (app.session.edit_generation() != generation)

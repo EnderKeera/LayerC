@@ -2,6 +2,7 @@
 
 #include "platform/hid_binding_capture.hpp"
 
+class Fl_Window;
 class Fl_Widget;
 
 namespace layerc::editor {
@@ -18,6 +19,7 @@ using HidBindingAnnouncement =
 
 [[nodiscard]] bool capture_hid_binding(HidBindingCapture &capture,
                                        const EditorAppearance &appearance,
+                                       Fl_Window *owner,
                                        const AcceptHidBinding &accept,
                                        const HidBindingAnnouncement &announce = {});
 

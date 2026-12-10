@@ -10,6 +10,7 @@
 #include "editor_tools.hpp"
 #include "linux_editor_test_access.hpp"
 #include "binding_capture.hpp"
+#include "hid_binding_dialog.hpp"
 #include "cooldown_groups_window.hpp"
 #include "export_selection_window.hpp"
 #include "import_review.hpp"
@@ -498,12 +499,39 @@ void diagnostics(const Gallery &gallery) {
   Fl::check();
 }
 
+struct GalleryHidCapture final : editor::HidBindingCapture {
+  [[nodiscard]] std::vector<std::string> scan(const bool) override {
+    return {"Fixture HID device"};
+  }
+  [[nodiscard]] std::optional<std::string> start(const std::size_t, Update next) override {
+    layerc::core::HidControlBinding binding;
+    binding.device.vendor_id = 1;
+    binding.device.product_id = 2;
+    binding.device.usage_page = 1;
+    binding.device.usage = 4;
+    binding.device.descriptor_hash.assign(64, 'a');
+    binding.usage_page = 1;
+    binding.usage = 0x30;
+    binding.activation = layerc::core::HidActivationMode::axis_positive;
+    binding.threshold = 0.55;
+    binding.hysteresis = 0.1;
+    next({false, binding, "Captured fixture axis."});
+    return std::nullopt;
+  }
+  void stop() noexcept override {}
+  [[nodiscard]] std::optional<std::string> assign_slot(const layerc::core::HidDeviceSelector &,
+                                                       const bool) override {
+    return std::nullopt;
+  }
+};
+
 void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::EditorAppearance &appearance) {
   struct Capture {
     const Gallery &gallery;
     const char *name, *states;
     bool captured{};
     const char *action{};
+    const char *prepare{};
     static Fl_Button *button(Fl_Group &group, std::string_view label) {
       for (int i = 0; i < group.children(); ++i) {
         auto *child = group.child(i);
@@ -519,6 +547,12 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
       auto &self = *static_cast<Capture *>(data);
       if (auto *dialog = Fl::modal()) {
         struct Close { Fl_Window &window; ~Close() { window.hide(); } } close{*dialog};
+        if (self.prepare) {
+          auto *first = button(*dialog, self.prepare);
+          if (!expect(first && first->active_r(), "gallery dialog has its preparation action"))
+            return;
+          first->do_callback();
+        }
         if (self.action) {
           auto *action = button(*dialog, self.action);
           if (!expect(action && action->active_r(), "gallery dialog has its review action")) return;
@@ -553,6 +587,25 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
   editor::show_about_dialog(owner, "LayerD offline", "Accessibility fixture");
   Fl::remove_timeout(Capture::modal, &about);
   expect(about.captured, "gallery captured the real About dialog");
+  GalleryHidCapture hid_capture;
+  Capture hid_binding{gallery, "HidBinding", "fixture device captured, save ready", false,
+                      "Capture"};
+  Fl::add_timeout(0, Capture::modal, &hid_binding);
+  (void)editor::capture_hid_binding(hid_capture, appearance, &owner,
+                                     [](const auto &, bool) { return std::nullopt; });
+  Fl::remove_timeout(Capture::modal, &hid_binding);
+  expect(hid_binding.captured, "gallery captured the real HID binding dialog");
+  Capture hid_failure{gallery, "HidBindingFailure", "a refused save kept the dialog open", false,
+                      "Use binding", "Capture"};
+  Fl::add_timeout(0, Capture::modal, &hid_failure);
+  (void)editor::capture_hid_binding(hid_capture, appearance, &owner,
+                                     [](const auto &, bool) {
+                                       return std::optional<std::string>{
+                                           "This slot belongs to another device. Choose a "
+                                           "different slot."};
+                                     });
+  Fl::remove_timeout(Capture::modal, &hid_failure);
+  expect(hid_failure.captured, "gallery captured the real HID binding refusal");
 #ifndef _WIN32
   Capture options{gallery, "OptionsUnavailable", "Linux restrictions with no editable options"};
   Fl::add_timeout(0, Capture::modal, &options);
