@@ -23,6 +23,7 @@ class Fl_Window;
 
 namespace layerc::editor {
 class EditorStatusMark;
+class ItemPreview;
 
 struct PanelItemDraft {
   core::OverlayItem item;
@@ -40,7 +41,7 @@ public:
                   const std::optional<core::AutomationProfile> &automation,
                   std::optional<core::OverlayItem> current, Apply apply,
                   Fl_Window *owner = nullptr, std::string panel_caption = {},
-                  Announce announce = {});
+                  core::Panel panel = {}, Announce announce = {});
   ~PanelItemDialog() override;
 
 private:
@@ -61,6 +62,8 @@ private:
 
   void fill_sources(const std::string &selected = {});
   void update_fields();
+  [[nodiscard]] core::OverlayItem draft_item() const;
+  void refresh_preview();
   void accept();
   void error(const std::string &message, Fl_Widget *field);
   void set_status(const std::string &message, StatusKind kind);
@@ -70,6 +73,7 @@ private:
   Apply apply_;
   Fl_Window *owner_{};
   std::string panel_caption_;
+  core::Panel panel_;
   Announce announce_{};
   std::string caption_text_;
   std::string status_text_;
@@ -79,8 +83,8 @@ private:
   Fl_Input *label_{}, *maximum_{}, *flash_{}, *interval_{};
   Fl_Check_Button *custom_label_{};
   Fl_Button *primary_{};
-  Fl_Box *well_{};
-  kit::WrappedText *status_{}, *caption_{}, *placeholder_{};
+  ItemPreview *preview_{};
+  kit::WrappedText *status_{}, *caption_{};
   EditorStatusMark *status_mark_{};
   std::vector<std::string> source_ids_;
 };

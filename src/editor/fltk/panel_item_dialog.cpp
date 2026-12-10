@@ -6,6 +6,11 @@
 #include "editor_pages.hpp"
 #include "editor_popup.hpp"
 #include "profile_edit.hpp"
+#include "item_preview.hpp"
+#include "layerc/core/cooldown_engine.hpp"
+#include "layerc/core/panel_geometry.hpp"
+#include "layerc/core/panel_presentation.hpp"
+#include "platform/overlay_preview.hpp"
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
@@ -16,7 +21,9 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <type_traits>
 #include <utility>
+#include <variant>
 
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
@@ -52,6 +59,39 @@ int widest_label(const std::initializer_list<const char *> labels) {
   }
   return widest;
 }
+
+[[nodiscard]] const char *preview_kind_word(const core::OverlayItem &item) {
+  // Slice B2 adds the live Show state. The word comes from the draft
+  // content because the presentation row folds both timer contents into
+  // OverlayItemKind::timer.
+  if (std::holds_alternative<core::AutomationTimerItem>(item.content))
+    return "Automation timer";
+  if (std::holds_alternative<core::CooldownActiveTimerItem>(item.content))
+    return "Active-duration timer";
+  if (std::holds_alternative<core::CounterItem>(item.content)) return "Counter";
+  if (std::holds_alternative<core::IndicatorItem>(item.content))
+    return "Indicator";
+  return "Cooldown";
+}
+
+[[nodiscard]] std::string presented_state_word(
+    const core::ItemPresentation &row) {
+  if (row.unavailable) return "Unavailable";
+  switch (row.kind) {
+  case core::OverlayItemKind::cooldown:
+    return row.ready ? "Ready"
+                     : (row.value_text.empty() ? "Recovering" : row.value_text);
+  case core::OverlayItemKind::timer:
+    return row.active ? (row.value_text.empty() ? "Active" : row.value_text)
+                      : "Stopped";
+  case core::OverlayItemKind::counter:
+    return row.value_text;
+  case core::OverlayItemKind::indicator:
+    return row.active ? "Lit" : "Off";
+  }
+  return row.value_text;
+}
+
 } // namespace
 
 PanelItemDialog::Content::Content(PanelItemDialog &dialog)
@@ -136,12 +176,8 @@ int PanelItemDialog::Content::place(const int x, const int y, const int width,
   const int caption_h =
       std::max(control_h, kit::wrapped_height(dialog_.caption_text_.c_str(), well_w));
   if (apply) {
-    dialog_.well_->show();
-    dialog_.well_->resize(rx, y, well_w, well_h);
-    dialog_.placeholder_->show();
-    dialog_.placeholder_->resize(rx + gap / 2, y + gap / 2,
-                                 std::max(0, well_w - gap),
-                                 std::max(0, well_h - gap));
+    dialog_.preview_->show();
+    dialog_.preview_->resize(rx, y, well_w, well_h);
     dialog_.caption_->show();
     dialog_.caption_->resize(rx, y + well_h + gap, well_w, caption_h);
   }
@@ -158,12 +194,13 @@ PanelItemDialog::PanelItemDialog(
     const core::GameProfile &profile,
     const std::optional<core::AutomationProfile> &automation,
     std::optional<core::OverlayItem> current, Apply apply, Fl_Window *owner,
-    std::string panel_caption, Announce announce)
+    std::string panel_caption, core::Panel panel, Announce announce)
     : DialogWindow(1, 1, current ? "Edit overlay item — LayerE"
                                   : "Add overlay item — LayerE"),
       profile_(profile), automation_(automation), current_(std::move(current)),
       apply_(std::move(apply)), owner_(owner),
-      panel_caption_(std::move(panel_caption)), announce_(std::move(announce)),
+      panel_caption_(std::move(panel_caption)), panel_(std::move(panel)),
+      announce_(std::move(announce)),
       caption_text_(panel_caption_.empty() ? "Panel preview" : panel_caption_) {
   begin();
   content_ = new Content(*this);
@@ -203,13 +240,7 @@ PanelItemDialog::PanelItemDialog(
   status_ = new kit::WrappedText(0, 0, 1, kit::metric(kit::Metric::control_height),
                                  item_help);
   status_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
-  well_ = new Fl_Box(0, 0, 1, 1);
-  well_->box(FL_BORDER_BOX);
-  placeholder_ = new kit::WrappedText(
-      0, 0, 1, 1,
-      "Live preview is unavailable in this dialog; "
-      "the editor preview shows this panel.");
-  placeholder_->align(FL_ALIGN_INSIDE | FL_ALIGN_CENTER | FL_ALIGN_WRAP);
+  preview_ = new ItemPreview(0, 0, 1, 1);
   caption_ = new kit::WrappedText(0, 0, 1, kit::metric(kit::Metric::control_height));
   caption_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
   literal_label(*caption_, review_text(caption_text_));
@@ -248,7 +279,6 @@ PanelItemDialog::PanelItemDialog(
                                                      label_, maximum_, display_,
                                                      flash_, interval_})
     accessibility::describe_with(*field, *status_);
-  accessibility::describe_with(*well_, *caption_);
 
   std::string source;
   if (current_) {
@@ -352,6 +382,7 @@ void PanelItemDialog::update_fields() {
     set_status("Flashes at 3 Hz; faster flashing is capped.", StatusKind::warning);
   else
     set_status(item_help, StatusKind::none);
+  refresh_preview();
   if (frame_) frame_->refit();
 }
 
@@ -360,6 +391,95 @@ void PanelItemDialog::error(const std::string &message, Fl_Widget *field) {
   if (announce_) announce_(status_, message);
   if (frame_) frame_->refit();
   if (field) field->take_focus();
+}
+
+core::OverlayItem PanelItemDialog::draft_item() const {
+  core::OverlayItem item = current_ ? *current_ : core::OverlayItem{};
+  item.label = custom_label_->value()
+                   ? std::optional<std::string>(label_->value())
+                   : std::nullopt;
+  const auto source = source_->value();
+  const std::string id =
+      source >= 0 && static_cast<std::size_t>(source) < source_ids_.size()
+          ? source_ids_[static_cast<std::size_t>(source)]
+          : std::string{};
+  switch (kind_->value()) {
+  case 1:
+    item.content = core::AutomationTimerItem{id};
+    break;
+  case 2:
+    item.content = core::CooldownActiveTimerItem{id};
+    break;
+  case 3: {
+    core::CounterItem counter;
+    counter.variable = id;
+    counter.max = number(maximum_->value());
+    counter.display = display_->value() == 1 ? core::CounterDisplay::pips
+                                              : core::CounterDisplay::number;
+    item.content = std::move(counter);
+    break;
+  }
+  case 4: {
+    const auto rate = number(flash_->value());
+    item.content = core::IndicatorItem{id, rate ? *rate : 0.0};
+    break;
+  }
+  default:
+    item.content = core::CooldownItem{id};
+    break;
+  }
+  return item;
+}
+
+void PanelItemDialog::refresh_preview() {
+  if (!preview_) return;
+  core::Panel panel = panel_;
+  if (!panel.items) panel.items = std::vector<core::OverlayItem>{};
+  const auto draft = draft_item();
+  bool replaced = false;
+  if (current_) {
+    for (auto &item : *panel.items) {
+      if (item.id == current_->id) {
+        item = draft;
+        replaced = true;
+        break;
+      }
+    }
+  }
+  if (!replaced) panel.items->push_back(draft);
+  // No live session values in this dialog: present the draft panel with
+  // the core's static defaults (a ready cooldown, stopped timers, each
+  // variable's default counter/indicator). Slice B2's Show overrides
+  // them with live values.
+  const auto now = core::MonotonicClock::now();
+  core::CooldownEngine engine(profile_.cooldowns,
+                                    profile_.cooldown_groups);
+  const auto states = engine.snapshot(now);
+  std::optional<core::AutomationRuntimeSnapshot> automation;
+  if (automation_)
+    automation = core::automation_default_snapshot(*automation_);
+  core::PanelPresentationOverrides overrides;
+  overrides.edit_mode = true;
+  const auto presentation = core::present_panel(
+      panel, profile_.cooldowns, states,
+      automation ? &*automation : nullptr, overrides, now);
+  const auto &presentations = presentation.items;
+  std::string name;
+  std::string state_word;
+  for (const auto &row : presentations) {
+    if (row.item_id == draft.id) {
+      name = row.name;
+      state_word = presented_state_word(row);
+      break;
+    }
+  }
+  const auto paint = overlay_preview_paint(panel, presentations);
+  const auto geometry = core::panel_geometry(panel, presentations.size()).size;
+  preview_->set_paint(paint, geometry.width, geometry.height, panel.anchor_x,
+                      panel.anchor_y);
+  accessibility::set_accessible_description(
+      *preview_, "Preview: " + std::string(preview_kind_word(draft)) +
+                     " \u201C" + name + "\u201D \u00B7 " + state_word);
 }
 
 void PanelItemDialog::accept() {

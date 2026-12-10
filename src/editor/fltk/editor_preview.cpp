@@ -5,6 +5,7 @@
 #include "layerc/core/cooldown_engine.hpp"
 #include "automation_simulator.hpp"
 #include "platform/overlay_preview.hpp"
+#include "overlay_preview_draw.hpp"
 
 #include <FL/Fl.H>
 #include <FL/fl_draw.H>
@@ -53,10 +54,6 @@ PlacedPanel placement(const layerc::core::Panel &panel, const PlacementFrame &fr
   return {std::move(geometry),
           frame.x + static_cast<int>(panel.anchor_x * std::max(frame.width - width, 0)),
           frame.y + static_cast<int>(panel.anchor_y * std::max(frame.height - height, 0)), scale};
-}
-Fl_Color rgb(std::uint32_t color) {
-  return fl_rgb_color(static_cast<unsigned char>(color >> 16),
-                      static_cast<unsigned char>(color >> 8), static_cast<unsigned char>(color));
 }
 }
 PanelPreview::PanelPreview(int x, int y, int width, int height, EditorApp &app)
@@ -132,34 +129,7 @@ void PanelPreview::draw() {
       // The local overlay's own paint model: the shared display list on
       // Linux, the GDI overlay's rounded shapes on Windows.
       const auto paint = overlay_preview_paint(view.panel, view.presentation.items);
-      const Fl_Font face = paint.face == OverlayPreviewFace::monospace
-          ? FL_COURIER : FL_HELVETICA_BOLD;
-      for (const auto &op : paint.ops) {
-        const int left = placed.left + static_cast<int>(op.x * placed.scale);
-        const int top = placed.top + static_cast<int>(op.y * placed.scale);
-        const int width = std::max(1, static_cast<int>(op.width * placed.scale));
-        const int height = std::max(1, static_cast<int>(op.height * placed.scale));
-        const int radius = op.radius > 0
-            ? std::min({std::max(1, static_cast<int>(std::lround(op.radius * placed.scale))),
-                        width / 2, height / 2})
-            : 0;
-        fl_color(rgb(op.rgb));
-        switch (op.kind) {
-        case OverlayPreviewOp::Kind::fill:
-          if (radius > 0) fl_rounded_rectf(left, top, width, height, radius);
-          else fl_rectf(left, top, width, height);
-          break;
-        case OverlayPreviewOp::Kind::stroke:
-          if (radius > 0) fl_rounded_rect(left, top, width, height, radius);
-          else fl_rect(left, top, width, height);
-          break;
-        case OverlayPreviewOp::Kind::text:
-          fl_font(face, std::max(8, static_cast<int>(op.font_px * placed.scale)));
-          fl_draw(op.text.c_str(), left + 2, top + 1, std::max(width - 4, 1),
-                  std::max(height - 2, 1), FL_ALIGN_INSIDE | FL_ALIGN_CENTER);
-          break;
-        }
-      }
+      draw_overlay_paint(paint, placed.left, placed.top, placed.scale);
       if (!simulated && view.presentation.next_wakeup &&
           (!next || *view.presentation.next_wakeup < *next))
         next = view.presentation.next_wakeup;

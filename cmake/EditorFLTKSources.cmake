@@ -50,6 +50,8 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
     src/editor/fltk/editor_commands.cpp
     src/editor/fltk/editor_pages.cpp
     src/editor/fltk/panel_item_dialog.cpp
+    src/editor/fltk/item_preview.cpp
+    src/editor/fltk/overlay_preview_draw.cpp
     src/editor/fltk/panel_items_controls.cpp
     src/editor/fltk/editor_menus.cpp
     src/editor/fltk/editor_preview.cpp

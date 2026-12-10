@@ -1479,9 +1479,9 @@ any of it:
 - In the Edit menu, Undo and Duplicate cooldown share the access key U.
 - Rename profile and Turn on are only in the profile's context menu; panel
   items have no menu; Split grouped bars sits under Tools.
-- Add overlay item and Edit overlay item reserve the preview well but show
-  a placeholder instead of the overlay painter, and have no Show, Backdrop or
-  Color yet.
+- Add overlay item and Edit overlay item paint a static presentation of the
+  draft in the well (slice B2 adds the live Show state), and have no Show,
+  Backdrop, motion, readability lines or Color yet.
 - A lit indicator card keeps #E4E8EC text: 1.9:1 on #60B0FF.
 
 The v2 changes are all in the code. Platform and physical evidence limits are
@@ -1517,9 +1517,9 @@ The v2 changes are in the code. The remaining screen work includes:
   the preview with the painter `paint_preview` uses, fed by `panel_geometry`,
   `bar_geometry` and `item_pip_layout`. Readability lines come from
   `appearance_contrast.cpp`'s overlay checks. The FLTK editor's
-  `panel_item_dialog.cpp` already has the two columns, the reserved well and
-  Add item / Save item; its painter, Show, Backdrop, motion, readability lines
-  and Color remain.
+  `panel_item_dialog.cpp` already has the two columns, the reserved well,
+  Add item / Save item and the static painted preview; its Show, Backdrop,
+  motion, readability lines and Color remain (slice B2).
 - **Lit cards ([Overlay](#overlay)):** `overlay_render.cpp`, the X11 overlay
   and the editor preview pick #141414 for a lit card's text when the item
   color's luma is at least 140000, through one core helper.

@@ -619,12 +619,16 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     layerc::core::CooldownDefinition cooldown;
     cooldown.id = "gallery-cooldown";
     cooldown.name = "Gallery cooldown";
+    // The preview presents through CooldownEngine, which needs a valid
+    // definition, like a validated profile's.
+    cooldown.duration = layerc::core::Milliseconds{5000};
     profile.cooldowns.push_back(cooldown);
-    Capture item_add{gallery, "PanelItemAdd", "add overlay item, preview well reserved"};
+    Capture item_add{gallery, "PanelItemAdd", "add overlay item, live preview"};
+    layerc::core::Panel add_panel;
     editor::PanelItemDialog add_dialog(
         profile, std::nullopt, std::nullopt,
         [](const auto &) { return std::optional<std::string>{}; }, &owner,
-        "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row");
+        "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row", add_panel);
     Fl::add_timeout(0, Capture::modal, &item_add);
     add_dialog.show();
     while (add_dialog.shown() && !item_add.captured) Fl::wait();
@@ -633,24 +637,60 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     expect(item_add.captured, "gallery captured the real Add overlay item dialog");
     layerc::core::OverlayItem current;
     current.content = layerc::core::CooldownItem{"gallery-cooldown"};
-    Capture item_edit{gallery, "PanelItemEdit", "edit overlay item, Save item primary"};
+    Capture item_edit{gallery, "PanelItemEdit", "edit overlay item, live preview"};
+    layerc::core::Panel edit_panel;
+    edit_panel.items = std::vector<layerc::core::OverlayItem>{current};
     editor::PanelItemDialog edit_dialog(
         profile, std::nullopt, current,
         [](const auto &) { return std::optional<std::string>{}; }, &owner,
-        "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row");
+        "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row", edit_panel);
     Fl::add_timeout(0, Capture::modal, &item_edit);
     edit_dialog.show();
     while (edit_dialog.shown() && !item_edit.captured) Fl::wait();
     Fl::remove_timeout(Capture::modal, &item_edit);
     edit_dialog.hide();
     expect(item_edit.captured, "gallery captured the real Edit overlay item dialog");
+    {
+      layerc::core::AutomationVariable count;
+      count.id = "count";
+      count.type = layerc::core::AutomationValueType::integer;
+      count.default_value = layerc::core::AutomationValue(std::int64_t{0});
+      layerc::core::AutomationProfile counter_automation;
+      counter_automation.variables.push_back(count);
+      layerc::core::CounterItem counter_content;
+      counter_content.variable = "count";
+      counter_content.max = 8.0;
+      counter_content.display = layerc::core::CounterDisplay::pips;
+      layerc::core::OverlayItem counter_item;
+      counter_item.content = counter_content;
+      layerc::core::Panel counter_panel;
+      counter_panel.items = std::vector<layerc::core::OverlayItem>{counter_item};
+      Capture item_counter{gallery, "PanelItemCounter", "edit counter item, live preview"};
+      editor::PanelItemDialog counter_dialog(
+          profile, counter_automation, counter_item,
+          [](const auto &) { return std::optional<std::string>{}; }, &owner,
+          "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row", counter_panel);
+      Fl::add_timeout(0, Capture::modal, &item_counter);
+      counter_dialog.show();
+      while (counter_dialog.shown() && !item_counter.captured) Fl::wait();
+      Fl::remove_timeout(Capture::modal, &item_counter);
+      counter_dialog.hide();
+      expect(item_counter.captured, "gallery captured the real Edit counter item dialog");
+    }
     layerc::core::OverlayItem indicator;
     indicator.content = layerc::core::IndicatorItem{"flag", 1.0};
     Capture item_failure{gallery, "PanelItemFailure", "a refused edit kept the dialog open", false, "&Save item"};
+    layerc::core::AutomationProfile item_automation;
+    layerc::core::AutomationVariable flag;
+    flag.id = "flag";
+    flag.type = layerc::core::AutomationValueType::boolean;
+    item_automation.variables.push_back(flag);
+    layerc::core::Panel failure_panel;
+    failure_panel.items = std::vector<layerc::core::OverlayItem>{indicator};
     editor::PanelItemDialog failure_dialog(
-        profile, std::nullopt, indicator,
+        profile, item_automation, indicator,
         [](const auto &) { return std::optional<std::string>{}; }, &owner,
-        "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row");
+        "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row", failure_panel);
     std::function<void(Fl_Group &)> find_flash = [&](Fl_Group &group) {
       for (int i = 0; i < group.children(); ++i) {
         auto *child = group.child(i);

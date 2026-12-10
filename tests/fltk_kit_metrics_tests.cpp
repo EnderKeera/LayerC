@@ -126,6 +126,8 @@ void fltk_kit_metrics_change_notifications() {
 #include "layerc/platform/profile_store.hpp"
 #include "linux_editor_test_access.hpp"
 #include "options_window.hpp"
+#include "item_preview.hpp"
+#include "overlay_preview_draw.hpp"
 #include "panel_item_dialog.hpp"
 #include "platform/services.hpp"
 #include "profile_edit.hpp"
@@ -586,6 +588,109 @@ void fltk_kit_dialog_control_geometry() {
     editor::PanelItemDialog item(profile, std::nullopt, std::nullopt,
                                  [](const auto &) { return std::nullopt; });
     show_and_inspect(item);
+    {
+      editor::ItemPreview *preview = nullptr;
+      std::function<void(Fl_Group &)> find_preview =
+          [&](Fl_Group &group) {
+            for (int i = 0; i < group.children() && !preview; ++i) {
+              auto *child = group.child(i);
+              if (auto *candidate =
+                      dynamic_cast<editor::ItemPreview *>(child))
+                preview = candidate;
+              else if (auto *nested = child->as_group())
+                find_preview(*nested);
+            }
+          };
+      find_preview(item);
+      expect(preview != nullptr,
+             "the add overlay item dialog has a live preview well");
+      if (preview)
+        expect(!preview->paint().ops.empty(),
+               "the preview well paints the draft item");
+      auto *kind = control<Fl_Choice>(item, "Item type");
+      auto *custom = control<Fl_Check_Button>(item, "Custom label");
+      std::function<Fl_Input *(Fl_Group &)> find_label_input;
+      find_label_input = [&](Fl_Group &group) -> Fl_Input * {
+        for (int i = 0; i < group.children(); ++i) {
+          auto *child = group.child(i);
+          if (auto *input = dynamic_cast<Fl_Input *>(child);
+              input && input->label() &&
+              std::string(input->label()).find("label") != std::string::npos)
+            return input;
+          if (auto *nested = child->as_group())
+            if (auto *found = find_label_input(*nested)) return found;
+        }
+        return nullptr;
+      };
+      auto *label = find_label_input(item);
+      if (preview && kind) {
+        for (int k = 1; k <= 5; ++k) {
+          kind->value(k);
+          kind->do_callback();
+          Fl::check();
+          preview->draw();
+        }
+        kind->value(0);
+        kind->do_callback();
+        Fl::check();
+      }
+      const int kind_y = kind ? kind->y() : -1;
+      const int custom_y = custom ? custom->y() : -1;
+      const int label_y = label ? label->y() : -1;
+      if (custom && label) {
+        custom->value(1);
+        custom->do_callback();
+        label->value("Dash");
+        custom->do_callback();
+        Fl::check();
+      }
+      if (preview)
+        expect(editor::accessibility::accessible_description(*preview)
+                   .find("Dash") != std::string::npos,
+               "the preview description names the draft item");
+      expect(kind_y == (kind ? kind->y() : -1) &&
+                 custom_y == (custom ? custom->y() : -1) &&
+                 label_y == (label ? label->y() : -1),
+             "nothing in the left column moves when the preview changes");
+    }
+    {
+      const auto description_of = [&](const core::OverlayItem &current) {
+        editor::PanelItemDialog dialog(
+            profile, std::nullopt, current,
+            [](const auto &) { return std::nullopt; });
+        dialog.show();
+        Fl::check();
+        const editor::ItemPreview *found = nullptr;
+        const std::function<void(Fl_Group &)> find_preview =
+            [&](Fl_Group &group) {
+              for (int i = 0; i < group.children(); ++i) {
+                auto *child = group.child(i);
+                if (auto *candidate =
+                        dynamic_cast<const editor::ItemPreview *>(child))
+                  found = candidate;
+                if (auto *nested = child->as_group()) find_preview(*nested);
+              }
+            };
+        find_preview(dialog);
+        const auto text = found ? editor::accessibility::accessible_description(*found)
+                                : std::string{};
+        dialog.hide();
+        return text;
+      };
+      core::OverlayItem known;
+      known.content = core::CooldownItem{profile.cooldowns.front().id};
+      expect(description_of(known).find("Ready") != std::string::npos,
+             "the item preview describes a known cooldown as Ready");
+      core::OverlayItem unknown;
+      unknown.content = core::CooldownItem{"missing-cooldown"};
+      expect(description_of(unknown).find("Unavailable") != std::string::npos,
+             "the item preview describes an unknown cooldown as Unavailable");
+      const auto before = editor::overlay_paint_draw_call_count();
+      editor::ItemPreview preview(0, 0, 10, 10);
+      preview.draw();
+      expect(editor::overlay_paint_draw_call_count() > before,
+             "the item preview draws through the shared overlay painter");
+    }
     {
       editor::PanelItemDialog add_item(profile, std::nullopt, std::nullopt,
                                        [](const auto &) { return std::nullopt; },

@@ -233,7 +233,7 @@ void PanelItemsControls::edit(const bool adding) {
         }
         return error;
       },
-      app_.main_window(), caption,
+      app_.main_window(), caption, panel_ref,
       [&](Fl_Widget *source, const std::string &message) {
         if (auto *a11y = app_.accessibility_ptr()) a11y->announce(source, message);
       });

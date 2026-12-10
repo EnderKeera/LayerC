@@ -1,0 +1,93 @@
+#include "overlay_preview_draw.hpp"
+
+#include "editor_color.hpp"
+
+#include <FL/fl_draw.H>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace layerc::editor {
+namespace {
+
+Fl_Color rgb(const std::uint32_t value) {
+  return fl_rgb_color(static_cast<unsigned char>((value >> 16U) & 0xFFU),
+                      static_cast<unsigned char>((value >> 8U) & 0xFFU),
+                      static_cast<unsigned char>(value & 0xFFU));
+}
+
+std::size_t draw_calls = 0;
+
+std::array<std::uint32_t, 3> backdrop_stops(const PreviewBackdropKind kind) {
+  return kind == PreviewBackdropKind::bright ? preview_backdrop_bright
+                                             : preview_backdrop_dark;
+}
+
+unsigned char blend(const unsigned from, const unsigned to, const double at) {
+  const auto value = static_cast<long>(
+      std::lround(static_cast<double>(from) +
+                  (static_cast<double>(to) - static_cast<double>(from)) * at));
+  return static_cast<unsigned char>(std::clamp(value, 0L, 255L));
+}
+
+Fl_Color backdrop_color(const PreviewBackdropKind kind, const double at) {
+  const auto stops = backdrop_stops(kind);
+  const unsigned segment = at >= 0.5 ? 1U : 0U;
+  const double local = segment == 0U ? at * 2.0 : (at - 0.5) * 2.0;
+  const unsigned from = stops[segment];
+  const unsigned to = stops[segment + 1];
+  return fl_rgb_color(blend((from >> 16U) & 0xFFU, (to >> 16U) & 0xFFU, local),
+                      blend((from >> 8U) & 0xFFU, (to >> 8U) & 0xFFU, local),
+                      blend(from & 0xFFU, to & 0xFFU, local));
+}
+
+} // namespace
+
+void draw_preview_backdrop(const PreviewBackdropKind kind, const int x,
+                           const int y, const int w, const int h) {
+  if (w <= 0 || h <= 0) return;
+  for (int row = 0; row < h; ++row) {
+    const double at = h == 1 ? 0.0 : static_cast<double>(row) / (h - 1);
+    fl_rectf(x, y + row, w, 1, backdrop_color(kind, at));
+  }
+}
+
+void draw_overlay_paint(const OverlayPreviewPaint &paint, const int left,
+                        const int top, const double scale) {
+  ++draw_calls;
+  const Fl_Font face = paint.face == OverlayPreviewFace::monospace
+                           ? FL_COURIER
+                           : FL_HELVETICA_BOLD;
+  for (const auto &op : paint.ops) {
+    const int op_left = left + static_cast<int>(op.x * scale);
+    const int op_top = top + static_cast<int>(op.y * scale);
+    const int width = std::max(1, static_cast<int>(op.width * scale));
+    const int height = std::max(1, static_cast<int>(op.height * scale));
+    const int radius = op.radius > 0
+        ? std::min({std::max(1, static_cast<int>(std::lround(op.radius * scale))),
+                    width / 2, height / 2})
+        : 0;
+    fl_color(rgb(op.rgb));
+    switch (op.kind) {
+    case OverlayPreviewOp::Kind::fill:
+      if (radius > 0) fl_rounded_rectf(op_left, op_top, width, height, radius);
+      else fl_rectf(op_left, op_top, width, height);
+      break;
+    case OverlayPreviewOp::Kind::stroke:
+      if (radius > 0) fl_rounded_rect(op_left, op_top, width, height, radius);
+      else fl_rect(op_left, op_top, width, height);
+      break;
+    case OverlayPreviewOp::Kind::text:
+      fl_font(face, std::max(8, static_cast<int>(op.font_px * scale)));
+      fl_draw(op.text.c_str(), op_left + 2, op_top + 1,
+              std::max(width - 4, 1), std::max(height - 2, 1),
+              FL_ALIGN_INSIDE | FL_ALIGN_CENTER);
+      break;
+    }
+  }
+}
+
+std::size_t overlay_paint_draw_call_count() { return draw_calls; }
+
+} // namespace layerc::editor
