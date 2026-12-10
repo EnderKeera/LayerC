@@ -356,6 +356,8 @@ void preserve_capture_keys(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Wid
     Fl_Window &document;
     editor::EditorMenuBar &bar;
     bool kept_keys{};
+    bool footer{};
+    bool enter_kept{};
   } probe{window, bar};
   const auto check_capture = +[](void *data) {
     auto &test = *static_cast<Probe *>(data);
@@ -367,12 +369,37 @@ void preserve_capture_keys(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Wid
     key(*capture, FL_Alt_L, 0, FL_KEYUP);
     key(test.document, FL_F + 10);
     test.kept_keys = test.bar.keyboard_title() < 0 && Fl::focus() == capture;
+    const std::function<Fl_Button *(Fl_Group &, const char *)> find_button =
+        [&find_button](Fl_Group &group, const char *label) -> Fl_Button * {
+      for (int i = 0; i < group.children(); ++i) {
+        auto *child = group.child(i);
+        if (auto *candidate = dynamic_cast<Fl_Button *>(child); candidate && candidate->label() &&
+            std::string(candidate->label()) == label)
+          return candidate;
+        if (auto *nested = dynamic_cast<Fl_Group *>(child))
+          if (auto *match = find_button(*nested, label)) return match;
+      }
+      return nullptr;
+    };
+    if (auto *clear = find_button(*capture, "Clear")) {
+      auto *use = find_button(*capture, "Use chord");
+      auto *cancel = find_button(*capture, "Cancel");
+      test.footer = use && cancel && clear->x() < use->x() && use->x() < cancel->x() &&
+                    clear->y() == use->y() && use->y() == cancel->y() &&
+                    std::string(use->label()).find('&') == std::string::npos &&
+                    std::string(cancel->label()).find('&') == std::string::npos &&
+                    std::string(clear->label()).find('&') == std::string::npos;
+    }
+    key(*capture, FL_Enter);
+    test.enter_kept = Fl::modal() == capture && capture->shown();
     capture->hide();
   };
   Fl::add_timeout(0.0, check_capture, &probe);
   (void)editor::capture_focused_binding();
   Fl::remove_timeout(check_capture, &probe);
   expect(probe.kept_keys && !Fl::modal(), "focused binding capture keeps its keys and never enters bar mode");
+  expect(probe.footer, "binding capture footer orders Clear, Use chord, Cancel with no access keys");
+  expect(probe.enter_kept, "Enter reaches the binding capture instead of activating a button");
 }
 } // namespace
 

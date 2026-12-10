@@ -9,7 +9,7 @@ EXPECTED = {
     "device-capture": "Capture focused chord records a physical key and a right click on the "
                       "dialog's mouse area as one chord (Clear restarts it; Escape cancels "
                       "without a write); the dialog states the gamepad and Generic HID limits; "
-                      "Accept autosaves the binding and Undo removes it exactly.",
+                      "Use chord autosaves the binding and Undo removes it exactly.",
 }
 
 
@@ -54,7 +54,7 @@ class DeviceWalk:
         chord = self.capture_status("Captured: ", "the capture status vanished")
         self.until(lambda n: (s := self.label_starting("Captured: ", n)) and " + Mouse button 2" in s,
                    f"the right click was not captured as mouse button 2: {chord!r}")
-        self.press("Accept", "device-capture-accepted")
+        self.press("Use chord", "device-capture-accepted")
         cooldown = snapshot["cooldowns"][0]["id"]
         expected = snapshot["bindings"] + [{"cooldownId": cooldown, "chord": [
             {"device": "keyboard", "code": 16}, {"device": "mouse", "code": 2}]}]

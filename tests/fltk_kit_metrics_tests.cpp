@@ -495,7 +495,32 @@ void fltk_kit_dialog_control_geometry() {
   }
   dialog_key_outcomes(app, profile);
   inspect_modal("Appearance — LayerE", [&] { app.command(editor::EditorCommand::appearance); });
-  inspect_modal("Capture focused binding", [] { (void)editor::capture_focused_binding(); });
+  {
+    ModalProbe probe("Capture focused binding", [](Fl_Window &window) {
+      inspect_surface(window, "Capture focused binding");
+      for (const char *label : {"Clear", "Use chord", "Cancel"}) {
+        auto *button = control<Fl_Button>(window, label);
+        expect(button && button->visible_r() && button->y() + button->h() <= window.h() &&
+                   button->x() >= 0 && button->x() + button->w() <= window.w(),
+               "the binding capture fit keeps every action button inside the window");
+      }
+      auto *pad = control<Fl_Box>(window, "Mouse capture area: click a button or turn the wheel here");
+      auto *use_chord = control<Fl_Button>(window, "Use chord");
+      auto *clear = control<Fl_Button>(window, "Clear");
+      expect(pad && use_chord && clear, "the binding capture pad and footer are reachable");
+      if (pad && use_chord && clear) {
+        const int pad_y = pad->y();
+        const int use_y = use_chord->y();
+        editor::binding_capture_record_gallery_key(window);
+        expect(pad->y() == pad_y && use_chord->y() == use_y,
+               "recording a chord does not move the capture pad or the footer");
+        clear->do_callback();
+        expect(pad->y() == pad_y && use_chord->y() == use_y,
+               "clearing the chord does not move the capture pad or the footer");
+      }
+    });
+    (void)editor::capture_focused_binding();
+  }
   {
     ModalProbe probe("Choose color", [](Fl_Window &window) {
       inspect_surface(window, "Choose color");

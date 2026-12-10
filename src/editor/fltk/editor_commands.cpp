@@ -378,7 +378,10 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          const auto &items = app.session.document().profile().cooldowns;
          if (index < 0 || static_cast<std::size_t>(index) >= items.size()) return;
          const auto id = items[static_cast<std::size_t>(index)].id;
-         const auto captured = capture_focused_binding();
+         Fl_Widget_Tracker focus(Fl::focus());
+         const auto captured = capture_focused_binding(&app.window, app.accessibility.get());
+         if (auto *widget = focus.widget(); widget && app.window.contains(widget))
+           (void)widget->take_focus();
          if (!captured) return;
          app.changed(app.session.edit([&](auto &profile) {
            add_binding(profile, id, *captured);

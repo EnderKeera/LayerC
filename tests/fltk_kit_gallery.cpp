@@ -9,6 +9,7 @@
 #include "editor_test_environment.hpp"
 #include "editor_tools.hpp"
 #include "linux_editor_test_access.hpp"
+#include "binding_capture.hpp"
 #include "cooldown_groups_window.hpp"
 #include "export_selection_window.hpp"
 #include "import_review.hpp"
@@ -587,6 +588,35 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     gallery.page("CooldownGroupsRefusal", "invalid seconds refused in place with its field focused",
                  dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
     dialog.hide();
+  }
+  {
+    struct BindingCapture {
+      const Gallery &gallery;
+      bool captured{};
+      static void drive(void *data) {
+        auto &self = *static_cast<BindingCapture *>(data);
+        auto *dialog = Fl::modal();
+        if (!dialog) return;
+        const auto shot = [&](const char *name, const char *state) {
+          self.gallery.page(name, state, dialog->w(), dialog->h(),
+                            [&](auto &surface) { surface.draw(dialog); });
+        };
+        shot("BindingCapture", "initial capture instruction with the mouse area ready");
+        editor::binding_capture_record_gallery_key(*dialog);
+        Fl::check();
+        shot("BindingCaptureCaptured", "captured chord enables Use chord");
+        editor::binding_capture_refuse_gallery_pointer(*dialog);
+        Fl::check();
+        expect(dialog->shown(), "gallery binding refusal keeps the production dialog open");
+        shot("BindingCaptureRefusal", "uncodable pointer button refused in place with its reason");
+        self.captured = true;
+        dialog->hide();
+      }
+    } driver{gallery};
+    Fl::add_timeout(0, BindingCapture::drive, &driver);
+    (void)editor::capture_focused_binding(&owner);
+    Fl::remove_timeout(BindingCapture::drive, &driver);
+    expect(driver.captured, "gallery captured the real binding capture dialog");
   }
   app.session.new_profile();
   const int w = kit::scaled(320), h = kit::scaled(120);

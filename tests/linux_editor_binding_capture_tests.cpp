@@ -1,4 +1,5 @@
 #include "binding_capture.hpp"
+#include "editor_style.hpp"
 #include "test_support.hpp"
 
 #include "layerc/core/profile.hpp"
@@ -43,6 +44,25 @@ Fl_Widget *find_label(Fl_Widget &root, const std::string_view label) {
       if (auto *found = find_label(*group->child(index), label)) return found;
   }
   return nullptr;
+}
+
+layerc::editor::EditorStatusMark *status_mark(Fl_Widget &root) {
+  if (auto *mark = dynamic_cast<layerc::editor::EditorStatusMark *>(&root)) return mark;
+  if (auto *group = dynamic_cast<Fl_Group *>(&root)) {
+    for (int index = 0; index < group->children(); ++index)
+      if (auto *found = status_mark(*group->child(index))) return found;
+  }
+  return nullptr;
+}
+
+bool label_containing(Fl_Widget &root, const std::string_view needle) {
+  if (root.label() != nullptr && std::string_view{root.label()}.find(needle) != std::string_view::npos)
+    return true;
+  if (auto *group = dynamic_cast<Fl_Group *>(&root)) {
+    for (int index = 0; index < group->children(); ++index)
+      if (label_containing(*group->child(index), needle)) return true;
+  }
+  return false;
 }
 
 Fl_Widget *button(Fl_Window &modal, const std::string_view label) {
@@ -223,26 +243,26 @@ void linux_editor_focused_keyboard_capture_contracts() {
     const auto chord = run_capture([](Fl_Window &modal, KeyDriver &keys) {
       keys.press(XK_k);
       keys.release_all();
-      expect(button(modal, "Accept")->active(),
-             "a real key event activates Accept");
-      button(modal, "Accept")->do_callback();
+      expect(button(modal, "Use chord")->active(),
+             "a real key event activates Use chord");
+      button(modal, "Use chord")->do_callback();
     }, delivered);
     expect(delivered && chord && chord->tokens == std::vector<InputToken>{{InputDevice::keyboard, 0x25, 0}},
            "focused capture returns exactly the physical K token");
   }
 
-  // 2. A chord keeps press order and needs real events before Accept.
+  // 2. A chord keeps press order and needs real events before Use chord.
   {
     bool delivered{};
     const auto chord = run_capture([](Fl_Window &modal, KeyDriver &keys) {
-      expect(!button(modal, "Accept")->active(),
-             "Accept starts inactive before any real key event");
+      expect(!button(modal, "Use chord")->active(),
+             "Use chord starts inactive before any real key event");
       keys.press(XK_Control_L);
       keys.press(XK_k);
       keys.release_all();
-      expect(button(modal, "Accept")->active(),
-             "Accept activates only after the real chord");
-      button(modal, "Accept")->do_callback();
+      expect(button(modal, "Use chord")->active(),
+             "Use chord activates only after the real chord");
+      button(modal, "Use chord")->do_callback();
     }, delivered);
     expect(delivered && chord &&
                chord->tokens == std::vector<InputToken>{
@@ -263,20 +283,14 @@ void linux_editor_focused_keyboard_capture_contracts() {
         XSync(display, False);
         keys.press(XK_k);
         keys.release_all();
-        expect(!button(modal, "Accept")->active(),
-               "an unknown physical name never activates Accept");
-        bool found{};
-        if (auto *group = dynamic_cast<Fl_Group *>(&modal)) {
-          for (int index = 0; index < group->children() && !found; ++index) {
-            auto *child = dynamic_cast<Fl_Box *>(group->child(index));
-            if (child != nullptr && child->label() != nullptr &&
-                std::string_view{child->label()}.find("no token was guessed") !=
-                    std::string_view::npos)
-              found = true;
-          }
-        }
+        expect(!button(modal, "Use chord")->active(),
+               "an unknown physical name never activates Use chord");
+        const bool found = label_containing(modal, "no token was guessed");
         expect(found,
                "the focused dialog explains the unknown physical position");
+        auto *mark = status_mark(modal);
+        expect(mark && mark->visible_r() && mark->kind() == layerc::editor::StatusKind::failure,
+               "an unmapped physical key shows the failure mark");
         button(modal, "Cancel")->do_callback();
       }, delivered);
       expect(delivered && !chord,
@@ -288,7 +302,10 @@ void linux_editor_focused_keyboard_capture_contracts() {
     const auto recovered = run_capture([](Fl_Window &modal, KeyDriver &keys) {
       keys.press(XK_k);
       keys.release_all();
-      button(modal, "Accept")->do_callback();
+      auto *mark = status_mark(modal);
+      expect(mark && !mark->visible_r(),
+             "the next successful capture clears the failure mark");
+      button(modal, "Use chord")->do_callback();
     }, delivered);
     expect(delivered && recovered &&
                recovered->tokens == std::vector<InputToken>{{InputDevice::keyboard, 0x25, 0}},
@@ -301,7 +318,7 @@ void linux_editor_focused_keyboard_capture_contracts() {
     (void)run_capture([](Fl_Window &modal, KeyDriver &keys) {
       keys.press(XK_k);
       keys.release_all();
-      button(modal, "Accept")->do_callback();
+      button(modal, "Use chord")->do_callback();
     }, delivered);
     Fl::check();
     const auto after_first = open_fds();
@@ -310,12 +327,67 @@ void linux_editor_focused_keyboard_capture_contracts() {
       (void)run_capture([](Fl_Window &modal, KeyDriver &keys) {
         keys.press(XK_k);
         keys.release_all();
-        button(modal, "Accept")->do_callback();
+        button(modal, "Use chord")->do_callback();
       }, again);
       Fl::check();
     }
     expect(open_fds() == after_first,
            "repeated focused capture modals release every owned connection");
+  }
+
+  // 5. The footer puts Clear left, then the closing Use chord, then Cancel,
+  //    with no '&' access keys for the capture to lose keys to.
+  {
+    bool delivered{};
+    (void)run_capture([](Fl_Window &modal, KeyDriver &) {
+      auto *clear = button(modal, "Clear");
+      auto *use = button(modal, "Use chord");
+      auto *cancel = button(modal, "Cancel");
+      for (const Fl_Widget *each : {clear, use, cancel})
+        expect(each->label() && std::string_view(each->label()).find('&') == std::string_view::npos,
+               "capture buttons carry no access-key marker");
+      expect(clear->x() < use->x() && use->x() < cancel->x() &&
+                 clear->y() == use->y() && use->y() == cancel->y(),
+             "the footer orders Clear, Use chord, then Cancel in one row");
+      cancel->do_callback();
+    }, delivered);
+    expect(delivered, "the capture footer layout was delivered");
+  }
+
+  // 6. Enter is capturable input here: it neither closes the dialog nor
+  //    activates Use chord, and a later key still records.
+  {
+    bool delivered{};
+    const auto chord = run_capture([](Fl_Window &modal, KeyDriver &keys) {
+      keys.press(XK_Return);
+      keys.release_all();
+      expect(modal.shown(), "Enter does not close the capture dialog or press Use chord");
+      keys.press(XK_k);
+      keys.release_all();
+      expect(button(modal, "Use chord")->active(),
+             "a real key after Enter still activates Use chord");
+      button(modal, "Use chord")->do_callback();
+    }, delivered);
+    expect(delivered && chord &&
+               std::ranges::any_of(chord->tokens, [](const InputToken &token) {
+                 return token == InputToken{InputDevice::keyboard, 0x25, 0};
+               }),
+           "the captured chord contains the K pressed after Enter");
+  }
+
+  // 7. Alt+letter reaches the capture instead of any button access key.
+  {
+    bool delivered{};
+    const auto chord = run_capture([](Fl_Window &modal, KeyDriver &keys) {
+      keys.press(XK_Alt_L);
+      keys.press(XK_k);
+      keys.release_all();
+      expect(modal.shown(), "Alt+K does not activate a capture button");
+      expect(button(modal, "Use chord")->active(),
+             "Alt+K is recorded as chord input");
+      button(modal, "Cancel")->do_callback();
+    }, delivered);
+    expect(delivered && !chord, "cancelling after Alt+K returns no chord");
   }
 }
 
