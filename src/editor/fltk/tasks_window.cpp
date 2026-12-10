@@ -108,14 +108,14 @@ struct TasksWindow::Content final : Fl_Group, kit::DialogContent {
     list_ = new Browser(owner_);
     list_->align(FL_ALIGN_TOP_LEFT);
     list_->format_char(0);
-    detail_ = new EditorField<Fl_Box>(0, 0, 0, 0);
+    detail_ = new EditorField<kit::WrappedText>(0, 0, 0, 0);
     detail_->box(FL_THIN_DOWN_BOX);
     detail_->align(wrapped);
     show_all_ = new kit::CheckBox(0, 0, 0, control, "Show all windows");
     exact_path_ = new kit::CheckBox(0, 0, 0, control, "Match the exact path");
     mark_ = new EditorStatusMark(0, 0, 0, 0);
     mark_->hide();
-    status_ = new Fl_Box(0, 0, 0, 0);
+    status_ = new kit::WrappedText(0, 0, 0, 0);
     status_->align(wrapped);
     end();
   }

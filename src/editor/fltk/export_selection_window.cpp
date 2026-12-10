@@ -27,7 +27,7 @@ constexpr auto refusal_hint = "Select at least one saved profile.";
 constexpr int preferred_width = 440;
 
 Fl_Box &text_line(const char *text = nullptr) {
-  auto &line = *new Fl_Box(0, 0, 0, 0, text);
+  auto &line = *new kit::WrappedText(0, 0, 0, 0, text);
   line.align(wrapped);
   return line;
 }

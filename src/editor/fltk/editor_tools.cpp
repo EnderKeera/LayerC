@@ -62,7 +62,7 @@ public:
     mark_ = new EditorStatusMark(0, 0, 0, 0);
     mark_->kind(StatusKind::failure);
     mark_->hide();
-    message_ = new Fl_Box(0, 0, 0, 0);
+    message_ = new kit::WrappedText(0, 0, 0, 0);
     message_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
     message_->hide();
     for (const auto &row : rows_) {

@@ -36,9 +36,9 @@ int spacing_after(const bool hint) {
               : metric(Metric::row_pitch) - metric(Metric::control_height);
 }
 
-class FormHint final : public Fl_Box, public PaintedTextSource {
+class FormHint final : public WrappedText, public PaintedTextSource {
 public:
-  using Fl_Box::Fl_Box;
+  using WrappedText::WrappedText;
   [[nodiscard]] std::span<const PaintedText> painted_text() const noexcept override {
     return form_hint_painted_text;
   }

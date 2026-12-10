@@ -88,16 +88,17 @@ private:
   int keys_width_{};
 };
 
-class WheelHint final : public Fl_Box {
+class WheelHint final : public kit::WrappedText {
 public:
-  WheelHint() : Fl_Box(0, 0, 0, 0, wheel_hint) {
+  WheelHint() : kit::WrappedText(0, 0, 0, 0, wheel_hint) {
     align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
   }
 
 private:
   void draw() override {
     labelcolor(kit::fl_of(current_editor_tokens().subtext));
-    Fl_Box::draw();
+    draw_box();
+    draw_label(x(), y(), w(), h());
   }
 };
 

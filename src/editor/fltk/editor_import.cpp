@@ -35,7 +35,7 @@ constexpr auto empty_hint = "Select at least one profile to review.";
 constexpr int preferred_width = 440;
 
 Fl_Box &review_line(const char *text = nullptr) {
-  auto &line = *new Fl_Box(0, 0, 0, 0, text);
+  auto &line = *new kit::WrappedText(0, 0, 0, 0, text);
   line.align(wrapped);
   return line;
 }

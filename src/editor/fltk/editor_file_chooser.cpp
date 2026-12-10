@@ -200,21 +200,6 @@ int longest_word(const char *text) {
 
 std::string action_label(const std::string &label) { return '&' + label; }
 
-// Wrapped text drawn at exactly the width the layout measured. A plain
-// Fl_Box insets a left-aligned label by 3 px on each side, so text measured
-// at the box width would wrap one line later than it draws (the kit's form
-// hints draw the same way).
-class WrappedText final : public Fl_Box {
-public:
-  using Fl_Box::Fl_Box;
-
-private:
-  void draw() override {
-    draw_box();
-    draw_label(x(), y(), w(), h());
-  }
-};
-
 class FilePathDialog final : public kit::DialogWindow {
   class Content final : public Fl_Group, public kit::DialogContent {
   public:
@@ -223,12 +208,12 @@ class FilePathDialog final : public kit::DialogWindow {
       const int control = kit::metric(kit::Metric::control_height);
       notice_ = new EditorStatusMark(0, 0, 0, 0);
       notice_->kind(StatusKind::warning);
-      message_ = new WrappedText(0, 0, 0, 0, capture_notice);
+      message_ = new kit::WrappedText(0, 0, 0, 0, capture_notice);
       message_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
       input_ = new EditorField<Fl_Input>(0, 0, 0, control, "&File path");
       input_->shortcut_label(1);
       mark_ = new EditorStatusMark(0, 0, 0, 0);
-      reason_ = new WrappedText(0, 0, 0, 0);
+      reason_ = new kit::WrappedText(0, 0, 0, 0);
       reason_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
       end();
     }

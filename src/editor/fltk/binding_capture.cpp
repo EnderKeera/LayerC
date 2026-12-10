@@ -130,7 +130,7 @@ public:
 
 struct CaptureWindow::Content final : Fl_Group, kit::DialogContent {
   explicit Content(CaptureWindow &owner) : Fl_Group(0, 0, 0, 0) {
-    status_ = new Fl_Box(0, 0, 0, 0);
+    status_ = new kit::WrappedText(0, 0, 0, 0);
     status_->align(wrapped);
     mark_ = new EditorStatusMark(0, 0, 0, 0);
     mark_->hide();

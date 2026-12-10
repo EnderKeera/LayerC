@@ -28,6 +28,20 @@ namespace layerc::editor::kit {
 [[nodiscard]] int check_label_offset() noexcept;
 [[nodiscard]] int check_ring_margin() noexcept;
 
+// Wrapped text drawn at exactly the width the layout measured. A plain
+// Fl_Box insets a left/right-aligned label by 3 px per side, so text
+// measured at the box width would wrap one line later than it draws.
+class WrappedText : public Fl_Box {
+public:
+  using Fl_Box::Fl_Box;
+
+protected:
+  void draw() override {
+    draw_box();
+    draw_label(x(), y(), w(), h());
+  }
+};
+
 class RowLabel final : public Fl_Box {
 public:
   RowLabel(const char *text, Fl_Widget &buddy);

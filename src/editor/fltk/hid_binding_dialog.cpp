@@ -72,7 +72,7 @@ class HidBindingDialog final : public kit::DialogWindow {
             static_cast<Content *>(self)->scan(true);
           },
           this);
-      system_note_ = new Fl_Box(0, 0, 0, 0, system_warning);
+      system_note_ = new kit::WrappedText(0, 0, 0, 0, system_warning);
       system_note_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
       include_system_->tooltip(system_warning);
       accessibility::describe_with(*include_system_, *system_note_);
@@ -99,7 +99,7 @@ class HidBindingDialog final : public kit::DialogWindow {
           },
           this);
       status_mark_ = new EditorStatusMark(0, 0, 0, 0);
-      status_ = new Fl_Box(0, 0, 0, 0);
+      status_ = new kit::WrappedText(0, 0, 0, 0);
       status_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
       accessibility::describe_with(*listen_, *status_);
       slot_ = new EditorField<Fl_Input>(0, 0, 0, control, "Stable slot (1–32)");
@@ -112,7 +112,7 @@ class HidBindingDialog final : public kit::DialogWindow {
       replace_ = new kit::CheckBox(
           0, 0, 0, control, "Allow replacing another device in this slot");
       replace_->tooltip(replace_warning);
-      replace_note_ = new Fl_Box(0, 0, 0, 0, replace_warning);
+      replace_note_ = new kit::WrappedText(0, 0, 0, 0, replace_warning);
       replace_note_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
       accessibility::describe_with(*replace_, *replace_note_);
       end();

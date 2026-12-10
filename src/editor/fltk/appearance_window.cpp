@@ -371,7 +371,7 @@ class AppearanceDialog final : public kit::DialogWindow {
         choosers_[index] = new kit::ColorButton(0, 0, 0, control, chooser_labels[index]);
       };
       make_field(0);
-      note_ = new Fl_Box(0, 0, 0, 0, note_text);
+      note_ = new kit::WrappedText(0, 0, 0, 0, note_text);
       note_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
       role_ = new EditorChoice(0, 0, 0, combo, "Role");
       role_->align(FL_ALIGN_TOP_LEFT);
@@ -382,7 +382,7 @@ class AppearanceDialog final : public kit::DialogWindow {
       reset_role_ = new Fl_Button(0, 0, 0, control, "Reset role colors");
       reset_all_ = new Fl_Button(0, 0, 0, control, "Reset all colors");
       mark_ = new EditorStatusMark(0, 0, 0, 0);
-      status_ = new Fl_Box(0, 0, 0, 0);
+      status_ = new kit::WrappedText(0, 0, 0, 0);
       status_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
       end();
     }

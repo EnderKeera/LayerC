@@ -89,7 +89,7 @@ struct CooldownGroupsDialog::GroupsContent final : Fl_Group, kit::DialogContent 
     members_scroll_->end();
     mark_ = new EditorStatusMark(0, 0, 0, 0);
     mark_->hide();
-    status_ = new Fl_Box(0, 0, 0, 0);
+    status_ = new kit::WrappedText(0, 0, 0, 0);
     status_->align(wrapped);
     end();
   }
