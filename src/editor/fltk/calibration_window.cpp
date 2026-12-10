@@ -325,7 +325,10 @@ public:
     }, this);
     primary_button(*apply_);
     window_.dialog_actions(*apply_, *cancel_);
-    frame_ = std::make_unique<kit::DialogFrame>(window_, *content_, buttons, 1060, 0,
+    // Caps the client at the old fixed 1060 width at any body size
+    // (minimum_width() beyond it scrolls horizontally); a direct-capture
+    // target beside the dialog must stay exposed on uncomposited X11.
+    frame_ = std::make_unique<kit::DialogFrame>(window_, *content_, buttons, 1060, 1060,
                                                 kit::DialogSizing::resizable);
     for (int index = 0; index < window_.children(); ++index)
       if (auto *scroll = dynamic_cast<EditorScroll *>(window_.child(index)))

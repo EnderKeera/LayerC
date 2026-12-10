@@ -608,11 +608,11 @@ void fltk_kit_dialog_control_geometry() {
         "the private file prompt was inspected and cancelled");
   }
 #else
-  auto seed = editor::CalibrationModel::open(profile, profile.cooldowns.front().id, std::nullopt);
-  if (expect(seed.has_value(), "the calibration fixture has a selected cooldown")) {
-    const int calibration_body = kit::body();
-    kit::set_body(14);
-    {
+  const int calibration_body = kit::body();
+  for (const int body : {12, 14}) {
+    kit::set_body(body);
+    auto seed = editor::CalibrationModel::open(profile, profile.cooldowns.front().id, std::nullopt);
+    if (expect(seed.has_value(), "the calibration fixture has a selected cooldown")) {
       ModalProbe probe("LayerE — X11 visual calibration", [](Fl_Window &window) {
         inspect_surface(window, "LayerE — X11 visual calibration");
         int work_x{}, work_y{}, work_w{}, work_h{};
@@ -624,7 +624,35 @@ void fltk_kit_dialog_control_geometry() {
                    apply->x() < cancel->x() &&
                    apply->y() + apply->h() <= window.h() && cancel->x() + cancel->w() <= window.w() &&
                    editor::is_primary_button(*apply),
-               "the body-14 calibration dialog fits its work area with Apply before Cancel visible");
+               "the calibration dialog fits its work area with Apply before Cancel visible");
+        // No field or caption may extend past the body width: fields and
+        // captions wrap the capped width instead of pushing the dialog
+        // wider than it was. The content writes fields in
+        // [origin, origin+width] (mark-placed in the scroll body), so the
+        // walk accumulates from the content group and bounds by that span.
+        Fl_Group *content = nullptr;
+        for (int i = 0; i < window.children() && !content; ++i)
+          if (auto *scroll = dynamic_cast<Fl_Scroll *>(window.child(i)))
+            for (int j = 0; j < scroll->children(); ++j)
+              if (auto *group = dynamic_cast<Fl_Group *>(scroll->child(j))) content = group;
+        const auto inside_body = [&content](Fl_Group &group, int origin_x, int origin_y,
+                                            const auto &self) -> bool {
+          for (int i = 0; i < group.children(); ++i) {
+            auto *child = group.child(i);
+            const int child_x = origin_x + child->x();
+            const int child_y = origin_y + child->y();
+            if (child_x < content->x() || child_y < content->y() ||
+                child_x + child->w() > content->x() + content->w() ||
+                child_y + child->h() > content->y() + content->h())
+              return false;
+            if (auto *nested = dynamic_cast<Fl_Group *>(child))
+              if (!self(*nested, child_x, child_y, self)) return false;
+          }
+          return true;
+        };
+        expect(window.w() <= 1060 && content &&
+                   inside_body(*content, 0, 0, inside_body),
+               "the calibration dialog stays within the old fixed footprint with nothing clipped");
         const std::function<editor::EditorStatusMark *(Fl_Group &)> find_mark =
             [&find_mark](Fl_Group &group) -> editor::EditorStatusMark * {
           for (int i = 0; i < group.children(); ++i) {
@@ -664,8 +692,8 @@ void fltk_kit_dialog_control_geometry() {
       });
       (void)editor::run_x11_calibration({}, std::move(*seed), [](const auto &) { return std::string("Not used"); });
     }
-    kit::set_body(calibration_body);
   }
+  kit::set_body(calibration_body);
 #endif
   app.main_window()->hide();
 }
