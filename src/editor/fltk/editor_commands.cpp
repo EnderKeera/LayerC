@@ -13,6 +13,7 @@
 #include "hid_binding_dialog.hpp"
 #include "profile_edit.hpp"
 #include "profile_mutations.hpp"
+#include "prompt_dialog.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Group.H>
@@ -20,7 +21,6 @@
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Menu_Item.H>
-#include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
 
 #include <array>
@@ -107,12 +107,16 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            return;
          }
          const auto current = app.session.document().profile().name;
-         fl_message_title("Save profile as");
-         const char *chosen_name = fl_input(
-             "Save the open profile, with its modules, as a new profile named:",
-             (current + " (copy)").c_str());
-         if (!chosen_name) return;
-         if (std::string_view(chosen_name).empty()) {
+         PromptRequest request;
+         request.owner = app.main_window();
+         request.title = "Save profile as";
+         request.text = "Save the open profile, with its modules, as a new profile named:";
+         request.buttons = {"OK", "Cancel"};
+         request.input = current + " (copy)";
+         const auto answer = run_prompt(request);
+         if (answer.button != 0) return;
+         const std::string &chosen_name = answer.input;
+         if (chosen_name.empty()) {
            app.report(StatusKind::failure, "Save As needs a profile name.");
            return;
          }
@@ -220,10 +224,10 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            app.report(StatusKind::success, "Draft discarded.");
            return;
          }
-         fl_message_title("Delete profile");
-         if (fl_choice("Delete this profile, all modules and recovery copies?\n"
-                       "This cannot be undone.",
-                       "Cancel", "Delete", nullptr) != 1)
+         if (!confirm_prompt(app.main_window(), "Delete profile",
+                             "Delete this profile, all modules and recovery copies?\n"
+                             "This cannot be undone.",
+                             "Delete"))
            return;
          const auto outcome = app.session.delete_current();
          app.refresh();
@@ -299,9 +303,8 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          }
          if (!app.apply_fields()) return;
          app.session.end_text_edit();
-         fl_message_title("Remove cooldown");
-         if (fl_choice("Remove this cooldown, its bindings and memberships?",
-                       "Cancel", "Remove", nullptr) == 1)
+         if (confirm_prompt(app.main_window(), "Remove cooldown",
+                            "Remove this cooldown, its bindings and memberships?", "Remove"))
            app.changed(app.session.remove_cooldown(app.cooldown_id_));
        }},
       {EditorCommand::cooldown_groups, "&Cooldowns/Edit &groups...",
@@ -471,9 +474,8 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          }
          if (!app.apply_fields()) return;
          app.session.end_text_edit();
-         fl_message_title("Remove panel");
-         if (fl_choice("Remove this panel? Module references can block this edit.",
-                       "Cancel", "Remove", nullptr) == 1)
+         if (confirm_prompt(app.main_window(), "Remove panel",
+                            "Remove this panel? Module references can block this edit.", "Remove"))
            app.changed(app.session.edit(
                [&](auto &profile) { (void)remove_panel(profile, app.panel_id_); }));
        }},
@@ -569,9 +571,9 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        +[](EditorApp &app) {
          const bool replace = !app.appearance_error_.empty();
          if (replace) {
-           fl_message_title("Editor appearance");
-           if (fl_choice("%s\n%s", "Cancel", "Continue", nullptr,
-                         app.appearance_error_.c_str(), appearance_replacement_prompt()) != 1)
+           if (!confirm_prompt(app.main_window(), "Editor appearance",
+                               app.appearance_error_ + "\n" + appearance_replacement_prompt(),
+                               "Continue"))
              return;
          }
          const auto chosen = edit_editor_appearance(

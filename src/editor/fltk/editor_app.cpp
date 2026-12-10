@@ -5,6 +5,7 @@
 #include "profile_mutations.hpp"
 #include "binding_capture.hpp"
 #include "platform/product_text.hpp"
+#include "prompt_dialog.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
@@ -16,7 +17,6 @@
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Multiline_Output.H>
 #include <FL/Fl_Tabs.H>
-#include <FL/fl_ask.H>
 
 #include <algorithm>
 #include <limits>
@@ -261,9 +261,13 @@ bool EditorApp::may_leave() {
   if (!pending_fields_ && !session.has_unsaved_changes()) return true;
   if (!session.is_draft() && flush_autosave()) return true;
   autosave_timer_.cancel();
-  fl_message_title("Unsaved changes");
-  const auto decision = fl_choice("This profile has unsaved changes.", "Cancel", "Discard", "Save");
-  if (decision == 2) return save();
+  PromptRequest request;
+  request.owner = &window;
+  request.title = "Unsaved changes";
+  request.text = "This profile has unsaved changes.";
+  request.buttons = {"Save", "Discard", "Cancel"};
+  const auto decision = run_prompt(request).button;
+  if (decision == 0) return save();
   if (decision != 1) return false;
   if (session.is_draft()) session.close_document();
   else if (const auto error = session.open_path(session.document().path())) {
@@ -289,15 +293,15 @@ void EditorApp::command(const EditorCommand action) {
 }
 
 bool confirm_items_profile_upgrade() {
-  fl_message_title("Upgrade profile");
-  return fl_choice("Saving adds overlay items or active durations (profile schema 5).\n"
-                   "LayerC versions before 2.7 cannot open the saved profile.",
-                   "Cancel", "Upgrade", nullptr) == 1;
+  return confirm_prompt(nullptr, "Upgrade profile",
+                        "Saving adds overlay items or active durations (profile schema 5).\n"
+                        "LayerC versions before 2.7 cannot open the saved profile.",
+                        "Upgrade");
 }
 bool confirm_profile_upgrade() {
-  fl_message_title("Upgrade profile");
-  return fl_choice("Upgrade this legacy profile to the current format?\n"
-                   "Older LayerC versions may no longer read it.",
-                   "Cancel", "Upgrade", nullptr) == 1;
+  return confirm_prompt(nullptr, "Upgrade profile",
+                        "Upgrade this legacy profile to the current format?\n"
+                        "Older LayerC versions may no longer read it.",
+                        "Upgrade");
 }
 } // namespace layerc::editor

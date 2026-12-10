@@ -13,7 +13,7 @@
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Multiline_Output.H>
-#include <FL/fl_ask.H>
+#include "prompt_dialog.hpp"
 #include <FL/platform.H>
 
 #include <algorithm>
@@ -164,9 +164,9 @@ struct LinuxVisualEditor::Impl {
     if (widget == remove) {
       const auto cooldown = selected_id;
       const auto unchanged = unchanged_guard();
-      fl_message_title("Remove visual assignment");
-      if (fl_choice("Remove this cooldown's visual assignment? Shared observations stay in use.",
-                    "Cancel", "Remove assignment", nullptr) != 1) return;
+      if (!confirm_prompt(app.main_window(), "Remove visual assignment",
+                          "Remove this cooldown's visual assignment? Shared observations stay in use.",
+                          "Remove assignment")) return;
       if (!unchanged()) {
         app.report(StatusKind::failure, "Not removed: the active document or cooldown changed during confirmation."); return;
       }
@@ -205,17 +205,19 @@ struct LinuxVisualEditor::Impl {
     if (!seed) { app.report(StatusKind::failure, "Unavailable: the selected cooldown no longer exists."); return; }
 #ifdef _WIN32
     if (editor_capture_exclusion_requested()) {
-      fl_message_title("Open calibration");
-      if (fl_choice("Calibration opens in a separate window that screen capture can show.",
-                    "Cancel", "Open calibration...", nullptr) != 1) return;
+      if (!confirm_prompt(app.main_window(), "Open calibration",
+                          "Calibration opens in a separate window that screen capture can show.",
+                          "Open calibration...")) return;
     }
 #endif
     const auto chooser = [&] {
-      fl_message_title("Shared observation");
-      const auto answer = fl_choice("Other cooldowns share this observation. Update all or clone for this cooldown?",
-                                    "Cancel", "Update shared", "Clone for cooldown");
-      return answer == 1 ? SharedObservationChoice::update_shared :
-             answer == 2 ? SharedObservationChoice::clone : SharedObservationChoice::cancel;
+      PromptRequest request;
+      request.title = "Shared observation";
+      request.text = "Other cooldowns share this observation. Update all or clone for this cooldown?";
+      request.buttons = {"Update shared", "Clone for cooldown", "Cancel"};
+      const auto answer = run_prompt(request).button;
+      return answer == 0 ? SharedObservationChoice::update_shared :
+             answer == 1 ? SharedObservationChoice::clone : SharedObservationChoice::cancel;
     };
     // Apply prepares the complete typed merge and asset preflight while the
     // dialog keeps its draft, so a refusal never discards the calibration.

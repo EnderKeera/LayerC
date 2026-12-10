@@ -12,6 +12,7 @@
 #include "editor_tools.hpp"
 #include "linux_editor_test_access.hpp"
 #include "panel_item_dialog.hpp"
+#include "prompt_dialog.hpp"
 #include <FL/Fl_Input.H>
 #include "binding_capture.hpp"
 #include "hid_binding_dialog.hpp"
@@ -596,6 +597,27 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
   editor::show_about_dialog(owner, "LayerD offline", "Accessibility fixture");
   Fl::remove_timeout(Capture::modal, &about);
   expect(about.captured, "gallery captured the real About dialog");
+  {
+    Capture confirm{gallery, "PromptConfirm", "Unsaved changes: Save primary, Discard, Cancel"};
+    Fl::add_timeout(0, Capture::modal, &confirm);
+    editor::PromptRequest request;
+    request.owner = &owner;
+    request.title = "Unsaved changes";
+    request.text = "This profile has unsaved changes.";
+    request.buttons = {"Save", "Discard", "Cancel"};
+    (void)editor::run_prompt(request);
+    Fl::remove_timeout(Capture::modal, &confirm);
+    expect(confirm.captured, "gallery captured the shared confirmation prompt");
+    Capture input{gallery, "PromptInput", "Save profile as with its focused name input"};
+    Fl::add_timeout(0, Capture::modal, &input);
+    request.title = "Save profile as";
+    request.text = "Save the open profile, with its modules, as a new profile named:";
+    request.buttons = {"OK", "Cancel"};
+    request.input = "Gallery profile (copy)";
+    (void)editor::run_prompt(request);
+    Fl::remove_timeout(Capture::modal, &input);
+    expect(input.captured, "gallery captured the shared input prompt");
+  }
   GalleryHidCapture hid_capture;
   Capture hid_binding{gallery, "HidBinding", "fixture device captured, save ready", false,
                       "Capture"};

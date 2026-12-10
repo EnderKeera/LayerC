@@ -8,7 +8,7 @@
 #include "kit/layout.hpp"
 
 #include <FL/Fl_Box.H>
-#include <FL/fl_ask.H>
+#include "prompt_dialog.hpp"
 #include <FL/fl_draw.H>
 
 #include <algorithm>
@@ -154,8 +154,7 @@ void show_options_dialog(EditorApp &app) {
       },
       [&app](const std::string_view error) {
         app.report(StatusKind::warning, "Could not save the selected options.");
-        fl_message_title(title);
-        fl_alert("%s", std::string(error).c_str());
+        message_prompt(nullptr, title, std::string(error), StatusKind::failure);
       });
   dialog.screen_num(owner.screen_num());
   dialog.position(
@@ -163,8 +162,7 @@ void show_options_dialog(EditorApp &app) {
       std::clamp(owner.y() + (owner.h() - dialog.h()) / 2, y, std::max(y, y + h - dialog.h())));
   dialog.show();
   if (!loaded.warning.empty()) {
-    fl_message_title(title);
-    fl_alert("%s", loaded.warning.data());
+    message_prompt(&dialog, title, std::string(loaded.warning), StatusKind::warning);
   }
   while (dialog.shown()) {
     Fl::wait();

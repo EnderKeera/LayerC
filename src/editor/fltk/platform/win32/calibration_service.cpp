@@ -7,7 +7,7 @@
 #include "layerc/core/visual.hpp"
 #include "layerc/platform/settings_store.hpp"
 
-#include <FL/fl_ask.H>
+#include "prompt_dialog.hpp"
 
 #include <cstdint>
 #include <utility>
@@ -41,9 +41,8 @@ CalibrationRunResult run_calibration(
     return CalibrationEnd::reported;
   }
   if (!notice.value.value_or(false)) {
-    fl_message_title("Visual capture notice");
-    if (fl_choice("Visual recognition captures pixels from the selected game window without injecting into or hooking the game. Protected content can appear black, and anti-cheat compatibility cannot be guaranteed. Continue?",
-                  "Cancel", "Continue", nullptr) != 1)
+    if (!confirm_prompt(nullptr, "Visual capture notice", "Visual recognition captures pixels from the selected game window without injecting into or hooking the game. Protected content can appear black, and anti-cheat compatibility cannot be guaranteed. Continue?",
+                        "Continue"))
       return CalibrationEnd::cancelled;
     if (!platform::write_bool_setting(platform::BoolSetting::visual_capture_notice, true)) {
       host.report(StatusKind::failure,

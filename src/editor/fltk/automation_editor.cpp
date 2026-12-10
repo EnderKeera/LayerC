@@ -22,7 +22,7 @@
 #include "editor_scroll.hpp"
 #include <FL/fl_draw.H>
 #include <FL/Fl_Output.H>
-#include <FL/fl_ask.H>
+#include "prompt_dialog.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -536,9 +536,9 @@ struct LinuxAutomationEditor::Impl {
   void trace_file(bool save) {
     suspend();
     if (save && trace.empty()) { message(StatusKind::failure, "No trace to save."); return; }
-    fl_message_title("Save simulator trace");
-    if (save && fl_choice("Trace files may contain user-authored strings or maps. Save?",
-                          "Cancel", "Save", nullptr) != 1) return;
+    if (save && !confirm_prompt(nullptr, "Save simulator trace",
+                                "Trace files may contain user-authored strings or maps. Save?",
+                                "Save")) return;
     const auto destination = choose_editor_file({app,
         save ? EditorFileRequest::Mode::save : EditorFileRequest::Mode::open,
         save ? "Save automation trace" : "Load automation trace", save ? "Save" : "Load",
@@ -601,9 +601,9 @@ struct LinuxAutomationEditor::Impl {
       return;
     }
     if (widget == remove || widget == erase) {
-      fl_message_title("Remove automation");
-      if (fl_choice(widget == remove ? "Remove this automation?" : "Remove this rule or action?",
-                    "Cancel", "Remove", nullptr) != 1) return;
+      if (!confirm_prompt(nullptr, "Remove automation",
+                          widget == remove ? "Remove this automation?" : "Remove this rule or action?",
+                          "Remove")) return;
       (void)edit_graph([&](auto &graph) -> AutomationEditResult {
         return widget == remove ? remove_automation(graph, selection)
                                 : delete_automation_node(graph, selection);

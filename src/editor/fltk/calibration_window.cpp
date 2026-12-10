@@ -28,7 +28,7 @@
 #include <FL/Fl_Output.H>
 #include "editor_scroll.hpp"
 #include <FL/fl_draw.H>
-#include <FL/fl_ask.H>
+#include "prompt_dialog.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -638,9 +638,9 @@ private:
     }
     if (widget == quality_ && quality_->value() == static_cast<int>(core::CaptureQuality::exact) &&
         controls_.quality != core::CaptureQuality::exact) {
-      fl_message_title("Exact capture quality");
-      if (fl_choice("Exact capture quality uses more memory and CPU. Continue?", "Cancel",
-                    "Use Exact", nullptr) != 1) {
+      if (!confirm_prompt(&window_, "Exact capture quality",
+                          "Exact capture quality uses more memory and CPU. Continue?",
+                          "Use Exact")) {
         quality_->value(static_cast<int>(controls_.quality)); return;
       }
     }

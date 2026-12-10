@@ -6,8 +6,8 @@
 #include "editor_app.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/profile_store.hpp"
+#include "prompt_dialog.hpp"
 
-#include <FL/fl_ask.H>
 #include <algorithm>
 #include <utility>
 
@@ -221,12 +221,13 @@ void EditorApp::direct_drag_changed(const bool enabled) {
     return;
   }
   if (enabled && !direct_drag_notice_shown_) {
-    fl_message_title("Enable direct drag");
+    // 1 = Continue, matching the test hook's contract.
     const int choice = confirm_direct_drag_for_test_ ? confirm_direct_drag_for_test_() :
-        fl_choice("Direct drag temporarily lets LayerD receive clicks only inside visible "
-                  "bar rectangles. It uses no injection or game hooks, but anti-cheat "
-                  "compatibility cannot be guaranteed. Continue?",
-                  "Cancel", "Continue", nullptr);
+        confirm_prompt(&window, "Enable direct drag",
+                       "Direct drag temporarily lets LayerD receive clicks only inside visible "
+                       "bar rectangles. It uses no injection or game hooks, but anti-cheat "
+                       "compatibility cannot be guaranteed. Continue?",
+                       "Continue") ? 1 : 0;
     if (!on_window_started_ || !on_window_ || !placement_active()) {
       if (panel_page_) panel_page_->show_direct_drag(false, false);
       return;

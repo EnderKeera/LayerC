@@ -1274,6 +1274,7 @@ void fltk_kit_painter_contracts(); void fltk_kit_disabled_ink_contracts();
 void fltk_kit_appearance_floor_contracts();
 void fltk_kit_menus_contracts();
 void fltk_kit_dialog_keys_contracts();
+void fltk_kit_prompt_contracts();
 void fltk_kit_access_keys_contracts();
 void fltk_kit_text_scale_contracts();
 void fltk_kit_k3d3_contracts();
@@ -1297,6 +1298,7 @@ int main() {
   LAYERC_TEST_CASE(fltk_kit_appearance_floor_contracts),
   LAYERC_TEST_CASE(fltk_kit_menus_contracts),
   LAYERC_TEST_CASE(fltk_kit_dialog_keys_contracts),
+  LAYERC_TEST_CASE(fltk_kit_prompt_contracts),
   LAYERC_TEST_CASE(fltk_kit_access_keys_contracts),
   LAYERC_TEST_CASE(fltk_kit_text_scale_contracts),
   LAYERC_TEST_CASE(fltk_kit_k3d3_contracts),
