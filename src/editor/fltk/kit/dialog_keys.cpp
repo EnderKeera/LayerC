@@ -5,6 +5,11 @@
 
 namespace layerc::editor::kit {
 
+void DialogWindow::resize(const int x, const int y, const int w, const int h) {
+  Fl_Double_Window::resize(x, y, w, h);
+  if (sink_) sink_(sink_data_, w, h);
+}
+
 void DialogWindow::dialog_actions(Fl_Button &primary, Fl_Button &cancel) {
   primary_ = &primary;
   cancel_ = &cancel;

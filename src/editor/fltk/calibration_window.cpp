@@ -42,17 +42,6 @@ namespace platform = layerc::platform;
 
 class CalibrationDialog;
 
-// The modal frame. A resize refits through the kit frame so the action row
-// stays at the bottom and the preview keeps the extra height.
-class CalibrationFrameWindow final : public kit::DialogWindow {
-public:
-  using kit::DialogWindow::DialogWindow;
-
-  void resize(int x, int y, int w, int h) override;
-
-  CalibrationDialog *dialog_{};
-};
-
 int calibration_longest_word(std::string_view remaining) {
   int width = 0;
   while (!remaining.empty()) {
@@ -137,15 +126,12 @@ struct CalibrationContent final : Fl_Group, kit::DialogContent {
     const int right = std::max(2 * right_word + gap, check_width("Keep input alongside the visual trigger"));
     return left + section + right;
   }
-  [[nodiscard]] int height_for(int width) const override {
-    return std::max(place(0, 0, width, 0, false), grown_height_);
-  }
+  [[nodiscard]] int height_for(int width) const override { return place(0, 0, width, 0, false); }
+  [[nodiscard]] bool grows_vertically() const override { return true; }
   void resize(int x, int y, int w, int h) override {
     Fl_Widget::resize(x, y, w, h);
-    grown_height_ = h;
     (void)place(x, y, w, h, true);
   }
-  void set_grown_height(int body_height) { grown_height_ = body_height; }
   void set_status(const std::string &reviewed, bool failed) {
     status_text_ = reviewed;
     if (failed) {
@@ -284,7 +270,6 @@ private:
   }
 
   std::string status_text_;
-  int grown_height_{};
 };
 
 class CalibrationDialog final {
@@ -294,7 +279,6 @@ public:
                     EditorAccessibility *accessibility)
       : path_(std::move(path)), model_(std::move(seed)), controls_(model_.initial_controls()),
         accept_(accept), owner_(owner), accessibility_(accessibility) {
-    window_.dialog_ = this;
     if (owner_) {
       window_.screen_num(owner_->screen_num());
       window_.position(owner_->x(), owner_->y());
@@ -368,14 +352,8 @@ public:
     while (window_.shown()) Fl::wait();
     return std::move(result_);
   }
-  void note_frame_resize(int width, int height) {
-    const int chrome = 2 * kit::metric(kit::Metric::margin) + kit::metric(kit::Metric::gap_main) +
-                       kit::metric(kit::Metric::control_height);
-    if (content_) content_->set_grown_height(std::max(0, height - chrome));
-    if (frame_) frame_->refit(width);
-  }
 private:
-  CalibrationFrameWindow window_{1, 1, 1, 1, "LayerE — X11 visual calibration"};
+  kit::DialogWindow window_{1, 1, 1, 1, "LayerE — X11 visual calibration"};
   CalibrationContent *content_{};
   std::unique_ptr<kit::DialogFrame> frame_{};
   std::filesystem::path path_;
@@ -719,10 +697,6 @@ private:
     preview_->redraw(); evaluate();
   }
 };
-void CalibrationFrameWindow::resize(int x, int y, int w, int h) {
-  kit::DialogWindow::resize(x, y, w, h);
-  if (dialog_) dialog_->note_frame_resize(w, h);
-}
 } // namespace
 
 std::optional<AcceptedCalibration> run_x11_calibration(

@@ -3,6 +3,7 @@
 #include "editor_scroll.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "kit/dialog_keys.hpp"
 #include "kit/layout.hpp"
 #include "options_window.hpp"
 #include "test_support.hpp"
@@ -101,6 +102,80 @@ void check_frame(const Fl_Window &window, const kit::Form &form, const kit::Butt
   expect(row.y() - bottom(form) == kit::metric(Metric::gap_main), "main gap separates actions from the form");
   expect(form.h() == form.height_for(form.w()), "form extent matches its measurement");
   check_containment(window);
+}
+
+class GrowingContent final : public Fl_Group, public kit::DialogContent {
+public:
+  explicit GrowingContent(const bool grows) : Fl_Group(0, 0, 0, 0), grows_(grows) {
+    box_ = new Fl_Box(0, 0, 0, 0);
+    end();
+  }
+  [[nodiscard]] Fl_Group &group() override { return *this; }
+  [[nodiscard]] int minimum_width() const override { return 300; }
+  [[nodiscard]] int height_for(int) const override { return 200; }
+  [[nodiscard]] bool grows_vertically() const override { return grows_; }
+  void resize(const int x, const int y, const int w, const int h) override {
+    Fl_Group::resize(x, y, w, h);
+    box_->resize(x, y, w, h);
+  }
+  Fl_Box *box_{};
+
+private:
+  bool grows_{};
+};
+
+void growing_frame_contract() {
+  kit::DialogWindow window(1, 1, 400, 400, "growing frame");
+  window.begin();
+  auto &content = *new GrowingContent(true);
+  auto &row = *new kit::ButtonRow;
+  auto &ok = *new Fl_Button(0, 0, 0, 0, "OK");
+  row.action(ok);
+  row.end();
+  window.end();
+  kit::DialogFrame frame(window, content, row, 400, 0, kit::DialogSizing::resizable);
+  window.show();
+  Fl::check();
+  const int fitted_h = window.h();
+  const int fitted_box = content.box_->h();
+  window.resize(window.x(), window.y(), window.w(), fitted_h + 120);
+  Fl::check();
+  expect(window.h() == fitted_h + 120 && content.box_->h() == fitted_box + 120,
+         "a user resize gives a growing content the extra height");
+  frame.refit();
+  expect(window.h() == fitted_h + 120, "a refit keeps the user's grown height");
+  BodySize::set(14);
+  frame.refit();
+  const int grown_14 = window.h();
+  BodySize::set(12);
+  frame.refit();
+  expect(grown_14 > fitted_h && window.h() == fitted_h + 120,
+         "a body-size change keeps the grown height where it still fits");
+  int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
+  Fl::screen_work_area(work_x, work_y, work_w, work_h, window.screen_num());
+  window.resize(window.x(), window.y(), window.w(), work_h * 2);
+  Fl::check();
+  expect(window.h() <= work_h - (window.decorated_h() - window.h()),
+         "grown height is capped at the work area");
+  window.hide();
+
+  kit::DialogWindow plain(1, 1, 400, 400, "non-growing frame");
+  plain.begin();
+  auto &plain_content = *new GrowingContent(false);
+  auto &plain_row = *new kit::ButtonRow;
+  auto &plain_ok = *new Fl_Button(0, 0, 0, 0, "OK");
+  plain_row.action(plain_ok);
+  plain_row.end();
+  plain.end();
+  kit::DialogFrame plain_frame(plain, plain_content, plain_row, 400, 0, kit::DialogSizing::resizable);
+  plain.show();
+  Fl::check();
+  const int plain_fitted = plain.h();
+  plain.resize(plain.x(), plain.y(), plain.w(), plain_fitted + 120);
+  Fl::check();
+  plain_frame.refit();
+  expect(plain.h() == plain_fitted, "a non-growing resizable dialog refits to its fitted height");
+  plain.hide();
 }
 
 void form_contract() {
@@ -464,6 +539,7 @@ void fltk_kit_layout_geometry() {
   editor::install_editor_style();
   const BodySize restore;
   BodySize::set(12);
+  growing_frame_contract();
   form_contract();
   options_contract();
   options_constrained_scale();

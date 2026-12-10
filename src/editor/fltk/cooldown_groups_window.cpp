@@ -105,10 +105,11 @@ struct CooldownGroupsDialog::GroupsContent final : Fl_Group, kit::DialogContent 
                                   longest_word(status_text_));
     return width;
   }
-  [[nodiscard]] int height_for(int width) const override { return place(0, 0, width, false); }
+  [[nodiscard]] int height_for(int width) const override { return place(0, 0, width, 0, false); }
+  [[nodiscard]] bool grows_vertically() const override { return true; }
   void resize(int x, int y, int w, int h) override {
     Fl_Widget::resize(x, y, w, h);
-    (void)place(x, y, w, true);
+    (void)place(x, y, w, h, true);
   }
 
   [[nodiscard]] bool refused() const { return mark_->visible(); }
@@ -177,7 +178,7 @@ private:
     return height;
   }
 
-  int place(int x, int y, int w, bool layout) const {
+  int place(int x, int y, int w, int h, bool layout) const {
     const int gap = metric(Metric::gap_dialog), control = metric(Metric::control_height);
     const int section = metric(Metric::section_gap);
     const int left_w = left_width();
@@ -185,18 +186,28 @@ private:
     const int right_w = std::max(1, w - left_w - section);
     const int inner_w = members_inner_width(right_w);
     const int form_h = form_->height_for(right_w);
-    const int members_view = labels_.empty()
+    int members_view = labels_.empty()
         ? 0 : members_height(inner_w, std::min(visible_member_rows, labels_.size()));
     fl_font(FL_HELVETICA, kit::body());
     const int caption = fl_height();
-    const int right_h = form_h + gap + caption + members_view;
-    const int browser_h = std::max(4 * metric(Metric::list_row), right_h - caption - gap - control);
-    const int left_h = browser_h + caption + gap + control;
+    int right_h = form_h + gap + caption + members_view;
+    int browser_h = std::max(4 * metric(Metric::list_row), right_h - caption - gap - control);
+    int left_h = browser_h + caption + gap + control;
     const int status_left = metric(Metric::status_glyph) + gap;
     const int status_h = refused()
         ? std::max(metric(Metric::status_glyph), kit::wrapped_height(status_text_.c_str(), w - status_left))
         : 0;
-    const int body_h = std::max(left_h, right_h);
+    int body_h = std::max(left_h, right_h);
+    if (layout) {
+      // The extra body height goes to the groups list and the members
+      // scroll, the two columns that can use it.
+      const int extra = std::max(0, h - (body_h + (status_h ? gap + status_h : 0)));
+      browser_h += extra;
+      left_h += extra;
+      members_view += extra;
+      right_h += extra;
+      body_h = std::max(left_h, right_h);
+    }
     if (layout) {
       groups_->labelsize(kit::body());
       groups_->resize(x, y + caption, left_w, browser_h);

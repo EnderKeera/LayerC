@@ -102,21 +102,6 @@ private:
   TasksWindow &owner_;
 };
 
-// The modeless tool window's frame. A resize refits through the kit frame
-// so the action row stays at the bottom and the list keeps the extra
-// height; the frame's own fitting guard keeps the refit from breeding.
-class TasksWindow::FrameWindow final : public kit::DialogWindow {
-public:
-  using kit::DialogWindow::DialogWindow;
-
-  void resize(int x, int y, int w, int h) override {
-    kit::DialogWindow::resize(x, y, w, h);
-    if (tasks_owner_) tasks_owner_->note_frame_resize(w, h);
-  }
-
-  TasksWindow *tasks_owner_{};
-};
-
 struct TasksWindow::Content final : Fl_Group, kit::DialogContent {
   explicit Content(TasksWindow &owner) : Fl_Group(0, 0, 0, 0), owner_(owner) {
     const int control = metric(Metric::control_height);
@@ -147,16 +132,13 @@ struct TasksWindow::Content final : Fl_Group, kit::DialogContent {
                                   longest_word(message_text_));
     return std::max(width, longest_word("Detected tasks"));
   }
-  [[nodiscard]] int height_for(int width) const override {
-    return std::max(place(0, 0, width, 0, false), grown_height_);
-  }
+  [[nodiscard]] int height_for(int width) const override { return place(0, 0, width, 0, false); }
+  [[nodiscard]] bool grows_vertically() const override { return true; }
   void resize(int x, int y, int w, int h) override {
     Fl_Widget::resize(x, y, w, h);
-    grown_height_ = h;
     (void)place(x, y, w, h, true);
   }
 
-  void set_grown_height(int body_height) { grown_height_ = body_height; }
   void set_tasks(std::size_t count, std::array<int, 3> columns) {
     task_count_ = count;
     columns_ = columns;
@@ -228,7 +210,7 @@ private:
   std::string detail_text_, message_text_;
   std::size_t task_count_{};
   std::array<int, 3> columns_{{0, 0, 0}};
-  int columns_total_{}, grown_height_{};
+  int columns_total_{};
 };
 
 TasksWindow *TasksWindow::picker_{};
@@ -236,8 +218,7 @@ TasksWindow *TasksWindow::picker_{};
 TasksWindow::TasksWindow(Actions actions) : actions_(std::move(actions)), a11y_(actions_.a11y) {
   const bool picking = window_picking_supported();
   const int control = metric(Metric::control_height);
-  window_ = std::make_unique<FrameWindow>(1, 1, 1, 1, "Detected Tasks — LayerE");
-  static_cast<FrameWindow &>(*window_).tasks_owner_ = this;
+  window_ = std::make_unique<kit::DialogWindow>(1, 1, 1, 1, "Detected Tasks — LayerE");
   window_->begin();
   content_ = new Content(*this);
   list_ = content_->list_;
@@ -285,15 +266,6 @@ TasksWindow::~TasksWindow() { end_pick(false); }
 
 void TasksWindow::refit_frame() {
   if (frame_) frame_->refit(window_->w());
-}
-
-void TasksWindow::note_frame_resize(const int width, const int height) {
-  // The frame chrome around the scrolling body: margins, the gap above the
-  // action row and the row itself (see DialogFrame::refit).
-  const int chrome = 2 * metric(Metric::margin) + metric(Metric::gap_main) +
-                     metric(Metric::control_height);
-  if (content_) content_->set_grown_height(std::max(0, height - chrome));
-  if (frame_) frame_->refit(width);
 }
 
 void TasksWindow::show(const std::string &reason, const TaskRequest request) {

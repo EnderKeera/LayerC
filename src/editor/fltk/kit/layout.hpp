@@ -48,6 +48,11 @@ public:
   [[nodiscard]] virtual int minimum_width() const = 0;
   [[nodiscard]] virtual int natural_width() const { return minimum_width(); }
   [[nodiscard]] virtual int height_for(int width) const = 0;
+  // Opt-in vertical growth: with DialogSizing::resizable the frame keeps a
+  // user-grown height (capped at the work area) and resize() receives the
+  // extra body height to distribute. Requires a kit::DialogWindow host so
+  // the frame sees window resizes.
+  [[nodiscard]] virtual bool grows_vertically() const { return false; }
   virtual void finish() {}
 
 protected:
@@ -123,6 +128,9 @@ private:
 
   [[nodiscard]] WorkArea work_area() const;
   void place(const WorkArea &area);
+  [[nodiscard]] static int chrome_height();
+  void user_resized(int width, int height);
+  static void resize_sink(void *data, int width, int height);
   static void check_work_area(void *data);
 
   Fl_Window &window_;
@@ -135,6 +143,7 @@ private:
   std::optional<WorkArea> fitted_area_;
   MetricsSubscription subscription_{};
   bool fitting_{};
+  int grown_viewport_height_{}; // User-grown viewport height; 0 = fitted height.
 };
 
 } // namespace layerc::editor::kit

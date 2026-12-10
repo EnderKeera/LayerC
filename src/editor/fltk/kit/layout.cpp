@@ -1,4 +1,5 @@
 #include "layout.hpp"
+#include "dialog_keys.hpp"
 
 #include "../accessible_widgets.hpp"
 #include "../editor_scroll.hpp"
@@ -312,6 +313,7 @@ DialogFrame::DialogFrame(Fl_Window &window, DialogContent &content, ButtonRow &b
     : window_(window), content_(content), buttons_(buttons),
       viewport_(wrap_dialog_content(window, content.group())),
       preferred_logical_width_(preferred_logical_width), work_width_(work_width), sizing_(sizing) {
+  if (auto *dialog = dynamic_cast<DialogWindow *>(&window_)) dialog->set_resize_sink(this, &resize_sink);
   content_.finish();
   refit();
   subscription_ = subscribe_metrics_changed([this] { refit(); });
@@ -319,6 +321,7 @@ DialogFrame::DialogFrame(Fl_Window &window, DialogContent &content, ButtonRow &b
 }
 
 DialogFrame::~DialogFrame() {
+  if (auto *dialog = dynamic_cast<DialogWindow *>(&window_)) dialog->set_resize_sink(nullptr, nullptr);
   Fl::remove_check(check_work_area, this);
   unsubscribe_metrics_changed(subscription_);
 }
@@ -359,7 +362,7 @@ void DialogFrame::refit(const int requested_client_width) {
   const int content = width - 2 * margin;
   const int gap = metric(Metric::gap_main);
   const int button_height = metric(Metric::control_height);
-  const int fixed_height = 2 * margin + gap + button_height;
+  const int fixed_height = chrome_height();
   const int available = std::max(1, area.height - area.frame_height - fixed_height);
   const int track = Fl::scrollbar_size();
   const int minimum_content = content_.minimum_width();
@@ -373,11 +376,15 @@ void DialogFrame::refit(const int requested_client_width) {
     body_height = content_.height_for(body_width);
   }
   const int horizontal_track = body_width > content - (vertical ? track : 0) ? track : 0;
+  if (sizing_ == DialogSizing::resizable && content_.grows_vertically() && grown_viewport_height_ > 0)
+    body_height = std::max(body_height, grown_viewport_height_ - horizontal_track);
   const int viewport_height = std::min(body_height + horizontal_track, available);
   const int height = fixed_height + viewport_height;
 
   if (sizing_ == DialogSizing::fixed)
     window_.size_range(width, height, width, height);
+  else if (content_.grows_vertically())
+    window_.size_range(minimum, fixed_height + available);
   else
     window_.size_range(minimum, fixed_height + std::min(available, content_.height_for(maximum - 2 * margin)));
   window_.size(width, height);
@@ -394,6 +401,23 @@ void DialogFrame::refit(const int requested_client_width) {
   buttons_.resize(margin, margin + viewport_height + gap, content, button_height);
   place(area);
   fitting_ = false;
+}
+
+int DialogFrame::chrome_height() {
+  // Margins around the body, the gap above the action row and the row.
+  return 2 * metric(Metric::margin) + metric(Metric::gap_main) + metric(Metric::control_height);
+}
+
+void DialogFrame::resize_sink(void *data, const int width, const int height) {
+  static_cast<DialogFrame *>(data)->user_resized(width, height);
+}
+
+void DialogFrame::user_resized(const int width, const int height) {
+  // The refit's own window_.size() re-enters here; fitting_ already guards
+  // that pass, and only a user resize of a growing resizable dialog counts.
+  if (fitting_ || sizing_ != DialogSizing::resizable || !content_.grows_vertically()) return;
+  grown_viewport_height_ = std::max(0, height - chrome_height());
+  refit(width);
 }
 
 void DialogFrame::place() { place(work_area()); }

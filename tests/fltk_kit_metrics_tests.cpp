@@ -560,8 +560,9 @@ void fltk_kit_dialog_control_geometry() {
           const int list_h = rows->h(), window_h = window->h();
           window->size(window->w(), window_h + kit::scaled(120));
           Fl::check();
-          expect(rows->h() > list_h && close->y() + close->h() <= window->h(),
-                 "Detected Tasks grows its list into a taller window with the action row kept");
+          expect(rows->h() == list_h + kit::scaled(120) && window->h() == window_h + kit::scaled(120) &&
+                     close->y() + close->h() <= window->h(),
+                 "Detected Tasks grows its list by the resize delta with the action row kept");
         }
         window->hide();
       }
@@ -637,6 +638,23 @@ void fltk_kit_dialog_control_geometry() {
         auto *mark = find_mark(window);
         expect(mark && mark->kind() == editor::StatusKind::none,
                "the calibration dialog starts without a failure mark");
+        const std::function<editor::CalibrationPreview *(Fl_Group &)> find_preview =
+            [&find_preview](Fl_Group &group) -> editor::CalibrationPreview * {
+          for (int i = 0; i < group.children(); ++i) {
+            auto *child = group.child(i);
+            if (auto *preview = dynamic_cast<editor::CalibrationPreview *>(child)) return preview;
+            if (auto *nested = dynamic_cast<Fl_Group *>(child))
+              if (auto *found = find_preview(*nested)) return found;
+          }
+          return nullptr;
+        };
+        if (auto *preview = find_preview(window)) {
+          const int preview_h = preview->h();
+          window.resize(window.x(), window.y(), window.w(), window.h() + kit::scaled(120));
+          Fl::check();
+          expect(preview->h() == preview_h + kit::scaled(120),
+                 "the calibration preview takes the full resize delta");
+        }
         if (apply) apply->do_callback();
         Fl::check();
         auto *status = control<Fl_Multiline_Output>(window, "Capture / live match status");

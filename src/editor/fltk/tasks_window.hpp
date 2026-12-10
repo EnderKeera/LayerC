@@ -87,7 +87,6 @@ private:
   void run_action(TaskRequest action, const TaskCandidate &task);
   void update_detail();
   void refit_frame();
-  void note_frame_resize(int width, int height);
   // Window-own status: failures raise the mark and announce; the public
   // set_message stays plain for callers that carry no failure kind.
   void set_status(const std::string &text, bool failed);
@@ -98,7 +97,6 @@ private:
   static int dispatch_pick(int event, Fl_Window *window);
   static TasksWindow *picker_;
   class Browser;
-  class FrameWindow;
   struct Content;
   Actions actions_;
   EditorAccessibility *a11y_{};
