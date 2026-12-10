@@ -61,6 +61,7 @@ private:
   };
 
   void fill_sources(const std::string &selected = {});
+  void rebuild_show_items(bool keep_index = false);
   void update_fields();
   [[nodiscard]] core::OverlayItem draft_item() const;
   void refresh_preview();
@@ -84,6 +85,7 @@ private:
   Fl_Check_Button *custom_label_{};
   Fl_Button *primary_{};
   ItemPreview *preview_{};
+  Fl_Choice *show_{}, *backdrop_{};
   kit::WrappedText *status_{}, *caption_{};
   EditorStatusMark *status_mark_{};
   std::vector<std::string> source_ids_;

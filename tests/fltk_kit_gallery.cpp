@@ -677,6 +677,62 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
       counter_dialog.hide();
       expect(item_counter.captured, "gallery captured the real Edit counter item dialog");
     }
+    {
+      const auto find_choice = [](Fl_Widget &root, const char *label) {
+        Fl_Choice *found = nullptr;
+        const std::function<void(Fl_Group &)> visit = [&](Fl_Group &group) {
+          for (int i = 0; i < group.children() && !found; ++i) {
+            auto *child = group.child(i);
+            if (auto *choice = dynamic_cast<Fl_Choice *>(child);
+                choice && choice->label() &&
+                ::strcmp(label, choice->label()) == 0)
+              found = choice;
+            else if (auto *nested = child->as_group())
+              visit(*nested);
+          }
+        };
+        if (auto *group = root.as_group()) visit(*group);
+        return found;
+      };
+      {
+        editor::PanelItemDialog cooling_dialog(
+            profile, std::nullopt, current,
+            [](const auto &) { return std::optional<std::string>{}; }, &owner,
+            "Panel “@Gallery & Co” · card · row", edit_panel);
+        Capture item_cooling{gallery, "PanelItemCooling",
+                             "edit overlay item, Cooling shown"};
+        Fl::add_timeout(0, Capture::modal, &item_cooling);
+        cooling_dialog.show();
+        if (auto *show = find_choice(cooling_dialog, "Show")) {
+          show->value(1);
+          show->do_callback();
+        }
+        while (cooling_dialog.shown() && !item_cooling.captured) Fl::wait();
+        Fl::remove_timeout(Capture::modal, &item_cooling);
+        cooling_dialog.hide();
+        expect(item_cooling.captured,
+               "gallery captured the real Edit overlay item dialog (Cooling)");
+      }
+      {
+        editor::PanelItemDialog bright_dialog(
+            profile, std::nullopt, current,
+            [](const auto &) { return std::optional<std::string>{}; }, &owner,
+            "Panel “@Gallery & Co” · card · row", edit_panel);
+        Capture item_bright{gallery, "PanelItemBright",
+                            "edit overlay item, Bright backdrop"};
+        Fl::add_timeout(0, Capture::modal, &item_bright);
+        bright_dialog.show();
+        if (auto *backdrop = find_choice(bright_dialog, "Backdrop")) {
+          backdrop->value(1);
+          backdrop->do_callback();
+        }
+        while (bright_dialog.shown() && !item_bright.captured) Fl::wait();
+        Fl::remove_timeout(Capture::modal, &item_bright);
+        bright_dialog.hide();
+        expect(item_bright.captured,
+               "gallery captured the real Edit overlay item dialog (Bright)");
+      }
+    }
     layerc::core::OverlayItem indicator;
     indicator.content = layerc::core::IndicatorItem{"flag", 1.0};
     Capture item_failure{gallery, "PanelItemFailure", "a refused edit kept the dialog open", false, "&Save item"};

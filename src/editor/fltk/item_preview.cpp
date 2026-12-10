@@ -30,9 +30,9 @@ void ItemPreview::set_paint(OverlayPreviewPaint paint, int geometry_width,
 
 void ItemPreview::draw() {
   fl_push_clip(x(), y(), w(), h());
-  // The Dark preview backdrop stands in for a game (slice B2 adds the
-  // Backdrop choice); the item paints through the one shared drawing.
-  draw_preview_backdrop(PreviewBackdropKind::dark, x(), y(), w(), h());
+  // The chosen preview backdrop stands in for a game; the item paints
+  // through the one shared drawing.
+  draw_preview_backdrop(backdrop_, x(), y(), w(), h());
   const int left =
       x() + static_cast<int>(anchor_x_ * std::max(w() - geometry_width_, 0));
   const int top =
