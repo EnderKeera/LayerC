@@ -18,6 +18,8 @@ overlay_preview_paint(const core::Panel &panel,
     frame.bars.push_back(platform::overlay_bar_from_presentation(item));
   const auto display = platform::build_overlay_display_list(frame);
   OverlayPreviewPaint paint;
+  // The Linux overlays clip text to its rectangle instead of ellipsizing.
+  paint.text_bound = OverlayPreviewTextBound::clip;
   paint.ops.reserve(display.ops.size());
   for (const auto &op : display.ops) {
     OverlayPreviewOp out;

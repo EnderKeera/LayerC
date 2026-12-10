@@ -53,6 +53,30 @@ void draw_preview_backdrop(const PreviewBackdropKind kind, const int x,
   }
 }
 
+OverlayPreviewTextPlan preview_text_plan(const OverlayPreviewTextBound bound,
+                                         const std::string &text,
+                                         const int w) {
+  OverlayPreviewTextPlan plan;
+  if (bound == OverlayPreviewTextBound::clip || fl_width(text.c_str()) <= w) {
+    plan.text = text;
+    plan.clipped = bound == OverlayPreviewTextBound::clip;
+    return plan;
+  }
+  // DT_END_ELLIPSIS (overlay_render.cpp:38-41): the longest prefix that
+  // still fits with "..." appended, on one line.
+  const std::string ellipsis = "...";
+  if (fl_width(ellipsis.c_str()) > w) return plan;
+  std::size_t count = text.size();
+  while (count > 0 &&
+         fl_width((text.substr(0, count) + ellipsis).c_str()) > w)
+    --count;
+  while (count > 0 && count < text.size() &&
+         (static_cast<unsigned char>(text[count]) & 0xC0U) == 0x80U)
+    --count;
+  plan.text = text.substr(0, count) + ellipsis;
+  return plan;
+}
+
 void draw_overlay_paint(const OverlayPreviewPaint &paint, const int left,
                         const int top, const double scale) {
   ++draw_calls;
@@ -78,12 +102,20 @@ void draw_overlay_paint(const OverlayPreviewPaint &paint, const int left,
       if (radius > 0) fl_rounded_rect(op_left, op_top, width, height, radius);
       else fl_rect(op_left, op_top, width, height);
       break;
-    case OverlayPreviewOp::Kind::text:
+    case OverlayPreviewOp::Kind::text: {
       fl_font(face, std::max(8, static_cast<int>(op.font_px * scale)));
-      fl_draw(op.text.c_str(), op_left + 2, op_top + 1,
-              std::max(width - 4, 1), std::max(height - 2, 1),
+      // Both overlays bound text at the full text rectangle (DrawTextW's
+      // RECT, the X11/Wayland clip). Centring in it matches the previous
+      // inset box, so text that fits draws unchanged.
+      const int box_w = std::max(width, 1);
+      const int box_h = std::max(height, 1);
+      const auto plan = preview_text_plan(paint.text_bound, op.text, box_w);
+      if (plan.clipped) fl_push_clip(op_left, op_top, box_w, box_h);
+      fl_draw(plan.text.c_str(), op_left, op_top, box_w, box_h,
               FL_ALIGN_INSIDE | FL_ALIGN_CENTER);
+      if (plan.clipped) fl_pop_clip();
       break;
+    }
     }
   }
 }

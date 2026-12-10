@@ -58,6 +58,8 @@ overlay_preview_paint(const core::Panel &panel,
   using namespace core;
   OverlayPreviewPaint paint;
   paint.face = OverlayPreviewFace::interface_semibold;
+  // The daemon ellipsizes with DT_END_ELLIPSIS (overlay_render.cpp).
+  paint.text_bound = OverlayPreviewTextBound::ellipsis;
   Painter painter(paint.ops);
   const auto &palette = overlay_palette;
   const bool is_bar = panel.style == PanelStyle::bar;

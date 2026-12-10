@@ -30,8 +30,14 @@ struct OverlayPreviewOp {
 
 enum class OverlayPreviewFace : std::uint8_t { monospace, interface_semibold };
 
+// How the shared painter bounds text wider than its op rectangle, matched
+// to the platform overlay: Windows end-ellipsizes (DT_END_ELLIPSIS), the
+// Linux overlays clip. Text that fits is drawn unchanged either way.
+enum class OverlayPreviewTextBound : std::uint8_t { clip, ellipsis };
+
 struct OverlayPreviewPaint {
   OverlayPreviewFace face{OverlayPreviewFace::monospace};
+  OverlayPreviewTextBound text_bound{OverlayPreviewTextBound::clip};
   std::vector<OverlayPreviewOp> ops;
 };
 

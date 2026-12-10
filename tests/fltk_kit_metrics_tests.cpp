@@ -692,6 +692,28 @@ void fltk_kit_dialog_control_geometry() {
              "the item preview draws through the shared overlay painter");
     }
     {
+      fl_font(FL_HELVETICA_BOLD, 14);
+      const std::string wide = "Gallery cooldown ready now";
+      const int narrow = 60;
+      const auto clipped = editor::preview_text_plan(
+          editor::OverlayPreviewTextBound::clip, wide, narrow);
+      expect(clipped.text == wide && clipped.clipped,
+             "clip mode keeps the full text and clips it to the box");
+      const auto ellipsized = editor::preview_text_plan(
+          editor::OverlayPreviewTextBound::ellipsis, wide, narrow);
+      expect(ellipsized.text.ends_with("...") && !ellipsized.clipped &&
+                 fl_width(ellipsized.text.c_str()) <= narrow &&
+                 fl_width(wide.c_str()) > narrow,
+             "ellipsis mode ends with ... and fits the box");
+      const auto literal = editor::preview_text_plan(
+          editor::OverlayPreviewTextBound::ellipsis, "A @B & C", 200);
+      expect(literal.text == "A @B & C",
+             "text that fits is drawn unchanged, & and @ literal");
+      const auto fits_clip = editor::preview_text_plan(
+          editor::OverlayPreviewTextBound::clip, "Dash", 200);
+      expect(fits_clip.text == "Dash", "fitting clip text is unchanged");
+    }
+    {
       core::AutomationProfile show_automation;
       core::AutomationVariable count_variable;
       count_variable.id = "count";

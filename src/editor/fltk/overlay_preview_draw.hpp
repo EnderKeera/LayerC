@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 
 #include "platform/overlay_preview.hpp"
 
@@ -18,6 +19,17 @@ void draw_preview_backdrop(PreviewBackdropKind kind, int x, int y, int w, int h)
 // Never a second drawing of the overlay.
 void draw_overlay_paint(const OverlayPreviewPaint &paint, int left, int top,
                         double scale);
+
+// The text the shared painter draws for one text op in a box w wide: the
+// full string for clip (the painter pushes the box clip), end-ellipsized
+// for ellipsis. Test seam for the bounding behaviour.
+struct OverlayPreviewTextPlan {
+  std::string text;
+  bool clipped{};
+};
+
+[[nodiscard]] OverlayPreviewTextPlan preview_text_plan(
+    OverlayPreviewTextBound bound, const std::string &text, int w);
 
 // Test seam: how many times the shared drawing has run.
 [[nodiscard]] std::size_t overlay_paint_draw_call_count();
