@@ -5,7 +5,6 @@
 #include "panel_items.hpp"
 #include "editor_app.hpp"
 #include "layerc/core/panel_presentation.hpp"
-#include "editor_style.hpp"
 #include "kit/list_browser.hpp"
 
 #include <FL/Fl.H>
@@ -201,6 +200,13 @@ void PanelItemsControls::edit(const bool adding) {
     current = row_item(app_.session.document().profile().panels[*panel], *row);
     if (!core::overlay_item_kind(*current)) return;
   }
+  const auto &panel_ref = app_.session.document().profile().panels[*panel];
+  const std::string caption =
+      "Panel \u201C" + panel_ref.name + "\u201D \u00B7 " +
+      std::string(panel_ref.style == core::PanelStyle::card ? "card" : "bar") +
+      " \u00B7 " +
+      std::string(panel_ref.layout == core::PanelLayout::row ? "row"
+                    : panel_ref.layout == core::PanelLayout::column ? "column" : "grid");
   PanelItemDialog dialog(
       app_.session.document().profile(), app_.session.document().automation(),
       std::move(current), [&](const PanelItemDraft &draft) {
@@ -226,6 +232,10 @@ void PanelItemsControls::edit(const bool adding) {
           app_.report(StatusKind::success, "Overlay item applied. Save publishes the profile and modules together.");
         }
         return error;
+      },
+      app_.main_window(), caption,
+      [&](Fl_Widget *source, const std::string &message) {
+        if (auto *a11y = app_.accessibility_ptr()) a11y->announce(source, message);
       });
   dialog.show();
   while (dialog.shown()) Fl::wait();

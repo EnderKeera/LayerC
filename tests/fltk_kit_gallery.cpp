@@ -11,6 +11,8 @@
 #include "editor_test_environment.hpp"
 #include "editor_tools.hpp"
 #include "linux_editor_test_access.hpp"
+#include "panel_item_dialog.hpp"
+#include <FL/Fl_Input.H>
 #include "binding_capture.hpp"
 #include "hid_binding_dialog.hpp"
 #include "cooldown_groups_window.hpp"
@@ -612,6 +614,60 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
                                      });
   Fl::remove_timeout(Capture::modal, &hid_failure);
   expect(hid_failure.captured, "gallery captured the real HID binding refusal");
+  {
+    layerc::core::GameProfile profile;
+    layerc::core::CooldownDefinition cooldown;
+    cooldown.id = "gallery-cooldown";
+    cooldown.name = "Gallery cooldown";
+    profile.cooldowns.push_back(cooldown);
+    Capture item_add{gallery, "PanelItemAdd", "add overlay item, preview well reserved"};
+    editor::PanelItemDialog add_dialog(
+        profile, std::nullopt, std::nullopt,
+        [](const auto &) { return std::optional<std::string>{}; }, &owner,
+        "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row");
+    Fl::add_timeout(0, Capture::modal, &item_add);
+    add_dialog.show();
+    while (add_dialog.shown() && !item_add.captured) Fl::wait();
+    Fl::remove_timeout(Capture::modal, &item_add);
+    add_dialog.hide();
+    expect(item_add.captured, "gallery captured the real Add overlay item dialog");
+    layerc::core::OverlayItem current;
+    current.content = layerc::core::CooldownItem{"gallery-cooldown"};
+    Capture item_edit{gallery, "PanelItemEdit", "edit overlay item, Save item primary"};
+    editor::PanelItemDialog edit_dialog(
+        profile, std::nullopt, current,
+        [](const auto &) { return std::optional<std::string>{}; }, &owner,
+        "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row");
+    Fl::add_timeout(0, Capture::modal, &item_edit);
+    edit_dialog.show();
+    while (edit_dialog.shown() && !item_edit.captured) Fl::wait();
+    Fl::remove_timeout(Capture::modal, &item_edit);
+    edit_dialog.hide();
+    expect(item_edit.captured, "gallery captured the real Edit overlay item dialog");
+    layerc::core::OverlayItem indicator;
+    indicator.content = layerc::core::IndicatorItem{"flag", 1.0};
+    Capture item_failure{gallery, "PanelItemFailure", "a refused edit kept the dialog open", false, "&Save item"};
+    editor::PanelItemDialog failure_dialog(
+        profile, std::nullopt, indicator,
+        [](const auto &) { return std::optional<std::string>{}; }, &owner,
+        "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row");
+    std::function<void(Fl_Group &)> find_flash = [&](Fl_Group &group) {
+      for (int i = 0; i < group.children(); ++i) {
+        auto *child = group.child(i);
+        if (auto *input = dynamic_cast<Fl_Input *>(child);
+            input && input->label() && std::string_view(input->label()) == "Flash Hz (0 = off)")
+          input->value("9");
+        if (auto *nested = child->as_group()) find_flash(*nested);
+      }
+    };
+    find_flash(failure_dialog);
+    Fl::add_timeout(0, Capture::modal, &item_failure);
+    failure_dialog.show();
+    while (failure_dialog.shown() && !item_failure.captured) Fl::wait();
+    Fl::remove_timeout(Capture::modal, &item_failure);
+    failure_dialog.hide();
+    expect(item_failure.captured, "gallery captured the real overlay item refusal");
+  }
 #ifndef _WIN32
   Capture options{gallery, "OptionsUnavailable", "Linux restrictions with no editable options"};
   Fl::add_timeout(0, Capture::modal, &options);

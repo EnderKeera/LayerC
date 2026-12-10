@@ -3,16 +3,23 @@
 #include "layerc/core/automation.hpp"
 #include "layerc/core/profile.hpp"
 
+#include "editor_appearance.hpp"
+#include "status_kind.hpp"
 #include "kit/dialog_keys.hpp"
+#include "kit/layout.hpp"
+#include <FL/Fl_Group.H>
 #include <functional>
 #include <optional>
 #include <string>
 #include <vector>
 
 class Fl_Box;
+class Fl_Button;
 class Fl_Check_Button;
 class Fl_Choice;
 class Fl_Input;
+class Fl_Widget;
+class Fl_Window;
 
 namespace layerc::editor {
 class EditorStatusMark;
@@ -28,23 +35,53 @@ struct PanelItemDraft {
 class PanelItemDialog final : public kit::DialogWindow {
 public:
   using Apply = std::function<std::optional<std::string>(const PanelItemDraft &)>;
+  using Announce = std::function<void(Fl_Widget *, const std::string &)>;
   PanelItemDialog(const core::GameProfile &profile,
                   const std::optional<core::AutomationProfile> &automation,
-                  std::optional<core::OverlayItem> current, Apply apply);
+                  std::optional<core::OverlayItem> current, Apply apply,
+                  Fl_Window *owner = nullptr, std::string panel_caption = {},
+                  Announce announce = {});
+  ~PanelItemDialog() override;
+
 private:
+  class Content final : public kit::DialogContent, public Fl_Group {
+  public:
+    explicit Content(PanelItemDialog &dialog);
+    [[nodiscard]] Fl_Group &group() override { return *this; }
+    [[nodiscard]] int minimum_width() const override;
+    [[nodiscard]] int natural_width() const override { return minimum_width(); }
+    [[nodiscard]] int height_for(int width) const override;
+    [[nodiscard]] bool grows_vertically() const override { return true; }
+    void resize(int x, int y, int w, int h) override;
+
+  private:
+    int place(int x, int y, int width, int height, bool apply) const;
+    PanelItemDialog &dialog_;
+  };
+
   void fill_sources(const std::string &selected = {});
   void update_fields();
   void accept();
-  void error(const std::string &message);
+  void error(const std::string &message, Fl_Widget *field);
+  void set_status(const std::string &message, StatusKind kind);
   core::GameProfile profile_;
   std::optional<core::AutomationProfile> automation_;
   std::optional<core::OverlayItem> current_;
   Apply apply_;
+  Fl_Window *owner_{};
+  std::string panel_caption_;
+  Announce announce_{};
+  std::string caption_text_;
+  std::string status_text_;
+  Content *content_{};
+  kit::DialogFrame *frame_{};
   Fl_Choice *kind_{}, *source_{}, *display_{};
   Fl_Input *label_{}, *maximum_{}, *flash_{}, *interval_{};
   Fl_Check_Button *custom_label_{};
-  Fl_Box *message_{};
-  EditorStatusMark *message_mark_{};
+  Fl_Button *primary_{};
+  Fl_Box *well_{};
+  kit::WrappedText *status_{}, *caption_{}, *placeholder_{};
+  EditorStatusMark *status_mark_{};
   std::vector<std::string> source_ids_;
 };
 

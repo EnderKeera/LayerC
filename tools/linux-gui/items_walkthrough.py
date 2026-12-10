@@ -118,8 +118,8 @@ class ItemsWalk:
             self.click(custom, label + "-custom")
         self.type_into("entry", "Item label", value, label)
 
-    def items_apply(self: Any, label):
-        self.press("Apply item", label)
+    def items_apply(self: Any, label, primary="Add item"):
+        self.press(primary, label)
         require(self.dialog() is None, f"item Apply was refused: {self.dialog()}")
 
     def items_undo(self: Any, count, label):
@@ -174,7 +174,7 @@ class ItemsWalk:
         self.items_label("Stacks λ", "items-counter-label")
         self.automation_choice("Counter display", 1, "items-counter-pips")
         self.type_into("entry", MAXIMUM, "nan", "items-counter-invalid-max")
-        self.press("Apply item", "items-counter-refused")
+        self.press("Add item", "items-counter-refused")
         require(self.dialog() is not None and self.profile()[0]["sha256"] == before,
                 "invalid maximum closed the dialog or changed durable bytes")
         self.type_into("entry", MAXIMUM, "8", "items-counter-valid-max")
@@ -209,7 +209,7 @@ class ItemsWalk:
         before_module = self.automation_module()["sha256"]
         self.items_open("preset", self.notes["items-cooldown"], "items-preset")
         self.type_into("entry", "Preset seconds", "0.005", "items-preset-invalid")
-        self.press("Apply item", "items-preset-refused")
+        self.press("Add item", "items-preset-refused")
         require(self.dialog() is not None and self.profile()[0]["sha256"] == before_profile and
                 self.automation_module()["sha256"] == before_module,
                 "5 ms preset changed the profile/module or closed its dialog")

@@ -51,8 +51,13 @@ template <typename T>
 T *field(Fl_Group &group, const std::string &label) {
   for (int index = 0; index < group.children(); ++index) {
     auto *child = group.child(index);
-    if (auto *value = dynamic_cast<T *>(child);
-        value && child->label() && label == child->label()) return value;
+    if (auto *value = dynamic_cast<T *>(child); value && child->label()) {
+      // Button labels carry a '&' access key; tests address controls by
+      // their visible text.
+      std::string text = child->label();
+      text.erase(std::remove(text.begin(), text.end(), '&'), text.end());
+      if (label == text) return value;
+    }
     if (auto *nested = dynamic_cast<Fl_Group *>(child))
       if (auto *value = field<T>(*nested, label)) return value;
   }
@@ -148,7 +153,7 @@ void add(editor::EditorApp &app, const int kind,
   ModalReply reply({[&](Fl_Group &dialog) {
     choose(dialog, "Item type", kind);
     if (configure) configure(dialog);
-    click(dialog, "Apply item");
+    click(dialog, "Add item");
   }});
   editor::EditorAppTestAccess::add_item(app)->do_callback();
   expect(reply.delivered(), "the real Add item dialog applied its field buffer");
@@ -510,7 +515,7 @@ void linux_editor_typed_item_controls() {
       [](Fl_Group &dialog) {
         choose(dialog, "Item type", 4);
         required<Fl_Input>(dialog, "Flash Hz (0 = off)").value("5");
-        click(dialog, "Apply item");
+        click(dialog, "Add item");
       },
       [&](Fl_Group &dialog) {
         refused = field<Fl_Box>(dialog, "Flash Hz must be 0 (off), or between 0.5 and 3.") != nullptr;
@@ -531,7 +536,7 @@ void linux_editor_typed_item_controls() {
     bool warned = false;
     ModalReply high_flash({[&](Fl_Group &dialog) {
       warned = field<Fl_Box>(dialog, "Flashes at 3 Hz; faster flashing is capped.") != nullptr;
-      click(dialog, "Apply item");
+      click(dialog, "Save item");
     }});
     editor::EditorAppTestAccess::edit_item(app)->do_callback();
     expect(high_flash.delivered() && warned &&
@@ -614,7 +619,7 @@ void linux_editor_typed_item_controls() {
       expect(index >= 0, "the indicator source is offered by the real dialog");
       source.value(index);
       source.do_callback();
-      click(dialog, "Apply item");
+      click(dialog, "Add item");
     }});
     editor::EditorAppTestAccess::add_item(app)->do_callback();
     expect(reply.delivered(), "the real Add item dialog applied the indicator source");
