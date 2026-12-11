@@ -167,15 +167,14 @@ std::optional<FieldBufferError> EditorApp::apply_field_buffers(const bool text_c
     if (auto error = automation->apply_pending()) return FieldBufferError{std::move(*error)};
   auto candidate = session.document().profile();
   std::optional<FieldBufferError> error;
-  if (active_tab_ == profile_tab) {
-    profile_page_->read(candidate);
-  } else if (active_tab_ == cooldown_tab) {
-    if (const auto index = cooldown_index())
-      error = cooldown_page_->read(candidate.cooldowns[*index]);
-  } else if (active_tab_ == panel_tab) {
+  // Every group reads its fields whichever is in view, so the tab-free main
+  // window shows the profile, cooldown and overlay settings at once.
+  profile_page_->read(candidate);
+  if (const auto index = cooldown_index())
+    error = cooldown_page_->read(candidate.cooldowns[*index]);
+  if (!error)
     if (const auto index = panel_index())
       error = panel_page_->read(candidate.panels[*index]);
-  }
   if (!error)
     if (auto failure = session.edit([&](auto &profile) { profile = std::move(candidate); }, text_change))
       error = FieldBufferError{std::move(*failure)};
@@ -200,7 +199,7 @@ void EditorApp::field_changed(Fl_Widget *widget) {
     preview->redraw();
   }
   // Follows the typed colours even while another field is still invalid.
-  if (active_tab_ == panel_tab) panel_page_->update_contrast();
+  panel_page_->update_contrast();
 }
 void EditorApp::selection_changed(Fl_Widget *widget) {
   const auto target = static_cast<Fl_Hold_Browser *>(widget)->value();
