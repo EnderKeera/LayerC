@@ -9,8 +9,8 @@
 #endif
 #include "profile_edit.hpp"
 
+#include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Multiline_Output.H>
 #include "prompt_dialog.hpp"
@@ -42,27 +42,30 @@ decltype(CalibrationHost::wait) fltk_calibration_pump(Fl_Window &owner) {
 
 struct LinuxVisualEditor::Impl {
   EditorApp &app;
-  Fl_Choice *target{};
+  Fl_Box *heading{};
   Fl_Check_Button *enabled{}, *isolated{};
   Fl_Button *calibrate{}, *remove{};
   Fl_Multiline_Output *summary{}, *hint{};
+  // The group edits the cooldown selected in the cooldown list, like the
+  // Win32 Visual trigger group (DesignSystem.md, Windows main window slot 2).
   std::string selected_id;
 
   Impl(EditorApp &owner, Fl_Group &page) : app(owner) {
     page.begin();
-    target = new EditorChoice(290, 105, 730, kit::metric(kit::Metric::combo_height), "Visual target cooldown");
-    target->align(FL_ALIGN_TOP_LEFT);
+    heading = new Fl_Box(290, 85, 730, kit::metric(kit::Metric::control_height), "Visual trigger");
+    heading->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+    heading->labelfont(FL_HELVETICA_BOLD);
     summary = new EditorField<Fl_Multiline_Output>(290, 165, 730, 90, "Visual assignment");
     summary->wrap(1);
     summary->align(FL_ALIGN_TOP_LEFT);
-    enabled = new kit::CheckBox(290, 265, 300, kit::metric(kit::Metric::control_height), "Visual trigger enabled");
-    isolated = new kit::CheckBox(620, 265, 400, kit::metric(kit::Metric::control_height), "Isolated visual runtime");
-    calibrate = new Fl_Button(290, 310, 350, kit::metric(kit::Metric::control_height), "Calibrate visual...");
-    remove = new Fl_Button(660, 310, 360, kit::metric(kit::Metric::control_height), "Remove visual assignment");
+    enabled = new kit::CheckBox(290, 265, 300, kit::metric(kit::Metric::control_height), "Enabled");
+    isolated = new kit::CheckBox(620, 265, 400, kit::metric(kit::Metric::control_height), "Isolate capture");
+    calibrate = new Fl_Button(290, 310, 350, kit::metric(kit::Metric::control_height), "Calibrate...");
+    remove = new Fl_Button(660, 310, 360, kit::metric(kit::Metric::control_height), "Remove trigger");
     hint = new EditorField<Fl_Multiline_Output>(290, 370, 730, 75, "Visual availability / preservation");
     hint->wrap(1);
     hint->align(FL_ALIGN_TOP_LEFT); hint->textsize(FL_NORMAL_SIZE);
-    for (Fl_Widget *w : std::array<Fl_Widget *, 5>{target, enabled, isolated, calibrate, remove})
+    for (Fl_Widget *w : std::array<Fl_Widget *, 4>{enabled, isolated, calibrate, remove})
       w->callback([](Fl_Widget *widget, void *data) {
         static_cast<Impl *>(data)->handle(widget);
       }, this);
@@ -70,17 +73,14 @@ struct LinuxVisualEditor::Impl {
   }
   void refresh() {
     const auto &session = app.session;
-    clear_editor_menu(*target);
     if (!session.has_document()) return;
     const auto &document = session.document();
     const auto &profile = document.profile();
-    if (std::ranges::find(profile.cooldowns, selected_id, &core::CooldownDefinition::id) == profile.cooldowns.end())
-      selected_id = profile.cooldowns.empty() ? "" : profile.cooldowns.front().id;
-    for (const auto &cooldown : profile.cooldowns) {
-      const auto index = target->add("item");
-      target->replace(index, cooldown.name.c_str());
-      if (cooldown.id == selected_id) target->value(index);
-    }
+    const auto index = app.cooldown_index();
+    selected_id = index ? profile.cooldowns[*index].id : "";
+    // Sentence case names the cooldown it edits: "Visual trigger for Dash".
+    heading->copy_label(index ? ("Visual trigger for " + profile.cooldowns[*index].name).c_str()
+                              : "Visual trigger");
     const auto *trigger = document.visual() ? find_visual_trigger(*document.visual(), selected_id) : nullptr;
     const bool invalid = document.visual_state() == platform::ModuleSidecarState::invalid;
     std::string text = "No visual trigger.";
@@ -141,13 +141,6 @@ struct LinuxVisualEditor::Impl {
   void handle(Fl_Widget *widget) {
     auto &session = app.session;
     if (!session.has_document()) return;
-    if (widget == target) {
-      const auto index = target->value();
-      const auto &cooldowns = session.document().profile().cooldowns;
-      if (index >= 0 && static_cast<std::size_t>(index) < cooldowns.size())
-        selected_id = cooldowns[static_cast<std::size_t>(index)].id;
-      refresh(); return;
-    }
     if (widget == isolated) {
       changed(session.set_visual_runtime(isolated->value() ? core::VisualRuntime::isolated : core::VisualRuntime::inline_process));
       return;
@@ -164,9 +157,9 @@ struct LinuxVisualEditor::Impl {
     if (widget == remove) {
       const auto cooldown = selected_id;
       const auto unchanged = unchanged_guard();
-      if (!confirm_prompt(app.main_window(), "Remove visual assignment",
-                          "Remove this cooldown's visual assignment? Shared observations stay in use.",
-                          "Remove assignment")) return;
+      if (!confirm_prompt(app.main_window(), "Remove visual trigger",
+                          "Remove this cooldown's visual trigger? Shared observations stay in use.",
+                          "Remove trigger")) return;
       if (!unchanged()) {
         app.report(StatusKind::failure, "Not removed: the active document or cooldown changed during confirmation."); return;
       }

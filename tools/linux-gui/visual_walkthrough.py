@@ -35,7 +35,7 @@ class VisualWalk:
                 state["assets"])
 
     def calibrate(self: Any, label):
-        self.click(self.find("button", "Calibrate visual..."), label)
+        self.click(self.find("button", "Calibrate..."), label)
         self.until(lambda _: self.dialog(), "calibration modal did not open")
 
     def visual_status(self: Any):
@@ -256,10 +256,10 @@ class VisualWalk:
                     "sibling": original_triggers["sibling"]}
                 and next(o for o in visual["observations"] if o["id"] == "shared-observation") == shared_observation,
                 "clone changed the shared sibling observation or trigger settings")
-        self.click(self.find("button", "Remove visual assignment"), "shared-remove-cancel")
+        self.click(self.find("button", "Remove trigger"), "shared-remove-cancel")
         self.press("Cancel", "shared-remove-cancelled")
-        self.click(self.find("button", "Remove visual assignment"), "shared-remove-open")
-        self.press("Remove assignment", "shared-removed")
+        self.click(self.find("button", "Remove trigger"), "shared-remove-open")
+        self.press("Remove trigger", "shared-removed")
         self.key("ctrl+z", "shared-remove-undo")
         require("No visual trigger" not in self.text("Visual assignment"), "remove was not undoable")
         self.key("ctrl+y", "shared-remove-redo")
@@ -273,12 +273,12 @@ class VisualWalk:
 
     def case_visual_lifecycle(self: Any):
         self.key("ctrl+6", "visual-lifecycle-page")
-        self.click(self.find("check box", "Isolated visual runtime"), "visual-isolated")
+        self.click(self.find("check box", "Isolate capture"), "visual-isolated")
         require("Windows-only" in self.text("Visual availability / preservation"),
                 "isolated runtime did not retain its unavailable reason")
         self.save("visual-isolated-saved")
         require(self.profile()[0]["json"].get("visualRuntime") == "isolated", "isolated choice was lost")
-        self.click(self.find("check box", "Isolated visual runtime"), "visual-inline")
+        self.click(self.find("check box", "Isolate capture"), "visual-inline")
         self.save("visual-inline-saved")
         before = self.visual_durable()
         self.calibrate("visual-stopped-open")

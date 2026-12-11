@@ -805,7 +805,7 @@ void calibration_confirms_separate_window_only_when_exclusion_requested() {
   editor::WindowsWindowDecorator decorator;
   show(app);
   app.command(editor::EditorCommand::visual_page);
-  auto &calibrate = visual_control<Fl_Button>(app, "Calibrate visual...");
+  auto &calibrate = visual_control<Fl_Button>(app, "Calibrate...");
   {
     editor::set_editor_capture_exclusion(true);
     Answer cancel("Cancel", [&] {
@@ -849,7 +849,7 @@ void visual_page_history_and_cancel() {
   expect(accepted != nullptr && !app.session.apply_calibration(std::move(*accepted)),
          "apply the validated visual draft");
   app.refresh();
-  auto &enabled = visual_control<Fl_Check_Button>(app, "Visual trigger enabled");
+  auto &enabled = visual_control<Fl_Check_Button>(app, "Enabled");
   enabled.value(0); enabled.do_callback();
   expect(!editor::find_visual_trigger(*app.session.document().visual(), id)->enabled,
          "Enabled updates the complete visual draft");
@@ -858,9 +858,9 @@ void visual_page_history_and_cancel() {
          "document Undo restores the trigger");
   drain_autosave(app);
   {
-    Answer remove("Remove assignment");
-    visual_control<Fl_Button>(app, "Remove visual assignment").do_callback();
-    expect(remove.delivered() && remove.title() == "Remove visual assignment",
+    Answer remove("Remove trigger");
+    visual_control<Fl_Button>(app, "Remove trigger").do_callback();
+    expect(remove.delivered() && remove.title() == "Remove visual trigger",
            "Remove has an explicit titled confirmation");
   }
   expect(!app.session.document().visual(), "Remove erases the unreferenced observation and trigger");
@@ -870,7 +870,7 @@ void visual_page_history_and_cancel() {
 #ifndef _WIN32
   {
     Answer cancel("&Cancel");
-    visual_control<Fl_Button>(app, "Calibrate visual...").do_callback();
+    visual_control<Fl_Button>(app, "Calibrate...").do_callback();
     expect(cancel.delivered(), "calibration Cancel belongs to the real modal");
   }
   expect(*app.session.document().visual() == before &&
@@ -896,7 +896,7 @@ void visual_page_history_and_cancel() {
              *app.session.document().visual() == before,
          "Windows target cancellation never opens the helper or edits the draft");
 #endif
-  auto &isolated = visual_control<Fl_Check_Button>(app, "Isolated visual runtime");
+  auto &isolated = visual_control<Fl_Check_Button>(app, "Isolate capture");
   isolated.value(1); isolated.do_callback();
   if constexpr (editor::windows_editor_keys) {
     expect(app.session.document().profile().visual_runtime == core::VisualRuntime::isolated &&
@@ -932,23 +932,25 @@ void visual_remove_refuses_nested_selection_change() {
            "apply each private assignment");
   }
   app.refresh();
-  auto &target = visual_control<Fl_Choice>(app, "Visual target cooldown");
-  target.value(0); target.do_callback();
+  // The group follows the cooldown list's selection.
+  auto *cooldowns = editor::EditorAppTestAccess::cooldowns(app);
+  const auto select = [&](const int row) { cooldowns->value(row); app.selection_changed(cooldowns); };
+  select(1);
   const auto before = app.session.document().visual();
   {
-    Answer answer("Remove assignment", [&] { target.value(1); target.do_callback(); });
-    visual_control<Fl_Button>(app, "Remove visual assignment").do_callback();
+    Answer answer("Remove trigger", [&] { select(2); });
+    visual_control<Fl_Button>(app, "Remove trigger").do_callback();
     expect(answer.delivered(), "a nested event changes selection inside the real Remove confirmation");
   }
   expect(app.session.document().visual() == before &&
          std::string(editor::EditorAppTestAccess::status(app)->value()).find("Not removed:") == 0,
          "confirmation for A cannot remove B after a nested selection change");
   {
-    Answer answer("Remove assignment", [&] {
+    Answer answer("Remove trigger", [&] {
       expect(!app.session.edit([](auto &candidate) { candidate.name = "Nested document edit"; }),
              "a nested document mutation succeeds independently");
     });
-    visual_control<Fl_Button>(app, "Remove visual assignment").do_callback();
+    visual_control<Fl_Button>(app, "Remove trigger").do_callback();
     expect(answer.delivered(), "a nested event changes the document inside Remove confirmation");
   }
   expect(app.session.document().visual() == before &&
