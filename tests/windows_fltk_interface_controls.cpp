@@ -3,6 +3,7 @@
 #include "editor_menus.hpp"
 #include "editor_popup.hpp"
 #include "editor_style.hpp"
+#include "linux_editor_test_access.hpp"
 #include "platform/editor_options.hpp"
 #include "platform/win32/window_settings.hpp"
 #include "layerc/platform/settings_store.hpp"
@@ -88,7 +89,7 @@ void editor_tooltips_keys_and_menu() {
   const std::array tips{
       std::pair{"&New", "New profile (Ctrl+N)"},
       std::pair{"Delete", "Delete profile"},
-      std::pair{"Application", "No application chosen yet"},
+      std::pair{"&Application", "No application chosen yet"},
       std::pair{"Capture &key", "Press the key or chord that starts this cooldown"},
       std::pair{"&HID...", "Bind a control on a generic HID device"},
       std::pair{"Position on window...", "Place the bars directly on the running game window"},
@@ -156,7 +157,7 @@ void stepped_fields_and_preview_nudge() {
   app.show();
   app.command(editor::EditorCommand::new_profile);
   auto &window = *app.main_window();
-  auto *application = dynamic_cast<Fl_Input *>(find_widget(window, "Application"));
+  auto *application = dynamic_cast<Fl_Input *>(find_widget(window, "&Application"));
   if (!expect(application, "draft executable field")) return;
   application->value("fixture.exe");
   application->do_callback();
@@ -195,6 +196,12 @@ void stepped_fields_and_preview_nudge() {
   height->do_callback();
   expect(handle_event(*height, FL_KEYDOWN, FL_Up) && bar().bar.height == layerc::core::max_bar_height,
          "bar height clamps at the upper bound");
+  // The preview corner shows only from `win-preview-from` wide; a narrower
+  // window hides it (zero width), so widen the window before nudging.
+  window.resize(window.x(), window.y(), std::max(window.w(), 1400), std::max(window.h(), 900));
+  Fl::check();
+  if (!expect(preview->visible_r() && preview->w() > 0 && preview->h() > 0,
+              "a wide window shows the preview corner")) return;
   expect(preview->take_focus(), "preview can take keyboard focus on Windows");
   const auto before = bar();
   expect(handle_event(*preview, FL_KEYDOWN, FL_Right) &&

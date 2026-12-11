@@ -3,6 +3,7 @@
 #include "editor_session.hpp"
 #include "editor_style.hpp"
 #include "hid_binding_dialog.hpp"
+#include "kit/list_browser.hpp"
 #include "platform/win32/binding_controls.hpp"
 #include "profile_mutations.hpp"
 #include "test_support.hpp"
@@ -55,13 +56,19 @@ LPARAM key_data(const unsigned scan, const bool extended = false) {
                              (extended ? 1U << 24U : 0U));
 }
 
-Fl_Widget *child(const Fl_Window &window, const std::string_view label) {
-  for (int i = 0; i < window.children(); ++i) {
-    auto *widget = window.child(i);
+Fl_Widget *find_child(Fl_Group &group, const std::string_view label) {
+  for (int i = 0; i < group.children(); ++i) {
+    auto *widget = group.child(i);
     if (widget->label() != nullptr && std::string_view(widget->label()) == label)
       return widget;
+    if (auto *nested = widget->as_group())
+      if (auto *match = find_child(*nested, label)) return match;
   }
   return nullptr;
+}
+
+Fl_Widget *child(const Fl_Window &window, const std::string_view label) {
+  return find_child(const_cast<Fl_Window &>(window), label);
 }
 
 void run_step(void *data) {
@@ -91,7 +98,7 @@ std::optional<core::InputChord> capture(const DialogStep step) {
 
 void keyboard_and_composition() {
   const auto result = capture([](Fl_Window &window, const HWND hwnd) {
-    auto *accept = child(window, "Accept");
+    auto *accept = child(window, "Use chord");
     auto *clear = child(window, "Clear");
     if (!expect(accept != nullptr && clear != nullptr, "capture actions exist")) return;
     expect(!accept->active(), "empty capture cannot be accepted");
@@ -133,7 +140,7 @@ void keyboard_and_composition() {
 
 void loss_of_focus_and_cancel() {
   const auto result = capture([](Fl_Window &window, const HWND hwnd) {
-    auto *accept = child(window, "Accept");
+    auto *accept = child(window, "Use chord");
     if (!expect(accept != nullptr, "capture action exists")) return;
     SendMessageW(hwnd, WM_IME_STARTCOMPOSITION, 0, 0);
     ::SetFocus(nullptr);
@@ -153,7 +160,7 @@ void loss_of_focus_and_cancel() {
 
 void mouse_uses_event_location_and_layerd_codes() {
   const auto result = capture([](Fl_Window &window, const HWND hwnd) {
-    auto *accept = child(window, "Accept");
+    auto *accept = child(window, "Use chord");
     const auto *pad = child(window, "Mouse capture area: click a button or turn the wheel here");
     if (!expect(accept != nullptr && pad != nullptr, "capture actions and pad exist")) return;
 
@@ -198,7 +205,7 @@ void mouse_uses_event_location_and_layerd_codes() {
 
 void background_dialog_records_nothing() {
   const auto result = capture([](Fl_Window &window, const HWND hwnd) {
-    const auto *accept = child(window, "Accept");
+    const auto *accept = child(window, "Use chord");
     auto *cancel = child(window, "Cancel");
     const auto *pad = child(window, "Mouse capture area: click a button or turn the wheel here");
     if (!expect(accept && cancel && pad, "capture actions and pad exist")) return;
@@ -433,7 +440,7 @@ void hid_literal_device_name_is_literal() {
   fixture.names = {"Raw@Device & Co"};
   const auto result = with_hid_dialog(
       fixture, [](const auto &, bool) { return std::nullopt; }, [&](Fl_Window &window) {
-        auto *devices = dynamic_cast<Fl_Hold_Browser *>(child(window, "Connected devices"));
+        auto *devices = dynamic_cast<editor::kit::ListBrowser *>(child(window, "Connected devices"));
         expect(devices && devices->size() == 1 &&
                    std::string_view(devices->text(1)) == "Raw@Device & Co",
                "an untrusted device name is shown literally");

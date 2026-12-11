@@ -1714,6 +1714,7 @@ void fltk_kit_k3d3_contracts();
 void fltk_kit_list_browser_contracts();
 void fltk_kit_number_field_contracts();
 void fltk_kit_scrollbar_contracts();
+void wrapped_text_draws_at_measured_width();
 
 int main() {
 #ifdef _WIN32
@@ -1738,6 +1739,7 @@ int main() {
   LAYERC_TEST_CASE(fltk_kit_list_browser_contracts),
   LAYERC_TEST_CASE(fltk_kit_number_field_contracts),
   LAYERC_TEST_CASE(fltk_kit_scrollbar_contracts),
+  LAYERC_TEST_CASE(wrapped_text_draws_at_measured_width),
   LAYERC_TEST_CASE(linux_editor_review_regressions),
   LAYERC_TEST_CASE(linux_editor_shortcuts_columns),
   LAYERC_TEST_CASE(linux_editor_diagnostic_text_contracts),

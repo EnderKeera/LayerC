@@ -3,6 +3,7 @@
 #include "editor_file_chooser.hpp"
 #include "editor_style.hpp"
 #include "kit/layout.hpp"
+#include "kit/metrics.hpp"
 #include "layerc/platform/native_theme.hpp"
 #include "layerc/platform/text.hpp"
 #include "layerc/platform/window_query.hpp"
@@ -26,6 +27,8 @@
 #include <fstream>
 #include <string_view>
 #include <vector>
+
+namespace kit = layerc::editor::kit;
 
 namespace {
 namespace editor = layerc::editor;
