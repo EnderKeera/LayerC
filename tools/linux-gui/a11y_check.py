@@ -148,7 +148,7 @@ def main():
         assert name.queryComponent().grabFocus()
         until(lambda: state(name, pyatspi.STATE_FOCUSED), "accessible focus reflected")
         subprocess.run(["xdotool", "key", "--clearmodifiers", "Tab"], check=True, timeout=5)
-        executable = find("Executable name", "entry")
+        executable = find("Application", "entry")
         until(lambda: state(executable, pyatspi.STATE_FOCUSED), "keyboard Tab focus reflected")
         subprocess.run(["xdotool", "key", "--clearmodifiers", "ctrl+shift+a"], check=True, timeout=5)
         checks.append("advanced settings shown for the semantic checks")

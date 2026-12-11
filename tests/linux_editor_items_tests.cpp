@@ -210,9 +210,9 @@ void profile_identity_and_browse() {
   expect(browse && browse->tooltip() && browse->tooltip() == tip &&
              editor::a11y::description({browse, editor::a11y::TargetKind::widget}) == tip,
          "Browse tooltip and accessible description match Win32");
-  auto *executable = Access::executable(app);
-  auto *path_field = Access::executable_path(app);
-  if (!expect(browse && executable && path_field, "application controls exist")) return;
+  auto *application_field = Access::application(app);
+  auto *path_field = Access::exact_path(app);
+  if (!expect(browse && application_field && path_field, "application controls exist")) return;
   std::optional<std::string> chosen;
   Access::set_application_chooser(app, [&] { return chosen; });
   browse->do_callback();
@@ -227,17 +227,17 @@ void profile_identity_and_browse() {
   expect(std::ofstream(application).good(), "create a disposable application file");
   browse->do_callback();
   expect(accepted().game.executable_name == "another.exe" && accepted().game.executable_path.empty() &&
-             std::string_view(executable->value()) == "another.exe" &&
+             std::string_view(application_field->value()) == "another.exe" &&
              std::string_view(status->value()) == "Application set to another.exe.",
          "Browse without exact matching sets only the executable name and reports it");
   app.command(editor::EditorCommand::undo);
   expect(accepted().game == profile.game, "one Undo restores the original executable");
-  path_field->value("C:\\Games\\fixture.exe"); path_field->do_callback();
+  path_field->value(1); application_field->value("C:\\Games\\fixture.exe"); path_field->do_callback();
   const auto before_browse = accepted().game;
   browse->do_callback();
   expect(accepted().game.executable_name == "another.exe" && accepted().game.executable_path == *chosen &&
-             path_field->value() == std::string_view(*chosen) &&
-             path_field->tooltip() && std::string_view(path_field->tooltip()) == "Matches exactly " + *chosen,
+             std::string_view(application_field->value()) == std::string_view(*chosen) &&
+             application_field->tooltip() && std::string_view(application_field->tooltip()) == "Matches exactly " + *chosen,
          "Browse replaces the exact match and refreshes its description");
   app.command(editor::EditorCommand::undo);
   expect(accepted().game == before_browse, "one Undo restores both application fields");

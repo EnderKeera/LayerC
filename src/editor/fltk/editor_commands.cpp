@@ -234,8 +234,8 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.report(outcome.kind, outcome.text);
          app.query_status();
        }},
-      {EditorCommand::toggle_enabled, "&Profile/Toggle saved &enabled",
-       "Toggle saved &enabled", 0, 0, 0, profiles, profiles,
+      {EditorCommand::toggle_enabled, "&Profile/Turn &on profile",
+       "Turn &on profile", 0, 0, 0, profiles, profiles,
        +[](const EditorApp &app) {
          return app.session.has_document() && app.session.current_row().has_value();
        },

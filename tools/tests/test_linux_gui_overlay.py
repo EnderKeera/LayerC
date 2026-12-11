@@ -210,10 +210,10 @@ class IsolationWalk(OverlayWalk):
         return self.draft_name
 
     def find(self, *args):
-        return "Profile enabled"
+        return "Turn on profile" if self.draft_enabled else "Turn off profile"
 
     def click(self, widget, label):
-        assert widget == "Profile enabled"
+        assert widget in ("Turn on profile", "Turn off profile")
         self.draft_enabled = not self.draft_enabled
 
     def type_into(self, role, name, value, label):

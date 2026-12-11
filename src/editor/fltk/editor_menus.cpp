@@ -16,7 +16,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
-#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -59,10 +59,21 @@ void EditorMenus::invoke(Fl_Widget *widget, void *data) {
   run_command(*action.app, action.command);
 }
 void EditorMenus::update() {
+  // Items are found by their action, since Turn on / Turn off relabels one.
+  const auto find = [&](const void *data) {
+    for (int i = 0; i < bar_->size(); ++i)
+      if (bar_->menu()[i].label() != nullptr && bar_->menu()[i].user_data() == data) return i;
+    return -1;
+  };
   for (const auto &spec : editor_command_specs()) {
     if (spec.menu_path == nullptr) continue;
-    const int index = bar_->find_index(spec.menu_path);
+    const int index = find(&actions_[static_cast<std::size_t>(spec.command)]);
     if (index < 0) continue;
+    if (spec.command == EditorCommand::toggle_enabled) {
+      const bool on = app_.session.has_document() && app_.session.document().profile().enabled;
+      const std::string_view label = on ? "Turn &off profile" : "Turn &on profile";
+      if (label != bar_->menu()[index].label()) bar_->replace(index, label.data());
+    }
     bar_->mode(index, spec.menu_flags |
         (command_enabled(app_, spec.command) ? 0 : FL_MENU_INACTIVE) |
         (spec.command == EditorCommand::advanced_view && app_.advanced_shown()

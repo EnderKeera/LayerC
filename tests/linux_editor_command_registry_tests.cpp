@@ -32,7 +32,7 @@ constexpr std::array<std::string_view, 41> menu_path_baseline{
     "&File/Export &pack...", "&File/&Save", "&File/Save &as...",
     "&File/Open profiles &folder", "&File/&Quit", "&Edit/&Undo", "&Edit/&Redo",
     "&Edit/Re&name", "&Profile/&Duplicate", "&Profile/&Delete...",
-    "&Profile/Toggle saved &enabled", "&Cooldowns/&Add cooldown",
+    "&Profile/Turn &on profile", "&Cooldowns/&Add cooldown",
     "&Cooldowns/D&uplicate cooldown", "&Cooldowns/&Remove cooldown...",
     "&Cooldowns/Edit &groups...", "&Bindings/Add &key", "&Bindings/Add &mouse",
     "&Bindings/&Capture focused chord...", "&Bindings/&Remove binding",

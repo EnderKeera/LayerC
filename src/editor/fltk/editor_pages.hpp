@@ -107,27 +107,27 @@ public:
   void show_advanced(bool shown);
   void read(layerc::core::GameProfile &candidate) const;
   void focus_name();
-  void set_enabled_value(bool enabled);
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
 private:
   friend struct EditorAppTestAccess;
   [[nodiscard]] Fl_Input *name() const { return name_; }
-  [[nodiscard]] Fl_Input *executable() const { return executable_; }
-  [[nodiscard]] Fl_Input *executable_path() const { return executable_path_; }
+  [[nodiscard]] Fl_Input *application() const { return application_; }
+  [[nodiscard]] Fl_Check_Button *exact_path() const { return exact_path_; }
+  [[nodiscard]] Fl_Button *choose_running() const { return choose_running_; }
   [[nodiscard]] Fl_Input *window_class() const { return window_class_; }
   [[nodiscard]] Fl_Input *window_title() const { return window_title_; }
-  [[nodiscard]] Fl_Check_Button *enabled() const { return enabled_; }
   [[nodiscard]] Fl_Input *profile_id() const { return profile_id_; }
   void browse_application();
+  void exact_path_toggled();
   std::function<std::optional<std::string>()> choose_application_;
   EditorApp &app_;
   Fl_Group *profile_tab_{};
   Fl_Input *name_{};
-  Fl_Input *executable_{};
-  Fl_Input *executable_path_{};
+  Fl_Input *application_{};
+  Fl_Check_Button *exact_path_{};
+  Fl_Button *choose_running_{};
   Fl_Input *window_class_{};
   Fl_Input *window_title_{};
-  Fl_Check_Button *enabled_{};
   Fl_Input *profile_id_{};
   Fl_Button *browse_{};
 };

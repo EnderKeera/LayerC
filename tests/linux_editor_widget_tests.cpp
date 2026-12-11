@@ -225,7 +225,7 @@ void empty_draft_save_and_reopen() {
   editor::EditorAppTestAccess::name(app)->value("Widget draft"); app.field_changed(editor::EditorAppTestAccess::name(app));
   expect(!app.save() && !std::filesystem::exists(fixture.path),
          "an unmatched draft fails visibly without writing");
-  editor::EditorAppTestAccess::executable(app)->value("widget.exe"); app.field_changed(editor::EditorAppTestAccess::executable(app));
+  editor::EditorAppTestAccess::application(app)->value("widget.exe"); app.field_changed(editor::EditorAppTestAccess::application(app));
   expect(app.save() && !app.session.has_unsaved_changes(),
          "explicit Save commits the accepted draft");
   const auto path = app.session.document().path();
@@ -407,7 +407,7 @@ void menus_follow_document_history_and_context() {
   activate_menu(bar, "&File/&New profile");
   expect(app.session.is_draft() && !menu_item(bar, "&Profile/&Delete...").active(),
          "New routes through the session model and draft deletion remains disabled");
-  editor::EditorAppTestAccess::executable(app)->value("menu.exe"); app.field_changed(editor::EditorAppTestAccess::executable(app));
+  editor::EditorAppTestAccess::application(app)->value("menu.exe"); app.field_changed(editor::EditorAppTestAccess::application(app));
   activate_menu(bar, "&File/&Save");
   expect(!app.session.is_draft() && !app.session.has_unsaved_changes() &&
          menu_item(bar, "&Profile/&Delete...").active(), "menu Save durably publishes the draft");
@@ -515,10 +515,10 @@ void routed_ctrl_z_precedes_field_undo() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
   const auto original = app.session.document().profile().game.executable_name;
-  Fl::focus(editor::EditorAppTestAccess::executable(app));
-  editor::EditorAppTestAccess::executable(app)->insert_position(editor::EditorAppTestAccess::executable(app)->size());
-  (void)editor::EditorAppTestAccess::executable(app)->replace(editor::EditorAppTestAccess::executable(app)->size(), editor::EditorAppTestAccess::executable(app)->size(), "x", 1);
-  app.field_changed(editor::EditorAppTestAccess::executable(app));
+  Fl::focus(editor::EditorAppTestAccess::application(app));
+  editor::EditorAppTestAccess::application(app)->insert_position(editor::EditorAppTestAccess::application(app)->size());
+  (void)editor::EditorAppTestAccess::application(app)->replace(editor::EditorAppTestAccess::application(app)->size(), editor::EditorAppTestAccess::application(app)->size(), "x", 1);
+  app.field_changed(editor::EditorAppTestAccess::application(app));
   expect(app.apply_fields() && app.session.document().profile().game.executable_name == original + "x",
          "the typed executable name is an accepted document edit");
   Fl::e_keysym = 'z';
@@ -829,6 +829,62 @@ void calibration_confirms_separate_window_only_when_exclusion_requested() {
   }
 }
 #endif
+
+void application_field_and_turn_on_contracts() {
+  Fixture fixture; fixture.store();
+  editor::EditorApp app; show(app);
+  using Access = editor::EditorAppTestAccess;
+  tab(app, Access::profile_tab(app));
+  auto *application = Access::application(app);
+  auto *exact = Access::exact_path(app);
+  if (!expect(application && exact, "application controls exist")) return;
+  const auto game = [&] { return app.session.document().profile().game; };
+  const std::string absolute = editor::windows_editor_keys ? "C:\\Games\\fixture.exe" : "/games/fixture.exe";
+  application->value(" \"bare.exe\" ");
+  app.field_changed(application);
+  expect(game().executable_name == "bare.exe" && game().executable_path.empty(),
+         "a typed name is trimmed and matches any folder");
+  application->value(absolute.c_str());
+  app.field_changed(application);
+  expect(game().executable_name == "fixture.exe" && game().executable_path.empty(),
+         "a typed path without exact matching keeps only the file name");
+  application->value("bare.exe");
+  exact->value(1);
+  exact->do_callback();
+  expect(exact->value() == 0 && game().executable_path.empty() &&
+             Access::status_kind(app) == editor::StatusKind::failure &&
+             std::string_view(Access::status(app)->value()) ==
+                 "Browse to the .exe or choose a running application to match its exact path.",
+         "exact matching a bare name reverts and says why");
+  application->value(absolute.c_str());
+  exact->value(1);
+  exact->do_callback();
+  expect(exact->value() == 1 && game().executable_path == absolute &&
+             game().executable_name == "fixture.exe",
+         "exact matching an absolute path pins it");
+  exact->value(0);
+  exact->do_callback();
+  expect(game().executable_path.empty() && game().executable_name == "fixture.exe" &&
+             std::string_view(application->value()) == "fixture.exe",
+         "turning exact matching off drops the path");
+  expect(app.save(), "save the application edits");
+  auto *menus = Access::menus(app);
+  const auto label = [&] {
+    const auto *item = menus->bar().find_item("&Profile/Turn &on profile");
+    if (item == nullptr) item = menus->bar().find_item("&Profile/Turn &off profile");
+    return item ? std::string(item->label()) : std::string{};
+  };
+  const bool enabled = app.session.document().profile().enabled;
+  menus->update();
+  expect(label() == (enabled ? "Turn &off profile" : "Turn &on profile"),
+         "the Profile menu offers the opposite of the saved state");
+  app.command(editor::EditorCommand::toggle_enabled);
+  menus->update();
+  expect(app.session.document().profile().enabled == !enabled &&
+             label() == (enabled ? "Turn &on profile" : "Turn &off profile"),
+         "Turn on / Turn off flips the saved state and relabels");
+  Access::window(app).hide();
+}
 
 void advanced_view_toggle_contracts() {
   Fixture fixture; fixture.store();
@@ -1393,6 +1449,7 @@ int main() {
   LAYERC_TEST_CASE(linux_editor_diagnostic_text_contracts),
   LAYERC_TEST_CASE(linux_editor_command_registry_contracts),
   LAYERC_TEST_CASE(advanced_view_toggle_contracts),
+  LAYERC_TEST_CASE(application_field_and_turn_on_contracts),
   LAYERC_TEST_CASE(linux_editor_page_lists_clear_without_document),
   LAYERC_TEST_CASE(linux_editor_semantic_row_extents),
   LAYERC_TEST_CASE(linux_editor_review_regressions),

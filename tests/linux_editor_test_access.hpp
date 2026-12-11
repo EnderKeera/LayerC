@@ -79,20 +79,17 @@ struct EditorAppTestAccess {
   static Fl_Input *name(EditorApp &app) {
     return app.profile_page_ ? app.profile_page_->name() : nullptr;
   }
-  static Fl_Input *executable(EditorApp &app) {
-    return app.profile_page_ ? app.profile_page_->executable() : nullptr;
+  static Fl_Input *application(EditorApp &app) {
+    return app.profile_page_ ? app.profile_page_->application() : nullptr;
   }
-  static Fl_Input *executable_path(EditorApp &app) {
-    return app.profile_page_ ? app.profile_page_->executable_path() : nullptr;
+  static Fl_Check_Button *exact_path(EditorApp &app) {
+    return app.profile_page_ ? app.profile_page_->exact_path() : nullptr;
   }
   static Fl_Input *window_class(EditorApp &app) {
     return app.profile_page_ ? app.profile_page_->window_class() : nullptr;
   }
   static Fl_Input *window_title(EditorApp &app) {
     return app.profile_page_ ? app.profile_page_->window_title() : nullptr;
-  }
-  static Fl_Check_Button *enabled(EditorApp &app) {
-    return app.profile_page_ ? app.profile_page_->enabled() : nullptr;
   }
   static Fl_Input *profile_id(EditorApp &app) {
     return app.profile_page_ ? app.profile_page_->profile_id() : nullptr;

@@ -222,7 +222,7 @@ class LimitsWalk(Walk):
                 self.press("Discard", "boundary-recovery-discard")
             self.key("ctrl+1", "boundary-recovery-form")
             self.type_into("entry", "Profile name", "Resource recovery", "boundary-recovery-name")
-            self.type_into("entry", "Executable name", "lctest.exe", "boundary-recovery-game")
+            self.type_into("entry", "Application", "lctest.exe", "boundary-recovery-game")
             outcome = self.save("boundary-recovery-saved")
             check("acknowledged" in outcome, "valid save did not recover after boundary operation: " + outcome)
             check(any(isinstance(row.get("json"), dict) and row["json"].get("name") == "Resource recovery"

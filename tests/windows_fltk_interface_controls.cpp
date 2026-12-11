@@ -91,7 +91,7 @@ void editor_tooltips_keys_and_menu() {
   const std::array tips{
       std::pair{"&New", "New profile (Ctrl+N)"},
       std::pair{"Delete", "Delete profile"},
-      std::pair{"Executable path (optional)", "No application chosen yet"},
+      std::pair{"Application", "No application chosen yet"},
       std::pair{"Capture focused chord...", "Press the key or chord that starts this cooldown"},
       std::pair{"Capture HID binding...", "Bind a control on a generic HID device"},
       std::pair{"Position on window...", "Place the bars directly on the running game window"},
@@ -159,7 +159,7 @@ void stepped_fields_and_preview_nudge() {
   app.show();
   app.command(editor::EditorCommand::new_profile);
   auto &window = *app.main_window();
-  auto *application = dynamic_cast<Fl_Input *>(find_widget(window, "Executable name"));
+  auto *application = dynamic_cast<Fl_Input *>(find_widget(window, "Application"));
   if (!expect(application, "draft executable field")) return;
   application->value("fixture.exe");
   application->do_callback();

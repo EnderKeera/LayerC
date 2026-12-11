@@ -46,6 +46,15 @@ private:
   EditorCommand action_;
 };
 
+// The Application field's text without surrounding spaces, tabs or quotes.
+std::string application_text(const Fl_Input &field) {
+  const std::string raw = field.value();
+  const auto first = raw.find_first_not_of(" \t\"");
+  return first == std::string::npos
+             ? std::string{}
+             : raw.substr(first, raw.find_last_not_of(" \t\"") - first + 1);
+}
+
 void describe_application(Fl_Input &field, const core::GameMatch &game) {
   const auto tip = !game.executable_path.empty() ? "Matches exactly " + game.executable_path
       : !game.executable_name.empty() ? "Matches any " + game.executable_name + " regardless of folder"
@@ -235,29 +244,32 @@ void ProfilePage::build(FormBuilder &builder) {
   profile_tab_ = new Fl_Group(270, 45, 775, 405, "Profile");
   profile_tab_->begin();
   name_ = builder.input(285, 80, 340, "Profile name");
-  executable_ = builder.input(660, 80, 370, "Executable name");
-  executable_path_ = builder.input(285, 145, windows_editor_keys ? 615 : 745,
-                                   "Executable path (optional)");
   if constexpr (windows_editor_keys) {
-    browse_ = new Fl_Button(915, 145, 115, kit::metric(kit::Metric::control_height), "&Browse...");
+    profile_id_ = builder.input(660, 80, 370, "Profile ID");
+  } else {
+    auto *id = new EditorField<Fl_Multiline_Output>(660, 80, 370, 30, "Profile ID (read-only)");
+    id->wrap(1);
+    id->align(FL_ALIGN_TOP_LEFT);
+    profile_id_ = id;
+  }
+  application_ = builder.input(285, 145, windows_editor_keys ? 485 : 610, "&Application");
+  if constexpr (windows_editor_keys) {
+    browse_ = new Fl_Button(785, 145, 115, kit::metric(kit::Metric::control_height), "&Browse...");
     browse_->labelsize(FL_NORMAL_SIZE);
     browse_->callback([](Fl_Widget *, void *data) {
       static_cast<ProfilePage *>(data)->browse_application();
     }, this);
     accessibility::describe_with_tooltip(*browse_, "Choose the game's .exe file");
   }
-  describe_application(*executable_path_, {});
-  window_class_ = builder.input(285, 210, 340, "Window class (optional)");
-  window_title_ = builder.input(660, 210, 370, "Window title (optional)");
-  enabled_ = builder.check(285, 265, 260, "Profile enabled");
-  if constexpr (windows_editor_keys) {
-    profile_id_ = builder.input(285, 320, 745, "Profile ID");
-  } else {
-    auto *id = new EditorField<Fl_Multiline_Output>(285, 320, 745, 30, "Profile ID (read-only)");
-    id->wrap(1);
-    id->align(FL_ALIGN_TOP_LEFT);
-    profile_id_ = id;
-  }
+  choose_running_ = builder.button(910, 145, 120, "Choose &running...", EditorCommand::tasks);
+  accessibility::describe_with_tooltip(*choose_running_, "Choose a running application");
+  describe_application(*application_, {});
+  exact_path_ = builder.check(285, 190, 260, "Match e&xact path");
+  exact_path_->callback([](Fl_Widget *, void *data) {
+    static_cast<ProfilePage *>(data)->exact_path_toggled();
+  }, this);
+  window_class_ = builder.input(285, 245, 340, "Window class (optional)");
+  window_title_ = builder.input(660, 245, 370, "Window title (optional)");
   auto *note = new Fl_Box(285, 370, 745, 65);
   const auto note_text = std::string(
       "Explicit Save publishes edits and requests an authenticated LayerD reload.\n"
@@ -270,19 +282,21 @@ void ProfilePage::build(FormBuilder &builder) {
 
 void ProfilePage::show(const layerc::core::GameProfile &profile) {
   name_->value(profile.name.c_str());
-  executable_->value(profile.game.executable_name.c_str());
-  executable_path_->value(profile.game.executable_path.c_str());
-  describe_application(*executable_path_, profile.game);
+  profile_id_->value(profile.id.c_str());
+  application_->value(profile.game.executable_path.empty()
+                          ? profile.game.executable_name.c_str()
+                          : profile.game.executable_path.c_str());
+  exact_path_->value(profile.game.executable_path.empty() ? 0 : 1);
+  describe_application(*application_, profile.game);
   window_class_->value(profile.game.window_class.c_str());
   window_title_->value(profile.game.window_title.c_str());
-  enabled_->value(profile.enabled ? 1 : 0);
-  profile_id_->value(profile.id.c_str());
 }
 
 void ProfilePage::show(const layerc::core::GameProfile *profile) {
   if (profile == nullptr) {
     profile_id_->value("");
-    describe_application(*executable_path_, {});
+    exact_path_->value(0);
+    describe_application(*application_, {});
     return;
   }
   show(*profile);
@@ -293,14 +307,30 @@ void ProfilePage::show_identity(const std::string &id) {
 }
 
 void ProfilePage::show_advanced(const bool shown) {
-  for (Fl_Widget *widget : {profile_id_, window_class_, window_title_}) {
+  for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{profile_id_, exact_path_, window_class_, window_title_}) {
     if (shown) widget->show();
     else widget->hide();
   }
 }
 
-void ProfilePage::set_enabled_value(const bool enabled) {
-  enabled_->value(enabled ? 1 : 0);
+void ProfilePage::exact_path_toggled() {
+  const auto text = application_text(*application_);
+  if (exact_path_->value()) {
+    const bool path_like = text.find_first_of("\\/") != std::string::npos;
+    const auto typed_path = platform::path_from_utf8(text);
+    if (!path_like || !typed_path || !typed_path->is_absolute()) {
+      exact_path_->value(0);
+      app_.report(StatusKind::failure,
+                  "Browse to the .exe or choose a running application to match its exact path.");
+      return;
+    }
+  }
+  app_.session.end_text_edit();
+  if (const auto error = app_.session.edit([this](auto &profile) { read(profile); })) {
+    app_.changed(error);
+    return;
+  }
+  app_.refresh();
 }
 
 void ProfilePage::browse_application() {
@@ -323,7 +353,7 @@ void ProfilePage::browse_application() {
     read(profile);
     profile.game.executable_name = *name;
     profile.game.global = false;
-    if (!profile.game.executable_path.empty()) profile.game.executable_path = *chosen;
+    profile.game.executable_path = exact_path_->value() ? *chosen : std::string{};
   });
   if (error) { app_.changed(error); return; }
   app_.refresh();
@@ -333,12 +363,23 @@ void ProfilePage::browse_application() {
 void ProfilePage::read(layerc::core::GameProfile &candidate) const {
   candidate.name = name_->value();
   if constexpr (windows_editor_keys) candidate.id = profile_id_->value();
-  candidate.game.executable_name = executable_->value();
-  candidate.game.executable_path = executable_path_->value();
-  describe_application(*executable_path_, candidate.game);
+  // Typed text is an executable name or a full path; a path pins the exact
+  // location only while Match exact path is on (Win32 apply_application_text).
+  const auto text = application_text(*application_);
+  const bool path_like = text.find_first_of("\\/") != std::string::npos;
+  const auto typed = platform::path_from_utf8(text);
+  std::string application_name = text;
+  if (path_like && typed) {
+    if (const auto file_name = platform::path_to_utf8(typed->filename());
+        file_name && !file_name->empty())
+      application_name = *file_name;
+  }
+  candidate.game.executable_name = application_name;
+  candidate.game.executable_path =
+      exact_path_->value() && path_like && typed && typed->is_absolute() ? text : std::string{};
+  describe_application(*application_, candidate.game);
   candidate.game.window_class = window_class_->value();
   candidate.game.window_title = window_title_->value();
-  candidate.enabled = enabled_->value() != 0;
 }
 
 void ProfilePage::focus_name() {
@@ -348,10 +389,10 @@ void ProfilePage::focus_name() {
 
 bool ProfilePage::owns(const Fl_Widget *widget) const {
   return widget != nullptr &&
-         (widget == profile_tab_ || widget == name_ || widget == executable_ ||
-          widget == executable_path_ || widget == window_class_ ||
-          widget == window_title_ || widget == enabled_ || widget == profile_id_ ||
-          widget == browse_);
+         (widget == profile_tab_ || widget == name_ || widget == application_ ||
+          widget == exact_path_ || widget == choose_running_ ||
+          widget == window_class_ || widget == window_title_ ||
+          widget == profile_id_ || widget == browse_);
 }
 
 void CooldownPage::build(FormBuilder &builder) {

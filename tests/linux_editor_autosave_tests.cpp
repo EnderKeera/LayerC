@@ -81,7 +81,7 @@ void debounce_undo_and_offline_save() {
 void draft_first_save_then_autosave() {
   Fixture fixture; editor::EditorApp app; show(app);
   app.command(editor::EditorCommand::new_profile);
-  editor::EditorAppTestAccess::executable(app)->value("draft.exe"); app.field_changed(editor::EditorAppTestAccess::executable(app));
+  editor::EditorAppTestAccess::application(app)->value("draft.exe"); app.field_changed(editor::EditorAppTestAccess::application(app));
   name(app, "Unsaved new profile"); wait(.55);
   expect(app.session.is_draft() && app.session.profiles().profiles.empty(), "typing never creates a new profile");
   expect(app.save(), "first explicit Save creates draft");

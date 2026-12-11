@@ -142,7 +142,7 @@ class OverlayWalk:
                     not isinstance(data, dict) or not data.get("enabled", True)):
                 continue
             self.open_saved_profile(filename, "overlay-isolation-" + data["id"])
-            self.click(self.find("check box", "Profile enabled"), "overlay-isolation-disable")
+            self.click(self.find("menu item", "Turn off profile"), "overlay-isolation-disable")
             self.save("overlay-isolation-saved")
             require(self.store()[filename]["json"].get("enabled") is False,
                     f"another profile stayed enabled: {filename}")
@@ -154,7 +154,7 @@ class OverlayWalk:
             self.type_into("entry", "Profile name", saved["name"], "overlay-isolation-restore-name")
             self.save("overlay-isolation-name-saved")
         if not saved.get("enabled", True):
-            self.click(self.find("check box", "Profile enabled"), "overlay-isolation-enable-fixture")
+            self.click(self.find("menu item", "Turn on profile"), "overlay-isolation-enable-fixture")
             self.save("overlay-isolation-fixture-saved")
         require([name for name, row in self.store().items()
                  if name.endswith(".json") and isinstance(row.get("json"), dict) and
@@ -248,9 +248,10 @@ class OverlayWalk:
     def set_enabled(self: Any, enabled, label):
         self.focus(EDITOR, label + "-focused")
         self.key("ctrl+1", label + "-profile-page")
-        box = self.find("check box", "Profile enabled")
-        if bool(box.get("checked")) != enabled:
-            self.click(box, label + "-toggled")
+        current = (self.profile(PROFILE)[0]["json"] or {}).get("enabled")
+        if bool(current) != enabled:
+            self.click(self.find("menu item", "Turn on profile" if enabled else "Turn off profile"),
+                       label + "-toggled")
         self.until(lambda _: (self.profile(PROFILE)[0]["json"] or {}).get("enabled") is enabled,
                    f"{label}: enabled={enabled} was not saved", seconds=8)
 
