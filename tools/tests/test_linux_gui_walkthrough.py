@@ -6,7 +6,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "linux-gui"))
 from walkthrough import Failure, Walk  # noqa: E402
-from parity_walkthrough import reviewed_destinations  # noqa: E402
+from parity_walkthrough import IMPORT, reviewed_destinations  # noqa: E402
 
 
 
@@ -72,14 +72,21 @@ class WalkthroughSelectionTests(unittest.TestCase):
             FixtureRows(["imported-copy"]).select_fixture("missing")
 
 class ExportSummaryTests(unittest.TestCase):
-    def test_message_box_uses_label_name_without_a_text_interface(self) -> None:
-        dialog = ({"role": "dialog"}, [
-            {"role": "label", "name": "?"},
-            {"role": "label", "name": "Reviewed destinations:\nfirst.json — copy\nlast.json — copy\n"},
+    def test_import_review_rows_are_destination_labels(self) -> None:
+        dialog = ({"role": "dialog", "name": IMPORT}, [
+            {"role": "check box", "name": "First"},
+            {"role": "label", "name": "first.json — copy"},
+            {"role": "label", "name": "last.json — replace"},
             {"role": "button", "name": "Cancel"},
         ])
         self.assertEqual(reviewed_destinations(dialog),
-                         ["first.json — copy", "last.json — copy"])
+                         ["first.json — copy", "last.json — replace"])
+
+    def test_other_dialogs_have_no_destinations(self) -> None:
+        dialog = ({"role": "dialog", "name": "Delete profile — LayerE"}, [
+            {"role": "label", "name": "first.json — copy"},
+        ])
+        self.assertEqual(reviewed_destinations(dialog), [])
 
     def test_no_summary_cannot_be_mistaken_for_two_profiles(self) -> None:
         self.assertEqual(reviewed_destinations(None), [])

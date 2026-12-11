@@ -17,10 +17,11 @@ EXPECTED = {
 
 
 def reviewed_destinations(dialog):
-    if not dialog or dialog[0]["name"] != IMPORT:
+    """Destination rows of the import review modal; empty for any other dialog."""
+    if not dialog or dialog[0].get("name") != IMPORT:
         return []
-    return [node["name"] for node in dialog[1] if node["role"] == "label" and
-            node["name"].endswith((" — copy", " — replace"))]
+    return [node["name"] for node in dialog[1] if node.get("role") == "label" and
+            node.get("name", "").endswith((" — copy", " — replace"))]
 
 
 class ParityWalk:
