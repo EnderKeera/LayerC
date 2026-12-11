@@ -271,8 +271,16 @@ void LinuxVisualEditor::ensure_impl() {
   // moved with the main scroll host (including its menu-bar offset).
   page_->position(270, 45);
   impl_ = std::make_unique<Impl>(app_, *page_);
+  if (!advanced_shown_) impl_->isolated->hide();
   page_->position(x, y);
   Fl_Group::current(previous);
+}
+void LinuxVisualEditor::show_advanced(const bool shown) {
+  advanced_shown_ = shown;
+  if (impl_) {
+    if (shown) impl_->isolated->show();
+    else impl_->isolated->hide();
+  }
 }
 void LinuxVisualEditor::refresh() {
   if (!app_.session.has_document()) { page_->deactivate(); return; }

@@ -2,6 +2,7 @@
 #include "accessible_widgets.hpp"
 #include "profile_edit.hpp"
 #include "profile_mutations.hpp"
+#include "platform/editor_options.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
@@ -109,6 +110,8 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   set_steady_timer_fault_handler(on_steady_timer_fault, this);
   on_steady_timer_fault(this);
   load_appearance(std::move(startup_appearance));
+  advanced_shown_ = load_editor_advanced_view();
+  apply_advanced_view();
   if (!session.profiles().profiles.empty()) {
     if (const auto error = session.open(0)) report(StatusKind::failure, *error);
   }

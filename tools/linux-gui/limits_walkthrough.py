@@ -237,6 +237,7 @@ def main():
     args = parser.parse_args()
     selection = json.loads((args.out / "limit-case.json").read_text(encoding="utf-8"))
     walk = LimitsWalk(args.session, selection, args.out)
+    walk.show_advanced()
     cases, failed = [], None
     for name, expected in EXPECTED.items():
         row = {"id": name, "required": True, "expected": expected}

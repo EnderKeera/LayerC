@@ -15,6 +15,8 @@ public:
   LinuxVisualEditor &operator=(const LinuxVisualEditor &) = delete;
   [[nodiscard]] Fl_Group *group() const;
   void refresh();
+  // View > Show advanced settings: remembered and applied when built.
+  void show_advanced(bool shown);
   void calibrate_task(const TaskCandidate &task);
 private:
   void ensure_impl();
@@ -22,5 +24,6 @@ private:
   EditorApp &app_;
   Fl_Group *page_{};
   std::unique_ptr<Impl> impl_;
+  bool advanced_shown_{};
 };
 } // namespace layerc::editor

@@ -120,6 +120,7 @@ void linux_editor_field_error_contracts() {
   fixture.store();
   editor::EditorApp app;
   show(app);
+  app.set_advanced_shown(true);
   tab(app, editor::EditorAppTestAccess::cooldown_tab(app));
   const auto charges = app.session.document().profile().cooldowns.front().max_charges;
   editor::EditorAppTestAccess::charges(app)->value("0");

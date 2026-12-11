@@ -82,6 +82,7 @@ def main():
     cases, failed, fixture = [], None, None
     try:
         walk.capture("active-start")
+        walk.show_advanced("active-advanced")
         profiles = walk.state()["profiles"]
         check(len(profiles) == 20 and all(isinstance(p.get("json"), dict)
               and len(p["json"].get("cooldowns", [])) == 10

@@ -37,6 +37,10 @@ int shortcut(Fl_Window &window, char key) {
 void linux_scale_contracts() {
   const test::EditorTestEnvironment env("layerc-text-scale", test::EditorTestScope::widget);
   const auto path = env.path() / "config/layerc/editor-settings.json";
+  test::expect(test::write_file(path, "{\"textScale\":115,\"showAdvanced\":\"yes\"}") &&
+                   !editor::load_editor_advanced_view(),
+               "a non-bool showAdvanced member loads as hidden");
+  std::filesystem::remove(path);
   Fl_Window window(220, 100, "Text size fixture");
   window.end();
   window.show();
@@ -108,6 +112,17 @@ void linux_scale_contracts() {
   test::expect(shortcut(window, '+') && at(115) && kind == editor::StatusKind::warning &&
                    message == "Could not save the text size." && test::read_file(path.parent_path()) == "blocked",
                "an unwritable settings directory reports the failure but the text size still applies");
+  std::filesystem::remove(path.parent_path());
+  std::filesystem::create_directories(path.parent_path());
+  test::expect(editor::save_editor_advanced_view(true) &&
+                   test::read_file(path) == "{\"textScale\":115,\"showAdvanced\":true}\n",
+               "showing advanced settings publishes the flag beside the text size");
+  test::expect(shortcut(window, '+') && at(130) &&
+                   test::read_file(path) == "{\"textScale\":130,\"showAdvanced\":true}\n",
+               "a text-size step keeps the advanced flag");
+  test::expect(editor::save_editor_advanced_view(false) &&
+                   test::read_file(path) == "{\"textScale\":130}\n",
+               "hiding advanced settings drops the flag and keeps the text size");
   editor::kit::apply_text_scale(100);
   Fl::screen_scale(0, original_scale);
 }

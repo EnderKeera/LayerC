@@ -105,6 +105,12 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
     def focus(self, prefix, label):
         return self.act("activate", label, window=self.window(prefix)["id"])
 
+    def show_advanced(self, label="advanced"):
+        """Show advanced-only fields once (View > Show advanced settings)."""
+        self.capture(label + "-start")
+        self.focus(EDITOR, label + "-focus")
+        self.key("ctrl+shift+a", label + "-on")
+
     # Accessibility tree ---------------------------------------------------
     def nodes(self):
         tree = self.request("tree")
@@ -594,6 +600,7 @@ def main():
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     walk = Walk(args.session)
+    walk.show_advanced()
     cases, failed = [], None
     for name in EXPECTED:
         record = {"id": name, "required": True, "expected": EXPECTED[name]}

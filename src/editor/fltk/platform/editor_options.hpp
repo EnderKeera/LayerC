@@ -28,6 +28,10 @@ void notify_editor_options_reload();
 commit_editor_options(const EditorOptions &options, void (*reload)() = notify_editor_options_reload);
 
 [[nodiscard]] int current_editor_text_scale() noexcept;
+// View > Show advanced settings. Missing or unreadable means hidden; neither
+// case writes. Saving keeps the stored text size.
+[[nodiscard]] bool load_editor_advanced_view();
+[[nodiscard]] bool save_editor_advanced_view(bool shown);
 // The stored preference does not imply every editor window accepted it.
 [[nodiscard]] bool editor_capture_exclusion_requested() noexcept;
 [[nodiscard]] std::string_view editor_capture_exclusion_warning() noexcept;

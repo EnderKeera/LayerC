@@ -20,6 +20,7 @@ enum class EditorCommand {
   add_keyboard, add_mouse, capture_binding, capture_hid_binding, delete_binding,
   add_panel, delete_panel, panel_colors, position,
   profile_page, cooldown_page, binding_page, panel_page, visual_page,
+  advanced_view,
   refresh,
   options, appearance, automation, split_bars, tasks, diagnostics, shortcuts_help, about,
   count

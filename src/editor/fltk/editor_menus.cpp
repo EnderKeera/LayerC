@@ -64,7 +64,9 @@ void EditorMenus::update() {
     const int index = bar_->find_index(spec.menu_path);
     if (index < 0) continue;
     bar_->mode(index, spec.menu_flags |
-        (command_enabled(app_, spec.command) ? 0 : FL_MENU_INACTIVE));
+        (command_enabled(app_, spec.command) ? 0 : FL_MENU_INACTIVE) |
+        (spec.command == EditorCommand::advanced_view && app_.advanced_shown()
+             ? FL_MENU_VALUE : 0));
   }
   if constexpr (windows_editor_keys)
     for (std::size_t i = 0; i < text_scale_choices.size(); ++i) {

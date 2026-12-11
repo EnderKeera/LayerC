@@ -35,6 +35,16 @@ bool save_platform_text_scale(const int percent) {
   return static_cast<bool>(platform::write_editor_text_scale(static_cast<std::uint32_t>(percent)));
 }
 
+bool load_editor_advanced_view() {
+  return platform::read_bool_setting(platform::BoolSetting::editor_advanced_view)
+      .value.value_or(false);
+}
+
+bool save_editor_advanced_view(const bool shown) {
+  return static_cast<bool>(
+      platform::write_bool_setting(platform::BoolSetting::editor_advanced_view, shown));
+}
+
 void apply_editor_options_live(const EditorOptions &options) {
   set_editor_capture_exclusion(options.editor_capture_exclusion);
   kit::apply_text_scale(options.text_scale);

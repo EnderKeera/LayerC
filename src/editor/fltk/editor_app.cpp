@@ -4,6 +4,7 @@
 #include "profile_edit.hpp"
 #include "profile_mutations.hpp"
 #include "binding_capture.hpp"
+#include "platform/editor_options.hpp"
 #include "platform/product_text.hpp"
 #include "prompt_dialog.hpp"
 
@@ -29,6 +30,22 @@ namespace {
 constexpr auto timer_warning = "System timers unavailable — autosave and refreshes retry when LayerE next handles events.";
 
 } // namespace
+
+void EditorApp::apply_advanced_view() {
+  if (profile_page_) profile_page_->show_advanced(advanced_shown_);
+  if (cooldown_page_) cooldown_page_->show_advanced(advanced_shown_);
+  if (visual) visual->show_advanced(advanced_shown_);
+}
+
+void EditorApp::set_advanced_shown(const bool shown) {
+  advanced_shown_ = shown;
+  if (!save_editor_advanced_view(shown))
+    report(StatusKind::warning,
+           "Could not save the advanced-settings view preference.");
+  apply_advanced_view();
+  if (menus) menus->update();
+  window.redraw();
+}
 
 std::optional<std::size_t> EditorApp::cooldown_index() const {
   if (!session.has_document()) return std::nullopt;

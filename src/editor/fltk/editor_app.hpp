@@ -121,6 +121,9 @@ public:
   void redraw_preview();
   void fill_lists();
   void refresh_forms();
+  // View > Show advanced settings: persisted, then applied to the pages.
+  [[nodiscard]] bool advanced_shown() const noexcept { return advanced_shown_; }
+  void set_advanced_shown(bool shown);
   void report(StatusKind kind, std::string text,
               StatusVoice voice = StatusVoice::announced);
   void set_capture_exclusion_warning(std::string_view warning);
@@ -159,6 +162,7 @@ private:
   std::string cooldown_id_, panel_id_, status_text_, daemon_text_, capture_exclusion_warning_;
   StatusKind status_kind_{StatusKind::none}, daemon_kind_{StatusKind::none};
   void render_status();
+  void apply_advanced_view();
   static void on_steady_timer_fault(void *data);
   static void announce_steady_timer_fault(void *data);
   bool timer_fault_reported_{};
@@ -170,6 +174,7 @@ private:
   Fl_Group *active_tab_{};
   bool pending_fields_{};
   bool saving_{};
+  bool advanced_shown_{};
   std::uint64_t observed_generation_{};
   std::unique_ptr<StandaloneLiveDrafts> live_draft_;
   std::string live_draft_text_;

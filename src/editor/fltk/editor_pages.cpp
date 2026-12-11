@@ -292,6 +292,13 @@ void ProfilePage::show_identity(const std::string &id) {
   profile_id_->value(id.c_str());
 }
 
+void ProfilePage::show_advanced(const bool shown) {
+  for (Fl_Widget *widget : {profile_id_, window_class_, window_title_}) {
+    if (shown) widget->show();
+    else widget->hide();
+  }
+}
+
 void ProfilePage::set_enabled_value(const bool enabled) {
   enabled_->value(enabled ? 1 : 0);
 }
@@ -402,6 +409,15 @@ void CooldownPage::show(const layerc::core::GameProfile &profile,
   charges_->value(std::to_string(item.max_charges).c_str());
   recovery_->value(static_cast<int>(item.recovery));
   retrigger_->value(static_cast<int>(item.retrigger));
+}
+
+void CooldownPage::show_advanced(const bool shown) {
+  for (Fl_Widget *widget : {static_cast<Fl_Widget *>(charges_),
+                            static_cast<Fl_Widget *>(recovery_),
+                            static_cast<Fl_Widget *>(retrigger_)}) {
+    if (shown) widget->show();
+    else widget->hide();
+  }
 }
 
 Fl_Input *CooldownPage::duration() const { return duration_; }

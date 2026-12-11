@@ -550,6 +550,11 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.tab_changed();
          app.tabs->redraw();
        }},
+      {EditorCommand::advanced_view, "&View/Show &advanced settings",
+       "Show &advanced settings", FL_CTRL | FL_SHIFT | 'a', 0,
+       FL_MENU_TOGGLE | FL_MENU_DIVIDER, 0, 0,
+       +[](const EditorApp &) { return true; },
+       +[](EditorApp &app) { app.set_advanced_shown(!app.advanced_shown()); }},
       {EditorCommand::refresh, "&View/LayerD &status", "LayerD &status", 0, 0, 0,
        0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { app.query_status(); }},

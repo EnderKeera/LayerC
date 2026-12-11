@@ -830,6 +830,62 @@ void calibration_confirms_separate_window_only_when_exclusion_requested() {
 }
 #endif
 
+void advanced_view_toggle_contracts() {
+  Fixture fixture; fixture.store();
+  editor::EditorApp app; show(app);
+  expect(!app.advanced_shown(), "advanced settings start hidden");
+  auto *profile_id = editor::EditorAppTestAccess::profile_id(app);
+  auto *window_class = editor::EditorAppTestAccess::window_class(app);
+  auto *window_title = editor::EditorAppTestAccess::window_title(app);
+  auto *charges = editor::EditorAppTestAccess::charges(app);
+  auto *recovery = editor::EditorAppTestAccess::recovery(app);
+  auto *retrigger = editor::EditorAppTestAccess::retrigger(app);
+  expect(profile_id && window_class && window_title && charges && recovery && retrigger,
+         "the advanced fields exist");
+  expect(!profile_id->visible_r() && !window_class->visible_r() && !window_title->visible_r(),
+         "profile matching fields start hidden");
+  // Hidden fields still carry the document's values; edit them on their own tab.
+  tab(app, editor::EditorAppTestAccess::profile_tab(app));
+  window_class->value("FixtureClass");
+  app.field_changed(window_class);
+  tab(app, editor::EditorAppTestAccess::cooldown_tab(app));
+  expect(!charges->visible_r() && !recovery->visible_r() && !retrigger->visible_r(),
+         "cooldown binding fields start hidden");
+  charges->value("7");
+  app.field_changed(charges);
+  recovery->value(2);
+  app.field_changed(recovery);
+  const auto &edited = app.session.document().profile();
+  expect(edited.game.window_class == "FixtureClass" && edited.cooldowns.front().max_charges == 7,
+         "hidden fields keep reading into the draft");
+  app.command(editor::EditorCommand::visual_page);
+  auto &isolated = visual_control<Fl_Check_Button>(app, "Isolate capture");
+  expect(!isolated.visible_r(), "isolate capture starts hidden");
+  app.command(editor::EditorCommand::advanced_view);
+  expect(app.advanced_shown(), "the command shows advanced settings");
+  expect(isolated.visible_r(), "isolate capture appears with advanced settings");
+  auto *menus = editor::EditorAppTestAccess::menus(app);
+  const int index = menus->bar().find_index("&View/Show &advanced settings");
+  expect(index >= 0 && (menus->bar().menu()[index].flags & FL_MENU_VALUE) != 0,
+         "the menu item follows the advanced view");
+  tab(app, editor::EditorAppTestAccess::profile_tab(app));
+  expect(profile_id->visible_r() && window_class->visible_r() && window_title->visible_r(),
+         "profile matching fields return when shown");
+  expect(std::string_view(window_class->value()) == "FixtureClass",
+         "the window class value survives hiding");
+  tab(app, editor::EditorAppTestAccess::cooldown_tab(app));
+  expect(charges->visible_r() && recovery->visible_r() && retrigger->visible_r(),
+         "cooldown binding fields return when shown");
+  expect(std::string_view(charges->value()) == "7" && recovery->value() == 2,
+         "cooldown binding values survive hiding");
+  app.command(editor::EditorCommand::advanced_view);
+  expect(!app.advanced_shown(), "the command hides advanced settings again");
+  expect(!charges->visible_r() && std::string_view(charges->value()) == "7",
+         "hiding again keeps the charges value");
+  expect((menus->bar().menu()[index].flags & FL_MENU_VALUE) == 0,
+         "the menu item unchecks when advanced settings hide");
+  editor::EditorAppTestAccess::window(app).hide();
+}
 void visual_page_history_and_cancel() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
@@ -896,6 +952,7 @@ void visual_page_history_and_cancel() {
              *app.session.document().visual() == before,
          "Windows target cancellation never opens the helper or edits the draft");
 #endif
+  app.set_advanced_shown(true);
   auto &isolated = visual_control<Fl_Check_Button>(app, "Isolate capture");
   isolated.value(1); isolated.do_callback();
   if constexpr (editor::windows_editor_keys) {
@@ -912,6 +969,7 @@ void visual_page_history_and_cancel() {
   app.command(editor::EditorCommand::undo);
   expect(app.session.document().profile().visual_runtime == core::VisualRuntime::inline_process,
          "runtime setting participates in document history");
+  app.set_advanced_shown(false);
   editor::EditorAppTestAccess::window(app).hide();
 }
 void visual_remove_refuses_nested_selection_change() {
@@ -1334,6 +1392,7 @@ int main() {
   LAYERC_TEST_CASE(linux_editor_shortcuts_columns),
   LAYERC_TEST_CASE(linux_editor_diagnostic_text_contracts),
   LAYERC_TEST_CASE(linux_editor_command_registry_contracts),
+  LAYERC_TEST_CASE(advanced_view_toggle_contracts),
   LAYERC_TEST_CASE(linux_editor_page_lists_clear_without_document),
   LAYERC_TEST_CASE(linux_editor_semantic_row_extents),
   LAYERC_TEST_CASE(linux_editor_review_regressions),

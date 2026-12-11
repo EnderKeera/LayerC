@@ -150,6 +150,8 @@ def main():
         subprocess.run(["xdotool", "key", "--clearmodifiers", "Tab"], check=True, timeout=5)
         executable = find("Executable name", "entry")
         until(lambda: state(executable, pyatspi.STATE_FOCUSED), "keyboard Tab focus reflected")
+        subprocess.run(["xdotool", "key", "--clearmodifiers", "ctrl+shift+a"], check=True, timeout=5)
+        checks.append("advanced settings shown for the semantic checks")
 
         editable = name.queryEditableText()
         editable.setTextContents(REPLACEMENT)

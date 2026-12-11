@@ -103,6 +103,8 @@ public:
   void show(const layerc::core::GameProfile *profile);
   // Writes only the identity line, so a refresh cannot disturb typing.
   void show_identity(const std::string &profile_id);
+  // View > Show advanced settings: Profile ID and matching fields.
+  void show_advanced(bool shown);
   void read(layerc::core::GameProfile &candidate) const;
   void focus_name();
   void set_enabled_value(bool enabled);
@@ -143,6 +145,8 @@ public:
   // The F17 field-specific messages, verbatim, or nullopt when the buffer is valid.
   [[nodiscard]] std::optional<FieldBufferError> read(layerc::core::CooldownDefinition &item) const;
   void focus_name();
+  // View > Show advanced settings: charges and binding policies.
+  void show_advanced(bool shown);
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
 private:

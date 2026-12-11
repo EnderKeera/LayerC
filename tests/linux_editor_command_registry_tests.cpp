@@ -6,6 +6,7 @@
 #include "test_support.hpp"
 
 #include <FL/Fl.H>
+#include <FL/Fl_Menu_Item.H>
 #include <FL/fl_draw.H>
 
 #include <algorithm>
@@ -26,7 +27,7 @@ constexpr unsigned bindings = layerc::editor::context_bit(EditorMenuContext::bin
 constexpr unsigned panels = layerc::editor::context_bit(EditorMenuContext::panels);
 
 // The menu bar item paths in bar order, as the editor shipped them.
-constexpr std::array<std::string_view, 40> menu_path_baseline{
+constexpr std::array<std::string_view, 41> menu_path_baseline{
     "&File/&New profile", "&File/&Import...", "&File/Export &JSON...",
     "&File/Export &pack...", "&File/&Save", "&File/Save &as...",
     "&File/Open profiles &folder", "&File/&Quit", "&Edit/&Undo", "&Edit/&Redo",
@@ -38,13 +39,13 @@ constexpr std::array<std::string_view, 40> menu_path_baseline{
     "&Panels/&Add panel", "&Panels/&Remove panel...", "&Panels/Choose &colors...",
     "&Panels/&Position on window", "&View/&Profile", "&View/&Cooldowns",
     "&View/&Bindings", "&View/&Panels", "&View/&Visual",
-    "&View/LayerD &status", "&Tools/&Options...", "&Tools/A&ppearance...",
+    "&View/Show &advanced settings", "&View/LayerD &status", "&Tools/&Options...", "&Tools/A&ppearance...",
     "&Tools/&Automation...",
     "&Tools/Split grouped &bars", "&Tools/Detected &tasks...", "&Tools/Runtime &diagnostics...",
     "&Help/&Keyboard shortcuts", "&Help/&About LayerE"};
 
 // contexts and target contexts per command, in table order.
-constexpr std::array<std::pair<unsigned, unsigned>, 40> context_baseline{{
+constexpr std::array<std::pair<unsigned, unsigned>, 41> context_baseline{{
     {profiles, 0},          {profiles, 0},          {profiles, 0},
     {profiles, 0},          {profiles, 0},          {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
@@ -58,7 +59,7 @@ constexpr std::array<std::pair<unsigned, unsigned>, 40> context_baseline{{
     {0, 0},                 {0, 0},                 {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
-    {0, 0},
+    {0, 0},                 {0, 0},
 }};
 
 } // namespace
@@ -79,6 +80,7 @@ void linux_editor_shortcuts_columns() {
              has(Group::edit, "F2", "Rename") &&
              has(Group::list, "Ctrl+D", windows_editor_keys ? "Duplicate cooldown" : "Duplicate") &&
              has(Group::field_or_preview, "Up / Down", "Step the focused number (hold Shift for a larger step)") &&
+             has(Group::view_tools_help, "Ctrl+Shift+A", "Show advanced settings") &&
              has(Group::view_tools_help, "F1", "Keyboard shortcuts"),
          "command, alternate and focused-field shortcuts land in the correct groups");
   for (const auto &item : editor_list_shortcuts())
@@ -153,5 +155,9 @@ void linux_editor_command_registry_contracts() {
   expect(layerc::editor::command_spec(EditorCommand::redo).alternate_shortcut ==
              (FL_CTRL | 'y'),
          "Ctrl+Y stays the alternate redo shortcut");
+  const auto &advanced = layerc::editor::command_spec(EditorCommand::advanced_view);
+  expect(advanced.shortcut == (FL_CTRL | FL_SHIFT | 'a') &&
+             (advanced.menu_flags & FL_MENU_TOGGLE) != 0,
+         "View advanced settings is the Ctrl+Shift+A toggle command");
 
 }

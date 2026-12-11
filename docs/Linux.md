@@ -431,8 +431,11 @@ look). `<config>/layerc/editor-appearance.json` stores
 only overridden role parts; unknown part names are ignored on load.
 Ctrl+Plus and Ctrl+Minus step the editor text size; Ctrl+0 resets it. The
 `textScale` integer in the adjacent `editor-settings.json` stores the percentage
-of the desktop size (100, 115 or 130). Unknown members are ignored on load and
-omitted on save. An invalid setting uses 100 % and shows a warning.
+of the desktop size (100, 115 or 130). View > Show advanced settings
+(Ctrl+Shift+A) adds `"showAdvanced":true` while advanced fields are shown.
+Unknown members are ignored on load and omitted on save. An invalid text size
+uses 100 % and shows a warning; an invalid `showAdvanced` keeps advanced fields
+hidden.
 Tools > Options states that capture exclusion and isolated recognition are unavailable
 on X11. Tools > Detected tasks (Ctrl+T) lists top-level EWMH windows (never the
 editor) through a short-lived X11 connection, scanned only on open and Refresh,
