@@ -503,6 +503,33 @@ void fltk_kit_main_control_geometry() {
       expect(page->visible_r(), "the page under inspection is visible");
       inspect_surface(*app.main_window(), name(*page));
   }
+  // The binding capture buttons share the cooldown slot's right edge (the
+  // name field) and never overlap, with HID visible at default and body-14
+  // sizes.
+  const auto check_capture_buttons = [&](const char *what) {
+    Access::show_page(app, Access::cooldown_tab(app));
+    Fl::check();
+    auto *capture = Access::capture_key_button(app);
+    auto *hid = Access::capture_hid_button(app);
+    auto *name_field = Access::cooldown_name(app);
+    const bool overlap =
+        capture && hid && capture->x() < hid->x() + hid->w() &&
+        hid->x() < capture->x() + capture->w() && capture->y() < hid->y() + hid->h() &&
+        hid->y() < capture->y() + capture->h();
+    // The HID capture button exists only in HID builds; where it does, it
+    // must be visible, inside the slot, and clear of Capture key.
+    const bool hid_ok =
+        hid == nullptr || (hid->visible_r() &&
+                           hid->x() + hid->w() <= name_field->x() + name_field->w());
+    expect(capture && name_field && capture->visible_r() &&
+               capture->x() + capture->w() <= name_field->x() + name_field->w() && hid_ok &&
+               !overlap,
+           what);
+  };
+  check_capture_buttons("capture buttons stay inside the cooldown slot at the default size");
+  kit::set_body(14);
+  check_capture_buttons("capture buttons stay inside the cooldown slot at body 14");
+  kit::set_body(FL_NORMAL_SIZE);
   // Tools > Automation... hosts the automation controls in a tool window.
   app.command(editor::EditorCommand::automation);
   Fl::check();

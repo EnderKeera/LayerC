@@ -140,10 +140,18 @@ void CooldownPage::place_fields(RowFlow &flow) {
     flow.row_with_buttons(binding_, {{capture_key_, key_w}, {capture_hid_, key_w}});
   } else {
     flow.row(binding_);
-    const int bx = flow.x() + flow.label_width();
+    // The wrapped buttons start under the field when they fit there, else at
+    // the slot's left edge; HID takes its own row when the pair still does not fit.
+    const int right = flow.x() + flow.width();
+    const int under_field = flow.x() + flow.label_width();
+    const int bx = under_field + buttons_w <= right ? under_field : flow.x();
     flow.place(capture_key_, bx, flow.y(), key_w, control_h());
-    if (hid_w > 0)
+    if (hid_w > 0 && bx + buttons_w <= right) {
       flow.place(capture_hid_, bx + key_w + button_gap, flow.y(), hid_w, control_h());
+    } else if (hid_w > 0) {
+      flow.skip(kit::metric(kit::Metric::row_pitch));
+      flow.place(capture_hid_, bx, flow.y(), hid_w, control_h());
+    }
     flow.skip(kit::metric(kit::Metric::row_pitch));
   }
   flow.pair(charges_, recovery_);
