@@ -13,6 +13,7 @@
 #include "kit/layout.hpp"
 #include "kit/list_browser.hpp"
 #include "appearance_window.hpp"
+#include "main_layout.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
@@ -107,93 +108,93 @@ struct LinuxAutomationEditor::Impl {
       : app(owner), page(&group),
         playback_timer([this] { tick(); }, app.timer_now_, app.timer_scheduler_) {
     page->begin();
-    view = choice(285, 95, 170, "Automation view");
+    view = choice(0, 0, 170, "Automation view");
     for (const auto label : automation_view_labels) append_choice(*view, label);
     append_choice(*view, "Live trace");
     view->value(0);
-    preset = choice(475, 95, 260, "Starter preset");
+    preset = choice(0, 0, 260, "Starter preset");
     for (const auto label : automation_preset_labels) append_choice(*preset, label);
     preset->value(0);
-    create = button(750, 95, 120, "New automation");
-    remove = button(880, 95, 150, "Remove automation");
+    create = button(0, 0, 120, "New automation");
+    remove = button(0, 0, 150, "Remove automation");
 
-    basic = new EditorScroll(270, 130, 775, 265);
+    basic = new EditorScroll(0, 0, 0, 0);
     basic->begin();
-    automations = browser(285, 165, 215, 200, "Automations");
+    automations = browser(0, 0, 215, 200, "Automations");
     if (daemon_retry_supported()) {
-      retry = button(285, 375, 110, "Retry");
+      retry = button(0, 0, 110, "Retry");
       accessibility::describe_with_tooltip(*retry, "Ask LayerD to retry this automation after a runtime fault.");
     }
-    name = input(520, 165, 325, "Automation name");
-    enabled = check(860, 165, 170, "Automation enabled");
-    palette = choice(520, 230, 325, "Node palette");
+    name = input(0, 0, 325, "Automation name");
+    enabled = check(0, 0, 170, "Automation enabled");
+    palette = choice(0, 0, 325, "Node palette");
     for (const auto &entry : automation_palette) append_choice(*palette, entry.label);
     palette->value(0);
-    add = button(860, 230, 75, "Add node");
-    erase = button(945, 230, 85, "Delete node");
-    nodes = browser(520, 290, 510, 110, "Rules and actions");
-    properties = new Fl_Group(520, 425, 510, 280);
+    add = button(0, 0, 75, "Add node");
+    erase = button(0, 0, 85, "Delete node");
+    nodes = browser(0, 0, 510, 110, "Rules and actions");
+    properties = new Fl_Group(0, 0, 0, 0);
     properties->begin();
-    rule_id = input(520, 450, 245, "Rule id");
-    event = choice(785, 450, 245, "Event");
+    rule_id = input(0, 0, 245, "Rule id");
+    event = choice(0, 0, 245, "Event");
     for (const auto kind : core::automation_event_kinds) append_choice(*event, event_label(kind));
-    source = input(520, 515, 245, "Source filter");
-    priority = input(785, 515, 245, "Priority");
-    action_fields = new Fl_Group(520, 545, 510, 160);
+    source = input(0, 0, 245, "Source filter");
+    priority = input(0, 0, 245, "Priority");
+    action_fields = new Fl_Group(0, 0, 0, 0);
     action_fields->begin();
-    action = choice(520, 580, 245, "Action kind");
+    action = choice(0, 0, 245, "Action kind");
     for (const auto &spec : core::automation_action_specs) append_choice(*action, spec.display_name);
-    target = input(785, 580, 245, "Action target");
-    value = input(520, 645, 325, "Typed JSON value (expressions kept)");
-    repeating = check(860, 645, 170, "Repeating timer");
+    target = input(0, 0, 245, "Action target");
+    value = input(0, 0, 325, "Typed JSON value (expressions kept)");
+    repeating = check(0, 0, 170, "Repeating timer");
     action_fields->end();
     properties->end();
-    apply = button(520, 725, 245, "Apply properties");
+    apply = button(0, 0, 245, "Apply properties");
     basic->end();
 
-    advanced = new Fl_Group(270, 130, 775, 335);
+    advanced = new Fl_Group(0, 0, 0, 0);
     advanced->begin();
-    json = new EditorField<Fl_Multiline_Input>(285, 165, 745, 185, "Advanced automation JSON");
+    json = new EditorField<Fl_Multiline_Input>(0, 0, 745, 185, "Advanced automation JSON");
     json->align(FL_ALIGN_TOP_LEFT);
     json->textfont(FL_COURIER);
     json->textsize(FL_NORMAL_SIZE);
     json->when(FL_WHEN_CHANGED);
     bind(*json);
-    json_apply = button(285, 365, 220, "Validate / Apply JSON");
-    json_validate = button(515, 365, 150, "Validate JSON");
+    json_apply = button(0, 0, 220, "Validate / Apply JSON");
+    json_validate = button(0, 0, 150, "Validate JSON");
     advanced->end();
 
-    simulation = new Fl_Group(270, 130, 775, 335);
+    simulation = new Fl_Group(0, 0, 0, 0);
     simulation->begin();
-    sim_event = choice(285, 165, 225, "Synthetic event");
+    sim_event = choice(0, 0, 225, "Synthetic event");
     for (const auto kind : core::automation_event_kinds) append_choice(*sim_event, event_label(kind));
     sim_event->value(0);
-    sim_source = input(530, 165, 190, "Event source", false);
-    sim_fields = input(740, 165, 290, "Fields: name=JSON; ...", false);
-    event_add = button(285, 215, 135, "Add event");
-    reset = button(430, 215, 100, "Reset");
-    step = button(540, 215, 100, "Step");
-    play = button(650, 215, 100, "Play");
-    speed = choice(770, 215, 110, "Speed");
+    sim_source = input(0, 0, 190, "Event source", false);
+    sim_fields = input(0, 0, 290, "Fields: name=JSON; ...", false);
+    event_add = button(0, 0, 135, "Add event");
+    reset = button(0, 0, 100, "Reset");
+    step = button(0, 0, 100, "Step");
+    play = button(0, 0, 100, "Play");
+    speed = choice(0, 0, 110, "Speed");
     for (const auto label : simulator_speed_labels) append_choice(*speed, label);
     speed->value(1);
-    breakpoint = input(285, 275, 225, "Breakpoint rule id", false);
-    assertions = input(530, 275, 500, "Assertions: variable=JSON; ...", false);
-    state_scroll = new EditorScroll(279, 309, 757, 92);
+    breakpoint = input(0, 0, 225, "Breakpoint rule id", false);
+    assertions = input(0, 0, 500, "Assertions: variable=JSON; ...", false);
+    state_scroll = new EditorScroll(0, 0, 0, 0);
     state_scroll->type(Fl_Scroll::VERTICAL);
     state_scroll->begin();
-    state = new EditorField<Fl_Multiline_Output>(285, 330, 725, 65, "Simulator state");
+    state = new EditorField<Fl_Multiline_Output>(0, 0, 725, 65, "Simulator state");
     state->wrap(1);
     state->align(FL_ALIGN_TOP_LEFT);
     state->textfont(FL_COURIER);
     state->textsize(FL_NORMAL_SIZE);
     state_scroll->end();
     simulation->end();
-    live_view = new Fl_Group(270, 130, 775, 270);
+    live_view = new Fl_Group(0, 0, 0, 0);
     live_view->begin();
-    trace_enabled = check(285, 165, 650, "Record authenticated LayerD trace (saved profile only)");
-    trace_replay = button(285, 215, 350, "Replay collected trace in simulator");
-    trace_state = new EditorField<Fl_Multiline_Output>(285, 275, 745, 100, "Live trace status");
+    trace_enabled = check(0, 0, 650, "Record authenticated LayerD trace (saved profile only)");
+    trace_replay = button(0, 0, 350, "Replay collected trace in simulator");
+    trace_state = new EditorField<Fl_Multiline_Output>(0, 0, 745, 100, "Live trace status");
     trace_state->wrap(1);
     trace_state->align(FL_ALIGN_TOP_LEFT);
     trace_state->value("Stopped. No LayerD subscription.");
@@ -201,9 +202,9 @@ struct LinuxAutomationEditor::Impl {
     page->end();
     // Trace files work in every view and never access a running daemon.
     page->begin();
-    load_trace = button(285, 415, 160, "Load trace...");
-    save_trace = button(460, 415, 160, "Save trace...");
-    validation = new ValidationOutput(645, 415, 385, kit::metric(kit::Metric::control_height), "Automation validation");
+    load_trace = button(0, 0, 160, "Load trace...");
+    save_trace = button(0, 0, 160, "Save trace...");
+    validation = new ValidationOutput(0, 0, 385, kit::metric(kit::Metric::control_height), "Automation validation");
     validation->align(FL_ALIGN_TOP_LEFT);
     validation->jump = [this] { return select_json_error(); };
     page->end();
@@ -253,7 +254,144 @@ struct LinuxAutomationEditor::Impl {
         views[index]->hide();
       }
     }
+    if (relayout) relayout();
     page->redraw();
+  }
+  std::function<void()> relayout;
+  [[nodiscard]] static int two_column_minimum() {
+    return kit::metric(kit::Metric::slot_min) * 2 + kit::metric(kit::Metric::gap_main);
+  }
+  // Measured layout shared by the dry runs (height_for/minimum probe) and the
+  // committed placement from AutomationContent::resize.
+  int place(int x, int y, int width, bool commit) const {
+    const int gap = kit::metric(kit::Metric::gap_dialog);
+    const int control_h = kit::metric(kit::Metric::control_height);
+    RowFlow flow(x, y, width, commit);
+    flow.label_column({view, preset});
+    flow.row_with_buttons(view, {});
+    flow.row_with_buttons(preset, {{create, 0}, {remove, 0}});
+    flow.skip(gap);
+    const int top = flow.y();
+    // Measure first, resize the view groups, then place children: resizing a
+    // Fl_Scroll shifts its children, so placement must follow the resize.
+    const int basic_h = place_basic(x, top, width, false);
+    const int advanced_h = place_advanced(x, top, width, false);
+    const int simulation_h = place_simulation(x, top, width, false);
+    const int live_h = place_live(x, top, width, false);
+    if (commit) {
+      basic->resize(x, top, width, basic_h);
+      advanced->resize(x, top, width, advanced_h);
+      simulation->resize(x, top, width, simulation_h);
+      live_view->resize(x, top, width, live_h);
+    }
+    place_basic(x, top, width, commit);
+    place_advanced(x, top, width, commit);
+    place_simulation(x, top, width, commit);
+    place_live(x, top, width, commit);
+    flow.skip(current_view == 0 ? basic_h
+              : current_view == 1 ? simulation_h
+              : current_view == 2 ? advanced_h : live_h);
+    flow.skip(gap);
+    const int buttons_w = kit::scaled(160);
+    flow.place(load_trace, x, flow.y(), buttons_w, control_h);
+    flow.place(save_trace, x + buttons_w + gap, flow.y(), buttons_w, control_h);
+    flow.skip(control_h + gap);
+    flow.block(validation, control_h);
+    return flow.y() - y;
+  }
+  int place_basic(int x, int y, int width, bool commit) const {
+    const int gap_main = kit::metric(kit::Metric::gap_main);
+    const int gap = kit::metric(kit::Metric::gap_dialog);
+    if (width >= two_column_minimum()) {
+      const int left_w = kit::metric(kit::Metric::slot_min);
+      const int right_x = x + left_w + gap_main;
+      const int right_w = width - left_w - gap_main;
+      RowFlow left(x, y, left_w, commit);
+      left.label_column({automations});
+      left.block(automations, kit::scaled(150));
+      if (retry) left.plain(retry, kit::scaled(110));
+      RowFlow right(right_x, y, right_w, commit);
+      place_basic_fields(right, right_x, commit);
+      return std::max(left.y(), right.y()) - y + gap;
+    }
+    RowFlow flow(x, y, width, commit);
+    flow.label_column({automations, name, enabled, palette, nodes});
+    flow.block(automations, kit::scaled(150));
+    if (retry) flow.plain(retry, kit::scaled(110));
+    place_basic_fields(flow, x, commit);
+    return flow.y() - y + gap;
+  }
+  void place_basic_fields(RowFlow &flow, int x, bool commit) const {
+    flow.label_column({name, enabled, palette, nodes});
+    flow.pair(name, enabled);
+    flow.row_with_buttons(palette, {{add, 0}, {erase, 0}});
+    flow.block(nodes, kit::scaled(110));
+    const int props_y = flow.y();
+    const int props_w = flow.width();
+    // Measure the nested groups first: resizing a group after its children
+    // are placed moves them, so each group is sized once, before placement.
+    RowFlow measure(x, props_y, props_w, false);
+    measure.label_column({rule_id, event, source, priority, action, target, value});
+    measure.pair(rule_id, event);
+    measure.pair(source, priority);
+    const int fields_y = measure.y();
+    RowFlow measure_fields(x, fields_y, props_w, false);
+    measure_fields.label_column({action, target, value, repeating});
+    measure_fields.pair(action, target);
+    measure_fields.pair(value, repeating);
+    const int fields_h = measure_fields.y() - fields_y;
+    measure.skip(fields_h);
+    if (commit) {
+      properties->resize(x, props_y, props_w, measure.y() - props_y);
+      action_fields->resize(x, fields_y, props_w, fields_h);
+    }
+    RowFlow props(x, props_y, props_w, commit);
+    props.label_column({rule_id, event, source, priority, action, target, value});
+    props.pair(rule_id, event);
+    props.pair(source, priority);
+    RowFlow fields(x, fields_y, props_w, commit);
+    fields.label_column({action, target, value, repeating});
+    fields.pair(action, target);
+    fields.pair(value, repeating);
+    flow.skip(measure.y() - props_y);
+    flow.plain(apply, kit::scaled(245));
+  }
+  int place_advanced(int x, int y, int width, bool commit) const {
+    const int gap = kit::metric(kit::Metric::gap_dialog);
+    const int control_h = kit::metric(kit::Metric::control_height);
+    RowFlow flow(x, y, width, commit);
+    flow.label_column({json});
+    flow.block(json, kit::scaled(185));
+    const int buttons_w = kit::scaled(220);
+    flow.place(json_apply, x, flow.y(), buttons_w, control_h);
+    flow.place(json_validate, x + buttons_w + gap, flow.y(), kit::scaled(150), control_h);
+    flow.skip(control_h + gap);
+    return flow.y() - y;
+  }
+  int place_simulation(int x, int y, int width, bool commit) const {
+    const int gap = kit::metric(kit::Metric::gap_dialog);
+    RowFlow flow(x, y, width, commit);
+    flow.label_column({sim_event, sim_source, sim_fields, breakpoint, assertions});
+    flow.row(sim_event);
+    flow.pair(sim_source, sim_fields);
+    flow.row_with_buttons(event_add, {{reset, 0}, {step, 0}, {play, 0}});
+    flow.row(speed);
+    flow.pair(breakpoint, assertions);
+    flow.block(state_scroll, kit::scaled(92));
+    if (commit)
+      state->resize(state_scroll->x() + gap,
+                    state_scroll->y() + label_reserve(state), state_scroll->w() - 2 * gap,
+                    kit::scaled(65));
+    return flow.y() - y + gap;
+  }
+  int place_live(int x, int y, int width, bool commit) const {
+    const int gap = kit::metric(kit::Metric::gap_dialog);
+    RowFlow flow(x, y, width, commit);
+    flow.label_column({trace_enabled});
+    flow.plain(trace_enabled, 0);
+    flow.plain(trace_replay, kit::scaled(350));
+    flow.block(trace_state, kit::scaled(100));
+    return flow.y() - y + gap;
   }
   void stop() {
     playing = false;
@@ -678,31 +816,37 @@ struct LinuxAutomationEditor::Impl {
 };
 
 namespace {
-// The controls keep their authored page geometry; the frame scrolls them on
-// a small work area rather than reflowing them.
-constexpr int page_x = 270, page_y = 45, page_width = 775, page_height = 405;
-
 class AutomationContent final : public Fl_Group, public kit::DialogContent {
 public:
-  AutomationContent() : Fl_Group(page_x, page_y, page_width, page_height) {
+  AutomationContent() : Fl_Group(0, 0, 0, 0) {
     end();
-    resizable(nullptr); // the frame moves the authored controls, never stretches them
+    resizable(nullptr); // place() positions the controls; never stretch them
+  }
+  void bind(std::function<int(int, int, int, bool)> place, std::function<int()> minimum) {
+    place_ = std::move(place);
+    minimum_ = std::move(minimum);
   }
   [[nodiscard]] Fl_Group &group() override { return *this; }
-  // The authored controls reach past the old page box; size to what was built.
-  [[nodiscard]] int minimum_width() const override { return std::max(page_width, extent(true)); }
-  [[nodiscard]] int height_for(int) const override { return std::max(page_height, extent(false)); }
+  [[nodiscard]] int minimum_width() const override {
+    return std::max(minimum_ ? minimum_() : kit::scaled(480),
+                    kit::metric(kit::Metric::slot_min) * 2);
+  }
+  [[nodiscard]] int natural_width() const override {
+    const int two_columns = kit::metric(kit::Metric::slot_min) * 2 +
+                            kit::metric(kit::Metric::gap_main);
+    return std::max(minimum_width(), two_columns + kit::scaled(40));
+  }
+  [[nodiscard]] int height_for(const int width) const override {
+    return place_ ? place_(0, 0, width, false) : kit::scaled(400);
+  }
+  void resize(const int x, const int y, const int w, const int h) override {
+    Fl_Group::resize(x, y, w, h);
+    if (place_) place_(x, y, w, true);
+  }
 
 private:
-  [[nodiscard]] int extent(const bool horizontal) const {
-    int far = 0;
-    for (int i = 0; i < children(); ++i) {
-      const auto *child = this->child(i);
-      if (!child->visible()) continue;
-      far = std::max(far, horizontal ? child->x() + child->w() - x() : child->y() + child->h() - y());
-    }
-    return far;
-  }
+  std::function<int(int, int, int, bool)> place_;
+  std::function<int()> minimum_;
 };
 } // namespace
 
@@ -716,7 +860,7 @@ public:
     callback(close, &editor);
     set_non_modal();
   }
-  [[nodiscard]] Fl_Group &content() { return *content_; }
+  [[nodiscard]] AutomationContent &content() { return *content_; }
   // Adds the action row after the editor has built its controls.
   void finish(LinuxAutomationEditor &editor) {
     begin();
@@ -728,7 +872,7 @@ public:
     close_->callback(close, &editor);
     primary_button(*close_);
     dialog_actions(*close_, *close_);
-    frame_.emplace(*this, *content_, buttons, 0, 0, kit::DialogSizing::fixed);
+    frame_.emplace(*this, *content_, buttons, 0, 0, kit::DialogSizing::resizable);
   }
   void present(Fl_Window *owner) {
     if (owner) {
@@ -762,6 +906,44 @@ void LinuxAutomationEditor::show() {
     window_ = std::make_unique<AutomationWindow>(*this);
     page_ = &window_->content();
     impl_ = std::make_unique<Impl>(app_, *page_);
+    auto *impl = impl_.get();
+    window_->content().bind(
+        [impl](const int x, const int y, const int w, const bool commit) {
+          return impl->place(x, y, w, commit);
+        },
+        [impl] {
+          const int floor_w = kit::metric(kit::Metric::slot_min) * 2;
+          const int ceil_w = floor_w + kit::scaled(640);
+          // The probe commits trial placements; put the controls back where
+          // the current content box places them before returning.
+          auto *content = impl->page;
+          struct Restore {
+            Impl *impl;
+            Fl_Group *content;
+            ~Restore() {
+              if (content->w() > 0) impl->place(content->x(), content->y(), content->w(), true);
+            }
+          } restore{impl, content};
+          for (int w = floor_w; w <= ceil_w; w += kit::scaled(8)) {
+            impl->place(0, 0, w, true);
+            int right = 0;
+            std::function<void(const Fl_Group &)> walk;
+            walk = [&right, &walk](const Fl_Group &group) {
+                  for (int i = 0; i < group.children(); ++i) {
+                    const Fl_Widget *child = group.child(i);
+                    if (!child->visible()) continue;
+                    right = std::max(right, child->x() + child->w());
+                    if (const auto *sub = child->as_group()) walk(*sub);
+                  }
+                };
+            walk(*impl->page);
+            if (right <= w) return w;
+          }
+          return ceil_w;
+        });
+    impl_->relayout = [this] {
+      if (window_) window_->refit();
+    };
     window_->finish(*this);
     Fl_Group::current(previous);
   }
@@ -787,6 +969,7 @@ void LinuxAutomationEditor::hide() {
   if (window_) window_->hide();
 }
 bool LinuxAutomationEditor::shown() const { return window_ && window_->shown() != 0; }
+Fl_Window *LinuxAutomationEditor::window() const { return window_.get(); }
 void LinuxAutomationEditor::refresh() {
   if (!impl_) return;
   if (!app_.session.has_document()) { hide(); return; }

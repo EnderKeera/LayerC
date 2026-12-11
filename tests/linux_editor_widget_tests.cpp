@@ -358,6 +358,100 @@ void dirty_cancel_discard_and_delete() {
   }
   editor::EditorAppTestAccess::window(app).hide();
 }
+void automation_window_measured_layout() {
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
+  using Access = editor::EditorAppTestAccess;
+  Access::automation(app)->show();
+  Fl::check();
+  auto *win = Access::automation_window(app);
+  if (!expect(win != nullptr && Access::automation(app)->shown() && win->visible_r(),
+              "the automation window shows")) return;
+  // The page group is the measured AutomationContent: the group whose direct
+  // children include the view choice.
+  Fl_Group *content = nullptr;
+  Fl_Choice *view = nullptr;
+  const std::function<void(Fl_Group *)> find = [&](Fl_Group *group) {
+    if (content != nullptr || group == nullptr) return;
+    for (int i = 0; i < group->children(); ++i) {
+      auto *child = group->child(i);
+      if (child->label() != nullptr && std::string(child->label()) == "Automation view") {
+        content = group;
+        view = dynamic_cast<Fl_Choice *>(child);
+        return;
+      }
+    }
+    for (int i = 0; i < group->children(); ++i) find(group->child(i)->as_group());
+  };
+  find(win->as_group());
+  if (!expect(content != nullptr && view != nullptr, "the automation content group is found")) return;
+  struct Rect { int x, y, w, h; };
+  const auto rects_overlap = [](const Rect &a, const Rect &b) {
+    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  };
+  const auto check = [&](const char *tag) {
+    bool siblings_ok = true;
+    bool inside_ok = true;
+    const std::function<void(Fl_Group *)> walk = [&](Fl_Group *group) {
+      if (group == nullptr || !group->visible_r()) return;
+      std::vector<Fl_Widget *> visible;
+      for (int i = 0; i < group->children(); ++i) {
+        auto *child = group->child(i);
+        if (!child->visible_r() || child->w() <= 0 || child->h() <= 0) continue;
+        visible.push_back(child);
+        if (child->x() < group->x() || child->y() < group->y() ||
+            child->x() + child->w() > group->x() + group->w() ||
+            child->y() + child->h() > group->y() + group->h()) {
+          inside_ok = false;
+          std::fprintf(stderr, "outside parent (%s): \"%s\" at %d,%d %dx%d in group at %d,%d %dx%d\n",
+                       tag, child->label() ? child->label() : "", child->x(), child->y(),
+                       child->w(), child->h(), group->x(), group->y(), group->w(), group->h());
+        }
+        if (child->x() < content->x() || child->y() < content->y() ||
+            child->x() + child->w() > content->x() + content->w() ||
+            child->y() + child->h() > content->y() + content->h()) {
+          inside_ok = false;
+          std::fprintf(stderr, "outside content (%s): \"%s\" at %d,%d %dx%d content %dx%d\n", tag,
+                       child->label() ? child->label() : "", child->x(), child->y(), child->w(),
+                       child->h(), content->w(), content->h());
+        }
+      }
+      for (std::size_t a = 0; a < visible.size(); ++a)
+        for (std::size_t b = a + 1; b < visible.size(); ++b) {
+          const Rect ra{visible[a]->x(), visible[a]->y(), visible[a]->w(), visible[a]->h()};
+          const Rect rb{visible[b]->x(), visible[b]->y(), visible[b]->w(), visible[b]->h()};
+          if (rects_overlap(ra, rb)) {
+            siblings_ok = false;
+            std::fprintf(stderr, "overlap (%s): \"%s\" and \"%s\"\n", tag,
+                         visible[a]->label() ? visible[a]->label() : "",
+                         visible[b]->label() ? visible[b]->label() : "");
+          }
+        }
+      for (int i = 0; i < group->children(); ++i) walk(group->child(i)->as_group());
+    };
+    walk(content);
+    expect(siblings_ok, tag);
+    expect(inside_ok, tag);
+  };
+  check("automation basic view: measured siblings do not overlap and stay inside");
+  int area_x = 0, area_y = 0, area_w = 0, area_h = 0;
+  Fl::screen_work_area(area_x, area_y, area_w, area_h, win->screen_num());
+  expect(win->decorated_w() <= area_w && win->decorated_h() <= area_h,
+         "the automation window fits the work area");
+  for (int v = 1; v < 4; ++v) {
+    view->value(v);
+    view->do_callback();
+    Fl::check();
+    expect(Access::automation(app)->shown() && win->visible_r(), "automation window stays shown");
+    check(v == 1 ? "automation simulation view: measured siblings do not overlap and stay inside"
+        : v == 2 ? "automation advanced view: measured siblings do not overlap and stay inside"
+                 : "automation live view: measured siblings do not overlap and stay inside");
+  }
+  Access::automation(app)->hide();
+  Access::window(app).hide();
+}
 void main_window_three_slots() {
   Fixture fixture;
   fixture.store();
@@ -1807,6 +1901,7 @@ int main() {
   LAYERC_TEST_CASE(dirty_cancel_discard_and_delete),
   LAYERC_TEST_CASE(capture_cancel_and_small_window),
   LAYERC_TEST_CASE(main_window_three_slots),
+  LAYERC_TEST_CASE(automation_window_measured_layout),
   LAYERC_TEST_CASE(menus_follow_document_history_and_context),
   LAYERC_TEST_CASE(context_rows_and_fixed_menu_geometry),
   LAYERC_TEST_CASE(document_shortcuts_and_native_text_keys),

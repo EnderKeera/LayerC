@@ -4,12 +4,14 @@
 #include "../editor_layout_rules.hpp"
 #include "editor_pages.hpp"
 #include "editor_scroll.hpp"
+#include "kit/layout.hpp"
 #include "kit/metrics.hpp"
 #include "kit/number_field.hpp"
 #include "visual_editor.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
+#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Widget.H>
@@ -22,6 +24,11 @@ namespace {
 
 bool shown(const Fl_Widget *widget) noexcept {
   return widget != nullptr && widget->visible() != 0;
+}
+
+// A check box draws its own label after the box; it takes no label column.
+bool inline_label(const Fl_Widget *widget) noexcept {
+  return dynamic_cast<const Fl_Check_Button *>(widget) != nullptr;
 }
 
 int measured_label_width(const Fl_Widget *widget) {
@@ -104,8 +111,13 @@ int RowFlow::label_reserve(const Fl_Widget *widget) const {
 }
 
 void RowFlow::place(Fl_Widget *widget, const int px, const int py, const int pw, const int ph) {
-  if (commit_ && widget != nullptr)
+  if (commit_ && widget != nullptr) {
+    // A check box draws its own label inside the widget; never let the
+    // parent group draw it again outside.
+    if (inline_label(widget))
+      widget->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
     widget->resize(px, py, pw, ph);
+  }
 }
 
 void RowFlow::skip(const int dy) {
@@ -124,6 +136,17 @@ void RowFlow::row(Fl_Widget *field, const int field_w) {
     return;
   const int gap = kit::metric(kit::Metric::gap_dialog);
   const int label_w = measured_label_width(field);
+  if (inline_label(field)) {
+    const int available = width_ - label_col_;
+    const int w = field_w > 0 ? std::min(field_w, available)
+                              : std::min(available, kit::check_label_offset() + label_w);
+    if (commit_) {
+      field->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+      field->resize(x_ + label_col_, y_, w, kit::metric(kit::Metric::control_height));
+    }
+    y_ += kit::metric(kit::Metric::row_pitch);
+    return;
+  }
   if (label_w > 0 && label_w + gap > label_col_) {
     // The LEFT label would start left of the flow origin (the label column
     // is capped at half the row); draw it above the field instead.
@@ -210,9 +233,10 @@ void RowFlow::pair(Fl_Widget *left, Fl_Widget *right) {
   const int half = (width_ - gap) / 2;
   const int floor_w = kit::scaled(binding_field_floor);
   const auto fits = [&](Fl_Widget *field) {
-    return !shown(field) || measured_label_width(field) +
-                               kit::metric(kit::Metric::gap_dialog) + floor_w <=
-                               half;
+    if (!shown(field)) return true;
+    if (inline_label(field))
+      return kit::check_label_offset() + measured_label_width(field) <= half - gap;
+    return measured_label_width(field) + kit::metric(kit::Metric::gap_dialog) + floor_w <= half;
   };
   if (!fits(left) || !fits(right)) {
     row(left);
@@ -220,6 +244,7 @@ void RowFlow::pair(Fl_Widget *left, Fl_Widget *right) {
     return;
   }
   const auto column = [&](Fl_Widget *field) {
+    if (inline_label(field)) return 0;
     return shown(field) ? std::min(half - kit::metric(kit::Metric::gap_dialog) - floor_w,
                                    measured_label_width(field) +
                                        kit::metric(kit::Metric::gap_dialog))
@@ -229,12 +254,12 @@ void RowFlow::pair(Fl_Widget *left, Fl_Widget *right) {
   const int lc_right = column(right);
   if (commit_) {
     if (shown(left)) {
-      left->align(FL_ALIGN_LEFT);
+      left->align(inline_label(left) ? FL_ALIGN_LEFT | FL_ALIGN_INSIDE : FL_ALIGN_LEFT);
       left->resize(x_ + lc_left, y_, half - lc_left, field_height(left));
       place_field_error_line(left);
     }
     if (shown(right)) {
-      right->align(FL_ALIGN_LEFT);
+      right->align(inline_label(right) ? FL_ALIGN_LEFT | FL_ALIGN_INSIDE : FL_ALIGN_LEFT);
       right->resize(x_ + half + gap + lc_right, y_, half - gap - lc_right, field_height(right));
       place_field_error_line(right);
     }
@@ -245,8 +270,14 @@ void RowFlow::pair(Fl_Widget *left, Fl_Widget *right) {
 void RowFlow::plain(Fl_Widget *widget, const int width) {
   if (!shown(widget))
     return;
-  place(widget, x_ + label_col_, y_, width > 0 ? width : width_ - label_col_,
-        kit::metric(kit::Metric::control_height));
+  if (inline_label(widget)) {
+    const int need = kit::check_label_offset() + measured_label_width(widget);
+    const int w = width > 0 ? std::min(width, width_) : std::min(need, width_);
+    place(widget, x_, y_, w, kit::metric(kit::Metric::control_height));
+  } else {
+    place(widget, x_ + label_col_, y_, width > 0 ? width : width_ - label_col_,
+          kit::metric(kit::Metric::control_height));
+  }
   y_ += kit::metric(kit::Metric::row_pitch);
 }
 

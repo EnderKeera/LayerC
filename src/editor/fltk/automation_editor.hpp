@@ -8,6 +8,7 @@
 #include <string_view>
 
 class Fl_Group;
+class Fl_Window;
 
 namespace layerc::editor {
 class EditorApp;
@@ -31,6 +32,7 @@ public:
   // Stops playback and the live trace, then hides without applying.
   void hide();
   [[nodiscard]] bool shown() const;
+  [[nodiscard]] Fl_Window *window() const;
   void refresh();
   // Returns the failure text the caller must report; the validation box and
   // selection/focus side effects stay inside the editor.

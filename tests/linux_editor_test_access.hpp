@@ -258,6 +258,7 @@ struct EditorAppTestAccess {
   }
   static EditorMenus *menus(EditorApp &app) { return app.menus.get(); }
   static LinuxAutomationEditor *automation(EditorApp &app) { return app.automation.get(); }
+  static Fl_Window *automation_window(EditorApp &app) { return app.automation->window(); }
   static LinuxVisualEditor *visual(EditorApp &app) { return app.visual.get(); }
   static DiagnosticsWindow *diagnostics(EditorApp &app) { return app.diagnostics.get(); }
   static TasksWindow *tasks_window(EditorApp &app) { return app.tasks_window.get(); }
