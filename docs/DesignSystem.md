@@ -409,8 +409,8 @@ Windows values are 96-DPI logical pixels, scaled by DPI and text size
   A disabled edit keeps the `input` fill so it still reads as a field; only
   its outline turns `divider` and its text `disabled`.
 - **Rows.** Windows rows step by `win-row-pitch` (control + 8 = 34); a section
-  heading takes `win-heading-pitch` (28). Linux places each label above its
-  field (`FL_ALIGN_TOP_LEFT`).
+  heading takes `win-heading-pitch` (28). Both platforms place each label
+  left of its field.
 - **Spacing.** Windows main window: `win-margin` (12), `win-gap-main` (16)
   between columns, `win-section-gap` (12) between groups in the profile
   column. Win32 dialogs use `win-margin` (12) and `win-gap-dialog` (8).
@@ -431,11 +431,16 @@ Windows values are 96-DPI logical pixels, scaled by DPI and text size
 - **Corners** are `radius-none` everywhere. Windows windows set
   `DWMWCP_DONOTROUND`.
 
-### Windows main window
+### Main window
 
 The profile sidebar is clamp(width / 5, `win-sidebar-min`, `win-sidebar-max`).
 Right of it are two bands; the [Layout
 page](design-system/components/MainWindowLayout/preview.html) draws them.
+FLTK places the same regions with `editor_layout_rules.hpp` and
+`main_layout.cpp` (`RowFlow`, a measured label column) in one scrolling
+client. Panel layout, style and X/Y appear only under View > Show advanced
+settings. Lists scroll vertically only; Toggle saved, Import and Export live
+in the File menu.
 
 - **Top band:** the profile title and fields, the item list with its buttons,
   and the **preview corner** on the right. The list and the preview end on one
@@ -444,8 +449,10 @@ page](design-system/components/MainWindowLayout/preview.html) draws them.
   apart, anchored to the status strip. Slot 1 is what drives the item (Timing
   and key for a cooldown), slot 2 how LayerC sees it start (Visual trigger),
   slot 3 its look (Overlay bar). The row is as tall as its tallest group, and
-  the list and preview take the rest, so Show advanced adds rows without
-  growing the window; the list keeps at least 84 px.
+  the list and preview take the rest; the list keeps at least 84 px. Show
+  advanced adds rows: the window grows to its needed height, capped to the
+  work area and moved up to stay inside it, and a smaller window scrolls
+  rather than overlap.
 - **The preview corner** is as wide as slot 3 and sits right over it; it
   frames the target at its own shape (1920 × 1080 without a live game) with
   the Actual size bar under the frame.
@@ -475,27 +482,6 @@ Fields stop at `win-field-cap` (480); the timing label is `win-timing-label`
 edits center their text vertically, and row labels share the row height
 (`DialogLayout::row_label`, `SS_CENTERIMAGE`).
 
-### Linux main window
-
-1080 × 790 (`linux-window-width` × `linux-window-height`), fitting without
-scrolling; smaller windows scroll rather than overlap.
-
-| Region | x, y, w, h |
-| --- | --- |
-| New / Duplicate / Delete | 15 / 90 / 180, 15 (h 30) |
-| Profiles list | 15, 70, 240, 300 |
-| Toggle saved / Import | y 380; Export JSON / Export pack y 416 |
-| Preservation / module faults | 15, 474, 240, 72 |
-| LayerD status and capability faults | 15, 572, 240, 142 (body size) |
-| Tabs (Profile … Visual) | 270, 15, 775, 435 |
-| Preview | 270, 460, 775, 190 |
-| Save / reload outcome | 270, 676, 775, 38 |
-| Save / Undo / Redo / LayerD status | y 722; accessibility note 450, 723, 595, 28 |
-
-The three status panes reserve 18 px inside their authored rectangles for the
-decorative glyph; their text outputs use the remaining width. Accessible values
-and announcements carry the full message, not a duplicate glyph character.
-
 ### Size and spacing tokens
 
 Kit values are at a 12 px body. The kit scales every metric by
@@ -506,7 +492,7 @@ and the radius tokens are not kit metrics.
 | Token | Value | Use |
 | --- | --- | --- |
 | `outline` | 1px | Every control outline, on both platforms. |
-| `focus-width` | 2px | 2 px focus on both platforms (`paint_focus_ring`): an `accent` ring inside the edge of the focused button, edit, drop-down, list row, tab or check box (around box and label); on the primary button the ring is `text`. On edits and drop-downs it replaces the 1 px outline. A focused list takes a 2 px `accent` bottom edge and rings its focused row. |
+| `focus-width` | 2px | 2 px focus on both platforms (`paint_focus_ring`): an `accent` ring inside the edge of the focused button, edit, drop-down, list row or check box (around box and label); on the primary button the ring is `text`. On edits and drop-downs it replaces the 1 px outline. A focused list takes a 2 px `accent` bottom edge and rings its focused row. |
 | `accent-rail` | 3px | The `accent` rail on a selected list row, and the bar along the top of the selected Linux tab. |
 | `list-text-inset` | 10px | The distance from the rail to the label in an item list row. |
 | `checkbox` | 16px | Check box and radio size in `native_check_box_size` and `kit::paint_check_box`; the label starts 8 px after it, and the whole width is the click area. |
@@ -540,9 +526,6 @@ and the radius tokens are not kit metrics.
 | `status-glyph` | 12px | Size of a status glyph. |
 | `win-diagnostics-label` | 120px | Label column in Runtime diagnostics. |
 | `win-diagnostics-details` | 120px | Minimum detail box height in Runtime diagnostics. |
-| `linux-sidebar` | 240px | Linux: profiles list and sidebar panes. In code: `editor_forms.cpp`. |
-| `linux-window-width` | 1080px | Linux main window width; it fits without scrolling. In code: `editor_forms.cpp`. |
-| `linux-window-height` | 790px | Linux main window height; smaller windows scroll rather than overlap. In code: `editor_forms.cpp`. |
 | `win-gap-dialog` | 8px | Windows: between controls in dialogs, and the gap that makes the row pitch (control + 8). In code: `DialogLayout` and `editor_layout.cpp`. |
 | `win-margin` | 12px | Windows: main window and dialog margin. In code: `DialogLayout` and `editor_layout.cpp`. |
 | `win-gap-main` | 16px | Windows: between groups in the main window. In code: `DialogLayout` and `editor_layout.cpp`. |
@@ -673,8 +656,7 @@ shortcuts, and Appearance with Choose color open. The original screenshots are
 in [`design-system/assets/Screenshots/`](design-system/assets/Screenshots/).
 Those captures are historical visual references, not the v2 acceptance
 baseline. Match the rules above and the Layout and adopted Proposed fixes
-instead. A fifth page draws the Linux main window from the documented
-coordinates and labels. The Screens pages still show the pre-v2 editor; new
+instead. The Screens pages still show the pre-v2 editor; new
 screenshots will replace them.
 
 The [**Layout** page](design-system/components/MainWindowLayout/preview.html)
@@ -1007,8 +989,8 @@ A single-line text field: `input` fill in a 1 px `border` outline, text inset
 - **Label:** in the Win32 editor and FLTK Options, the row label sits to the
   left in `secondary`, shares the row height and carries the field's access
   key (such as Profile &name). The FLTK side label also names its field for
-  screen readers. Other Linux forms keep their labels above the fields
-  (`FL_ALIGN_TOP_LEFT`) until they move to the kit layout.
+  screen readers. The remaining Linux dialogs keep their labels above the fields
+  (`FL_ALIGN_TOP_LEFT`); the main window uses label-left rows.
 
 The consumer supplies the value, the label and the enabled state. Never round
 the corners or change the fill on focus: the ring is the whole focus signal.
@@ -1348,7 +1330,7 @@ use `panel`.
   unselected tab, the bar 4.7:1 or more against `panel` in every preset.
 - A focused tab takes the 2 px `accent` ring.
 - Outlines follow `control_border` (`linux-outline-panel` on a `panel` tab).
-- The main window's tabs run from Profile to Visual (270, 15, 775 × 435).
+- The Appearance window's tabs use the same bar.
 - Text in `linux-body`.
 
 Windows has no tabbed surface in this system. The consumer supplies the tab

@@ -355,7 +355,7 @@ import with collision review. Pack export has individual profile checkboxes,
 Select all and Select none; an empty selection is refused and Cancel writes
 nothing. Its preview is illustrative, not a complete renderer. Tools > Automation... opens a tool window that edits rules and presets, runs the
 deterministic simulator and records an authenticated live trace. The Visual
-tab assigns, updates, clones and removes the selected cooldown's visual
+trigger group assigns, updates, clones and removes the selected cooldown's visual
 trigger and calibrates it against an X11 window in a modal dialog: after an
 explicit capture notice it previews the window through the bounded X11
 capture, selects a region, samples a color, and edits average-color,
@@ -418,7 +418,7 @@ File > Save as writes the open profile and its modules under a new name, and
 File > Open profiles folder starts `xdg-open` (or names the path when it is
 missing). The editor follows the [v2 design system](DesignSystem.md): flat,
 square controls, 1 px outlines, a 2 px accent focus ring without a focus tint,
-and a 3 px accent bar on the selected tab. It uses the desktop interface font:
+and a 3 px accent bar on the selected Appearance tab. It uses the desktop interface font:
 the XSETTINGS `Gtk/FontName` family when a settings manager runs, else
 fontconfig's sans. Sizes from 11 to 14 px set the text directly; smaller sizes
 stay at 11 px. Above 14 px, app-local FLTK screen scaling grows the authored
