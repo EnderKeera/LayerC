@@ -234,6 +234,7 @@ void EditorApp::load_appearance(std::optional<AppearanceLoad> startup_appearance
   appearance_error_ = std::move(loaded.error);
   // The default is a preset too, so it is always applied.
   apply_editor_appearance(appearance_, window, profiles, preview);
+  relayout_main();
 }
 
 

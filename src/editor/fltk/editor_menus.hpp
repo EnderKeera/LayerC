@@ -57,6 +57,7 @@ public:
   EditorWindow(const EditorWindow &) = delete;
   EditorWindow &operator=(const EditorWindow &) = delete;
   int handle(int event) override;
+  void resize(int x, int y, int w, int h) override;
 private:
   EditorApp &app_;
   int alt_down_{};

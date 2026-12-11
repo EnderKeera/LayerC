@@ -837,8 +837,7 @@ void linux_editor_number_field_value() {
   window.show();
   Fl::check();
   if (!expect(app.session.has_document(), "the editor opens the fixture")) return;
-  Access::tabs(app)->value(Access::cooldown_tab(app));
-  app.tab_changed();
+  Access::show_page(app, Access::cooldown_tab(app));
   auto *field = Access::duration(app);
   if (!expect(field && field->visible_r() && field->active_r(), "the fixture has an editable Duration")) return;
   field->value("1.234");

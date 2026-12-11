@@ -1,5 +1,9 @@
 #pragma once
 
+#include <optional>
+
+class Fl_Widget;
+
 #include "editor_geometry.hpp"
 
 namespace layerc::editor {

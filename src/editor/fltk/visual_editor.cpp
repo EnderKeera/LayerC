@@ -1,5 +1,7 @@
 #include "visual_editor.hpp"
 
+#include "main_layout.hpp"
+
 #include "accessible_widgets.hpp"
 #include "editor_app.hpp"
 #include "editor_popup.hpp"
@@ -13,6 +15,7 @@
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Multiline_Output.H>
+#include <FL/fl_draw.H>
 #include "prompt_dialog.hpp"
 #include <FL/platform.H>
 
@@ -259,7 +262,7 @@ struct LinuxVisualEditor::Impl {
 };
 LinuxVisualEditor::LinuxVisualEditor(EditorApp &app)
     : app_(app), page_(new Fl_Group(270, 45, 775, 405, "Visual")) {
-  page_->end(); page_->hide();
+  page_->end();
 }
 LinuxVisualEditor::~LinuxVisualEditor() = default;
 Fl_Group *LinuxVisualEditor::group() const { return page_; }
@@ -272,8 +275,13 @@ void LinuxVisualEditor::ensure_impl() {
   page_->position(270, 45);
   impl_ = std::make_unique<Impl>(app_, *page_);
   if (!advanced_shown_) impl_->isolated->hide();
+  {
+    RowFlow flow(page_->x(), page_->y(), page_->w(), page_->h());
+    place(flow);
+  }
   page_->position(x, y);
   Fl_Group::current(previous);
+  app_.relayout_main();
 }
 void LinuxVisualEditor::show_advanced(const bool shown) {
   advanced_shown_ = shown;
@@ -282,10 +290,44 @@ void LinuxVisualEditor::show_advanced(const bool shown) {
     else impl_->isolated->hide();
   }
 }
+int wrapped_text_height(const Fl_Multiline_Output *widget, const int width) {
+  if (widget == nullptr)
+    return 0;
+  fl_font(widget->textfont(), widget->textsize());
+  int w = width - Fl::box_dw(widget->box());
+  int h = 0;
+  fl_measure(widget->value(), w, h, FL_ALIGN_WRAP);
+  return h + Fl::box_dh(widget->box());
+}
+
+void LinuxVisualEditor::place(RowFlow &flow) {
+  if (!impl_)
+    return;
+  ensure_impl();
+  if (!impl_)
+    return;
+  auto &im = *impl_;
+  const int gap = kit::metric(kit::Metric::gap_dialog);
+  const int ch = kit::metric(kit::Metric::control_height);
+  const int pitch = kit::metric(kit::Metric::row_pitch);
+  flow.place(im.heading, flow.x(), flow.y(), flow.width(), ch);
+  flow.skip(pitch);
+  const int summary_h = wrapped_text_height(im.summary, flow.width());
+  flow.block(im.summary, std::max(summary_h, kit::scaled(30)));
+  const int half = std::max(0, (flow.width() - gap) / 2);
+  flow.place(im.enabled, flow.x(), flow.y(), half, ch);
+  flow.place(im.isolated, flow.x() + half + gap, flow.y(), flow.width() - half - gap, ch);
+  flow.skip(pitch);
+  flow.place(im.calibrate, flow.x(), flow.y(), half, ch);
+  flow.place(im.remove, flow.x() + half + gap, flow.y(), flow.width() - half - gap, ch);
+  flow.skip(pitch);
+  const int hint_h = wrapped_text_height(im.hint, flow.width());
+  flow.block(im.hint, std::max(hint_h, kit::scaled(30)));
+}
+
 void LinuxVisualEditor::refresh() {
   if (!app_.session.has_document()) { page_->deactivate(); return; }
   page_->activate();
-  if (!impl_ && !page_->visible()) return;
   ensure_impl();
   impl_->refresh();
 }

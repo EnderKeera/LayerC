@@ -174,14 +174,11 @@ void linux_editor_design_system_paint_contracts() {
 void linux_editor_design_system_tab_and_glyph_contracts() {
   layerc::test::require_fltk_editor_window();
   editor::install_editor_style();
-  PaintWindow window(440, 230, "LayerE tab and glyph test fixture");
-  editor::EditorTabs tabs(20, 20, 400, 130);
-  Fl_Group first(20, 55, 400, 95, "First tab");
+  PaintWindow window(440, 230, "LayerE page and glyph test fixture");
+  Fl_Group first(20, 20, 400, 95);
   first.end();
-  Fl_Group second(20, 55, 400, 95, "Second tab");
+  Fl_Group second(20, 125, 400, 40);
   second.end();
-  tabs.end();
-  tabs.value(&first);
   editor::EditorStatusMark mark(20, 175, 18, 38);
   window.end();
   RestoreSystem restore(window);
@@ -191,19 +188,10 @@ void linux_editor_design_system_tab_and_glyph_contracts() {
   Fl::check();
   Fl::focus(nullptr);
   const auto tokens = editor::current_editor_tokens();
-  const auto bounds = tabs.tab_bounds(0);
-  expect(bounds.has_value(), "the selected tab exposes its measured bounds");
-  const auto ordinary = capture(window);
-  const int center = bounds->x + bounds->width / 2;
-  expect(ordinary.at(center, bounds->y) == tokens.accent &&
-             ordinary.at(center, bounds->y + 2) == tokens.accent,
-         "the selected tab has a three-pixel TOP accent rail without focus");
-  Fl::focus(&tabs);
-  const auto focused = capture(window);
-  expect(focused.at(bounds->x, bounds->y) == tokens.accent &&
-             focused.at(bounds->x + 1, bounds->y + bounds->height - 2) == tokens.accent,
-         "tab focus outlines the selected tab, not the page or its content");
-  Fl::focus(nullptr);
+  expect(first.x() >= 20 && first.x() + first.w() <= window.w() &&
+             second.y() >= first.y() + first.h() &&
+             (!first.label() || !*first.label()) && (!second.label() || !*second.label()),
+         "page groups have empty labels and do not overlap");
   const auto unmarked = capture(window);
   const std::array kinds{editor::StatusKind::success, editor::StatusKind::failure,
                          editor::StatusKind::warning, editor::StatusKind::information};
@@ -323,6 +311,9 @@ void linux_editor_preview_caption_uses_preview_ink() {
   target.window = 1;
   target.title = "Preview fixture";
   target.executable_name = profile.game.executable_name;
+  target.width = preview.w() - 10;
+  window.size(editor::kit::scaled(1500), editor::kit::scaled(950));
+  Fl::check();
   target.width = preview.w() - 10;
   target.height = preview.h() - 10;
   Access::position_on(app, target);

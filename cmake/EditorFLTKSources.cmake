@@ -49,6 +49,8 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
     src/editor/fltk/export_selection_window.cpp
     src/editor/fltk/editor_commands.cpp
     src/editor/fltk/editor_pages.cpp
+    src/editor/fltk/editor_pages_layout.cpp
+    src/editor/fltk/main_layout.cpp
     src/editor/fltk/panel_item_dialog.cpp
     src/editor/fltk/panel_item_preview_state.cpp
     src/editor/fltk/item_preview.cpp

@@ -240,10 +240,18 @@ struct EditorAppTestAccess {
   static EditorWindow &window(EditorApp &app) { return app.window; }
   static Fl_Scroll *content(EditorApp &app) { return app.content; }
   static Fl_Hold_Browser *profiles(EditorApp &app) { return app.profiles; }
-  static Fl_Tabs *tabs(EditorApp &app) { return app.tabs; }
-  static Fl_Group *cooldown_tab(EditorApp &app) { return app.cooldown_tab; }
-  static Fl_Group *binding_tab(EditorApp &app) { return app.binding_tab; }
-  static Fl_Group *panel_tab(EditorApp &app) { return app.panel_tab; }
+  static Fl_Group *cooldown_tab(EditorApp &app) { return app.cooldown_page_ ? app.cooldown_page_->group() : nullptr; }
+  static Fl_Group *binding_tab(EditorApp &app) { return app.binding_page_ ? app.binding_page_->group() : nullptr; }
+  static Fl_Group *panel_tab(EditorApp &app) { return app.panel_page_ ? app.panel_page_->group() : nullptr; }
+  // Pages are stacked in the scroll content (no tab selection); showing a
+  // page means enabling advanced settings for Bindings and showing its group.
+  static void show_page(EditorApp &app, Fl_Group *group) {
+    if (!group) return;
+    if (app.binding_page_ && group == app.binding_page_->group() && !app.advanced_shown())
+      app.set_advanced_shown(true);
+    group->show();
+    app.relayout_main();
+  }
   static PanelPreview *preview(EditorApp &app) { return app.preview; }
   static SimulatorPanelPreview preview_panel(EditorApp &app, const core::Panel &panel) {
     return app.preview->present(panel);

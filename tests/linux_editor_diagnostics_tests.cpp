@@ -77,8 +77,7 @@ void show(layerc::editor::EditorApp &app) {
 }
 
 void tab(layerc::editor::EditorApp &app, Fl_Group *group) {
-  editor::EditorAppTestAccess::tabs(app)->value(group);
-  app.tab_changed();
+  editor::EditorAppTestAccess::show_page(app, group);
 }
 
 template <typename Widget>

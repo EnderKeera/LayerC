@@ -20,7 +20,10 @@
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Input.H>
+#include <FL/Fl_Check_Button.H>
+#include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Menu_Item.H>
+#include <FL/Fl_Multiline_Output.H>
 #include <FL/fl_draw.H>
 
 #include <array>
@@ -42,6 +45,56 @@ constexpr unsigned panels = context_bit(Context::panels);
 constexpr std::size_t row_count =
     static_cast<std::size_t>(EditorCommand::count);
 
+// Focus the first visible, editable control in a page group (recursing into
+// nested field groups). Read-only outputs are skipped.
+bool focus_first_input(Fl_Group *group) {
+  if (group == nullptr)
+    return false;
+  for (int index = 0; index < group->children(); ++index) {
+    auto *child = group->child(index);
+    if (!child->visible())
+      continue;
+    if (auto *nested = dynamic_cast<Fl_Group *>(child)) {
+      if (focus_first_input(nested))
+        return true;
+      continue;
+    }
+    if (dynamic_cast<Fl_Output *>(child) != nullptr ||
+        dynamic_cast<Fl_Multiline_Output *>(child) != nullptr)
+      continue;
+    if (dynamic_cast<Fl_Input *>(child) != nullptr ||
+        dynamic_cast<Fl_Hold_Browser *>(child) != nullptr ||
+        dynamic_cast<Fl_Choice *>(child) != nullptr ||
+        dynamic_cast<Fl_Check_Button *>(child) != nullptr ||
+        dynamic_cast<Fl_Button *>(child) != nullptr) {
+      child->take_focus();
+      return true;
+    }
+  }
+  return false;
+}
+
+bool focus_button_with_label(Fl_Group *group, const char *needle) {
+  if (group == nullptr)
+    return false;
+  for (int index = 0; index < group->children(); ++index) {
+    auto *child = group->child(index);
+    if (!child->visible())
+      continue;
+    if (auto *nested = dynamic_cast<Fl_Group *>(child)) {
+      if (focus_button_with_label(nested, needle))
+        return true;
+      continue;
+    }
+    const char *label = child->label();
+    if (label != nullptr && std::string(label).find(needle) != std::string::npos) {
+      child->take_focus();
+      return true;
+    }
+  }
+  return false;
+}
+
 } // namespace
 
 // The single command table. Each row's lambdas are captureless so they decay to
@@ -61,8 +114,6 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.session.new_profile();
          app.cooldown_id_.clear();
          app.panel_id_.clear();
-         app.active_tab_ = app.profile_tab;
-         app.tabs->value(app.profile_tab);
          app.refresh();
          app.report(StatusKind::information, "New unsaved profile. Enter an executable name or path.");
        }},
@@ -190,15 +241,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::rename, "&Edit/Re&name", "Re&name", FL_F + 2, 0, 0, 0, 0,
        +[](const EditorApp &app) { return app.session.has_document(); },
        +[](EditorApp &app) {
-         const bool cooldown =
-             app.active_tab_ == app.cooldown_tab && app.cooldown_index();
-         if (!cooldown) {
-           app.tabs->value(app.profile_tab);
-           app.tab_changed();
-           app.tabs->redraw();
-         }
-         if (app.active_tab_ != (cooldown ? app.cooldown_tab : app.profile_tab))
-           return; // invalid field kept
+         const bool cooldown = app.cooldown_index().has_value();
          if (cooldown)
            app.cooldown_page_->focus_name();
          else
@@ -525,38 +568,31 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        }},
       {EditorCommand::profile_page, "&View/&Profile", "&Profile", FL_CTRL | '1',
        0, 0, 0, 0, +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) {
-         app.tabs->value(app.profile_tab);
-         app.tab_changed();
-         app.tabs->redraw();
-       }},
+       +[](EditorApp &app) { focus_first_input(app.profile_tab); }},
       {EditorCommand::cooldown_page, "&View/&Cooldowns", "&Cooldowns",
        FL_CTRL | '2', 0, 0, 0, 0, +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) {
-         app.tabs->value(app.cooldown_tab);
-         app.tab_changed();
-         app.tabs->redraw();
-       }},
+       +[](EditorApp &app) { focus_first_input(app.cooldown_tab); }},
       {EditorCommand::binding_page, "&View/&Bindings", "&Bindings",
        FL_CTRL | '3', 0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
-         app.tabs->value(app.binding_tab);
-         app.tab_changed();
-         app.tabs->redraw();
+         if (!app.advanced_shown()) {
+           app.report(StatusKind::information,
+                      "Show advanced settings to edit the binding list.");
+           focus_button_with_label(app.binding_tab, "Capture");
+           return;
+         }
+         focus_first_input(app.binding_tab);
        }},
       {EditorCommand::panel_page, "&View/&Panels", "&Panels", FL_CTRL | '4', 0,
        FL_MENU_DIVIDER, 0, 0, +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) {
-         app.tabs->value(app.panel_tab);
-         app.tab_changed();
-         app.tabs->redraw();
-       }},
+       +[](EditorApp &app) { focus_first_input(app.panel_tab); }},
       {EditorCommand::visual_page, "&View/&Visual", "&Visual", FL_CTRL | '6', 0,
        0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
-         if (app.visual) app.tabs->value(app.visual->group());
-         app.tab_changed();
-         app.tabs->redraw();
+         if (app.visual) {
+           app.visual->refresh();
+           focus_first_input(app.visual->group());
+         }
        }},
       {EditorCommand::advanced_view, "&View/Show &advanced settings",
        "Show &advanced settings", FL_CTRL | FL_SHIFT | 'a', 0,
@@ -596,6 +632,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          }
          app.appearance_ = *chosen;
          app.appearance_error_.clear();
+         app.relayout_main();
          app.report(StatusKind::success, "Appearance saved: " +
                     std::string(theme_label(app.appearance_.theme)) + ".");
        }},

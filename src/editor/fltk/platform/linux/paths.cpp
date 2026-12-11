@@ -92,7 +92,7 @@ const char *editor_options_text() noexcept {
 }
 
 const char *visual_tab_note() noexcept {
-  return "The Visual tab calibrates X11 recognition; Game Bar companion data are preserved.";
+  return "Calibrate a matching target in Visual trigger calibrates X11 recognition; Game Bar companion data are preserved.";
 }
 
 const char *placement_drag_note() noexcept {

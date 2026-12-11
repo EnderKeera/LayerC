@@ -245,8 +245,7 @@ void incoming_anchor_and_accepted_edit() {
              fixture.panel().anchor_x == original.anchor_x && fixture.panel().anchor_y == original.anchor_y &&
              Access::preview_panel(app, fixture.panel()).panel.anchor_x == original.anchor_x,
          "one undo restores the document and preview with no stale temporary anchor");
-  Access::tabs(app)->value(Access::panel_tab(app));
-  app.tab_changed();
+  Access::show_page(app, Access::panel_tab(app));
   fixture.edit.profiles.clear();
   auto *const name = Access::panel_name(app);
   name->value("Renamed panel");

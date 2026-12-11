@@ -36,6 +36,12 @@ NumberField::NumberField(const int x, const int y, const int width, const char *
   accessibility::describe_with_tooltip(*this, step_description);
 }
 
+void NumberField::place_error_line() {
+  // The error line tracks the field wherever layout places it.
+  if (error_line_ != nullptr)
+    error_line_->resize(x(), y() + h(), w(), error_line_->h());
+}
+
 void NumberField::add_error_line() {
   // The diagnostic is one body line in the space reserved below the field.
   error_line_ = new NumberErrorLine(x(), y() + h(), w(), FL_NORMAL_SIZE + metric(Metric::outline) * 2);

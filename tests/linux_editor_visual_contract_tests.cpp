@@ -773,11 +773,9 @@ void linux_editor_appearance_painted_pairs_dialog() {
                               !pair.ground.input_field;
                      }),
          "a choice's text is painted on its non-field fill");
-  expect(has({EditorRole::label, TextInk::role_text,
-              {EditorRole::window, false, SurfacePart::selection}}) &&
-             has({EditorRole::label, TextInk::role_text,
-                  {EditorRole::button, false, SurfacePart::fill}}),
-         "tab labels are painted on the selected and the unselected tab");
+  expect(has({EditorRole::button, TextInk::role_text,
+              {EditorRole::button, false, SurfacePart::fill}}),
+         "page-button labels are painted on the unselected page button");
   expect(std::none_of(pairs.begin(), pairs.end(),
                       [](const PaintedTextPair &pair) {
                         return (pair.text == EditorRole::list || pair.text == EditorRole::sidebar) &&
@@ -1091,23 +1089,24 @@ void linux_editor_main_window_text_and_tab_labels() {
   for (const char *label : {"Preservation / module faults", "Save / reload outcome",
                             "LayerD status and capability faults", "Visual assignment"})
     expect(wrapped_labels.count(label) == 1, "the labelled multiline output is present and wrapped");
-  auto *tabs = editor::EditorAppTestAccess::tabs(app);
-  int bar_bottom = tabs->y();
-  while (bar_bottom < tabs->y() + tabs->h() && tabs->which(tabs->x() + 8, bar_bottom) != nullptr)
-    ++bar_bottom;
-  std::cerr << "tab bar bottom " << bar_bottom << " (tabs y " << tabs->y() << ")\n";
-  expect(bar_bottom > tabs->y(), "the tab-bar hit test finds the first tab");
-  for (int index = 0; index < tabs->children(); ++index) {
-    auto *page = tabs->child(index)->as_group();
+  auto *content = editor::EditorAppTestAccess::content(app);
+  auto *first_page = editor::EditorAppTestAccess::profile_tab(app);
+  expect(first_page && first_page->visible() && first_page->x() >= content->x() &&
+             first_page->y() >= content->y() &&
+             first_page->x() + first_page->w() <= content->x() + content->w(),
+         "the first page group lies inside the content");
+  for (int index = 0; index < content->children(); ++index) {
+    auto *page = content->child(index)->as_group();
     if (!page) continue;
     visit(*page, [&](Fl_Widget &widget) {
+      if (!widget.visible_r()) return;
       if (widget.label() == nullptr || *widget.label() == '\0') return;
       if ((widget.align() & FL_ALIGN_TOP) == 0 || (widget.align() & FL_ALIGN_INSIDE) != 0) return;
       int label_width = 0, label_height = 0;
       widget.measure_label(label_width, label_height);
-      if (!expect(widget.y() - label_height >= bar_bottom,
-                  "a tab page label is not hidden under the tab bar"))
-        std::cerr << "tab page label offender: \"" << widget.label() << "\" y " << widget.y()
+      if (!expect(widget.y() - label_height >= page->y(),
+                  "a page label is not hidden above its page group"))
+        std::cerr << "page label offender: \"" << widget.label() << "\" y " << widget.y()
                   << " label height " << label_height << "\n";
     });
   }

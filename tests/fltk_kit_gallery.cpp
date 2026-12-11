@@ -1124,8 +1124,7 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
   Fl::remove_timeout(PopupCapture::run, &popup);
   expect(popup.captured && !Fl::grab(), "production Profiles popup is captured and dismissed");
 
-  Access::tabs(app)->value(Access::panel_tab(app));
-  app.tab_changed();
+  Access::show_page(app, Access::panel_tab(app));
   auto *field = Access::bar_height(app);
   if (expect(field && field->visible_r(), "production Bar height is visible")) {
     field->take_focus();

@@ -1,0 +1,537 @@
+#include "main_layout.hpp"
+
+#include "editor_app.hpp"
+#include "../editor_layout_rules.hpp"
+#include "editor_pages.hpp"
+#include "editor_scroll.hpp"
+#include "kit/metrics.hpp"
+#include "kit/number_field.hpp"
+#include "visual_editor.hpp"
+
+#include <FL/Fl.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Choice.H>
+#include <FL/Fl_Group.H>
+#include <FL/Fl_Widget.H>
+#include <FL/fl_draw.H>
+
+#include <algorithm>
+
+namespace layerc::editor {
+namespace {
+
+bool shown(const Fl_Widget *widget) noexcept {
+  return widget != nullptr && widget->visible() != 0;
+}
+
+int measured_label_width(const Fl_Widget *widget) {
+  if (widget == nullptr || widget->label() == nullptr || widget->label()[0] == '\0')
+    return 0;
+  fl_font(widget->labelfont(), widget->labelsize());
+  int width = 0;
+  int height = 0;
+  fl_measure(widget->label(), width, height, 0);
+  return width;
+}
+
+int measured_button_width(const Fl_Widget *widget) {
+  const int padded = measured_label_width(widget) + Fl::box_dw(widget->box()) +
+                     kit::metric(kit::Metric::button_text_pad) * 2;
+  return std::max(padded, kit::metric(kit::Metric::button_min_width));
+}
+
+void resize_group(Fl_Group *group, const int x, const int y, const int w, const int h) {
+  if (group == nullptr)
+    return;
+  group->resize(x, y, w, h);
+  group->copy_label("");
+}
+
+} // namespace
+
+int label_reserve(const Fl_Widget *widget) {
+  if (widget == nullptr || widget->label() == nullptr || widget->label()[0] == '\0')
+    return 0;
+  fl_font(widget->labelfont(), widget->labelsize());
+  return fl_height() + 2;
+}
+
+int label_text_width(const Fl_Widget *widget) {
+  return measured_label_width(widget);
+}
+
+int text_line_height(const Fl_Widget *widget) {
+  if (widget == nullptr)
+    return 0;
+  const auto *browser = dynamic_cast<const Fl_Browser *>(widget);
+  if (browser != nullptr)
+    fl_font(browser->textfont(), browser->textsize());
+  else
+    fl_font(widget->labelfont(), widget->labelsize());
+  return fl_height();
+}
+
+int wrapped_widget_text_height(const Fl_Widget *widget, const int width) {
+  if (widget == nullptr || widget->label() == nullptr)
+    return 0;
+  fl_font(widget->labelfont(), widget->labelsize());
+  int w = std::max(1, width - Fl::box_dw(widget->box()));
+  int h = 0;
+  fl_measure(widget->label(), w, h, FL_ALIGN_WRAP);
+  return h + Fl::box_dh(widget->box());
+}
+
+RowFlow::RowFlow(const int x, const int y, const int width, const bool commit)
+    : x_(x), y_(y), width_(width), commit_(commit) {}
+
+void RowFlow::label_column(const std::initializer_list<Fl_Widget *> fields) {
+  int widest = 0;
+  for (const Fl_Widget *field : fields)
+    if (shown(field))
+      widest = std::max(widest, measured_label_width(field));
+  label_col_ =
+      widest > 0 ? std::min(width_ / 2, widest + kit::metric(kit::Metric::gap_dialog)) : 0;
+}
+
+int RowFlow::field_height(const Fl_Widget *widget) const {
+  return dynamic_cast<const Fl_Choice *>(widget) != nullptr
+             ? kit::metric(kit::Metric::combo_height)
+             : kit::metric(kit::Metric::control_height);
+}
+
+int RowFlow::label_reserve(const Fl_Widget *widget) const {
+  return ::layerc::editor::label_reserve(widget);
+}
+
+void RowFlow::place(Fl_Widget *widget, const int px, const int py, const int pw, const int ph) {
+  if (commit_ && widget != nullptr)
+    widget->resize(px, py, pw, ph);
+}
+
+void RowFlow::skip(const int dy) {
+  y_ += dy;
+}
+
+namespace {
+void place_field_error_line(Fl_Widget *field) {
+  if (auto *number = dynamic_cast<kit::NumberField *>(field))
+    number->place_error_line();
+}
+} // namespace
+
+void RowFlow::row(Fl_Widget *field, const int field_w) {
+  if (!shown(field))
+    return;
+  const int gap = kit::metric(kit::Metric::gap_dialog);
+  const int label_w = measured_label_width(field);
+  if (label_w > 0 && label_w + gap > label_col_) {
+    // The LEFT label would start left of the flow origin (the label column
+    // is capped at half the row); draw it above the field instead.
+    const int reserve = label_reserve(field);
+    const int w = field_w > 0 ? std::min(field_w, width_)
+                              : std::min(width_, kit::metric(kit::Metric::field_cap));
+    if (commit_) {
+      field->align(FL_ALIGN_TOP_LEFT);
+      field->resize(x_, y_ + reserve, w, field_height(field));
+      place_field_error_line(field);
+    }
+    y_ += reserve + field_height(field) + gap;
+    return;
+  }
+  const int available = width_ - label_col_;
+  const int w = field_w > 0 ? std::min(field_w, available)
+                            : std::min(available, kit::metric(kit::Metric::field_cap));
+  if (commit_) {
+    field->align(FL_ALIGN_LEFT);
+    field->resize(x_ + label_col_, y_, w, field_height(field));
+    place_field_error_line(field);
+  }
+  y_ += kit::metric(kit::Metric::row_pitch);
+}
+
+void RowFlow::row_with_buttons(Fl_Widget *field,
+                               const std::initializer_list<std::pair<Fl_Widget *, int>> buttons) {
+  if (!shown(field))
+    return;
+  const int gap = kit::metric(kit::Metric::gap_dialog);
+  int buttons_w = 0;
+  int count = 0;
+  for (const auto &[button, button_w] : buttons) {
+    if (button == nullptr)
+      continue;
+    buttons_w += (button_w > 0 ? button_w : measured_button_width(button)) + gap;
+    ++count;
+  }
+  if (count > 0)
+    buttons_w -= gap;
+  const int field_w = std::max(0, width_ - label_col_ - buttons_w - (count > 0 ? gap : 0));
+  const int height = field_height(field);
+  const int label_w = measured_label_width(field);
+  if (label_w > 0 && label_w + gap > label_col_) {
+    // Label above the field (see row()); buttons keep their own row below.
+    const int reserve = label_reserve(field);
+    if (commit_) {
+      field->align(FL_ALIGN_TOP_LEFT);
+      field->resize(x_, y_ + reserve, width_, height);
+      place_field_error_line(field);
+      int bx = x_;
+      for (const auto &[button, button_w] : buttons) {
+        if (button == nullptr)
+          continue;
+        const int bw = button_w > 0 ? button_w : measured_button_width(button);
+        button->resize(bx, y_ + reserve + height + gap, bw,
+                       kit::metric(kit::Metric::control_height));
+        bx += bw + gap;
+      }
+    }
+    y_ += reserve + height + gap + kit::metric(kit::Metric::row_pitch);
+    return;
+  }
+  if (commit_) {
+    field->align(FL_ALIGN_LEFT);
+    field->resize(x_ + label_col_, y_, field_w, height);
+    place_field_error_line(field);
+    int bx = x_ + label_col_ + field_w + (count > 0 ? gap : 0);
+    for (const auto &[button, button_w] : buttons) {
+      if (button == nullptr)
+        continue;
+      const int bw = button_w > 0 ? button_w : measured_button_width(button);
+      button->resize(bx, y_, bw, kit::metric(kit::Metric::control_height));
+      bx += bw + gap;
+    }
+  }
+  y_ += kit::metric(kit::Metric::row_pitch);
+}
+
+void RowFlow::pair(Fl_Widget *left, Fl_Widget *right) {
+  if (!shown(left) && !shown(right))
+    return;
+  const int gap = kit::metric(kit::Metric::gap_main);
+  const int half = (width_ - gap) / 2;
+  const int floor_w = kit::scaled(binding_field_floor);
+  const auto fits = [&](Fl_Widget *field) {
+    return !shown(field) || measured_label_width(field) +
+                               kit::metric(kit::Metric::gap_dialog) + floor_w <=
+                               half;
+  };
+  if (!fits(left) || !fits(right)) {
+    row(left);
+    row(right);
+    return;
+  }
+  const auto column = [&](Fl_Widget *field) {
+    return shown(field) ? std::min(half - kit::metric(kit::Metric::gap_dialog) - floor_w,
+                                   measured_label_width(field) +
+                                       kit::metric(kit::Metric::gap_dialog))
+                        : 0;
+  };
+  const int lc_left = column(left);
+  const int lc_right = column(right);
+  if (commit_) {
+    if (shown(left)) {
+      left->align(FL_ALIGN_LEFT);
+      left->resize(x_ + lc_left, y_, half - lc_left, field_height(left));
+      place_field_error_line(left);
+    }
+    if (shown(right)) {
+      right->align(FL_ALIGN_LEFT);
+      right->resize(x_ + half + gap + lc_right, y_, half - gap - lc_right, field_height(right));
+      place_field_error_line(right);
+    }
+  }
+  y_ += kit::metric(kit::Metric::row_pitch);
+}
+
+void RowFlow::plain(Fl_Widget *widget, const int width) {
+  if (!shown(widget))
+    return;
+  place(widget, x_ + label_col_, y_, width > 0 ? width : width_ - label_col_,
+        kit::metric(kit::Metric::control_height));
+  y_ += kit::metric(kit::Metric::row_pitch);
+}
+
+void RowFlow::block(Fl_Widget *widget, const int height) {
+  if (widget == nullptr)
+    return;
+  const int reserve = label_reserve(widget);
+  place(widget, x_, y_ + reserve, width_, height);
+  if (shown(widget))
+    y_ += reserve + height + kit::metric(kit::Metric::gap_dialog);
+}
+
+void RowFlow::block_to_bottom(Fl_Widget *widget, const int min_height) {
+  if (widget == nullptr)
+    return;
+  const int reserve = label_reserve(widget);
+  const int height =
+      bottom_ > y_ + reserve ? std::max(min_height, bottom_ - y_ - reserve - 2) : min_height;
+  block(widget, height);
+}
+
+int layout_main_window(EditorApp &app) {
+  Fl_Scroll *content = app.content;
+  if (content == nullptr)
+    return 0;
+  const int ox = content->x() - content->xposition();
+  const int oy = content->y() - content->yposition();
+  const int margin = kit::metric(kit::Metric::margin);
+  const int gap_main = kit::metric(kit::Metric::gap_main);
+  const int section_gap = kit::metric(kit::Metric::section_gap);
+  const int control_h = kit::metric(kit::Metric::control_height);
+  const int row_pitch = kit::metric(kit::Metric::row_pitch);
+  const int min_list = app.cooldown_page_->list_region_minimum();
+
+  const int vw = std::max(content->w(), kit::scaled(main_client_min_width));
+  const int vh = content->h();
+  const int sidebar_w =
+      std::clamp(vw / 5, kit::metric(kit::Metric::sidebar_min), kit::metric(kit::Metric::sidebar_max));
+  const int detail_left = margin + sidebar_w + gap_main;
+  const int row_w = vw - detail_left - margin;
+  if (row_w <= 0)
+    return vh;
+
+  const int slot_w3 = main_slot_width(vw, margin, detail_left, gap_main);
+  const bool wide = main_layout_wide(vw, slot_w3, kit::metric(kit::Metric::preview_from),
+                                     kit::metric(kit::Metric::slot_min));
+  const bool two_columns = !wide && row_w - gap_main >= kit::scaled(480);
+  const int probe_w = wide ? slot_w3 : (two_columns ? (row_w - gap_main) / 2 : row_w);
+
+  ProfilePage &profile = *app.profile_page_;
+  CooldownPage &cooldown = *app.cooldown_page_;
+  BindingPage &binding = *app.binding_page_;
+  PanelPage &panel = *app.panel_page_;
+  StatusPane &status = *app.status_pane_;
+  LinuxVisualEditor &visual = *app.visual;
+
+  const bool binding_shown =
+      binding.group() != nullptr && binding.group()->visible() != 0;
+
+  const auto measure = [&](const int w, auto &&place_into) {
+    RowFlow flow(0, 0, w, false);
+    place_into(flow);
+    return flow.y();
+  };
+  const int fields_h = measure(probe_w, [&](RowFlow &f) { cooldown.place_fields(f); });
+  const int binding_h =
+      binding_shown ? measure(probe_w, [&](RowFlow &f) { binding.place(f); }) : 0;
+  const int slot1_h = fields_h + (binding_shown ? section_gap + binding_h : 0);
+  const int visual_h = measure(probe_w, [&](RowFlow &f) { visual.place(f); });
+  const int panel_h = measure(probe_w, [&](RowFlow &f) { panel.place(f, !wide); });
+  const int top_h = measure(row_w, [&](RowFlow &f) { profile.place(f); });
+
+  int settings_h = 0;
+  if (wide)
+    settings_h = std::max({slot1_h, visual_h, panel_h});
+  else if (two_columns)
+    settings_h = std::max(slot1_h + section_gap + visual_h, panel_h);
+  else
+    settings_h = slot1_h + section_gap + visual_h + section_gap + panel_h;
+
+  const int footer_h = status.footer_height();
+  const int list_top = margin + top_h + section_gap;
+  const int sidebar_needed = margin + control_h + section_gap + label_reserve(app.profiles) +
+                             kit::scaled(84) + section_gap +
+                             panel.items().minimum_height(sidebar_w) + section_gap +
+                             control_h * 2 + section_gap + row_pitch * 2 + section_gap +
+                             row_pitch * 3;
+  const int needed_h =
+      std::max(list_top + min_list + gap_main + settings_h + section_gap + footer_h + margin,
+               sidebar_needed + section_gap + footer_h + margin);
+  const int content_h = std::max(vh, needed_h);
+  const int footer_top = content_h - margin - footer_h;
+  const int settings_top =
+      main_groups_top(list_top, min_list, gap_main, footer_top - section_gap, settings_h);
+  const int settings_bottom = settings_top + settings_h;
+  const int list_bottom = settings_top - gap_main;
+  const int list_h = list_bottom - list_top;
+
+  if (app.scroll_origin_ != nullptr)
+    app.scroll_origin_->resize(ox, oy, 1, 1);
+
+  // Sidebar: profile commands, the profiles list, then the status panes.
+  {
+    const int sx = margin + ox;
+    const int sy = margin + oy;
+    const int third = (sidebar_w - section_gap * 2) / 3;
+    if (app.new_profile_button_ != nullptr)
+      app.new_profile_button_->resize(sx, sy, third, control_h);
+    if (app.duplicate_profile_button_ != nullptr)
+      app.duplicate_profile_button_->resize(sx + third + section_gap, sy, third, control_h);
+    if (app.delete_profile_button_ != nullptr)
+      app.delete_profile_button_->resize(sx + (third + section_gap) * 2, sy,
+                                         sidebar_w - (third + section_gap) * 2, control_h);
+    const int browsers_top = sy + control_h + section_gap;
+    const int reserve = label_reserve(app.profiles);
+    const int below = section_gap + control_h * 2 + section_gap + row_pitch * 2 + section_gap +
+                      row_pitch * 3;
+    const int items_min = panel.items().minimum_height(sidebar_w);
+    const int avail = footer_top + oy - section_gap - below - browsers_top - reserve;
+    const int extra = avail - kit::scaled(84) - section_gap - items_min;
+    const int browser_h = kit::scaled(84) + std::max(0, extra / 2);
+    const int items_h = items_min + std::max(0, extra - std::max(0, extra / 2));
+    if (app.profiles != nullptr)
+      app.profiles->resize(sx, browsers_top + reserve, sidebar_w, browser_h);
+    const int items_top = browsers_top + reserve + browser_h + section_gap;
+    panel.items().place(sx, items_top, sidebar_w, items_h);
+    const int panes_top = items_top + items_h + section_gap;
+    status.place_sidebar(sx, panes_top, sidebar_w, footer_top + oy - section_gap - panes_top);
+  }
+
+  // Top band: the profile fields.
+  resize_group(profile.group(), detail_left + ox, margin + oy, row_w, top_h);
+  {
+    RowFlow flow(detail_left + ox, margin + oy, row_w, true);
+    profile.place(flow);
+  }
+
+  // Cooldown list row and, while wide, the preview corner.
+  const int list_w = wide ? slot_w3 * 2 + gap_main
+                          : (two_columns ? probe_w : std::min(row_w, kit::scaled(560)));
+  resize_group(cooldown.group(), detail_left + ox, list_top + oy,
+               std::max(list_w, probe_w),
+               (wide ? settings_bottom : settings_top + slot1_h) - list_top);
+  cooldown.place_list(detail_left + ox, list_top + oy, list_w, list_h);
+  // While wide, Position on window and Direct drag sit under the preview and
+  // the panel group grows up to hold them (placed after the group's resize,
+  // which would otherwise move them with it).
+  // The two rows end at the list's bottom edge, so they never reach slot 3.
+  const int position_top = list_top + list_h - (row_pitch + control_h);
+  if (app.preview != nullptr) {
+    const int preview_w = wide ? slot_w3 : 0;
+    const int preview_x = detail_left + list_w + gap_main + ox;
+    app.preview->resize(preview_x, list_top + oy, preview_w,
+                        std::max(0, position_top - section_gap - list_top));
+    if (wide)
+      app.preview->show();
+    else
+      app.preview->hide();
+  }
+
+  // Settings slots.
+  int slot1_x = detail_left;
+  int slot1_w = probe_w;
+  int slot2_x = detail_left;
+  int slot2_w = probe_w;
+  int slot2_top = settings_top;
+  int slot2_h = visual_h;
+  int slot3_x = detail_left;
+  int slot3_w = probe_w;
+  int slot3_top = settings_top;
+  int slot3_h = panel_h;
+  if (wide) {
+    slot1_w = slot2_w = slot3_w = slot_w3;
+    slot2_x = detail_left + slot_w3 + gap_main;
+    slot3_x = detail_left + (slot_w3 + gap_main) * 2;
+    slot2_h = settings_h;
+    slot3_h = settings_h;
+  } else if (two_columns) {
+    slot3_x = detail_left + probe_w + gap_main;
+    slot2_top = settings_top + slot1_h + section_gap;
+    slot3_h = settings_h;
+  } else {
+    slot2_top = settings_top + slot1_h + section_gap;
+    slot3_top = slot2_top + slot2_h + section_gap;
+  }
+
+  { // Slot 1: cooldown fields, then the binding list while advanced shows.
+    resize_group(cooldown.fields_group(), slot1_x + ox, settings_top + oy, slot1_w, fields_h);
+    RowFlow flow(slot1_x + ox, settings_top + oy, slot1_w, true);
+    cooldown.place_fields(flow);
+    if (binding_shown) {
+      binding.group()->show();
+      const int bind_top = settings_top + fields_h + section_gap;
+      const int bind_bottom = wide ? settings_bottom : settings_top + slot1_h;
+      resize_group(binding.group(), slot1_x + ox, bind_top + oy, slot1_w, bind_bottom - bind_top);
+      RowFlow bind(slot1_x + ox, bind_top + oy, slot1_w, true);
+      bind.set_bottom(bind_bottom + oy);
+      binding.place(bind);
+    } else {
+      binding.group()->hide();
+      resize_group(binding.group(), slot1_x + ox, settings_top + fields_h + oy, slot1_w, 0);
+    }
+  }
+
+  // Slot 2: the visual trigger group.
+  resize_group(visual.group(), slot2_x + ox, slot2_top + oy, slot2_w, slot2_h);
+  {
+    RowFlow flow(slot2_x + ox, slot2_top + oy, slot2_w, true);
+    flow.set_bottom(slot2_top + slot2_h + oy);
+    visual.place(flow);
+  }
+
+  // Slot 3: panels, their fields and the panel items.
+  const int panel_top =
+      wide && app.preview != nullptr ? std::min(position_top, slot3_top) : slot3_top;
+  resize_group(panel.group(), slot3_x + ox, panel_top + oy, slot3_w,
+               slot3_top + slot3_h - panel_top);
+  {
+    RowFlow flow(slot3_x + ox, slot3_top + oy, slot3_w, true);
+    flow.set_bottom(slot3_top + slot3_h + oy);
+    panel.place(flow, !wide);
+  }
+  if (wide && app.preview != nullptr)
+    panel.place_position(slot3_x + ox, position_top + oy, slot3_w);
+
+  status.place_footer(detail_left + ox, footer_top + oy, row_w);
+  // FLTK keeps a stale (possibly negative) scroll offset when the window
+  // grows after scrolling; clamp to the laid-out range so no blank band
+  // appears above the content.
+  {
+    int laid_w = 0;
+    int laid_h = content_h;
+    for (int i = 0; i < content->children(); ++i) {
+      const Fl_Widget *child = content->child(i);
+      laid_w = std::max(laid_w, child->x() + child->w() - content->x() +
+                                    content->xposition());
+      laid_h = std::max(laid_h, child->y() + child->h() - content->y() +
+                                    content->yposition());
+    }
+    const int max_x = std::max(0, laid_w - vw);
+    const int max_y = std::max(0, laid_h - vh);
+    content->scroll_to(std::clamp(content->xposition(), 0, max_x),
+                       std::clamp(content->yposition(), 0, max_y));
+  }
+  return needed_h;
+}
+
+void EditorApp::relayout_main() {
+  const int needed = layout_main_window(*this);
+  EditorWindow &win = window;
+  const int viewport_h = win.h() - EditorMenus::bar_height;
+  const int delta = needed - viewport_h;
+  if (delta <= 0)
+    return;
+  int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
+  Fl::screen_work_area(work_x, work_y, work_w, work_h, win.screen_num());
+  const int decorations = win.decorated_h() - win.h();
+  const int max_h = std::max(win.h(), work_h - decorations);
+  const int want_h = std::min(win.h() + delta, max_h);
+  if (want_h > win.h()) {
+    // Keep the grown frame inside the work area: move the window up when its
+    // bottom edge would leave the screen, never above the work-area top.
+    const int frame_side = std::max(0, (win.decorated_w() - win.w()) / 2);
+    const int frame_top = std::max(0, decorations - frame_side);
+    const int lowest_y = work_y + work_h - frame_side - want_h;
+    const int new_y = std::max(work_y + frame_top, std::min(win.y(), lowest_y));
+    win.resize(win.x(), new_y, win.w(), want_h);
+    // Growing the window resizes the Fl_Scroll, and FLTK's resize handling
+    // can leave a negative scroll offset; clamp again to the laid extent.
+    if (content != nullptr) {
+      int laid_w = 0, laid_h = 0;
+      for (int i = 0; i < content->children(); ++i) {
+        const Fl_Widget *child = content->child(i);
+        laid_w = std::max(laid_w, child->x() + child->w() - content->x() +
+                                      content->xposition());
+        laid_h = std::max(laid_h, child->y() + child->h() - content->y() +
+                                      content->yposition());
+      }
+      content->scroll_to(
+          std::clamp(content->xposition(), 0,
+                     std::max(0, laid_w - content->w())),
+          std::clamp(content->yposition(), 0,
+                     std::max(0, laid_h - content->h())));
+    }
+  }
+}
+
+} // namespace layerc::editor

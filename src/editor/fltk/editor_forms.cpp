@@ -1,7 +1,6 @@
 #include "editor_app.hpp"
 #include "accessible_widgets.hpp"
 #include "profile_edit.hpp"
-#include "profile_mutations.hpp"
 #include "platform/editor_options.hpp"
 
 #include <FL/Fl.H>
@@ -14,7 +13,8 @@
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Multiline_Output.H>
 #include "editor_scroll.hpp"
-#include <FL/Fl_Tabs.H>
+#include "../editor_layout_rules.hpp"
+#include "main_layout.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -41,6 +41,12 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   menus = std::make_unique<EditorMenus>(*this, window);
   content = new EditorScroll(0, 0, window.w(), window.h() - EditorMenus::bar_height);
   content->begin();
+  // Fl_Scroll derives its scroll position from the visible children bounds
+  // on every draw; this 1x1 marker pins the extent origin to the scroll
+  // origin so the position clamps at zero instead of negative top/left
+  // margins. It draws nothing (FL_NO_BOX, no label).
+  scroll_origin_ = new Fl_Box(0, 0, 1, 1);
+  scroll_origin_->box(FL_NO_BOX);
   FormBuilder builder(*this);
   auto button = [&](int x, int y, int width, const char *label, EditorCommand action) {
     return builder.button(x, y, width, label, action);
@@ -54,40 +60,43 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   // window without scrolling; smaller windows scroll instead of overlapping.
   auto *new_profile = button(15, 15, 70, "&New", EditorCommand::new_profile);
   new_profile->shortcut(FL_CTRL | 'n');
+  new_profile_button_ = new_profile;
   accessibility::describe_with_tooltip(*new_profile, "New profile (Ctrl+N)");
-  button(90, 15, 85, "Duplicate", EditorCommand::duplicate);
-  accessibility::describe_with_tooltip(*button(180, 15, 75, "Delete", EditorCommand::delete_profile),
-                                       "Delete profile");
+  duplicate_profile_button_ = button(90, 15, 85, "Duplicate", EditorCommand::duplicate);
+  delete_profile_button_ = button(180, 15, 75, "Delete", EditorCommand::delete_profile);
+  accessibility::describe_with_tooltip(*delete_profile_button_, "Delete profile");
   profiles = browser(15, 70, 240, 300, "Profiles", EditorMenuContext::profiles);
-  button(15, 380, 115, "Toggle saved", EditorCommand::toggle_enabled);
-  button(140, 380, 115, "&Import...", EditorCommand::import_profiles);
-  button(15, 416, 115, "Export JSON...", EditorCommand::export_json);
-  button(140, 416, 115, "Export pack...", EditorCommand::export_pack);
+  // Long rows clip at the list edge; a horizontal scrollbar never shows.
+  profiles->has_scrollbar(Fl_Browser_::VERTICAL);
   status_pane_ = std::make_unique<StatusPane>(*this);
   status_pane_->build_modules(builder, 15, 474, 240, 72);
 
-  tabs = new EditorTabs(270, 15, 775, 435);
-  tabs->begin();
   profile_page_ = std::make_unique<ProfilePage>(*this);
   profile_page_->build(builder);
   profile_tab = profile_page_->group();
-
+  profile_tab->copy_label("");
   cooldown_page_ = std::make_unique<CooldownPage>(*this);
   cooldown_page_->build(builder);
   cooldown_tab = cooldown_page_->group();
-
+  cooldown_tab->copy_label("");
   binding_page_ = std::make_unique<BindingPage>(*this);
   binding_page_->build(builder);
   binding_tab = binding_page_->group();
-
+  binding_tab->copy_label("");
+  if (!advanced_shown_) binding_tab->hide();
   panel_page_ = std::make_unique<PanelPage>(*this);
   panel_page_->build(builder);
   panel_tab = panel_page_->group();
+  panel_tab->copy_label("");
+  if (auto *items_group = panel_page_->items().group(); items_group != nullptr &&
+      items_group->parent() != nullptr && profiles != nullptr &&
+      profiles->parent() != nullptr) {
+    items_group->parent()->remove(items_group);
+    auto *sidebar_parent = profiles->parent();
+    sidebar_parent->insert(*items_group, sidebar_parent->find(profiles) + 1);
+  }
   automation = std::make_unique<LinuxAutomationEditor>(*this);
   visual = std::make_unique<LinuxVisualEditor>(*this);
-  tabs->end();
-  active_tab_ = profile_tab;
-  tabs->callback([](Fl_Widget *, void *data) { static_cast<EditorApp *>(data)->tab_changed(); }, this);
   preview = new PanelPreview(270, 460, 775, 190, *this);
   status_pane_->build_footer(builder);
   content->end();
@@ -95,7 +104,13 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   window.end();
   // Keep the authored form geometry intact, with both-axis scrolling on a
   // smaller screen or at HiDPI rather than clipping or overlapping controls.
-  window.size_range(640, 480);
+  window.size_range(kit::scaled(main_client_min_width), kit::scaled(560));
+  {
+    const int want_w = kit::scaled(1200);
+    const int want_h = kit::scaled(800);
+    window.size(std::min(want_w, Fl::w()), std::min(want_h, Fl::h()));
+  }
+  relayout_main();
   window.resizable(content);
   window.callback([](Fl_Widget *, void *data) {
     auto &app = *static_cast<EditorApp *>(data);
@@ -151,17 +166,38 @@ void EditorApp::fill_lists() {
   binding_page_->fill_list(profile, binding_index_);
 }
 
+namespace {
+// Fl_Tabs::deactivate cascaded to every tab page; Fl_Group does not, so page
+// activation walks the subtree to keep effective (active_r) state identical.
+void set_active_recursive(const Fl_Widget *widget, const bool active) {
+  if (widget == nullptr) return;
+  auto *mutable_widget = const_cast<Fl_Widget *>(widget);
+  if (active)
+    mutable_widget->activate();
+  else
+    mutable_widget->deactivate();
+  if (const auto *group = widget->as_group())
+    for (int i = 0; i < group->children(); ++i) set_active_recursive(group->child(i), active);
+}
+} // namespace
+
 void EditorApp::refresh_forms() {
   if (automation) automation->refresh();
   if (visual) visual->refresh();
   if (!session.has_document()) {
-    tabs->deactivate();
+    for (auto *page : {profile_tab, cooldown_tab, binding_tab, panel_tab})
+      set_active_recursive(page, false);
     profile_page_->show(nullptr);
     status_pane_->set_modules(StatusKind::information, "No open profile.");
     return;
   }
-  tabs->activate();
+  for (auto *page : {profile_tab, cooldown_tab, binding_tab, panel_tab})
+    set_active_recursive(page, true);
   const auto &profile = session.document().profile();
+  // Cascade activation must not undo fill_list's per-page deactivation
+  // (for example the last-item Remove button and its reason).
+  cooldown_page_->fill_list(profile, cooldown_index());
+  panel_page_->fill_list(profile, panel_index());
   profile_page_->show(profile);
   cooldown_page_->show(profile, cooldown_index());
   panel_page_->show(profile, panel_index());

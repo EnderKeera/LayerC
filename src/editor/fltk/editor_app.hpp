@@ -72,6 +72,7 @@ class EditorApp final {
 public:
   EditorApp();
   ~EditorApp();
+  void relayout_main();
   EditorSession session;
   // The root owns its shell widgets; each page/dialog owns its private controls.
   // Test-only access is confined to EditorAppTestAccess.
@@ -79,7 +80,12 @@ private:
   EditorWindow window{*this, 1080, 790, nullptr};
   Fl_Scroll *content{};
   Fl_Hold_Browser *profiles{};
-  Fl_Tabs *tabs{};
+  // 1x1 FL_NO_BOX first child of `content`, placed at the scroll origin on
+  // every layout so Fl_Scroll never derives a negative position.
+  Fl_Box *scroll_origin_{};
+  Fl_Button *new_profile_button_{};
+  Fl_Button *duplicate_profile_button_{};
+  Fl_Button *delete_profile_button_{};
   Fl_Group *profile_tab{}, *cooldown_tab{}, *binding_tab{}, *panel_tab{};
 
   PanelPreview *preview{};
@@ -131,7 +137,6 @@ public:
   void module_fields_changed(bool pending);
   void field_changed(Fl_Widget *widget);
   void selection_changed(Fl_Widget *widget);
-  void tab_changed();
   [[nodiscard]] bool apply_fields(bool text_change = false);
   [[nodiscard]] bool save();
   [[nodiscard]] bool flush_autosave();
@@ -171,7 +176,6 @@ private:
   std::string last_announced_;
   int binding_index_{-1};
   Fl_Widget *last_field_{};
-  Fl_Group *active_tab_{};
   bool pending_fields_{};
   bool saving_{};
   bool advanced_shown_{};
@@ -239,6 +243,7 @@ private:
   friend class ProfilePage;
   friend class PanelPreview;
   friend class PanelPage;
+  friend int layout_main_window(EditorApp &);
   friend class LinuxAutomationEditor;
   friend struct EditorCommandRegistry;
   friend struct EditorAppTestAccess;

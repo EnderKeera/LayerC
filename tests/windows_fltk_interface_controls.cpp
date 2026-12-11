@@ -9,7 +9,6 @@
 #include "test_support.hpp"
 
 #include <FL/Fl_Input.H>
-#include <FL/Fl_Tabs.H>
 #include <FL/Fl_Tooltip.H>
 #include <windows.h>
 
@@ -72,10 +71,8 @@ int handle_event(Fl_Widget &widget, const int event, const int key = 0,
 
 bool switch_to(editor::EditorApp &app, const std::string_view label) {
   auto *page = find_widget(*app.main_window(), label);
-  auto *tabs = page ? dynamic_cast<Fl_Tabs *>(page->parent()) : nullptr;
-  if (!expect(tabs, "editor tab container")) return false;
-  tabs->value(page);
-  app.tab_changed();
+  if (!expect(page && page->as_group(), "editor page")) return false;
+  editor::EditorAppTestAccess::show_page(app, page->as_group());
   return true;
 }
 

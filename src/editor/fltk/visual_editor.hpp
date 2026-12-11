@@ -6,6 +6,7 @@ class Fl_Group;
 
 namespace layerc::editor {
 class EditorApp;
+class RowFlow;
 struct TaskCandidate;
 class LinuxVisualEditor final {
 public:
@@ -18,6 +19,7 @@ public:
   // View > Show advanced settings: remembered and applied when built.
   void show_advanced(bool shown);
   void calibrate_task(const TaskCandidate &task);
+  void place(RowFlow &flow);
 private:
   void ensure_impl();
   struct Impl;

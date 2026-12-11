@@ -491,16 +491,16 @@ void fltk_kit_main_control_geometry() {
   app.show();
   Fl::check();
   expect(kit::body() == FL_NORMAL_SIZE, "desktop font installation sets the kit body");
-  auto *tabs = Access::tabs(app);
-  if (!expect(tabs != nullptr && tabs->children() >= 5, "metric fixture owns the editor pages")) return;
-  for (int i = 0; i < tabs->children(); ++i) {
-    if (auto *page = dynamic_cast<Fl_Group *>(tabs->child(i))) {
-      tabs->value(page);
-      app.tab_changed();
+  Fl_Group *pages[]{Access::profile_tab(app), Access::cooldown_tab(app), Access::binding_tab(app),
+                    Access::panel_tab(app), Access::visual(app)->group()};
+  bool all_pages = true;
+  for (auto *page : pages) all_pages = all_pages && page != nullptr;
+  if (!expect(all_pages, "metric fixture owns the editor pages")) return;
+  for (auto *page : pages) {
+      Access::show_page(app, page);
       Fl::check();
       expect(page->visible_r(), "the page under inspection is visible");
       inspect_surface(*app.main_window(), name(*page));
-    }
   }
   // Tools > Automation... hosts the automation controls in a tool window.
   app.command(editor::EditorCommand::automation);
@@ -510,6 +510,9 @@ void fltk_kit_main_control_geometry() {
     inspect_surface(*automation->window(), "Automation");
     automation->window()->hide();
   }
+  // Showing the binding page turned advanced settings on; Linux caches that
+  // choice per process, so restore it before later cases in this binary.
+  app.set_advanced_shown(false);
   app.main_window()->hide();
 }
 

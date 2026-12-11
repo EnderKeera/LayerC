@@ -143,9 +143,7 @@ void setup(editor::EditorApp &app) {
     return std::nullopt;
   }), "item fixture installs one validated base/module transaction");
   app.refresh();
-  auto *tabs = editor::EditorAppTestAccess::tabs(app);
-  tabs->value(editor::EditorAppTestAccess::panel_tab(app));
-  app.tab_changed();
+  editor::EditorAppTestAccess::show_page(app, editor::EditorAppTestAccess::panel_tab(app));
   Fl::check();
 }
 void add(editor::EditorApp &app, const int kind,
@@ -313,27 +311,48 @@ void panel_items_fit_their_fields() {
     if (!expect(list && list->parent() && list->parent()->parent(),
                 "the item list sits in its group" + at)) return;
     Fl_Group &group = *list->parent();
-    Fl_Group &fields = *group.parent();
     int label_width = 0, label_height = 0;
     list->measure_label(label_width, label_height);
     const int label_top = list->y() - label_height;
-    int row_bottom = 0;
-    for (const Fl_Widget *row :
-         {static_cast<Fl_Widget *>(field<Fl_Check_Button>(fields, "Show bar text")),
-          static_cast<Fl_Widget *>(field<Fl_Button>(fields, "Colours...")),
-          static_cast<Fl_Widget *>(field<Fl_Check_Button>(fields, "Hide bars when ready"))}) {
-      if (!expect(row != nullptr, "the row above the list exists" + at)) return;
-      row_bottom = std::max(row_bottom, row->y() + row->h());
-    }
-    expect(label_height > 0 && label_top >= row_bottom + editor::kit::metric(editor::kit::Metric::gap_dialog) &&
-               label_top >= group.y(),
-           "the label starts one group gap under the row above" + at);
+    auto *profiles = Access::profiles(app);
+    expect(label_height > 0 &&
+               label_top >= group.y() + editor::kit::metric(editor::kit::Metric::gap_dialog) &&
+               profiles != nullptr && group.x() == profiles->x() && group.w() == profiles->w() &&
+               group.y() >= profiles->y() + profiles->h() +
+                                editor::kit::metric(editor::kit::Metric::section_gap),
+           "the label starts one group gap under the group top, in the sidebar under Profiles" + at);
     const auto inside = [](const Fl_Widget &outer, const Fl_Widget &inner) {
       return inner.x() >= outer.x() && inner.y() >= outer.y() &&
              inner.x() + inner.w() <= outer.x() + outer.w() &&
              inner.y() + inner.h() <= outer.y() + outer.h();
     };
-    expect(inside(fields, group), "the item group stays in the panel fields" + at);
+    auto *content = Access::content(app);
+    int laid_bottom = 0;
+    if (content != nullptr)
+      for (int index = 0; index < content->children(); ++index) {
+        const Fl_Widget *child = content->child(index);
+        laid_bottom = std::max(laid_bottom,
+                               child->y() + child->h() -
+                                   (content->y() - content->yposition()));
+      }
+    const bool scrolls = content != nullptr && laid_bottom > content->h();
+    const int group_rel_x = content != nullptr
+                                ? group.x() - (content->x() - content->xposition())
+                                : group.x();
+    const int group_rel_bottom =
+        content != nullptr ? group.y() + group.h() -
+                                 (content->y() - content->yposition())
+                           : group.y() + group.h();
+    const bool inside_window =
+        group.window() != nullptr && inside(*group.window(), group);
+    const bool in_scroll_range =
+        content != nullptr && group_rel_x >= content->x() &&
+        group_rel_x + group.w() <= content->x() + content->w() &&
+        group_rel_bottom <= laid_bottom;
+    expect(scrolls ? in_scroll_range : inside_window,
+           scrolls ? "the item group lies in the content scroll range (horizontally "
+                     "inside the viewport) when the content scrolls" + at
+                   : "the item group stays in the window" + at);
     struct Box { int x, y, w, h; };
     std::vector<Box> boxes{{list->x(), label_top, label_width, label_height}};
     bool contained = true;
@@ -365,6 +384,9 @@ void panel_items_fit_their_fields() {
         const auto &b = boxes[second];
         apart = apart && (a.x + a.w <= b.x || b.x + b.w <= a.x ||
                           a.y + a.h <= b.y || b.y + b.h <= a.y);
+        if (a.x + a.w > b.x && b.x + b.w > a.x && a.y + a.h > b.y && b.y + b.h > a.y)
+          std::fprintf(stderr, "items overlap: %d,%d %dx%d vs %d,%d %dx%d\n", a.x, a.y, a.w, a.h,
+                       b.x, b.y, b.w, b.h);
       }
     expect(apart, "the label band, list, reason line and actions never overlap" + at);
     if (!expect(reason != nullptr, "the disabled reason line exists" + at)) return;
@@ -670,8 +692,7 @@ void linux_editor_item_preview_and_active_duration() {
   Fixture fixture;
   editor::EditorApp app;
   setup(app);
-  auto *tabs = editor::EditorAppTestAccess::tabs(app);
-  tabs->value(editor::EditorAppTestAccess::cooldown_tab(app)); app.tab_changed();
+  editor::EditorAppTestAccess::show_page(app, editor::EditorAppTestAccess::cooldown_tab(app));
   auto *duration = editor::EditorAppTestAccess::active_duration(app);
   duration->value("1.25"); app.field_changed(duration);
   expect(app.session.document().profile().cooldowns.front().active_duration ==
@@ -680,7 +701,7 @@ void linux_editor_item_preview_and_active_duration() {
   expect(app.session.document().profile().cooldowns.front().active_duration ==
              core::Milliseconds(1250), "invalid duration leaves accepted timing unchanged");
   app.command(editor::EditorCommand::undo); // explicitly discards the invalid field buffer
-  tabs->value(editor::EditorAppTestAccess::panel_tab(app)); app.tab_changed();
+  editor::EditorAppTestAccess::show_page(app, editor::EditorAppTestAccess::panel_tab(app));
   add(app, 3, [](Fl_Group &dialog) {
     required<Fl_Input>(dialog, "Counter maximum (optional)").value("8");
     choose(dialog, "Counter display", 1);

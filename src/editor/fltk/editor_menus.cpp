@@ -127,6 +127,11 @@ EditorWindow::EditorWindow(EditorApp &app, int width, int height, const char *ti
   keyboard_owners().push_back(this);
   Fl::event_dispatch(dispatch);
 }
+void EditorWindow::resize(const int x, const int y, const int w, const int h) {
+  Fl_Double_Window::resize(x, y, w, h);
+  app_.relayout_main();
+}
+
 EditorWindow::~EditorWindow() {
   auto &owners = keyboard_owners();
   owners.erase(std::remove(owners.begin(), owners.end(), this), owners.end());

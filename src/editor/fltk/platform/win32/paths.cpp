@@ -37,7 +37,7 @@ std::string_view editor_product_line() noexcept { return "Windows editor"; }
 const char *editor_options_text() noexcept { return nullptr; }
 
 const char *visual_tab_note() noexcept {
-  return "The Visual tab calibrates visual recognition. Game Bar companion data are preserved.";
+  return "Calibrate a matching target in Visual trigger calibrates visual recognition. Game Bar companion data are preserved.";
 }
 
 const char *placement_drag_note() noexcept {

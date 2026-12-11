@@ -885,10 +885,9 @@ void panel_contrast_line_follows_colors() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; app.build();
   Access::window(app).show(); Fl::check();
-  auto *tabs = Access::tabs(app);
   auto *panel = Access::panel_tab(app);
-  if (!expect(tabs && panel, "the Panels tab exists")) return;
-  tabs->value(panel); app.tab_changed();
+  if (!expect(panel, "the Panels page exists")) return;
+  Access::show_page(app, panel);
   auto *line = Access::contrast_line(app);
   auto *panels = Access::panels(app);
   if (!expect(line && panels, "the Panels page owns a contrast line")) return;

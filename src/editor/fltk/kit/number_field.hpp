@@ -25,6 +25,8 @@ public:
   NumberField(int x, int y, int width, const char *label, NumberFieldDomain domain,
               const char *step_description);
   int handle(int event) override;
+  // Move the error line directly below the field after layout places it.
+  void place_error_line();
   // Create the optional error line as a sibling in the field's owning group.
   void add_error_line();
   void error(std::string_view message);

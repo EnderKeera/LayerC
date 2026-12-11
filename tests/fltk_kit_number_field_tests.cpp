@@ -46,8 +46,7 @@ struct NumberFixture {
   ~NumberFixture() { if (Access::window(app).shown()) Access::window(app).hide(); }
 
   void select(Fl_Group *page) {
-    Access::tabs(app)->value(page);
-    app.tab_changed();
+    Access::show_page(app, page);
   }
 
   [[nodiscard]] core::Milliseconds duration() const {

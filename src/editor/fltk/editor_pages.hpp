@@ -62,6 +62,8 @@ private:
   EditorApp &app_;
 };
 
+class RowFlow;
+
 // The status column and footer: the outcome panes, the module-fault pane, the
 // accessibility label and the history/save buttons.
 class StatusPane final {
@@ -74,6 +76,9 @@ public:
   void set_modules(StatusKind kind, const std::string &text);
   void set_accessibility(const std::string &text);
   void set_history(bool undo_active, bool redo_active);
+  [[nodiscard]] int footer_height() const;
+  void place_sidebar(int x, int y, int width, int height);
+  void place_footer(int x, int y, int width);
   [[nodiscard]] std::string accessibility_text() const;
 private:
   friend struct EditorAppTestAccess;
@@ -91,6 +96,8 @@ private:
   Fl_Box *accessibility_status_{};
   Fl_Button *undo_button_{};
   Fl_Button *redo_button_{};
+  Fl_Button *save_button_{};
+  Fl_Button *daemon_button_{};
 };
 
 // The Profile tab: identity, executable and window matching fields.
@@ -108,6 +115,7 @@ public:
   void show_advanced(bool shown);
   void read(layerc::core::GameProfile &candidate) const;
   void focus_name();
+  void place(RowFlow &flow);
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
 private:
   friend struct EditorAppTestAccess;
@@ -130,7 +138,9 @@ private:
   Fl_Input *window_class_{};
   Fl_Input *window_title_{};
   Fl_Input *profile_id_{};
+  Fl_Output *profile_id_output_{};
   Fl_Button *browse_{};
+  Fl_Box *note_{};
 };
 
 // The Cooldowns tab: the list, its buttons and the selected-item fields,
@@ -149,6 +159,10 @@ public:
   void focus_name();
   // View > Show advanced settings: charges and binding policies.
   void show_advanced(bool shown);
+  void place_list(int x, int y, int width, int height);
+  [[nodiscard]] int list_region_minimum() const;
+  void place_fields(RowFlow &flow);
+  [[nodiscard]] Fl_Group *fields_group() const { return cooldown_fields_; }
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
 private:
@@ -182,6 +196,7 @@ private:
   Fl_Button *capture_hid_{};
   Fl_Output *cooldown_id_{};
   Fl_Output *groups_{};
+  Fl_Button *add_button_{};
 };
 
 // The Bindings tab: the list and the key/mouse inputs. Binding a chord to a
@@ -196,6 +211,7 @@ public:
   [[nodiscard]] std::string key_code() const;
   [[nodiscard]] int mouse() const;
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
+  void place(RowFlow &flow);
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
 private:
   friend struct EditorAppTestAccess;
@@ -207,6 +223,9 @@ private:
   ContextBrowser *bindings_{};
   Fl_Input *key_code_{};
   Fl_Choice *mouse_button_{};
+  Fl_Button *remove_button_{};
+  Fl_Button *add_key_button_{};
+  Fl_Button *add_mouse_button_{};
 };
 
 // The Panels tab: the list, its buttons and the placement fields.
@@ -215,6 +234,8 @@ public:
   explicit PanelPage(EditorApp &app) noexcept : app_(app), items_(app) {}
   void build(FormBuilder &builder);
   [[nodiscard]] Fl_Group *group() const { return panel_tab_; }
+  [[nodiscard]] PanelItemsControls &items() { return items_; }
+  [[nodiscard]] const PanelItemsControls &items() const { return items_; }
   void clear_list();
   void fill_list(const layerc::core::GameProfile &profile,
                  std::optional<std::size_t> selected);
@@ -228,6 +249,8 @@ public:
   [[nodiscard]] bool direct_drag_enabled() const;
   // Recomputes the overlay contrast line from the colour fields' text.
   void update_contrast();
+  void place(RowFlow &flow, bool with_position);
+  void place_position(int x, int y, int width);
 private:
   friend struct EditorAppTestAccess;
   void set_contrast(const std::string &line);
@@ -240,6 +263,9 @@ private:
   Fl_Choice *layout_{}, *style_{};
   Fl_Check_Button *show_text_{}, *hide_ready_{};
   PanelItemsControls items_;
+  Fl_Button *add_button_{};
+  Fl_Button *remove_button_{};
+  Fl_Button *colours_button_{};
   Fl_Button *position_button_{};
   Fl_Check_Button *direct_drag_{}; // on_window_edit_sessions() only
   EditorStatusMark *contrast_mark_{};

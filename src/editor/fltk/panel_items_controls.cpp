@@ -51,8 +51,9 @@ std::string reason_line(const bool full, const bool opaque, const bool last) {
 
 // The height of `text` wrapped as `widget` draws an inside label
 // (Fl_Widget::draw_label insets a left-aligned label by 3 px a side).
-int wrapped_label_height(const Fl_Widget &widget, const std::string &text) {
-  int width = widget.w() - Fl::box_dw(widget.box());
+int wrapped_label_height(const Fl_Widget &widget, const std::string &text,
+                         const int outer_width) {
+  int width = outer_width - Fl::box_dw(widget.box());
   if (width > 11 && (widget.align() & (FL_ALIGN_LEFT | FL_ALIGN_RIGHT)) != 0) width -= 6;
   int height = 0;
   fl_font(widget.labelfont(), widget.labelsize());
@@ -67,6 +68,7 @@ void PanelItemsControls::build(const int top, const int bottom) {
   // Created in focus order, then laid out from their measured text.
   items_ = new kit::ListBrowser(500, top, 355, 0, "Panel items (ordered)");
   items_->align(FL_ALIGN_TOP_LEFT);
+  items_->has_scrollbar(Fl_Browser_::VERTICAL);
   reason_ = make_disabled_reason(500, top, 355, 0);
   items_->callback([](Fl_Widget *, void *data) {
     static_cast<PanelItemsControls *>(data)->select();
@@ -130,11 +132,85 @@ void PanelItemsControls::build(const int top, const int bottom) {
   reason_->resize(items_->x(), bottom, list_width, 0);
   int reason_height = line_height;
   for (const auto &line : {reason_line(true, true, false), reason_line(false, true, true)})
-    reason_height = std::max(reason_height, wrapped_label_height(*reason_, line));
+    reason_height = std::max(reason_height, wrapped_label_height(*reason_, line, list_width));
   const int reason_y = bottom - reason_height;
   const int list_y = band + line_height;
   reason_->resize(items_->x(), reason_y, list_width, reason_height);
   items_->resize(items_->x(), list_y, list_width, reason_y - list_y);
+}
+
+namespace {
+bool thirds_fit(const int width, Fl_Button *const (&actions)[3]) {
+  const int gap = kit::metric(kit::Metric::gap_dialog);
+  const int third = (width - 2 * gap) / 3;
+  for (Fl_Button *action : actions) {
+    if (action == nullptr)
+      return false;
+    int w = 0, h = 0;
+    action->measure_label(w, h);
+    const int caption = w + Fl::box_dw(action->box()) +
+                        2 * kit::metric(kit::Metric::button_text_pad);
+    if (caption > third)
+      return false;
+  }
+  return true;
+}
+} // namespace
+
+int PanelItemsControls::minimum_height(const int width) const {
+  if (items_ == nullptr)
+    return kit::scaled(84);
+  const int gap = kit::metric(kit::Metric::gap_dialog);
+  int label_width = 0, line_height = 0;
+  items_->measure_label(label_width, line_height);
+  int reason_height = line_height;
+  if (reason_ != nullptr)
+    for (const auto &line : {reason_line(true, true, false), reason_line(false, true, true)})
+      reason_height = std::max(reason_height, wrapped_label_height(*reason_, line, width));
+  const int list_min = kit::scaled(84);
+  Fl_Button *const top_row[3] = {add_, edit_, remove_};
+  const int rows = thirds_fit(width, top_row) ? 2 : 3;
+  const int pitch = kit::metric(kit::Metric::row_pitch);
+  const int ch = kit::metric(kit::Metric::control_height);
+  return gap + line_height + list_min + gap + (rows - 1) * pitch + ch + gap + reason_height;
+}
+
+void PanelItemsControls::place(const int x, const int y, const int width, const int height) {
+  if (group_ == nullptr || height <= 0)
+    return;
+  group_->resize(x, y, width, height);
+  const int gap = kit::metric(kit::Metric::gap_dialog);
+  const int bottom = y + height;
+  int label_width = 0, line_height = 0;
+  items_->measure_label(label_width, line_height);
+  const int pitch = kit::metric(kit::Metric::row_pitch);
+  const int ch = kit::metric(kit::Metric::control_height);
+  int reason_height = line_height;
+  for (const auto &line : {reason_line(true, true, false), reason_line(false, true, true)})
+    reason_height = std::max(reason_height, wrapped_label_height(*reason_, line, width));
+  const int reason_y = bottom - reason_height;
+  Fl_Button *const top_row[3] = {add_, edit_, remove_};
+  const bool thirds = thirds_fit(width, top_row);
+  const int rows = thirds ? 2 : 3;
+  const int buttons_bottom = reason_y - gap;
+  const int first_row_y = buttons_bottom - ch - (rows - 1) * pitch;
+  const int half = (width - gap) / 2;
+  if (thirds) {
+    const int third = (width - 2 * gap) / 3;
+    add_->resize(x, first_row_y, third, ch);
+    edit_->resize(x + third + gap, first_row_y, third, ch);
+    remove_->resize(x + 2 * (third + gap), first_row_y, width - 2 * (third + gap), ch);
+  } else {
+    add_->resize(x, first_row_y, half, ch);
+    edit_->resize(x + half + gap, first_row_y, width - half - gap, ch);
+    remove_->resize(x, first_row_y + pitch, width, ch);
+  }
+  const int move_y = first_row_y + (rows - 1) * pitch;
+  up_->resize(x, move_y, half, ch);
+  down_->resize(x + half + gap, move_y, width - half - gap, ch);
+  reason_->resize(x, reason_y, width, reason_height);
+  const int list_y = y + gap + line_height;
+  items_->resize(x, list_y, width, std::max(0, first_row_y - gap - list_y));
 }
 
 void PanelItemsControls::show(const core::GameProfile &profile,

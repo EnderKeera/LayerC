@@ -17,7 +17,6 @@
 #include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Multiline_Output.H>
-#include <FL/Fl_Tabs.H>
 
 #include <algorithm>
 #include <limits>
@@ -43,6 +42,7 @@ void EditorApp::set_advanced_shown(const bool shown) {
     report(StatusKind::warning,
            "Could not save the advanced-settings view preference.");
   apply_advanced_view();
+  relayout_main();
   if (menus) menus->update();
   window.redraw();
 }
@@ -229,16 +229,6 @@ void EditorApp::selection_changed(Fl_Widget *widget) {
     binding_index_ = target - 1;
   refresh_forms();
   preview->redraw();
-  menus->update();
-}
-void EditorApp::tab_changed() {
-  auto *next = tabs->value();
-  if (next == active_tab_) return;
-  if (!apply_fields()) { tabs->value(active_tab_); return; }
-  session.end_text_edit();
-  last_field_ = nullptr;
-  active_tab_ = static_cast<Fl_Group *>(next);
-  refresh_forms();
   menus->update();
 }
 bool EditorApp::save() {

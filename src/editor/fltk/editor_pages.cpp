@@ -183,13 +183,13 @@ void StatusPane::build_modules(FormBuilder &builder, const int x, const int y,
 }
 
 void StatusPane::build_footer(FormBuilder &builder) {
-  (void)builder.button(15, 722, 100, "&Save", EditorCommand::save)
-      ->shortcut(FL_CTRL | 's');
+  save_button_ = builder.button(15, 722, 100, "&Save", EditorCommand::save);
+  save_button_->shortcut(FL_CTRL | 's');
   undo_button_ = builder.button(125, 722, 80, "&Undo", EditorCommand::undo);
   undo_button_->shortcut(FL_CTRL | 'z');
   redo_button_ = builder.button(215, 722, 80, "&Redo", EditorCommand::redo);
   redo_button_->shortcut(FL_CTRL | FL_SHIFT | 'z');
-  (void)builder.button(305, 722, 130, "LayerD status", EditorCommand::refresh);
+  daemon_button_ = builder.button(305, 722, 130, "LayerD status", EditorCommand::refresh);
   status_mark_ = new EditorStatusMark(270, 676, 18, 38);
   status_ = new EditorField<Fl_Multiline_Output>(288, 676, 757, 38, "Save / reload outcome");
   status_->wrap(1);
@@ -248,10 +248,10 @@ void ProfilePage::build(FormBuilder &builder) {
   if constexpr (windows_editor_keys) {
     profile_id_ = builder.input(660, 80, 370, "Profile ID");
   } else {
-    auto *id = new EditorField<Fl_Multiline_Output>(660, 80, 370, 30, "Profile ID (read-only)");
-    id->wrap(1);
-    id->align(FL_ALIGN_TOP_LEFT);
-    profile_id_ = id;
+    profile_id_output_ = new EditorField<Fl_Multiline_Output>(660, 80, 370, 30, "Profile ID (read-only)");
+    profile_id_output_->wrap(1);
+    profile_id_output_->align(FL_ALIGN_TOP_LEFT);
+    profile_id_ = profile_id_output_;
   }
   application_ = builder.input(285, 145, windows_editor_keys ? 485 : 610, "&Application");
   if constexpr (windows_editor_keys) {
@@ -272,6 +272,7 @@ void ProfilePage::build(FormBuilder &builder) {
   window_class_ = builder.input(285, 245, 340, "Window class (optional)");
   window_title_ = builder.input(660, 245, 370, "Window title (optional)");
   auto *note = new Fl_Box(285, 370, 745, 65);
+  note_ = note;
   const auto note_text = std::string(
       "Explicit Save publishes edits and requests an authenticated LayerD reload.\n"
       "Offline editing is supported. Tools > Automation... edits rules and replays events.\n") +
@@ -400,7 +401,7 @@ void CooldownPage::build(FormBuilder &builder) {
   cooldown_tab_ = new Fl_Group(270, 45, 775, 405, "Cooldowns");
   cooldown_tab_->begin();
   cooldowns_ = builder.browser(285, 80, 230, 290, "Cooldowns", EditorMenuContext::cooldowns);
-  (void)builder.button(285, 390, 110, "Add cooldown", EditorCommand::add_cooldown);
+  add_button_ = builder.button(285, 390, 110, "Add cooldown", EditorCommand::add_cooldown);
   remove_ = builder.button(405, 390, 110, "Remove", EditorCommand::delete_cooldown);
   remove_->deactivate();
   remove_reason_ = make_disabled_reason(cooldowns_->x(), remove_->y() + remove_->h(),
@@ -567,13 +568,13 @@ void BindingPage::build(FormBuilder &builder) {
   bindings_ = builder.browser(285, 80, 400, 240,
                               "Bindings (unsupported device tokens are retained)",
                               EditorMenuContext::bindings);
-  (void)builder.button(285, 350, 160, "Remove selected", EditorCommand::delete_binding);
+  remove_button_ = builder.button(285, 350, 160, "Remove selected", EditorCommand::delete_binding);
   key_code_ = builder.input(710, 145, 155, "Physical scan code");
   key_code_->value("18");
-  (void)builder.button(880, 145, 150, "Add key", EditorCommand::add_keyboard);
+  add_key_button_ = builder.button(880, 145, 150, "Add key", EditorCommand::add_keyboard);
   mouse_button_ = builder.choice(710, 210, 155, "Mouse input",
                                  "Left|Right|Middle|Back|Forward|Wheel up|Wheel down");
-  (void)builder.button(880, 210, 150, "Add mouse", EditorCommand::add_mouse);
+  add_mouse_button_ = builder.button(880, 210, 150, "Add mouse", EditorCommand::add_mouse);
   binding_tab_->end();
 }
 
@@ -609,8 +610,8 @@ void PanelPage::build(FormBuilder &builder) {
   panel_tab_ = new Fl_Group(270, 45, 775, 405, "Panels");
   panel_tab_->begin();
   panels_ = builder.browser(285, 80, 190, 230, "Panels", EditorMenuContext::panels);
-  (void)builder.button(285, 325, 90, "Add panel", EditorCommand::add_panel);
-  (void)builder.button(385, 325, 90, "Remove", EditorCommand::delete_panel);
+  add_button_ = builder.button(285, 325, 90, "Add panel", EditorCommand::add_panel);
+  remove_button_ = builder.button(385, 325, 90, "Remove", EditorCommand::delete_panel);
   position_button_ =
       builder.button(285, 365, 190, "Position on window...", EditorCommand::position);
   accessibility::describe_with_tooltip(*position_button_,
@@ -648,11 +649,11 @@ void PanelPage::build(FormBuilder &builder) {
   contrast_mark_->hide();
   contrast_line_->hide();
   show_text_ = builder.check(500, 280, 180, "Show bar text");
-  auto *colours = builder.button(685, 275, 90, "Colours...", EditorCommand::panel_colors);
+  colours_button_ = builder.button(685, 275, 90, "Colours...", EditorCommand::panel_colors);
   hide_ready_ = builder.check(780, 280, 250, "Hide bars when ready");
   // The item list's label starts one group gap below this row, never inside it.
   const int row_bottom = std::max({show_text_->y() + show_text_->h(),
-                                   colours->y() + colours->h(),
+                                   colours_button_->y() + colours_button_->h(),
                                    hide_ready_->y() + hide_ready_->h()});
   items_.build(row_bottom, panel_fields_->y() + panel_fields_->h());
   panel_fields_->end();
