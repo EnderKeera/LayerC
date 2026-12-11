@@ -650,30 +650,30 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     editor::set_preview_motion_override_for_testing(false);
     Capture item_add{gallery, "PanelItemAdd", "add overlay item, live preview"};
     layerc::core::Panel add_panel;
-    editor::PanelItemDialog add_dialog(
+    auto add_dialog = std::make_unique<editor::PanelItemDialog>(
         profile, std::nullopt, std::nullopt,
         [](const auto &) { return std::optional<std::string>{}; }, &owner,
         "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row", add_panel);
     Fl::add_timeout(0, Capture::modal, &item_add);
-    add_dialog.show();
-    while (add_dialog.shown() && !item_add.captured) Fl::wait();
+    add_dialog->show();
+    while (add_dialog->shown() && !item_add.captured) Fl::wait();
     Fl::remove_timeout(Capture::modal, &item_add);
-    add_dialog.hide();
+    add_dialog->hide();
     expect(item_add.captured, "gallery captured the real Add overlay item dialog");
     layerc::core::OverlayItem current;
     current.content = layerc::core::CooldownItem{"gallery-cooldown"};
     Capture item_edit{gallery, "PanelItemEdit", "edit overlay item, live preview"};
     layerc::core::Panel edit_panel;
     edit_panel.items = std::vector<layerc::core::OverlayItem>{current};
-    editor::PanelItemDialog edit_dialog(
+    auto edit_dialog = std::make_unique<editor::PanelItemDialog>(
         profile, std::nullopt, current,
         [](const auto &) { return std::optional<std::string>{}; }, &owner,
         "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row", edit_panel);
     Fl::add_timeout(0, Capture::modal, &item_edit);
-    edit_dialog.show();
-    while (edit_dialog.shown() && !item_edit.captured) Fl::wait();
+    edit_dialog->show();
+    while (edit_dialog->shown() && !item_edit.captured) Fl::wait();
     Fl::remove_timeout(Capture::modal, &item_edit);
-    edit_dialog.hide();
+    edit_dialog->hide();
     expect(item_edit.captured, "gallery captured the real Edit overlay item dialog");
     {
       layerc::core::AutomationVariable count;
@@ -691,15 +691,15 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
       layerc::core::Panel counter_panel;
       counter_panel.items = std::vector<layerc::core::OverlayItem>{counter_item};
       Capture item_counter{gallery, "PanelItemCounter", "edit counter item, live preview"};
-      editor::PanelItemDialog counter_dialog(
+      auto counter_dialog = std::make_unique<editor::PanelItemDialog>(
           profile, counter_automation, counter_item,
           [](const auto &) { return std::optional<std::string>{}; }, &owner,
           "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row", counter_panel);
       Fl::add_timeout(0, Capture::modal, &item_counter);
-      counter_dialog.show();
-      while (counter_dialog.shown() && !item_counter.captured) Fl::wait();
+      counter_dialog->show();
+      while (counter_dialog->shown() && !item_counter.captured) Fl::wait();
       Fl::remove_timeout(Capture::modal, &item_counter);
-      counter_dialog.hide();
+      counter_dialog->hide();
       expect(item_counter.captured, "gallery captured the real Edit counter item dialog");
     }
     {
@@ -720,40 +720,40 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
         return found;
       };
       {
-        editor::PanelItemDialog cooling_dialog(
+        auto cooling_dialog = std::make_unique<editor::PanelItemDialog>(
             profile, std::nullopt, current,
             [](const auto &) { return std::optional<std::string>{}; }, &owner,
             "Panel “@Gallery & Co” · card · row", edit_panel);
         Capture item_cooling{gallery, "PanelItemCooling",
                              "edit overlay item, Cooling shown"};
         Fl::add_timeout(0, Capture::modal, &item_cooling);
-        cooling_dialog.show();
-        if (auto *show = find_choice(cooling_dialog, "Show")) {
+        cooling_dialog->show();
+        if (auto *show = find_choice(*cooling_dialog, "Show")) {
           show->value(1);
           show->do_callback();
         }
-        while (cooling_dialog.shown() && !item_cooling.captured) Fl::wait();
+        while (cooling_dialog->shown() && !item_cooling.captured) Fl::wait();
         Fl::remove_timeout(Capture::modal, &item_cooling);
-        cooling_dialog.hide();
+        cooling_dialog->hide();
         expect(item_cooling.captured,
                "gallery captured the real Edit overlay item dialog (Cooling)");
       }
       {
-        editor::PanelItemDialog bright_dialog(
+        auto bright_dialog = std::make_unique<editor::PanelItemDialog>(
             profile, std::nullopt, current,
             [](const auto &) { return std::optional<std::string>{}; }, &owner,
             "Panel “@Gallery & Co” · card · row", edit_panel);
         Capture item_bright{gallery, "PanelItemBright",
                             "edit overlay item, Bright backdrop"};
         Fl::add_timeout(0, Capture::modal, &item_bright);
-        bright_dialog.show();
-        if (auto *backdrop = find_choice(bright_dialog, "Backdrop")) {
+        bright_dialog->show();
+        if (auto *backdrop = find_choice(*bright_dialog, "Backdrop")) {
           backdrop->value(1);
           backdrop->do_callback();
         }
-        while (bright_dialog.shown() && !item_bright.captured) Fl::wait();
+        while (bright_dialog->shown() && !item_bright.captured) Fl::wait();
         Fl::remove_timeout(Capture::modal, &item_bright);
-        bright_dialog.hide();
+        bright_dialog->hide();
         expect(item_bright.captured,
                "gallery captured the real Edit overlay item dialog (Bright)");
       }
@@ -769,17 +769,17 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
           std::vector<layerc::core::OverlayItem>{current};
       Capture item_readability{gallery, "PanelItemReadability",
                                "edit overlay item, readability lines"};
-      editor::PanelItemDialog readability_dialog(
+      auto readability_dialog = std::make_unique<editor::PanelItemDialog>(
           profile, std::nullopt, current,
           [](const auto &) { return std::optional<std::string>{}; }, &owner,
           "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row",
           readability_panel);
       Fl::add_timeout(0, Capture::modal, &item_readability);
-      readability_dialog.show();
-      while (readability_dialog.shown() && !item_readability.captured)
+      readability_dialog->show();
+      while (readability_dialog->shown() && !item_readability.captured)
         Fl::wait();
       Fl::remove_timeout(Capture::modal, &item_readability);
-      readability_dialog.hide();
+      readability_dialog->hide();
       expect(item_readability.captured,
              "gallery captured the real Edit overlay item dialog "
              "(readability)");
@@ -794,7 +794,7 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     item_automation.variables.push_back(flag);
     layerc::core::Panel failure_panel;
     failure_panel.items = std::vector<layerc::core::OverlayItem>{indicator};
-    editor::PanelItemDialog failure_dialog(
+    auto failure_dialog = std::make_unique<editor::PanelItemDialog>(
         profile, item_automation, indicator,
         [](const auto &) { return std::optional<std::string>{}; }, &owner,
         "Panel \u201C@Gallery & Co\u201D \u00B7 card \u00B7 row", failure_panel);
@@ -807,12 +807,12 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
         if (auto *nested = child->as_group()) find_flash(*nested);
       }
     };
-    find_flash(failure_dialog);
+    find_flash(*failure_dialog);
     Fl::add_timeout(0, Capture::modal, &item_failure);
-    failure_dialog.show();
-    while (failure_dialog.shown() && !item_failure.captured) Fl::wait();
+    failure_dialog->show();
+    while (failure_dialog->shown() && !item_failure.captured) Fl::wait();
     Fl::remove_timeout(Capture::modal, &item_failure);
-    failure_dialog.hide();
+    failure_dialog->hide();
     expect(item_failure.captured, "gallery captured the real overlay item refusal");
   }
 #ifndef _WIN32
@@ -926,34 +926,34 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     entries[1].profile.id = "farm-away";
     entries[2].profile.name = "Long-distance tournament practice evenings";
     entries[2].profile.id = "tournament-practice";
-    editor::ExportSelectionDialog dialog(entries, 1, &owner);
-    dialog.show(); Fl::check();
+    auto dialog = std::make_unique<editor::ExportSelectionDialog>(entries, 1, &owner);
+    dialog->show(); Fl::check();
     gallery.page("ExportChecklist", "production checklist, selected profile checked and literal '@' and '&' names",
-                 dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
-    for (auto *profile : dialog.profiles) profile->value(0);
-    if (auto *export_button = Capture::button(dialog, "&Export")) export_button->do_callback();
-    expect(dialog.shown(), "gallery export refusal keeps the production dialog open");
+                 dialog->w(), dialog->h(), [&](auto &surface) { surface.draw(dialog.get()); });
+    for (auto *profile : dialog->profiles) profile->value(0);
+    if (auto *export_button = Capture::button(*dialog, "&Export")) export_button->do_callback();
+    expect(dialog->shown(), "gallery export refusal keeps the production dialog open");
     gallery.page("ExportChecklistRefusal", "empty selection refused in place with its reason",
-                 dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
-    dialog.hide();
+                 dialog->w(), dialog->h(), [&](auto &surface) { surface.draw(dialog.get()); });
+    dialog->hide();
   }
   {
     app.session.new_profile();
-    editor::CooldownGroupsDialog dialog(app.session, &owner);
-    dialog.show(); Fl::check();
+    auto dialog = std::make_unique<editor::CooldownGroupsDialog>(app.session, &owner);
+    dialog->show(); Fl::check();
     gallery.page("CooldownGroups", "production groups dialog as opened",
-                 dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
-    if (auto *add_button = Capture::button(dialog, "&Add group")) add_button->do_callback();
-    dialog.mode->value(1); dialog.mode->do_callback();
-    dialog.name->value("Gallery pool");
+                 dialog->w(), dialog->h(), [&](auto &surface) { surface.draw(dialog.get()); });
+    if (auto *add_button = Capture::button(*dialog, "&Add group")) add_button->do_callback();
+    dialog->mode->value(1); dialog->mode->do_callback();
+    dialog->name->value("Gallery pool");
     gallery.page("CooldownGroupsSharedPool", "shared pool fields enabled with the subtext hint",
-                 dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
-    dialog.duration->value("nan");
-    if (auto *save_button = Capture::button(dialog, "&Save groups")) save_button->do_callback();
-    expect(dialog.shown(), "gallery groups refusal keeps the production dialog open");
+                 dialog->w(), dialog->h(), [&](auto &surface) { surface.draw(dialog.get()); });
+    dialog->duration->value("nan");
+    if (auto *save_button = Capture::button(*dialog, "&Save groups")) save_button->do_callback();
+    expect(dialog->shown(), "gallery groups refusal keeps the production dialog open");
     gallery.page("CooldownGroupsRefusal", "invalid seconds refused in place with its field focused",
-                 dialog.w(), dialog.h(), [&](auto &surface) { surface.draw(&dialog); });
-    dialog.hide();
+                 dialog->w(), dialog->h(), [&](auto &surface) { surface.draw(dialog.get()); });
+    dialog->hide();
   }
   {
     struct BindingCapture {
@@ -1013,8 +1013,8 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
         storm.executable_name = "storm"; storm.pid = 4243; storm.active = false;
         return std::vector{game, storm};
       };
-      editor::TasksWindow tasks(std::move(actions));
-      tasks.show();
+      auto tasks = std::make_unique<editor::TasksWindow>(std::move(actions));
+      tasks->show();
       Fl::check();
       if (auto *window = find_window()) {
         if (auto *rows = find_rows(find_rows, *window)) { rows->value(1); rows->do_callback(); }
@@ -1028,18 +1028,18 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
         gallery.page("DetectedTasksRefusal", "acting with no selection refused under the failure mark",
                      window->w(), window->h(), [&](auto &surface) { surface.draw(window); });
       }
-      tasks.hide();
+      tasks->hide();
     }
     {
       editor::TasksWindow::Actions actions;
       actions.scan = [](std::string &) { return std::vector<editor::TaskCandidate>{}; };
-      editor::TasksWindow tasks(std::move(actions));
-      tasks.show();
+      auto tasks = std::make_unique<editor::TasksWindow>(std::move(actions));
+      tasks->show();
       Fl::check();
       if (auto *window = find_window())
         gallery.page("DetectedTasksEmpty", "no eligible windows detected",
                      window->w(), window->h(), [&](auto &surface) { surface.draw(window); });
-      tasks.hide();
+      tasks->hide();
     }
   }
 #ifndef _WIN32

@@ -517,6 +517,980 @@ void fltk_kit_main_control_geometry() {
   app.main_window()->hide();
 }
 
+namespace {
+// Split out of fltk_kit_dialog_control_geometry to bound its /analyze stack frame (C6262).
+void dialog_geometry_part_1([[maybe_unused]] editor::EditorApp &app, [[maybe_unused]] const core::GameProfile &profile) {
+  const int old_body = kit::body();
+  kit::set_body(14);
+  editor::CooldownGroupsDialog dialog(app.session);
+  dialog.show(); Fl::check();
+  int work_x{}, work_y{}, work_w{}, work_h{};
+  Fl::screen_work_area(work_x, work_y, work_w, work_h, dialog.screen_num());
+  auto *save_button = control<Fl_Button>(dialog, "&Save groups");
+  auto *cancel_button = control<Fl_Button>(dialog, "&Cancel");
+  expect(dialog.w() <= work_w && dialog.h() <= work_h,
+         "the cooldown groups dialog fits its work area at body 14");
+  expect(save_button && cancel_button && save_button->visible_r() &&
+             cancel_button->visible_r() && save_button->y() == cancel_button->y() &&
+             save_button->x() < cancel_button->x() &&
+             save_button->y() + save_button->h() <= dialog.h(),
+         "the body-14 groups dialog keeps Save groups before Cancel in a visible action row");
+  expect(dialog.members.size() == app.session.document().profile().cooldowns.size(),
+         "every cooldown has a group member row");
+  fl_font(FL_HELVETICA, kit::body());
+  const int caption_h = fl_height();
+  const std::function<Fl_Widget *(Fl_Group &)> find_members_scroll =
+      [&find_members_scroll](Fl_Group &group) -> Fl_Widget * {
+    for (int i = 0; i < group.children(); ++i) {
+      auto *child = group.child(i);
+      if (child->label() && std::string(child->label()) == "Group members") return child;
+      if (auto *nested = dynamic_cast<Fl_Group *>(child))
+        if (auto *match = find_members_scroll(*nested)) return match;
+    }
+    return nullptr;
+  };
+  auto *members_scroll = dynamic_cast<editor::EditorScroll *>(find_members_scroll(dialog));
+  expect((dialog.groups->align() & FL_ALIGN_TOP_LEFT) == FL_ALIGN_TOP_LEFT &&
+             dialog.groups->y() - caption_h >= dialog.groups->parent()->y(),
+         "the Groups caption sits above its browser at its left edge, like Profiles");
+  expect(members_scroll && (members_scroll->align() & FL_ALIGN_TOP_LEFT) == FL_ALIGN_TOP_LEFT &&
+             members_scroll->y() - caption_h >= dialog.retrigger->y() + dialog.retrigger->h() &&
+             members_scroll->x() > dialog.groups->x() + dialog.groups->w() &&
+             members_scroll->x() < dialog.retrigger->x(),
+         "the Group members caption sits above its scroll at the label column");
+  dialog.hide();
+  kit::set_body(old_body);
+}
+
+// Split out of fltk_kit_dialog_control_geometry to bound its /analyze stack frame (C6262).
+void dialog_geometry_part_2([[maybe_unused]] editor::EditorApp &app, [[maybe_unused]] const core::GameProfile &profile) {
+  std::vector<platform::StoredProfile> many(64);
+  for (std::size_t i{}; i < many.size(); ++i) {
+    many[i].profile.name = "Profile " + std::to_string(i);
+    many[i].profile.id = "profile-" + std::to_string(i);
+  }
+  editor::ExportSelectionDialog dialog(many, 0);
+  dialog.show(); Fl::check();
+  int work_x{}, work_y{}, work_w{}, work_h{};
+  Fl::screen_work_area(work_x, work_y, work_w, work_h, dialog.screen_num());
+  auto *export_button = control<Fl_Button>(dialog, "&Export");
+  auto *cancel_button = control<Fl_Button>(dialog, "&Cancel");
+  expect(dialog.profiles.size() == 64 && dialog.w() <= work_w && dialog.h() <= work_h,
+         "the 64-row export dialog fits its work area");
+  expect(export_button && cancel_button && export_button->visible_r() &&
+             cancel_button->visible_r() && export_button->y() == cancel_button->y() &&
+             export_button->x() < cancel_button->x() &&
+             export_button->y() + export_button->h() <= dialog.h(),
+         "the 64-row export dialog keeps Export before Cancel in a visible action row");
+  dialog.profiles.back()->take_focus(); Fl::check();
+  expect(Fl::focus() == dialog.profiles.back(),
+         "the last of 64 export check boxes is keyboard reachable");
+  dialog.hide();
+}
+
+// Split out of fltk_kit_dialog_control_geometry to bound its /analyze stack frame (C6262).
+void dialog_geometry_part_3([[maybe_unused]] editor::EditorApp &app, [[maybe_unused]] const core::GameProfile &profile, [[maybe_unused]] editor::PanelItemDialog &item) {
+  editor::ItemPreview *preview = nullptr;
+  std::function<void(Fl_Group &)> find_preview =
+      [&](Fl_Group &group) {
+        for (int i = 0; i < group.children() && !preview; ++i) {
+          auto *child = group.child(i);
+          if (auto *candidate =
+                  dynamic_cast<editor::ItemPreview *>(child))
+            preview = candidate;
+          else if (auto *nested = child->as_group())
+            find_preview(*nested);
+        }
+      };
+  find_preview(item);
+  expect(preview != nullptr,
+         "the add overlay item dialog has a live preview well");
+  if (preview)
+    expect(!preview->paint().ops.empty(),
+           "the preview well paints the draft item");
+  auto *kind = control<Fl_Choice>(item, "Item type");
+  auto *custom = control<Fl_Check_Button>(item, "Custom label");
+  std::function<Fl_Input *(Fl_Group &)> find_label_input;
+  find_label_input = [&](Fl_Group &group) -> Fl_Input * {
+    for (int i = 0; i < group.children(); ++i) {
+      auto *child = group.child(i);
+      if (auto *input = dynamic_cast<Fl_Input *>(child);
+          input && input->label() &&
+          std::string(input->label()).find("label") != std::string::npos)
+        return input;
+      if (auto *nested = child->as_group())
+        if (auto *found = find_label_input(*nested)) return found;
+    }
+    return nullptr;
+  };
+  auto *label = find_label_input(item);
+  if (preview && kind) {
+    for (int k = 1; k <= 5; ++k) {
+      kind->value(k);
+      kind->do_callback();
+      Fl::check();
+      preview->draw();
+    }
+    kind->value(0);
+    kind->do_callback();
+    Fl::check();
+  }
+  const int kind_y = kind ? kind->y() : -1;
+  const int custom_y = custom ? custom->y() : -1;
+  const int label_y = label ? label->y() : -1;
+  if (custom && label) {
+    custom->value(1);
+    custom->do_callback();
+    label->value("Dash");
+    custom->do_callback();
+    Fl::check();
+  }
+  if (preview)
+    expect(editor::accessibility::accessible_description(*preview)
+               .find("Dash") != std::string::npos,
+           "the preview description names the draft item");
+  expect(kind_y == (kind ? kind->y() : -1) &&
+             custom_y == (custom ? custom->y() : -1) &&
+             label_y == (label ? label->y() : -1),
+         "nothing in the left column moves when the preview changes");
+}
+
+// Split out of fltk_kit_dialog_control_geometry to bound its /analyze stack frame (C6262).
+void dialog_geometry_part_4([[maybe_unused]] editor::EditorApp &app, [[maybe_unused]] const core::GameProfile &profile, [[maybe_unused]] editor::PanelItemDialog &item) {
+  const auto description_of = [&](const core::OverlayItem &current) {
+    editor::PanelItemDialog dialog(
+        profile, std::nullopt, current,
+        [](const auto &) { return std::nullopt; });
+    dialog.show();
+    Fl::check();
+    const editor::ItemPreview *found = nullptr;
+    const std::function<void(Fl_Group &)> find_preview =
+        [&](Fl_Group &group) {
+          for (int i = 0; i < group.children(); ++i) {
+            auto *child = group.child(i);
+            if (auto *candidate =
+                    dynamic_cast<const editor::ItemPreview *>(child))
+              found = candidate;
+            if (auto *nested = child->as_group()) find_preview(*nested);
+          }
+        };
+    find_preview(dialog);
+    const auto text = found ? editor::accessibility::accessible_description(*found)
+                            : std::string{};
+    dialog.hide();
+    return text;
+  };
+  core::OverlayItem known;
+  known.content = core::CooldownItem{profile.cooldowns.front().id};
+  expect(description_of(known).find("Ready") != std::string::npos,
+         "the item preview describes a known cooldown as Ready");
+  core::OverlayItem unknown;
+  unknown.content = core::CooldownItem{"missing-cooldown"};
+  expect(description_of(unknown).find("Unavailable") != std::string::npos,
+         "the item preview describes an unknown cooldown as Unavailable");
+  const auto before = editor::overlay_paint_draw_call_count();
+  editor::ItemPreview preview(0, 0, 10, 10);
+  preview.draw();
+  expect(editor::overlay_paint_draw_call_count() > before,
+         "the item preview draws through the shared overlay painter");
+}
+
+// Split out of fltk_kit_dialog_control_geometry to bound its /analyze stack frame (C6262).
+void dialog_geometry_part_5([[maybe_unused]] editor::EditorApp &app, [[maybe_unused]] const core::GameProfile &profile, [[maybe_unused]] editor::PanelItemDialog &item) {
+  // Motion: a fake clock and scheduler stepped by hand, no sleeping.
+  struct FakeWake {
+    bool pending{};
+    double delay{};
+    Fl_Timeout_Handler handler{};
+    void *data{};
+  };
+  static FakeWake wake;
+  static core::TimePoint fake_now{};
+  fake_now = core::MonotonicClock::now();
+  const editor::SteadyTimeout::Now now_fn = [] { return fake_now; };
+  const editor::SteadyTimeout::Scheduler scheduler{
+      [](double delay, Fl_Timeout_Handler handler, void *data) {
+        wake = FakeWake{true, delay, handler, data};
+        return true;
+      },
+      [](Fl_Timeout_Handler handler, void *data) {
+        if (wake.handler == handler && wake.data == data)
+          wake.pending = false;
+      }};
+  const auto flush_wake = [&] {
+    if (!wake.pending) return;
+    auto *const handler = wake.handler;
+    void *const data = wake.data;
+    wake.pending = false;
+    handler(data);
+  };
+  const auto ops_key = [](const editor::OverlayPreviewPaint &paint) {
+    std::string key;
+    for (const auto &op : paint.ops) {
+      key += std::to_string(static_cast<int>(op.kind));
+      key += '/' + std::to_string(op.rgb);
+      key += '/' + op.text;
+      key += '/' + std::to_string(op.x) + ',' +
+             std::to_string(op.y) + ',' + std::to_string(op.width) +
+             ',' + std::to_string(op.height) + ';';
+    }
+    return key;
+  };
+  const auto make_dialog = [&] {
+    auto *dialog = new editor::PanelItemDialog(
+        profile, std::nullopt, std::nullopt,
+        [](const auto &) { return std::nullopt; }, nullptr, {},
+        core::Panel{}, editor::PanelItemDialog::Announce{}, now_fn,
+        scheduler);
+    dialog->show();
+    Fl::check();
+    return dialog;
+  };
+  const auto find_preview = [](editor::PanelItemDialog &dialog) {
+    editor::ItemPreview *found = nullptr;
+    const std::function<void(Fl_Group &)> walk = [&](Fl_Group &group) {
+      for (int i = 0; i < group.children() && !found; ++i) {
+        auto *child = group.child(i);
+        if (auto *candidate = dynamic_cast<editor::ItemPreview *>(child))
+          found = candidate;
+        else if (auto *nested = child->as_group())
+          walk(*nested);
+      }
+    };
+    walk(dialog);
+    return found;
+  };
+  editor::set_preview_motion_override_for_testing(true);
+  const auto duration = profile.cooldowns.front().duration;
+  {
+    std::unique_ptr<editor::PanelItemDialog> dialog(make_dialog());
+    auto *preview = find_preview(*dialog);
+    auto *kind = control<Fl_Choice>(*dialog, "Item type");
+    auto *show = control<Fl_Choice>(*dialog, "Show");
+    expect(kind && show && preview, "motion fixture controls exist");
+    if (kind && show && preview) {
+      kind->value(0);
+      kind->do_callback();
+      Fl::check();
+      show->value(1);
+      show->do_callback();
+      Fl::check();
+      expect(wake.pending,
+             "motion on: a Cooling cooldown arms a timeout");
+      const std::string first_ops = ops_key(preview->paint());
+      const std::string before_desc =
+          editor::accessibility::accessible_description(*preview);
+      const int kind_y = kind->y();
+      fake_now += duration / 4;
+      flush_wake();
+      expect(wake.pending, "motion on: the tick re-arms the cooldown");
+      expect(ops_key(preview->paint()) != first_ops,
+             "motion on: stepping by duration/4 changes the frame");
+      expect(editor::accessibility::accessible_description(*preview) ==
+                 before_desc,
+             "motion on: a tick leaves description and lines unchanged");
+      expect(kind->y() == kind_y,
+             "motion on: a tick leaves the left column in place");
+      fake_now += duration;
+      flush_wake();
+      expect(wake.pending, "motion on: the cooldown loops and re-arms");
+      expect(ops_key(preview->paint()) == first_ops,
+             "motion on: after the full duration the frame loops");
+      expect(editor::accessibility::accessible_description(*preview) ==
+                 before_desc,
+             "motion on: the looped frame keeps the description");
+      show->value(0);
+      show->do_callback();
+      Fl::check();
+      expect(!wake.pending, "motion: Ready leaves nothing pending");
+      show->value(1);
+      show->do_callback();
+      Fl::check();
+      expect(wake.pending, "motion on: Cooling again arms a timeout");
+      kind->value(4);
+      kind->do_callback();
+      Fl::check();
+      expect(!wake.pending,
+             "motion: a kind change to still Lit leaves nothing pending");
+      kind->value(0);
+      kind->do_callback();
+      Fl::check();
+      show->value(1);
+      show->do_callback();
+      Fl::check();
+      dialog->hide();
+      expect(!wake.pending, "motion: hiding leaves nothing pending");
+    }
+  }
+  expect(!wake.pending, "motion: destruction leaves nothing pending");
+  {
+    std::unique_ptr<editor::PanelItemDialog> dialog(make_dialog());
+    auto *kind = control<Fl_Choice>(*dialog, "Item type");
+    auto *show = control<Fl_Choice>(*dialog, "Show");
+    if (kind && show) {
+      kind->value(0);
+      kind->do_callback();
+      Fl::check();
+      show->value(1);
+      show->do_callback();
+      Fl::check();
+      expect(wake.pending, "motion: destruction fixture arms");
+    }
+  }
+  expect(!wake.pending,
+         "motion: destroying a moving dialog cancels its timeout");
+  editor::set_preview_motion_override_for_testing(false);
+  {
+    std::unique_ptr<editor::PanelItemDialog> dialog(make_dialog());
+    auto *kind = control<Fl_Choice>(*dialog, "Item type");
+    auto *show = control<Fl_Choice>(*dialog, "Show");
+    if (kind && show) {
+      kind->value(0);
+      kind->do_callback();
+      Fl::check();
+      show->value(1);
+      show->do_callback();
+      Fl::check();
+      expect(!wake.pending, "motion off: Cooling arms nothing");
+    }
+  }
+  {
+    // Without test seams the dialog arms the real steady wake: a
+    // moving dialog built with the defaults ticks, hides and closes.
+    editor::set_preview_motion_override_for_testing(true);
+    editor::PanelItemDialog dialog(
+        profile, std::nullopt, std::nullopt,
+        [](const auto &) { return std::nullopt; });
+    dialog.show();
+    Fl::check();
+    auto *kind = control<Fl_Choice>(dialog, "Item type");
+    auto *show = control<Fl_Choice>(dialog, "Show");
+    expect(kind && show,
+           "motion: a default-scheduler dialog has its controls");
+    if (kind && show) {
+      kind->value(0);
+      kind->do_callback();
+      show->value(1);
+      show->do_callback();
+      Fl::check();
+    }
+    dialog.hide();
+    Fl::check();
+  }
+  editor::set_preview_motion_override_for_testing(std::nullopt);
+  {
+    core::OverlayItem draft;
+    draft.content = core::CooldownItem{profile.cooldowns.front().id};
+    const auto still = editor::stage_item_preview(
+        profile, std::nullopt, core::Panel{}, draft, false, 1, fake_now,
+        fake_now, false);
+    const auto moving = editor::stage_item_preview(
+        profile, std::nullopt, core::Panel{}, draft, false, 1,
+        fake_now - duration / 2, fake_now, true);
+    expect(ops_key(still.paint) == ops_key(moving.paint),
+           "motion: the still staging is the moving frame at half");
+  }
+  {
+    core::AutomationProfile automation;
+    core::AutomationVariable variable;
+    variable.id = "fixture.variable.indicator";
+    variable.type = core::AutomationValueType::boolean;
+    variable.default_value = core::AutomationValue(true);
+    automation.variables.push_back(variable);
+    core::OverlayItem draft;
+    core::IndicatorItem indicator;
+    indicator.variable = "fixture.variable.indicator";
+    indicator.flash_hz = 4.0;
+    draft.content = indicator;
+    const auto at = [&](const long long offset_ms) {
+      return editor::stage_item_preview(
+          profile, automation, core::Panel{}, draft, false, 1, fake_now,
+          fake_now + std::chrono::milliseconds{offset_ms}, true);
+    };
+    const auto on0 = at(0);
+    const auto off = at(200);
+    const auto on1 = at(334 + 66);
+    expect(on0.next_wakeup.has_value(),
+           "flash: the lit indicator schedules its next phase");
+    expect(ops_key(on0.paint) != ops_key(off.paint),
+           "flash: at 4 Hz the phase is off by 200 ms (3 Hz cap)");
+    expect(ops_key(on0.paint) == ops_key(on1.paint),
+           "flash: at 4 Hz the phase is on again at the 334 ms period");
+  }
+}
+
+// Split out of fltk_kit_dialog_control_geometry to bound its /analyze stack frame (C6262).
+void dialog_geometry_part_6([[maybe_unused]] editor::EditorApp &app, [[maybe_unused]] const core::GameProfile &profile, [[maybe_unused]] editor::PanelItemDialog &item) {
+  fl_font(FL_HELVETICA_BOLD, 14);
+  const std::string wide = "Gallery cooldown ready now";
+  const int narrow = 60;
+  const auto clipped = editor::preview_text_plan(
+      editor::OverlayPreviewTextBound::clip, wide, narrow);
+  expect(clipped.text == wide && clipped.clipped,
+         "clip mode keeps the full text and clips it to the box");
+  const auto ellipsized = editor::preview_text_plan(
+      editor::OverlayPreviewTextBound::ellipsis, wide, narrow);
+  expect(ellipsized.text.ends_with("...") && !ellipsized.clipped &&
+             fl_width(ellipsized.text.c_str()) <= narrow &&
+             fl_width(wide.c_str()) > narrow,
+         "ellipsis mode ends with ... and fits the box");
+  const auto literal = editor::preview_text_plan(
+      editor::OverlayPreviewTextBound::ellipsis, "A @B & C", 200);
+  expect(literal.text == "A @B & C",
+         "text that fits is drawn unchanged, & and @ literal");
+  const auto fits_clip = editor::preview_text_plan(
+      editor::OverlayPreviewTextBound::clip, "Dash", 200);
+  expect(fits_clip.text == "Dash", "fitting clip text is unchanged");
+}
+
+// Split out of fltk_kit_dialog_control_geometry to bound its /analyze stack frame (C6262).
+void dialog_geometry_part_7([[maybe_unused]] editor::EditorApp &app, [[maybe_unused]] const core::GameProfile &profile, [[maybe_unused]] editor::PanelItemDialog &item) {
+  core::GameProfile readme_profile = profile;
+  if (!readme_profile.panels.empty() && !readme_profile.cooldowns.empty()) {
+    auto &readme_panel = readme_profile.panels.front();
+    readme_panel.style = core::PanelStyle::bar;
+    readme_panel.bar.text_color = 0xF1F5F7U;
+    readme_panel.bar.fill_color = 0x50BAC8U;
+    readme_profile.cooldowns.front().name = "A";
+  }
+  core::GameProfile passing_profile = profile;
+  if (!passing_profile.panels.empty() &&
+      !passing_profile.cooldowns.empty()) {
+    auto &passing_panel = passing_profile.panels.front();
+    passing_panel.style = core::PanelStyle::bar;
+    passing_panel.bar.text_color = 0x141414U;
+    passing_panel.bar.background_color = 0xFFFFFFU;
+    passing_panel.bar.border_color = 0x141414U;
+    passing_panel.bar.fill_color = 0x6E8FB8U;
+    passing_profile.cooldowns.front().name = "A";
+  }
+  const auto preview_description =
+      [](editor::PanelItemDialog &dialog) {
+        editor::ItemPreview *found = nullptr;
+        const std::function<void(Fl_Group &)> visit =
+            [&](Fl_Group &group) {
+              for (int i = 0; i < group.children() && !found; ++i) {
+                auto *child = group.child(i);
+                if (auto *candidate =
+                        dynamic_cast<editor::ItemPreview *>(child))
+                  found = candidate;
+                else if (auto *nested = child->as_group())
+                  visit(*nested);
+              }
+            };
+        if (auto *group = dialog.as_group()) visit(*group);
+        return found ? editor::accessibility::accessible_description(*found)
+                     : std::string{};
+      };
+  const auto contains = [](const std::string &text, const char *word) {
+    return text.find(word) != std::string::npos;
+  };
+  const auto described = [&](const core::GameProfile &dialog_profile) {
+    editor::PanelItemDialog dialog(
+        dialog_profile, std::nullopt, std::nullopt,
+        [](const auto &) { return std::nullopt; }, nullptr, "",
+        dialog_profile.panels.front());
+    dialog.show();
+    Fl::check();
+    const auto text = preview_description(dialog);
+    dialog.hide();
+    return text;
+  };
+  const auto failing = described(readme_profile);
+  expect(contains(failing, "Light text #F1F5F7 on the fill #50BAC8") &&
+             contains(failing, "try #141414"),
+         "readability lines warn text against the fill with the "
+         "#141414 suggestion");
+  const auto passing = described(passing_profile);
+  expect(!contains(passing, "is only") &&
+             !contains(passing, "is cut to fit"),
+         "a passing profile has no readability lines");
+  {
+    std::optional<editor::PanelItemDraft> saved;
+    editor::PanelItemDialog dialog(
+        readme_profile, std::nullopt, std::nullopt,
+        [&](const auto &draft) {
+          saved = draft;
+          return std::nullopt;
+        });
+    dialog.show();
+    Fl::check();
+    auto *kind_field = control<Fl_Choice>(dialog, "Item type");
+    auto *custom = control<Fl_Check_Button>(dialog, "Custom label");
+    auto *label = control<Fl_Input>(dialog, "Item label");
+    auto *primary = control<Fl_Button>(dialog, "&Add item");
+    const int kind_y_before = kind_field ? kind_field->y() : -1;
+    if (custom && label) {
+      custom->value(1);
+      custom->do_callback();
+      label->value("A very long custom label that cannot fit the card");
+      label->do_callback();
+    }
+    Fl::check();
+    const auto long_text = preview_description(dialog);
+    expect(contains(long_text,
+                    "A very long custom label that cannot fit the card") &&
+               contains(long_text, "is cut to fit the"),
+           "a long label gives the cut readability line in the "
+           "description");
+    expect(kind_field && kind_field->y() == kind_y_before && primary &&
+               primary->active() &&
+               primary->y() + primary->h() <= dialog.h(),
+           "with readability lines the footer stays visible and the "
+           "left column does not move");
+    if (primary) primary->do_callback();
+    Fl::check();
+    expect(saved.has_value() &&
+               saved->item.label ==
+                   "A very long custom label that cannot fit the card",
+           "readability lines never block saving and the draft is "
+           "unchanged");
+    dialog.hide();
+  }
+}
+
+// Split out of fltk_kit_dialog_control_geometry to bound its /analyze stack frame (C6262).
+void dialog_geometry_part_8([[maybe_unused]] editor::EditorApp &app, [[maybe_unused]] const core::GameProfile &profile, [[maybe_unused]] editor::PanelItemDialog &item) {
+  core::AutomationProfile show_automation;
+  core::AutomationVariable count_variable;
+  count_variable.id = "count";
+  count_variable.type = core::AutomationValueType::integer;
+  count_variable.default_value = core::AutomationValue(std::int64_t{0});
+  core::AutomationVariable flag_variable;
+  flag_variable.id = "flag";
+  flag_variable.type = core::AutomationValueType::boolean;
+  flag_variable.default_value = core::AutomationValue(false);
+  show_automation.variables = {count_variable, flag_variable};
+  core::AutomationAction create_timer;
+  create_timer.kind = core::AutomationActionKind::create_timer;
+  create_timer.target = "tick";
+  core::AutomationRule timer_rule;
+  timer_rule.actions = {create_timer};
+  core::AutomationDefinition timer_definition;
+  timer_definition.id = "timer-rule";
+  timer_definition.rules = {timer_rule};
+  show_automation.automations = {timer_definition};
+  core::GameProfile active_profile = profile;
+  if (!active_profile.cooldowns.empty())
+    active_profile.cooldowns.front().active_duration =
+        core::Milliseconds{4000};
+  const auto find_preview = [](Fl_Widget &root) {
+    editor::ItemPreview *found = nullptr;
+    const std::function<void(Fl_Group &)> visit = [&](Fl_Group &group) {
+      for (int i = 0; i < group.children() && !found; ++i) {
+        auto *child = group.child(i);
+        if (auto *candidate = dynamic_cast<editor::ItemPreview *>(child))
+          found = candidate;
+        else if (auto *nested = child->as_group())
+          visit(*nested);
+      }
+    };
+    if (auto *group = root.as_group()) visit(*group);
+    return found;
+  };
+  const auto description = [&](editor::PanelItemDialog &dialog) {
+    auto *preview = find_preview(dialog);
+    return preview
+               ? editor::accessibility::accessible_description(*preview)
+               : std::string{};
+  };
+  const auto contains = [](const std::string &text, const char *word) {
+    return text.find(word) != std::string::npos;
+  };
+  const auto save_with = [&](const core::GameProfile &dialog_profile,
+                             int kind_value, int show_value, bool bright) {
+    std::optional<editor::PanelItemDraft> saved;
+    editor::PanelItemDialog dialog(
+        dialog_profile, show_automation, std::nullopt,
+        [&](const auto &draft) {
+          saved = draft;
+          return std::nullopt;
+        });
+    dialog.show();
+    Fl::check();
+    if (auto *kind = control<Fl_Choice>(dialog, "Item type")) {
+      kind->value(kind_value);
+      kind->do_callback();
+    }
+    if (auto *show = control<Fl_Choice>(dialog, "Show")) {
+      show->value(show_value);
+      show->do_callback();
+    }
+    if (bright) {
+      if (auto *backdrop = control<Fl_Choice>(dialog, "Backdrop")) {
+        backdrop->value(1);
+        backdrop->do_callback();
+      }
+    }
+    Fl::check();
+    if (auto *primary = control<Fl_Button>(dialog, "&Add item"))
+      primary->do_callback();
+    Fl::check();
+    dialog.hide();
+    return saved;
+  };
+  {
+    editor::PanelItemDialog dialog(
+        profile, show_automation, std::nullopt,
+        [](const auto &) { return std::nullopt; });
+    dialog.show();
+    Fl::check();
+    auto *kind = control<Fl_Choice>(dialog, "Item type");
+    auto *show = control<Fl_Choice>(dialog, "Show");
+    auto *backdrop = control<Fl_Choice>(dialog, "Backdrop");
+    expect(kind && show && backdrop,
+           "the item dialog has Show and Backdrop choices under the well");
+    if (kind && show && backdrop) {
+      kind->value(0);
+      kind->do_callback();
+      Fl::check();
+      std::string words[3];
+      for (int state = 0; state < 3; ++state) {
+        show->value(state);
+        show->do_callback();
+        Fl::check();
+        words[state] = description(dialog);
+      }
+      expect(contains(words[0], "Ready") &&
+                 contains(words[1], "Cooling") &&
+                 contains(words[2], "Unavailable"),
+             "cooldown Show states describe Ready, Cooling and Unavailable");
+      show->value(2);
+      show->do_callback();
+      kind->value(3);
+      kind->do_callback();
+      Fl::check();
+      expect(show->value() == 0,
+             "changing the item kind resets Show to its first state");
+      kind->value(0);
+      kind->do_callback();
+      const int kind_y = kind->y();
+      backdrop->value(1);
+      backdrop->do_callback();
+      Fl::check();
+      auto *preview = find_preview(dialog);
+      expect(preview &&
+                 preview->backdrop() ==
+                     editor::PreviewBackdropKind::bright &&
+                 kind->y() == kind_y,
+             "the Backdrop choice reaches the well paint without moving "
+             "fields");
+    }
+    dialog.hide();
+  }
+  {
+    const auto baseline = save_with(profile, 0, 0, false);
+    const auto staged = save_with(profile, 0, 1, true);
+    const auto cooldown_id =
+        [](const std::optional<editor::PanelItemDraft> &saved) {
+          if (!saved) return std::string{};
+          if (const auto *item =
+                  std::get_if<core::CooldownItem>(&saved->item.content))
+            return item->cooldown_id;
+          return std::string{};
+        };
+    expect(baseline && staged &&
+               cooldown_id(baseline) == cooldown_id(staged) &&
+               baseline->item.label == staged->item.label,
+           "Show and Backdrop do not change the saved item");
+  }
+  {
+    editor::PanelItemDialog dialog(
+        profile, show_automation, std::nullopt,
+        [](const auto &) { return std::nullopt; });
+    dialog.show();
+    Fl::check();
+    auto *kind = control<Fl_Choice>(dialog, "Item type");
+    auto *show = control<Fl_Choice>(dialog, "Show");
+    std::string automation_words[3];
+    std::string counter_words[4];
+    std::string counter_plain[4];
+    std::string indicator_off_word;
+    std::string indicator_words[4];
+    if (kind && show) {
+      kind->value(1);
+      kind->do_callback();
+      Fl::check();
+      for (int state = 0; state < 3; ++state) {
+        show->value(state);
+        show->do_callback();
+        Fl::check();
+        automation_words[state] = description(dialog);
+      }
+      kind->value(3);
+      kind->do_callback();
+      Fl::check();
+      if (auto *maximum =
+              control<Fl_Input>(dialog, "Counter maximum (optional)")) {
+        maximum->value("8");
+        maximum->do_callback();
+      }
+      Fl::check();
+      for (int state = 0; state < 4; ++state) {
+        show->value(state);
+        show->do_callback();
+        Fl::check();
+        counter_words[state] = description(dialog);
+      }
+      if (auto *maximum =
+              control<Fl_Input>(dialog, "Counter maximum (optional)")) {
+        maximum->value("");
+        maximum->do_callback();
+      }
+      Fl::check();
+      for (int state = 0; state < 4; ++state) {
+        show->value(state);
+        show->do_callback();
+        Fl::check();
+        counter_plain[state] = description(dialog);
+      }
+      kind->value(4);
+      kind->do_callback();
+      Fl::check();
+      if (auto *flash = control<Fl_Input>(dialog, "Flash Hz (0 = off)")) {
+        flash->value("2");
+        flash->do_callback();
+      }
+      Fl::check();
+      for (int state = 0; state < 4; ++state) {
+        show->value(state);
+        show->do_callback();
+        Fl::check();
+        indicator_words[state] = description(dialog);
+      }
+      if (auto *flash = control<Fl_Input>(dialog, "Flash Hz (0 = off)")) {
+        flash->value("0");
+        flash->do_callback();
+      }
+      Fl::check();
+      show->value(1);
+      show->do_callback();
+      Fl::check();
+      indicator_off_word = description(dialog);
+    }
+    expect(contains(automation_words[0], "Running") &&
+               contains(automation_words[1], "Stopped") &&
+               contains(automation_words[2], "Unavailable"),
+           "automation timer Show states describe Running, Stopped and "
+           "Unavailable");
+    expect(contains(counter_words[0], "0/8") &&
+               contains(counter_words[1], "4/8") &&
+               contains(counter_words[2], "8/8") &&
+               contains(counter_words[3], "Unavailable"),
+           "counter Show states describe 0, Half, Maximum and Unavailable");
+    expect(contains(indicator_words[0], "Lit") &&
+               !contains(indicator_words[0], "flashing") &&
+               contains(indicator_words[1], "Lit flashing") &&
+               contains(indicator_words[2], "Off") &&
+               contains(indicator_words[3], "Unavailable"),
+           "indicator Show states describe Lit, Lit flashing, Off and "
+           "Unavailable");
+    expect(counter_plain[0] != counter_plain[1] &&
+               counter_plain[1] != counter_plain[2] &&
+               counter_plain[0] != counter_plain[2] &&
+               contains(counter_plain[3], "Unavailable"),
+           "counter Show values stay distinct without a maximum");
+    expect(contains(indicator_off_word, "Lit (Flash Hz is off)") &&
+               !contains(indicator_off_word, "flashing"),
+           "indicator Show Lit flashing with the flash off says the "
+           "rate is off");
+    dialog.hide();
+  }
+  {
+    double saved_flash{-1.0};
+    editor::PanelItemDialog dialog(
+        profile, show_automation, std::nullopt,
+        [&](const editor::PanelItemDraft &accepted) {
+          if (const auto *item = std::get_if<core::IndicatorItem>(
+                  &accepted.item.content))
+            saved_flash = item->flash_hz;
+          return std::nullopt;
+        });
+    dialog.show();
+    Fl::check();
+    if (auto *kind = control<Fl_Choice>(dialog, "Item type")) {
+      kind->value(4);
+      kind->do_callback();
+    }
+    if (auto *source = control<Fl_Choice>(dialog, "Source");
+        source && source->value() < 0)
+      source->value(0);
+    if (auto *flash = control<Fl_Input>(dialog, "Flash Hz (0 = off)"))
+      flash->value("2");
+    Fl::check();
+    if (auto *primary = control<Fl_Button>(dialog, "&Add item"))
+      primary->do_callback();
+    expect(saved_flash == 2.0,
+           "saving from the preview keeps the indicator flash_hz");
+    dialog.hide();
+  }
+  {
+    editor::PanelItemDialog dialog(
+        active_profile, show_automation, std::nullopt,
+        [](const auto &) { return std::nullopt; });
+    dialog.show();
+    Fl::check();
+    auto *kind = control<Fl_Choice>(dialog, "Item type");
+    auto *show = control<Fl_Choice>(dialog, "Show");
+    std::string active_words[3];
+    if (kind && show) {
+      kind->value(2);
+      kind->do_callback();
+      Fl::check();
+      for (int state = 0; state < 3; ++state) {
+        show->value(state);
+        show->do_callback();
+        Fl::check();
+        active_words[state] = description(dialog);
+      }
+    }
+    expect(contains(active_words[0], "Running") &&
+               contains(active_words[1], "Stopped") &&
+               contains(active_words[2], "Unavailable"),
+           "active timer Show states describe Running, Stopped and "
+           "Unavailable");
+    dialog.hide();
+  }
+  {
+    const int old_body = kit::body();
+    kit::set_body(14);
+    editor::PanelItemDialog dialog(
+        profile, show_automation, std::nullopt,
+        [](const auto &) { return std::nullopt; });
+    dialog.show();
+    Fl::check();
+    auto *primary = control<Fl_Button>(dialog, "&Add item");
+    expect(dialog.w() <= Fl::w() && dialog.h() <= Fl::h() && primary &&
+               primary->visible_r(),
+           "the item dialog fits at body 14 with its footer visible");
+    dialog.hide();
+    kit::set_body(old_body);
+  }
+}
+
+// Split out of fltk_kit_dialog_control_geometry to bound its /analyze stack frame (C6262).
+void dialog_geometry_part_9([[maybe_unused]] editor::EditorApp &app, [[maybe_unused]] const core::GameProfile &profile, [[maybe_unused]] editor::PanelItemDialog &item) {
+  editor::PanelItemDialog add_item(profile, std::nullopt, std::nullopt,
+                                   [](const auto &) { return std::nullopt; },
+                                   nullptr, "Panel \u201C@Test & Co\u201D \u00B7 card \u00B7 row");
+  add_item.show();
+  Fl::check();
+  auto *primary = control<Fl_Button>(add_item, "&Add item");
+  auto *cancel = control<Fl_Button>(add_item, "&Cancel");
+  expect(primary && cancel && primary->visible_r() && cancel->visible_r() &&
+             primary->x() < cancel->x() &&
+             primary->y() + primary->h() <= add_item.h() &&
+             cancel->y() + cancel->h() <= add_item.h(),
+         "the add overlay item dialog keeps Add item before Cancel in a visible footer");
+  bool literal_caption = false;
+  const std::function<void(Fl_Group &)> find_caption = [&](Fl_Group &group) {
+    for (int i = 0; i < group.children(); ++i) {
+      auto *child = group.child(i);
+      if (auto *text = dynamic_cast<kit::WrappedText *>(child);
+          text && text->label() &&
+          std::string_view(text->label()).find("@@Test & Co") != std::string_view::npos)
+        literal_caption = true;
+      if (auto *nested = child->as_group()) find_caption(*nested);
+    }
+  };
+  find_caption(add_item);
+  expect(literal_caption, "the panel caption shows a user panel name literally");
+  bool curly_caption = false;
+  const std::function<void(Fl_Group &)> find_curly = [&](Fl_Group &group) {
+    for (int i = 0; i < group.children(); ++i) {
+      auto *child = group.child(i);
+      if (auto *text = dynamic_cast<kit::WrappedText *>(child);
+          text && text->label()) {
+        const std::string_view label(text->label());
+        if (label.find("\xE2\x80\x9C") != std::string_view::npos &&
+            label.find("\xC2\xB7") != std::string_view::npos)
+          curly_caption = true;
+      }
+      if (auto *nested = child->as_group()) find_curly(*nested);
+    }
+  };
+  find_curly(add_item);
+  expect(curly_caption,
+         "the panel caption keeps U+201C quotes and U+00B7 middle dots");
+  auto *kind_choice = control<Fl_Choice>(add_item, "Item type");
+  auto *source_choice = control<Fl_Choice>(add_item, "Source");
+  auto *label_input = control<Fl_Input>(add_item, "Item label");
+  auto *maximum_input =
+      control<Fl_Input>(add_item, "Counter maximum (optional)");
+  auto *display_choice = control<Fl_Choice>(add_item, "Counter display");
+  auto *flash_input = control<Fl_Input>(add_item, "Flash Hz (0 = off)");
+  auto *interval_input = control<Fl_Input>(add_item, "Preset seconds");
+  expect(kind_choice && source_choice && label_input && maximum_input &&
+             display_choice && flash_input && interval_input,
+         "the add overlay item dialog exposes every labeled field");
+  if (kind_choice && source_choice && label_input && maximum_input &&
+      display_choice && flash_input && interval_input) {
+    fl_font(FL_HELVETICA, kit::body());
+    const int label_h = fl_height();
+    for (int kind_index = 0; kind_index < 6; ++kind_index) {
+      kind_choice->value(kind_index);
+      kind_choice->do_callback();
+      Fl::check();
+      std::vector<Fl_Widget *> labeled{kind_choice, source_choice,
+                                       label_input};
+      if (kind_index == 3) {
+        labeled.push_back(maximum_input);
+        labeled.push_back(display_choice);
+      }
+      if (kind_index == 4) labeled.push_back(flash_input);
+      if (kind_index == 5) labeled.push_back(interval_input);
+      int previous_bottom = labeled.front()->parent()->y();
+      bool reserved = true;
+      for (auto *widget : labeled) {
+        if (!widget->visible_r() || !widget->label() || !widget->label()[0])
+          reserved = false;
+        // Without FL_ALIGN_TOP_LEFT the label draws left of the column
+        // (FLTK's Fl_Input/Fl_Choice default) and is clipped away, even
+        // though the strip above is reserved.
+        if (!(widget->align() & FL_ALIGN_TOP) ||
+            (widget->align() & FL_ALIGN_INSIDE))
+          reserved = false;
+        if (widget->y() - label_h < previous_bottom) reserved = false;
+        previous_bottom = widget->y() + widget->h();
+      }
+      expect(reserved,
+             "the add overlay item dialog reserves a visible label strip "
+             "above every field (top-aligned label) for kind " +
+                 std::to_string(kind_index));
+    }
+    kind_choice->value(0);
+    kind_choice->do_callback();
+    Fl::check();
+  }
+  add_item.hide();
+}
+
+// Split out of fltk_kit_dialog_control_geometry to bound its /analyze stack frame (C6262).
+void dialog_geometry_part_10([[maybe_unused]] editor::EditorApp &app, [[maybe_unused]] const core::GameProfile &profile, [[maybe_unused]] editor::PanelItemDialog &item) {
+  bool applied = false;
+  core::OverlayItem current;
+  current.content = core::IndicatorItem{"flag", 1.0};
+  editor::PanelItemDialog edit_item(
+      profile, std::nullopt, current,
+      [&](const auto &) { applied = true; return std::nullopt; });
+  edit_item.show();
+  Fl::check();
+  auto *primary = control<Fl_Button>(edit_item, "&Save item");
+  auto *flash = control<Fl_Input>(edit_item, "Flash Hz (0 = off)");
+  expect(primary && flash, "the edit overlay item dialog has Save item and Flash Hz");
+  if (primary && flash) {
+    flash->value("9");
+    primary->do_callback();
+    expect(edit_item.shown() && !applied,
+           "a refused overlay item edit keeps the dialog open without applying");
+    expect(Fl::focus() == flash,
+           "a refused overlay item edit focuses the Flash Hz field");
+  }
+  edit_item.hide();
+}
+
+} // namespace
+
 void fltk_kit_dialog_control_geometry() {
   layerc::test::EditorTestEnvironment fixture("layerc-kit-dialog", layerc::test::EditorTestScope::widget);
   const auto profile = write_fixture();
@@ -531,962 +1505,21 @@ void fltk_kit_dialog_control_geometry() {
     show_and_inspect(options);
     editor::CooldownGroupsDialog groups(app.session);
     show_and_inspect(groups);
-    {
-      const int old_body = kit::body();
-      kit::set_body(14);
-      editor::CooldownGroupsDialog dialog(app.session);
-      dialog.show(); Fl::check();
-      int work_x{}, work_y{}, work_w{}, work_h{};
-      Fl::screen_work_area(work_x, work_y, work_w, work_h, dialog.screen_num());
-      auto *save_button = control<Fl_Button>(dialog, "&Save groups");
-      auto *cancel_button = control<Fl_Button>(dialog, "&Cancel");
-      expect(dialog.w() <= work_w && dialog.h() <= work_h,
-             "the cooldown groups dialog fits its work area at body 14");
-      expect(save_button && cancel_button && save_button->visible_r() &&
-                 cancel_button->visible_r() && save_button->y() == cancel_button->y() &&
-                 save_button->x() < cancel_button->x() &&
-                 save_button->y() + save_button->h() <= dialog.h(),
-             "the body-14 groups dialog keeps Save groups before Cancel in a visible action row");
-      expect(dialog.members.size() == app.session.document().profile().cooldowns.size(),
-             "every cooldown has a group member row");
-      fl_font(FL_HELVETICA, kit::body());
-      const int caption_h = fl_height();
-      const std::function<Fl_Widget *(Fl_Group &)> find_members_scroll =
-          [&find_members_scroll](Fl_Group &group) -> Fl_Widget * {
-        for (int i = 0; i < group.children(); ++i) {
-          auto *child = group.child(i);
-          if (child->label() && std::string(child->label()) == "Group members") return child;
-          if (auto *nested = dynamic_cast<Fl_Group *>(child))
-            if (auto *match = find_members_scroll(*nested)) return match;
-        }
-        return nullptr;
-      };
-      auto *members_scroll = dynamic_cast<editor::EditorScroll *>(find_members_scroll(dialog));
-      expect((dialog.groups->align() & FL_ALIGN_TOP_LEFT) == FL_ALIGN_TOP_LEFT &&
-                 dialog.groups->y() - caption_h >= dialog.groups->parent()->y(),
-             "the Groups caption sits above its browser at its left edge, like Profiles");
-      expect(members_scroll && (members_scroll->align() & FL_ALIGN_TOP_LEFT) == FL_ALIGN_TOP_LEFT &&
-                 members_scroll->y() - caption_h >= dialog.retrigger->y() + dialog.retrigger->h() &&
-                 members_scroll->x() > dialog.groups->x() + dialog.groups->w() &&
-                 members_scroll->x() < dialog.retrigger->x(),
-             "the Group members caption sits above its scroll at the label column");
-      dialog.hide();
-      kit::set_body(old_body);
-    }
+    dialog_geometry_part_1(app, profile);
     editor::ExportSelectionDialog selection(app.session.profiles().profiles, 0);
     show_and_inspect(selection);
-    {
-      std::vector<platform::StoredProfile> many(64);
-      for (std::size_t i{}; i < many.size(); ++i) {
-        many[i].profile.name = "Profile " + std::to_string(i);
-        many[i].profile.id = "profile-" + std::to_string(i);
-      }
-      editor::ExportSelectionDialog dialog(many, 0);
-      dialog.show(); Fl::check();
-      int work_x{}, work_y{}, work_w{}, work_h{};
-      Fl::screen_work_area(work_x, work_y, work_w, work_h, dialog.screen_num());
-      auto *export_button = control<Fl_Button>(dialog, "&Export");
-      auto *cancel_button = control<Fl_Button>(dialog, "&Cancel");
-      expect(dialog.profiles.size() == 64 && dialog.w() <= work_w && dialog.h() <= work_h,
-             "the 64-row export dialog fits its work area");
-      expect(export_button && cancel_button && export_button->visible_r() &&
-                 cancel_button->visible_r() && export_button->y() == cancel_button->y() &&
-                 export_button->x() < cancel_button->x() &&
-                 export_button->y() + export_button->h() <= dialog.h(),
-             "the 64-row export dialog keeps Export before Cancel in a visible action row");
-      dialog.profiles.back()->take_focus(); Fl::check();
-      expect(Fl::focus() == dialog.profiles.back(),
-             "the last of 64 export check boxes is keyboard reachable");
-      dialog.hide();
-    }
+    dialog_geometry_part_2(app, profile);
     editor::PanelItemDialog item(profile, std::nullopt, std::nullopt,
                                  [](const auto &) { return std::nullopt; });
     show_and_inspect(item);
-    {
-      editor::ItemPreview *preview = nullptr;
-      std::function<void(Fl_Group &)> find_preview =
-          [&](Fl_Group &group) {
-            for (int i = 0; i < group.children() && !preview; ++i) {
-              auto *child = group.child(i);
-              if (auto *candidate =
-                      dynamic_cast<editor::ItemPreview *>(child))
-                preview = candidate;
-              else if (auto *nested = child->as_group())
-                find_preview(*nested);
-            }
-          };
-      find_preview(item);
-      expect(preview != nullptr,
-             "the add overlay item dialog has a live preview well");
-      if (preview)
-        expect(!preview->paint().ops.empty(),
-               "the preview well paints the draft item");
-      auto *kind = control<Fl_Choice>(item, "Item type");
-      auto *custom = control<Fl_Check_Button>(item, "Custom label");
-      std::function<Fl_Input *(Fl_Group &)> find_label_input;
-      find_label_input = [&](Fl_Group &group) -> Fl_Input * {
-        for (int i = 0; i < group.children(); ++i) {
-          auto *child = group.child(i);
-          if (auto *input = dynamic_cast<Fl_Input *>(child);
-              input && input->label() &&
-              std::string(input->label()).find("label") != std::string::npos)
-            return input;
-          if (auto *nested = child->as_group())
-            if (auto *found = find_label_input(*nested)) return found;
-        }
-        return nullptr;
-      };
-      auto *label = find_label_input(item);
-      if (preview && kind) {
-        for (int k = 1; k <= 5; ++k) {
-          kind->value(k);
-          kind->do_callback();
-          Fl::check();
-          preview->draw();
-        }
-        kind->value(0);
-        kind->do_callback();
-        Fl::check();
-      }
-      const int kind_y = kind ? kind->y() : -1;
-      const int custom_y = custom ? custom->y() : -1;
-      const int label_y = label ? label->y() : -1;
-      if (custom && label) {
-        custom->value(1);
-        custom->do_callback();
-        label->value("Dash");
-        custom->do_callback();
-        Fl::check();
-      }
-      if (preview)
-        expect(editor::accessibility::accessible_description(*preview)
-                   .find("Dash") != std::string::npos,
-               "the preview description names the draft item");
-      expect(kind_y == (kind ? kind->y() : -1) &&
-                 custom_y == (custom ? custom->y() : -1) &&
-                 label_y == (label ? label->y() : -1),
-             "nothing in the left column moves when the preview changes");
-    }
-    {
-      const auto description_of = [&](const core::OverlayItem &current) {
-        editor::PanelItemDialog dialog(
-            profile, std::nullopt, current,
-            [](const auto &) { return std::nullopt; });
-        dialog.show();
-        Fl::check();
-        const editor::ItemPreview *found = nullptr;
-        const std::function<void(Fl_Group &)> find_preview =
-            [&](Fl_Group &group) {
-              for (int i = 0; i < group.children(); ++i) {
-                auto *child = group.child(i);
-                if (auto *candidate =
-                        dynamic_cast<const editor::ItemPreview *>(child))
-                  found = candidate;
-                if (auto *nested = child->as_group()) find_preview(*nested);
-              }
-            };
-        find_preview(dialog);
-        const auto text = found ? editor::accessibility::accessible_description(*found)
-                                : std::string{};
-        dialog.hide();
-        return text;
-      };
-      core::OverlayItem known;
-      known.content = core::CooldownItem{profile.cooldowns.front().id};
-      expect(description_of(known).find("Ready") != std::string::npos,
-             "the item preview describes a known cooldown as Ready");
-      core::OverlayItem unknown;
-      unknown.content = core::CooldownItem{"missing-cooldown"};
-      expect(description_of(unknown).find("Unavailable") != std::string::npos,
-             "the item preview describes an unknown cooldown as Unavailable");
-      const auto before = editor::overlay_paint_draw_call_count();
-      editor::ItemPreview preview(0, 0, 10, 10);
-      preview.draw();
-      expect(editor::overlay_paint_draw_call_count() > before,
-             "the item preview draws through the shared overlay painter");
-    }
-    {
-      // Motion: a fake clock and scheduler stepped by hand, no sleeping.
-      struct FakeWake {
-        bool pending{};
-        double delay{};
-        Fl_Timeout_Handler handler{};
-        void *data{};
-      };
-      static FakeWake wake;
-      static core::TimePoint fake_now{};
-      fake_now = core::MonotonicClock::now();
-      const editor::SteadyTimeout::Now now_fn = [] { return fake_now; };
-      const editor::SteadyTimeout::Scheduler scheduler{
-          [](double delay, Fl_Timeout_Handler handler, void *data) {
-            wake = FakeWake{true, delay, handler, data};
-            return true;
-          },
-          [](Fl_Timeout_Handler handler, void *data) {
-            if (wake.handler == handler && wake.data == data)
-              wake.pending = false;
-          }};
-      const auto flush_wake = [&] {
-        if (!wake.pending) return;
-        auto *const handler = wake.handler;
-        void *const data = wake.data;
-        wake.pending = false;
-        handler(data);
-      };
-      const auto ops_key = [](const editor::OverlayPreviewPaint &paint) {
-        std::string key;
-        for (const auto &op : paint.ops) {
-          key += std::to_string(static_cast<int>(op.kind));
-          key += '/' + std::to_string(op.rgb);
-          key += '/' + op.text;
-          key += '/' + std::to_string(op.x) + ',' +
-                 std::to_string(op.y) + ',' + std::to_string(op.width) +
-                 ',' + std::to_string(op.height) + ';';
-        }
-        return key;
-      };
-      const auto make_dialog = [&] {
-        auto *dialog = new editor::PanelItemDialog(
-            profile, std::nullopt, std::nullopt,
-            [](const auto &) { return std::nullopt; }, nullptr, {},
-            core::Panel{}, editor::PanelItemDialog::Announce{}, now_fn,
-            scheduler);
-        dialog->show();
-        Fl::check();
-        return dialog;
-      };
-      const auto find_preview = [](editor::PanelItemDialog &dialog) {
-        editor::ItemPreview *found = nullptr;
-        const std::function<void(Fl_Group &)> walk = [&](Fl_Group &group) {
-          for (int i = 0; i < group.children() && !found; ++i) {
-            auto *child = group.child(i);
-            if (auto *candidate = dynamic_cast<editor::ItemPreview *>(child))
-              found = candidate;
-            else if (auto *nested = child->as_group())
-              walk(*nested);
-          }
-        };
-        walk(dialog);
-        return found;
-      };
-      editor::set_preview_motion_override_for_testing(true);
-      const auto duration = profile.cooldowns.front().duration;
-      {
-        std::unique_ptr<editor::PanelItemDialog> dialog(make_dialog());
-        auto *preview = find_preview(*dialog);
-        auto *kind = control<Fl_Choice>(*dialog, "Item type");
-        auto *show = control<Fl_Choice>(*dialog, "Show");
-        expect(kind && show && preview, "motion fixture controls exist");
-        if (kind && show && preview) {
-          kind->value(0);
-          kind->do_callback();
-          Fl::check();
-          show->value(1);
-          show->do_callback();
-          Fl::check();
-          expect(wake.pending,
-                 "motion on: a Cooling cooldown arms a timeout");
-          const std::string first_ops = ops_key(preview->paint());
-          const std::string before_desc =
-              editor::accessibility::accessible_description(*preview);
-          const int kind_y = kind->y();
-          fake_now += duration / 4;
-          flush_wake();
-          expect(wake.pending, "motion on: the tick re-arms the cooldown");
-          expect(ops_key(preview->paint()) != first_ops,
-                 "motion on: stepping by duration/4 changes the frame");
-          expect(editor::accessibility::accessible_description(*preview) ==
-                     before_desc,
-                 "motion on: a tick leaves description and lines unchanged");
-          expect(kind->y() == kind_y,
-                 "motion on: a tick leaves the left column in place");
-          fake_now += duration;
-          flush_wake();
-          expect(wake.pending, "motion on: the cooldown loops and re-arms");
-          expect(ops_key(preview->paint()) == first_ops,
-                 "motion on: after the full duration the frame loops");
-          expect(editor::accessibility::accessible_description(*preview) ==
-                     before_desc,
-                 "motion on: the looped frame keeps the description");
-          show->value(0);
-          show->do_callback();
-          Fl::check();
-          expect(!wake.pending, "motion: Ready leaves nothing pending");
-          show->value(1);
-          show->do_callback();
-          Fl::check();
-          expect(wake.pending, "motion on: Cooling again arms a timeout");
-          kind->value(4);
-          kind->do_callback();
-          Fl::check();
-          expect(!wake.pending,
-                 "motion: a kind change to still Lit leaves nothing pending");
-          kind->value(0);
-          kind->do_callback();
-          Fl::check();
-          show->value(1);
-          show->do_callback();
-          Fl::check();
-          dialog->hide();
-          expect(!wake.pending, "motion: hiding leaves nothing pending");
-        }
-      }
-      expect(!wake.pending, "motion: destruction leaves nothing pending");
-      {
-        std::unique_ptr<editor::PanelItemDialog> dialog(make_dialog());
-        auto *kind = control<Fl_Choice>(*dialog, "Item type");
-        auto *show = control<Fl_Choice>(*dialog, "Show");
-        if (kind && show) {
-          kind->value(0);
-          kind->do_callback();
-          Fl::check();
-          show->value(1);
-          show->do_callback();
-          Fl::check();
-          expect(wake.pending, "motion: destruction fixture arms");
-        }
-      }
-      expect(!wake.pending,
-             "motion: destroying a moving dialog cancels its timeout");
-      editor::set_preview_motion_override_for_testing(false);
-      {
-        std::unique_ptr<editor::PanelItemDialog> dialog(make_dialog());
-        auto *kind = control<Fl_Choice>(*dialog, "Item type");
-        auto *show = control<Fl_Choice>(*dialog, "Show");
-        if (kind && show) {
-          kind->value(0);
-          kind->do_callback();
-          Fl::check();
-          show->value(1);
-          show->do_callback();
-          Fl::check();
-          expect(!wake.pending, "motion off: Cooling arms nothing");
-        }
-      }
-      {
-        // Without test seams the dialog arms the real steady wake: a
-        // moving dialog built with the defaults ticks, hides and closes.
-        editor::set_preview_motion_override_for_testing(true);
-        editor::PanelItemDialog dialog(
-            profile, std::nullopt, std::nullopt,
-            [](const auto &) { return std::nullopt; });
-        dialog.show();
-        Fl::check();
-        auto *kind = control<Fl_Choice>(dialog, "Item type");
-        auto *show = control<Fl_Choice>(dialog, "Show");
-        expect(kind && show,
-               "motion: a default-scheduler dialog has its controls");
-        if (kind && show) {
-          kind->value(0);
-          kind->do_callback();
-          show->value(1);
-          show->do_callback();
-          Fl::check();
-        }
-        dialog.hide();
-        Fl::check();
-      }
-      editor::set_preview_motion_override_for_testing(std::nullopt);
-      {
-        core::OverlayItem draft;
-        draft.content = core::CooldownItem{profile.cooldowns.front().id};
-        const auto still = editor::stage_item_preview(
-            profile, std::nullopt, core::Panel{}, draft, false, 1, fake_now,
-            fake_now, false);
-        const auto moving = editor::stage_item_preview(
-            profile, std::nullopt, core::Panel{}, draft, false, 1,
-            fake_now - duration / 2, fake_now, true);
-        expect(ops_key(still.paint) == ops_key(moving.paint),
-               "motion: the still staging is the moving frame at half");
-      }
-      {
-        core::AutomationProfile automation;
-        core::AutomationVariable variable;
-        variable.id = "fixture.variable.indicator";
-        variable.type = core::AutomationValueType::boolean;
-        variable.default_value = core::AutomationValue(true);
-        automation.variables.push_back(variable);
-        core::OverlayItem draft;
-        core::IndicatorItem indicator;
-        indicator.variable = "fixture.variable.indicator";
-        indicator.flash_hz = 4.0;
-        draft.content = indicator;
-        const auto at = [&](const long long offset_ms) {
-          return editor::stage_item_preview(
-              profile, automation, core::Panel{}, draft, false, 1, fake_now,
-              fake_now + std::chrono::milliseconds{offset_ms}, true);
-        };
-        const auto on0 = at(0);
-        const auto off = at(200);
-        const auto on1 = at(334 + 66);
-        expect(on0.next_wakeup.has_value(),
-               "flash: the lit indicator schedules its next phase");
-        expect(ops_key(on0.paint) != ops_key(off.paint),
-               "flash: at 4 Hz the phase is off by 200 ms (3 Hz cap)");
-        expect(ops_key(on0.paint) == ops_key(on1.paint),
-               "flash: at 4 Hz the phase is on again at the 334 ms period");
-      }
-    }
-    {
-      fl_font(FL_HELVETICA_BOLD, 14);
-      const std::string wide = "Gallery cooldown ready now";
-      const int narrow = 60;
-      const auto clipped = editor::preview_text_plan(
-          editor::OverlayPreviewTextBound::clip, wide, narrow);
-      expect(clipped.text == wide && clipped.clipped,
-             "clip mode keeps the full text and clips it to the box");
-      const auto ellipsized = editor::preview_text_plan(
-          editor::OverlayPreviewTextBound::ellipsis, wide, narrow);
-      expect(ellipsized.text.ends_with("...") && !ellipsized.clipped &&
-                 fl_width(ellipsized.text.c_str()) <= narrow &&
-                 fl_width(wide.c_str()) > narrow,
-             "ellipsis mode ends with ... and fits the box");
-      const auto literal = editor::preview_text_plan(
-          editor::OverlayPreviewTextBound::ellipsis, "A @B & C", 200);
-      expect(literal.text == "A @B & C",
-             "text that fits is drawn unchanged, & and @ literal");
-      const auto fits_clip = editor::preview_text_plan(
-          editor::OverlayPreviewTextBound::clip, "Dash", 200);
-      expect(fits_clip.text == "Dash", "fitting clip text is unchanged");
-    }
-    {
-      core::GameProfile readme_profile = profile;
-      if (!readme_profile.panels.empty() && !readme_profile.cooldowns.empty()) {
-        auto &readme_panel = readme_profile.panels.front();
-        readme_panel.style = core::PanelStyle::bar;
-        readme_panel.bar.text_color = 0xF1F5F7U;
-        readme_panel.bar.fill_color = 0x50BAC8U;
-        readme_profile.cooldowns.front().name = "A";
-      }
-      core::GameProfile passing_profile = profile;
-      if (!passing_profile.panels.empty() &&
-          !passing_profile.cooldowns.empty()) {
-        auto &passing_panel = passing_profile.panels.front();
-        passing_panel.style = core::PanelStyle::bar;
-        passing_panel.bar.text_color = 0x141414U;
-        passing_panel.bar.background_color = 0xFFFFFFU;
-        passing_panel.bar.border_color = 0x141414U;
-        passing_panel.bar.fill_color = 0x6E8FB8U;
-        passing_profile.cooldowns.front().name = "A";
-      }
-      const auto preview_description =
-          [](editor::PanelItemDialog &dialog) {
-            editor::ItemPreview *found = nullptr;
-            const std::function<void(Fl_Group &)> visit =
-                [&](Fl_Group &group) {
-                  for (int i = 0; i < group.children() && !found; ++i) {
-                    auto *child = group.child(i);
-                    if (auto *candidate =
-                            dynamic_cast<editor::ItemPreview *>(child))
-                      found = candidate;
-                    else if (auto *nested = child->as_group())
-                      visit(*nested);
-                  }
-                };
-            if (auto *group = dialog.as_group()) visit(*group);
-            return found ? editor::accessibility::accessible_description(*found)
-                         : std::string{};
-          };
-      const auto contains = [](const std::string &text, const char *word) {
-        return text.find(word) != std::string::npos;
-      };
-      const auto described = [&](const core::GameProfile &dialog_profile) {
-        editor::PanelItemDialog dialog(
-            dialog_profile, std::nullopt, std::nullopt,
-            [](const auto &) { return std::nullopt; }, nullptr, "",
-            dialog_profile.panels.front());
-        dialog.show();
-        Fl::check();
-        const auto text = preview_description(dialog);
-        dialog.hide();
-        return text;
-      };
-      const auto failing = described(readme_profile);
-      expect(contains(failing, "Light text #F1F5F7 on the fill #50BAC8") &&
-                 contains(failing, "try #141414"),
-             "readability lines warn text against the fill with the "
-             "#141414 suggestion");
-      const auto passing = described(passing_profile);
-      expect(!contains(passing, "is only") &&
-                 !contains(passing, "is cut to fit"),
-             "a passing profile has no readability lines");
-      {
-        std::optional<editor::PanelItemDraft> saved;
-        editor::PanelItemDialog dialog(
-            readme_profile, std::nullopt, std::nullopt,
-            [&](const auto &draft) {
-              saved = draft;
-              return std::nullopt;
-            });
-        dialog.show();
-        Fl::check();
-        auto *kind_field = control<Fl_Choice>(dialog, "Item type");
-        auto *custom = control<Fl_Check_Button>(dialog, "Custom label");
-        auto *label = control<Fl_Input>(dialog, "Item label");
-        auto *primary = control<Fl_Button>(dialog, "&Add item");
-        const int kind_y_before = kind_field ? kind_field->y() : -1;
-        if (custom && label) {
-          custom->value(1);
-          custom->do_callback();
-          label->value("A very long custom label that cannot fit the card");
-          label->do_callback();
-        }
-        Fl::check();
-        const auto long_text = preview_description(dialog);
-        expect(contains(long_text,
-                        "A very long custom label that cannot fit the card") &&
-                   contains(long_text, "is cut to fit the"),
-               "a long label gives the cut readability line in the "
-               "description");
-        expect(kind_field && kind_field->y() == kind_y_before && primary &&
-                   primary->active() &&
-                   primary->y() + primary->h() <= dialog.h(),
-               "with readability lines the footer stays visible and the "
-               "left column does not move");
-        if (primary) primary->do_callback();
-        Fl::check();
-        expect(saved.has_value() &&
-                   saved->item.label ==
-                       "A very long custom label that cannot fit the card",
-               "readability lines never block saving and the draft is "
-               "unchanged");
-        dialog.hide();
-      }
-    }
-    {
-      core::AutomationProfile show_automation;
-      core::AutomationVariable count_variable;
-      count_variable.id = "count";
-      count_variable.type = core::AutomationValueType::integer;
-      count_variable.default_value = core::AutomationValue(std::int64_t{0});
-      core::AutomationVariable flag_variable;
-      flag_variable.id = "flag";
-      flag_variable.type = core::AutomationValueType::boolean;
-      flag_variable.default_value = core::AutomationValue(false);
-      show_automation.variables = {count_variable, flag_variable};
-      core::AutomationAction create_timer;
-      create_timer.kind = core::AutomationActionKind::create_timer;
-      create_timer.target = "tick";
-      core::AutomationRule timer_rule;
-      timer_rule.actions = {create_timer};
-      core::AutomationDefinition timer_definition;
-      timer_definition.id = "timer-rule";
-      timer_definition.rules = {timer_rule};
-      show_automation.automations = {timer_definition};
-      core::GameProfile active_profile = profile;
-      if (!active_profile.cooldowns.empty())
-        active_profile.cooldowns.front().active_duration =
-            core::Milliseconds{4000};
-      const auto find_preview = [](Fl_Widget &root) {
-        editor::ItemPreview *found = nullptr;
-        const std::function<void(Fl_Group &)> visit = [&](Fl_Group &group) {
-          for (int i = 0; i < group.children() && !found; ++i) {
-            auto *child = group.child(i);
-            if (auto *candidate = dynamic_cast<editor::ItemPreview *>(child))
-              found = candidate;
-            else if (auto *nested = child->as_group())
-              visit(*nested);
-          }
-        };
-        if (auto *group = root.as_group()) visit(*group);
-        return found;
-      };
-      const auto description = [&](editor::PanelItemDialog &dialog) {
-        auto *preview = find_preview(dialog);
-        return preview
-                   ? editor::accessibility::accessible_description(*preview)
-                   : std::string{};
-      };
-      const auto contains = [](const std::string &text, const char *word) {
-        return text.find(word) != std::string::npos;
-      };
-      const auto save_with = [&](const core::GameProfile &dialog_profile,
-                                 int kind_value, int show_value, bool bright) {
-        std::optional<editor::PanelItemDraft> saved;
-        editor::PanelItemDialog dialog(
-            dialog_profile, show_automation, std::nullopt,
-            [&](const auto &draft) {
-              saved = draft;
-              return std::nullopt;
-            });
-        dialog.show();
-        Fl::check();
-        if (auto *kind = control<Fl_Choice>(dialog, "Item type")) {
-          kind->value(kind_value);
-          kind->do_callback();
-        }
-        if (auto *show = control<Fl_Choice>(dialog, "Show")) {
-          show->value(show_value);
-          show->do_callback();
-        }
-        if (bright) {
-          if (auto *backdrop = control<Fl_Choice>(dialog, "Backdrop")) {
-            backdrop->value(1);
-            backdrop->do_callback();
-          }
-        }
-        Fl::check();
-        if (auto *primary = control<Fl_Button>(dialog, "&Add item"))
-          primary->do_callback();
-        Fl::check();
-        dialog.hide();
-        return saved;
-      };
-      {
-        editor::PanelItemDialog dialog(
-            profile, show_automation, std::nullopt,
-            [](const auto &) { return std::nullopt; });
-        dialog.show();
-        Fl::check();
-        auto *kind = control<Fl_Choice>(dialog, "Item type");
-        auto *show = control<Fl_Choice>(dialog, "Show");
-        auto *backdrop = control<Fl_Choice>(dialog, "Backdrop");
-        expect(kind && show && backdrop,
-               "the item dialog has Show and Backdrop choices under the well");
-        if (kind && show && backdrop) {
-          kind->value(0);
-          kind->do_callback();
-          Fl::check();
-          std::string words[3];
-          for (int state = 0; state < 3; ++state) {
-            show->value(state);
-            show->do_callback();
-            Fl::check();
-            words[state] = description(dialog);
-          }
-          expect(contains(words[0], "Ready") &&
-                     contains(words[1], "Cooling") &&
-                     contains(words[2], "Unavailable"),
-                 "cooldown Show states describe Ready, Cooling and Unavailable");
-          show->value(2);
-          show->do_callback();
-          kind->value(3);
-          kind->do_callback();
-          Fl::check();
-          expect(show->value() == 0,
-                 "changing the item kind resets Show to its first state");
-          kind->value(0);
-          kind->do_callback();
-          const int kind_y = kind->y();
-          backdrop->value(1);
-          backdrop->do_callback();
-          Fl::check();
-          auto *preview = find_preview(dialog);
-          expect(preview &&
-                     preview->backdrop() ==
-                         editor::PreviewBackdropKind::bright &&
-                     kind->y() == kind_y,
-                 "the Backdrop choice reaches the well paint without moving "
-                 "fields");
-        }
-        dialog.hide();
-      }
-      {
-        const auto baseline = save_with(profile, 0, 0, false);
-        const auto staged = save_with(profile, 0, 1, true);
-        const auto cooldown_id =
-            [](const std::optional<editor::PanelItemDraft> &saved) {
-              if (!saved) return std::string{};
-              if (const auto *item =
-                      std::get_if<core::CooldownItem>(&saved->item.content))
-                return item->cooldown_id;
-              return std::string{};
-            };
-        expect(baseline && staged &&
-                   cooldown_id(baseline) == cooldown_id(staged) &&
-                   baseline->item.label == staged->item.label,
-               "Show and Backdrop do not change the saved item");
-      }
-      {
-        editor::PanelItemDialog dialog(
-            profile, show_automation, std::nullopt,
-            [](const auto &) { return std::nullopt; });
-        dialog.show();
-        Fl::check();
-        auto *kind = control<Fl_Choice>(dialog, "Item type");
-        auto *show = control<Fl_Choice>(dialog, "Show");
-        std::string automation_words[3];
-        std::string counter_words[4];
-        std::string counter_plain[4];
-        std::string indicator_off_word;
-        std::string indicator_words[4];
-        if (kind && show) {
-          kind->value(1);
-          kind->do_callback();
-          Fl::check();
-          for (int state = 0; state < 3; ++state) {
-            show->value(state);
-            show->do_callback();
-            Fl::check();
-            automation_words[state] = description(dialog);
-          }
-          kind->value(3);
-          kind->do_callback();
-          Fl::check();
-          if (auto *maximum =
-                  control<Fl_Input>(dialog, "Counter maximum (optional)")) {
-            maximum->value("8");
-            maximum->do_callback();
-          }
-          Fl::check();
-          for (int state = 0; state < 4; ++state) {
-            show->value(state);
-            show->do_callback();
-            Fl::check();
-            counter_words[state] = description(dialog);
-          }
-          if (auto *maximum =
-                  control<Fl_Input>(dialog, "Counter maximum (optional)")) {
-            maximum->value("");
-            maximum->do_callback();
-          }
-          Fl::check();
-          for (int state = 0; state < 4; ++state) {
-            show->value(state);
-            show->do_callback();
-            Fl::check();
-            counter_plain[state] = description(dialog);
-          }
-          kind->value(4);
-          kind->do_callback();
-          Fl::check();
-          if (auto *flash = control<Fl_Input>(dialog, "Flash Hz (0 = off)")) {
-            flash->value("2");
-            flash->do_callback();
-          }
-          Fl::check();
-          for (int state = 0; state < 4; ++state) {
-            show->value(state);
-            show->do_callback();
-            Fl::check();
-            indicator_words[state] = description(dialog);
-          }
-          if (auto *flash = control<Fl_Input>(dialog, "Flash Hz (0 = off)")) {
-            flash->value("0");
-            flash->do_callback();
-          }
-          Fl::check();
-          show->value(1);
-          show->do_callback();
-          Fl::check();
-          indicator_off_word = description(dialog);
-        }
-        expect(contains(automation_words[0], "Running") &&
-                   contains(automation_words[1], "Stopped") &&
-                   contains(automation_words[2], "Unavailable"),
-               "automation timer Show states describe Running, Stopped and "
-               "Unavailable");
-        expect(contains(counter_words[0], "0/8") &&
-                   contains(counter_words[1], "4/8") &&
-                   contains(counter_words[2], "8/8") &&
-                   contains(counter_words[3], "Unavailable"),
-               "counter Show states describe 0, Half, Maximum and Unavailable");
-        expect(contains(indicator_words[0], "Lit") &&
-                   !contains(indicator_words[0], "flashing") &&
-                   contains(indicator_words[1], "Lit flashing") &&
-                   contains(indicator_words[2], "Off") &&
-                   contains(indicator_words[3], "Unavailable"),
-               "indicator Show states describe Lit, Lit flashing, Off and "
-               "Unavailable");
-        expect(counter_plain[0] != counter_plain[1] &&
-                   counter_plain[1] != counter_plain[2] &&
-                   counter_plain[0] != counter_plain[2] &&
-                   contains(counter_plain[3], "Unavailable"),
-               "counter Show values stay distinct without a maximum");
-        expect(contains(indicator_off_word, "Lit (Flash Hz is off)") &&
-                   !contains(indicator_off_word, "flashing"),
-               "indicator Show Lit flashing with the flash off says the "
-               "rate is off");
-        dialog.hide();
-      }
-      {
-        double saved_flash{-1.0};
-        editor::PanelItemDialog dialog(
-            profile, show_automation, std::nullopt,
-            [&](const editor::PanelItemDraft &accepted) {
-              if (const auto *item = std::get_if<core::IndicatorItem>(
-                      &accepted.item.content))
-                saved_flash = item->flash_hz;
-              return std::nullopt;
-            });
-        dialog.show();
-        Fl::check();
-        if (auto *kind = control<Fl_Choice>(dialog, "Item type")) {
-          kind->value(4);
-          kind->do_callback();
-        }
-        if (auto *source = control<Fl_Choice>(dialog, "Source");
-            source && source->value() < 0)
-          source->value(0);
-        if (auto *flash = control<Fl_Input>(dialog, "Flash Hz (0 = off)"))
-          flash->value("2");
-        Fl::check();
-        if (auto *primary = control<Fl_Button>(dialog, "&Add item"))
-          primary->do_callback();
-        expect(saved_flash == 2.0,
-               "saving from the preview keeps the indicator flash_hz");
-        dialog.hide();
-      }
-      {
-        editor::PanelItemDialog dialog(
-            active_profile, show_automation, std::nullopt,
-            [](const auto &) { return std::nullopt; });
-        dialog.show();
-        Fl::check();
-        auto *kind = control<Fl_Choice>(dialog, "Item type");
-        auto *show = control<Fl_Choice>(dialog, "Show");
-        std::string active_words[3];
-        if (kind && show) {
-          kind->value(2);
-          kind->do_callback();
-          Fl::check();
-          for (int state = 0; state < 3; ++state) {
-            show->value(state);
-            show->do_callback();
-            Fl::check();
-            active_words[state] = description(dialog);
-          }
-        }
-        expect(contains(active_words[0], "Running") &&
-                   contains(active_words[1], "Stopped") &&
-                   contains(active_words[2], "Unavailable"),
-               "active timer Show states describe Running, Stopped and "
-               "Unavailable");
-        dialog.hide();
-      }
-      {
-        const int old_body = kit::body();
-        kit::set_body(14);
-        editor::PanelItemDialog dialog(
-            profile, show_automation, std::nullopt,
-            [](const auto &) { return std::nullopt; });
-        dialog.show();
-        Fl::check();
-        auto *primary = control<Fl_Button>(dialog, "&Add item");
-        expect(dialog.w() <= Fl::w() && dialog.h() <= Fl::h() && primary &&
-                   primary->visible_r(),
-               "the item dialog fits at body 14 with its footer visible");
-        dialog.hide();
-        kit::set_body(old_body);
-      }
-    }
-    {
-      editor::PanelItemDialog add_item(profile, std::nullopt, std::nullopt,
-                                       [](const auto &) { return std::nullopt; },
-                                       nullptr, "Panel \u201C@Test & Co\u201D \u00B7 card \u00B7 row");
-      add_item.show();
-      Fl::check();
-      auto *primary = control<Fl_Button>(add_item, "&Add item");
-      auto *cancel = control<Fl_Button>(add_item, "&Cancel");
-      expect(primary && cancel && primary->visible_r() && cancel->visible_r() &&
-                 primary->x() < cancel->x() &&
-                 primary->y() + primary->h() <= add_item.h() &&
-                 cancel->y() + cancel->h() <= add_item.h(),
-             "the add overlay item dialog keeps Add item before Cancel in a visible footer");
-      bool literal_caption = false;
-      const std::function<void(Fl_Group &)> find_caption = [&](Fl_Group &group) {
-        for (int i = 0; i < group.children(); ++i) {
-          auto *child = group.child(i);
-          if (auto *text = dynamic_cast<kit::WrappedText *>(child);
-              text && text->label() &&
-              std::string_view(text->label()).find("@@Test & Co") != std::string_view::npos)
-            literal_caption = true;
-          if (auto *nested = child->as_group()) find_caption(*nested);
-        }
-      };
-      find_caption(add_item);
-      expect(literal_caption, "the panel caption shows a user panel name literally");
-      bool curly_caption = false;
-      const std::function<void(Fl_Group &)> find_curly = [&](Fl_Group &group) {
-        for (int i = 0; i < group.children(); ++i) {
-          auto *child = group.child(i);
-          if (auto *text = dynamic_cast<kit::WrappedText *>(child);
-              text && text->label()) {
-            const std::string_view label(text->label());
-            if (label.find("\xE2\x80\x9C") != std::string_view::npos &&
-                label.find("\xC2\xB7") != std::string_view::npos)
-              curly_caption = true;
-          }
-          if (auto *nested = child->as_group()) find_curly(*nested);
-        }
-      };
-      find_curly(add_item);
-      expect(curly_caption,
-             "the panel caption keeps U+201C quotes and U+00B7 middle dots");
-      auto *kind_choice = control<Fl_Choice>(add_item, "Item type");
-      auto *source_choice = control<Fl_Choice>(add_item, "Source");
-      auto *label_input = control<Fl_Input>(add_item, "Item label");
-      auto *maximum_input =
-          control<Fl_Input>(add_item, "Counter maximum (optional)");
-      auto *display_choice = control<Fl_Choice>(add_item, "Counter display");
-      auto *flash_input = control<Fl_Input>(add_item, "Flash Hz (0 = off)");
-      auto *interval_input = control<Fl_Input>(add_item, "Preset seconds");
-      expect(kind_choice && source_choice && label_input && maximum_input &&
-                 display_choice && flash_input && interval_input,
-             "the add overlay item dialog exposes every labeled field");
-      if (kind_choice && source_choice && label_input && maximum_input &&
-          display_choice && flash_input && interval_input) {
-        fl_font(FL_HELVETICA, kit::body());
-        const int label_h = fl_height();
-        for (int kind_index = 0; kind_index < 6; ++kind_index) {
-          kind_choice->value(kind_index);
-          kind_choice->do_callback();
-          Fl::check();
-          std::vector<Fl_Widget *> labeled{kind_choice, source_choice,
-                                           label_input};
-          if (kind_index == 3) {
-            labeled.push_back(maximum_input);
-            labeled.push_back(display_choice);
-          }
-          if (kind_index == 4) labeled.push_back(flash_input);
-          if (kind_index == 5) labeled.push_back(interval_input);
-          int previous_bottom = labeled.front()->parent()->y();
-          bool reserved = true;
-          for (auto *widget : labeled) {
-            if (!widget->visible_r() || !widget->label() || !widget->label()[0])
-              reserved = false;
-            // Without FL_ALIGN_TOP_LEFT the label draws left of the column
-            // (FLTK's Fl_Input/Fl_Choice default) and is clipped away, even
-            // though the strip above is reserved.
-            if (!(widget->align() & FL_ALIGN_TOP) ||
-                (widget->align() & FL_ALIGN_INSIDE))
-              reserved = false;
-            if (widget->y() - label_h < previous_bottom) reserved = false;
-            previous_bottom = widget->y() + widget->h();
-          }
-          expect(reserved,
-                 "the add overlay item dialog reserves a visible label strip "
-                 "above every field (top-aligned label) for kind " +
-                     std::to_string(kind_index));
-        }
-        kind_choice->value(0);
-        kind_choice->do_callback();
-        Fl::check();
-      }
-      add_item.hide();
-    }
-    {
-      bool applied = false;
-      core::OverlayItem current;
-      current.content = core::IndicatorItem{"flag", 1.0};
-      editor::PanelItemDialog edit_item(
-          profile, std::nullopt, current,
-          [&](const auto &) { applied = true; return std::nullopt; });
-      edit_item.show();
-      Fl::check();
-      auto *primary = control<Fl_Button>(edit_item, "&Save item");
-      auto *flash = control<Fl_Input>(edit_item, "Flash Hz (0 = off)");
-      expect(primary && flash, "the edit overlay item dialog has Save item and Flash Hz");
-      if (primary && flash) {
-        flash->value("9");
-        primary->do_callback();
-        expect(edit_item.shown() && !applied,
-               "a refused overlay item edit keeps the dialog open without applying");
-        expect(Fl::focus() == flash,
-               "a refused overlay item edit focuses the Flash Hz field");
-      }
-      edit_item.hide();
-    }
+    dialog_geometry_part_3(app, profile, item);
+    dialog_geometry_part_4(app, profile, item);
+    dialog_geometry_part_5(app, profile, item);
+    dialog_geometry_part_6(app, profile, item);
+    dialog_geometry_part_7(app, profile, item);
+    dialog_geometry_part_8(app, profile, item);
+    dialog_geometry_part_9(app, profile, item);
+    dialog_geometry_part_10(app, profile, item);
   }
   dialog_key_outcomes(app, profile);
   inspect_modal("Appearance — LayerE", [&] { app.command(editor::EditorCommand::appearance); });

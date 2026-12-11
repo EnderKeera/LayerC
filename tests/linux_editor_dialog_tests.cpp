@@ -528,12 +528,14 @@ void linux_editor_export_profile_checklist() {
            "the export checklist defaults to the selected saved profile");
     auto *export_button = find_button(dialog, "&Export");
     auto *cancel_button = find_button(dialog, "&Cancel");
-    expect(export_button && cancel_button && export_button->x() < cancel_button->x() &&
-               export_button->y() == cancel_button->y(),
-           "the export footer orders Export before Cancel on one row");
+    if (!expect(export_button && cancel_button && export_button->x() < cancel_button->x() &&
+                    export_button->y() == cancel_button->y(),
+                "the export footer orders Export before Cancel on one row")) return;
     auto *mark = find_mark(dialog);
-    expect(mark && !mark->visible_r(), "the status mark is hidden until an export refusal");
-    find_button(dialog, "Select &none")->do_callback();
+    if (!expect(mark && !mark->visible_r(), "the status mark is hidden until an export refusal")) return;
+    auto *select_none = find_button(dialog, "Select &none");
+    if (!expect(select_none != nullptr, "the export checklist has Select none")) return;
+    select_none->do_callback();
     export_button->do_callback();
     expect(dialog.shown() && !dialog.selection, "an empty export selection is refused");
     expect(mark->visible_r() && mark->kind() == editor::StatusKind::failure &&
@@ -548,11 +550,15 @@ void linux_editor_export_profile_checklist() {
   }
   {
     editor::ExportSelectionDialog dialog(entries, 1); dialog.show(); Fl::check();
-    find_button(dialog, "Select &none")->do_callback();
-    find_button(dialog, "&Export")->do_callback();
+    auto *select_none = find_button(dialog, "Select &none");
+    auto *export_button = find_button(dialog, "&Export");
+    auto *select_all = find_button(dialog, "Select &all");
+    if (!expect(select_none && export_button && select_all, "the export checklist has its buttons")) return;
+    select_none->do_callback();
+    export_button->do_callback();
     auto *mark = find_mark(dialog);
-    expect(dialog.shown() && mark && mark->visible_r(), "the empty export refusal is showing");
-    find_button(dialog, "Select &all")->do_callback();
+    if (!expect(dialog.shown() && mark && mark->visible_r(), "the empty export refusal is showing")) return;
+    select_all->do_callback();
     expect(std::ranges::all_of(dialog.profiles, [](auto *item) { return item->value(); }) &&
                !mark->visible_r(),
            "Select all includes every profile and clears the refusal");

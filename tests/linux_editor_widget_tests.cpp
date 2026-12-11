@@ -1184,8 +1184,9 @@ void advanced_view_toggle_contracts() {
   auto *charges = editor::EditorAppTestAccess::charges(app);
   auto *recovery = editor::EditorAppTestAccess::recovery(app);
   auto *retrigger = editor::EditorAppTestAccess::retrigger(app);
-  expect(profile_id && window_class && window_title && charges && recovery && retrigger,
-         "the advanced fields exist");
+  if (!expect(profile_id && window_class && window_title && charges && recovery && retrigger,
+              "the advanced fields exist"))
+    return;
   expect(!profile_id->visible_r() && !window_class->visible_r() && !window_title->visible_r(),
          "profile matching fields start hidden");
   // Hidden fields still carry the document's values; edit them on their own tab.

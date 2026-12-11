@@ -52,9 +52,11 @@ bool focus_first_input(Fl_Group *group) {
     return false;
   for (int index = 0; index < group->children(); ++index) {
     auto *child = group->child(index);
+    if (child == nullptr)
+      continue;
     if (!child->visible())
       continue;
-    if (auto *nested = dynamic_cast<Fl_Group *>(child)) {
+    if (auto *nested = child->as_group()) {
       if (focus_first_input(nested))
         return true;
       continue;
@@ -79,9 +81,11 @@ bool focus_button_with_label(Fl_Group *group, const char *needle) {
     return false;
   for (int index = 0; index < group->children(); ++index) {
     auto *child = group->child(index);
+    if (child == nullptr)
+      continue;
     if (!child->visible())
       continue;
-    if (auto *nested = dynamic_cast<Fl_Group *>(child)) {
+    if (auto *nested = child->as_group()) {
       if (focus_button_with_label(nested, needle))
         return true;
       continue;

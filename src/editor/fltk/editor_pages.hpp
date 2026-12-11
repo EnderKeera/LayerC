@@ -268,6 +268,8 @@ private:
   Fl_Button *colours_button_{};
   Fl_Button *position_button_{};
   Fl_Check_Button *direct_drag_{}; // on_window_edit_sessions() only
+  bool direct_drag_available_{};
+  bool direct_drag_enabled_{};
   EditorStatusMark *contrast_mark_{};
   Fl_Box *contrast_line_{};
   std::string contrast_text_;

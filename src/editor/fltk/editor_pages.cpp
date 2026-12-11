@@ -677,6 +677,7 @@ void PanelPage::show(const layerc::core::GameProfile &profile,
   items_.show(profile, selected);
   bar_width_->error({});
   bar_height_->error({});
+  show_direct_drag(direct_drag_available_, direct_drag_enabled_);
   if (!selected) {
     set_contrast({});
     panel_fields_->deactivate();
@@ -801,6 +802,8 @@ void PanelPage::show_position(const bool active) {
 }
 
 void PanelPage::show_direct_drag(const bool available, const bool enabled) {
+  direct_drag_available_ = available;
+  direct_drag_enabled_ = enabled;
   if (!direct_drag_) return;
   direct_drag_->value(available && enabled ? 1 : 0);
   if (available) direct_drag_->activate();
