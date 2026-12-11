@@ -346,7 +346,7 @@ void linux_editor_playback_steady_deadline() {
   app.build();
   app.main_window()->show();
   Fl::check();
-  app.command(editor::EditorCommand::automation_page);
+  app.command(editor::EditorCommand::automation);
   auto &page = *Access::automation(app)->group();
   auto *view = find_control<Fl_Choice>(page, "Automation view");
   if (!expect(view != nullptr, "the playback fixture can select the simulator")) return;

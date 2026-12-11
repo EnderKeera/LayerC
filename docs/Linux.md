@@ -353,7 +353,7 @@ including members, timing, charges, recovery and retrigger, as one undoable
 transaction. It has undo/redo, menus and context menus, and JSON/`.layercprofile`
 import with collision review. Pack export has individual profile checkboxes,
 Select all and Select none; an empty selection is refused and Cancel writes
-nothing. Its preview is illustrative, not a complete renderer. The Automation tab edits rules and presets, runs the
+nothing. Its preview is illustrative, not a complete renderer. Tools > Automation... opens a tool window that edits rules and presets, runs the
 deterministic simulator and records an authenticated live trace. The Visual
 tab assigns, updates, clones and removes the selected cooldown's visual
 trigger and calibrates it against an X11 window in a modal dialog: after an

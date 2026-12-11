@@ -696,7 +696,7 @@ void linux_editor_item_preview_and_active_duration() {
          !ready.presentation.items[3].active,
          "local preview uses typed core defaults, including pips and the active indicator");
 
-  tabs->value(editor::EditorAppTestAccess::automation(app)->group()); app.tab_changed();
+  app.command(editor::EditorCommand::automation);
   auto &automation_page = *editor::EditorAppTestAccess::automation(app)->group();
   choose(automation_page, "Automation view", 1);
   click(automation_page, "Step");

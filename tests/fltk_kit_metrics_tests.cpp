@@ -492,7 +492,7 @@ void fltk_kit_main_control_geometry() {
   Fl::check();
   expect(kit::body() == FL_NORMAL_SIZE, "desktop font installation sets the kit body");
   auto *tabs = Access::tabs(app);
-  if (!expect(tabs != nullptr && tabs->children() >= 6, "metric fixture owns the editor pages")) return;
+  if (!expect(tabs != nullptr && tabs->children() >= 5, "metric fixture owns the editor pages")) return;
   for (int i = 0; i < tabs->children(); ++i) {
     if (auto *page = dynamic_cast<Fl_Group *>(tabs->child(i))) {
       tabs->value(page);
@@ -501,6 +501,14 @@ void fltk_kit_main_control_geometry() {
       expect(page->visible_r(), "the page under inspection is visible");
       inspect_surface(*app.main_window(), name(*page));
     }
+  }
+  // Tools > Automation... hosts the automation controls in a tool window.
+  app.command(editor::EditorCommand::automation);
+  Fl::check();
+  if (auto *automation = Access::automation(app)->group();
+      expect(automation != nullptr && automation->visible_r(), "the Automation tool window is visible")) {
+    inspect_surface(*automation->window(), "Automation");
+    automation->window()->hide();
   }
   app.main_window()->hide();
 }

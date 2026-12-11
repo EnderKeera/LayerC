@@ -144,10 +144,10 @@ bool EditorApp::apply_fields(const bool text_change) {
 
 std::optional<FieldBufferError> EditorApp::apply_field_buffers(const bool text_change) {
   if (!session.has_document()) return std::nullopt;
-  if (automation && active_tab_ == automation->group()) {
+  // The Automation tool window's pending fields apply first, whichever main
+  // page is showing, so Save, autosave and closing never drop them.
+  if (automation)
     if (auto error = automation->apply_pending()) return FieldBufferError{std::move(*error)};
-    return std::nullopt;
-  }
   auto candidate = session.document().profile();
   std::optional<FieldBufferError> error;
   if (active_tab_ == profile_tab) {
@@ -254,6 +254,7 @@ void EditorApp::close_window() {
   stop_edit_services();
   if (diagnostics) diagnostics->hide();
   if (tasks_window) tasks_window->hide();
+  if (automation) automation->hide();
   window.hide();
 }
 

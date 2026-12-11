@@ -543,13 +543,6 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.tab_changed();
          app.tabs->redraw();
        }},
-      {EditorCommand::automation_page, "&View/&Automation", "&Automation",
-       FL_CTRL | '5', 0, 0, 0, 0, +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) {
-         if (app.automation) app.tabs->value(app.automation->group());
-         app.tab_changed();
-         app.tabs->redraw();
-       }},
       {EditorCommand::visual_page, "&View/&Visual", "&Visual", FL_CTRL | '6', 0,
        0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
@@ -567,7 +560,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          else show_text_dialog(*app.main_window(), "Options — LayerE", options_text());
        }},
       {EditorCommand::appearance, "&Tools/A&ppearance...", "A&ppearance...", 0, 0,
-       FL_MENU_DIVIDER, 0, 0, +[](const EditorApp &) { return true; },
+       0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
          const bool replace = !app.appearance_error_.empty();
          if (replace) {
@@ -592,6 +585,12 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.appearance_error_.clear();
          app.report(StatusKind::success, "Appearance saved: " +
                     std::string(theme_label(app.appearance_.theme)) + ".");
+       }},
+      {EditorCommand::automation, "&Tools/&Automation...", "&Automation...", 0, 0,
+       FL_MENU_DIVIDER, 0, 0,
+       +[](const EditorApp &app) { return app.session.has_document(); },
+       +[](EditorApp &app) {
+         if (app.automation) app.automation->show();
        }},
       {EditorCommand::split_bars, "&Tools/Split grouped &bars",
        "Split grouped &bars", 0, 0, FL_MENU_DIVIDER, 0, 0,

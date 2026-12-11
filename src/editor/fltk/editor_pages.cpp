@@ -261,7 +261,7 @@ void ProfilePage::build(FormBuilder &builder) {
   auto *note = new Fl_Box(285, 370, 745, 65);
   const auto note_text = std::string(
       "Explicit Save publishes edits and requests an authenticated LayerD reload.\n"
-      "Offline editing is supported. The Automation tab edits rules and replays events.\n") +
+      "Offline editing is supported. Tools > Automation... edits rules and replays events.\n") +
       visual_tab_note();
   note->copy_label(note_text.c_str());
   note->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);

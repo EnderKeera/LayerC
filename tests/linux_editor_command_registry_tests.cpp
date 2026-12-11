@@ -37,8 +37,9 @@ constexpr std::array<std::string_view, 40> menu_path_baseline{
     "&Bindings/&Capture focused chord...", "&Bindings/&Remove binding",
     "&Panels/&Add panel", "&Panels/&Remove panel...", "&Panels/Choose &colors...",
     "&Panels/&Position on window", "&View/&Profile", "&View/&Cooldowns",
-    "&View/&Bindings", "&View/&Panels", "&View/&Automation", "&View/&Visual",
+    "&View/&Bindings", "&View/&Panels", "&View/&Visual",
     "&View/LayerD &status", "&Tools/&Options...", "&Tools/A&ppearance...",
+    "&Tools/&Automation...",
     "&Tools/Split grouped &bars", "&Tools/Detected &tasks...", "&Tools/Runtime &diagnostics...",
     "&Help/&Keyboard shortcuts", "&Help/&About LayerE"};
 

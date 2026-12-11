@@ -478,17 +478,21 @@ void appearance_edits_role_parts() {
   using Access = editor::EditorAppTestAccess;
   auto &root = Access::window(app);
   root.show();
-  app.command(editor::EditorCommand::automation_page);
+  // The staged role colours are painted into a real editor button: the Load
+  // trace... button of the Automation tool window.
+  app.command(editor::EditorCommand::automation);
   Fl::check();
-  auto *button = dynamic_cast<Fl_Button *>(control(root, "Load trace..."));
+  auto *page = Access::automation(app)->group();
+  auto *button = page ? dynamic_cast<Fl_Button *>(control(*page, "Load trace...")) : nullptr;
   if (!expect(button && button->visible_r() && button->active_r(),
-              "the main window has an active Load trace button")) return;
+              "the Automation window has an active Load trace button")) return;
+  auto &painted = *button->window();
 
   constexpr auto role_index = static_cast<std::size_t>(editor::EditorRole::button);
   const editor::RoleOverride colors{0x303030, 0xF0F0F0, 0x303030, 0x454545, 0x3C434B, 0x91B7D1};
   const auto paint = [&]() -> std::unique_ptr<Fl_RGB_Image> {
-    Fl_Image_Surface surface(root.w(), root.h());
-    surface.draw(&root);
+    Fl_Image_Surface surface(painted.w(), painted.h());
+    surface.draw(&painted);
     return std::unique_ptr<Fl_RGB_Image>{surface.image()};
   };
   const auto rgb = [](const Fl_RGB_Image &image, const int x, const int y) {
@@ -498,8 +502,8 @@ void appearance_edits_role_parts() {
            (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
   };
   const auto image_ok = [&](const std::unique_ptr<Fl_RGB_Image> &image) {
-    return expect(image && image->data_w() == root.w() && image->data_h() == root.h() && image->d() == 3,
-                  "Appearance preview yields main-window RGB pixels");
+    return expect(image && image->data_w() == painted.w() && image->data_h() == painted.h() && image->d() == 3,
+                  "Appearance preview yields Automation-window RGB pixels");
   };
   ModalAction drive([&](Fl_Window &modal) {
     auto *role = dynamic_cast<Fl_Choice *>(control(modal, "Role"));
@@ -736,7 +740,7 @@ void linux_editor_appearance_painted_pairs_dialog() {
   Fl::check();
   for (const auto command : {editor::EditorCommand::profile_page, editor::EditorCommand::cooldown_page,
                              editor::EditorCommand::binding_page, editor::EditorCommand::panel_page,
-                             editor::EditorCommand::automation_page, editor::EditorCommand::visual_page}) {
+                             editor::EditorCommand::automation, editor::EditorCommand::visual_page}) {
     app.command(command);
     Fl::check();
   }
@@ -1058,19 +1062,23 @@ void linux_editor_main_window_text_and_tab_labels() {
   expect(app.session.has_document(), "the private store opens its only profile");
   for (const auto command : {editor::EditorCommand::profile_page, editor::EditorCommand::cooldown_page,
                              editor::EditorCommand::binding_page, editor::EditorCommand::panel_page,
-                             editor::EditorCommand::automation_page, editor::EditorCommand::visual_page}) {
+                             editor::EditorCommand::automation, editor::EditorCommand::visual_page}) {
     app.command(command);
     Fl::check();
   }
   int outputs = 0;
   std::set<std::string> wrapped_labels;
-  visit(editor::EditorAppTestAccess::window(app), [&](Fl_Widget &widget) {
+  const auto count_output = [&](Fl_Widget &widget) {
     auto *output = dynamic_cast<Fl_Multiline_Output *>(&widget);
     if (!output) return;
     ++outputs;
     if (expect(output->wrap() != 0, "every multiline output wraps its text") && output->label())
       wrapped_labels.insert(output->label());
-  });
+  };
+  visit(editor::EditorAppTestAccess::window(app), count_output);
+  // Tools > Automation... hosts its outputs in its own tool window.
+  if (auto *automation = editor::EditorAppTestAccess::automation(app)->group())
+    visit(*automation, count_output);
   expect(outputs >= (editor::windows_editor_keys ? 7 : 8),
          "the main window owns its multiline outputs");
   if constexpr (editor::windows_editor_keys) {
@@ -1158,13 +1166,13 @@ void linux_editor_empty_automation_simulator_ready() {
   editor::EditorAppTestAccess::window(app).show();
   Fl::check();
   expect(app.session.has_document(), "the private store opens its only profile");
-  app.command(editor::EditorCommand::automation_page);
+  app.command(editor::EditorCommand::automation);
   Fl::check();
   const std::string status = editor::EditorAppTestAccess::status(app)->value();
   if (!expect(status.find("Simulator unavailable") == std::string::npos,
               "an empty automation module still resets the simulator"))
     std::cerr << "status: " << status << "\n";
-  auto *json = dynamic_cast<Fl_Multiline_Input *>(control(editor::EditorAppTestAccess::window(app), "Advanced automation JSON"));
+  auto *json = dynamic_cast<Fl_Multiline_Input *>(control(*editor::EditorAppTestAccess::automation(app)->group(), "Advanced automation JSON"));
   expect(json != nullptr, "the automation page owns the JSON editor");
   if (json) {
     const std::string value = json->value();
@@ -1172,7 +1180,7 @@ void linux_editor_empty_automation_simulator_ready() {
                std::string::npos,
            "the empty-module template names the base profile");
   }
-  auto *state = dynamic_cast<Fl_Multiline_Output *>(control(editor::EditorAppTestAccess::window(app), "Simulator state"));
+  auto *state = dynamic_cast<Fl_Multiline_Output *>(control(*editor::EditorAppTestAccess::automation(app)->group(), "Simulator state"));
   expect(state != nullptr && std::string(state->value()).starts_with("Events: 0/1"),
          "a fresh profile simulator keeps its single starter root");
   expect(!app.session.document().automation(),
@@ -1404,10 +1412,10 @@ void linux_editor_empty_template_apply_is_not_an_edit() {
   editor::EditorAppTestAccess::window(app).show();
   Fl::check();
   expect(app.session.has_document(), "the private store opens its only profile");
-  app.command(editor::EditorCommand::automation_page);
+  app.command(editor::EditorCommand::automation);
   Fl::check();
   const bool undo_before = app.session.document().history().can_undo();
-  auto *apply = control(editor::EditorAppTestAccess::window(app), "Validate / Apply JSON");
+  auto *apply = control(*editor::EditorAppTestAccess::automation(app)->group(), "Validate / Apply JSON");
   expect(apply != nullptr, "the automation page owns the JSON apply button");
   if (apply) apply->do_callback();
   Fl::check();

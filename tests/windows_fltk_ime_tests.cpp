@@ -142,8 +142,9 @@ void candidate_window_follows_both_carets() {
   auto *single = Access::name(fixture.app);
   single->value("Candidate position");
   verify_candidate_placement(*single, single->size(), false);
-  fixture.app.command(editor::EditorCommand::automation_page);
-  auto &window = Access::window(fixture.app);
+  fixture.app.command(editor::EditorCommand::automation);
+  if (!expect(Access::automation(fixture.app)->shown(), "Tools > Automation opens its tool window")) return;
+  auto &window = *Access::automation(fixture.app)->group()->window();
   auto *create = find_visible<Fl_Button>(window, "New automation");
   if (!expect(create != nullptr, "the Automation page offers New automation")) return;
   create->do_callback();

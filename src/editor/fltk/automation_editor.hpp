@@ -11,9 +11,11 @@ class Fl_Group;
 
 namespace layerc::editor {
 class EditorApp;
+class AutomationWindow;
 
-// The Linux controls for the shared graph and deterministic simulator. FLTK
-// owns the widgets; this object owns their callbacks and playback lifetime.
+// The controls for the shared graph and deterministic simulator, hosted in
+// the modeless Tools > Automation... tool window. FLTK owns the widgets; this
+// object owns the window, their callbacks and playback lifetime.
 class LinuxAutomationEditor final {
 public:
   explicit LinuxAutomationEditor(EditorApp &app);
@@ -21,6 +23,14 @@ public:
   LinuxAutomationEditor(const LinuxAutomationEditor &) = delete;
   LinuxAutomationEditor &operator=(const LinuxAutomationEditor &) = delete;
   [[nodiscard]] Fl_Group *group() const;
+  // Builds the controls on first use, then shows and raises the tool window.
+  void show();
+  // Close, Esc and the window's close box: applies pending fields first and
+  // keeps the window open, reporting the failure, when they are invalid.
+  void close();
+  // Stops playback and the live trace, then hides without applying.
+  void hide();
+  [[nodiscard]] bool shown() const;
   void refresh();
   // Returns the failure text the caller must report; the validation box and
   // selection/focus side effects stay inside the editor.
@@ -31,7 +41,9 @@ public:
 private:
   struct Impl;
   EditorApp &app_;
+  std::unique_ptr<AutomationWindow> window_; // destroyed after impl_
   Fl_Group *page_{};
+  bool placed_{};
   std::unique_ptr<Impl> impl_;
 };
 } // namespace layerc::editor

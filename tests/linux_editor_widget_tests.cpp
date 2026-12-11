@@ -373,8 +373,7 @@ void capture_cancel_and_small_window() {
          "a small viewport scrolls intact forms rather than squeezing them into overlap");
   editor::EditorAppTestAccess::content(app)->scroll_to(0, 300); Fl::check();
   expect(editor::EditorAppTestAccess::content(app)->yposition() > 0, "the small viewport exposes the bottom status area by scrolling");
-  for (auto *page : {editor::EditorAppTestAccess::visual(app)->group(),
-                     editor::EditorAppTestAccess::automation(app)->group()}) {
+  for (auto *page : {editor::EditorAppTestAccess::visual(app)->group()}) {
     editor::EditorAppTestAccess::content(app)->scroll_to(100, 250);
     tab(app, page); Fl::check();
     auto *first = page->child(0);
@@ -550,8 +549,8 @@ Widget &automation_control(editor::EditorApp &app, const std::string_view label)
 void automation_history_and_invalid_properties() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
-  app.command(editor::EditorCommand::automation_page);
-  expect(editor::EditorAppTestAccess::tabs(app)->value() == editor::EditorAppTestAccess::automation(app)->group(), "View Automation opens the real page");
+  app.command(editor::EditorCommand::automation);
+  expect(editor::EditorAppTestAccess::automation(app)->shown(), "Tools Automation opens the tool window");
   auto &create = automation_control<Fl_Button>(app, "New automation");
   create.do_callback();
   expect(app.session.document().automation() && app.session.can_undo(),
@@ -568,9 +567,12 @@ void automation_history_and_invalid_properties() {
   expect(editor::automation_graph_json(app.session.document().automation()) == graph_before &&
          std::string(priority.value()) == "bad" && !app.save(),
          "invalid properties stay local and Save cannot publish them");
-  tab(app, editor::EditorAppTestAccess::profile_tab(app));
-  expect(editor::EditorAppTestAccess::tabs(app)->value() == editor::EditorAppTestAccess::automation(app)->group() && std::string(priority.value()) == "bad",
-         "invalid automation fields block tab navigation without discarding text");
+  editor::EditorAppTestAccess::automation(app)->close();
+  expect(editor::EditorAppTestAccess::automation(app)->shown() && std::string(priority.value()) == "bad",
+         "invalid automation fields keep the Automation window open on Close without discarding text");
+  tab(app, editor::EditorAppTestAccess::cooldown_tab(app));
+  expect(editor::EditorAppTestAccess::tabs(app)->value() != editor::EditorAppTestAccess::cooldown_tab(app),
+         "invalid automation fields block main-window tab navigation");
   app.command(editor::EditorCommand::undo);
   expect(editor::automation_graph_json(app.session.document().automation()) == graph_before && std::string(priority.value()) != "bad",
          "Undo explicitly discards the invalid property buffer without undoing the graph");
@@ -590,10 +592,31 @@ void automation_history_and_invalid_properties() {
          "the saved graph reopens byte-stably through the durable store");
   editor::EditorAppTestAccess::window(app).hide();
 }
+void automation_tool_window_lifecycle() {
+  Fixture fixture; fixture.store();
+  editor::EditorApp app; show(app);
+  auto &automation = *editor::EditorAppTestAccess::automation(app);
+  expect(automation.group() == nullptr, "the Automation window builds no controls until requested");
+  app.command(editor::EditorCommand::automation);
+  auto *page = automation.group();
+  if (!expect(page && automation.shown(), "Tools > Automation... shows the tool window")) return;
+  auto *window = page->window();
+  expect(window != app.main_window() && !window->modal() &&
+             std::string(window->label()) == "Automation \u2014 LayerE",
+         "the tool window is a separate modeless window with the spec caption");
+  auto *close = dynamic_cast<Fl_Button *>(find_control(*window, "Close"));
+  if (!expect(close != nullptr, "the tool window has a Close button")) return;
+  close->do_callback();
+  expect(!automation.shown(), "Close hides the tool window when nothing is pending");
+  app.command(editor::EditorCommand::automation);
+  expect(automation.shown() && automation.group() == page, "reopening reuses the built controls");
+  editor::EditorAppTestAccess::window(app).hide();
+  automation.hide();
+}
 void automation_json_and_simulator_lifetime() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
-  app.command(editor::EditorCommand::automation_page);
+  app.command(editor::EditorCommand::automation);
   automation_control<Fl_Button>(app, "New automation").do_callback();
   const auto accepted = editor::automation_graph_json(app.session.document().automation());
   const auto disk_before = layerc::test::read_file(fixture.path);
@@ -664,7 +687,7 @@ void automation_json_and_simulator_lifetime() {
 void automation_trace_disconnect() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
-  app.command(editor::EditorCommand::automation_page);
+  app.command(editor::EditorCommand::automation);
   auto &view = automation_control<Fl_Choice>(app, "Automation view");
   view.value(3); view.do_callback();
   auto &record = automation_control<Fl_Check_Button>(
@@ -754,7 +777,7 @@ void editor_file_chooser_routing() {
       run("Choose the game application", [&] { browse->do_callback(); });
     else expect(false, "the Windows Profile page has the native Browse action");
 #endif
-    app.command(editor::EditorCommand::automation_page);
+    app.command(editor::EditorCommand::automation);
     run("Load automation trace", [&] { automation_control<Fl_Button>(app, "Load trace...").do_callback(); });
     auto &view = automation_control<Fl_Choice>(app, "Automation view");
     view.value(1); view.do_callback();
@@ -1373,6 +1396,7 @@ int main() {
   LAYERC_TEST_CASE(document_shortcuts_and_native_text_keys),
   LAYERC_TEST_CASE(routed_ctrl_z_precedes_field_undo),
   LAYERC_TEST_CASE(automation_history_and_invalid_properties),
+  LAYERC_TEST_CASE(automation_tool_window_lifecycle),
   LAYERC_TEST_CASE(automation_json_and_simulator_lifetime),
   LAYERC_TEST_CASE(automation_trace_disconnect),
   LAYERC_TEST_CASE(editor_file_chooser_routing),

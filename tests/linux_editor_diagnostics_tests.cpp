@@ -182,8 +182,7 @@ void linux_editor_pending_automation_status_contracts() {
   fixture.store();
   editor::EditorApp app;
   show(app);
-  app.command(editor::EditorCommand::automation_page);
-  tab(app, editor::EditorAppTestAccess::automation(app)->group());
+  app.command(editor::EditorCommand::automation);
   editor::EditorAppTestAccess::automation(app)->refresh();
   auto &json = automation_control<Fl_Multiline_Input>(app, "Advanced automation JSON");
   auto &validation = automation_control<Fl_Output>(app, "Automation validation");
@@ -417,9 +416,8 @@ void automation_validate_json_is_a_dry_run() {
   fixture.store();
   editor::EditorApp app;
   show(app);
-  app.command(editor::EditorCommand::automation_page);
+  app.command(editor::EditorCommand::automation);
   auto *group = editor::EditorAppTestAccess::automation(app)->group();
-  tab(app, group);
   auto *retry = find_typed<Fl_Button>(*group, "Retry");
   expect((retry != nullptr) == editor::daemon_retry_supported() && (!retry || !retry->active()),
          "Retry exists only on a supported platform and requires a selected automation");

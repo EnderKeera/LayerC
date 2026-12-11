@@ -9,7 +9,10 @@
 
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
+#include "kit/dialog_keys.hpp"
+#include "kit/layout.hpp"
 #include "kit/list_browser.hpp"
+#include "appearance_window.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
@@ -674,27 +677,119 @@ struct LinuxAutomationEditor::Impl {
   }
 };
 
-LinuxAutomationEditor::LinuxAutomationEditor(EditorApp &app)
-    : app_(app), page_(new Fl_Group(270, 45, 775, 405, "Automation")) {
-  page_->end();
-  page_->hide();
-}
+namespace {
+// The controls keep their authored page geometry; the frame scrolls them on
+// a small work area rather than reflowing them.
+constexpr int page_x = 270, page_y = 45, page_width = 775, page_height = 405;
+
+class AutomationContent final : public Fl_Group, public kit::DialogContent {
+public:
+  AutomationContent() : Fl_Group(page_x, page_y, page_width, page_height) {
+    end();
+    resizable(nullptr); // the frame moves the authored controls, never stretches them
+  }
+  [[nodiscard]] Fl_Group &group() override { return *this; }
+  // The authored controls reach past the old page box; size to what was built.
+  [[nodiscard]] int minimum_width() const override { return std::max(page_width, extent(true)); }
+  [[nodiscard]] int height_for(int) const override { return std::max(page_height, extent(false)); }
+
+private:
+  [[nodiscard]] int extent(const bool horizontal) const {
+    int far = 0;
+    for (int i = 0; i < children(); ++i) {
+      const auto *child = this->child(i);
+      if (!child->visible()) continue;
+      far = std::max(far, horizontal ? child->x() + child->w() - x() : child->y() + child->h() - y());
+    }
+    return far;
+  }
+};
+} // namespace
+
+// Tools > Automation...: a modeless tool window with a primary Close.
+class AutomationWindow final : public kit::DialogWindow {
+public:
+  explicit AutomationWindow(LinuxAutomationEditor &editor)
+      : DialogWindow(1, 1, "Automation — LayerE") {
+    content_ = new AutomationContent;
+    end();
+    callback(close, &editor);
+    set_non_modal();
+  }
+  [[nodiscard]] Fl_Group &content() { return *content_; }
+  // Adds the action row after the editor has built its controls.
+  void finish(LinuxAutomationEditor &editor) {
+    begin();
+    auto &buttons = *new kit::ButtonRow;
+    close_ = new Fl_Button(0, 0, 0, kit::metric(kit::Metric::control_height), "Close");
+    buttons.action(*close_);
+    buttons.end();
+    end();
+    close_->callback(close, &editor);
+    primary_button(*close_);
+    dialog_actions(*close_, *close_);
+    frame_.emplace(*this, *content_, buttons, 0, 0, kit::DialogSizing::fixed);
+  }
+  void present(Fl_Window *owner) {
+    if (owner) {
+      screen_num(owner->screen_num());
+      position(owner->x() + (owner->w() - w()) / 2, owner->y() + (owner->h() - h()) / 2);
+    }
+    frame_->place();
+  }
+  void refit() { frame_->refit(); }
+  [[nodiscard]] Fl_Button &close_button() { return *close_; }
+
+private:
+  static void close(Fl_Widget *, void *data) { static_cast<LinuxAutomationEditor *>(data)->close(); }
+  AutomationContent *content_{};
+  Fl_Button *close_{};
+  std::optional<kit::DialogFrame> frame_;
+};
+
+LinuxAutomationEditor::LinuxAutomationEditor(EditorApp &app) : app_(app) {}
 LinuxAutomationEditor::~LinuxAutomationEditor() = default;
 Fl_Group *LinuxAutomationEditor::group() const { return page_; }
-void LinuxAutomationEditor::refresh() {
-  if (!impl_) {
-    if (!app_.session.has_document()) { page_->deactivate(); return; }
-    page_->activate();
-    if (!page_->visible()) return; // no advanced widgets or graph copies until requested
+void LinuxAutomationEditor::show() {
+  if (!app_.session.has_document()) {
+    app_.report(StatusKind::failure, "Create or select a profile first.");
+    return;
+  }
+  if (!window_) {
+    // No controls or graph copies exist until the window is first requested.
     auto *previous = Fl_Group::current();
-    const int x = page_->x(), y = page_->y();
-    // Build at the authored origin, then move the new controls with their
-    // page into the main host's current scroll position.
-    page_->position(270, 45);
+    Fl_Group::current(nullptr);
+    window_ = std::make_unique<AutomationWindow>(*this);
+    page_ = &window_->content();
     impl_ = std::make_unique<Impl>(app_, *page_);
-    page_->position(x, y);
+    window_->finish(*this);
     Fl_Group::current(previous);
   }
+  impl_->refresh();
+  apply_editor_window_appearance(*window_);
+  if (!placed_) {
+    window_->present(app_.main_window());
+    placed_ = true;
+  }
+  window_->show();
+  window_->refit(); // decorations can become measurable only after show
+  if (!Fl::focus() || Fl::focus()->window() != window_.get()) window_->close_button().take_focus();
+}
+void LinuxAutomationEditor::close() {
+  if (const auto error = apply_pending()) {
+    app_.report(StatusKind::failure, *error);
+    return;
+  }
+  hide();
+}
+void LinuxAutomationEditor::hide() {
+  if (impl_) impl_->suspend();
+  if (window_) window_->hide();
+}
+bool LinuxAutomationEditor::shown() const { return window_ && window_->shown() != 0; }
+void LinuxAutomationEditor::refresh() {
+  if (!impl_) return;
+  if (!app_.session.has_document()) { hide(); return; }
   impl_->refresh();
 }
 std::optional<std::string> LinuxAutomationEditor::apply_pending() {
