@@ -22,7 +22,7 @@ class DeviceWalk:
         return None
 
     def capture_dialog(self: Any, label):
-        self.click(self.find("button", "Capture focused chord..."), label)
+        self.click(self.find("button", "Capture key"), label)
         found = self.until(lambda _: (d := self.dialog()) and d[0]["name"] == CAPTURE and d,
                            "the capture dialog did not open")
         return found[1]
@@ -32,7 +32,7 @@ class DeviceWalk:
 
     def case_device_capture(self: Any):
         self.select_fixture("device-fixture")
-        self.key("ctrl+3", "device-bindings")
+        self.key("ctrl+2", "device-cooldowns")
         snapshot = self.profile()[0]["json"]
         nodes = self.capture_dialog("device-capture-open")
         gamepad = self.label_starting("Gamepad:", nodes)

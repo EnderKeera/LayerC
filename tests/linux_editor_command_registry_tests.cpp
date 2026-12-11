@@ -35,7 +35,7 @@ constexpr std::array<std::string_view, 41> menu_path_baseline{
     "&Profile/Turn &on profile", "&Cooldowns/&Add cooldown",
     "&Cooldowns/D&uplicate cooldown", "&Cooldowns/&Remove cooldown...",
     "&Cooldowns/Edit &groups...", "&Bindings/Add &key", "&Bindings/Add &mouse",
-    "&Bindings/&Capture focused chord...", "&Bindings/&Remove binding",
+    "&Bindings/&Capture key...", "&Bindings/&Remove binding",
     "&Panels/&Add panel", "&Panels/&Remove panel...", "&Panels/Choose &colors...",
     "&Panels/&Position on window", "&View/&Profile", "&View/&Cooldowns",
     "&View/&Bindings", "&View/&Panels", "&View/&Visual",

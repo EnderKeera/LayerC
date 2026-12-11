@@ -92,8 +92,8 @@ void editor_tooltips_keys_and_menu() {
       std::pair{"&New", "New profile (Ctrl+N)"},
       std::pair{"Delete", "Delete profile"},
       std::pair{"Application", "No application chosen yet"},
-      std::pair{"Capture focused chord...", "Press the key or chord that starts this cooldown"},
-      std::pair{"Capture HID binding...", "Bind a control on a generic HID device"},
+      std::pair{"Capture &key", "Press the key or chord that starts this cooldown"},
+      std::pair{"&HID...", "Bind a control on a generic HID device"},
       std::pair{"Position on window...", "Place the bars directly on the running game window"},
       std::pair{"Duration (seconds)", "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)"},
       std::pair{"Bar width", "Up / Down or the mouse wheel step 1 px (Shift: 10 px)"},
@@ -103,7 +103,7 @@ void editor_tooltips_keys_and_menu() {
   for (const auto &[label, tip] : tips) {
     auto *widget = find_widget(window, label);
     // The capture note under the button joins its tooltip in the description.
-    const auto described = std::string_view(label) == "Capture focused chord..."
+    const auto described = std::string_view(label) == "Capture &key"
         ? std::string(tip) + ". Capture reads only events in its focused editor dialog."
         : std::string(tip);
     expect(widget && widget->tooltip() && std::string_view(widget->tooltip()) == tip &&

@@ -164,7 +164,6 @@ void EditorApp::refresh_forms() {
   const auto &profile = session.document().profile();
   profile_page_->show(profile);
   cooldown_page_->show(profile, cooldown_index());
-  binding_page_->show(profile);
   panel_page_->show(profile, panel_index());
   StatusKind modules_kind = StatusKind::information;
   std::string modules = "Modules and unsupported bindings are preserved.";

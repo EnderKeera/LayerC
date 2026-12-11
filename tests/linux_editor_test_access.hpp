@@ -126,12 +126,24 @@ struct EditorAppTestAccess {
   static Fl_Choice *retrigger(EditorApp &app) {
     return app.cooldown_page_ ? app.cooldown_page_->retrigger() : nullptr;
   }
+  static Fl_Output *binding_output(EditorApp &app) {
+    return app.cooldown_page_ ? app.cooldown_page_->binding_output() : nullptr;
+  }
+  static Fl_Button *capture_key_button(EditorApp &app) {
+    return app.cooldown_page_ ? app.cooldown_page_->capture_key_button() : nullptr;
+  }
+  static Fl_Button *capture_hid_button(EditorApp &app) {
+    return app.cooldown_page_ ? app.cooldown_page_->capture_hid_button() : nullptr;
+  }
+  static Fl_Output *cooldown_id_output(EditorApp &app) {
+    return app.cooldown_page_ ? app.cooldown_page_->cooldown_id_output() : nullptr;
+  }
+  static Fl_Output *groups_output(EditorApp &app) {
+    return app.cooldown_page_ ? app.cooldown_page_->groups_output() : nullptr;
+  }
   // The Bindings tab.
   static ContextBrowser *bindings(EditorApp &app) {
     return app.binding_page_ ? app.binding_page_->list() : nullptr;
-  }
-  static Fl_Choice *binding_target(EditorApp &app) {
-    return app.binding_page_ ? app.binding_page_->target_choice() : nullptr;
   }
   static Fl_Input *key_code(EditorApp &app) {
     return app.binding_page_ ? app.binding_page_->key_code_field() : nullptr;

@@ -329,14 +329,14 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::add_keyboard, "&Bindings/Add &key", "Add &key", 0, 0, 0,
        bindings, 0,
        +[](const EditorApp &app) {
-         return app.session.has_document() &&
-                !app.session.document().profile().cooldowns.empty();
+         return app.session.has_document() && app.cooldown_index().has_value();
        },
        +[](EditorApp &app) {
-         const auto index = app.binding_page_->target();
+         const auto selected = app.cooldown_index();
+         if (!selected) return;
          const auto &items = app.session.document().profile().cooldowns;
-         if (index < 0 || static_cast<std::size_t>(index) >= items.size()) return;
-         const auto id = items[static_cast<std::size_t>(index)].id;
+         if (*selected >= items.size()) return;
+         const auto id = items[*selected].id;
          core::InputChord chord;
          const auto code = parse_count(app.binding_page_->key_code(), 1,
                                        std::numeric_limits<std::uint16_t>::max());
@@ -353,14 +353,14 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::add_mouse, "&Bindings/Add &mouse", "Add &mouse", 0, 0, 0,
        bindings, 0,
        +[](const EditorApp &app) {
-         return app.session.has_document() &&
-                !app.session.document().profile().cooldowns.empty();
+         return app.session.has_document() && app.cooldown_index().has_value();
        },
        +[](EditorApp &app) {
-         const auto index = app.binding_page_->target();
+         const auto selected = app.cooldown_index();
+         if (!selected) return;
          const auto &items = app.session.document().profile().cooldowns;
-         if (index < 0 || static_cast<std::size_t>(index) >= items.size()) return;
-         const auto id = items[static_cast<std::size_t>(index)].id;
+         if (*selected >= items.size()) return;
+         const auto id = items[*selected].id;
          core::InputChord chord;
          static constexpr std::uint16_t codes[]{1, 2, 3, 4, 5, 6, 7};
          const auto button = app.binding_page_->mouse();
@@ -370,44 +370,52 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.changed(app.session.edit(
              [&](auto &profile) { add_binding(profile, id, std::move(chord)); }));
        }},
-      {EditorCommand::capture_binding, "&Bindings/&Capture focused chord...",
-       "&Capture focused chord...", 0, 0, 0, bindings, 0,
+      {EditorCommand::capture_binding, "&Bindings/&Capture key...",
+       "&Capture key...", 0, 0, 0, bindings, 0,
        +[](const EditorApp &app) {
-         return app.session.has_document() &&
-                !app.session.document().profile().cooldowns.empty();
+         return app.session.has_document() && app.cooldown_index().has_value();
        },
        +[](EditorApp &app) {
-         const auto index = app.binding_page_->target();
+         const auto selected = app.cooldown_index();
+         if (!selected) return;
          const auto &items = app.session.document().profile().cooldowns;
-         if (index < 0 || static_cast<std::size_t>(index) >= items.size()) return;
-         const auto id = items[static_cast<std::size_t>(index)].id;
+         if (*selected >= items.size()) return;
+         const auto id = items[*selected].id;
          Fl_Widget_Tracker focus(Fl::focus());
          const auto captured = capture_focused_binding(&app.window, app.accessibility.get());
          if (auto *widget = focus.widget(); widget && app.window.contains(widget))
            (void)widget->take_focus();
          if (!captured) return;
-         app.changed(app.session.edit([&](auto &profile) {
+         // Capture key replaces the cooldown's bindings, as in the Win32 editor.
+         const auto error = app.session.edit([&](auto &profile) {
+           std::erase_if(profile.bindings,
+                         [&](const core::InputBinding &binding) {
+                           return binding.cooldown_id == id;
+                         });
            add_binding(profile, id, *captured);
-         }));
+         });
+         app.changed(error);
+         if (!error) app.report(StatusKind::success, "Binding updated. " + app.edit_status());
        }},
       {EditorCommand::capture_hid_binding,
        hid_binding_capture_available() ? "&Bindings/&HID binding..." : nullptr,
        "&HID binding...", 0, 0, 0, hid_binding_capture_available() ? bindings : 0U, 0,
        +[](const EditorApp &app) {
          return hid_binding_capture_available() && app.session.has_document() &&
-                !app.session.document().profile().cooldowns.empty();
+                app.cooldown_index().has_value();
        },
        +[](EditorApp &app) {
          if (!app.apply_fields()) return;
-         const auto index = app.binding_page_->target();
+         const auto selected = app.cooldown_index();
+         if (!selected) return;
          const auto &profile = app.session.document().profile();
-         if (index < 0 || static_cast<std::size_t>(index) >= profile.cooldowns.size()) return;
+         if (*selected >= profile.cooldowns.size()) return;
          if (profile.hid_bindings.size() >= core::max_hid_bindings) {
            app.report(StatusKind::failure,
                       "This profile already has the maximum number of HID bindings.");
            return;
          }
-         const auto id = profile.cooldowns[static_cast<std::size_t>(index)].id;
+         const auto id = profile.cooldowns[*selected].id;
          const auto generation = app.session.edit_generation();
          auto capture = make_hid_binding_capture();
          if (!capture) return;

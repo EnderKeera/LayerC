@@ -269,6 +269,7 @@ void text_history_and_invalid_navigation() {
 void cooldowns_bindings_and_panels() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
+  app.set_advanced_shown(false);
   tab(app, editor::EditorAppTestAccess::cooldown_tab(app));
   const auto count = app.session.document().profile().cooldowns.size();
   app.command(editor::EditorCommand::add_cooldown);
@@ -280,17 +281,28 @@ void cooldowns_bindings_and_panels() {
   expect(app.session.document().profile().cooldowns.back().name == "A/B & Unicode Δ" &&
          app.session.document().profile().cooldowns.back().max_charges == 2,
          "cooldown text and charge/recovery fields are applied");
+  expect(std::string_view(editor::EditorAppTestAccess::cooldown_id_output(app)->value()) ==
+             app.session.document().profile().cooldowns.back().id &&
+         std::string_view(editor::EditorAppTestAccess::groups_output(app)->value()) == "None",
+         "the selected cooldown shows its ID and no groups");
+  expect(!editor::EditorAppTestAccess::cooldown_id_output(app)->visible() &&
+             !editor::EditorAppTestAccess::groups_output(app)->visible() &&
+             (!editor::EditorAppTestAccess::capture_hid_button(app) ||
+              !editor::EditorAppTestAccess::capture_hid_button(app)->visible()),
+         "advanced cooldown outputs and HID capture stay hidden until advanced view");
+  expect(editor::EditorAppTestAccess::binding_output(app)->value() ==
+             std::string_view("Unbound"),
+         "a newly added cooldown shows Unbound in its Binding output");
   tab(app, editor::EditorAppTestAccess::binding_tab(app));
-  expect(editor::EditorAppTestAccess::binding_target(app)->size() == static_cast<int>(count + 2),
-         "authored slash/ampersand names remain one choice per cooldown");
-  editor::EditorAppTestAccess::binding_target(app)->value(static_cast<int>(count));
   const auto binding_count = app.session.document().profile().bindings.size();
   editor::EditorAppTestAccess::key_code(app)->value("18"); app.command(editor::EditorCommand::add_keyboard);
   editor::EditorAppTestAccess::mouse_button(app)->value(5); app.command(editor::EditorCommand::add_mouse);
   const auto &bindings = app.session.document().profile().bindings;
   expect(bindings.size() == binding_count + 2 &&
-         bindings.back().chord.tokens.front().code == 6,
-         "keyboard and wheel choices create their real profile tokens");
+             bindings[binding_count].cooldown_id ==
+                 app.session.document().profile().cooldowns.back().id &&
+             bindings.back().chord.tokens.front().code == 6,
+         "keyboard and wheel choices bind the selected cooldown with their real profile tokens");
   tab(app, editor::EditorAppTestAccess::panel_tab(app));
   const auto panel_count = app.session.document().profile().panels.size();
   app.command(editor::EditorCommand::add_panel);
@@ -348,9 +360,8 @@ void dirty_cancel_discard_and_delete() {
 void capture_cancel_and_small_window() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
-  tab(app, editor::EditorAppTestAccess::binding_tab(app));
-  auto &window = editor::EditorAppTestAccess::window(app);
-  if (auto *capture = find_button(window, "Capture focused chord...")) {
+  tab(app, editor::EditorAppTestAccess::cooldown_tab(app));
+  if (auto *capture = editor::EditorAppTestAccess::capture_key_button(app)) {
     const auto described = editor::a11y::description({capture, editor::a11y::TargetKind::widget});
     expect(described.starts_with("Press the key or chord that starts this cooldown. ") &&
                described.find("Capture reads only events in its focused editor dialog.") !=

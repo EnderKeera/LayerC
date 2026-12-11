@@ -20,6 +20,7 @@
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
+#include <FL/Fl_Output.H>
 
 #include <algorithm>
 #include <array>
@@ -404,14 +405,38 @@ void CooldownPage::build(FormBuilder &builder) {
   remove_->deactivate();
   remove_reason_ = make_disabled_reason(cooldowns_->x(), remove_->y() + remove_->h(),
                                         cooldowns_->w(), kit::metric(kit::Metric::control_height));
-  cooldown_fields_ = new Fl_Group(535, 65, 495, 325);
+  cooldown_fields_ = new Fl_Group(535, 65, 495, 380);
   cooldown_fields_->begin();
   cooldown_name_ = builder.input(545, 90, 470, "Cooldown name");
-  duration_ = builder.number_input(545, 155, 220, "Duration (seconds)", NumberStep::duration);
-  charges_ = builder.input(795, 155, 220, "Max charges");
-  recovery_ = builder.choice(545, 225, 470, "Recovery mode", "Single|Sequential|Parallel");
-  retrigger_ = builder.choice(545, 280, 470, "Retrigger policy", "Ignore|Restart");
-  active_duration_ = builder.input(545, 350, 470, "Active duration (seconds; 0 = off)");
+  duration_ = builder.number_input(545, 150, 220, "Duration (seconds)", NumberStep::duration);
+  active_duration_ = builder.input(795, 150, 220, "Active duration (seconds; 0 = off)");
+  const auto output = [](const int x, const int y, const int width, const char *label) {
+    auto *field = new EditorField<Fl_Output>(x, y, width,
+                                             kit::metric(kit::Metric::control_height), label);
+    field->align(FL_ALIGN_TOP_LEFT);
+    return field;
+  };
+  binding_ = output(545, 210, 240, "Bindin&g");
+  capture_key_ = builder.button(795, 210, 105, "Capture &key", EditorCommand::capture_binding);
+  const bool hid = hid_binding_capture_available();
+  if (hid)
+    capture_hid_ = builder.button(910, 210, 105, "&HID...", EditorCommand::capture_hid_binding);
+  if (capture_hid_)
+    accessibility::describe_with_tooltip(*capture_hid_, "Bind a control on a generic HID device");
+  // The tooltip and the note are both the Capture key description
+  // (DesignSystem.md, Screen readers).
+  constexpr auto capture_tip = "Press the key or chord that starts this cooldown";
+  capture_key_->tooltip(capture_tip);
+  std::string capture_text = "Capture reads only events in its focused editor dialog.";
+  if (!hid) capture_text += "\n" + std::string(focused_binding_hid_note());
+  std::string capture_description = std::string(capture_tip) + ". " + capture_text;
+  std::ranges::replace(capture_description, '\n', ' ');
+  accessibility::set_accessible_description(*capture_key_, std::move(capture_description));
+  charges_ = builder.input(545, 270, 220, "Max charges");
+  recovery_ = builder.choice(795, 270, 220, "Recovery mode", "Single|Sequential|Parallel");
+  retrigger_ = builder.choice(545, 330, 220, "Retrigger policy", "Ignore|Restart");
+  cooldown_id_ = output(795, 330, 220, "Cooldown ID");
+  groups_ = output(545, 390, 470, "Groups");
   cooldown_fields_->end();
   cooldown_tab_->end();
 }
@@ -439,6 +464,9 @@ void CooldownPage::show(const layerc::core::GameProfile &profile,
                         const std::optional<std::size_t> index) {
   duration_->error({});
   if (!index) {
+    binding_->value("Select a cooldown");
+    cooldown_id_->value("");
+    groups_->value("");
     cooldown_fields_->deactivate();
     return;
   }
@@ -450,14 +478,37 @@ void CooldownPage::show(const layerc::core::GameProfile &profile,
   charges_->value(std::to_string(item.max_charges).c_str());
   recovery_->value(static_cast<int>(item.recovery));
   retrigger_->value(static_cast<int>(item.retrigger));
+  std::string bindings;
+  for (const auto &binding : profile.bindings) {
+    if (binding.cooldown_id != item.id) continue;
+    if (!bindings.empty()) bindings += " or ";
+    bindings += chord_label(binding.chord, profile);
+  }
+  binding_->value(bindings.empty() ? "Unbound" : bindings.c_str());
+  cooldown_id_->value(item.id.c_str());
+  std::string groups;
+  for (const auto &group : profile.cooldown_groups) {
+    if (std::ranges::find(group.cooldown_ids, item.id) == group.cooldown_ids.end()) continue;
+    if (!groups.empty()) groups += ", ";
+    groups += group.name.empty() ? group.id : group.name;
+    groups += group.mode == core::CooldownGroupMode::shared_pool ? " (shared pool)"
+                                                                 : " (trigger propagation)";
+  }
+  groups_->value(groups.empty() ? "None" : groups.c_str());
 }
 
 void CooldownPage::show_advanced(const bool shown) {
   for (Fl_Widget *widget : {static_cast<Fl_Widget *>(charges_),
                             static_cast<Fl_Widget *>(recovery_),
-                            static_cast<Fl_Widget *>(retrigger_)}) {
+                            static_cast<Fl_Widget *>(retrigger_),
+                            static_cast<Fl_Widget *>(cooldown_id_),
+                            static_cast<Fl_Widget *>(groups_)}) {
     if (shown) widget->show();
     else widget->hide();
+  }
+  if (capture_hid_) {
+    if (shown) capture_hid_->show();
+    else capture_hid_->hide();
   }
 }
 
@@ -505,7 +556,9 @@ bool CooldownPage::owns(const Fl_Widget *widget) const {
          (widget == cooldown_tab_ || widget == cooldown_fields_ || widget == cooldowns_ ||
           widget == cooldown_name_ || widget == duration_ || widget == active_duration_ ||
           widget == charges_ ||
-          widget == recovery_ || widget == retrigger_);
+          widget == recovery_ || widget == retrigger_ || widget == binding_ ||
+          widget == capture_key_ || widget == capture_hid_ || widget == cooldown_id_ ||
+          widget == groups_);
 }
 
 void BindingPage::build(FormBuilder &builder) {
@@ -515,33 +568,12 @@ void BindingPage::build(FormBuilder &builder) {
                               "Bindings (unsupported device tokens are retained)",
                               EditorMenuContext::bindings);
   (void)builder.button(285, 350, 160, "Remove selected", EditorCommand::delete_binding);
-  binding_target_ = builder.choice(710, 80, 320, "Target cooldown", nullptr);
   key_code_ = builder.input(710, 145, 155, "Physical scan code");
   key_code_->value("18");
   (void)builder.button(880, 145, 150, "Add key", EditorCommand::add_keyboard);
   mouse_button_ = builder.choice(710, 210, 155, "Mouse input",
                                  "Left|Right|Middle|Back|Forward|Wheel up|Wheel down");
   (void)builder.button(880, 210, 150, "Add mouse", EditorCommand::add_mouse);
-  auto *capture = builder.button(710, 275, 320, "Capture focused chord...",
-                       EditorCommand::capture_binding);
-  const bool hid = hid_binding_capture_available();
-  if (hid)
-    accessibility::describe_with_tooltip(
-        *builder.button(710, 313, 320, "Capture HID binding...", EditorCommand::capture_hid_binding),
-        "Bind a control on a generic HID device");
-  auto *capture_note = new Fl_Box(710, hid ? 352 : 330, 320, hid ? 65 : 80);
-  std::string capture_text = "Capture reads only events in its focused editor dialog.";
-  if (!hid) capture_text += "\n" + std::string(focused_binding_hid_note());
-  capture_note->copy_label(capture_text.c_str());
-  capture_note->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
-  capture_note->labelsize(11);
-  // The tooltip and the note under the button are both its description
-  // (DesignSystem.md, Screen readers).
-  constexpr auto capture_tip = "Press the key or chord that starts this cooldown";
-  capture->tooltip(capture_tip);
-  std::string capture_description = std::string(capture_tip) + ". " + capture_text;
-  std::ranges::replace(capture_description, '\n', ' ');
-  accessibility::set_accessible_description(*capture, std::move(capture_description));
   binding_tab_->end();
 }
 
@@ -559,16 +591,6 @@ void BindingPage::fill_list(const layerc::core::GameProfile &profile, const int 
   bindings_->value(selected + 1);
 }
 
-void BindingPage::show(const layerc::core::GameProfile &profile) {
-  const auto target = binding_target_->value();
-  clear_editor_menu(*binding_target_);
-  for (const auto &item : profile.cooldowns) add_choice(*binding_target_, item.name);
-  const auto count = static_cast<int>(profile.cooldowns.size());
-  binding_target_->value(count ? std::clamp(target, 0, count - 1) : -1);
-}
-
-int BindingPage::target() const { return binding_target_->value(); }
-
 std::string BindingPage::key_code() const { return key_code_->value(); }
 
 int BindingPage::mouse() const { return mouse_button_->value(); }
@@ -579,7 +601,7 @@ bool BindingPage::owns_list(const Fl_Widget *widget) const {
 
 bool BindingPage::owns(const Fl_Widget *widget) const {
   return widget != nullptr &&
-         (widget == binding_tab_ || widget == bindings_ || widget == binding_target_ ||
+         (widget == binding_tab_ || widget == bindings_ ||
           widget == key_code_ || widget == mouse_button_);
 }
 

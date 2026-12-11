@@ -141,6 +141,7 @@ void linux_editor_field_error_contracts() {
                  std::string::npos &&
              app.session.document().profile().panels.front().anchor_x == anchor,
          "an out-of-range anchor names the field and keeps the profile");
+  app.set_advanced_shown(false);
   editor::EditorAppTestAccess::window(app).hide();
 }
 

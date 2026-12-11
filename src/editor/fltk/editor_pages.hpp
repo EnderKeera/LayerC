@@ -17,6 +17,7 @@ class Fl_Check_Button;
 class Fl_Choice;
 class Fl_Group;
 class Fl_Input;
+class Fl_Output;
 
 namespace layerc::core {
 struct GameProfile;
@@ -132,7 +133,8 @@ private:
   Fl_Button *browse_{};
 };
 
-// The Cooldowns tab: the list, its buttons and the five selected-item fields.
+// The Cooldowns tab: the list, its buttons and the selected-item fields,
+// including the read-only binding, cooldown ID and groups outputs.
 class CooldownPage final {
 public:
   explicit CooldownPage(EditorApp &app) noexcept : app_(app) {}
@@ -158,6 +160,11 @@ private:
   [[nodiscard]] Fl_Input *charges() const { return charges_; }
   [[nodiscard]] Fl_Choice *recovery() const { return recovery_; }
   [[nodiscard]] Fl_Choice *retrigger() const { return retrigger_; }
+  [[nodiscard]] Fl_Output *binding_output() const { return binding_; }
+  [[nodiscard]] Fl_Button *capture_key_button() const { return capture_key_; }
+  [[nodiscard]] Fl_Button *capture_hid_button() const { return capture_hid_; }
+  [[nodiscard]] Fl_Output *cooldown_id_output() const { return cooldown_id_; }
+  [[nodiscard]] Fl_Output *groups_output() const { return groups_; }
   EditorApp &app_;
   Fl_Group *cooldown_tab_{};
   Fl_Group *cooldown_fields_{};
@@ -170,9 +177,15 @@ private:
   Fl_Input *charges_{};
   Fl_Choice *recovery_{};
   Fl_Choice *retrigger_{};
+  Fl_Output *binding_{};
+  Fl_Button *capture_key_{};
+  Fl_Button *capture_hid_{};
+  Fl_Output *cooldown_id_{};
+  Fl_Output *groups_{};
 };
 
-// The Bindings tab: the list, the target/key/mouse inputs and the capture note.
+// The Bindings tab: the list and the key/mouse inputs. Binding a chord to a
+// cooldown lives on the Cooldowns tab (Capture key).
 class BindingPage final {
 public:
   explicit BindingPage(EditorApp &app) noexcept : app_(app) {}
@@ -180,9 +193,6 @@ public:
   [[nodiscard]] Fl_Group *group() const { return binding_tab_; }
   void clear_list();
   void fill_list(const layerc::core::GameProfile &profile, int selected);
-  // Rebuilds the target choice and keeps the selection clamp.
-  void show(const layerc::core::GameProfile &profile);
-  [[nodiscard]] int target() const;
   [[nodiscard]] std::string key_code() const;
   [[nodiscard]] int mouse() const;
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
@@ -190,13 +200,11 @@ public:
 private:
   friend struct EditorAppTestAccess;
   [[nodiscard]] ContextBrowser *list() const { return bindings_; }
-  [[nodiscard]] Fl_Choice *target_choice() const { return binding_target_; }
   [[nodiscard]] Fl_Input *key_code_field() const { return key_code_; }
   [[nodiscard]] Fl_Choice *mouse_choice() const { return mouse_button_; }
   EditorApp &app_;
   Fl_Group *binding_tab_{};
   ContextBrowser *bindings_{};
-  Fl_Choice *binding_target_{};
   Fl_Input *key_code_{};
   Fl_Choice *mouse_button_{};
 };
