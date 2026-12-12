@@ -414,7 +414,6 @@ Windows values are 96-DPI logical pixels, scaled by DPI and text size
 - **Spacing.** Windows main window: `win-margin` (12), `win-gap-main` (16)
   between columns, `win-section-gap` (12) between groups in the profile
   column. Win32 dialogs use `win-margin` (12) and `win-gap-dialog` (8).
-  Existing FLTK forms keep their fixed layout until Phase 4.
 - **Focus.** One signal on both platforms: a 2 px ring (`focus-width`) inside
   the focused control's edge, `accent` everywhere except on the primary
   button, where it is `text`. On an edit or drop-down the ring replaces the
@@ -1445,8 +1444,6 @@ a vertical blend #152029 → #1F2D27 → #3A3324, and Bright, #A9CBE5 → #DCE8D
 takes the renderer's edit-mode outline, 2 px #E0A15A.
 
 ## Known deviations in the shipped editor
-
-Existing FLTK dialogs keep their fixed margins and gaps until Phase 4.
 
 - Stock input text does not use kit disabled ink. The editor uses the kit's
   editor fields when it deactivates a field.
