@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert LayerC benchmark and physical-X11 evidence into desktop reports."""
+"""Convert LayerC benchmark and physical-Linux evidence into desktop reports."""
 
 from __future__ import annotations
 
@@ -24,6 +24,14 @@ HARNESS_VERSION = "1"
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 WINDOWS_IDS = ("v11-visual-low", "v11-visual-balanced", "v21-template", "v22-latency")
 LINUX_STAGES = ("verify-headless", "verify-x11", "native-headless-smoke", "native-x11-smoke")
+LINUX_WAYLAND_STAGES = ("wayland", "dbus", "gjs")
+LINUX_SESSIONS = {
+    ("x11", "gnome"): "gnome-xorg",
+    ("x11", "kde"): "kde-x11",
+    ("wayland", "gnome"): "gnome-wayland",
+    ("wayland", "kde"): "kde-wayland",
+    ("wayland", "wlroots"): "wlroots-wayland",
+}
 
 
 def sanitize_text(value: str, maximum: int = 80) -> str:
@@ -95,23 +103,18 @@ def windows_report(args: argparse.Namespace) -> dict:
 
 
 def linux_report(args: argparse.Namespace) -> dict:
+    session_type = getattr(args, "session_type", "x11")
+    session_id = LINUX_SESSIONS.get((session_type, args.desktop))
+    if session_id is None:
+        raise ValueError(f"desktop {args.desktop!r} is not valid for session type {session_type!r}")
     summary = read_object(args.evidence / "summary.json")
     if summary.get("desktop") != args.desktop:
         raise ValueError("evidence desktop does not match --desktop")
     if summary.get("packageMode") != args.package_mode:
         raise ValueError("evidence package mode does not match --package-mode")
-    head = (args.evidence / "git-head.txt").read_text(encoding="utf-8").strip()
-    if head != args.commit:
-        raise ValueError("evidence git-head.txt does not match --commit")
-    automated_path = args.evidence / "automated-summary.json"
-    if not automated_path.is_file():
-        raise ValueError("evidence has no automated summary; rerun with "
-                         "LAYERC_RUN_AUTOMATION=1 LAYERC_REQUIRE_AUTOMATION=1")
-    automated_summary = read_object(automated_path)
-    if automated_summary.get("commit") != args.commit:
-        raise ValueError("automated summary commit does not match --commit")
-    if automated_summary.get("sourceTreeClean") is not True:
-        raise ValueError("automated summary sourceTreeClean must be JSON true")
+    expected_kind = "physical-wayland" if session_type == "wayland" else "physical-x11"
+    if "evidenceKind" in summary and summary.get("evidenceKind") != expected_kind:
+        raise ValueError(f"evidence kind {summary.get('evidenceKind')!r} does not match {expected_kind!r}")
     if args.package_mode == "flatpak":
         message = "the harness did not run the Flatpak this helper installed"
         if (type(args.flatpak_commit) is not str or
@@ -123,10 +126,49 @@ def linux_report(args: argparse.Namespace) -> dict:
             raise ValueError(message) from error
         if not any(line.strip() == "Commit: " + args.flatpak_commit for line in info.splitlines()):
             raise ValueError(message)
+
+    identity_path = getattr(args, "identity", None)
+    automated_summary = None
+    if identity_path is not None:
+        identity_bytes = identity_path.read_bytes()
+        identity = subject.parse_report(identity_bytes.decode("utf-8"))
+        expected_identity_mode = "flatpak" if args.package_mode == "flatpak" else "deb"
+        if (identity.get("source") != "ci-artifact" or
+                not subject.matches(subject.COMMIT, identity.get("commitSha")) or
+                type(identity.get("runId")) is not str or
+                re.fullmatch(r"[0-9]+", identity["runId"]) is None or
+                identity.get("packageMode") != expected_identity_mode or
+                not subject.matches(subject.SHA256, identity.get("packageSha256")) or
+                not subject.matches(subject.SHA256, identity.get("summarySha256"))):
+            raise ValueError("invalid Linux CI artifact build identity")
+        try:
+            ci_run_id = int(identity["runId"])
+        except ValueError as error:
+            raise ValueError("invalid CI artifact runId") from error
+        build = {
+            "source": "ci-artifact",
+            "ciRunId": ci_run_id,
+            "builtCommit": identity["commitSha"],
+            "identitySha256": hashlib.sha256(identity_bytes).hexdigest(),
+        }
+    else:
+        head = (args.evidence / "git-head.txt").read_text(encoding="utf-8").strip()
+        if head != args.commit:
+            raise ValueError("evidence git-head.txt does not match --commit")
+        automated_path = args.evidence / "automated-summary.json"
+        if not automated_path.is_file():
+            raise ValueError("evidence has no automated summary; rerun with "
+                             "LAYERC_RUN_AUTOMATION=1 LAYERC_REQUIRE_AUTOMATION=1")
+        automated_summary = read_object(automated_path)
+        if automated_summary.get("commit") != args.commit:
+            raise ValueError("automated summary commit does not match --commit")
+        if automated_summary.get("sourceTreeClean") is not True:
+            raise ValueError("automated summary sourceTreeClean must be JSON true")
+        build = {"source": "local-build", "builtCommit": automated_summary["commit"], "dirty": False}
+
     recorded_at = datetime.strptime(summary["recordedAtUtc"], "%Y%m%dT%H%M%SZ").strftime("%Y-%m-%dT%H:%M:%SZ")
-    report = base_report(args, "layerc-linux-x11-" + args.package_mode,
-                         "gnome-xorg" if args.desktop == "gnome" else "kde-x11", recorded_at,
-                         {"source": "local-build", "builtCommit": automated_summary["commit"], "dirty": False})
+    report = base_report(args, f"layerc-linux-{session_type}-{args.package_mode}",
+                         session_id, recorded_at, build)
     manual = summary.get("manualResult")
     if manual not in ("pass", "fail", "pending"):
         raise ValueError("evidence manualResult must be pass, fail, or pending")
@@ -134,14 +176,19 @@ def linux_report(args: argparse.Namespace) -> dict:
                               "status": "unavailable" if manual == "pending" else manual,
                               "detail": "operator result pending" if manual == "pending" else
                               "operator recorded " + manual})
-    automated = automated_summary.get("automatedEvidence", {})
-    stages = LINUX_STAGES + (("flatpak",) if args.package_mode == "flatpak" else ())
-    for stage in stages:
-        entry = automated.get(stage, {}) if type(automated) is dict else {}
-        value = entry.get("status", "missing") if type(entry) is dict else "missing"
-        status = "skip" if value == "skipped" else value if value in ("pass", "fail", "skip") else "unavailable"
-        detail = sanitize_text("automated stage status " + str(value), 200)
-        report["results"].append({"id": stage, "status": status, "detail": detail})
+    if automated_summary is not None:
+        automated = automated_summary.get("automatedEvidence", {})
+        stages = LINUX_STAGES
+        if session_type == "wayland":
+            stages = stages + LINUX_WAYLAND_STAGES
+        if args.package_mode == "flatpak":
+            stages = stages + ("flatpak",)
+        for stage in stages:
+            entry = automated.get(stage, {}) if type(automated) is dict else {}
+            value = entry.get("status", "missing") if type(entry) is dict else "missing"
+            status = "skip" if value == "skipped" else value if value in ("pass", "fail", "skip") else "unavailable"
+            detail = sanitize_text("automated stage status " + str(value), 200)
+            report["results"].append({"id": stage, "status": status, "detail": detail})
     return report
 
 
@@ -157,9 +204,12 @@ def main(argv: list[str] | None = None) -> int:
     windows.add_argument("--built-commit-parents", type=Path)
     linux = commands.add_parser("linux-report")
     linux.add_argument("--evidence", type=Path, required=True)
-    linux.add_argument("--desktop", choices=("gnome", "kde"), required=True)
+    linux.add_argument("--desktop", choices=("gnome", "kde", "wlroots"), required=True)
     linux.add_argument("--package-mode", choices=("native", "flatpak"), required=True)
+    linux.add_argument("--session-type", choices=("x11", "wayland"), default="x11")
     linux.add_argument("--flatpak-commit")
+    linux.add_argument("--identity", type=Path)
+    linux.add_argument("--built-commit-parents", type=Path)
     for sub in (windows, linux):
         sub.add_argument("--commit", required=True)
         sub.add_argument("--repository", required=True)

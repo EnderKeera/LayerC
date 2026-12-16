@@ -73,18 +73,26 @@ pwsh -File tools\submit-desktop-evidence.ps1 -PullRequest 123
 pwsh -File tools\submit-desktop-evidence.ps1 -PullRequest 123 -DryRun
 ```
 
-Physical Linux X11 checklist (wraps `tools/run-linux-v26-evidence.sh`; see
-[`Linux.md`](Linux.md#v262-calibration-and-evidence)). The helper always sets
-`LAYERC_RUN_AUTOMATION=1` and `LAYERC_REQUIRE_AUTOMATION=1`, so the native build
-directory is rebuilt from the clean checkout and the automated gate is bound to
-the same commit; the report's build is the automated summary's commit and clean
-state. In Flatpak mode it first builds and installs the Flatpak from the
-checkout with `flatpak-builder --user --install`, and requires the harness's
-`flatpak info` commit to be the one it installed.
+Physical Linux X11 and Wayland checklists (`tools/submit-desktop-evidence.sh`,
+wrapping `tools/run-linux-v26-evidence.sh` for `--session x11` and
+`tools/run-linux-wayland-evidence.sh` for `--session wayland`; see
+[`Linux.md`](Linux.md#v262-calibration-and-evidence) and
+[`Wayland.md`](Wayland.md#pending-physical-preview-qualification)). By default
+the helper builds from a clean local checkout with `LAYERC_RUN_AUTOMATION=1`
+and `LAYERC_REQUIRE_AUTOMATION=1` (building and installing the Flatpak with
+`flatpak-builder --user --install` in Flatpak mode). Pass `--from-ci` to
+rapidly deploy the commit's verified CI `.flatpak` or `.deb` artifact via
+`tools/deploy-linux-test.sh` instead of compiling locally (`--install-deb` is
+required for `native` `.deb` installs; `--install-runtime` opts into installing
+Flatpak runtime 25.08). Reports from `--from-ci` use `"source": "ci-artifact"`
+bound to the downloaded `layerc-linux-build-identity.json` (and verified PR
+merge-commit parents when applicable); `"machines"` remains `["physical"]`, so
+cloud VMs are never accepted as physical qualification.
 
 ```sh
 bash tools/submit-desktop-evidence.sh 123 gnome native 0x4600007
 bash tools/submit-desktop-evidence.sh 123 kde flatpak 0x4600007 --dry-run
+bash tools/submit-desktop-evidence.sh 123 kde flatpak - --session wayland --from-ci --dry-run
 ```
 
 ## Comment format

@@ -542,9 +542,45 @@ versions.
 | KWin 6 | Native | pending — no physical host in this run | Record exact KWin and script package versions |
 | KWin 6 | Flatpak | pending — no physical host in this run | Record exact KWin and script package versions |
 
-For a native preview, use the documented backend selector and archive status
-before and after. Wait for the owned daemon to be ready before the first status
-query; a failed launch or status is evidence, not a pass:
+To rapidly deploy a CI-built `.flatpak` (distro-agnostic default) or `.deb`
+artifact onto a physical test machine without building from source, use
+`tools/deploy-linux-test.sh`. It verifies the CI artifact's `SHA256SUMS`,
+passing `summary.json`, and commit binding (including PR merge-commit parents),
+writes `layerc-linux-build-identity.json`, and installs without broadening
+sandbox permissions, modifying `input` group membership, or enabling host
+extensions or user units:
+
+```sh
+# Flatpak (recommended across distros; add --install-runtime if Platform 25.08 is absent):
+bash tools/deploy-linux-test.sh deploy --pr 123 --mode flatpak --smoke headless
+
+# Debian package (requires explicit --install-deb opt-in for sudo apt-get install):
+bash tools/deploy-linux-test.sh deploy --pr 123 --mode deb --install-deb --smoke headless
+```
+
+Run the physical Wayland preview checklist from a logged-in Wayland session with
+`tools/run-linux-wayland-evidence.sh` (or end-to-end with
+`tools/submit-desktop-evidence.sh --session wayland --from-ci`). The harness
+preserves the real `WAYLAND_DISPLAY`, `DISPLAY`, `XDG_RUNTIME_DIR`, and session
+bus, refuses to run if a daemon is already active, records compositor/extension
+versions and provider status before and after, samples process resources, and
+seals the directory with `SHA256SUMS`:
+
+```sh
+# Against a CI-deployed Flatpak or Debian package:
+LAYERC_BUILD_IDENTITY=/path/to/layerc-linux-build-identity.json \
+  bash tools/run-linux-wayland-evidence.sh kde flatpak
+LAYERC_BIN_DIR=/usr/bin LAYERC_BUILD_IDENTITY=/path/to/layerc-linux-build-identity.json \
+  bash tools/run-linux-wayland-evidence.sh kde native
+
+# One-command CI deploy + physical checklist + PR comment (--dry-run prints only):
+bash tools/submit-desktop-evidence.sh 123 kde flatpak - --session wayland --from-ci --dry-run
+```
+
+Add `LAYERC_INPUT_MODE=evdev` only when the test account already belongs to the
+`input` group and you are explicitly testing passive evdev; Flatpak never
+receives `--device=all` automatically. For manual step-by-step commands without
+the harness, the underlying daemon invocations remain:
 
 ```sh
 LAYERC_DISPLAY_BACKEND=wayland layerd > "$run/wayland-layerd.log" 2>&1 &

@@ -11,21 +11,39 @@
       "allowUnavailable": {}
     },
     "layerc-linux-x11-native": {
-      "description": "Physical GNOME Xorg or KDE Plasma X11 checklist (tools/submit-desktop-evidence.sh wrapping tools/run-linux-v26-evidence.sh) on a native build of the checkout.",
+      "description": "Physical GNOME Xorg or KDE Plasma X11 checklist (tools/submit-desktop-evidence.sh wrapping tools/run-linux-v26-evidence.sh) on a native build or CI Debian package.",
       "sessions": ["gnome-xorg", "kde-x11"],
       "machines": ["physical"],
-      "builds": ["local-build"],
+      "builds": ["local-build", "ci-artifact"],
       "required": ["manual-checklist"],
       "optional": ["verify-headless", "verify-x11", "native-headless-smoke", "native-x11-smoke"],
       "allowUnavailable": {}
     },
     "layerc-linux-x11-flatpak": {
-      "description": "Physical GNOME Xorg or KDE Plasma X11 checklist (tools/submit-desktop-evidence.sh wrapping tools/run-linux-v26-evidence.sh) on the installed Flatpak built from the checkout.",
+      "description": "Physical GNOME Xorg or KDE Plasma X11 checklist (tools/submit-desktop-evidence.sh wrapping tools/run-linux-v26-evidence.sh) on an installed local or CI Flatpak bundle.",
       "sessions": ["gnome-xorg", "kde-x11"],
       "machines": ["physical"],
-      "builds": ["local-build"],
+      "builds": ["local-build", "ci-artifact"],
       "required": ["manual-checklist"],
       "optional": ["verify-headless", "verify-x11", "native-headless-smoke", "native-x11-smoke", "flatpak"],
+      "allowUnavailable": {}
+    },
+    "layerc-linux-wayland-native": {
+      "description": "Physical GNOME, KDE, or wlroots Wayland preview checklist (tools/run-linux-wayland-evidence.sh) on a native build or CI Debian package.",
+      "sessions": ["gnome-wayland", "kde-wayland", "wlroots-wayland"],
+      "machines": ["physical"],
+      "builds": ["local-build", "ci-artifact"],
+      "required": ["manual-checklist"],
+      "optional": ["verify-headless", "verify-x11", "native-headless-smoke", "native-x11-smoke", "wayland", "dbus", "gjs"],
+      "allowUnavailable": {}
+    },
+    "layerc-linux-wayland-flatpak": {
+      "description": "Physical GNOME, KDE, or wlroots Wayland preview checklist (tools/run-linux-wayland-evidence.sh) on a local or CI Flatpak bundle.",
+      "sessions": ["gnome-wayland", "kde-wayland", "wlroots-wayland"],
+      "machines": ["physical"],
+      "builds": ["local-build", "ci-artifact"],
+      "required": ["manual-checklist"],
+      "optional": ["verify-headless", "verify-x11", "native-headless-smoke", "native-x11-smoke", "wayland", "dbus", "gjs", "flatpak"],
       "allowUnavailable": {}
     }
   }
