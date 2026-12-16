@@ -7,6 +7,7 @@ namespace layerc::editor {
 // The main editor's existing minimum client width, in logical pixels. Font
 // changes and interactive resizing must enforce the same scaled floor.
 inline constexpr int main_client_min_width = 880;
+inline constexpr int main_client_min_height = 560;
 
 // Stacking is usable only while its measured height fits the work area.
 // Otherwise keep the three-slot form, without requiring an off-screen width.

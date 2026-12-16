@@ -177,7 +177,7 @@ void StatusPane::build_modules(FormBuilder &builder, const int x, const int y,
   module_status_ = new EditorField<Fl_Multiline_Output>(x + 18, y, width - 18, height,
                                                        "Preservation / module faults");
   module_status_->wrap(1);
-  module_status_->align(FL_ALIGN_TOP_LEFT);
+  module_status_->align(FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
   module_status_->textfont(FL_COURIER);
   module_status_->textsize(FL_NORMAL_SIZE);
 }
@@ -199,7 +199,7 @@ void StatusPane::build_footer(FormBuilder &builder) {
   daemon_status_ = new EditorField<Fl_Multiline_Output>(
       33, 572, 222, 142, "LayerD status and capability faults");
   daemon_status_->wrap(1);
-  daemon_status_->align(FL_ALIGN_TOP_LEFT);
+  daemon_status_->align(FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
   daemon_status_->textsize(FL_NORMAL_SIZE);
   accessibility_status_ = new Fl_Box(450, 723, 595, 28);
   accessibility_status_->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_WRAP);
@@ -289,7 +289,7 @@ void ProfilePage::show(const layerc::core::GameProfile &profile) {
                           ? profile.game.executable_name.c_str()
                           : profile.game.executable_path.c_str());
   exact_path_->value(profile.game.executable_path.empty() ? 0 : 1);
-  describe_application(*application_, profile.game);
+  accepted(profile.game);
   window_class_->value(profile.game.window_class.c_str());
   window_title_->value(profile.game.window_title.c_str());
 }
@@ -328,11 +328,7 @@ void ProfilePage::exact_path_toggled() {
     }
   }
   app_.session.end_text_edit();
-  if (const auto error = app_.session.edit([this](auto &profile) { read(profile); })) {
-    app_.changed(error);
-    return;
-  }
-  app_.refresh();
+  if (app_.apply_fields()) app_.refresh();
 }
 
 void ProfilePage::browse_application() {
@@ -350,38 +346,45 @@ void ProfilePage::browse_application() {
   if (!std::filesystem::is_regular_file(*path, file_error)) return;
   const auto name = platform::path_to_utf8(path->filename());
   if (!name || name->empty()) return;
+  // Browse is an explicit match edit even when a global profile already
+  // displays this path. Keep that intent until the whole form is accepted.
+  accepted_application_.reset();
   app_.session.end_text_edit();
-  const auto error = app_.session.edit([&](auto &profile) {
-    read(profile);
-    profile.game.executable_name = *name;
-    profile.game.global = false;
-    profile.game.executable_path = exact_path_->value() ? *chosen : std::string{};
-  });
-  if (error) { app_.changed(error); return; }
+  application_->value(chosen->c_str());
+  app_.field_changed(application_);
+  if (app_.pending_fields()) return;
   app_.refresh();
   app_.report(StatusKind::information, "Application set to " + *name + ".");
 }
 
-void ProfilePage::read(layerc::core::GameProfile &candidate) const {
+void ProfilePage::accepted(const core::GameMatch &game) {
+  accepted_application_ = application_->value();
+  accepted_exact_ = exact_path_->value() != 0;
+  describe_application(*application_, game);
+}
+
+std::optional<FieldBufferError> ProfilePage::read(core::GameProfile &candidate) const {
   candidate.name = name_->value();
   if constexpr (windows_editor_keys) candidate.id = profile_id_->value();
-  // Typed text is an executable name or a full path; a path pins the exact
-  // location only while Match exact path is on (Win32 apply_application_text).
+  auto &game = candidate.game;
+  game.window_class = window_class_->value();
+  game.window_title = window_title_->value();
+  // A single field cannot round-trip independent constraints or foreign paths.
+  // Only interpret an explicit edit, never a Save of the displayed projection.
+  const bool exact = exact_path_->value() != 0;
+  if (accepted_application_ == application_->value() && accepted_exact_ == exact)
+    return std::nullopt;
   const auto text = application_text(*application_);
-  const bool path_like = text.find_first_of("\\/") != std::string::npos;
-  const auto typed = platform::path_from_utf8(text);
-  std::string application_name = text;
-  if (path_like && typed) {
-    if (const auto file_name = platform::path_to_utf8(typed->filename());
-        file_name && !file_name->empty())
-      application_name = *file_name;
+  const auto separator = text.find_last_of("\\/");
+  const auto name = separator == std::string::npos ? text : text.substr(separator + 1);
+  if (name.empty()) return FieldBufferError{"Enter an application name or a full file path."};
+  if (exact) {
+    const auto path = platform::path_from_utf8(text);
+    if (!path || !path->is_absolute() || separator == std::string::npos)
+      return FieldBufferError{"Choose an absolute application path or turn off Match exact path."};
   }
-  candidate.game.executable_name = application_name;
-  candidate.game.executable_path =
-      exact_path_->value() && path_like && typed && typed->is_absolute() ? text : std::string{};
-  describe_application(*application_, candidate.game);
-  candidate.game.window_class = window_class_->value();
-  candidate.game.window_title = window_title_->value();
+  set_application(game, name, exact ? text : std::string{});
+  return std::nullopt;
 }
 
 void ProfilePage::focus_name() {

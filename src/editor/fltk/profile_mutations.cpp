@@ -137,6 +137,26 @@ void add_binding(core::GameProfile &profile, const std::string_view cooldown_id,
   profile.bindings.push_back({std::string(cooldown_id), std::move(chord)});
 }
 
+void replace_binding(core::GameProfile &profile, const std::string_view cooldown_id,
+                     core::InputChord chord, const BindingScope scope) {
+  bool compact = false;
+  std::erase_if(profile.bindings, [&](const core::InputBinding &binding) {
+    if (binding.cooldown_id != cooldown_id) return false;
+    bool hid = false;
+    for (const auto &token : binding.chord.tokens) {
+      if (token.device == core::InputDevice::keyboard || token.device == core::InputDevice::mouse)
+        continue;
+      if (token.device != core::InputDevice::generic_hid ||
+          scope != BindingScope::keyboard_mouse_hid) return false;
+      hid = true;
+    }
+    compact |= hid;
+    return true;
+  });
+  add_binding(profile, cooldown_id, std::move(chord));
+  if (compact) core::compact_hid_bindings(profile);
+}
+
 bool remove_binding(core::GameProfile &profile, const std::size_t index) {
   if (index >= profile.bindings.size()) return false;
   const bool had_hid = std::ranges::any_of(profile.bindings[index].chord.tokens,

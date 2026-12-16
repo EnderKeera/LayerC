@@ -417,19 +417,23 @@ buttons of XI2 gamepad-class devices; generic HID capture is unavailable.
 File > Save as writes the open profile and its modules under a new name, and
 File > Open profiles folder starts `xdg-open` (or names the path when it is
 missing). The editor follows the [v2 design system](DesignSystem.md): flat,
-square controls, 1 px outlines, a 2 px accent focus ring without a focus tint,
-and a 3 px accent bar on the selected Appearance tab. It uses the desktop interface font:
+square controls, 1 px outlines and a 2 px accent focus ring without a focus tint.
+The main window and Appearance are tab-free. The editor uses the desktop interface font:
 the XSETTINGS `Gtk/FontName` family when a settings manager runs, else
 fontconfig's sans. Sizes from 11 to 14 px set the text directly; smaller sizes
 stay at 11 px. Above 14 px, app-local FLTK screen scaling grows the authored
 layout with the text. The LayerD status pane uses the body size. Tools >
 Appearance previews the Windows presets (Graphite / Copper by default; System
 keeps FLTK's palette), an accent and the per-role Fill, Text, Border, Hover,
-Selection and Disabled colors; Save appearance stores them, and a failed save
-keeps the dialog open with the failure shown (Cancel restores the previous
-look). `<config>/layerc/editor-appearance.json` stores
+Selection and Disabled colors in a small editor preview, where clicking a part
+picks its role. Each color row shows its nearest contrast check, and
+"Changed" marks an override that differs from the preset. OK stores them and closes, Apply stores them and
+keeps the dialog open, and Reset all clears the accent and every role override.
+A failed save keeps the dialog open with the failure shown (Cancel restores the
+last saved look). `<config>/layerc/editor-appearance.json` stores
 only overridden role parts; unknown part names are ignored on load.
-Ctrl+Plus and Ctrl+Minus step the editor text size; Ctrl+0 resets it. The
+View > Text size selects 100 %, 115 % or 130 % of the desktop size.
+Ctrl+Plus and Ctrl+Minus step through those choices; Ctrl+0 resets to 100 %. The
 `textScale` integer in the adjacent `editor-settings.json` stores the percentage
 of the desktop size (100, 115 or 130). View > Show advanced settings
 (Ctrl+Shift+A) adds `"showAdvanced":true` while advanced fields are shown.

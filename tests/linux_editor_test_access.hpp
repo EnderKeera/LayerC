@@ -4,6 +4,7 @@
 // them through this friend struct instead of public Fl_* members.
 #include "editor_app.hpp"
 #include "editor_style.hpp"
+#include "kit/keyed_list_browser.hpp"
 #include "kit/number_field.hpp"
 
 #include <FL/Fl.H>
@@ -224,6 +225,11 @@ struct EditorAppTestAccess {
   static void set_on_window_edit(EditorApp &app, std::unique_ptr<OnWindowEdit> on_window) {
     app.on_window_ = std::move(on_window);
   }
+  static void use_task(EditorApp &app, const TaskCandidate &task) { app.use_task(task, true); }
+  static void capture(EditorApp &app, const core::InputChord &chord) {
+    app.accept_capture(app.session.document().profile().cooldowns.front().id, chord);
+  }
+  static bool pending(const EditorApp &app) { return app.pending_fields(); }
   static void position_on(EditorApp &app, const TaskCandidate &task) { app.position_on(task); }
   static void on_window_ready(EditorApp &app) { app.on_window_ready(); }
   static void acknowledge_direct_drag_notice(EditorApp &app) { app.direct_drag_notice_shown_ = true; }
@@ -243,14 +249,11 @@ struct EditorAppTestAccess {
   static Fl_Group *cooldown_tab(EditorApp &app) { return app.cooldown_page_ ? app.cooldown_page_->group() : nullptr; }
   static Fl_Group *binding_tab(EditorApp &app) { return app.binding_page_ ? app.binding_page_->group() : nullptr; }
   static Fl_Group *panel_tab(EditorApp &app) { return app.panel_page_ ? app.panel_page_->group() : nullptr; }
-  // Pages are stacked in the scroll content (no tab selection); showing a
-  // page means enabling advanced settings for Bindings and showing its group.
+  // Exercise the same advanced-view command as the keyboard. Never force
+  // hidden groups visible: a missing navigation path must fail the test.
   static void show_page(EditorApp &app, Fl_Group *group) {
-    if (!group) return;
     if (app.binding_page_ && group == app.binding_page_->group() && !app.advanced_shown())
-      app.set_advanced_shown(true);
-    group->show();
-    app.relayout_main();
+      app.command(EditorCommand::advanced_view);
   }
   static PanelPreview *preview(EditorApp &app) { return app.preview; }
   static SimulatorPanelPreview preview_panel(EditorApp &app, const core::Panel &panel) {

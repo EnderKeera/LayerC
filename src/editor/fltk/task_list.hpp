@@ -41,10 +41,10 @@ struct TaskApplied {
   bool applied{};
   std::string status;
 };
-// "Use selected task": points the profile's matcher at the window. The
-// executable name (and path when `exact_path`) wins; a window whose process
-// is not readable falls back to its class. A new, unsaved "New Profile"
-// takes the executable's name and a matching ID.
+[[nodiscard]] bool can_apply_task(const TaskCandidate &task, bool exact_path);
+void set_application(core::GameMatch &game, const std::string &name, const std::string &path);
+// Class-only matches are not representable in a non-global profile.
+// A new, unsaved "New Profile" takes the executable's name and a matching ID.
 [[nodiscard]] TaskApplied apply_task(layerc::core::GameProfile &profile, const TaskCandidate &task,
                                      bool exact_path, bool unsaved);
 
@@ -74,5 +74,21 @@ struct Anchor {
   double y{};
 };
 [[nodiscard]] Anchor anchor_at(const PlacementFrame &frame, int x, int y);
+
+// The main-window preview corner (DesignSystem: "The preview corner"): the
+// target framed at its own shape, centred in the corner's area after the
+// Actual size strip is reserved under it. `actual_h` is the height the
+// selected panel needs at actual size including its label, or 0 when no
+// strip is needed; the strip is reserved only when twice that height fits
+// the corner, matching the Win32 preview. `strip_top` is the absolute y the
+// strip starts at. `inset` frames the target area inside the corner.
+struct PreviewCorner {
+  PlacementFrame frame;
+  int strip_top{};
+  int strip_height{};
+};
+[[nodiscard]] PreviewCorner preview_corner(int x, int y, int width, int height,
+                                           int target_width, int target_height,
+                                           int inset, int actual_h);
 
 } // namespace layerc::editor

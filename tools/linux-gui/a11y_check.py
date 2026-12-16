@@ -3,7 +3,7 @@
 
 Run by the bridge's `a11y_check` operation inside a disposable session, on the
 GUI fixture profile. It drives the editor only through accessibility
-interfaces, plus one keyboard Tab on the runner-owned display, and verifies
+interfaces, plus keyboard Tab navigation on the runner-owned display, and verifies
 that names, focus, text, selection, actions, events and a modal dialog are
 exported. The fixture profile is renamed and saved; Delete is cancelled.
 """
@@ -131,7 +131,14 @@ def main():
                           for path in profile.parent.glob("*.json")]
         fixture = profile_fixture_index([row.name for row in rows], expected_names, saved_name)
         selection = profiles.querySelection()
-        assert selection.selectChild(fixture), "fixture row could not be selected"
+        # SelectChild refuses a no-op. Exercise a real transition even when
+        # the directory happened to enumerate the fixture first.
+        if selection.isChildSelected(fixture) and len(rows) > 1:
+            alternate = (fixture + 1) % len(rows)
+            assert selection.selectChild(alternate), "alternate profile could not be selected"
+            until(lambda: selection.isChildSelected(alternate), "alternate profile selected")
+        if not selection.isChildSelected(fixture):
+            assert selection.selectChild(fixture), "fixture row could not be selected"
         until(lambda: selection.nSelectedChildren == 1 and selection.isChildSelected(fixture),
               "fixture profile selected through accessibility")
         name = find("Profile name", "entry")
@@ -148,10 +155,13 @@ def main():
         assert name.queryComponent().grabFocus()
         until(lambda: state(name, pyatspi.STATE_FOCUSED), "accessible focus reflected")
         subprocess.run(["xdotool", "key", "--clearmodifiers", "Tab"], check=True, timeout=5)
+        # Walk.show_advanced() exposes the selectable ID beside the name.
+        profile_id = find("Profile ID (read-only)", "text")
+        until(lambda: state(profile_id, pyatspi.STATE_FOCUSED), "Tab reached Profile ID")
+        assert not state(profile_id, pyatspi.STATE_EDITABLE)
+        subprocess.run(["xdotool", "key", "--clearmodifiers", "Tab"], check=True, timeout=5)
         executable = find("Application", "entry")
-        until(lambda: state(executable, pyatspi.STATE_FOCUSED), "keyboard Tab focus reflected")
-        subprocess.run(["xdotool", "key", "--clearmodifiers", "ctrl+shift+a"], check=True, timeout=5)
-        checks.append("advanced settings shown for the semantic checks")
+        until(lambda: state(executable, pyatspi.STATE_FOCUSED), "Tab reached Application")
 
         editable = name.queryEditableText()
         editable.setTextContents(REPLACEMENT)
@@ -190,11 +200,11 @@ def main():
         undo = find("Undo", "button")
         until(lambda: state(undo, pyatspi.STATE_ENABLED), "Undo enablement exported")
 
-        cooldowns = find("Cooldowns", "page tab")
-        assert cooldowns.queryAction().doAction(0)
-        until(lambda: state(cooldowns, pyatspi.STATE_SELECTED), "page tab selected by action")
+        assert find("Cooldowns", "menu item").queryAction().doAction(0)
+        add_cooldown = find("Add cooldown", "button")
+        until(lambda: state(add_cooldown, pyatspi.STATE_FOCUSED), "View action focused Add cooldown")
         cooldown_name = find("Cooldown name", "entry")
-        until(lambda: state(cooldown_name, pyatspi.STATE_SHOWING), "selected page content showing")
+        until(lambda: state(cooldown_name, pyatspi.STATE_SHOWING), "cooldown fields showing")
         recovery = find("Recovery mode", "combo box").querySelection()
         assert recovery.nSelectedChildren == 1 and recovery.getSelectedChild(0).name
         checks.append(f"combo selection exported ({recovery.getSelectedChild(0).name})")
@@ -205,6 +215,8 @@ def main():
         outcome = find("Save / reload outcome", "text").queryText()
         until(lambda: "Saved" in outcome.getText(0, -1), "save outcome readable")
         until(lambda: not frame.name.endswith("*"), "saved title exported")
+        until(lambda: rows[fixture].name.startswith(REPLACEMENT + "  —  ") and
+              selection.isChildSelected(fixture), "original profile row retained after save")
 
         assert find("Delete...", "menu item").queryAction().doAction(0)
         dialog = until(lambda: first(children(application()),

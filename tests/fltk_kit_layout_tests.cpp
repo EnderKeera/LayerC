@@ -286,31 +286,27 @@ void options_contract() {
   auto *form = options_form(options);
   auto *row = dynamic_cast<kit::ButtonRow *>(options.child(1));
   if (!expect(form && row, "Options uses the kit grid and flex row")) return;
-  const Fl_Choice *choice = nullptr;
   std::array<const Fl_Check_Button *, 4> checks{};
   std::size_t count = 0;
+  bool dropdown = false;
   for (int i = 0; i < form->children(); ++i) {
-    if (const auto *menu = dynamic_cast<const Fl_Choice *>(form->child(i))) choice = menu;
-    if (const auto *check = dynamic_cast<const Fl_Check_Button *>(form->child(i)); check && count < checks.size())
-      checks[count++] = check;
+    if (dynamic_cast<const Fl_Choice *>(form->child(i))) dropdown = true;
+    if (const auto *check = dynamic_cast<const Fl_Check_Button *>(form->child(i))) {
+      if (count < checks.size()) checks[count] = check;
+      ++count;
+    }
   }
-  if (!expect(choice && count == checks.size(), "Options retains its drop-down and four checkboxes")) return;
-  const auto *side = editor::accessibility::accessible_label(*choice);
+  if (!expect(!dropdown && count == checks.size(), "Options has four checkboxes and no drop-down")) return;
   const auto *ok = dynamic_cast<const Fl_Button *>(row->child(row->children() - 3));
   const auto *cancel = dynamic_cast<const Fl_Button *>(row->child(row->children() - 2));
   const auto *apply = dynamic_cast<const Fl_Button *>(row->child(row->children() - 1));
-  if (!expect(side && ok && cancel && apply, "Options has its side label and its three actions")) return;
+  if (!expect(ok && cancel && apply, "Options has its three actions")) return;
   const auto inspect = [&] {
     const int margin = kit::metric(Metric::margin);
     const int min_width = std::max(form->minimum_width(), row->width()) + 2 * margin;
     expect(options.w() == std::clamp(std::max(kit::scaled(480), form->natural_width() + 2 * margin),
                                     min_width, std::max(min_width, 335)),
            "pilot measures preferred width and clamps it to the work area");
-    expect(!choice->label() && std::string_view(side->label()) == "&Text size" &&
-               choice->x() == form->x() + kit::text_width(side->label()) + field_gap() &&
-               choice->y() == side->y() + (side->h() - choice->h()) / 2 &&
-               choice->h() == kit::metric(Metric::combo_height) && choice->w() == kit::scaled(110),
-           "pilot has a side label and a centred fixed logical-width combo");
     expect(std::string_view(ok->label()) == "OK" && std::string_view(cancel->label()) == "Cancel" &&
                std::string_view(apply->label()) == "&Apply" && editor::is_primary_button(*ok) &&
                !apply->active(), "pilot preserves the action order, primary button and initial Apply state");
@@ -328,11 +324,11 @@ void options_contract() {
            "Options stays fixed at its newly fitted client size");
   };
   inspect();
-  const auto original = std::array{bounds(options), bounds(*choice), bounds(*apply)};
+  const auto original = std::array{bounds(options), bounds(*checks.back()), bounds(*apply)};
   BodySize::set(14);
   inspect();
   BodySize::set(12);
-  expect(std::array{bounds(options), bounds(*choice), bounds(*apply)} == original,
+  expect(std::array{bounds(options), bounds(*checks.back()), bounds(*apply)} == original,
          "live Options refits back to its initial geometry without rebuilding");
 }
 
@@ -549,20 +545,25 @@ void fltk_kit_layout_geometry() {
 void fltk_kit_label_accessibility() {
   layerc::test::EditorTestEnvironment fixture("layerc-kit-label", layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
-  editor::OptionsWindow options({}, {}, 640, {}, {}, {});
-  options.show();
+  Fl_Double_Window window(1, 1);
+  auto &form = *new kit::Form;
+  auto *choice = new editor::EditorChoice(0, 0, 0, 0);
+  choice->add("Option");
+  form.field_row("&Type", *choice, 110);
+  form.hint(*choice, "Select a type.");
+  form.end();
+  auto &row = *new kit::ButtonRow;
+  row.action(*new Fl_Button(0, 0, 0, 0, "OK"));
+  row.end();
+  window.end();
+  kit::DialogFrame frame(window, form, row, 400, 640, kit::DialogSizing::fixed);
+  window.show();
   Fl::check();
-  auto *form = options_form(options);
-  if (!expect(form, "Options exposes the real kit form")) return;
-  Fl_Choice *choice = nullptr;
-  for (int i = 0; i < form->children(); ++i)
-    if ((choice = dynamic_cast<Fl_Choice *>(form->child(i)))) break;
-  if (!expect(choice, "Options has its text-size dropdown")) return;
   auto *label = editor::accessibility::accessible_label(*choice);
   if (!expect(dynamic_cast<kit::RowLabel *>(label), "side label is tracked for the real dropdown")) return;
-  expect(shortcut(*form, 'T') && Fl::focus() == choice, "Alt+T on the side label focuses the dropdown");
+  expect(shortcut(form, 'T') && Fl::focus() == choice, "Alt+T on the side label focuses the dropdown");
   choice->deactivate();
-  expect(!shortcut(*form, 'T'), "the side label cannot focus an inactive dropdown");
+  expect(!shortcut(form, 'T'), "the side label cannot focus an inactive dropdown");
   choice->activate();
 
   a11y::FltkTree tree;
@@ -571,17 +572,17 @@ void fltk_kit_label_accessibility() {
   const auto label_id = tree.id_for(*label);
   if (expect(snapshot.nodes.contains(id) && snapshot.nodes.contains(label_id), "both sides export in the same snapshot")) {
     const auto &node = snapshot.nodes.at(id);
-    expect(node.role == a11y::Role::drop_down && node.name == "Text size" && node.keybinding == "<Alt>t;;" &&
-               node.description == "Adds to the Windows text size setting.",
+    expect(node.role == a11y::Role::drop_down && node.name == "Type" && node.keybinding == "<Alt>t;;" &&
+               node.description == "Select a type.",
            "label exports name and mnemonic without losing the dropdown's role or hint");
-    expect(node.labelled_by == std::vector{label_id} && snapshot.nodes.at(label_id).name == "Text size",
+    expect(node.labelled_by == std::vector{label_id} && snapshot.nodes.at(label_id).name == "Type",
            "dropdown's labelled_by relation points to the exported side label");
   }
-  form->remove(*label);
+  form.remove(*label);
   const auto without_label = tree.snapshot();
   expect(tree.id_for(*label) == a11y::no_node && without_label.nodes.at(id).labelled_by.empty(),
          "a label absent from the current snapshot is not related");
-  form->insert(*label, choice);
+  form.insert(*label, choice);
   Fl_Input detached(0, 0, 0, 0);
   {
     Fl_Box temporary(0, 0, 0, 0, "Temporary label");
@@ -589,5 +590,5 @@ void fltk_kit_label_accessibility() {
   }
   expect(editor::accessibility::accessible_label(detached) == nullptr,
          "destroying a label clears the tracked relation");
-  options.hide();
+  window.hide();
 }

@@ -29,39 +29,51 @@ struct PlacedPanel {
   int left{}, top{};
   double scale{};
 };
-// The area anchors span: the whole preview, or the target window's frame
-// (game pixels scaled to the preview) while positioning on a window.
-PlacementFrame frame_of(const Fl_Widget &view, const EditorApp &app) {
-  if (app.placement_active())
-    return placement_frame(view.x() + 5, view.y() + 5, view.w() - 10, view.h() - 10,
-                           app.placement()->width, app.placement()->height);
-  return {view.x(), view.y(), view.w(), view.h(), 0.0};
-}
+// Without a live game the corner frames the documented 1920 x 1080
+// reference target (DesignSystem, "The preview corner").
+constexpr int reference_target_width = 1920;
+constexpr int reference_target_height = 1080;
+// The area anchors span: the target window's frame at its own shape, so bars
+// always sit by the overlay's centre rule at the game's scale.
 PlacedPanel placement(const layerc::core::Panel &panel, const PlacementFrame &frame,
                       const std::size_t count) {
   auto geometry = layerc::core::panel_geometry(panel, count);
-  // Positioning shows bars at the game's scale; otherwise they fit the preview.
-  const auto scale = frame.scale > 0.0
-      ? frame.scale
-      : std::min({1.0, static_cast<double>(frame.width - 10) / std::max(geometry.size.width, 1),
-                  static_cast<double>(frame.height - 10) / std::max(geometry.size.height, 1)});
+  const auto scale = frame.scale > 0.0 ? frame.scale : 1.0;
   const auto width = static_cast<int>(geometry.size.width * scale);
   const auto height = static_cast<int>(geometry.size.height * scale);
-  if (frame.scale > 0.0) {
-    const auto origin = placed_origin(frame, panel.anchor_x, panel.anchor_y, width, height);
-    return {std::move(geometry), origin.x, origin.y, scale};
-  }
-  return {std::move(geometry),
-          frame.x + static_cast<int>(panel.anchor_x * std::max(frame.width - width, 0)),
-          frame.y + static_cast<int>(panel.anchor_y * std::max(frame.height - height, 0)), scale};
+  const auto origin = placed_origin(frame, panel.anchor_x, panel.anchor_y, width, height);
+  return {std::move(geometry), origin.x, origin.y, scale};
 }
+}
+PreviewCorner PanelPreview::corner() const {
+  int target_width = reference_target_width;
+  int target_height = reference_target_height;
+  if (app_.placement_active()) {
+    target_width = app_.placement()->width;
+    target_height = app_.placement()->height;
+  }
+  // The strip under the frame shows the selected panel at actual size: its
+  // height plus the label row and the gap under it.
+  int actual_height = 0;
+  if (const auto index = app_.panel_index()) {
+    const auto &panel = app_.session.document().profile().panels[*index];
+    const auto view = present(panel);
+    if (view.presentation.visible && !view.presentation.items.empty()) {
+      const auto geometry = core::panel_geometry(view.panel, view.presentation.items.size());
+      actual_height = geometry.size.height + kit::metric(kit::Metric::profile_row) +
+          kit::metric(kit::Metric::gap_dialog);
+    }
+  }
+  // The kit margin insets the frame (scaled), as on the Win32 canvas.
+  return preview_corner(x(), y(), w(), h(), target_width, target_height,
+                        kit::metric(kit::Metric::margin), actual_height);
 }
 PanelPreview::PanelPreview(int x, int y, int width, int height, EditorApp &app)
     : Fl_Widget(x, y, width, height, "Local panel preview"), app_(app) {
   accessibility::set_accessible_role(*this, a11y::Role::canvas);
   if constexpr (windows_editor_keys)
     accessibility::describe_with_tooltip(*this,
-        "Drag the selected bar. Arrow keys nudge it 1 px (Shift: 10 px).");
+        "Drag the selected bar. Arrow keys nudge it one target pixel (Shift: ten).");
   else
     accessibility::set_accessible_description(*this,
         "Drag a panel to change its anchor. The Panel fields edit the same values.");
@@ -107,10 +119,11 @@ void PanelPreview::draw() {
   std::optional<core::TimePoint> next;
   fl_push_clip(x(), y(), w(), h());
   fl_rectf(x(), y(), w(), h(), color());
-  const auto frame = frame_of(*this, app_);
+  const auto view_corner = corner();
+  const auto &frame = view_corner.frame;
+  fl_color(token_color(current_editor_tokens().border));
+  fl_rect(frame.x, frame.y, frame.width, frame.height);
   if (app_.placement_active()) {
-    fl_color(token_color(current_editor_tokens().border));
-    fl_rect(frame.x, frame.y, frame.width, frame.height);
     fl_font(FL_HELVETICA, static_cast<int>(FL_NORMAL_SIZE));
     const auto &target = *app_.placement();
     const auto caption = "Positioning on " +
@@ -138,6 +151,30 @@ void PanelPreview::draw() {
         fl_rect(placed.left, placed.top,
                 static_cast<int>(placed.geometry.size.width * placed.scale),
                 static_cast<int>(placed.geometry.size.height * placed.scale));
+      }
+    }
+  }
+  if (view_corner.strip_height > 0) {
+    if (const auto index = app_.panel_index()) {
+      const auto &selected = app_.session.document().profile().panels[*index];
+      const auto view = present(selected);
+      if (view.presentation.visible && !view.presentation.items.empty()) {
+        const int inset = kit::metric(kit::Metric::margin);
+        fl_font(FL_HELVETICA, static_cast<int>(FL_NORMAL_SIZE));
+        fl_color(token_color(current_editor_tokens().subtext));
+        fl_draw("Actual size", x() + inset, view_corner.strip_top,
+                std::max(w() - inset * 2, 1), kit::metric(kit::Metric::profile_row),
+                FL_ALIGN_LEFT | FL_ALIGN_TOP, nullptr, 0);
+        const auto paint = overlay_preview_paint(view.panel, view.presentation.items);
+        // Clip to the inset strip, as the Win32 canvas does, so a bar wider
+        // than the corner stops at the margin instead of the widget edge.
+        fl_push_clip(x() + inset, view_corner.strip_top, std::max(w() - inset * 2, 0),
+                     view_corner.strip_height);
+        draw_overlay_paint(paint, x() + inset,
+                           view_corner.strip_top + kit::metric(kit::Metric::profile_row) +
+                               kit::metric(kit::Metric::gap_dialog),
+                           1.0);
+        fl_pop_clip();
       }
     }
   }
@@ -187,9 +224,8 @@ bool PanelPreview::nudge(const int key) {
   const auto &panel = app_.session.document().profile().panels[*selected];
   const auto view = present(panel);
   if (!view.presentation.visible || view.presentation.items.empty()) return true;
-  const auto frame = frame_of(*this, app_);
-  const int width = app_.placement_active() ? app_.placement()->width : frame.width;
-  const int height = app_.placement_active() ? app_.placement()->height : frame.height;
+  const int width = app_.placement_active() ? app_.placement()->width : reference_target_width;
+  const int height = app_.placement_active() ? app_.placement()->height : reference_target_height;
   const double step = Fl::event_shift() ? 10.0 : 1.0;
   const auto panel_id = panel.id;
   app_.session.end_text_edit();
@@ -219,7 +255,7 @@ int PanelPreview::handle(int event) {
   if (event == FL_PUSH && Fl::event_button() == FL_LEFT_MOUSE) {
     if constexpr (windows_editor_keys) take_focus();
     if (!app_.apply_fields()) return 1;
-    const auto frame = frame_of(*this, app_);
+    const auto frame = corner().frame;
     for (const auto &panel : app_.session.document().profile().panels) {
       const auto view = present(panel);
       if (!view.presentation.visible) continue;
@@ -232,22 +268,12 @@ int PanelPreview::handle(int event) {
       }
     }
   } else if (event == FL_DRAG && !dragging_.empty()) {
-    const auto frame = frame_of(*this, app_);
+    const auto frame = corner().frame;
     move_anchor(dragging_, [&](core::Panel &panel) {
-      const auto view = present(panel);
-      const auto placed = placement(view.panel, frame, view.presentation.items.size());
-      const auto width = static_cast<int>(placed.geometry.size.width * placed.scale);
-      const auto height = static_cast<int>(placed.geometry.size.height * placed.scale);
-      if (frame.scale > 0.0) { // positioning: the cursor is the overlay's centre
-        const auto anchor = anchor_at(frame, Fl::event_x(), Fl::event_y());
-        panel.anchor_x = anchor.x;
-        panel.anchor_y = anchor.y;
-        return;
-      }
-      panel.anchor_x = std::clamp(static_cast<double>(Fl::event_x() - frame.x - width / 2) /
-                                    std::max(frame.width - width, 1), 0.0, 1.0);
-      panel.anchor_y = std::clamp(static_cast<double>(Fl::event_y() - frame.y - height / 2) /
-                                    std::max(frame.height - height, 1), 0.0, 1.0);
+      // The cursor is the overlay's centre, as LayerD draws it.
+      const auto anchor = anchor_at(frame, Fl::event_x(), Fl::event_y());
+      panel.anchor_x = anchor.x;
+      panel.anchor_y = anchor.y;
     });
     return 1;
   } else if (event == FL_RELEASE && !dragging_.empty()) {

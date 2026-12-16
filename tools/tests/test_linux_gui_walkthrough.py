@@ -5,9 +5,8 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "linux-gui"))
-from walkthrough import Failure, Walk  # noqa: E402
 from parity_walkthrough import IMPORT, reviewed_destinations  # noqa: E402
-
+from walkthrough import Failure, Walk  # noqa: E402
 
 
 class ProfileRows(Walk):
@@ -57,6 +56,19 @@ class WalkthroughSelectionTests(unittest.TestCase):
     def test_ambiguous_labels_fail_instead_of_guessing(self) -> None:
         with self.assertRaises(Failure):
             ProfileRows(["Fixture  —  first", "Fixture  —  second"]).row_of("Fixture")
+
+    def test_clipped_list_with_no_visible_rows_is_revealed_once(self) -> None:
+        class Clipped(ProfileRows):
+            def key(self, combo: str, label: str) -> None:
+                if combo != "ctrl+1" or self.tree[1]["showing"]:
+                    raise AssertionError("unexpected navigation")
+                self.tree[1]["showing"] = True
+
+        rows = Clipped(["Fixture"])
+        rows.tree[0]["showing"] = True  # Only the bottom outline remains.
+        rows.tree[1]["showing"] = False
+        self.assertEqual(rows.row_of("Fixture"), 0)
+        self.assertTrue(rows.tree[1]["showing"])
 
     def test_other_lists_are_not_profile_candidates(self) -> None:
         rows = ProfileRows(["Fixture"])

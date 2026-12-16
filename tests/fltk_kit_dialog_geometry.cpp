@@ -1,0 +1,321 @@
+#include "fltk_kit_geometry_fixture.hpp"
+
+namespace {
+class HidFixture final : public editor::HidBindingCapture {
+public:
+  std::vector<std::string> scan(bool) override { return {"Fixture HID controller"}; }
+  Update update;
+  std::optional<std::string> start(std::size_t, Update next) override {
+    update = std::move(next); return std::nullopt;
+  }
+  void stop() noexcept override { update = {}; }
+  std::optional<std::string> assign_slot(const core::HidDeviceSelector &, bool) override {
+    return "Not used";
+  }
+};
+void group_member_scrolling(editor::EditorApp &app) {
+  const int old_body = kit::body();
+  kit::set_body(14);
+  editor::CooldownGroupsDialog dialog(app.session);
+  dialog.show(); Fl::check();
+  int work_x{}, work_y{}, work_w{}, work_h{};
+  Fl::screen_work_area(work_x, work_y, work_w, work_h, dialog.screen_num());
+  auto *save_button = control<Fl_Button>(dialog, "&Save groups");
+  auto *cancel_button = control<Fl_Button>(dialog, "&Cancel");
+  expect(dialog.w() <= work_w && dialog.h() <= work_h,
+         "the cooldown groups dialog fits its work area at body 14");
+  expect(save_button && cancel_button && save_button->visible_r() &&
+             cancel_button->visible_r() && save_button->y() == cancel_button->y() &&
+             save_button->x() < cancel_button->x() &&
+             save_button->y() + save_button->h() <= dialog.h(),
+         "the body-14 groups dialog keeps Save groups before Cancel in a visible action row");
+  expect(dialog.members.size() == app.session.document().profile().cooldowns.size(),
+         "every cooldown has a group member row");
+  fl_font(FL_HELVETICA, kit::body());
+  const int caption_h = fl_height();
+  const std::function<Fl_Widget *(Fl_Group &)> find_members_scroll =
+      [&find_members_scroll](Fl_Group &group) -> Fl_Widget * {
+    for (int i = 0; i < group.children(); ++i) {
+      auto *child = group.child(i);
+      if (child->label() && std::string(child->label()) == "Group members") return child;
+      if (auto *nested = dynamic_cast<Fl_Group *>(child))
+        if (auto *match = find_members_scroll(*nested)) return match;
+    }
+    return nullptr;
+  };
+  auto *members_scroll = dynamic_cast<editor::EditorScroll *>(find_members_scroll(dialog));
+  expect((dialog.groups->align() & FL_ALIGN_TOP_LEFT) == FL_ALIGN_TOP_LEFT &&
+             dialog.groups->y() - caption_h >= dialog.groups->parent()->y(),
+         "the Groups caption sits above its browser at its left edge, like Profiles");
+  expect(members_scroll && (members_scroll->align() & FL_ALIGN_TOP_LEFT) == FL_ALIGN_TOP_LEFT &&
+             members_scroll->y() - caption_h >= dialog.retrigger->y() + dialog.retrigger->h() &&
+             members_scroll->x() > dialog.groups->x() + dialog.groups->w() &&
+             members_scroll->x() < dialog.retrigger->x(),
+         "the Group members caption sits above its scroll at the label column");
+  dialog.hide();
+  kit::set_body(old_body);
+}
+
+void export_profile_scrolling() {
+  std::vector<platform::StoredProfile> many(64);
+  for (std::size_t i{}; i < many.size(); ++i) {
+    many[i].profile.name = "Profile " + std::to_string(i);
+    many[i].profile.id = "profile-" + std::to_string(i);
+  }
+  editor::ExportSelectionDialog dialog(many, 0);
+  dialog.show(); Fl::check();
+  int work_x{}, work_y{}, work_w{}, work_h{};
+  Fl::screen_work_area(work_x, work_y, work_w, work_h, dialog.screen_num());
+  auto *export_button = control<Fl_Button>(dialog, "&Export");
+  auto *cancel_button = control<Fl_Button>(dialog, "&Cancel");
+  expect(dialog.profiles.size() == 64 && dialog.w() <= work_w && dialog.h() <= work_h,
+         "the 64-row export dialog fits its work area");
+  expect(export_button && cancel_button && export_button->visible_r() &&
+             cancel_button->visible_r() && export_button->y() == cancel_button->y() &&
+             export_button->x() < cancel_button->x() &&
+             export_button->y() + export_button->h() <= dialog.h(),
+         "the 64-row export dialog keeps Export before Cancel in a visible action row");
+  dialog.profiles.back()->take_focus(); Fl::check();
+  expect(Fl::focus() == dialog.profiles.back(),
+         "the last of 64 export check boxes is keyboard reachable");
+  dialog.hide();
+}
+} // namespace
+
+void fltk_kit_dialog_control_geometry() {
+  layerc::test::EditorTestEnvironment fixture("layerc-kit-dialog", layerc::test::EditorTestScope::widget);
+  const auto profile = write_fixture();
+  editor::install_editor_style();
+  editor::EditorApp app;
+  app.build();
+  app.show();
+  Fl::check();
+  {
+    editor::OptionsWindow options({}, app.appearance(), 640,
+                                  [](const auto &) { return std::nullopt; }, {}, {});
+    show_and_inspect(options);
+    editor::CooldownGroupsDialog groups(app.session);
+    show_and_inspect(groups);
+    group_member_scrolling(app);
+    editor::ExportSelectionDialog selection(app.session.profiles().profiles, 0);
+    show_and_inspect(selection);
+    export_profile_scrolling();
+  }
+  inspect_modal("Appearance — LayerE", [&] { app.command(editor::EditorCommand::appearance); });
+  {
+    ModalProbe probe("Capture focused binding", [](Fl_Window &window) {
+      inspect_surface(window, "Capture focused binding");
+      for (const char *label : {"Clear", "Use chord", "Cancel"}) {
+        auto *button = control<Fl_Button>(window, label);
+        expect(button && button->visible_r() && button->y() + button->h() <= window.h() &&
+                   button->x() >= 0 && button->x() + button->w() <= window.w(),
+               "the binding capture fit keeps every action button inside the window");
+      }
+      auto *pad = control<Fl_Box>(window, "Mouse capture area: click a button or turn the wheel here");
+      auto *use_chord = control<Fl_Button>(window, "Use chord");
+      auto *clear = control<Fl_Button>(window, "Clear");
+      expect(pad && use_chord && clear, "the binding capture pad and footer are reachable");
+      if (pad && use_chord && clear) {
+        const int pad_y = pad->y();
+        const int use_y = use_chord->y();
+        editor::binding_capture_record_gallery_key(window);
+        expect(pad->y() == pad_y && use_chord->y() == use_y,
+               "recording a chord does not move the capture pad or the footer");
+        clear->do_callback();
+        expect(pad->y() == pad_y && use_chord->y() == use_y,
+               "clearing the chord does not move the capture pad or the footer");
+      }
+    });
+    (void)editor::capture_focused_binding();
+  }
+  {
+    ModalProbe probe("Choose color", [](Fl_Window &window) {
+      inspect_surface(window, "Choose color");
+      close_by_key(window, control<Fl_Input>(window), FL_KP_Enter);
+    });
+    const auto choice = editor::overlay_color_choice({0x334455, 0, 0, 0xFFFFFF, true},
+        editor::OverlayColorPart::fill, "panel fixture");
+    expect(editor::choose_color(*app.main_window(), choice) == 0x334455,
+           "Choose color retains its keypad Enter return button");
+  }
+  inspect_modal("Panel colors — LayerE", [&] {
+    (void)editor::edit_panel_colors(*app.main_window(), {}, "panel fixture", true);
+  });
+  inspect_modal("Keyboard shortcuts — LayerE", [&] { app.command(editor::EditorCommand::shortcuts_help); });
+  inspect_modal("About LayerE", [&] { app.command(editor::EditorCommand::about); });
+  for (const auto &[command, title] : {
+      std::pair{editor::EditorCommand::diagnostics, "Runtime diagnostics — LayerE"},
+      std::pair{editor::EditorCommand::tasks, "Detected Tasks — LayerE"}}) {
+    app.command(command);
+    Fl::check();
+    auto *window = Fl::first_window();
+    while (window && name(*window) != title) window = Fl::next_window(window);
+    if (expect(window && window != app.main_window(),
+               std::string(title) + ": modeless command opens its own window")) {
+      inspect_surface(*window, title);
+      if (command == editor::EditorCommand::diagnostics) window->do_callback();
+      else {
+        auto *rows = control<Fl_Hold_Browser>(*window);
+        auto *close = control<Fl_Button>(*window, "Close");
+        expect(rows && close && close->y() + close->h() <= window->h() &&
+                   close->x() + close->w() <= window->w(),
+               "Detected Tasks keeps its action row inside the window at the largest body");
+        if (rows && close) {
+          const int list_h = rows->h(), window_h = window->h();
+          window->size(window->w(), window_h + kit::scaled(120));
+          Fl::check();
+          expect(rows->h() == list_h + kit::scaled(120) && window->h() == window_h + kit::scaled(120) &&
+                     close->y() + close->h() <= window->h(),
+                 "Detected Tasks grows its list by the resize delta with the action row kept");
+        }
+        window->hide();
+      }
+    }
+  }
+  HidFixture hid;
+  {
+    ModalProbe probe("Capture HID binding", [&](Fl_Window &window) {
+      inspect_surface(window, "Capture HID binding");
+      auto *save = control<Fl_Button>(window, "Use binding");
+      auto *cancel = control<Fl_Button>(window, "Cancel");
+      expect(save && cancel && save->x() < cancel->x() && save->y() == cancel->y() &&
+                 save->x() + save->w() <= window.w() && cancel->x() + cancel->w() <= window.w(),
+             "HID dialog footer is primary-first with its action row inside the window");
+      if (auto *capture = control<Fl_Button>(window, "Capture")) capture->do_callback();
+      if (expect(static_cast<bool>(hid.update), "fixture is listening for a HID control")) {
+        hid.update({false, core::HidControlBinding{}, "Fixture control"});
+        close_by_key(window, control<Fl_Input>(window, "Stable slot (1–32)"), FL_KP_Enter);
+      }
+    });
+    expect(editor::capture_hid_binding(hid, app.appearance(), nullptr,
+                                       [](const auto &, bool) { return std::nullopt; }),
+           "HID binding retains its enabled keypad Enter activation");
+  }
+  {
+    ModalProbe probe("Capture HID binding", [&](Fl_Window &window) {
+      if (auto *capture = control<Fl_Button>(window, "Capture")) capture->do_callback();
+      if (expect(static_cast<bool>(hid.update), "fixture is listening for a HID control")) {
+        hid.update({false, core::HidControlBinding{}, "Fixture control"});
+        close_by_key(window, control<Fl_Input>(window, "Stable slot (1–32)"), FL_Enter);
+      }
+    });
+    expect(editor::capture_hid_binding(hid, app.appearance(), nullptr,
+                                       [](const auto &, bool) { return std::nullopt; }),
+           "HID binding retains its enabled Enter activation");
+  }
+#ifdef _WIN32
+  {
+    editor::WindowsWindowDecorator decorator;
+    struct ResetPrompt {
+      ~ResetPrompt() {
+        editor::set_file_prompt_observer_for_test({});
+        editor::set_native_file_presenter_for_test({});
+        editor::set_editor_capture_exclusion(false);
+      }
+    } reset;
+    bool inspected = false;
+    editor::set_editor_capture_exclusion(true);
+    editor::set_native_file_presenter_for_test([](const auto &, const auto &) {
+      expect(false, "the typed file prompt does not reach the native chooser on cancel");
+      return std::nullopt;
+    });
+    editor::set_file_prompt_observer_for_test([&](const auto &view, const auto stage) {
+      if (stage != editor::FilePromptStage::shown_and_verified) return;
+      inspect_surface(view.window, "Fixture file prompt");
+      inspected = true;
+      view.cancel.do_callback();
+    });
+    expect(!editor::choose_editor_file({app, editor::EditorFileRequest::Mode::open,
+        "Fixture file prompt", "Import", "JSON", {"json"}}) && inspected,
+        "the private file prompt was inspected and cancelled");
+  }
+#else
+  const int calibration_body = kit::body();
+  for (const int body : {12, 14}) {
+    kit::set_body(body);
+    auto seed = editor::CalibrationModel::open(profile, profile.cooldowns.front().id, std::nullopt);
+    if (expect(seed.has_value(), "the calibration fixture has a selected cooldown")) {
+      ModalProbe probe("LayerE — X11 visual calibration", [](Fl_Window &window) {
+        inspect_surface(window, "LayerE — X11 visual calibration");
+        int work_x{}, work_y{}, work_w{}, work_h{};
+        Fl::screen_work_area(work_x, work_y, work_w, work_h, window.screen_num());
+        auto *apply = control<Fl_Button>(window, "&Apply calibration");
+        auto *cancel = control<Fl_Button>(window, "&Cancel");
+        expect(window.w() <= work_w && window.h() <= work_h && apply && cancel &&
+                   apply->visible_r() && cancel->visible_r() && apply->y() == cancel->y() &&
+                   apply->x() < cancel->x() &&
+                   apply->y() + apply->h() <= window.h() && cancel->x() + cancel->w() <= window.w() &&
+                   editor::is_primary_button(*apply),
+               "the calibration dialog fits its work area with Apply before Cancel visible");
+        // No field or caption may extend past the body width: fields and
+        // captions wrap the capped width instead of pushing the dialog
+        // wider than it was. The content writes fields in
+        // [origin, origin+width] (mark-placed in the scroll body), so the
+        // walk accumulates from the content group and bounds by that span.
+        Fl_Group *content = nullptr;
+        for (int i = 0; i < window.children() && !content; ++i)
+          if (auto *scroll = dynamic_cast<Fl_Scroll *>(window.child(i)))
+            for (int j = 0; j < scroll->children(); ++j)
+              if (auto *group = dynamic_cast<Fl_Group *>(scroll->child(j))) content = group;
+        const auto inside_body = [&content](Fl_Group &group, int origin_x, int origin_y,
+                                            const auto &self) -> bool {
+          for (int i = 0; i < group.children(); ++i) {
+            auto *child = group.child(i);
+            const int child_x = origin_x + child->x();
+            const int child_y = origin_y + child->y();
+            if (child_x < content->x() || child_y < content->y() ||
+                child_x + child->w() > content->x() + content->w() ||
+                child_y + child->h() > content->y() + content->h())
+              return false;
+            if (auto *nested = dynamic_cast<Fl_Group *>(child))
+              if (!self(*nested, child_x, child_y, self)) return false;
+          }
+          return true;
+        };
+        expect(window.w() <= 1060 && content &&
+                   inside_body(*content, 0, 0, inside_body),
+               "the calibration dialog stays within the old fixed footprint with nothing clipped");
+        const std::function<editor::EditorStatusMark *(Fl_Group &)> find_mark =
+            [&find_mark](Fl_Group &group) -> editor::EditorStatusMark * {
+          for (int i = 0; i < group.children(); ++i) {
+            auto *child = group.child(i);
+            if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(child)) return mark;
+            if (auto *nested = dynamic_cast<Fl_Group *>(child))
+              if (auto *mark = find_mark(*nested)) return mark;
+          }
+          return nullptr;
+        };
+        auto *mark = find_mark(window);
+        expect(mark && mark->kind() == editor::StatusKind::none,
+               "the calibration dialog starts without a failure mark");
+        const std::function<editor::CalibrationPreview *(Fl_Group &)> find_preview =
+            [&find_preview](Fl_Group &group) -> editor::CalibrationPreview * {
+          for (int i = 0; i < group.children(); ++i) {
+            auto *child = group.child(i);
+            if (auto *preview = dynamic_cast<editor::CalibrationPreview *>(child)) return preview;
+            if (auto *nested = dynamic_cast<Fl_Group *>(child))
+              if (auto *found = find_preview(*nested)) return found;
+          }
+          return nullptr;
+        };
+        if (auto *preview = find_preview(window)) {
+          const int preview_h = preview->h();
+          window.resize(window.x(), window.y(), window.w(), window.h() + kit::scaled(120));
+          Fl::check();
+          expect(preview->h() == preview_h + kit::scaled(120),
+                 "the calibration preview takes the full resize delta");
+        }
+        if (apply) apply->do_callback();
+        Fl::check();
+        auto *status = control<Fl_Multiline_Output>(window, "Capture / live match status");
+        expect(window.shown() && mark && mark->kind() == editor::StatusKind::failure && status &&
+                   std::string(status->value()) == core::calibration_sampling_required,
+               "an unsampled Apply is refused in place under the failure mark");
+      });
+      (void)editor::run_x11_calibration({}, std::move(*seed), [](const auto &) { return std::string("Not used"); });
+    }
+  }
+  kit::set_body(calibration_body);
+#endif
+  app.main_window()->hide();
+}

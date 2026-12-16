@@ -44,6 +44,7 @@ struct Context {
   std::atomic<std::int64_t> last_touch{};
   Model model;
 
+  [[nodiscard]] bool touch();
   [[nodiscard]] HRESULT dispatch(Action action);
   [[nodiscard]] std::shared_ptr<Request> take(UINT_PTR token);
   void disconnect();

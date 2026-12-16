@@ -15,7 +15,6 @@ class Fl_Check_Button;
 namespace layerc::editor {
 
 class EditorApp;
-class EditorChoice;
 // FLTK-dimmed labels belong to the deferred Disabled / Fill class.
 inline constexpr auto &options_painted_text = kit::form_hint_painted_text;
 
@@ -36,7 +35,6 @@ private:
   [[nodiscard]] bool apply();
 
   Fl_Check_Button *visual_{}, *overlays_{}, *editor_{}, *updates_{};
-  EditorChoice *text_size_{};
   Fl_Button *apply_{};
   Fl_Box *capture_hint_{};
   std::string_view capture_warning_;

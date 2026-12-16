@@ -113,7 +113,8 @@ public:
   void show_identity(const std::string &profile_id);
   // View > Show advanced settings: Profile ID and matching fields.
   void show_advanced(bool shown);
-  void read(layerc::core::GameProfile &candidate) const;
+  [[nodiscard]] std::optional<FieldBufferError> read(core::GameProfile &candidate) const;
+  void accepted(const core::GameMatch &game);
   void focus_name();
   void place(RowFlow &flow);
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
@@ -133,6 +134,8 @@ private:
   Fl_Group *profile_tab_{};
   Fl_Input *name_{};
   Fl_Input *application_{};
+  std::optional<std::string> accepted_application_;
+  bool accepted_exact_{};
   Fl_Check_Button *exact_path_{};
   Fl_Button *choose_running_{};
   Fl_Input *window_class_{};

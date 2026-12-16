@@ -4,8 +4,19 @@
 
 enable_testing()
 
-set_source_files_properties(tests/fltk_kit_metrics_tests.cpp PROPERTIES COMPILE_DEFINITIONS
-    "$<$<OR:$<STREQUAL:$<TARGET_PROPERTY:NAME>,layerc_linux_editor_widget_tests>,$<STREQUAL:$<TARGET_PROPERTY:NAME>,layerc_windows_fltk_widget_tests>>:LAYERC_KIT_WIDGET_TESTS>")
+set(editor_widget_sources
+    tests/linux_editor_widget_tests.cpp
+    tests/linux_editor_widget_layout_tests.cpp
+    tests/linux_editor_widget_automation_tests.cpp
+    tests/linux_editor_widget_visual_tests.cpp
+    tests/linux_editor_dialog_tasks_tests.cpp
+    tests/linux_editor_visual_contract_appearance_tests.cpp
+    tests/fltk_kit_control_geometry.cpp
+    tests/fltk_kit_dialog_geometry.cpp
+    tests/fltk_kit_dialog_keyboard.cpp
+    tests/fltk_kit_item_geometry.cpp
+    tests/fltk_kit_preview_motion.cpp
+    tests/fltk_kit_preview_states.cpp)
 
 # Test construction and registration live together so newly added suites
 # inherit the same warnings, harness, labels, and MinGW runtime PATH.
@@ -75,7 +86,7 @@ if(TARGET layerc_editor_fltk_uia)
         LINK layerc_editor_fltk_uia TIMEOUT 60 LABELS required editor)
     # Every published UIA control pattern, driven by a real client.
     layerc_add_test(layerc_windows_fltk_patterns_tests WIN32
-        SOURCES tests/windows_fltk_patterns_tests.cpp
+        SOURCES tests/windows_fltk_patterns_tests.cpp tests/windows_fltk_patterns_expand_tests.cpp
         LINK layerc_editor_fltk_uia TIMEOUT 90 LABELS required editor)
     # The Text pattern and its insertion-point geometry, driven by a real client.
     layerc_add_test(layerc_windows_fltk_text_tests WIN32
@@ -83,7 +94,7 @@ if(TARGET layerc_editor_fltk_uia)
         LINK layerc_editor_fltk_uia TIMEOUT 90 LABELS required editor)
     # The shared FLTK tree pass; Linux registers the same suite with its display lock.
     layerc_add_test(layerc_fltk_accessibility_tree_tests WIN32
-        SOURCES tests/fltk_accessibility_tree_tests.cpp
+        SOURCES tests/fltk_accessibility_tree_tests.cpp tests/fltk_accessibility_text_tests.cpp
         LINK layerc_editor_fltk_a11y TIMEOUT 60 LABELS required editor)
 endif()
 if(TARGET layerc_editor_fltk_support)
@@ -103,10 +114,10 @@ if(WIN32 AND TARGET layerc_editor_fltk)
             ${editor_test_daemon}
         LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
     layerc_add_test(layerc_windows_fltk_session_tests WIN32
-        SOURCES tests/linux_editor_session_tests.cpp ${editor_test_daemon}
+        SOURCES tests/linux_editor_session_tests.cpp tests/linux_editor_session_calibration_tests.cpp ${editor_test_daemon}
         LINK layerc_editor_fltk_support TIMEOUT 60 LABELS required editor)
     layerc_add_test(layerc_windows_fltk_widget_tests WIN32
-        SOURCES tests/linux_editor_widget_tests.cpp tests/fltk_kit_metrics_tests.cpp
+        SOURCES ${editor_widget_sources}
             tests/fltk_kit_layout_tests.cpp tests/fltk_kit_painter_tests.cpp tests/fltk_kit_check_tests.cpp
             tests/fltk_kit_color_button_tests.cpp tests/fltk_kit_disabled_ink_tests.cpp tests/fltk_kit_appearance_floor_tests.cpp
             tests/fltk_kit_menus_tests.cpp tests/fltk_kit_dialog_keys_tests.cpp tests/fltk_kit_prompt_tests.cpp
@@ -140,6 +151,7 @@ if(WIN32 AND TARGET layerc_editor_fltk)
         LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
     layerc_add_test(layerc_windows_fltk_settings_tests WIN32
         SOURCES tests/windows_fltk_settings_tests.cpp tests/windows_fltk_interface_controls.cpp
+            tests/windows_fltk_settings_capture_tests.cpp tests/windows_fltk_settings_appearance_tests.cpp
             tests/windows_fltk_file_prompt_tests.cpp
         LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
     layerc_add_test(layerc_windows_fltk_startup_tests WIN32
@@ -149,11 +161,11 @@ endif()
 if(TARGET layerc_editor_fltk)
     if(WIN32)
         layerc_add_test(layerc_fltk_kit_gallery_tests WIN32
-            SOURCES tests/fltk_kit_gallery.cpp tests/windows_fltk_test_daemon.cpp
+            SOURCES tests/fltk_kit_gallery.cpp tests/fltk_kit_gallery_dialogs.cpp tests/windows_fltk_test_daemon.cpp
             LINK layerc_editor_fltk layerc_miniz TIMEOUT 60 LABELS required editor)
     else()
         layerc_add_test(layerc_fltk_kit_gallery_tests
-            SOURCES tests/fltk_kit_gallery.cpp
+            SOURCES tests/fltk_kit_gallery.cpp tests/fltk_kit_gallery_dialogs.cpp
             LINK layerc_editor_fltk layerc_miniz TIMEOUT 60 SKIP_RETURN_CODE 77
             LABELS required editor RESOURCE_LOCK layerc_x11_display)
         layerc_editor_build_runtime(layerc_fltk_kit_gallery_tests)
@@ -500,7 +512,7 @@ if(NOT WIN32)
         SOURCES tests/linux_editor_model_tests.cpp tests/fltk_kit_metrics_tests.cpp
         LINK layerc_editor_linux TIMEOUT 30)
     layerc_add_test(layerc_linux_editor_session_tests
-        SOURCES tests/linux_editor_session_tests.cpp
+        SOURCES tests/linux_editor_session_tests.cpp tests/linux_editor_session_calibration_tests.cpp
         LINK layerc_editor_linux TIMEOUT 30)
     # The toolkit suite is its own gate (label editor), so builds without the
     # editor keep an unchanged x11 gate and editor gates require it by name.
@@ -521,12 +533,12 @@ if(NOT WIN32)
         target_include_directories(layerc_editor_overlay_preview_tests PRIVATE
             src/platform/linux)
         layerc_add_test(layerc_fltk_accessibility_tree_tests
-            SOURCES tests/fltk_accessibility_tree_tests.cpp
+            SOURCES tests/fltk_accessibility_tree_tests.cpp tests/fltk_accessibility_text_tests.cpp
             LINK layerc_editor_fltk_a11y TIMEOUT 60 SKIP_RETURN_CODE 77
             LABELS required editor RESOURCE_LOCK layerc_x11_display)
         layerc_editor_build_runtime(layerc_fltk_accessibility_tree_tests)
         layerc_add_test(layerc_linux_editor_widget_tests
-            SOURCES tests/linux_editor_widget_tests.cpp tests/fltk_kit_metrics_tests.cpp
+            SOURCES ${editor_widget_sources}
                 tests/fltk_kit_layout_tests.cpp tests/fltk_kit_painter_tests.cpp tests/fltk_kit_check_tests.cpp
                 tests/fltk_kit_color_button_tests.cpp tests/fltk_kit_disabled_ink_tests.cpp tests/fltk_kit_appearance_floor_tests.cpp
             tests/fltk_kit_menus_tests.cpp tests/fltk_kit_dialog_keys_tests.cpp tests/fltk_kit_prompt_tests.cpp
@@ -693,6 +705,8 @@ if(WIN32)
 
     layerc_add_test(layerc_windows_fltk_daemon_link_tests
         SOURCES tests/windows_fltk_daemon_link_tests.cpp
+            tests/windows_fltk_daemon_link_trace_tests.cpp
+            tests/windows_fltk_daemon_link_live_edit_tests.cpp
         LINK layerc_editor_fltk_support WIN32 TIMEOUT 30 LABELS required editor)
 
     layerc_add_test(layerc_windows_fltk_trace_relay_tests

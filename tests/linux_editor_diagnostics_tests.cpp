@@ -12,10 +12,12 @@
 #include "layerc/platform/profile_store.hpp"
 #include "layerc/core/profile.hpp"
 #include "profile_edit.hpp"
+#include "profile_mutations.hpp"
 #include "linux_editor_test_access.hpp"
 #include "editor_test_environment.hpp"
 #include "fltk_a11y_snapshot_support.hpp"
 #include "a11y/fltk_semantics.hpp"
+#include "kit/keyed_list_browser.hpp"
 
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
@@ -84,8 +86,10 @@ template <typename Widget>
 Widget *find_typed(Fl_Group &group, const std::string_view label) {
   for (int i = 0; i < group.children(); ++i) {
     auto *child = group.child(i);
+    const auto *buddy = editor::accessibility::accessible_label(*child);
     if (auto *typed = dynamic_cast<Widget *>(child);
-        typed && child->label() && label == child->label())
+        typed && ((child->label() && label == child->label()) ||
+                  (buddy && buddy->label() && label == buddy->label())))
       return typed;
     if (auto *nested = dynamic_cast<Fl_Group *>(child))
       if (auto *found = find_typed<Widget>(*nested, label)) return found;
@@ -106,7 +110,6 @@ Widget &automation_control(layerc::editor::EditorApp &app,
 void fltk_kit_color_button_contracts();
 
 void linux_editor_diagnostic_text_contracts() {
-  namespace editor = layerc::editor;
 #ifndef _WIN32
   setenv("FLTK_BACKEND", "x11", 1);
 #endif
@@ -114,7 +117,6 @@ void linux_editor_diagnostic_text_contracts() {
 }
 
 void linux_editor_field_error_contracts() {
-  namespace editor = layerc::editor;
   Fixture fixture;
   fixture.store();
   editor::EditorApp app;
@@ -147,7 +149,6 @@ void linux_editor_field_error_contracts() {
 // Closing the document must clear the page lists, not leave stale rows behind.
 
 void linux_editor_page_lists_clear_without_document() {
-  namespace editor = layerc::editor;
   Fixture fixture;
   fixture.store();
   editor::EditorApp app;
@@ -177,12 +178,158 @@ void linux_editor_page_lists_clear_without_document() {
   editor::EditorAppTestAccess::window(app).hide();
 }
 
+using Access = editor::EditorAppTestAccess;
+
+void binding_transactions() {
+  namespace core = layerc::core;
+  Fixture fixture;
+  auto profile = editor::make_new_profile();
+  profile.game.executable_name = "fixture.exe";
+  const auto id = profile.cooldowns.front().id;
+  const core::InputChord key{{{core::InputDevice::keyboard, 31, 0}}};
+  core::HidControlBinding hid;
+  hid.id = "shared";
+  hid.device.descriptor_hash.assign(64, 'a');
+  hid.device.usage_page = hid.usage_page = 0xff00;
+  hid.device.usage = hid.usage = 1;
+  profile.hid_bindings.push_back(hid);
+  const core::InputToken token{core::InputDevice::generic_hid, 1, 0};
+  core::InputBinding binding{id, {{token}}};
+  binding.token_extra_fields[token] =
+      std::get<core::json::Value>(core::json::parse(R"({"future":true})")).as_object();
+  profile.bindings.push_back(binding);
+  expect(layerc::platform::write_profile_file(fixture.path,
+      core::serialize_profile_json(profile)).ok(), "store mixed capture fixture");
+  editor::EditorApp app;
+  show(app);
+  const auto before = app.session.document().profile();
+  Access::capture(app, key);
+  const auto after = app.session.document().profile();
+  expect(!after.bindings.empty() && after.bindings.back().chord == key && after != before,
+         "capture replaces keyboard binding");
+#ifndef _WIN32
+  expect(after.bindings.size() == 2 && after.bindings.front() == binding &&
+         after.hid_bindings == profile.hid_bindings, "Linux retains HID association and extras");
+#endif
+  app.command(editor::EditorCommand::undo);
+  expect(app.session.document().profile() == before, "undo restores all captured associations");
+  Access::capture(app, key);
+  expect(app.save() && !app.session.open_path(fixture.path) &&
+         app.session.document().profile().bindings == after.bindings &&
+         app.session.document().profile().hid_bindings == after.hid_bindings,
+         "capture associations survive reopening");
+  Access::window(app).hide();
+
+  // At capacity, remove all ordinary unreferenced descriptors, but not
+  // opaque descriptors or the reference shared with a second cooldown.
+  profile.cooldowns.push_back(profile.cooldowns.front());
+  profile.cooldowns.back().id = "second";
+  binding.cooldown_id = "second";
+  profile.bindings.push_back(binding);
+  profile.hid_bindings.resize(core::max_hid_bindings, hid);
+  for (std::size_t i = 1; i < profile.hid_bindings.size(); ++i)
+    profile.hid_bindings[i].id = "spare-" + std::to_string(i);
+  profile.hid_bindings.back().extra_fields = binding.token_extra_fields.at(token);
+  const auto opaque = profile.hid_bindings.back();
+  if (!expect(!core::validate_profile(profile), "the full HID fixture is a valid profile")) return;
+  editor::replace_binding(profile, id, key, editor::BindingScope::keyboard_mouse_hid);
+  if (!expect(!core::validate_profile(profile) && profile.bindings.size() == 2,
+              "replacement leaves a valid profile at the descriptor limit")) return;
+  const auto &shared = profile.bindings.front();
+  expect(profile.hid_bindings.size() == 2 && profile.hid_bindings.front() == opaque &&
+         profile.hid_bindings.back() == hid && profile.bindings.back().chord == key &&
+         shared.cooldown_id == "second" && shared.chord.tokens.front().code == 2 &&
+         shared.token_extra_fields.at(shared.chord.tokens.front()) == binding.token_extra_fields.at(token),
+         "HID replacement compacts while preserving shared and opaque data");
+}
+
+void keyed_row_replacement() {
+  namespace a11y = editor::a11y;
+  Fixture fixture;
+  Fl_Double_Window window(340, 200, "Duplicate labels");
+  editor::kit::KeyedListBrowser list(10, 10, 320, 180);
+  window.end();
+  const auto populate = [&](const char *key) {
+    list.clear();
+    list.add_row("Same label", key);
+    list.add_row("Same label", "second");
+    list.value(2);
+  };
+  populate("first");
+  window.show();
+  Fl::check();
+  a11y::FltkTree tree;
+  const auto initial = tree.snapshot();
+  const auto id = tree.id_for(list);
+  const auto &rows = initial.nodes.at(id).children;
+  if (!expect(rows.size() == 2, "both identical labels are exported")) return;
+  populate("first");
+  expect(tree.snapshot().nodes.at(id).children == rows, "repainting preserves model identities");
+  const auto target = tree.target(rows.front());
+  if (!expect(target && a11y::activate(*target), "queue a selection by model identity")) return;
+  populate("replacement");
+  expect(!tree.target(rows.front()), "a same-label replacement immediately retires the target");
+  for (int turn = 0; turn < 3; ++turn) Fl::check();
+  const auto current = tree.snapshot();
+  const auto &next = current.nodes.at(id).children;
+  expect(list.value() == 2 && next.size() == 2 && next.front() != rows.front() &&
+             next.back() == rows.back(), "only the replaced row retires, without a stale selection");
+  window.hide();
+}
+
+void match_round_trips() {
+  Fixture fixture;
+  auto profile = editor::make_new_profile();
+  std::array<layerc::core::GameMatch, 4> matches{};
+  matches[0].executable_path = R"(C:\Games\Foo.exe)";
+  matches[1].executable_path = "/opt/game";
+  matches[2].executable_path = "/opt/game";
+  matches[2].executable_name = "alias";
+  matches[3].global = true;
+  for (const auto &match : matches) {
+    profile.game = match;
+    expect(layerc::platform::write_profile_file(fixture.path,
+        layerc::core::serialize_profile_json(profile)).ok(), "write matcher fixture");
+    editor::EditorApp form;
+    show(form);
+    expect(form.save() && form.session.document().profile().game == match, "Save preserves matcher");
+    Access::duration(form)->value("8");
+    form.field_changed(Access::duration(form));
+    expect(form.flush_autosave() && !form.session.open_path(fixture.path) &&
+           form.session.document().profile().game == match, "autosave preserves matcher");
+    if (match.global) {
+      Access::application(form)->value("chosen.exe");
+      form.field_changed(Access::application(form));
+      expect(!form.session.document().profile().game.global, "typing replaces global matching");
+      form.command(editor::EditorCommand::undo);
+      expect(form.session.document().profile().game == match, "Undo restores global matching");
+      editor::TaskCandidate task;
+      task.executable_name = "chosen.exe";
+      task.executable_path = "/opt/chosen.exe";
+      Access::use_task(form, task);
+      const auto &selected = form.session.document().profile().game;
+      expect(!selected.global && selected.executable_path == task.executable_path &&
+             selected.executable_name == task.executable_name, "task selection replaces global matching");
+    }
+    Access::window(form).hide();
+  }
+}
+
 void linux_editor_pending_automation_status_contracts() {
-  namespace editor = layerc::editor;
   Fixture fixture;
   fixture.store();
   editor::EditorApp app;
   show(app);
+  const auto generation = app.session.edit_generation();
+  const auto disk = layerc::test::read_file(fixture.path);
+  Access::duration(app)->value("bad");
+  app.field_changed(Access::duration(app));
+  Access::capture(app, {{{layerc::core::InputDevice::keyboard, 31, 0}}});
+  app.command(editor::EditorCommand::add_mouse);
+  expect(Access::pending(app) && app.session.edit_generation() == generation && !app.session.can_undo() &&
+         std::string_view(Access::duration(app)->value()) == "bad" &&
+         layerc::test::read_file(fixture.path) == disk, "binding refuses invalid fields");
+  app.command(editor::EditorCommand::undo);
   app.command(editor::EditorCommand::automation);
   editor::EditorAppTestAccess::automation(app)->refresh();
   auto &json = automation_control<Fl_Multiline_Input>(app, "Advanced automation JSON");
@@ -198,7 +345,10 @@ void linux_editor_pending_automation_status_contracts() {
                  std::string::npos &&
              std::string(validation.value()) == pending_text,
          "a refused apply keeps the pending-buffer text visible");
-  editor::EditorAppTestAccess::automation(app)->refresh();
+  app.refresh();
+  expect(std::string_view(json.value()) == "{" && app.command_enabled(editor::EditorCommand::undo) &&
+         app.session.edit_generation() == generation, "repaint does not discard unfinished JSON");
+  app.command(editor::EditorCommand::undo);
   const auto &document = app.session.document();
   expect(std::string(validation.value()) ==
              editor::automation_validation_summary(document.automation(),
@@ -373,11 +523,13 @@ void appearance_checks_diagnostics_both_modes() {
     }
   };
   Drive drive{[&](Fl_Window &modal) {
-    auto *role = find_typed<Fl_Choice>(modal, "Role");
+    // The role band starts hidden; open it as a user would.
+    if (auto *toggle = find_typed<Fl_Button>(modal, "Show &advanced colors")) toggle->do_callback();
+    auto *role = find_typed<editor::kit::ListBrowser>(modal, "Control &role");
     auto *fill = find_typed<Fl_Input>(modal, "Role fill");
-    auto *apply = find_typed<Fl_Button>(modal, "Save appearance");
+    auto *apply = find_typed<Fl_Button>(modal, "OK");
     if (!expect(role && fill && apply, "find the Appearance controls")) return;
-    role->value(static_cast<int>(editor::EditorRole::status));
+    role->value(static_cast<int>(editor::EditorRole::status) + 1);
     role->do_callback();
     // This fill keeps the default disabled ink above the 3:1 floor.
     fill->value("#343434");
@@ -447,8 +599,24 @@ void automation_validate_json_is_a_dry_run() {
              generation == app.session.edit_generation() &&
              undo == app.session.can_undo() && redo == app.session.can_redo(),
          "a valid dry run does not change document or history");
+  auto *width = editor::EditorAppTestAccess::bar_width(app);
+  const auto disk = layerc::test::read_file(fixture.path);
+  const std::string previous = width->value();
+  width->value("bad");
+  app.field_changed(width);
   automation_control<Fl_Button>(app, "Validate / Apply JSON").do_callback();
-  expect(app.session.document().automation() == edited, "Validate leaves the buffer pending for Apply");
+  expect(app.session.edit_generation() == generation && app.session.document().automation() == original &&
+         Access::pending(app) && undo == app.session.can_undo() && redo == app.session.can_redo() &&
+         layerc::test::read_file(fixture.path) == disk &&
+         json.value() == text && std::string_view(width->value()) == "bad",
+         "invalid panel width cannot partially accept automation");
+  width->value("333");
+  app.field_changed(width);
+  expect(app.session.document().automation() == edited, "correcting width accepts both buffers");
+  app.command(editor::EditorCommand::undo);
+  expect(app.session.document().automation() == original && previous == width->value(),
+         "one undo restores both buffers");
+  app.command(editor::EditorCommand::redo);
   constexpr auto invalid = "{\n  \"schemaVersion\": x\n}";
   json.value(invalid);
   json.do_callback();

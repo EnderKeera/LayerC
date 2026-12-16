@@ -6,6 +6,8 @@ import unittest
 from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location("layerc_a11y_test", Path(__file__).resolve().parents[1] / "linux-gui/a11y.py")
+if SPEC is None or SPEC.loader is None:
+    raise ImportError("Cannot load the Linux GUI accessibility probe")
 a11y = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(a11y)
 
@@ -45,6 +47,14 @@ class SnapshotBounds(unittest.TestCase):
     def test_zero_budget_does_not_fetch(self):
         self.assertIsNone(a11y.describe(Node("root", [Node("child")]), 0, [0]))
         self.assertEqual(Node.fetches, 0)
+    def test_one_node_budget_does_not_enqueue_an_empty_child(self):
+        budget = [1]
+        result = a11y.describe(Node("root", [Node("child")]), 0, budget)
+        self.assertEqual(budget, [0])
+        self.assertEqual(Node.fetches, 0)
+        self.assertEqual(result["childrenOmitted"], "node limit")
+        self.assertNotIn("children", result)
+
     def test_node_budget_bounds_remote_child_fetches(self):
         root = Node("root", [Node(str(i)) for i in range(4310)])
         budget = [a11y.MAX_NODES]
@@ -83,6 +93,27 @@ class SnapshotBounds(unittest.TestCase):
         self.assertEqual(result["childCount"], 1)
         self.assertNotIn("childrenOmitted", result)
         self.assertEqual(result["children"][0]["children"], [])
+    def test_options_text_uses_long_text_bound(self):
+        body = "x" * 401 + "View > Show advanced settings Ctrl+Shift+A"
+        def node_with_text(name, text):
+            node = Node(name)
+            text_obj = SimpleNamespace(characterCount=len(text), getText=lambda start, end: text[start:end])
+            patcher = patch.object(node, "queryText", lambda: text_obj)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+            return node
+        result = a11y.describe(node_with_text("Options — LayerE", body), 0, [20])
+        self.assertEqual(result["text"], body)
+        self.assertFalse(result["textTruncated"])
+        self.assertIn("View > Show advanced settings", result["text"])
+        self.assertIn("Ctrl+Shift+A", result["text"])
+        ordinary = a11y.describe(node_with_text("ordinary", body), 0, [20])
+        self.assertEqual(ordinary["text"], body[:a11y.MAX_TEXT])
+        self.assertTrue(ordinary["textTruncated"])
+        overlong_text = "y" * 8193
+        overlong = a11y.describe(node_with_text("Options — LayerE", overlong_text), 0, [20])
+        self.assertEqual(overlong["text"], overlong_text[:8192])
+        self.assertTrue(overlong["textTruncated"])
 
 if __name__ == "__main__":
     unittest.main()

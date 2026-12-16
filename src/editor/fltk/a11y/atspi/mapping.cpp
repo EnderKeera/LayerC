@@ -235,8 +235,9 @@ std::vector<std::string_view> interfaces(const Node &node, const bool is_root) {
     names.emplace_back("org.a11y.atspi.Application");
     return names;
   }
-  if (node.bounds.width > 0.0 && node.bounds.height > 0.0)
-    names.emplace_back("org.a11y.atspi.Component");
+  // Every non-root FLTK target has geometry. Clients cache interfaces by
+  // object path, so clipping changes GetExtents, not the capability itself.
+  names.emplace_back("org.a11y.atspi.Component");
   if (!node.actions.empty()) names.emplace_back("org.a11y.atspi.Action");
   if (node.text) {
     names.emplace_back("org.a11y.atspi.Text");

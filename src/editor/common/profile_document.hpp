@@ -210,7 +210,7 @@ public:
   ModuleEditOutcome edit_profile_and_automation(
       const std::function<std::optional<std::string>(
           core::GameProfile &, std::optional<core::AutomationProfile> &)> &edit,
-      DocumentChangeKind kind);
+      DocumentChangeKind kind, const core::CompanionProfile *companion = nullptr);
   // The only edit allowed to replace an unreadable visual module.
   ModuleEditOutcome
   replace_visual_from_calibration(layerc::core::VisualProfile visual);

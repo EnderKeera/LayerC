@@ -25,9 +25,9 @@ EXPECTED = {
                           "without a shared bar Tools > Split grouped bars is unavailable, "
                           "as in the Windows editor, and the profile is unchanged.",
     "editor-appearance": "Without a saved appearance the editor paints Graphite / Copper; Tools > "
-                         "Appearance previews a preset live, Save appearance persists it to "
-                         "editor-appearance.json and repaints the editor, Cancel restores the "
-                         "applied look, and System restores FLTK's colours.",
+                         "Appearance previews a preset live, advanced colors exposes the role list "
+                         "by keyboard, OK saves to editor-appearance.json, Cancel restores the "
+                         "saved look, and Apply saves System without closing the dialog.",
     "detected-tasks-placement": "Ctrl+T lists the game (never LayerE) with its executable and PID; "
                                 "Use selected task with the exact path autosaves the matcher; "
                                 "Position on window maps the preview to the game window, a drag "
@@ -85,10 +85,14 @@ class ToolsWalk:
         self.focus("LayerE", "tools-focused")
         self.select_fixture("tools-fixture")
         self.key("ctrl+comma", "options-opened")
-        options = self.until(lambda n: (t := self.find("text", "Options — LayerE", n).get("text", ""))
-                             and t, "Ctrl+, did not open Options")
+        node = self.until(lambda n: (node := self.find("text", "Options — LayerE", n)).get("text") and node,
+                          "Ctrl+, did not open Options")
+        require(not node.get("textTruncated", False), "Options exceeds the bounded accessibility probe")
+        options = node["text"]
         require("Unavailable on Linux X11" in options and "Isolated visual recognition" in options,
                 f"Options does not name the Linux limits: {options!r}"[:400])
+        require("View > Show advanced settings" in options and "Ctrl+Shift+A" in options,
+                f"Options does not explain how to toggle advanced settings: {options!r}")
         self.press("Close", "options-closed")
         # File: New, Import, Export JSON, Export pack, Save, Save As, Open profiles folder.
         self.menu_item("alt+f", 7, "folder-opened")
@@ -171,7 +175,7 @@ class ToolsWalk:
                 "items" not in snapshot["panels"][0], "the imported panel is not legacy grouped")
         self.key("ctrl+1", "split-import-profile-page")
         self.row(self.row_of(snapshot["name"]), "split-import-selected")
-        self.menu_item("alt+t", 3, "split-applied")
+        self.menu_item("alt+t", 4, "split-applied")
         self.autosaved("split-saved", lambda: len(profile()["json"]["panels"]) == 2)
         panels = profile()["json"]["panels"]
         ids = [p["id"] for p in panels]
@@ -201,11 +205,11 @@ class ToolsWalk:
                 f"no saved appearance did not paint Graphite / Copper ({default} neutral, "
                 f"{copper} copper selection pixels)")
         self.open_appearance("appearance-opened")
-        self.automation_choice("Theme", 1, "appearance-teal")
-        self.click(self.find("button", "Save appearance"), "appearance-applied")
+        self.automation_choice("Preset", 1, "appearance-teal")
+        self.click(self.find("button", "OK"), "appearance-applied")
         self.wait_closed(APPEARANCE, "appearance-save-closed")
         self.until(lambda n: "Appearance saved: Graphite / Teal." in self.status_text(n),
-                   "Save appearance did not report the saved appearance")
+                   "OK did not report the saved appearance")
         saved = self.state()["editorAppearance"]
         require(saved == {"appearanceVersion": 1, "theme": "teal"},
                 f"editor-appearance.json is unexpected: {saved!r}")
@@ -215,7 +219,7 @@ class ToolsWalk:
                 f"the editor was not repainted Teal ({teal} neutral; selection pixels "
                 f"{copper} copper -> {selection} teal, {stale} copper left)")
         self.open_appearance("appearance-reopened")
-        self.automation_choice("Theme", 3, "appearance-system-preview")
+        self.automation_choice("Preset", 3, "appearance-system-preview")
         previewed = self.window_fill_pixels("appearance-system-previewed")
         require(previewed < teal // 10, f"System was not previewed live ({previewed} neutral pixels)")
         self.click(self.find("button", "Cancel"), "appearance-cancelled")
@@ -224,11 +228,41 @@ class ToolsWalk:
         require(restored > teal // 2 and self.state()["editorAppearance"] == saved,
                 f"Cancel did not restore the applied look ({restored} pixels)")
         self.open_appearance("appearance-final")
-        self.automation_choice("Theme", 3, "appearance-system")
-        self.click(self.find("button", "Save appearance"), "appearance-system-applied")
+        self.automation_choice("Preset", 3, "appearance-system")
+        self.click(self.find("button", "Show advanced colors"), "appearance-advanced")
+        self.key("alt+r", "appearance-control-role")
+        self.key("Down", "appearance-next-role")
+        nodes = self.nodes()
+        roles = self.find("list", "Control role", nodes)
+        rows = []
+        for node in nodes[nodes.index(roles) + 1:]:
+            if node["depth"] <= roles["depth"]:
+                break
+            if node["role"] == "list item":
+                rows.append(node)
+        require(len(rows) == 10 and [row["name"] for row in rows if row.get("selected")] == ["Menu bar"]
+                and rows[1].get("focused"), "Alt+R and Down did not select and focus Menu bar")
+        self.key("alt+d", "appearance-disabled-focus")
+        self.until(lambda n: self.keyboard_focus("Role disabled", n),
+                   "Alt+D did not focus the selected role's Disabled field")
+        self.type_into("entry", "Role disabled", "invalid", "appearance-malformed")
+        self.click(self.find("button", "Hide advanced colors"), "appearance-collapsed")
+        self.click(self.find("button", "Apply"), "appearance-refused")
+        self.until(lambda n: self.keyboard_focus("Role disabled", n) and
+                   self.find("entry", "Role disabled", n).get("text") == "invalid",
+                   "Apply did not reveal and focus the malformed role field")
+        require(self.state()["editorAppearance"] == saved, "refused Apply changed the saved preset")
+        self.click(self.find("button", "Reset selected"), "appearance-reset-role")
+        self.until(lambda n: not self.find("entry", "Role disabled", n).get("text"),
+                   "Reset selected left the malformed override in the field")
+        self.click(self.find("button", "Apply"), "appearance-system-applied")
+        require(self.window_open(APPEARANCE, self.nodes()) and
+                self.state()["editorAppearance"] == {"appearanceVersion": 1, "theme": "system"},
+                "Apply did not save System and keep Appearance open")
+        self.click(self.find("button", "Cancel"), "appearance-after-apply")
         self.wait_closed(APPEARANCE, "appearance-system-closed")
         self.until(lambda n: "Appearance saved: System" in self.status_text(n),
-                   "Save appearance did not report the System appearance")
+                   "Cancel after Apply did not report the saved System appearance")
         require(self.state()["editorAppearance"] == {"appearanceVersion": 1, "theme": "system"},
                 "System was not persisted")
         final = self.window_fill_pixels("appearance-system-restored")

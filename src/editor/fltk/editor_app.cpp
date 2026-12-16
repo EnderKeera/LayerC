@@ -33,6 +33,10 @@ constexpr auto timer_warning = "System timers unavailable — autosave and refre
 void EditorApp::apply_advanced_view() {
   if (profile_page_) profile_page_->show_advanced(advanced_shown_);
   if (cooldown_page_) cooldown_page_->show_advanced(advanced_shown_);
+  if (binding_tab) {
+    if (advanced_shown_) binding_tab->show();
+    else binding_tab->hide();
+  }
   if (visual) visual->show_advanced(advanced_shown_);
 }
 
@@ -79,11 +83,11 @@ void EditorApp::report(const StatusKind kind, std::string text, const StatusVoic
   render_status();
   const auto title = session.has_document()
       ? editor_window_title(session.document().profile().name,
-                            pending_fields_ || session.has_unsaved_changes())
+                            pending_fields() || session.has_unsaved_changes())
       : editor_window_title();
   window.copy_label(title.c_str());
-  status_pane_->set_history(session.can_undo() || pending_fields_,
-                            session.can_redo() && !pending_fields_);
+  status_pane_->set_history(session.can_undo() || pending_fields(),
+                            session.can_redo() && !pending_fields());
   if (menus) menus->update();
   // The outcome of an explicit action and every failure are spoken; an edit's
   // own status line is not (DesignSystem.md, Screen readers).
@@ -140,9 +144,18 @@ void EditorApp::query_status() {
   }
   update_daemon_status();
 }
+bool EditorApp::pending_fields() const {
+  return main_pending_ || (automation && automation->has_pending());
+}
+
+void EditorApp::discard_fields() {
+  main_pending_ = false;
+  if (automation) automation->discard_pending();
+  refresh();
+}
+
 void EditorApp::refresh() {
-  pending_fields_ = false;
-  last_field_ = nullptr;
+  if (!pending_fields()) last_field_ = nullptr;
   fill_lists();
   refresh_forms();
   update_position_button();
@@ -159,38 +172,61 @@ bool EditorApp::apply_fields(const bool text_change) {
   return true;
 }
 
-std::optional<FieldBufferError> EditorApp::apply_field_buffers(const bool text_change) {
+std::optional<std::string> EditorApp::edit_fields(const ProfileChange &change) {
+  if (auto error = apply_field_buffers(false, change)) return std::move(error->message);
+  return std::nullopt;
+}
+
+std::optional<FieldBufferError> EditorApp::apply_field_buffers(
+    const bool text_change, const ProfileChange &change) {
   if (!session.has_document()) return std::nullopt;
-  // The Automation tool window's pending fields apply first, whichever main
-  // page is showing, so Save, autosave and closing never drop them.
-  if (automation)
-    if (auto error = automation->apply_pending()) return FieldBufferError{std::move(*error)};
   auto candidate = session.document().profile();
-  std::optional<FieldBufferError> error;
-  // Every group reads its fields whichever is in view, so the tab-free main
-  // window shows the profile, cooldown and overlay settings at once.
-  profile_page_->read(candidate);
-  if (const auto index = cooldown_index())
-    error = cooldown_page_->read(candidate.cooldowns[*index]);
+  auto error = profile_page_->read(candidate);
+  if (!error)
+    if (const auto index = cooldown_index())
+      error = cooldown_page_->read(candidate.cooldowns[*index]);
   if (!error)
     if (const auto index = panel_index())
       error = panel_page_->read(candidate.panels[*index]);
-  if (!error)
-    if (auto failure = session.edit([&](auto &profile) { profile = std::move(candidate); }, text_change))
-      error = FieldBufferError{std::move(*failure)};
-  pending_fields_ = error.has_value();
+  if (error) {
+    main_pending_ = true;
+  } else {
+    // A command may supply a missing field (notably the first application).
+    // Validate only the final candidate, never publish one buffer at a time.
+    if (change) change(candidate);
+    const bool joint = automation && automation->has_pending();
+    auto failure = joint
+        ? session.edit_items([&](auto &profile, auto &graph) {
+            profile = std::move(candidate);
+            return automation->read_pending(profile, graph);
+          })
+        : session.edit([&](auto &profile) { profile = std::move(candidate); }, text_change);
+    if (!failure) {
+      main_pending_ = false;
+      profile_page_->accepted(session.document().profile().game);
+      if (joint) {
+        automation->discard_pending();
+        automation->refresh();
+      }
+      return std::nullopt;
+    }
+    if (joint) automation->report_refusal(*failure);
+    else if (!change) main_pending_ = true;
+    error = FieldBufferError{std::move(*failure)};
+  }
   if (error) error->message.insert(0, "Invalid input: ");
   return error;
 }
 
 void EditorApp::module_fields_changed(const bool pending) {
-  pending_fields_ = pending;
+  // The Automation editor owns its pending state independently of the form.
   last_field_ = nullptr;
   report(StatusKind::information, pending ? "Pending automation fields. Autosave validates them." : edit_status(),
          StatusVoice::silent);
   if (pending) schedule_autosave(true);
 }
 void EditorApp::field_changed(Fl_Widget *widget) {
+  main_pending_ = true;
   if (widget != last_field_) session.end_text_edit();
   last_field_ = widget;
   if (apply_fields(dynamic_cast<Fl_Input *>(widget) != nullptr)) {
@@ -265,7 +301,7 @@ void EditorApp::close_window() {
 }
 
 bool EditorApp::may_leave() {
-  if (!pending_fields_ && !session.has_unsaved_changes()) return true;
+  if (!pending_fields() && !session.has_unsaved_changes()) return true;
   if (!session.is_draft() && flush_autosave()) return true;
   autosave_timer_.cancel();
   PromptRequest request;
@@ -280,7 +316,7 @@ bool EditorApp::may_leave() {
   else if (const auto error = session.open_path(session.document().path())) {
     report(StatusKind::failure, "Could not discard safely: " + *error); return false;
   }
-  refresh();
+  discard_fields();
   return true;
 }
 void EditorApp::changed(const std::optional<std::string> &error) {

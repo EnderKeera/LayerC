@@ -19,6 +19,17 @@ void test_utf8_codec_and_casefold() {
       encoded.has_value() ? core::try_utf8_to_wide(*encoded) : std::nullopt;
   expect(decoded.has_value() && *decoded == wide,
          "UTF-8 codec round-trips UTF-16 or UTF-32 wchar strings");
+  const auto indexed = core::try_indexed_wide("\xf0\x9f\x99\x82" "e\xcc\x81");
+  const std::size_t emoji = sizeof(wchar_t) == 2 ? 2 : 1;
+  expect(indexed && indexed->value == L"\U0001F642e\u0301" &&
+             indexed->offsets == std::vector<std::size_t>{
+                 0, std::wstring::npos, std::wstring::npos, std::wstring::npos,
+                 emoji, emoji + 1, std::wstring::npos, emoji + 2} &&
+             indexed->decoded_bytes == 7 && !core::try_indexed_wide(invalid),
+         "indexed conversion maps only scalar boundaries, including the end");
+  const auto empty = core::try_indexed_wide("");
+  expect(empty && empty->offsets == std::vector<std::size_t>{0},
+         "empty text retains its sole insertion point");
 
   const auto ascii = core::try_casefold_utf8("PROFILE.JSON");
   expect(ascii.has_value() && *ascii == "profile.json",

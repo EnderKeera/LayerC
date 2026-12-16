@@ -94,7 +94,8 @@ class BridgeLogicTests(unittest.TestCase):
         instance.latest = {"id": 1, "sequence": 0}
         instance.keysym_checked = {chr(code) for code in range(32, 127)}
         instance.token = "a" * 64
-        instance.actions = io.StringIO()
+        self.actions = io.StringIO()
+        self.enterContext(mock.patch.object(instance, "actions", self.actions, create=True))
         self.confirmations = 0
 
         def confirm() -> None:
@@ -149,9 +150,8 @@ class BridgeLogicTests(unittest.TestCase):
                         {"op": "click", "screenshot": 1, "x": True, "y": 1},
                         {"op": "type", "screenshot": 1, "text": "x" * (bridge.MAX_TEXT + 1)},
                         {"op": "key", "screenshot": 1, "combo": "ctrl+s; rm"}):
-            with self.subTest(request=request):
-                with self.assertRaises(bridge.Rejected):
-                    self.bridge.handle(request)
+            with self.subTest(request=request), self.assertRaises(bridge.Rejected):
+                self.bridge.handle(request)
         self.assertEqual(self.bridge.sequence, 0)
         self.assertEqual(self.commands, [])
 
@@ -174,6 +174,18 @@ class BridgeLogicTests(unittest.TestCase):
             self.bridge.handle({"op": "drag", "screenshot": 1, "x": 1, "y": 1,
                                 "to_x": 5, "to_y": 5})
 
+    def test_window_minimum_is_independent_of_frame_extents(self) -> None:
+        hints = "WM_NORMAL_HINTS(WM_SIZE_HINTS):\n  program specified minimum size: 1026 by 652"
+        info = ("Absolute upper-left X: 20\nAbsolute upper-left Y: 25\n"
+                "Width: 1170\nHeight: 760")
+        for frame, expected in (("1, 1, 20, 5", [1, 1, 20, 5]), ("not found.", None)):
+            props = f"_NET_FRAME_EXTENTS = {frame}\n{hints}"
+            with mock.patch.object(self.bridge, "bounded",
+                                   side_effect=["42", "LayerE", info, "21", props]):
+                window, = self.bridge.windows()
+            self.assertEqual(window["minimum"], [1026, 652])
+            self.assertEqual(window["frame"], expected)
+
     def test_operation_deadline_bounds_every_step(self) -> None:
         original = bridge.OPERATION_SECONDS
         self.addCleanup(setattr, bridge, "OPERATION_SECONDS", original)
@@ -185,11 +197,12 @@ class BridgeLogicTests(unittest.TestCase):
     def test_long_budget_is_only_for_read_only_editor_resources(self) -> None:
         observed: list[float] = []
 
-        def observe(_request: object) -> None:
+        def observe(_request: object) -> dict[str, Any]:
             observed.append(self.bridge.deadline - bridge.time.monotonic())
+            return {}
 
-        self.bridge.op_editor_resources = observe
-        self.bridge.op_state = observe
+        self.enterContext(mock.patch.object(self.bridge, "op_editor_resources", side_effect=observe))
+        self.enterContext(mock.patch.object(self.bridge, "op_state", side_effect=observe))
         before = self.bridge.sequence
         self.bridge.handle({"op": "editor_resources", "view": "json"})
         self.bridge.handle({"op": "state"})
@@ -236,7 +249,7 @@ class BridgeLogicTests(unittest.TestCase):
                 connection = FakeConnection(payload)
                 self.assertIsNone(self.bridge.exchange(connection))
                 self.assertFalse(json.loads(connection.sent)["ok"])
-        self.assertIn('"unparsed": true', self.bridge.actions.getvalue())
+        self.assertIn('"unparsed": true', self.actions.getvalue())
 
 
 if __name__ == "__main__":

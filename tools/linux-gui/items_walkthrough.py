@@ -5,8 +5,8 @@ sidecar is written directly. Each item operation is undone before the next
 case; the final case also undoes the temporary probe graph, restoring both
 original durable hashes. Rendered screenshots remain evidence for human review.
 """
-from copy import deepcopy
 import re
+from copy import deepcopy
 from typing import Any
 
 from automation_walkthrough import require
@@ -46,7 +46,10 @@ def probe_graph(original, cooldown_id, source):
         {"id": COUNT, "type": "int", "persistent": False, "default": 3},
         {"id": FLAG, "type": "bool", "persistent": False, "default": True},
     ])
-    literal = lambda kind, value: {"op": "literal", "valueType": kind, "value": value}
+
+    def literal(kind, value):
+        return {"op": "literal", "valueType": kind, "value": value}
+
     # Temporarily isolate the probe from the earlier rule's overlay overrides.
     # The original definition set is retained by the caller and by undo history.
     result["automations"] = [{
@@ -128,31 +131,55 @@ class ItemsWalk:
         self.items_save(label + "-saved")
 
     def items_duration(self: Any, value, label):
+        # Save can leave the viewport at the footer. Ctrl+2 focuses Add
+        # cooldown, which can be visible while the list above it is clipped.
+        self.key("ctrl+1", label + "-top")
         self.key("ctrl+2", label + "-cooldowns")
-        self.click(self.find("list", "Cooldowns"), label + "-list")
+        self.click(self.find("list", "Cooldowns", showing=True), label + "-list")
         self.key("Home", label + "-first")
         self.type_into("entry", ACTIVE, value, label)
 
     def items_panels_page(self: Any, label):
+        self.key("ctrl+1", label + "-top")
         self.key("ctrl+4", label)
-        self.click(self.find("list", "Panels"), label + "-list")
+        self.click(self.find("list", "Panels", showing=True), label + "-list")
         self.key("Home", label + "-first")
+
+    def items_step_probe(self: Any):
+        # A fresh simulator seeds sessionStarted before the synthetic input.
+        for index, event, count, flag, outcome in (
+            (1, "sessionStarted", 3, "true", "FAIL"),
+            (2, "inputPressed " + self.notes["automation-source"], 7, "false", "PASS"),
+        ):
+            self.click(self.find("button", "Step"), f"items-sim-step-{index}")
+            view = self.find("text", "Simulator state")
+            require(not view.get("textTruncated", False), "simulator state exceeds the bounded probe")
+            state = view.get("text", "")
+            require(state.startswith(f"Events: {index}/2 ") and
+                    f"Last step: {event}" in state.splitlines() and
+                    f" {COUNT}={count};" in state and f" {FLAG}={flag};" in state and
+                    f"Assertions: {outcome}" in state.splitlines(),
+                    f"unexpected typed-item state after {event}: {state}")
 
     def case_overlay_items_editor(self: Any):
         self.capture("items-start")
         self.focus("LayerE", "items-focused")
+        # Reset rewinds the previous case's loaded trace. Switching profiles
+        # starts a fresh simulator without editing either profile.
+        self.row(self.row_of("Shared calibration fixture"), "items-leave-trace")
         self.select_fixture("items-fixture")
         self.notes["items-original-profile"] = self.profile()[0]["sha256"]
         self.notes["items-original-module"] = self.automation_module()["sha256"]
         cooldown = self.profile()[0]["json"]["cooldowns"][0]["id"]
         self.notes["items-cooldown"] = cooldown
-        self.key("ctrl+5", "items-automation")
+        self.open_automation("items-automation")
         self.automation_choice("Automation view", 2, "items-json-view")
         graph = self.automation_graph()
         self.notes["items-original-graph"] = deepcopy(graph)
         prepared = probe_graph(graph, cooldown, self.notes["automation-source"])
         self.automation_type_json(prepared, "items-probe-json")
         self.click(self.find("button", "Validate / Apply JSON"), "items-probe-applied")
+        self.close_automation("items-probe")
         self.items_save("items-probe-saved")
         self.notes["items-probe-profile"] = self.profile()[0]["sha256"]
         self.notes["items-probe-module"] = self.automation_module()["sha256"]
@@ -253,7 +280,7 @@ class ItemsWalk:
         self.capture("items-preview-defaults")
         before_profile = self.profile()[0]["sha256"]
         before_module = self.automation_module()["sha256"]
-        self.key("ctrl+5", "items-sim-automation")
+        self.open_automation("items-sim-automation")
         self.automation_choice("Automation view", 1, "items-sim-view")
         self.click(self.find("button", "Reset"), "items-sim-reset")
         self.type_into("entry", "Breakpoint rule id", "", "items-sim-no-breakpoint")
@@ -263,17 +290,13 @@ class ItemsWalk:
         self.type_into("entry", "Assertions: variable=JSON; ...",
                        COUNT + "=7;" + FLAG + "=false", "items-sim-assertions")
         self.click(self.find("button", "Add event"), "items-sim-event")
-        self.click(self.find("button", "Step"), "items-sim-step")
-        view = self.find("text", "Simulator state")
-        require(not view.get("textTruncated", False), "simulator state exceeds the bounded probe")
-        state = view.get("text", "")
-        require("Events: 1/" in state and "Assertions: PASS" in state,
-                f"typed-item simulation did not reach its declared values: {state}")
+        self.items_step_probe()
         self.capture("items-preview-simulated")
         require(self.profile()[0]["sha256"] == before_profile and
                 self.automation_module()["sha256"] == before_module,
                 "local simulation changed durable profile/module bytes")
         self.automation_choice("Automation view", 0, "items-sim-left")
+        self.close_automation("items-sim")
         self.items_panels_page("items-sim-preview-restored")
         # Duration + counter + indicator + active timer; simulation adds no edit.
         self.items_undo(4, "items-sim-edits-undone")

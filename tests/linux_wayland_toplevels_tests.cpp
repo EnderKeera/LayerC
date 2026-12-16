@@ -118,6 +118,9 @@ void toplevel_outputs_apply_on_done() {
   expect(!toplevels.take_changed(), "output_enter is silent before done");
   done();
   expect(toplevels.take_changed() && placed(left), "done publishes the entered output");
+  zwlr_foreign_toplevel_handle_v1_send_output_enter(handle, left.resource);
+  done();
+  expect(!toplevels.take_changed() && placed(left), "repeated enter without leave is idempotent");
   zwlr_foreign_toplevel_handle_v1_send_output_enter(handle, right.resource);
   done();
   expect(toplevels.take_changed() && placed(left), "the first of two entered outputs still places the window");

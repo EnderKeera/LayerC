@@ -42,6 +42,9 @@ public:
   [[nodiscard]] int x() const noexcept { return x_; }
   [[nodiscard]] int y() const noexcept { return y_; }
   [[nodiscard]] int width() const noexcept { return width_; }
+  // Minimum span for fixed placements and button runs; flexible fields
+  // and blocks can shrink with the available width.
+  [[nodiscard]] int required_width() const noexcept { return required_width_; }
   [[nodiscard]] int label_width() const noexcept { return label_col_; }
   [[nodiscard]] int bottom() const noexcept { return bottom_; }
   [[nodiscard]] bool commit() const noexcept { return commit_; }
@@ -54,6 +57,7 @@ private:
   int y_{};
   int width_{};
   int label_col_{};
+  int required_width_{};
   int bottom_{};
   bool commit_{true};
 };

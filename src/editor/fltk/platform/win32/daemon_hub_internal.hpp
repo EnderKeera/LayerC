@@ -10,6 +10,7 @@
 #include <mutex>
 #include <thread>
 #include <utility>
+#include <variant>
 
 namespace layerc::editor {
 namespace daemon_hub_detail {
@@ -17,29 +18,31 @@ namespace daemon_hub_detail {
 using Clock = std::chrono::steady_clock;
 
 struct Request final {
-  // Trace requests have no waiting caller: their outcome is the relay's
-  // subscription state.
-  enum class Kind {
-    status, reload, trace_subscribe, trace_unsubscribe, retry_visual, retry_automation,
-  };
+  struct Status {};
+  struct Reload { std::optional<CommittedProfile> profile; };
+  struct Retry { core::LiveMessage message; };
+  struct Trace { bool subscribe; std::uint64_t id; };
+  using Operation = std::variant<Status, Reload, Retry, Trace>;
+  // A trace has no waiting caller; its result goes to the relay instead.
+  using Result = std::variant<DaemonStatus, ReloadResult, DaemonCommandResult, std::monostate>;
 
-  Request(Kind request_kind, std::optional<CommittedProfile> profile,
-          const Clock::time_point request_deadline)
-      : kind(request_kind), committed(std::move(profile)),
-        deadline(request_deadline) {}
+  Request(Operation op, Clock::time_point due)
+      : operation(std::move(op)), deadline(due) {}
 
-  Kind kind;
-  std::optional<CommittedProfile> committed;
+  template <class T> bool is() const noexcept { return std::holds_alternative<T>(operation); }
+  template <class T> const T &get() const { return std::get<T>(operation); }
+
+  // Only the worker changes the transport state. All terminal transitions
+  // (including shutdown and the caller backstop) hold State::mutex.
+  const Operation operation;
   Clock::time_point deadline;
   std::condition_variable ready;
-  bool completed{};
-  DaemonStatus status_result;
-  ReloadResult reload_result;
-  layerc::core::LiveMessage retry_message;
-  DaemonCommandResult retry_result;
-  std::uint64_t trace_id{};
+  std::optional<Result> result;
   std::atomic<bool> request_sent{};
 };
+
+void fail_worker_locked(DaemonHub::State &state, std::string reason);
+void expire_locked(DaemonHub::State &state, Request &request);
 
 void open_connection(const DaemonHubEnvironment &environment,
                      std::unique_ptr<LiveEditSession> &session,

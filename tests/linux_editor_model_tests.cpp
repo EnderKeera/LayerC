@@ -344,12 +344,10 @@ void detected_tasks_and_placement() {
   TaskCandidate unreadable = game;
   unreadable.executable_name.clear();
   unreadable.executable_path.clear();
-  applied = layerc::editor::apply_task(profile, unreadable, true, false);
-  expect(applied.applied && applied.kind == layerc::editor::StatusKind::warning &&
-             profile.game.executable_name.empty() &&
-             profile.game.executable_path.empty() && profile.game.window_class == "game",
-         "an unreadable process falls back to the window class");
   const auto before = profile;
+  applied = layerc::editor::apply_task(profile, unreadable, true, false);
+  expect(!applied.applied && applied.kind == layerc::editor::StatusKind::failure &&
+             profile == before, "a class alone cannot identify an application");
   applied = layerc::editor::apply_task(profile, TaskCandidate{}, false, false);
   expect(!applied.applied && applied.kind == layerc::editor::StatusKind::failure &&
              profile == before,

@@ -33,6 +33,9 @@ struct Target {
   int index{}; // Browser row (1-based) or menu item index.
 };
 
+// Stable across repaint, not across replacement of a row at the same index.
+[[nodiscard]] std::optional<std::string> row_identity(const Target &target);
+
 // Fl_Menu_::size() walks the whole menu and every menu node asks several times
 // per pass; a pass reuses each menu's size. Menus never change while a pass
 // runs: accessibility requests only read widgets or defer application

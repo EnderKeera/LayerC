@@ -257,7 +257,7 @@ void sparse_text_runs(HWND hwnd) {
   tree.nodes.emplace(2, field);
   const auto error = context->model.publish(tree);
   if (!expect(!error, error ? error->message : "sparse text snapshot publishes")) return;
-  const auto info = uia::text_info(context, 2);
+  const auto info = uia::text_info(context, 2, TextDetail::geometry);
   if (!expect(info.has_value(), "sparse text info is available")) return;
   expect(info->value == L"\U0001f642xa\u20acyb", "document text keeps every UTF-16 unit");
   if (!expect(info->glyphs.size() == 2, "only visible runs become glyphs")) return;

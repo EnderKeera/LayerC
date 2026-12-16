@@ -11,7 +11,7 @@
 #include "kit/check_box.hpp"
 #include "kit/dialog_keys.hpp"
 #include "kit/layout.hpp"
-#include "kit/list_browser.hpp"
+#include "kit/keyed_list_browser.hpp"
 #include "appearance_window.hpp"
 #include "main_layout.hpp"
 
@@ -31,7 +31,6 @@
 #include <algorithm>
 #include <cstdlib>
 #include <functional>
-#include <limits>
 #include <string>
 #include <utility>
 #include <variant>
@@ -76,7 +75,7 @@ struct LinuxAutomationEditor::Impl {
   enum class Pending { none, basic, json };
   EditorApp &app;
   Fl_Group *page{}, *basic{}, *advanced{}, *simulation{}, *live_view{}, *properties{}, *action_fields{};
-  Fl_Hold_Browser *automations{}, *nodes{};
+  kit::KeyedListBrowser *automations{}, *nodes{};
   Fl_Choice *view{}, *preset{}, *palette{}, *event{}, *action{}, *sim_event{}, *speed{};
   Fl_Input *name{}, *rule_id{}, *source{}, *priority{}, *target{}, *value{};
   Fl_Input *sim_source{}, *sim_fields{}, *breakpoint{}, *assertions{};
@@ -236,8 +235,8 @@ struct LinuxAutomationEditor::Impl {
     bind(*widget);
     return widget;
   }
-  Fl_Hold_Browser *browser(int x, int y, int width, int height, const char *label) {
-    auto *widget = new kit::ListBrowser(x, y, width, height, label);
+  kit::KeyedListBrowser *browser(int x, int y, int width, int height, const char *label) {
+    auto *widget = new kit::KeyedListBrowser(x, y, width, height, label);
     widget->align(FL_ALIGN_TOP_LEFT);
     bind(*widget);
     return widget;
@@ -258,12 +257,11 @@ struct LinuxAutomationEditor::Impl {
     page->redraw();
   }
   std::function<void()> relayout;
-  [[nodiscard]] static int two_column_minimum() {
-    return kit::metric(kit::Metric::slot_min) * 2 + kit::metric(kit::Metric::gap_main);
-  }
-  // Measured layout shared by the dry runs (height_for/minimum probe) and the
-  // committed placement from AutomationContent::resize.
-  int place(int x, int y, int width, bool commit) const {
+  struct Extent { int width, height; };
+
+  // A dry pass only measures. During placement resize the selected group
+  // before placing its children (a scroll group can move them on resize).
+  Extent place(int x, int y, int width, bool commit) const {
     const int gap = kit::metric(kit::Metric::gap_dialog);
     const int control_h = kit::metric(kit::Metric::control_height);
     RowFlow flow(x, y, width, commit);
@@ -272,38 +270,37 @@ struct LinuxAutomationEditor::Impl {
     flow.row_with_buttons(preset, {{create, 0}, {remove, 0}});
     flow.skip(gap);
     const int top = flow.y();
-    // Measure first, resize the view groups, then place children: resizing a
-    // Fl_Scroll shifts its children, so placement must follow the resize.
-    const int basic_h = place_basic(x, top, width, false);
-    const int advanced_h = place_advanced(x, top, width, false);
-    const int simulation_h = place_simulation(x, top, width, false);
-    const int live_h = place_live(x, top, width, false);
+    const auto view_layout = [&](bool apply_layout) {
+      switch (current_view) {
+      case 1: return place_simulation(x, top, width, apply_layout);
+      case 2: return place_advanced(x, top, width, apply_layout);
+      case 3: return place_live(x, top, width, apply_layout);
+      default: return place_basic(x, top, width, apply_layout);
+      }
+    };
+    const auto extent = view_layout(false);
     if (commit) {
-      basic->resize(x, top, width, basic_h);
-      advanced->resize(x, top, width, advanced_h);
-      simulation->resize(x, top, width, simulation_h);
-      live_view->resize(x, top, width, live_h);
+      Fl_Group *const groups[] = {basic, simulation, advanced, live_view};
+      groups[current_view]->resize(x, top, width, extent.height);
+      view_layout(true);
     }
-    place_basic(x, top, width, commit);
-    place_advanced(x, top, width, commit);
-    place_simulation(x, top, width, commit);
-    place_live(x, top, width, commit);
-    flow.skip(current_view == 0 ? basic_h
-              : current_view == 1 ? simulation_h
-              : current_view == 2 ? advanced_h : live_h);
+    flow.skip(extent.height);
     flow.skip(gap);
     const int buttons_w = kit::scaled(160);
     flow.place(load_trace, x, flow.y(), buttons_w, control_h);
     flow.place(save_trace, x + buttons_w + gap, flow.y(), buttons_w, control_h);
     flow.skip(control_h + gap);
     flow.block(validation, control_h);
-    return flow.y() - y;
+    return {std::max(extent.width, flow.required_width()), flow.y() - y};
   }
-  int place_basic(int x, int y, int width, bool commit) const {
+  Extent place_basic(int x, int y, int width, bool commit) const {
     const int gap_main = kit::metric(kit::Metric::gap_main);
     const int gap = kit::metric(kit::Metric::gap_dialog);
-    if (width >= two_column_minimum()) {
-      const int left_w = kit::metric(kit::Metric::slot_min);
+    const int left_w = kit::metric(kit::Metric::slot_min);
+    // Only split when the properties column can accommodate its fixed controls.
+    RowFlow probe(0, 0, left_w, false);
+    place_basic_fields(probe, 0, false);
+    if (width >= left_w + gap_main + std::max(left_w, probe.required_width())) {
       const int right_x = x + left_w + gap_main;
       const int right_w = width - left_w - gap_main;
       RowFlow left(x, y, left_w, commit);
@@ -312,14 +309,14 @@ struct LinuxAutomationEditor::Impl {
       if (retry) left.plain(retry, kit::scaled(110));
       RowFlow right(right_x, y, right_w, commit);
       place_basic_fields(right, right_x, commit);
-      return std::max(left.y(), right.y()) - y + gap;
+      return {right_x - x + right.required_width(), std::max(left.y(), right.y()) - y + gap};
     }
     RowFlow flow(x, y, width, commit);
     flow.label_column({automations, name, enabled, palette, nodes});
     flow.block(automations, kit::scaled(150));
     if (retry) flow.plain(retry, kit::scaled(110));
     place_basic_fields(flow, x, commit);
-    return flow.y() - y + gap;
+    return {flow.required_width(), flow.y() - y + gap};
   }
   void place_basic_fields(RowFlow &flow, int x, bool commit) const {
     flow.label_column({name, enabled, palette, nodes});
@@ -356,7 +353,7 @@ struct LinuxAutomationEditor::Impl {
     flow.skip(measure.y() - props_y);
     flow.plain(apply, kit::scaled(245));
   }
-  int place_advanced(int x, int y, int width, bool commit) const {
+  Extent place_advanced(int x, int y, int width, bool commit) const {
     const int gap = kit::metric(kit::Metric::gap_dialog);
     const int control_h = kit::metric(kit::Metric::control_height);
     RowFlow flow(x, y, width, commit);
@@ -366,9 +363,9 @@ struct LinuxAutomationEditor::Impl {
     flow.place(json_apply, x, flow.y(), buttons_w, control_h);
     flow.place(json_validate, x + buttons_w + gap, flow.y(), kit::scaled(150), control_h);
     flow.skip(control_h + gap);
-    return flow.y() - y;
+    return {flow.required_width(), flow.y() - y};
   }
-  int place_simulation(int x, int y, int width, bool commit) const {
+  Extent place_simulation(int x, int y, int width, bool commit) const {
     const int gap = kit::metric(kit::Metric::gap_dialog);
     RowFlow flow(x, y, width, commit);
     flow.label_column({sim_event, sim_source, sim_fields, breakpoint, assertions});
@@ -382,16 +379,16 @@ struct LinuxAutomationEditor::Impl {
       state->resize(state_scroll->x() + gap,
                     state_scroll->y() + label_reserve(state), state_scroll->w() - 2 * gap,
                     kit::scaled(65));
-    return flow.y() - y + gap;
+    return {flow.required_width(), flow.y() - y + gap};
   }
-  int place_live(int x, int y, int width, bool commit) const {
+  Extent place_live(int x, int y, int width, bool commit) const {
     const int gap = kit::metric(kit::Metric::gap_dialog);
     RowFlow flow(x, y, width, commit);
-    flow.label_column({trace_enabled});
+    // Both controls draw their own labels, so neither needs a label column.
     flow.plain(trace_enabled, 0);
     flow.plain(trace_replay, kit::scaled(350));
     flow.block(trace_state, kit::scaled(100));
-    return flow.y() - y + gap;
+    return {flow.required_width(), flow.y() - y + gap};
   }
   void stop() {
     playing = false;
@@ -527,9 +524,8 @@ struct LinuxAutomationEditor::Impl {
     describe();
   }
   void refresh() {
+    if (pending != Pending::none) return;
     stop();
-    if (pending != Pending::none) app.module_fields_changed(false);
-    pending = Pending::none;
     if (retry) retry->deactivate();
     last_json_error = {};
     if (!app.session.has_document()) {
@@ -562,12 +558,21 @@ struct LinuxAutomationEditor::Impl {
     name->value(""); enabled->value(0);
     if (graph) {
       for (const auto &item : graph->automations)
-        automations->add(automation_label(item).c_str());
+        automations->add_row(automation_label(item), profile_id + '\0' + item.id);
       if (selection.automation >= 0) {
         const auto &item = graph->automations[static_cast<std::size_t>(selection.automation)];
         name->value(item.name.c_str()); enabled->value(item.enabled);
         rows = automation_node_rows(item);
-        for (const auto &row : rows) nodes->add(row.label.c_str());
+        // Actions have no stable ID. Retire their positional keys on an
+        // accepted edit, not when this projection is merely repainted.
+        const auto prefix = profile_id + '\0' + item.id + '\0';
+        for (const auto &row : rows) {
+          auto key = prefix;
+          if (row.rule >= 0) key += item.rules[static_cast<std::size_t>(row.rule)].id;
+          if (row.action >= 0)
+            key += '\0' + std::to_string(app.session.edit_generation()) + ':' + std::to_string(row.action);
+          nodes->add_row(row.label, std::move(key));
+        }
       }
     }
     automations->value(selection.automation + 1);
@@ -606,49 +611,35 @@ struct LinuxAutomationEditor::Impl {
     }
     show_view();
   }
-  std::optional<std::string> apply_pending() {
+  std::optional<std::string> read_pending(const core::GameProfile &profile,
+                                         std::optional<core::AutomationProfile> &graph) {
     if (pending == Pending::none) return std::nullopt;
-    auto &session = app.session;
-    std::optional<std::string> error;
     if (pending == Pending::json) {
       const auto source_text = std::string(json->value());
-      auto parsed = core::parse_automation_profile_json(source_text, session.document().profile());
+      auto parsed = core::parse_automation_profile_json(source_text, profile);
       if (const auto *failure = std::get_if<core::AutomationError>(&parsed)) {
         show_json_error(source_text, *failure);
         (void)select_json_error();
         return "Invalid automation JSON: " + last_json_error.message;
       }
-      error = session.edit_automation([&](auto &graph) -> std::optional<std::string> {
-        graph = std::move(std::get<core::AutomationProfile>(parsed));
-        return std::nullopt;
-      });
-    } else {
-      const AutomationNodeFields fields{
-          .rule_id = rule_id->value(), .event_index = event->value(),
-          .source_filter = source->value(), .priority = priority->value(),
-          .action_kind_index = action->value(), .target = target->value(),
-          .value = value->value(), .repeating = repeating->value() != 0,
-          .advanced_value = std::string_view(value->value()) == advanced_expression_text};
-      error = session.edit_automation([&](auto &graph) -> std::optional<std::string> {
-        if (!graph || selection.automation < 0 ||
-            static_cast<std::size_t>(selection.automation) >= graph->automations.size())
-          return "Select an automation first.";
-        auto &item = graph->automations[static_cast<std::size_t>(selection.automation)];
-        item.name = name->value(); item.enabled = enabled->value() != 0;
-        if (selection.rule >= 0)
-          return apply_automation_node_fields(*graph, selection, fields, fields.advanced_value);
-        return std::nullopt;
-      });
-    }
-    if (error) {
       last_json_error = {};
-      validation->value(("Pending changes are not applied: " + *error).c_str());
-      return "Not applied: " + *error;
+      graph = std::move(std::get<core::AutomationProfile>(parsed));
+      return std::nullopt;
     }
-    pending = Pending::none;
-    app.module_fields_changed(false);
-    refresh();
-    message(StatusKind::success, "Automation applied to the document. Save publishes it.");
+    const AutomationNodeFields fields{
+        .rule_id = rule_id->value(), .event_index = event->value(),
+        .source_filter = source->value(), .priority = priority->value(),
+        .action_kind_index = action->value(), .target = target->value(),
+        .value = value->value(), .repeating = repeating->value() != 0,
+        .advanced_value = std::string_view(value->value()) == advanced_expression_text};
+    if (!graph || selection.automation < 0 ||
+        static_cast<std::size_t>(selection.automation) >= graph->automations.size())
+      return "Select an automation first.";
+    auto &item = graph->automations[static_cast<std::size_t>(selection.automation)];
+    item.name = name->value();
+    item.enabled = enabled->value() != 0;
+    if (selection.rule >= 0)
+      return apply_automation_node_fields(*graph, selection, fields, fields.advanced_value);
     return std::nullopt;
   }
   bool edit_graph(const std::function<AutomationEditResult(std::optional<core::AutomationProfile> &)> &edit,
@@ -787,7 +778,8 @@ struct LinuxAutomationEditor::Impl {
       return;
     }
     if (widget == apply || widget == json_apply) {
-      if (const auto error = apply_pending()) message(StatusKind::failure, *error);
+      if (app.apply_fields())
+        message(StatusKind::success, "Automation applied to the document. Save publishes it.");
       return;
     }
     if (widget == load_trace || widget == save_trace) { trace_file(widget == save_trace); return; }
@@ -909,37 +901,11 @@ void LinuxAutomationEditor::show() {
     auto *impl = impl_.get();
     window_->content().bind(
         [impl](const int x, const int y, const int w, const bool commit) {
-          return impl->place(x, y, w, commit);
+          return impl->place(x, y, w, commit).height;
         },
         [impl] {
-          const int floor_w = kit::metric(kit::Metric::slot_min) * 2;
-          const int ceil_w = floor_w + kit::scaled(640);
-          // The probe commits trial placements; put the controls back where
-          // the current content box places them before returning.
-          auto *content = impl->page;
-          struct Restore {
-            Impl *impl;
-            Fl_Group *content;
-            ~Restore() {
-              if (content->w() > 0) impl->place(content->x(), content->y(), content->w(), true);
-            }
-          } restore{impl, content};
-          for (int w = floor_w; w <= ceil_w; w += kit::scaled(8)) {
-            impl->place(0, 0, w, true);
-            int right = 0;
-            std::function<void(const Fl_Group &)> walk;
-            walk = [&right, &walk](const Fl_Group &group) {
-                  for (int i = 0; i < group.children(); ++i) {
-                    const Fl_Widget *child = group.child(i);
-                    if (!child->visible()) continue;
-                    right = std::max(right, child->x() + child->w());
-                    if (const auto *sub = child->as_group()) walk(*sub);
-                  }
-                };
-            walk(*impl->page);
-            if (right <= w) return w;
-          }
-          return ceil_w;
+          const int floor = kit::metric(kit::Metric::slot_min) * 2;
+          return impl->place(0, 0, floor, false).width;
         });
     impl_->relayout = [this] {
       if (window_) window_->refit();
@@ -958,10 +924,7 @@ void LinuxAutomationEditor::show() {
   if (!Fl::focus() || Fl::focus()->window() != window_.get()) window_->close_button().take_focus();
 }
 void LinuxAutomationEditor::close() {
-  if (const auto error = apply_pending()) {
-    app_.report(StatusKind::failure, *error);
-    return;
-  }
+  if (has_pending() && !app_.apply_fields()) return;
   hide();
 }
 void LinuxAutomationEditor::hide() {
@@ -975,8 +938,20 @@ void LinuxAutomationEditor::refresh() {
   if (!app_.session.has_document()) { hide(); return; }
   impl_->refresh();
 }
-std::optional<std::string> LinuxAutomationEditor::apply_pending() {
-  return impl_ ? impl_->apply_pending() : std::nullopt;
+bool LinuxAutomationEditor::has_pending() const {
+  return impl_ && impl_->pending != Impl::Pending::none;
+}
+void LinuxAutomationEditor::discard_pending() {
+  if (impl_) impl_->pending = Impl::Pending::none;
+}
+void LinuxAutomationEditor::report_refusal(const std::string &reason) {
+  // A JSON parse failure already shows the precise location and jump target.
+  if (has_pending() && impl_->last_json_error.message.empty())
+    impl_->validation->value(("Pending changes are not applied: " + reason).c_str());
+}
+std::optional<std::string> LinuxAutomationEditor::read_pending(
+    const core::GameProfile &profile, std::optional<core::AutomationProfile> &graph) {
+  return impl_ ? impl_->read_pending(profile, graph) : std::nullopt;
 }
 void LinuxAutomationEditor::stop() { if (impl_) impl_->suspend(); }
 std::optional<SimulatorPanelPreview>

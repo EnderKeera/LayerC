@@ -162,6 +162,21 @@ std::optional<Node> Model::read(const NodeId id) const {
   return found->second;
 }
 
+std::optional<TextField> Model::read_text(NodeId id, TextDetail detail) const {
+  const std::lock_guard lock(mutex_);
+  const auto found = snapshot_.nodes.find(id);
+  if (found == snapshot_.nodes.end()) return std::nullopt;
+  const auto &node = found->second;
+  if (!node.text || node.states.password) return std::nullopt;
+  const auto &text = *node.text;
+  // Keep the value and selection from one generation without copying the
+  // (potentially much larger) array of glyphs for ordinary text queries.
+  TextField field{node.states, node.bounds,
+                  {text.value, text.caret, text.anchor, {}, text.caret_bounds, text.multiline}};
+  if (detail == TextDetail::geometry) field.text.runs = text.runs;
+  return field;
+}
+
 bool Model::is_radio_group(const NodeId id) const {
   const std::lock_guard lock(mutex_);
   const auto found = snapshot_.nodes.find(id);

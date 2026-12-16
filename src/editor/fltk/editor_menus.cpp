@@ -1,8 +1,10 @@
 #include "editor_menus.hpp"
 #include "editor_app.hpp"
 #include "platform/editor_options.hpp"
+#include "layerc/platform/text.hpp"
 #include "editor_style.hpp"
 #include "editor_popup.hpp"
+#include "main_layout.hpp"
 #include "kit/access_keys.hpp"
 #include "kit/pointer_state.hpp"
 
@@ -44,9 +46,8 @@ EditorMenus::EditorMenus(EditorApp &app, Fl_Window &window)
     if (spec.menu_path != nullptr)
       bar_->add(spec.menu_path, spec.shortcut, invoke,
                 &actions_[static_cast<std::size_t>(spec.command)], spec.menu_flags);
-  if constexpr (windows_editor_keys)
-    for (std::size_t i = 0; i < text_scale_choices.size(); ++i)
-      bar_->add(text_size_paths[i], 0, text_size_callbacks[i], nullptr, FL_MENU_RADIO);
+  for (std::size_t i = 0; i < text_scale_choices.size(); ++i)
+    bar_->add(text_size_paths[i], 0, text_size_callbacks[i], nullptr, FL_MENU_RADIO);
 }
 void EditorMenus::invoke(Fl_Widget *widget, void *data) {
   auto &action = *static_cast<Action *>(data);
@@ -79,13 +80,12 @@ void EditorMenus::update() {
         (spec.command == EditorCommand::advanced_view && app_.advanced_shown()
              ? FL_MENU_VALUE : 0));
   }
-  if constexpr (windows_editor_keys)
-    for (std::size_t i = 0; i < text_scale_choices.size(); ++i) {
-      const auto index = bar_->find_index(text_size_paths[i]);
-      if (index >= 0)
-        bar_->mode(index, FL_MENU_RADIO |
-            (text_scale_choices[i] == current_editor_text_scale() ? FL_MENU_VALUE : 0));
-    }
+  for (std::size_t i = 0; i < text_scale_choices.size(); ++i) {
+    const auto index = bar_->find_index(text_size_paths[i]);
+    if (index >= 0)
+      bar_->mode(index, FL_MENU_RADIO |
+          (text_scale_choices[i] == current_editor_text_scale() ? FL_MENU_VALUE : 0));
+  }
   bar_->redraw();
 }
 bool EditorMenus::shortcut(int key, int modifiers) {
@@ -126,13 +126,17 @@ EditorWindow::EditorWindow(EditorApp &app, int width, int height, const char *ti
     : Fl_Double_Window(width, height, title), app_(app) {
   keyboard_owners().push_back(this);
   Fl::event_dispatch(dispatch);
+  Fl::add_check(check_viewport, this);
 }
 void EditorWindow::resize(const int x, const int y, const int w, const int h) {
   Fl_Double_Window::resize(x, y, w, h);
-  app_.relayout_main();
+  // A window-manager resize sets the viewport. Only explicit changes such as
+  // showing advanced settings should grow the window to fit its contents.
+  (void)layout_main_window(app_);
 }
 
 EditorWindow::~EditorWindow() {
+  Fl::remove_check(check_viewport, this);
   auto &owners = keyboard_owners();
   owners.erase(std::remove(owners.begin(), owners.end(), this), owners.end());
   if (owners.empty()) Fl::event_dispatch(nullptr);
@@ -329,6 +333,31 @@ ContextBrowser::ContextBrowser(int x, int y, int width, int height, const char *
                        context == EditorMenuContext::profiles ? EditorRole::sidebar : EditorRole::list),
       app_(app), context_(context) {
   tooltip(editor_empty_state(context_).hint);
+}
+
+std::string ContextBrowser::row_key(const int row) const {
+  if (row < 1) return {};
+  const auto index = static_cast<std::size_t>(row - 1);
+  const auto &session = app_.session;
+  if (context_ == EditorMenuContext::profiles) {
+    const auto &profiles = session.profiles().profiles;
+    if (index >= profiles.size()) return {};
+    return platform::path_to_utf8(profiles[index].path).value_or(profiles[index].profile.id);
+  }
+  if (!session.has_document()) return {};
+  const auto &profile = session.document().profile();
+  const auto prefix = profile.id + '\0';
+  if (context_ == EditorMenuContext::cooldowns && index < profile.cooldowns.size())
+    return prefix + profile.cooldowns[index].id;
+  if (context_ == EditorMenuContext::panels && index < profile.panels.size())
+    return prefix + profile.panels[index].id;
+  if (context_ == EditorMenuContext::bindings && index < profile.bindings.size()) {
+    const auto &binding = profile.bindings[index];
+    auto key = prefix + binding.cooldown_id;
+    for (const auto &token : binding.chord.tokens) key += '\0' + core::input_source_id(token);
+    return key;
+  }
+  return {};
 }
 
 void ContextBrowser::draw() {

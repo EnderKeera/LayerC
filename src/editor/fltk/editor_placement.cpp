@@ -41,13 +41,17 @@ void EditorApp::show_tasks(const std::string &reason, const TaskRequest request)
 
 void EditorApp::use_task(const TaskCandidate &task, const bool exact_path) {
   if (!session.has_document()) { report(StatusKind::failure, "Open or create a profile first."); return; }
-  if (!apply_fields()) { report(StatusKind::failure, "Use selected task needs valid fields first."); return; }
   TaskApplied applied;
-  const auto error = session.edit([&](auto &profile) {
-    applied = apply_task(profile, task, exact_path, session.is_draft());
-  });
-  changed(error);
-  if (error) return;
+  if (can_apply_task(task, exact_path)) {
+    const auto error = edit_fields([&](auto &profile) {
+      applied = apply_task(profile, task, exact_path, session.is_draft());
+    });
+    changed(error);
+    if (error) return;
+  } else {
+    applied = {StatusKind::failure, false,
+               "Could not read the requested executable. Choose another application or browse to it."};
+  }
   report(applied.kind, applied.status);
   if (tasks_window) tasks_window->set_message(applied.status);
 }

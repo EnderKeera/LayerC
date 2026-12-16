@@ -49,6 +49,13 @@ struct Text {
   bool multiline{};
 };
 
+enum class TextDetail { content, geometry };
+struct TextField {
+  States states;
+  Bounds bounds;
+  Text text;
+};
+
 struct Range {
   double minimum{}, maximum{}, step{}, value{};
   double large_step{step};
@@ -107,6 +114,7 @@ public:
   [[nodiscard]] std::optional<ModelError> publish(Snapshot snapshot);
   [[nodiscard]] Snapshot read() const;
   [[nodiscard]] std::optional<Node> read(NodeId id) const;
+  [[nodiscard]] std::optional<TextField> read_text(NodeId id, TextDetail detail) const;
   [[nodiscard]] bool is_radio_group(NodeId id) const;
   void clear();
 private:

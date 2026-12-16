@@ -6,11 +6,14 @@
 #include <utility>
 
 #ifndef _WIN32
+#include "editor_app.hpp"
 #include "editor_test_environment.hpp"
+#include "linux_editor_test_access.hpp"
 #include "platform/editor_options.hpp"
 #include "platform/linux/editor_settings.hpp"
 
 #include <FL/Fl.H>
+#include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Window.H>
 
 #include <cmath>
@@ -32,6 +35,56 @@ int shortcut(Fl_Window &window, char key) {
   Fl::e_text = old_text;
   Fl::e_length = old_length;
   return result;
+}
+
+void linux_text_size_menu() {
+  const test::EditorTestEnvironment env("layerc-text-menu", test::EditorTestScope::widget);
+  const float original_scale = Fl::screen_scale(0);
+  const auto path = env.path() / "config/layerc/editor-settings.json";
+  if (!test::expect(test::write_file(path, "{\"textScale\":115}\n"),
+                    "seed a non-default editor text size")) return;
+  editor::EditorApp app;
+  app.build();
+  const auto keys = editor::start_editor_text_scale(
+      [&app](auto kind, auto text) { app.report(kind, std::move(text)); });
+  app.show();
+  auto &window = *app.main_window();
+  const auto fits_work_area = [&window] {
+    Fl::check();
+    int x{}, y{}, width{}, height{};
+    Fl::screen_work_area(x, y, width, height, window.screen_num());
+    return window.x() >= x && window.y() >= y &&
+           window.x() + window.w() <= x + width &&
+           window.y() + window.h() <= y + height;
+  };
+  test::expect(fits_work_area(), "startup fits the desktop at the saved size");
+  auto &bar = editor::EditorAppTestAccess::menus(app)->bar();
+  const auto *normal = bar.find_item("&View/&Text size/&100 %");
+  const auto *middle = bar.find_item("&View/&Text size/11&5 %");
+  const auto *large = bar.find_item("&View/&Text size/1&30 %");
+  if (test::expect(normal && middle && large && normal->radio() && middle->radio() && large->radio(),
+                   "View exposes the three text-size radio choices")) {
+    test::expect(!normal->value() && middle->value() && !large->value(),
+                 "View reflects the startup size before any action");
+    app.command(editor::EditorCommand::advanced_view);
+    // Fill the current desktop before zooming, independent of the fixture DPI.
+    window.resize(Fl::x(), Fl::y(), Fl::w(), Fl::h());
+    Fl::check();
+    large->do_callback(&bar);
+    test::expect(fits_work_area(), "zoom keeps both edges of a full-size viewport on screen");
+    test::expect(!normal->value() && !middle->value() && large->value() &&
+                     editor::current_editor_text_scale() == 130 &&
+                     test::read_file(path) == "{\"textScale\":130,\"showAdvanced\":true}\n",
+                 "choosing a size persists it without losing the advanced view");
+    test::expect(shortcut(window, '0') && normal->value() && !middle->value() && !large->value() &&
+                     editor::read_linux_text_scale() == 100,
+                 "the keyboard reset updates View and the stored size");
+    app.command(editor::EditorCommand::advanced_view);
+  }
+  window.hide();
+  editor::kit::apply_text_scale(100);
+  // Avoid carrying fractional round-off into later one-pixel paint fixtures.
+  Fl::screen_scale(0, original_scale);
 }
 
 void linux_scale_contracts() {
@@ -140,5 +193,6 @@ void fltk_kit_text_scale_contracts() {
     }), "F1 lists each editor text-size key");
 #ifndef _WIN32
   linux_scale_contracts();
+  linux_text_size_menu();
 #endif
 }

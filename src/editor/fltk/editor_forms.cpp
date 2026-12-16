@@ -21,7 +21,11 @@
 
 namespace layerc::editor {
 
-void EditorApp::show() { window.show(); }
+void EditorApp::show() {
+  // Linux loads the saved text size between build() and the first show().
+  if (menus) menus->update();
+  window.show();
+}
 
 bool EditorApp::shown() const {
   return const_cast<EditorWindow &>(window).shown() != 0;
@@ -83,7 +87,6 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   binding_page_->build(builder);
   binding_tab = binding_page_->group();
   binding_tab->copy_label("");
-  if (!advanced_shown_) binding_tab->hide();
   panel_page_ = std::make_unique<PanelPage>(*this);
   panel_page_->build(builder);
   panel_tab = panel_page_->group();
@@ -102,16 +105,16 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   content->end();
   content->position(0, EditorMenus::bar_height);
   window.end();
-  // Keep the authored form geometry intact, with both-axis scrolling on a
-  // smaller screen or at HiDPI rather than clipping or overlapping controls.
-  window.size_range(kit::scaled(main_client_min_width), kit::scaled(560));
+  window.resizable(content);
+  // FLTK caches the resizable bounds at the first resize, so this must be set
+  // before the first size: only the content below the menu bar should stretch.
+  window.size_range(kit::scaled(main_client_min_width), kit::scaled(main_client_min_height));
   {
     const int want_w = kit::scaled(1200);
     const int want_h = kit::scaled(800);
     window.size(std::min(want_w, Fl::w()), std::min(want_h, Fl::h()));
   }
   relayout_main();
-  window.resizable(content);
   window.callback([](Fl_Widget *, void *data) {
     auto &app = *static_cast<EditorApp *>(data);
     app.close_window();
@@ -184,6 +187,7 @@ void set_active_recursive(const Fl_Widget *widget, const bool active) {
 void EditorApp::refresh_forms() {
   if (automation) automation->refresh();
   if (visual) visual->refresh();
+  if (main_pending_) return;
   if (!session.has_document()) {
     for (auto *page : {profile_tab, cooldown_tab, binding_tab, panel_tab})
       set_active_recursive(page, false);

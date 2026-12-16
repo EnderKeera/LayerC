@@ -84,6 +84,12 @@ public:
   explicit Browser(TasksWindow &owner)
       : kit::ListBrowser(0, 0, 0, 0, "Detected tasks"), owner_(owner) {}
 
+  [[nodiscard]] std::string row_key(int row) const override {
+    if (row < 1 || static_cast<std::size_t>(row) > owner_.tasks_.size()) return {};
+    const auto &task = owner_.tasks_[static_cast<std::size_t>(row - 1)];
+    return std::to_string(task.window) + ':' + std::to_string(task.pid.value_or(0));
+  }
+
   int handle(const int event) override {
     if (event == FL_KEYDOWN &&
         (Fl::event_key() == FL_Enter || Fl::event_key() == FL_KP_Enter)) {

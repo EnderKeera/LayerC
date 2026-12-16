@@ -55,7 +55,7 @@ bool inside(const Bounds &bounds, const Bounds &clip) {
 // right edge unless it is a multiline newline: the caret after it is on the
 // next line, which that glyph's box cannot describe.
 std::optional<Bounds> insertion(const TextInfo &info, std::size_t offset) {
-  if (offset == info.caret) return info.node.text->caret_bounds;
+  if (offset == info.caret) return info.caret_bounds;
   const Glyph *ending{};
   for (const auto &glyph : info.glyphs) {
     if (glyph.begin == offset)
@@ -63,7 +63,7 @@ std::optional<Bounds> insertion(const TextInfo &info, std::size_t offset) {
     if (glyph.end == offset) ending = &glyph;
   }
   if (ending == nullptr) return std::nullopt;
-  if (info.node.text->multiline && offset > 0 && offset <= info.value.size() &&
+  if (info.multiline && offset > 0 && offset <= info.value.size() &&
       info.value[offset - 1] == L'\n')
     return std::nullopt;
   return Bounds{ending->bounds.left + ending->bounds.width, ending->bounds.top, 1,
@@ -82,8 +82,8 @@ bool holds(const Bounds &caret, const Bounds &clip) {
 // point uses the geometry above, because a caret left of a horizontally
 // scrolled viewport is offscreen too.
 bool visible(const TextInfo &info, const Span span) {
-  if (!info.node.states.showing) return false;
-  const auto &clip = info.node.bounds;
+  if (!info.states.showing) return false;
+  const auto &clip = info.bounds;
   if (span.begin == span.end) {
     const auto caret = insertion(info, span.begin);
     return caret ? holds(*caret, clip) : false;
@@ -104,7 +104,7 @@ HRESULT attribute(const TextInfo &info, TEXTATTRIBUTEID id, VARIANT *result) {
   if (id == UIA_IsReadOnlyAttributeId || id == UIA_IsHiddenAttributeId) {
     result->vt = VT_BOOL;
     const bool value = id == UIA_IsReadOnlyAttributeId
-                           ? info.node.states.read_only : !info.node.states.showing;
+                           ? info.states.read_only : !info.states.showing;
     result->boolVal = value ? VARIANT_TRUE : VARIANT_FALSE;
     return S_OK;
   }
@@ -114,9 +114,9 @@ HRESULT attribute(const TextInfo &info, TEXTATTRIBUTEID id, VARIANT *result) {
 
 std::vector<Bounds> rectangles(const TextInfo &info, const Span span) {
   std::vector<Bounds> result;
-  if (!info.node.states.showing) return result;
+  if (!info.states.showing) return result;
   const auto append = [&](const Bounds &rectangle) {
-    const auto &clip = info.node.bounds;
+    const auto &clip = info.bounds;
     const double left = std::max(rectangle.left, clip.left);
     const double top = std::max(rectangle.top, clip.top);
     const double right = std::min(rectangle.left + rectangle.width, clip.left + clip.width);
@@ -283,7 +283,7 @@ public:
     if (result == nullptr) return E_POINTER;
     *result = nullptr;
     return guarded([&]() -> HRESULT {
-      const auto info = text_info(context_, id_);
+      const auto info = text_info(context_, id_, TextDetail::geometry);
       if (!info) return UIA_E_ELEMENTNOTAVAILABLE;
       const auto boxes = rectangles(*info, clipped(read(), info->value));
       auto *array = SafeArrayCreateVector(VT_R8, 0, static_cast<ULONG>(boxes.size() * 4));
@@ -426,7 +426,7 @@ public:
   }
   HRESULT STDMETHODCALLTYPE ScrollIntoView(BOOL) override {
     return guarded([&]() -> HRESULT {
-      const auto info = text_info(context_, id_);
+      const auto info = text_info(context_, id_, TextDetail::geometry);
       if (!info) return UIA_E_ELEMENTNOTAVAILABLE;
       // Stock FLTK inputs have no non-selection horizontal scroll operation.
       // Never move the caret/selection, synthesize input, or claim an offscreen

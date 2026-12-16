@@ -11,6 +11,6 @@ Limits:
 
 - Previews are static HTML, not the GDI or FLTK painters; text renders in the viewer's own Segoe UI, or a fallback sans where it is missing.
 - The System preset follows the OS or FLTK, so it has no tokens.
-- The Linux main window is drawn from documented coordinates; there are no Linux screenshots yet.
+- The Layout preview shows the shared three-slot main window. The Screens and Proposed examples are historical; the selected-tab example no longer applies.
 
 Change these files only together with the matching `DesignSystem.md` change, in the same commit: export again where the design tool is available, otherwise edit the tokens, the README rules and the previews to match the document.

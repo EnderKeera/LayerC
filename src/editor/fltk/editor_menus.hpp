@@ -60,6 +60,9 @@ public:
   void resize(int x, int y, int w, int h) override;
 private:
   EditorApp &app_;
+  static void check_viewport(void *data);
+  int fitted_screen_{-1};
+  float fitted_scale_{};
   int alt_down_{};
   bool alt_tap_{};
   [[nodiscard]] EditorMenuBar *menu_bar() const;
@@ -74,6 +77,7 @@ class ContextBrowser final : public kit::ListBrowser, public PaintedTextSource {
 public:
   ContextBrowser(int x, int y, int width, int height, const char *label,
                  EditorApp &app, EditorMenuContext context);
+  [[nodiscard]] std::string row_key(int row) const override;
   [[nodiscard]] std::span<const PaintedText> painted_text() const noexcept override;
   int handle(int event) override;
 protected:

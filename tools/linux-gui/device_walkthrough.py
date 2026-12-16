@@ -9,7 +9,7 @@ EXPECTED = {
     "device-capture": "Capture focused chord records a physical key and a right click on the "
                       "dialog's mouse area as one chord (Clear restarts it; Escape cancels "
                       "without a write); the dialog states the gamepad and Generic HID limits; "
-                      "Use chord autosaves the binding and Undo removes it exactly.",
+                      "Use chord replaces the fixture key, autosaves, and Undo restores the exact profile.",
 }
 
 
@@ -34,6 +34,9 @@ class DeviceWalk:
         self.select_fixture("device-fixture")
         self.key("ctrl+2", "device-cooldowns")
         snapshot = self.profile()[0]["json"]
+        cooldown = snapshot["cooldowns"][0]["id"]
+        require(snapshot["bindings"] == [{"cooldownId": cooldown, "chord": [{"device": "keyboard", "code": 69}]}],
+                "the fixture no longer has its original E binding")
         nodes = self.capture_dialog("device-capture-open")
         gamepad = self.label_starting("Gamepad:", nodes)
         require(gamepad is not None and self.label_starting("Generic HID capture is unavailable", nodes),
@@ -55,10 +58,10 @@ class DeviceWalk:
         self.until(lambda n: (s := self.label_starting("Captured: ", n)) and " + Mouse button 2" in s,
                    f"the right click was not captured as mouse button 2: {chord!r}")
         self.press("Use chord", "device-capture-accepted")
-        cooldown = snapshot["cooldowns"][0]["id"]
-        expected = snapshot["bindings"] + [{"cooldownId": cooldown, "chord": [
-            {"device": "keyboard", "code": 16}, {"device": "mouse", "code": 2}]}]
-        self.autosaved("device-capture-saved", lambda: self.profile()[0]["json"]["bindings"] == expected)
+        replacement = {"cooldownId": cooldown, "chord": [
+            {"device": "keyboard", "code": 16}, {"device": "mouse", "code": 2}]}
+        expected = {**snapshot, "bindings": [replacement]}
+        self.autosaved("device-capture-saved", lambda: self.profile()[0]["json"] == expected)
         self.key("alt+e", "device-edit-menu")
         self.key("Down", "device-edit-undo")
         self.key("Return", "device-capture-undone")

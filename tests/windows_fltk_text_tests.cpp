@@ -449,6 +449,42 @@ void text_pattern2(IUIAutomation &automation, IUIAutomationElement &root,
 
 // --- case: insertion geometry (synthetic exact snapshots) -----------------
 
+void indexed_text(HWND hwnd) {
+  // Both selection endpoints are outside the only visible run.
+  Text sparse;
+  sparse.value = "\xf0\x9f\x99\x82" "e\xcc\x81" "xy";
+  sparse.anchor = 4;
+  sparse.caret = 9;
+  sparse.runs = {{7, 8, {0, 0, 8, 10}}};
+  auto context = publish(hwnd, sparse, {0, 0, 10, 10});
+  if (!context) return;
+  const auto content = uia::text_info(context, 2);
+  expect(content && content->value == L"\U0001f642e\u0301xy" &&
+             content->anchor == 2 && content->caret == 6 && content->glyphs.empty(),
+         "text-only queries map offscreen selection without glyphs");
+  const auto geometry = uia::text_info(context, 2, TextDetail::geometry);
+  expect(geometry && geometry->glyphs.size() == 1 && geometry->glyphs[0].begin == 4 &&
+             geometry->glyphs[0].end == 5,
+         "a sparse glyph follows an astral scalar and a combining sequence");
+
+  for (const std::size_t size : {32768u, 65536u}) {
+    Text dense;
+    dense.value.assign(size, 'a');
+    dense.caret = size;
+    for (std::size_t i = 0; i < size; ++i)
+      dense.runs.push_back({i, i + 1, {static_cast<double>(i), 0, 1, 10}});
+    auto large = publish(hwnd, std::move(dense), {0, 0, 10, 10});
+    if (!large) return;
+    const auto full = uia::text_info(large, 2, TextDetail::geometry);
+    expect(full && full->decoded_bytes == size && full->glyphs.size() == size &&
+               full->glyphs.back().end == size,
+           "doubling dense text doubles decoded bytes, not prefix conversions");
+    const auto plain = large->model.read_text(2, TextDetail::content);
+    expect(plain && plain->text.runs.empty() && plain->text.caret == size,
+           "the model omits run storage from text-only reads");
+  }
+}
+
 void insertion_geometry(HWND hwnd) {
   // An empty document uses its own caret geometry like any other caret.
   {
@@ -904,6 +940,7 @@ int main(int argc, char **argv) {
         };
         run("text_contract", [&] { text_contract(*client.automation.get(), *root.get(), fixture); });
         run("text_pattern2", [&] { text_pattern2(*client.automation.get(), *root.get(), fixture); });
+        run("indexed_text", [&] { indexed_text(fl_xid(&fixture.window)); });
         run("insertion_geometry", [&] { insertion_geometry(fl_xid(&fixture.window)); });
         run("trailing_newline", [&] { trailing_newline(*client.automation.get(), *root.get(), fixture); });
         run("line_moves", [&] { line_moves(*client.automation.get(), *root.get()); });

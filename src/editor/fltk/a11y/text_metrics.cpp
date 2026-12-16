@@ -105,7 +105,7 @@ struct TextMetrics::Impl {
   std::map<const Fl_Input_ *, FieldTable> fields;
   std::vector<double> result;
   std::uint64_t pass{1};
-  std::size_t measured{};
+  std::size_t measured{}, measured_bytes{};
 };
 
 TextMetrics::TextMetrics() : impl_(std::make_unique<Impl>()) {}
@@ -118,6 +118,7 @@ TextMetrics &TextMetrics::operator=(TextMetrics &&) noexcept = default;
 
 TextMetrics::Pass::Pass(TextMetrics &metrics) noexcept : metrics_(&metrics) {
   metrics_->impl_->measured = 0;
+  metrics_->impl_->measured_bytes = 0;
   metrics_->impl_->result.clear();
 }
 
@@ -216,6 +217,7 @@ const std::vector<double> &TextMetrics::line(const Fl_Input_ *field, int font, i
         // first `end` bytes, exactly what the direct measurement passes.
         width = fl_width(expanded.data(), static_cast<int>(end));
         ++impl.measured;
+        impl.measured_bytes += end;
       }
       insert(line->advances, end, width);
     }
@@ -230,6 +232,8 @@ const std::vector<double> &TextMetrics::line(const Fl_Input_ *field, int font, i
 }
 
 std::size_t TextMetrics::measured() const noexcept { return impl_->measured; }
+
+std::size_t TextMetrics::measured_bytes() const noexcept { return impl_->measured_bytes; }
 
 std::size_t TextMetrics::cached_lines() const noexcept {
   std::size_t total = 0;

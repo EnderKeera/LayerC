@@ -34,9 +34,11 @@ public:
   [[nodiscard]] bool shown() const;
   [[nodiscard]] Fl_Window *window() const;
   void refresh();
-  // Returns the failure text the caller must report; the validation box and
-  // selection/focus side effects stay inside the editor.
-  [[nodiscard]] std::optional<std::string> apply_pending();
+  [[nodiscard]] bool has_pending() const;
+  void discard_pending();
+  void report_refusal(const std::string &reason);
+  [[nodiscard]] std::optional<std::string> read_pending(
+      const core::GameProfile &profile, std::optional<core::AutomationProfile> &graph);
   void stop();
   [[nodiscard]] std::optional<SimulatorPanelPreview>
   panel_preview(std::string_view panel_id) const;

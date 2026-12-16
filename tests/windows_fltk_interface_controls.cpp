@@ -96,7 +96,7 @@ void editor_tooltips_keys_and_menu() {
       std::pair{"Duration (seconds)", "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)"},
       std::pair{"Bar width", "Up / Down or the mouse wheel step 1 px (Shift: 10 px)"},
       std::pair{"Bar height", "Up / Down or the mouse wheel step 1 px (Shift: 10 px)"},
-      std::pair{"Local panel preview", "Drag the selected bar. Arrow keys nudge it 1 px (Shift: 10 px)."},
+      std::pair{"Local panel preview", "Drag the selected bar. Arrow keys nudge it one target pixel (Shift: ten)."},
   };
   for (const auto &[label, tip] : tips) {
     auto *widget = find_widget(window, label);
@@ -205,13 +205,13 @@ void stepped_fields_and_preview_nudge() {
   expect(preview->take_focus(), "preview can take keyboard focus on Windows");
   const auto before = bar();
   expect(handle_event(*preview, FL_KEYDOWN, FL_Right) &&
-             std::abs(bar().anchor_x - before.anchor_x - 1.0 / preview->w()) < 1e-6,
+             std::abs(bar().anchor_x - before.anchor_x - 1.0 / 1920) < 1e-9,
          "preview Right nudges one target pixel");
   expect(handle_event(*preview, FL_KEYDOWN, FL_Up, FL_SHIFT) &&
-             std::abs(bar().anchor_y - before.anchor_y + 10.0 / preview->h()) < 1e-6,
+             std::abs(bar().anchor_y - before.anchor_y + 10.0 / 1080) < 1e-9,
          "preview Shift+Up nudges ten target pixels");
   app.command(editor::EditorCommand::undo);
-  expect(std::abs(bar().anchor_x - before.anchor_x - 1.0 / preview->w()) < 1e-6 &&
+  expect(std::abs(bar().anchor_x - before.anchor_x - 1.0 / 1920) < 1e-9 &&
              bar().anchor_y == before.anchor_y, "only the last nudge is undone");
   auto *anchor = dynamic_cast<Fl_Input *>(find_widget(window, "X (0–1)"));
   if (!expect(anchor, "panel X anchor field")) return;

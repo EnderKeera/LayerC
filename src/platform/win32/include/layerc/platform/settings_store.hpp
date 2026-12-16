@@ -103,14 +103,14 @@ template <typename Store>
   return {};
 }
 
-// The choices Options > Apply persists, committed together through
-// commit_settings: the four BoolSetting values it shows and the text size.
+// Apply commits the four checkboxes together. Only a caller that also owns
+// text size includes it in the transaction.
 struct OptionsSettings {
   bool capture_exclusion{};
   bool editor_capture_exclusion{};
   bool visual_recognition{};
   bool launcher_updates{};
-  std::uint32_t editor_text_scale{100};
+  std::optional<std::uint32_t> editor_text_scale{};
 };
 
 [[nodiscard]] SettingsCommitResult

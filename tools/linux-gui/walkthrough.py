@@ -30,7 +30,7 @@ from visual_walkthrough import VisualWalk  # noqa: E402
 EDITOR = "LayerE"  # Title prefix; the title also names the open profile.
 GAME = "LayerC Automation Fixture"
 CYAN = [80, 186, 200]
-MINIMUM = (640, 480)
+MINIMUM = (880, 560)  # Main client at the kit's 12 px geometry floor.
 PROFILE = "fixture.json"
 STATUS = "Save / reload outcome"
 DAEMON = "LayerD status and capability faults"
@@ -59,6 +59,7 @@ def flatten(node, depth=0, out=None):
 
 
 def center(node):
+    check("extents" in node, f"{node['role']} {node['name']!r} has no screen rectangle")
     x, y, w, h = node["extents"]
     check(w > 0 and h > 0, f"{node['role']} {node['name']!r} has no on-screen extents")
     return x + w // 2, y + h // 2
@@ -299,19 +300,25 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         self.key("ctrl+1", "nav-profile-page")
         self.click(self.find("entry", "Profile name"), "nav-name-clicked")
         self.until(lambda n: self.keyboard_focus("Profile name", n), "click did not focus the name")
+        self.key("Tab", "nav-tab-id")
+        self.until(lambda n: self.find("text", "Profile ID (read-only)", n).get("focused"),
+                   "Tab did not reach Profile ID")
         self.key("Tab", "nav-tab")
         self.until(lambda n: self.keyboard_focus("Application", n), "Tab did not reach Application")
+        self.key("shift+Tab", "nav-shift-tab-id")
+        self.until(lambda n: self.find("text", "Profile ID (read-only)", n).get("focused"),
+                   "Shift+Tab did not return to Profile ID")
         self.key("shift+Tab", "nav-shift-tab")
         self.until(lambda n: self.keyboard_focus("Profile name", n), "Shift+Tab did not return")
         self.key("ctrl+2", "nav-cooldowns")
-        self.until(lambda n: self.find("page tab", "Cooldowns", n).get("selected"), "Ctrl+2 failed")
+        self.until(lambda n: self.find("button", "Add cooldown", n).get("focused"), "Ctrl+2 failed")
         self.key("ctrl+1", "nav-profile")
-        self.until(lambda n: self.find("page tab", "Profile", n).get("selected"), "Ctrl+1 failed")
+        self.until(lambda n: self.keyboard_focus("Profile name", n), "Ctrl+1 failed")
         before = self.store()
         self.key("alt+f", "nav-file-menu")
         self.key("Escape", "nav-menu-closed")
         check(self.store().keys() == before.keys(), "opening the File menu changed the store")
-        return "Tab/Shift+Tab focus, Ctrl+2/Ctrl+1 pages, Alt+F menu opened and cancelled"
+        return "Tab/Shift+Tab focus, Ctrl+2/Ctrl+1 slot focus, Alt+F menu opened and cancelled"
 
     def case_menus_context(self):
         self.focus(EDITOR, "menus-focused")
@@ -358,9 +365,10 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         created = added.pop()
         data = self.store()[created]["json"]
         check(data["name"] == "Walkthrough profile" and data["enabled"], f"saved {data}")
-        self.click(self.find("menu item", "Turn off profile"), "crud-disabled")
+        self.toggle_profile(False, "crud-disabled")
         self.save("crud-disabled-saved")
         check(not self.store()[created]["json"]["enabled"], "enabled flag not saved")
+        self.key("ctrl+1", "crud-return-to-profile")
         self.type_into("entry", "Profile name", "Renamed once", "crud-renamed")
         self.key("Tab", "crud-rename-committed")
         self.key("ctrl+z", "crud-undo")
@@ -373,6 +381,7 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
                        lambda: self.store()[created]["json"]["name"] == "Renamed once")
         # Valid edits are always saved now. Only an invalid pending raw buffer
         # should still require Cancel/Discard before leaving the document.
+        self.key("ctrl+1", "crud-before-invalid")
         self.type_into("entry", "Profile name", "", "crud-invalid-name")
         fixture = self.row_of(self.profile()[0]["json"]["name"])
         self.row(fixture, "crud-dirty-switch")
@@ -391,17 +400,25 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
 
     def profile_list(self):
         """The unique Profiles list and its own rows, in semantic display order."""
-        nodes = self.nodes()
-        matches = [i for i, node in enumerate(nodes)
-                   if node["role"] == "list" and node["name"] == "Profiles"]
-        check(len(matches) == 1, "Profiles list is missing or ambiguous")
-        start = matches[0]
-        profiles = nodes[start]
-        stop = next((i for i in range(start + 1, len(nodes))
-                     if nodes[i]["depth"] <= profiles["depth"]), len(nodes))
-        return profiles, [node for node in nodes[start + 1:stop]
-                          if node["depth"] == profiles["depth"] + 1
-                          and node["role"] == "list item"]
+        for attempt in range(2):
+            nodes = self.nodes()
+            matches = [i for i, node in enumerate(nodes)
+                       if node["role"] == "list" and node["name"] == "Profiles"]
+            check(len(matches) == 1, "Profiles list is missing or ambiguous")
+            start = matches[0]
+            profiles = nodes[start]
+            stop = next((i for i in range(start + 1, len(nodes))
+                         if nodes[i]["depth"] <= profiles["depth"]), len(nodes))
+            rows = [node for node in nodes[start + 1:stop]
+                    if node["depth"] == profiles["depth"] + 1 and node["role"] == "list item"]
+            # After Save the list's bottom border can still be showing while
+            # every row is clipped by the outer editor scroll pane.
+            if profiles.get("showing", True) and (not rows or any(row.get("showing", True)
+                                                                  for row in rows)):
+                return profiles, rows
+            if attempt == 0:
+                self.key("ctrl+1", "profiles-in-view")
+        raise Failure("Profile shortcut did not reveal the Profiles list and its rows")
 
     def profile_rows(self, name):
         """Rows in this list only; names can legitimately repeat after import."""
@@ -514,8 +531,41 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         return (window["x"] + window["width"] + right - 3,
                 window["y"] + window["height"] + bottom - 2)
 
+    def scroll_to_status(self, label):
+        for attempt in range(9):
+            nodes = self.nodes()
+            button = self.find("button", "LayerD status", nodes)
+            if button.get("showing"):
+                return button
+            bar = self.find("scroll bar", nodes=nodes, showing=True)
+            x, y = center(bar)
+            self.act("scroll", f"{label}-scroll-{attempt}", x=x, y=y, steps=10)
+        raise Failure("vertical scrolling did not reveal LayerD status")
+
     def case_layout(self):
         self.focus(EDITOR, "layout-start")
+        self.key("ctrl+1", "layout-top")
+        self.key("alt+v", "layout-view")
+        self.key("End", "layout-text-size")
+        self.key("Right", "layout-size-choices")
+        choices = [n for n in self.nodes() if n["role"] == "radio menu item" and n["showing"]]
+        check([n["name"] for n in choices] == ["100 %", "115 %", "130 %"] and
+              [n["name"] for n in choices if n.get("checked")] == ["100 %"],
+              f"unexpected text size choices: {choices}")
+        self.key("Down", "layout-size-next")
+        self.key("Return", "layout-size-accepted")
+        check(self.text("Save / reload outcome") == "Text size 115 %.",
+              "View did not apply the selected text size")
+        editor = self.window(EDITOR)
+        width, height = self.shot["screen"]
+        check(0 <= editor["x"] <= width - editor["width"] and
+              0 <= editor["y"] <= height - editor["height"],
+              f"zoom left the editor outside the desktop: {editor}")
+        self.key("ctrl+0", "layout-size-reset")
+        # Leave room for both the resize grip and its destination on Xvfb.
+        # The actual drags, not set_geometry, must reach the advertised limits.
+        self.act("set_geometry", "layout-ready", window=self.window(EDITOR)["id"],
+                 x=20, y=25, width=1170, height=760)
         start = self.window(EDITOR)
         x, y = self.corner(start)
         self.act("drag", "layout-larger", x=x, y=y, to_x=x + 120, to_y=y + 80)
@@ -525,12 +575,25 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         x, y = self.corner(grown)
         self.act("drag", "layout-minimum", x=x, y=y, to_x=x - 900, to_y=y - 700)
         shrunk = self.editor_size()
-        check(shrunk == MINIMUM, f"window not clamped to its minimum: {shrunk}")
-        bars = [n for n in self.nodes() if n["role"] == "scroll bar" and n.get("showing")]
-        check(len(bars) == 2, f"minimum size does not offer both scroll bars ({len(bars)})")
+        minimum = start.get("minimum")
+        check(minimum and all(m >= floor - 1 for m, floor in zip(minimum, MINIMUM, strict=True)),
+              f"missing or undersized WM minimum: {minimum}")
+        check(all(abs(a - b) <= 1 for a, b in zip(shrunk, minimum, strict=True)),
+              f"window not clamped to its scaled minimum: {shrunk} vs {minimum}")
+        nodes = self.nodes()
+        bars = [n["extents"] for n in nodes if n["role"] == "scroll bar" and n.get("showing")]
+        check(len(bars) == 1 and bars[0][3] > bars[0][2],
+              f"expected vertical scrolling without horizontal overflow: {bars}")
+        check(not self.find("button", "LayerD status", nodes).get("showing"),
+              "expected status below the minimum viewport")
+        self.scroll_to_status("layout")
+        self.key("ctrl+1", "layout-return")
+        self.until(lambda n: any(item["role"] == "entry" and item["name"] == "Profile name"
+                                 and item.get("showing") and item.get("focused") for item in n),
+                   "Ctrl+1 did not reveal the profile after scrolling")
         x, y = self.corner(self.window(EDITOR))
-        self.act("drag", "layout-restored", x=x, y=y, to_x=x + start["width"] - MINIMUM[0],
-                 to_y=y + start["height"] - MINIMUM[1])
+        self.act("drag", "layout-restored", x=x, y=y, to_x=x + start["width"] - shrunk[0],
+                 to_y=y + start["height"] - shrunk[1])
         editor = self.window(EDITOR)
         self.act("click", "layout-maximized", x=editor["x"] + 300, y=editor["y"] - 10, count=2)
         maximized = self.editor_size()
@@ -546,13 +609,14 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         check(scaled[0] > restored[0] and scaled[1] > restored[1], f"Ctrl+Plus did not scale: {scaled}")
         self.key("ctrl+0", "layout-unscaled")
         unscaled = self.editor_size()
-        check(abs(unscaled[0] - restored[0]) <= 2, f"Ctrl+0 did not restore the scale: {unscaled}")
+        check(all(abs(a - b) <= 2 for a, b in zip(unscaled, restored, strict=True)),
+              f"Ctrl+0 did not restore the scale: {unscaled}")
         return (f"{start['width']}x{start['height']} -> {grown['width']}x{grown['height']} -> "
-                f"{shrunk[0]}x{shrunk[1]} with scroll bars; maximized {maximized[0]}x{maximized[1]}; "
+                f"{shrunk[0]}x{shrunk[1]} with vertical scrolling; maximized {maximized[0]}x{maximized[1]}; "
                 f"scaled {scaled[0]}x{scaled[1]} and back")
 
     def refresh_daemon(self, label):
-        self.click(self.find("button", "LayerD status"), label)
+        self.click(self.scroll_to_status(label), label)
         return self.text(DAEMON)
 
     def case_daemon_reconnect(self):
@@ -567,11 +631,13 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         outcome = self.save("saved-offline")
         entry, daemon = self.profile()
         check((entry["json"] or {})["cooldowns"][0]["durationMs"] == 4500, "offline save not durable")
-        check(not daemon["reachable"], "daemon unexpectedly reachable")
+        check(not daemon["reachable"] and "not running" in outcome,
+              f"offline Save did not report the disconnected daemon: {outcome!r}")
         self.request("daemon_start")
         self.capture("daemon-started")
         status = self.refresh_daemon("daemon-refresh-up")
         check("not running" not in status and "LayerD" in status, f"restart not reported: {status!r}")
+        self.key("ctrl+2", "online-cooldowns")
         self.type_into("spin button", "Duration (seconds)", "5", "online-typed")
         online = self.save("saved-online")
         check("acknowledged" in online, f"reconnected Save not acknowledged: {online!r}")
@@ -585,6 +651,7 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
             self.key("ctrl+1", "failure-profile-page")
             self.type_into("entry", "Profile name", "Unsaved", "failure-typed")
             outcome = self.save("save-failure")
+            check(outcome.startswith("Not saved"), f"Save failure not reported: {outcome!r}")
             entry, _ = self.profile()
             check(entry["kind"] == "directory", "store replaced the blocking directory")
         finally:

@@ -265,6 +265,7 @@ int PanelItemDialog::Content::place(const int x, const int y, const int width,
   row(dialog_.source_, combo_h, true, true);
   row(dialog_.custom_label_, control_h, true, false);
   row(dialog_.label_, control_h, true, true);
+  row(dialog_.use_panel_fill_, control_h, true, false);
   row(dialog_.color_, control_h, true, false);
   row(dialog_.maximum_, control_h, kind == 3, true);
   row(dialog_.display_, combo_h, kind == 3, true);
@@ -387,6 +388,8 @@ PanelItemDialog::PanelItemDialog(
       0, 0, 1, kit::metric(kit::Metric::control_height), "Custom label");
   label_ = input("Item label");
   label_->tooltip("An explicitly empty custom label is preserved.");
+  use_panel_fill_ = new kit::CheckBox(
+      0, 0, 1, kit::metric(kit::Metric::control_height), "&Use panel fill");
   color_ = new kit::ColorButton(0, 0, 1, kit::metric(kit::Metric::control_height));
   maximum_ = input("Counter maximum (optional)");
   display_ = new EditorChoice(0, 0, 1, kit::metric(kit::Metric::combo_height),
@@ -473,11 +476,20 @@ PanelItemDialog::PanelItemDialog(
   backdrop_->callback([](Fl_Widget *, void *data) {
     static_cast<PanelItemDialog *>(data)->refresh_preview();
   }, this);
+  use_panel_fill_->callback([](Fl_Widget *, void *data) {
+    auto &dialog = *static_cast<PanelItemDialog *>(data);
+    if (dialog.use_panel_fill_->value())
+      dialog.item_color_.reset();
+    else
+      dialog.item_color_ = dialog.panel_.bar.fill_color;
+    dialog.sync_color_button();
+    dialog.refresh_preview();
+  }, this);
   color_->callback([](Fl_Widget *, void *data) {
     static_cast<PanelItemDialog *>(data)->pick_color();
   }, this);
   for (Fl_Widget *field :
-       std::array<Fl_Widget *, 11>{kind_, source_, custom_label_, label_, color_,
+       std::array<Fl_Widget *, 12>{kind_, source_, custom_label_, label_, use_panel_fill_, color_,
                                    maximum_, display_, flash_, interval_,
                                    show_, backdrop_})
     accessibility::describe_with(*field, *status_);
@@ -574,6 +586,7 @@ void PanelItemDialog::fill_sources(const std::string &selected) {
 }
 
 void PanelItemDialog::sync_color_button() {
+  use_panel_fill_->value(!item_color_);
   const auto shown = item_color_.value_or(panel_.bar.fill_color);
   color_->copy_label(("Color " + format_rgb(shown)).c_str());
   kit::set_color_button(*color_, "Color", shown);
@@ -588,10 +601,8 @@ void PanelItemDialog::pick_color() {
       OverlayColorPart::fill, caption_text_);
   const auto chosen = choose_color(*color_, choice);
   if (!chosen) return;
-  const bool was_set = current_ && current_->color.has_value();
-  item_color_ = !was_set && !item_color_ && *chosen == bar.fill_color
-                    ? std::nullopt
-                    : std::optional<std::uint32_t>(*chosen);
+  // Accepting the picker pins the selected RGB, even when it matches the panel.
+  item_color_ = *chosen;
   sync_color_button();
   refresh_preview();
 }

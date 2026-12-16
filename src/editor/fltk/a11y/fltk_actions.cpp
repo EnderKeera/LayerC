@@ -136,10 +136,10 @@ bool activate(const Target &target) {
   }
   const auto kind = target.kind;
   const int index = target.index;
-  defer(widget, [kind, index](Fl_Widget &chosen) {
+  defer(widget, [kind, index, key = row_identity(target)](Fl_Widget &chosen) {
     if (kind == TargetKind::row) {
       auto &list = static_cast<Fl_Browser &>(chosen);
-      if (index > list.size()) return;
+      if (!key || key != row_identity({&list, kind, index})) return;
       list.value(index);
       list.redraw();
       // Application callbacks may destroy the list or its window.
@@ -171,11 +171,15 @@ bool grab_focus(const Target &target) {
   // action, it runs from FLTK's loop rather than inside this call.
   const bool accepted = target.kind == TargetKind::row || widget->visible_focus();
   if (!accepted) return false;
-  defer(widget, [](Fl_Widget &chosen) { (void)chosen.take_focus(); });
+  const auto key = row_identity(target);
+  defer(widget, [target, key](Fl_Widget &chosen) {
+    if (target.kind != TargetKind::row || (key && key == row_identity(target)))
+      (void)chosen.take_focus();
+  });
   if (target.kind == TargetKind::row) {
-    defer(widget, [row = target.index](Fl_Widget &chosen) {
+    defer(widget, [row = target.index, key](Fl_Widget &chosen) {
       auto &list = static_cast<Fl_Browser &>(chosen);
-      if (row > list.size()) return;
+      if (!key || key != row_identity({&list, TargetKind::row, row})) return;
       list.value(row);
       list.do_callback();
     });

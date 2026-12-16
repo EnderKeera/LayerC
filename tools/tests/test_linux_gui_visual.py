@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "linux-gui"))
-VisualWalk = importlib.import_module("visual_walkthrough").VisualWalk
+visual = importlib.import_module("visual_walkthrough")
+VisualWalk = visual.VisualWalk
 _walkthrough = importlib.import_module("walkthrough")
 Failure, Walk = _walkthrough.Failure, _walkthrough.Walk
 
@@ -49,6 +50,31 @@ class DialogSelectionTests(unittest.TestCase):
                 Dialogs(nodes).dialog()
 
 
+class CalibrationAccessTests(unittest.TestCase):
+    def test_clipped_button_is_revealed_before_the_click(self):
+        class Clipped(Walk):
+            def __init__(self):
+                self.events = []
+
+            def nodes(self):
+                visible = bool(self.events)
+                return [{"role": "button", "name": "Calibrate...", "showing": visible,
+                         "extents": [10, 20, 40, 30] if visible else [0, 0, 0, 0]}]
+
+            def key(self, combo, label):
+                self.events.append(combo)
+
+            def act(self, op, label, **args):
+                self.events.append((op, args))
+
+            def dialog(self):
+                return True
+
+        walk = Clipped()
+        walk.calibrate("open")
+        self.assertEqual(walk.events, ["Tab", ("click", {"x": 30, "y": 35})])
+
+
 class Preview(VisualWalk):
     def __init__(self, width, height):
         self.geometry = {"width": width, "height": height}
@@ -88,12 +114,14 @@ class PreviewCoordinateTests(unittest.TestCase):
 
 class CaptureFixture(VisualWalk):
     def __init__(self, modal=(20, 50, 1060, 720), moves=True):
-        self.shot = {"screen": [1600, 1000]}
+        self.owner = {"id": 8, "name": "LayerE", "frame": [1, 1, 20, 5],
+                      "x": 20, "y": 20, "width": 1100, "height": 975}
+        self.shot = {"screen": [1600, 1000], "windows": [self.owner]}
         self.geometry = {"id": 7, "x": 40, "y": 60, "width": 1100, "height": 650}
         self.modal, self.moves, self.actions = modal, moves, []
 
     def window(self, name):
-        return self.geometry
+        return self.owner if name == "LayerE" else self.geometry
 
     def dialog(self):
         return ({"extents": self.modal}, []) if self.modal else None
@@ -101,7 +129,11 @@ class CaptureFixture(VisualWalk):
     def act(self, op, label, **args):
         self.actions.append((op, args))
         if self.moves:
-            self.geometry.update({key: args[key] for key in ("x", "y", "width", "height")})
+            target = self.owner if args["window"] == 8 else self.geometry
+            target.update({key: args[key] for key in ("x", "y", "width", "height")})
+            if target is self.owner:
+                target["x"] += 1
+                target["y"] += 20
 
 class CaptureFixtureTests(unittest.TestCase):
     def test_controlled_pattern_is_exposed_before_capture(self):
@@ -116,6 +148,29 @@ class CaptureFixtureTests(unittest.TestCase):
                                 (CaptureFixture(modal=None), "dialog")):
             with self.subTest(reason=reason), self.assertRaisesRegex(AssertionError, reason):
                 fixture.visual_prepare_fixture("capture")
+
+    def test_capture_layout_restores_wide_owner_even_on_failure(self):
+        @visual.capture_layout
+        def capture(walk):
+            walk.visual_prepare_fixture("capture")
+
+        for modal in ((45, 24, 1060, 971), (189, 24, 1060, 971)):
+            with self.subTest(modal=modal):
+                fixture = CaptureFixture(modal=modal)
+                fixture.owner["width"] = 1400
+                original = fixture.owner.copy()
+                if modal[0] == 45:
+                    capture(fixture)
+                else:
+                    with self.assertRaisesRegex(AssertionError, "obscured by calibration"):
+                        capture(fixture)
+                self.assertEqual(fixture.owner, original)
+
+    def test_owner_frame_must_not_cover_the_pattern(self):
+        fixture = CaptureFixture()
+        fixture.owner["width"] = 1156  # Client ends at 1176, frame extends one pixel farther.
+        with self.assertRaisesRegex(AssertionError, "obscured by editor frame"):
+            fixture.visual_prepare_fixture("capture")
 
     def test_insufficient_display_is_refused_without_input(self):
         fixture = CaptureFixture()

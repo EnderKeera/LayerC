@@ -346,6 +346,42 @@ void component_geometry_follows_the_coordinate_type() {
   expect(harness.spin_until([&] { return Fl::focus() == fixture.button; },
                             ms(2000)),
          "the widget holds keyboard focus");
+
+  const auto lists_component = [&] {
+    return interface_named(
+        reply_strings(harness.get(path, kAccessibleInterface, "GetInterfaces")
+                          .reply),
+        "org.a11y.atspi.Component");
+  };
+  const auto reports_showing = [&](const bool showing) {
+    const auto states = reply_u32_array(
+        harness.get(path, kAccessibleInterface, "GetState").reply);
+    return states.size() == 2 && has_bit(states, atspi::State::visible) &&
+           has_bit(states, atspi::State::showing) == showing;
+  };
+  expect(lists_component(), "the shown button advertises Component");
+  if (!expect(reports_showing(true), "the button starts out showing")) return;
+
+  // Clip the button without hiding or reparenting it. Wait on Accessible,
+  // not Component, so a missing Component cannot mask the transition.
+  const int original_x = fixture.button->x();
+  const int original_y = fixture.button->y();
+  fixture.button->position(fixture.window->w() + 1, original_y);
+  if (expect(harness.spin_until([&] { return reports_showing(false); }, ms(2000)),
+             "the original button path is visible but no longer showing")) {
+    expect(lists_component(), "the clipped button still advertises Component");
+    const auto clipped = extent(0);
+    expect(clipped && clipped->width == 0.0 && clipped->height == 0.0,
+           "GetExtents on the original path returns zero size when clipped");
+  }
+
+  fixture.button->position(original_x, original_y);
+  if (!expect(harness.spin_until([&] { return reports_showing(true); }, ms(2000)),
+              "the original button path is showing again"))
+    return;
+  const auto restored = extent(0);
+  expect(restored && restored->width > 0.0 && restored->height > 0.0,
+         "GetExtents on the original path returns a positive size again");
 }
 
 // --- case c: Action -------------------------------------------------------

@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from active_resources import REQUIRED_WINDOWS
+from visual_walkthrough import capture_layout
 from walkthrough import Walk, check
 
 EXPECTED = {
@@ -65,6 +66,7 @@ class ActiveWalk(Walk):
         check(self.text("Profile ID (read-only)") == profile["id"],
               "keyboard selection did not open the representative fixture")
 
+    @capture_layout
     def case_active_template_matching(self):
         self.calibrate("template-match-open")
         outcome = self.visual_start("template-match")

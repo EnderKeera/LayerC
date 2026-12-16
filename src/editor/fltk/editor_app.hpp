@@ -56,6 +56,9 @@ private:
   friend struct EditorAppTestAccess;
   [[nodiscard]] SimulatorPanelPreview present(const core::Panel &panel,
                                              bool *simulated = nullptr) const;
+  // The preview corner for the current target and selected panel: the target
+  // framed at its own shape, with the Actual size strip under it when it fits.
+  [[nodiscard]] PreviewCorner corner() const;
   EditorApp &app_;
   SteadyTimeout wake_timer_{[this] { redraw(); }};
   void move_anchor(std::string_view panel_id, const std::function<void(core::Panel &)> &move);
@@ -159,7 +162,13 @@ public:
 
 private:
   static constexpr auto invalid_number_status = "Not autosaved — finish the invalid field.";
-  [[nodiscard]] std::optional<FieldBufferError> apply_field_buffers(bool text_change = false);
+  using ProfileChange = std::function<void(core::GameProfile &)>;
+  [[nodiscard]] std::optional<FieldBufferError> apply_field_buffers(
+      bool text_change = false, const ProfileChange &change = {});
+  [[nodiscard]] std::optional<std::string> edit_fields(const ProfileChange &change);
+  void accept_capture(const std::string &id, const core::InputChord &chord);
+  [[nodiscard]] bool pending_fields() const;
+  void discard_fields();
   EditorApp(SteadyTimeout::Now now, SteadyTimeout::Scheduler scheduler);
   const SteadyTimeout::Now timer_now_;
   const SteadyTimeout::Scheduler timer_scheduler_;
@@ -176,7 +185,7 @@ private:
   std::string last_announced_;
   int binding_index_{-1};
   Fl_Widget *last_field_{};
-  bool pending_fields_{};
+  bool main_pending_{};
   bool saving_{};
   bool advanced_shown_{};
   std::uint64_t observed_generation_{};

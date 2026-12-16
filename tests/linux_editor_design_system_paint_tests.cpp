@@ -2,12 +2,12 @@
 // no input events or desktop settings are synthesized or changed.
 #include "appearance_window.hpp"
 #include "editor_app.hpp"
-#include "editor_geometry.hpp"
 #include "editor_menus.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
 #include "kit/check_box.hpp"
 #include "kit/layout.hpp"
+#include "layerc/core/panel_geometry.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "linux_editor_test_access.hpp"
 #include "platform/services.hpp"
@@ -324,8 +324,14 @@ void linux_editor_preview_caption_uses_preview_ink() {
   editor::apply_editor_appearance(appearance, window, Access::profiles(app), &preview);
   const auto after = capture(preview);
   if (before.rgb.empty() || after.rgb.empty()) return;
-  const auto frame = editor::placement_frame(5, 5, preview.w() - 10, preview.h() - 10,
-                                             target.width, target.height);
+  const auto view = Access::preview_panel(app, app.session.document().profile().panels.front());
+  const auto geometry = layerc::core::panel_geometry(view.panel, view.presentation.items.size());
+  const int actual_h = view.presentation.visible && !view.presentation.items.empty()
+      ? geometry.size.height + editor::kit::metric(editor::kit::Metric::profile_row) +
+            editor::kit::metric(editor::kit::Metric::gap_dialog)
+      : 0;
+  const auto frame = editor::preview_corner(0, 0, preview.w(), preview.h(),
+      target.width, target.height, editor::kit::metric(editor::kit::Metric::margin), actual_h).frame;
   bool caption = false, new_caption = false, labels_in_caption = false;
   for (int y = frame.y + 1; y < frame.y + 17; ++y)
     for (int x = frame.x + 1; x < frame.x + frame.width - 1; ++x) {
@@ -337,7 +343,7 @@ void linux_editor_preview_caption_uses_preview_ink() {
          "the positioning caption paints Preview text (including live changes), not Labels text");
 
   bool panel = false, unchanged = true;
-  for (int y = frame.y + 20; y < preview.h(); ++y)
+  for (int y = frame.y + 20; y < frame.y + frame.height; ++y)
     for (int x = 0; x < preview.w(); ++x) {
       panel = panel || before.at(x, y) == profile_ink;
       unchanged = unchanged && before.at(x, y) == after.at(x, y);

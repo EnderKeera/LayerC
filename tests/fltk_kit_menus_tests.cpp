@@ -277,7 +277,9 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
       fl_font(owner.textfont(), owner.textsize());
       int label_width{}, label_height{};
       fl_measure("File", label_width, label_height);
-      expect(bar->h() == 28 && label_height <= title->height, name + " title fits the fixed-height bar");
+      expect(bar->h() == 28 && label_height <= title->height,
+             name + " title fits the fixed-height bar (bar=" + std::to_string(bar->h()) + ", title=" +
+                 std::to_string(title->height) + ", label=" + std::to_string(label_height) + ")");
       if (!captures.empty()) std::cout << "D1 " << name << " title " << label_height << '/' << title->height << '\n';
     }
   }

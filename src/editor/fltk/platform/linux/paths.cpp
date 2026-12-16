@@ -61,7 +61,7 @@ bool verify_editor_window_capture(Fl_Window &) { return false; }
 
 bool editor_options_supported() noexcept { return false; }
 
-EditorOptionsLoad load_editor_options(bool, int) { return {}; }
+EditorOptionsLoad load_editor_options(bool) { return {}; }
 
 void notify_editor_options_reload() {}
 
@@ -87,8 +87,8 @@ const char *editor_options_text() noexcept {
          "  through the bounded X11 capture; there is no separate worker to isolate.\n"
          "  A profile's Windows isolated-runtime setting is preserved unchanged.\n\n"
          "Advanced settings\n"
-         "  LayerE on Linux always shows every field that the Windows editor keeps\n"
-         "  behind Show Advanced Settings (IDs, charges, retrigger, recovery).";
+         "  Choose View > Show advanced settings or press Ctrl+Shift+A to show\n"
+         "  or hide the profile ID, charges, retrigger and recovery.";
 }
 
 const char *visual_tab_note() noexcept {

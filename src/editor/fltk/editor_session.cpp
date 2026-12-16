@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <map>
 #include <utility>
 #include <variant>
 
@@ -74,7 +75,20 @@ EditorSession::EditorSession(std::filesystem::path directory)
 }
 
 void EditorSession::rescan() {
-  scan_ = platform::scan_profile_summaries(directory_);
+  auto next = platform::scan_profile_summaries(directory_);
+  // Atomic replacement can change directory enumeration order. Keep surviving
+  // rows in place so an autosave doesn't retire the reader's active list item.
+  if (!scan_.profiles.empty() && scan_.error.empty() && next.error.empty()) {
+    std::map<std::filesystem::path, std::size_t> positions;
+    for (const auto &row : scan_.profiles)
+      positions.emplace(row.path, positions.size());
+    const auto position = [&](const auto &row) {
+      const auto found = positions.find(row.path);
+      return found == positions.end() ? positions.size() : found->second;
+    };
+    std::ranges::stable_sort(next.profiles, {}, position);
+  }
+  scan_ = std::move(next);
 }
 
 std::optional<std::size_t> EditorSession::current_row() const {
@@ -228,7 +242,7 @@ std::optional<std::string> EditorSession::edit_items(
         core::GameProfile &, std::optional<core::AutomationProfile> &)> &change) {
   if (!opened_) return "No profile is open.";
   const auto outcome = document_.edit_profile_and_automation(
-      change, DocumentChangeKind::immediate);
+      change, DocumentChangeKind::immediate, companion_.profile());
   if (outcome.accepted()) mark_changed(false);
   if (outcome.accepted() || outcome.status == ModuleEditStatus::unchanged)
     return std::nullopt;

@@ -158,6 +158,7 @@ class AutosaveWalk:
                     [(p["id"], p["anchorX"], p["anchorY"], p["cooldowns"]) for p in profile["panels"]])
         require(untouched(saved) == untouched(legacy),
                 f"upgrade changed data the edit did not touch: {untouched(legacy)!r} -> {untouched(saved)!r}"[:600])
+        self.key("ctrl+1", "legacy-return-to-profile")
         self.type_into("entry", "Profile name", "Legacy autosave fixture", "legacy-autosave-after")
         self.autosaved("legacy-autosave-resumed",
                        lambda: self.store()["y-legacy.json"]["json"]["name"] == "Legacy autosave fixture")

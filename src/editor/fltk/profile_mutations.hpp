@@ -33,7 +33,10 @@ bool set_panel_member(layerc::core::GameProfile &profile, std::string_view panel
 // (controller, HID) are kept unless the user removes that binding.
 void add_binding(layerc::core::GameProfile &profile, std::string_view cooldown_id,
                  layerc::core::InputChord chord);
-bool remove_binding(layerc::core::GameProfile &profile, std::size_t index);
+enum class BindingScope { keyboard_mouse, keyboard_mouse_hid };
+void replace_binding(core::GameProfile &profile, std::string_view cooldown_id,
+                     core::InputChord chord, BindingScope scope);
+bool remove_binding(core::GameProfile &profile, std::size_t index);
 
 // Duplicate of the profile with a fresh id (one `taken` rejects) and name.
 [[nodiscard]] layerc::core::GameProfile

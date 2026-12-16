@@ -40,31 +40,29 @@ std::string task_detail_text(const TaskCandidate &task) {
   return "This window publishes neither an executable nor a class.";
 }
 
+void set_application(core::GameMatch &game, const std::string &name, const std::string &path) {
+  game.global = false;
+  game.executable_name = name;
+  game.executable_path = path;
+}
+
+bool can_apply_task(const TaskCandidate &task, const bool exact_path) {
+  return !task.executable_name.empty() && (!exact_path || !task.executable_path.empty());
+}
+
 TaskApplied apply_task(layerc::core::GameProfile &profile, const TaskCandidate &task,
                        const bool exact_path, const bool unsaved) {
-  auto &game = profile.game;
-  if (task.executable_name.empty() && task.class_name.empty())
+  if (!can_apply_task(task, exact_path))
     return {StatusKind::failure, false,
-            "This window publishes neither an executable nor a class; it cannot be matched."};
-  game.global = false;
+            "Could not read the requested executable. Choose another application or browse to it."};
+  auto &game = profile.game;
+  set_application(game, task.executable_name, exact_path ? task.executable_path : std::string{});
+  game.window_class.clear();
   game.window_title.clear();
-  std::string status;
-  if (!task.executable_name.empty()) {
-    game.executable_name = task.executable_name;
-    game.executable_path = exact_path ? task.executable_path : std::string{};
-    game.window_class.clear();
-    status = exact_path && !task.executable_path.empty()
-                 ? "Application selected — matching its exact path."
-                 : "Application selected — matching by executable name.";
-  } else {
-    game.executable_name.clear();
-    game.executable_path.clear();
-    game.window_class = task.class_name;
-    status = "Application selected — matching by window class; its executable is not readable.";
-  }
+  std::string status = exact_path ? "Application selected — matching its exact path."
+                                  : "Application selected — matching by executable name.";
   if (unsaved && (profile.name == "New Profile" || profile.name.empty())) {
-    const auto path = platform::path_from_utf8(task.executable_name.empty()
-                                                  ? task.class_name : task.executable_name);
+    const auto path = platform::path_from_utf8(task.executable_name);
     const auto stem = path ? platform::path_to_utf8(path->stem()) : std::nullopt;
     if (stem && !stem->empty()) {
       profile.name = *stem;
@@ -72,8 +70,7 @@ TaskApplied apply_task(layerc::core::GameProfile &profile, const TaskCandidate &
     }
   }
   if (unsaved) status = "Application selected — Save once to create the profile.";
-  return {task.executable_name.empty() ? StatusKind::warning : StatusKind::success,
-          true, std::move(status)};
+  return {StatusKind::success, true, std::move(status)};
 }
 
 PlacementFrame placement_frame(const int x, const int y, const int width, const int height,
@@ -97,6 +94,17 @@ PreviewPoint placed_origin(const PlacementFrame &frame, const double anchor_x,
 Anchor anchor_at(const PlacementFrame &frame, const int x, const int y) {
   return {std::clamp(static_cast<double>(x - frame.x) / std::max(frame.width, 1), 0.0, 1.0),
           std::clamp(static_cast<double>(y - frame.y) / std::max(frame.height, 1), 0.0, 1.0)};
+}
+
+PreviewCorner preview_corner(const int x, const int y, const int width, const int height,
+                             const int target_width, const int target_height,
+                             const int inset, const int actual_h) {
+  const int strip = actual_h > 0 && actual_h * 2 <= height ? actual_h : 0;
+  const int inner_height = std::max(height - inset * 2 - strip, 0);
+  return {.frame = placement_frame(x + inset, y + inset, std::max(width - inset * 2, 0),
+                                    inner_height, target_width, target_height),
+          .strip_top = y + height - inset - strip,
+          .strip_height = strip};
 }
 
 } // namespace layerc::editor

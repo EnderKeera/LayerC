@@ -107,13 +107,13 @@ class LimitsWalk(Walk):
         kind = self.selection["case"]["kind"]
         if kind == "automation":
             self.original_module = self.automation_module()
-            self.key("ctrl+5", "boundary-automation")
+            self.open_automation("boundary-automation")
             self.automation_choice("Automation view", 2, "boundary-automation-json")
         elif kind == "visual":
             self.original_module = self.visual_module()
             self.key("ctrl+6", "boundary-visual")
         elif kind == "trace":
-            self.key("ctrl+5", "boundary-trace")
+            self.open_automation("boundary-trace")
             self.automation_choice("Automation view", 1, "boundary-simulator")
         if self.original_module is not None:
             check(self.original_module["sha256"] == self.selection["case"]["sha256"],
@@ -151,6 +151,8 @@ class LimitsWalk(Walk):
             self.operation = {"accepted": accepted, "outcome": outcome,
                               "sourceSha256": digest(self.selection["inputPath"])}
         else:
+            if record["kind"] == "automation":
+                self.close_automation("boundary-automation")
             self.key("ctrl+1", "boundary-profile-form")
             capacity = self.selection["compiledLimits"]["historyCapacity"]
             check(type(capacity) is int and capacity == 50, "unexpected reviewed history capacity")
@@ -216,6 +218,7 @@ class LimitsWalk(Walk):
                   in self.text("Simulator state"), "valid trace did not recover after boundary import")
             check(self.profile()[0]["sha256"] == self.original["sha256"],
                   "trace recovery changed the saved profile")
+            self.close_automation("boundary-trace")
         else:
             self.key("ctrl+n", "boundary-recovery-new")
             if self.dialog() is not None:
@@ -235,7 +238,10 @@ def main():
     parser.add_argument("--session", required=True)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    selection = json.loads((args.out / "limit-case.json").read_text(encoding="utf-8"))
+    try:
+        selection = json.loads((args.out / "limit-case.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        parser.error(f"cannot read limit-case.json: {error}")
     walk = LimitsWalk(args.session, selection, args.out)
     walk.show_advanced()
     cases, failed = [], None

@@ -47,7 +47,6 @@ bool save_editor_advanced_view(const bool shown) {
 
 void apply_editor_options_live(const EditorOptions &options) {
   set_editor_capture_exclusion(options.editor_capture_exclusion);
-  kit::apply_text_scale(options.text_scale);
 }
 
 } // namespace layerc::editor

@@ -352,13 +352,13 @@ void EditorApp::import_profiles() {
   }
   // The reviewed transaction itself rejects replacement of an unsaved open
   // document; do not discard it implicitly or commit a silently rebound plan.
-  const auto outcome = session.import_pack(*plan, pending_fields_);
+  const auto outcome = session.import_pack(*plan, pending_fields());
   if (outcome.ok) {
     if (!session.has_document() && !session.profiles().profiles.empty()) {
       if (const auto error = session.open(0)) { report(StatusKind::warning, *error); refresh(); return; }
     }
     // An import into other files must not reset the open field buffers.
-    if (pending_fields_) fill_lists(); else refresh();
+    if (pending_fields()) fill_lists(); else refresh();
   }
   report(outcome.kind, outcome.text); query_status();
 }

@@ -10,6 +10,11 @@ VisualWalk = importlib.import_module("visual_walkthrough").VisualWalk
 class TemplateCapture(VisualWalk):
     def __init__(self):
         self.events = []
+        self.shot = {"screen": [1600, 1000]}
+
+    def window(self, name):
+        assert name == "LayerE"
+        return {"id": 8, "x": 20, "y": 20, "width": 1100, "height": 975, "frame": [1, 1, 20, 5]}
 
     def visual_durable(self):
         return {}

@@ -148,7 +148,7 @@ int load_editor_text_scale() {
 
 bool editor_options_supported() noexcept { return true; }
 
-EditorOptionsLoad load_editor_options(const bool capture_exclusion, const int text_scale) {
+EditorOptionsLoad load_editor_options(const bool capture_exclusion) {
   using platform::BoolSetting;
   const auto visual = platform::read_bool_setting(BoolSetting::visual_recognition);
   return {
@@ -159,7 +159,6 @@ EditorOptionsLoad load_editor_options(const bool capture_exclusion, const int te
           .editor_capture_exclusion = capture_exclusion,
           .launcher_updates =
               platform::read_bool_setting(BoolSetting::launcher_updates).value.value_or(false),
-          .text_scale = text_scale,
       },
       visual.failed() ? "Could not read the visual-recognition setting." : "",
   };
@@ -186,7 +185,6 @@ commit_editor_options(const EditorOptions &options, void (*const reload)()) {
       .editor_capture_exclusion = options.editor_capture_exclusion,
       .visual_recognition = options.visual_recognition,
       .launcher_updates = options.launcher_updates,
-      .editor_text_scale = static_cast<std::uint32_t>(options.text_scale),
   });
   if (const auto error = options_commit_error(written.state)) return error;
   reload();

@@ -2,60 +2,9 @@
 // All writes/control attempts are in private fixtures. Native ATK tree
 // regressions live in this target; remote AT-SPI behaviour is covered by the
 // disposable GUI walkthrough.
-#include "editor_app.hpp"
-#include "editor_file_chooser.hpp"
-#include "editor_style.hpp"
+#include "linux_editor_widget_fixture.hpp"
 #include "a11y/fltk_semantics.hpp"
-#include "profile_edit.hpp"
-#include "automation_graph.hpp"
-#include "calibration_window.hpp"
-#include "cooldown_groups_window.hpp"
-#include "export_selection_window.hpp"
-#include "appearance_window.hpp"
-#include "linux_editor_test_access.hpp"
-#include "editor_test_environment.hpp"
-#include "platform/calibration_service.hpp"
-#include "platform/editor_options.hpp"
-#ifdef _WIN32
-#include "platform/win32/window_chrome.hpp"
-#include "platform/win32/window_settings.hpp"
-#endif
-#include "platform/services.hpp"
-#include "layerc/core/profile.hpp"
-#ifndef _WIN32
-#include "layerc/core/calibration_readiness.hpp"
-#endif
-#include "layerc/platform/profile_store.hpp"
-
-#include <FL/Fl.H>
-#include <FL/Fl_Button.H>
-#include <FL/Fl_Check_Button.H>
-#include <FL/Fl_Choice.H>
-#include <FL/Fl_Input.H>
-#include <FL/Fl_Hold_Browser.H>
-#include <FL/Fl_Multiline_Input.H>
-#include <FL/Fl_Multiline_Output.H>
-#include <FL/Fl_Menu_Bar.H>
-#include <FL/Fl_Menu_Button.H>
-#include <FL/Fl_Scroll.H>
-#include <FL/Fl_Tabs.H>
-#include <FL/Fl_Output.H>
-#include <FL/Fl_Window.H>
-#ifdef _WIN32
-#include <FL/platform.H>
-#else
-#include <X11/Xlib.h>
-#include <X11/Xutil.h>
-#include <X11/Xatom.h>
-#include <unistd.h>
-#endif
-#include <algorithm>
-#include <chrono>
-#include <filesystem>
-#include <functional>
-#include <optional>
-#include <string>
-#include <utility>
+#include "kit/metrics.hpp"
 
 void linux_editor_accessibility_tree_rows();
 void linux_editor_accessibility_descriptions();
@@ -74,7 +23,7 @@ void linux_editor_diagnostic_text_contracts();
 void linux_editor_command_registry_contracts();
 void linux_editor_page_lists_clear_without_document();
 void linux_editor_semantic_row_extents();
-void linux_editor_review_regressions();
+void keyed_row_replacement();
 void linux_editor_cooldown_group_dialog_transactions();
 void linux_editor_export_profile_checklist();
 void linux_editor_system_theme_restores_tab_class_colors();
@@ -90,11 +39,15 @@ void tasks_pick_loss_and_keys();
 #endif
 void linux_editor_field_error_contracts();
 void linux_editor_pending_automation_status_contracts();
+void binding_transactions();
+void application_transactions();
+void match_round_trips();
 void diagnostics_summary_raw_and_retry();
 void appearance_checks_diagnostics_both_modes();
 void automation_validate_json_is_a_dry_run();
 void linux_editor_calibration_layout_contracts();
 void linux_editor_black_accent_dialog_contracts();
+void linux_editor_appearance_preview_hit_map();
 void linux_editor_appearance_contrast_floor_dialog();
 void linux_editor_appearance_painted_pairs_dialog();
 void linux_editor_fixed_painters_in_real_tree();
@@ -121,85 +74,6 @@ void linux_editor_design_system_paint_contracts();
 void linux_editor_design_system_tab_and_glyph_contracts();
 
 namespace {
-namespace editor = layerc::editor;
-namespace core = layerc::core;
-namespace platform = layerc::platform;
-using layerc::test::expect;
-
-class Fixture final {
-public:
-  Fixture()
-      : temp_("layerc-editor-widget", layerc::test::EditorTestScope::widget,
-              "fixture control namespace is private") {
-    path = platform::profile_directory() / "fixture.json";
-  }
-  void store() {
-    auto profile = editor::make_new_profile();
-    profile.game.executable_name = "fixture.exe";
-    expect(platform::write_profile_file(path, core::serialize_profile_json(profile)).ok(),
-           "store only a private fixture");
-  }
-  std::filesystem::path path;
-private:
-  layerc::test::EditorTestEnvironment temp_;
-};
-
-struct Reply {
-  std::string label;
-  int attempts{};
-  bool delivered{};
-  std::function<void()> before;
-  std::string title;
-};
-Fl_Button *find_button(Fl_Group &group, const std::string &label) {
-  for (int i = 0; i < group.children(); ++i) {
-    auto *child = group.child(i);
-    if (auto *button = dynamic_cast<Fl_Button *>(child);
-        button && button->visible_r() && button->label() && label == button->label())
-      return button;
-    if (auto *nested = dynamic_cast<Fl_Group *>(child))
-      if (auto *button = find_button(*nested, label)) return button;
-  }
-  return nullptr;
-}
-void reply(void *data) {
-  auto &choice = *static_cast<Reply *>(data);
-  if (auto *modal = Fl::modal()) {
-    if (auto *button = find_button(*modal, choice.label)) {
-      if (choice.before) choice.before();
-      if (modal->label()) choice.title = modal->label();
-      choice.delivered = true; button->do_callback(); return;
-    }
-    if (++choice.attempts >= 100) { modal->hide(); return; }
-  } else if (++choice.attempts >= 100) return;
-  Fl::add_timeout(.01, reply, data);
-}
-class Answer final {
-public:
-  explicit Answer(std::string label, std::function<void()> before = {})
-      : choice_{std::move(label), 0, false, std::move(before), {}} {
-    Fl::add_timeout(.01, reply, &choice_);
-  }
-  ~Answer() { Fl::remove_timeout(reply, &choice_); }
-  [[nodiscard]] bool delivered() const { return choice_.delivered; }
-  // Title of the modal that received the answer; confirmations name their action.
-  [[nodiscard]] const std::string &title() const { return choice_.title; }
-private:
-  Reply choice_;
-};
-void show(editor::EditorApp &app) { app.build(); editor::EditorAppTestAccess::window(app).show(); Fl::check(); }
-// Lets a due autosave finish before a modal that an FLTK timer answers. The
-// autosave waits on the OS clock, so the two would otherwise race: a reply that
-// closes the modal first lets the save run before the confirmation's guard.
-void drain_autosave(editor::EditorApp &app) {
-  for (int spin = 0; spin < 500 && editor::EditorAppTestAccess::autosave_pending(app); ++spin)
-    Fl::wait(0.01);
-  expect(!editor::EditorAppTestAccess::autosave_pending(app), "the pending autosave completes");
-}
-void tab(editor::EditorApp &app, Fl_Group *group) {
-  editor::EditorAppTestAccess::show_page(app, group);
-}
-
 void empty_draft_save_and_reopen() {
   Fixture fixture;
   editor::EditorApp app;
@@ -318,6 +192,34 @@ void cooldowns_bindings_and_panels() {
          "Save refuses an invalid panel color and retains the field buffer");
   editor::EditorAppTestAccess::window(app).hide();
 }
+void invalid_selection_and_close() {
+  Fixture fixture; fixture.store();
+  editor::EditorApp app; show(app);
+  using Access = editor::EditorAppTestAccess;
+  app.command(editor::EditorCommand::add_cooldown);
+  auto *list = Access::cooldowns(app);
+  if (!expect(list && list->value() == 2, "the added cooldown is selected")) return;
+  auto *duration = Access::duration(app);
+  duration->value("unfinished");
+  app.field_changed(duration);
+  const auto generation = app.session.edit_generation();
+  const auto disk = layerc::test::read_file(fixture.path);
+  const auto unchanged = [&] {
+    return list->value() == 2 && std::string_view(duration->value()) == "unfinished" &&
+           Access::pending(app) && app.session.edit_generation() == generation &&
+           app.session.can_undo() && !app.session.can_redo() &&
+           layerc::test::read_file(fixture.path) == disk;
+  };
+  list->value(1);
+  list->do_callback();
+  expect(unchanged(), "failed selection restores the row without losing the edit");
+  Answer cancel("Cancel");
+  app.close_window();
+  expect(cancel.delivered() && Access::window(app).shown() && unchanged(),
+         "canceling close keeps the edit, selection, history and stored bytes");
+  Access::window(app).hide();
+}
+
 void dirty_cancel_discard_and_delete() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
@@ -358,356 +260,6 @@ void dirty_cancel_discard_and_delete() {
   }
   editor::EditorAppTestAccess::window(app).hide();
 }
-void automation_window_measured_layout() {
-  Fixture fixture;
-  fixture.store();
-  editor::EditorApp app;
-  show(app);
-  using Access = editor::EditorAppTestAccess;
-  Access::automation(app)->show();
-  Fl::check();
-  auto *win = Access::automation_window(app);
-  if (!expect(win != nullptr && Access::automation(app)->shown() && win->visible_r(),
-              "the automation window shows")) return;
-  // The page group is the measured AutomationContent: the group whose direct
-  // children include the view choice.
-  Fl_Group *content = nullptr;
-  Fl_Choice *view = nullptr;
-  const std::function<void(Fl_Group *)> find = [&](Fl_Group *group) {
-    if (content != nullptr || group == nullptr) return;
-    for (int i = 0; i < group->children(); ++i) {
-      auto *child = group->child(i);
-      if (child->label() != nullptr && std::string(child->label()) == "Automation view") {
-        content = group;
-        view = dynamic_cast<Fl_Choice *>(child);
-        return;
-      }
-    }
-    for (int i = 0; i < group->children(); ++i) find(group->child(i)->as_group());
-  };
-  find(win->as_group());
-  if (!expect(content != nullptr && view != nullptr, "the automation content group is found")) return;
-  struct Rect { int x, y, w, h; };
-  const auto rects_overlap = [](const Rect &a, const Rect &b) {
-    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  };
-  const auto check = [&](const char *tag) {
-    bool siblings_ok = true;
-    bool inside_ok = true;
-    const std::function<void(Fl_Group *)> walk = [&](Fl_Group *group) {
-      if (group == nullptr || !group->visible_r()) return;
-      std::vector<Fl_Widget *> visible;
-      for (int i = 0; i < group->children(); ++i) {
-        auto *child = group->child(i);
-        if (!child->visible_r() || child->w() <= 0 || child->h() <= 0) continue;
-        visible.push_back(child);
-        if (child->x() < group->x() || child->y() < group->y() ||
-            child->x() + child->w() > group->x() + group->w() ||
-            child->y() + child->h() > group->y() + group->h()) {
-          inside_ok = false;
-          std::fprintf(stderr, "outside parent (%s): \"%s\" at %d,%d %dx%d in group at %d,%d %dx%d\n",
-                       tag, child->label() ? child->label() : "", child->x(), child->y(),
-                       child->w(), child->h(), group->x(), group->y(), group->w(), group->h());
-        }
-        if (child->x() < content->x() || child->y() < content->y() ||
-            child->x() + child->w() > content->x() + content->w() ||
-            child->y() + child->h() > content->y() + content->h()) {
-          inside_ok = false;
-          std::fprintf(stderr, "outside content (%s): \"%s\" at %d,%d %dx%d content %dx%d\n", tag,
-                       child->label() ? child->label() : "", child->x(), child->y(), child->w(),
-                       child->h(), content->w(), content->h());
-        }
-      }
-      for (std::size_t a = 0; a < visible.size(); ++a)
-        for (std::size_t b = a + 1; b < visible.size(); ++b) {
-          const Rect ra{visible[a]->x(), visible[a]->y(), visible[a]->w(), visible[a]->h()};
-          const Rect rb{visible[b]->x(), visible[b]->y(), visible[b]->w(), visible[b]->h()};
-          if (rects_overlap(ra, rb)) {
-            siblings_ok = false;
-            std::fprintf(stderr, "overlap (%s): \"%s\" and \"%s\"\n", tag,
-                         visible[a]->label() ? visible[a]->label() : "",
-                         visible[b]->label() ? visible[b]->label() : "");
-          }
-        }
-      for (int i = 0; i < group->children(); ++i) walk(group->child(i)->as_group());
-    };
-    walk(content);
-    expect(siblings_ok, tag);
-    expect(inside_ok, tag);
-  };
-  check("automation basic view: measured siblings do not overlap and stay inside");
-  int area_x = 0, area_y = 0, area_w = 0, area_h = 0;
-  Fl::screen_work_area(area_x, area_y, area_w, area_h, win->screen_num());
-  expect(win->decorated_w() <= area_w && win->decorated_h() <= area_h,
-         "the automation window fits the work area");
-  for (int v = 1; v < 4; ++v) {
-    view->value(v);
-    view->do_callback();
-    Fl::check();
-    expect(Access::automation(app)->shown() && win->visible_r(), "automation window stays shown");
-    check(v == 1 ? "automation simulation view: measured siblings do not overlap and stay inside"
-        : v == 2 ? "automation advanced view: measured siblings do not overlap and stay inside"
-                 : "automation live view: measured siblings do not overlap and stay inside");
-  }
-  Access::automation(app)->hide();
-  Access::window(app).hide();
-}
-void main_window_three_slots() {
-  Fixture fixture;
-  fixture.store();
-  editor::EditorApp app;
-  show(app);
-  using Access = editor::EditorAppTestAccess;
-  auto &window = Access::window(app);
-  auto *content = Access::content(app);
-  // Layout flows store content coordinates in children (the same convention
-  // fltk_kit_metrics_tests edges() checks), so compare stored x/y directly.
-  const auto abs_x = [](const Fl_Widget *widget) { return widget->x(); };
-  const auto abs_y = [](const Fl_Widget *widget) { return widget->y(); };
-  struct Rect { int x, y, w, h; };
-  const auto rects_overlap = [](const Rect &a, const Rect &b) {
-    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  };
-  const auto visible_widgets = [](Fl_Group *group) {
-    std::vector<Fl_Widget *> result;
-    const std::function<void(Fl_Widget *)> walk = [&](Fl_Widget *widget) {
-      if (widget->visible_r()) result.push_back(widget);
-      if (auto *sub = widget->as_group())
-        for (int i = 0; i < sub->children(); ++i) walk(sub->child(i));
-    };
-    for (int i = 0; i < group->children(); ++i) walk(group->child(i));
-    return result;
-  };
-  const auto no_cross_group_overlap = [&](const char *message) {
-    std::vector<std::pair<Fl_Group *, std::vector<Fl_Widget *>>> pages;
-    for (int i = 0; i < content->children(); ++i) {
-      auto *page = content->child(i)->as_group();
-      if (page != nullptr && page->visible_r()) pages.emplace_back(page, visible_widgets(page));
-    }
-    bool overlap = false;
-    for (std::size_t a = 0; a < pages.size() && !overlap; ++a)
-      for (std::size_t b = a + 1; b < pages.size() && !overlap; ++b)
-        for (auto *wa : pages[a].second) {
-          const Rect ra{abs_x(wa), abs_y(wa), wa->w(), wa->h()};
-          for (auto *wb : pages[b].second) {
-            const Rect rb{abs_x(wb), abs_y(wb), wb->w(), wb->h()};
-            if (rects_overlap(ra, rb)) { overlap = true; break; }
-          }
-          if (overlap) break;
-        }
-    expect(!overlap, message);
-  };
-  const int wide_w = editor::kit::metric(editor::kit::Metric::preview_from) +
-                     editor::kit::metric(editor::kit::Metric::sidebar_max) +
-                     editor::kit::metric(editor::kit::Metric::slot_min) * 3 +
-                     editor::kit::metric(editor::kit::Metric::margin) * 4 +
-                     editor::kit::metric(editor::kit::Metric::gap_main) * 4 + editor::kit::scaled(100);
-  window.size(wide_w, editor::kit::scaled(800));
-  Fl::check();
-  expect(Access::preview(app) != nullptr && Access::preview(app)->visible_r(),
-         "the preview is visible at 1200 px wide");
-  editor::EditorAppTestAccess::show_page(app, Access::cooldown_tab(app));
-  auto *visual_group = Access::visual(app)->group();
-  auto *visual_summary = visual_group->children() > 0 ? visual_group->child(0) : nullptr;
-  expect(visual_summary != nullptr &&
-             abs_x(Access::cooldown_name(app)) < abs_x(visual_summary) &&
-             abs_x(visual_summary) < abs_x(Access::panel_name(app)),
-         "the three slots run cooldown, visual, panel left to right");
-  bool inside = true;
-  for (int i = 0; i < content->children() && inside; ++i) {
-    auto *page = content->child(i)->as_group();
-    if (page == nullptr || !page->visible_r()) continue;
-    for (auto *widget : visible_widgets(page)) {
-      if (abs_x(widget) < abs_x(page) || abs_y(widget) < abs_y(page) ||
-          abs_x(widget) + widget->w() > abs_x(page) + page->w() ||
-          abs_y(widget) + widget->h() > abs_y(page) + page->h()) {
-        inside = false;
-        std::fprintf(stderr, "outside extent: pageIndex %d page \"%s\" widget \"%s\" at %d,%d %dx%d page at %d,%d %dx%d\n",
-                     i, page->label() ? page->label() : "", widget->label() ? widget->label() : "",
-                     abs_x(widget), abs_y(widget), widget->w(), widget->h(), abs_x(page), abs_y(page),
-                     page->w(), page->h());
-      }
-    }
-  }
-  expect(inside, "every visible widget stays inside its page group's laid-out extent");
-  no_cross_group_overlap("visible widgets of different page groups do not overlap");
-  app.set_advanced_shown(false);
-  Fl::check();
-  no_cross_group_overlap("toggling advanced off keeps page groups overlap-free");
-  app.set_advanced_shown(true);
-  Fl::check();
-  no_cross_group_overlap("toggling advanced on keeps page groups overlap-free");
-  const auto lists_show_three_rows = [&](const char *message) {
-    const auto three_rows = [](Fl_Widget *list) {
-      if (list == nullptr)
-        return false;
-      int lw = 0, lh = 0;
-      list->measure_label(lw, lh);
-      return list->h() >= 3 * lh;
-    };
-    expect(three_rows(Access::cooldowns(app)) && three_rows(Access::items(app)), message);
-  };
-  lists_show_three_rows("cooldown and panel lists each show at least three rows at wide size");
-  const auto label_rects_clear = [&](const char *message) {
-    struct Entry {
-      Fl_Widget *widget;
-      Rect label;
-      Rect rect;
-    };
-    std::vector<Entry> entries;
-    const std::function<void(Fl_Widget *)> walk = [&](Fl_Widget *widget) {
-      if (auto *sub = widget->as_group())
-        for (int i = 0; i < sub->children(); ++i)
-          walk(sub->child(i));
-      if (!widget->visible_r() || widget->label() == nullptr || widget->label()[0] == '\0')
-        return;
-      int lw = 0, lh = 0;
-      widget->measure_label(lw, lh);
-      if (lw <= 0 || lh <= 0)
-        return;
-      Rect lr{};
-      const int align = widget->align();
-      if ((align & FL_ALIGN_INSIDE) != 0)
-        return;
-      if ((align & FL_ALIGN_TOP) != 0 && (align & FL_ALIGN_LEFT) != 0)
-        lr = Rect{widget->x(), widget->y() - lh, lw, lh};
-      else if ((align & FL_ALIGN_LEFT) != 0)
-        lr = Rect{widget->x() - lw - Fl::box_dw(widget->box()),
-                  widget->y() + std::max(0, (widget->h() - lh) / 2), lw, lh};
-      else
-        return;
-      entries.push_back(Entry{widget, lr, Rect{widget->x(), widget->y(), widget->w(), widget->h()}});
-    };
-    for (int i = 0; i < content->children(); ++i)
-      walk(content->child(i));
-    const auto related = [](Fl_Widget *a, Fl_Widget *b) {
-      for (Fl_Widget *p = b; p != nullptr; p = p->parent())
-        if (p == a)
-          return true;
-      for (Fl_Widget *p = a; p != nullptr; p = p->parent())
-        if (p == b)
-          return true;
-      return false;
-    };
-    bool clear = true;
-    for (const auto &entry : entries) {
-      if (!clear)
-        break;
-      for (const auto &other : entries) {
-        if (&other == &entry || related(entry.widget, other.widget))
-          continue;
-        if (rects_overlap(entry.label, other.rect) || rects_overlap(entry.label, other.label)) {
-          clear = false;
-          std::fprintf(stderr, "label overlap: \"%s\" label rect %d,%d %dx%d vs \"%s\"\n",
-                       entry.widget->label(), entry.label.x, entry.label.y, entry.label.w,
-                       entry.label.h, other.widget->label() ? other.widget->label() : "");
-          break;
-        }
-      }
-    }
-    expect(clear, message);
-  };
-  label_rects_clear("no visible label overlaps another widget or label at wide size");
-  window.size(editor::kit::scaled(1200), editor::kit::scaled(800));
-  Fl::check();
-  editor::EditorAppTestAccess::show_page(app, Access::cooldown_tab(app));
-  Fl::check();
-  Fl_Widget *save_button = nullptr;
-  const std::function<void(Fl_Widget *)> find_save = [&](Fl_Widget *widget) {
-    if (save_button == nullptr && widget->label() != nullptr &&
-        (std::string(widget->label()) == "&Save" || std::string(widget->label()) == "Save"))
-      save_button = widget;
-    if (auto *sub = widget->as_group())
-      for (int i = 0; i < sub->children(); ++i)
-        find_save(sub->child(i));
-  };
-  find_save(content);
-  const int save_rel_bottom =
-      save_button ? save_button->y() + save_button->h() -
-                        (content->y() - content->yposition())
-                  : -1;
-  const int viewport_h = content->h();
-  const int margin = editor::kit::metric(editor::kit::Metric::margin);
-  int laid_bottom = 0;
-  for (int index = 0; index < content->children(); ++index) {
-    const Fl_Widget *child = content->child(index);
-    laid_bottom = std::max(laid_bottom, child->y() + child->h() -
-                                            (content->y() - content->yposition()));
-  }
-  expect(content->xposition() >= 0 && content->yposition() >= 0,
-         "relayout leaves the scroll positions non-negative");
-  {
-    // The scroll origin marker is the first child, placed at the origin on
-    // every layout, and never a label or accessible element.
-    const Fl_Widget *marker = content->children() > 0 ? content->child(0) : nullptr;
-    expect(marker != nullptr && marker->w() == 1 && marker->h() == 1 &&
-               marker->box() == FL_NO_BOX && (marker->label() == nullptr || *marker->label() == '\0') &&
-               marker->x() == content->x() - content->xposition() &&
-               marker->y() == content->y() - content->yposition(),
-           "the scroll origin marker sits at the content origin after relayout");
-    for (Fl_Hold_Browser *list : {Access::profiles(app), Access::items(app)})
-      expect(list != nullptr && list->has_scrollbar() == Fl_Browser_::VERTICAL,
-             "sidebar lists never show a horizontal scrollbar");
-  }
-  if (content->yposition() == 0) {
-    Fl_Widget *first_sidebar_button = nullptr;
-    const std::function<void(Fl_Widget *)> find_first = [&](Fl_Widget *widget) {
-      if (first_sidebar_button != nullptr) return;
-      if (widget->label() != nullptr && widget->visible_r() &&
-          (std::string(widget->label()) == "&New" ||
-           std::string(widget->label()) == "New"))
-        first_sidebar_button = widget;
-      if (auto *sub = widget->as_group())
-        for (int i = 0; i < sub->children(); ++i) find_first(sub->child(i));
-    };
-    find_first(content);
-    expect(first_sidebar_button != nullptr &&
-               first_sidebar_button->y() == content->y() + margin,
-           "with no scroll offset the first sidebar button sits at the top margin");
-  }
-  if (laid_bottom <= viewport_h) {
-    content->position(0, 0);
-    Fl::check();
-    expect(save_button != nullptr && save_rel_bottom <= viewport_h &&
-               save_button->visible_r(),
-           "at 1200x800 the grown window shows all content without scrolling and "
-           "Save is inside the viewport");
-  } else {
-    const int target = std::max(0, laid_bottom + margin - viewport_h);
-    content->scroll_to(content->xposition(), target);
-    Fl::check();
-    const int inner_bottom =
-        content->y() + content->h() -
-        (content->hscrollbar.visible() ? content->hscrollbar.h() : 0);
-    expect(save_button != nullptr && save_button->y() >= content->y() &&
-               save_button->y() + save_button->h() <= inner_bottom,
-           "when the needed height exceeds the work area, scrolling to the end "
-           "brings Save inside the viewport");
-  }
-  window.size(editor::kit::metric(editor::kit::Metric::preview_from) - editor::kit::scaled(50), editor::kit::scaled(800));
-  Fl::check();
-  expect(Access::preview(app) == nullptr || !Access::preview(app)->visible_r(),
-         "the preview hides at 900 px wide");
-  editor::EditorAppTestAccess::show_page(app, Access::panel_tab(app));
-  Fl_Widget *position_button = nullptr;
-  const std::function<void(Fl_Widget *)> find_button = [&](Fl_Widget *widget) {
-    if (widget->label() != nullptr && std::string(widget->label()).starts_with("Position on window"))
-      position_button = widget;
-    if (auto *sub = widget->as_group())
-      for (int i = 0; i < sub->children(); ++i) find_button(sub->child(i));
-  };
-  find_button(Access::panel_tab(app));
-  auto *panel_group = Access::panel_tab(app);
-  expect(position_button != nullptr && position_button->visible_r() &&
-             abs_x(position_button) >= abs_x(panel_group) && abs_y(position_button) >= abs_y(panel_group) &&
-             abs_x(position_button) + position_button->w() <= abs_x(panel_group) + panel_group->w() &&
-             abs_y(position_button) + position_button->h() <= abs_y(panel_group) + panel_group->h(),
-         "Position on window stays inside the panel group at 900 px wide");
-  lists_show_three_rows("cooldown and panel lists each show at least three rows at 900 px wide");
-  label_rects_clear("no visible label overlaps another widget or label at 900 px wide");
-  window.hide();
-}
-
 void capture_cancel_and_small_window() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
@@ -800,9 +352,15 @@ void menus_follow_document_history_and_context() {
            "menu deletion obeys dirty-cancel and preserves the store");
   }
   activate_menu(bar, "&View/&Cooldowns");
+  const auto generation = app.session.edit_generation();
+  const auto stored = layerc::test::read_file(app.session.document().path());
   editor::EditorAppTestAccess::duration(app)->value("nan"); app.field_changed(editor::EditorAppTestAccess::duration(app));
+  activate_menu(bar, "&Bindings/Add &mouse");
   activate_menu(bar, "&View/&Panels");
-  expect(std::string(editor::EditorAppTestAccess::duration(app)->value()) == "nan", "menu navigation retains an invalid local field buffer");
+  expect(std::string_view(editor::EditorAppTestAccess::duration(app)->value()) == "nan" &&
+             editor::EditorAppTestAccess::pending(app) && generation == app.session.edit_generation() &&
+             layerc::test::read_file(app.session.document().path()) == stored,
+         "menu binding and navigation preserve invalid input, history and stored bytes");
   activate_menu(bar, "&Edit/&Undo");
   expect(std::string(editor::EditorAppTestAccess::duration(app)->value()) != "nan", "menu Undo explicitly discards invalid text");
   editor::EditorAppTestAccess::window(app).hide();
@@ -837,17 +395,33 @@ void context_rows_and_fixed_menu_geometry() {
          !overlaps(cooldown_group, panel_group),
          "page groups lie inside the content with empty labels and no overlap");
   auto &bar = editor::EditorAppTestAccess::menus(app)->bar();
-  editor::EditorAppTestAccess::window(app).size(640, 480); Fl::check();
+  auto &window = editor::EditorAppTestAccess::window(app);
+  const int width = editor::kit::scaled(1000);
+  const int height = editor::kit::scaled(600);
+  window.size(width, height);
+  expect(window.w() == width && window.h() == height,
+         "a user resize lays out the viewport without expanding it again");
+  Fl::check();
+  expect(content->scrollbar.visible(), "a short viewport scrolls to the remaining controls");
+  app.command(editor::EditorCommand::profile_page);
+  Fl::check();
+  auto *field = Fl::focus();
+  if (expect(field && profile_group->contains(field), "View Profile focuses a profile field")) {
+    content->scroll_to(0, editor::kit::scaled(200));
+    Fl::check();
+    expect(Fl::focus() == field && field->y() < content->y(),
+           "manual scrolling can hide the focused field");
+    app.command(editor::EditorCommand::profile_page);
+    expect(Fl::focus() == field && field->y() >= content->y() &&
+               field->y() + field->h() <= content->y() + content->h(),
+           "repeating View Profile reveals the already-focused field");
+  }
   const int bar_y = bar.y();
-  std::fprintf(stderr, "menu geometry: bar_y %d bar %d,%d %dx%d window %dx%d content %d,%d %dx%d barHeight %d\n",
-               bar_y, bar.x(), bar.y(), bar.w(), bar.h(), editor::EditorAppTestAccess::window(app).w(),
-               editor::EditorAppTestAccess::window(app).h(), editor::EditorAppTestAccess::content(app)->x(),
-               editor::EditorAppTestAccess::content(app)->y(), editor::EditorAppTestAccess::content(app)->w(),
-               editor::EditorAppTestAccess::content(app)->h(), editor::EditorMenus::bar_height);
-  expect(bar_y == 0 && bar.y() == 0 && bar.w() == editor::EditorAppTestAccess::window(app).w() &&
+  expect(bar_y == 0 && bar.y() == 0 && bar.h() == editor::EditorMenus::bar_height &&
+         bar.w() == editor::EditorAppTestAccess::window(app).w() &&
          editor::EditorAppTestAccess::content(app)->y() == bar.h() &&
          editor::EditorAppTestAccess::content(app)->h() > 0 &&
-         editor::EditorAppTestAccess::content(app)->y() + editor::EditorAppTestAccess::content(app)->h() <=
+         editor::EditorAppTestAccess::content(app)->y() + editor::EditorAppTestAccess::content(app)->h() ==
              editor::EditorAppTestAccess::window(app).h(),
          "the top-level menu remains fixed above the small scrolling viewport");
   Fl_Menu_Button context(0, 0, 0, 0);
@@ -886,6 +460,32 @@ void document_shortcuts_and_native_text_keys() {
          "the shared shortcut dispatcher durably saves accepted edits");
   editor::EditorAppTestAccess::window(app).hide();
 }
+void document_f2_selects_name_fields() {
+  Fixture fixture; fixture.store();
+  editor::EditorApp app; show(app);
+  using Access = editor::EditorAppTestAccess;
+  auto *menus = Access::menus(app);
+  auto *cooldown_name = Access::cooldown_name(app);
+  auto *name = Access::name(app);
+  const auto fully_selected = [](Fl_Input *field) {
+    return field && Fl::focus() == field && field->insert_position() == field->size() &&
+           field->size() > 0 && field->mark() == 0;
+  };
+  (void)menus->shortcut('2', FL_CTRL);
+  (void)menus->shortcut(FL_F + 2, 0);
+  expect(fully_selected(cooldown_name),
+         "Ctrl+2 then F2 focuses the cooldown name with its full text selected");
+  const int selected = Access::cooldowns(app)->value();
+  (void)menus->shortcut('1', FL_CTRL);
+  (void)menus->shortcut(FL_F + 2, 0);
+  expect(fully_selected(name) && selected > 0 && Access::cooldowns(app)->value() == selected,
+         "Ctrl+1 then F2 focuses the profile name fully selected and keeps the cooldown selection");
+  expect(Access::profiles(app)->take_focus() != 0, "the profile list accepts focus before F2");
+  (void)menus->shortcut(FL_F + 2, 0);
+  expect(fully_selected(name), "F2 with the profile list focused selects the full profile name");
+  expect(!app.session.has_unsaved_changes(), "F2 name selection leaves no unsaved changes");
+  Access::window(app).hide();
+}
 
 // A real key event reaches the focused input before its window; document
 // undo must still win over the field's own local undo buffer.
@@ -909,309 +509,6 @@ void routed_ctrl_z_precedes_field_undo() {
   Fl::e_state = 0;
   editor::EditorAppTestAccess::window(app).hide();
 }
-Fl_Widget *find_control(Fl_Group &group, const std::string_view label) {
-  for (int i = 0; i < group.children(); ++i) {
-    auto *child = group.child(i);
-    if (child->label() && label == child->label()) return child;
-    if (auto *nested = dynamic_cast<Fl_Group *>(child))
-      if (auto *found = find_control(*nested, label)) return found;
-  }
-  return nullptr;
-}
-template <typename Widget>
-Widget &automation_control(editor::EditorApp &app, const std::string_view label) {
-  auto *widget = dynamic_cast<Widget *>(find_control(*editor::EditorAppTestAccess::automation(app)->group(), label));
-  expect(widget != nullptr, "the automation page owns the named control");
-  return *widget;
-}
-void automation_history_and_invalid_properties() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
-  app.command(editor::EditorCommand::automation);
-  expect(editor::EditorAppTestAccess::automation(app)->shown(), "Tools Automation opens the tool window");
-  auto &create = automation_control<Fl_Button>(app, "New automation");
-  create.do_callback();
-  expect(app.session.document().automation() && app.session.can_undo(),
-         "a blank preset goes through document history");
-  auto &palette = automation_control<Fl_Choice>(app, "Node palette");
-  palette.value(0);
-  automation_control<Fl_Button>(app, "Add node").do_callback();
-  expect(app.session.document().automation()->automations.front().rules.size() == 1,
-         "the node palette adds a validated input rule");
-  const auto graph_before = editor::automation_graph_json(app.session.document().automation());
-  auto &priority = automation_control<Fl_Input>(app, "Priority");
-  priority.value("bad"); priority.do_callback();
-  automation_control<Fl_Button>(app, "Apply properties").do_callback();
-  expect(editor::automation_graph_json(app.session.document().automation()) == graph_before &&
-         std::string(priority.value()) == "bad" && !app.save(),
-         "invalid properties stay local and Save cannot publish them");
-  editor::EditorAppTestAccess::automation(app)->close();
-  expect(editor::EditorAppTestAccess::automation(app)->shown() && std::string(priority.value()) == "bad",
-         "invalid automation fields keep the Automation window open on Close without discarding text");
-  tab(app, editor::EditorAppTestAccess::cooldown_tab(app));
-  expect(editor::EditorAppTestAccess::automation(app)->shown(),
-         "invalid automation fields block main-window navigation");
-  app.command(editor::EditorCommand::undo);
-  expect(editor::automation_graph_json(app.session.document().automation()) == graph_before && std::string(priority.value()) != "bad",
-         "Undo explicitly discards the invalid property buffer without undoing the graph");
-  app.command(editor::EditorCommand::undo);
-  expect(app.session.document().automation()->automations.front().rules.empty(),
-         "the next Undo reverses the accepted palette edit");
-  app.command(editor::EditorCommand::redo);
-  expect(editor::automation_graph_json(app.session.document().automation()) == graph_before, "Redo restores the accepted graph");
-  auto &name = automation_control<Fl_Input>(app, "Automation name");
-  name.value("A/B & Unicode Δ"); name.do_callback();
-  automation_control<Fl_Button>(app, "Apply properties").do_callback();
-  expect(app.session.document().automation()->automations.front().name == "A/B & Unicode Δ",
-         "Apply properties accepts UTF-8 names without menu-label parsing");
-  expect(app.save() && !app.session.has_unsaved_changes(), "Save durably publishes the automation sidecar");
-  const auto saved = editor::automation_graph_json(app.session.document().automation());
-  expect(!app.session.open_path(fixture.path) && editor::automation_graph_json(app.session.document().automation()) == saved,
-         "the saved graph reopens byte-stably through the durable store");
-  editor::EditorAppTestAccess::window(app).hide();
-}
-void automation_tool_window_lifecycle() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
-  auto &automation = *editor::EditorAppTestAccess::automation(app);
-  expect(automation.group() == nullptr, "the Automation window builds no controls until requested");
-  app.command(editor::EditorCommand::automation);
-  auto *page = automation.group();
-  if (!expect(page && automation.shown(), "Tools > Automation... shows the tool window")) return;
-  auto *window = page->window();
-  expect(window != app.main_window() && !window->modal() &&
-             std::string(window->label()) == "Automation \u2014 LayerE",
-         "the tool window is a separate modeless window with the spec caption");
-  auto *close = dynamic_cast<Fl_Button *>(find_control(*window, "Close"));
-  if (!expect(close != nullptr, "the tool window has a Close button")) return;
-  close->do_callback();
-  expect(!automation.shown(), "Close hides the tool window when nothing is pending");
-  app.command(editor::EditorCommand::automation);
-  expect(automation.shown() && automation.group() == page, "reopening reuses the built controls");
-  editor::EditorAppTestAccess::window(app).hide();
-  automation.hide();
-}
-void automation_json_and_simulator_lifetime() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
-  app.command(editor::EditorCommand::automation);
-  automation_control<Fl_Button>(app, "New automation").do_callback();
-  const auto accepted = editor::automation_graph_json(app.session.document().automation());
-  const auto disk_before = layerc::test::read_file(fixture.path);
-  auto &view = automation_control<Fl_Choice>(app, "Automation view");
-  view.value(2); view.do_callback();
-  auto &json = automation_control<Fl_Multiline_Input>(app, "Advanced automation JSON");
-  expect(std::string_view(json.value()).find('\r') == std::string_view::npos &&
-             std::string_view(json.value()).find('\n') != std::string_view::npos,
-         "Advanced JSON shows plain lines, never CR glyphs");
-  json.value("{invalid"); json.do_callback();
-  automation_control<Fl_Button>(app, "Validate / Apply JSON").do_callback();
-  expect(editor::automation_graph_json(app.session.document().automation()) == accepted && !app.save() &&
-         layerc::test::read_file(fixture.path) == disk_before &&
-         std::string(editor::EditorAppTestAccess::status(app)->value()).find("Invalid automation JSON") != std::string::npos,
-         "JSON parser refusal preserves the accepted graph and every durable byte");
-  view.value(1); view.do_callback();
-  expect(view.value() == 2 && std::string(json.value()) == "{invalid",
-         "a failed view change preserves invalid JSON");
-  app.command(editor::EditorCommand::undo);
-  auto replacement = app.session.document().automation();
-  if (!replacement || replacement->automations.empty()) {
-    expect(false, "undo leaves the accepted automation available for JSON editing");
-    return;
-  }
-  replacement->automations.front().name = "Applied JSON";
-  const auto text = editor::automation_graph_json(replacement);
-  json.value(text.c_str()); json.do_callback();
-  automation_control<Fl_Button>(app, "Validate / Apply JSON").do_callback();
-  expect(editor::automation_graph_json(app.session.document().automation()) == text,
-         "validated advanced JSON uses the same document transaction as Basic");
-  view.value(1); view.do_callback();
-  auto &state = automation_control<Fl_Multiline_Output>(app, "Simulator state");
-  expect(std::string(state.value()).find("Events: 0/1") == 0,
-         "the simulator seeds sessionStarted and does not run the real daemon");
-  automation_control<Fl_Button>(app, "Step").do_callback();
-  expect(std::string(state.value()).find("Events: 1/1") == 0, "Step consumes one deterministic root");
-  auto &fields = automation_control<Fl_Input>(app, "Fields: name=JSON; ...");
-  fields.value("nonsense");
-  automation_control<Fl_Button>(app, "Add event").do_callback();
-  expect(std::string(state.value()).find("Events: 1/1") == 0,
-         "invalid synthetic fields cannot append a partial event");
-  fields.value("");
-  automation_control<Fl_Button>(app, "Add event").do_callback();
-  expect(std::string(state.value()).find("Events: 1/2") == 0, "a valid event appends at virtual time");
-  auto &play = automation_control<Fl_Button>(app, "Play");
-  play.do_callback();
-  expect(std::string(play.label()) == "Pause", "Play owns its scheduled timeout");
-  view.value(0); view.do_callback();
-  expect(std::string(play.label()) == "Play", "leaving the simulator cancels playback immediately");
-  const auto before_wait = std::string(state.value());
-  Fl::wait(.05);
-  expect(std::string(state.value()) == before_wait,
-         "a hidden simulator cannot keep advancing on an orphaned timeout");
-  view.value(1); view.do_callback();
-  automation_control<Fl_Choice>(app, "Speed").value(2);
-  play.do_callback();
-  // A monotonic deadline, not an iteration count: Fl::wait returns early on
-  // any message, and a loaded runner can delay the 25 ms tick.
-  for (const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-       std::string(play.label()) == "Pause" && std::chrono::steady_clock::now() < end;)
-    Fl::wait(.02);
-  expect(std::string(play.label()) == "Play" && std::string(state.value()).find("Events: 2/2") == 0,
-         "playback consumes the remaining event and becomes idle without polling");
-  automation_control<Fl_Button>(app, "Reset").do_callback();
-  play.do_callback();
-  editor::EditorAppTestAccess::window(app).hide(); // destruction removes the owned timeout before FLTK frees its widgets
-}
-void automation_trace_disconnect() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
-  app.command(editor::EditorCommand::automation);
-  auto &view = automation_control<Fl_Choice>(app, "Automation view");
-  view.value(3); view.do_callback();
-  auto &record = automation_control<Fl_Check_Button>(
-      app, "Record authenticated LayerD trace (saved profile only)");
-  auto &status = automation_control<Fl_Multiline_Output>(app, "Live trace status");
-  const auto before = editor::automation_graph_json(app.session.document().automation());
-  const auto disk = layerc::test::read_file(fixture.path);
-  record.value(1); record.do_callback();
-  for (const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(1600);
-       record.value() && std::chrono::steady_clock::now() < end;)
-    Fl::wait(.02);
-  expect(!record.value() && std::string(status.value()).find("Unavailable:") == 0 &&
-             std::string(editor::EditorAppTestAccess::status(app)->value()).find("Automation trace unavailable") == 0,
-         "missing authenticated daemon is visible and stops the trace worker");
-  expect(editor::automation_graph_json(app.session.document().automation()) == before &&
-             layerc::test::read_file(fixture.path) == disk && !app.session.has_unsaved_changes(),
-         "trace failure changes neither the document nor its durable profile");
-  record.value(1); record.do_callback();
-  view.value(0); view.do_callback();
-  expect(!record.value() && std::string(status.value()).find("Stopped.") == 0,
-         "leaving trace view joins its owned worker and cancels the UI timer");
-  Fl::wait(.05);
-  expect(std::string(status.value()).find("Stopped.") == 0, "no orphaned callback changes hidden status");
-  editor::EditorAppTestAccess::window(app).hide();
-}
-
-template <typename Widget>
-Widget &visual_control(editor::EditorApp &app, const std::string_view label) {
-  auto *widget = dynamic_cast<Widget *>(find_control(*editor::EditorAppTestAccess::visual(app)->group(), label));
-  expect(widget != nullptr, "the visual page owns the named control");
-  if (widget == nullptr) {
-    static Widget fallback(0, 0, 1, 1, "");
-    return fallback;
-  }
-  return *widget;
-}
-void editor_file_chooser_routing() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app;
-#ifdef _WIN32
-  editor::WindowsWindowDecorator decorator;
-#endif
-  show(app);
-  using editor::FilePromptStage;
-  unsigned native{}, prompts{};
-  bool prerequisite = true;
-  std::string title;
-  editor::set_native_file_presenter_for_test([&](const auto &request, const std::string &directory) {
-    ++native;
-    expect(prerequisite && request.title == title, "the native presenter receives the requested action after its prerequisite");
-    if (title == "Choose the game application")
-      expect(directory.empty(), "Browse application does not remember a directory");
-    return std::nullopt;
-  });
-  editor::set_file_prompt_observer_for_test([&](const auto &view, const auto stage) {
-    ++prompts;
-    expect(stage == FilePromptStage::shown_and_verified && view.window.label() &&
-               title == view.window.label() && prerequisite,
-           "the correct privacy prompt follows the action's other dialogs");
-    view.cancel.do_callback();
-  });
-  struct ResetSeams {
-    ~ResetSeams() {
-      editor::set_native_file_presenter_for_test({});
-      editor::set_file_prompt_observer_for_test({});
-    }
-  } reset;
-  const auto run = [&](std::string name, const auto &choose) {
-    title = std::move(name);
-    const auto previous = native, prompted = prompts;
-    choose();
-    if (editor::editor_capture_exclusion_requested())
-      expect(native == previous && prompts == prompted + 1,
-             "routing with exclusion on cannot reach the native presenter without the privacy prompt");
-    else
-      expect(native == previous + 1 && prompts == prompted,
-             "routing with exclusion off calls the native presenter directly");
-  };
-  const auto routes = [&] {
-    run("Import JSON or LayerC profile pack", [&] { app.import_profiles(); });
-    run("Export base JSON only", [&] { app.export_profile(false); });
-    run("Export complete profile pack", [&] {
-      prerequisite = false;
-      Answer selection("&Export", [&] { prerequisite = true; });
-      app.export_profile(true);
-      expect(selection.delivered(), "Export pack shows the profile checklist first");
-    });
-#ifdef _WIN32
-    tab(app, editor::EditorAppTestAccess::profile_tab(app));
-    if (auto *browse = find_button(*app.main_window(), "&Browse..."))
-      run("Choose the game application", [&] { browse->do_callback(); });
-    else expect(false, "the Windows Profile page has the native Browse action");
-#endif
-    app.command(editor::EditorCommand::automation);
-    run("Load automation trace", [&] { automation_control<Fl_Button>(app, "Load trace...").do_callback(); });
-    auto &view = automation_control<Fl_Choice>(app, "Automation view");
-    view.value(1); view.do_callback();
-    automation_control<Fl_Button>(app, "Add event").do_callback();
-    run("Save automation trace", [&] {
-      prerequisite = false;
-      Answer consent("Save", [&] { prerequisite = true; });
-      automation_control<Fl_Button>(app, "Save trace...").do_callback();
-      expect(consent.delivered() && consent.title() == "Save simulator trace",
-             "Save trace warns about user-authored strings before opening file choice");
-    });
-  };
-  routes();
-#ifdef _WIN32
-  editor::set_editor_capture_exclusion(true);
-  routes();
-  editor::set_editor_capture_exclusion(false);
-#endif
-}
-
-#ifdef _WIN32
-void calibration_confirms_separate_window_only_when_exclusion_requested() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app;
-  editor::WindowsWindowDecorator decorator;
-  show(app);
-  app.command(editor::EditorCommand::visual_page);
-  auto &calibrate = visual_control<Fl_Button>(app, "Calibrate...");
-  {
-    editor::set_editor_capture_exclusion(true);
-    Answer cancel("Cancel", [&] {
-      auto *modal = Fl::modal();
-      expect(modal && find_button(*modal, "Open calibration...") &&
-                 find_control(*modal, "Calibration opens in a separate window that screen capture can show."),
-             "calibration names the separate capturable window before proceeding");
-    });
-    calibrate.do_callback();
-    expect(cancel.delivered() && cancel.title() == "Open calibration" &&
-               editor::EditorAppTestAccess::tasks_window(app) == nullptr,
-           "Cancel prevents calibration target selection and launch");
-  }
-  editor::set_editor_capture_exclusion(false);
-  {
-    Answer unexpected("Cancel");
-    calibrate.do_callback();
-    const auto *window = editor::EditorAppTestAccess::tasks_window(app);
-    expect(!unexpected.delivered() && window && window->shown(),
-           "exclusion off proceeds into the ordinary calibration target selection without asking");
-  }
-}
-#endif
-
 void application_field_and_turn_on_contracts() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
@@ -1300,10 +597,16 @@ void advanced_view_toggle_contracts() {
   app.command(editor::EditorCommand::visual_page);
   auto &isolated = visual_control<Fl_Check_Button>(app, "Isolate capture");
   expect(!isolated.visible_r(), "isolate capture starts hidden");
-  app.command(editor::EditorCommand::advanced_view);
-  expect(app.advanced_shown(), "the command shows advanced settings");
-  expect(isolated.visible_r(), "isolate capture appears with advanced settings");
   auto *menus = editor::EditorAppTestAccess::menus(app);
+  auto *code = editor::EditorAppTestAccess::key_code(app);
+  expect(!code->visible_r(), "scan code is hidden before enabling the advanced bindings");
+  activate_menu(menus->bar(), "&View/Show &advanced settings");
+  expect(app.advanced_shown(), "the menu shows advanced settings");
+  expect(isolated.visible_r(), "isolate capture appears with advanced settings");
+  activate_menu(menus->bar(), "&View/&Bindings");
+  const auto *bindings = editor::EditorAppTestAccess::binding_tab(app);
+  expect(code->visible_r() && code->active_r() && Fl::focus() && bindings->contains(Fl::focus()),
+         "the Bindings menu moves focus into the group with the scan code available");
   const int index = menus->bar().find_index("&View/Show &advanced settings");
   expect(index >= 0 && (menus->bar().menu()[index].flags & FL_MENU_VALUE) != 0,
          "the menu item follows the advanced view");
@@ -1325,423 +628,6 @@ void advanced_view_toggle_contracts() {
          "the menu item unchecks when advanced settings hide");
   editor::EditorAppTestAccess::window(app).hide();
 }
-void visual_page_history_and_cancel() {
-  Fixture fixture;
-  editor::EditorApp bare_app;
-  bare_app.build();
-  fixture.store();
-  expect(editor::EditorAppTestAccess::visual(bare_app)->group()->children() == 0,
-         "Visual controls are created only once a document is open");
-  editor::EditorApp app; show(app);
-  expect(app.session.has_document(), "show opens the only private fixture");
-  expect(editor::EditorAppTestAccess::visual(app)->group()->children() > 0,
-         "Visual controls exist once a document is open");
-  app.command(editor::EditorCommand::visual_page);
-  expect(editor::EditorAppTestAccess::visual(app)->group()->visible(), "View Visual opens the real page");
-  const auto profile = app.session.document().profile();
-  const auto id = profile.cooldowns.front().id;
-  auto seed = editor::CalibrationModel::open(profile, id, std::nullopt);
-  expect(seed.has_value(), "visual seed uses the selected cooldown");
-  auto built = seed->build_result(seed->initial_controls(), {});
-  expect(std::holds_alternative<core::VisualProfile>(built), "pixel calibration produces a valid module");
-  auto prepared = app.session.prepare_calibration(id, std::get<core::VisualProfile>(built), {},
-      [] { return editor::SharedObservationChoice::update_shared; });
-  auto *accepted = std::get_if<editor::AcceptedCalibration>(&prepared);
-  expect(accepted != nullptr && !app.session.apply_calibration(std::move(*accepted)),
-         "apply the validated visual draft");
-  app.refresh();
-  auto &enabled = visual_control<Fl_Check_Button>(app, "Enabled");
-  enabled.value(0); enabled.do_callback();
-  expect(!editor::find_visual_trigger(*app.session.document().visual(), id)->enabled,
-         "Enabled updates the complete visual draft");
-  app.command(editor::EditorCommand::undo);
-  expect(editor::find_visual_trigger(*app.session.document().visual(), id)->enabled,
-         "document Undo restores the trigger");
-  drain_autosave(app);
-  {
-    Answer remove("Remove trigger");
-    visual_control<Fl_Button>(app, "Remove trigger").do_callback();
-    expect(remove.delivered() && remove.title() == "Remove visual trigger",
-           "Remove has an explicit titled confirmation");
-  }
-  expect(!app.session.document().visual(), "Remove erases the unreferenced observation and trigger");
-  app.command(editor::EditorCommand::undo);
-  expect(app.session.document().visual().has_value(), "Undo restores the removed visual module");
-  const auto before = *app.session.document().visual();
-#ifndef _WIN32
-  {
-    Answer cancel("&Cancel");
-    visual_control<Fl_Button>(app, "Calibrate...").do_callback();
-    expect(cancel.delivered(), "calibration Cancel belongs to the real modal");
-  }
-  expect(*app.session.document().visual() == before &&
-         std::string(editor::EditorAppTestAccess::status(app)->value()).find("Calibration cancelled") == 0,
-         "Cancel preserves the complete unsaved visual draft and explains no writes");
-#else
-  editor::CalibrationModel seed_for_cancel = std::move(*seed);
-  const editor::CalibrationHost host{
-      .report = [&](editor::StatusKind kind, const std::string &text) { app.report(kind, text); },
-      .resolve_target = [] { return std::optional<editor::TaskCandidate>{}; },
-      .owner_window = reinterpret_cast<std::uintptr_t>(fl_xid(app.main_window())),
-      .wait = [](std::chrono::milliseconds) {
-        expect(false, "declining the target does not start the calibration pump");
-        return true;
-      },
-  };
-  const auto declined = editor::run_platform_calibration(
-      host, app.session.document(), id, std::move(seed_for_cancel),
-      [](const editor::CalibrationDraft &) -> editor::CalibrationAcceptance {
-        return std::string("Unexpected Apply");
-      }, {});
-  expect(std::get<editor::CalibrationEnd>(declined) == editor::CalibrationEnd::reported &&
-             *app.session.document().visual() == before,
-         "Windows target cancellation never opens the helper or edits the draft");
-#endif
-  app.set_advanced_shown(true);
-  auto &isolated = visual_control<Fl_Check_Button>(app, "Isolate capture");
-  isolated.value(1); isolated.do_callback();
-  if constexpr (editor::windows_editor_keys) {
-    expect(app.session.document().profile().visual_runtime == core::VisualRuntime::isolated &&
-               std::string_view(visual_control<Fl_Multiline_Output>(app,
-                   "Visual availability / preservation").value()).find("Job-bounded worker") != std::string_view::npos,
-           "Windows isolated runtime is retained and explains the worker");
-  } else {
-    expect(app.session.document().profile().visual_runtime == core::VisualRuntime::isolated &&
-            std::string(visual_control<Fl_Multiline_Output>(app,
-                "Visual availability / preservation").value()).find("Unavailable:") != std::string::npos,
-            "unsupported isolated runtime is retained with an explicit reason");
-  }
-  app.command(editor::EditorCommand::undo);
-  expect(app.session.document().profile().visual_runtime == core::VisualRuntime::inline_process,
-         "runtime setting participates in document history");
-  app.set_advanced_shown(false);
-  editor::EditorAppTestAccess::window(app).hide();
-}
-void visual_remove_refuses_nested_selection_change() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
-  app.command(editor::EditorCommand::add_cooldown);
-  app.command(editor::EditorCommand::visual_page);
-  const auto profile = app.session.document().profile();
-  for (const auto &cooldown : profile.cooldowns) {
-    auto seed = editor::CalibrationModel::open(profile, cooldown.id, app.session.document().visual());
-    auto built = seed->build_result(seed->initial_controls(), {});
-    expect(std::holds_alternative<core::VisualProfile>(built), "seed each private visual assignment");
-    auto prepared = app.session.prepare_calibration(cooldown.id,
-        std::get<core::VisualProfile>(built), {},
-        [] { return editor::SharedObservationChoice::update_shared; });
-    auto *accepted = std::get_if<editor::AcceptedCalibration>(&prepared);
-    expect(accepted != nullptr && !app.session.apply_calibration(std::move(*accepted)),
-           "apply each private assignment");
-  }
-  app.refresh();
-  // The group follows the cooldown list's selection.
-  auto *cooldowns = editor::EditorAppTestAccess::cooldowns(app);
-  const auto select = [&](const int row) { cooldowns->value(row); app.selection_changed(cooldowns); };
-  select(1);
-  const auto before = app.session.document().visual();
-  {
-    Answer answer("Remove trigger", [&] { select(2); });
-    visual_control<Fl_Button>(app, "Remove trigger").do_callback();
-    expect(answer.delivered(), "a nested event changes selection inside the real Remove confirmation");
-  }
-  expect(app.session.document().visual() == before &&
-         std::string(editor::EditorAppTestAccess::status(app)->value()).find("Not removed:") == 0,
-         "confirmation for A cannot remove B after a nested selection change");
-  {
-    Answer answer("Remove trigger", [&] {
-      expect(!app.session.edit([](auto &candidate) { candidate.name = "Nested document edit"; }),
-             "a nested document mutation succeeds independently");
-    });
-    visual_control<Fl_Button>(app, "Remove trigger").do_callback();
-    expect(answer.delivered(), "a nested event changes the document inside Remove confirmation");
-  }
-  expect(app.session.document().visual() == before &&
-         app.session.document().profile().name == "Nested document edit" &&
-         std::string(editor::EditorAppTestAccess::status(app)->value()).find("Not removed:") == 0,
-         "changed document refuses stale removal without discarding the nested edit");
-  editor::EditorAppTestAccess::window(app).hide();
-}
-#ifndef _WIN32
-struct CalibrationProbe {
-  bool delivered{};
-  bool capture{};
-  bool refuse_once{};
-  int attempts{};
-};
-void exercise_calibration(void *data) {
-  auto &probe = *static_cast<CalibrationProbe *>(data);
-  auto *modal = Fl::modal();
-  if (!modal) {
-    if (++probe.attempts < 100) Fl::add_timeout(.01, exercise_calibration, data);
-    return;
-  }
-  auto *empty_target = dynamic_cast<Fl_Choice *>(find_control(*modal, "Calibration target window"));
-  expect(empty_target && !empty_target->active() && !empty_target->take_focus(),
-         "LNX-05 empty calibration target is disabled and cannot receive focus");
-  const auto control = [&](const char *label) {
-    auto *widget = find_control(*modal, label);
-    expect(widget != nullptr, "real calibration owns each named control");
-    return widget;
-  };
-  auto &live = *dynamic_cast<Fl_Check_Button *>(control("Live preview"));
-  auto &status = *dynamic_cast<Fl_Multiline_Output *>(control("Capture / live match status"));
-  auto *apply = control("&Apply calibration");
-  expect(!apply->active(), "untouched calibration must disable Apply before any captured frame");
-  apply->do_callback();
-  expect(Fl::modal() == modal &&
-             std::string(status.value()) == core::calibration_sampling_required,
-         "programmatic Apply cannot bypass unsampled refusal or dismiss the draft");
-  {
-    const std::function<editor::EditorStatusMark *(Fl_Group &)> find_mark =
-        [&find_mark](Fl_Group &group) -> editor::EditorStatusMark * {
-      for (int i = 0; i < group.children(); ++i) {
-        auto *child = group.child(i);
-        if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(child)) return mark;
-        if (auto *nested = dynamic_cast<Fl_Group *>(child))
-          if (auto *mark = find_mark(*nested)) return mark;
-      }
-      return nullptr;
-    };
-    auto *mark = find_mark(*modal);
-    expect(mark && mark->kind() == editor::StatusKind::failure,
-           "the unsampled calibration refusal shows the failure mark");
-  }
-  live.value(1); live.do_callback();
-  expect(!live.value() && std::string(status.value()).find("Unavailable:") == 0,
-         "capture without acknowledgement is refused visibly");
-  if (!probe.capture) {
-    control("Rescan windows")->do_callback();
-    expect(!empty_target->active(), "LNX-05 a scan with no matching windows keeps the choice disabled");
-    expect(std::string(status.value()).find("Unavailable:") == 0,
-           "missing target has a visible unavailable reason");
-    control("&Cancel")->do_callback(); probe.delivered = true; return;
-  }
-  control("Rescan windows")->do_callback();
-  auto &target = *dynamic_cast<Fl_Choice *>(control("Calibration target window"));
-  expect(target.value() >= 0 && target.active() && target.take_focus(),
-         "LNX-05 rescan enables the populated private target and keyboard focus");
-  auto &notice = *dynamic_cast<Fl_Check_Button *>(control(
-      "I acknowledge passive capture of the selected game window"));
-  notice.value(1); notice.do_callback();
-  live.value(1); live.do_callback();
-  auto &preview = *dynamic_cast<editor::CalibrationPreview *>(control("Calibration preview"));
-  expect(live.value() && preview.frame && preview.frame->view().valid(),
-         "acknowledged real X11 capture produces a valid owned frame");
-  control("Capture reference")->do_callback();
-  expect(std::string(dynamic_cast<Fl_Output *>(control("Template references"))->value()).find("1/") == 0,
-         "capture stages one structured template reference");
-  expect(apply->active(),
-         "an evaluated captured frame enables Apply for the current predicate");
-  notice.value(0); notice.do_callback();
-  expect(!live.value() && std::string(status.value()).find("Stopped.") == 0,
-         "withdrawing acknowledgement stops the capture session");
-  control("&Apply calibration")->do_callback();
-  if (probe.refuse_once) {
-    expect(Fl::modal() == modal &&
-               std::string(status.value()).find("Not applied: test refusal") == 0,
-           "a refused Apply keeps the dialog and its draft open with the reason");
-    control("&Apply calibration")->do_callback();
-  }
-  probe.delivered = true;
-}
-std::size_t open_fds() {
-  return static_cast<std::size_t>(std::distance(
-      std::filesystem::directory_iterator("/proc/self/fd"), std::filesystem::directory_iterator{}));
-}
-#endif
-void calibration_mask_coalesced_pointer_strokes() {
-  Fixture fixture;
-  struct EventState {
-    int x{Fl::e_x}, y{Fl::e_y}, key{Fl::e_keysym};
-    ~EventState() { Fl::e_x = x; Fl::e_y = y; Fl::e_keysym = key; }
-  } event_state;
-  Fl_Window window(320, 320);
-  editor::CalibrationPreview preview(0, 0, 320, 320);
-  window.end();
-  core::TemplateImage image;
-  image.width = image.height = 32;
-  image.pixels.resize(32 * 32);
-  image.alpha.assign(32 * 32, 255);
-  preview.mask = &image;
-  preview.painted = [&](const double x, const double y, const bool opaque) {
-    expect(editor::paint_template_mask(image, x, y, opaque), "paint valid source-image mask pixels");
-  };
-  const auto paint_rows = [&](const int tool) {
-    preview.tool = tool;
-    Fl::e_keysym = FL_Button + FL_LEFT_MOUSE;
-    for (int row = 1; row < 32; row += 3) {
-      Fl::e_x = 1; Fl::e_y = row * 10 + 5;
-      expect(preview.handle(FL_PUSH) == 1, "begin a mask brush stroke");
-      Fl::e_x = 319;
-      expect(preview.handle(FL_DRAG) == 1 && preview.handle(FL_RELEASE) == 1,
-             "coalesced motion joins the complete brush stroke");
-    }
-  };
-  paint_rows(1);
-  expect(std::all_of(image.alpha.begin(), image.alpha.end(), [](const auto alpha) { return alpha == 0; }),
-         "sparse pointer events erase every pixel without holes between samples");
-  paint_rows(2);
-  expect(std::all_of(image.alpha.begin(), image.alpha.end(), [](const auto alpha) { return alpha == 255; }),
-         "a fully erased draft remains repairable by the restore brush");
-  // A region dragged before a resize must map to the same normalized
-  // profile coordinates after it: image_bounds() letterboxes from the
-  // current widget rect in both draw() and handle().
-  preview.tool = 0;
-  std::vector<core::NormalizedRegion> regions;
-  preview.selected = [&regions](const core::NormalizedRegion region) { regions.push_back(region); };
-  const auto drag_region = [&](const int x0, const int y0, const int x1, const int y1) {
-    Fl::e_keysym = FL_Button + FL_LEFT_MOUSE;
-    Fl::e_x = x0; Fl::e_y = y0;
-    expect(preview.handle(FL_PUSH) == 1, "begin a region drag at the resized preview");
-    Fl::e_x = x1; Fl::e_y = y1;
-    expect(preview.handle(FL_DRAG) == 1 && preview.handle(FL_RELEASE) == 1,
-           "finish a region drag at the resized preview");
-  };
-  drag_region(80, 80, 240, 160);
-  expect(regions.size() == 1, "the initial region drag reports one region");
-  preview.resize(0, 0, 160, 640);
-  drag_region(40, 280, 120, 320);
-  expect(regions.size() == 2 && regions[1] == regions[0],
-         "the same normalized region is dragged before and after the preview resize");
-  preview.resize(0, 0, 0, 0);
-  expect(preview.handle(FL_PUSH) == 0, "a collapsed preview refuses degenerate pointer coordinates");
-}
-
-#ifndef _WIN32
-void calibration_unavailable_and_owned_capture() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
-  expect(app.session.has_document(), "show opens the only private fixture");
-  auto profile = app.session.document().profile();
-  const auto id = profile.cooldowns.front().id;
-  const auto before = open_fds();
-  {
-    CalibrationProbe probe;
-    Fl::add_timeout(.01, exercise_calibration, &probe);
-    auto seed = editor::CalibrationModel::open(profile, id, std::nullopt);
-    const auto snapshot = app.session.document().profile();
-    const auto generation = app.session.edit_generation();
-    const auto owned = app.session.owned_template_assets().size();
-    int unsampled_accepts{};
-    const editor::CalibrationAccept accept =
-        [&](const editor::CalibrationDraft &) -> editor::CalibrationAcceptance {
-      ++unsampled_accepts;
-      return std::string("unexpected apply");
-    };
-    const auto result = editor::run_x11_calibration(fixture.path, std::move(*seed), accept);
-    Fl::remove_timeout(exercise_calibration, &probe);
-    expect(probe.delivered && !result && unsampled_accepts == 0,
-           "unavailable calibration Cancel returns no data and never accepts");
-    expect(app.session.document().profile() == snapshot &&
-               app.session.edit_generation() == generation &&
-               app.session.owned_template_assets().size() == owned,
-           "an unsampled Apply changes no document, generation or owned bytes");
-  }
-  expect(open_fds() == before, "unavailable modal releases its discovery display");
-  struct X11Fixture {
-    Display *display{XOpenDisplay(nullptr)};
-    Window window{};
-    X11Fixture() {
-      expect(display != nullptr, "open only a disposable X11 fixture display");
-      window = XCreateSimpleWindow(display, DefaultRootWindow(display), 1100, 780, 120, 100, 0, 0, 0);
-      XStoreName(display, window, "Private calibration target");
-      XClassHint hint{const_cast<char *>("LayerCCalibrationFixture"), const_cast<char *>("LayerCCalibrationFixture")};
-      XSetClassHint(display, window, &hint);
-      const unsigned long pid = static_cast<unsigned long>(::getpid());
-      XChangeProperty(display, window, XInternAtom(display, "_NET_WM_PID", False),
-                      XA_CARDINAL, 32, PropModeReplace, reinterpret_cast<const unsigned char *>(&pid), 1);
-      XMapWindow(display, window);
-      auto gc = XCreateGC(display, window, 0, nullptr);
-      for (int row = 0; row < 100; ++row) {
-        XSetForeground(display, gc, static_cast<unsigned long>((row * 2) << 16 | (255 - row * 2) << 8 | row));
-        XFillRectangle(display, window, gc, 0, row, 120, 1);
-      }
-      XFreeGC(display, gc); XSync(display, False);
-    }
-    ~X11Fixture() { if (display) { if (window) XDestroyWindow(display, window); XCloseDisplay(display); } }
-  } target;
-  profile.game.executable_name = std::filesystem::read_symlink("/proc/self/exe").filename().string();
-  profile.game.window_class = "LayerCCalibrationFixture";
-  const auto with_fixture = open_fds();
-  {
-    CalibrationProbe probe; probe.capture = true; probe.refuse_once = true;
-    Fl::add_timeout(.01, exercise_calibration, &probe);
-    auto seed = editor::CalibrationModel::open(profile, id, std::nullopt);
-    int accepts{};
-    const editor::CalibrationAccept accept =
-        [&](const editor::CalibrationDraft &draft) -> editor::CalibrationAcceptance {
-      if (++accepts == 1) return std::string("test refusal");
-      expect(draft.images.size() == 1, "the retried Apply still carries the complete draft");
-      if (!draft.images.empty())
-        expect(core::template_image_has_structure(draft.images.front()) &&
-                   !draft.images.front().asset_sha256.empty(),
-               "captured reference has structure and canonical identity");
-      editor::AcceptedCalibration accepted_value;
-      accepted_value.visual = draft.visual;
-      return accepted_value;
-    };
-    const auto result = editor::run_x11_calibration(fixture.path, std::move(*seed), accept);
-    Fl::remove_timeout(exercise_calibration, &probe);
-    expect(probe.delivered && accepts == 2 && result &&
-               result->visual.observations.size() == 1 &&
-               result->visual.triggers.size() == 1,
-           "real X11 calibration returns the typed accepted module");
-    expect(std::holds_alternative<core::TemplateState>(
-               result->visual.observations.front()),
-           "the accepted template calibration keeps its template observation");
-  }
-  expect(open_fds() == with_fixture, "completed calibration releases capture and discovery connections");
-  {
-    struct IdentityProbe {
-      Display *display{}; Window window{}; int stage{}, attempts{}; bool delivered{};
-      static void run(void *data) {
-        auto &probe = *static_cast<IdentityProbe *>(data);
-        auto *modal = Fl::modal();
-        if (!modal) {
-          if (++probe.attempts < 100) Fl::add_timeout(.01, run, data);
-          return;
-        }
-        auto *live = dynamic_cast<Fl_Check_Button *>(find_control(*modal, "Live preview"));
-        auto *notice = dynamic_cast<Fl_Check_Button *>(find_control(*modal,
-            "I acknowledge passive capture of the selected game window"));
-        auto *preview = dynamic_cast<editor::CalibrationPreview *>(find_control(*modal, "Calibration preview"));
-        auto *status = dynamic_cast<Fl_Multiline_Output *>(find_control(*modal, "Capture / live match status"));
-        expect(live && notice && preview && status, "identity probe uses the real modal controls");
-        if (probe.stage++ == 0) {
-          find_control(*modal, "Rescan windows")->do_callback();
-          notice->value(1); notice->do_callback(); live->value(1); live->do_callback();
-          expect(live->value() && preview->frame, "identity test begins with available live capture");
-          const auto property = XInternAtom(probe.display, "_LAYERC_TEST_CAPTURE_CHURN", False);
-          for (unsigned long value = 0; value < 3000; ++value)
-            XChangeProperty(probe.display, probe.window, property, XA_CARDINAL, 32,
-                            PropModeReplace, reinterpret_cast<const unsigned char *>(&value), 1);
-          XStoreName(probe.display, probe.window, "Changed calibration identity");
-          XSync(probe.display, False);
-          Fl::add_timeout(.5, run, data); return;
-        }
-        expect(!live->value() && !notice->value() && !preview->frame &&
-                   std::string(status->value()).find("changed identity") != std::string::npos,
-               "live identity invalidation clears the frame and requires renewed capture consent");
-        find_control(*modal, "&Cancel")->do_callback(); probe.delivered = true;
-      }
-    } probe{.display = target.display, .window = target.window};
-    Fl::add_timeout(.01, IdentityProbe::run, &probe);
-    auto seed = editor::CalibrationModel::open(profile, id, std::nullopt);
-    const editor::CalibrationAccept accept =
-        [](const editor::CalibrationDraft &) -> editor::CalibrationAcceptance {
-      return std::string("unexpected apply");
-    };
-    const auto result = editor::run_x11_calibration(fixture.path, std::move(*seed), accept);
-    Fl::remove_timeout(IdentityProbe::run, &probe);
-    expect(probe.delivered && !result, "identity loss never returns an accepted calibration");
-  }
-  expect(open_fds() == with_fixture, "identity failure joins and releases its private connections");
-  editor::EditorAppTestAccess::window(app).hide();
-}
-#endif
-
-
 } // namespace
 
 void save_as_shortcut_saves_separate_named_profile();
@@ -1796,6 +682,10 @@ void disabled_action_reasons();
 void panel_items_fit_their_fields();
 void fltk_kit_main_control_geometry();
 void fltk_kit_dialog_control_geometry();
+void fltk_kit_dialog_keyboard();
+void fltk_kit_item_geometry();
+void fltk_kit_preview_motion();
+void fltk_kit_preview_states();
 void fltk_kit_layout_geometry();
 void fltk_kit_label_accessibility();
 void fltk_kit_painter_contracts(); void fltk_kit_disabled_ink_contracts();
@@ -1822,6 +712,10 @@ int main() {
   LAYERC_TEST_CASE(panel_items_fit_their_fields),
   LAYERC_TEST_CASE(fltk_kit_main_control_geometry),
   LAYERC_TEST_CASE(fltk_kit_dialog_control_geometry),
+  LAYERC_TEST_CASE(fltk_kit_dialog_keyboard),
+  LAYERC_TEST_CASE(fltk_kit_item_geometry),
+  LAYERC_TEST_CASE(fltk_kit_preview_motion),
+  LAYERC_TEST_CASE(fltk_kit_preview_states),
   LAYERC_TEST_CASE(fltk_kit_layout_geometry), LAYERC_TEST_CASE(fltk_kit_label_accessibility),
   LAYERC_TEST_CASE(fltk_kit_painter_contracts),
   LAYERC_TEST_CASE(fltk_kit_appearance_floor_contracts),
@@ -1843,8 +737,11 @@ int main() {
   LAYERC_TEST_CASE(application_field_and_turn_on_contracts),
   LAYERC_TEST_CASE(linux_editor_page_lists_clear_without_document),
   LAYERC_TEST_CASE(linux_editor_semantic_row_extents),
-  LAYERC_TEST_CASE(linux_editor_review_regressions),
+  LAYERC_TEST_CASE(keyed_row_replacement),
   LAYERC_TEST_CASE(linux_editor_field_error_contracts),
+  LAYERC_TEST_CASE(binding_transactions),
+  LAYERC_TEST_CASE(application_transactions),
+  LAYERC_TEST_CASE(match_round_trips),
   LAYERC_TEST_CASE(linux_editor_pending_automation_status_contracts),
   LAYERC_TEST_CASE(diagnostics_summary_raw_and_retry),
   LAYERC_TEST_CASE(appearance_checks_diagnostics_both_modes),
@@ -1860,6 +757,7 @@ int main() {
   LAYERC_TEST_CASE(automation_validate_json_is_a_dry_run),
   LAYERC_CALIBRATION_LAYOUT_CASE
   LAYERC_TEST_CASE(linux_editor_black_accent_dialog_contracts),
+  LAYERC_TEST_CASE(linux_editor_appearance_preview_hit_map),
   LAYERC_TEST_CASE(linux_editor_appearance_contrast_floor_dialog),
   LAYERC_TEST_CASE(linux_editor_appearance_painted_pairs_dialog),
   LAYERC_TEST_CASE(linux_editor_fixed_painters_in_real_tree),
@@ -1898,6 +796,7 @@ int main() {
   LAYERC_TEST_CASE(empty_draft_save_and_reopen),
   LAYERC_TEST_CASE(text_history_and_invalid_navigation),
   LAYERC_TEST_CASE(cooldowns_bindings_and_panels),
+  LAYERC_TEST_CASE(invalid_selection_and_close),
   LAYERC_TEST_CASE(dirty_cancel_discard_and_delete),
   LAYERC_TEST_CASE(capture_cancel_and_small_window),
   LAYERC_TEST_CASE(main_window_three_slots),
@@ -1905,6 +804,7 @@ int main() {
   LAYERC_TEST_CASE(menus_follow_document_history_and_context),
   LAYERC_TEST_CASE(context_rows_and_fixed_menu_geometry),
   LAYERC_TEST_CASE(document_shortcuts_and_native_text_keys),
+  LAYERC_TEST_CASE(document_f2_selects_name_fields),
   LAYERC_TEST_CASE(routed_ctrl_z_precedes_field_undo),
   LAYERC_TEST_CASE(automation_history_and_invalid_properties),
   LAYERC_TEST_CASE(automation_tool_window_lifecycle),

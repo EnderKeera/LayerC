@@ -1,15 +1,23 @@
 """Pure typed-item walkthrough recipe/selection tests; no display/store access."""
+import sys
+import unittest
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
-import sys
-import unittest
+from unittest.mock import Mock, call
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "linux-gui"))
-from items_walkthrough import COUNT, FLAG, EXPECTED, ItemsWalk, ordered_rows, probe_graph  # noqa: E402
 from automation_walkthrough import EXPECTED as AUTOMATION_EXPECTED  # noqa: E402
-from visual_walkthrough import EXPECTED as VISUAL_EXPECTED  # noqa: E402
 from cases import EXPECTED as ALL_EXPECTED  # noqa: E402
+from items_walkthrough import (  # noqa: E402
+    COUNT,
+    EXPECTED,
+    FLAG,
+    ItemsWalk,
+    ordered_rows,
+    probe_graph,
+)
+from visual_walkthrough import EXPECTED as VISUAL_EXPECTED  # noqa: E402
 from walkthrough import Walk  # noqa: E402
 
 
@@ -87,6 +95,46 @@ class OrderedItemSelectionTests(unittest.TestCase):
 
 
 class ItemControlContractTests(unittest.TestCase):
+    def test_simulator_requires_seed_then_matching_input_and_both_values(self):
+        walk = Mock()
+        walk.notes = {"automation-source": "keyboard:18"}
+        seed = (f"Events: 1/2    Timers: 0\nVariables: {COUNT}=3; {FLAG}=true;\n"
+                "Last step: sessionStarted\nAssertions: FAIL")
+        result = (f"Events: 2/2    Timers: 0\nVariables: {COUNT}=7; {FLAG}=false;\n"
+                  "Last step: inputPressed keyboard:18\nAssertions: PASS")
+
+        def step(first, second):
+            walk.find.side_effect = [None, {"text": first}, None, {"text": second}]
+            ItemsWalk.items_step_probe(walk)
+
+        step(seed, result)
+        self.assertEqual(walk.click.call_count, 2)
+        for invalid in (result.replace("2/2", "2/3"), result.replace("18", "19"),
+                        result.replace("=7", "=3"), result.replace("false", "true"),
+                        result.replace("PASS", "FAIL")):
+            with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
+                step(seed, invalid)
+        with self.assertRaises(AssertionError):
+            step(result, result)
+
+    def test_first_row_selection_after_save_reveals_the_list_before_clicking(self):
+        for name, shortcut in (("Cooldowns", "ctrl+2"), ("Panels", "ctrl+4")):
+            with self.subTest(name=name):
+                walk = Mock()
+                if name == "Cooldowns":
+                    ItemsWalk.items_duration(walk, "2.5", "field")
+                    label = "field-cooldowns"
+                else:
+                    ItemsWalk.items_panels_page(walk, "field")
+                    label = "field"
+                walk.assert_has_calls([
+                    call.key("ctrl+1", "field-top"),
+                    call.key(shortcut, label),
+                    call.find("list", name, showing=True),
+                    call.click(walk.find.return_value, "field-list"),
+                    call.key("Home", "field-first"),
+                ])
+
     def test_source_selection_uses_the_native_em_dash_label(self):
         selected = []
         walk = SimpleNamespace(
@@ -106,10 +154,11 @@ class ItemControlContractTests(unittest.TestCase):
             ItemsWalk.items_choose_source(walk, COUNT, "ambiguous")
 
     def test_semantic_kinds_select_the_real_six_choice_item_dialog(self):
+        calls = []
         for kind, index in (("counter", 3), ("indicator", 4),
                             ("active_timer", 2), ("preset", 5)):
             with self.subTest(kind=kind):
-                calls = []
+                calls.clear()
                 walk = SimpleNamespace(
                     find=lambda role, name: (role, name),
                     click=lambda *args: calls.append(("click", *args)),

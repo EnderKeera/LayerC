@@ -8,11 +8,12 @@
 class Fl_Box;
 class Fl_Button;
 class Fl_Group;
-class Fl_Hold_Browser;
+
 class Fl_Widget;
 
 namespace layerc::editor {
 class EditorApp;
+namespace kit { class KeyedListBrowser; }
 
 // Ordered per-panel rows. FLTK owns these widgets; this object owns callbacks.
 // Viewing a legacy panel never promotes it or allocates item IDs.
@@ -36,7 +37,7 @@ private:
   [[nodiscard]] std::optional<std::size_t> selected() const;
   EditorApp &app_;
   Fl_Group *group_{};
-  Fl_Hold_Browser *items_{};
+  kit::KeyedListBrowser *items_{};
   Fl_Box *reason_{};
   Fl_Button *add_{}, *edit_{}, *remove_{}, *up_{}, *down_{};
 };

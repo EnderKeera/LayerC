@@ -6,8 +6,8 @@ is the existing Win32 editor. This document owns the editor look; source
 owns exact behavior. Behavior, support claims and evidence stay in
 [`README.md`](../README.md) and [`Linux.md`](Linux.md).
 
-**Version:** v2.2.1 (2026-12-06), the shared LayerE kit and grouped Keyboard
-shortcuts dialog. v2 is in the code at `design-v2-accessible`; see
+**Version:** v2.3 (2026-12-15), the shared three-slot main window and dialogs.
+v2 is in the code at `design-v2-accessible`; see
 [Not yet in the code](#not-yet-in-the-code) for remaining screen changes.
 **Previous look:** v1, tagged `design-v1-square-native`; before it
 `design-v0-rounded`. See [Revert or reimplement](#revert-or-reimplement).
@@ -23,6 +23,12 @@ overlays), whose shape follows each profile's own `corner_radius`
 ([Overlay](#overlay) sets only its readability rules); the editor preview of
 that overlay (it must stay faithful to the profile); and the Game Bar XAML
 widgets.
+
+## Changes from v2.2.1
+
+- **Main window:** both FLTK editors use the same scrolling, three-slot
+  [layout](#main-window). View commands move focus to a group and bring it
+  into view. Neither the main window nor Appearance uses tabs.
 
 ## Changes from v2.1
 
@@ -58,8 +64,10 @@ widgets.
 - **Overlay preview:** Add overlay item and Edit overlay item show the item at
   actual size, drawn by the overlay's own painter over a Dark or Bright
   backdrop, with Show for its state, readability lines, an item Color and Add
-  item / Save item ([OverlayPreview](#overlaypreview)). The main window's
-  preview corner uses the same painter.
+  item / Save item ([OverlayPreview](#overlaypreview)). Use panel fill follows
+  future panel color changes. Accepting Color pins the selected RGB even if
+  it matches the panel. Check Use panel fill to restore inheritance.
+  The main window's preview corner uses the same painter.
 - **Lit cards:** text on a lit indicator card follows the `on_accent` rule
   ([Overlay](#overlay)).
 - **Keyboard shortcuts** grouped by menu, one shortcut per row, keys as chips
@@ -91,13 +99,13 @@ widgets.
 - **New components:** NumberField, Tooltip, ContextMenu, Scrollbar,
   EmptyState, Dialog and OverlayBar.
 - **Main window layout:** a preview corner over three settings slots that
-  every overlay kind fills ([Windows main window](#windows-main-window)).
+  every overlay kind fills ([Main window](#main-window)).
 - **Accessibility fixes adopted from the Proposed page:** an overlay contrast
   line (1), disabled buttons that say why (2), a drag hint that names the
   arrow keys (3), a full `accent` outline on focused fields (4), one key
   column in Keyboard shortcuts (7), [Screen readers](#screen-readers) (10),
-  [Contrast themes](#contrast-themes) (12), an `accent` bar on the selected
-  Linux tab (13), the `accent` focus ring on Linux (14), Linux text that
+  [Contrast themes](#contrast-themes) (12), the `accent` focus ring on
+  Linux (14), Linux text that
   follows the desktop size (16) and overlay flashing capped at 3 Hz (17).
 
 ## Principles
@@ -173,12 +181,12 @@ Pick fills by surface:
 
 - `background` — window, menu bar, status strip, behind labels.
 - `input` — edits, lists, the profile sidebar, the overlay preview.
-- `panel` — neutral buttons; unselected Linux tabs.
+- `panel` — neutral buttons.
 - `button_hover` / `pressed` — neutral button under the pointer / while
   pressed; `button_hover` also for menu-bar items.
 - `row_hover` — list rows and drop-downs under the pointer, and an open
   drop-down.
-- `selection` — a selected row or tab.
+- `selection` — a selected row.
 
 Pick text by role, brightest first: `text` for primary text; `secondary` for
 labels, status text, "Off" tags and executable names; `subtext` for hints
@@ -267,8 +275,8 @@ Selection 4.5:1 (buttons, check boxes, lists and the profile list).
 FLTK checks Text / Fill at 4.5:1 and Disabled / Fill at 3:1 on each role's
 own colors and on the surfaces it measures for painted text. A label or
 check box can draw on the fill beneath it; a disabled drop-down draws on the
-Window fill, not its Text fields fill. Text / Selection uses 4.5:1, including
-tab labels on the selected tab. A refusal names another role's surface when
+Window fill, not its Text fields fill. Text / Selection uses 4.5:1.
+A refusal names another role's surface when
 it fails there: "Labels: Text / Fill contrast is 1.3:1 on the Window fill; at
 least 4.5:1 is required." FLTK checks Text / Hover at 4.5:1 for Buttons,
 Text fields (drop-downs), Menu bar (including its popups), Lists and Profile
@@ -316,7 +324,7 @@ Every value, from the design system's `tokens.json` (also in
 | Token | Value | Use |
 | --- | --- | --- |
 | `background` | #1f1f1f | Window, menu bar, status strip and the fill behind labels. The ground for `text`, `secondary` and `accent`. |
-| `panel` | #2d2d2d | Neutral button fill; unselected Linux tabs. `text` and `secondary` read on it. |
+| `panel` | #2d2d2d | Neutral button fill. `text` and `secondary` read on it. |
 | `input` | #171717 | Edits, lists, the profile sidebar and the overlay preview's ground. |
 | `border` | #6e6e6e | 1 px outline of enabled Windows controls: 3.2:1 on `background`, 3.5:1 on `input`. On a `panel` button it reads 2.7:1 against its own fill; the button's edge against `background` carries the 3:1. |
 | `divider` | #333333 | Disabled control outlines and the menu-bar and status-strip lines. Decorative only (1.3:1 on `background`): never the only edge of something that can be clicked. |
@@ -337,13 +345,13 @@ Every value, from the design system's `tokens.json` (also in
 | `preset-plum` | #b382e2 | Graphite / Plum's accent as a fixed value, for showing presets side by side (Appearance swatches, the cover). In UI, use `accent`. |
 | `preset-slate` | #8fa3b8 | Graphite / Slate's accent as a fixed value, for showing presets side by side (Appearance swatches, the cover). In UI, use `accent`. Called `dark` in code. |
 | `linux-outline-background` | #6e6e6e | Linux outline on a `background` fill: `control_border` blends the fill 91/255 toward white, which lands exactly on Windows' `border`. 3.2:1 on `background`. A disabled control's outline is `divider`. |
-| `linux-outline-panel` | #777777 | Linux outline on a `panel` fill (buttons, unselected tabs): 3.1:1 on `panel` at 91/255. An edit's outline on `input` is #696969, 3.3:1. |
+| `linux-outline-panel` | #777777 | Linux outline on a `panel` fill (buttons): 3.1:1 on `panel` at 91/255. An edit's outline on `input` is #696969, 3.3:1. |
 
 | Token | Copper | Teal | Plum | Slate | Use |
 | --- | --- | --- | --- | --- | --- |
 | `accent` | #d88e4b | #5ab6aa | #b382e2 | #8fa3b8 | The one accent: primary button fill, selection rail, focus ring and edge, checked boxes. Never decorative. At least 4.7:1 on `background`, `input` and `panel` in every preset. |
 | `on_accent` | #141414 | #141414 | #141414 | #141414 | Text and the check tick on an `accent` fill: #141414 when the accent's luma (299R + 587G + 114B) is at least 140000, else white. Every preset lands on #141414 (6.3:1 or more). |
-| `selection` | #4a3929 | #2c423f | #41364c | #393e43 | Selected list row, selected Linux tab: `background` blended 60/255 toward `accent`. `text` reads 9.7:1 or more on it; list rows add a 3 px `accent` rail. |
+| `selection` | #4a3929 | #2c423f | #41364c | #393e43 | Selected list row: `background` blended 60/255 toward `accent`. `text` reads 9.7:1 or more on it; list rows add a 3 px `accent` rail. |
 | `primary_hover` | #dc9d65 | #72bfb5 | #bd93e4 | #9eafc1 | Primary button, and a checked check box, under the pointer: `accent` blended 40/255 toward `text`. `on_accent` stays the label. |
 | `primary_pressed` | #b07844 | #50968d | #946eb8 | #788898 | Primary button while pressed: `accent` blended 60/255 toward the button's fill (`panel`), as `paint_native_button` does. `on_accent` stays the label, 4.6:1 or more. |
 | `accent_2` | #60b0ff | #b99bff | #60b0ff | #b99bff | The secondary color: information that is neither good nor bad (in progress such as "connecting", notes, links). Blue in the Copper and Plum presets, violet in Teal and Slate, so its hue never matches the accent. 7.2:1 on `background`, 6.0:1 on `panel`, 4.7:1 or more on `selection`. Text and glyphs only; it never marks focus, selection or the primary action. |
@@ -411,7 +419,7 @@ Windows values are 96-DPI logical pixels, scaled by DPI and text size
 - **Rows.** Windows rows step by `win-row-pitch` (control + 8 = 34); a section
   heading takes `win-heading-pitch` (28). Both platforms place each label
   left of its field.
-- **Spacing.** Windows main window: `win-margin` (12), `win-gap-main` (16)
+- **Spacing.** Main window: `win-margin` (12), `win-gap-main` (16)
   between columns, `win-section-gap` (12) between groups in the profile
   column. Win32 dialogs use `win-margin` (12) and `win-gap-dialog` (8).
 - **Focus.** One signal on both platforms: a 2 px ring (`focus-width`) inside
@@ -429,6 +437,8 @@ Windows values are 96-DPI logical pixels, scaled by DPI and text size
   box and label gap with the body size.
 - **Corners** are `radius-none` everywhere. Windows windows set
   `DWMWCP_DONOTROUND`.
+
+<a id="windows-main-window"></a>
 
 ### Main window
 
@@ -485,14 +495,13 @@ edits center their text vertically, and row labels share the row height
 
 Kit values are at a 12 px body. The kit scales every metric by
 `round(value × body / 12)` with a body floor of 12; Linux’s 14 px body gives
-30 px controls and a 40 px row pitch. The retained Linux main-window dimensions
-and the radius tokens are not kit metrics.
+30 px controls and a 40 px row pitch. Radius tokens are not kit metrics.
 
 | Token | Value | Use |
 | --- | --- | --- |
 | `outline` | 1px | Every control outline, on both platforms. |
 | `focus-width` | 2px | 2 px focus on both platforms (`paint_focus_ring`): an `accent` ring inside the edge of the focused button, edit, drop-down, list row or check box (around box and label); on the primary button the ring is `text`. On edits and drop-downs it replaces the 1 px outline. A focused list takes a 2 px `accent` bottom edge and rings its focused row. |
-| `accent-rail` | 3px | The `accent` rail on a selected list row, and the bar along the top of the selected Linux tab. |
+| `accent-rail` | 3px | The `accent` rail on a selected list row. |
 | `list-text-inset` | 10px | The distance from the rail to the label in an item list row. |
 | `checkbox` | 16px | Check box and radio size in `native_check_box_size` and `kit::paint_check_box`; the label starts 8 px after it, and the whole width is the click area. |
 | `swatch` | 16px | Square color chip in `paint_native_button` and `kit::paint_color_swatch`. |
@@ -513,7 +522,7 @@ and the radius tokens are not kit metrics.
 | `win-sidebar-min` | 200px | Windows: profile sidebar width is clamp(width / 5, 200, 280). In code: `editor_layout.cpp`. |
 | `win-sidebar-max` | 280px | Windows: the sidebar's widest. In code: `editor_layout.cpp`. |
 | `win-preview-from` | 1100px | Windows: the preview corner shows from this window width, as wide as slot 3; below it the settings slots stack. In code: `editor_layout.cpp`. |
-| `win-slot-min` | 260px | Windows main window: the narrowest a settings slot gets; below it slots 1 and 2 stack in one column. See the Layout page. |
+| `win-slot-min` | 260px | Main window: the narrowest a settings slot gets; below it slots 1 and 2 stack in one column. See the Layout page. |
 | `win-field-cap` | 480px | Windows: the widest a field grows. In code: `editor_layout.cpp`. |
 | `win-timing-label` | 84px | Windows: the timing label's width. In code: `editor_layout.cpp`. |
 | `menu-item` | 24px | Menu and context menu item height. |
@@ -568,8 +577,8 @@ shortcuts for the running editor.
 | Alt+letter | Jump to the underlined field |
 | F1 | Keyboard shortcuts (Help menu) |
 
-While Options is open, change text size in its drop-down. The zoom keys do
-not bypass Apply or Cancel.
+In FLTK, use View > Text size. Zoom shortcuts pause while Options is open;
+Apply and Cancel leave the text size unchanged.
 
 Help > Keyboard shortcuts (F1) groups the shortcuts by menu, one per row, with
 each key drawn as a square chip in a column as wide as its longest entry and
@@ -638,7 +647,7 @@ which follows the X resources.
 ## Components
 
 Each component below carries its rules: Button, Edit, NumberField, DropDown,
-CheckBox (and radio), ListRow, EmptyState, Scrollbar, Tabs (Linux), MenuBar,
+CheckBox (and radio), ListRow, EmptyState, Scrollbar, MenuBar,
 ContextMenu, Tooltip, StatusStrip, StatusText, Dialog and WindowFrame (Windows
 11), and from v2.1 [OverlayPreview](#overlaypreview),
 [ShortcutsDialog](#shortcutsdialog), [DiagnosticsDialog](#diagnosticsdialog),
@@ -666,12 +675,13 @@ follows the Layout page.
 
 The [**Proposed** page](design-system/components/ProposedFixes/preview.html)
 applies 17 accessibility fixes to those screens, with before-and-after
-examples of the rest. Fourteen are adopted and now part of the rules in this
+examples of the rest. Thirteen remain part of the rules in this
 document: 1 the overlay contrast line, 2 disabled buttons that say why, 3 the
 drag hint, 4 the focus ring on fields, 7 one key column, 8 flat frames, 9 one
-control height, 10 screen readers, 12 contrast themes, 13 the selected-tab
-bar, 14 the Linux focus ring, 15 Linux outlines, 16 Linux text size and 17
-the flash cap. 5 (access keys in Automation) and 11 (the check box's click
+control height, 10 screen readers, 12 contrast themes, 14 the Linux focus
+ring, 15 Linux outlines, 16 Linux text size and 17 the flash cap. The
+selected-tab bar (13) retired with the Tabs component.
+5 (access keys in Automation) and 11 (the check box's click
 area) were in the code already; 6 (disabled fields) was withdrawn, since the
 code keeps the input fill on purpose.
 
@@ -1319,28 +1329,6 @@ The preview is a static HTML rendition of these rules.
 Preview:
 [`components/StatusText/preview.html`](design-system/components/StatusText/preview.html).
 
-### Tabs
-
-Linux tabs: flat squares in a row. The selected tab carries the `selection`
-tint and a 3 px `accent` bar along its top (`accent-rail`); unselected tabs
-use `panel`.
-
-- The bar is the signal: the tint alone is at most 1.3:1 against an
-  unselected tab, the bar 4.7:1 or more against `panel` in every preset.
-- A focused tab takes the 2 px `accent` ring.
-- Outlines follow `control_border` (`linux-outline-panel` on a `panel` tab).
-- The Appearance window's tabs use the same bar.
-- Text in `linux-body`.
-
-Windows has no tabbed surface in this system. The consumer supplies the tab
-labels and the selected tab.
-
-The preview is a static HTML rendition of these rules; the painters named
-above are the source of truth.
-
-Preview:
-[`components/Tabs/preview.html`](design-system/components/Tabs/preview.html).
-
 ### Tooltip
 
 FLTK draws the tooltip in both the Windows and Linux editors. It uses the
@@ -1453,8 +1441,7 @@ takes the renderer's edit-mode outline, 2 px #E0A15A.
 Until v2.1 lands, the shipped editor differs from these rules here; don't copy
 any of it:
 
-- Windows FLTK shows Text size in both View and Options; Linux FLTK has
-  the shared keyboard shortcuts but not the View submenu yet.
+- The legacy Win32 editor still repeats View > Text size in Options.
 - In the Edit menu, Undo and Duplicate cooldown share the access key U.
 - Rename profile and Turn on are only in the profile's context menu; panel
   items have no menu; Split grouped bars sits under Tools.
@@ -1497,14 +1484,14 @@ The v2 changes are in the code. The remaining screen work includes:
   `appearance_contrast.cpp`'s overlay checks. The FLTK editor's
   `panel_item_dialog.cpp` already has the two columns, the reserved well,
   Add item / Save item, the painted preview and its Show and Backdrop
-  choices; its Color remains (slice B2).
+  choices. Color can override the panel fill or inherit it.
 - **Lit cards ([Overlay](#overlay)):** `overlay_render.cpp`, the X11 overlay
   and the editor preview pick #141414 for a lit card's text when the item
   color's luma is at least 140000, through one core helper.
-- **Menus ([Menus](#menus)):** `IDR_EDITOR_MENU` and `IDR_CONTEXT_MENUS` in
-  `editor_resources.rc` (new panel item and empty profile list menus),
-  `IDD_OPTIONS` without Text size, and the Linux command registry in
-  `editor_commands.cpp`.
+- **Menus ([Menus](#menus)):** `editor_commands.cpp` and `editor_menus.cpp`
+  define the shared FLTK commands and View > Text size. `options_window.cpp`
+  leaves text size to View. The legacy Win32 menus and `IDD_OPTIONS` live in
+  `editor_resources.rc`.
 
 The implementation map identifies the production helpers; the tests and
 rendered checks below cover each change.

@@ -47,6 +47,7 @@ public:
 
   // fl_width calls made since the pass began, and the number of cached lines.
   [[nodiscard]] std::size_t measured() const noexcept;
+  [[nodiscard]] std::size_t measured_bytes() const noexcept;
   [[nodiscard]] std::size_t cached_lines() const noexcept;
 
 private:

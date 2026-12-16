@@ -1,4 +1,5 @@
 #include "editor_popup.hpp"
+#include "kit/metrics.hpp"
 #include "linux_editor_test_access.hpp"
 #include "profile_edit.hpp"
 #include "test_support.hpp"
@@ -195,9 +196,14 @@ void begin_toggle_and_preview_drag() {
 
   auto &preview = *Access::preview(app);
   const auto view = Access::preview_panel(app, fixture.panel());
-  const auto frame = editor::placement_frame(preview.x() + 5, preview.y() + 5,
-      preview.w() - 10, preview.h() - 10, fixture.task.width, fixture.task.height);
   const auto geometry = core::panel_geometry(view.panel, view.presentation.items.size());
+  const int actual_h = view.presentation.visible && !view.presentation.items.empty()
+      ? geometry.size.height + editor::kit::metric(editor::kit::Metric::profile_row) +
+            editor::kit::metric(editor::kit::Metric::gap_dialog)
+      : 0;
+  const auto frame = editor::preview_corner(preview.x(), preview.y(), preview.w(), preview.h(),
+      fixture.task.width, fixture.task.height, editor::kit::metric(editor::kit::Metric::margin),
+      actual_h).frame;
   const auto origin = editor::placed_origin(frame, view.panel.anchor_x, view.panel.anchor_y,
       static_cast<int>(geometry.size.width * frame.scale),
       static_cast<int>(geometry.size.height * frame.scale));
@@ -583,6 +589,27 @@ void closing_main_window_closes_tool_windows_and_edit() {
          "closing the main window closes both tools and notifies LayerD once");
 }
 
+void preview_corner_frame_and_strip() {
+  // 16:9 target in a 320x240 corner inset by 10: scale fits width, centred.
+  const auto plain = editor::preview_corner(0, 0, 320, 240, 1920, 1080, 10, 0);
+  expect(plain.frame.width == 300 && plain.frame.height == 168 && plain.frame.x == 10 &&
+             plain.frame.y == 36 && plain.strip_height == 0,
+         "the corner frames a 16:9 target centred at its own shape");
+  // The Actual size strip reserves its height under the frame when it fits.
+  const auto stripped = editor::preview_corner(0, 0, 320, 240, 1920, 1080, 10, 40);
+  expect(stripped.strip_height == 40 && stripped.strip_top == 190 &&
+             stripped.frame.height == 168 && stripped.frame.y == 16,
+         "the Actual size strip reserves its height under the frame");
+  expect(editor::preview_corner(0, 0, 320, 240, 1920, 1080, 10, 120).strip_height == 120 &&
+             editor::preview_corner(0, 0, 320, 240, 1920, 1080, 10, 121).strip_height == 0,
+         "the strip is reserved only when twice its height fits the corner");
+  // A 4:3 target fills the height and centres horizontally.
+  const auto square = editor::preview_corner(0, 0, 320, 240, 800, 600, 10, 0);
+  expect(square.frame.width == 293 && square.frame.height >= 219 && square.frame.height <= 220 &&
+             square.frame.x == 13 && square.frame.y == 10,
+         "a 4:3 target fills the height and centres across the corner");
+}
+
 void switching_or_closing_profile_ends_edit() {
   Fixture fixture;
   if (!fixture.build()) return;
@@ -611,4 +638,5 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(direct_drag_terminal_paths),
     LAYERC_TEST_CASE(escape_and_edit_end_reach_both_modes),
     LAYERC_TEST_CASE(closing_main_window_closes_tool_windows_and_edit),
-    LAYERC_TEST_CASE(switching_or_closing_profile_ends_edit))
+    LAYERC_TEST_CASE(switching_or_closing_profile_ends_edit),
+    LAYERC_TEST_CASE(preview_corner_frame_and_strip))

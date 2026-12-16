@@ -12,7 +12,6 @@ struct EditorOptions {
   bool overlay_capture_exclusion{true};
   bool editor_capture_exclusion{};
   bool launcher_updates{};
-  int text_scale{text_scale_choices.front()};
 };
 
 struct EditorOptionsLoad {
@@ -22,7 +21,7 @@ struct EditorOptionsLoad {
 
 [[nodiscard]] bool editor_options_supported() noexcept;
 void select_editor_text_scale(int percent);
-[[nodiscard]] EditorOptionsLoad load_editor_options(bool editor_capture_exclusion, int text_scale);
+[[nodiscard]] EditorOptionsLoad load_editor_options(bool editor_capture_exclusion);
 void notify_editor_options_reload();
 [[nodiscard]] std::optional<std::string_view>
 commit_editor_options(const EditorOptions &options, void (*reload)() = notify_editor_options_reload);

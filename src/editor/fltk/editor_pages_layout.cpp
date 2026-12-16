@@ -33,7 +33,7 @@ bool shown(const Fl_Widget *widget) noexcept {
 // --- StatusPane -----------------------------------------------------------
 
 int StatusPane::footer_height() const {
-  return kit::scaled(38) + gap() + control_h();
+  return label_reserve(status_) + kit::scaled(38) + gap() + control_h();
 }
 
 void StatusPane::place_sidebar(const int x, const int y, const int width, const int height) {
@@ -41,13 +41,19 @@ void StatusPane::place_sidebar(const int x, const int y, const int width, const 
     return;
   const int mark_w = kit::scaled(18);
   const int module_h = std::clamp(height / 3, kit::scaled(48), kit::scaled(96));
-  const int module_reserve = label_reserve(module_status_);
+  const auto heading_height = [width, mark_w](const Fl_Widget *output) {
+    if (!output) return 0;
+    int w = std::max(1, width - mark_w), h = 0;
+    output->measure_label(w, h);
+    return std::max(label_reserve(output), h);
+  };
+  const int module_reserve = heading_height(module_status_);
   const int module_h_used = std::min(module_h, std::max(0, height - module_reserve));
   if (module_mark_ != nullptr)
     module_mark_->resize(x, y + module_reserve, mark_w, module_h_used);
   if (module_status_ != nullptr)
     module_status_->resize(x + mark_w, y + module_reserve, width - mark_w, module_h_used);
-  const int daemon_reserve = label_reserve(daemon_status_);
+  const int daemon_reserve = heading_height(daemon_status_);
   const int daemon_y = y + module_reserve + module_h_used + gap();
   const int daemon_h = height - module_reserve - module_h_used - gap() - daemon_reserve;
   if (daemon_h <= 0)
@@ -60,12 +66,13 @@ void StatusPane::place_sidebar(const int x, const int y, const int width, const 
 
 void StatusPane::place_footer(const int x, const int y, const int width) {
   const int mark_w = kit::scaled(18);
+  const int status_y = y + label_reserve(status_);
   const int status_h = kit::scaled(38);
   if (status_mark_ != nullptr)
-    status_mark_->resize(x, y, mark_w, status_h);
+    status_mark_->resize(x, status_y, mark_w, status_h);
   if (status_ != nullptr)
-    status_->resize(x + mark_w + gap(), y, width - mark_w - gap(), status_h);
-  const int by = y + status_h + gap();
+    status_->resize(x + mark_w + gap(), status_y, width - mark_w - gap(), status_h);
+  const int by = status_y + status_h + gap();
   int bx = x;
   const auto place_button = [&](Fl_Button *button, const int authored_w) {
     if (button == nullptr)

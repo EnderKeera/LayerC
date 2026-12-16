@@ -1,6 +1,5 @@
 #include "options_window.hpp"
 
-#include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
 #include "editor_app.hpp"
 #include "editor_style.hpp"
@@ -18,19 +17,17 @@
 namespace layerc::editor {
 namespace {
 
-constexpr int choice_width = 110, preferred_width = 480;
+constexpr int preferred_width = 480;
 constexpr auto title = "Options — LayerE";
 constexpr auto visual_label = "Enable &visual recognition";
 constexpr auto overlays_label = "Hide cooldown &overlays from screen capture and streams";
 constexpr auto editor_label = "Hide the &editor from screen capture";
-constexpr auto text_size_label = "&Text size";
 constexpr auto updates_label = "Install &updates when LayerC starts";
 constexpr auto visual_hint = "Watches configured screen regions only while a profile needs visual matching.";
 constexpr auto overlays_hint = "Screenshots, screen sharing and Magnifier cannot see a hidden window.";
 constexpr auto capture_hint =
     "Hides the editor's own windows, but not the Windows file dialog, calibration, File Explorer "
     "or input-method candidate windows.";
-constexpr auto text_size_hint = "Adds to the Windows text size setting.";
 constexpr auto updates_hint = "The launcher checks GitHub for a signed release before it starts LayerD.";
 
 std::string capture_hint_with_warning(const std::string_view warning) {
@@ -61,18 +58,6 @@ OptionsWindow::OptionsWindow(const EditorOptions &initial, const EditorAppearanc
   capture_hint_ = &form.hint(*editor_, capture_hint, {capture_hint_with_warning(capture_exclusion_incomplete),
                                                      capture_hint_with_warning(capture_exclusion_not_cleared)});
   refresh_capture_warning();
-
-  text_size_ = new EditorChoice(0, 0, 0, kit::metric(kit::Metric::combo_height));
-  form.field_row(text_size_label, *text_size_, choice_width);
-  for (std::size_t i = 0; i < text_scale_choices.size(); ++i) {
-    const int percent = text_scale_choices[i];
-    text_size_->add((std::to_string(percent) + " %").c_str());
-    if (initial.text_scale == percent) text_size_->value(static_cast<int>(i));
-  }
-  if (text_size_->value() < 0) text_size_->value(0);
-  text_size_->callback([](Fl_Widget *, void *data) { static_cast<OptionsWindow *>(data)->enable_apply(); },
-                       this);
-  form.hint(*text_size_, text_size_hint);
 
   updates_ = check(updates_label, initial.launcher_updates);
   form.hint(*updates_, updates_hint);
@@ -129,7 +114,6 @@ bool OptionsWindow::apply() {
       .overlay_capture_exclusion = overlays_->value() != 0,
       .editor_capture_exclusion = editor_->value() != 0,
       .launcher_updates = updates_->value() != 0,
-      .text_scale = text_scale_choices[static_cast<std::size_t>(text_size_->value())],
   };
   if (const auto error = commit_(options)) {
     failed_(*error);
@@ -142,7 +126,7 @@ bool OptionsWindow::apply() {
 }
 
 void show_options_dialog(EditorApp &app) {
-  const auto loaded = load_editor_options(editor_capture_exclusion_requested(), current_editor_text_scale());
+  const auto loaded = load_editor_options(editor_capture_exclusion_requested());
   auto &owner = *app.main_window();
   int x = 0, y = 0, w = 0, h = 0;
   Fl::screen_work_area(x, y, w, h, owner.screen_num());

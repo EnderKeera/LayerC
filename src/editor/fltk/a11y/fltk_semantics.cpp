@@ -288,6 +288,18 @@ bool exported(const Fl_Widget &widget) {
            !dynamic_cast<Fl_Choice *>(w));
 }
 
+std::optional<std::string> row_identity(const Target &target) {
+  if (target.kind != TargetKind::row) return std::nullopt;
+  const auto &list = static_cast<const Fl_Browser &>(*target.widget);
+  if (target.index < 1 || target.index > list.size()) return std::nullopt;
+  if (const auto *model = dynamic_cast<const RowGeometry *>(&list)) {
+    auto key = model->row_key(target.index);
+    if (!key.empty()) return key;
+  }
+  const char *text = list.text(target.index);
+  return text ? text : "";
+}
+
 bool showing(const Target &target) {
   if (!live(target)) return false;
   auto *w = target.widget;

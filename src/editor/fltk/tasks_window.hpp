@@ -76,6 +76,7 @@ public:
   void cancel_active_pick();
 
 private:
+  friend struct TasksWindowTestAccess;
   static void on_refresh(Fl_Widget *, void *);
   static void on_select(Fl_Widget *, void *);
   static void on_use(Fl_Widget *, void *);

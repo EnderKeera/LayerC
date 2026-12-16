@@ -17,7 +17,7 @@ namespace kit {
 void multiply_screen_scales(float ratio);
 void apply_text_scale(int percent);
 
-// A modal settings transaction owns text size, including while showing alerts.
+// Keep View zoom shortcuts inactive while Options or its alerts are modal.
 class TextScaleShortcutPause final {
 public:
   TextScaleShortcutPause();

@@ -5,7 +5,7 @@
 #include "panel_items.hpp"
 #include "editor_app.hpp"
 #include "layerc/core/panel_presentation.hpp"
-#include "kit/list_browser.hpp"
+#include "kit/keyed_list_browser.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
@@ -66,7 +66,7 @@ void PanelItemsControls::build(const int top, const int bottom) {
   group_ = new Fl_Group(495, top, 540, bottom - top);
   group_->begin();
   // Created in focus order, then laid out from their measured text.
-  items_ = new kit::ListBrowser(500, top, 355, 0, "Panel items (ordered)");
+  items_ = new kit::KeyedListBrowser(500, top, 355, 0, "Panel items (ordered)");
   items_->align(FL_ALIGN_TOP_LEFT);
   items_->has_scrollbar(Fl_Browser_::VERTICAL);
   reason_ = make_disabled_reason(500, top, 355, 0);
@@ -221,7 +221,9 @@ void PanelItemsControls::show(const core::GameProfile &profile,
     const auto &value = profile.panels[*panel];
     for (std::size_t row = 0; row < row_count(value); ++row) {
       const auto item = row_item(value, row);
-      items_->add((item_kind_text(item) + " — " + item_display_name(profile, item)).c_str());
+      const auto &id = value.items ? item.id : value.cooldown_ids[row];
+      items_->add_row(item_kind_text(item) + " — " + item_display_name(profile, item),
+                      profile.id + '\0' + value.id + '\0' + id);
     }
     if (items_->size()) items_->value(std::clamp(selection, 1, items_->size()));
   }
@@ -291,13 +293,10 @@ void PanelItemsControls::edit(const bool adding) {
               if (draft.timer_preset) {
                 const auto &source = std::get<core::CooldownItem>(draft.item.content);
                 auto result = add_automation_timer_preset(profile, automation, *panel,
-                    source.cooldown_id, draft.interval, draft.item.label);
+                    source.cooldown_id, draft.interval, draft.item.label, make_uuid_item_id,
+                    draft.item.color);
                 if (const auto *failure = std::get_if<ItemEditError>(&result))
                   return failure->message;
-                const auto &created = std::get<TimerPresetResult>(result);
-                if (auto &items = profile.panels[*panel].items)
-                  for (auto &item : *items)
-                    if (item.id == created.item_id) item.color = draft.item.color;
                 return std::nullopt;
               }
               const auto failure = adding

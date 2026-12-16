@@ -129,6 +129,13 @@ class OverlayWalk:
                 return
         raise AssertionError(f"saved profile {filename!r} did not open")
 
+    def toggle_profile(self: Any, enabled, label):
+        # Closed menu items have no screen rectangle. Check the command
+        # offered for this profile, then use Profile > Duplicate, Delete, Turn on/off.
+        command = "Turn on profile" if enabled else "Turn off profile"
+        require(self.find("menu item", command)["enabled"], f"{command} is unavailable")
+        self.menu_item("alt+p", 3, label)
+
     def isolate_overlay_fixture(self: Any):
         """Previous cases intentionally leave imported copies and a failed draft.
         Disable other saved profiles through real UI edits, never store writes;
@@ -142,7 +149,7 @@ class OverlayWalk:
                     not isinstance(data, dict) or not data.get("enabled", True)):
                 continue
             self.open_saved_profile(filename, "overlay-isolation-" + data["id"])
-            self.click(self.find("menu item", "Turn off profile"), "overlay-isolation-disable")
+            self.toggle_profile(False, "overlay-isolation-disable")
             self.save("overlay-isolation-saved")
             require(self.store()[filename]["json"].get("enabled") is False,
                     f"another profile stayed enabled: {filename}")
@@ -154,7 +161,7 @@ class OverlayWalk:
             self.type_into("entry", "Profile name", saved["name"], "overlay-isolation-restore-name")
             self.save("overlay-isolation-name-saved")
         if not saved.get("enabled", True):
-            self.click(self.find("menu item", "Turn on profile"), "overlay-isolation-enable-fixture")
+            self.toggle_profile(True, "overlay-isolation-enable-fixture")
             self.save("overlay-isolation-fixture-saved")
         require([name for name, row in self.store().items()
                  if name.endswith(".json") and isinstance(row.get("json"), dict) and
@@ -250,8 +257,7 @@ class OverlayWalk:
         self.key("ctrl+1", label + "-profile-page")
         current = (self.profile(PROFILE)[0]["json"] or {}).get("enabled")
         if bool(current) != enabled:
-            self.click(self.find("menu item", "Turn on profile" if enabled else "Turn off profile"),
-                       label + "-toggled")
+            self.toggle_profile(enabled, label + "-toggled")
         self.until(lambda _: (self.profile(PROFILE)[0]["json"] or {}).get("enabled") is enabled,
                    f"{label}: enabled={enabled} was not saved", seconds=8)
 

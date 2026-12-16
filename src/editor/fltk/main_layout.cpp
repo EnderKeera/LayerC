@@ -47,6 +47,19 @@ int measured_button_width(const Fl_Widget *widget) {
   return std::max(padded, kit::metric(kit::Metric::button_min_width));
 }
 
+// Reserve the text area used by paint_dropdown for every selection, not
+// just the current one: changing the choice must not move the buttons.
+int choice_width(const Fl_Choice &choice) {
+  fl_font(choice.textfont(), choice.textsize());
+  int widest = 0;
+  for (int i = 0; i < choice.size(); ++i) {
+    if (const char *text = choice.text(i))
+      widest = std::max(widest, static_cast<int>(fl_width(text) + 0.5));
+  }
+  return widest + kit::metric(kit::Metric::swatch_inset) +
+         kit::metric(kit::Metric::chevron_zone);
+}
+
 void resize_group(Fl_Group *group, const int x, const int y, const int w, const int h) {
   if (group == nullptr)
     return;
@@ -111,6 +124,7 @@ int RowFlow::label_reserve(const Fl_Widget *widget) const {
 }
 
 void RowFlow::place(Fl_Widget *widget, const int px, const int py, const int pw, const int ph) {
+  if (shown(widget)) required_width_ = std::max(required_width_, px - x_ + pw);
   if (commit_ && widget != nullptr) {
     // A check box draws its own label inside the widget; never let the
     // parent group draw it again outside.
@@ -147,9 +161,10 @@ void RowFlow::row(Fl_Widget *field, const int field_w) {
     y_ += kit::metric(kit::Metric::row_pitch);
     return;
   }
-  if (label_w > 0 && label_w + gap > label_col_) {
-    // The LEFT label would start left of the flow origin (the label column
-    // is capped at half the row); draw it above the field instead.
+  const auto *choice = dynamic_cast<const Fl_Choice *>(field);
+  if ((label_w > 0 && label_w + gap > label_col_) ||
+      (choice && choice_width(*choice) > width_ - label_col_)) {
+    // Leave the full row for a choice when its longest entry needs it.
     const int reserve = label_reserve(field);
     const int w = field_w > 0 ? std::min(field_w, width_)
                               : std::min(width_, kit::metric(kit::Metric::field_cap));
@@ -180,7 +195,7 @@ void RowFlow::row_with_buttons(Fl_Widget *field,
   int buttons_w = 0;
   int count = 0;
   for (const auto &[button, button_w] : buttons) {
-    if (button == nullptr)
+    if (!shown(button))
       continue;
     buttons_w += (button_w > 0 ? button_w : measured_button_width(button)) + gap;
     ++count;
@@ -190,33 +205,27 @@ void RowFlow::row_with_buttons(Fl_Widget *field,
   const int field_w = std::max(0, width_ - label_col_ - buttons_w - (count > 0 ? gap : 0));
   const int height = field_height(field);
   const int label_w = measured_label_width(field);
-  if (label_w > 0 && label_w + gap > label_col_) {
-    // Label above the field (see row()); buttons keep their own row below.
-    const int reserve = label_reserve(field);
-    if (commit_) {
-      field->align(FL_ALIGN_TOP_LEFT);
-      field->resize(x_, y_ + reserve, width_, height);
-      place_field_error_line(field);
-      int bx = x_;
-      for (const auto &[button, button_w] : buttons) {
-        if (button == nullptr)
-          continue;
-        const int bw = button_w > 0 ? button_w : measured_button_width(button);
-        button->resize(bx, y_ + reserve + height + gap, bw,
-                       kit::metric(kit::Metric::control_height));
-        bx += bw + gap;
-      }
-    }
-    y_ += reserve + height + gap + kit::metric(kit::Metric::row_pitch);
-    return;
-  }
+  const auto *choice = dynamic_cast<const Fl_Choice *>(field);
+  const int minimum = choice ? choice_width(*choice) : kit::scaled(binding_field_floor);
+  required_width_ = std::max({required_width_, buttons_w, minimum});
+  const bool above = (label_w > 0 && label_w + gap > label_col_) ||
+                     width_ - label_col_ < minimum;
+  const bool wrap = count > 0 && (above || field_w < minimum);
+  const int indent = above ? 0 : label_col_;
+  if (above)
+    y_ += label_reserve(field);
   if (commit_) {
-    field->align(FL_ALIGN_LEFT);
-    field->resize(x_ + label_col_, y_, field_w, height);
+    field->align(above ? FL_ALIGN_TOP_LEFT : FL_ALIGN_LEFT);
+    field->resize(x_ + indent, y_, wrap || above ? width_ - indent : field_w, height);
     place_field_error_line(field);
-    int bx = x_ + label_col_ + field_w + (count > 0 ? gap : 0);
+  }
+  if (wrap)
+    y_ += height + gap;
+  if (commit_) {
+    int bx = wrap ? x_ + (buttons_w <= width_ - indent ? indent : 0)
+                  : x_ + indent + field_w + gap;
     for (const auto &[button, button_w] : buttons) {
-      if (button == nullptr)
+      if (!shown(button))
         continue;
       const int bw = button_w > 0 ? button_w : measured_button_width(button);
       button->resize(bx, y_, bw, kit::metric(kit::Metric::control_height));
@@ -232,23 +241,22 @@ void RowFlow::pair(Fl_Widget *left, Fl_Widget *right) {
   const int gap = kit::metric(kit::Metric::gap_main);
   const int half = (width_ - gap) / 2;
   const int floor_w = kit::scaled(binding_field_floor);
-  const auto fits = [&](Fl_Widget *field) {
+  const auto fits = [&](Fl_Widget *field, int available) {
     if (!shown(field)) return true;
     if (inline_label(field))
-      return kit::check_label_offset() + measured_label_width(field) <= half - gap;
-    return measured_label_width(field) + kit::metric(kit::Metric::gap_dialog) + floor_w <= half;
+      return kit::check_label_offset() + measured_label_width(field) <= available;
+    const auto *choice = dynamic_cast<const Fl_Choice *>(field);
+    const int minimum = choice ? std::max(floor_w, choice_width(*choice)) : floor_w;
+    return measured_label_width(field) + kit::metric(kit::Metric::gap_dialog) + minimum <= available;
   };
-  if (!fits(left) || !fits(right)) {
+  if (!fits(left, half) || !fits(right, half - gap)) {
     row(left);
     row(right);
     return;
   }
   const auto column = [&](Fl_Widget *field) {
     if (inline_label(field)) return 0;
-    return shown(field) ? std::min(half - kit::metric(kit::Metric::gap_dialog) - floor_w,
-                                   measured_label_width(field) +
-                                       kit::metric(kit::Metric::gap_dialog))
-                        : 0;
+    return shown(field) ? measured_label_width(field) + kit::metric(kit::Metric::gap_dialog) : 0;
   };
   const int lc_left = column(left);
   const int lc_right = column(right);
@@ -272,6 +280,7 @@ void RowFlow::plain(Fl_Widget *widget, const int width) {
     return;
   if (inline_label(widget)) {
     const int need = kit::check_label_offset() + measured_label_width(widget);
+    required_width_ = std::max(required_width_, need);
     const int w = width > 0 ? std::min(width, width_) : std::min(need, width_);
     place(widget, x_, y_, w, kit::metric(kit::Metric::control_height));
   } else {
@@ -285,7 +294,7 @@ void RowFlow::block(Fl_Widget *widget, const int height) {
   if (widget == nullptr)
     return;
   const int reserve = label_reserve(widget);
-  place(widget, x_, y_ + reserve, width_, height);
+  if (commit_) place(widget, x_, y_ + reserve, width_, height);
   if (shown(widget))
     y_ += reserve + height + kit::metric(kit::Metric::gap_dialog);
 }
@@ -523,6 +532,39 @@ int layout_main_window(EditorApp &app) {
                        std::clamp(content->yposition(), 0, max_y));
   }
   return needed_h;
+}
+
+void EditorWindow::check_viewport(void *data) {
+  auto &win = *static_cast<EditorWindow *>(data);
+  if (!win.shown() || win.maximize_active() || win.fullscreen_active()) {
+    win.fitted_screen_ = -1;
+    return;
+  }
+  const int screen = win.screen_num();
+  const float scale = Fl::screen_scale(screen);
+  if (screen == win.fitted_screen_ && scale == win.fitted_scale_) return;
+  win.fitted_screen_ = screen;
+  win.fitted_scale_ = scale;
+
+  // FLTK keeps the logical client size on zoom, even if the frame no longer
+  // fits. Measure decorations after mapping, outside the resize callback.
+  int x{}, y{}, width{}, height{};
+  Fl::screen_work_area(x, y, width, height, screen);
+  const int frame_w = std::max(0, win.decorated_w() - win.w());
+  const int frame_h = std::max(0, win.decorated_h() - win.h());
+  const int left = x + frame_w / 2;
+  const int top = y + std::max(0, frame_h - frame_w / 2);
+  const int available_w = std::max(1, width - frame_w);
+  const int available_h = std::max(1, height - frame_h);
+  const int min_w = std::min(available_w, kit::scaled(main_client_min_width));
+  const int min_h = std::min(available_h, kit::scaled(main_client_min_height));
+  win.size_range(min_w, min_h);
+  const int w = std::clamp(win.w(), min_w, available_w);
+  const int h = std::clamp(win.h(), min_h, available_h);
+  const int new_x = std::clamp(win.x(), left, left + available_w - w);
+  const int new_y = std::clamp(win.y(), top, top + available_h - h);
+  if (w != win.w() || h != win.h() || new_x != win.x() || new_y != win.y())
+    win.resize(new_x, new_y, w, h);
 }
 
 void EditorApp::relayout_main() {

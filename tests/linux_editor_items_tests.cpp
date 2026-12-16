@@ -251,6 +251,17 @@ void profile_identity_and_browse() {
   app.refresh();
   browse->do_callback();
   expect(!accepted().game.global, "Browse changes a global profile to application matching");
+  if (!expect(!app.session.edit([&](auto &value) {
+        value.game.global = true;
+        value.game.executable_path = *chosen;
+      }), "seed a global profile with an exact path")) return;
+  app.refresh();
+  browse->do_callback();
+  expect(!accepted().game.global && accepted().game.executable_path == *chosen,
+         "explicitly choosing the displayed path still replaces global matching");
+  app.command(editor::EditorCommand::undo);
+  expect(accepted().game.global && accepted().game.executable_path == *chosen,
+         "Undo restores global matching even if the displayed path did not change");
 }
 
 // layer56 L56-02: the item list's outside label has its own band, one group
@@ -574,8 +585,13 @@ void linux_editor_typed_item_controls() {
   const auto automation_before = app.session.document().automation();
   add(app, 5, [](Fl_Group &dialog) {
     required<Fl_Input>(dialog, "Preset seconds").value("1.25");
+    auto &inherit = required<Fl_Check_Button>(dialog, "Use panel fill");
+    expect(inherit.value(), "new items follow the panel by default");
+    inherit.value(0);
+    inherit.do_callback();
   });
   expect(panel(app).items->size() == before.size() + 1 &&
+         panel(app).items->back().color == panel(app).bar.fill_color &&
          app.session.document().automation()->automations.size() ==
              automation_before->automations.size() + 1,
          "timer preset adds its item and automation in the same edit");
@@ -586,6 +602,32 @@ void linux_editor_typed_item_controls() {
   app.command(editor::EditorCommand::redo);
   expect(panel(app).items->size() == before.size() + 1,
          "one Redo atomically restores the preset");
+
+  {
+    const auto last = editor::EditorAppTestAccess::items(app)->size();
+    editor::EditorAppTestAccess::items(app)->value(last);
+    editor::EditorAppTestAccess::items(app)->do_callback();
+    ModalReply reply({[](Fl_Group &dialog) {
+      auto &inherit = required<Fl_Check_Button>(dialog, "Use panel fill");
+      expect(!inherit.value(), "a deliberately equal RGB remains pinned on reopen");
+      inherit.value(1);
+      inherit.do_callback();
+      click(dialog, "Save item");
+    }});
+    editor::EditorAppTestAccess::edit_item(app)->do_callback();
+    expect(reply.delivered() && !panel(app).items->back().color,
+           "Use panel fill removes the override");
+    const auto changed = panel(app).bar.fill_color ^ 0xFFFFFFU;
+    expect(!app.session.edit_items([&](auto &profile, auto &) -> std::optional<std::string> {
+      profile.panels.front().bar.fill_color = changed;
+      return std::nullopt;
+    }), "change the panel fill");
+    const auto preview = editor::EditorAppTestAccess::preview_panel(app, panel(app));
+    expect(!preview.presentation.items.empty() && preview.presentation.items.back().color == changed,
+           "an inherited timer follows the new fill");
+    app.command(editor::EditorCommand::undo);
+    app.command(editor::EditorCommand::undo);
+  }
 
   const auto profile_before_remove = app.session.document().profile();
   editor::EditorAppTestAccess::items(app)->value(1);

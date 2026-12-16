@@ -7,6 +7,7 @@
 #include "editor_accessibility.hpp"
 #include "editor_app.hpp"
 #include "editor_menus.hpp"
+#include "editor_scroll.hpp"
 #include "editor_tools.hpp"
 #include "options_window.hpp"
 #include "platform/editor_appearance_store.hpp"
@@ -34,6 +35,16 @@
 #include <utility>
 
 namespace layerc::editor {
+
+void EditorApp::accept_capture(const std::string &id, const core::InputChord &chord) {
+  const auto error = edit_fields([&](auto &profile) {
+    replace_binding(profile, id, chord, hid_binding_capture_available()
+        ? BindingScope::keyboard_mouse_hid : BindingScope::keyboard_mouse);
+  });
+  changed(error);
+  if (!error) report(StatusKind::success, "Binding updated. " + edit_status());
+}
+
 namespace {
 
 using Context = EditorMenuContext;
@@ -44,6 +55,18 @@ constexpr unsigned panels = context_bit(Context::panels);
 
 constexpr std::size_t row_count =
     static_cast<std::size_t>(EditorCommand::count);
+
+// A View command is an explicit navigation request, even when the target
+// still owns focus after the user scrolled it out of the viewport.
+bool focus_and_reveal(Fl_Widget &widget) {
+  if (!widget.take_focus())
+    return false;
+  for (auto *parent = widget.parent(); parent; parent = parent->parent()) {
+    if (auto *scroll = dynamic_cast<EditorScroll *>(parent))
+      scroll->reveal(widget);
+  }
+  return true;
+}
 
 // Focus the first visible, editable control in a page group (recursing into
 // nested field groups). Read-only outputs are skipped.
@@ -69,8 +92,8 @@ bool focus_first_input(Fl_Group *group) {
         dynamic_cast<Fl_Choice *>(child) != nullptr ||
         dynamic_cast<Fl_Check_Button *>(child) != nullptr ||
         dynamic_cast<Fl_Button *>(child) != nullptr) {
-      child->take_focus();
-      return true;
+      if (focus_and_reveal(*child))
+        return true;
     }
   }
   return false;
@@ -92,8 +115,8 @@ bool focus_button_with_label(Fl_Group *group, const char *needle) {
     }
     const char *label = child->label();
     if (label != nullptr && std::string(label).find(needle) != std::string::npos) {
-      child->take_focus();
-      return true;
+      if (focus_and_reveal(*child))
+        return true;
     }
   }
   return false;
@@ -200,15 +223,15 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::undo, "&Edit/&Undo", "&Undo", FL_CTRL | 'z', 0, 0, 0, 0,
        +[](const EditorApp &app) {
          return app.session.has_document() &&
-                (app.pending_fields_ || app.session.can_undo());
+                (app.pending_fields() || app.session.can_undo());
        },
        +[](EditorApp &app) {
          if (!app.session.has_document()) {
            app.report(StatusKind::failure, "Create or select a profile first.");
            return;
          }
-         if (app.pending_fields_) {
-           app.refresh();
+         if (app.pending_fields()) {
+           app.discard_fields();
            app.report(StatusKind::failure, "Invalid field edit discarded.");
            return;
          }
@@ -222,7 +245,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::redo, "&Edit/&Redo", "&Redo", FL_CTRL | FL_SHIFT | 'z',
        FL_CTRL | 'y', FL_MENU_DIVIDER, 0, 0,
        +[](const EditorApp &app) {
-         return app.session.has_document() && !app.pending_fields_ &&
+         return app.session.has_document() && !app.pending_fields() &&
                 app.session.can_redo();
        },
        +[](EditorApp &app) {
@@ -230,8 +253,8 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            app.report(StatusKind::failure, "Create or select a profile first.");
            return;
          }
-         if (app.pending_fields_) {
-           app.refresh();
+         if (app.pending_fields()) {
+           app.discard_fields();
            app.report(StatusKind::failure, "Invalid field edit discarded.");
            return;
          }
@@ -245,8 +268,9 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::rename, "&Edit/Re&name", "Re&name", FL_F + 2, 0, 0, 0, 0,
        +[](const EditorApp &app) { return app.session.has_document(); },
        +[](EditorApp &app) {
-         const bool cooldown = app.cooldown_index().has_value();
-         if (cooldown)
+         const auto *focus = Fl::focus();
+         const bool profile = focus == app.profiles || app.profile_page_->owns(focus);
+         if (!profile && app.cooldown_index())
            app.cooldown_page_->focus_name();
          else
            app.profile_page_->focus_name();
@@ -394,7 +418,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          chord.tokens.push_back(
              core::InputToken{core::InputDevice::keyboard,
                               static_cast<std::uint16_t>(*code), 0});
-         app.changed(app.session.edit(
+         app.changed(app.edit_fields(
              [&](auto &profile) { add_binding(profile, id, std::move(chord)); }));
        }},
       {EditorCommand::add_mouse, "&Bindings/Add &mouse", "Add &mouse", 0, 0, 0,
@@ -414,7 +438,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          if (button < 0 || button >= 7) return;
          chord.tokens.push_back(
              core::InputToken{core::InputDevice::mouse, codes[button], 0});
-         app.changed(app.session.edit(
+         app.changed(app.edit_fields(
              [&](auto &profile) { add_binding(profile, id, std::move(chord)); }));
        }},
       {EditorCommand::capture_binding, "&Bindings/&Capture key...",
@@ -432,17 +456,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          const auto captured = capture_focused_binding(&app.window, app.accessibility.get());
          if (auto *widget = focus.widget(); widget && app.window.contains(widget))
            (void)widget->take_focus();
-         if (!captured) return;
-         // Capture key replaces the cooldown's bindings, as in the Win32 editor.
-         const auto error = app.session.edit([&](auto &profile) {
-           std::erase_if(profile.bindings,
-                         [&](const core::InputBinding &binding) {
-                           return binding.cooldown_id == id;
-                         });
-           add_binding(profile, id, *captured);
-         });
-         app.changed(error);
-         if (!error) app.report(StatusKind::success, "Binding updated. " + app.edit_status());
+         if (captured) app.accept_capture(id, *captured);
        }},
       {EditorCommand::capture_hid_binding,
        hid_binding_capture_available() ? "&Bindings/&HID binding..." : nullptr,
@@ -496,10 +510,8 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            app.report(StatusKind::failure, "Create or select a profile first.");
            return;
          }
-         if (!app.apply_fields()) return;
-         app.session.end_text_edit();
          if (app.binding_index_ >= 0)
-           app.changed(app.session.edit([&](auto &profile) {
+           app.changed(app.edit_fields([&](auto &profile) {
              (void)remove_binding(profile, static_cast<std::size_t>(app.binding_index_));
            }));
        }},
@@ -757,7 +769,7 @@ std::vector<ShortcutHelpRow> shortcut_help() {
       {Group::list, "Page Up", "Move up a page in a list"},
       {Group::list, "Page Down", "Move down a page in a list"},
       {Group::field_or_preview, "Up / Down", "Step the focused number (hold Shift for a larger step)"},
-      {Group::field_or_preview, "Arrow keys", "Nudge the selected bar 1 px (Shift: 10 px)"},
+      {Group::field_or_preview, "Arrow keys", "Nudge the selected bar one target pixel (Shift: ten)"},
       {Group::field_or_preview, "Tab", "Move to the next field"},
       {Group::field_or_preview, "Shift+Tab", "Move to the previous field"},
       {Group::field_or_preview, "Alt+letter", "Jump to the underlined control or open its menu"},

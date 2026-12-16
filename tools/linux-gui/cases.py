@@ -5,14 +5,14 @@ order. The runner and report import the same manifest. No thresholds or case
 requirements are inferred from observed results.
 """
 from automation_walkthrough import EXPECTED as AUTOMATION_EXPECTED
-from items_walkthrough import EXPECTED as ITEMS_EXPECTED
 from autosave_walkthrough import EXPECTED as AUTOSAVE_EXPECTED
-from runtime_walkthrough import EXPECTED as RUNTIME_EXPECTED
 from device_walkthrough import EXPECTED as DEVICE_EXPECTED
-from tools_walkthrough import EXPECTED as TOOLS_EXPECTED
-from parity_walkthrough import EXPECTED as PARITY_EXPECTED
-from visual_walkthrough import EXPECTED as VISUAL_EXPECTED
+from items_walkthrough import EXPECTED as ITEMS_EXPECTED
 from overlay_walkthrough import EXPECTED as OVERLAY_EXPECTED
+from parity_walkthrough import EXPECTED as PARITY_EXPECTED
+from runtime_walkthrough import EXPECTED as RUNTIME_EXPECTED
+from tools_walkthrough import EXPECTED as TOOLS_EXPECTED
+from visual_walkthrough import EXPECTED as VISUAL_EXPECTED
 
 
 def merge_cases(*groups):
@@ -33,14 +33,14 @@ EXPECTED = merge_cases(
         "startup": "Editor and game fixture are visible; the profile is a file; LayerD "
                    "answers; LayerE exports an AT-SPI tree with its bridge status.",
         "accessibility-semantics": "Through AT-SPI alone: names, roles, focus, keyboard Tab, "
-                                   "Unicode text, tab/combo selection, menu Save and a "
+                                   "Unicode text, slot focus, combo selection, menu Save and a "
                                    "cancelled modal Delete, with the matching events.",
-        "keyboard-navigation": "Tab/Shift+Tab move focus between fields; Ctrl+2/Ctrl+1 switch "
-                               "pages; Alt+F opens the File menu and Escape closes it.",
+        "keyboard-navigation": "Tab/Shift+Tab move focus between fields; Ctrl+2/Ctrl+1 focus "
+                               "Cooldowns and Profile; Alt+F opens the File menu and Escape closes it.",
         "menus-context": "The empty-list context menu leaves the document unchanged; the "
                          "selected-row context menu duplicates the profile; Profile > Delete "
                          "is cancelled with Escape, then confirmed, and removes the copy.",
-        "profiles-crud": "Ctrl+N creates a profile that saves durably; the enabled check box "
+        "profiles-crud": "Ctrl+N creates a profile that saves durably; Profile > Turn off profile "
                          "autosaves; undo/redo restore durable values; an invalid pending "
                          "selection change prompts, cancels, then discards.",
         "invalid-no-write": "Duration 'nan' is reported as invalid while typing and after "
@@ -60,7 +60,9 @@ EXPECTED = merge_cases(
     TOOLS_EXPECTED,
     PARITY_EXPECTED,
     {
-        "layout": "Corner drags grow the window and clamp it at 640x480 with scrolling; "
+        "layout": "View exposes three text sizes and keeps the window on screen at 115 %; "
+                  "corner drags grow the window and clamp it at the scaled minimum; "
+                  "scroll to LayerD status and return to the profile; "
                   "title-bar double-clicks maximize and restore; Ctrl+Plus/Ctrl+0 scale "
                   "and restore the window.",
         "daemon-reconnect": "With LayerD stopped the status says so and Save commits offline; "

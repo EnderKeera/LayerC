@@ -120,7 +120,7 @@ struct LinuxVisualEditor::Impl {
     accessibility::describe_with(*calibrate, *hint);
   }
   void changed(const std::optional<std::string> &error) {
-    app.refresh();
+    refresh();
     // A draft toggle follows every click; a refusal repeats while its cause
     // stays.
     app.report(error ? StatusKind::failure : StatusKind::information,
@@ -144,6 +144,10 @@ struct LinuxVisualEditor::Impl {
   void handle(Fl_Widget *widget) {
     auto &session = app.session;
     if (!session.has_document()) return;
+    if ((widget == isolated || widget == enabled || widget == remove) && !app.apply_fields()) {
+      refresh();
+      return;
+    }
     if (widget == isolated) {
       changed(session.set_visual_runtime(isolated->value() ? core::VisualRuntime::isolated : core::VisualRuntime::inline_process));
       return;

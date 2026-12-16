@@ -39,6 +39,7 @@ import unicodedata
 from collections.abc import Callable
 from functools import cache
 from pathlib import Path
+from typing import TextIO
 
 from template_alpha import png_alpha_summary
 
@@ -121,12 +122,15 @@ def run(command, timeout=10.0, check=True):
                             timeout=timeout, check=False)
     if check and result.returncode != 0:
         raise RuntimeError(f"{command[0]} failed ({result.returncode}): "
-                           f"{result.stderr.strip()[:300]}")
+                           f"{result.stderr.strip()[-300:]}")
     return result.stdout
 
 
 def private_directory(path):
-    status = os.lstat(path)
+    try:
+        status = os.lstat(path)
+    except OSError as error:
+        raise SystemExit(f"cannot inspect session directory: {error}") from error
     if (not stat.S_ISDIR(status.st_mode) or status.st_uid != os.geteuid()
             or status.st_mode & 0o077):
         raise SystemExit(f"session directory is not private: {path}")
@@ -184,7 +188,7 @@ class Bridge:
         self.evidence = Path(args.evidence)
         self.shots = self.evidence / "shots"
         self.shots.mkdir(parents=True, exist_ok=True)
-        self.actions = (self.evidence / "actions.jsonl").open("a", buffering=1)
+        self.actions: TextIO = (self.evidence / "actions.jsonl").open("a", buffering=1)
         self.profiles = Path(args.profile_dir)
         self.aside = self.session / "aside"
         self.layerctl = args.layerctl
@@ -284,8 +288,12 @@ class Bridge:
                         raise ValueError("incomplete xwininfo output")
                     geometry[key] = int(match.group(1))
                 pid = query(["xdotool", "getwindowpid", wid], check=False).strip()
-                extents = re.findall(r"\d+", query(
-                    ["xprop", "-id", wid, "_NET_FRAME_EXTENTS"], check=False))
+                hints = query(["xprop", "-id", wid, "_NET_FRAME_EXTENTS", "WM_NORMAL_HINTS"],
+                              check=False)
+                extents = re.findall(r"\d+", hints.split("\n", 1)[0])
+                minimum = re.search(r"minimum size:\s+(\d+) by (\d+)", hints)
+                if minimum:
+                    geometry["minimum"] = [int(v) for v in minimum.groups()]
             except (ValueError, subprocess.TimeoutExpired):
                 continue  # Destroyed while being described; not an error.
             except RuntimeError as error:
@@ -469,7 +477,7 @@ class Bridge:
 
     def op_a11y_check(self, _request):
         # Semantic walkthrough through AT-SPI; it renames and saves the fixture
-        # and sends one Tab key, so it is an input operation.
+        # and sends Tab keys, so it is an input operation.
         self.begin()
         script = Path(__file__).with_name("a11y_check.py")
         output = self.bounded([sys.executable, str(script), str(self.profiles)],
@@ -882,7 +890,10 @@ def call(session, request, token=None):
             if not chunk:
                 break
             data += chunk
-    response = json.loads(data)
+    try:
+        response = json.loads(data)
+    except ValueError as error:
+        raise ValueError("bridge returned invalid JSON") from error
     if not isinstance(response, dict):
         raise ValueError("bridge response is not a JSON object")
     return response
@@ -905,9 +916,15 @@ def main():
         private_directory(args.session)
         return Bridge(args).serve()
     raw = args.request
-    if raw.startswith("@"):  # Avoids shell/WSL quoting of JSON arguments.
-        raw = Path(raw[1:]).read_text(encoding="utf-8")
-    response = call(args.session, json.loads(raw))
+    try:
+        if raw.startswith("@"):  # Avoids shell/WSL quoting of JSON arguments.
+            raw = Path(raw[1:]).read_text(encoding="utf-8")
+        request = json.loads(raw)
+    except (OSError, ValueError) as error:
+        parser.error(f"cannot read request: {error}")
+    if not isinstance(request, dict):
+        parser.error("request must be a JSON object")
+    response = call(args.session, request)
     print(json.dumps(response, indent=2))
     return 0 if response.get("ok") else 1
 

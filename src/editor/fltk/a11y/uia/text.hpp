@@ -12,13 +12,17 @@ struct Glyph {
   Bounds bounds;
 };
 struct TextInfo {
-  Node node;
+  States states;
+  Bounds bounds, caret_bounds;
+  bool multiline{};
+  std::size_t decoded_bytes{};
   std::wstring value;
   std::size_t caret{}, anchor{};
   std::vector<Glyph> glyphs;
 };
 [[nodiscard]] std::optional<TextInfo> text_info(
-    const std::shared_ptr<Context> &context, NodeId id);
+    const std::shared_ptr<Context> &context, NodeId id,
+    TextDetail detail = TextDetail::content);
 [[nodiscard]] ITextRangeProvider *make_range(
     const std::shared_ptr<Context> &context, NodeId id, Span span);
 [[nodiscard]] Span clipped(Span span, const std::wstring &text);

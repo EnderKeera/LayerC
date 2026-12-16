@@ -58,11 +58,11 @@ public:
     if (result == nullptr) return E_POINTER;
     *result = nullptr;
     return guarded([&]() -> HRESULT {
-      const auto info = text_info(context_, id_);
+      const auto info = text_info(context_, id_, TextDetail::geometry);
       if (!info) return UIA_E_ELEMENTNOTAVAILABLE;
       std::vector<Span> spans;
-      const auto &b = info->node.bounds;
-      if (info->node.states.showing) {
+      const auto &b = info->bounds;
+      if (info->states.showing) {
         for (const auto &glyph : info->glyphs) {
           const auto &g = glyph.bounds;
           if (g.left >= b.left + b.width || g.top >= b.top + b.height ||
@@ -89,7 +89,7 @@ public:
     *result = nullptr;
     if (!std::isfinite(point.x) || !std::isfinite(point.y)) return E_INVALIDARG;
     return guarded([&]() -> HRESULT {
-      const auto info = text_info(context_, id_);
+      const auto info = text_info(context_, id_, TextDetail::geometry);
       if (!info) return UIA_E_ELEMENTNOTAVAILABLE;
       double distance = std::numeric_limits<double>::max();
       auto position = info->caret;
@@ -133,7 +133,7 @@ public:
     return guarded([&]() -> HRESULT {
       const auto info = text_info(context_, id_);
       if (!info) return UIA_E_ELEMENTNOTAVAILABLE;
-      *active = info->node.states.focused ? TRUE : FALSE;
+      *active = info->states.focused ? TRUE : FALSE;
       *result = make_range(context_, id_, {info->caret, info->caret});
       return *result != nullptr ? S_OK : E_OUTOFMEMORY;
     });
@@ -152,31 +152,29 @@ private:
 } // namespace
 
 std::optional<TextInfo> text_info(const std::shared_ptr<Context> &context,
-                                  const NodeId id) {
-  auto current = node(context, id);
-  if (!current || !current->text || current->states.password) return std::nullopt;
-  const auto wide = core::try_utf8_to_wide(current->text->value);
-  if (!wide) return std::nullopt;
+                                  const NodeId id, TextDetail detail) {
+  if (!context->touch()) return std::nullopt;
+  const auto field = context->model.read_text(id, detail);
+  if (!field) return std::nullopt;
+  const auto &text = field->text;
+  auto indexed = core::try_indexed_wide(text.value);
+  if (!indexed) return std::nullopt;
+
   TextInfo info;
-  info.value = *wide;
-  const auto offset = [&](std::size_t byte) {
-    return core::try_utf8_to_wide(
-        std::string_view(current->text->value).substr(0, byte));
-  };
-  const auto caret = offset(current->text->caret);
-  const auto anchor = offset(current->text->anchor);
-  if (!caret || !anchor) return std::nullopt;
-  info.caret = caret->size();
-  info.anchor = anchor->size();
-  // Visible runs may omit offscreen text, so each glyph's UTF-16 offsets come
-  // from the document prefix before its own run, never from accumulated runs.
-  for (const auto &run : current->text->runs) {
-    const auto begin = offset(run.begin);
-    const auto end = offset(run.end);
-    if (!begin || !end || begin->size() >= end->size()) return std::nullopt;
-    info.glyphs.push_back({begin->size(), end->size(), run.bounds});
-  }
-  info.node = std::move(*current);
+  info.states = field->states;
+  info.bounds = field->bounds;
+  info.caret_bounds = text.caret_bounds;
+  info.multiline = text.multiline;
+  info.value = std::move(indexed->value);
+  info.decoded_bytes = indexed->decoded_bytes;
+  // Model::publish validates every endpoint. Runs can be sparse; index
+  // against the complete document, not the length of preceding visible runs.
+  const auto &offsets = indexed->offsets;
+  info.caret = offsets[text.caret];
+  info.anchor = offsets[text.anchor];
+  info.glyphs.reserve(text.runs.size());
+  for (const auto &run : text.runs)
+    info.glyphs.push_back({offsets[run.begin], offsets[run.end], run.bounds});
   return info;
 }
 

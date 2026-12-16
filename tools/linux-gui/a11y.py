@@ -13,14 +13,11 @@ MAX_NODES = 400
 MAX_DEPTH = 8
 MAX_TEXT = 400
 # Multi-line views whose full text the walkthrough verifies.
-LONG_TEXT = ("Advanced automation JSON", "Runtime diagnostics", "Simulator state")
+LONG_TEXT = ("Advanced automation JSON", "Runtime diagnostics", "Simulator state", "Options — LayerE")
 
 
-def describe_one(node, budget):
+def describe_one(node):
     import pyatspi  # noqa: PLC0415 -- imported only after the bus check
-    if budget[0] <= 0:
-        return None
-    budget[0] -= 1
     states = node.getState()
     item = {"role": node.getRoleName(), "name": node.name,
             "focused": states.contains(pyatspi.STATE_FOCUSED),
@@ -48,9 +45,10 @@ def describe_one(node, budget):
 
 def describe(node, depth, budget):
     """Bound remote work and fairly visit siblings without draining a huge list."""
-    item = describe_one(node, budget)
-    if item is None:
+    if budget[0] <= 0:
         return None
+    budget[0] -= 1
+    item = describe_one(node)
     pending = deque([(node, item, depth, 0, None)])
     while pending and budget[0] > 0:
         parent, entry, level, index, count = pending.popleft()
@@ -70,7 +68,8 @@ def describe(node, depth, budget):
         child = parent.getChildAtIndex(index)
         if child is None:
             raise ValueError("accessibility child disappeared during snapshot")
-        child_item = describe_one(child, budget)
+        budget[0] -= 1
+        child_item = describe_one(child)
         entry["children"].append(child_item)
         if index + 1 < count:
             pending.append((parent, entry, level, index + 1, count))

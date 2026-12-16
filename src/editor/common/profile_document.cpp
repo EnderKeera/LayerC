@@ -120,7 +120,7 @@ std::variant<ProfileBundle, EnablementRefusal> profile_enablement_bundle(
 ModuleEditOutcome ProfileDocument::edit_profile_and_automation(
     const std::function<std::optional<std::string>(
         core::GameProfile &, std::optional<core::AutomationProfile> &)> &edit,
-    const DocumentChangeKind kind) {
+    const DocumentChangeKind kind, const core::CompanionProfile *companion) {
   if (!platform::may_write_primary(automation_.state))
     return {ModuleEditStatus::blocked, "Repair the automation module first."};
   auto profile = profile_;
@@ -135,6 +135,9 @@ ModuleEditOutcome ProfileDocument::edit_profile_and_automation(
     const auto error = core::validate_automation_profile(*automation, profile);
     if (!error.message.empty()) return {ModuleEditStatus::invalid, error.describe()};
   }
+  if (companion && !core::CompanionModule::valid(*companion, profile))
+    return {ModuleEditStatus::invalid,
+            "The edit would invalidate the read-only Game Bar companion module."};
   if (const auto error = item_variable_removal_error(profile, automation_.profile, automation))
     return {ModuleEditStatus::refused, *error};
   if (profile == profile_ && automation == automation_.profile) return {};

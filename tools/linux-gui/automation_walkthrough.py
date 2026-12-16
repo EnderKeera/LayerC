@@ -20,6 +20,7 @@ EXPECTED = {
                              "view departure, and report a disconnected daemon.",
 }
 
+AUTOMATION = "Automation — LayerE"
 RECORD = "Record authenticated LayerD trace (saved profile only)"
 ROW = 20  # Rules-and-actions row pitch at the default scale.
 
@@ -30,6 +31,17 @@ def require(condition, message):
 
 
 class AutomationWalk:
+    def open_automation(self: Any, label):
+        # Tools > Options, Appearance, Automation.
+        self.menu_item("alt+t", 3, label)
+        self.until(lambda n: self.window_open(AUTOMATION, n), "Automation did not open")
+        self.focus(AUTOMATION, label + "-focused")
+
+    def close_automation(self: Any, label):
+        self.click(self.find("button", "Close"), label + "-close")
+        self.wait_closed(AUTOMATION, label + "-closed")
+        self.focus("LayerE", label + "-main")
+
     def choice_items(self: Any, name):
         nodes = self.nodes()
         found = [i for i, n in enumerate(nodes) if n["role"] == "combo box" and n["name"] == name]
@@ -98,7 +110,7 @@ class AutomationWalk:
     def case_automation_rules_json(self: Any):
         self.focus("LayerE", "automation-focused")
         self.select_fixture("automation-fixture")
-        self.key("ctrl+5", "automation-page")
+        self.open_automation("automation-open")
         self.automation_choice("Starter preset", 1, "automation-input-preset")
         self.click(self.find("button", "New automation"), "automation-created")
         self.type_into("entry", "Automation name", "Native λ automation", "automation-renamed")
@@ -126,6 +138,7 @@ class AutomationWalk:
         failure = self.text("Save / reload outcome")
         require("Invalid" in failure and ("line" in failure.lower() or "character" in failure.lower()),
                 f"JSON error did not include a location: {failure!r}")
+        self.focus("LayerE", "automation-invalid-main")
         self.key("ctrl+s", "automation-invalid-save")
         refused = self.text("Save / reload outcome")
         require(refused != failure and refused.startswith("Not saved") and "Invalid" in refused,
@@ -134,8 +147,10 @@ class AutomationWalk:
         require(self.state()["modules"].get("fixture/automation.json") == before_module,
                 "invalid JSON changed the durable automation sidecar")
         original["automations"][0]["rules"][0]["priority"] = 7
+        self.focus(AUTOMATION, "automation-repair-focused")
         self.automation_type_json(original, "automation-json-repaired")
         self.click(self.find("button", "Validate / Apply JSON"), "automation-json-applied")
+        self.focus("LayerE", "automation-undo-main")
         self.key("ctrl+z", "automation-json-undone")
         require(self.automation_graph()["automations"][0]["rules"][0].get("priority", 0) != 7,
                 "automation edit was not undoable")
@@ -152,6 +167,7 @@ class AutomationWalk:
                 and rules[0].get("priority") == 7 and saved.get("variables"),
                 f"saved automation graph lost an accepted edit: {saved!r}"[:400])
         self.base_hash = self.profile()[0]["sha256"]
+        self.focus(AUTOMATION, "automation-saved-focused")
         self.automation_resources("json")
         return f"preset, variable and removal; invalid JSON refused; priority undo/redo; {outcome}"
 
@@ -228,7 +244,7 @@ class AutomationWalk:
         self.focus("LayerC Automation Fixture", "trace-game")
         for number in range(3):
             self.key("e", f"trace-input-{number}")
-        self.focus("LayerE", "trace-editor")
+        self.focus(AUTOMATION, "trace-editor")
         recorded = self.until(lambda n: (t := self.find("text", "Live trace status", n).get("text", ""))
                               and re.search(r"Roots: [1-9]", t) and t,
                               "no real input roots arrived from LayerD")
@@ -245,7 +261,7 @@ class AutomationWalk:
                 f"leaving the view left live recording active: {stopped!r}")
         self.focus("LayerC Automation Fixture", "trace-game-after")
         self.key("e", "trace-input-after-stop")
-        self.focus("LayerE", "trace-editor-after")
+        self.focus(AUTOMATION, "trace-editor-after")
         time.sleep(1.0)
         require(self.text("Live trace status") == stopped, "stopped trace kept receiving roots")
         path = self.state()["exchange"] + "/recorded.layerctrace"
@@ -274,5 +290,6 @@ class AutomationWalk:
         self.capture("trace-daemon-restarted")
         self.automation_choice("Automation view", 2, "trace-left")
         self.automation_resources("trace-stopped")
+        self.close_automation("trace")
         self.base_hash = self.profile()[0]["sha256"]
         return f"{recorded}; file {digest}; local replay; disconnected reason {fault!r}"

@@ -42,6 +42,7 @@ struct Entry {
   Key key;
   NodeId id{};
   NodeId parent{};
+  std::optional<std::string> row;
   // Created while the widget was alive and kept until the entry retires: a
   // tracker made later cannot report that an older pointer was already gone.
   std::unique_ptr<Fl_Widget_Tracker> tracker;
@@ -103,7 +104,7 @@ struct FltkTree::Impl {
     if (found != live.end()) {
       const bool alive = key.kind == TargetKind::application ||
                          (found->second->tracker && found->second->tracker->widget() != nullptr);
-      if (alive) {
+      if (alive && found->second->row == row_identity(target)) {
         found->second->parent = parent;
         return found->second->id;
       }
@@ -115,6 +116,7 @@ struct FltkTree::Impl {
     entry->key = key;
     entry->id = allocate();
     entry->parent = parent;
+    entry->row = row_identity(target);
     if (target.widget != nullptr) entry->tracker = std::make_unique<Fl_Widget_Tracker>(target.widget);
     const auto id = entry->id;
     by_id[id] = key;
@@ -252,7 +254,9 @@ std::optional<Target> FltkTree::target(const NodeId id) const {
   if (found->second.kind != TargetKind::application &&
       (entry->second->tracker == nullptr || entry->second->tracker->widget() == nullptr))
     return std::nullopt;
-  return Target{found->second.widget, found->second.kind, found->second.index};
+  const Target target{found->second.widget, found->second.kind, found->second.index};
+  if (entry->second->row != row_identity(target)) return std::nullopt;
+  return target;
 }
 
 NodeId FltkTree::id_for(const Fl_Widget &widget) const {

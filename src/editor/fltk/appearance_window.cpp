@@ -1,4 +1,6 @@
 #include "appearance_window.hpp"
+#include "appearance_paint.hpp"
+#include "appearance_preview.hpp"
 #include "accessible_widgets.hpp"
 #include "editor_accessibility.hpp"
 #include "editor_color.hpp"
@@ -7,7 +9,7 @@
 #include "kit/color_button.hpp"
 #include "kit/list_browser.hpp"
 #include "kit/painters.hpp"
-#include "kit/tooltip.hpp"
+#include "kit/status.hpp"
 #include "options_window.hpp"
 #include "overlay_contrast.hpp"
 #include "shortcuts_window.hpp"
@@ -17,292 +19,22 @@
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
-#include <FL/Fl_Browser_.H>
 #include <FL/Fl_Button.H>
-#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include "kit/dialog_keys.hpp"
 #include <FL/Fl_Input.H>
-#include <FL/Fl_Multiline_Output.H>
-#include <FL/Fl_Light_Button.H>
-#include <FL/Fl_Menu_.H>
-#include <FL/Fl_Menu_Bar.H>
-#include <FL/Fl_Output.H>
-#include <FL/Fl_Tabs.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_draw.H>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string>
 #include <vector>
 
 namespace layerc::editor {
 namespace {
 
-Fl_Color fl(const std::uint32_t rgb) {
-  return fl_rgb_color(static_cast<uchar>(rgb >> 16U), static_cast<uchar>(rgb >> 8U),
-                      static_cast<uchar>(rgb));
-}
-
-// FLTK's startup palette, captured before the first theme replaces it.
-struct SystemPalette {
-  std::array<std::array<uchar, 3>, 4> rgb{};
-  bool captured{};
-  static constexpr std::array<Fl_Color, 4> indices{FL_BACKGROUND_COLOR, FL_BACKGROUND2_COLOR,
-                                                   FL_FOREGROUND_COLOR, FL_SELECTION_COLOR};
-  void capture() {
-    if (captured) return;
-    for (std::size_t index = 0; index < indices.size(); ++index)
-      Fl::get_color(indices[index], rgb[index][0], rgb[index][1], rgb[index][2]);
-    captured = true;
-  }
-  void restore() const {
-    Fl::background(rgb[0][0], rgb[0][1], rgb[0][2]);
-    Fl::background2(rgb[1][0], rgb[1][1], rgb[1][2]);
-    Fl::foreground(rgb[2][0], rgb[2][1], rgb[2][2]);
-    Fl::set_color(FL_SELECTION_COLOR, rgb[3][0], rgb[3][1], rgb[3][2]);
-  }
-};
-SystemPalette system_palette;
-
-void set_global(const RoleColors &window, const RoleColors &edit) {
-  const auto channel = [](std::uint32_t rgb, unsigned shift) { return static_cast<uchar>(rgb >> shift); };
-  Fl::background(channel(window.fill, 16), channel(window.fill, 8), channel(window.fill, 0));
-  Fl::background2(channel(edit.fill, 16), channel(edit.fill, 8), channel(edit.fill, 0));
-  Fl::foreground(channel(window.text, 16), channel(window.text, 8), channel(window.text, 0));
-  Fl::set_color(FL_SELECTION_COLOR, channel(window.selection, 16), channel(window.selection, 8),
-                channel(window.selection, 0));
-}
-
-std::optional<EditorRole> role_of(Fl_Widget *widget, const Fl_Widget *sidebar,
-                                  const Fl_Widget *preview) {
-  if (widget == sidebar) return EditorRole::sidebar;
-  if (widget == preview) return EditorRole::preview;
-  if (dynamic_cast<Fl_Menu_Bar *>(widget)) return EditorRole::toolbar;
-  if (dynamic_cast<Fl_Output *>(widget)) return EditorRole::status;
-  if (dynamic_cast<Fl_Input_ *>(widget) || dynamic_cast<Fl_Choice *>(widget)) return EditorRole::edit;
-  if (const auto *list = dynamic_cast<const kit::ListBrowser *>(widget)) return list->appearance_role();
-  if (dynamic_cast<Fl_Browser_ *>(widget)) return EditorRole::list;
-  if (dynamic_cast<Fl_Light_Button *>(widget)) return EditorRole::checkbox;
-  if (dynamic_cast<Fl_Button *>(widget)) return EditorRole::button;
-  if (dynamic_cast<Fl_Box *>(widget)) return EditorRole::label;
-  if (dynamic_cast<Fl_Group *>(widget)) return EditorRole::window;
-  return std::nullopt;
-}
-
-std::uint32_t rgb_of(const Fl_Color color) {
-  uchar r{}, g{}, b{};
-  Fl::get_color(color, r, g, b);
-  return (static_cast<std::uint32_t>(r) << 16U) | (static_cast<std::uint32_t>(g) << 8U) | b;
-}
-
-// FLTK's class colours, which the Linux editor otherwise never changes. An
-// edit-role widget is an input field or a choice; only fields take the
-// FL_BACKGROUND2_COLOR fill.
-RoleColors system_role_colors(const EditorRole role, const bool input_field) {
-  const bool field = role == EditorRole::status || role == EditorRole::list ||
-      role == EditorRole::sidebar || (role == EditorRole::edit && input_field);
-  Fl_Color fill = field ? FL_BACKGROUND2_COLOR : FL_BACKGROUND_COLOR;
-  if (role == EditorRole::preview) {
-    const auto input = current_editor_tokens().input;
-    fill = fl_rgb_color(static_cast<uchar>((input >> 16U) & 0xFFU),
-                        static_cast<uchar>((input >> 8U) & 0xFFU),
-                        static_cast<uchar>(input & 0xFFU));
-  }
-  // Tabs and their page groups use this colour as the tab's fill, not a text highlight.
-  const Fl_Color selection = (role == EditorRole::button || role == EditorRole::window)
-                                 ? FL_BACKGROUND_COLOR
-                                 : role == EditorRole::checkbox ? FL_FOREGROUND_COLOR
-                                                                : FL_SELECTION_COLOR;
-  return {rgb_of(fill), rgb_of(FL_FOREGROUND_COLOR), rgb_of(selection)};
-}
-
-RoleColors system_colors(Fl_Widget *widget, const EditorRole role) {
-  return system_role_colors(role, dynamic_cast<Fl_Input_ *>(widget) != nullptr);
-}
-
-// What the System theme measures each role against: FLTK's colours as an
-// input field and as another control paint it, and the System text inks.
-SystemRoleColors system_role_set() {
-  SystemRoleColors colors;
-  for (std::size_t index = 0; index < editor_role_count; ++index) {
-    colors.field[index] = system_role_colors(static_cast<EditorRole>(index), true);
-    colors.control[index] = system_role_colors(static_cast<EditorRole>(index), false);
-  }
-  colors.verbose = current_editor_tokens().verbose;
-  colors.foreground = rgb_of(FL_FOREGROUND_COLOR);
-  colors.disabled = rgb_of(fl_inactive(FL_FOREGROUND_COLOR));
-  return colors;
-}
-
-void paint(Fl_Widget *widget, const RoleColors &colors, const Fl_Color label,
-           const bool use_verbose) {
-  widget->color(fl(colors.fill));
-  widget->selection_color(fl(colors.selection));
-  widget->labelcolor(label);
-  if (auto *input = dynamic_cast<Fl_Input_ *>(widget)) input->textcolor(fl(colors.text));
-  else if (auto *browser = dynamic_cast<Fl_Browser_ *>(widget)) browser->textcolor(fl(colors.text));
-  else if (auto *menu = dynamic_cast<Fl_Menu_ *>(widget)) menu->textcolor(fl(colors.text));
-  if (dynamic_cast<Fl_Button *>(widget) || dynamic_cast<Fl_Box *>(widget)) widget->labelcolor(fl(colors.text));
-  // Mono diagnostics keep their own ink at the verbose tone unless the
-  // status role overrides it (DesignSystem.md, Status strip).
-  if (auto *output = dynamic_cast<Fl_Multiline_Output *>(widget);
-      output != nullptr && output->textfont() == FL_COURIER && use_verbose) {
-    output->textcolor(fl(current_editor_tokens().verbose));
-    return;
-  }
-  // A primary button keeps its accent fill and contrasting label through a
-  // live theme-role application (DesignSystem.md, Buttons).
-  if (auto *button = dynamic_cast<Fl_Button *>(widget);
-      button != nullptr && is_primary_button(*button))
-    refresh_primary_button(*button);
-}
-
-std::optional<RoleColors> applied_role_colors(const EditorAppearance &appearance,
-                                              const EditorRole role) {
-  if (const auto &contrast = editor_style_contrast_palette())
-    return contrast->roles[static_cast<std::size_t>(role)];
-  return theme_role_colors(appearance, role);
-}
-
-void apply_tree(Fl_Widget *widget, const EditorAppearance &appearance, const Fl_Widget *sidebar,
-                const Fl_Widget *preview, const Fl_Color label) {
-  if (const auto role = role_of(widget, sidebar, preview)) {
-    auto colors = applied_role_colors(appearance, *role);
-    if (!colors) {
-      colors = system_colors(widget, *role);
-      const auto &item = appearance.overrides[static_cast<std::size_t>(*role)];
-      if (item.fill) colors->fill = *item.fill;
-      if (item.text) colors->text = *item.text;
-      if (item.selection) colors->selection = *item.selection;
-    }
-    paint(widget, *colors, label,
-          editor_style_contrast_palette() ||
-              !appearance.overrides[static_cast<std::size_t>(*role)].text.has_value());
-    if (widget == preview) widget->labelcolor(fl(colors->text));
-    // Fl_Tabs fills each unselected tab with its page's selection colour and
-    // only the selected tab with its own: neutral pages keep the accent tint
-    // on the selected tab alone.
-    if (const auto button = applied_role_colors(appearance, EditorRole::button);
-        button && widget->as_group() && dynamic_cast<Fl_Tabs *>(widget->parent()))
-      widget->selection_color(fl(button->fill));
-  }
-  if (auto *group = widget->as_group())
-    for (int index = 0; index < group->children(); ++index)
-      apply_tree(group->child(index), appearance, sidebar, preview, label);
-}
-
-// A box that fills its area; a frame or no box shows the surface beneath.
-bool paints_surface(const Fl_Widget &widget) {
-  if (widget.as_window()) return true;
-  // Fl_Browser_::draw fills a browser without a box as an FL_DOWN_BOX.
-  if (widget.box() == FL_NO_BOX && dynamic_cast<const Fl_Browser_ *>(&widget)) return true;
-  static constexpr std::array<Fl_Boxtype, 8> unfilled{
-      FL_NO_BOX, FL_UP_FRAME, FL_DOWN_FRAME, FL_THIN_UP_FRAME, FL_THIN_DOWN_FRAME,
-      FL_ENGRAVED_FRAME, FL_EMBOSSED_FRAME, FL_BORDER_FRAME};
-  const auto box = widget.box();
-  return box != FL_SHADOW_FRAME &&
-         std::find(unfilled.begin(), unfilled.end(), box) == unfilled.end();
-}
-
-struct PairScope {
-  const Fl_Widget *sidebar{};
-  const Fl_Widget *preview{};
-  bool preset{};
-  std::vector<PaintedTextPair> pairs;
-  void add(const PaintedTextPair &pair) {
-    if (std::find(pairs.begin(), pairs.end(), pair) == pairs.end()) pairs.push_back(pair);
-  }
-  void add(const EditorRole text, const TextInk ink, const PaintedSurface ground) {
-    add({text, ink, ground});
-  }
-  void add(const PaintedText &text, const PaintedSurface ground) {
-    add({ground.role, TextInk::role_text, ground, text.ink, text.purpose, false});
-    if (text.dimmed_variant)
-      add({ground.role, TextInk::role_text, ground, text.ink, text.purpose, true});
-  }
-};
-
-// `ground` is the painted surface this widget sits on.
-void collect_pairs(Fl_Widget &widget, PairScope &scope, const PaintedSurface ground) {
-  if (&widget == scope.preview) return; // its contents keep the profile's colours
-  const auto role = role_of(&widget, scope.sidebar, scope.preview);
-  const auto *tabs = dynamic_cast<const Fl_Tabs *>(widget.parent());
-  const bool input = dynamic_cast<Fl_Input_ *>(&widget) != nullptr;
-  PaintedSurface beneath = ground;
-  if (role && paints_surface(widget)) beneath = {*role, input, SurfacePart::fill};
-  const auto *painter = dynamic_cast<const PaintedTextSource *>(&widget);
-  if (painter)
-    for (const auto &text : painter->painted_text())
-      scope.add(text, text.ground == PaintedGround::own_fill && role
-                          ? PaintedSurface{*role, input, SurfacePart::fill} : ground);
-  // Enabled primary buttons use the same accent palette, checked separately.
-  const bool primary = is_primary_button(widget);
-  if (role) {
-    const bool choice = dynamic_cast<Fl_Choice *>(&widget) != nullptr;
-    const bool can_dim = *role != EditorRole::window && *role != EditorRole::preview &&
-                         (*role != EditorRole::status || input);
-    const auto disabled_ground = choice ? PaintedSurface{EditorRole::window}
-                                 : input && widget.box() != FL_NO_BOX ? PaintedSurface{*role, true}
-                                 : beneath;
-    const auto add_value = [&](TextInk ink) {
-      scope.add(*role, ink, beneath);
-      if (can_dim)
-        scope.add(input ? EditorRole::edit : *role, TextInk::disabled, disabled_ground);
-    };
-    if (auto *output = dynamic_cast<Fl_Multiline_Output *>(&widget);
-               output != nullptr && output->textfont() == FL_COURIER) {
-      add_value(TextInk::verbose);
-    } else if (input || dynamic_cast<Fl_Browser_ *>(&widget) || dynamic_cast<Fl_Menu_ *>(&widget)) {
-      add_value(TextInk::role_text);
-    }
-    const char *label = widget.label();
-    // A painting box draws its label in its fixed ink (declared above); a
-    // painting browser still draws its caption in the Labels text.
-    const bool label_painted = painter && dynamic_cast<Fl_Box *>(&widget);
-    if (!label_painted && label != nullptr && *label != '\0' && widget.labeltype() != FL_NO_LABEL &&
-        !widget.as_window()) {
-      if (tabs) {
-        // FLTK 1.4 Fl_Tabs::draw_tab: the selected tab on the tabs' selection
-        // colour, the others on their page's (the Buttons fill with a preset).
-        const auto tabs_role = role_of(widget.parent(), scope.sidebar, scope.preview)
-                                   .value_or(EditorRole::window);
-        scope.add(EditorRole::label, TextInk::role_text,
-                  {tabs_role, false, SurfacePart::selection});
-        scope.add(EditorRole::label, TextInk::role_text,
-                  scope.preset ? PaintedSurface{EditorRole::button, false, SurfacePart::fill}
-                               : PaintedSurface{*role, false, SurfacePart::selection});
-      } else {
-        // Buttons and boxes draw their label in their own text; every other
-        // widget in the Labels text (paint above).
-        const bool own_ink = dynamic_cast<Fl_Button *>(&widget) || dynamic_cast<Fl_Box *>(&widget);
-        const auto align = widget.align();
-        const bool inside = (align & 15U) == 0 || (align & FL_ALIGN_INSIDE) != 0;
-        const auto text = own_ink ? *role : EditorRole::label;
-        const auto surface = inside ? beneath : ground;
-        if (!primary) scope.add(text, TextInk::role_text, surface);
-        if (can_dim && !(inside && input)) {
-          const auto disabled_role = inside && choice ? EditorRole::edit
-                                     : inside ? text : EditorRole::label;
-          const auto disabled_surface = inside && primary ? PaintedSurface{EditorRole::button}
-                                        : inside && choice ? disabled_ground : surface;
-          scope.add(disabled_role, TextInk::disabled, disabled_surface);
-        }
-      }
-    }
-  }
-  if (auto *group = widget.as_group()) {
-    // Fl_Tabs fills its panel with the selected page's colour.
-    const auto inner = tabs && role ? PaintedSurface{*role, false, SurfacePart::fill} : beneath;
-    for (int index = 0; index < group->children(); ++index)
-      collect_pairs(*group->child(index), scope, inner);
-  }
-}
-
-bool appearance_document_window(const Fl_Window &window) {
-  return !window.parent() && !window.menu_window() && !window.tooltip_window();
-}
 
 class AppearanceDialog;
 void apply_desktop_appearance(const EditorAppearance &appearance, Fl_Window &root,
@@ -318,7 +50,7 @@ std::optional<RoleContrastFailure> inspect_primary_contrast(
   const bool system_accent = appearance.theme == EditorTheme::system && !appearance.accent;
   constexpr auto role = static_cast<std::size_t>(EditorRole::button);
   const auto check = [&](const ContrastPairKind pair, const Fl_Color text, const Fl_Color fill) {
-    const RoleContrastFailure result{EditorRole::button, pair, rgb_contrast_ratio(rgb_of(text), rgb_of(fill)),
+    const RoleContrastFailure result{EditorRole::button, pair, rgb_contrast_ratio(kit::rgb_of(text), kit::rgb_of(fill)),
                                      {}, SurfacePart::fill, true};
     return inspect(result) ? std::optional{result} : std::nullopt;
   };
@@ -329,10 +61,31 @@ std::optional<RoleContrastFailure> inspect_primary_contrast(
   }
   const auto fills = kit::primary_button_fills(appearance, std::nullopt);
   if (fills.hover != fills.rest)
-    if (auto failure = check(ContrastPairKind::text_hover, ink, fl(fills.hover))) return failure;
+    if (auto failure = check(ContrastPairKind::text_hover, ink, kit::fl_of(fills.hover))) return failure;
   if (auto failure = check(ContrastPairKind::text_selection, ink, pressed)) return failure;
   return check(ContrastPairKind::text_selection, fl_contrast(ink, pressed), pressed);
 }
+
+// A color row's glyph. It paints like EditorStatusMark but is not one: the
+// dialog's single status mark stays the one its status line follows.
+class RowGlyph final : public Fl_Box {
+public:
+  RowGlyph() : Fl_Box(0, 0, 0, 0) {}
+  void kind(const StatusKind value) {
+    if (kind_ == value) return;
+    kind_ = value;
+    redraw();
+  }
+protected:
+  void draw() override {
+    draw_box();
+    const int size = kit::metric(kit::Metric::status_glyph);
+    const int top = y() + std::max(0, (std::min(h(), FL_NORMAL_SIZE + 8) - size) / 2);
+    kit::paint_status_glyph(kind_, x() + (w() - size) / 2, top);
+  }
+private:
+  StatusKind kind_{StatusKind::none};
+};
 
 std::string hex_or_empty(const std::optional<std::uint32_t> &color) {
   return color ? format_rgb(*color) : std::string{};
@@ -346,8 +99,8 @@ class AppearanceDialog final : public kit::DialogWindow {
     static constexpr std::array chooser_labels{"Choose accent...", "Choose fill...", "Choose text...",
                                                 "Choose border...", "Choose hover...", "Choose selection...",
                                                 "Choose disabled..."};
-    static constexpr const char *note_text =
-        "An empty accent uses the preset's. Colors below override one role; empty fields use the theme.";
+    static constexpr const char *preview_caption = "Preview \xC2\xB7 click a part to pick its role";
+    static constexpr const char *note_text = "Leave a color field empty to use the preset.";
     // The longest line the status row can be asked to show (an invalid-field
     // message); the band reserves its wrapped height so failures never
     // push the rows above it around.
@@ -356,47 +109,106 @@ class AppearanceDialog final : public kit::DialogWindow {
     Content() : Fl_Group(0, 0, 0, 0) {
       const int control = kit::metric(kit::Metric::control_height),
                 combo = kit::metric(kit::Metric::combo_height);
-      theme_ = new EditorChoice(0, 0, 0, combo, "Theme");
-      theme_->align(FL_ALIGN_TOP_LEFT);
+      theme_ = new EditorChoice(0, 0, 0, combo);
+      preset_label_ = new kit::RowLabel("&Preset", *theme_);
+      insert(*preset_label_, theme_);
       // Menu paths treat '/' as a submenu: add a placeholder, then the label.
       for (std::size_t index = 0; index < static_cast<std::size_t>(EditorTheme::count); ++index) {
         const auto item = theme_->add(("theme-" + std::to_string(index)).c_str());
         theme_->replace(item, std::string(theme_label(static_cast<EditorTheme>(index))).c_str());
       }
-      // Creation order is tab order: theme, accent, then the role choice
-      // before the role fields it scopes (the note box is skipped).
+      // Progressive disclosure: the role band starts hidden and is not saved.
+      advanced_ = new Fl_Button(0, 0, 0, control, show_advanced_label);
+      // Creation order is tab order: preset, toggle, accent, then the list
+      // before the role fields it scopes (labels and the note are skipped).
+      // Each field keeps its raw label as its spoken name; the row label
+      // beside it is what shows.
       const auto make_field = [&](std::size_t index) {
         fields_[index] = new EditorField<Fl_Input>(0, 0, 0, control, field_labels[index]);
-        fields_[index]->align(FL_ALIGN_TOP_LEFT);
-        choosers_[index] = new kit::ColorButton(0, 0, 0, control, chooser_labels[index]);
+        fields_[index]->labeltype(FL_NO_LABEL);
+        fields_[index]->textfont(FL_COURIER);
+        labels_[index] = new kit::RowLabel(row_labels[index], *fields_[index]);
+        insert(*labels_[index], fields_[index]);
+        choosers_[index] = new kit::ColorButton(0, 0, 0, control);
       };
       make_field(0);
       note_ = new kit::WrappedText(0, 0, 0, 0, note_text);
       note_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
-      role_ = new EditorChoice(0, 0, 0, combo, "Role");
-      role_->align(FL_ALIGN_TOP_LEFT);
+      // Not focusable: the Control role list below stays the keyboard path.
+      preview_ = new AppearancePreview(0, 0, 0, AppearancePreview::preferred_height());
+      preview_->label(preview_caption);
+      preview_->align(FL_ALIGN_TOP_LEFT);
+      role_ = new kit::ListBrowser(0, 0, 0, 0);
+      role_label_ = new kit::RowLabel("Control &role", *role_);
+      role_heading_ = new Fl_Box(0, 0, 0, 0);
+      role_heading_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+      role_->when(FL_WHEN_CHANGED);
       for (std::size_t index = 0; index < editor_role_count; ++index)
         role_->add(std::string(role_label(static_cast<EditorRole>(index))).c_str());
-      role_->value(0);
+      role_->value(1);
       for (std::size_t index = 1; index < fields_.size(); ++index) make_field(index);
-      reset_role_ = new Fl_Button(0, 0, 0, control, "Reset role colors");
-      reset_all_ = new Fl_Button(0, 0, 0, control, "Reset all colors");
+      reset_role_ = new Fl_Button(0, 0, 0, control, "Reset s&elected");
       mark_ = new EditorStatusMark(0, 0, 0, 0);
       status_ = new kit::WrappedText(0, 0, 0, 0);
       status_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
+      // Each row's nearest contrast check and its Changed marker. They take
+      // no focus and come after the dialog's own mark and line, so the
+      // dialog's status line stays the first mark and the text it leads.
+      for (std::size_t index = 0; index < fields_.size(); ++index) {
+        row_marks_[index] = new RowGlyph();
+        row_status_[index] = new kit::WrappedText(0, 0, 0, 0);
+        row_status_[index]->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+        row_changed_[index] = new kit::WrappedText(0, 0, 0, 0);
+        row_changed_[index]->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+      }
       end();
+      set_advanced(false);
     }
+    // Show or hide the role band: the Control role list, its part rows and Reset.
+    void set_advanced(const bool shown) {
+      advanced_shown_ = shown;
+      advanced_->label(shown ? hide_advanced_label : show_advanced_label);
+      const auto reveal = [shown](Fl_Widget *widget) { shown ? widget->show() : widget->hide(); };
+      reveal(role_);
+      reveal(role_label_);
+      reveal(role_heading_);
+      for (std::size_t index = 1; index < fields_.size(); ++index) {
+        reveal(labels_[index]);
+        reveal(fields_[index]);
+        reveal(choosers_[index]);
+        reveal(row_marks_[index]);
+        reveal(row_status_[index]);
+        reveal(row_changed_[index]);
+      }
+      reveal(reset_role_);
+    }
+    [[nodiscard]] bool advanced_shown() const noexcept { return advanced_shown_; }
+    // One row's StatusText: its glyph, its nearest check and, for an
+    // explicit override that differs from the preset, "Changed".
+    void set_row_status(const std::size_t index, const StatusKind kind, const std::string &line,
+                        const bool changed, const Fl_Color ink, const Fl_Color changed_ink) {
+      row_marks_[index]->kind(kind);
+      row_status_[index]->copy_label(line.c_str());
+      row_status_[index]->labelcolor(ink);
+      row_changed_[index]->label(changed ? changed_text : "");
+      row_changed_[index]->labelcolor(changed_ink);
+      fit_row(index);
+      row_status_[index]->redraw();
+      row_changed_[index]->redraw();
+    }
+    static constexpr const char *changed_text = "Changed";
     [[nodiscard]] Fl_Group &group() override { return *this; }
     [[nodiscard]] int minimum_width() const override {
-      fl_font(FL_HELVETICA, kit::body());
       const int gap = kit::metric(kit::Metric::gap_dialog);
-      int widest = kit::button_width("Reset role colors") + gap + kit::button_width("Reset all colors");
-      for (std::size_t index = 0; index < fields_.size(); ++index) {
-        widest = std::max(widest, longest_word(field_labels[index]));
-        widest = std::max(widest, kit::scaled(145) + gap + chooser_width(index));
-      }
-      widest = std::max(widest, longest_word("Theme"));
-      widest = std::max(widest, longest_word("Role"));
+      const int top = top_label_width(), hex = hex_width(), part = part_label_width();
+      const int preset = preset_width(hex);
+      fl_font(FL_HELVETICA, kit::body());
+      const int column = role_width() + gap;
+      int widest = column + kit::button_width(reset_role_->label());
+      widest = std::max(widest, top + gap + preset + gap + toggle_width());
+      widest = std::max(widest, top + gap + hex + gap + chooser_width());
+      widest = std::max(widest, column + part + gap + hex + gap + chooser_width());
+      widest = std::max(widest, longest_word(preview_caption));
       widest = std::max(widest, longest_word(note_text));
       widest = std::max(widest, longest_word(status_probe));
       return widest;
@@ -406,20 +218,81 @@ class AppearanceDialog final : public kit::DialogWindow {
       Fl_Group::resize(x, y, w, h);
       (void)place(x, y, w, true);
     }
+    static constexpr const char *show_advanced_label = "Show &advanced colors";
+    static constexpr const char *hide_advanced_label = "Hide &advanced colors";
+    static constexpr std::array row_labels{"Acce&nt", "&Fill", "&Text", "&Border",
+                                           "&Hover", "&Selection", "&Disabled"};
     EditorChoice *theme_{};
-    EditorChoice *role_{};
+    kit::RowLabel *preset_label_{};
+    Fl_Button *advanced_{};
+    kit::ListBrowser *role_{};
+    kit::RowLabel *role_label_{};
+    Fl_Box *role_heading_{};
+    AppearancePreview *preview_{};
     std::array<Fl_Input *, 7> fields_{};
     std::array<kit::ColorButton *, 7> choosers_{};
+    std::array<kit::RowLabel *, 7> labels_{};
+    std::array<RowGlyph *, 7> row_marks_{};
+    std::array<Fl_Box *, 7> row_status_{};
+    std::array<Fl_Box *, 7> row_changed_{};
     Fl_Button *reset_role_{};
-    Fl_Button *reset_all_{};
     EditorStatusMark *mark_{};
     Fl_Box *status_{};
   private:
-    [[nodiscard]] int chooser_width(const std::size_t index) const {
-      int label_w = 0, label_h = 0;
-      fl_measure(choosers_[index]->label(), label_w, label_h);
-      return std::max(kit::scaled(145),
-                      label_w + kit::color_button_label_padding(kit::metric(kit::Metric::control_height)));
+    bool advanced_shown_{};
+    [[nodiscard]] static int role_width() { return kit::scaled(168); }
+    [[nodiscard]] static int toggle_width() {
+      return std::max(kit::button_width(show_advanced_label), kit::button_width(hide_advanced_label));
+    }
+    // The right edge each row's status may reach, from the last layout.
+    mutable std::array<int, 7> row_rights_{};
+    // The check takes its measured width, clipped to the row; Changed
+    // follows it.
+    void fit_row(const std::size_t index) const {
+      auto &row_status = *row_status_[index];
+      auto &changed = *row_changed_[index];
+      const int gap = kit::metric(kit::Metric::gap_dialog);
+      const bool marked = changed.label() && *changed.label();
+      const int changed_w = marked ? kit::text_width(changed_text) : 0;
+      const int room = std::max(0, row_rights_[index] - row_status.x() - (marked ? changed_w + gap : 0));
+      const int text_w = row_status.label() && *row_status.label()
+                             ? std::min(room, kit::text_width(row_status.label())) : 0;
+      row_status.resize(row_status.x(), row_status.y(), text_w, row_status.h());
+      changed.resize(row_status.x() + text_w + (text_w ? gap : 0), row_status.y(), changed_w, row_status.h());
+    }
+    // The swatch-and-hex chooser has one fixed width (DesignSystem.md,
+    // AppearanceRoles).
+    [[nodiscard]] static int chooser_width() { return kit::scaled(132); }
+    // Row labels share one measured width per group: Preset with Accent,
+    // and the role parts beside the Control role list.
+    [[nodiscard]] static int top_label_width() {
+      return std::max(kit::text_width("&Preset"), kit::text_width(row_labels[0]));
+    }
+    [[nodiscard]] static int part_label_width() {
+      int widest = 0;
+      for (std::size_t index = 1; index < row_labels.size(); ++index)
+        widest = std::max(widest, kit::text_width(row_labels[index]));
+      return widest;
+    }
+    // The hex field fits #FFFFFF in the mono face and does not stretch.
+    [[nodiscard]] int hex_width() const {
+      fl_font(FL_COURIER, kit::body());
+      const int measured = static_cast<int>(std::ceil(fl_width("#FFFFFF"))) +
+                           Fl::box_dw(fields_[0]->box()) +
+                           2 * kit::metric(kit::Metric::focus_width);
+      return std::max(kit::metric(kit::Metric::color_hex_width), measured);
+    }
+    // The preset choice spans the accent field and chooser below it, and
+    // always fits its longest preset name.
+    [[nodiscard]] int preset_width(const int hex) const {
+      fl_font(FL_HELVETICA, kit::body());
+      int longest = 0;
+      for (int index = 0; index < theme_->size(); ++index)
+        if (const char *name = theme_->text(index))
+          longest = std::max(longest, kit::text_width(name));
+      return std::max(hex + kit::metric(kit::Metric::gap_dialog) + chooser_width(),
+                      longest + kit::metric(kit::Metric::combo_height) +
+                          2 * kit::metric(kit::Metric::gap_dialog));
     }
     static int longest_word(const char *text) {
       int widest = 0;
@@ -436,36 +309,75 @@ class AppearanceDialog final : public kit::DialogWindow {
     }
     Fl_Box *note_{};
     [[nodiscard]] int place(int x, int y, int w, const bool layout) const {
+      const int top_label = top_label_width(), part_label = part_label_width(), hex = hex_width();
+      const int preset = preset_width(hex);
       fl_font(FL_HELVETICA, kit::body());
       const int caption = fl_height(), gap = kit::metric(kit::Metric::gap_dialog),
                 control = kit::metric(kit::Metric::control_height),
                 combo = kit::metric(kit::Metric::combo_height);
       int cy = y;
-      const auto choice_row = [&](EditorChoice *choice) {
-        if (layout) choice->resize(x, cy + caption, w, combo);
-        cy += caption + combo + gap;
+      // Label, mono hex field and chooser share one row.
+      const auto color_row = [&](const std::size_t index, const int start, const int label_w,
+                                 const int row_y) {
+        if (!layout) return;
+        const int field_x = x + start + label_w + gap;
+        labels_[index]->labelsize(kit::body());
+        labels_[index]->resize(x + start, row_y, label_w, control);
+        fields_[index]->textsize(kit::body());
+        fields_[index]->resize(field_x, row_y, hex, control);
+        choosers_[index]->labelsize(kit::body());
+        choosers_[index]->resize(field_x + hex + gap, row_y, chooser_width(), control);
+        // The glyph centres on the row like the text beside it.
+        const int status_x = field_x + hex + 2 * gap + chooser_width();
+        const int glyph = kit::metric(kit::Metric::status_glyph);
+        const int mark_h = std::min(control, FL_NORMAL_SIZE + 8);
+        row_marks_[index]->resize(status_x, row_y + (control - mark_h) / 2, glyph, mark_h);
+        row_status_[index]->labelsize(kit::body());
+        row_changed_[index]->labelsize(kit::body());
+        row_status_[index]->resize(status_x + glyph + gap / 2, row_y, 0, control);
+        row_changed_[index]->resize(status_x + glyph + gap / 2, row_y, 0, control);
+        row_rights_[index] = x + w;
+        fit_row(index);
       };
-      const auto field_row = [&](const std::size_t index) {
-        const int chosen = chooser_width(index), field_w = w - gap - chosen;
+      {
+        // The preset choice and the toggle center on one row as tall as
+        // the taller of the two.
+        const int toggle_w = toggle_width(), row = std::max(combo, control);
         if (layout) {
-          fields_[index]->resize(x, cy + caption, field_w, control);
-          choosers_[index]->resize(x + field_w + gap, cy + caption, chosen, control);
+          preset_label_->labelsize(kit::body());
+          preset_label_->resize(x, cy, top_label, row);
+          theme_->resize(x + top_label + gap, cy + (row - combo) / 2, preset, combo);
+          advanced_->resize(x + w - toggle_w, cy + (row - control) / 2, toggle_w, control);
         }
-        cy += caption + control + gap;
-      };
-      choice_row(theme_);
-      field_row(0);
+        cy += row + gap;
+      }
+      color_row(0, 0, top_label, cy);
+      cy += control + gap;
       const int note_h = kit::wrapped_height(note_text, w);
       if (layout) note_->resize(x, cy, w, note_h);
       cy += note_h + gap;
-      choice_row(role_);
-      for (std::size_t index = 1; index < fields_.size(); ++index) field_row(index);
-      const int reset_w = kit::button_width("Reset role colors");
-      if (layout) {
-        reset_role_->resize(x, cy, reset_w, control);
-        reset_all_->resize(x + reset_w + gap, cy, kit::button_width("Reset all colors"), control);
+      const int preview_h = AppearancePreview::preferred_height();
+      if (layout) preview_->resize(x, cy + caption, w, preview_h);
+      cy += caption + preview_h + gap;
+      if (advanced_shown_) {
+        const int start = role_width() + gap;
+        if (layout) {
+          role_label_->resize(x, cy, role_width(), caption);
+          role_heading_->resize(x + start, cy, w - start, caption);
+        }
+        cy += caption + gap;
+        const int top = cy, row_pitch = kit::metric(kit::Metric::row_pitch);
+        for (std::size_t index = 1; index < fields_.size(); ++index)
+          color_row(index, start, part_label, top + static_cast<int>(index - 1) * row_pitch);
+        cy = top + static_cast<int>(fields_.size() - 2) * row_pitch + control + gap;
+        if (layout)
+          reset_role_->resize(x + start, cy, kit::button_width(reset_role_->label()), control);
+        cy += control;
+        const int pitch = kit::metric(kit::Metric::list_row) + role_->linespacing();
+        cy = std::max(cy, top + role_->size() * pitch + Fl::box_dh(role_->box()));
+        if (layout) role_->resize(x, top, role_width(), cy - top);
+        cy += gap;
       }
-      cy += control + gap;
       const int glyph = kit::metric(kit::Metric::status_glyph);
       const int status_w = w - glyph - gap;
       const int status_h = std::max({glyph, 3 * caption, kit::wrapped_height(status_probe, status_w)});
@@ -480,7 +392,7 @@ class AppearanceDialog final : public kit::DialogWindow {
 public:
   AppearanceDialog(const EditorAppearance &current, Fl_Window &root, const Fl_Widget *sidebar,
                    const Fl_Widget *preview, EditorAccessibility *a11y, AppearanceSaver saver)
-      : DialogWindow(520, 535, "Appearance — LayerE"), staged(current), a11y_(a11y),
+      : DialogWindow(720, 535, "Appearance — LayerE"), staged(current), a11y_(a11y),
         saver_(std::move(saver)), root_(root), sidebar_(sidebar), preview_(preview) {
     content_ = new Content;
     theme = content_->theme_;
@@ -516,18 +428,26 @@ public:
     }, this);
     role->callback([](Fl_Widget *, void *self) {
       auto &dialog = *static_cast<AppearanceDialog *>(self);
-      dialog.load_role();
-      dialog.preview_changes();
+      const int row = dialog.role->value();
+      if (row < 1 || row > dialog.role->size()) {
+        dialog.restore_selection();
+        return;
+      }
+      dialog.select_role(static_cast<EditorRole>(row - 1));
     }, this);
+    content_->advanced_->callback([](Fl_Widget *, void *self) {
+      auto &dialog = *static_cast<AppearanceDialog *>(self);
+      dialog.show_advanced(!dialog.content_->advanced_shown());
+      dialog.content_->advanced_->take_focus();
+    }, this);
+    content_->preview_->on_pick([this](const EditorRole picked) {
+      show_advanced(true);
+      select_role(picked);
+    });
     content_->reset_role_->callback([](Fl_Widget *, void *self) {
       auto &dialog = *static_cast<AppearanceDialog *>(self);
-      dialog.staged.overrides[static_cast<std::size_t>(dialog.role->value())] = {};
+      dialog.staged.overrides[static_cast<std::size_t>(dialog.selected_role_)] = {};
       dialog.load_role(); dialog.preview_changes();
-    }, this);
-    content_->reset_all_->callback([](Fl_Widget *, void *self) {
-      auto &dialog = *static_cast<AppearanceDialog *>(self);
-      dialog.staged.overrides = {}; dialog.staged.accent.reset();
-      dialog.load(); dialog.preview_changes();
     }, this);
     // The line under the fields explains every colour control the way the
     // role list's contrast line does (DesignSystem.md, Screen readers).
@@ -535,24 +455,37 @@ public:
     for (const auto &target : choosers_) accessibility::describe_with(*target.button, *status);
     auto &buttons = *new kit::ButtonRow;
     const int control = kit::metric(kit::Metric::control_height);
+    auto *reset_all = new Fl_Button(0, 0, 0, control, "Reset a&ll");
+    save_ = new Fl_Button(0, 0, 0, control, "OK");
     auto *cancel = new Fl_Button(0, 0, 0, control, "Cancel");
-    save_ = new Fl_Button(0, 0, 0, control, "Save appearance");
-    // The closing primary comes first, then Cancel (DesignSystem.md,
-    // Dialogs: the same OK / Cancel order at the right in every dialog).
+    apply_ = new Fl_Button(0, 0, 0, control, "Appl&y");
+    // A settings dialog: Reset all at the left, then OK · Cancel · Apply at
+    // the right (DesignSystem.md, Dialogs by kind). Apply saves like OK but
+    // keeps the dialog open.
+    buttons.leading(*reset_all);
     buttons.action(*save_);
     buttons.action(*cancel);
+    buttons.action(*apply_);
     buttons.end();
     primary_button(*save_);
     dialog_actions(*save_, *cancel);
+    reset_all->callback([](Fl_Widget *, void *self) {
+      auto &dialog = *static_cast<AppearanceDialog *>(self);
+      dialog.staged.overrides = {}; dialog.staged.accent.reset();
+      dialog.load(); dialog.preview_changes();
+    }, this);
     save_->callback([](Fl_Widget *, void *self) {
-      static_cast<AppearanceDialog *>(self)->apply_changes();
+      static_cast<AppearanceDialog *>(self)->apply_changes(true);
+    }, this);
+    apply_->callback([](Fl_Widget *, void *self) {
+      static_cast<AppearanceDialog *>(self)->apply_changes(false);
     }, this);
     cancel->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
     end();
     set_modal();
     screen_num(root_.screen_num());
     position(root_.x(), root_.y());
-    frame_ = std::make_unique<kit::DialogFrame>(*this, *content_, buttons, 520, 0,
+    frame_ = std::make_unique<kit::DialogFrame>(*this, *content_, buttons, 720, 0,
                                                 kit::DialogSizing::fixed);
     position(root_.x() + (root_.w() - w()) / 2, root_.y() + (root_.h() - h()) / 2);
     frame_->place();
@@ -565,7 +498,7 @@ public:
   // below a floor as FLTK paints it, then as the shared Windows record
   // paints in the other editor, else an empty line.
   void refresh_contrast_notice() {
-    if (!invalid_fields_) {
+    if (!invalid_field_) {
       failure_.reset();
       if (!editor_style_contrast_palette()) {
         failure_ = first_role_contrast_failure(staged, system_role_set(), contrast_pairs(),
@@ -584,15 +517,19 @@ public:
     // A draft that leaves the line's own text below 4.5:1 cannot hide it:
     // the better of text and on_status on the window fill as painted.
     const auto tokens = current_editor_tokens();
-    const auto window_fill = rgb_of(color());
-    status->labelcolor(fl(rgb_contrast_ratio(tokens.text, window_fill) >=
-                                  rgb_contrast_ratio(tokens.on_status, window_fill)
-                              ? tokens.text
-                              : tokens.on_status));
+    const auto window_fill = kit::rgb_of(color());
+    const Fl_Color ink = kit::fl_of(rgb_contrast_ratio(tokens.text, window_fill) >=
+                                        rgb_contrast_ratio(tokens.on_status, window_fill)
+                                    ? tokens.text
+                                    : tokens.on_status);
+    status->labelcolor(ink);
     status->redraw();
+    refresh_rows(ink);
   }
 
   EditorAppearance staged;
+  // The last appearance OK or Apply saved; Cancel after Apply keeps it.
+  EditorAppearance committed;
   bool applied{};
 
 private:
@@ -623,6 +560,76 @@ private:
     return kit::neutral_button_hover_fill(appearance, std::nullopt);
   }
 
+  // Each color row shows its nearest check exactly as Choose color measures
+  // it, and "Changed" for an explicit override that differs from what the
+  // preset paints there (DesignSystem.md, AppearanceRoles). A contrast theme
+  // sets the overrides aside, so the rows show no checks; an invalid field
+  // keeps the last valid rows. Changed stays in accent_2 only while that
+  // reads on the window fill, else it takes the status line's ink.
+  void refresh_rows(const Fl_Color ink) {
+    if (invalid_field_) return;
+    const auto contrast = editor_style_contrast_palette();
+    const auto tokens = current_editor_tokens();
+    const auto window_fill = kit::rgb_of(color());
+    const Fl_Color changed_ink =
+        rgb_contrast_ratio(tokens.accent_2, window_fill) >= contrast_floor(ContrastPairKind::text_fill)
+            ? kit::fl_of(tokens.accent_2) : ink;
+    std::vector<PaintedTextPair> painted;
+    if (!contrast) painted = contrast_pairs();
+    const auto system = system_role_set();
+    const auto fields = color_fields();
+    for (std::size_t index = 0; index < fields.size(); ++index) {
+      auto kind = StatusKind::none;
+      std::string line;
+      bool changed = false;
+      if (!contrast) {
+        const RoleContrastFocus target{selected_role_, parts[index]};
+        const auto shown = parse_rgb(fields[index]->value()).value_or(fallback_color(index));
+        const auto checks = color_preview(staged, target, system, painted, contrast, shown).checks;
+        const auto nearest = std::min_element(checks.begin(), checks.end(),
+            [](const ColorCheck &left, const ColorCheck &right) {
+              return left.ratio / left.minimum < right.ratio / right.minimum;
+            });
+        if (nearest != checks.end()) {
+          kind = nearest->ratio < nearest->minimum ? StatusKind::warning : StatusKind::success;
+          line = nearest->partner + " " + contrast_ratio_label(nearest->ratio);
+        }
+        auto preset = staged;
+        auto &role_item = preset.overrides[static_cast<std::size_t>(selected_role_)];
+        const auto explicit_color = index ? role_item.*parts[index] : preset.accent;
+        if (index) role_item.*parts[index] = std::nullopt;
+        else preset.accent.reset();
+        changed = explicit_color && *explicit_color != fallback_color(index, preset);
+      }
+      content_->set_row_status(index, kind, line, changed, ink, changed_ink);
+    }
+  }
+  void show_advanced(const bool shown) {
+    if (content_->advanced_shown() == shown) return;
+    content_->set_advanced(shown);
+    if (frame_) frame_->refit(w());
+    redraw();
+  }
+  void restore_selection() {
+    role->value(static_cast<int>(selected_role_) + 1);
+  }
+  void focus_invalid_field() {
+    if (invalid_field_ != accent) show_advanced(true);
+    invalid_field_->take_focus();
+  }
+  // The browser has already moved when its callback runs. Parse against
+  // the old role first: navigation must never discard a malformed draft
+  // or write the old fields into the newly highlighted role.
+  void select_role(const EditorRole picked) {
+    if (!read_fields()) {
+      restore_selection();
+      focus_invalid_field();
+      return;
+    }
+    selected_role_ = picked;
+    load_role();
+    preview_changes();
+  }
   // Apply refuses below a floor unless a contrast theme sets the overrides
   // aside; reading the fields measures the shared record once more first.
   // It selects the failing role and focuses the part to adjust: the pair's
@@ -631,8 +638,14 @@ private:
   // focuses the failing role's foreground if overridden, else the ground
   // role's overridden fill or selection, else the foreground. Accent, primary
   // and fixed-ink pairs focus the corresponding color field instead.
-  void apply_changes() {
-    if (!read_fields()) return;
+  void apply_changes(const bool close) {
+    refusal_button_ = close ? save_ : apply_;
+    if (!read_fields()) {
+      // A malformed role field sits in the hidden band, so showing it and
+      // focusing it keeps the refusal where the correction belongs.
+      focus_invalid_field();
+      return;
+    }
     preview_changes();
     if (failure_) {
       auto selected = failure_->role;
@@ -650,7 +663,10 @@ private:
         selected = target.role;
         focus = role_field(target.part);
       }
-      role->value(static_cast<int>(selected));
+      // A refusal names a role part, so the band that holds it is shown
+      // unless the part to focus is the always-visible Accent field.
+      if (focus != accent) show_advanced(true);
+      selected_role_ = selected;
       load_role();
       focus->take_focus();
       return;
@@ -662,18 +678,19 @@ private:
       }
     }
     applied = true;
-    hide();
+    committed = staged;
+    if (close) hide();
   }
   // A failed save keeps the dialog open with the staged choices: the
   // failure shows on the status line, is announced, and focus returns to
   // the button that has to be pressed again.
   void refuse_save(const std::string &message) {
-    if (!invalid_fields_) {
+    if (!invalid_field_) {
       status_mark->kind(StatusKind::failure);
       status->copy_label(message.c_str());
       status->redraw();
     }
-    save_->take_focus();
+    (refusal_button_ ? refusal_button_ : save_)->take_focus();
     if (a11y_) a11y_->announce(status, message);
   }
   // Each chooser button says the colour it would open with: what its field
@@ -687,25 +704,32 @@ private:
       const auto color =
           parse_rgb(fields[index]->value()).value_or(fallback_color(index));
       kit::set_color_button(*target.button, target.label, color);
+      // The chooser shows the hex beside its swatch; its spoken name stays
+      // the descriptive chooser name with the color.
+      target.button->copy_label(format_rgb(color).c_str());
     }
   }
   // The accent, then the role parts in field order. Border, hover and
   // disabled open with what the kit painters paint for the selected role in
   // the staged draft: its outline, its hover fill and its disabled ink.
   [[nodiscard]] std::uint32_t fallback_color(const std::size_t chooser) const {
-    if (chooser == 0) return staged.accent.value_or(preset_accent(staged.theme));
-    const auto selected = static_cast<EditorRole>(role->value());
+    return fallback_color(chooser, staged);
+  }
+  [[nodiscard]] std::uint32_t fallback_color(const std::size_t chooser,
+                                             const EditorAppearance &appearance) const {
+    if (chooser == 0) return appearance.accent.value_or(preset_accent(appearance.theme));
+    const auto selected = selected_role_;
     const auto system = system_role_set();
     const auto &contrast = editor_style_contrast_palette();
-    const auto role_colors = resolved_colors(staged, system, contrast, selected, true);
-    auto ink = kit::control_ink(staged, editor_style_contrast_palette(), selected, role_colors.fill);
+    const auto role_colors = resolved_colors(appearance, system, contrast, selected, true);
+    auto ink = kit::control_ink(appearance, editor_style_contrast_palette(), selected, role_colors.fill);
     switch (chooser) {
     case 1: return role_colors.fill;
     case 2: return role_colors.text;
     case 3: return ink.border;
     case 4:
       if (selected == EditorRole::edit)
-        ink.fill = resolved_colors(staged, system, contrast, selected, false).fill;
+        ink.fill = resolved_colors(appearance, system, contrast, selected, false).fill;
       else if (selected == EditorRole::checkbox)
         ink.fill = ink.input;
       return kit::painted_neutral_hover_fill(ink);
@@ -717,11 +741,78 @@ private:
   [[nodiscard]] std::array<Fl_Input *, 7> color_fields() const {
     return {accent, fill, text, border, hover, selection, disabled};
   }
+  // Use exactly the picker's measurements for the inline summary. The
+  // dialog passes the unmodified draft: substituting its resolved color
+  // would spuriously turn an inherited System color into an override.
+  static ColorPreview color_preview(const EditorAppearance &appearance, const RoleContrastFocus target,
+                                    const SystemRoleColors &system, std::span<const PaintedTextPair> painted,
+                                    const std::optional<ContrastPalette> &contrast, std::uint32_t candidate) {
+    const auto role = target.part ? target.role : EditorRole::button;
+    auto colors = resolved_colors(appearance, system, contrast, role, true);
+    auto ink = kit::control_ink(appearance, contrast, role, colors.fill);
+    ColorPreview result{{colors.fill, colors.text, ink.border}, {}};
+    if (!target.part) {
+      result.sample = {ink.accent, ink.on_accent, ink.accent, "Primary action"};
+    } else if (target.part == &RoleOverride::hover) {
+      if (role == EditorRole::edit) ink.fill = resolved_colors(appearance, system, contrast, role, false).fill;
+      else if (role == EditorRole::checkbox) ink.fill = ink.input;
+      result.sample.fill = kit::painted_neutral_hover_fill(ink);
+    } else if (target.part == &RoleOverride::selection) {
+      result.sample.fill = colors.selection;
+    } else if (target.part == &RoleOverride::disabled) {
+      result.sample.text = ink.disabled;
+    }
+
+    if (contrast) return result; // The palette sets overrides and their save floors aside.
+    auto measured = measured_role_contrasts(
+        appearance, system, painted, target, button_hover_fill(appearance));
+    if (!target.part || (role == EditorRole::button &&
+                         (target.part == &RoleOverride::fill || target.part == &RoleOverride::text))) {
+      const auto primary = kit::control_ink(appearance, std::nullopt, EditorRole::button, colors.fill);
+      (void)inspect_primary_contrast(appearance, kit::fl_of(primary.on_accent), kit::fl_of(primary.accent),
+          kit::fl_of(primary.primary_pressed), [&](const RoleContrastFailure &check) {
+        if ((!target.part || (target.part == &RoleOverride::fill &&
+                             check.pair == ContrastPairKind::text_selection) ||
+                            (target.part == &RoleOverride::text &&
+                             check.pair == ContrastPairKind::text_hover)) &&
+            std::find(measured.begin(), measured.end(), check) == measured.end())
+          measured.push_back(check);
+        return false;
+      });
+    }
+    const auto add_check = [&](const RoleContrastFailure &check, const bool native) {
+      std::string name;
+      if (check.primary_button)
+        name = "Text on " + std::string(primary_button_surface(check.pair));
+      else if (check.purpose)
+        name = painted_purpose_label(*check.purpose);
+      else
+        name = contrast_pair_label(check.pair);
+      if (check.ground && (*check.ground != check.role || check.purpose)) {
+        if (!check.purpose) name = std::string(role_label(check.role)) + ": " + name;
+        name += " on ";
+        name += role_label(*check.ground);
+        if (check.dimmed) name += " (dimmed)";
+      } else if (!check.primary_button && (!target.part || check.role != target.role)) {
+        name = std::string(role_label(check.role)) + ": " + name;
+      }
+      if (native) name += " (Win32 editor)";
+      result.checks.push_back({std::move(name), check.ratio, contrast_floor(check.pair), true});
+    };
+    for (const auto &check : measured) add_check(check, false);
+    for (const auto &check : shared_appearance_contrasts(appearance, target))
+      if (std::find(measured.begin(), measured.end(), check) == measured.end()) add_check(check, true);
+    if (target.part == &RoleOverride::border)
+      result.checks.push_back({"Fill", rgb_contrast_ratio(candidate, colors.fill),
+                               overlay_mark_minimum, false});
+    return result;
+  }
+
   void pick(const std::size_t index) {
     constexpr std::array names{"Accent", "fill", "text", "border", "hover", "selection", "disabled"};
     auto &field = *color_fields()[index];
     const auto initial = parse_rgb(field.value()).value_or(fallback_color(index));
-    const auto selected = static_cast<EditorRole>(role->value());
+    const auto selected = selected_role_;
     const RoleContrastFocus target{selected, parts[index]};
     std::string title = index ? std::string(role_label(selected)) + " " + names[index] : names[0];
     const ColorChoice choice{std::move(title), std::string(theme_label(staged.theme)), initial,
@@ -731,65 +822,7 @@ private:
       if (target.part) appearance.overrides[static_cast<std::size_t>(target.role)].*(target.part) = candidate;
       else appearance.accent = candidate;
 
-      const auto role = target.part ? target.role : EditorRole::button;
-      auto colors = resolved_colors(appearance, system, contrast, role, true);
-      auto ink = kit::control_ink(appearance, contrast, role, colors.fill);
-      ColorPreview result{{colors.fill, colors.text, ink.border}, {}};
-      if (!target.part) {
-        result.sample = {ink.accent, ink.on_accent, ink.accent, "Primary action"};
-      } else if (target.part == &RoleOverride::hover) {
-        if (role == EditorRole::edit) ink.fill = resolved_colors(appearance, system, contrast, role, false).fill;
-        else if (role == EditorRole::checkbox) ink.fill = ink.input;
-        result.sample.fill = kit::painted_neutral_hover_fill(ink);
-      } else if (target.part == &RoleOverride::selection) {
-        result.sample.fill = colors.selection;
-      } else if (target.part == &RoleOverride::disabled) {
-        result.sample.text = ink.disabled;
-      }
-
-      if (contrast) return result; // The palette sets overrides and their save floors aside.
-      auto measured = measured_role_contrasts(
-          appearance, system, painted, target, button_hover_fill(appearance));
-      if (!target.part || (role == EditorRole::button &&
-                           (target.part == &RoleOverride::fill || target.part == &RoleOverride::text))) {
-        const auto primary = kit::control_ink(appearance, std::nullopt, EditorRole::button, colors.fill);
-        (void)inspect_primary_contrast(appearance, fl(primary.on_accent), fl(primary.accent),
-            fl(primary.primary_pressed), [&](const RoleContrastFailure &check) {
-          if ((!target.part || (target.part == &RoleOverride::fill &&
-                               check.pair == ContrastPairKind::text_selection) ||
-                              (target.part == &RoleOverride::text &&
-                               check.pair == ContrastPairKind::text_hover)) &&
-              std::find(measured.begin(), measured.end(), check) == measured.end())
-            measured.push_back(check);
-          return false;
-        });
-      }
-      const auto add_check = [&](const RoleContrastFailure &check, const bool native) {
-        std::string name;
-        if (check.primary_button)
-          name = "Text on " + std::string(primary_button_surface(check.pair));
-        else if (check.purpose)
-          name = painted_purpose_label(*check.purpose);
-        else
-          name = contrast_pair_label(check.pair);
-        if (check.ground && (*check.ground != check.role || check.purpose)) {
-          if (!check.purpose) name = std::string(role_label(check.role)) + ": " + name;
-          name += " on ";
-          name += role_label(*check.ground);
-          if (check.dimmed) name += " (dimmed)";
-        } else if (!check.primary_button && (!target.part || check.role != target.role)) {
-          name = std::string(role_label(check.role)) + ": " + name;
-        }
-        if (native) name += " (Win32 editor)";
-        result.checks.push_back({std::move(name), check.ratio, contrast_floor(check.pair), true});
-      };
-      for (const auto &check : measured) add_check(check, false);
-      for (const auto &check : shared_appearance_contrasts(appearance, target))
-        if (std::find(measured.begin(), measured.end(), check) == measured.end()) add_check(check, true);
-      if (target.part == &RoleOverride::border)
-        result.checks.push_back({"Fill", rgb_contrast_ratio(candidate, colors.fill),
-                                 overlay_mark_minimum, false});
-      return result;
+      return color_preview(appearance, target, system, painted, contrast, candidate);
     }};
     if (const auto color = choose_color(*choosers_[index].button, choice)) {
       field.value(format_rgb(*color).c_str());
@@ -815,7 +848,9 @@ private:
     load_role();
   }
   void load_role() {
-    const auto &item = staged.overrides[static_cast<std::size_t>(role->value())];
+    restore_selection();
+    content_->role_heading_->copy_label((std::string(role_label(selected_role_)) + " colors").c_str());
+    const auto &item = staged.overrides[static_cast<std::size_t>(selected_role_)];
     fill->value(hex_or_empty(item.fill).c_str());
     text->value(hex_or_empty(item.text).c_str());
     border->value(hex_or_empty(item.border).c_str());
@@ -834,11 +869,14 @@ private:
       const std::string_view value = field->value();
       if (value.empty()) return std::nullopt;
       auto color = parse_rgb(value);
-      if (!color && invalid.empty()) invalid = name;
+      if (!color && invalid.empty()) {
+        invalid = name;
+        invalid_field_ = field;
+      }
       return color;
     };
     const auto accent_value = read(accent, "Accent");
-    auto &item = staged.overrides[static_cast<std::size_t>(role->value())];
+    auto &item = staged.overrides[static_cast<std::size_t>(selected_role_)];
     auto next = item;
     next.fill = read(fill, "Role fill");
     next.text = read(text, "Role text");
@@ -847,7 +885,6 @@ private:
     next.selection = read(selection, "Role selection");
     next.disabled = read(disabled, "Role disabled");
     if (!invalid.empty()) {
-      invalid_fields_ = true;
       status_mark->kind(StatusKind::none);
       status->copy_label((invalid + " must be #RRGGBB or empty; the last valid colors stay previewed.").c_str());
       status->redraw();
@@ -856,7 +893,7 @@ private:
     }
     staged.accent = accent_value;
     item = next;
-    invalid_fields_ = false;
+    invalid_field_ = nullptr;
     return true;
   }
   void preview_changes() {
@@ -864,7 +901,7 @@ private:
     sync_choosers();
   }
 
-  bool invalid_fields_{};
+  Fl_Input *invalid_field_{};
   std::optional<RoleContrastFailure> failure_;
 
   struct Target {
@@ -875,9 +912,11 @@ private:
   };
   std::array<Target, 7> choosers_{};
   std::size_t chooser_count_{};
-  Fl_Choice *theme{}, *role{};
+  Fl_Choice *theme{};
+  kit::ListBrowser *role{};
+  EditorRole selected_role_{EditorRole::window};
   Fl_Input *accent{}, *fill{}, *text{}, *border{}, *hover{}, *selection{}, *disabled{};
-  Fl_Button *save_{};
+  Fl_Button *save_{}, *apply_{}, *refusal_button_{};
   Content *content_{};
   std::unique_ptr<kit::DialogFrame> frame_;
   EditorAccessibility *a11y_{};
@@ -888,26 +927,6 @@ private:
   const Fl_Widget *sidebar_;
   const Fl_Widget *preview_;
 };
-
-void set_appearance_palette(const EditorAppearance &appearance) {
-  system_palette.capture();
-  set_editor_style_appearance(appearance);
-  const auto window = applied_role_colors(appearance, EditorRole::window);
-  const auto edit = applied_role_colors(appearance, EditorRole::edit);
-  if (window && edit) set_global(*window, *edit);
-  else system_palette.restore();
-  kit::apply_tooltip_style();
-}
-
-void paint_appearance_window(const EditorAppearance &appearance, Fl_Window &root,
-                             const Fl_Widget *sidebar, const Fl_Widget *preview) {
-  const auto label = applied_role_colors(appearance, EditorRole::label);
-  const auto &label_override = appearance.overrides[static_cast<std::size_t>(EditorRole::label)];
-  const Fl_Color label_color = label ? fl(label->text)
-                               : label_override.text ? fl(*label_override.text) : FL_FOREGROUND_COLOR;
-  apply_tree(&root, appearance, sidebar, preview, label_color);
-  root.redraw();
-}
 
 void apply_desktop_appearance(const EditorAppearance &appearance, Fl_Window &root,
                               const Fl_Widget *sidebar, const Fl_Widget *preview,
@@ -928,12 +947,6 @@ void apply_desktop_appearance(const EditorAppearance &appearance, Fl_Window &roo
 
 } // namespace
 
-std::vector<PaintedTextPair> painted_text_pairs(Fl_Widget &root, const Fl_Widget *sidebar,
-                                                const Fl_Widget *preview, const bool preset) {
-  PairScope scope{sidebar, preview, preset, {}};
-  collect_pairs(root, scope, {EditorRole::window, false, SurfacePart::fill});
-  return std::move(scope.pairs);
-}
 
 std::optional<RoleContrastFailure> primary_contrast_failure(const Fl_Button &button,
                                                            const EditorAppearance &appearance) {
@@ -970,7 +983,9 @@ edit_editor_appearance(const EditorAppearance &current, Fl_Window &root,
     apply_desktop_appearance(current, root, sidebar, preview);
     return std::nullopt;
   }
-  return dialog.staged;
+  // Cancel after Apply returns to what Apply saved, not the unsaved edits.
+  apply_desktop_appearance(dialog.committed, root, sidebar, preview);
+  return dialog.committed;
 }
 
 } // namespace layerc::editor

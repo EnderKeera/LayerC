@@ -22,6 +22,8 @@ namespace layerc::editor::a11y {
 class RowGeometry {
 public:
   virtual ~RowGeometry() = default;
+  // A model-backed list can distinguish even rows with identical captions.
+  [[nodiscard]] virtual std::string row_key(int) const { return {}; }
   [[nodiscard]] virtual std::vector<int> row_tops() const = 0;
   [[nodiscard]] virtual std::optional<EditorBounds>
   row_bounds(int row, const std::vector<int> &tops) const = 0;

@@ -6,7 +6,7 @@
 #include "kit/check_box.hpp"
 #include "kit/dialog_keys.hpp"
 #include "kit/layout.hpp"
-#include "kit/list_browser.hpp"
+#include "kit/keyed_list_browser.hpp"
 #include "profile_mutations.hpp"
 #include "layerc/core/hid.hpp"
 
@@ -76,7 +76,7 @@ class HidBindingDialog final : public kit::DialogWindow {
       system_note_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
       include_system_->tooltip(system_warning);
       accessibility::describe_with(*include_system_, *system_note_);
-      devices_ = new kit::ListBrowser(0, 0, 0, 0, "Connected devices");
+      devices_ = new kit::KeyedListBrowser(0, 0, 0, 0, "Connected devices");
       devices_->align(FL_ALIGN_TOP_LEFT);
       // Device names are untrusted text: render them literally, never as
       // FLTK format sequences.
@@ -156,9 +156,11 @@ class HidBindingDialog final : public kit::DialogWindow {
 
     void scan(const bool speak) {
       forget_control();
+      // Device names need not be unique. Only a rescan replaces this snapshot.
       devices_->clear();
+      const auto scan_key = std::to_string(++scan_revision_) + ':';
       for (const auto &name : capture_.scan(include_system_->value() != 0))
-        devices_->add(name.c_str());
+        devices_->add_row(name, scan_key + std::to_string(devices_->size()));
       if (devices_->size() != 0) devices_->value(1);
       update_controls();
       if (devices_->size() == 0) {
@@ -383,7 +385,8 @@ class HidBindingDialog final : public kit::DialogWindow {
     HidBindingAnnouncement announce_;
     kit::CheckBox *include_system_{};
     Fl_Box *system_note_{};
-    kit::ListBrowser *devices_{};
+    kit::KeyedListBrowser *devices_{};
+    std::size_t scan_revision_{};
     Fl_Button *refresh_{};
     Fl_Button *listen_{};
     EditorStatusMark *status_mark_{};

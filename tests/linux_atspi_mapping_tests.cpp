@@ -188,9 +188,11 @@ void interfaces_follow_the_node() {
          "the root is the application");
 
   Node group;
+  group.role = Role::group;
   expect(interfaces(group, false) ==
-             std::vector<std::string_view>{"org.a11y.atspi.Accessible"},
-         "a bounds-less group has no component");
+             std::vector<std::string_view>{"org.a11y.atspi.Accessible",
+                                           "org.a11y.atspi.Component"},
+         "a fully clipped group retains its component");
 
   Node list;
   list.role = Role::list;
