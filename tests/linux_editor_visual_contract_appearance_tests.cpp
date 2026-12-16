@@ -1,4 +1,5 @@
 #include "linux_editor_visual_fixture.hpp"
+#include "kit/layout.hpp"
 
 void linux_editor_black_accent_dialog_contracts() {
   layerc::test::ScopedEnvironment backend("FLTK_BACKEND", std::filesystem::path("x11"));
@@ -510,7 +511,9 @@ void linux_editor_appearance_painted_pairs_dialog() {
     }
     return std::pair<std::string, editor::StatusKind>{"<no mark>", editor::StatusKind::none};
   };
-  bool warned{}, described{}, refused{}, selection_warned{}, selection_refused{}, repaired{};
+  constexpr auto buttons = static_cast<int>(EditorRole::button);
+  bool warned{}, described{}, refused{}, selection_warned{}, selection_refused{}, repaired{},
+      row_lines{};
   ModalAction drive([&](Fl_Window &modal) {
     auto *role = dynamic_cast<editor::kit::ListBrowser *>(control(modal, "Control &role"));
     auto *fill = dynamic_cast<Fl_Input *>(control(modal, "Role fill"));
@@ -556,6 +559,26 @@ void linux_editor_appearance_painted_pairs_dialog() {
     selection->do_callback();
     repaired = status_line(modal) ==
                std::pair<std::string, editor::StatusKind>{"", editor::StatusKind::none};
+    // DesignSystem.md, AppearanceRoles: each row names its nearest check as
+    // "14.8:1 on fill", the ratio and the surface only.
+    role->value(buttons + 1);
+    role->do_callback();
+    std::vector<std::string> rows;
+    visit(modal, [&rows](Fl_Widget &widget) {
+      if (dynamic_cast<editor::kit::WrappedText *>(&widget) && widget.label())
+        rows.emplace_back(widget.label());
+    });
+    const auto row_reads = [&rows](const std::string_view surface) {
+      return std::any_of(rows.begin(), rows.end(), [surface](const std::string &row) {
+        const auto at = row.find(":1 on ");
+        return at != std::string::npos && at > 0 && row.substr(at + 6) == surface &&
+               row.find_first_not_of("0123456789.") == at;
+      });
+    };
+    row_lines = row_reads("fill") && row_reads("hover") &&
+                std::none_of(rows.begin(), rows.end(), [](const std::string &row) {
+                  return row.find("Text / ") == 0;
+                });
     apply->do_callback();
     if (modal.shown()) modal.hide();
   });
@@ -567,6 +590,7 @@ void linux_editor_appearance_painted_pairs_dialog() {
   expect(selection_warned && selection_refused,
          "a list selection under the list text warns and refuses on Text / Selection");
   expect(repaired, "readable colours clear the line and the glyph");
+  expect(row_lines, "the Buttons rows read \"<ratio>:1 on fill\" and \"<ratio>:1 on hover\"");
   const auto &label_override = applied ? applied->overrides[static_cast<std::size_t>(labels)]
                                        : editor::RoleOverride{};
   expect(applied && label_override.text == 0xFFFFFFU && !label_override.fill &&

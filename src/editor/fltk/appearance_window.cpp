@@ -592,7 +592,8 @@ private:
             });
         if (nearest != checks.end()) {
           kind = nearest->ratio < nearest->minimum ? StatusKind::warning : StatusKind::success;
-          line = nearest->partner + " " + contrast_ratio_label(nearest->ratio);
+          line = contrast_ratio_label(nearest->ratio) + " on " +
+                 (nearest->surface.empty() ? nearest->partner : nearest->surface);
         }
         auto preset = staged;
         auto &role_item = preset.overrides[static_cast<std::size_t>(selected_role_)];
@@ -781,6 +782,18 @@ private:
       });
     }
     const auto add_check = [&](const RoleContrastFailure &check, const bool native) {
+      // The row names only the surface: "fill", "hover", "selection", or the
+      // role or primary-button surface the text is painted on.
+      std::string surface = check.pair == ContrastPairKind::text_hover       ? "hover"
+                            : check.pair == ContrastPairKind::text_selection ? "selection"
+                                                                             : "fill";
+      if (check.primary_button) {
+        surface = primary_button_surface(check.pair);
+      } else if (check.ground && (*check.ground != check.role || check.purpose)) {
+        surface = std::string(role_label(*check.ground)) + " " + surface;
+        if (check.dimmed) surface += " (dimmed)";
+      }
+      if (native) surface += " (Win32 editor)";
       std::string name;
       if (check.primary_button)
         name = "Text on " + std::string(primary_button_surface(check.pair));
@@ -797,14 +810,15 @@ private:
         name = std::string(role_label(check.role)) + ": " + name;
       }
       if (native) name += " (Win32 editor)";
-      result.checks.push_back({std::move(name), check.ratio, contrast_floor(check.pair), true});
+      result.checks.push_back(
+          {std::move(name), check.ratio, contrast_floor(check.pair), true, std::move(surface)});
     };
     for (const auto &check : measured) add_check(check, false);
     for (const auto &check : shared_appearance_contrasts(appearance, target))
       if (std::find(measured.begin(), measured.end(), check) == measured.end()) add_check(check, true);
     if (target.part == &RoleOverride::border)
       result.checks.push_back({"Fill", rgb_contrast_ratio(candidate, colors.fill),
-                               overlay_mark_minimum, false});
+                               overlay_mark_minimum, false, "fill"});
     return result;
   }
 

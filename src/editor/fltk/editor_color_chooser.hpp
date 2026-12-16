@@ -23,6 +23,9 @@ struct ColorCheck {
   double ratio;
   double minimum;
   bool required; // A failed Appearance pair, not an advisory overlay/outline.
+  // Where the colour is measured, for Appearance's row line "14.8:1 on fill"
+  // (DesignSystem.md, AppearanceRoles). Empty outside Appearance.
+  std::string surface{};
 };
 
 struct ColorPreview {
