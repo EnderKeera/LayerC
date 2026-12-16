@@ -8,7 +8,7 @@ owns each decision and describes the CI and release gates.
 | Change | Read |
 | --- | --- |
 | Setup, programs, supported surfaces, profile format, test targets | [`README.md`](README.md) |
-| Architecture, invariants, code conventions | [Project boundaries](#project-boundaries) |
+| Architecture, invariants, code conventions | [Project boundaries](#project-boundaries); system map in [`docs/Architecture.md`](docs/Architecture.md) |
 | Editor UI on either platform (binding design rules) | [`docs/DesignSystem.md`](docs/DesignSystem.md) |
 | Linux adapters, CLI, packaging, or physical evidence | [`docs/Linux.md`](docs/Linux.md) |
 | Desktop/hardware evidence | [`docs/DesktopEvidence.md`](docs/DesktopEvidence.md) |

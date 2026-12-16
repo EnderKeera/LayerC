@@ -21,8 +21,8 @@ inline constexpr wchar_t live_edit_pipe_name[] =
     L"\\\\.\\pipe\\LayerC.LayerD.LiveEdit.v3";
 
 // The editor images LayerD trusts beside itself: the Win32 editor and, until
-// the switch retires it (EditorUnificationPlan.md, Phase 6), the FLTK editor
-// that ships next to it. Only one editor holds the live-edit pipe at a time.
+// the switch to one FLTK editor retires it, the FLTK editor that ships
+// next to it. Only one editor holds the live-edit pipe at a time.
 inline constexpr std::array<const wchar_t *, 2> layerc_editor_image_names{
     L"layere.exe", L"layere_fltk.exe"};
 
