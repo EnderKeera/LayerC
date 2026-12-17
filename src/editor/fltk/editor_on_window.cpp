@@ -97,6 +97,12 @@ void EditorApp::on_window_ready() {
 
 void EditorApp::on_window_event(const OnWindowEditEvent &event) {
   if (!on_window_live_) return;
+  // Events for a placement whose profile identity changed are not applied.
+  if (!placement_active() && event.kind != Event::Kind::ended &&
+      event.kind != Event::Kind::expired) {
+    update_position_button();
+    return;
+  }
   switch (event.kind) {
   case Event::Kind::awaiting:
     report(StatusKind::information, "Waiting for LayerD's live-edit service...",
@@ -117,7 +123,9 @@ void EditorApp::on_window_event(const OnWindowEditEvent &event) {
     if (std::none_of(panels.begin(), panels.end(),
                      [&](const auto &panel) { return panel.id == event.panel_id; }))
       return;
-    if (panel_id_ != event.panel_id) {
+    // Pending field buffers belong to the selected panel: never move the
+    // selection under them, or the next correction writes them elsewhere.
+    if (panel_id_ != event.panel_id && !main_pending_) {
       panel_id_ = event.panel_id;
       refresh();
     }
@@ -137,6 +145,10 @@ void EditorApp::on_window_event(const OnWindowEditEvent &event) {
     });
     session.end_text_edit();
     changed(error);
+    // The shown buffers would otherwise replay the old anchor on the next
+    // correction; the committed drag wins over the buffered X and Y.
+    if (!error && main_pending_ && panel_page_ && panel_id_ == event.panel_id)
+      panel_page_->show_anchor(event.x, event.y);
     return;
   }
   case Event::Kind::direct_drag_ended:

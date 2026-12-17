@@ -804,6 +804,11 @@ void PanelPage::show_position(const bool active) {
   position_button_->redraw();
 }
 
+void PanelPage::show_anchor(const double x, const double y) {
+  anchor_x_->value(format_decimal(x).c_str());
+  anchor_y_->value(format_decimal(y).c_str());
+}
+
 void PanelPage::show_direct_drag(const bool available, const bool enabled) {
   direct_drag_available_ = available;
   direct_drag_enabled_ = enabled;

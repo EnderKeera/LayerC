@@ -261,6 +261,107 @@ void incoming_anchor_and_accepted_edit() {
          "accepted field edit publishes the latest live JSON");
 }
 
+// Review N1: a remote drag of another panel must not move the pending field
+// buffers onto it, and a committed drag must not be replayed by stale X/Y.
+void remote_anchor_keeps_pending_buffers_on_their_panel() {
+  Fixture fixture;
+  if (!fixture.build()) return;
+  auto &app = fixture.app();
+  const auto first = fixture.panel();
+  app.command(editor::EditorCommand::add_panel);
+  const auto &added = app.session.document().profile().panels;
+  if (!expect(added.size() == 2 && app.selected_panel() == added.back().id,
+              "Add panel selects the second panel")) return;
+  const auto second_id = added.back().id;
+  const auto panel_by_id = [&](const std::string &id) -> const core::Panel & {
+    for (const auto &panel : app.session.document().profile().panels)
+      if (panel.id == id) return panel;
+    return app.session.document().profile().panels.front();
+  };
+  auto *const name = Access::panel_name(app);
+  name->value("Second");
+  name->do_callback();
+  const auto second = panel_by_id(second_id);
+  auto *const panels = Access::panels(app);
+  panels->value(1);
+  app.selection_changed(panels);
+  if (!expect(app.selected_panel() == first.id && second.name == "Second",
+              "the first panel is selected with distinct values")) return;
+  fixture.start();
+  fixture.started();
+
+  auto *const width = Access::bar_width(app);
+  width->value("1");
+  width->do_callback();
+  expect(Access::pending(app), "an invalid width leaves the first panel's buffers pending");
+  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = second_id,
+                            .x = .15, .y = .2, .text = {}});
+  expect(app.selected_panel() == first.id,
+         "a remote drag of another panel keeps the pending selection");
+  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = second_id,
+                            .x = .25, .y = .35, .final = true, .text = {}});
+  expect(panel_by_id(second_id).anchor_x == .25 && panel_by_id(second_id).anchor_y == .35 &&
+             app.selected_panel() == first.id,
+         "the other panel's final anchor commits without changing the selection");
+  width->value("300");
+  width->do_callback();
+  const auto &after = panel_by_id(second_id);
+  expect(!Access::pending(app) && panel_by_id(first.id).bar.width == 300 &&
+             after.name == "Second" && after.bar.width == second.bar.width &&
+             after.anchor_x == .25 && after.anchor_y == .35 &&
+             panel_by_id(first.id).name == first.name,
+         "correcting the field writes only the first panel; the dragged panel keeps its values");
+
+  width->value("1");
+  width->do_callback();
+  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = first.id,
+                            .x = .7, .y = .8, .final = true, .text = {}});
+  width->value("310");
+  width->do_callback();
+  expect(panel_by_id(first.id).anchor_x == .7 && panel_by_id(first.id).anchor_y == .8 &&
+             panel_by_id(first.id).bar.width == 310,
+         "a same-panel final drag is not undone by the buffered X and Y");
+  app.command(editor::EditorCommand::undo);
+  expect(panel_by_id(first.id).bar.width == 300 && panel_by_id(first.id).anchor_x == .7 &&
+             panel_by_id(first.id).anchor_y == .8,
+         "Undo reverts only the corrected width, keeping the committed drag");
+}
+
+// Review N2: an in-place Profile ID edit must end the live session at once,
+// ignore late anchors, and leave End positioning able to end, not restart.
+void profile_id_edit_ends_live_session() {
+  Fixture fixture;
+  if (!fixture.build()) return;
+  auto &app = fixture.app();
+  fixture.start();
+  fixture.started();
+  auto *const drag = Access::direct_drag(app);
+  Access::acknowledge_direct_drag_notice(app);
+  drag->value(1);
+  drag->do_callback();
+  if (!expect(app.placement_active() && fixture.edit.direct_drag == std::vector<bool>{true},
+              "Direct drag is on inside the live session")) return;
+  const auto original = fixture.panel();
+  auto *const id = Access::profile_id(app);
+  id->value("position-renamed");
+  id->do_callback();
+  expect(app.session.document().profile().id == "position-renamed" &&
+             !app.placement_active() && fixture.edit.end == std::vector<bool>{true} &&
+             !drag->active() && !drag->value() &&
+             std::string_view(Access::position_button(app)->label()) == "Position on window...",
+         "an accepted Profile ID edit ends the session, notifies LayerD and turns Direct drag off");
+  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = original.id,
+                            .x = .9, .y = .9, .final = true, .text = {}});
+  expect(fixture.panel().anchor_x == original.anchor_x &&
+             fixture.panel().anchor_y == original.anchor_y,
+         "a late anchor after the identity change is ignored");
+  const auto ends = fixture.edit.end.size();
+  const auto target = fixture.edit.target;
+  Access::position_button(app)->do_callback();
+  expect(fixture.edit.end.size() == ends && fixture.edit.target == target,
+         "the button does not end twice or start an edit from the stale session");
+}
+
 void end_reasons_and_expiry() {
   Fixture fixture;
   if (!fixture.build()) return;
@@ -633,6 +734,8 @@ void switching_or_closing_profile_ends_edit() {
 LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(begin_toggle_and_preview_drag),
     LAYERC_TEST_CASE(incoming_anchor_and_accepted_edit),
+    LAYERC_TEST_CASE(remote_anchor_keeps_pending_buffers_on_their_panel),
+    LAYERC_TEST_CASE(profile_id_edit_ends_live_session),
     LAYERC_TEST_CASE(end_reasons_and_expiry),
     LAYERC_TEST_CASE(ended_during_direct_drag_confirmation),
     LAYERC_TEST_CASE(direct_drag_terminal_paths),

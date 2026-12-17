@@ -204,6 +204,11 @@ std::optional<FieldBufferError> EditorApp::apply_field_buffers(
     if (!failure) {
       main_pending_ = false;
       profile_page_->accepted(session.document().profile().game);
+      // An accepted Profile ID edit changes the placement's identity: end the
+      // edit now so LayerD restores click-through, not on a later refresh.
+      if (placement_ && !placement_active())
+        end_placement(StatusKind::information,
+                      "Positioning ended because the profile ID changed.");
       if (joint) {
         automation->discard_pending();
         automation->refresh();

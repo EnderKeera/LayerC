@@ -62,7 +62,11 @@ bool EditorApp::placement_active() const {
 }
 
 void EditorApp::position_command() {
-  if (placement_active()) { end_placement(StatusKind::information, "Positioning on the window ended."); return; }
+  // A live session ends even if its identity drifted; End never starts another.
+  if (placement_active() || placement_ || on_window_live_) {
+    end_placement(StatusKind::information, "Positioning on the window ended.");
+    return;
+  }
   if (!session.has_document()) return;
   if (session.is_draft()) {
     report(StatusKind::failure, "Save this new profile once before positioning it on a window.");
