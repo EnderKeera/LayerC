@@ -197,7 +197,21 @@ void stepped_fields_and_preview_nudge() {
   expect(handle_event(*height, FL_KEYDOWN, FL_Up) && bar().bar.height == layerc::core::max_bar_height,
          "bar height clamps at the upper bound");
   // The preview corner shows only from `win-preview-from` wide; a narrower
-  // window hides it (zero width), so widen the window before nudging.
+  // window hides it (zero width), so widen the window before nudging. The
+  // editor keeps itself inside the work area, so on a small runner display
+  // (1024 x 768) lower the screen scale until 1400 x 900 logical pixels fit.
+  struct ScaleRestore {
+    int screen;
+    float scale;
+    ~ScaleRestore() { Fl::screen_scale(screen, scale); }
+  } restore{window.screen_num(), Fl::screen_scale(window.screen_num())};
+  int work_x{}, work_y{}, work_w{}, work_h{};
+  Fl::screen_work_area(work_x, work_y, work_w, work_h, restore.screen);
+  const float fit = std::min(static_cast<float>(work_w) / 1500.0F, static_cast<float>(work_h) / 1000.0F);
+  if (fit < 1.0F) {
+    Fl::screen_scale(restore.screen, restore.scale * fit);
+    Fl::check();
+  }
   window.resize(window.x(), window.y(), std::max(window.w(), 1400), std::max(window.h(), 900));
   Fl::check();
   if (!expect(preview->visible_r() && preview->w() > 0 && preview->h() > 0,

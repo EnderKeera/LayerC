@@ -1,6 +1,8 @@
 #include "linux_editor_visual_fixture.hpp"
 #include "kit/layout.hpp"
 
+#include <FL/Fl_Scroll.H>
+
 void linux_editor_black_accent_dialog_contracts() {
   layerc::test::ScopedEnvironment backend("FLTK_BACKEND", std::filesystem::path("x11"));
   layerc::test::require_editor_window();
@@ -178,6 +180,14 @@ void appearance_edits_role_parts() {
   if (!expect(button && button->visible_r() && button->active_r(),
               "the Automation window has an active Load trace button")) return;
   auto &painted = *button->window();
+  // On a 1024 x 768 runner the Automation window scrolls; bring the button
+  // into its viewport so the painted capture contains it.
+  for (auto *parent = button->parent(); parent; parent = parent->parent())
+    if (auto *scroll = dynamic_cast<Fl_Scroll *>(parent)) {
+      const int below = button->y() + button->h() - (scroll->y() + scroll->h());
+      if (below > 0) scroll->scroll_to(scroll->xposition(), scroll->yposition() + below);
+    }
+  Fl::check();
 
   constexpr auto role_index = static_cast<std::size_t>(editor::EditorRole::button);
   const editor::RoleOverride colors{0x303030, 0xF0F0F0, 0x303030, 0x454545, 0x3C434B, 0x91B7D1};
@@ -186,7 +196,11 @@ void appearance_edits_role_parts() {
     surface.draw(&painted);
     return std::unique_ptr<Fl_RGB_Image>{surface.image()};
   };
-  const auto rgb = [](const Fl_RGB_Image &image, const int x, const int y) {
+  const auto rgb = [](const Fl_RGB_Image &image, const int x, const int y) -> std::uint32_t {
+    // A small work area scrolls the window; never read outside the capture.
+    if (!expect(x >= 0 && y >= 0 && x < image.data_w() && y < image.data_h(),
+                "the sampled pixel lies inside the captured window"))
+      return 0xFFFFFFFFU;
     const int stride = image.ld() ? image.ld() : image.data_w() * image.d();
     const auto *p = image.array + y * stride + x * image.d();
     return (static_cast<std::uint32_t>(p[0]) << 16U) |

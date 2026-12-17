@@ -21,6 +21,7 @@
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Input.H>
+#include <FL/Fl_Scroll.H>
 #include <FL/Fl_Scrollbar.H>
 #include <FL/fl_draw.H>
 
@@ -349,13 +350,16 @@ void appearance_geometry(Fl_Window &window) {
       "&Selection", appearance_choosers[5], "&Disabled", appearance_choosers[6],
       "Reset s&elected", "Reset a&ll", "OK", "Cancel", "Appl&y"};
   std::size_t index{};
-  const std::function<void(Fl_Group &)> collect = [&](Fl_Group &group) {
+  // Rows inside the dialog's scroll viewport may extend below the window on a
+  // small work area (the form scrolls); they must still fit horizontally.
+  const std::function<void(Fl_Group &, bool)> collect = [&](Fl_Group &group, const bool scrolled) {
     for (int i = 0; i < group.children(); ++i) {
       auto *widget = group.child(i);
       const auto &child = *widget;
       if (dynamic_cast<Fl_Scrollbar *>(widget)) continue;
-      const bool inside = child.x() >= 0 && child.y() >= 0 &&
-                          child.x() + child.w() <= window.w() && child.y() + child.h() <= window.h();
+      const bool across = child.x() >= 0 && child.x() + child.w() <= window.w();
+      const bool inside =
+          across && (scrolled || (child.y() >= 0 && child.y() + child.h() <= window.h()));
       const std::string detail =
           "Appearance contains every child: " +
           std::string(child.label() ? child.label() : "<nolabel>") + " x=" + std::to_string(child.x()) +
@@ -364,7 +368,7 @@ void appearance_geometry(Fl_Window &window) {
           std::to_string(window.h());
       expect(inside, inside ? std::string_view("Appearance contains every child") : std::string_view(detail));
       if (auto *nested = widget->as_group(); nested && !dynamic_cast<kit::ListBrowser *>(widget)) {
-        collect(*nested);
+        collect(*nested, scrolled || dynamic_cast<Fl_Scroll *>(widget) != nullptr);
         continue;
       }
       if (dynamic_cast<const Fl_Box *>(&child)) continue;
@@ -389,7 +393,7 @@ void appearance_geometry(Fl_Window &window) {
       ++index;
     }
   };
-  collect(window);
+  collect(window, false);
   const int margin = kit::metric(Metric::margin);
   auto *cancel = appearance_child(window, "Cancel");
   const std::string size_detail =
