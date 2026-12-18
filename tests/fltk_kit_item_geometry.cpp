@@ -262,44 +262,240 @@ void add_item_field_layout(const core::GameProfile &profile) {
          "the add overlay item dialog exposes every labeled field");
   if (kind_choice && source_choice && label_input && maximum_input &&
       display_choice && flash_input && interval_input) {
+    auto *show_choice = control<Fl_Choice>(add_item, "Show");
+    auto *backdrop_choice = control<Fl_Choice>(add_item, "Backdrop");
     fl_font(FL_HELVETICA, kit::body());
-    const int label_h = fl_height();
+    const auto check_side_label = [&](Fl_Widget *field, const bool shown) {
+      auto *row_label = dynamic_cast<kit::RowLabel *>(
+          editor::accessibility::accessible_label(*field));
+      bool ok = row_label && field->labeltype() == FL_NO_LABEL &&
+                std::string_view(row_label->label() ? row_label->label() : "") ==
+                    std::string_view(field->label() ? field->label() : "") &&
+                (row_label->visible_r() != 0) == shown &&
+                (field->visible_r() != 0) == shown;
+      if (ok && shown) {
+        int w = 0, h = 0;
+        fl_measure(field->label(), w, h, FL_ALIGN_LEFT);
+        ok = row_label->y() == field->y() && row_label->h() == field->h() &&
+             row_label->x() < field->x() &&
+             row_label->x() + row_label->w() <= field->x() && w <= row_label->w();
+      }
+      return ok;
+    };
+    expect(!label_input->active_r() && check_side_label(label_input, true) &&
+               show_choice && backdrop_choice &&
+               check_side_label(show_choice, true) &&
+               check_side_label(backdrop_choice, true),
+           "readable aligned left buddy labels sit beside their fields, "
+           "including Show and Backdrop and a disabled Item label");
     for (int kind_index = 0; kind_index < 6; ++kind_index) {
       kind_choice->value(kind_index);
       kind_choice->do_callback();
       Fl::check();
-      std::vector<Fl_Widget *> labeled{kind_choice, source_choice,
-                                       label_input};
-      if (kind_index == 3) {
-        labeled.push_back(maximum_input);
-        labeled.push_back(display_choice);
+      const bool ok = check_side_label(kind_choice, true) &&
+                      check_side_label(source_choice, true) &&
+                      check_side_label(label_input, true) &&
+                      check_side_label(maximum_input, kind_index == 3) &&
+                      check_side_label(display_choice, kind_index == 3) &&
+                      check_side_label(flash_input, kind_index == 4) &&
+                      check_side_label(interval_input, kind_index == 5);
+      std::vector<Fl_Widget *> shown_fields{kind_choice, source_choice, label_input,
+                                            show_choice, backdrop_choice};
+      if (kind_index == 3)
+        shown_fields.insert(shown_fields.end(), {maximum_input, display_choice});
+      if (kind_index == 4) shown_fields.push_back(flash_input);
+      if (kind_index == 5) shown_fields.push_back(interval_input);
+      std::string outside;
+      bool no_overlap = true;
+      for (std::size_t i = 0; i < shown_fields.size(); ++i) {
+        auto *a = shown_fields[i];
+        auto *buddy = editor::accessibility::accessible_label(*a);
+        const auto inside = [&](const Fl_Widget *widget) {
+          if (!widget) return false;
+          const Fl_Widget *bounds = widget;
+          while (bounds->parent() != nullptr && bounds->parent() != &add_item)
+            bounds = bounds->parent();
+          return widget->x() >= bounds->x() && widget->y() >= bounds->y() &&
+                 widget->x() + widget->w() <= bounds->x() + bounds->w() &&
+                 widget->y() + widget->h() <= bounds->y() + bounds->h();
+        };
+        if (!inside(a)) outside += " field:" + std::string(a->label() ? a->label() : "?");
+        if (!inside(buddy))
+          outside += " buddy:" + std::string(a->label() ? a->label() : "?");
+        for (std::size_t j = i + 1; j < shown_fields.size(); ++j) {
+          auto *b = shown_fields[j];
+          no_overlap = no_overlap && !(a->x() < b->x() + b->w() &&
+                                       b->x() < a->x() + a->w() &&
+                                       a->y() < b->y() + b->h() &&
+                                       b->y() < a->y() + a->h());
+        }
       }
-      if (kind_index == 4) labeled.push_back(flash_input);
-      if (kind_index == 5) labeled.push_back(interval_input);
-      int previous_bottom = labeled.front()->parent()->y();
-      bool reserved = true;
-      for (auto *widget : labeled) {
-        if (!widget->visible_r() || !widget->label() || !widget->label()[0])
-          reserved = false;
-        // Without FL_ALIGN_TOP_LEFT the label draws left of the column
-        // (FLTK's Fl_Input/Fl_Choice default) and is clipped away, even
-        // though the strip above is reserved.
-        if (!(widget->align() & FL_ALIGN_TOP) ||
-            (widget->align() & FL_ALIGN_INSIDE))
-          reserved = false;
-        if (widget->y() - label_h < previous_bottom) reserved = false;
-        previous_bottom = widget->y() + widget->h();
-      }
-      expect(reserved,
-             "the add overlay item dialog reserves a visible label strip "
-             "above every field (top-aligned label) for kind " +
+      expect(ok,
+             "every field keeps a readable aligned left buddy label and "
+             "kind-conditional labels hide with their fields for kind " +
+                 std::to_string(kind_index));
+      expect(outside.empty(),
+             "every shown field and its buddy label stay inside the dialog "
+             "for kind " +
+                 std::to_string(kind_index) + outside);
+      expect(no_overlap,
+             "shown rows do not overlap for kind " +
                  std::to_string(kind_index));
     }
     kind_choice->value(0);
     kind_choice->do_callback();
     Fl::check();
+    core::OverlayItem edit_current;
+    edit_current.id = "edit-row";
+    edit_current.content = core::CooldownItem{profile.cooldowns.front().id};
+    editor::PanelItemDialog edit_item(
+        profile, std::nullopt, edit_current,
+        [](const auto &) { return std::nullopt; });
+    edit_item.show();
+    Fl::check();
+    expect(check_side_label(control<Fl_Choice>(edit_item, "Item type"), true) &&
+               check_side_label(control<Fl_Choice>(edit_item, "Source"), true) &&
+               check_side_label(control<Fl_Input>(edit_item, "Item label"), true) &&
+               check_side_label(control<Fl_Choice>(edit_item, "Show"), true) &&
+               check_side_label(control<Fl_Choice>(edit_item, "Backdrop"), true),
+           "the edit overlay item dialog keeps readable aligned left buddy labels");
+    edit_item.hide();
   }
   add_item.hide();
+}
+
+void preserved_color_edit_refusal(const core::GameProfile &profile) {
+  const std::function<Fl_Input *(Fl_Group &)> find_hex =
+      [&](Fl_Group &group) -> Fl_Input * {
+    Fl_Input *found = nullptr;
+    for (int i = 0; i < group.children(); ++i) {
+      auto *child = group.child(i);
+      if (auto *input = dynamic_cast<Fl_Input *>(child);
+          input && input->value() && input->value()[0] == '#')
+        found = input;
+      if (auto *nested = child->as_group())
+        if (auto *inner = find_hex(*nested)) found = inner;
+    }
+    return found;
+  };
+  core::OverlayItem current;
+  current.id = "preserved-row";
+  current.content = core::CooldownItem{profile.cooldowns.front().id};
+  current.extra_fields.emplace("color", core::json::Value(true));
+  std::optional<editor::PanelItemDraft> saved;
+  editor::PanelItemDialog dialog(
+      profile, std::nullopt, current,
+      [&](const auto &draft) { saved = draft; return std::nullopt; });
+  dialog.show();
+  Fl::check();
+  auto *primary = control<Fl_Button>(dialog, "&Save item");
+  auto *custom = control<Fl_Check_Button>(dialog, "Custom label");
+  auto *label_input = control<Fl_Input>(dialog, "Item label");
+  auto *use_fill = control<Fl_Check_Button>(dialog, "&Use panel fill");
+  expect(primary && custom && label_input && use_fill,
+         "the edit dialog exposes Save item, Custom label, Item label and "
+         "Use panel fill");
+  if (!primary || !custom || !label_input || !use_fill) {
+    dialog.hide();
+    return;
+  }
+  custom->value(1);
+  custom->do_callback();
+  label_input->value("Dash");
+  label_input->do_callback();
+  Fl::check();
+  primary->do_callback();
+  Fl::check();
+  expect(saved && saved->item.label == "Dash" && !saved->item.color &&
+             saved->item.extra_fields.contains("color") &&
+             saved->item.extra_fields.at("color").is_bool() &&
+             saved->item.extra_fields.at("color").as_bool(),
+         "an unrelated edit preserves the non-RGB colour extension exactly");
+  if (!saved) {
+    dialog.hide();
+    return;
+  }
+  std::optional<editor::PanelItemDraft> saved_after;
+  std::string announced_text;
+  editor::PanelItemDialog second(
+      profile, std::nullopt, saved->item,
+      [&](const auto &draft) { saved_after = draft; return std::nullopt; },
+      nullptr, {}, {},
+      [&](Fl_Widget *, const std::string &message) { announced_text = message; });
+  second.show();
+  Fl::check();
+  auto *primary2 = control<Fl_Button>(second, "&Save item");
+  auto *use_fill2 = control<Fl_Check_Button>(second, "&Use panel fill");
+  auto *color_button = control<kit::ColorButton>(second);
+  expect(primary2 && use_fill2 && color_button,
+         "the second edit dialog exposes Save item, Use panel fill and the "
+         "colour button");
+  if (!primary2 || !use_fill2 || !color_button) {
+    second.hide();
+    return;
+  }
+  {
+    ModalProbe probe("Choose color \u2014 LayerE", [&](Fl_Window &modal) {
+      // The chooser's RGB channel inputs precede the Hex field; pick the
+      // input already holding a #RRGGBB value.
+      auto *hex = find_hex(modal);
+      auto *ok = control<Fl_Button>(modal, "OK");
+      if (!expect(hex && ok, "the color chooser exposes its Hex field and OK button")) {
+        modal.hide();
+        return;
+      }
+      hex->value("#112233");
+      hex->do_callback();
+      ok->do_callback();
+    });
+    color_button->do_callback();
+  }
+  Fl::check();
+  expect(color_button->swatch() == 0x112233U,
+         "the entered #112233 is really pinned on the item color button before Save");
+  primary2->do_callback();
+  Fl::check();
+  std::string status_label;
+  const std::function<void(Fl_Group &)> find_reason = [&](Fl_Group &group) {
+    for (int i = 0; i < group.children(); ++i) {
+      auto *child = group.child(i);
+      if (child->visible_r() && child->label() &&
+          std::string_view(child->label()).find("non-RGB color data") !=
+              std::string_view::npos)
+        status_label = child->label();
+      if (auto *nested = child->as_group()) find_reason(*nested);
+    }
+  };
+  find_reason(second);
+  const bool announced = !status_label.empty();
+  expect(second.shown(),
+         "pinning an RGB colour over the preserved extension keeps the "
+         "edit dialog open");
+  expect(!saved_after,
+         "pinning an RGB colour over the preserved extension does not apply");
+  expect(Fl::focus() == use_fill2,
+         "the preserved-extension refusal focuses Use panel fill");
+  expect(announced,
+         "the preserved-extension refusal announces its reason inline");
+  expect(announced_text.find("non-RGB color data") != std::string::npos,
+         "the refusal announces its reason through the Announce callback");
+  expect(!status_label.empty() && status_label == announced_text,
+         "the visible status label matches the announced refusal");
+  use_fill2->value(1);
+  use_fill2->do_callback();
+  Fl::check();
+  status_label.clear();
+  find_reason(second);
+  expect(status_label.empty(),
+         "checking Use panel fill clears the stale conflict message");
+  primary2->do_callback();
+  Fl::check();
+  expect(saved_after && !saved_after->item.color &&
+             saved_after->item.extra_fields.contains("color") &&
+             saved_after->item.extra_fields.at("color").is_bool() &&
+             saved_after->item.extra_fields.at("color").as_bool(),
+         "checking Use panel fill saves with the extension unchanged");
+  second.hide();
 }
 
 void edit_item_refusal(const core::GameProfile &profile) {
@@ -338,4 +534,5 @@ void fltk_kit_item_geometry() {
   item_preview_framing(profile);
   add_item_field_layout(profile);
   edit_item_refusal(profile);
+  preserved_color_edit_refusal(profile);
 }

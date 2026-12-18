@@ -1,4 +1,6 @@
 #include "fltk_kit_geometry_fixture.hpp"
+#include "appearance_floor.hpp"
+#include "editor_color.hpp"
 
 namespace {
 void item_preview_contrast(const core::GameProfile &profile) {
@@ -58,6 +60,20 @@ void item_preview_contrast(const core::GameProfile &profile) {
              contains(failing, "try #141414"),
          "readability lines warn text against the fill with the "
          "#141414 suggestion");
+  {
+    auto pair_profile = profile;
+    auto &pair_panel = pair_profile.panels.front();
+    pair_panel.style = core::PanelStyle::bar;
+    pair_panel.bar.text_color = 0xE4E8ECU;
+    pair_panel.bar.fill_color = 0x50BAC8U;
+    pair_profile.cooldowns.front().name = "A";
+    const auto pair = described(pair_profile);
+    expect(contains(pair, "is only 1.8:1") && !contains(pair, "1.9:1"),
+           "warning ratios floor to one decimal: 1.8:1, never rounded 1.9:1");
+    expect(editor::contrast_ratio_label(
+               editor::rgb_contrast_ratio(0xE4E8ECU, 0x50BAC8U)) == "1.8:1",
+           "the shared floor label reports 1.8:1 for the regression pair");
+  }
   const auto passing = described(passing_profile);
   expect(!contains(passing, "is only") &&
              !contains(passing, "is cut to fit"),

@@ -3,6 +3,7 @@
 #include <array>
 #include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
+#include "appearance_floor.hpp"
 #include "editor_pages.hpp"
 #include "editor_popup.hpp"
 #include "profile_edit.hpp"
@@ -54,18 +55,6 @@ std::string number_text(const double value) {
   core::json::append_number(text, value);
   return text;
 }
-int widest_label(const std::initializer_list<const char *> labels) {
-  fl_font(FL_HELVETICA, kit::body());
-  int widest = 0;
-  for (const char *label : labels) {
-    int width = 0;
-    int height = 0;
-    fl_measure(label, width, height);
-    widest = std::max(widest, width);
-  }
-  return widest;
-}
-
 [[nodiscard]] const char *preview_kind_word(const core::OverlayItem &item) {
   // The word comes from the draft content because the presentation row
   // folds both timer contents into OverlayItemKind::timer.
@@ -82,12 +71,6 @@ int widest_label(const std::initializer_list<const char *> labels) {
 [[nodiscard]] std::string hex_color(const std::uint32_t color) {
   char buffer[8]{};
   std::snprintf(buffer, sizeof(buffer), "#%06X", color & 0xFFFFFFU);
-  return buffer;
-}
-
-[[nodiscard]] std::string ratio_text(const double ratio) {
-  char buffer[16]{};
-  std::snprintf(buffer, sizeof(buffer), "%.1f", ratio);
   return buffer;
 }
 
@@ -108,8 +91,8 @@ void contrast_line(std::vector<std::string> &lines, const std::uint32_t text,
                      rgb_contrast_ratio(dark_ink, against) > ratio;
   std::string line = light ? "Light text " : "Text ";
   line += hex_color(text) + " on " + ground + " " + hex_color(against) +
-          " is only " + ratio_text(ratio) + ":1 (needs " +
-          ratio_text(minimum) + ":1)";
+          " is only " + contrast_ratio_label(ratio) + " (needs " +
+          contrast_ratio_label(minimum) + ")";
   line += light ? "; try " + hex_color(dark_ink) + "." : std::string{"."};
   add_line(lines, std::move(line));
 }
@@ -202,8 +185,9 @@ void contrast_line(std::vector<std::string> &lines, const std::uint32_t text,
       const double ratio = rgb_contrast_ratio(mark, background);
       if (ratio < 3.0)
         add_line(lines, "Mark " + hex_color(mark) + " is only " +
-                            ratio_text(ratio) +
-                            ":1 against the background (needs 3:1).");
+                            contrast_ratio_label(ratio) +
+                            " against the background (needs " +
+                            contrast_ratio_label(3.0) + ").");
     }
   }
   return lines;
@@ -214,14 +198,31 @@ void contrast_line(std::vector<std::string> &lines, const std::uint32_t text,
 PanelItemDialog::Content::Content(PanelItemDialog &dialog)
     : Fl_Group(0, 0, 0, 0), dialog_(dialog) {}
 
+static int widest_widget_label(std::initializer_list<Fl_Widget *> widgets) {
+  fl_font(FL_HELVETICA, kit::body());
+  int widest = 0;
+  for (auto *widget : widgets)
+    if (widget != nullptr && widget->label() != nullptr)
+      widest = std::max(widest, static_cast<int>(fl_width(widget->label())));
+  return widest;
+}
+
+int PanelItemDialog::Content::left_label_width() const {
+  return widest_widget_label({dialog_.kind_, dialog_.source_, dialog_.label_,
+                              dialog_.maximum_, dialog_.display_, dialog_.flash_,
+                              dialog_.interval_});
+}
+
+int PanelItemDialog::Content::right_label_width() const {
+  return widest_widget_label({dialog_.show_, dialog_.backdrop_});
+}
+
 int PanelItemDialog::Content::minimum_width() const {
   const int gap = kit::metric(kit::Metric::gap_dialog);
-  const int labels = widest_label({"Item type", "Source", "Custom label",
-                                   "Item label", "Counter maximum (optional)",
-                                   "Counter display", "Flash Hz (0 = off)",
-                                   "Preset seconds"});
-  const int left = labels + gap + kit::scaled(170);
-  return left + gap + kit::scaled(300);
+  const int left = left_label_width() + gap + kit::scaled(170);
+  const int right =
+      std::max(kit::scaled(300), right_label_width() + gap + kit::scaled(170));
+  return left + gap + right;
 }
 
 int PanelItemDialog::Content::height_for(const int width) const {
@@ -236,39 +237,49 @@ int PanelItemDialog::Content::place(const int x, const int y, const int width,
   const int glyph = kit::metric(kit::Metric::status_glyph);
   const int well_w = kit::scaled(300);
   const int well_h = kit::scaled(150);
-  const int left_w = std::max(0, width - well_w - gap);
+  const int right_label_w = right_label_width();
+  const int right_w = std::max(well_w, right_label_w + gap + kit::scaled(170));
+  const int left_w = std::max(0, width - right_w - gap);
   const int kind = dialog_.kind_ ? dialog_.kind_->value() : 0;
   fl_font(FL_HELVETICA, kit::body());
-  const int label_h = fl_height();
 
   int cy = y;
-  // Labeled fields draw their label in the strip above the field (the
-  // hid_binding_dialog pattern); reserve that strip so the label is visible
-  // and never overlaps the row above. The Custom label check box draws its
-  // own label beside its box, so it reserves nothing.
-  const auto row = [&](Fl_Widget *widget, const int height, const bool shown,
-                       const bool labeled) {
+  // RowLabels sit beside their fields at the same height (DesignSystem.md,
+  // Geometry); the check boxes and the colour button draw their own text,
+  // so they keep the full column width. Kind-conditional labels hide and
+  // show with their fields.
+  const int label_w = left_label_width();
+  const auto row = [&](Fl_Widget *widget, Fl_Widget *label, const int height,
+                       const bool shown) {
     if (!shown) {
-      if (apply) widget->hide();
+      if (apply) {
+        widget->hide();
+        if (label) label->hide();
+      }
       return;
     }
-    const int top = labeled ? cy + label_h : cy;
     if (apply) {
       widget->show();
-      widget->resize(x, top, left_w, height);
+      if (label) {
+        label->show();
+        label->resize(x, cy, label_w, height);
+        widget->resize(x + label_w + gap, cy,
+                       std::max(0, left_w - label_w - gap), height);
+      } else
+        widget->resize(x, cy, left_w, height);
     }
-    cy = top + height + gap;
+    cy += height + gap;
   };
-  row(dialog_.kind_, combo_h, true, true);
-  row(dialog_.source_, combo_h, true, true);
-  row(dialog_.custom_label_, control_h, true, false);
-  row(dialog_.label_, control_h, true, true);
-  row(dialog_.use_panel_fill_, control_h, true, false);
-  row(dialog_.color_, control_h, true, false);
-  row(dialog_.maximum_, control_h, kind == 3, true);
-  row(dialog_.display_, combo_h, kind == 3, true);
-  row(dialog_.flash_, control_h, kind == 4, true);
-  row(dialog_.interval_, control_h, kind == 5, true);
+  row(dialog_.kind_, dialog_.kind_label_, combo_h, true);
+  row(dialog_.source_, dialog_.source_label_, combo_h, true);
+  row(dialog_.custom_label_, nullptr, control_h, true);
+  row(dialog_.label_, dialog_.text_label_, control_h, true);
+  row(dialog_.use_panel_fill_, nullptr, control_h, true);
+  row(dialog_.color_, nullptr, control_h, true);
+  row(dialog_.maximum_, dialog_.maximum_label_, control_h, kind == 3);
+  row(dialog_.display_, dialog_.display_label_, combo_h, kind == 3);
+  row(dialog_.flash_, dialog_.flash_label_, control_h, kind == 4);
+  row(dialog_.interval_, dialog_.interval_label_, control_h, kind == 5);
 
   const int status_w = std::max(0, left_w - glyph - gap);
   const std::string pips_probe =
@@ -297,15 +308,18 @@ int PanelItemDialog::Content::place(const int x, const int y, const int width,
   // Show and Backdrop sit under the well in the right column, above the
   // caption; the left column never moves for them.
   int ry = y + well_h + gap;
-  const auto right_row = [&](Fl_Widget *widget) {
+  const auto right_row = [&](Fl_Widget *widget, Fl_Widget *label) {
     if (apply) {
+      label->show();
+      label->resize(rx, ry, right_label_w, combo_h);
       widget->show();
-      widget->resize(rx, ry + label_h, well_w, combo_h);
+      widget->resize(rx + right_label_w + gap, ry,
+                     std::max(0, right_w - right_label_w - gap), combo_h);
     }
-    ry += label_h + combo_h + gap;
+    ry += combo_h + gap;
   };
-  right_row(dialog_.show_);
-  right_row(dialog_.backdrop_);
+  right_row(dialog_.show_, dialog_.show_label_);
+  right_row(dialog_.backdrop_, dialog_.backdrop_label_);
   if (apply) {
     dialog_.preview_->show();
     dialog_.preview_->resize(rx, y, well_w, well_h);
@@ -366,39 +380,47 @@ PanelItemDialog::PanelItemDialog(
   begin();
   content_ = new Content(*this);
   content_->begin();
-  // Labels sit above their fields in the strip place() reserves.
+  // Side RowLabels sit beside their fields; place() aligns and pairs them.
   const auto input = [](const char *label) {
-    auto *field = new EditorField<Fl_Input>(
+    return new EditorField<Fl_Input>(
         0, 0, 1, kit::metric(kit::Metric::control_height), label);
-    field->align(FL_ALIGN_TOP_LEFT);
-    return field;
+  };
+  const auto side_label = [](Fl_Group &group, Fl_Widget *field) {
+    field->labeltype(FL_NO_LABEL);
+    auto *label = new kit::RowLabel(field->label(), *field);
+    group.insert(*label, group.find(field));
+    return label;
   };
   kind_ = new EditorChoice(0, 0, 1, kit::metric(kit::Metric::combo_height),
                            "Item type");
-  kind_->align(FL_ALIGN_TOP_LEFT);
+  kind_label_ = side_label(*content_, kind_);
   kind_->add("Cooldown|Automation timer|Active-duration timer|Counter|Indicator");
   if (!current_) kind_->add("Timer preset");
   kind_->value(current_ ? static_cast<int>(current_->content.index()) : 0);
   source_ = new EditorChoice(0, 0, 1, kit::metric(kit::Metric::combo_height),
                              "Source");
-  source_->align(FL_ALIGN_TOP_LEFT);
+  source_label_ = side_label(*content_, source_);
   custom_label_ = new kit::CheckBox(
       0, 0, 1, kit::metric(kit::Metric::control_height), "Custom label");
   label_ = input("Item label");
   label_->tooltip("An explicitly empty custom label is preserved.");
+  text_label_ = side_label(*content_, label_);
   use_panel_fill_ = new kit::CheckBox(
       0, 0, 1, kit::metric(kit::Metric::control_height), "&Use panel fill");
   color_ = new kit::ColorButton(0, 0, 1, kit::metric(kit::Metric::control_height));
   maximum_ = input("Counter maximum (optional)");
+  maximum_label_ = side_label(*content_, maximum_);
   display_ = new EditorChoice(0, 0, 1, kit::metric(kit::Metric::combo_height),
                               "Counter display");
-  display_->align(FL_ALIGN_TOP_LEFT);
+  display_label_ = side_label(*content_, display_);
   display_->add("Number|Pips");
   display_->value(0);
   flash_ = input("Flash Hz (0 = off)");
   flash_->value("0");
+  flash_label_ = side_label(*content_, flash_);
   interval_ = input("Preset seconds");
   interval_->value("5");
+  interval_label_ = side_label(*content_, interval_);
   status_mark_ = new EditorStatusMark(
       0, 0, kit::scaled(18), kit::metric(kit::Metric::control_height));
   status_ = new kit::WrappedText(0, 0, 1, kit::metric(kit::Metric::control_height),
@@ -419,10 +441,10 @@ PanelItemDialog::PanelItemDialog(
   literal_label(*caption_, review_text(caption_text_));
   show_ = new EditorChoice(0, 0, 1, kit::metric(kit::Metric::combo_height),
                            "Show");
-  show_->align(FL_ALIGN_TOP_LEFT);
+  show_label_ = side_label(*content_, show_);
   backdrop_ = new EditorChoice(0, 0, 1, kit::metric(kit::Metric::combo_height),
                                "Backdrop");
-  backdrop_->align(FL_ALIGN_TOP_LEFT);
+  backdrop_label_ = side_label(*content_, backdrop_);
   backdrop_->add("Dark|Bright");
   backdrop_->value(0);
   rebuild_show_items();
@@ -481,6 +503,7 @@ PanelItemDialog::PanelItemDialog(
     else
       dialog.item_color_ = dialog.panel_.bar.fill_color;
     dialog.sync_color_button();
+    dialog.update_fields();
     dialog.refresh_preview();
   }, this);
   color_->callback([](Fl_Widget *, void *data) {
@@ -799,6 +822,16 @@ void PanelItemDialog::accept() {
     return;
   }
   const auto &id = source_ids_[static_cast<std::size_t>(source)];
+  // A preserved non-RGB color extension stays only while no typed color
+  // is pinned; refuse the conflict inline, keep the extension untouched,
+  // and send the user to Use panel fill to retry.
+  if (current_ && !current_->color && item_color_ &&
+      current_->extra_fields.contains("color")) {
+    error("This item already stores non-RGB color data. Check Use panel "
+          "fill to keep it.",
+          use_panel_fill_);
+    return;
+  }
   PanelItemDraft draft;
   if (current_) draft.item = *current_;
   draft.item.label = custom_label_->value()

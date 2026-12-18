@@ -995,11 +995,12 @@ A single-line text field: `input` fill in a 1 px `border` outline, text inset
   stays visible; the tooltip carries the full value.
 - **Size:** scaled `win-control-height` on both platforms; on Win32, at most
   `win-field-cap` wide.
-- **Label:** in the Win32 editor and FLTK Options, the row label sits to the
-  left in `secondary`, shares the row height and carries the field's access
-  key (such as Profile &name). The FLTK side label also names its field for
-  screen readers. The remaining Linux dialogs keep their labels above the fields
-  (`FL_ALIGN_TOP_LEFT`); the main window uses label-left rows.
+- **Label:** in the Win32 editor, FLTK Options, and the Add/Edit overlay
+  item dialogs, the row label sits to the left in `secondary`, shares the row
+  height and carries the field's access key (such as Profile &name). The FLTK
+  side label also names its field for screen readers. The remaining Linux
+  dialogs keep their labels above the fields (`FL_ALIGN_TOP_LEFT`); the main
+  window uses label-left rows.
 
 The consumer supplies the value, the label and the enabled state. Never round
 the corners or change the fill on focus: the ring is the whole focus signal.

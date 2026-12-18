@@ -65,6 +65,8 @@ private:
 
   private:
     int place(int x, int y, int width, int height, bool apply) const;
+    [[nodiscard]] int left_label_width() const;
+    [[nodiscard]] int right_label_width() const;
     PanelItemDialog &dialog_;
   };
 
@@ -106,6 +108,10 @@ private:
   std::optional<std::uint32_t> item_color_;
   ItemPreview *preview_{};
   Fl_Choice *show_{}, *backdrop_{};
+  kit::RowLabel *kind_label_{}, *source_label_{}, *display_label_{};
+  kit::RowLabel *show_label_{}, *backdrop_label_{};
+  kit::RowLabel *text_label_{}, *maximum_label_{}, *flash_label_{},
+      *interval_label_{};
   kit::WrappedText *status_{}, *caption_{};
   EditorStatusMark *status_mark_{};
   // Readability lines shown under the preview; the accessible description
