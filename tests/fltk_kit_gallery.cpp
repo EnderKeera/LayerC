@@ -496,7 +496,7 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
     static void picker(void *data) {
       auto &self = *static_cast<ColorCapture *>(data);
       auto *dialog = Fl::modal();
-      if (!dialog || !dialog->label() || std::string_view(dialog->label()) != "Choose color") return;
+      if (!dialog || !dialog->label() || std::string_view(dialog->label()) != "Choose color — LayerE") return;
       struct Close { Fl_Window &window; ~Close() { window.hide(); } } close{*dialog};
       auto *hex = dynamic_cast<Fl_Input *>(labeled(*dialog, "He&x"));
       if (!expect(hex != nullptr, "production picker exposes its Hex field")) return;

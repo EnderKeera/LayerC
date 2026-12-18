@@ -1,5 +1,8 @@
 #include "windows_fltk_settings_fixture.hpp"
 #include "kit/list_browser.hpp"
+#include "platform/services.hpp"
+#include <FL/fl_draw.H>
+#include <FL/platform.H>
 
 struct ContrastOverride {
   ~ContrastOverride() { platform::set_native_high_contrast_override(std::nullopt); }
@@ -460,6 +463,37 @@ void fltk_uses_native_monospace_face() {
   expect((native_face == L"Cascadia Mono" && fltk_face == "Cascadia Mono") ||
              (native_face == L"Consolas" && fltk_face == "Consolas"),
          "FLTK uses the same installed mono face as the native editor");
+}
+
+void fltk_uses_native_desktop_font() {
+  editor::install_editor_style();
+  const auto font = editor::desktop_font();
+  if (!expect(font.has_value() && font->pixels.has_value() && *font->pixels > 0,
+              "the desktop publishes a proportional font with a pixel size"))
+    return;
+  static constexpr std::array<Fl_Font, 4> faces{FL_HELVETICA, FL_HELVETICA_BOLD,
+                                                FL_HELVETICA_ITALIC, FL_HELVETICA_BOLD_ITALIC};
+  static constexpr std::array<const char *, 4> prefixes{" ", "B", "I", "P"};
+  bool raw_names = !font->family.empty();
+  for (std::size_t index = 0; index < faces.size(); ++index) {
+    const std::string expected = prefixes[index] + font->family;
+    raw_names = raw_names &&
+                std::string_view(Fl::get_font(faces[index])) == expected;
+  }
+  expect(raw_names,
+         "FLTK's four proportional faces raw-name the prefixed native family");
+  Fl_Double_Window window(320, 180, "Desktop font fixture");
+  window.end();
+  window.show();
+  window.make_current();
+  fl_font(FL_HELVETICA, *font->pixels);
+  fl_draw("LayerC", 10, 20);
+  std::array<wchar_t, 64> face{};
+  const int copied = GetTextFaceW(fl_win32_gc(), 64, face.data());
+  Fl::check();
+  const auto wide = layerc::core::try_utf8_to_wide(font->family);
+  expect(copied > 0 && wide && std::wstring_view(face.data()) == *wide,
+         "GDI maps the FLTK proportional face to the native desktop family");
 }
 
 void appearance_primary_button_and_system_floors() {

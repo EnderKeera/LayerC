@@ -239,7 +239,7 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
   }
   fields.skip(row_pitch() * (hide_below ? 2 : 1));
   // The drag hint and the contrast line come last in the look slot, after
-  // the Show bar text / Colours / Hide bars when ready row. The hint's
+  // the Show bar text / Colors / Hide bars when ready row. The hint's
   // height is its measured wrapped height at the slot width (no fixed
   // minimum) in both passes so measure and placement agree.
   const int hint_h = wrapped_widget_text_height(drag_hint_, fields.width());

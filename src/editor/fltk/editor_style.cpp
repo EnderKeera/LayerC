@@ -221,12 +221,8 @@ void bar_box(const int x, const int y, const int w, const int h, Fl_Color) {
   kit::paint_menu_strip({x, y, w, h}, kit::menu_ink(EditorRole::toolbar));
 }
 
-// FLTK names its sans faces " sans"/"Bsans" (Xft) or "Sans Bold" (Pango);
-// replacing "sans" keeps each face's style marker.
 void apply_desktop_font() {
-  const auto description = desktop_font_description();
-  const auto font =
-      description ? parse_desktop_font(*description) : std::optional<DesktopFont>{};
+  const auto font = desktop_font();
   if (!font) {
     kit::set_body(FL_NORMAL_SIZE);
     return;
@@ -234,6 +230,17 @@ void apply_desktop_font() {
   static std::array<std::string, 4> names;
   static constexpr std::array<Fl_Font, 4> faces{FL_HELVETICA, FL_HELVETICA_BOLD,
                                                 FL_HELVETICA_ITALIC, FL_HELVETICA_BOLD_ITALIC};
+#ifdef _WIN32
+  // FLTK's GDI table stores this pointer and picks the style from its
+  // prefix, so register the full native family unmangled under each one.
+  static constexpr std::array<const char *, 4> prefixes{" ", "B", "I", "P"};
+  for (std::size_t index = 0; index < faces.size(); ++index) {
+    names[index] = prefixes[index] + font->family;
+    Fl::set_font(faces[index], names[index].c_str());
+  }
+#else
+  // FLTK names its sans faces " sans"/"Bsans" (Xft) or "Sans Bold" (Pango);
+  // replacing "sans" keeps each face's style marker.
   for (std::size_t index = 0; index < faces.size(); ++index) {
     const char *current = Fl::get_font(faces[index]);
     if (current == nullptr) continue;
@@ -245,6 +252,7 @@ void apply_desktop_font() {
     names[index] = name.substr(0, at) + font->family + name.substr(at + 4);
     Fl::set_font(faces[index], names[index].c_str());
   }
+#endif
   // The forms are authored at FLTK's 14 px. A larger desktop size scales this
   // app's screens; XSETTINGS and the rest of the desktop are never touched
   // (DesignSystem.md, Density).

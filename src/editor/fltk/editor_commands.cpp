@@ -567,29 +567,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::panel_colors, "&Panels/Choose &colors...",
        "Choose &colors...", 0, 0, 0, panels, panels,
        +[](const EditorApp &app) { return app.panel_index().has_value(); },
-       +[](EditorApp &app) {
-         const auto index = app.panel_index();
-         if (!index || !app.apply_fields()) return;
-         const auto &panel = app.session.document().profile().panels[*index];
-         const auto id = panel.id;
-         const auto &bar = panel.bar;
-         const auto chosen = edit_panel_colors(app.window,
-             PanelColorValues{{bar.fill_color, bar.background_color, bar.border_color, bar.text_color}},
-             "panel " + id, bar.show_text);
-         if (!chosen) {
-           app.report(StatusKind::information, "Panel colors unchanged.");
-           return;
-         }
-         app.changed(app.session.edit([&](auto &profile) {
-           for (auto &panel : profile.panels) {
-             if (panel.id != id) continue;
-             panel.bar.fill_color = chosen->values[0];
-             panel.bar.background_color = chosen->values[1];
-             panel.bar.border_color = chosen->values[2];
-             panel.bar.text_color = chosen->values[3];
-           }
-         }));
-       }},
+       +[](EditorApp &app) { app.panel_page_->choose_colors(); }},
       {EditorCommand::position, "&Panels/&Position on window",
        "&Position on window", 0, 0, 0, 0, 0,
        +[](const EditorApp &app) { return app.session.has_document(); },

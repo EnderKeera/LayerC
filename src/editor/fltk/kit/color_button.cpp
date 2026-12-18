@@ -23,7 +23,7 @@ int swatch_size(const int height) {
 
 int color_button_label_padding(const int height) {
   const int inset = metric(Metric::swatch_inset);
-  return swatch_size(height) + 2 * inset + inset / 2;
+  return swatch_size(height) + 3 * inset;
 }
 
 EditorBounds paint_color_swatch(const EditorBounds &button, const std::uint32_t color,
@@ -49,7 +49,7 @@ void ColorButton::draw() {
   const auto chip = paint_color_swatch(box, swatch_, enabled, ink);
   const int inset = metric(Metric::swatch_inset);
   const int left = chip.x + chip.width + inset;
-  Fl_Widget::draw_label(left, y(), std::max(0, w() - (left - x()) - inset / 2), h(),
+  Fl_Widget::draw_label(left, y(), std::max(0, w() - (left - x()) - inset), h(),
                         FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
   if (enabled && Fl::focus() == this && visible_focus() && Fl::visible_focus())
     paint_focus_ring(box, ink.accent);

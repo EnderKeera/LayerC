@@ -117,6 +117,7 @@ void appearance_contrast_theme_sets_fixed_ink_aside();
 void appearance_command_retries_after_failed_merge_read();
 void appearance_shared_record_floors();
 void fltk_uses_native_monospace_face();
+void fltk_uses_native_desktop_font();
 void appearance_primary_button_and_system_floors();
 void caption_decoration_and_pruning();
 void dpi_changes_keep_text_scale();

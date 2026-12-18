@@ -471,7 +471,7 @@ private:
 
 class ColorDialog final : public kit::DialogWindow {
 public:
-  ColorDialog(Fl_Window &owner, const ColorChoice &choice) : DialogWindow(1, 1, "Choose color") {
+  ColorDialog(Fl_Window &owner, const ColorChoice &choice) : DialogWindow(1, 1, "Choose color — LayerE") {
     accessibility::set_accessible_role(*this, a11y::Role::dialog);
     fields_ = new ColorFields(choice, [this] {
       if (fields_->valid()) ok_->activate(); else ok_->deactivate();

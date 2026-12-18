@@ -129,8 +129,8 @@ void fltk_kit_dialog_control_geometry() {
     (void)editor::capture_focused_binding();
   }
   {
-    ModalProbe probe("Choose color", [](Fl_Window &window) {
-      inspect_surface(window, "Choose color");
+    ModalProbe probe("Choose color — LayerE", [](Fl_Window &window) {
+      inspect_surface(window, "Choose color — LayerE");
       close_by_key(window, control<Fl_Input>(window), FL_KP_Enter);
     });
     const auto choice = editor::overlay_color_choice({0x334455, 0, 0, 0xFFFFFF, true},

@@ -225,7 +225,10 @@ void check_chooser(Fl_Window &window, const std::string_view field_label, const 
                          std::string(" body=") + std::to_string(body) + " " + std::string(button_label);
   if (!expect(button && field, id + " has its input and kit color button")) return;
   const int inset = kit::metric(Metric::swatch_inset);
-  const int available = button->w() - (2 * inset + swatch_size(*button) + inset / 2);
+  const int available = button->w() - (swatch_size(*button) + 3 * inset);
+  expect(editor::kit::color_button_label_padding(button->h()) ==
+             swatch_size(*button) + 3 * inset,
+         id + " label padding is the swatch plus three insets");
   const int needed = text_width(button->label(), button->labelfont(), button->labelsize());
   expect(needed <= available && button->labelsize() == body, id + " label fits at its body size");
   std::cout << "FIT " << id << " need=" << needed << " available=" << available << " button=" << button->w();
@@ -432,7 +435,7 @@ void appearance_picker(Fl_Window &window, const std::size_t row, const char *tit
   if (!expect(button, "Appearance owns the chooser being opened")) return;
   DialogProbe picker{[&](Fl_Window &dialog) {
     const auto *hex = appearance_child<Fl_Input>(dialog, "He&x");
-    expect(dialog.label() && std::string_view(dialog.label()) == "Choose color" &&
+    expect(dialog.label() && std::string_view(dialog.label()) == "Choose color — LayerE" &&
                appearance_child(dialog, title), "the picker names its target role part");
     expect(hex && editor::parse_rgb(hex->value()) == expected,
            "the picker opens at the painted default shown in its swatch");

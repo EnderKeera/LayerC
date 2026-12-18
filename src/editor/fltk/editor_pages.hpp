@@ -2,6 +2,7 @@
 
 #include "editor_commands.hpp"
 #include "editor_menus.hpp"
+#include "editor_tools.hpp"
 #include "panel_items_controls.hpp"
 #include "status_kind.hpp"
 
@@ -248,6 +249,10 @@ public:
                  std::optional<std::size_t> selected);
   void show(const layerc::core::GameProfile &profile, std::optional<std::size_t> selected);
   [[nodiscard]] std::optional<FieldBufferError> read(layerc::core::Panel &item) const;
+  // Panel > Choose colors: edits copies of the current field buffers in
+  // the modal dialog; accepted values return through field_changed, so a
+  // missing Application keeps them pending instead of applying early.
+  void choose_colors();
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
   void show_position(bool active);
@@ -265,6 +270,9 @@ public:
   void place_position(int x, int y, int width);
 private:
   friend struct EditorAppTestAccess;
+  // The one colour-buffer reader shared by read() and choose_colors().
+  [[nodiscard]] std::optional<FieldBufferError> read_colors(
+      PanelColorValues &values) const;
   void set_contrast(const std::string &line);
   EditorApp &app_;
   Fl_Group *panel_tab_{}, *panel_fields_{};

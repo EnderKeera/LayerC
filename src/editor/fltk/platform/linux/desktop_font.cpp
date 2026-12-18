@@ -24,7 +24,7 @@ void set_preview_motion_override_for_testing(
   preview_motion_override = value;
 }
 
-std::optional<std::string> desktop_font_description() {
+std::optional<DesktopFont> desktop_font() {
   fl_open_display();
   Display *display = fl_display;
   if (display == nullptr) return std::nullopt;
@@ -45,7 +45,7 @@ std::optional<std::string> desktop_font_description() {
   if (status == Success && data != nullptr && format == 8)
     font = xsettings_string(std::span<const unsigned char>(data, count), "Gtk/FontName");
   if (data != nullptr) XFree(data);
-  return font;
+  return font ? parse_desktop_font(*font) : std::nullopt;
 }
 
 } // namespace layerc::editor

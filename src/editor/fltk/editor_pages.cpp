@@ -10,6 +10,7 @@
 #include "layerc/platform/text.hpp"
 
 #include "editor_file_chooser.hpp"
+#include "editor_tools.hpp"
 #include "editor_popup.hpp"
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
@@ -647,7 +648,7 @@ void PanelPage::build(FormBuilder &builder) {
   border_ = builder.input(780, 205, 120, "Border");
   text_color_ = builder.input(915, 205, 115, "Text color");
   show_text_ = builder.check(500, 280, 180, "Show bar text");
-  colours_button_ = builder.button(685, 275, 90, "Colours...", EditorCommand::panel_colors);
+  colours_button_ = builder.button(685, 275, 90, "Colors...", EditorCommand::panel_colors);
   hide_ready_ = builder.check(780, 280, 250, "Hide bars when ready");
   // DesignSystem.md, OverlayBar: the drag hint and the contrast line come
   // last in the look slot, after the checks row; creation order mirrors
@@ -765,10 +766,6 @@ std::optional<FieldBufferError> PanelPage::read(layerc::core::Panel &item) const
                                  layerc::core::max_bar_width);
   const auto height = parse_count(bar_height_->value(), layerc::core::min_bar_height,
                                   layerc::core::max_bar_height);
-  const auto fg = parse_rgb(fill_->value());
-  const auto bg = parse_rgb(background_->value());
-  const auto edge = parse_rgb(border_->value());
-  const auto text = parse_rgb(text_color_->value());
   const auto size_error = [](kit::NumberField &field, const char *name, bool valid,
                              std::uint32_t minimum, std::uint32_t maximum)
       -> std::optional<FieldBufferError> {
@@ -785,10 +782,8 @@ std::optional<FieldBufferError> PanelPage::read(layerc::core::Panel &item) const
   if (!y) return FieldBufferError{"Anchor Y must be between 0 and 1."};
   if (width_error) return width_error;
   if (height_error) return height_error;
-  if (!fg) return FieldBufferError{"Fill must be #RRGGBB."};
-  if (!bg) return FieldBufferError{"Background must be #RRGGBB."};
-  if (!edge) return FieldBufferError{"Border must be #RRGGBB."};
-  if (!text) return FieldBufferError{"Text color must be #RRGGBB."};
+  PanelColorValues colors{};
+  if (const auto color_error = read_colors(colors)) return color_error;
   item.name = panel_name_->value();
   item.anchor_x = *x;
   item.anchor_y = *y;
@@ -796,13 +791,64 @@ std::optional<FieldBufferError> PanelPage::read(layerc::core::Panel &item) const
   item.style = static_cast<layerc::core::PanelStyle>(style_->value());
   item.bar.width = *width;
   item.bar.height = *height;
-  item.bar.fill_color = *fg;
-  item.bar.background_color = *bg;
-  item.bar.border_color = *edge;
-  item.bar.text_color = *text;
+  item.bar.fill_color = colors.values[0];
+  item.bar.background_color = colors.values[1];
+  item.bar.border_color = colors.values[2];
+  item.bar.text_color = colors.values[3];
   item.bar.show_text = show_text_->value() != 0;
   item.bar.hide_when_ready = hide_ready_->value() != 0;
   return std::nullopt;
+}
+
+std::optional<FieldBufferError> PanelPage::read_colors(
+    PanelColorValues &values) const {
+  static constexpr std::array<const char *, 4> names{"Fill", "Background",
+                                                     "Border", "Text color"};
+  const std::array<Fl_Input *, 4> fields{fill_, background_, border_, text_color_};
+  for (std::size_t i = 0; i < values.values.size(); ++i) {
+    auto parsed = parse_rgb(fields[i]->value());
+    if (!parsed)
+      return FieldBufferError{std::string(names[i]) + " must be #RRGGBB."};
+    values.values[i] = *parsed;
+  }
+  return std::nullopt;
+}
+
+void PanelPage::choose_colors() {
+  const auto index = app_.panel_index();
+  if (!index) return;
+  const auto &document = app_.session.document();
+  const auto path = document.path();
+  const auto generation = app_.session.edit_generation();
+  const auto panel_id = document.profile().panels[*index].id;
+  PanelColorValues current{};
+  if (const auto color_error = read_colors(current)) {
+    app_.report(StatusKind::failure, color_error->message);
+    return;
+  }
+  const auto chosen = edit_panel_colors(
+      app_.window, current, "panel " + panel_id, show_text_->value() != 0);
+  // Cancel and an unchanged OK are true no-ops: they must not replace a
+  // pending field-error status with an information message.
+  if (!chosen || chosen->values == current.values) return;
+  // The modal must not outlive its document or panel: if the path, edit
+  // generation or panel identity moved, explain the refusal instead of
+  // applying the stale values.
+  const auto current_index = app_.panel_index();
+  if (!app_.session.has_document() ||
+      app_.session.document().path() != path ||
+      app_.session.edit_generation() != generation || !current_index ||
+      app_.session.document().profile().panels[*current_index].id != panel_id) {
+    app_.report(StatusKind::failure,
+                "Panel colors not applied: the document or panel changed "
+                "while the chooser was open.");
+    return;
+  }
+  fill_->value(format_rgb(chosen->values[0]).c_str());
+  background_->value(format_rgb(chosen->values[1]).c_str());
+  border_->value(format_rgb(chosen->values[2]).c_str());
+  text_color_->value(format_rgb(chosen->values[3]).c_str());
+  app_.field_changed(colours_button_);
 }
 
 bool PanelPage::owns_list(const Fl_Widget *widget) const {

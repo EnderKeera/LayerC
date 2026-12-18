@@ -591,6 +591,152 @@ void hide_when_ready_updates_panel_and_keeps_edit_preview_visible() {
          "one Undo restores the original panel");
 }
 
+// F9: Panel > Choose colors edits copies of the live buffers. Cancel and
+// an unchanged OK change nothing; accepted values stage into the buffers
+// pending until the next field change applies them; an invalid buffer
+// refuses before the modal opens and keeps its pending error.
+void panel_colors_command_pending_contracts() {
+  const auto drive_modal = [](Fl_Window &modal, const char *button_label,
+                              std::string_view staged) {
+    Fl_Input *first{};
+    visit(modal, [&](Fl_Widget &widget) {
+      if (first == nullptr)
+        if (auto *input = dynamic_cast<Fl_Input *>(&widget)) first = input;
+    });
+    auto *button = dynamic_cast<Fl_Button *>(control(modal, button_label));
+    if (first == nullptr || button == nullptr) {
+      expect(false, "Panel colors modal owns a colour field and the expected button");
+      modal.hide();
+      return;
+    }
+    if (!staged.empty()) {
+      first->value(std::string(staged).c_str());
+      first->do_callback();
+    }
+    button->do_callback();
+  };
+  PrivateStore store;
+  editor::EditorApp app;
+  app.build();
+  editor::EditorAppTestAccess::window(app).show();
+  Fl::check();
+  if (!expect(app.session.has_document(), "the private store opens its only profile")) return;
+  auto *fill = editor::EditorAppTestAccess::fill(app);
+  auto *application = editor::EditorAppTestAccess::application(app);
+  auto *status = editor::EditorAppTestAccess::status(app);
+  if (!expect(fill && application && status, "panel colour and Application fields exist")) return;
+  const auto status_text = [&] {
+    return std::string(status->value() ? status->value() : "");
+  };
+  const auto original = app.session.document().profile();
+  const std::string original_fill =
+      editor::format_rgb(original.panels.front().bar.fill_color);
+  const std::string original_exe = original.game.executable_name;
+  const bool undo_before = app.session.document().history().can_undo();
+  // An empty Application makes the main draft invalid and pending: the
+  // state Cancel and an unchanged OK must both preserve exactly.
+  application->value("");
+  application->do_callback();
+  Fl::check();
+  const std::string paused_status = status_text();
+  expect(editor::EditorAppTestAccess::pending(app) &&
+             app.session.document().profile() == original &&
+             app.session.document().history().can_undo() == undo_before,
+         "clearing Application leaves a pending invalid draft without an edit");
+  {
+    ModalAction action([&](Fl_Window &modal) {
+      drive_modal(modal, "Cancel", "#445566");
+    });
+    app.command(editor::EditorCommand::panel_colors);
+    expect(action.delivered() &&
+               std::string_view(fill->value()) == original_fill &&
+               editor::EditorAppTestAccess::pending(app) &&
+               status_text() == paused_status &&
+               app.session.document().profile() == original &&
+               app.session.document().history().can_undo() == undo_before,
+           "cancelling Panel colors preserves buffers, status, pending draft and history");
+  }
+  {
+    ModalAction action([&](Fl_Window &modal) { drive_modal(modal, "OK", ""); });
+    app.command(editor::EditorCommand::panel_colors);
+    expect(action.delivered() &&
+               std::string_view(fill->value()) == original_fill &&
+               editor::EditorAppTestAccess::pending(app) &&
+               status_text() == paused_status &&
+               app.session.document().profile() == original &&
+               app.session.document().history().can_undo() == undo_before,
+           "an unchanged OK is a silent no-op preserving status, pending draft and history");
+  }
+  {
+    ModalAction action([&](Fl_Window &modal) {
+      drive_modal(modal, "OK", "#445566");
+    });
+    app.command(editor::EditorCommand::panel_colors);
+    expect(action.delivered() && std::string_view(fill->value()) == "#445566" &&
+               editor::EditorAppTestAccess::pending(app) &&
+               status_text() == paused_status &&
+               app.session.document().profile() == original &&
+               app.session.document().history().can_undo() == undo_before,
+           "a changed OK stages the buffers while preserving the pending draft");
+  }
+  application->value(original_exe.c_str());
+  application->do_callback();
+  Fl::check();
+  expect(!editor::EditorAppTestAccess::pending(app) &&
+             app.session.document().profile().panels.front().bar.fill_color == 0x445566U &&
+             app.session.document().profile().game.executable_name == original_exe,
+         "restoring Application applies the staged colour with the restored field");
+  app.command(editor::EditorCommand::undo);
+  expect(app.session.document().profile() == original,
+         "one Undo reverts the restored Application and staged colour together");
+  app.command(editor::EditorCommand::new_profile);
+  Fl::check();
+  if (expect(app.session.has_document(), "a fresh draft opens")) {
+    fill = editor::EditorAppTestAccess::fill(app);
+    application = editor::EditorAppTestAccess::application(app);
+    status = editor::EditorAppTestAccess::status(app);
+    const auto draft = app.session.document().profile();
+    const std::string draft_fill =
+        editor::format_rgb(draft.panels.front().bar.fill_color);
+    const bool draft_undo = app.session.document().history().can_undo();
+    expect(std::string_view(application->value() ? application->value() : "").empty() &&
+               !editor::EditorAppTestAccess::pending(app) &&
+               app.session.document().history().can_undo() == draft_undo,
+           "the fresh draft starts clean with an empty Application");
+    {
+      ModalAction action([&](Fl_Window &modal) { drive_modal(modal, "Cancel", ""); });
+      app.command(editor::EditorCommand::panel_colors);
+      expect(action.delivered() && !editor::EditorAppTestAccess::pending(app) &&
+                 app.session.document().history().can_undo() == draft_undo &&
+                 app.session.document().profile() == draft,
+           "cancelling Panel colors on the clean draft needs no pending edit or Undo");
+    }
+    fill->value("#GGGGGG");
+    {
+      ModalAction action([](Fl_Window &modal) { modal.hide(); });
+      app.command(editor::EditorCommand::panel_colors);
+      expect(!action.delivered() && std::string_view(fill->value()) == "#GGGGGG" &&
+                 status_text().find("Fill must be #RRGGBB") != std::string::npos &&
+                 app.session.document().profile() == draft,
+           "a malformed colour buffer refuses Panel colors and keeps the raw buffer");
+    }
+    fill->value(draft_fill.c_str());
+    application->value("draft.exe");
+    {
+      ModalAction action([&](Fl_Window &modal) {
+        drive_modal(modal, "OK", "#667788");
+      });
+      app.command(editor::EditorCommand::panel_colors);
+      expect(action.delivered() && std::string_view(fill->value()) == "#667788" &&
+                 app.session.document().profile().panels.front().bar.fill_color ==
+                     0x667788U &&
+                 app.session.document().profile().game.executable_name == "draft.exe",
+             "Panel colors applies immediately on a valid draft");
+    }
+  }
+  editor::EditorAppTestAccess::window(app).hide();
+}
+
 void split_grouped_bars_creates_independent_panels_in_one_edit() {
   PrivateStore store;
   editor::EditorApp app;

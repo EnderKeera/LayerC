@@ -32,9 +32,11 @@ inline constexpr bool windows_editor_keys = false;
 
 [[nodiscard]] std::uint32_t current_process_id() noexcept;
 
-// The desktop's interface font description (for example "Cantarell 11"),
-// when the desktop publishes one; parse_desktop_font interprets it.
-[[nodiscard]] std::optional<std::string> desktop_font_description();
+// The desktop's interface font as a family name plus a pixel size at
+// 96 dpi. Windows returns the full native family (never a style-suffixed
+// description) and falls back to Segoe UI on failure; Linux parses the
+// published XSETTINGS description and reports none when there is none.
+[[nodiscard]] std::optional<DesktopFont> desktop_font();
 
 // Whether the editor's item preview may animate (cooldown countdown,
 // indicator flashing). Windows follows Show animations

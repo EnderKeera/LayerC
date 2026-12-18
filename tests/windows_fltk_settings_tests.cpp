@@ -406,6 +406,7 @@ int main(const int argc, char **argv) {
       LAYERC_TEST_CASE(appearance_shared_record_floors),
       LAYERC_TEST_CASE(appearance_primary_button_and_system_floors),
       LAYERC_TEST_CASE(fltk_uses_native_monospace_face),
+      LAYERC_TEST_CASE(fltk_uses_native_desktop_font),
       LAYERC_TEST_CASE(caption_decoration_and_pruning),
       LAYERC_TEST_CASE(dpi_changes_keep_text_scale),
       LAYERC_TEST_CASE(editor_tooltips_keys_and_menu),
