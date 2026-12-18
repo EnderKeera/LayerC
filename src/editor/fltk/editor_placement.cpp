@@ -43,9 +43,11 @@ void EditorApp::use_task(const TaskCandidate &task, const bool exact_path) {
   if (!session.has_document()) { report(StatusKind::failure, "Open or create a profile first."); return; }
   TaskApplied applied;
   if (can_apply_task(task, exact_path)) {
+    // The task replaces the Application field, even a cleared or
+    // incomplete one; every other buffer is still validated.
     const auto error = edit_fields([&](auto &profile) {
       applied = apply_task(profile, task, exact_path, session.is_draft());
-    });
+    }, true);
     changed(error);
     if (error) return;
   } else {

@@ -43,7 +43,7 @@ void EditorApp::show_context_menu(const EditorMenuContext context, const bool ha
 void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   window.begin();
   menus = std::make_unique<EditorMenus>(*this, window);
-  content = new EditorScroll(0, 0, window.w(), window.h() - EditorMenus::bar_height);
+  content = new EditorScroll(0, 0, window.w(), window.h() - EditorMenus::bar_height());
   content->begin();
   // Fl_Scroll derives its scroll position from the visible children bounds
   // on every draw; this 1x1 marker pins the extent origin to the scroll
@@ -101,9 +101,30 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   automation = std::make_unique<LinuxAutomationEditor>(*this);
   visual = std::make_unique<LinuxVisualEditor>(*this);
   preview = new PanelPreview(270, 460, 775, 190, *this);
+  // Reading order (DesignSystem.md, MainWindowLayout): profile fields, the
+  // cooldown list, the preview corner, the cooldown fields, then slots 1-3.
+  // Preview and fields stay content children (their layout rectangles sit
+  // outside the cooldown tab's bounds, so the tab's clip would hide them)
+  // inserted right after the cooldown tab in that order; the visual group
+  // precedes the panel group. FLTK focus and the accessibility tree walk
+  // this order depth-first.
+  if (preview != nullptr && cooldown_tab != nullptr) {
+    content->remove(preview);
+    content->insert(*preview, content->find(cooldown_tab) + 1);
+  }
+  if (cooldown_page_ && cooldown_page_->fields_group() != nullptr &&
+      cooldown_tab != nullptr && preview != nullptr) {
+    auto *fields_group = cooldown_page_->fields_group();
+    cooldown_tab->remove(fields_group);
+    content->insert(*fields_group, content->find(*preview) + 1);
+  }
+  if (visual && visual->group() != nullptr && panel_tab != nullptr) {
+    content->remove(visual->group());
+    content->insert(*visual->group(), content->find(panel_tab));
+  }
   status_pane_->build_footer(builder);
   content->end();
-  content->position(0, EditorMenus::bar_height);
+  content->position(0, EditorMenus::bar_height());
   window.end();
   window.resizable(content);
   // FLTK caches the resizable bounds at the first resize, so this must be set
@@ -159,7 +180,10 @@ void EditorApp::fill_lists() {
   panel_page_->clear_list();
   cooldown_page_->clear_list();
   binding_page_->clear_list();
-  if (!session.has_document()) return;
+  if (!session.has_document()) {
+    panel_page_->clear_items();
+    return;
+  }
   const auto &profile = session.document().profile();
   if (!cooldown_index()) cooldown_id_ = profile.cooldowns.empty() ? "" : profile.cooldowns.front().id;
   if (!panel_index()) panel_id_ = profile.panels.empty() ? "" : profile.panels.front().id;
@@ -189,13 +213,23 @@ void EditorApp::refresh_forms() {
   if (visual) visual->refresh();
   if (main_pending_) return;
   if (!session.has_document()) {
-    for (auto *page : {profile_tab, cooldown_tab, binding_tab, panel_tab})
+    if (cooldown_groups_driven_) {
+      cooldown_groups_shown_ = true;
+      cooldown_groups_driven_ = false;
+      apply_cooldown_group_visibility();
+      // Hidden groups were laid out at zero height; returning them on
+      // close needs a relayout or they stay zero-sized.
+      relayout_main();
+    }
+    for (auto *page : {profile_tab, cooldown_tab, binding_tab, panel_tab,
+                       cooldown_page_ ? cooldown_page_->fields_group() : nullptr})
       set_active_recursive(page, false);
     profile_page_->show(nullptr);
     status_pane_->set_modules(StatusKind::information, "No open profile.");
     return;
   }
-  for (auto *page : {profile_tab, cooldown_tab, binding_tab, panel_tab})
+  for (auto *page : {profile_tab, cooldown_tab, binding_tab, panel_tab,
+                     cooldown_page_ ? cooldown_page_->fields_group() : nullptr})
     set_active_recursive(page, true);
   const auto &profile = session.document().profile();
   // Cascade activation must not undo fill_list's per-page deactivation
@@ -205,6 +239,19 @@ void EditorApp::refresh_forms() {
   profile_page_->show(profile);
   cooldown_page_->show(profile, cooldown_index());
   panel_page_->show(profile, panel_index());
+  // A document change (undo, item edit, load) re-derives the slot groups
+  // from the selected panel item while the panel item drives them; typing
+  // and list-only refreshes never reach here.
+  sync_panel_item_cooldown_view();
+  apply_cooldown_group_visibility();
+  // A group restored after a close/reopen cycle can still carry the zero
+  // height it was laid out with while hidden; recover its real size now.
+  const bool stale_fields = cooldown_page_ && cooldown_page_->fields_group() &&
+                            cooldown_groups_shown_ &&
+                            cooldown_page_->fields_group()->h() == 0;
+  const bool stale_visual = visual && visual->group() && cooldown_groups_shown_ &&
+                            visual->group()->h() == 0;
+  if (stale_fields || stale_visual) relayout_main();
   StatusKind modules_kind = StatusKind::information;
   std::string modules = "Modules and unsupported bindings are preserved.";
   const auto &document = session.document();

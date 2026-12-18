@@ -113,7 +113,10 @@ public:
   void show_identity(const std::string &profile_id);
   // View > Show advanced settings: Profile ID and matching fields.
   void show_advanced(bool shown);
-  [[nodiscard]] std::optional<FieldBufferError> read(core::GameProfile &candidate) const;
+  // replace_application: the caller supplies the match (Use selected task),
+  // so the Application field is not interpreted and cannot reject it.
+  [[nodiscard]] std::optional<FieldBufferError> read(core::GameProfile &candidate,
+                                                     bool replace_application = false) const;
   void accepted(const core::GameMatch &game);
   void focus_name();
   void place(RowFlow &flow);
@@ -240,6 +243,7 @@ public:
   [[nodiscard]] PanelItemsControls &items() { return items_; }
   [[nodiscard]] const PanelItemsControls &items() const { return items_; }
   void clear_list();
+  void clear_items();
   void fill_list(const layerc::core::GameProfile &profile,
                  std::optional<std::size_t> selected);
   void show(const layerc::core::GameProfile &profile, std::optional<std::size_t> selected);
@@ -247,6 +251,9 @@ public:
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
   void show_position(bool active);
+  // View > Show advanced settings: layout, style and X/Y. Hidden fields keep
+  // their values; read() still writes their unchanged buffers.
+  void show_advanced(bool shown);
   // Direct Drag is offered only inside a started on-window edit session.
   void show_direct_drag(bool available, bool enabled);
   // Replaces only the X/Y buffers, keeping other pending field text.
@@ -277,6 +284,7 @@ private:
   bool direct_drag_enabled_{};
   EditorStatusMark *contrast_mark_{};
   Fl_Box *contrast_line_{};
+  Fl_Box *drag_hint_{};
   std::string contrast_text_;
 };
 

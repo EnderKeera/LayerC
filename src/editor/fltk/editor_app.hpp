@@ -127,6 +127,14 @@ public:
   void show_context_menu(EditorMenuContext context, bool has_target,
                          std::optional<EditorBounds> anchor = std::nullopt);
   void refresh();
+  // The selected panel item drives slots 1-2 (N10): a cooldown item selects
+  // its cooldown and shows the cooldown/binding/visual groups; any other
+  // kind hides them without touching their values. An explicit cooldown
+  // list selection or cooldown command returns to cooldown mode.
+  void panel_item_cooldown_selected(const std::string &cooldown_id);
+  void panel_item_noncooldown_selected();
+  void cooldown_selection_explicit();
+  void sync_panel_item_cooldown_view();
   void redraw_preview();
   void fill_lists();
   void refresh_forms();
@@ -164,8 +172,10 @@ private:
   static constexpr auto invalid_number_status = "Not autosaved — finish the invalid field.";
   using ProfileChange = std::function<void(core::GameProfile &)>;
   [[nodiscard]] std::optional<FieldBufferError> apply_field_buffers(
-      bool text_change = false, const ProfileChange &change = {});
-  [[nodiscard]] std::optional<std::string> edit_fields(const ProfileChange &change);
+      bool text_change = false, const ProfileChange &change = {},
+      bool replace_application = false);
+  [[nodiscard]] std::optional<std::string> edit_fields(const ProfileChange &change,
+                                                       bool replace_application = false);
   void accept_capture(const std::string &id, const core::InputChord &chord);
   [[nodiscard]] bool pending_fields() const;
   void discard_fields();
@@ -177,6 +187,7 @@ private:
   StatusKind status_kind_{StatusKind::none}, daemon_kind_{StatusKind::none};
   void render_status();
   void apply_advanced_view();
+  void apply_cooldown_group_visibility();
   static void on_steady_timer_fault(void *data);
   static void announce_steady_timer_fault(void *data);
   bool timer_fault_reported_{};
@@ -188,6 +199,8 @@ private:
   bool main_pending_{};
   bool saving_{};
   bool advanced_shown_{};
+  bool cooldown_groups_shown_{true};
+  bool cooldown_groups_driven_{};
   std::uint64_t observed_generation_{};
   std::unique_ptr<StandaloneLiveDrafts> live_draft_;
   std::string live_draft_text_;

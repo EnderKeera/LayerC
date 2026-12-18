@@ -268,6 +268,8 @@ struct OverlayMetrics {
   int bar_text_inset_h{8};
   int bar_text_inset_v{2};
   int card_text_inset{3};
+  // Edit-mode selection outline width (DesignSystem, edit-mode outline).
+  int edit_selection_width{2};
 };
 inline constexpr OverlayMetrics overlay_metrics{};
 
@@ -279,6 +281,8 @@ struct OverlayPalette {
   std::uint32_t card_border{0x50BAC8};
   std::uint32_t card_text{0xE4E8EC};
   std::uint32_t window_backdrop{0x151A20};
+  // Edit-mode selection outline colour (DesignSystem, edit-mode outline).
+  std::uint32_t edit_selection{0xE0A15A};
 };
 inline constexpr OverlayPalette overlay_palette{};
 

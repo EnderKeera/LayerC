@@ -27,6 +27,7 @@
 #include <FL/Fl_Multiline_Output.H>
 #include <FL/fl_draw.H>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <limits>
@@ -37,12 +38,23 @@
 namespace layerc::editor {
 
 void EditorApp::accept_capture(const std::string &id, const core::InputChord &chord) {
+  std::size_t replaced = 0;
   const auto error = edit_fields([&](auto &profile) {
-    replace_binding(profile, id, chord, hid_binding_capture_available()
-        ? BindingScope::keyboard_mouse_hid : BindingScope::keyboard_mouse);
+    // Ordinary capture never compacts generic HID bindings, on any
+    // platform; the explicit HID command owns that path.
+    replaced = replace_binding(profile, id, chord, BindingScope::keyboard_mouse);
   });
   changed(error);
-  if (!error) report(StatusKind::success, "Binding updated. " + edit_status());
+  if (error) return;
+  const bool gamepad = std::ranges::any_of(chord.tokens, [](const core::InputToken &token) {
+    return token.device == core::InputDevice::controller;
+  });
+  const std::string kind = gamepad ? "gamepad" : "keyboard and mouse";
+  const auto scope = replaced == 0 ? "Binding added; no earlier " + kind + " binding to replace. "
+      : replaced == 1 ? "Binding replaced the earlier " + kind + " binding; other bindings kept. "
+      : "Binding replaced " + std::to_string(replaced) + " earlier " + kind +
+            " bindings; other bindings kept. ";
+  report(StatusKind::success, scope + edit_status());
 }
 
 namespace {
@@ -337,7 +349,10 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          std::string id;
          const auto error =
              app.session.edit([&](auto &profile) { id = add_cooldown(profile); });
-         if (!error) app.cooldown_id_ = std::move(id);
+         if (!error) {
+           app.cooldown_id_ = std::move(id);
+           app.cooldown_selection_explicit();
+         }
          app.changed(error);
        }},
       {EditorCommand::duplicate_cooldown, "&Cooldowns/D&uplicate cooldown",
@@ -358,7 +373,10 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            app.report(StatusKind::failure, "Select a cooldown to duplicate.");
            return;
          }
-         if (!error) app.cooldown_id_ = std::move(id);
+         if (!error) {
+           app.cooldown_id_ = std::move(id);
+           app.cooldown_selection_explicit();
+         }
          app.changed(error);
          if (!error)
            app.report(StatusKind::success,
@@ -587,10 +605,15 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        +[](EditorApp &app) { focus_first_input(app.profile_tab); }},
       {EditorCommand::cooldown_page, "&View/&Cooldowns", "&Cooldowns",
        FL_CTRL | '2', 0, 0, 0, 0, +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) { focus_first_input(app.cooldown_tab); }},
+       +[](EditorApp &app) {
+         app.cooldown_selection_explicit();
+         if (!focus_first_input(app.cooldown_page_->fields_group()))
+           focus_first_input(app.cooldown_tab);
+       }},
       {EditorCommand::binding_page, "&View/&Bindings", "&Bindings",
        FL_CTRL | '3', 0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
+         app.cooldown_selection_explicit();
          if (!app.advanced_shown()) {
            app.report(StatusKind::information,
                       "Show advanced settings to edit the binding list.");
@@ -606,6 +629,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
          if (app.visual) {
+           app.cooldown_selection_explicit();
            app.visual->refresh();
            focus_first_input(app.visual->group());
          }

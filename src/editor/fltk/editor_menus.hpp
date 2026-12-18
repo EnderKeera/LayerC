@@ -31,7 +31,8 @@ void draw_editor_empty_state(const EditorBounds &bounds, EditorEmptyState copy,
 
 class EditorMenus final {
 public:
-  static constexpr int bar_height = 28;
+  // Height of the menu strip: the body-scaled status strip metric.
+  [[nodiscard]] static int bar_height() noexcept;
   EditorMenus(EditorApp &app, Fl_Window &window);
   [[nodiscard]] Fl_Menu_Bar &bar() const { return *bar_; }
   void update();

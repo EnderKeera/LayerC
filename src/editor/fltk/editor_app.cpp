@@ -33,11 +33,74 @@ constexpr auto timer_warning = "System timers unavailable — autosave and refre
 void EditorApp::apply_advanced_view() {
   if (profile_page_) profile_page_->show_advanced(advanced_shown_);
   if (cooldown_page_) cooldown_page_->show_advanced(advanced_shown_);
+  if (panel_page_) panel_page_->show_advanced(advanced_shown_);
+  if (visual) visual->show_advanced(advanced_shown_);
+  apply_cooldown_group_visibility();
+}
+
+void EditorApp::apply_cooldown_group_visibility() {
+  const bool shown = cooldown_groups_shown_;
+  if (cooldown_page_ && cooldown_page_->fields_group()) {
+    if (shown) cooldown_page_->fields_group()->show();
+    else cooldown_page_->fields_group()->hide();
+  }
   if (binding_tab) {
-    if (advanced_shown_) binding_tab->show();
+    if (shown && advanced_shown_) binding_tab->show();
     else binding_tab->hide();
   }
-  if (visual) visual->show_advanced(advanced_shown_);
+  if (visual && visual->group()) {
+    if (shown) visual->group()->show();
+    else visual->group()->hide();
+  }
+}
+
+void EditorApp::panel_item_cooldown_selected(const std::string &cooldown_id) {
+  const bool was_shown = cooldown_groups_shown_;
+  const bool id_changed = cooldown_id_ != cooldown_id;
+  cooldown_groups_shown_ = true;
+  cooldown_groups_driven_ = true;
+  if (id_changed) {
+    cooldown_id_ = cooldown_id;
+    if (session.has_document() && cooldown_page_) {
+      const auto &profile = session.document().profile();
+      cooldown_page_->fill_list(profile, cooldown_index());
+      cooldown_page_->show(profile, cooldown_index());
+      if (visual) visual->refresh();
+    }
+  }
+  apply_cooldown_group_visibility();
+  // Preview drags re-sync through refresh_forms per motion event; relayout
+  // only when the groups or the selected cooldown actually changed.
+  if (!was_shown || id_changed) relayout_main();
+}
+
+void EditorApp::panel_item_noncooldown_selected() {
+  const bool was_shown = cooldown_groups_shown_;
+  cooldown_groups_shown_ = false;
+  cooldown_groups_driven_ = true;
+  apply_cooldown_group_visibility();
+  if (was_shown) relayout_main();
+}
+
+void EditorApp::cooldown_selection_explicit() {
+  const bool was_shown = cooldown_groups_shown_;
+  cooldown_groups_shown_ = true;
+  cooldown_groups_driven_ = false;
+  apply_cooldown_group_visibility();
+  if (!was_shown) relayout_main();
+}
+
+void EditorApp::sync_panel_item_cooldown_view() {
+  if (!cooldown_groups_driven_) return;
+  // A document change with no selected panel item (empty panel, closed
+  // document) restores the groups instead of leaving them hidden.
+  if (!session.has_document() || !panel_page_ ||
+      !panel_page_->items().sync_cooldown_view()) {
+    cooldown_groups_shown_ = true;
+    cooldown_groups_driven_ = false;
+    apply_cooldown_group_visibility();
+    relayout_main();
+  }
 }
 
 void EditorApp::set_advanced_shown(const bool shown) {
@@ -172,16 +235,18 @@ bool EditorApp::apply_fields(const bool text_change) {
   return true;
 }
 
-std::optional<std::string> EditorApp::edit_fields(const ProfileChange &change) {
-  if (auto error = apply_field_buffers(false, change)) return std::move(error->message);
+std::optional<std::string> EditorApp::edit_fields(const ProfileChange &change,
+                                                  const bool replace_application) {
+  if (auto error = apply_field_buffers(false, change, replace_application))
+    return std::move(error->message);
   return std::nullopt;
 }
 
 std::optional<FieldBufferError> EditorApp::apply_field_buffers(
-    const bool text_change, const ProfileChange &change) {
+    const bool text_change, const ProfileChange &change, const bool replace_application) {
   if (!session.has_document()) return std::nullopt;
   auto candidate = session.document().profile();
-  auto error = profile_page_->read(candidate);
+  auto error = profile_page_->read(candidate, replace_application);
   if (!error)
     if (const auto index = cooldown_index())
       error = cooldown_page_->read(candidate.cooldowns[*index]);
@@ -253,6 +318,7 @@ void EditorApp::selection_changed(Fl_Widget *widget) {
     if (!may_leave()) { fill_lists(); return; }
     if (const auto error = session.open_path(path)) { report(StatusKind::failure, *error); fill_lists(); return; }
     cooldown_id_.clear(); panel_id_.clear(); binding_index_ = -1;
+    cooldown_groups_shown_ = true; cooldown_groups_driven_ = false;
     refresh();
     report(StatusKind::success, "Profile loaded. Changes autosave; new profiles need Save once.");
     return;
@@ -262,13 +328,22 @@ void EditorApp::selection_changed(Fl_Widget *widget) {
   last_field_ = nullptr;
   const auto index = static_cast<std::size_t>(target - 1);
   const auto &profile = session.document().profile();
-  if (cooldown_page_->owns_list(widget) && index < profile.cooldowns.size())
+  bool cooldown_list = false;
+  if (cooldown_page_->owns_list(widget) && index < profile.cooldowns.size()) {
     cooldown_id_ = profile.cooldowns[index].id;
+    cooldown_groups_shown_ = true;
+    cooldown_groups_driven_ = false;
+    cooldown_list = true;
+  }
   if (panel_page_->owns_list(widget) && index < profile.panels.size())
     panel_id_ = profile.panels[index].id;
   if (binding_page_->owns_list(widget) && index < profile.bindings.size())
     binding_index_ = target - 1;
   refresh_forms();
+  if (cooldown_list) {
+    apply_cooldown_group_visibility();
+    relayout_main();
+  }
   preview->redraw();
   menus->update();
 }

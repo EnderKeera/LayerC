@@ -101,9 +101,109 @@ void item_preview_description(const core::GameProfile &profile) {
          "the item preview describes an unknown cooldown as Unavailable");
   const auto before = editor::overlay_paint_draw_call_count();
   editor::ItemPreview preview(0, 0, 10, 10);
+  expect(editor::accessibility::accessible_role(preview) == editor::a11y::Role::image,
+         "the item preview is exposed as a noninteractive image");
   preview.draw();
   expect(editor::overlay_paint_draw_call_count() > before,
          "the item preview draws through the shared overlay painter");
+}
+
+// N8: the item being edited is framed in the well and its readability
+// lines come from its own paint, never a same-labelled neighbour, with
+// mark checks even when no label is drawn.
+void item_preview_framing(const core::GameProfile &profile) {
+  const auto item_at = [&](const int index, std::optional<std::string> label,
+                           std::optional<std::uint32_t> color) {
+    core::OverlayItem item;
+    item.id = "framing-" + std::to_string(index);
+    item.label = std::move(label);
+    item.color = color;
+    item.content = core::CooldownItem{profile.cooldowns.front().id};
+    return item;
+  };
+  {
+    core::Panel row;
+    row.id = "framing-row";
+    row.style = core::PanelStyle::card;
+    row.layout = core::PanelLayout::row;
+    row.items = std::vector<core::OverlayItem>{};
+    for (int index = 0; index < 8; ++index)
+      row.items->push_back(item_at(index, std::nullopt, std::nullopt));
+    const auto draft = row.items->back();
+    const auto now = std::chrono::steady_clock::now();
+    const auto staged = editor::stage_item_preview(
+        profile, std::nullopt, row, draft, true, 0, now, now, false);
+    expect(staged.draft_rect.has_value() && staged.width > kit::scaled(300),
+           "a long card row stages the draft's own rectangle");
+    editor::ItemPreview well(0, 0, 300, 150);
+    well.set_paint(staged.paint, staged.width, staged.height,
+                   staged.panel.anchor_x, staged.panel.anchor_y,
+                   staged.draft_rect);
+    const auto [left, top] = well.paint_origin();
+    if (staged.draft_rect)
+      expect(left + staged.draft_rect->left >= 0 &&
+                 left + staged.draft_rect->right <= well.w() &&
+                 left <= 0 && left + staged.width >= well.w(),
+             "the last card of a long row is framed inside the 300 px "
+             "well, which stays covered by the panel");
+    editor::ItemPreview anchored(0, 0, 300, 150);
+    anchored.set_paint(staged.paint, staged.width, staged.height,
+                       staged.panel.anchor_x, staged.panel.anchor_y);
+    expect(anchored.paint_origin().first == 0,
+           "without a focus rectangle an oversized panel starts at the "
+           "well's left edge (the old framing)");
+  }
+  const auto description_for = [&](const core::Panel &panel,
+                                    const core::OverlayItem &current) {
+    editor::PanelItemDialog dialog(
+        profile, std::nullopt, current,
+        [](const auto &) { return std::nullopt; }, nullptr, "", panel);
+    dialog.show();
+    Fl::check();
+    const editor::ItemPreview *found = nullptr;
+    const std::function<void(Fl_Group &)> visit = [&](Fl_Group &group) {
+      for (int i = 0; i < group.children() && !found; ++i) {
+        auto *child = group.child(i);
+        if (auto *candidate = dynamic_cast<const editor::ItemPreview *>(child))
+          found = candidate;
+        else if (auto *nested = child->as_group())
+          visit(*nested);
+      }
+    };
+    visit(dialog);
+    const auto text = found
+                          ? editor::accessibility::accessible_description(*found)
+                          : std::string{};
+    dialog.hide();
+    return text;
+  };
+  {
+    // Two bars share a label; only the first has a light, unreadable fill.
+    core::Panel bars;
+    bars.id = "framing-bars";
+    bars.style = core::PanelStyle::bar;
+    bars.items = std::vector<core::OverlayItem>{
+        item_at(0, "Same", 0xF0F0F0U), item_at(1, "Same", 0x202020U)};
+    const auto text = description_for(bars, bars.items->back());
+    expect(text.find("Same") != std::string::npos &&
+               text.find("#F0F0F0") == std::string::npos,
+           "a duplicate label never reports the neighbouring item's fill");
+    const auto first = description_for(bars, bars.items->front());
+    expect(first.find("on the fill #F0F0F0") != std::string::npos,
+           "the light-filled item itself still reports its fill contrast");
+  }
+  {
+    // Text off: the mark is still checked against the background.
+    core::Panel quiet;
+    quiet.id = "framing-quiet";
+    quiet.style = core::PanelStyle::bar;
+    quiet.bar.show_text = false;
+    quiet.items = std::vector<core::OverlayItem>{
+        item_at(0, std::nullopt, 0x2A3038U)};
+    const auto text = description_for(quiet, quiet.items->front());
+    expect(text.find("Mark #2A3038 is only") != std::string::npos,
+           "a low-contrast mark warns with the label turned off");
+  }
 }
 
 void add_item_field_layout(const core::GameProfile &profile) {
@@ -235,6 +335,7 @@ void fltk_kit_item_geometry() {
   show_and_inspect(item);
   item_preview_layout(item);
   item_preview_description(profile);
+  item_preview_framing(profile);
   add_item_field_layout(profile);
   edit_item_refusal(profile);
 }

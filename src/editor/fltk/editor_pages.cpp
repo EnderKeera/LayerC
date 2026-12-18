@@ -363,7 +363,8 @@ void ProfilePage::accepted(const core::GameMatch &game) {
   describe_application(*application_, game);
 }
 
-std::optional<FieldBufferError> ProfilePage::read(core::GameProfile &candidate) const {
+std::optional<FieldBufferError> ProfilePage::read(core::GameProfile &candidate,
+                                                  const bool replace_application) const {
   candidate.name = name_->value();
   if constexpr (windows_editor_keys) candidate.id = profile_id_->value();
   auto &game = candidate.game;
@@ -372,7 +373,8 @@ std::optional<FieldBufferError> ProfilePage::read(core::GameProfile &candidate) 
   // A single field cannot round-trip independent constraints or foreign paths.
   // Only interpret an explicit edit, never a Save of the displayed projection.
   const bool exact = exact_path_->value() != 0;
-  if (accepted_application_ == application_->value() && accepted_exact_ == exact)
+  if (replace_application ||
+      (accepted_application_ == application_->value() && accepted_exact_ == exact))
     return std::nullopt;
   const auto text = application_text(*application_);
   const auto separator = text.find_last_of("\\/");
@@ -644,6 +646,17 @@ void PanelPage::build(FormBuilder &builder) {
   background_ = builder.input(635, 205, 125, "Background");
   border_ = builder.input(780, 205, 120, "Border");
   text_color_ = builder.input(915, 205, 115, "Text color");
+  show_text_ = builder.check(500, 280, 180, "Show bar text");
+  colours_button_ = builder.button(685, 275, 90, "Colours...", EditorCommand::panel_colors);
+  hide_ready_ = builder.check(780, 280, 250, "Hide bars when ready");
+  // DesignSystem.md, OverlayBar: the drag hint and the contrast line come
+  // last in the look slot, after the checks row; creation order mirrors
+  // PanelPage::place. The hint wraps at the slot width in place().
+  drag_hint_ = make_disabled_reason(500, 300, 250, 36);
+  drag_hint_->show();
+  drag_hint_->copy_label(
+      "Drag the bar in the preview, or nudge it with the arrow keys. "
+      "Direct drag works during Position on window.");
   // DesignSystem.md, OverlayBar: one warning line under the colour fields
   // while a pair is below its Overlay minimum; hidden once every pair passes.
   contrast_mark_ = new EditorStatusMark(500, 237, 18, 36);
@@ -651,9 +664,6 @@ void PanelPage::build(FormBuilder &builder) {
   contrast_line_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
   contrast_mark_->hide();
   contrast_line_->hide();
-  show_text_ = builder.check(500, 280, 180, "Show bar text");
-  colours_button_ = builder.button(685, 275, 90, "Colours...", EditorCommand::panel_colors);
-  hide_ready_ = builder.check(780, 280, 250, "Hide bars when ready");
   // The item list's label starts one group gap below this row, never inside it.
   const int row_bottom = std::max({show_text_->y() + show_text_->h(),
                                    colours_button_->y() + colours_button_->h(),
@@ -663,9 +673,19 @@ void PanelPage::build(FormBuilder &builder) {
   panel_tab_->end();
 }
 
+void PanelPage::show_advanced(const bool shown) {
+  for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{layout_, style_, anchor_x_, anchor_y_}) {
+    if (shown) widget->show();
+    else widget->hide();
+  }
+}
+
 void PanelPage::clear_list() {
   panels_->clear();
-  items_.clear_reason();
+}
+
+void PanelPage::clear_items() {
+  items_.clear();
 }
 
 void PanelPage::fill_list(const layerc::core::GameProfile &profile,
@@ -673,6 +693,9 @@ void PanelPage::fill_list(const layerc::core::GameProfile &profile,
   panels_->clear();
   for (const auto &item : profile.panels) panels_->add(item.name.c_str());
   if (selected) panels_->value(static_cast<int>(*selected + 1));
+  // A list-only refresh (typing, autosave) recomputes the item rows and
+  // their reasons; it never touches the field buffers.
+  items_.show(profile, selected);
 }
 
 void PanelPage::show(const layerc::core::GameProfile &profile,
@@ -794,7 +817,7 @@ bool PanelPage::owns(const Fl_Widget *widget) const {
           widget == background_ || widget == border_ || widget == text_color_ ||
           widget == layout_ || widget == style_ || items_.owns(widget) ||
           widget == show_text_ || widget == hide_ready_ || widget == position_button_ ||
-          widget == contrast_mark_ || widget == contrast_line_ ||
+          widget == contrast_mark_ || widget == contrast_line_ || widget == drag_hint_ ||
           (direct_drag_ != nullptr && widget == direct_drag_));
 }
 

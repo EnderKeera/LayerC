@@ -4,6 +4,11 @@
 // disposable GUI walkthrough.
 #include "linux_editor_widget_fixture.hpp"
 #include "a11y/fltk_semantics.hpp"
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <vector>
+#include "layerc/core/types.hpp"
 #include "kit/metrics.hpp"
 
 void linux_editor_accessibility_tree_rows();
@@ -417,13 +422,36 @@ void context_rows_and_fixed_menu_geometry() {
            "repeating View Profile reveals the already-focused field");
   }
   const int bar_y = bar.y();
-  expect(bar_y == 0 && bar.y() == 0 && bar.h() == editor::EditorMenus::bar_height &&
+  expect(bar_y == 0 && bar.y() == 0 && bar.h() == editor::EditorMenus::bar_height() &&
+             bar.h() == editor::kit::metric(editor::kit::Metric::status_strip) &&
          bar.w() == editor::EditorAppTestAccess::window(app).w() &&
          editor::EditorAppTestAccess::content(app)->y() == bar.h() &&
          editor::EditorAppTestAccess::content(app)->h() > 0 &&
          editor::EditorAppTestAccess::content(app)->y() + editor::EditorAppTestAccess::content(app)->h() ==
              editor::EditorAppTestAccess::window(app).h(),
          "the top-level menu remains fixed above the small scrolling viewport");
+  {
+    const int original_body = editor::kit::body();
+    const auto bar_at_body = [&](const int body) {
+      editor::kit::set_body(body);
+      app.relayout_main();
+      Fl::check();
+      return bar.h() == editor::kit::metric_at(editor::kit::Metric::status_strip, body) &&
+             bar.h() == editor::EditorMenus::bar_height() &&
+             editor::EditorAppTestAccess::content(app)->y() == bar.h() &&
+             editor::EditorAppTestAccess::content(app)->y() +
+                     editor::EditorAppTestAccess::content(app)->h() ==
+                 window.h();
+    };
+    expect(bar_at_body(12), "menu bar height is the status strip at body 12");
+    expect(bar_at_body(14), "menu bar height is the status strip at body 14");
+    editor::kit::set_body(original_body);
+    app.relayout_main();
+    Fl::check();
+  }
+  expect(core::overlay_palette.edit_selection == 0xE0A15AU &&
+             core::overlay_metrics.edit_selection_width == 2,
+         "edit selection outline keeps the renderer colour and width");
   Fl_Menu_Button context(0, 0, 0, 0);
   editor::EditorAppTestAccess::menus(app)->configure_context(context, editor::EditorMenuContext::cooldowns, false);
   expect(menu_item(context, "&Add cooldown").active() &&
@@ -580,6 +608,21 @@ void advanced_view_toggle_contracts() {
     return;
   expect(!profile_id->visible_r() && !window_class->visible_r() && !window_title->visible_r(),
          "profile matching fields start hidden");
+  // N10: the look slot's Layout, Style and X/Y follow Show advanced too.
+  auto *layout = editor::EditorAppTestAccess::layout(app);
+  auto *style = editor::EditorAppTestAccess::style(app);
+  auto *anchor_x = editor::EditorAppTestAccess::anchor_x(app);
+  auto *anchor_y = editor::EditorAppTestAccess::anchor_y(app);
+  const auto panel_fields_visible = [&] {
+    return layout->visible() && style->visible() && anchor_x->visible() && anchor_y->visible();
+  };
+  const auto panel_fields_hidden = [&] {
+    return !layout->visible() && !style->visible() && !anchor_x->visible() && !anchor_y->visible();
+  };
+  expect(layout && style && anchor_x && anchor_y && panel_fields_hidden(),
+         "panel layout, style and X/Y start hidden");
+  const std::string hidden_x = anchor_x->value();
+  const double hidden_anchor = app.session.document().profile().panels.front().anchor_x;
   // Hidden fields still carry the document's values; edit them on their own tab.
   tab(app, editor::EditorAppTestAccess::profile_tab(app));
   window_class->value("FixtureClass");
@@ -620,13 +663,340 @@ void advanced_view_toggle_contracts() {
          "cooldown binding fields return when shown");
   expect(std::string_view(charges->value()) == "7" && recovery->value() == 2,
          "cooldown binding values survive hiding");
+  expect(panel_fields_visible() && hidden_x == anchor_x->value(),
+         "panel layout, style and X/Y return with their values");
   app.command(editor::EditorCommand::advanced_view);
   expect(!app.advanced_shown(), "the command hides advanced settings again");
   expect(!charges->visible_r() && std::string_view(charges->value()) == "7",
          "hiding again keeps the charges value");
+  expect(panel_fields_hidden() &&
+             app.session.document().profile().panels.front().anchor_x == hidden_anchor,
+         "hiding panel fields keeps the panel's anchor");
   expect((menus->bar().menu()[index].flags & FL_MENU_VALUE) == 0,
          "the menu item unchecks when advanced settings hide");
   editor::EditorAppTestAccess::window(app).hide();
+}
+
+// Sends one key event to a widget the way FLTK would after focus: the
+// preview's handle() reads Fl::event_key()/Fl::event_shift() directly.
+int send_key(Fl_Widget &widget, const int key, const int modifiers = 0) {
+  const int prior_key = Fl::e_keysym, prior_state = Fl::e_state;
+  Fl::e_keysym = key;
+  Fl::e_state = modifiers;
+  const int handled = widget.handle(FL_KEYDOWN);
+  Fl::e_keysym = prior_key;
+  Fl::e_state = prior_state;
+  return handled;
+}
+
+void store_typed_slot_profile(Fixture &fixture) {
+  auto profile = editor::make_new_profile();
+  profile.game.executable_name = "fixture.exe";
+  core::CooldownDefinition second;
+  second.id = "second";
+  second.name = "Second";
+  second.duration = std::chrono::seconds(3);
+  second.active_duration = std::chrono::seconds(2);
+  second.max_charges = 1;
+  second.retrigger = core::RetriggerPolicy::ignore;
+  profile.cooldowns.push_back(second);
+  core::InputBinding second_binding;
+  second_binding.cooldown_id = "second";
+  second_binding.chord = core::InputChord{{{core::InputDevice::keyboard, 0x13, 0}}};
+  profile.bindings.push_back(second_binding);
+  auto panel = profile.panels.front();
+  const auto item = [](const char *id, core::OverlayItemContent content) {
+    core::OverlayItem value;
+    value.id = id;
+    value.content = std::move(content);
+    return value;
+  };
+  panel.items = std::vector<core::OverlayItem>{
+      item("i-cd", core::CooldownItem{"second"}),
+      item("i-timer", core::AutomationTimerItem{"cast"}),
+      item("i-active", core::CooldownActiveTimerItem{"second"}),
+      item("i-counter", core::CounterItem{"count", std::nullopt}),
+      item("i-ind", core::IndicatorItem{"count", 1.0}),
+      item("", core::OpaqueOverlayItem{std::get<core::json::Value>(
+          core::json::parse(R"({"kind":"future-kind","future":true})"))}),
+  };
+  panel.cooldown_ids = {"second"};
+  profile.panels = {panel};
+  const auto validation = core::validate_profile(profile);
+  expect(!validation, validation ? "typed slot fixture is a valid profile: " + validation->describe()
+                                 : "typed slot fixture is a valid profile");
+  expect(layerc::platform::write_profile_file(fixture.path,
+      core::serialize_profile_json(profile)).ok(), "store typed slot fixture");
+}
+
+// N10: selecting a panel item drives slots 1-2 by kind. A cooldown item
+// selects its cooldown; Timer/Counter/Indicator/opaque hide the cooldown
+// fields, binding list and visual group without touching their values;
+// the cooldown list and panel slot stay visible throughout.
+void panel_item_slot_groups_contracts() {
+  using Access = editor::EditorAppTestAccess;
+  Fixture fixture;
+  store_typed_slot_profile(fixture);
+  editor::EditorApp app;
+  show(app);
+  if (!expect(app.session.has_document(), "typed slot fixture opens")) return;
+  auto *items = Access::items(app);
+  auto *fields = Access::cooldown_fields_group(app);
+  auto *visual_group = Access::visual_group(app);
+  auto *binding_tab = Access::binding_tab(app);
+  auto *panel_tab = Access::panel_tab(app);
+  auto *name = Access::cooldown_name(app);
+  auto *duration = Access::duration(app);
+  if (!expect(items && fields && visual_group && binding_tab && panel_tab && name,
+              "slot widgets exist"))
+    return;
+  expect(items->size() == 6, "the typed panel lists all six items");
+  const auto groups_shown = [&] {
+    return fields->visible() && visual_group->visible() && Access::cooldown_groups_shown(app);
+  };
+  const auto groups_hidden = [&] {
+    return !fields->visible() && !visual_group->visible() &&
+           !Access::cooldown_groups_shown(app) && Access::cooldown_groups_driven(app);
+  };
+  // A cooldown item selects its referenced cooldown by ID and shows slots 1-2.
+  Access::select_item(app, 1);
+  expect(groups_shown() && Access::selected_cooldown_id(app) == "second" &&
+             std::string_view(name->value()) == "Second" && panel_tab->visible(),
+         "a cooldown item selects its cooldown and shows slots 1-2");
+  // Typing a new cooldown name is preserved while other kinds hide the groups.
+  name->value("Renamed");
+  app.field_changed(name);
+  app.command(editor::EditorCommand::advanced_view);  // binding visible while shown
+  expect(binding_tab->visible(), "advanced settings show the binding list in cooldown mode");
+  const std::string kept_duration = duration->value();
+  for (const int row : {2, 3, 4, 5, 6}) {
+    Access::select_item(app, row);
+    expect(groups_hidden() && !binding_tab->visible() && panel_tab->visible() &&
+               Access::selected_item(app) == static_cast<std::size_t>(row - 1),
+           "timer, counter, indicator and opaque items hide slots 1-2 only");
+  }
+  expect(std::string_view(name->value()) == "Renamed" &&
+             std::string_view(duration->value()) == kept_duration &&
+             Access::selected_cooldown_id(app) == "second",
+         "hidden cooldown fields keep their values and selection");
+  // Back to the cooldown item: groups return with values intact.
+  Access::select_item(app, 1);
+  expect(groups_shown() && binding_tab->visible() &&
+             std::string_view(name->value()) == "Renamed",
+         "reselecting the cooldown item restores the groups and values");
+  // An invalid pending edit rolls the item selection back to the previous row.
+  duration->value("0");
+  app.field_changed(duration);
+  Access::select_item(app, 4);
+  expect(Access::selected_item(app) == std::size_t{0} && groups_shown() &&
+             Access::selected_cooldown_id(app) == "second",
+         "an invalid edit restores the previous item selection");
+  duration->value(kept_duration.c_str());
+  app.field_changed(duration);
+  // Explicit cooldown navigation returns to cooldown mode from a hidden state.
+  Access::select_item(app, 4);
+  expect(groups_hidden(), "counter hides the groups again");
+  app.command(editor::EditorCommand::cooldown_page);
+  expect(Access::cooldown_groups_shown(app) && !Access::cooldown_groups_driven(app) &&
+             fields->visible(),
+         "the Cooldowns focus command restores cooldown mode");
+  Access::select_item(app, 4);
+  app.command(editor::EditorCommand::add_cooldown);
+  expect(Access::cooldown_groups_shown(app) && !Access::cooldown_groups_driven(app) &&
+             app.session.document().profile().cooldowns.size() == 3,
+         "Add cooldown restores cooldown mode and adds the cooldown");
+  // A document change re-derives visibility from the selected item's kind.
+  Access::select_item(app, 4);
+  expect(groups_hidden(), "counter hides the groups before the document edit");
+  const auto error = app.session.edit([](core::GameProfile &value) {
+    auto &typed = value.panels.front().items;
+    typed->erase(typed->begin() + 1, typed->end());
+    value.panels.front().cooldown_ids = {"second"};
+  });
+  expect(!error, "panel edit applies");
+  app.refresh();
+  expect(Access::cooldown_groups_shown(app) && fields->visible(),
+         "after a panel edit the remaining cooldown item shows slots 1-2");
+  // Closing the document restores the groups while the panel item drove them.
+  Access::select_item(app, 1);
+  expect(!app.session.edit([](core::GameProfile &value) {
+    auto &typed = value.panels.front().items;
+    typed->push_back(core::OverlayItem{"i-counter", std::nullopt,
+                                       core::CounterItem{"count", std::nullopt}});
+  }), "counter append applies");
+  app.refresh();
+  Access::select_item(app, 2);
+  expect(groups_hidden(), "counter hides the groups before close");
+  app.session.close_document();
+  app.refresh();
+  expect(Access::cooldown_groups_shown(app) && !Access::cooldown_groups_driven(app),
+         "closing the document restores the slot groups");
+  expect(fields->h() > 0,
+         "the restored cooldown fields regain their laid-out height on close");
+  expect(!app.session.open(0), "the profile reopens after close");
+  app.refresh();
+  Access::select_item(app, 1);
+  expect(fields->visible() && fields->h() > 0 && visual_group->h() > 0,
+         "reopening and reselecting the cooldown item keeps slots 1-2 laid out");
+  Access::window(app).hide();
+}
+
+// N10: legacy cooldown_ids rows select their cooldown by ID like typed
+// CooldownItems do.
+void panel_item_legacy_rows_contract() {
+  using Access = editor::EditorAppTestAccess;
+  Fixture fixture;
+  auto profile = editor::make_new_profile();
+  profile.game.executable_name = "fixture.exe";
+  core::CooldownDefinition second;
+  second.id = "second";
+  second.name = "Second";
+  second.duration = std::chrono::seconds(3);
+  second.max_charges = 1;
+  second.retrigger = core::RetriggerPolicy::ignore;
+  profile.cooldowns.push_back(second);
+  profile.panels.front().cooldown_ids = {"ability", "second"};
+  expect(!core::validate_profile(profile), "legacy slot fixture is a valid profile");
+  expect(layerc::platform::write_profile_file(fixture.path,
+      core::serialize_profile_json(profile)).ok(), "store legacy slot fixture");
+  editor::EditorApp app;
+  show(app);
+  if (!expect(app.session.has_document() && Access::items(app)->size() == 2,
+              "legacy panel lists both cooldown rows"))
+    return;
+  Access::select_item(app, 2);
+  expect(Access::selected_cooldown_id(app) == "second" &&
+             Access::cooldown_fields_group(app)->visible(),
+         "a legacy row selects its cooldown by ID");
+  Access::select_item(app, 1);
+  expect(Access::selected_cooldown_id(app) == "ability" &&
+             std::string_view(Access::cooldown_name(app)->value()) == "Ability",
+         "the first legacy row selects the first cooldown");
+  Access::window(app).hide();
+}
+
+// N10: real tab/tree reading order (profile, cooldown list, preview,
+// cooldown fields, bindings, visual, panel), the exact drag hint and
+// contrast line last in the look slot, real Tab traversal into and out
+// of the preview, and preview arrow-key nudge on both platforms (this
+// target builds and runs on Windows and Linux alike).
+void preview_focus_nudge_and_reading_order() {
+  using Access = editor::EditorAppTestAccess;
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
+  if (!expect(app.session.has_document(), "reading-order fixture opens")) return;
+  auto &window = Access::window(app);
+  const int wide_w = editor::kit::metric(editor::kit::Metric::preview_from) +
+                     editor::kit::metric(editor::kit::Metric::sidebar_max) +
+                     editor::kit::metric(editor::kit::Metric::slot_min) * 3 +
+                     editor::kit::metric(editor::kit::Metric::margin) * 4 +
+                     editor::kit::metric(editor::kit::Metric::gap_main) * 4 + editor::kit::scaled(100);
+  window.size(wide_w, editor::kit::scaled(800));
+  Fl::check();
+  auto *content = Access::content(app);
+  const auto index_of = [&](const Fl_Widget *widget) {
+    for (int i = 0; i < content->children(); ++i)
+      if (content->child(i) == widget) return i;
+    return -1;
+  };
+  auto *preview = Access::preview(app);
+  expect(preview && preview->parent() == content && preview->visible_r() && preview->w() > 0,
+         "the preview is a visible content child at wide widths");
+  expect(index_of(Access::profile_tab(app)) >= 0 &&
+             index_of(Access::profile_tab(app)) < index_of(Access::cooldown_tab(app)) &&
+             index_of(Access::cooldown_tab(app)) < index_of(preview) &&
+             index_of(preview) < index_of(Access::cooldown_fields_group(app)) &&
+             index_of(Access::cooldown_fields_group(app)) < index_of(Access::binding_tab(app)) &&
+             index_of(Access::binding_tab(app)) < index_of(Access::visual_group(app)) &&
+             index_of(Access::visual_group(app)) < index_of(Access::panel_tab(app)),
+         "content order is profile, cooldowns, preview, fields, bindings, visual, panel");
+  // The depth-first (accessibility tree / Tab) order puts the preview
+  // between the cooldown list and the cooldown fields.
+  std::vector<Fl_Widget *> flattened;
+  const std::function<void(Fl_Widget *)> walk = [&](Fl_Widget *widget) {
+    flattened.push_back(widget);
+    if (auto *group = widget->as_group())
+      for (int i = 0; i < group->children(); ++i) walk(group->child(i));
+  };
+  walk(content);
+  const auto order_of = [&](Fl_Widget *widget) {
+    return std::find(flattened.begin(), flattened.end(), widget) - flattened.begin();
+  };
+  expect(order_of(Access::cooldowns(app)) < order_of(preview) &&
+             order_of(preview) < order_of(Access::cooldown_name(app)) &&
+             order_of(Access::cooldown_name(app)) < order_of(Access::bindings(app)),
+         "flattened order is cooldown list, preview, cooldown fields, bindings");
+  // The drag hint and contrast line come last in the look slot, after the
+  // Show text / Colours / Hide-ready row; the hint height is its measured
+  // wrapped height, and creation/tree order mirrors the layout order.
+  auto *hint = Access::drag_hint(app);
+  auto *contrast = Access::contrast_mark(app);
+  expect(hint && contrast && hint->visible() && Access::panel_tab(app)->contains(hint) &&
+             hint->y() > Access::show_text(app)->y() &&
+             hint->y() > Access::hide_ready(app)->y() &&
+             contrast->y() >= hint->y() + hint->h() && hint->h() > 0 &&
+             std::string_view(hint->label()) ==
+                 "Drag the bar in the preview, or nudge it with the arrow keys. "
+                 "Direct drag works during Position on window.",
+         "the exact drag hint shows wrapped last-but-one, before the contrast line");
+  auto *panel_fields = Access::panel_fields(app);
+  const auto field_index = [&](const Fl_Widget *widget) {
+    if (panel_fields == nullptr) return -1;
+    for (int i = 0; i < panel_fields->children(); ++i)
+      if (panel_fields->child(i) == widget) return i;
+    return -1;
+  };
+  expect(panel_fields && field_index(Access::show_text(app)) >= 0 &&
+             field_index(Access::show_text(app)) < field_index(Access::hide_ready(app)) &&
+             field_index(Access::hide_ready(app)) < field_index(hint) &&
+             field_index(hint) < field_index(contrast),
+         "panel tree order ends with the checks row, the drag hint, then contrast");
+  // Real Tab traversal from the cooldown list reaches the preview, and
+  // the next focusable widget after it is the first cooldown field.
+  {
+    auto *list = Access::cooldowns(app);
+    auto *cool_name = Access::cooldown_name(app);
+    const bool focused = list && list->take_focus() && Fl::focus() == list;
+    const int prior_key = Fl::e_keysym, prior_state = Fl::e_state;
+    std::vector<Fl_Widget *> sequence;
+    for (int i = 0; i < 24 && focused && Fl::focus() != cool_name; ++i) {
+      Fl::e_keysym = FL_Tab;
+      Fl::e_state = 0;
+      Fl::handle(FL_KEYDOWN, &window);
+      sequence.push_back(Fl::focus());
+    }
+    Fl::e_keysym = prior_key;
+    Fl::e_state = prior_state;
+    const auto at = std::find(sequence.begin(), sequence.end(),
+                              static_cast<Fl_Widget *>(preview));
+    expect(focused && at != sequence.end() && Fl::focus() == cool_name,
+           "Tab reaches the preview from the cooldown list, then the first cooldown field");
+  }
+  // Preview focus and keyboard nudge (1 px, Shift 10 px, clamped).
+  expect(preview->take_focus() && Fl::focus() == preview, "the preview takes focus");
+  const auto before = app.session.document().profile().panels.front();
+  expect(send_key(*preview, FL_Right) &&
+             std::abs(app.session.document().profile().panels.front().anchor_x -
+                      before.anchor_x - 1.0 / 1920) < 1e-9,
+         "Right nudges the selected bar one target pixel");
+  expect(send_key(*preview, FL_Up, FL_SHIFT) &&
+             std::abs(app.session.document().profile().panels.front().anchor_y -
+                      before.anchor_y + 10.0 / 1080) < 1e-9,
+         "Shift+Up nudges ten target pixels");
+  app.command(editor::EditorCommand::undo);
+  expect(std::abs(app.session.document().profile().panels.front().anchor_x -
+                  before.anchor_x - 1.0 / 1920) < 1e-9 &&
+             app.session.document().profile().panels.front().anchor_y == before.anchor_y,
+         "one undo reverts only the last nudge");
+  auto *anchor = Access::anchor_x(app);
+  anchor->value("1");
+  app.field_changed(anchor);
+  expect(send_key(*preview, FL_Right, FL_SHIFT) &&
+             app.session.document().profile().panels.front().anchor_x == 1.0,
+         "nudge clamps at the target edge");
+  window.hide();
 }
 } // namespace
 
@@ -734,6 +1104,8 @@ int main() {
   LAYERC_TEST_CASE(linux_editor_diagnostic_text_contracts),
   LAYERC_TEST_CASE(linux_editor_command_registry_contracts),
   LAYERC_TEST_CASE(advanced_view_toggle_contracts),
+  LAYERC_TEST_CASE(panel_item_slot_groups_contracts),
+  LAYERC_TEST_CASE(panel_item_legacy_rows_contract),
   LAYERC_TEST_CASE(application_field_and_turn_on_contracts),
   LAYERC_TEST_CASE(linux_editor_page_lists_clear_without_document),
   LAYERC_TEST_CASE(linux_editor_semantic_row_extents),
@@ -770,6 +1142,7 @@ int main() {
   LAYERC_TEST_CASE(steady_timeout_default_uses_monotonic_wake),
   LAYERC_TEST_CASE(linux_editor_autosave_steady_deadline),
   LAYERC_TEST_CASE(linux_editor_playback_steady_deadline),
+  LAYERC_TEST_CASE(preview_focus_nudge_and_reading_order),
   LAYERC_TEST_CASE(steady_wake_refuses_without_wall_clock_fallback),
   LAYERC_TEST_CASE(linux_fd_range_refuses_unwatchable_descriptors),
   LAYERC_TEST_CASE(steady_timeout_retries_refused_wakes),

@@ -18,6 +18,8 @@
 #include "fltk_a11y_snapshot_support.hpp"
 #include "a11y/fltk_semantics.hpp"
 #include "kit/keyed_list_browser.hpp"
+#include "kit/metrics.hpp"
+#include "kit/number_field.hpp"
 
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
@@ -27,6 +29,7 @@
 namespace editor = layerc::editor;
 
 #include <FL/Fl.H>
+#include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Double_Window.H>
@@ -142,6 +145,42 @@ void linux_editor_field_error_contracts() {
                  std::string::npos &&
              app.session.document().profile().panels.front().anchor_x == anchor,
          "an out-of-range anchor names the field and keeps the profile");
+  app.command(editor::EditorCommand::undo);
+  // N6: an invalid Bar width's error line never reaches the following row,
+  // whether the pair is stacked or side by side, at body 12 and 14.
+  {
+    const int original_body = editor::kit::body();
+    auto *width = dynamic_cast<editor::kit::NumberField *>(
+        editor::EditorAppTestAccess::bar_width(app));
+    const auto clear_below = [&](const int body) {
+      editor::kit::set_body(body);
+      app.relayout_main();
+      Fl::check();
+      if (width == nullptr || width->parent() == nullptr) return false;
+      const int bottom = width->y() + width->h() + width->error_height();
+      auto &group = *width->parent();
+      for (int i = 0; i < group.children(); ++i) {
+        const auto *other = group.child(i);
+        if (other == width || !other->visible() || dynamic_cast<const Fl_Box *>(other) ||
+            other->y() <= width->y() || other->x() >= width->x() + width->w() ||
+            other->x() + other->w() <= width->x())
+          continue;
+        const bool label_above = (other->align() & FL_ALIGN_TOP) != 0 &&
+                                 (other->align() & FL_ALIGN_INSIDE) == 0 &&
+                                 other->label() && *other->label();
+        if (other->y() - (label_above ? other->labelsize() : 0) < bottom) return false;
+      }
+      return true;
+    };
+    editor::EditorAppTestAccess::bar_width(app)->value("1");
+    app.field_changed(editor::EditorAppTestAccess::bar_width(app));
+    expect(width != nullptr && width->error_height() > 0 && clear_below(12),
+           "an invalid Bar width's error line clears the next row at body 12");
+    expect(clear_below(14), "an invalid Bar width's error line clears the next row at body 14");
+    editor::kit::set_body(original_body);
+    app.relayout_main();
+    Fl::check();
+  }
   app.set_advanced_shown(false);
   editor::EditorAppTestAccess::window(app).hide();
 }
@@ -165,6 +204,14 @@ void linux_editor_page_lists_clear_without_document() {
   expect(cooldown_reason->visible() && item_reason->visible() &&
              has_tip(*Access::remove_cooldown(app)) && has_tip(*Access::remove_item(app)),
          "the single cooldown and item expose their remove reason and tooltip");
+  // N7: a valid keystroke and its autosave refresh only the lists; the item
+  // reason, tooltip and description must survive that refresh.
+  Access::duration(app)->value("9");
+  app.field_changed(Access::duration(app));
+  expect(app.flush_autosave() && item_reason->visible() &&
+             has_tip(*Access::remove_item(app)) && !Access::remove_item(app)->active() &&
+             !editor::accessibility::accessible_description(*Access::remove_item(app)).empty(),
+         "a list-only refresh keeps the last item's remove reason and description");
   app.session.close_document();
   app.refresh();
   expect(!app.session.has_document() &&
@@ -175,6 +222,10 @@ void linux_editor_page_lists_clear_without_document() {
   expect(!cooldown_reason->visible() && !item_reason->visible() &&
              !has_tip(*Access::remove_cooldown(app)) && !has_tip(*Access::remove_item(app)),
          "closing the document hides both reasons and clears the guarded buttons' tooltips");
+  expect(Access::items(app)->size() == 0 && !Access::items(app)->active_r() &&
+             !Access::remove_item(app)->active_r() &&
+             editor::accessibility::accessible_description(*Access::remove_item(app)).empty(),
+         "closing the document clears and deactivates the sidebar item list");
   editor::EditorAppTestAccess::window(app).hide();
 }
 
@@ -210,6 +261,13 @@ void binding_transactions() {
 #ifndef _WIN32
   expect(after.bindings.size() == 2 && after.bindings.front() == binding &&
          after.hid_bindings == profile.hid_bindings, "Linux retains HID association and extras");
+#else
+  // N4: ordinary capture keeps the generic HID binding and its token extras
+  // on Windows too; keyboard_mouse replacement never compacts HID data.
+  expect(after.bindings.size() == 2 && after.bindings.front() == binding &&
+         after.hid_bindings == profile.hid_bindings &&
+         after.bindings.front().token_extra_fields == binding.token_extra_fields,
+         "Windows retains generic HID association and extras on ordinary capture");
 #endif
   app.command(editor::EditorCommand::undo);
   expect(app.session.document().profile() == before, "undo restores all captured associations");
@@ -241,6 +299,39 @@ void binding_transactions() {
          shared.cooldown_id == "second" && shared.chord.tokens.front().code == 2 &&
          shared.token_extra_fields.at(shared.chord.tokens.front()) == binding.token_extra_fields.at(token),
          "HID replacement compacts while preserving shared and opaque data");
+
+  // N4: Use chord replaces only the captured device kind's alternatives.
+  auto devices = editor::make_new_profile();
+  devices.game.executable_name = "fixture.exe";
+  const auto cooldown = devices.cooldowns.front().id;
+  const core::InputChord pad{{{core::InputDevice::controller, 4, 0}}};
+  const core::InputChord mouse{{{core::InputDevice::mouse, 2, 0}}};
+  devices.bindings = {{cooldown, key}, {cooldown, mouse}, {cooldown, pad}};
+  const core::InputChord new_pad{{{core::InputDevice::controller, 5, 0}}};
+  expect(editor::replace_binding(devices, cooldown, new_pad,
+                                 editor::BindingScope::keyboard_mouse) == 1 &&
+             devices.bindings.size() == 3 && devices.bindings[0].chord == key &&
+             devices.bindings[1].chord == mouse && devices.bindings[2].chord == new_pad,
+         "a gamepad chord keeps keyboard and mouse alternatives");
+  const core::InputChord new_key{{{core::InputDevice::keyboard, 32, 0}}};
+  expect(editor::replace_binding(devices, cooldown, new_key,
+                                 editor::BindingScope::keyboard_mouse) == 2 &&
+             devices.bindings.size() == 2 && devices.bindings[0].chord == new_pad &&
+             devices.bindings[1].chord == new_key,
+         "a keyboard chord keeps the gamepad alternative");
+  {
+    expect(layerc::platform::write_profile_file(fixture.path,
+        core::serialize_profile_json(devices)).ok(), "store device-kind fixture");
+    editor::EditorApp scoped;
+    show(scoped);
+    Access::capture(scoped, pad);
+    const std::string status = Access::status(scoped)->value();
+    expect(scoped.session.document().profile().bindings.size() == 2 &&
+               status.find("replaced the earlier gamepad binding; other bindings kept") !=
+                   std::string::npos,
+           "the status names the replaced device kind and the kept bindings");
+    Access::window(scoped).hide();
+  }
 }
 
 void keyed_row_replacement() {
@@ -310,6 +401,30 @@ void match_round_trips() {
       const auto &selected = form.session.document().profile().game;
       expect(!selected.global && selected.executable_path == task.executable_path &&
              selected.executable_name == task.executable_name, "task selection replaces global matching");
+    } else {
+      // N5: a cleared or incomplete Application is repaired by a task
+      // selection, while an unrelated invalid field still rejects it.
+      editor::TaskCandidate task;
+      task.executable_name = "repair.exe";
+      task.executable_path = "/opt/repair.exe";
+      Access::application(form)->value("");
+      form.field_changed(Access::application(form));
+      Access::use_task(form, task);
+      const auto &repaired = form.session.document().profile().game;
+      expect(repaired.executable_path == task.executable_path &&
+                 repaired.executable_name == task.executable_name &&
+                 Access::status_kind(form) != editor::StatusKind::failure,
+             "Use selected task repairs a cleared Application");
+      const auto before = form.session.document().profile().game;
+      Access::duration(form)->value("bad");
+      form.field_changed(Access::duration(form));
+      task.executable_name = "other.exe";
+      task.executable_path = "/opt/other.exe";
+      Access::use_task(form, task);
+      expect(form.session.document().profile().game == before &&
+                 Access::status_kind(form) == editor::StatusKind::failure &&
+                 std::string_view(Access::duration(form)->value()) == "bad",
+             "an invalid Duration still rejects the task and keeps its buffer");
     }
     Access::window(form).hide();
   }

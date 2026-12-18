@@ -277,9 +277,15 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
       fl_font(owner.textfont(), owner.textsize());
       int label_width{}, label_height{};
       fl_measure("File", label_width, label_height);
-      expect(bar->h() == 28 && label_height <= title->height,
-             name + " title fits the fixed-height bar (bar=" + std::to_string(bar->h()) + ", title=" +
-                 std::to_string(title->height) + ", label=" + std::to_string(label_height) + ")");
+      const int body = kit::body();
+      expect(bar->h() == (body == 12 ? 28 : 33) &&
+                 bar->h() == kit::metric(Metric::status_strip) &&
+                 label_height <= title->height && title->height == bar->h() - 1,
+             name + " title fits the bar at its body size (body=" + std::to_string(body) +
+                 ", bar=" + std::to_string(bar->h()) + ", metric=" +
+                 std::to_string(kit::metric(Metric::status_strip)) +
+                 ", title=" + std::to_string(title->height) +
+                 ", label=" + std::to_string(label_height) + ")");
       if (!captures.empty()) std::cout << "D1 " << name << " title " << label_height << '/' << title->height << '\n';
     }
   }
@@ -563,6 +569,10 @@ void fltk_kit_menus_contracts() {
   for (const int body : {12, 14}) {
     kit::set_body(body);
     FL_NORMAL_SIZE = static_cast<Fl_Fontsize>(body);
+    // The bar was built at the native body size; relayout resizes it (and
+    // the rest of the window) to the metrics for this body size.
+    app.relayout_main();
+    Fl::check();
     for (const auto &[theme, name] : {std::pair{EditorTheme::dark, "graphite"},
                                      std::pair{EditorTheme::copper, "copper"},
                                      std::pair{EditorTheme::system, "system"}}) {
@@ -596,5 +606,6 @@ void fltk_kit_menus_contracts() {
   FL_NORMAL_SIZE = font_before;
   kit::set_body(body_before);
   editor::apply_editor_appearance(saved, window, nullptr, nullptr);
+  app.relayout_main();
   window.hide();
 }

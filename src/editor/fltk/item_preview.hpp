@@ -3,19 +3,28 @@
 #include "overlay_preview_draw.hpp"
 #include "platform/overlay_preview.hpp"
 
+#include "layerc/core/panel_geometry.hpp"
+
 #include <FL/Fl_Widget.H>
+
+#include <optional>
+#include <utility>
 
 namespace layerc::editor {
 
 // One static image of the edited panel, painted by the shared overlay
 // painter at 1:1 and clipped to the widget. The dialog owns the paint
 // list and refreshes it when fields or its Show/Backdrop choices change
-// (see panel_item_dialog.cpp).
+// (see panel_item_dialog.cpp). A panel larger than the well is framed on
+// the focus rectangle (the item being edited) instead of its anchor.
 class ItemPreview final : public Fl_Widget {
 public:
   ItemPreview(int x, int y, int width, int height);
   void set_paint(OverlayPreviewPaint paint, int geometry_width,
-                 int geometry_height, double anchor_x, double anchor_y);
+                 int geometry_height, double anchor_x, double anchor_y,
+                 std::optional<core::PanelRect> focus = std::nullopt);
+  // Widget coordinates of the panel's top-left corner as drawn.
+  [[nodiscard]] std::pair<int, int> paint_origin() const;
   void set_backdrop(PreviewBackdropKind kind) {
     backdrop_ = kind;
     redraw();
@@ -31,6 +40,7 @@ private:
   int geometry_height_{};
   double anchor_x_{0.5};
   double anchor_y_{0.5};
+  std::optional<core::PanelRect> focus_;
 };
 
 } // namespace layerc::editor

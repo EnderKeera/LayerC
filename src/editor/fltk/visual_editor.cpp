@@ -305,9 +305,12 @@ int wrapped_text_height(const Fl_Multiline_Output *widget, const int width) {
 }
 
 void LinuxVisualEditor::place(RowFlow &flow) {
-  if (!impl_)
-    return;
-  ensure_impl();
+  // Build the lazy controls on first layout with a document open
+  // (including the measure pass) so visual_h is real instead of zero;
+  // without a document they stay unbuilt. ensure_impl sets impl_ before
+  // its own inner place(), so this cannot recurse.
+  if (app_.session.has_document())
+    ensure_impl();
   if (!impl_)
     return;
   auto &im = *impl_;

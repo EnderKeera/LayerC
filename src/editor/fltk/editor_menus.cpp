@@ -6,6 +6,7 @@
 #include "editor_popup.hpp"
 #include "main_layout.hpp"
 #include "kit/access_keys.hpp"
+#include "kit/metrics.hpp"
 #include "kit/pointer_state.hpp"
 
 #include <FL/Fl.H>
@@ -35,9 +36,13 @@ constexpr Fl_Callback *text_size_callbacks[]{
 
 } // namespace
 
+int EditorMenus::bar_height() noexcept {
+  return kit::metric(kit::Metric::status_strip);
+}
+
 EditorMenus::EditorMenus(EditorApp &app, Fl_Window &window)
     : app_(app), window_(window) {
-  bar_ = new EditorMenuBar(0, 0, window_.w(), bar_height);
+  bar_ = new EditorMenuBar(0, 0, window_.w(), bar_height());
   // A strip with a bottom divider; its drop-down menus keep a full outline.
   bar_->box(editor_menu_bar_box());
   for (std::size_t i = 0; i < actions_.size(); ++i)

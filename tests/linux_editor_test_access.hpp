@@ -20,6 +20,8 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <string>
 
 namespace layerc::editor {
 
@@ -241,6 +243,31 @@ struct EditorAppTestAccess {
   }
   static Fl_Box *contrast_line(EditorApp &app) {
     return app.panel_page_ ? app.panel_page_->contrast_line_ : nullptr;
+  }
+  static Fl_Box *drag_hint(EditorApp &app) {
+    return app.panel_page_ ? app.panel_page_->drag_hint_ : nullptr;
+  }
+  static Fl_Widget *contrast_mark(EditorApp &app) {
+    return app.panel_page_ ? app.panel_page_->contrast_mark_ : nullptr;
+  }
+  static Fl_Group *cooldown_fields_group(EditorApp &app) {
+    return app.cooldown_page_ ? app.cooldown_page_->fields_group() : nullptr;
+  }
+  static Fl_Group *visual_group(EditorApp &app) {
+    return app.visual ? app.visual->group() : nullptr;
+  }
+  // N10 slot-group state: whether slots 1-2 are shown, and whether the
+  // selected panel item (rather than an explicit cooldown choice) drives it.
+  static bool cooldown_groups_shown(const EditorApp &app) { return app.cooldown_groups_shown_; }
+  static bool cooldown_groups_driven(const EditorApp &app) { return app.cooldown_groups_driven_; }
+  static std::string selected_cooldown_id(const EditorApp &app) { return app.cooldown_id_; }
+  static std::optional<std::size_t> selected_item(const EditorApp &app) {
+    return app.panel_page_ ? app.panel_page_->items_.selected() : std::nullopt;
+  }
+  // Selects a panel item row through the real browser callback path.
+  static void select_item(EditorApp &app, const int row) {
+    app.panel_page_->items_.items_->value(row);
+    app.panel_page_->items_.select();
   }
 
   static EditorWindow &window(EditorApp &app) { return app.window; }

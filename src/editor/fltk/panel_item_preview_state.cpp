@@ -168,8 +168,13 @@ StagedItemPreview stage_item_preview(
   staged.next_wakeup = presentation.next_wakeup;
   staged.epoch = effective_epoch;
   staged.cooldown_moving = cooldown_moving;
-  for (const auto &row : staged.items) {
+  const auto geometry =
+      core::panel_geometry(staged.panel, staged.items.size());
+  for (std::size_t index = 0; index < staged.items.size(); ++index) {
+    const auto &row = staged.items[index];
     if (row.item_id == draft.id) {
+      if (index < geometry.items.size())
+        staged.draft_rect = geometry.items[index];
       staged.name = row.label.empty() ? row.name : row.label;
       staged.state_word = presented_state_word(row);
       if (indicator && show == 1 && !row.unavailable && row.active)
@@ -186,10 +191,8 @@ StagedItemPreview stage_item_preview(
     }
   }
   staged.paint = overlay_preview_paint(staged.panel, staged.items);
-  const auto geometry =
-      core::panel_geometry(staged.panel, staged.items.size()).size;
-  staged.width = geometry.width;
-  staged.height = geometry.height;
+  staged.width = geometry.size.width;
+  staged.height = geometry.size.height;
   return staged;
 }
 

@@ -38,8 +38,14 @@ NumberField::NumberField(const int x, const int y, const int width, const char *
 
 void NumberField::place_error_line() {
   // The error line tracks the field wherever layout places it.
-  if (error_line_ != nullptr)
-    error_line_->resize(x(), y() + h(), w(), error_line_->h());
+  if (error_line_ != nullptr) {
+    error_line_->labelsize(FL_NORMAL_SIZE);
+    error_line_->resize(x(), y() + h(), w(), error_height());
+  }
+}
+
+int NumberField::error_height() const {
+  return error_line_ ? FL_NORMAL_SIZE + metric(Metric::outline) * 2 : 0;
 }
 
 void NumberField::add_error_line() {

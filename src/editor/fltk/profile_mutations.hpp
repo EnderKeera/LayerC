@@ -34,8 +34,12 @@ bool set_panel_member(layerc::core::GameProfile &profile, std::string_view panel
 void add_binding(layerc::core::GameProfile &profile, std::string_view cooldown_id,
                  layerc::core::InputChord chord);
 enum class BindingScope { keyboard_mouse, keyboard_mouse_hid };
-void replace_binding(core::GameProfile &profile, std::string_view cooldown_id,
-                     core::InputChord chord, BindingScope scope);
+// Use chord: replaces only this cooldown's bindings from the captured chord's
+// kind of device. A gamepad chord replaces gamepad chords; a keyboard/mouse
+// chord replaces keyboard/mouse chords (and generic HID ones when the scope
+// includes HID). Returns how many earlier bindings were replaced.
+std::size_t replace_binding(core::GameProfile &profile, std::string_view cooldown_id,
+                            core::InputChord chord, BindingScope scope);
 bool remove_binding(core::GameProfile &profile, std::size_t index);
 
 // Duplicate of the profile with a fresh id (one `taken` rejects) and name.

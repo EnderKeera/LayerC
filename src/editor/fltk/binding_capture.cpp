@@ -25,7 +25,8 @@ namespace core = layerc::core;
 constexpr auto wrapped = FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP | FL_ALIGN_CLIP;
 constexpr const char *instruction =
     "Focus this dialog and press the chord, click in the area below, or press gamepad "
-    "buttons. Escape cancels; Use chord records the captured chord.";
+    "buttons. Escape cancels. Use chord replaces this cooldown's bindings from the same "
+    "kind of device (keyboard and mouse, or gamepad) and keeps the others.";
 constexpr const char *key_refusal =
     "This key's physical position is unavailable; no token was guessed. Press a key "
     "LayerC can identify, or press Escape to cancel.";

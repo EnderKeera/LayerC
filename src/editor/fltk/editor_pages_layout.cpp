@@ -203,11 +203,6 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
   fields.pair(bar_width_, bar_height_);
   fields.pair(fill_, background_);
   fields.pair(border_, text_color_);
-  const int contrast_h = kit::scaled(36);
-  fields.place(contrast_mark_, fields.x(), fields.y(), kit::scaled(18), contrast_h);
-  fields.place(contrast_line_, fields.x() + kit::scaled(18) + gap(), fields.y(),
-               std::max(0, fields.width() - kit::scaled(18) - gap()), contrast_h);
-  fields.skip(contrast_h + gap());
   const int gap_d = gap();
   // A check button draws its box, a gap, then the label inside the widget;
   // the widget must be at least box + gap + measured label wide or the
@@ -243,6 +238,18 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
     }
   }
   fields.skip(row_pitch() * (hide_below ? 2 : 1));
+  // The drag hint and the contrast line come last in the look slot, after
+  // the Show bar text / Colours / Hide bars when ready row. The hint's
+  // height is its measured wrapped height at the slot width (no fixed
+  // minimum) in both passes so measure and placement agree.
+  const int hint_h = wrapped_widget_text_height(drag_hint_, fields.width());
+  fields.place(drag_hint_, fields.x(), fields.y(), fields.width(), hint_h);
+  fields.skip(hint_h + gap());
+  const int contrast_h = kit::scaled(36);
+  fields.place(contrast_mark_, fields.x(), fields.y(), kit::scaled(18), contrast_h);
+  fields.place(contrast_line_, fields.x() + kit::scaled(18) + gap(), fields.y(),
+               std::max(0, fields.width() - kit::scaled(18) - gap()), contrast_h);
+  fields.skip(contrast_h + gap());
 
   flow.skip(fields.y() - flow.y());
 }

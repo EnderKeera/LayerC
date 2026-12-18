@@ -24,8 +24,13 @@ public:
   // Lays the list out between the row above (`top`) and the parent's `bottom`.
   void build(int top, int bottom);
   void show(const core::GameProfile &profile, std::optional<std::size_t> panel);
-  void clear_reason();
+  // No open document: no rows, no reasons, and the sidebar list inactive.
+  void clear();
   void place(int x, int y, int width, int height);
+  // Applies the selected row's kind to slots 1-2 (see EditorApp): a cooldown
+  // row selects its cooldown, any other kind hides the cooldown groups.
+  // False when no row is selected (callers restore the groups then).
+  bool sync_cooldown_view();
   [[nodiscard]] int minimum_height(int width) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
 private:
@@ -34,8 +39,10 @@ private:
   void remove();
   void move(int direction);
   void select();
+  void update_reasons();
   [[nodiscard]] std::optional<std::size_t> selected() const;
   EditorApp &app_;
+  std::optional<std::size_t> selection_;
   Fl_Group *group_{};
   kit::KeyedListBrowser *items_{};
   Fl_Box *reason_{};

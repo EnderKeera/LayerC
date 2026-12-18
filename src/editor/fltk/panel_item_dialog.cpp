@@ -114,45 +114,33 @@ void contrast_line(std::vector<std::string> &lines, const std::uint32_t text,
   add_line(lines, std::move(line));
 }
 
-// The largest op of `kind` painted before `index` whose rect contains the
-// text op's centre: the ground, edge or card the text actually sits in.
-[[nodiscard]] const OverlayPreviewOp *enclosing_op(
-    const OverlayPreviewPaint &paint, const std::size_t index,
-    const OverlayPreviewOp::Kind kind) {
-  const auto &op = paint.ops[index];
-  const int center_x = op.x + op.width / 2;
-  const int center_y = op.y + op.height / 2;
-  const OverlayPreviewOp *best = nullptr;
-  int best_area = -1;
-  for (std::size_t prior = 0; prior < index; ++prior) {
-    const auto &candidate = paint.ops[prior];
-    if (candidate.kind != kind || center_x < candidate.x ||
-        center_x >= candidate.x + candidate.width || center_y < candidate.y ||
-        center_y >= candidate.y + candidate.height)
-      continue;
-    const int area = candidate.width * candidate.height;
-    if (area > best_area) {
-      best_area = area;
-      best = &candidate;
-    }
-  }
-  return best;
+[[nodiscard]] bool op_contains(const OverlayPreviewOp &op, const int px,
+                               const int py) noexcept {
+  return px >= op.x && px < op.x + op.width && py >= op.y &&
+         py < op.y + op.height;
 }
 
 // Readability lines for the draft item as presented: text against its
 // ground and the panel background at 4.5:1, marks against the background
 // at 3:1, and a label the painter cuts to fit its rectangle. Derived from
-// the painted ops, so the lines match what the well draws.
+// the painted ops, so the lines match what the well draws. The draft's
+// ops are the ones inside its own item rectangle, never a same-named
+// neighbour, and its marks are checked with or without a label.
 [[nodiscard]] std::vector<std::string> readability_lines_for(
     const core::Panel &panel,
     const std::vector<core::ItemPresentation> &rows,
-    const OverlayPreviewPaint &paint, const std::string &draft_id) {
+    const OverlayPreviewPaint &paint, const std::string &draft_id,
+    const std::optional<core::PanelRect> &draft_rect) {
   std::vector<std::string> lines;
   const auto row = std::ranges::find(rows, draft_id,
                                      &core::ItemPresentation::item_id);
-  if (row == rows.end() || row->label.empty()) return lines;
-  // The bar painter composes label and state into one text op; match a
-  // text op that starts with the label as well as the exact card label.
+  if (row == rows.end() || !draft_rect) return lines;
+  const auto inside_draft = [&](const OverlayPreviewOp &op) {
+    const int cx = op.x + op.width / 2;
+    const int cy = op.y + op.height / 2;
+    return cx >= draft_rect->left && cx < draft_rect->right &&
+           cy >= draft_rect->top && cy < draft_rect->bottom;
+  };
   const bool bar_style = panel.style == core::PanelStyle::bar;
   std::uint32_t background = panel.bar.background_color;
   if (!bar_style) {
@@ -165,8 +153,7 @@ void contrast_line(std::vector<std::string> &lines, const std::uint32_t text,
   }
   for (std::size_t index = 0; index < paint.ops.size(); ++index) {
     const auto &op = paint.ops[index];
-    if (op.kind != OverlayPreviewOp::Kind::text ||
-        !(op.text == row->label || op.text.rfind(row->label, 0) == 0))
+    if (op.kind != OverlayPreviewOp::Kind::text || !inside_draft(op))
       continue;
     contrast_line(lines, op.rgb, background, "the background", 4.5);
     const int center_x = op.x + op.width / 2;
@@ -174,12 +161,9 @@ void contrast_line(std::vector<std::string> &lines, const std::uint32_t text,
     bool fill_behind = false;
     for (std::size_t prior = 0; prior < index && !fill_behind; ++prior) {
       const auto &candidate = paint.ops[prior];
-      fill_behind =
-          candidate.kind == OverlayPreviewOp::Kind::fill &&
-          candidate.rgb == row->color && center_x >= candidate.x &&
-          center_x < candidate.x + candidate.width &&
-          center_y >= candidate.y &&
-          center_y < candidate.y + candidate.height;
+      fill_behind = candidate.kind == OverlayPreviewOp::Kind::fill &&
+                    candidate.rgb == row->color &&
+                    op_contains(candidate, center_x, center_y);
     }
     if (fill_behind)
       contrast_line(lines, op.rgb, row->color, "the fill", 4.5);
@@ -196,17 +180,31 @@ void contrast_line(std::vector<std::string> &lines, const std::uint32_t text,
                           std::to_string(width) +
                           (bar_style ? " px bar." : " px card."));
     }
-    if (const auto *edge =
-            enclosing_op(paint, index, OverlayPreviewOp::Kind::stroke)) {
-      for (const std::uint32_t mark : {row->color, edge->rgb}) {
-        const double ratio = rgb_contrast_ratio(mark, background);
-        if (ratio < 3.0)
-          add_line(lines, "Mark " + hex_color(mark) + " is only " +
-                              ratio_text(ratio) +
-                              ":1 against the background (needs 3:1).");
-      }
-    }
     break;
+  }
+  // Marks: the item's colour and the largest edge drawn within the item's
+  // own rectangle (a single bar's outline shrinks with its progress; the
+  // panel's outer edge is not the item's), whether or not a label is drawn.
+  const auto within_draft = [&](const OverlayPreviewOp &op) {
+    return op.x >= draft_rect->left && op.y >= draft_rect->top &&
+           op.x + op.width <= draft_rect->right &&
+           op.y + op.height <= draft_rect->bottom;
+  };
+  const OverlayPreviewOp *edge = nullptr;
+  for (const auto &candidate : paint.ops)
+    if (candidate.kind == OverlayPreviewOp::Kind::stroke &&
+        within_draft(candidate) &&
+        (!edge || candidate.width * candidate.height >
+                      edge->width * edge->height))
+      edge = &candidate;
+  if (edge) {
+    for (const std::uint32_t mark : {row->color, edge->rgb}) {
+      const double ratio = rgb_contrast_ratio(mark, background);
+      if (ratio < 3.0)
+        add_line(lines, "Mark " + hex_color(mark) + " is only " +
+                            ratio_text(ratio) +
+                            ":1 against the background (needs 3:1).");
+    }
   }
   return lines;
 }
@@ -739,7 +737,8 @@ void PanelItemDialog::tick_preview() {
       show_ ? show_->value() : 0, motion_epoch_, now, true);
   motion_epoch_ = staged.epoch;
   preview_->set_paint(staged.paint, staged.width, staged.height,
-                      staged.panel.anchor_x, staged.panel.anchor_y);
+                      staged.panel.anchor_x, staged.panel.anchor_y,
+                      staged.draft_rect);
   arm_preview_timer(staged, now);
 }
 
@@ -764,9 +763,11 @@ void PanelItemDialog::refresh_preview() {
                               ? PreviewBackdropKind::bright
                               : PreviewBackdropKind::dark);
   preview_->set_paint(staged.paint, staged.width, staged.height,
-                      staged.panel.anchor_x, staged.panel.anchor_y);
-  auto new_lines =
-      readability_lines_for(staged.panel, staged.items, staged.paint, draft.id);
+                      staged.panel.anchor_x, staged.panel.anchor_y,
+                      staged.draft_rect);
+  auto new_lines = readability_lines_for(staged.panel, staged.items,
+                                         staged.paint, draft.id,
+                                         staged.draft_rect);
   const bool lines_changed = new_lines != readability_lines_;
   readability_lines_ = std::move(new_lines);
   for (std::size_t line = 0;

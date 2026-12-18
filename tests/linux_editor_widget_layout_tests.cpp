@@ -369,6 +369,16 @@ void main_window_three_slots() {
                first_sidebar_button->y() == content->y() + margin,
            "with no scroll offset the first sidebar button sits at the top margin");
   }
+  {
+    // N11: the scrolling fallback is allowed only when the work area itself
+    // cannot hold the laid content; otherwise the window must have grown.
+    int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
+    Fl::screen_work_area(work_x, work_y, work_w, work_h, window.screen_num());
+    const int decorations = std::max(0, window.decorated_h() - window.h());
+    const int room = work_h - decorations - editor::EditorMenus::bar_height();
+    expect(laid_bottom <= viewport_h || laid_bottom > room,
+           "the editor scrolls only when the work area cannot fit its content");
+  }
   if (laid_bottom <= viewport_h) {
     content->position(0, 0);
     Fl::check();

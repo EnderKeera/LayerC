@@ -89,6 +89,58 @@ void linux_editor_shortcuts_columns() {
              has(Group::list, "Delete", "Remove the selected cooldown") == windows_editor_keys,
          "focused Delete instructions appear only on Windows");
 
+  // N11: an independent baseline of the platform accelerators. A key removed
+  // from the registry cannot vanish from both sides of this check.
+  struct Required {
+    EditorCommand command;
+    int key;
+    std::string_view label;
+  };
+  const std::array<Required, 21> required{{
+      {EditorCommand::new_profile, FL_CTRL | 'n', "Ctrl+N"},
+      {EditorCommand::import_profiles, FL_CTRL | 'o', "Ctrl+O"},
+      {EditorCommand::export_json, FL_CTRL | FL_SHIFT | 'e', "Ctrl+Shift+E"},
+      {EditorCommand::export_pack, FL_CTRL | FL_ALT | FL_SHIFT | 'e', "Ctrl+Alt+Shift+E"},
+      {EditorCommand::save, FL_CTRL | 's', "Ctrl+S"},
+      {EditorCommand::save_as, FL_CTRL | FL_SHIFT | 's', "Ctrl+Shift+S"},
+      {EditorCommand::close, FL_CTRL | 'q', "Ctrl+Q"},
+      {EditorCommand::undo, FL_CTRL | 'z', "Ctrl+Z"},
+      {EditorCommand::redo, FL_CTRL | FL_SHIFT | 'z', "Ctrl+Shift+Z"},
+      {EditorCommand::redo, FL_CTRL | 'y', "Ctrl+Y"},
+      {EditorCommand::rename, FL_F + 2, "F2"},
+      {windows_editor_keys ? EditorCommand::duplicate_cooldown : EditorCommand::duplicate,
+       FL_CTRL | 'd', "Ctrl+D"},
+      {EditorCommand::profile_page, FL_CTRL | '1', "Ctrl+1"},
+      {EditorCommand::cooldown_page, FL_CTRL | '2', "Ctrl+2"},
+      {EditorCommand::binding_page, FL_CTRL | '3', "Ctrl+3"},
+      {EditorCommand::panel_page, FL_CTRL | '4', "Ctrl+4"},
+      {EditorCommand::visual_page, FL_CTRL | '6', "Ctrl+6"},
+      {EditorCommand::advanced_view, FL_CTRL | FL_SHIFT | 'a', "Ctrl+Shift+A"},
+      {EditorCommand::options, FL_CTRL | ',', "Ctrl+,"},
+      {EditorCommand::tasks, FL_CTRL | 't', "Ctrl+T"},
+      {EditorCommand::shortcuts_help, FL_F + 1, "F1"},
+  }};
+  for (const auto &want : required) {
+    // Dispatch resolves a key to exactly one command, and it is this one.
+    int owners = 0;
+    const EditorCommandSpec *owner = nullptr;
+    for (const auto &spec : editor_command_specs())
+      if (spec.shortcut == want.key || spec.alternate_shortcut == want.key) {
+        ++owners;
+        owner = &spec;
+      }
+    expect(owners == 1 && owner->command == want.command,
+           "required accelerator dispatches its command: " + std::string(want.label));
+    if (!owner) continue;
+    std::string action = owner->label;
+    std::erase(action, '&');
+    expect(fl_shortcut_label(static_cast<unsigned>(want.key)) == want.label &&
+               std::ranges::count_if(rows, [&](const auto &row) {
+                 return row.keys == want.label && row.action == action;
+               }) == 1,
+           "required accelerator is listed in help: " + std::string(want.label));
+  }
+
   for (const auto &spec : editor_command_specs()) {
     if (!spec.shortcut && !spec.alternate_shortcut) continue;
     std::string action = spec.label;

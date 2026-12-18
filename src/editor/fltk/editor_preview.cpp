@@ -71,12 +71,8 @@ PreviewCorner PanelPreview::corner() const {
 PanelPreview::PanelPreview(int x, int y, int width, int height, EditorApp &app)
     : Fl_Widget(x, y, width, height, "Local panel preview"), app_(app) {
   accessibility::set_accessible_role(*this, a11y::Role::canvas);
-  if constexpr (windows_editor_keys)
-    accessibility::describe_with_tooltip(*this,
-        "Drag the selected bar. Arrow keys nudge it one target pixel (Shift: ten).");
-  else
-    accessibility::set_accessible_description(*this,
-        "Drag a panel to change its anchor. The Panel fields edit the same values.");
+  accessibility::describe_with_tooltip(*this,
+      "Drag the selected bar. Arrow keys nudge it one target pixel (Shift: ten).");
   // The Preview role's default; Appearance may override it.
   color(token_color(current_editor_tokens().input));
 }
@@ -147,10 +143,18 @@ void PanelPreview::draw() {
           (!next || *view.presentation.next_wakeup < *next))
         next = view.presentation.next_wakeup;
       if (panel.id == app_.selected_panel()) {
-        fl_color(token_color(current_editor_tokens().accent));
-        fl_rect(placed.left, placed.top,
-                static_cast<int>(placed.geometry.size.width * placed.scale),
-                static_cast<int>(placed.geometry.size.height * placed.scale));
+        // The renderer's edit-mode outline, drawn inside the placed rect so
+        // the clip at the widget edge cannot halve it.
+        const int outline_width = core::overlay_metrics.edit_selection_width;
+        const int outline_inset = outline_width / 2;
+        const int outline_w = static_cast<int>(placed.geometry.size.width * placed.scale);
+        const int outline_h = static_cast<int>(placed.geometry.size.height * placed.scale);
+        fl_color(token_color(core::overlay_palette.edit_selection));
+        fl_line_style(FL_SOLID, outline_width);
+        fl_rect(placed.left + outline_inset, placed.top + outline_inset,
+                std::max(0, outline_w - outline_inset * 2),
+                std::max(0, outline_h - outline_inset * 2));
+        fl_line_style(0);
       }
     }
   }
@@ -178,9 +182,8 @@ void PanelPreview::draw() {
       }
     }
   }
-  if constexpr (windows_editor_keys)
-    if (Fl::focus() == this && Fl::visible_focus())
-      draw_editor_focus(x(), y(), w(), h());
+  if (Fl::focus() == this && Fl::visible_focus())
+    draw_editor_focus(x(), y(), w(), h());
   fl_pop_clip();
   if (next && visible_r()) {
     const SteadyTimeout::Clock::duration minimum = std::chrono::milliseconds{1};
@@ -242,18 +245,16 @@ bool PanelPreview::nudge(const int key) {
 }
 
 int PanelPreview::handle(int event) {
-  if constexpr (windows_editor_keys) {
-    if (event == FL_FOCUS || event == FL_UNFOCUS) {
-      redraw();
-      return event == FL_UNFOCUS || app_.session.has_document();
-    }
-    if (event == FL_KEYDOWN && Fl::focus() == this && app_.session.has_document() &&
-        nudge(Fl::event_key()))
-      return 1;
+  if (event == FL_FOCUS || event == FL_UNFOCUS) {
+    redraw();
+    return event == FL_UNFOCUS || app_.session.has_document();
   }
+  if (event == FL_KEYDOWN && Fl::focus() == this && app_.session.has_document() &&
+      nudge(Fl::event_key()))
+    return 1;
   if (!app_.session.has_document()) return Fl_Widget::handle(event);
   if (event == FL_PUSH && Fl::event_button() == FL_LEFT_MOUSE) {
-    if constexpr (windows_editor_keys) take_focus();
+    take_focus();
     if (!app_.apply_fields()) return 1;
     const auto frame = corner().frame;
     for (const auto &panel : app_.session.document().profile().panels) {

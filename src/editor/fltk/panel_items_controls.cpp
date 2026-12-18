@@ -14,6 +14,7 @@
 #include <FL/fl_draw.H>
 
 #include <algorithm>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -215,6 +216,7 @@ void PanelItemsControls::place(const int x, const int y, const int width, const 
 
 void PanelItemsControls::show(const core::GameProfile &profile,
                               const std::optional<std::size_t> panel) {
+  for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{group_, items_}) widget->activate();
   const int selection = items_->value();
   items_->clear();
   if (panel) {
@@ -227,13 +229,22 @@ void PanelItemsControls::show(const core::GameProfile &profile,
     }
     if (items_->size()) items_->value(std::clamp(selection, 1, items_->size()));
   }
-  select();
+  // A list rebuild only recomputes the action reasons; it never retargets
+  // the cooldown selection or slot groups while typing.
+  update_reasons();
 }
 
-void PanelItemsControls::clear_reason() {
+void PanelItemsControls::clear() {
+  items_->clear();
+  reason_->copy_label("");
   reason_->hide();
   for (auto *button : {add_, edit_, remove_})
     accessibility::describe_with_tooltip(*button, "");
+  // The list lives in the sidebar, outside the deactivated panel page, so it
+  // is deactivated here (each control too, matching the page's own walk).
+  for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{
+           group_, items_, add_, edit_, remove_, up_, down_})
+    widget->deactivate();
 }
 
 std::optional<std::size_t> PanelItemsControls::selected() const {
@@ -242,7 +253,37 @@ std::optional<std::size_t> PanelItemsControls::selected() const {
   return static_cast<std::size_t>(row - 1);
 }
 
+bool PanelItemsControls::sync_cooldown_view() {
+  const auto panel = app_.panel_index();
+  const auto row = selected();
+  if (!panel || !row || !app_.session.has_document()) return false;
+  const auto &profile = app_.session.document().profile();
+  if (*panel >= profile.panels.size()) return false;
+  const auto &value = profile.panels[*panel];
+  if (*row >= row_count(value)) return false;
+  const auto item = row_item(value, *row);
+  if (const auto *cooldown = std::get_if<core::CooldownItem>(&item.content))
+    app_.panel_item_cooldown_selected(cooldown->cooldown_id);
+  else
+    app_.panel_item_noncooldown_selected();
+  return true;
+}
+
 void PanelItemsControls::select() {
+  const auto previous = selection_;
+  if (!app_.apply_fields()) {
+    if (previous && *previous < static_cast<std::size_t>(items_->size()))
+      items_->value(static_cast<int>(*previous + 1));
+    update_reasons();
+    return;
+  }
+  app_.session.end_text_edit();
+  selection_ = selected();
+  sync_cooldown_view();
+  update_reasons();
+}
+
+void PanelItemsControls::update_reasons() {
   const auto index = app_.panel_index();
   const auto *panel = index ? &app_.session.document().profile().panels[*index] : nullptr;
   const auto row = selected();
@@ -266,6 +307,7 @@ void PanelItemsControls::select() {
   const auto line = reason_line(full, opaque, last);
   reason_->copy_label(line.c_str());
   if (line.empty()) reason_->hide(); else reason_->show();
+  selection_ = selected();
 }
 
 void PanelItemsControls::edit(const bool adding) {
@@ -330,6 +372,8 @@ void PanelItemsControls::remove() {
         return failure ? std::optional<std::string>(failure->message) : std::nullopt;
       });
   app_.refresh();
+  sync_cooldown_view();
+  update_reasons();
   app_.report(error ? StatusKind::failure : StatusKind::success,
               error.value_or("Overlay item removed."));
 }

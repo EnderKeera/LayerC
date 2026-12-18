@@ -29,6 +29,9 @@ public:
   void place_error_line();
   // Create the optional error line as a sibling in the field's owning group.
   void add_error_line();
+  // Height layout must reserve below the field for its error line, measured
+  // at the current body size (0 without an error line).
+  [[nodiscard]] int error_height() const;
   void error(std::string_view message);
 
 private:

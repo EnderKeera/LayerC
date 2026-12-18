@@ -14,6 +14,7 @@
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
+#include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Widget.H>
 #include <FL/fl_draw.H>
 
@@ -143,6 +144,19 @@ void place_field_error_line(Fl_Widget *field) {
   if (auto *number = dynamic_cast<kit::NumberField *>(field))
     number->place_error_line();
 }
+
+// Extra advance so a field's error line, painted below it, never reaches the
+// next row: the error height beyond the clearance the row already leaves.
+// Reserved whether or not an error is shown, so both passes agree.
+int error_reserve(const Fl_Widget *field, const int clearance) {
+  const auto *number = dynamic_cast<const kit::NumberField *>(field);
+  return number ? std::max(0, number->error_height() - clearance) : 0;
+}
+
+// The space a row_pitch advance leaves below a field of this height.
+int row_clearance(const int height) {
+  return kit::metric(kit::Metric::row_pitch) - height;
+}
 } // namespace
 
 void RowFlow::row(Fl_Widget *field, const int field_w) {
@@ -173,7 +187,7 @@ void RowFlow::row(Fl_Widget *field, const int field_w) {
       field->resize(x_, y_ + reserve, w, field_height(field));
       place_field_error_line(field);
     }
-    y_ += reserve + field_height(field) + gap;
+    y_ += reserve + field_height(field) + gap + error_reserve(field, gap);
     return;
   }
   const int available = width_ - label_col_;
@@ -184,7 +198,8 @@ void RowFlow::row(Fl_Widget *field, const int field_w) {
     field->resize(x_ + label_col_, y_, w, field_height(field));
     place_field_error_line(field);
   }
-  y_ += kit::metric(kit::Metric::row_pitch);
+  y_ += kit::metric(kit::Metric::row_pitch) +
+        error_reserve(field, row_clearance(field_height(field)));
 }
 
 void RowFlow::row_with_buttons(Fl_Widget *field,
@@ -232,7 +247,8 @@ void RowFlow::row_with_buttons(Fl_Widget *field,
       bx += bw + gap;
     }
   }
-  y_ += kit::metric(kit::Metric::row_pitch);
+  y_ += kit::metric(kit::Metric::row_pitch) +
+        (wrap ? 0 : error_reserve(field, row_clearance(height)));
 }
 
 void RowFlow::pair(Fl_Widget *left, Fl_Widget *right) {
@@ -272,7 +288,10 @@ void RowFlow::pair(Fl_Widget *left, Fl_Widget *right) {
       place_field_error_line(right);
     }
   }
-  y_ += kit::metric(kit::Metric::row_pitch);
+  const auto pair_reserve = [&](const Fl_Widget *field) {
+    return shown(field) ? error_reserve(field, row_clearance(field_height(field))) : 0;
+  };
+  y_ += kit::metric(kit::Metric::row_pitch) + std::max(pair_reserve(left), pair_reserve(right));
 }
 
 void RowFlow::plain(Fl_Widget *widget, const int width) {
@@ -312,6 +331,12 @@ int layout_main_window(EditorApp &app) {
   Fl_Scroll *content = app.content;
   if (content == nullptr)
     return 0;
+  // The menu strip and the scroll viewport share one body-scaled height, so
+  // a body or Text size change keeps the strip and viewport consistent.
+  const int bar_h = EditorMenus::bar_height();
+  if (app.menus != nullptr)
+    app.menus->bar().resize(0, 0, app.window.w(), bar_h);
+  content->resize(0, bar_h, app.window.w(), std::max(0, app.window.h() - bar_h));
   const int ox = content->x() - content->xposition();
   const int oy = content->y() - content->yposition();
   const int margin = kit::metric(kit::Metric::margin);
@@ -351,11 +376,19 @@ int layout_main_window(EditorApp &app) {
     place_into(flow);
     return flow.y();
   };
-  const int fields_h = measure(probe_w, [&](RowFlow &f) { cooldown.place_fields(f); });
+  // A hidden slot group (a non-cooldown panel item is selected) takes no
+  // room in either pass; its widgets keep their values untouched.
+  const bool fields_shown =
+      cooldown.fields_group() != nullptr && cooldown.fields_group()->visible() != 0;
+  const bool visual_shown =
+      visual.group() != nullptr && visual.group()->visible() != 0;
+  const int fields_h = fields_shown
+      ? measure(probe_w, [&](RowFlow &f) { cooldown.place_fields(f); }) : 0;
   const int binding_h =
       binding_shown ? measure(probe_w, [&](RowFlow &f) { binding.place(f); }) : 0;
   const int slot1_h = fields_h + (binding_shown ? section_gap + binding_h : 0);
-  const int visual_h = measure(probe_w, [&](RowFlow &f) { visual.place(f); });
+  const int visual_h = visual_shown
+      ? measure(probe_w, [&](RowFlow &f) { visual.place(f); }) : 0;
   const int panel_h = measure(probe_w, [&](RowFlow &f) { panel.place(f, !wide); });
   const int top_h = measure(row_w, [&](RowFlow &f) { profile.place(f); });
 
@@ -475,8 +508,10 @@ int layout_main_window(EditorApp &app) {
 
   { // Slot 1: cooldown fields, then the binding list while advanced shows.
     resize_group(cooldown.fields_group(), slot1_x + ox, settings_top + oy, slot1_w, fields_h);
-    RowFlow flow(slot1_x + ox, settings_top + oy, slot1_w, true);
-    cooldown.place_fields(flow);
+    if (fields_shown) {
+      RowFlow flow(slot1_x + ox, settings_top + oy, slot1_w, true);
+      cooldown.place_fields(flow);
+    }
     if (binding_shown) {
       binding.group()->show();
       const int bind_top = settings_top + fields_h + section_gap;
@@ -492,8 +527,9 @@ int layout_main_window(EditorApp &app) {
   }
 
   // Slot 2: the visual trigger group.
-  resize_group(visual.group(), slot2_x + ox, slot2_top + oy, slot2_w, slot2_h);
-  {
+  resize_group(visual.group(), slot2_x + ox, slot2_top + oy, slot2_w,
+               visual_shown ? slot2_h : 0);
+  if (visual_shown) {
     RowFlow flow(slot2_x + ox, slot2_top + oy, slot2_w, true);
     flow.set_bottom(slot2_top + slot2_h + oy);
     visual.place(flow);
@@ -570,7 +606,7 @@ void EditorWindow::check_viewport(void *data) {
 void EditorApp::relayout_main() {
   const int needed = layout_main_window(*this);
   EditorWindow &win = window;
-  const int viewport_h = win.h() - EditorMenus::bar_height;
+  const int viewport_h = win.h() - EditorMenus::bar_height();
   const int delta = needed - viewport_h;
   if (delta <= 0)
     return;

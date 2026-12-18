@@ -1,6 +1,7 @@
 #pragma once
 
 #include "layerc/core/automation.hpp"
+#include "layerc/core/panel_geometry.hpp"
 #include "layerc/core/panel_presentation.hpp"
 #include "layerc/core/profile.hpp"
 #include "platform/overlay_preview.hpp"
@@ -23,6 +24,10 @@ struct StagedItemPreview {
   OverlayPreviewPaint paint;
   int width{};
   int height{};
+  // The draft's own item rectangle in panel pixels (from panel_geometry),
+  // used to frame it in the well and to find its paint by position rather
+  // than by label. Empty when the draft is not presented.
+  std::optional<core::PanelRect> draft_rect;
   std::string name;
   std::string state_word;
   core::TimePoint epoch{};
