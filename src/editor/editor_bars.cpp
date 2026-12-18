@@ -201,10 +201,11 @@ void EditorWindow::follow_cooldown_bar() {
 void EditorWindow::split_independent_bars() {
   // The split itself is shared with the Linux editor.
   std::optional<std::size_t> first_split;
-  (void)apply_profile_change(
-      ChangeKind::immediate, [&](layerc::core::GameProfile &profile) {
-        first_split = split_grouped_bars(profile, preview_target_size().cy);
-      });
+  if (!apply_profile_change(
+          ChangeKind::immediate, [&](layerc::core::GameProfile &profile) {
+            first_split = split_grouped_bars(profile, preview_target_size().cy);
+          }))
+    return;
   if (!first_split) { set_status(L"Bars are already independent; legacy groups were left unchanged."); return; }
   refresh_bar_list(*first_split);
   set_status(L"Split grouped bars into independently positioned cooldown bars.");

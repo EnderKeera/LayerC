@@ -5,6 +5,7 @@
 #include "editor_layout_rules.hpp"
 #include "editor_window.hpp"
 #include "panel_items.hpp"
+#include "profile_edit.hpp"
 #include "static_style.hpp"
 
 #include "editor_resource.h"
@@ -688,9 +689,7 @@ LRESULT EditorWindow::handle_main_message(const HWND window, const UINT message,
     const bool has_grouped_bars =
         std::ranges::any_of(document_.profile().panels,
                             [](const layerc::core::Panel &panel) {
-                              return panel.style ==
-                                         layerc::core::PanelStyle::bar &&
-                                     panel.cooldown_ids.size() > 1;
+                              return layerc::editor::can_split_grouped_bar(panel);
                             });
     const auto enable_item = [popup](const UINT item, const bool enabled) {
       EnableMenuItem(popup, item,

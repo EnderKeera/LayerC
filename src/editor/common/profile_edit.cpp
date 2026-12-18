@@ -1,5 +1,7 @@
 #include "profile_edit.hpp"
 
+#include "editor_palette.hpp"
+
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -23,7 +25,7 @@ layerc::core::GameProfile make_new_profile() {
   profile.panels.push_back({.id = "main",
                             .name = "Main",
                             .style = PanelStyle::bar,
-                            .bar = {},
+                            .bar = new_bar_appearance(),
                             .anchor_x = 0.5,
                             .anchor_y = 0.75,
                             .cooldown_ids = {"ability"}});
@@ -65,6 +67,25 @@ std::string unique_panel_id(
   });
 }
 
+layerc::core::BarAppearance new_bar_appearance() {
+  layerc::core::BarAppearance appearance;
+  appearance.fill_color = palette_gray.value;
+  appearance.background_color = layerc::core::overlay_palette.window_backdrop;
+  appearance.text_color = palette_ice_white.value;
+  return appearance;
+}
+
+bool can_split_grouped_bar(const layerc::core::Panel &panel) {
+  if (panel.style != layerc::core::PanelStyle::bar) return false;
+  if (panel.items) {
+    return panel.items->size() > 1 &&
+           std::ranges::all_of(*panel.items, [](const layerc::core::OverlayItem &item) {
+             return std::holds_alternative<layerc::core::CooldownItem>(item.content);
+           });
+  }
+  return panel.cooldown_ids.size() > 1;
+}
+
 std::optional<std::size_t>
 split_grouped_bars(layerc::core::GameProfile &profile, const long target_height) {
   using layerc::core::Panel;
@@ -73,24 +94,46 @@ split_grouped_bars(layerc::core::GameProfile &profile, const long target_height)
   std::optional<std::size_t> first_split;
   const auto height = static_cast<double>(std::max(1L, target_height));
   for (const auto &panel : profile.panels) {
-    if (panel.items || panel.style != layerc::core::PanelStyle::bar ||
-        panel.cooldown_ids.size() <= 1) {
+    if (!can_split_grouped_bar(panel)) {
       split.push_back(panel);
       continue;
     }
     const double offset =
         (static_cast<double>(panel.bar.height) + layerc::core::overlay_metrics.spacing) / height;
-    const auto count = static_cast<double>(panel.cooldown_ids.size());
-    for (std::size_t index = 0; index < panel.cooldown_ids.size(); ++index) {
-      auto bar = panel;
-      const auto &cooldown = panel.cooldown_ids[index];
-      bar.id = unique_panel_id(panel.id + "-" + cooldown, profile.panels, &split);
-      bar.name = panel.name + " " + cooldown;
-      bar.cooldown_ids = {cooldown};
-      bar.anchor_y = std::clamp(
-          panel.anchor_y + (static_cast<double>(index) - (count - 1.0) / 2.0) * offset, 0.0, 1.0);
+    const auto stack = [&](const std::size_t index, const double count) {
+      return std::clamp(panel.anchor_y +
+                            (static_cast<double>(index) - (count - 1.0) / 2.0) * offset,
+                        0.0, 1.0);
+    };
+    // One order/offset/ID loop for both source forms; only the source
+    // selection and the single-entry assignment differ. The template
+    // panel has its typed items and legacy vector cleared once, outside
+    // the loop, so no iteration copies the full typed list. Typed items
+    // are authoritative (metadata and extensions preserved; the
+    // serializer re-derives the legacy projection).
+    auto bar = panel;
+    bar.items.reset();
+    bar.cooldown_ids.clear();
+    const bool typed = panel.items.has_value();
+    const std::size_t total =
+        typed ? panel.items->size() : panel.cooldown_ids.size();
+    const auto count = static_cast<double>(total);
+    for (std::size_t index = 0; index < total; ++index) {
+      auto result = bar;
+      std::string cooldown;
+      if (typed) {
+        const auto item = panel.items->at(index);
+        cooldown = std::get<layerc::core::CooldownItem>(item.content).cooldown_id;
+        result.items = std::vector<layerc::core::OverlayItem>{item};
+      } else {
+        cooldown = panel.cooldown_ids[index];
+        result.cooldown_ids = {cooldown};
+      }
+      result.id = unique_panel_id(panel.id + "-" + cooldown, profile.panels, &split);
+      result.name = panel.name + " " + cooldown;
+      result.anchor_y = stack(index, count);
       if (!first_split) first_split = split.size();
-      split.push_back(std::move(bar));
+      split.push_back(std::move(result));
     }
   }
   if (first_split) profile.panels = std::move(split);

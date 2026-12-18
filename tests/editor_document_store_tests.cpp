@@ -2,6 +2,8 @@
 #include "binding_capture.hpp"
 #include "document_commit.hpp"
 #include "editor_document_store_fixture.hpp"
+#include "editor_color.hpp"
+#include "editor_palette.hpp"
 #include "profile_document.hpp"
 #include "profile_edit.hpp"
 #include "test_support.hpp"
@@ -424,6 +426,47 @@ void profile_edit_contracts() {
          "a new draft must name its application before it can be saved");
   profile.game.executable_name = "game.exe";
   expect(!validate_profile(profile), "a new profile with an application is valid");
+  {
+    const auto appearance = layerc::editor::new_bar_appearance();
+    const auto &bar = profile.panels.front().bar;
+    expect(bar == appearance &&
+               appearance.fill_color == layerc::editor::palette_gray.value &&
+               appearance.text_color == layerc::editor::palette_ice_white.value &&
+               appearance.background_color == layerc::core::overlay_palette.window_backdrop &&
+               appearance.border_color == BarAppearance{}.border_color,
+           "a new draft bar uses the shared Gray and Ice white appearance");
+    expect(layerc::editor::rgb_contrast_ratio(appearance.text_color,
+                                                appearance.fill_color) >= 4.5 &&
+               layerc::editor::rgb_contrast_ratio(appearance.text_color,
+                                                    appearance.background_color) >= 4.5 &&
+               layerc::editor::rgb_contrast_ratio(appearance.fill_color,
+                                                    appearance.background_color) >= 3.0 &&
+               layerc::editor::rgb_contrast_ratio(appearance.border_color,
+                                                    appearance.background_color) >= 3.0,
+           "the new bar appearance meets text and mark contrast on its fills");
+    const auto named = [](const layerc::editor::PaletteColor &entry,
+                          const layerc::editor::PaletteColor &wanted) {
+      return entry.value == wanted.value &&
+             std::string_view(entry.name) == std::string_view(wanted.name);
+    };
+    expect(std::ranges::any_of(layerc::editor::color_palette,
+                                 [&](const auto &entry) {
+                                   return named(entry, layerc::editor::palette_gray);
+                                 }) &&
+               std::ranges::any_of(layerc::editor::color_palette,
+                                   [&](const auto &entry) {
+                                     return named(entry, layerc::editor::palette_ice_white);
+                                   }),
+           "the shared palette reuses the named Gray and Ice white entries");
+    auto loaded = profile;
+    loaded.panels.front().bar.fill_color = 0x102030;
+    loaded.panels.front().bar.text_color = 0x405060;
+    const auto reparsed = parse_profile_json(serialize_profile_json(loaded));
+    const auto *roundtripped = std::get_if<GameProfile>(&reparsed);
+    expect(roundtripped && roundtripped->panels.front().bar.fill_color == 0x102030 &&
+               roundtripped->panels.front().bar.text_color == 0x405060,
+           "loaded bar appearances are never rewritten to the new-bar defaults");
+  }
   profile.game.executable_name.clear();
   expect(layerc::editor::profile_list_text(profile) == "New Profile",
          "a plain profile lists by name");

@@ -27,7 +27,7 @@ void sync_and_typed_removal() {
   auto profile = base();
   profile.panels.front().cooldown_ids.clear();
   profile.panels.front().items = std::vector<OverlayItem>{
-      {.id = "counter", .content = CounterItem{.variable = "stacks"}}};
+      {.id = "counter", .content = CounterItem{.variable = "stacks", .max = std::nullopt, .display = CounterDisplay::number}}};
   sync_bar_panels(profile);
   expect(profile.panels.size() == 1 && profile.panels[0].items->size() == 2 &&
              profile.panels[0].items->front().id == "counter" &&
@@ -35,7 +35,7 @@ void sync_and_typed_removal() {
          "sync retains typed non-cooldown rows and appends a missing cooldown with an ID");
   const auto before = profile;
   expect(!split_grouped_bars(profile, 1000) && profile == before,
-         "split grouped bars does not rewrite typed panels");
+         "split grouped bars does not rewrite mixed typed panels");
   profile.cooldowns.front().active_duration = Milliseconds{1000};
   profile.panels.front().items->push_back(
       {.id = "active", .content = CooldownActiveTimerItem{"ability"}});
@@ -117,8 +117,153 @@ void preset_collisions() {
 }
 } // namespace
 
+void auto_created_bar_appearance() {
+  auto profile = base();
+  profile.panels.clear();
+  sync_bar_panels(profile);
+  expect(profile.panels.size() == 1 && profile.panels.front().bar == new_bar_appearance(),
+         "an auto-created bar uses the new appearance");
+  auto loaded = base();
+  loaded.panels.front().bar.fill_color = 0x102030;
+  sync_bar_panels(loaded);
+  expect(loaded.panels.front().bar.fill_color == 0x102030 &&
+             loaded.panels.front().bar != new_bar_appearance(),
+         "sync never rewrites a loaded bar appearance");
+}
+
+GameProfile typed_grouped_profile() {
+  auto profile = base();
+  auto second = profile.cooldowns.front();
+  second.id = "other";
+  second.name = "Other";
+  profile.cooldowns.push_back(second);
+  profile.bindings.push_back({.cooldown_id = "other",
+      .chord = InputChord{{{InputDevice::keyboard, 0x13, 0}}}});
+  OverlayItem first;
+  first.id = "row-a";
+  first.content = CooldownItem{"ability"};
+  first.color = 0x112233U;
+  OverlayItem second_item;
+  second_item.id = "row-b";
+  second_item.content = CooldownItem{"other"};
+  second_item.extra_fields.emplace("future", json::Value(true));
+  auto &panel = profile.panels.front();
+  panel.items = std::vector<OverlayItem>{first, second_item};
+  panel.cooldown_ids = {"stale"};
+  panel.bar.height = 18;
+  panel.anchor_y = 0.75;
+  return profile;
+}
+
+void typed_split_contracts() {
+  auto profile = typed_grouped_profile();
+  const auto first_item = profile.panels.front().items->at(0);
+  const auto second_item = profile.panels.front().items->at(1);
+  expect(can_split_grouped_bar(profile.panels.front()),
+         "an all-cooldown typed bar can split despite a stale legacy vector");
+  const auto first = split_grouped_bars(profile, 240);
+  expect(first == 0U && profile.panels.size() == 2 &&
+             profile.panels[0].items && *profile.panels[0].items ==
+                 std::vector<OverlayItem>{first_item} &&
+             profile.panels[1].items && *profile.panels[1].items ==
+                 std::vector<OverlayItem>{second_item} &&
+             profile.panels[0].cooldown_ids.empty() &&
+             profile.panels[1].cooldown_ids.empty(),
+         "typed split preserves every item, clears the legacy vector");
+  expect(profile.panels[0].id == "main-ability" &&
+             profile.panels[1].id == "main-other" &&
+             std::abs(profile.panels[0].anchor_y - 0.70) < 1e-9 &&
+             std::abs(profile.panels[1].anchor_y - 0.80) < 1e-9 &&
+             profile.panels[0].bar.height == 18,
+         "typed split keeps unique ids, order, offsets and layout");
+  // Duplicate cooldown sources still split into one bar per item.
+  auto duplicated = typed_grouped_profile();
+  duplicated.panels.front().items->at(1).content = CooldownItem{"ability"};
+  expect(can_split_grouped_bar(duplicated.panels.front()) &&
+             split_grouped_bars(duplicated, 240) == 0U &&
+             duplicated.panels.size() == 2 &&
+             duplicated.panels[0].id == "main-ability" &&
+             duplicated.panels[1].id == "main-ability-2",
+         "duplicate typed cooldown sources split with unique panel ids");
+  // Mixed, opaque, single-item and non-bar typed panels never split.
+  auto mixed = typed_grouped_profile();
+  mixed.panels.front().items->at(1).content =
+      CounterItem{.variable = "stacks", .max = std::nullopt, .display = CounterDisplay::number};
+  const auto mixed_before = mixed;
+  expect(!can_split_grouped_bar(mixed.panels.front()) &&
+             !split_grouped_bars(mixed, 240) && mixed == mixed_before,
+         "a mixed typed panel is left untouched");
+  auto opaque = typed_grouped_profile();
+  opaque.panels.front().items->at(1).content =
+      OpaqueOverlayItem{json::Value(json::Value::Object{
+          {"kind", json::Value(std::string("future-kind"))}})};
+  const auto opaque_before = opaque;
+  expect(!can_split_grouped_bar(opaque.panels.front()) &&
+             !split_grouped_bars(opaque, 240) && opaque == opaque_before,
+         "an opaque typed panel is left untouched");
+  auto single = typed_grouped_profile();
+  single.panels.front().items->pop_back();
+  expect(!can_split_grouped_bar(single.panels.front()),
+         "a single typed cooldown item cannot split");
+  auto card = typed_grouped_profile();
+  card.panels.front().style = PanelStyle::card;
+  expect(!can_split_grouped_bar(card.panels.front()),
+         "a typed card panel cannot split");
+  // Legacy panels keep the existing predicate behavior.
+  auto legacy = base();
+  legacy.panels.front().cooldown_ids.push_back("stale-copy");
+  expect(can_split_grouped_bar(legacy.panels.front()),
+         "a grouped legacy bar can split");
+}
+
+void typed_split_history_contracts() {
+  ProfileDocument document;
+  auto grouped = typed_grouped_profile();
+  grouped.id = "fixture";
+  document.start_draft(grouped, DraftOrigin::fresh);
+  const auto before = document.profile();
+  const auto refused = document.edit_profile_and_automation(
+      [](auto &candidate, auto &) -> std::optional<std::string> {
+        (void)split_grouped_bars(candidate, 240);
+        return std::string("refused by test");
+      },
+      DocumentChangeKind::immediate);
+  expect(refused.status == ModuleEditStatus::refused &&
+             document.profile() == before && !document.can_undo(),
+         "a refused split changes neither the profile nor history");
+  const CompanionProfile companion{.profile_id = before.id,
+                                    .slots = {{.slot_index = 0, .panel_id = "main"}}};
+  expect(!validate_companion_profile(companion, before),
+         "the companion module is valid for the grouped profile");
+  const auto blocked = document.edit_profile_and_automation(
+      [](auto &candidate, auto &) -> std::optional<std::string> {
+        (void)split_grouped_bars(candidate, 240);
+        return {};
+      },
+      DocumentChangeKind::immediate, &companion);
+  expect(blocked.status == ModuleEditStatus::invalid &&
+             blocked.message ==
+                 "The edit would invalidate the read-only Game Bar companion module." &&
+             document.profile() == before && !document.can_undo(),
+         "a split that breaks the read-only Game Bar link is refused without history");
+  const auto applied = document.edit_profile_and_automation(
+      [](auto &candidate, auto &) -> std::optional<std::string> {
+        (void)split_grouped_bars(candidate, 240);
+        return {};
+      },
+      DocumentChangeKind::immediate);
+  expect(applied.accepted() && document.profile().panels.size() == 2 &&
+             document.can_undo(),
+         "an accepted typed split is one edit");
+  expect(document.undo() && document.profile() == before,
+         "one Undo restores the grouped typed panel");
+}
+
 void editor_panel_item_additional_contracts() {
   sync_and_typed_removal();
   atomic_refusals();
   preset_collisions();
+  auto_created_bar_appearance();
+  typed_split_contracts();
+  typed_split_history_contracts();
 }

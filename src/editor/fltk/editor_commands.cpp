@@ -687,9 +687,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        +[](const EditorApp &app) {
          return app.session.has_document() &&
                 std::ranges::any_of(app.session.document().profile().panels,
-                    [](const auto &panel) {
-                      return panel.style == core::PanelStyle::bar && panel.cooldown_ids.size() > 1;
-                    });
+                    [](const auto &panel) { return can_split_grouped_bar(panel); });
        },
        +[](EditorApp &app) {
          if (!app.apply_fields()) return;

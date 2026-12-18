@@ -191,6 +191,7 @@ void sync_bar_panels(layerc::core::GameProfile &profile,
       panel.id = unique_panel_id(cooldown->id + "-bar", profile.panels);
       panel.name = cooldown->name;
       panel.style = PanelStyle::bar;
+      panel.bar = new_bar_appearance();
       panel.anchor_x = 0.5;
       panel.anchor_y = std::clamp(
           0.2 + 0.10 * static_cast<double>(profile.cooldowns.size() - 1U), 0.0, 1.0);
@@ -201,7 +202,7 @@ void sync_bar_panels(layerc::core::GameProfile &profile,
   }
   if (profile.panels.empty())
     profile.panels.push_back({.id = "main", .name = "Main", .style = PanelStyle::bar,
-                              .bar = {}, .cooldown_ids = {}});
+                              .bar = new_bar_appearance(), .cooldown_ids = {}});
   const std::string_view required = added.value_or(profile.cooldowns.front().id);
   if (std::ranges::none_of(profile.panels, [&](const auto &panel) {
         return panel_has_cooldown(panel, required);

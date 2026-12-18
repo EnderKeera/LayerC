@@ -624,6 +624,35 @@ void split_grouped_bars_creates_independent_panels_in_one_edit() {
   app.command(editor::EditorCommand::undo);
   expect(app.session.document().profile() == original && !app.session.can_undo(),
          "only the earlier seed edit precedes the split");
+  // Typed all-cooldown panels split through the same command.
+  if (expect(!app.session.edit([](auto &profile) {
+        auto second = profile.cooldowns.front();
+        second.id = "other";
+        second.name = "Other ability";
+        profile.cooldowns.push_back(std::move(second));
+        profile.panels.front().items = std::vector<core::OverlayItem>{
+            {.id = "row-a", .content = core::CooldownItem{"ability"}},
+            {.id = "row-b", .content = core::CooldownItem{"other"}}};
+      }), "seed one typed bar with two cooldown items")) {
+    app.refresh();
+    const auto typed = app.session.document().profile();
+    expect(app.command_enabled(editor::EditorCommand::split_bars),
+           "a typed grouped bar enables Split grouped bars");
+    app.command(editor::EditorCommand::split_bars);
+    const auto &typed_panels = app.session.document().profile().panels;
+    expect(typed_panels.size() == 2 && typed_panels[0].items &&
+               typed_panels[0].items->size() == 1 &&
+               typed_panels[0].items->front().id == "row-a" &&
+               typed_panels[1].items &&
+               typed_panels[1].items->size() == 1 &&
+               typed_panels[1].items->front().id == "row-b" &&
+               typed_panels[0].cooldown_ids.empty() &&
+               typed_panels[0].anchor_y < typed_panels[1].anchor_y,
+           "Split grouped bars separates typed cooldown items with their metadata");
+    app.command(editor::EditorCommand::undo);
+    expect(app.session.document().profile() == typed,
+           "one Undo restores the complete grouped typed panel");
+  }
   app.session.close_document();
   app.refresh();
   expect(!app.command_enabled(editor::EditorCommand::split_bars), "no document disables Split grouped bars");

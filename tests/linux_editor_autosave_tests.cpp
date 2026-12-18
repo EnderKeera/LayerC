@@ -129,6 +129,41 @@ void upgrade_never_prompts_automatically() {
   expect(disk_name(fixture.path) == "After upgrade" && !app.session.has_unsaved_changes(), "autosave resumes after upgrade");
   editor::EditorAppTestAccess::window(app).hide();
 }
+void autosave_items_upgrade_reason() {
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app; show(app);
+  const auto before = layerc::test::read_file(fixture.path);
+  expect(!app.session.document().requires_items_upgrade(
+             app.session.document().profile()),
+         "the stored legacy fixture needs no items upgrade yet");
+  const auto error = app.session.edit([](auto &profile) {
+    profile.panels.front().items = std::vector<core::OverlayItem>{
+        {.id = "row", .content = core::CooldownItem{"ability"}}};
+  });
+  if (!expect(!error, "introduce one typed cooldown item")) {
+    editor::EditorAppTestAccess::window(app).hide();
+    return;
+  }
+  expect(app.session.document().requires_items_upgrade(
+             app.session.document().profile()),
+         "the new typed item needs the schema 5 upgrade");
+  wait(.55);
+  const std::string status = editor::EditorAppTestAccess::status(app)->value();
+  expect(status == "Autosave paused \u2014 overlay items or active durations need "
+                    "schema 5. Use Save to approve." &&
+             layerc::test::read_file(fixture.path) == before &&
+             app.session.has_unsaved_changes(),
+         "autosave names the items upgrade and leaves durable bytes unchanged");
+  expect(app.session.save([] { return true; }).saved(),
+         "explicit consent upgrades the typed profile");
+  app.refresh(); name(app, "After upgrade"); wait(.55);
+  expect(disk_name(fixture.path) == "After upgrade" &&
+             !app.session.has_unsaved_changes(),
+         "autosave resumes once the upgrade is approved");
+  editor::EditorAppTestAccess::window(app).hide();
+}
+
 void modal_suspends_commit_and_close_flushes() {
   Fixture fixture; fixture.store(); editor::EditorApp app; show(app);
   const auto before = layerc::test::read_file(fixture.path);
@@ -226,5 +261,6 @@ LAYERC_TEST_MAIN(LAYERC_WINDOWS_RECOVERY_CASES
                  LAYERC_TEST_CASE(invalid_buffer_then_recovery),
                  LAYERC_TEST_CASE(write_failure_then_recovery),
                  LAYERC_TEST_CASE(upgrade_never_prompts_automatically),
+                 LAYERC_TEST_CASE(autosave_items_upgrade_reason),
                  LAYERC_TEST_CASE(modal_suspends_commit_and_close_flushes),
                  LAYERC_TEST_CASE(refused_save_and_presentation_only_report))

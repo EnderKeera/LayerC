@@ -414,8 +414,12 @@ SessionSaveOutcome EditorSession::save(const ConfirmUpgrade &confirm_upgrade,
     rescan();
     mark_changed(false);
   }
-  return {commit, reload, save_report_text(commit, reload, mode),
-          save_report_kind(commit, reload, mode)};
+  std::string report = save_report_text(commit, reload, mode);
+  if (autosave && commit.result == CommitResult::upgrade_declined &&
+      document_.requires_items_upgrade(document_.profile()))
+    report = "Autosave paused \u2014 overlay items or active durations need schema 5. "
+             "Use Save to approve.";
+  return {commit, reload, std::move(report), save_report_kind(commit, reload, mode)};
 }
 
 OperationOutcome EditorSession::reload_report(
