@@ -199,7 +199,7 @@ PackValidationResult validate_profile_descriptors(
       return invalid("profile descriptor identity is invalid");
     auto base_source = read_source_descriptor(
         *base, descriptor_path + ".base", entries, declared_paths, fields,
-        4U, core::max_profile_json_bytes, false);
+        core::profile_schema_version, core::max_profile_json_bytes, false);
     if (const auto *error = std::get_if<SourceError>(&base_source)) {
       switch (*error) {
       case SourceError::fields: return invalid("base profile descriptor fields are invalid");

@@ -502,8 +502,14 @@ and reported in diagnostics rather than deleted or guessed.
 
 Each known item has a stable `id`, a `kind`, an optional `label`, and an
 optional `color` (`"#RRGGBB"`) that replaces the panel's bar fill for that
-item; an automation color override still wins. Readers from v2.7.0 keep an
-item `color` as an unknown field and save it unchanged:
+item; an automation color override still wins. Only a valid `"#RRGGBB"`
+string sets the color. Every other JSON value, including `null` and malformed
+strings, is preserved unchanged as an extension through edits and saves.
+
+Earlier schema-5 JSON readers such as v2.7.0 preserve even valid item colors
+as extensions. To transfer a schema-5 profile to a build whose pack importer
+only accepts profiles through schema 4, use validated JSON instead. That
+importer rejects even its own schema-5 `.layercprofile` exports.
 
 | Kind | Source and options |
 | --- | --- |

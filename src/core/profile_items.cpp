@@ -126,11 +126,13 @@ bool ProfileReader::read_item(const json::Value &value, const std::string &path,
       return false;
     item.label = std::move(label);
   }
-  if (value.find(keys::item::color) != nullptr) {
-    const auto color =
-        fields_.color(value, keys::item::color, path, json::Required::yes);
-    if (!color.has_value()) return false;
-    item.color = *color;
+  if (const auto *color_value = value.find(keys::item::color)) {
+    // Compatibility: only a valid #RRGGBB string becomes the typed
+    // color, via the shared parser the classification predicate also
+    // uses. Every other JSON value stays unset here and is retained
+    // unchanged in extra_fields.
+    if (const auto color = detail::parse_item_color(*color_value))
+      item.color = *color;
   }
 
   switch (*parsed_kind) {

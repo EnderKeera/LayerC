@@ -62,13 +62,39 @@ known_profile_fields(const ProfileObject kind,
   return {};
 }
 
+// The one item-color parser: only a string that parses as #RRGGBB
+// yields a typed color. Shared by read_item and the classification
+// predicate below so the typed field and the preserved extension can
+// never disagree about the same JSON value.
+inline std::optional<std::uint32_t> parse_item_color(
+    const json::Value &value) noexcept {
+  if (!value.is_string()) return std::nullopt;
+  return json::parse_color_text(value.as_string());
+}
+
+// The single field-classification predicate. Item `color` is known
+// only when parse_item_color accepts the value; every other JSON value
+// under that name is an extension preserved unchanged. All other known
+// names classify by name alone. Shared by unknown_profile_fields,
+// with_profile_extensions and validate_extensions so parsing,
+// serialization and validation agree.
+inline bool is_known_profile_field(const ProfileObject kind,
+                                   const std::string_view key,
+                                   const json::Value &value,
+                                   const std::uint32_t schema) noexcept {
+  if (kind == ProfileObject::item && key == profile_keys::item::color)
+    return parse_item_color(value).has_value();
+  const auto known = known_profile_fields(kind, schema);
+  return std::ranges::find(known, key) != known.end();
+}
+
 inline json::Value::Object unknown_profile_fields(
     const json::Value &source, const ProfileObject kind,
     const std::uint32_t schema = profile_schema_version) {
   json::Value::Object result;
-  const auto known = known_profile_fields(kind, schema);
   for (const auto &[key, value] : source.as_object())
-    if (std::ranges::find(known, key) == known.end()) result.emplace(key, value);
+    if (!is_known_profile_field(kind, key, value, schema))
+      result.emplace(key, value);
   return result;
 }
 
@@ -77,9 +103,11 @@ inline json::Value::Object unknown_profile_fields(
 inline json::Value with_profile_extensions(
     json::Value::Object fields, const json::Value::Object &extensions,
     const ProfileObject kind, const std::uint32_t schema = profile_schema_version) {
-  const auto known = known_profile_fields(kind, schema);
   for (const auto &[key, value] : extensions) {
-    if (std::ranges::find(known, key) != known.end())
+    // A valid-RGB extension color collides even when no typed color is
+    // present; any other extension color reaching a typed one fails the
+    // emplace below. Neither case silently overrides.
+    if (is_known_profile_field(kind, key, value, schema))
       throw std::invalid_argument("profile extension overlaps a known field: " + key);
     if (!fields.emplace(key, value).second)
       throw std::invalid_argument("profile extension overlaps a known field: " + key);

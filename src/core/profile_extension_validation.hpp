@@ -34,9 +34,8 @@ inline std::optional<ProfileError> validate_extensions(
     const json::Value::Object &fields, const ProfileObject kind,
     const std::string &path, const std::size_t depth,
     const std::uint32_t schema) {
-  const auto known = known_profile_fields(kind, schema);
   for (const auto &[key, value] : fields) {
-    if (std::ranges::find(known, key) != known.end())
+    if (is_known_profile_field(kind, key, value, schema))
       return ProfileError{path + "." + key, "opaque field overlaps a known field"};
     if (!is_valid_utf8(key)) return ProfileError{path, "expected valid UTF-8 key"};
     if (auto error = validate_opaque_value(value, path + "." + key, depth)) return error;
@@ -73,8 +72,16 @@ inline std::optional<ProfileError> validate_profile_extensions(const GameProfile
     for (std::size_t j{}; j < p.panels[i].items->size(); ++j) {
       const auto &item = (*p.panels[i].items)[j];
       if (std::holds_alternative<OpaqueOverlayItem>(item.content)) continue;
+      const auto item_path = path + ".items[" + std::to_string(j) + "]";
+      // Any typed + extension color pair collides at the exact path,
+      // whatever JSON value the extension carries.
+      if (item.color.has_value() &&
+          item.extra_fields.find(std::string(profile_keys::item::color)) !=
+              item.extra_fields.end())
+        return ProfileError{item_path + ".color",
+                            "typed color overlaps an extension color"};
       if (auto error = validate_extensions(item.extra_fields, ProfileObject::item,
-              path + ".items[" + std::to_string(j) + "]", 5, schema))
+              item_path, 5, schema))
         return error;
     }
   }

@@ -777,6 +777,58 @@ void batch_import_all_or_nothing() {
 
 } // namespace
 
+// A pack round-trips a typed #RRGGBB item color, a preserved extension
+// color, and an opaque item payload unchanged.
+void item_color_and_opaque_roundtrip() {
+  using namespace layerc::core;
+  PackFixture fixture;
+  if (!fixture.ready) return;
+  OverlayItem colored;
+  colored.id = "colored";
+  colored.content = CooldownItem{"dash"};
+  colored.color = 0x112233U;
+  OverlayItem preserved;
+  preserved.id = "preserved";
+  preserved.content = CooldownItem{"dash"};
+  preserved.extra_fields.emplace("color", json::Value(true));
+  OverlayItem future;
+  future.content = OpaqueOverlayItem{json::Value(json::Value::Object{
+      {"kind", json::Value(std::string("future-kind"))},
+      {"color", json::Value(std::string("#GGGGGG"))},
+      {"payload", json::Value(std::int64_t{7})}})};
+  const std::vector<OverlayItem> expected{colored, preserved, future};
+  fixture.first_base.panels.front().items = expected;
+  if (!expect(layerc::platform::write_profile_bundle(fixture.first_path,
+                                                     fixture.first_base,
+                                                     std::nullopt)
+                  .ok(),
+              "first profile with the item colors should save for export"))
+    return;
+  const auto pack_path = fixture.root / "colors.layercprofile";
+  if (!fixture.export_pack(pack_path)) return;
+  auto validated = fixture.validate_pack(pack_path);
+  if (!validated) return;
+  const auto first = std::ranges::find(validated->profiles, std::string("first"),
+                                       [](const auto &entry) {
+                                         return entry.profile.id;
+                                       });
+  expect(first != validated->profiles.end() &&
+             first->profile.panels.front().items &&
+             *first->profile.panels.front().items == expected,
+         "validated pack carries every item, opaque payload included, unchanged");
+  if (!fixture.import_both(*validated)) return;
+  const auto imported_text = read_file(fixture.imported / "first.json");
+  if (!expect(imported_text.has_value(), "imported profile should be readable"))
+    return;
+  const auto imported = layerc::core::parse_profile_json(*imported_text);
+  const auto *imported_profile = std::get_if<GameProfile>(&imported);
+  expect(imported_profile && imported_profile->panels.front().items &&
+             *imported_profile->panels.front().items == expected &&
+             imported_profile->panels.front().items->at(1).extra_fields.at("color").is_bool() &&
+             imported_profile->panels.front().items->at(1).extra_fields.at("color").as_bool(),
+         "imported pack preserves every item with the exact extension bool");
+}
+
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(legacy_visual_schema_validation),
                  LAYERC_TEST_CASE(deterministic_export_and_import),
                  LAYERC_TEST_CASE(copy_import_guards),
@@ -787,4 +839,5 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(legacy_visual_schema_validation),
                  LAYERC_TEST_CASE(malformed_packs_rejected),
                  LAYERC_TEST_CASE(pack_transaction_recovery),
                  LAYERC_TEST_CASE(sidecar_import_save_recovery),
+                 LAYERC_TEST_CASE(item_color_and_opaque_roundtrip),
                  LAYERC_TEST_CASE(batch_import_all_or_nothing))
