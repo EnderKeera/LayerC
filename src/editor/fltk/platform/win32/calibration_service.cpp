@@ -30,7 +30,7 @@ CalibrationRunResult run_calibration(
   const auto window = reinterpret_cast<HWND>(target->window);
   if (IsWindow(window) == FALSE) {
     host.report(StatusKind::failure,
-                "That window has closed. Refresh Detected Tasks and try again.");
+                "That window has closed. Refresh Detected tasks and try again.");
     return CalibrationEnd::reported;
   }
 
@@ -41,7 +41,7 @@ CalibrationRunResult run_calibration(
     return CalibrationEnd::reported;
   }
   if (!notice.value.value_or(false)) {
-    if (!confirm_prompt(nullptr, "Visual capture notice", "Visual recognition captures pixels from the selected game window without injecting into or hooking the game. Protected content can appear black, and anti-cheat compatibility cannot be guaranteed. Continue?",
+    if (!confirm_prompt(nullptr, "Visual capture notice \u2014 LayerE", "Visual recognition captures pixels from the selected game window without injecting into or hooking the game. Protected content can appear black, and anti-cheat compatibility cannot be guaranteed. Continue?",
                         "Continue"))
       return CalibrationEnd::cancelled;
     if (!platform::write_bool_setting(platform::BoolSetting::visual_capture_notice, true)) {

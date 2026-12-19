@@ -145,7 +145,7 @@ void fltk_kit_dialog_control_geometry() {
   inspect_modal("About LayerE", [&] { app.command(editor::EditorCommand::about); });
   for (const auto &[command, title] : {
       std::pair{editor::EditorCommand::diagnostics, "Runtime diagnostics — LayerE"},
-      std::pair{editor::EditorCommand::tasks, "Detected Tasks — LayerE"}}) {
+      std::pair{editor::EditorCommand::tasks, "Detected tasks — LayerE"}}) {
     app.command(command);
     Fl::check();
     auto *window = Fl::first_window();

@@ -1004,6 +1004,8 @@ void save_as_shortcut_saves_separate_named_profile();
 void open_profiles_folder_passes_private_store_to_launcher();
 void choose_running_opens_detected_tasks();
 void detected_tasks_refreshes_and_closes();
+void tasks_selection_error_lifecycle();
+void task_mismatch_reports_both_surfaces();
 void duplicate_cooldown_menu_context_and_shortcut();
 void hide_when_ready_updates_panel_and_keeps_edit_preview_visible();
 void split_grouped_bars_creates_independent_panels_in_one_edit();
@@ -1122,6 +1124,8 @@ int main() {
   LAYERC_TEST_CASE(open_profiles_folder_passes_private_store_to_launcher),
   LAYERC_TEST_CASE(choose_running_opens_detected_tasks),
   LAYERC_TEST_CASE(detected_tasks_refreshes_and_closes),
+  LAYERC_TEST_CASE(tasks_selection_error_lifecycle),
+  LAYERC_TEST_CASE(task_mismatch_reports_both_surfaces),
   LAYERC_TEST_CASE(duplicate_cooldown_menu_context_and_shortcut),
   LAYERC_TEST_CASE(hide_when_ready_updates_panel_and_keeps_edit_preview_visible),
   LAYERC_TEST_CASE(split_grouped_bars_creates_independent_panels_in_one_edit),

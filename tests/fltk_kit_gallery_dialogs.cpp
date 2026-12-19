@@ -494,7 +494,7 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     auto find_window = [] {
       for (auto *window = Fl::first_window(); window; window = Fl::next_window(window))
         if (window->label() != nullptr &&
-            std::string_view(window->label()) == "Detected Tasks \u2014 LayerE")
+            std::string_view(window->label()) == "Detected tasks \u2014 LayerE")
           return window;
       return static_cast<Fl_Window *>(nullptr);
     };

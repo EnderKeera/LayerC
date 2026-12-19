@@ -201,8 +201,7 @@ struct LinuxVisualEditor::Impl {
       return;
     }
     if (task && !task_matches(*task, document.profile().game)) {
-      app.report(StatusKind::failure,
-                 "That window does not match this profile. Use selected task first to change the profile's Application.");
+      app.report_task_mismatch();
       return;
     }
     const auto cooldown = selected_id;

@@ -498,7 +498,7 @@ void direct_drag_terminal_paths() {
   auto *const tasks = Access::tasks_window(app);
   Fl_Window *chooser{};
   for (auto *window = Fl::first_window(); window; window = Fl::next_window(window))
-    if (std::string_view(window->label() ? window->label() : "") == "Detected Tasks — LayerE")
+    if (std::string_view(window->label() ? window->label() : "") == "Detected tasks — LayerE")
       chooser = window;
   auto *const pick = chooser ? find_pick_button(*chooser) : nullptr;
   if (!expect(tasks && pick, "the editor opens a chooser with Pick window")) return;
@@ -639,7 +639,7 @@ void escape_and_edit_end_reach_both_modes() {
   auto *const tasks = Access::tasks_window(app);
   Fl_Window *chooser{};
   for (auto *window = Fl::first_window(); window; window = Fl::next_window(window))
-    if (std::string_view(window->label() ? window->label() : "") == "Detected Tasks — LayerE")
+    if (std::string_view(window->label() ? window->label() : "") == "Detected tasks — LayerE")
       chooser = window;
   auto *const pick = chooser ? find_pick_button(*chooser) : nullptr;
   if (!expect(tasks && pick, "the editor opens a chooser with Pick window")) return;

@@ -72,6 +72,10 @@ public:
   [[nodiscard]] bool shown() const;
   [[nodiscard]] const TaskCandidate *selected() const;
   void set_message(const std::string &text);
+  // Transient failure tied to the current row (e.g. a saved-profile task
+  // mismatch): marked and announced like a scan failure, but replaced by
+  // the cached scan status when a different valid row is selected.
+  void selection_error(const std::string &text);
   // Ends an armed Pick window as Esc does; the edit it served has ended.
   void cancel_active_pick();
 
@@ -91,6 +95,7 @@ private:
   // Window-own status: failures raise the mark and announce; the public
   // set_message stays plain for callers that carry no failure kind.
   void set_status(const std::string &text, bool failed);
+  void clear_selection_error();
   void begin_pick();
   void finish_pick();
   void cancel_pick();
@@ -113,6 +118,9 @@ private:
   Fl_Window *previous_grab_{};
   std::unique_ptr<PickCaptureWatch> capture_watch_;
   bool pick_was_shown_{};
+  std::optional<int> selection_error_row_;
+  std::string scan_message_;
+  bool scan_failed_{};
   std::vector<TaskCandidate> tasks_;
 };
 

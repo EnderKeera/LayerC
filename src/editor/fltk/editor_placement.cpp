@@ -99,10 +99,17 @@ std::optional<TaskCandidate> EditorApp::window_target(const TaskRequest request)
       ? "No running window matches this profile. Start the game, or check the profile's "
         "Application, then press Refresh."
       : "Several windows match — select one, then " + std::string(action) + ".";
-  report(StatusKind::information, matches == 0 ? "No automatic match — select an eligible window in Detected Tasks."
-                      : "Multiple windows match — select one in Detected Tasks.");
+  report(StatusKind::information, matches == 0 ? "No automatic match — select an eligible window in Detected tasks."
+                      : "Multiple windows match — select one in Detected tasks.");
   show_tasks(reason, request);
   return std::nullopt;
+}
+
+void EditorApp::report_task_mismatch() {
+  const std::string text = "That window does not match this profile. Use selected task first "
+                           "to change the profile's Application.";
+  report(StatusKind::failure, text);
+  if (tasks_window && tasks_window->shown()) tasks_window->selection_error(text);
 }
 
 void EditorApp::position_on(const TaskCandidate &task) {
@@ -111,10 +118,7 @@ void EditorApp::position_on(const TaskCandidate &task) {
     return;
   }
   if (!task_matches(task, session.document().profile().game)) {
-    const std::string text = "That window does not match this profile. Use selected task first "
-                             "to change the profile's Application.";
-    report(StatusKind::failure, text);
-    if (tasks_window) tasks_window->set_message(text);
+    report_task_mismatch();
     return;
   }
   if (task.width <= 0 || task.height <= 0) {

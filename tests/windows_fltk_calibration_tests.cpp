@@ -19,8 +19,11 @@
 #include "layerc/platform/window_query.hpp"
 
 #include <FL/Fl.H>
+#include <FL/Fl_Button.H>
 #include <FL/Fl_Window.H>
 #include <FL/platform.H>
+
+#include <functional>
 
 #include <charconv>
 #include <chrono>
@@ -366,6 +369,119 @@ void platform_service_accepts_and_reports() {
   bad_host.owner_window = host.owner_window;
   bad_host.wait = {};
   check_owner_refusal(bad_host);
+
+  // Visual capture notice: refusal leaves the acknowledgement unset and
+  // never reaches resolution acceptance or the helper; Continue persists
+  // it, and later runs do not prompt again. The fake helper answers
+  // "cancelled" here so acceptance counts below stay untouched.
+  if (!expect(static_cast<bool>(platform::write_bool_setting(
+                   platform::BoolSetting::visual_capture_notice, false)),
+              "clear the disposable capture acknowledgement"))
+    return;
+  struct NoticeResponder {
+    int mode{}; // 0 = Escape, 1 = Cancel, 2 = Continue
+    bool delivered{}, caption_ok{}, top_level_ok{};
+    int attempts{}, servings{};
+    static void tick(void *data) {
+      auto &self = *static_cast<NoticeResponder *>(data);
+      auto *modal = Fl::modal();
+      if (!modal) {
+        if (++self.attempts < 300) Fl::add_timeout(.01, tick, data);
+        return;
+      }
+      self.delivered = true;
+      self.caption_ok = std::string_view(modal->label() ? modal->label() : "") ==
+                        "Visual capture notice \u2014 LayerE";
+      const auto hwnd = reinterpret_cast<HWND>(fl_xid(modal));
+      const LONG_PTR style = hwnd != nullptr ? GetWindowLongW(hwnd, GWL_STYLE) : 0;
+      self.top_level_ok = hwnd != nullptr && GetAncestor(hwnd, GA_ROOT) == hwnd &&
+                          (style & WS_CAPTION) == WS_CAPTION && (style & WS_CHILD) == 0;
+      if (self.mode == 0) {
+        if (self.servings++ == 0) {
+          const int prior_key = Fl::e_keysym, prior_state = Fl::e_state;
+          Fl::e_keysym = FL_Escape;
+          Fl::e_state = 0;
+          (void)modal->handle(FL_KEYDOWN);
+          Fl::e_keysym = prior_key;
+          Fl::e_state = prior_state;
+        }
+        if (modal->shown()) {
+          // Escape must dismiss the notice; fail loudly instead of hanging.
+          expect(false, "Escape dismisses the visual capture notice on the first press");
+          modal->hide();
+        }
+        return;
+      }
+      const char *label = self.mode == 1 ? "Cancel" : "Continue";
+      Fl_Button *target{};
+      const std::function<void(Fl_Group &)> find = [&](Fl_Group &group) {
+        for (int i = 0; i < group.children() && target == nullptr; ++i) {
+          auto *child = group.child(i);
+          if (auto *button = dynamic_cast<Fl_Button *>(child);
+              button && button->label() &&
+              std::string_view(button->label()).find(label) != std::string_view::npos)
+            target = button;
+          else if (auto *nested = child->as_group())
+            find(*nested);
+        }
+      };
+      find(*modal);
+      if (!expect(target != nullptr,
+                  "the visual capture notice actually shows its button"))
+        modal->hide();
+      else {
+        target->do_callback();
+        if (modal->shown()) {
+          expect(false, "the notice button dismisses the notice");
+          modal->hide();
+        }
+      }
+    }
+  };
+  const auto notice_is = [](const bool expected) {
+    const auto stored =
+        platform::read_bool_setting(platform::BoolSetting::visual_capture_notice);
+    return !stored.failed() && stored.value.has_value() && *stored.value == expected;
+  };
+  const auto notice_refused = [&](const int mode, const char *what) {
+    NoticeResponder responder;
+    responder.mode = mode;
+    Fl::add_timeout(.01, NoticeResponder::tick, &responder);
+    const auto result = run(host, L"applied");
+    Fl::remove_timeout(NoticeResponder::tick, &responder);
+    const auto *end = std::get_if<editor::CalibrationEnd>(&result);
+    expect(responder.delivered && responder.caption_ok && responder.top_level_ok && end &&
+               *end == editor::CalibrationEnd::cancelled && !report && notice_is(false) &&
+               accept_calls == 0 &&
+               WaitForSingleObject(launched.get(), 0) == WAIT_TIMEOUT,
+           what);
+  };
+  notice_refused(0, "Escape dismisses the notice without acknowledgement, helper or acceptance");
+  notice_refused(1, "Cancel dismisses the notice without acknowledgement, helper or acceptance");
+  {
+    NoticeResponder responder;
+    responder.mode = 2;
+    Fl::add_timeout(.01, NoticeResponder::tick, &responder);
+    const auto result = run(host, L"cancelled");
+    Fl::remove_timeout(NoticeResponder::tick, &responder);
+    expect(responder.delivered && responder.caption_ok && responder.top_level_ok &&
+               reported(result) && report &&
+               report->first == editor::StatusKind::information &&
+               report->second == "Visual calibration cancelled; no changes were made." &&
+               notice_is(true) && accept_calls == 0 &&
+               WaitForSingleObject(launched.get(), 0) == WAIT_OBJECT_0,
+           "Continue persists the acknowledgement and reaches the helper");
+  }
+  {
+    NoticeResponder responder;
+    responder.mode = 2;
+    Fl::add_timeout(.01, NoticeResponder::tick, &responder);
+    const auto result = run(host, L"cancelled");
+    Fl::remove_timeout(NoticeResponder::tick, &responder);
+    expect(!responder.delivered && reported(result) && report &&
+               report->first == editor::StatusKind::information && notice_is(true),
+           "the persisted acknowledgement prompts no second notice");
+  }
 
   auto applied = run(host, L"applied");
   auto *accepted = std::get_if<editor::AcceptedCalibration>(&applied);

@@ -224,7 +224,7 @@ TasksWindow *TasksWindow::picker_{};
 TasksWindow::TasksWindow(Actions actions) : actions_(std::move(actions)), a11y_(actions_.a11y) {
   const bool picking = window_picking_supported();
   const int control = metric(Metric::control_height);
-  window_ = std::make_unique<kit::DialogWindow>(1, 1, 1, 1, "Detected Tasks — LayerE");
+  window_ = std::make_unique<kit::DialogWindow>(1, 1, 1, 1, "Detected tasks — LayerE");
   window_->begin();
   content_ = new Content(*this);
   list_ = content_->list_;
@@ -312,11 +312,27 @@ void TasksWindow::hide() {
 bool TasksWindow::shown() const { return window_->shown() != 0; }
 
 void TasksWindow::set_message(const std::string &text) {
+  selection_error_row_.reset();
   content_->message(text, false);
   refit_frame();
 }
 
+void TasksWindow::selection_error(const std::string &text) {
+  const int row = list_ ? list_->value() : 0;
+  set_status(text, true);
+  // set_status resets transient state; this failure is the transient one.
+  selection_error_row_ = row;
+}
+
+void TasksWindow::clear_selection_error() {
+  if (!selection_error_row_) return;
+  set_status(scan_message_, scan_failed_);
+}
+
 void TasksWindow::set_status(const std::string &text, const bool failed) {
+  // An ordinary status (scan, Pick, no-selection) replaces any transient
+  // selection error; selection_error() re-arms the row afterwards.
+  selection_error_row_.reset();
   content_->message(text, failed);
   refit_frame();
   if (!failed) return;
@@ -375,6 +391,8 @@ void TasksWindow::refresh() {
         !note.empty())
       message = join_sentences(std::move(message), note);
   }
+  scan_message_ = message;
+  scan_failed_ = failed;
   set_status(message, failed);
   update_detail();
 }
@@ -388,6 +406,8 @@ const TaskCandidate *TasksWindow::selected() const {
 
 void TasksWindow::update_detail() {
   const auto *task = selected();
+  if (selection_error_row_ && task && list_->value() != *selection_error_row_)
+    clear_selection_error();
   content_->set_detail(task ? task_detail_text(*task) : "Select a task to see its executable path.");
   refit_frame();
 }
@@ -418,11 +438,13 @@ void TasksWindow::on_close(Fl_Widget *, void *data) { static_cast<TasksWindow *>
 void TasksWindow::activate_selected(const TaskRequest action) {
   const auto *selection = selected();
   if (!selection) {
-    set_status("Select a task first.", true);
+    selection_error("Select a task first.");
     list_->take_focus();
     return;
   }
   const TaskCandidate task = *selection; // the action may refresh the list
+  if (selection_error_row_ && list_->value() != *selection_error_row_)
+    clear_selection_error();
   run_action(action, task);
 }
 

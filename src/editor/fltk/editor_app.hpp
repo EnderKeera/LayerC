@@ -167,6 +167,9 @@ public:
   [[nodiscard]] bool placement_active() const;
   [[nodiscard]] const std::optional<TaskCandidate> &placement() const noexcept { return placement_; }
   [[nodiscard]] std::optional<TaskCandidate> window_target(TaskRequest request);
+  // One mismatch failure for the main status and, while shown, the
+  // Detected Tasks window's transient selection error.
+  void report_task_mismatch();
 
 private:
   static constexpr auto invalid_number_status = "Not autosaved — finish the invalid field.";

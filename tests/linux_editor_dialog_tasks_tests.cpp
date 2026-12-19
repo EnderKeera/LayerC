@@ -1,5 +1,7 @@
 #include "linux_editor_dialog_fixture.hpp"
 
+#include <fstream>
+
 namespace layerc::editor {
 struct TasksWindowTestAccess {
   static void provide(TasksWindow &window, const TaskCandidate &task) {
@@ -14,7 +16,7 @@ namespace {
 
 Fl_Window *detected_tasks_window() {
   for (auto *window = Fl::first_window(); window; window = Fl::next_window(window))
-    if (std::string_view(window->label() ? window->label() : "") == "Detected Tasks — LayerE")
+    if (std::string_view(window->label() ? window->label() : "") == "Detected tasks — LayerE")
       return window;
   return nullptr;
 }
@@ -326,8 +328,178 @@ void decide_pick_rules() {
          "a matching window dispatches either pending request");
 }
 
-// The Panels page's overlay contrast line follows the typed colours, and the
-// four colour fields carry it as their screen-reader description.
+void tasks_selection_error_lifecycle() {
+  auto first = task_fixture();
+  auto second = task_fixture();
+  second.window = 202;
+  second.title = "Second game";
+  second.executable_name = "second.exe";
+  bool fail_scan = false;
+  unsigned used = 0;
+  editor::TasksWindow::Actions actions;
+  actions.scan = [&](std::string &error) {
+    if (fail_scan) error = "scan boom";
+    return std::vector{first, second};
+  };
+  actions.use = [&](const editor::TaskCandidate &, bool) { ++used; };
+  editor::TasksWindow tasks(std::move(actions));
+  tasks.show();
+  auto *window = detected_tasks_window();
+  auto *rows = window ? task_rows(*window) : nullptr;
+  auto *mark = window ? find_status_mark(*window) : nullptr;
+  auto *use = window ? find_button(*window, "&Use selected task") : nullptr;
+  if (!expect(window && rows && mark && use, "the chooser exposes rows, mark and Use")) {
+    tasks.hide();
+    return;
+  }
+  const auto status_is = [&](const char *text) {
+    return find_control<Fl_Widget>(*window, text) != nullptr;
+  };
+  const auto select_row = [&](const int row) {
+    rows->value(row);
+    const FltkEventState event_restore;
+    Fl::e_number = FL_KEYUP;
+    rows->do_callback();
+  };
+  rows->value(0);
+  use->do_callback();
+  expect(mark->visible_r() && status_is("Select a task first.") && used == 0,
+         "Use with no row reports a marked failure and runs nothing");
+  rows->take_focus();
+  {
+    const FltkEventState event_restore;
+    Fl::e_keysym = FL_Enter;
+    expect(rows->handle(FL_KEYDOWN) == 1, "Enter reaches the row activation path");
+  }
+  expect(status_is("Select a task first.") && used == 0,
+         "Enter with no row reports the same failure and runs nothing");
+  select_row(1);
+  expect(status_is("2 windows detected.") && !mark->visible_r(),
+         "selecting a row clears the no-selection transient failure");
+  tasks.selection_error("saved mismatch");
+  expect(mark->visible_r() && status_is("saved mismatch"),
+         "the transient failure marks the chooser status");
+  select_row(1);
+  expect(status_is("saved mismatch"),
+         "reselecting the same row keeps the transient failure");
+  select_row(2);
+  expect(status_is("2 windows detected.") && !mark->visible_r(),
+         "selecting a different row restores the cached scan status");
+  tasks.selection_error("saved mismatch");
+  rows->value(1);
+  use->do_callback();
+  expect(used == 1 && status_is("2 windows detected."),
+         "activating a different row clears the transient failure before Use runs");
+  fail_scan = true;
+  tasks.refresh();
+  expect(mark->visible_r() && status_is("Window discovery: scan boom"),
+         "a failed scan keeps its marked status");
+  select_row(1);
+  tasks.selection_error("saved mismatch");
+  select_row(2);
+  expect(mark->visible_r() && status_is("Window discovery: scan boom"),
+         "clearing restores the retained scan failure, mark included");
+  tasks.selection_error("saved mismatch");
+  rows->value(1);
+  rows->take_focus();
+  {
+    const FltkEventState event_restore;
+    Fl::e_keysym = FL_Enter;
+    expect(rows->handle(FL_KEYDOWN) == 1, "Enter activates the newly selected row");
+  }
+  expect(used == 2 && status_is("Window discovery: scan boom"),
+         "Enter on a different row clears the transient failure before the action");
+  fail_scan = false;
+  tasks.refresh();
+  rows->deselect();
+  expect(rows->value() == 0, "the fresh phase starts with no selected row");
+  use->do_callback();
+  expect(mark->visible_r(), "a fresh no-row activation marks the failure");
+  expect(status_is("Select a task first.") && used == 2,
+         "a fresh no-row activation reports the transient failure again");
+  rows->value(1);
+  use->do_callback();
+  expect(used == 3 && status_is("2 windows detected."),
+         "programmatic activation of a row clears the no-row failure before Use runs");
+  tasks.hide();
+}
+
+void task_mismatch_reports_both_surfaces() {
+  using Access = editor::EditorAppTestAccess;
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  app.build();
+  auto &window = Access::window(app);
+  window.show();
+  if (!expect(!app.session.open_path(fixture.path), "open the saved fixture profile")) {
+    window.hide();
+    return;
+  }
+  app.command(editor::EditorCommand::tasks);
+  auto *tasks = Access::tasks_window(app);
+  auto *chooser = detected_tasks_window();
+  auto *mark = chooser ? find_status_mark(*chooser) : nullptr;
+  if (!expect(tasks && tasks->shown() && chooser && mark,
+              "Detected tasks opens beside the main window")) {
+    window.hide();
+    return;
+  }
+  auto differing = task_fixture();
+  differing.executable_name = "other.exe";
+  differing.executable_path =
+      editor::windows_editor_keys ? "C:\\Games\\other.exe" : "/opt/other.exe";
+  editor::TasksWindowTestAccess::provide(*tasks, differing);
+  auto *rows = task_rows(*chooser);
+  auto *position = find_button(*chooser, "&Position on window");
+  auto *calibrate = find_button(*chooser, "&Calibrate...");
+  if (!expect(rows && position && calibrate && rows->size() == 1,
+              "the differing task is listed with both actions")) {
+    tasks->hide();
+    window.hide();
+    return;
+  }
+  rows->value(1);
+  const auto profile_before = app.session.document().profile();
+  const auto visual_before = app.session.document().visual();
+  const auto generation_before = app.session.edit_generation();
+  const auto read_bytes = [](const std::filesystem::path &path) {
+    std::ifstream stream(path, std::ios::binary);
+    return std::string{std::istreambuf_iterator<char>(stream),
+                       std::istreambuf_iterator<char>()};
+  };
+  const auto durable_before = read_bytes(fixture.path);
+  constexpr std::string_view mismatch =
+      "That window does not match this profile. Use selected task first to change the "
+      "profile's Application.";
+  const auto *status = Access::status(app);
+  const auto expect_mismatch = [&](const char *what) {
+    expect(Access::status_kind(app) == editor::StatusKind::failure && status &&
+               status->value() &&
+               std::string_view(status->value()).find(mismatch) != std::string_view::npos &&
+               mark->visible_r() && find_control<Fl_Widget>(*chooser, mismatch) &&
+               tasks->shown() && !app.placement_active() &&
+               app.session.document().profile() == profile_before &&
+               app.session.document().visual() == visual_before &&
+               app.session.edit_generation() == generation_before,
+           what);
+  };
+  expect(!durable_before.empty(),
+         "the saved profile bytes are read before the refusals");
+  position->do_callback();
+  expect_mismatch("Position refuses the differing task on both surfaces without placement or edits");
+  expect(read_bytes(fixture.path) == durable_before,
+         "the refused Position leaves the saved profile bytes unchanged");
+  app.report(editor::StatusKind::information, "neutral between actions");
+  tasks->set_message("neutral between actions");
+  calibrate->do_callback();
+  expect_mismatch("Calibrate refuses the differing task on both surfaces without calibration or edits");
+  expect(read_bytes(fixture.path) == durable_before,
+         "the refused Calibrate leaves the saved profile bytes unchanged");
+  tasks->hide();
+  window.hide();
+}
+
 #ifdef _WIN32
 void task_at_screen_point_maps_fixture_window() {
   Fl_Window fixture(80, 80, 320, 180, "LayerC point-pick fixture");
