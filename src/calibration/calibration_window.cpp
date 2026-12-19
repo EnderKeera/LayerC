@@ -1,5 +1,8 @@
 #include "calibration_window.hpp"
 
+#include "../editor/common/editor_text_scale.hpp"
+#include "../editor/dialog_layout.hpp"
+
 #include "calibration_resource.h"
 
 #include "layerc/core/json.hpp"
@@ -7,6 +10,7 @@
 #include "layerc/platform/text.hpp"
 #include "layerc/platform/visual_assets_windows.hpp"
 #include "layerc/platform/editor_appearance.hpp"
+#include "layerc/platform/native_theme.hpp"
 #include "layerc/platform/window_query.hpp"
 
 #include <algorithm>
@@ -74,6 +78,9 @@ int CalibrationWindow::run(const HINSTANCE instance, const int show_command) {
     MessageBoxW(nullptr, L"Could not migrate the editor appearance settings.",
                 L"LayerC Calibration", MB_OK | MB_ICONWARNING);
   }
+  layerc::platform::set_native_text_scale(
+      layerc::editor::normalize_editor_text_scale(static_cast<std::uint32_t>(
+          layerc::platform::read_editor_text_scale().value.value_or(0))));
   layerc::platform::enable_native_dark_mode();
   const auto result =
       DialogBoxParamW(instance_, MAKEINTRESOURCEW(IDD_CALIBRATION), nullptr,
@@ -163,18 +170,14 @@ bool CalibrationWindow::initialize(const HWND window) {
       template_images_.push_back(std::move(*image));
   }
 
-  initialize_palette();
   layerc::platform::set_dark_title_bar(dialog_);
   layerc::platform::set_window_app_icon(dialog_);
-  background_brush_ = CreateSolidBrush(palette_.background);
-  panel_brush_ = CreateSolidBrush(palette_.panel);
-  input_brush_ = CreateSolidBrush(palette_.input);
-  const UINT dpi = GetDpiForWindow(dialog_);
-  font_ = layerc::platform::create_native_dialog_font(dpi);
-  layerc::platform::style_native_dialog_children(dialog_, font_);
-  preview_.attach(GetDlgItem(dialog_, IDC_CAL_PREVIEW));
+  apply_palette(layerc::platform::read_editor_appearance().value.value_or(
+      layerc::platform::EditorAppearanceSettings{}));
+  preview_.attach(GetDlgItem(body(), IDC_CAL_PREVIEW));
   SetWindowSubclass(preview_.window(), &preview_proc, 1,
                     reinterpret_cast<DWORD_PTR>(this));
+  initializing_ = true;
   initialize_controls();
   set_control_text(IDC_CAL_TARGET,
                    candidate->executable_name + L" — " + candidate->title);
@@ -186,14 +189,14 @@ bool CalibrationWindow::initialize(const HWND window) {
   if (!capture_->start()) {
     set_control_text(IDC_CAL_BACKEND, L"Capture could not start.");
   }
+  initializing_ = false;
+  layout_dialog();
   SetTimer(dialog_, capture_timer, 66, nullptr);
   return true;
 }
 
-void CalibrationWindow::initialize_palette() {
-  const auto loaded = layerc::platform::read_editor_appearance();
-  const auto appearance = loaded.value.value_or(
-      layerc::platform::EditorAppearanceSettings{});
+void CalibrationWindow::apply_palette(
+    const layerc::platform::EditorAppearanceSettings &appearance) {
   const auto colors = [&](const layerc::platform::EditorControlRole role) {
     return layerc::platform::native_theme_colors(appearance, role);
   };
@@ -202,6 +205,7 @@ void CalibrationWindow::initialize_palette() {
   const auto panel = colors(layerc::platform::EditorControlRole::button);
   const auto input = colors(layerc::platform::EditorControlRole::edit);
   button_colors_ = panel;
+  checkbox_colors_ = colors(layerc::platform::EditorControlRole::checkbox);
   palette_ = {.background = window.fill,
               .panel = panel.fill,
               .input = input.fill,
@@ -209,11 +213,16 @@ void CalibrationWindow::initialize_palette() {
               .text = window.text,
               .muted = window.disabled,
               .selection = panel.selection};
+  background_brush_ = CreateSolidBrush(palette_.background);
+  panel_brush_ = CreateSolidBrush(palette_.panel);
+  input_brush_ = CreateSolidBrush(palette_.input);
+  font_ = layerc::platform::create_native_dialog_font(GetDpiForWindow(dialog_));
+  layerc::platform::style_native_dialog_children(dialog_, font_);
 }
 
 void CalibrationWindow::initialize_controls() {
   const auto add = [&](const int id, const std::wstring_view text_value) {
-    SendDlgItemMessageW(dialog_, id, CB_ADDSTRING, 0,
+    SendDlgItemMessageW(body(), id, CB_ADDSTRING, 0,
                         reinterpret_cast<LPARAM>(text_value.data()));
   };
   for (const auto &mode_spec : calibration_modes())
@@ -241,7 +250,7 @@ void CalibrationWindow::initialize_controls() {
 void CalibrationWindow::write_controls(
     const layerc::editor::CalibrationControls &controls) {
   const auto select = [&](const int id, const WPARAM index) {
-    SendDlgItemMessageW(dialog_, id, CB_SETCURSEL, index, 0);
+    SendDlgItemMessageW(body(), id, CB_SETCURSEL, index, 0);
   };
   select(IDC_CAL_PREDICATE, calibration_mode_index(controls.predicate));
   select(IDC_CAL_COMPARISON,
@@ -263,7 +272,7 @@ void CalibrationWindow::write_controls(
   select(IDC_CAL_SAMPLE_RATE,
          sample_rate_combobox_index(controls.sample_rate_hz));
   select(IDC_CAL_QUALITY, capture_quality_combobox_index(controls.quality));
-  CheckDlgButton(dialog_, IDC_CAL_KEEP_INPUT,
+  CheckDlgButton(body(), IDC_CAL_KEEP_INPUT,
                  controls.keep_input ? BST_CHECKED : BST_UNCHECKED);
   set_control_text(IDC_CAL_COLOR_VALUE, color_text(model_->target_color()));
   set_control_text(IDC_CAL_TOLERANCE, std::to_wstring(controls.tolerance));
@@ -299,42 +308,42 @@ layerc::editor::CalibrationControls CalibrationWindow::controls() const {
   result.timeout_ms = integer_control(IDC_CAL_TIMEOUT, result.timeout_ms, 50,
                                       5'000);
   result.comparison =
-      SendDlgItemMessageW(dialog_, IDC_CAL_COMPARISON, CB_GETCURSEL, 0, 0) == 1
+      SendDlgItemMessageW(body(), IDC_CAL_COMPARISON, CB_GETCURSEL, 0, 0) == 1
           ? layerc::core::BrightnessComparison::below
           : layerc::core::BrightnessComparison::above;
   result.repeat = repeat_policy_from_combobox(
-      SendDlgItemMessageW(dialog_, IDC_CAL_REPEAT, CB_GETCURSEL, 0, 0));
+      SendDlgItemMessageW(body(), IDC_CAL_REPEAT, CB_GETCURSEL, 0, 0));
   result.trigger_mode =
-      SendDlgItemMessageW(dialog_, IDC_CAL_TRIGGER_MODE, CB_GETCURSEL, 0, 0) == 1
+      SendDlgItemMessageW(body(), IDC_CAL_TRIGGER_MODE, CB_GETCURSEL, 0, 0) == 1
           ? layerc::core::VisualTriggerMode::confirm_input
           : layerc::core::VisualTriggerMode::pixel_only;
   result.unavailable =
-      SendDlgItemMessageW(dialog_, IDC_CAL_UNAVAILABLE, CB_GETCURSEL, 0, 0) == 1
+      SendDlgItemMessageW(body(), IDC_CAL_UNAVAILABLE, CB_GETCURSEL, 0, 0) == 1
           ? layerc::core::CaptureUnavailablePolicy::trigger_from_input
           : layerc::core::CaptureUnavailablePolicy::ignore;
   result.sample_rate_hz = sample_rate_from_combobox(
-      SendDlgItemMessageW(dialog_, IDC_CAL_SAMPLE_RATE, CB_GETCURSEL, 0, 0));
+      SendDlgItemMessageW(body(), IDC_CAL_SAMPLE_RATE, CB_GETCURSEL, 0, 0));
   result.quality = capture_quality_from_combobox(
-      SendDlgItemMessageW(dialog_, IDC_CAL_QUALITY, CB_GETCURSEL, 0, 0));
+      SendDlgItemMessageW(body(), IDC_CAL_QUALITY, CB_GETCURSEL, 0, 0));
   result.keep_input =
-      IsDlgButtonChecked(dialog_, IDC_CAL_KEEP_INPUT) == BST_CHECKED;
+      IsDlgButtonChecked(body(), IDC_CAL_KEEP_INPUT) == BST_CHECKED;
   return result;
 }
 
 void CalibrationWindow::update_control_enablement() {
   const auto &mode_spec = calibration_mode_spec(mode());
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_PREDICATE), !mask_editor_.editing());
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_SAMPLE_COLOR),
+  EnableWindow(GetDlgItem(body(), IDC_CAL_PREDICATE), !mask_editor_.editing());
+  EnableWindow(GetDlgItem(body(), IDC_CAL_SAMPLE_COLOR),
                mode_spec.color_controls);
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_COLOR_VALUE),
+  EnableWindow(GetDlgItem(body(), IDC_CAL_COLOR_VALUE),
                mode_spec.color_controls);
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_TOLERANCE),
+  EnableWindow(GetDlgItem(body(), IDC_CAL_TOLERANCE),
                mode_spec.color_controls);
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_COMPARISON),
+  EnableWindow(GetDlgItem(body(), IDC_CAL_COMPARISON),
                mode_spec.brightness_controls);
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_THRESHOLD),
+  EnableWindow(GetDlgItem(body(), IDC_CAL_THRESHOLD),
                mode_spec.brightness_controls);
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_MINIMUM_PERCENT),
+  EnableWindow(GetDlgItem(body(), IDC_CAL_MINIMUM_PERCENT),
                mode_spec.coverage_controls);
   constexpr std::array template_controls{
       IDC_CAL_TEMPLATE_GROUP,    IDC_CAL_CAPTURE_TEMPLATE,
@@ -344,25 +353,30 @@ void CalibrationWindow::update_control_enablement() {
       IDC_CAL_SCALE_LABEL,       IDC_CAL_TEMPLATE_HELP,
       IDC_CAL_EDIT_TEMPLATE_MASK};
   for (const int id : template_controls)
-    ShowWindow(GetDlgItem(dialog_, id), mode_spec.template_controls ? SW_SHOW : SW_HIDE);
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_CLEAR_TEMPLATES),
+    ShowWindow(GetDlgItem(body(), id), mode_spec.template_controls ? SW_SHOW : SW_HIDE);
+  EnableWindow(GetDlgItem(body(), IDC_CAL_CLEAR_TEMPLATES),
                mode_spec.template_controls && !mask_editor_.editing() &&
                    !model_->references().empty());
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_CAPTURE_TEMPLATE),
+  EnableWindow(GetDlgItem(body(), IDC_CAL_CAPTURE_TEMPLATE),
                mode_spec.template_controls && !mask_editor_.editing());
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_IMPORT_TEMPLATE),
+  EnableWindow(GetDlgItem(body(), IDC_CAL_IMPORT_TEMPLATE),
                mode_spec.template_controls && !mask_editor_.editing());
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_EDIT_TEMPLATE_MASK),
+  EnableWindow(GetDlgItem(body(), IDC_CAL_EDIT_TEMPLATE_MASK),
                mode_spec.template_controls &&
                    (mask_editor_.editing() ||
                     (model_ &&
                      template_images_.size() == model_->references().size() &&
                      !template_images_.empty())));
 
-  const bool confirmation = SendDlgItemMessageW(dialog_, IDC_CAL_TRIGGER_MODE,
+  const bool confirmation = SendDlgItemMessageW(body(), IDC_CAL_TRIGGER_MODE,
                                                 CB_GETCURSEL, 0, 0) == 1;
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_KEEP_INPUT), !confirmation);
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_TIMEOUT), confirmation);
+  EnableWindow(GetDlgItem(body(), IDC_CAL_KEEP_INPUT), !confirmation);
+  EnableWindow(GetDlgItem(body(), IDC_CAL_TIMEOUT), confirmation);
+  const bool show_template = mode_spec.template_controls;
+  if (show_template != template_visible_) {
+    template_visible_ = show_template;
+    if (!initializing_) layout_dialog();
+  }
   refresh_apply_readiness();
 }
 
@@ -391,7 +405,7 @@ bool CalibrationWindow::handle_command(const WPARAM wparam) {
   }
   if (id == IDC_CAL_QUALITY && notification == CBN_SELCHANGE) {
     const auto selection =
-        SendDlgItemMessageW(dialog_, IDC_CAL_QUALITY, CB_GETCURSEL, 0, 0);
+        SendDlgItemMessageW(body(), IDC_CAL_QUALITY, CB_GETCURSEL, 0, 0);
     quality_ = capture_quality_from_combobox(selection);
     if (capture_)
       capture_->set_quality(quality_);
@@ -478,6 +492,33 @@ INT_PTR CalibrationWindow::handle_message(const HWND window, const UINT message,
   }
   case WM_CTLCOLORDLG:
     return reinterpret_cast<INT_PTR>(background_brush_);
+  case WM_NOTIFY: {
+    // The checkbox keeps its native type (UIA Toggle) and paints through
+    // custom draw; dialog procedures return notify results via
+    // DWLP_MSGRESULT.
+    const auto &header = *reinterpret_cast<const NMHDR *>(lparam);
+    if (header.idFrom == IDC_CAL_KEEP_INPUT) {
+      if (const auto result = layerc::platform::native_button_custom_draw(
+              header, checkbox_colors_, font_)) {
+        SetWindowLongPtrW(window, DWLP_MSGRESULT, *result);
+        return TRUE;
+      }
+    }
+    break;
+  }
+  case WM_DPICHANGED: {
+    layerc::editor::apply_suggested_dpi_rect(window, lparam);
+    if (font_ == nullptr || initializing_) return TRUE;
+    refresh_native_font(static_cast<int>(LOWORD(wparam)));
+    layout_dialog();
+    return TRUE;
+  }
+  case WM_SETTINGCHANGE: {
+    if (font_ == nullptr || initializing_) break;
+    refresh_native_font(layerc::platform::native_window_dpi(window));
+    layout_dialog();
+    return TRUE;
+  }
   case WM_CTLCOLORSTATIC:
     return color_control(palette_.background, background_brush_);
   case WM_CTLCOLORBTN:
@@ -583,7 +624,7 @@ CalibrationMode CalibrationWindow::mode() const {
   return dialog_ == nullptr
              ? CalibrationMode::average_color
              : calibration_mode_from_index(SendDlgItemMessageW(
-                   dialog_, IDC_CAL_PREDICATE, CB_GETCURSEL, 0, 0));
+                   body(), IDC_CAL_PREDICATE, CB_GETCURSEL, 0, 0));
 }
 
 void CalibrationWindow::refresh_template_reference_label() {
@@ -594,7 +635,7 @@ void CalibrationWindow::refresh_template_reference_label() {
   if (template_images_.size() != count)
     label += L" (one or more assets unavailable)";
   set_control_text(IDC_CAL_TEMPLATE_REFERENCES, label);
-  EnableWindow(GetDlgItem(dialog_, IDC_CAL_CLEAR_TEMPLATES), count != 0U);
+  EnableWindow(GetDlgItem(body(), IDC_CAL_CLEAR_TEMPLATES), count != 0U);
 }
 
 void CalibrationWindow::update_match_status(const bool force) {
@@ -724,14 +765,24 @@ int CalibrationWindow::integer_control(const int id, const int fallback,
                                        const int minimum,
                                        const int maximum) const {
   BOOL translated{};
-  const auto value = GetDlgItemInt(dialog_, id, &translated, FALSE);
+  const auto value = GetDlgItemInt(body(), id, &translated, FALSE);
   return translated ? std::clamp<int>(static_cast<int>(value), minimum, maximum)
                     : fallback;
 }
 
 void CalibrationWindow::set_control_text(const int id,
-                                         const std::wstring_view value) const {
-  SetDlgItemTextW(dialog_, id, std::wstring(value).c_str());
+                                         const std::wstring_view value) {
+  SetDlgItemTextW(body(), id, std::wstring(value).c_str());
+  // Capture diagnostics and match readouts arrive after the initial fit.
+  // Grow on overflow only, so normal sampling never resizes the preview.
+  if (inner_ == nullptr || initializing_ ||
+      (id != IDC_CAL_BACKEND && id != IDC_CAL_MATCH))
+    return;
+  const HWND label = GetDlgItem(inner_, id);
+  RECT rect{};
+  if (GetClientRect(label, &rect) && rect.right > 0 &&
+      layerc::editor::control_text_extent(label, rect.right).cy > rect.bottom)
+    layout_dialog();
 }
 
 } // namespace layerc::calibration

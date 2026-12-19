@@ -122,7 +122,9 @@ struct CalibrationWindowTestAccess {
       window.model_->set_selection({0.0, 0.0, 1.0, 1.0});
     }
     window.quality_ = window.model_->initial_controls().quality;
+    window.initializing_ = true;
     window.initialize_controls();
+    window.initializing_ = false;
   }
   static bool ready(const CalibrationWindow &window) {
     return window.sampling_ready();
@@ -386,9 +388,11 @@ void calibration_model_adapter_contracts() {
   ReadinessDialog template_dialog;
   ReadinessDialog coverage_dialog;
   ReadinessDialog mode_dialog;
+  ReadinessDialog missing_dialog;
   if (!expect(template_dialog.handle != nullptr &&
                   coverage_dialog.handle != nullptr &&
-                  mode_dialog.handle != nullptr,
+                  mode_dialog.handle != nullptr &&
+                  missing_dialog.handle != nullptr,
               "the hidden calibration dialogs must load"))
     return;
 
@@ -523,7 +527,7 @@ void calibration_model_adapter_contracts() {
          "input confirmation without a binding must be refused");
   CalibrationWindow missing_assets({});
   Access::load(missing_assets, template_state);
-  Access::attach(missing_assets, mode_dialog.handle);
+  Access::attach(missing_assets, missing_dialog.handle);
   const auto missing = Access::model(missing_assets).build_result(
       Access::controls(missing_assets), Access::images(missing_assets));
   const auto *missing_reason = std::get_if<std::string>(&missing);

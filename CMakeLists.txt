@@ -453,6 +453,7 @@ if(WIN32 AND (LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS))
         src/editor/accessible_text.cpp
         src/editor/editor_color_picker.cpp
         src/editor/editor_dialog_layouts.cpp
+        src/editor/dialog_frame.cpp
         src/editor/editor_shortcuts.cpp
         src/editor/editor_live_edit.cpp
         src/editor/editor_visual.cpp
@@ -474,6 +475,9 @@ if(WIN32 AND (LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS))
     add_library(layerc_calibration_ui STATIC
         src/calibration/calibration_mode.cpp
         src/calibration/calibration_window.cpp
+        src/calibration/calibration_layout.cpp
+        src/calibration/calibration_scroll.cpp
+        src/editor/dialog_frame.cpp
         src/calibration/calibration_preview.cpp
         src/calibration/calibration_capture.cpp
         src/calibration/calibration_templates.cpp)

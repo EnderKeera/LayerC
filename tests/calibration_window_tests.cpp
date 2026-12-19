@@ -14,6 +14,7 @@ void calibration_reference_negative_contracts();
 void calibration_sampling_readiness_contracts();
 void calibration_model_adapter_contracts();
 void calibration_preview_paint_contracts();
+void calibration_layout_viewport_contracts();
 
 namespace {
 
@@ -182,5 +183,7 @@ int main() {
        calibration_model_adapter_contracts},
       {"calibration_preview_paint_contracts",
        calibration_preview_paint_contracts},
+      {"calibration_layout_viewport_contracts",
+       calibration_layout_viewport_contracts},
   });
 }

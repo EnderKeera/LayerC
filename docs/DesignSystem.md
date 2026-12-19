@@ -6,7 +6,7 @@ is the existing Win32 editor. This document owns the editor look; source
 owns exact behavior. Behavior, support claims and evidence stay in
 [`README.md`](../README.md) and [`Linux.md`](Linux.md).
 
-**Version:** v2.3.1 (2026-12-19), the shared three-slot main window and dialogs.
+**Version:** v2.3.2 (2026-12-19), the shared three-slot main window and dialogs.
 v2 is in the code at `design-v2-accessible`; see
 [Not yet in the code](#not-yet-in-the-code) for remaining screen changes.
 **Previous look:** v1, tagged `design-v1-square-native`; before it
@@ -902,7 +902,11 @@ margins and `win-row-pitch` rows, and one row of buttons along the bottom.
   [kit layout](../src/editor/fltk/kit/layout.hpp), starting with Options.
   Win32 keeps `DialogLayout` until that editor retires; it lays out the
   controls after the resource template loads and refits on text-size and DPI
-  changes. FLTK refits when the body font, effective screen scale or monitor
+  changes. The Win32 calibration dialog implements these Dialog rules with
+  the same shared layout: measured side labels, native control heights, a
+  work-area cap, and a scrollable content viewport with the action row
+  fixed below it when the form cannot fit. FLTK refits when the body font,
+  effective screen scale or monitor
   work area changes. If the form cannot fit, it scrolls to keep the focused
   control visible while the action row stays in place below it. Hints sit
   under their control in `subtext`, indented to its label. Options measures

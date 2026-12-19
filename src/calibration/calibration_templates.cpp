@@ -131,7 +131,7 @@ void CalibrationWindow::toggle_template_mask_editing() {
     return;
   }
   mask_editor_.begin(template_images_.back());
-  SetDlgItemTextW(dialog_, IDC_CAL_EDIT_TEMPLATE_MASK, L"Done");
+  SetDlgItemTextW(body(), IDC_CAL_EDIT_TEMPLATE_MASK, L"Done");
   preview_.invalidate();
   update_control_enablement();
   update_match_status();
@@ -165,7 +165,7 @@ bool CalibrationWindow::finish_template_mask_editing() {
     template_matcher_.clear();
   }
   mask_editor_.finish();
-  SetDlgItemTextW(dialog_, IDC_CAL_EDIT_TEMPLATE_MASK, L"Mask...");
+  SetDlgItemTextW(body(), IDC_CAL_EDIT_TEMPLATE_MASK, L"Mask...");
   refresh_template_reference_label();
   update_control_enablement();
   preview_.invalidate();
