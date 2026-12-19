@@ -6,6 +6,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "linux-gui"))
 from parity_walkthrough import IMPORT, reviewed_destinations  # noqa: E402
+from tools_walkthrough import TASKS  # noqa: E402
 from walkthrough import Failure, Walk  # noqa: E402
 
 
@@ -82,6 +83,18 @@ class WalkthroughSelectionTests(unittest.TestCase):
         self.assertEqual(rows.visited, [0, 1])
         with self.assertRaises(Failure):
             FixtureRows(["imported-copy"]).select_fixture("missing")
+
+
+class TaskWindowTests(unittest.TestCase):
+    def test_detected_tasks_uses_the_dialog_title_not_a_list_or_old_title(self) -> None:
+        walk = ProfileRows([])
+        self.assertTrue(walk.window_open(TASKS, [{"depth": 1, "name": "Detected tasks — LayerE"}]))
+        self.assertFalse(walk.window_open(TASKS, [
+            {"depth": 1, "name": "Detected Tasks — LayerE"},
+            {"depth": 2, "name": "Detected tasks — LayerE"},
+            {"depth": 2, "name": "Detected tasks"},
+        ]))
+
 
 class ExportSummaryTests(unittest.TestCase):
     def test_import_review_rows_are_destination_labels(self) -> None:

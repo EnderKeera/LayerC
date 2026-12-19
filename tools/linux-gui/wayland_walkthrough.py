@@ -5,7 +5,7 @@ The editor draws through X11, so on Wayland it is an XWayland client beside
 the XWayland game fixture and a native foot window. Every case compares the
 editor's text with LayerD's own status: the display session, compositor and
 provider rows must be reported as LayerD reports them, and the X11-only
-Detected Tasks scan and placement must say they are degraded. Writes
+Detected tasks scan and placement must say they are degraded. Writes
 cases.json in walkthrough.py's format; exits nonzero unless every case passes.
 """
 import argparse
@@ -15,11 +15,11 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tools_walkthrough import TASKS  # noqa: E402
 from walkthrough import GAME, MINIMUM, Walk, check  # noqa: E402
 
 NATIVE = "LayerC Native Window"
 DAEMON = "LayerD status and capability faults"
-TASKS = "Detected Tasks — LayerE"
 SCOPE = "Wayland session: only XWayland windows are listed (degraded)"
 PROVIDERS = ("windows", "monitors", "input", "overlay", "capture")
 
@@ -31,7 +31,7 @@ EXPECTED = {
                       "XWayland connection.",
     "wayland-diagnostics": "Runtime diagnostics shows LayerD's display session and every "
                            "provider row exactly as LayerD reports them.",
-    "wayland-detected-tasks": "Detected Tasks lists the XWayland game but not the native window, "
+    "wayland-detected-tasks": "Detected tasks lists the XWayland game but not the native window, "
                               "and says the scan is XWayland-only (degraded) with LayerD's "
                               "window provider.",
     "wayland-placement": "Position on window starts on the XWayland game and reports the "
@@ -108,7 +108,7 @@ class WaylandWalk(Walk):
     def case_wayland_detected_tasks(self):
         self.focus("LayerE", "wayland-tasks-focused")
         self.key("ctrl+t", "wayland-tasks-opened")
-        self.until(lambda n: self.window_open(TASKS, n), "Ctrl+T did not open Detected Tasks")
+        self.until(lambda n: self.window_open(TASKS, n), f"Ctrl+T did not open {TASKS}")
         nodes = self.nodes()
         tasks = self.find("list", "Detected tasks", nodes)
         start = nodes.index(tasks)

@@ -13,7 +13,7 @@ WINDOW_FILL = [0x1F, 0x1F, 0x1F]  # The presets' shared neutral window colour.
 # Selected rows: about a quarter of the preset accent over the window colour.
 COPPER_SELECTION = [0x4A, 0x39, 0x29]
 TEAL_SELECTION = [0x2C, 0x42, 0x3F]
-TASKS = "Detected Tasks — LayerE"
+TASKS = "Detected tasks — LayerE"
 GAME = "LayerC Automation Fixture"
 CYAN = [80, 186, 200]  # The fixture profile's bar fill, as walkthrough.py samples it.
 EXPECTED = {
@@ -279,7 +279,7 @@ class ToolsWalk:
         self.select_fixture("tasks-fixture")
         snapshot = self.profile()[0]["json"]
         self.key("ctrl+t", "tasks-opened")
-        self.until(lambda n: self.window_open(TASKS, n), "Ctrl+T did not open Detected Tasks")
+        self.until(lambda n: self.window_open(TASKS, n), f"Ctrl+T did not open {TASKS}")
         nodes = self.nodes()
         tasks = self.find("list", "Detected tasks", nodes)
         start = nodes.index(tasks)
@@ -287,7 +287,7 @@ class ToolsWalk:
                 and n["role"] == "list item"]
         game_rows = [i for i, row in enumerate(rows) if row.startswith("lctest.exe") and GAME in row]
         require(len(game_rows) == 1 and not any("LayerE" in row for row in rows),
-                f"Detected Tasks rows are unexpected: {rows!r}")
+                f"Detected tasks rows are unexpected: {rows!r}")
         require(rows[game_rows[0]].split("\t")[-1].isdigit(), f"the game row names no PID: {rows!r}")
         x, y, w, _ = tasks["extents"]
         self.act("click", "tasks-first-row", x=x + w // 2, y=y + 10)
@@ -302,7 +302,7 @@ class ToolsWalk:
         require(self.profile()[0]["json"]["game"]["executableName"] == "lctest.exe",
                 "Use selected task changed the executable name")
         self.click(self.find("button", "Position on window"), "tasks-position")
-        self.until(lambda n: not self.window_open(TASKS, n), "Position on window kept Detected Tasks open")
+        self.until(lambda n: not self.window_open(TASKS, n), f"Position on window kept {TASKS} open")
         status = self.until(lambda n: (t := self.status_text(n)).startswith(f'Positioning on "{GAME}"') and t,
                             "positioning did not start on the game window")
         game = self.window(GAME)
