@@ -707,4 +707,3 @@ void dpi_changes_keep_text_scale() {
   expect(static_cast<bool>(platform::write_editor_text_scale(100)), "reset test text size");
   editor::load_startup_text_scale();
 }
-

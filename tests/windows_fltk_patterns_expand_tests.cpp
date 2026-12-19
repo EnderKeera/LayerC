@@ -303,4 +303,3 @@ void idle_and_app_side_changes() {
   while (!fixture.closed.load()) (void)Fl::wait(0.02);
   worker.join();
 }
-
