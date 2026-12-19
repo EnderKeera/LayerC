@@ -68,6 +68,9 @@ struct PopupMenus {
   bool (*expanded)(const Fl_Menu_ &owner, int index){};
   // Nonzero while this owner has a tracking session, even during dismissal.
   std::uint64_t (*revision)(const Fl_Menu_ &owner){};
+  // Bounds of an open transient context popup in its document window, for
+  // owners that have no on-screen rectangle of their own.
+  std::optional<EditorBounds> (*context_bounds)(const Fl_Menu_ &owner){};
 };
 // FLTK thread only. The frontend that owns popup menus installs them once.
 void set_popup_menus(const PopupMenus &menus) noexcept;
@@ -85,4 +88,5 @@ void set_popup_menus(const PopupMenus &menus) noexcept;
 [[nodiscard]] bool popup_dismiss(Fl_Menu_ &owner, int index);
 [[nodiscard]] bool popup_expanded(const Fl_Menu_ &owner, int index);
 [[nodiscard]] std::uint64_t popup_revision(const Fl_Menu_ &owner);
+[[nodiscard]] std::optional<EditorBounds> popup_context_bounds(const Fl_Menu_ &owner);
 } // namespace layerc::editor::a11y

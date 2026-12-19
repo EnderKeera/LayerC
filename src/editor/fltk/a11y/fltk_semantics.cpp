@@ -44,6 +44,19 @@ std::vector<RowTops> loose_rows;
 Fl_Menu_ *menu_owner(const Target &target) {
   return target.kind == TargetKind::menu_item ? dynamic_cast<Fl_Menu_ *>(target.widget) : nullptr;
 }
+// A transient context owner has no rectangle of its own; its open popup's
+// bounds are its bounds, only while that popup is the live one. Real menu
+// buttons keep their own geometry, closed popups publish nothing here.
+std::optional<EditorBounds> context_bounds_of(const Target &target) {
+  if (target.kind != TargetKind::widget || !target.widget) return std::nullopt;
+  auto *widget = target.widget;
+  if (widget->w() > 0 || widget->h() > 0) return std::nullopt;
+  const auto *menu = dynamic_cast<Fl_Menu_Button *>(widget);
+  if (!menu) return std::nullopt;
+  auto *window = menu->top_window();
+  if (!window || !window->shown()) return std::nullopt;
+  return popup_context_bounds(*menu);
+}
 Fl_Input_ *input_of(const Target &target) {
   return target.kind == TargetKind::widget || target.kind == TargetKind::number_edit
              ? dynamic_cast<Fl_Input_ *>(target.widget) : nullptr;
@@ -311,6 +324,7 @@ bool showing(const Target &target) {
       const auto bounds = list_row_bounds(*list, target.index);
       return bounds && visible_bounds(*w, *bounds).has_value();
     }
+  if (target.kind == TargetKind::widget && context_bounds_of(target)) return true;
   // A page tab is visible whenever its tab strip is, selected or not.
   if (target.kind == TargetKind::widget && dynamic_cast<Fl_Tabs *>(w->parent()))
     return visible_bounds(*w->parent()).has_value();
@@ -475,6 +489,7 @@ std::string name(const Target &target) {
   }
   if (dynamic_cast<Fl_Window *>(w)) return "LayerE dialog";
   if (dynamic_cast<Fl_Menu_Bar *>(w)) return "Main menu";
+  if (context_bounds_of(target)) return "Context menu";
   return valid_utf8(w->tooltip() ? w->tooltip() : "");
 }
 
@@ -609,10 +624,15 @@ std::optional<Bounds> local_bounds(const Target &target) {
       width = bounds->width;
       height = bounds->height;
     }
-  const auto bounds = target.kind == TargetKind::menu_item
-                          ? popup_item_bounds(*menu_owner(target), target.index)
-                      : w == window ? std::optional<EditorBounds>{{0, 0, w->w(), w->h()}}
-                                    : visible_bounds(*w, {left, top, width, height});
+  std::optional<EditorBounds> bounds;
+  if (target.kind == TargetKind::menu_item)
+    bounds = popup_item_bounds(*menu_owner(target), target.index);
+  else if (const auto context = context_bounds_of(target))
+    bounds = context;
+  else if (w == window)
+    bounds = EditorBounds{0, 0, w->w(), w->h()};
+  else
+    bounds = visible_bounds(*w, {left, top, width, height});
   if (!bounds) return std::nullopt;
   return Bounds{static_cast<double>(bounds->x), static_cast<double>(bounds->y),
                 static_cast<double>(bounds->width), static_cast<double>(bounds->height)};

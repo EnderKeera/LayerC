@@ -19,6 +19,7 @@
 #include <FL/fl_draw.H>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -196,18 +197,91 @@ struct PopupCheck {
   Fl_Menu_ *bar{};
   int title{-1};
   bool seen{};
+  a11y::FltkTree *tree{}; // context probes also inspect the snapshot
+  bool parent_ok{}, child_ok{};
+  a11y::NodeId parent_id{}, child_id{}; // stale check after Escape; ids only
   static void inspect(void *data) {
     auto &probe = *static_cast<PopupCheck *>(data);
     auto *const owner = editor::popup_owner();
     auto *const grab = Fl::grab();
     probe.seen = owner && grab && (probe.bar ? owner == probe.bar && a11y::popup_expanded(*owner, probe.title)
                                           : dynamic_cast<Fl_Menu_Button *>(owner) != nullptr);
+    if (!probe.bar && owner && probe.tree) {
+      const auto snapshot = probe.tree->snapshot();
+      const a11y::Node *parent{};
+      const a11y::Node *child{};
+      const a11y::Node *window_node{};
+      std::optional<a11y::Target> parent_target;
+      int child_index{-1};
+      auto *document = owner->top_window();
+      for (const auto &[id, node] : snapshot.nodes) {
+        const auto target = probe.tree->target(id);
+        if (!target) continue;
+        if (document && target->widget == document &&
+            target->kind == a11y::TargetKind::widget)
+          window_node = &node;
+        if (target->widget != owner) continue;
+        if (target->kind == a11y::TargetKind::widget) {
+          parent = &node;
+          parent_target = target;
+        } else if (target->kind == a11y::TargetKind::menu_item && !child) {
+          child = &node;
+          child_index = target->index;
+        }
+      }
+      probe.parent_id = parent ? parent->id : a11y::no_node;
+      probe.child_id = child ? child->id : a11y::no_node;
+      // local_bounds are document-logical; snapshot bounds are physical
+      // screen pixels (window origin + rounded scaled local values).
+      a11y::Bounds local{};
+      bool has_local{};
+      if (parent_target)
+        if (const auto bounds = a11y::local_bounds(*parent_target)) {
+          local = *bounds;
+          has_local = true;
+        }
+      const double scale = document ? Fl::screen_scale(document->screen_num()) : 0;
+      const auto scaled = [scale](const double value) { return std::round(value * scale); };
+      bool logical{};
+      bool scaled_ok{};
+      if (has_local && parent && grab && document) {
+        logical = local.left == grab->x_root() - document->x_root() &&
+                  local.top == grab->y_root() - document->y_root() &&
+                  local.width == grab->w() && local.height == grab->h();
+        scaled_ok = window_node &&
+                    parent->bounds.left == window_node->bounds.left + scaled(local.left) &&
+                    parent->bounds.top == window_node->bounds.top + scaled(local.top) &&
+                    parent->bounds.width == scaled(local.width) &&
+                    parent->bounds.height == scaled(local.height);
+      }
+      probe.parent_ok = parent && parent_target && window_node &&
+                        parent->name == "Context menu" && parent->states.showing &&
+                        parent->bounds.width > 0 && parent->bounds.height > 0 && logical &&
+                        scaled_ok;
+      probe.child_ok = child && parent && child->states.showing && child->bounds.width > 0 &&
+                       child->bounds.height > 0 && child->parent == parent->id &&
+                       child->bounds.left >= parent->bounds.left - 1 &&
+                       child->bounds.top >= parent->bounds.top - 1 &&
+                       child->bounds.left + child->bounds.width <=
+                           parent->bounds.left + parent->bounds.width + 1 &&
+                       child->bounds.top + child->bounds.height <=
+                           parent->bounds.top + parent->bounds.height + 1 &&
+                       child_index >= 0 &&
+                       child->states.disabled == !owner->menu()[child_index].active();
+      probe.seen = probe.seen && probe.parent_ok && probe.child_ok;
+    }
     if (grab) key(*grab, FL_Escape);
   }
   void open(Fl_Window &window, int symbol, int modifiers = 0) {
     Fl::add_timeout(0.0, inspect, this);
     key(window, symbol, modifiers);
     Fl::remove_timeout(inspect, this);
+    if (tree && (parent_id != a11y::no_node || child_id != a11y::no_node)) {
+      const auto snapshot = tree->snapshot();
+      expect(!tree->target(parent_id) && !tree->target(child_id) &&
+                 !snapshot.nodes.count(parent_id) && !snapshot.nodes.count(child_id),
+             "no stale context-popup nodes or actions remain after Escape");
+    }
   }
 };
 
@@ -328,6 +402,7 @@ void keyboard_mode(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Widget &lis
   for (const auto &[symbol, mods] : {std::pair{FL_F + 10, FL_SHIFT}, std::pair{FL_Menu, 0}}) {
     Fl::focus(&list);
     PopupCheck context;
+    context.tree = &tree;
     context.open(window, symbol, mods);
     expect(context.seen && bar.keyboard_title() < 0 && Fl::focus() == &list,
            symbol == FL_Menu ? "Menu key opens the focused list context" : "Shift+F10 opens the focused list context");

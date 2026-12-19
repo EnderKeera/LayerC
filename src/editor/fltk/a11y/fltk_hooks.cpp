@@ -46,4 +46,9 @@ bool popup_expanded(const Fl_Menu_ &owner, int index) {
 std::uint64_t popup_revision(const Fl_Menu_ &owner) {
   return installed.revision ? installed.revision(owner) : 0;
 }
+
+std::optional<EditorBounds> popup_context_bounds(const Fl_Menu_ &owner) {
+  return installed.context_bounds ? installed.context_bounds(owner)
+                                  : std::optional<EditorBounds>{};
+}
 } // namespace layerc::editor::a11y

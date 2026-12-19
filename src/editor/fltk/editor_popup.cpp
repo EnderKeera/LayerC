@@ -6,6 +6,7 @@
 #include "kit/metrics.hpp"
 #include <FL/Fl.H>
 #include <FL/Fl_Choice.H>
+#include <FL/Fl_Menu_Button.H>
 #include <FL/Fl_Menu_Item.H>
 #include <FL/Fl_Menu_Window.H>
 #include <FL/fl_draw.H>
@@ -709,6 +710,18 @@ bool session_expanded(const Fl_Menu_ &owner, int index) {
 std::uint64_t session_revision(const Fl_Menu_ &owner) {
   return tracks(owner) ? tracking->revision : 0;
 }
+std::optional<EditorBounds> session_context_bounds(const Fl_Menu_ &owner) {
+  // Only a transient context owner: zero-sized, with its own live popup.
+  // Windowed owners (bar, choice, real menu buttons) keep their rectangles.
+  if (popup_owner() != &owner || !dynamic_cast<const Fl_Menu_Button *>(&owner) ||
+      owner.w() > 0 || owner.h() > 0 || tracking->windows.empty())
+    return {};
+  auto *root = tracking->windows.front().get();
+  const auto *document = owner.top_window();
+  if (!root || !root->shown() || !document) return {};
+  return EditorBounds{root->x_root() - document->x_root(),
+                      root->y_root() - document->y_root(), root->w(), root->h()};
+}
 
 // Every executable that can open an editor popup links this file, so the
 // accessibility layer knows the popups before the first one opens.
@@ -717,7 +730,8 @@ std::uint64_t session_revision(const Fl_Menu_ &owner) {
                          &layerc::editor::popup_item_bounds,
                          &layerc::editor::popup_document_window,
                          &layerc::editor::popup_pick,
-                         &open_session, &dismiss_session, &session_expanded, &session_revision});
+                         &open_session, &dismiss_session, &session_expanded, &session_revision,
+                         &session_context_bounds});
   return true;
 }();
 } // namespace
