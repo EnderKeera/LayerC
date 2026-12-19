@@ -6,7 +6,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "linux-gui"))
 from parity_walkthrough import IMPORT, reviewed_destinations  # noqa: E402
-from tools_walkthrough import TASKS  # noqa: E402
+from tools_walkthrough import TASKS, placement_frame  # noqa: E402
 from walkthrough import Failure, Walk  # noqa: E402
 
 
@@ -94,6 +94,35 @@ class TaskWindowTests(unittest.TestCase):
             {"depth": 2, "name": "Detected tasks — LayerE"},
             {"depth": 2, "name": "Detected tasks"},
         ]))
+
+
+class PlacementFrameTests(unittest.TestCase):
+    # The Actual size bar below the frame is not a drag target.
+    bounds = [1058, 233, 345, 160]
+    game = {"width": 1100, "height": 650}
+
+    def inspect(self, *, region: list[int], runs: bool = False,
+                rgb: list[int] | None = None) -> dict[str, Any]:
+        if runs:
+            if region == [1230, 233, 1, 160]:
+                return {"runs": [[233, 246, "ffffff"], [247, 247, "6e6e6e"],
+                                 [248, 301, "ffffff"], [302, 302, "6e6e6e"],
+                                 [303, 336, "ffffff"], [337, 378, "50bac8"]]}
+            self.assertEqual(region, [1183, 247, 1, 146])
+            return {"runs": [[247, 302, "6e6e6e"], [303, 336, "ffffff"]]}
+        self.assertEqual(rgb, [110, 110, 110])
+        self.assertIn(region, ([1058, 247, 345, 1], [1183, 302, 94, 1]))
+        return {"count": 94, "meanX": 1229.5}
+
+    def test_placement_uses_the_painted_frame_above_the_actual_size_bar(self) -> None:
+        self.assertEqual(placement_frame(self.inspect, self.bounds, self.game),
+                         (1183, 247, 94, 56))
+
+    def test_placement_refuses_a_missing_or_mismatched_frame(self) -> None:
+        with self.assertRaisesRegex(AssertionError, "top edge"):
+            placement_frame(lambda **_: {"runs": [[233, 392, "ffffff"]]}, self.bounds, self.game)
+        with self.assertRaisesRegex(AssertionError, "aspect"):
+            placement_frame(self.inspect, self.bounds, {"width": 400, "height": 300})
 
 
 class ExportSummaryTests(unittest.TestCase):

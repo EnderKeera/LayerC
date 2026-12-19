@@ -200,10 +200,14 @@ def main():
         undo = find("Undo", "button")
         until(lambda: state(undo, pyatspi.STATE_ENABLED), "Undo enablement exported")
 
-        assert find("Cooldowns", "menu item").queryAction().doAction(0)
+        # The list actions and the selected cooldown's fields are separate
+        # groups. Check the button independently before jumping to the fields.
         add_cooldown = find("Add cooldown", "button")
-        until(lambda: state(add_cooldown, pyatspi.STATE_FOCUSED), "View action focused Add cooldown")
+        assert add_cooldown.queryComponent().grabFocus()
+        until(lambda: state(add_cooldown, pyatspi.STATE_FOCUSED), "Add cooldown accepted focus")
+        assert find("Cooldowns", "menu item").queryAction().doAction(0)
         cooldown_name = find("Cooldown name", "entry")
+        until(lambda: state(cooldown_name, pyatspi.STATE_FOCUSED), "View action focused Cooldown name")
         until(lambda: state(cooldown_name, pyatspi.STATE_SHOWING), "cooldown fields showing")
         recovery = find("Recovery mode", "combo box").querySelection()
         assert recovery.nSelectedChildren == 1 and recovery.getSelectedChild(0).name

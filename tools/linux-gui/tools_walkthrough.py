@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from automation_walkthrough import require
+from overlay_walkthrough import lround
 
 STATUS = "Save / reload outcome"
 APPEARANCE = "Appearance — LayerE"
@@ -33,6 +34,30 @@ EXPECTED = {
                                 "Position on window maps the preview to the game window, a drag "
                                 "moves LayerD's overlay on the game, and both edits undo exactly.",
 }
+
+
+def placement_frame(inspect, bounds, game):
+    """Measure the outlined target, not the Actual size strip below it."""
+    x, y, w, h = bounds
+    mid = x + w // 2
+    runs = inspect(region=[mid, y, 1, h], runs=True)["runs"]
+    require(len(runs) > 1 and runs[1][0] == runs[1][1],
+            "no single-pixel top edge in the preview")
+    top, _, border = runs[1]
+    rgb = list(bytes.fromhex(border))
+    edge = inspect(region=[x, top, w, 1], rgb=rgb)
+    width = edge["count"]
+    require(width > 1 and abs(edge["meanX"] - mid) <= 1,
+            f"preview top edge is missing or off centre: {edge}")
+    left = round(edge["meanX"] - (width - 1) / 2)
+    side = inspect(region=[left, top, 1, y + h - top], runs=True)["runs"][0]
+    height = side[1] - top + 1
+    require(side[2] == border and height > 1 and
+            abs(width * game["height"] - height * game["width"]) <= max(game["width"], game["height"]),
+            f"preview frame does not match target aspect: {width}x{height}")
+    bottom = inspect(region=[left, top + height - 1, width, 1], rgb=rgb)
+    require(bottom["count"] == width, "incomplete preview bottom edge")
+    return left, top, width, height
 
 
 class ToolsWalk:
@@ -313,14 +338,15 @@ class ToolsWalk:
         self.focus("LayerE", "placement-editor")
         self.key("ctrl+4", "placement-panels")
         preview = next(n for n in self.nodes() if (n.get("name") or "") == "Local panel preview")
-        px, py, pw, ph = preview["extents"]
-        scale = min((pw - 10) / game["width"], (ph - 10) / game["height"])
-        fw, fh = int(game["width"] * scale), int(game["height"] * scale)
-        fx, fy = px + 5 + (pw - 10 - fw) // 2, py + 5 + (ph - 10 - fh) // 2
+
+        def inspect(**args):
+            return self.request("inspect", screenshot=self.shot["screenshot"], **args)
+
+        fx, fy, fw, fh = placement_frame(inspect, preview["extents"], game)
         panel = self.profile()[0]["json"]["panels"][0]
-        sx, sy = fx + round(panel["anchorX"] * fw), fy + round(panel["anchorY"] * fh)
+        sx, sy = fx + lround(panel["anchorX"] * fw), fy + lround(panel["anchorY"] * fh)
         target = max(0.1, panel["anchorX"] - 0.4)
-        self.act("drag", "placement-drag", x=sx, y=sy, to_x=fx + round(target * fw), to_y=sy)
+        self.act("drag", "placement-drag", x=sx, y=sy, to_x=fx + lround(target * fw), to_y=sy)
         self.autosaved("placement-saved",
                        lambda: abs(self.profile()[0]["json"]["panels"][0]["anchorX"] - target) < 0.02)
         moved = self.profile()[0]["json"]["panels"][0]

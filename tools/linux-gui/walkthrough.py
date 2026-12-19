@@ -311,7 +311,8 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         self.key("shift+Tab", "nav-shift-tab")
         self.until(lambda n: self.keyboard_focus("Profile name", n), "Shift+Tab did not return")
         self.key("ctrl+2", "nav-cooldowns")
-        self.until(lambda n: self.find("button", "Add cooldown", n).get("focused"), "Ctrl+2 failed")
+        self.until(lambda n: self.keyboard_focus("Cooldown name", n),
+                   "Ctrl+2 did not focus the selected cooldown's name")
         self.key("ctrl+1", "nav-profile")
         self.until(lambda n: self.keyboard_focus("Profile name", n), "Ctrl+1 failed")
         before = self.store()
