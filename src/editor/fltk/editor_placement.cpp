@@ -160,6 +160,7 @@ void EditorApp::update_position_button() {
     placement_profile_.clear();
   }
   if (panel_page_) panel_page_->show_position(placement_active());
+  if (preview) preview->sync_position_description();
 }
 
 } // namespace layerc::editor

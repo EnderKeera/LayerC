@@ -52,6 +52,9 @@ public:
   ~PanelPreview() override;
   void draw() override;
   int handle(int event) override;
+  // Keeps the accessible description and tooltip in step with placement:
+  // drag instructions always, plus the full active target while positioning.
+  void sync_position_description();
 private:
   friend struct EditorAppTestAccess;
   [[nodiscard]] SimulatorPanelPreview present(const core::Panel &panel,

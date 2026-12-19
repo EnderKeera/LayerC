@@ -1,6 +1,9 @@
 // Native FLTK painting contracts. All windows belong to this disposable test;
 // no input events or desktop settings are synthesized or changed.
+#include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
+
+#include <FL/fl_draw.H>
 #include "editor_app.hpp"
 #include "editor_menus.hpp"
 #include "editor_style.hpp"
@@ -23,6 +26,9 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -278,6 +284,40 @@ void linux_editor_inactive_rgb_matches_fltk() {
   }
 }
 
+// Optional rendered-sample output: when
+// LAYERC_PREVIEW_SAMPLE_DIR is set, writes the captured preview as a P6 PPM.
+std::string preview_sample_dir() {
+#if defined(_WIN32)
+  char *value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "LAYERC_PREVIEW_SAMPLE_DIR") != 0 || value == nullptr)
+    return {};
+  std::string result(value);
+  std::free(value);
+  return result;
+#else
+  const char *value = std::getenv("LAYERC_PREVIEW_SAMPLE_DIR");
+  return value != nullptr ? value : "";
+#endif
+}
+
+void save_preview_sample(const Pixels &image, const char *name) {
+  const std::string dir = preview_sample_dir();
+  if (dir.empty() || image.rgb.empty() || image.width <= 0) return;
+  const int height = static_cast<int>(
+      image.rgb.size() / (static_cast<std::size_t>(image.width) * 3U));
+  if (height <= 0) return;
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  std::ofstream out(std::filesystem::path(dir) / (std::string(name) + ".ppm"),
+                    std::ios::binary);
+  if (!expect(out.good(), "preview sample file opens")) return;
+  out << "P6\n" << image.width << ' ' << height << "\n255\n";
+  out.write(reinterpret_cast<const char *>(image.rgb.data()),
+            static_cast<std::streamsize>(image.rgb.size()));
+  expect(out.good(), "preview sample file writes");
+}
+
 void linux_editor_preview_caption_uses_preview_ink() {
   layerc::test::require_fltk_editor_window();
   layerc::test::EditorTestEnvironment store("layerc-editor-preview-ink-paint", layerc::test::EditorTestScope::widget,
@@ -349,4 +389,149 @@ void linux_editor_preview_caption_uses_preview_ink() {
       unchanged = unchanged && before.at(x, y) == after.at(x, y);
     }
   expect(panel && unchanged, "changing Preview text leaves the whole profile-painted area unchanged");
+
+  // The caption is measured and clipped to the frame; the full target
+  // remains available as the accessible description and tooltip.
+  const auto description = [&] {
+    return std::string(editor::accessibility::accessible_description(preview));
+  };
+  expect(description().find("Positioning on Preview fixture (" +
+                                std::to_string(target.width) + "x" +
+                                std::to_string(target.height) + ").") !=
+             std::string::npos &&
+             description().find("Drag the selected bar.") != std::string::npos &&
+             std::string(preview.tooltip() ? preview.tooltip() : "") == description(),
+         "positioning syncs the full target description and tooltip");
+  const auto frame_for = [&](const editor::TaskCandidate &candidate) {
+    return editor::preview_corner(0, 0, preview.w(), preview.h(), candidate.width,
+                                  candidate.height,
+                                  editor::kit::metric(editor::kit::Metric::margin),
+                                  actual_h).frame;
+  };
+  const auto caption_state = [&](const Pixels &image, const auto &fr) {
+    std::array<bool, 3> state{}; // caption ink inside band, caption ink outside frame, bar ink
+    for (int y = 0; y < preview.h(); ++y)
+      for (int x = 0; x < preview.w(); ++x) {
+        const auto pixel = image.at(x, y);
+        const bool inside = x >= fr.x && x < fr.x + fr.width && y >= fr.y &&
+                            y < fr.y + fr.height;
+        state[1] = state[1] || (pixel == next_ink && !inside);
+        state[2] = state[2] || pixel == profile_ink;
+      }
+    for (int y = fr.y + 1; y < fr.y + 17 && y < fr.y + fr.height; ++y)
+      for (int x = fr.x + 1; x < fr.x + fr.width - 1; ++x)
+        state[0] = state[0] || image.at(x, y) == next_ink;
+    return state;
+  };
+  const auto place = [&](const editor::TaskCandidate &candidate) {
+    Access::end_placement(app);
+    Access::position_on(app, candidate);
+    Fl::check();
+  };
+  {
+    auto candidate = target;
+    candidate.title = std::string(300, 'A') + " tail";
+    place(candidate);
+    const auto image = capture(preview);
+    const auto state = caption_state(image, frame_for(candidate));
+    expect(!state[1] && state[0] && state[2],
+           "a long ASCII caption stays inside the frame with the bar unchanged");
+    expect(description().find(candidate.title) != std::string::npos &&
+               std::string(preview.tooltip() ? preview.tooltip() : "") == description(),
+           "the full long title stays in the description and tooltip");
+    save_preview_sample(image, "long-ascii");
+  }
+  {
+    auto candidate = target;
+    candidate.title.clear();
+    for (int i = 0; i < 12; ++i) candidate.title += "F\u00e9n\u00eatre \u754c\u9762 \u30c6\u30b9\u30c8 \u2014 window ";
+    place(candidate);
+    const auto image = capture(preview);
+    const auto state = caption_state(image, frame_for(candidate));
+    expect(!state[1] && state[0] && state[2],
+           "a multibyte caption stays inside the frame with the bar unchanged");
+    expect(description().find(candidate.title) != std::string::npos,
+           "the full multibyte title stays in the description");
+    save_preview_sample(image, "multibyte");
+  }
+  fl_font(FL_HELVETICA, static_cast<int>(FL_NORMAL_SIZE));
+  const int inset = editor::kit::metric(editor::kit::Metric::gap_dialog) / 2;
+  const auto dims_text = [](const editor::TaskCandidate &candidate) {
+    return "(" + std::to_string(candidate.width) + "x" +
+           std::to_string(candidate.height) + ")";
+  };
+  {
+    // Genuinely narrow (tall) frame: wide enough for the dimensions alone,
+    // too narrow for even the shortest prefixed caption.
+    editor::TaskCandidate candidate = target;
+    candidate.title = std::string(300, 'B') + " tail";
+    bool calibrated = false;
+    for (const int width : {120, 200, 300, 400}) {
+      for (const int height : {4000, 3000, 2000, 1500, 1200, 1000, 800, 600, 500, 400}) {
+        candidate.width = width;
+        candidate.height = height;
+        const auto fr = frame_for(candidate);
+        const int avail_w = fr.width - inset * 2;
+        const std::string shortest = "Positioning " + dims_text(candidate);
+        calibrated = avail_w >= fl_width(dims_text(candidate).c_str()) &&
+                     avail_w < fl_width(shortest.c_str()) &&
+                     fr.height - inset * 2 >= fl_height();
+        if (calibrated) break;
+      }
+      if (calibrated) break;
+    }
+    expect(calibrated,
+           "a tall narrow frame fits the dimensions but not the prefix");
+    if (calibrated) {
+      place(candidate);
+      const auto image = capture(preview);
+      const auto state = caption_state(image, frame_for(candidate));
+      expect(!state[1] && state[0] && state[2],
+             "the dimensions paint in the narrow fallback, inside the frame");
+      save_preview_sample(image, "narrow-dims");
+    }
+  }
+  {
+    // Wide but too short for one full line of caption text.
+    editor::TaskCandidate candidate = target;
+    candidate.title = "short";
+    bool calibrated = false;
+    for (const int height : {120, 80, 60, 40, 30, 20, 10}) {
+      candidate.width = 4000;
+      candidate.height = height;
+      const auto fr = frame_for(candidate);
+      calibrated = fr.height - inset * 2 < fl_height();
+      if (calibrated) break;
+    }
+    expect(calibrated, "a wide short frame cannot fit a full caption line");
+    if (calibrated) {
+      place(candidate);
+      const auto image = capture(preview);
+      const auto state = caption_state(image, frame_for(candidate));
+      expect(!state[0] && !state[1],
+             "a too-short frame omits the caption entirely");
+      save_preview_sample(image, "too-short");
+    }
+  }
+  {
+    // Tall but too narrow even for the dimensions alone.
+    auto candidate = target;
+    candidate.width = 120;
+    candidate.height = 4000;
+    candidate.title = "tiny";
+    const auto fr = frame_for(candidate);
+    expect(fr.width - inset * 2 < fl_width(dims_text(candidate).c_str()),
+           "a tiny tall frame cannot fit even the dimensions");
+    place(candidate);
+    const auto image = capture(preview);
+    const auto state = caption_state(image, frame_for(candidate));
+    expect(!state[0] && !state[1],
+           "a too-narrow frame omits the caption entirely");
+    save_preview_sample(image, "too-narrow");
+  }
+  Access::end_placement(app);
+  expect(description().find("Drag the selected bar.") != std::string::npos &&
+             description().find("Positioning on") == std::string::npos &&
+             std::string(preview.tooltip() ? preview.tooltip() : "") == description(),
+         "ending positioning restores the drag-only description and tooltip");
 }

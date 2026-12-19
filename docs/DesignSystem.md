@@ -6,7 +6,7 @@ is the existing Win32 editor. This document owns the editor look; source
 owns exact behavior. Behavior, support claims and evidence stay in
 [`README.md`](../README.md) and [`Linux.md`](Linux.md).
 
-**Version:** v2.3 (2026-12-15), the shared three-slot main window and dialogs.
+**Version:** v2.3.1 (2026-12-19), the shared three-slot main window and dialogs.
 v2 is in the code at `design-v2-accessible`; see
 [Not yet in the code](#not-yet-in-the-code) for remaining screen changes.
 **Previous look:** v1, tagged `design-v1-square-native`; before it
@@ -464,7 +464,10 @@ in the File menu.
   rather than overlap.
 - **The preview corner** is as wide as slot 3 and sits right over it; it
   frames the target at its own shape (1920 × 1080 without a live game) with
-  the Actual size bar under the frame.
+  the Actual size bar under the frame. The FLTK positioning caption fits
+  inside the target frame: it shortens the title before dropping to the
+  dimensions alone, is omitted when even that cannot fit, and the full
+  target stays in the tooltip and accessible description.
 - **Slots keep their place.** A kind with no group for a slot leaves it empty,
   so the look stays under the preview. Each overlay kind fills the same slots:
   [Overlay](#overlay) has the kinds, the [Layout

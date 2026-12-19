@@ -1,7 +1,9 @@
 #include "editor_app.hpp"
 #include "editor_style.hpp"
 #include "accessible_widgets.hpp"
+#include "literal_text.hpp"
 #include "layerc/core/panel_geometry.hpp"
+#include "layerc/core/utf8.hpp"
 #include "layerc/core/cooldown_engine.hpp"
 #include "automation_simulator.hpp"
 #include "platform/overlay_preview.hpp"
@@ -13,6 +15,7 @@
 #include <cmath>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace layerc::editor {
 namespace {
@@ -20,6 +23,56 @@ Fl_Color token_color(const std::uint32_t value) {
   return fl_rgb_color(static_cast<uchar>((value >> 16U) & 0xFFU),
                       static_cast<uchar>((value >> 8U) & 0xFFU),
                       static_cast<uchar>(value & 0xFFU));
+}
+
+// Single-line literal form of a target title for raw fl_draw: valid UTF-8
+// keeps its review-quoted form (control characters stay escaped on one
+// line); empty or invalid titles fall back to "window".
+std::string literal_position_name(const std::string &title) {
+  if (!title.empty() && core::is_valid_utf8(title)) return review_text(title);
+  return "window";
+}
+
+// Chooses the positioning caption that fits the placement frame: the full
+// caption first, then the longest UTF-8-boundary title prefix (binary
+// search over complete candidate strings) with an ellipsis, then the bare
+// positioned form, then the dimensions alone. The caller must already have
+// set the caption font; measurements use whole strings. Omits the caption
+// when no candidate fits the width or the full line height cannot fit.
+std::optional<std::string> positioning_caption(const std::string &title,
+                                               const int width, const int height,
+                                               const int available_w,
+                                               const int available_h) {
+  if (available_h < fl_height()) return std::nullopt;
+  const std::string dimensions =
+      "(" + std::to_string(width) + "x" + std::to_string(height) + ")";
+  const auto fits = [&](const std::string &text) {
+    return !text.empty() && fl_width(text.c_str()) <= available_w;
+  };
+  const std::string name = literal_position_name(title);
+  const std::string full = "Positioning on " + name + " " + dimensions;
+  if (fits(full)) return full;
+  std::vector<std::size_t> boundaries{0};
+  for (std::size_t i = 1; i <= name.size(); ++i)
+    if (i == name.size() ||
+        (static_cast<unsigned char>(name[i]) & 0xC0U) != 0x80U)
+      boundaries.push_back(i);
+  const auto candidate = [&](const std::size_t count) {
+    return "Positioning on " + name.substr(0, boundaries[count]) + "... " + dimensions;
+  };
+  std::size_t lo = 0, hi = boundaries.size() - 1;
+  while (lo < hi) {
+    const std::size_t mid = lo + (hi - lo + 1) / 2;
+    if (fits(candidate(mid)))
+      lo = mid;
+    else
+      hi = mid - 1;
+  }
+  if (fits(candidate(lo))) return candidate(lo);
+  const std::string positioned = "Positioning " + dimensions;
+  if (fits(positioned)) return positioned;
+  if (fits(dimensions)) return dimensions;
+  return std::nullopt;
 }
 } // namespace
 
@@ -71,12 +124,24 @@ PreviewCorner PanelPreview::corner() const {
 PanelPreview::PanelPreview(int x, int y, int width, int height, EditorApp &app)
     : Fl_Widget(x, y, width, height, "Local panel preview"), app_(app) {
   accessibility::set_accessible_role(*this, a11y::Role::canvas);
-  accessibility::describe_with_tooltip(*this,
-      "Drag the selected bar. Arrow keys nudge it one target pixel (Shift: ten).");
+  sync_position_description();
   // The Preview role's default; Appearance may override it.
   color(token_color(current_editor_tokens().input));
 }
 PanelPreview::~PanelPreview() = default;
+
+void PanelPreview::sync_position_description() {
+  std::string text =
+      "Drag the selected bar. Arrow keys nudge it one target pixel (Shift: ten).";
+  if (app_.placement_active()) {
+    const auto &target = *app_.placement();
+    text += " Positioning on " + literal_position_name(target.title) + " (" +
+            std::to_string(target.width) + "x" + std::to_string(target.height) +
+            ").";
+  }
+  if (accessibility::accessible_description(*this) != text)
+    accessibility::describe_with_tooltip(*this, text);
+}
 
 SimulatorPanelPreview PanelPreview::present(const core::Panel &panel,
                                            bool *simulated) const {
@@ -122,11 +187,18 @@ void PanelPreview::draw() {
   if (app_.placement_active()) {
     fl_font(FL_HELVETICA, static_cast<int>(FL_NORMAL_SIZE));
     const auto &target = *app_.placement();
-    const auto caption = "Positioning on " +
-        (target.title.empty() ? std::string("window") : target.title) +
-        " (" + std::to_string(target.width) + "x" + std::to_string(target.height) + ")";
-    fl_color(labelcolor());
-    fl_draw(caption.c_str(), frame.x + 4, frame.y + 14);
+    const int inset = kit::metric(kit::Metric::gap_dialog) / 2;
+    const int avail_w = frame.width - inset * 2;
+    const int avail_h = frame.height - inset * 2;
+    if (const auto caption = positioning_caption(target.title, target.width,
+                                                 target.height, avail_w, avail_h)) {
+      fl_color(labelcolor());
+      fl_push_clip(frame.x + inset, frame.y + inset, std::max(avail_w, 0),
+                   std::max(avail_h, 0));
+      fl_draw(caption->c_str(), frame.x + inset,
+              frame.y + inset + fl_height() - fl_descent());
+      fl_pop_clip();
+    }
   }
   if (app_.session.has_document()) {
     const auto &profile = app_.session.document().profile();

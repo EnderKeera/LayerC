@@ -234,6 +234,9 @@ struct EditorAppTestAccess {
   }
   static bool pending(const EditorApp &app) { return app.pending_fields(); }
   static void position_on(EditorApp &app, const TaskCandidate &task) { app.position_on(task); }
+  static void end_placement(EditorApp &app) {
+    app.end_placement(StatusKind::information, "");
+  }
   static void on_window_ready(EditorApp &app) { app.on_window_ready(); }
   static void acknowledge_direct_drag_notice(EditorApp &app) { app.direct_drag_notice_shown_ = true; }
   static void set_direct_drag_confirmation(EditorApp &app, std::function<int()> confirm) {
