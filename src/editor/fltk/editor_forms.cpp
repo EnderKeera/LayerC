@@ -211,6 +211,10 @@ void set_active_recursive(const Fl_Widget *widget, const bool active) {
 }
 } // namespace
 
+void EditorApp::update_menus() {
+  if (menus) menus->update();
+}
+
 void EditorApp::refresh_forms() {
   if (automation) automation->refresh();
   if (visual) visual->refresh();

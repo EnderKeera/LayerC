@@ -223,6 +223,7 @@ void EditorApp::refresh() {
   refresh_forms();
   update_position_button();
   preview->redraw();
+  update_menus();
 }
 
 bool EditorApp::apply_fields(const bool text_change) {

@@ -27,11 +27,13 @@ constexpr unsigned bindings = layerc::editor::context_bit(EditorMenuContext::bin
 constexpr unsigned panels = layerc::editor::context_bit(EditorMenuContext::panels);
 
 // The menu bar item paths in bar order, as the editor shipped them.
-constexpr std::array<std::string_view, 41> menu_path_baseline{
+constexpr std::array<std::string_view, 46> menu_path_baseline{
     "&File/&New profile", "&File/&Import...", "&File/Export &JSON...",
     "&File/Export &pack...", "&File/&Save", "&File/Save &as...",
     "&File/Open profiles &folder", "&File/&Quit", "&Edit/&Undo", "&Edit/&Redo",
-    "&Edit/Re&name", "&Profile/&Duplicate", "&Profile/&Delete...",
+    "&Edit/Re&name", "&Edit/&Add item...", "&Edit/&Edit item...",
+    "&Edit/Move u&p", "&Edit/Move &down", "&Edit/Remo&ve item...",
+    "&Profile/&Duplicate", "&Profile/&Delete...",
     "&Profile/Turn &on profile", "&Cooldowns/&Add cooldown",
     "&Cooldowns/D&uplicate cooldown", "&Cooldowns/&Remove cooldown...",
     "&Cooldowns/Edit &groups...", "&Bindings/Add &key", "&Bindings/Add &mouse",
@@ -45,21 +47,23 @@ constexpr std::array<std::string_view, 41> menu_path_baseline{
     "&Help/&Keyboard shortcuts", "&Help/&About LayerE"};
 
 // contexts and target contexts per command, in table order.
-constexpr std::array<std::pair<unsigned, unsigned>, 41> context_baseline{{
+constexpr std::array<std::pair<unsigned, unsigned>, 46> context_baseline{{
     {profiles, 0},          {profiles, 0},          {profiles, 0},
     {profiles, 0},          {profiles, 0},          {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
-    {0, 0},                 {0, 0},                 {profiles, profiles},
-    {profiles, profiles},   {profiles, profiles},   {cooldowns, 0},
-    {cooldowns, cooldowns}, {cooldowns, cooldowns}, {cooldowns, 0},
-    {bindings, 0},          {bindings, 0},          {bindings, 0},
-    {bindings, bindings},   {panels, 0},            {panels, panels},
-    {panels, panels},       {0, 0},                 {0, 0},
+    {0, 0},                 {0, 0},                 {0, 0},
+    {0, 0},                 {0, 0},                 {0, 0},
+    {0, 0},                 {profiles, profiles},   {profiles, profiles},
+    {profiles, profiles},   {cooldowns, 0},         {cooldowns, cooldowns},
+    {cooldowns, cooldowns}, {cooldowns, 0},         {bindings, 0},
+    {bindings, 0},          {bindings, 0},          {bindings, bindings},
+    {panels, 0},            {panels, panels},       {panels, panels},
     {0, 0},                 {0, 0},                 {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
-    {0, 0},                 {0, 0},
+    {0, 0},                 {0, 0},                 {0, 0},
+    {0, 0},
 }};
 
 } // namespace
@@ -171,7 +175,7 @@ void linux_editor_command_registry_contracts() {
   std::size_t row{};
   for (const auto &spec : specs) {
     if (spec.command == EditorCommand::capture_hid_binding && layerc::editor::hid_binding_capture_available()) {
-      expect(spec.menu_path && std::string_view(spec.menu_path) == "&Bindings/&HID binding..." && row == 21,
+      expect(spec.menu_path && std::string_view(spec.menu_path) == "&Bindings/&HID binding..." && row == 26,
              "Windows offers HID capture after focused chord capture");
       continue;
     }

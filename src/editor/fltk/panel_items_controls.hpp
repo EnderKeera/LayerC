@@ -13,6 +13,7 @@ class Fl_Widget;
 
 namespace layerc::editor {
 class EditorApp;
+struct EditorCommandRegistry;
 namespace kit { class KeyedListBrowser; }
 
 // Ordered per-panel rows. FLTK owns these widgets; this object owns callbacks.
@@ -35,6 +36,8 @@ public:
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
 private:
   friend struct EditorAppTestAccess;
+  // The Edit menu group dispatches through this class's own handlers.
+  friend struct EditorCommandRegistry;
   void edit(bool adding);
   void remove();
   void move(int direction);

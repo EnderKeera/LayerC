@@ -140,8 +140,19 @@ bool focus_button_with_label(Fl_Group *group, const char *needle) {
 // the plain function pointers the spec stores; being members of this friend
 // struct lets them use EditorApp's private state.
 struct EditorCommandRegistry {
+  // Panel item actions mirror their sidebar buttons: the button's own
+  // active_r() already encodes boundary, full, opaque and last-row state.
+  template <auto PanelItemsControls::*button>
+  static bool item_action_enabled(const EditorApp &app);
   static const std::array<EditorCommandSpec, row_count> &rows();
 };
+
+template <auto PanelItemsControls::*button>
+bool EditorCommandRegistry::item_action_enabled(const EditorApp &app) {
+  if (!app.panel_page_ || !app.session.has_document()) return false;
+  const auto *action = app.panel_page_->items().*button;
+  return action && action->active_r();
+}
 
 const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
   static const std::array<EditorCommandSpec, row_count> table{{
@@ -277,7 +288,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
                     done ? "History restored. " + app.edit_status()
                          : "No history in that direction.");
        }},
-      {EditorCommand::rename, "&Edit/Re&name", "Re&name", FL_F + 2, 0, 0, 0, 0,
+      {EditorCommand::rename, "&Edit/Re&name", "Re&name", FL_F + 2, 0, FL_MENU_DIVIDER, 0, 0,
        +[](const EditorApp &app) { return app.session.has_document(); },
        +[](EditorApp &app) {
          const auto *focus = Fl::focus();
@@ -286,6 +297,36 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            app.cooldown_page_->focus_name();
          else
            app.profile_page_->focus_name();
+       }},
+      {EditorCommand::add_item, "&Edit/&Add item...", "&Add item...",
+       0, 0, 0, 0, 0,
+       &item_action_enabled<&PanelItemsControls::add_>,
+       +[](EditorApp &app) {
+         if (app.panel_page_) app.panel_page_->items().edit(true);
+       }},
+      {EditorCommand::edit_item, "&Edit/&Edit item...", "&Edit item...",
+       0, 0, 0, 0, 0,
+       &item_action_enabled<&PanelItemsControls::edit_>,
+       +[](EditorApp &app) {
+         if (app.panel_page_) app.panel_page_->items().edit(false);
+       }},
+      {EditorCommand::move_item_up, "&Edit/Move u&p", "Move u&p",
+       0, 0, 0, 0, 0,
+       &item_action_enabled<&PanelItemsControls::up_>,
+       +[](EditorApp &app) {
+         if (app.panel_page_) app.panel_page_->items().move(-1);
+       }},
+      {EditorCommand::move_item_down, "&Edit/Move &down", "Move &down",
+       0, 0, 0, 0, 0,
+       &item_action_enabled<&PanelItemsControls::down_>,
+       +[](EditorApp &app) {
+         if (app.panel_page_) app.panel_page_->items().move(1);
+       }},
+      {EditorCommand::remove_item, "&Edit/Remo&ve item...", "Remo&ve item...",
+       0, 0, 0, 0, 0,
+       &item_action_enabled<&PanelItemsControls::remove_>,
+       +[](EditorApp &app) {
+         if (app.panel_page_) app.panel_page_->items().remove();
        }},
       {EditorCommand::duplicate, "&Profile/&Duplicate", "&Duplicate",
        windows_editor_keys ? 0 : (FL_CTRL | 'd'), 0, 0, profiles, profiles,

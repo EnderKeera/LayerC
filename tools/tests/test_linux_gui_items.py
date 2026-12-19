@@ -167,7 +167,7 @@ class ItemControlContractTests(unittest.TestCase):
                 )
                 ItemsWalk.items_open(walk, kind, "source-id", "add")
                 self.assertEqual(calls, [
-                    ("click", ("button", "Add item"), "add-open"),
+                    ("click", ("button", "Add item..."), "add-open"),
                     ("choice", "Item type", index, "add-kind"),
                     ("source", "source-id", "add-source"),
                 ])

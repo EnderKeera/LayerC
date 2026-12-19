@@ -15,6 +15,7 @@ class EditorApp;
 enum class EditorCommand {
   new_profile, import_profiles, export_json, export_pack, save, save_as, open_folder, close,
   undo, redo, rename,
+  add_item, edit_item, move_item_up, move_item_down, remove_item,
   duplicate, delete_profile, toggle_enabled,
   add_cooldown, duplicate_cooldown, delete_cooldown, cooldown_groups,
   add_keyboard, add_mouse, capture_binding, capture_hid_binding, delete_binding,

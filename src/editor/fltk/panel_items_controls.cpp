@@ -4,6 +4,7 @@
 #include "panel_item_dialog.hpp"
 #include "panel_items.hpp"
 #include "editor_app.hpp"
+#include "prompt_dialog.hpp"
 #include "layerc/core/panel_presentation.hpp"
 #include "kit/keyed_list_browser.hpp"
 
@@ -79,9 +80,9 @@ void PanelItemsControls::build(const int top, const int bottom) {
     value->labelsize(FL_NORMAL_SIZE);
     return value;
   };
-  add_ = button("Add item");
-  edit_ = button("Edit item");
-  remove_ = button("Remove item");
+  add_ = button("Add item...");
+  edit_ = button("Edit item...");
+  remove_ = button("Remove item...");
   up_ = button("Move up");
   down_ = button("Move down");
   add_->callback([](Fl_Widget *, void *data) {
@@ -275,12 +276,14 @@ void PanelItemsControls::select() {
     if (previous && *previous < static_cast<std::size_t>(items_->size()))
       items_->value(static_cast<int>(*previous + 1));
     update_reasons();
+    app_.update_menus();
     return;
   }
   app_.session.end_text_edit();
   selection_ = selected();
   sync_cooldown_view();
   update_reasons();
+  app_.update_menus();
 }
 
 void PanelItemsControls::update_reasons() {
@@ -366,6 +369,31 @@ void PanelItemsControls::remove() {
   if (!app_.apply_fields()) return;
   const auto panel = app_.panel_index(), row = selected();
   if (!panel || !row) return;
+  const auto &profile = app_.session.document().profile();
+  if (*panel >= profile.panels.size()) return;
+  const auto &before = profile.panels[*panel];
+  if (*row >= row_count(before) || row_count(before) == 1) return;
+  const auto generation = app_.session.edit_generation();
+  const auto key = items_->row_key(items_->value());
+  const bool opaque = before.items &&
+                      std::holds_alternative<core::OpaqueOverlayItem>((*before.items)[*row].content);
+  if (!confirm_prompt(app_.main_window(), "Remove overlay item",
+                      opaque ? "Remove this unsupported item? Its preserved data will be deleted."
+                             : "Remove the selected overlay item?",
+                      "Remove"))
+    return;
+  // The prompt is modal, but the selection is re-read rather than trusted:
+  // only the same document generation, panel, row and composite key may be
+  // removed (opaque rows often carry no stable ID of their own).
+  const auto panel_after = app_.panel_index(), row_after = selected();
+  if (!app_.session.has_document() || app_.session.edit_generation() != generation ||
+      !panel_after || !row_after || *panel_after != *panel || *row_after != *row ||
+      !items_ || items_->row_key(items_->value()) != key)
+    return;
+  const auto &after_profile = app_.session.document().profile();
+  if (*panel_after >= after_profile.panels.size()) return;
+  const auto &after = after_profile.panels[*panel_after];
+  if (*row_after >= row_count(after) || row_count(after) == 1) return;
   const auto error = app_.session.edit_items(
       [&](auto &profile, auto &automation) -> std::optional<std::string> {
         const auto failure = remove_panel_item(profile, automation, *panel, *row);

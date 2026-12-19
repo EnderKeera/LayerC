@@ -130,6 +130,9 @@ public:
   void show_context_menu(EditorMenuContext context, bool has_target,
                          std::optional<EditorBounds> anchor = std::nullopt);
   void refresh();
+  // Re-syncs the menu bar's enabled states after selection-only changes;
+  // refresh() calls this once at its end.
+  void update_menus();
   // The selected panel item drives slots 1-2 (N10): a cooldown item selects
   // its cooldown and shows the cooldown/binding/visual groups; any other
   // kind hides them without touching their values. An explicit cooldown

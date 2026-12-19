@@ -16,6 +16,7 @@
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
+#include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Tabs.H>
 #include <FL/fl_draw.H>
 #include <FL/platform.H>
@@ -155,6 +156,18 @@ void add(editor::EditorApp &app, const int kind,
   }});
   editor::EditorAppTestAccess::add_item(app)->do_callback();
   expect(reply.delivered(), "the real Add item dialog applied its field buffer");
+}
+void populate_opaque_rows(editor::EditorApp &app, const std::size_t count) {
+  expect(!app.session.edit_items([&](auto &candidate, auto &) -> std::optional<std::string> {
+    using Value = core::json::Value;
+    auto &target = candidate.panels.front();
+    core::OverlayItem row;
+    row.content = core::OpaqueOverlayItem{Value(Value::Object{{"kind", Value(std::string("future"))}})};
+    target.items.emplace(count, row);
+    target.cooldown_ids.clear();
+    return std::nullopt;
+  }), "seed the opaque panel rows");
+  app.refresh();
 }
 const core::Panel &panel(const editor::EditorApp &app) {
   return app.session.document().profile().panels.front();
@@ -302,7 +315,7 @@ void panel_items_fit_their_fields() {
       expect(matches(1.0F), "the original scale is restored on every screen");
     }
   };
-  constexpr std::array action_labels{"Add item", "Edit item", "Remove item", "Move up", "Move down"};
+  constexpr std::array action_labels{"Add item...", "Edit item...", "Remove item...", "Move up", "Move down"};
   for (const auto &metrics : passes) {
     const std::string at = " at text size " + std::to_string(metrics.normal_size) +
                            " and scale " + std::to_string(metrics.scale);
@@ -455,18 +468,7 @@ void disabled_action_reasons() {
   if (!expect(line && remove && edit && add, "panel item actions and reason exist")) return;
   expect(reason(*remove, last) && shows(*line, last),
          "last panel item cannot be removed");
-  const auto populate = [&](const std::size_t count) {
-    expect(!app.session.edit_items([&](auto &candidate, auto &) -> std::optional<std::string> {
-      using Value = core::json::Value;
-      auto &target = candidate.panels.front();
-      core::OverlayItem row;
-      row.content = core::OpaqueOverlayItem{Value(Value::Object{{"kind", Value(std::string("future"))}})};
-      target.items.emplace(count, row);
-      target.cooldown_ids.clear();
-      return std::nullopt;
-    }), "seed the opaque panel rows");
-    app.refresh();
-  };
+  const auto populate = [&](const std::size_t count) { populate_opaque_rows(app, count); };
   populate(1);
   expect(reason(*edit, opaque) && reason(*remove, last) &&
              shows(*line, opaque + " " + std::string(last)),
@@ -630,9 +632,23 @@ void linux_editor_typed_item_controls() {
   }
 
   const auto profile_before_remove = app.session.document().profile();
+  const auto generation_before_remove = app.session.edit_generation();
   editor::EditorAppTestAccess::items(app)->value(1);
   editor::EditorAppTestAccess::items(app)->do_callback();
-  editor::EditorAppTestAccess::remove_item(app)->do_callback();
+  {
+    ModalReply cancel({[](Fl_Group &dialog) { click(dialog, "Cancel"); }});
+    editor::EditorAppTestAccess::remove_item(app)->do_callback();
+    expect(cancel.delivered() && panel(app).items->size() == before.size() + 1 &&
+               app.session.document().profile() == profile_before_remove &&
+               app.session.edit_generation() == generation_before_remove &&
+               app.session.can_undo(),
+           "cancelling the removal confirmation mutates nothing and adds no history");
+  }
+  {
+    ModalReply confirm({[](Fl_Group &dialog) { click(dialog, "Remove"); }});
+    editor::EditorAppTestAccess::remove_item(app)->do_callback();
+    expect(confirm.delivered(), "the real removal confirmation accepted");
+  }
   expect(panel(app).items->size() == before.size(), "Remove item removes exactly one row");
   app.command(editor::EditorCommand::undo);
   expect(app.session.document().profile() == profile_before_remove,
@@ -768,5 +784,133 @@ void linux_editor_item_preview_and_active_duration() {
          simulated.presentation.items[3].active &&
          simulated.presentation.items[3].remaining_time == core::Milliseconds(5000),
          "the actual Linux simulator supplies the live timer presentation to preview");
+  editor::EditorAppTestAccess::window(app).hide();
+}
+
+void linux_editor_panel_item_menu_commands() {
+  Fixture fixture;
+  const auto bar_index = [](editor::EditorApp &app, const char *path) {
+    auto *menus = editor::EditorAppTestAccess::menus(app);
+    return menus ? menus->bar().find_index(path) : -1;
+  };
+  const auto bar_enabled = [](editor::EditorApp &app, const char *path) {
+    auto *menus = editor::EditorAppTestAccess::menus(app);
+    if (!menus) return false;
+    auto &bar = menus->bar();
+    const int index = bar.find_index(path);
+    return index >= 0 && (bar.mode(index) & FL_MENU_INACTIVE) == 0;
+  };
+  constexpr const char *add_path = "&Edit/&Add item...";
+  constexpr const char *edit_path = "&Edit/&Edit item...";
+  constexpr const char *up_path = "&Edit/Move u&p";
+  constexpr const char *down_path = "&Edit/Move &down";
+  constexpr const char *remove_path = "&Edit/Remo&ve item...";
+  {
+    editor::EditorApp bare;
+    bare.build();
+    editor::EditorAppTestAccess::window(bare).show();
+    bare.refresh();
+    expect(!bare.session.has_document(), "the bare app has no document");
+    expect(bar_index(bare, add_path) >= 0 && bar_index(bare, edit_path) >= 0 &&
+               bar_index(bare, up_path) >= 0 && bar_index(bare, down_path) >= 0 &&
+               bar_index(bare, remove_path) >= 0,
+           "every panel item menu path exists in the bar");
+    expect(!bar_enabled(bare, add_path) && !bar_enabled(bare, edit_path) &&
+               !bar_enabled(bare, up_path) && !bar_enabled(bare, down_path) &&
+               !bar_enabled(bare, remove_path),
+           "no document leaves every panel item menu command inactive in the bar");
+    editor::EditorAppTestAccess::window(bare).hide();
+  }
+  editor::EditorApp app;
+  setup(app);
+  const auto select_row = [&](const int row) {
+    editor::EditorAppTestAccess::items(app)->value(row);
+    editor::EditorAppTestAccess::items(app)->do_callback();
+  };
+  select_row(1);
+  expect(bar_index(app, add_path) >= 0 && bar_index(app, edit_path) >= 0 &&
+             bar_index(app, up_path) >= 0 && bar_index(app, down_path) >= 0 &&
+             bar_index(app, remove_path) >= 0,
+         "every panel item menu path exists in the document bar");
+  expect(bar_enabled(app, add_path) && bar_enabled(app, edit_path) &&
+             !bar_enabled(app, remove_path) && !bar_enabled(app, up_path) &&
+             !bar_enabled(app, down_path),
+         "the single item enables Add and Edit only in the actual bar");
+  add(app, 1);
+  add(app, 2);
+  if (!expect(panel(app).items && panel(app).items->size() == 3,
+              "setup produced three panel items before indexing"))
+    return;
+  select_row(1);
+  expect(bar_enabled(app, add_path) && bar_enabled(app, edit_path) &&
+             bar_enabled(app, remove_path) && !bar_enabled(app, up_path) &&
+             bar_enabled(app, down_path),
+         "selection-only change updates the bar: first row cannot move up");
+  select_row(3);
+  expect(bar_enabled(app, up_path) && !bar_enabled(app, down_path) &&
+             bar_enabled(app, remove_path),
+         "last row cannot move down in the actual bar");
+  const auto ids_before = (*panel(app).items)[0].id;
+  const auto last_before = panel(app).items->back().id;
+  editor::run_command(app, editor::EditorCommand::move_item_up);
+  if (!expect(panel(app).items && panel(app).items->size() == 3,
+              "the menu move kept three panel items before indexing"))
+    return;
+  expect(panel(app).items->back().id != last_before &&
+             (*panel(app).items)[1].id == last_before,
+         "menu Move up dispatches through the item handler");
+  const auto moved_back = panel(app).items->back().id;
+  app.command(editor::EditorCommand::undo);
+  if (!expect(panel(app).items && panel(app).items->size() == 3,
+              "undo kept three panel items before indexing"))
+    return;
+  expect((*panel(app).items)[0].id == ids_before && panel(app).items->back().id == last_before,
+         "Undo restores the order after a menu move");
+  app.command(editor::EditorCommand::redo);
+  if (!expect(panel(app).items && panel(app).items->size() == 3,
+              "redo kept three panel items before indexing"))
+    return;
+  expect(panel(app).items->back().id == moved_back, "Redo reapplies the menu move");
+  app.command(editor::EditorCommand::undo);
+  if (!expect(panel(app).items && panel(app).items->size() == 3,
+              "second undo kept three panel items before indexing"))
+    return;
+  expect((*panel(app).items)[0].id == ids_before && panel(app).items->back().id == last_before,
+         "Undo again restores the original order");
+  {
+    const auto before = *panel(app).items;
+    const auto generation = app.session.edit_generation();
+    ModalReply cancel({[](Fl_Group &dialog) { click(dialog, "Cancel"); }});
+    editor::run_command(app, editor::EditorCommand::add_item);
+    expect(cancel.delivered() && *panel(app).items == before &&
+               app.session.edit_generation() == generation,
+           "menu Add item opens the real dialog and Cancel mutates nothing");
+  }
+  {
+    const auto before_items = *panel(app).items;
+    select_row(2);
+    ModalReply retarget({[&](Fl_Group &dialog) {
+      select_row(1);
+      click(dialog, "Remove");
+    }});
+    editor::run_command(app, editor::EditorCommand::remove_item);
+    expect(retarget.delivered() && *panel(app).items == before_items,
+           "retargeting the selection inside the prompt removes nothing");
+  }
+  populate_opaque_rows(app, 2);
+  select_row(1);
+  expect(bar_enabled(app, add_path) && !bar_enabled(app, edit_path) &&
+             bar_enabled(app, remove_path) && !bar_enabled(app, up_path) &&
+             bar_enabled(app, down_path),
+         "opaque row disables Edit in the actual bar but keeps Remove");
+  populate_opaque_rows(app, core::max_overlay_items_per_panel);
+  select_row(1);
+  expect(!bar_enabled(app, add_path) && !bar_enabled(app, edit_path) &&
+             bar_enabled(app, remove_path),
+         "full panel disables Add in the actual bar");
+  populate_opaque_rows(app, 1);
+  select_row(1);
+  expect(!bar_enabled(app, edit_path) && !bar_enabled(app, remove_path),
+         "single opaque row disables Edit and Remove in the actual bar");
   editor::EditorAppTestAccess::window(app).hide();
 }
