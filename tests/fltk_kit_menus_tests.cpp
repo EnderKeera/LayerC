@@ -21,7 +21,9 @@
 #include <FL/Fl_Image_Surface.H>
 #include <FL/fl_draw.H>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -174,6 +176,75 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
   expect(same_tick, name + " menu check paints the kit check-box tick");
   expect(pixels.find("submenu", ink.text, {right - mark, second + 3 * pitch, mark, pitch}).has_value(),
          name + " submenu arrow uses text ink");
+  // F18: "Ctrl+," at its natural measured width paints the same glyphs as an
+  // independent generously clipped reference at the same right edge and font.
+  {
+    const kit::MenuLabel options{"Options...", FL_HELVETICA, static_cast<Fl_Fontsize>(body)};
+    const kit::MenuRow comma_row{.shortcut = "Ctrl+,"};
+    int comma_height{};
+    const int natural = kit::menu_row_width(options, comma_row, comma_height);
+    const int comma_pitch = kit::menu_item_pitch(comma_height);
+    fl_font(options.font, options.size);
+    const int shortcut_width = static_cast<int>(std::ceil(fl_width("Ctrl+,")));
+    Fl_Image_Surface natural_surface(natural + 2 * edge, comma_pitch);
+    Fl_Surface_Device::push_current(&natural_surface);
+    kit::paint_menu_frame({0, 0, natural + 2 * edge, comma_pitch}, ink);
+    kit::paint_menu_row({edge, edge, natural, comma_pitch - 2 * edge}, ink, options, comma_row);
+    Fl_Surface_Device::pop_current();
+    const MenuPixels natural_pixels(natural_surface);
+    const auto generous = [&](const char *shortcut, const Fl_Align align) {
+      const int width = natural + 2 * edge + 96;
+      Fl_Image_Surface surface(width, comma_pitch);
+      Fl_Surface_Device::push_current(&surface);
+      fl_rectf(0, 0, width, comma_pitch, kit::fl_of(ink.fill));
+      const auto cues = fl_draw_shortcut;
+      fl_draw_shortcut = 0;
+      fl_font(options.font, options.size);
+      fl_color(kit::fl_of(ink.secondary));
+      fl_draw(shortcut, 8, 0, width - 16, comma_pitch, align);
+      fl_draw_shortcut = cues;
+      Fl_Surface_Device::pop_current();
+      return MenuPixels(surface);
+    };
+    const MenuPixels right_reference = generous("Ctrl+,", FL_ALIGN_RIGHT);
+    const MenuPixels left_reference = generous("Ctrl+,", FL_ALIGN_LEFT);
+    const MenuPixels left_shortened = generous("Ctrl+", FL_ALIGN_LEFT);
+    const int right_natural = natural + edge - inset;
+    const int right_reference_edge = natural + 2 * edge + 96 - 8;
+    // Rasterizer fringe may land a pixel either way; the contract is that
+    // no reference glyph pixel (well away from the fill) is clipped at the
+    // natural width.
+    const auto away_from_fill = [&](const std::uint32_t color) {
+      const auto channel = [](const std::uint32_t value, const unsigned shift) {
+        return static_cast<int>((value >> shift) & 0xffU);
+      };
+      return std::abs(channel(color, 16U) - channel(ink.fill, 16U)) > 48 ||
+             std::abs(channel(color, 8U) - channel(ink.fill, 8U)) > 48 ||
+             std::abs(channel(color, 0U) - channel(ink.fill, 0U)) > 48;
+    };
+    bool same_glyphs = true;
+    int reference_ink = 0;
+    for (int y = edge; y < comma_pitch - edge; ++y)
+      for (int back = 0; back <= shortcut_width + 1; ++back) {
+        const auto expected = right_reference.at(right_reference_edge - back, y);
+        same_glyphs &= !away_from_fill(expected) || away_from_fill(natural_pixels.at(right_natural - back, y));
+        reference_ink += away_from_fill(expected);
+      }
+    expect(same_glyphs && reference_ink > 0,
+           name + " natural-width Ctrl+, paints every reference glyph pixel");
+    int comma_diff = 0, comma_low = 0;
+    for (int y = 0; y < comma_pitch; ++y)
+      for (int x = 8; x < 8 + shortcut_width + 2 && x < natural + 2 * edge + 96; ++x)
+        if (left_reference.at(x, y) != left_shortened.at(x, y)) {
+          ++comma_diff;
+          comma_low += y > comma_pitch / 2;
+        }
+    expect(comma_diff > 0 && comma_low > 0, name + " reference proves the comma glyph rides low");
+    if (!capture.empty()) {
+      natural_pixels.capture(std::filesystem::path(capture.string() + "-comma-natural"), {});
+      right_reference.capture(std::filesystem::path(capture.string() + "-comma-reference"), {});
+    }
+  }
   pixels.capture(capture, {{"frame", 0, 0}, {"radio", left + mark / 2, second + pitch + pitch / 2}, tick});
 }
 
@@ -225,7 +296,7 @@ struct ExpectedMenu {
 
 void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const int selected,
                    const kit::MenuInk &ink, const ExpectedMenu &expected, const std::string &name,
-                   const std::filesystem::path &captures) {
+                   const int open_title, const std::filesystem::path &captures) {
   const auto popup_row = [&](const int index) {
     auto bounds = editor::popup_item_bounds(owner, index);
     if (bounds) {
@@ -265,7 +336,7 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
              pixels.at(hot_x, hot_y) == (ink.state_outline ? ink.accent : hot),
          name + " tracked popup paints its role highlight and frame");
   if (bar) {
-    const auto title = editor::popup_item_bounds(owner, owner.find_index("&File"));
+    const auto title = editor::popup_item_bounds(owner, open_title);
     if (expect(title.has_value(), name + " File title has bounds")) {
       taps.insert(taps.end(), {{"title", title->x + 2, title->y + 2}, {"title-edge", title->x + 2, title->y},
                                {"strip", 2, bar->h() / 2}, {"strip-line", 2, bar->h() - 1}});
@@ -374,6 +445,218 @@ void popup_geometry(Fl_Window &document, const int body) {
   probe.track([&] { editor::track_editor_popup(choice); });
 }
 
+void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int body,
+                      const std::filesystem::path &captures) {
+  const std::string name = "mark gutter body-" + std::to_string(body);
+  const int edge = kit::metric(Metric::outline);
+  const int margin = kit::metric(Metric::margin);
+  const int mark = kit::metric(Metric::checkbox);
+  const int trail = kit::metric(Metric::gap_dialog);
+  Fl_Group::current(&document);
+  editor::EditorChoice marked(120, 95, 100, kit::metric(Metric::combo_height));
+  editor::EditorChoice plain(120, 130, 100, kit::metric(Metric::combo_height));
+  Fl_Group::current(nullptr);
+  marked.textsize(static_cast<Fl_Fontsize>(body));
+  plain.textsize(static_cast<Fl_Fontsize>(body));
+  // Common-prefix labels (FLTK add() replaces duplicate labels): the plain
+  // row is widest, so the popup width must measure its level gutter to fit.
+  marked.add("Mode A plain widest label", 0, nullptr, nullptr, 0);
+  marked.add("Mode B", 0, nullptr, nullptr, FL_MENU_TOGGLE);
+  marked.add("Mode C", FL_CTRL | 'm', nullptr, nullptr, FL_MENU_TOGGLE);
+  marked.add("Mode D", 0, nullptr, nullptr, FL_MENU_RADIO);
+  marked.mode(2, FL_MENU_TOGGLE | FL_MENU_VALUE);
+  marked.mode(3, FL_MENU_RADIO | FL_MENU_VALUE);
+  plain.add("Mode A plain widest label", 0, nullptr, nullptr, 0);
+  plain.add("Mode C", FL_CTRL | 'm', nullptr, nullptr, 0);
+  // popup_item_bounds is document-relative; painted surfaces are window-local.
+  const auto local_row = [&](Fl_Window &popup, const EditorBounds &bounds) {
+    return EditorBounds{bounds.x + document.x_root() - popup.x(),
+                        bounds.y + document.y_root() - popup.y(), bounds.width, bounds.height};
+  };
+  // Label span tolerant of subpixel antialiasing: any pixel well away from
+  // the row's own background (fill, or hover when highlighted), sampled at
+  // the row corner where no glyph or mark can reach. Search stays one pixel
+  // inside the row so an accent state outline cannot pose as label ink.
+  const auto glyph_span = [](const MenuPixels &pixels, const EditorBounds &row, const int skip_left,
+                             const int limit_x) {
+    const std::uint32_t background = pixels.at(row.x + 1, row.y + 1);
+    const auto channel = [](const std::uint32_t color, const unsigned shift) {
+      return static_cast<int>((color >> shift) & 0xffU);
+    };
+    const auto away = [&](const std::uint32_t color) {
+      return std::abs(channel(color, 16U) - channel(background, 16U)) > 48 ||
+             std::abs(channel(color, 8U) - channel(background, 8U)) > 48 ||
+             std::abs(channel(color, 0U) - channel(background, 0U)) > 48;
+    };
+    std::optional<std::pair<int, int>> span;
+    const int begin_x = std::max(row.x + skip_left, row.x + 1);
+    for (int y = row.y + 1; y < row.y + row.height - 1; ++y)
+      for (int x = begin_x; x < std::min(limit_x, row.x + row.width - 1); ++x)
+        if (away(pixels.at(x, y))) {
+          if (!span) span = std::pair{x, x};
+          else {
+            span->first = std::min(span->first, x);
+            span->second = std::max(span->second, x);
+          }
+        }
+    return span;
+  };
+  std::optional<int> marked_label_x;
+  int marked_width{};
+  {
+    const auto ink = kit::menu_ink(EditorRole::edit);
+    MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+      expect(&owner == &marked, name + " marked fixture opens its popup");
+      Fl_Image_Surface surface(popup.w(), popup.h());
+      surface.draw(&popup);
+      const MenuPixels pixels(surface);
+      // Search shortcut ink only in the trail zone: in palettes where the
+      // secondary ink approaches the text ink, label fringe could otherwise
+      // pose as the shortcut's first pixel.
+      fl_font(marked.textfont(), static_cast<Fl_Fontsize>(body));
+      const int shortcut_px = static_cast<int>(std::ceil(fl_width("Ctrl+M")));
+      const int shortcut_skip = std::max(0, popup.w() - 2 * edge - trail - shortcut_px - 4);
+      std::optional<int> common;
+      for (int index = 0; index < 4; ++index) {
+        const auto bounds = editor::popup_item_bounds(owner, index);
+        if (!expect(bounds.has_value(), name + " every marked row is visible")) continue;
+        const auto row = local_row(popup, *bounds);
+        const int skip = index == 0 ? 0 : margin + mark;
+        // Secondary ink has no solid core pixel at this size on grayscale
+        // rasterizers, so bound the shortcut by background difference in
+        // the trail zone instead of exact secondary ink.
+        const auto shortcut_span =
+            index == 2 ? glyph_span(pixels, row, shortcut_skip, row.x + row.width) : std::nullopt;
+        const auto label =
+            glyph_span(pixels, row, skip, shortcut_span ? shortcut_span->first : row.x + row.width);
+        if (expect(label.has_value(), name + " Mode label paints in text ink")) {
+          if (!common) {
+            common = label->first;
+            marked_label_x = label->first;
+          }
+          expect(label->first == *common, name + " plain/toggle/radio labels share one start");
+        }
+        const EditorBounds square{row.x + margin, row.y, mark, row.height};
+        if (index == 2)
+          expect(pixels.find("tick", ink.text, square).has_value(),
+                 name + " checked toggle paints its tick in the gutter");
+        else
+          expect(!pixels.find("empty-gutter", ink.text, square).has_value(),
+                 name + " gutter stays empty unless a mark is checked");
+        if (index == 3)
+          expect(pixels.find("dot", ink.accent, square).has_value(),
+                 name + " checked radio paints its dot in the gutter");
+        if (index == 2) {
+          expect(shortcut_span.has_value() && label.has_value() && shortcut_span->first > label->second &&
+                     shortcut_span->second <= popup.w() - edge - trail,
+                 name + " shortcut fits inside the measured width");
+        }
+      }
+      marked_width = popup.w();
+      int height{};
+      const kit::MenuLabel widest{"Mode A plain widest label", marked.textfont(),
+                                  static_cast<Fl_Fontsize>(body)};
+      const int with_slot = kit::menu_row_width(widest, {.mark_slot = true}, height);
+      const int without_slot = kit::menu_row_width(widest, {}, height);
+      expect(popup.w() - 2 * edge >= with_slot && with_slot - without_slot == mark,
+             name + " popup width measures the level gutter on the widest plain row");
+      if (!captures.empty()) pixels.capture(captures / ("d1-" + name + "-mixed"), {});
+    }};
+    probe.track([&] { editor::track_editor_popup(marked); });
+  }
+  {
+    MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+      expect(&owner == &plain && marked_label_x.has_value(),
+             name + " unmarked fixture opens after the marked level");
+      Fl_Image_Surface surface(popup.w(), popup.h());
+      surface.draw(&popup);
+      const MenuPixels pixels(surface);
+      for (int index = 0; index < 2; ++index) {
+        const auto bounds = editor::popup_item_bounds(owner, index);
+        if (!expect(bounds.has_value(), name + " every unmarked row is visible")) continue;
+        const auto row = local_row(popup, *bounds);
+        const auto label = glyph_span(pixels, row, 0, row.x + row.width);
+        expect(label.has_value() && marked_label_x.has_value() &&
+                   label->first == *marked_label_x - mark,
+               name + " unmarked level has no gutter (labels start one mark width earlier)");
+      }
+      expect(marked_width > 0 && popup.w() == marked_width - mark,
+             name + " unmarked popup is exactly one gutter narrower");
+      if (!captures.empty()) pixels.capture(captures / ("d1-" + name + "-unmarked"), {});
+    }};
+    probe.track([&] { editor::track_editor_popup(plain); });
+  }
+  const int view_title = bar.find_index("&View");
+  int text_size = -1, first_size = -1;
+  for (int i = 0; i < bar.size() - 1; ++i) {
+    const char *label = bar.menu()[i].label();
+    if (!label) continue;
+    if (label[0] == '&') ++label;
+    if (std::strcmp(label, "Text size") == 0) text_size = i;
+    if (std::strcmp(label, "100 %") == 0) first_size = i;
+  }
+  if (expect(view_title >= 0 && text_size > view_title && first_size == text_size + 1,
+             name + " View exposes the Text size radio submenu")) {
+    MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+      const auto opener = editor::popup_item_bounds(owner, text_size);
+      if (!expect(opener.has_value(), name + " Text size opener is visible")) return;
+      const auto opener_local = local_row(popup, *opener);
+      menu_move(popup, opener_local.x + 2, opener_local.y + 2);
+      expect(editor::popup_current(owner, text_size), name + " Text size opener can be highlighted");
+      const int keysym = Fl::e_keysym;
+      Fl::e_keysym = FL_Right;
+      popup.handle(FL_KEYBOARD);
+      Fl::e_keysym = keysym;
+      // Fl::grab() stays at the first level; identify the shown nested window
+      // by the root point of its first row instead.
+      const auto first = editor::popup_item_bounds(owner, first_size);
+      Fl_Window *child = nullptr;
+      if (expect(first.has_value(), name + " Right exposes the nested rows")) {
+        const int rx = first->x + document.x_root(), ry = first->y + document.y_root();
+        int best_area = -1;
+        for (auto *candidate = Fl::first_window(); candidate; candidate = Fl::next_window(candidate)) {
+          if (candidate == &popup || candidate == &document || !candidate->shown()) continue;
+          if (rx >= candidate->x() && rx < candidate->x() + candidate->w() &&
+              ry >= candidate->y() && ry < candidate->y() + candidate->h()) {
+            const int area = candidate->w() * candidate->h();
+            if (!child || area < best_area) {
+              child = candidate;
+              best_area = area;
+            }
+          }
+        }
+        expect(child && editor::popup_document_window(child) == &document,
+               name + " nested level is a shown transient of the document");
+      }
+      if (!child) return;
+      Fl_Image_Surface surface(child->w(), child->h());
+      surface.draw(child);
+      const MenuPixels pixels(surface);
+      std::optional<int> common;
+      for (int i = 0; i < 3; ++i) {
+        const auto bounds = editor::popup_item_bounds(owner, first_size + i);
+        if (!expect(bounds.has_value(), name + " nested radio row is visible")) continue;
+        const auto row = local_row(*child, *bounds);
+        const auto label = glyph_span(pixels, row, margin + mark, row.x + row.width);
+        if (expect(label.has_value(), name + " nested radio label paints in text ink")) {
+          if (!common) common = label->first;
+          // Thin '1' stems antialias to slightly different core columns on
+          // hover vs fill backgrounds; a missing gutter would shift by a mark.
+          expect(std::abs(label->first - *common) <= 2, name + " nested radio labels share one start");
+        }
+      }
+      if (!captures.empty()) pixels.capture(captures / ("d1-" + name + "-nested"), {});
+      Fl::e_keysym = FL_Left;
+      popup.handle(FL_KEYBOARD);
+      Fl::e_keysym = keysym;
+      expect(!editor::popup_item_bounds(owner, first_size).has_value() &&
+                 editor::popup_item_bounds(owner, text_size).has_value(),
+             name + " Left closes only the nested level");
+    }};
+    probe.track([&] { editor::track_editor_popup(bar, view_title); });
+  }
+}
+
 void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor::EditorAppearance &appearance,
                const bool contrast, const std::string &name, const std::filesystem::path &captures) {
   const int body = kit::body();
@@ -409,16 +692,30 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
   const int title = bar.find_index("&File");
   if (expect(title >= 0, "File menu is present")) {
     MenuProbe file{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      capture_popup(window, owner, popup, title + 1, tool_ink, tool, id + "-file", captures);
+      capture_popup(window, owner, popup, title + 1, tool_ink, tool, id + "-file", title, captures);
     }};
     file.track([&] { editor::track_editor_popup(bar, title); });
+  }
+  const int view = bar.find_index("&View");
+  if (expect(view >= 0, "View menu is present")) {
+    MenuProbe view_probe{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+      capture_popup(window, owner, popup, view + 1, tool_ink, tool, id + "-view", view, captures);
+    }};
+    view_probe.track([&] { editor::track_editor_popup(bar, view); });
+  }
+  const int tools = bar.find_index("&Tools");
+  if (expect(tools >= 0, "Tools menu is present")) {
+    MenuProbe tools_probe{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+      capture_popup(window, owner, popup, tools + 1, tool_ink, tool, id + "-tools", tools, captures);
+    }};
+    tools_probe.track([&] { editor::track_editor_popup(bar, tools); });
   }
   MenuProbe context{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
     int selected = -1;
     for (int i = 0; i < owner.size() - 1; ++i)
       if (owner.menu()[i].active()) { selected = i; break; }
     if (expect(selected >= 0, "context has an enabled command"))
-      capture_popup(window, owner, popup, selected, tool_ink, tool, id + "-context", captures);
+      capture_popup(window, owner, popup, selected, tool_ink, tool, id + "-context", -1, captures);
   }};
   context.track([&] { app.show_context_menu(editor::EditorMenuContext::profiles, false, EditorBounds{70, 72, 0, 0}); });
   Fl_Group::current(&window);
@@ -428,7 +725,7 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
   choice.add("Nearest|Automatic|Manual");
   choice.value(1);
   MenuProbe dropdown{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-    capture_popup(window, owner, popup, 1, edit_ink, edit, id + "-dropdown", captures);
+    capture_popup(window, owner, popup, 1, edit_ink, edit, id + "-dropdown", -1, captures);
   }};
   dropdown.track([&] { editor::track_editor_popup(choice); });
 }
@@ -599,6 +896,7 @@ void fltk_kit_menus_contracts() {
     editor::apply_editor_appearance({}, window, nullptr, nullptr);
 #endif
     popup_geometry(window, body);
+    menu_mark_gutter(window, *bar, body, captures);
   }
 #ifdef _WIN32
   layerc::platform::set_native_high_contrast_override(std::nullopt);

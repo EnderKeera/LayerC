@@ -32,12 +32,12 @@ kit::MenuLabel menu_label(const Fl_Menu_ &owner, const Fl_Menu_Item &item) {
           item.labelsize() || item.labelfont() ? item.labelfont() : owner.textfont(),
           item.labelsize() ? item.labelsize() : owner.textsize(), owner.top_window()};
 }
-kit::MenuRow menu_row(const Fl_Menu_Item &item, const bool highlighted = false) {
+kit::MenuRow menu_row(const Fl_Menu_Item &item, const bool highlighted, const bool mark_slot) {
   const auto mark = !item.value() ? kit::MenuMark::none
       : item.radio() ? kit::MenuMark::radio : item.checkbox() ? kit::MenuMark::check : kit::MenuMark::none;
   return {.shortcut = item.shortcut() ? fl_shortcut_label(item.shortcut()) : nullptr,
           .mark = mark, .enabled = item.active() != 0, .highlighted = highlighted,
-          .submenu = item.submenu() != 0, .mark_slot = item.checkbox() || item.radio()};
+          .submenu = item.submenu() != 0, .mark_slot = mark_slot};
 }
 std::optional<EditorBounds> title_bounds(const Fl_Menu_ &owner, int index) {
   if (!dynamic_cast<const Fl_Menu_Bar *>(&owner) || !owner.visible_r()) return {};
@@ -110,6 +110,9 @@ public:
   int selected{-1};
 private:
   PopupSession &session_;
+  // One mark gutter for the whole level: any visible toggle/radio reserves it
+  // for every row, so labels align; unmarked levels have no gutter.
+  const bool mark_slot_;
   const int edge_ = kit::metric(kit::Metric::outline);
   std::vector<int> row_tops_;
   int pitch_{}, offset_{}, content_height_{};
@@ -204,14 +207,18 @@ bool PopupSession::enabled(int index) const {
 PopupWindow::PopupWindow(PopupSession &session, int opener_index, int x, int y, int minimum_width)
     : Fl_Menu_Window(x, y, 1, 1), opener(opener_index),
       items(level_items(session.items.data(), opener + 1, static_cast<int>(session.items.size()))),
-      session_(session) {
+      session_(session),
+      mark_slot_(std::any_of(items.begin(), items.end(), [&session](const int index) {
+        const auto &item = session.items[index];
+        return item.checkbox() || item.radio();
+      })) {
   end();
   set_menu_window(); set_modal(); clear_border();
   int width = minimum_width, label_height = 0;
   for (const int index : items) {
     const auto &item = session.items[index];
     int height{};
-    const auto measured = kit::menu_row_width(menu_label(session.owner, item), menu_row(item), height);
+    const auto measured = kit::menu_row_width(menu_label(session.owner, item), menu_row(item, false, mark_slot_), height);
     label_height = std::max(label_height, height);
     width = std::max(width, measured + 2 * edge_);
   }
@@ -276,7 +283,7 @@ void PopupWindow::draw() {
     const auto &item = session_.items[items[row]];
     const int bottom = rect.y + rect.height;
     if (bottom > edge_)
-      kit::paint_menu_row(rect, ink, menu_label(session_.owner, item), menu_row(item, items[row] == selected));
+      kit::paint_menu_row(rect, ink, menu_label(session_.owner, item), menu_row(item, items[row] == selected, mark_slot_));
     if (bottom >= edge_ && divider_after(row))
       kit::paint_menu_divider({rect.x, bottom, rect.width, edge_}, ink);
   }
