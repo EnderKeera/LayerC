@@ -281,7 +281,26 @@ struct CalibrationProbe {
   bool capture{};
   bool refuse_once{};
   int attempts{};
+  Display *display{};
+  Window window{};
 };
+
+// On an uncomposited Xvfb display the private target must be raised,
+// repainted and synced immediately before passive capture reads its
+// pixels with XGetImage; otherwise the capture sees a blank frame.
+void raise_calibration_target(Display *display, const Window window) {
+  if (display == nullptr || window == 0) return;
+  XRaiseWindow(display, window);
+  XMapWindow(display, window);
+  auto *gc = XCreateGC(display, window, 0, nullptr);
+  for (int row = 0; row < 100; ++row) {
+    XSetForeground(display, gc,
+                   static_cast<unsigned long>((row * 2) << 16 | (255 - row * 2) << 8 | row));
+    XFillRectangle(display, window, gc, 0, row, 120, 1);
+  }
+  XFreeGC(display, gc);
+  XSync(display, False);
+}
 void exercise_calibration(void *data) {
   auto &probe = *static_cast<CalibrationProbe *>(data);
   auto *modal = Fl::modal();
@@ -337,13 +356,21 @@ void exercise_calibration(void *data) {
   auto &notice = *dynamic_cast<Fl_Check_Button *>(control(
       "I acknowledge passive capture of the selected game window"));
   notice.value(1); notice.do_callback();
+  raise_calibration_target(probe.display, probe.window);
   live.value(1); live.do_callback();
   auto &preview = *dynamic_cast<editor::CalibrationPreview *>(control("Calibration preview"));
   expect(live.value() && preview.frame && preview.frame->view().valid(),
          "acknowledged real X11 capture produces a valid owned frame");
+  if (!preview.frame || !preview.frame->view().valid()) {
+    control("&Cancel")->do_callback(); probe.delivered = true; return;
+  }
   control("Capture reference")->do_callback();
-  expect(std::string(dynamic_cast<Fl_Output *>(control("Template references"))->value()).find("1/") == 0,
-         "capture stages one structured template reference");
+  const bool staged =
+      std::string(dynamic_cast<Fl_Output *>(control("Template references"))->value()).find("1/") == 0;
+  expect(staged, "capture stages one structured template reference");
+  if (!staged) {
+    control("&Cancel")->do_callback(); probe.delivered = true; return;
+  }
   expect(apply->active(),
          "an evaluated captured frame enables Apply for the current predicate");
   notice.value(0); notice.do_callback();
@@ -356,6 +383,7 @@ void exercise_calibration(void *data) {
            "a refused Apply keeps the dialog and its draft open with the reason");
     control("&Apply calibration")->do_callback();
   }
+  if (Fl::modal() == modal) control("&Cancel")->do_callback();
   probe.delivered = true;
 }
 std::size_t open_fds() {
@@ -457,20 +485,16 @@ void calibration_unavailable_and_owned_capture() {
     Window window{};
     X11Fixture() {
       expect(display != nullptr, "open only a disposable X11 fixture display");
-      window = XCreateSimpleWindow(display, DefaultRootWindow(display), 1100, 780, 120, 100, 0, 0, 0);
+      const int origin_x = std::min(1100, std::max(0, DisplayWidth(display, DefaultScreen(display)) - 120));
+      const int origin_y = std::min(780, std::max(0, DisplayHeight(display, DefaultScreen(display)) - 100));
+      window = XCreateSimpleWindow(display, DefaultRootWindow(display), origin_x, origin_y, 120, 100, 0, 0, 0);
       XStoreName(display, window, "Private calibration target");
       XClassHint hint{const_cast<char *>("LayerCCalibrationFixture"), const_cast<char *>("LayerCCalibrationFixture")};
       XSetClassHint(display, window, &hint);
       const unsigned long pid = static_cast<unsigned long>(::getpid());
       XChangeProperty(display, window, XInternAtom(display, "_NET_WM_PID", False),
                       XA_CARDINAL, 32, PropModeReplace, reinterpret_cast<const unsigned char *>(&pid), 1);
-      XMapWindow(display, window);
-      auto gc = XCreateGC(display, window, 0, nullptr);
-      for (int row = 0; row < 100; ++row) {
-        XSetForeground(display, gc, static_cast<unsigned long>((row * 2) << 16 | (255 - row * 2) << 8 | row));
-        XFillRectangle(display, window, gc, 0, row, 120, 1);
-      }
-      XFreeGC(display, gc); XSync(display, False);
+      raise_calibration_target(display, window);
     }
     ~X11Fixture() { if (display) { if (window) XDestroyWindow(display, window); XCloseDisplay(display); } }
   } target;
@@ -479,6 +503,7 @@ void calibration_unavailable_and_owned_capture() {
   const auto with_fixture = open_fds();
   {
     CalibrationProbe probe; probe.capture = true; probe.refuse_once = true;
+    probe.display = target.display; probe.window = target.window;
     Fl::add_timeout(.01, exercise_calibration, &probe);
     auto seed = editor::CalibrationModel::open(profile, id, std::nullopt);
     int accepts{};
@@ -500,8 +525,9 @@ void calibration_unavailable_and_owned_capture() {
                result->visual.observations.size() == 1 &&
                result->visual.triggers.size() == 1,
            "real X11 calibration returns the typed accepted module");
-    expect(std::holds_alternative<core::TemplateState>(
-               result->visual.observations.front()),
+    expect(result && !result->visual.observations.empty() &&
+               std::holds_alternative<core::TemplateState>(
+                   result->visual.observations.front()),
            "the accepted template calibration keeps its template observation");
   }
   expect(open_fds() == with_fixture, "completed calibration releases capture and discovery connections");
@@ -523,8 +549,13 @@ void calibration_unavailable_and_owned_capture() {
         expect(live && notice && preview && status, "identity probe uses the real modal controls");
         if (probe.stage++ == 0) {
           find_control(*modal, "Rescan windows")->do_callback();
-          notice->value(1); notice->do_callback(); live->value(1); live->do_callback();
+          notice->value(1); notice->do_callback();
+          raise_calibration_target(probe.display, probe.window);
+          live->value(1); live->do_callback();
           expect(live->value() && preview->frame, "identity test begins with available live capture");
+          if (!preview->frame) {
+            find_control(*modal, "&Cancel")->do_callback(); probe.delivered = true; return;
+          }
           const auto property = XInternAtom(probe.display, "_LAYERC_TEST_CAPTURE_CHURN", False);
           for (unsigned long value = 0; value < 3000; ++value)
             XChangeProperty(probe.display, probe.window, property, XA_CARDINAL, 32,

@@ -300,10 +300,58 @@ void fltk_kit_dialog_control_geometry() {
         };
         if (auto *preview = find_preview(window)) {
           const int preview_h = preview->h();
-          window.resize(window.x(), window.y(), window.w(), window.h() + kit::scaled(120));
+          const int old_h = window.h();
+          const int decorated = std::max(0, window.decorated_h() - window.h());
+          const int usable = std::max(0, work_h - decorated);
+          const int requested = old_h + kit::scaled(120);
+          window.resize(window.x(), window.y(), window.w(), requested);
           Fl::check();
-          expect(preview->h() == preview_h + kit::scaled(120),
-                 "the calibration preview takes the full resize delta");
+          const int actual = window.h() - old_h;
+          const bool at_cap = old_h >= usable;
+          if (at_cap) {
+            expect(window.h() == old_h && actual == 0,
+                   "the calibration dialog starts at the work-area cap");
+          } else {
+            expect(window.h() == std::min(requested, usable) && actual > 0,
+                   "the calibration dialog grows to the work-area client limit");
+          }
+          expect(preview->h() == preview_h + actual,
+                 "the calibration preview takes the actual resize delta");
+          expect(apply && cancel && apply->visible_r() && cancel->visible_r() &&
+                     apply->x() >= 0 && apply->y() >= 0 && cancel->x() >= 0 &&
+                     cancel->y() >= 0 &&
+                     apply->x() + apply->w() <= window.w() &&
+                     apply->y() + apply->h() <= window.h() &&
+                     cancel->x() + cancel->w() <= window.w() &&
+                     cancel->y() + cancel->h() <= window.h(),
+                 "the calibration actions stay inside the dialog after the resize");
+          if (at_cap) {
+            // At the cap the window cannot grow; prove the preview still
+            // follows a genuine shrink and the restore back to the cap.
+            window.resize(window.x(), window.y(), window.w(), old_h - kit::scaled(60));
+            Fl::check();
+            const int shrunk = window.h() - old_h;
+            if (shrunk < 0) {
+              expect(preview->h() == preview_h + shrunk,
+                     "the calibration preview follows a genuine shrink at the cap");
+              window.resize(window.x(), window.y(), window.w(), requested);
+              Fl::check();
+              expect(window.h() == old_h && preview->h() == preview_h,
+                     "restoring the resize returns the calibration dialog to the cap");
+            }
+          }
+          if (actual < kit::scaled(120) && content) {
+            // Capped by the work area: grow the content itself by the full
+            // delta so the preview-growth path keeps full-delta coverage,
+            // then restore the content before Apply.
+            const int content_h = content->h();
+            content->size(content->w(), content_h + kit::scaled(120));
+            Fl::check();
+            expect(preview->h() == preview_h + actual + kit::scaled(120),
+                   "growing the content gives the preview the full delta when capped");
+            content->size(content->w(), content_h);
+            Fl::check();
+          }
         }
         if (apply) apply->do_callback();
         Fl::check();
