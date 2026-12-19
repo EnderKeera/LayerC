@@ -108,6 +108,7 @@ struct EditorAppTestAccess {
   // The Cooldowns tab.
   static Fl_Button *remove_cooldown(EditorApp &app) { return app.cooldown_page_->remove_; }
   static Fl_Box *remove_cooldown_reason(EditorApp &app) { return app.cooldown_page_->remove_reason_; }
+  static Fl_Box *profile_note(EditorApp &app) { return app.profile_page_ ? app.profile_page_->note_ : nullptr; }
   static ContextBrowser *cooldowns(EditorApp &app) {
     return app.cooldown_page_ ? app.cooldown_page_->list() : nullptr;
   }
@@ -283,6 +284,9 @@ struct EditorAppTestAccess {
       app.command(EditorCommand::advanced_view);
   }
   static PanelPreview *preview(EditorApp &app) { return app.preview; }
+  static int preview_strip_height(EditorApp &app) {
+    return app.preview ? app.preview->corner().strip_height : 0;
+  }
   static SimulatorPanelPreview preview_panel(EditorApp &app, const core::Panel &panel) {
     return app.preview->present(panel);
   }

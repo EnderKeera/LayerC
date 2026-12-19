@@ -130,6 +130,10 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   // FLTK caches the resizable bounds at the first resize, so this must be set
   // before the first size: only the content below the menu bar should stretch.
   window.size_range(kit::scaled(main_client_min_width), kit::scaled(main_client_min_height));
+  // Advanced visibility must be settled before the first size/relayout, or
+  // the grow-only pass sizes rows that are about to hide.
+  advanced_shown_ = load_editor_advanced_view();
+  apply_advanced_view();
   {
     const int want_w = kit::scaled(1200);
     const int want_h = kit::scaled(800);
@@ -149,8 +153,6 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   set_steady_timer_fault_handler(on_steady_timer_fault, this);
   on_steady_timer_fault(this);
   load_appearance(std::move(startup_appearance));
-  advanced_shown_ = load_editor_advanced_view();
-  apply_advanced_view();
   if (!session.profiles().profiles.empty()) {
     if (const auto error = session.open(0)) report(StatusKind::failure, *error);
   }
@@ -178,9 +180,10 @@ void EditorApp::fill_lists() {
                       .c_str());
   profiles->value(current ? static_cast<int>(*current + 1) : 0);
   panel_page_->clear_list();
-  cooldown_page_->clear_list();
   binding_page_->clear_list();
   if (!session.has_document()) {
+    // fill_list clears its own browser; clearing here too would relayout twice.
+    cooldown_page_->clear_list();
     panel_page_->clear_items();
     return;
   }

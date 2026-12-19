@@ -344,7 +344,7 @@ int layout_main_window(EditorApp &app) {
   const int section_gap = kit::metric(kit::Metric::section_gap);
   const int control_h = kit::metric(kit::Metric::control_height);
   const int row_pitch = kit::metric(kit::Metric::row_pitch);
-  const int min_list = app.cooldown_page_->list_region_minimum();
+  int min_list = app.cooldown_page_->list_region_minimum();
 
   const int vw = std::max(content->w(), kit::scaled(main_client_min_width));
   const int vh = content->h();
@@ -358,6 +358,19 @@ int layout_main_window(EditorApp &app) {
   const int slot_w3 = main_slot_width(vw, margin, detail_left, gap_main);
   const bool wide = main_layout_wide(vw, slot_w3, kit::metric(kit::Metric::preview_from),
                                      kit::metric(kit::Metric::slot_min));
+  if (wide) {
+    // The preview corner shows the default Actual size strip and the
+    // position controls need their row under it; keep the list region at
+    // least twice the strip height plus that row (bounded: the default
+    // bar only, enlarged bars keep their existing growth behavior).
+    // Both overlay paddings belong to the default one-bar strip height
+    // (panel_geometry adds them; spelled out here to avoid allocation).
+    const int strip_h = static_cast<int>(core::BarAppearance{}.height) +
+                        2 * core::overlay_metrics.padding +
+                        kit::metric(kit::Metric::profile_row) +
+                        kit::metric(kit::Metric::gap_dialog);
+    min_list = std::max(min_list, 2 * strip_h + section_gap + row_pitch + control_h);
+  }
   const bool two_columns = !wide && row_w - gap_main >= kit::scaled(480);
   const int probe_w = wide ? slot_w3 : (two_columns ? (row_w - gap_main) / 2 : row_w);
 

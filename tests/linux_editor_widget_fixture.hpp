@@ -158,6 +158,8 @@ Widget &visual_control(editor::EditorApp &app, const std::string_view label) {
 } // namespace
 
 void automation_window_measured_layout();
+void profile_note_reason_and_wide_strip();
+void visual_text_fits_measured_heights();
 void main_window_three_slots();
 void automation_history_and_invalid_properties();
 void automation_empty_lists_transition();

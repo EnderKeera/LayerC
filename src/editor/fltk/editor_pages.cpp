@@ -274,11 +274,11 @@ void ProfilePage::build(FormBuilder &builder) {
   window_title_ = builder.input(660, 245, 370, "Window title (optional)");
   auto *note = new Fl_Box(285, 370, 745, 65);
   note_ = note;
-  const auto note_text = std::string(
-      "Explicit Save publishes edits and requests an authenticated LayerD reload.\n"
-      "Offline editing is supported. Tools > Automation... edits rules and replays events.\n") +
-      visual_tab_note();
-  note->copy_label(note_text.c_str());
+  note->copy_label("Edit offline. Save to publish changes and ask LayerD to reload.");
+  // Platform guidance and the companion assurance stay available to assistive
+  // technology without taking three lines in the top band.
+  accessibility::set_accessible_description(
+      *note, std::string(note->label()) + "\n" + visual_tab_note());
   note->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
   profile_tab_->end();
 }
@@ -450,8 +450,10 @@ void CooldownPage::build(FormBuilder &builder) {
 
 void CooldownPage::clear_list() {
   cooldowns_->clear();
+  const bool was_shown = remove_reason_->visible() != 0;
   remove_reason_->hide();
   accessibility::describe_with_tooltip(*remove_, "");
+  if (was_shown) app_.relayout_main();
 }
 
 void CooldownPage::fill_list(const layerc::core::GameProfile &profile,
@@ -464,7 +466,9 @@ void CooldownPage::fill_list(const layerc::core::GameProfile &profile,
   if (selected && !last) remove_->activate(); else remove_->deactivate();
   accessibility::describe_with_tooltip(*remove_, reason);
   remove_reason_->label(reason);
+  const bool was_shown = remove_reason_->visible() != 0;
   if (last) remove_reason_->show(); else remove_reason_->hide();
+  if ((remove_reason_->visible() != 0) != was_shown) app_.relayout_main();
 }
 
 void CooldownPage::show(const layerc::core::GameProfile &profile,

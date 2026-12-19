@@ -98,7 +98,9 @@ struct LinuxVisualEditor::Impl {
       }
       if (document.visual_state() == platform::ModuleSidecarState::recovered_backup) text += " (recovered backup)";
     }
-    summary->value(text.c_str());
+    const bool summary_changed =
+        std::string_view(summary->value() ? summary->value() : "") != text;
+    if (summary_changed) summary->value(text.c_str());
     enabled->value(trigger && trigger->enabled);
     isolated->value(profile.visual_runtime == core::VisualRuntime::isolated);
     if (trigger && !invalid && !profile.game.global) { enabled->activate(); remove->activate(); }
@@ -114,10 +116,15 @@ struct LinuxVisualEditor::Impl {
     else reason += visual_capture_note();
     reason += "Enabled, Remove and runtime edits are drafts until Save. Calibration Apply validates and commits.\n"
               "Imported modules, shared observations and unsupported data are preserved.";
-    hint->value(reason.c_str());
+    const bool hint_changed =
+        std::string_view(hint->value() ? hint->value() : "") != reason;
+    if (hint_changed) hint->value(reason.c_str());
     // The availability line explains Calibrate, which it also disables
     // (DesignSystem.md, Screen readers).
     accessibility::describe_with(*calibrate, *hint);
+    // Reflow only when the wrapped text actually changed; drags and
+    // repeated refreshes with the same text must not relayout.
+    if (summary_changed || hint_changed) app.relayout_main();
   }
   void changed(const std::optional<std::string> &error) {
     refresh();
@@ -298,9 +305,11 @@ int wrapped_text_height(const Fl_Multiline_Output *widget, const int width) {
   if (widget == nullptr)
     return 0;
   fl_font(widget->textfont(), widget->textsize());
-  int w = width - Fl::box_dw(widget->box());
+  // Literal multiline text at the real inner width (box + 2px padding,
+  // matching Fl_Input_ wrapping); draw_symbols stays 0 so @ is text.
+  int w = std::max(1, width - Fl::box_dw(widget->box()) - 2);
   int h = 0;
-  fl_measure(widget->value(), w, h, FL_ALIGN_WRAP);
+  fl_measure(widget->value(), w, h, 0);
   return h + Fl::box_dh(widget->box());
 }
 
@@ -320,7 +329,7 @@ void LinuxVisualEditor::place(RowFlow &flow) {
   flow.place(im.heading, flow.x(), flow.y(), flow.width(), ch);
   flow.skip(pitch);
   const int summary_h = wrapped_text_height(im.summary, flow.width());
-  flow.block(im.summary, std::max(summary_h, kit::scaled(30)));
+  flow.block(im.summary, summary_h);
   const int half = std::max(0, (flow.width() - gap) / 2);
   flow.place(im.enabled, flow.x(), flow.y(), half, ch);
   flow.place(im.isolated, flow.x() + half + gap, flow.y(), flow.width() - half - gap, ch);
@@ -329,7 +338,7 @@ void LinuxVisualEditor::place(RowFlow &flow) {
   flow.place(im.remove, flow.x() + half + gap, flow.y(), flow.width() - half - gap, ch);
   flow.skip(pitch);
   const int hint_h = wrapped_text_height(im.hint, flow.width());
-  flow.block(im.hint, std::max(hint_h, kit::scaled(30)));
+  flow.block(im.hint, hint_h);
 }
 
 void LinuxVisualEditor::refresh() {

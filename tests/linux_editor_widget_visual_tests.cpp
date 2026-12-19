@@ -1,4 +1,5 @@
 #include "linux_editor_widget_fixture.hpp"
+#include <cstring>
 #include "platform/editor_options.hpp"
 #ifdef _WIN32
 #include "platform/win32/window_settings.hpp"
@@ -552,3 +553,85 @@ void calibration_unavailable_and_owned_capture() {
   editor::EditorAppTestAccess::window(app).hide();
 }
 #endif
+
+// F3: the visual summary and hint fully fit their measured wrapped heights
+// in loaded and isolated states, wide and narrow; toggling Isolate changes
+// the hint text and reflows instead of clipping.
+void visual_text_fits_measured_heights() {
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
+  using Access = editor::EditorAppTestAccess;
+  auto &summary = visual_control<Fl_Multiline_Output>(app, "Visual assignment");
+  auto &hint = visual_control<Fl_Multiline_Output>(app, "Visual availability / preservation");
+  const std::vector<Fl_Multiline_Output *> texts{&summary, &hint};
+  struct LineProbe final : Fl_Multiline_Output {
+    using Fl_Multiline_Output::Fl_Multiline_Output;
+    int end_of_line(const int pos) { return line_end(pos); }
+  };
+  const auto fits = [&] {
+    // Independent oracle: a probe output with the same geometry, box, font
+    // and wrap as the real widget; count its actual wrapped lines.
+    bool ok = true;
+    for (auto *output : texts) {
+      auto *previous = Fl_Group::current();
+      Fl_Group::current(nullptr);
+      LineProbe probe(0, 0, output->w(), output->h());
+      Fl_Group::current(previous);
+      probe.box(output->box());
+      probe.textfont(output->textfont());
+      probe.textsize(output->textsize());
+      probe.wrap(1);
+      probe.value(output->value());
+      fl_font(output->textfont(), output->textsize());
+      const int len = static_cast<int>(std::strlen(probe.value() ? probe.value() : ""));
+      int lines = 0;
+      bool closed = len == 0;
+      for (int pos = 0; pos < len && !closed; ++lines) {
+        if (lines >= 64) break;
+        const int end = probe.end_of_line(pos);
+        if (end < pos) break;
+        pos = end + 1;
+        closed = pos >= len;
+      }
+      if (len == 0) lines = 1;
+      ok &= closed && output->h() >= lines * fl_height() + Fl::box_dh(output->box());
+    }
+    return ok;
+  };
+  expect(fits(), "loaded visual texts fit at the default size");
+  auto &window = Access::window(app);
+  window.size(editor::kit::scaled(760), editor::kit::scaled(700));
+  Fl::check();
+  expect(fits(), "loaded visual texts fit when narrow");
+  window.size(editor::kit::scaled(1200), editor::kit::scaled(800));
+  Fl::check();
+  auto *isolated = &visual_control<Fl_Check_Button>(app, "Isolate capture");
+  {
+    const std::string hint_before = hint.value() ? hint.value() : "";
+    isolated->value(1);
+    isolated->do_callback();
+    Fl::check();
+    expect(isolated->value() == 1 &&
+               std::string_view(hint.value() ? hint.value() : "") != hint_before &&
+               fits(),
+           "isolated visual texts fit after the hint actually changes");
+    isolated->value(0);
+    isolated->do_callback();
+    Fl::check();
+    expect(fits(), "visual texts fit again after leaving isolation");
+  }
+  app.command(editor::EditorCommand::new_profile);
+  Fl::check();
+  expect(app.session.is_draft(), "the fresh profile is an unsaved draft");
+  expect(hint.value() && hint.value()[0] != '\0',
+         "the fresh-profile hint is present in the draft");
+  expect(fits(), "draft visual texts fit in the fresh profile");
+  for (auto *output : texts) output->textsize(14);
+  app.relayout_main();
+  Fl::check();
+  expect(summary.textsize() == 14 && hint.textsize() == 14 && fits(),
+         "visual texts fit at 14px text size after a forced relayout");
+  window.hide();
+}

@@ -1176,6 +1176,8 @@ int main() {
   LAYERC_TEST_CASE(capture_cancel_and_small_window),
   LAYERC_TEST_CASE(main_window_three_slots),
   LAYERC_TEST_CASE(automation_window_measured_layout),
+  LAYERC_TEST_CASE(profile_note_reason_and_wide_strip),
+  LAYERC_TEST_CASE(visual_text_fits_measured_heights),
   LAYERC_TEST_CASE(menus_follow_document_history_and_context),
   LAYERC_TEST_CASE(context_rows_and_fixed_menu_geometry),
   LAYERC_TEST_CASE(document_shortcuts_and_native_text_keys),

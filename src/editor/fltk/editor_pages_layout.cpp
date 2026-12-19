@@ -104,7 +104,7 @@ void ProfilePage::place(RowFlow &flow) {
   flow.plain(exact_path_);
   flow.pair(window_class_, window_title_);
   if (note_ != nullptr) {
-    const int h = std::max(kit::scaled(36), wrapped_widget_text_height(note_, flow.width()));
+    const int h = wrapped_widget_text_height(note_, flow.width());
     flow.place(note_, flow.x(), flow.y(), flow.width(), h);
     flow.skip(h + gap());
   }
@@ -113,17 +113,25 @@ void ProfilePage::place(RowFlow &flow) {
 // --- CooldownPage ---------------------------------------------------------
 
 int CooldownPage::list_region_minimum() const {
-  return label_reserve(cooldowns_) + kit::scaled(84) + gap() + control_h() + gap() + control_h();
+  const int buttons_h = control_h();
+  const bool reason_shown = remove_reason_ != nullptr && remove_reason_->visible() != 0;
+  const int trailing = reason_shown ? gap() + buttons_h : 0;
+  return label_reserve(cooldowns_) + kit::scaled(84) + gap() + buttons_h + trailing;
 }
 
 void CooldownPage::place_list(const int x, const int y, const int width, const int height) {
   const int reserve = label_reserve(cooldowns_);
   const int buttons_h = control_h();
   const int reason_h = control_h();
-  const int list_h = std::max(kit::scaled(84), height - reserve - buttons_h - reason_h - gap() * 2);
+  // A hidden Remove reason reclaims its row for the list; with it shown,
+  // buttons + gap + reason stack exactly to the region bottom.
+  const bool reason_shown = remove_reason_ != nullptr && remove_reason_->visible() != 0;
+  const int trailing = reason_shown ? gap() + buttons_h : 0;
+  const int list_h =
+      std::max(kit::scaled(84), height - reserve - gap() - buttons_h - trailing);
   if (cooldowns_ != nullptr)
     cooldowns_->resize(x, y + reserve, width, list_h);
-  const int by = std::max(y + height - buttons_h - reason_h - gap(), y + reserve + list_h + gap());
+  const int by = y + reserve + list_h + gap();
   const int bw = kit::scaled(110);
   if (add_button_ != nullptr)
     add_button_->resize(x, by, bw, buttons_h);

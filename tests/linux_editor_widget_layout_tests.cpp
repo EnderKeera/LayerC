@@ -1,5 +1,8 @@
 #include "linux_editor_widget_fixture.hpp"
 #include "../src/editor/editor_layout_rules.hpp"
+#include "accessible_widgets.hpp"
+#include "main_layout.hpp"
+#include "layerc/core/panel_geometry.hpp"
 
 #include "kit/layout.hpp"
 
@@ -435,5 +438,105 @@ void main_window_three_slots() {
                "the wrapped LayerD heading clears module faults and leaves room for status");
     }
   }
+  window.hide();
+}
+
+// F3: the profile note is one measured line with platform guidance kept in
+// its accessible description; hiding the Remove reason reclaims its row for
+// the cooldown list; the wide preview holds twice the Actual size strip.
+void profile_note_reason_and_wide_strip() {
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
+  using Access = editor::EditorAppTestAccess;
+  auto &window = Access::window(app);
+  {
+    int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
+    Fl::screen_work_area(work_x, work_y, work_w, work_h, window.screen_num());
+    const int want_h = std::max(editor::kit::scaled(800),
+                                layout_main_window(app) + editor::EditorMenus::bar_height());
+    const int frame_h = std::max(0, window.decorated_h() - window.h());
+    const int lo = std::min(want_h, work_h - frame_h);
+    const int hi = std::min(want_h, work_h);
+    expect(window.h() >= lo && window.h() <= hi,
+           "default launch height is the compact layout height (work-area-capped)");
+  }
+  layerc::core::Panel one_bar;
+  one_bar.style = layerc::core::PanelStyle::bar;
+  const int strip_h = layerc::core::panel_geometry(one_bar, 1).size.height +
+                      editor::kit::metric(editor::kit::Metric::profile_row) +
+                      editor::kit::metric(editor::kit::Metric::gap_dialog);
+  {
+    const int vw = window.w();
+    const int margin = editor::kit::metric(editor::kit::Metric::margin);
+    const int gap_main = editor::kit::metric(editor::kit::Metric::gap_main);
+    const int sidebar_w = std::clamp(vw / 5,
+                                     editor::kit::metric(editor::kit::Metric::sidebar_min),
+                                     editor::kit::metric(editor::kit::Metric::sidebar_max));
+    const int detail_left = margin + sidebar_w + gap_main;
+    const int slot_w3 = editor::main_slot_width(vw, margin, detail_left, gap_main);
+    const bool wide = editor::main_layout_wide(vw, slot_w3,
+                                       editor::kit::metric(editor::kit::Metric::preview_from),
+                                       editor::kit::metric(editor::kit::Metric::slot_min));
+    if (wide)
+      expect(Access::preview_strip_height(app) == strip_h,
+             "the compact wide launch shows the Actual size strip");
+  }
+  window.size(editor::kit::scaled(1500), editor::kit::scaled(800));
+  Fl::check();
+  auto *note = Access::profile_note(app);
+  expect(note && std::string_view(note->label()) ==
+                     "Edit offline. Save to publish changes and ask LayerD to reload.",
+         "the profile note is the short measured line");
+  if (note) {
+    const auto help = editor::accessibility::accessible_description(*note);
+    expect(help.find("Game Bar companion data are preserved") != std::string::npos,
+           "note help keeps the companion assurance");
+    expect(note->h() > 0 && note->h() < editor::kit::scaled(36),
+           "note height is measured with no 36px floor");
+  }
+  auto *reason = Access::remove_cooldown_reason(app);
+  auto *list = Access::cooldowns(app);
+  auto *remove = Access::remove_cooldown(app);
+  auto *preview = Access::preview(app);
+  const auto region_bottom = [&] {
+    return preview->y() + preview->h() +
+           editor::kit::metric(editor::kit::Metric::section_gap) +
+           editor::kit::metric(editor::kit::Metric::row_pitch) +
+           editor::kit::metric(editor::kit::Metric::control_height);
+  };
+  const int gap_d = editor::kit::metric(editor::kit::Metric::gap_dialog);
+  if (!expect(reason && list && remove && preview && reason->visible(),
+              "one cooldown shows the Remove reason"))
+    return;
+  const int one_h = list->h();
+  expect(Access::preview_strip_height(app) == strip_h,
+         "the Actual size strip matches the default one-bar geometry");
+  expect(reason->y() + reason->h() == region_bottom() &&
+             remove->y() - (list->y() + list->h()) == gap_d &&
+             reason->y() - (remove->y() + remove->h()) == gap_d,
+         "shown reason stacks to the region bottom with exact inner gaps");
+  app.command(editor::EditorCommand::add_cooldown);
+  Fl::check();
+  expect(!reason->visible() && list->h() > one_h &&
+             remove->y() + remove->h() == region_bottom() &&
+             remove->y() - (list->y() + list->h()) == gap_d,
+         "hiding the reason reclaims its row; buttons end at the region bottom");
+  {
+    Answer remove_answer("Remove");
+    remove->do_callback();
+    Fl::check();
+    expect(remove_answer.delivered(),
+           "removing the added cooldown asks for confirmation");
+  }
+  expect(reason->visible() && list->h() == one_h &&
+             reason->y() + reason->h() == region_bottom(),
+         "the reason row returns to the region bottom at one cooldown");
+  expect(preview && preview->visible_r() && preview->h() >= 2 * strip_h,
+         "the wide preview holds twice the Actual size strip");
+  auto *position = Access::position_button(app);
+  expect(position && position->visible_r(),
+         "position controls stay visible in the wide layout");
   window.hide();
 }
