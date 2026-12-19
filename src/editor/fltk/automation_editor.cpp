@@ -62,6 +62,35 @@ public:
     return EditorField<Fl_Output>::handle(event);
   }
 };
+
+// An automation list with the shared empty-state painting: rows stay real
+// (no fake rows), and the empty copy only shows while the list is empty.
+// The copy pointers name static literals owned by the refresh code.
+class AutomationList final : public kit::KeyedListBrowser, public PaintedTextSource {
+public:
+  using kit::KeyedListBrowser::KeyedListBrowser;
+  [[nodiscard]] std::span<const PaintedText> painted_text() const noexcept override {
+    return editor_empty_list_text();
+  }
+  // Sets (or clears, with nullptr) the empty copy and its accessible
+  // description together, and repaints even between two empty copies.
+  void set_empty_state(const EditorEmptyState *copy) {
+    empty_copy_ = copy;
+    accessibility::set_accessible_description(
+        *this, copy != nullptr && copy->hint ? copy->hint : "");
+    redraw();
+  }
+
+protected:
+  void draw() override {
+    kit::ListBrowser::draw();
+    if (empty_copy_ != nullptr && size() == 0)
+      draw_editor_empty_state(viewport(), *empty_copy_, textfont(), textsize());
+  }
+
+private:
+  const EditorEmptyState *empty_copy_{};
+};
 } // namespace
 
 std::pair<StatusKind, std::string>
@@ -75,7 +104,7 @@ struct LinuxAutomationEditor::Impl {
   enum class Pending { none, basic, json };
   EditorApp &app;
   Fl_Group *page{}, *basic{}, *advanced{}, *simulation{}, *live_view{}, *properties{}, *action_fields{};
-  kit::KeyedListBrowser *automations{}, *nodes{};
+  AutomationList *automations{}, *nodes{};
   Fl_Choice *view{}, *preset{}, *palette{}, *event{}, *action{}, *sim_event{}, *speed{};
   Fl_Input *name{}, *rule_id{}, *source{}, *priority{}, *target{}, *value{};
   Fl_Input *sim_source{}, *sim_fields{}, *breakpoint{}, *assertions{};
@@ -235,8 +264,8 @@ struct LinuxAutomationEditor::Impl {
     bind(*widget);
     return widget;
   }
-  kit::KeyedListBrowser *browser(int x, int y, int width, int height, const char *label) {
-    auto *widget = new kit::KeyedListBrowser(x, y, width, height, label);
+  AutomationList *browser(int x, int y, int width, int height, const char *label) {
+    auto *widget = new AutomationList(x, y, width, height, label);
     widget->align(FL_ALIGN_TOP_LEFT);
     bind(*widget);
     return widget;
@@ -523,6 +552,11 @@ struct LinuxAutomationEditor::Impl {
     else if (result.seeded) trace.record(*result.seeded);
     describe();
   }
+  // Empty copy plus its accessible description apply only while the list
+  // is empty; any other state clears both so nothing stale survives.
+  void apply_empty_state(AutomationList &list, const EditorEmptyState *copy) {
+    list.set_empty_state(copy != nullptr && list.size() == 0 ? copy : nullptr);
+  }
   void refresh() {
     if (pending != Pending::none) return;
     stop();
@@ -536,6 +570,9 @@ struct LinuxAutomationEditor::Impl {
       trace.clear();
       simulator.clear();
       json->value(""); state->value(""); validation->value("");
+      automations->clear(); nodes->clear(); rows.clear();
+      apply_empty_state(*automations, nullptr);
+      apply_empty_state(*nodes, nullptr);
       page->deactivate();
       return;
     }
@@ -562,7 +599,7 @@ struct LinuxAutomationEditor::Impl {
       if (selection.automation >= 0) {
         const auto &item = graph->automations[static_cast<std::size_t>(selection.automation)];
         name->value(item.name.c_str()); enabled->value(item.enabled);
-        rows = automation_node_rows(item);
+        if (!item.rules.empty()) rows = automation_node_rows(item);
         // Actions have no stable ID. Retire their positional keys on an
         // accepted edit, not when this projection is merely repainted.
         const auto prefix = profile_id + '\0' + item.id + '\0';
@@ -602,6 +639,19 @@ struct LinuxAutomationEditor::Impl {
       basic->deactivate(); advanced->deactivate(); create->deactivate(); remove->deactivate();
       validation->value("Unreadable automation module preserved; editing blocked.");
     } else { basic->activate(); advanced->activate(); create->activate(); }
+    const bool blocked =
+        document.automation_state() == platform::ModuleSidecarState::invalid;
+    static constexpr EditorEmptyState unavailable{
+        "Automation unavailable", "Editing is blocked; the unreadable module is preserved."};
+    static constexpr EditorEmptyState no_automations{
+        "No automations", "Choose a preset and press New automation."};
+    static constexpr EditorEmptyState no_selection{
+        "No rules or actions", "Create an automation first."};
+    static constexpr EditorEmptyState no_rules{
+        "No rules or actions", "Choose a node and press Add node."};
+    apply_empty_state(*automations, blocked ? &unavailable : &no_automations);
+    apply_empty_state(*nodes, blocked ? &unavailable
+                                      : selection.automation < 0 ? &no_selection : &no_rules);
     // Refreshing unchanged data preserves progress; graph or base edits rewind.
     if (graph_json != simulated_graph || !simulated_profile ||
         *simulated_profile != document.profile()) {

@@ -28,6 +28,7 @@ struct EditorEmptyState {
 [[nodiscard]] EditorEmptyState editor_empty_state(EditorMenuContext context) noexcept;
 void draw_editor_empty_state(const EditorBounds &bounds, EditorEmptyState copy,
                              Fl_Font face, Fl_Fontsize size);
+[[nodiscard]] std::span<const PaintedText> editor_empty_list_text() noexcept;
 
 class EditorMenus final {
 public:

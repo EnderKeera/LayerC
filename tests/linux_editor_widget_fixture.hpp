@@ -160,6 +160,8 @@ Widget &visual_control(editor::EditorApp &app, const std::string_view label) {
 void automation_window_measured_layout();
 void main_window_three_slots();
 void automation_history_and_invalid_properties();
+void automation_empty_lists_transition();
+void automation_invalid_module_empty_copy();
 void automation_tool_window_lifecycle();
 void automation_json_and_simulator_lifetime();
 void automation_trace_disconnect();

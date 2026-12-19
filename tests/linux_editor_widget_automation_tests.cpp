@@ -1,7 +1,115 @@
 #include "linux_editor_widget_fixture.hpp"
+#include "accessible_widgets.hpp"
 #include "automation_graph.hpp"
 
 #include <chrono>
+#include <fstream>
+
+void automation_empty_lists_transition() {
+  Fixture fixture; fixture.store();
+  editor::EditorApp app; show(app);
+  app.command(editor::EditorCommand::automation);
+  auto &automations = automation_control<editor::kit::KeyedListBrowser>(app, "Automations");
+  auto &nodes = automation_control<editor::kit::KeyedListBrowser>(app, "Rules and actions");
+  Fl::check();
+  expect(automations.size() == 0 &&
+             editor::accessibility::accessible_description(automations)
+                     .find("New automation") != std::string::npos,
+         "the empty Automations list owns no fake rows and describes creating one");
+  expect(nodes.size() == 0 &&
+             editor::accessibility::accessible_description(nodes)
+                     .find("Create an automation first") != std::string::npos,
+         "the empty rules list describes creating an automation first");
+  auto *painted = dynamic_cast<editor::PaintedTextSource *>(&automations);
+  expect(painted && painted->painted_text().data() == editor::editor_empty_list_text().data() &&
+             painted->painted_text().size() == editor::editor_empty_list_text().size(),
+         "the Automations list shares the empty-state painted text");
+  automation_control<Fl_Button>(app, "New automation").do_callback();
+  Fl::check();
+  expect(automations.size() == 1 &&
+             editor::accessibility::accessible_description(automations).empty(),
+         "creating an automation clears the Automations empty state");
+  expect(nodes.size() == 0 && nodes.value() == 0 &&
+             editor::accessibility::accessible_description(nodes)
+                     .find("Add node") != std::string::npos,
+         "the selected automation's empty rules list asks for a node");
+  automation_control<Fl_Choice>(app, "Node palette").value(0);
+  automation_control<Fl_Button>(app, "Add node").do_callback();
+  Fl::check();
+  expect(nodes.size() == 2 &&
+             editor::accessibility::accessible_description(nodes).empty(),
+         "Add node populates the rules list and clears its hint");
+  app.command(editor::EditorCommand::undo);
+  Fl::check();
+  expect(nodes.size() == 0 && nodes.value() == 0 &&
+             editor::accessibility::accessible_description(nodes)
+                     .find("Add node") != std::string::npos,
+         "Undo of Add node brings the rules hint back");
+  app.command(editor::EditorCommand::undo);
+  Fl::check();
+  expect(automations.size() == 0 &&
+             editor::accessibility::accessible_description(automations)
+                     .find("New automation") != std::string::npos &&
+             editor::accessibility::accessible_description(nodes)
+                     .find("Create an automation first") != std::string::npos,
+         "Undo of New automation brings both empty states back with no fake rows");
+  automation_control<Fl_Button>(app, "New automation").do_callback();
+  bool confirmed{};
+  {
+    Answer answer("Remove");
+    automation_control<Fl_Button>(app, "Remove automation").do_callback();
+    confirmed = answer.delivered();
+  }
+  Fl::check();
+  expect(confirmed && automations.size() == 0 &&
+             editor::accessibility::accessible_description(automations)
+                     .find("New automation") != std::string::npos &&
+             editor::accessibility::accessible_description(nodes)
+                     .find("Create an automation first") != std::string::npos,
+         "confirmed Remove empties both lists again with truthful descriptions");
+  editor::EditorAppTestAccess::automation(app)->hide();
+  editor::EditorAppTestAccess::window(app).hide();
+}
+
+void automation_invalid_module_empty_copy() {
+  Fixture fixture; fixture.store();
+  const auto sidecar_path = platform::automation_sidecar_path(fixture.path);
+  std::error_code sidecar_error;
+  std::filesystem::create_directories(sidecar_path.parent_path(), sidecar_error);
+  expect(!sidecar_error, "create the automation sidecar directory");
+  // The transactional writer rejects out-of-scope destinations; a corrupt
+  // on-disk sidecar is simulated with a direct write instead.
+  std::ofstream sidecar_stream(sidecar_path, std::ios::binary | std::ios::trunc);
+  sidecar_stream << "{not json";
+  sidecar_stream.close();
+  expect(sidecar_stream.good(), "store a corrupt automation sidecar");
+  editor::EditorApp app; show(app);
+  if (!expect(app.session.has_document() &&
+                  app.session.document().automation_state() ==
+                      platform::ModuleSidecarState::invalid,
+              "the corrupt automation module loads as invalid"))
+    return;
+  app.command(editor::EditorCommand::automation);
+  auto &automations = automation_control<editor::kit::KeyedListBrowser>(app, "Automations");
+  auto &nodes = automation_control<editor::kit::KeyedListBrowser>(app, "Rules and actions");
+  Fl::check();
+  const std::string automations_description =
+      editor::accessibility::accessible_description(automations);
+  const std::string nodes_description = editor::accessibility::accessible_description(nodes);
+  expect(automations.size() == 0 && nodes.size() == 0 &&
+             automations_description.find("Editing is blocked") != std::string::npos &&
+             automations_description.find("New automation") == std::string::npos &&
+             nodes_description.find("Editing is blocked") != std::string::npos &&
+             nodes_description.find("Add node") == std::string::npos,
+         "the invalid module's empty lists block editing without suggesting creation");
+  auto &validation = automation_control<Fl_Output>(app, "Automation validation");
+  expect(std::string_view(validation.value()).find(
+             "Unreadable automation module preserved; editing blocked.") !=
+             std::string_view::npos,
+         "the existing invalid-module validation message is preserved");
+  editor::EditorAppTestAccess::automation(app)->hide();
+  editor::EditorAppTestAccess::window(app).hide();
+}
 
 void automation_history_and_invalid_properties() {
   Fixture fixture; fixture.store();

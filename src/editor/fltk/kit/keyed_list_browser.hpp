@@ -10,7 +10,7 @@ namespace layerc::editor::kit {
 
 // Keep the key with the FLTK row, including across a sort. Labels can be
 // identical, and clearing and rebuilding an unchanged list is not a new key.
-class KeyedListBrowser final : public ListBrowser {
+class KeyedListBrowser : public ListBrowser {
 public:
   using ListBrowser::ListBrowser;
 

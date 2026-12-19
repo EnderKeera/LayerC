@@ -1182,6 +1182,8 @@ int main() {
   LAYERC_TEST_CASE(document_f2_selects_name_fields),
   LAYERC_TEST_CASE(routed_ctrl_z_precedes_field_undo),
   LAYERC_TEST_CASE(automation_history_and_invalid_properties),
+  LAYERC_TEST_CASE(automation_empty_lists_transition),
+  LAYERC_TEST_CASE(automation_invalid_module_empty_copy),
   LAYERC_TEST_CASE(automation_tool_window_lifecycle),
   LAYERC_TEST_CASE(automation_json_and_simulator_lifetime),
   LAYERC_TEST_CASE(automation_trace_disconnect),

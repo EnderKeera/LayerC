@@ -501,6 +501,13 @@ void diagnostics_summary_raw_and_retry() {
   auto *close = find_typed<Fl_Button>(*dialog, "Close");
   if (!expect(summary && raw && details && retry && copy && refresh && close,
               "find the single details box and its controls")) return;
+  auto *heading = find_typed<Fl_Box>(*dialog, "Details");
+  expect(heading && (heading->align() & FL_ALIGN_LEFT) != 0 &&
+             (heading->align() & FL_ALIGN_INSIDE) != 0 &&
+             (heading->align() & FL_ALIGN_TOP) == 0 &&
+             (heading->align() & FL_ALIGN_BOTTOM) == 0 &&
+             heading->y() == summary->y() && heading->h() == summary->h(),
+         "the Details heading aligns left inside beside the mode radios");
   const auto label = [&](std::string_view name) { return find_typed<Fl_Box>(*dialog, name); };
   const auto empty = [&] {
     return std::string_view(details->value()) == "No snapshot yet.\nLayerD reports one while it runs.";
@@ -580,6 +587,24 @@ void diagnostics_summary_raw_and_retry() {
   expect(close->y() + close->h() <= dialog->h() && close->x() + close->w() <= dialog->w() &&
              refresh->x() + refresh->w() <= copy->x() && copy->x() + copy->w() <= close->x(),
          "the narrow dialog keeps the fixed action row visible and nonoverlapping");
+  if (heading) {
+    // Force the wrapped fallback separately: even at the dialog's minimum
+    // width (buttons row), this measured heading width cannot fit beside
+    // both radios.
+    heading->copy_label("Details and the raw JSON snapshot mode and recovery actions");
+    dialog->size(heading->w() + summary->w() + raw->w(), 220);
+    Fl::check();
+    expect(heading->y() + heading->h() <= summary->y() &&
+               summary->x() == heading->x() &&
+               (heading->align() & FL_ALIGN_LEFT) != 0 &&
+               (heading->align() & FL_ALIGN_INSIDE) != 0 &&
+               (heading->align() & FL_ALIGN_TOP) == 0 &&
+               (heading->align() & FL_ALIGN_BOTTOM) == 0,
+           "narrow width puts the mode radios on their own row below Details");
+    heading->copy_label("Details");
+    dialog->size(640, 400);
+    Fl::check();
+  }
   raw->setonly();
   raw->do_callback();
   dialog->do_callback(); // The window manager's close uses the window callback.

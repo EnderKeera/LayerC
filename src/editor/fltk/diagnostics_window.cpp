@@ -317,6 +317,7 @@ public:
     mode_ = new Fl_Group(0, 0, 0, 0);
     heading_ = new DiagnosticValue("Details");
     heading_->labelfont(FL_HELVETICA_BOLD);
+    heading_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
     const int control = metric(Metric::control_height);
     summary_ = new kit::RadioButton(0, 0, 0, control, "&Summary");
     raw_ = new kit::RadioButton(0, 0, 0, control, "Raw &JSON");

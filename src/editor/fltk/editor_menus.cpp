@@ -303,7 +303,11 @@ constexpr std::array empty_list_text{
     PaintedText{FixedInk::subtext, PaintedGround::own_fill, PaintedPurpose::empty_list_hint, true}};
 } // namespace
 
-std::span<const PaintedText> ContextBrowser::painted_text() const noexcept { return empty_list_text; }
+std::span<const PaintedText> editor_empty_list_text() noexcept { return empty_list_text; }
+
+std::span<const PaintedText> ContextBrowser::painted_text() const noexcept {
+  return editor_empty_list_text();
+}
 
 void draw_editor_empty_state(const EditorBounds &bounds, EditorEmptyState copy,
                              Fl_Font face, Fl_Fontsize size) {
