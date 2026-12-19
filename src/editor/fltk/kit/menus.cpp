@@ -31,8 +31,17 @@ int measure_label(const MenuLabel label, int &height) {
   return width;
 }
 
-int shortcut_width(const char *shortcut) {
-  return shortcut ? static_cast<int>(std::ceil(fl_width(shortcut))) : 0;
+// The row's trailing text: a shortcut owns the slot; a disabled reason
+// shares it only where no shortcut (or submenu arrow) applies. Callers set
+// the label font (measure_label / paint_menu_row) before measuring.
+const char *trailing_text(const MenuRow &row) {
+  if (row.submenu) return nullptr;
+  if (row.shortcut) return row.shortcut;
+  return row.enabled ? nullptr : row.reason;
+}
+
+int trailing_width(const char *text) {
+  return text ? static_cast<int>(std::ceil(fl_width(text))) : 0;
 }
 
 void paint_highlight(const EditorBounds &box, const bool hot, const MenuInk &ink) {
@@ -88,7 +97,9 @@ int menu_row_width(const MenuLabel label, const MenuRow &row, int &label_height)
   const int width = measure_label(label, label_height) + lead_inset() + trail_inset() +
                     (row.mark_slot ? mark_width() : 0);
   if (row.submenu) return width + mark_width();
-  return width + (row.shortcut ? trail_inset() + shortcut_width(row.shortcut) : 0);
+  if (const auto *trailing = trailing_text(row))
+    return width + trail_inset() + trailing_width(trailing);
+  return width;
 }
 
 void paint_menu_strip(const EditorBounds &box, const MenuInk &ink) {
@@ -123,13 +134,13 @@ void paint_menu_row(const EditorBounds &box, const MenuInk &ink, const MenuLabel
     fl_draw_arrow(Fl_Rect(right - size, middle - size / 2, size, size),
                   FL_ARROW_SINGLE, FL_ORIENT_RIGHT, fl_of(text));
     right -= mark_width();
-  } else if (row.shortcut) {
-    const int width = std::min(shortcut_width(row.shortcut), right - left);
+  } else if (const auto *trailing = trailing_text(row)) {
+    const int width = std::min(trailing_width(trailing), right - left);
     if (width > 0) {
       const auto cues = fl_draw_shortcut;
       fl_draw_shortcut = 0;
       fl_color(fl_of(row.enabled ? ink.secondary : ink.disabled));
-      fl_draw(row.shortcut, right - width, box.y, width, box.height, FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
+      fl_draw(trailing, right - width, box.y, width, box.height, FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
       fl_draw_shortcut = cues;
     }
     right -= width + trail_inset();

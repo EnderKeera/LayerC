@@ -1009,6 +1009,7 @@ void task_mismatch_reports_both_surfaces();
 void duplicate_cooldown_menu_context_and_shortcut();
 void hide_when_ready_updates_panel_and_keeps_edit_preview_visible();
 void split_grouped_bars_creates_independent_panels_in_one_edit();
+void split_disabled_reason_contracts();
 void panel_colors_command_pending_contracts();
 void runtime_diagnostics_copies_unformatted_json_and_closes();
 void about_shows_product_and_copies_build_details();
@@ -1129,6 +1130,7 @@ int main() {
   LAYERC_TEST_CASE(duplicate_cooldown_menu_context_and_shortcut),
   LAYERC_TEST_CASE(hide_when_ready_updates_panel_and_keeps_edit_preview_visible),
   LAYERC_TEST_CASE(split_grouped_bars_creates_independent_panels_in_one_edit),
+  LAYERC_TEST_CASE(split_disabled_reason_contracts),
   LAYERC_TEST_CASE(panel_colors_command_pending_contracts),
   LAYERC_TEST_CASE(runtime_diagnostics_copies_unformatted_json_and_closes),
   LAYERC_TEST_CASE(about_shows_product_and_copies_build_details),

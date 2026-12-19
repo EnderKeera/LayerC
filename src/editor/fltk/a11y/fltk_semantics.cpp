@@ -487,6 +487,14 @@ std::string description(const Target &target, std::string inherited) {
     if (text.empty() && !clean_label(w->label()).empty() && w->tooltip()) text = w->tooltip();
   }
   if (text.empty()) text = std::move(inherited);
+  // A menu item's own reason wins over the inherited fallback; never both.
+  if (target.kind == TargetKind::menu_item) {
+    if (const auto *described =
+            dynamic_cast<const MenuItemDescriptions *>(menu_owner(target))) {
+      if (const auto reason = described->menu_item_description(target.index); !reason.empty())
+        text = std::string(reason);
+    }
+  }
   text = valid_utf8(text);
   // Nothing exists only as a description: repeating the name says it twice.
   return text == name(target) ? std::string() : text;

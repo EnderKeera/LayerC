@@ -8,9 +8,9 @@
 #include "kit/menus.hpp"
 #include "kit/metrics.hpp"
 #include "kit/painters.hpp"
+#include "linux_editor_test_access.hpp"
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
-#include "linux_editor_test_access.hpp"
 #include "platform/editor_options.hpp"
 #include "windows_fltk_uia_text_client.hpp"
 #include <FL/platform.H>
@@ -176,6 +176,67 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
   expect(same_tick, name + " menu check paints the kit check-box tick");
   expect(pixels.find("submenu", ink.text, {right - mark, second + 3 * pitch, mark, pitch}).has_value(),
          name + " submenu arrow uses text ink");
+  // F18: a disabled reason shares the shortcut's trailing slot in disabled
+  // ink, measured like a shortcut; a shortcut still wins the slot, and an
+  // enabled row never paints one (in either ink) or reserves its width.
+  {
+    fl_font(label.font, label.size);
+    const int reason_px = static_cast<int>(std::ceil(fl_width("Open a profile first.")));
+    const int shortcut_px = static_cast<int>(std::ceil(fl_width("Ctrl+H")));
+    const kit::MenuRow reasoned{.enabled = false, .reason = "Open a profile first."};
+    const kit::MenuRow plain_disabled{.enabled = false};
+    const kit::MenuRow shortcut_only{.shortcut = "Ctrl+H", .enabled = false};
+    const kit::MenuRow enabled_reason{.reason = "Open a profile first."};
+    int actual_height{};
+    const int reasoned_width = kit::menu_row_width(label, reasoned, actual_height);
+    const int plain_width = kit::menu_row_width(label, plain_disabled, actual_height);
+    const int shortcut_width_px = kit::menu_row_width(label, shortcut_only, actual_height);
+    const int enabled_reason_width = kit::menu_row_width(label, enabled_reason, actual_height);
+    expect(reasoned_width - plain_width == reason_px + inset &&
+               shortcut_width_px - plain_width == shortcut_px + inset &&
+               reasoned_width - shortcut_width_px == reason_px - shortcut_px &&
+               enabled_reason_width == kit::menu_row_width(label, kit::MenuRow{}, actual_height),
+           name + " trailing reason measures like a shortcut; an enabled row reserves nothing");
+    const kit::MenuRow shortcut_first{.shortcut = "Ctrl+H", .enabled = false,
+                                      .reason = "Open a profile first."};
+    expect(kit::menu_row_width(label, shortcut_first, actual_height) == shortcut_width_px,
+           name + " a shortcut keeps the trailing slot over a reason");
+    Fl_Image_Surface reason_surface(width, 4 * pitch);
+    Fl_Surface_Device::push_current(&reason_surface);
+    kit::paint_menu_row({edge, 0, width - 2 * edge, pitch}, ink, label, reasoned);
+    kit::paint_menu_row({edge, pitch, width - 2 * edge, pitch}, ink, label, shortcut_first);
+    kit::paint_menu_row({edge, 2 * pitch, width - 2 * edge, pitch}, ink, label, shortcut_only);
+    kit::paint_menu_row({edge, 3 * pitch, width - 2 * edge, pitch}, ink, label, enabled_reason);
+    Fl_Surface_Device::pop_current();
+    const MenuPixels reason_pixels(reason_surface);
+    // Reason-plus-shortcut vs shortcut-only: the shortcut paints in the same
+    // slot in both rows; the reason's extra extent left of it stays blank
+    // in both, and only the reason-only row paints there.
+    // Absence strips sit where no glyph is painted: under Xft the fringe
+    // blends of text ink pass through the disabled/secondary grays, so an
+    // exact-ink search is only meaningful clear of the label and shortcut.
+    expect(reason_pixels.find("reason", ink.disabled,
+                              {right - reason_px / 2 - 4, 0, reason_px / 2 + 4, pitch})
+                .has_value(),
+           name + " disabled trailing reason paints in disabled ink");
+    expect(reason_pixels.find("shortcut", ink.disabled,
+                              {right - shortcut_px - 4, pitch, shortcut_px + 4, pitch})
+                .has_value() &&
+               !reason_pixels.find("reason-behind-shortcut", ink.disabled,
+                                   {right - shortcut_px - 34, pitch, 30, pitch})
+                    .has_value() &&
+               !reason_pixels.find("reason-behind-shortcut-only", ink.disabled,
+                                   {right - shortcut_px - 34, 2 * pitch, 30, pitch})
+                    .has_value(),
+           name + " a shortcut keeps the trailing slot over a reason");
+    expect(!reason_pixels.find("enabled-reason", ink.disabled,
+                               {right - reason_px / 2 - 4, 3 * pitch, reason_px / 2 + 4, pitch})
+                .has_value() &&
+               !reason_pixels.find("enabled-reason-secondary", ink.secondary,
+                                   {right - reason_px / 2 - 4, 3 * pitch, reason_px / 2 + 4, pitch})
+                .has_value(),
+           name + " an enabled row never paints a reason in either ink");
+  }
   // F18: "Ctrl+," at its natural measured width paints the same glyphs as an
   // independent generously clipped reference at the same right edge and font.
   {
@@ -702,6 +763,155 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
       capture_popup(window, owner, popup, view + 1, tool_ink, tool, id + "-view", view, captures);
     }};
     view_probe.track([&] { editor::track_editor_popup(bar, view); });
+  }
+  const int tools_reason = bar.find_index("&Tools");
+  auto &menus = *editor::EditorAppTestAccess::menus(app);
+  if (!app.session.has_document()) {
+    // The menu fixture starts document-less; a fresh draft is the ungrouped
+    // single-cooldown bar the disabled Split probes expect.
+    app.command(editor::EditorCommand::new_profile);
+    menus.update();
+  }
+  if (expect(tools_reason >= 0, "Tools menu is present for the Split reason") &&
+      expect(app.session.has_document(), name + " the menu fixture has a profile open")) {
+    const void *split_token{};
+    // One extraction for every Tools probe: Split's row in popup pixels.
+    // `reason` is the text expected in the trailing slot; empty is the
+    // enabled row, which paints no reason.
+    const auto probe_split = [&](const std::string_view suffix, const std::string_view reason,
+                                 const std::string &what, const bool stale_check) {
+      MenuProbe probe{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+        const int split = owner.find_index(
+            editor::command_spec(editor::EditorCommand::split_bars).menu_path);
+        if (!expect(split >= 0, name + " Split grouped bars is in Tools")) return;
+        split_token = owner.menu()[split].user_data();
+        if (!expect(app.command_enabled(editor::EditorCommand::split_bars) == reason.empty() &&
+                        (owner.menu()[split].active() != 0) == reason.empty() &&
+                        bar.menu_item_description(split) == reason,
+                    what))
+          return;
+        const auto bounds = editor::popup_item_bounds(owner, split);
+        if (!expect(bounds.has_value(), name + " Split row is visible")) return;
+        const int inset = kit::metric(Metric::gap_dialog);
+        const EditorBounds row{bounds->x + window.x_root() - popup.x(),
+                               bounds->y + window.y_root() - popup.y(), bounds->width,
+                               bounds->height};
+        Fl_Image_Surface surface(popup.w(), popup.h());
+        surface.draw(&popup);
+        const MenuPixels pixels(surface);
+        fl_font(owner.textfont(), owner.textsize());
+        const std::string_view shown = reason.empty()
+            ? "Needs a bar with multiple cooldowns only." : reason;
+        const int reason_px =
+            static_cast<int>(std::ceil(fl_width(std::string(shown).c_str())));
+        const int reason_right = row.x + row.width - inset;
+        std::string split_label;
+        for (const char *p = owner.menu()[split].label(); p && *p; ++p)
+          if (*p != '&') split_label += *p;
+        const int label_px = static_cast<int>(std::ceil(fl_width(split_label.c_str())));
+        const int label_x = row.x + kit::metric(Metric::margin);
+        // Trailing strip measured from the label's end: exact-ink absence is
+        // only meaningful where no label glyph fringe can reach (under Xft
+        // the fringe blends pass through the disabled gray on gray themes).
+        const int strip_x = std::max(reason_right - reason_px - 4, label_x + label_px + 2);
+        const auto ink_count = [&](const int x0, const int y0, const int wdt,
+                                   const int hgt, const std::uint32_t ink) {
+          int count = 0;
+          for (int y = y0; y < y0 + hgt; ++y)
+            for (int x = x0; x < x0 + wdt; ++x) count += pixels.at(x, y) == ink;
+          return count;
+        };
+        if (!reason.empty()) {
+          if (!expect(pixels.find("split-reason", tool_ink.disabled,
+                                  {strip_x, row.y, reason_right + 4 - strip_x, row.height})
+                           .has_value(),
+                      name + " disabled Split paints its reason in disabled ink"))
+            return;
+          expect(label_x + label_px + inset <= reason_right - reason_px + 2,
+                 name + " Split label and reason do not overlap");
+          const int split_count =
+              ink_count(strip_x, row.y, reason_right + 4 - strip_x, row.height, tool_ink.disabled);
+          for (int i = 0; i < owner.size() - 1; ++i) {
+            if (i == split || !owner.menu()[i].active()) continue;
+            const auto other = editor::popup_item_bounds(owner, i);
+            if (!other) continue;
+            const EditorBounds other_row{other->x + window.x_root() - popup.x(),
+                                         other->y + window.y_root() - popup.y(), other->width,
+                                         other->height};
+            std::string other_label;
+            for (const char *p = owner.menu()[i].label(); p && *p; ++p)
+              if (*p != '&') other_label += *p;
+            const int other_label_px =
+                static_cast<int>(std::ceil(fl_width(other_label.c_str())));
+            const int other_x = std::max(other_row.x + other_row.width - inset - reason_px - 4,
+                                         other_row.x + kit::metric(Metric::margin) +
+                                             other_label_px + 2);
+            const int other_w = other_row.x + other_row.width - inset + 4 - other_x;
+            if (other_w <= 0) continue;
+            const int other_disabled = ink_count(
+                other_x, other_row.y, other_w, other_row.height, tool_ink.disabled);
+            const int other_secondary = ink_count(
+                other_x, other_row.y, other_w, other_row.height, tool_ink.secondary);
+            // Fringe blends may reach the disabled gray, but a painted
+            // reason dwarfs them and carries no secondary shortcut ink.
+            expect(other_disabled <= other_secondary + 8 &&
+                       other_disabled < split_count + 8,
+                   name + " only the disabled Split row paints a trailing reason (row " +
+                       std::to_string(i) + ": disabled=" + std::to_string(other_disabled) +
+                       " secondary=" + std::to_string(other_secondary) +
+                       " split=" + std::to_string(split_count) + ")");
+          }
+        } else {
+          expect(!pixels.find("enabled-split", tool_ink.disabled,
+                              {strip_x, row.y, reason_right + 4 - strip_x, row.height})
+                      .has_value(),
+                 name + " enabled Split paints no reason");
+        }
+        if (!captures.empty()) pixels.capture(captures / ("d1-" + id + std::string(suffix)), {});
+        if (stale_check) {
+          // Description only: no flag, label, or fixture change. The open
+          // session's snapshot must notice and cancel.
+          bar.set_item_description(split_token, "Needs a bar with a different shape.");
+          expect(bar.menu_item_description(split) == "Needs a bar with a different shape." &&
+                     !owner.menu()[split].active() && editor::popup_owner() == nullptr,
+                 name + " a reason-only change cancels the stale popup session");
+        }
+      }};
+      probe.track([&] { editor::track_editor_popup(bar, tools_reason); });
+    };
+    probe_split("-split-reason", "Needs a bar with multiple cooldowns only.",
+                name + " Split grouped bars is disabled with its reason", true);
+    if (split_token) bar.set_item_description(split_token, "Needs a bar with multiple cooldowns only.");
+    menus.update();
+    const auto seeded = app.session.edit([](auto &profile) {
+      profile.game.executable_name = "fixture.exe";
+      auto second = profile.cooldowns.front();
+      second.id = "other";
+      second.name = "Other ability";
+      profile.cooldowns.push_back(std::move(second));
+      profile.panels.front().cooldown_ids.emplace_back("other");
+    });
+    if (expect(!seeded, name + " seed a grouped bar for the enabled Split capture" +
+                            (seeded ? ": " + *seeded : ""))) {
+      menus.update();
+      probe_split("-split-enabled", "", name + " enabled Split grouped bars carries no reason",
+                  false);
+      app.command(editor::EditorCommand::undo);
+      menus.update();
+    }
+    const auto path = app.session.document().path();
+    app.session.close_document();
+    menus.update();
+    probe_split("-split-no-profile", "Open a profile first.",
+                name + " with no profile Split grouped bars asks for one", false);
+    if (!path.empty()) {
+      expect(!app.session.open_path(path) && app.session.has_document(),
+             name + " the fixture profile reopens");
+    } else {
+      app.command(editor::EditorCommand::new_profile);
+      expect(app.session.has_document(), name + " a fresh draft reopens for later modes");
+    }
+    menus.update();
   }
   const int tools = bar.find_index("&Tools");
   if (expect(tools >= 0, "Tools menu is present")) {

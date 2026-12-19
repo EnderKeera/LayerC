@@ -30,6 +30,7 @@ struct MenuRow {
   const char *shortcut{};
   MenuMark mark{};
   bool enabled{true}, highlighted{}, submenu{}, mark_slot{};
+  const char *reason{}; // Disabled-only trailing reason; never shortcut-styled.
 };
 
 [[nodiscard]] MenuInk menu_ink(EditorRole role);

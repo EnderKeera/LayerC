@@ -8,6 +8,7 @@
 #include "model.hpp"
 
 #include <optional>
+#include <string_view>
 #include <vector>
 
 class Fl_Menu_;
@@ -38,6 +39,14 @@ public:
   // The caller checks editability and bounds. Return true for a changed buffer;
   // the caller queues its normal callback on the editor thread.
   [[nodiscard]] virtual bool replace_number(double number) = 0;
+};
+
+// A frontend menu whose disabled items carry a reason, published to assistive
+// technology and painted as trailing row text. Empty means no reason.
+class MenuItemDescriptions {
+public:
+  virtual ~MenuItemDescriptions() = default;
+  [[nodiscard]] virtual std::string_view menu_item_description(int index) const = 0;
 };
 
 // The frontend's own popup menus. An empty member means the frontend has no

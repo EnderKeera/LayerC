@@ -1,4 +1,6 @@
 #include "linux_editor_visual_fixture.hpp"
+#include "a11y/fltk_semantics.hpp"
+#include "editor_popup.hpp"
 
 // Native sampling dialog on Windows: layerc_windows_fltk_calibration_tests.
 #ifndef _WIN32
@@ -802,6 +804,74 @@ void split_grouped_bars_creates_independent_panels_in_one_edit() {
   app.session.close_document();
   app.refresh();
   expect(!app.command_enabled(editor::EditorCommand::split_bars), "no document disables Split grouped bars");
+}
+
+void split_disabled_reason_contracts() {
+  PrivateStore store;
+  editor::EditorApp app;
+  app.build();
+  app.main_window()->show();
+  if (!expect(app.session.has_document(), "the starting profile is open")) return;
+  auto &menus = *editor::EditorAppTestAccess::menus(app);
+  auto &bar = menus.bar();
+  auto *menu_bar = dynamic_cast<editor::EditorMenuBar *>(&bar);
+  if (!expect(menu_bar != nullptr, "the editor bar carries disabled reasons")) return;
+  const int split = bar.find_index(
+      editor::command_spec(editor::EditorCommand::split_bars).menu_path);
+  const int undo = bar.find_index(
+      editor::command_spec(editor::EditorCommand::undo).menu_path);
+  if (!expect(split >= 0 && undo >= 0, "Split grouped bars and Undo are in the bar")) return;
+  const std::string_view ungrouped = "Needs a bar with multiple cooldowns only.";
+  const std::string_view no_profile = "Open a profile first.";
+  const auto check = [&](const char *state, const std::string_view reason, const bool enabled) {
+    menus.update();
+    const editor::a11y::Target target{&bar, editor::a11y::TargetKind::menu_item, split};
+    const std::string description = editor::a11y::description(target);
+    const std::string undo_description =
+        editor::a11y::description({&bar, editor::a11y::TargetKind::menu_item, undo});
+    expect((bar.menu()[split].active() != 0) == enabled &&
+               app.command_enabled(editor::EditorCommand::split_bars) == enabled &&
+               editor::a11y::name(target) == "Split grouped bars" &&
+               description == std::string(reason) &&
+               undo_description.find(ungrouped) == std::string::npos &&
+               undo_description.find(no_profile) == std::string::npos,
+           state);
+    if (!enabled && app.session.has_document()) {
+      const auto before = app.session.document().profile();
+      bar.menu()[split].do_callback(&bar);
+      expect(app.session.document().profile() == before &&
+                 !app.command_enabled(editor::EditorCommand::split_bars),
+             std::string(state) + " activating the disabled item does nothing");
+    }
+  };
+  check("an ungrouped bar names why Split grouped bars is disabled", ungrouped, false);
+  // Identity, not index: another action's token at Split's index is ignored,
+  // while Split's own token carries the reason at that same index.
+  const editor::a11y::Target split_target{&bar, editor::a11y::TargetKind::menu_item, split};
+  menu_bar->set_item_description(bar.menu()[undo].user_data(), "Bogus reason.");
+  expect(editor::a11y::description(split_target).find("Bogus") == std::string::npos &&
+             menu_bar->menu_item_description(split).empty(),
+         "another action's reason never lands on Split at the same index");
+  menu_bar->set_item_description(bar.menu()[split].user_data(), ungrouped);
+  expect(editor::a11y::description(split_target) == std::string(ungrouped),
+         "Split's own action token carries its reason");
+  const auto before = app.session.document().profile();
+  check("reading the reason again keeps the same disabled state", ungrouped, false);
+  expect(app.session.document().profile() == before, "describing a disabled item never edits");
+  if (expect(!app.session.edit([](auto &profile) {
+        auto second = profile.cooldowns.front();
+        second.id = "other";
+        second.name = "Other ability";
+        profile.cooldowns.push_back(std::move(second));
+        profile.panels.front().cooldown_ids.emplace_back("other");
+      }),
+             "seed one bar with two cooldowns")) {
+    check("an enabled Split grouped bars carries no reason", "", true);
+    app.command(editor::EditorCommand::split_bars);
+    check("after splitting, bars are single again and the reason returns", ungrouped, false);
+  }
+  app.session.close_document();
+  check("with no document the reason asks for a profile", no_profile, false);
 }
 
 void runtime_diagnostics_copies_unformatted_json_and_closes() {

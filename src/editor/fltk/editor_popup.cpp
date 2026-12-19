@@ -32,12 +32,13 @@ kit::MenuLabel menu_label(const Fl_Menu_ &owner, const Fl_Menu_Item &item) {
           item.labelsize() || item.labelfont() ? item.labelfont() : owner.textfont(),
           item.labelsize() ? item.labelsize() : owner.textsize(), owner.top_window()};
 }
-kit::MenuRow menu_row(const Fl_Menu_Item &item, const bool highlighted, const bool mark_slot) {
+kit::MenuRow menu_row(const Fl_Menu_Item &item, const bool highlighted, const bool mark_slot,
+                     const char *reason) {
   const auto mark = !item.value() ? kit::MenuMark::none
       : item.radio() ? kit::MenuMark::radio : item.checkbox() ? kit::MenuMark::check : kit::MenuMark::none;
   return {.shortcut = item.shortcut() ? fl_shortcut_label(item.shortcut()) : nullptr,
           .mark = mark, .enabled = item.active() != 0, .highlighted = highlighted,
-          .submenu = item.submenu() != 0, .mark_slot = mark_slot};
+          .submenu = item.submenu() != 0, .mark_slot = mark_slot, .reason = reason};
 }
 std::optional<EditorBounds> title_bounds(const Fl_Menu_ &owner, int index) {
   if (!dynamic_cast<const Fl_Menu_Bar *>(&owner) || !owner.visible_r()) return {};
@@ -133,6 +134,7 @@ public:
   // Present only the owned copy; picked() always receives the live item.
   std::vector<Fl_Menu_Item> items;
   std::vector<std::string> labels;
+  std::vector<std::string> descriptions;
   bool done{}, pushed{};
   int current{-1}, picked{-1};
   std::vector<std::unique_ptr<PopupWindow>> windows;
@@ -167,11 +169,14 @@ bool text_item(const Fl_Menu_Item &item) {
 PopupSession::PopupSession(Fl_Menu_ &menu, EditorRole paint_role)
     : owner(menu), tracker(&menu), live_array(menu.menu()), role(paint_role),
       bar(dynamic_cast<Fl_Menu_Bar *>(&menu) != nullptr),
-      items(live_array, live_array + menu.size()), labels(items.size()) {
+      items(live_array, live_array + menu.size()), labels(items.size()),
+      descriptions(items.size()) {
+  const auto *described = dynamic_cast<const a11y::MenuItemDescriptions *>(&menu);
   for (std::size_t i = 0; i < items.size(); ++i) {
     if (!items[i].label()) continue;
     labels[i] = items[i].label();
     items[i].label(labels[i].c_str());
+    if (described) descriptions[i] = described->menu_item_description(static_cast<int>(i));
   }
 }
 
@@ -184,6 +189,7 @@ bool PopupSession::live() const {
 
 bool PopupSession::unchanged() const {
   if (!live() || static_cast<std::size_t>(owner.size()) != items.size()) return false;
+  const auto *described = dynamic_cast<const a11y::MenuItemDescriptions *>(&owner);
   for (std::size_t i = 0; i < items.size(); ++i) {
     const auto &before = items[i], &now = owner.menu()[i];
     if (!before.label() || !now.label()) {
@@ -194,6 +200,9 @@ bool PopupSession::unchanged() const {
         now.flags != before.flags || now.shortcut() != before.shortcut() ||
         now.labelfont() != before.labelfont() || now.labelsize() != before.labelsize() ||
         now.callback() != before.callback() || now.user_data() != before.user_data())
+      return false;
+    if (descriptions[i] != (described ? described->menu_item_description(static_cast<int>(i))
+                                      : std::string_view{}))
       return false;
   }
   return true;
@@ -218,7 +227,9 @@ PopupWindow::PopupWindow(PopupSession &session, int opener_index, int x, int y, 
   for (const int index : items) {
     const auto &item = session.items[index];
     int height{};
-    const auto measured = kit::menu_row_width(menu_label(session.owner, item), menu_row(item, false, mark_slot_), height);
+    const auto &reason = session.descriptions[index];
+    const auto measured = kit::menu_row_width(menu_label(session.owner, item),
+        menu_row(item, false, mark_slot_, reason.empty() ? nullptr : reason.c_str()), height);
     label_height = std::max(label_height, height);
     width = std::max(width, measured + 2 * edge_);
   }
@@ -282,8 +293,12 @@ void PopupWindow::draw() {
     if (rect.y >= h() - edge_) break;
     const auto &item = session_.items[items[row]];
     const int bottom = rect.y + rect.height;
-    if (bottom > edge_)
-      kit::paint_menu_row(rect, ink, menu_label(session_.owner, item), menu_row(item, items[row] == selected, mark_slot_));
+    if (bottom > edge_) {
+      const auto &reason = session_.descriptions[items[row]];
+      kit::paint_menu_row(rect, ink, menu_label(session_.owner, item),
+                          menu_row(item, items[row] == selected, mark_slot_,
+                                   reason.empty() ? nullptr : reason.c_str()));
+    }
     if (bottom >= edge_ && divider_after(row))
       kit::paint_menu_divider({rect.x, bottom, rect.width, edge_}, ink);
   }
@@ -529,8 +544,24 @@ void track_editor_popup(Fl_Menu_ &owner, int title, const std::optional<EditorBo
     (void)owner.picked(owner.menu() + session.picked);
 }
 
+void EditorMenuBar::set_item_description(const void *const action, const std::string_view reason) {
+  description_action_ = reason.empty() ? nullptr : action;
+  description_ = reason;
+}
+
+std::string_view EditorMenuBar::menu_item_description(const int index) const {
+  if (!description_action_ || description_.empty() || !menu() || index < 0 || index >= size())
+    return {};
+  const auto &item = menu()[index];
+  // Identity only, never dereferenced: a shifted or replaced row must not
+  // inherit another action's reason.
+  if (!item.label() || item.active() || item.user_data() != description_action_) return {};
+  return description_;
+}
+
 void clear_editor_menu(Fl_Menu_ &owner) {
   if (tracks(owner)) tracking->cancel();
+  if (auto *bar = dynamic_cast<EditorMenuBar *>(&owner)) bar->set_item_description(nullptr, {});
   owner.clear();
 }
 

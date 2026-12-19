@@ -80,10 +80,21 @@ void EditorMenus::update() {
       const std::string_view label = on ? "Turn &off profile" : "Turn &on profile";
       if (label != bar_->menu()[index].label()) bar_->replace(index, label.data());
     }
-    bar_->mode(index, spec.menu_flags |
-        (command_enabled(app_, spec.command) ? 0 : FL_MENU_INACTIVE) |
+    const bool enabled = command_enabled(app_, spec.command);
+    bar_->mode(index, spec.menu_flags | (enabled ? 0 : FL_MENU_INACTIVE) |
         (spec.command == EditorCommand::advanced_view && app_.advanced_shown()
              ? FL_MENU_VALUE : 0));
+    if (spec.command == EditorCommand::split_bars) {
+      if (auto *described = dynamic_cast<EditorMenuBar *>(bar_)) {
+        // `index` was found by this same action identity above; the token
+        // pins the reason to the action, not to the row's current index.
+        described->set_item_description(
+            &actions_[static_cast<std::size_t>(spec.command)],
+            enabled ? std::string_view{}
+            : app_.session.has_document() ? "Needs a bar with multiple cooldowns only."
+                                          : "Open a profile first.");
+      }
+    }
   }
   for (std::size_t i = 0; i < text_scale_choices.size(); ++i) {
     const auto index = bar_->find_index(text_size_paths[i]);
