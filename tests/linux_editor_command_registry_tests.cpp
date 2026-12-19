@@ -25,6 +25,7 @@ constexpr unsigned profiles = layerc::editor::context_bit(EditorMenuContext::pro
 constexpr unsigned cooldowns = layerc::editor::context_bit(EditorMenuContext::cooldowns);
 constexpr unsigned bindings = layerc::editor::context_bit(EditorMenuContext::bindings);
 constexpr unsigned panels = layerc::editor::context_bit(EditorMenuContext::panels);
+constexpr unsigned panel_items = layerc::editor::context_bit(EditorMenuContext::panel_items);
 
 // The menu bar item paths in bar order, as the editor shipped them.
 constexpr std::array<std::string_view, 46> menu_path_baseline{
@@ -51,9 +52,9 @@ constexpr std::array<std::pair<unsigned, unsigned>, 46> context_baseline{{
     {profiles, 0},          {profiles, 0},          {profiles, 0},
     {profiles, 0},          {profiles, 0},          {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
-    {0, 0},                 {0, 0},                 {0, 0},
-    {0, 0},                 {0, 0},                 {0, 0},
-    {0, 0},                 {profiles, profiles},   {profiles, profiles},
+    {0, 0},                 {0, 0},                 {panel_items, 0},
+    {panel_items, panel_items}, {panel_items, panel_items}, {panel_items, panel_items},
+    {panel_items, panel_items}, {profiles, profiles},   {profiles, profiles},
     {profiles, profiles},   {cooldowns, 0},         {cooldowns, cooldowns},
     {cooldowns, cooldowns}, {cooldowns, 0},         {bindings, 0},
     {bindings, 0},          {bindings, 0},          {bindings, bindings},
@@ -211,6 +212,22 @@ void linux_editor_command_registry_contracts() {
   expect(layerc::editor::command_spec(EditorCommand::redo).alternate_shortcut ==
              (FL_CTRL | 'y'),
          "Ctrl+Y stays the alternate redo shortcut");
+  // The five panel-item commands keep their Edit bar paths and gain short
+  // context labels with no new binding; Add needs no target, the rest
+  // target the selected row.
+  const auto panel_item = [&](const EditorCommand command, const char *path,
+                              const unsigned targets, const std::string_view label) {
+    const auto &spec = layerc::editor::command_spec(command);
+    return spec.menu_path && std::string_view(spec.menu_path) == path && spec.shortcut == 0 &&
+           spec.alternate_shortcut == 0 && spec.contexts == panel_items &&
+           spec.target_contexts == targets && spec.label == label;
+  };
+  expect(panel_item(EditorCommand::add_item, "&Edit/&Add item...", 0, "&Add...") &&
+             panel_item(EditorCommand::edit_item, "&Edit/&Edit item...", panel_items, "&Edit...") &&
+             panel_item(EditorCommand::move_item_up, "&Edit/Move u&p", panel_items, "Move u&p") &&
+             panel_item(EditorCommand::move_item_down, "&Edit/Move &down", panel_items, "Move &down") &&
+             panel_item(EditorCommand::remove_item, "&Edit/Remo&ve item...", panel_items, "Remo&ve..."),
+         "panel item commands keep their Edit paths and carry short context labels");
   const auto &advanced = layerc::editor::command_spec(EditorCommand::advanced_view);
   expect(advanced.shortcut == (FL_CTRL | FL_SHIFT | 'a') &&
              (advanced.menu_flags & FL_MENU_TOGGLE) != 0,

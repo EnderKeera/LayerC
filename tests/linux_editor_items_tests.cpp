@@ -1,5 +1,6 @@
 // Actual FLTK item controls in private fixtures, not physical-input evidence.
 #include "linux_editor_test_access.hpp"
+#include "editor_popup.hpp"
 #include "a11y/fltk_semantics.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "layerc/platform/text.hpp"
@@ -912,5 +913,200 @@ void linux_editor_panel_item_menu_commands() {
   select_row(1);
   expect(!bar_enabled(app, edit_path) && !bar_enabled(app, remove_path),
          "single opaque row disables Edit and Remove in the actual bar");
+  editor::EditorAppTestAccess::window(app).hide();
+}
+
+// The panel items list opens the shared item commands in a real popup:
+// right-click targets the clicked row, Shift+F10/Menu the focused row,
+// blank space stays targetless, and a selection changed inside the open
+// menu rejects its dispatch instead of acting on the new row.
+void panel_item_context_menu_contracts() {
+  Fixture fixture;
+  editor::EditorApp app;
+  setup(app);
+  add(app, 1);
+  add(app, 2);
+  if (!expect(panel(app).items && panel(app).items->size() == 3,
+              "context fixture produced three panel items before opening menus"))
+    return;
+  auto *browser = dynamic_cast<editor::kit::ListBrowser *>(
+      editor::EditorAppTestAccess::items(app));
+  const auto third_bounds = browser ? browser->row_bounds(3) : std::nullopt;
+  if (!expect(browser && third_bounds, "the item list exposes its third row")) return;
+  auto &window = editor::EditorAppTestAccess::window(app);
+  struct Probe {
+    Fl_Window &document;
+    std::function<void(Fl_Menu_ &, Fl_Window &)> inspect{};
+    bool ran{};
+    static void run(void *context) {
+      auto &probe = *static_cast<Probe *>(context);
+      auto *owner = editor::popup_owner();
+      auto *popup = Fl::grab();
+      probe.ran = owner && popup;
+      if (!probe.ran) { probe.document.hide(); return; }
+      probe.inspect(*owner, *popup);
+      if (Fl::grab() == popup) {
+        const int key = Fl::e_keysym;
+        Fl::e_keysym = FL_Escape;
+        popup->handle(FL_KEYBOARD);
+        Fl::e_keysym = key;
+      }
+    }
+    void track(const std::function<void()> &open) {
+      ran = false;
+      Fl::add_timeout(0.0, run, this);
+      open();
+      Fl::remove_timeout(run, this);
+    }
+  };
+  const auto pick = [](Fl_Menu_ &owner, int index) {
+    expect(editor::popup_item_bounds(owner, index) && editor::popup_pick(owner, index),
+           "the tracked popup accepts the requested command before dispatch");
+  };
+  const auto rows_of = [](Fl_Menu_ &owner) {
+    std::vector<std::pair<std::string, bool>> rows;
+    // Each context is flat. The final entry is FLTK's null terminator.
+    for (int i = 0; i + 1 < owner.size(); ++i)
+      rows.emplace_back(owner.menu()[i].label() ? owner.menu()[i].label() : "",
+                        owner.menu()[i].active());
+    return rows;
+  };
+  const auto push_at = [&](const int x, const int y) {
+    const int old_x = Fl::e_x, old_y = Fl::e_y, old_key = Fl::e_keysym;
+    Fl::e_x = x;
+    Fl::e_y = y;
+    Fl::e_keysym = FL_Button + FL_RIGHT_MOUSE;
+    browser->handle(FL_PUSH);
+    Fl::e_x = old_x;
+    Fl::e_y = old_y;
+    Fl::e_keysym = old_key;
+  };
+  const auto keyboard = [&](const int key, const int state) {
+    const int old_key = Fl::e_keysym, old_state = Fl::e_state;
+    Fl::e_keysym = key;
+    Fl::e_state = state;
+    browser->handle(FL_KEYDOWN);
+    Fl::e_keysym = old_key;
+    Fl::e_state = old_state;
+  };
+  const auto select_row = [&](const int row) {
+    browser->value(row);
+    browser->do_callback();
+  };
+  Probe probe{window};
+  const auto third_id = panel(app).items->back().id;
+  select_row(1);
+  browser->take_focus();
+  {
+    probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
+      const auto rows = rows_of(owner);
+      expect(rows.size() == 5 && rows[0] == std::pair<std::string, bool>{"&Add...", true} &&
+                 rows[1] == std::pair<std::string, bool>{"&Edit...", true} &&
+                 rows[2] == std::pair<std::string, bool>{"Move u&p", true} &&
+                 rows[3] == std::pair<std::string, bool>{"Move &down", false} &&
+                 rows[4] == std::pair<std::string, bool>{"Remo&ve...", true},
+             "right-click on the third row offers the five item commands for that row");
+      pick(owner, 2);
+    };
+    probe.track([&] { push_at(browser->x() + 10, third_bounds->y + 2); });
+    expect(probe.ran && panel(app).items->at(1).id == third_id,
+           "context Move up moved the clicked row");
+  }
+  app.command(editor::EditorCommand::undo);
+  expect(panel(app).items->back().id == third_id, "Undo restores the clicked row order");
+  select_row(2);
+  browser->take_focus();
+  {
+    probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
+      const auto rows = rows_of(owner);
+      expect(rows.size() == 5 && rows[2].second && rows[3].second,
+             "Shift+F10 targets the focused middle row");
+    };
+    probe.track([&] { keyboard(FL_F + 10, FL_SHIFT); });
+    expect(probe.ran && Fl::focus() == browser,
+           "Shift+F10 opens the focused row menu and restores focus after Escape");
+  }
+  {
+    probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
+      expect(rows_of(owner).size() == 5, "Menu key opens the focused row menu");
+    };
+    probe.track([&] { keyboard(FL_Menu, 0); });
+    expect(probe.ran && Fl::focus() == browser, "Menu key restores focus after Escape");
+  }
+  {
+    select_row(1);
+    auto *height = editor::EditorAppTestAccess::bar_height(app);
+    const std::string height_before = height->value();
+    height->value("0");
+    height->do_callback();
+    browser->take_focus();
+    probe.inspect = [](Fl_Menu_ &, Fl_Window &) {
+      expect(false, "a refused selection must not open the context menu");
+    };
+    probe.track([&] { keyboard(FL_F + 10, FL_SHIFT); });
+    expect(!probe.ran && browser->value() == 1,
+           "invalid pending fields refuse the same-row context menu");
+    height->value(height_before.c_str());
+    height->do_callback();
+  }
+  select_row(1);
+  browser->take_focus();
+  {
+    probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
+      const auto rows = rows_of(owner);
+      expect(rows.size() == 5 && rows[0].second && !rows[1].second && !rows[2].second &&
+                 !rows[3].second && !rows[4].second,
+             "blank list space offers Add only");
+    };
+    probe.track([&] { push_at(browser->x() + 10, browser->y() + browser->h() - 2); });
+    expect(probe.ran && browser->value() == 1,
+           "blank right-click opens a targetless menu without retargeting");
+  }
+  {
+    const auto before = *panel(app).items;
+    probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
+      select_row(1);
+      pick(owner, 2);
+    };
+    probe.track([&] { push_at(browser->x() + 10, third_bounds->y + 2); });
+    expect(probe.ran && *panel(app).items == before,
+           "changing the selection inside the menu rejects its Move");
+  }
+  {
+    const auto before = *panel(app).items;
+    const auto generation = app.session.edit_generation();
+    ModalReply reply({[](Fl_Group &dialog) { click(dialog, "Cancel"); }});
+    probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) { pick(owner, 0); };
+    probe.track([&] { push_at(browser->x() + 10, browser->y() + browser->h() - 2); });
+    expect(probe.ran && reply.delivered() && *panel(app).items == before &&
+               app.session.edit_generation() == generation,
+           "unchanged selection lets blank Add open its dialog; Cancel leaves items untouched");
+  }
+  {
+    const auto before = *panel(app).items;
+    const auto generation = app.session.edit_generation();
+    ModalReply guard({[](Fl_Group &dialog) { click(dialog, "Cancel"); }});
+    probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
+      select_row(2);
+      pick(owner, 0);
+    };
+    probe.track([&] { push_at(browser->x() + 10, browser->y() + browser->h() - 2); });
+    expect(probe.ran && !guard.delivered() && *panel(app).items == before &&
+               app.session.edit_generation() == generation,
+           "changing the selection inside a blank menu rejects its Add");
+  }
+  {
+    const auto before = *panel(app).items;
+    const auto generation = app.session.edit_generation();
+    probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
+      expect(!app.session.edit([](auto &profile) { profile.name += " changed"; }),
+             "edit the document without changing the targeted row");
+      pick(owner, 2);
+    };
+    probe.track([&] { push_at(browser->x() + 10, third_bounds->y + 2); });
+    expect(probe.ran && app.session.edit_generation() != generation &&
+               browser->value() == 3 && *panel(app).items == before,
+           "a document change alone invalidates the open menu");
+  }
   editor::EditorAppTestAccess::window(app).hide();
 }

@@ -298,32 +298,36 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          else
            app.profile_page_->focus_name();
        }},
-      {EditorCommand::add_item, "&Edit/&Add item...", "&Add item...",
-       0, 0, 0, 0, 0,
+      {EditorCommand::add_item, "&Edit/&Add item...", "&Add...",
+       0, 0, 0, context_bit(EditorMenuContext::panel_items), 0,
        &item_action_enabled<&PanelItemsControls::add_>,
        +[](EditorApp &app) {
          if (app.panel_page_) app.panel_page_->items().edit(true);
        }},
-      {EditorCommand::edit_item, "&Edit/&Edit item...", "&Edit item...",
-       0, 0, 0, 0, 0,
+      {EditorCommand::edit_item, "&Edit/&Edit item...", "&Edit...",
+       0, 0, 0, context_bit(EditorMenuContext::panel_items),
+       context_bit(EditorMenuContext::panel_items),
        &item_action_enabled<&PanelItemsControls::edit_>,
        +[](EditorApp &app) {
          if (app.panel_page_) app.panel_page_->items().edit(false);
        }},
       {EditorCommand::move_item_up, "&Edit/Move u&p", "Move u&p",
-       0, 0, 0, 0, 0,
+       0, 0, 0, context_bit(EditorMenuContext::panel_items),
+       context_bit(EditorMenuContext::panel_items),
        &item_action_enabled<&PanelItemsControls::up_>,
        +[](EditorApp &app) {
          if (app.panel_page_) app.panel_page_->items().move(-1);
        }},
       {EditorCommand::move_item_down, "&Edit/Move &down", "Move &down",
-       0, 0, 0, 0, 0,
+       0, 0, 0, context_bit(EditorMenuContext::panel_items),
+       context_bit(EditorMenuContext::panel_items),
        &item_action_enabled<&PanelItemsControls::down_>,
        +[](EditorApp &app) {
          if (app.panel_page_) app.panel_page_->items().move(1);
        }},
-      {EditorCommand::remove_item, "&Edit/Remo&ve item...", "Remo&ve item...",
-       0, 0, 0, 0, 0,
+      {EditorCommand::remove_item, "&Edit/Remo&ve item...", "Remo&ve...",
+       0, 0, 0, context_bit(EditorMenuContext::panel_items),
+       context_bit(EditorMenuContext::panel_items),
        &item_action_enabled<&PanelItemsControls::remove_>,
        +[](EditorApp &app) {
          if (app.panel_page_) app.panel_page_->items().remove();
@@ -753,7 +757,8 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
 }
 
 std::span<const EditorListShortcut> editor_list_shortcuts() {
-  static constexpr unsigned lists = profiles | cooldowns | bindings | context_bit(Context::panels);
+  static constexpr unsigned lists = profiles | cooldowns | bindings | context_bit(Context::panels) |
+                                    context_bit(Context::panel_items);
   static constexpr EditorListShortcut table[]{
       {FL_Delete, "Delete", "Delete the selected profile", profiles, EditorCommand::delete_profile},
       {FL_Delete, "Delete", "Remove the selected cooldown", cooldowns, EditorCommand::delete_cooldown},

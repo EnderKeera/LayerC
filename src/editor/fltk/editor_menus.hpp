@@ -30,6 +30,13 @@ void draw_editor_empty_state(const EditorBounds &bounds, EditorEmptyState copy,
                              Fl_Font face, Fl_Fontsize size);
 [[nodiscard]] std::span<const PaintedText> editor_empty_list_text() noexcept;
 
+// Context-menu keyboard detection and anchor shared by the list browsers:
+// the focused row's list shortcut for `context`, if the current key event
+// matches one, and the row's on-screen anchor (displaying the row first
+// when it has no bounds yet, falling back to the list's own origin).
+[[nodiscard]] const EditorListShortcut *focused_context_shortcut(EditorMenuContext context);
+[[nodiscard]] EditorBounds context_anchor(kit::ListBrowser &browser, int row);
+
 class EditorMenus final {
 public:
   // Height of the menu strip: the body-scaled status strip metric.
@@ -40,7 +47,8 @@ public:
   [[nodiscard]] bool shortcut(int key, int modifiers);
   void configure_context(Fl_Menu_Button &menu, EditorMenuContext context, bool has_target);
   void popup(EditorMenuContext context, bool has_target,
-             std::optional<EditorBounds> anchor = std::nullopt);
+             std::optional<EditorBounds> anchor = std::nullopt,
+             kit::ListBrowser *source = nullptr);
 private:
   struct Action { EditorApp *app{}; EditorCommand command{}; };
   std::array<Action, static_cast<std::size_t>(EditorCommand::count)> actions_{};

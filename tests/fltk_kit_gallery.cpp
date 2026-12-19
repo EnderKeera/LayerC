@@ -437,6 +437,50 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
   expect(popup.captured && !Fl::grab(), "production Profiles popup is captured and dismissed");
 
   Access::show_page(app, Access::panel_tab(app));
+  struct ItemPopupCapture {
+    const Gallery &gallery;
+    Fl_Window &document;
+    bool captured{};
+    static void run(void *data) {
+      auto &self = *static_cast<ItemPopupCapture *>(data);
+      auto *popup = Fl::grab();
+      auto *owner = editor::popup_owner();
+      if (!popup || !owner) { self.document.hide(); return; }
+      const auto labels = {"&Add...", "&Edit...", "Move u&p", "Move &down", "Remo&ve..."};
+      // FLTK includes the null terminator in size().
+      bool ordered = owner->size() == static_cast<int>(labels.size()) + 1;
+      int index = 0;
+      for (const char *label : labels)
+        ordered = ordered && owner->find_index(label) == index++;
+      if (expect(ordered && owner->menu()[0].active() && owner->menu()[1].active() &&
+                   !owner->menu()[2].active() && !owner->menu()[3].active() &&
+                   !owner->menu()[4].active(),
+                 "the single-item popup offers Add and Edit but not Move or Remove")) {
+        self.gallery.page("PanelItemContextMenu", "production panel item commands", popup->w(),
+                          popup->h(), [&](auto &surface) { surface.draw(popup); });
+        self.captured = true;
+      }
+      const int key = Fl::e_keysym;
+      Fl::e_keysym = FL_Escape;
+      popup->handle(FL_KEYBOARD);
+      Fl::e_keysym = key;
+    }
+  } item_popup{gallery, window};
+  if (auto *list = Access::items(app);
+      expect(list && list->size() > 0, "the gallery panel lists its items")) {
+    list->value(1);
+    list->do_callback();
+    list->take_focus();
+    Fl::add_timeout(0, ItemPopupCapture::run, &item_popup);
+    const int key = Fl::e_keysym, state = Fl::e_state;
+    Fl::e_keysym = FL_F + 10;
+    Fl::e_state = FL_SHIFT;
+    list->handle(FL_KEYDOWN);
+    Fl::e_keysym = key;
+    Fl::e_state = state;
+    Fl::remove_timeout(ItemPopupCapture::run, &item_popup);
+    expect(item_popup.captured && !Fl::grab(), "production panel item popup is captured and dismissed");
+  }
   auto *field = Access::bar_height(app);
   if (expect(field && field->visible_r(), "production Bar height is visible")) {
     field->take_focus();

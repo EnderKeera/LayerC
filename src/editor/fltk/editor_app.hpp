@@ -128,7 +128,8 @@ public:
   // without that confirmation released it. Pick window starts only then.
   [[nodiscard]] bool direct_drag_settled() const;
   void show_context_menu(EditorMenuContext context, bool has_target,
-                         std::optional<EditorBounds> anchor = std::nullopt);
+                         std::optional<EditorBounds> anchor = std::nullopt,
+                         kit::ListBrowser *source = nullptr);
   void refresh();
   // Re-syncs the menu bar's enabled states after selection-only changes;
   // refresh() calls this once at its end.

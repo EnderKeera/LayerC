@@ -41,9 +41,13 @@ private:
   void edit(bool adding);
   void remove();
   void move(int direction);
-  void select();
+  // False when the pending fields refuse the selection change (the previous
+  // row is restored); the context menu must not open then, even for the
+  // same row.
+  bool select();
   void update_reasons();
   [[nodiscard]] std::optional<std::size_t> selected() const;
+  class ItemBrowser;
   EditorApp &app_;
   std::optional<std::size_t> selection_;
   Fl_Group *group_{};

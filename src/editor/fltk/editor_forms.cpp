@@ -36,8 +36,9 @@ bool EditorApp::handle_shortcut(const int key, const int modifiers) {
 }
 
 void EditorApp::show_context_menu(const EditorMenuContext context, const bool has_target,
-                                  const std::optional<EditorBounds> anchor) {
-  if (menus) menus->popup(context, has_target, anchor);
+                                  const std::optional<EditorBounds> anchor,
+                                  kit::ListBrowser *const source) {
+  if (menus) menus->popup(context, has_target, anchor, source);
 }
 
 void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {

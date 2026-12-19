@@ -75,6 +75,7 @@ void steady_timers_wait_out_native_modal_loops();
 void linux_editor_empty_template_apply_is_not_an_edit();
 void linux_editor_typed_item_controls();
 void linux_editor_panel_item_menu_commands();
+void panel_item_context_menu_contracts();
 void linux_editor_item_preview_and_active_duration();
 void linux_editor_design_system_paint_contracts();
 void linux_editor_design_system_tab_and_glyph_contracts();
@@ -1162,6 +1163,7 @@ int main() {
   LAYERC_TEST_CASE(linux_editor_empty_template_apply_is_not_an_edit),
   LAYERC_TEST_CASE(linux_editor_typed_item_controls),
   LAYERC_TEST_CASE(linux_editor_panel_item_menu_commands),
+  LAYERC_TEST_CASE(panel_item_context_menu_contracts),
   LAYERC_TEST_CASE(linux_editor_item_preview_and_active_duration),
   LAYERC_TEST_CASE(linux_editor_design_system_paint_contracts),
   LAYERC_TEST_CASE(linux_editor_design_system_tab_and_glyph_contracts),

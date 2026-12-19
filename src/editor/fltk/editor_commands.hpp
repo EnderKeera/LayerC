@@ -27,7 +27,7 @@ enum class EditorCommand {
   count
 };
 
-enum class EditorMenuContext { profiles, cooldowns, bindings, panels };
+enum class EditorMenuContext { profiles, cooldowns, bindings, panels, panel_items };
 
 inline constexpr unsigned context_bit(const EditorMenuContext context) noexcept {
   return 1U << static_cast<unsigned>(context);

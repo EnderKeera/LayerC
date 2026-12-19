@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -54,8 +55,42 @@ EditorMenus::EditorMenus(EditorApp &app, Fl_Window &window)
   for (std::size_t i = 0; i < text_scale_choices.size(); ++i)
     bar_->add(text_size_paths[i], 0, text_size_callbacks[i], nullptr, FL_MENU_RADIO);
 }
+
+namespace {
+// Tracking ends before picked() runs. Keep the original target on the
+// stack-local menu so a reentrant edit cannot redirect the command.
+class PanelItemMenuButton final : public Fl_Menu_Button {
+public:
+  PanelItemMenuButton(const EditorApp &app, kit::ListBrowser &list, bool targeted)
+      : Fl_Menu_Button(Fl::event_x(), Fl::event_y(), 0, 0), source(&list),
+        generation(app.session.edit_generation()), panel_id(app.selected_panel()),
+        panel_index(app.panel_index()), row(list.value()),
+        key(row > 0 ? list.row_key(row) : std::string{}), has_target(targeted) {}
+
+  bool current(const EditorApp &app, EditorCommand command) {
+    const auto *list = dynamic_cast<kit::ListBrowser *>(source.widget());
+    return list && list->active_r() && list->visible_r() &&
+           app.session.has_document() && app.session.edit_generation() == generation &&
+           panel_index && app.panel_index() == panel_index && app.selected_panel() == panel_id &&
+           (has_target ? row > 0 : command == EditorCommand::add_item) &&
+           list->value() == row && row <= list->size() && (row <= 0 || list->row_key(row) == key);
+  }
+
+private:
+  Fl_Widget_Tracker source;
+  std::uint64_t generation{};
+  std::string panel_id;
+  std::optional<std::size_t> panel_index;
+  int row{};
+  std::string key;
+  bool has_target{};
+};
+} // namespace
+
 void EditorMenus::invoke(Fl_Widget *widget, void *data) {
   auto &action = *static_cast<Action *>(data);
+  if (auto *guarded = dynamic_cast<PanelItemMenuButton *>(widget);
+      guarded && !guarded->current(*action.app, action.command)) return;
   if (auto *menu = dynamic_cast<Fl_Menu_ *>(widget)) {
     // A stale accessibility/test callback must obey this menu's disabled
     // entry, not just the global document state.
@@ -124,6 +159,22 @@ namespace {
 constexpr int key_modifiers = FL_SHIFT | FL_CTRL | FL_ALT | FL_META;
 
 bool alt_key(int key) { return key == FL_Alt_L || key == FL_Alt_R; }
+
+} // namespace
+
+const EditorListShortcut *focused_context_shortcut(const EditorMenuContext context) {
+  const int shortcut = Fl::event_key() | (Fl::event_state() & key_modifiers);
+  for (const auto &item : editor_list_shortcuts())
+    if (item.shortcut == shortcut && (item.contexts & context_bit(context)) != 0) return &item;
+  return nullptr;
+}
+
+EditorBounds context_anchor(kit::ListBrowser &browser, const int row) {
+  if (row > 0 && row <= browser.size() && !browser.row_bounds(row)) browser.display(row);
+  return browser.row_bounds(row).value_or(EditorBounds{browser.x(), browser.y(), 0, 0});
+}
+
+namespace {
 
 // Live editor windows; each pre-empts history keys sent to itself.
 std::vector<EditorWindow *> &keyboard_owners() {
@@ -288,10 +339,19 @@ void EditorMenus::configure_context(Fl_Menu_Button &menu, EditorMenuContext cont
   }
 }
 void EditorMenus::popup(EditorMenuContext context, bool has_target,
-                        const std::optional<EditorBounds> anchor) {
+                        const std::optional<EditorBounds> anchor,
+                        kit::ListBrowser *const source) {
+  if (context == EditorMenuContext::panel_items && !source) return;
   // The temporary menu is a child of our window, never another application.
   auto *previous = Fl_Group::current();
   Fl_Group::current(&window_);
+  if (context == EditorMenuContext::panel_items) {
+    PanelItemMenuButton menu(app_, *source, has_target);
+    Fl_Group::current(previous);
+    configure_context(menu, context, has_target);
+    track_editor_popup(menu, -1, anchor, EditorRole::toolbar);
+    return;
+  }
   Fl_Menu_Button menu(Fl::event_x(), Fl::event_y(), 0, 0);
   Fl_Group::current(previous);
   configure_context(menu, context, has_target);
@@ -304,6 +364,7 @@ EditorEmptyState editor_empty_state(EditorMenuContext context) noexcept {
   case EditorMenuContext::cooldowns: return {"No cooldowns", "Press Add cooldown to create one."};
   case EditorMenuContext::bindings: return {"No bindings", "Press Add key or Add mouse to add one."};
   case EditorMenuContext::panels: return {"No panels", "Press Add panel to create one."};
+  case EditorMenuContext::panel_items: return {"No items", "Choose an add action to begin."};
   }
   return {"No items", "Choose an add action to begin."};
 }
@@ -388,19 +449,14 @@ void ContextBrowser::draw() {
 
 int ContextBrowser::handle(int event) {
   if (event == FL_KEYDOWN && Fl::focus() == this && active_r()) {
-    const int shortcut = Fl::event_key() | (Fl::event_state() & key_modifiers);
-    for (const auto &item : editor_list_shortcuts()) {
-      if (item.shortcut != shortcut || (item.contexts & context_bit(context_)) == 0)
-        continue;
+    if (const auto *item = focused_context_shortcut(context_)) {
       const int row = value();
       const bool has_target = row > 0 && row <= size();
-      if (item.command) {
-        if (has_target) run_command(app_, *item.command);
+      if (item->command) {
+        if (has_target) run_command(app_, *item->command);
       } else {
         if (auto *window = top_window()) kit::show_access_key_cues(*window);
-        if (has_target && !row_bounds(row)) display(row);
-        app_.show_context_menu(context_, has_target,
-            row_bounds(row).value_or(EditorBounds{x(), y(), 0, 0}));
+        app_.show_context_menu(context_, has_target, context_anchor(*this, row));
       }
       return 1;
     }

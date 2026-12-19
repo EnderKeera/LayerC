@@ -1,5 +1,7 @@
 #include "panel_items_controls.hpp"
 #include "accessible_widgets.hpp"
+#include "editor_menus.hpp"
+#include "kit/access_keys.hpp"
 #include "editor_pages.hpp"
 #include "panel_item_dialog.hpp"
 #include "panel_items.hpp"
@@ -64,11 +66,60 @@ int wrapped_label_height(const Fl_Widget &widget, const std::string &text,
 }
 } // namespace
 
+// The panel items list: right-click and Shift+F10/Menu open the shared
+// item commands for the clicked or focused row (see EditorMenus).
+class PanelItemsControls::ItemBrowser final : public kit::KeyedListBrowser {
+public:
+  ItemBrowser(const int x, const int y, const int width, const int height,
+              const char *label, PanelItemsControls &owner)
+      : kit::KeyedListBrowser(x, y, width, height, label), owner_(owner) {}
+  int handle(const int event) override {
+    auto &app = owner_.app_;
+    const bool keyboard = event == FL_KEYDOWN && Fl::focus() == this && active_r();
+    const bool pointer = event == FL_PUSH && Fl::event_button() == FL_RIGHT_MOUSE && active_r();
+    if (keyboard) {
+      if (const auto *item = focused_context_shortcut(EditorMenuContext::panel_items)) {
+        if (item->command) {
+          if (value() > 0 && value() <= size()) run_command(app, *item->command);
+          return 1;
+        }
+      } else
+        return kit::KeyedListBrowser::handle(event);
+    } else if (!pointer)
+      return kit::KeyedListBrowser::handle(event);
+    // One pin/select/refusal path for both entry points: pin the target
+    // row's full key and the panel before selecting; a refused or
+    // retargeted selection (even for the same row) opens nothing. A
+    // blank pointer pins the current value without targeting any row.
+    const int clicked = pointer ? row_at(Fl::event_x(), Fl::event_y()) : value();
+    const bool has_target = clicked > 0 && clicked <= size();
+    const int pinned_value = has_target ? clicked : value();
+    const std::string pinned_key = pinned_value > 0 ? row_key(pinned_value) : std::string{};
+    const std::string pinned_panel = app.selected_panel();
+    const auto pinned_index = app.panel_index();
+    if (pointer && has_target) value(clicked);
+    if (!owner_.select() || !pinned_index || app.panel_index() != pinned_index ||
+        app.selected_panel() != pinned_panel || value() != pinned_value ||
+        (pinned_value > 0 && (pinned_value > size() || row_key(pinned_value) != pinned_key)))
+      return 1;
+    if (keyboard) {
+      if (auto *window = top_window()) kit::show_access_key_cues(*window);
+      app.show_context_menu(EditorMenuContext::panel_items, has_target,
+                            context_anchor(*this, pinned_value), this);
+    } else
+      app.show_context_menu(EditorMenuContext::panel_items, has_target, std::nullopt, this);
+    return 1;
+  }
+
+private:
+  PanelItemsControls &owner_;
+};
+
 void PanelItemsControls::build(const int top, const int bottom) {
   group_ = new Fl_Group(495, top, 540, bottom - top);
   group_->begin();
   // Created in focus order, then laid out from their measured text.
-  items_ = new kit::KeyedListBrowser(500, top, 355, 0, "Panel items (ordered)");
+  items_ = new ItemBrowser(500, top, 355, 0, "Panel items (ordered)", *this);
   items_->align(FL_ALIGN_TOP_LEFT);
   items_->has_scrollbar(Fl_Browser_::VERTICAL);
   reason_ = make_disabled_reason(500, top, 355, 0);
@@ -270,20 +321,21 @@ bool PanelItemsControls::sync_cooldown_view() {
   return true;
 }
 
-void PanelItemsControls::select() {
+bool PanelItemsControls::select() {
   const auto previous = selection_;
   if (!app_.apply_fields()) {
     if (previous && *previous < static_cast<std::size_t>(items_->size()))
       items_->value(static_cast<int>(*previous + 1));
     update_reasons();
     app_.update_menus();
-    return;
+    return false;
   }
   app_.session.end_text_edit();
   selection_ = selected();
   sync_cooldown_view();
   update_reasons();
   app_.update_menus();
+  return true;
 }
 
 void PanelItemsControls::update_reasons() {
