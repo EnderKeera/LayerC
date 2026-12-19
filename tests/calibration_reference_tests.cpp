@@ -6,6 +6,7 @@
 #include "layerc/platform/visual_assets_windows.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -58,6 +59,28 @@ struct CalibrationWindowTestAccess {
                                .enabled = true});
     open(window, visual);
   }
+  // Paint setup without product resource creation: fixed test palette
+  // colors and the borrowed scoped input brush; no font or other brushes
+  // are needed by paint_preview.
+  static void prepare_paint(CalibrationWindow &window, const HWND dialog,
+                            const HBRUSH input_brush) {
+    window.palette_.input = RGB(0x21, 0x2A, 0x33);
+    window.palette_.muted = RGB(0x8A, 0x94, 0x9C);
+    window.palette_.selection = RGB(0x3F, 0x7F, 0xBF);
+    window.input_brush_ = input_brush;
+    window.preview_.attach(GetDlgItem(dialog, IDC_CAL_PREVIEW));
+  }
+
+  static void clear_frame(CalibrationWindow &window) {
+    window.preview_.clear_frame();
+  }
+
+  static INT_PTR draw_item(CalibrationWindow &window, const HWND dialog,
+                           DRAWITEMSTRUCT &draw) {
+    return window.handle_message(dialog, WM_DRAWITEM, 0,
+                                 reinterpret_cast<LPARAM>(&draw));
+  }
+
   static void frame(CalibrationWindow &window,
                     std::shared_ptr<const layerc::capture::CaptureFrame> frame) {
     window.preview_.set_frame(std::move(frame));
@@ -518,4 +541,148 @@ void calibration_model_adapter_contracts() {
   expect(bumped.has_value() &&
              bumped->trigger().observation_id == "dash-visual-2",
          "a colliding observation identity must take the next numeric suffix");
+}
+
+void calibration_preview_paint_contracts() {
+  CalibrationWindow window({});
+  ReadinessDialog dialog;
+  if (!expect(dialog.handle != nullptr, "preview paint dialog should be created"))
+    return;
+  struct ScopedBrush final {
+    HBRUSH handle = CreateSolidBrush(RGB(0x21, 0x2A, 0x33));
+    ~ScopedBrush() {
+      if (handle != nullptr)
+        DeleteObject(handle);
+    }
+  } input_brush;
+  Access::attach(window, dialog.handle);
+  Access::prepare_paint(window, dialog.handle, input_brush.handle);
+  const HWND preview = GetDlgItem(dialog.handle, IDC_CAL_PREVIEW);
+  if (!expect(preview != nullptr, "the calibration dialog owns a preview control"))
+    return;
+  MoveWindow(preview, 0, 0, 320, 200, TRUE);
+  RECT client{};
+  GetClientRect(preview, &client);
+  if (!expect(client.right > 100 && client.bottom > 100,
+             "preview control sized ~320x200, actual " +
+                 std::to_string(client.right) + "x" +
+                 std::to_string(client.bottom)))
+    return;
+  // The sunken border insets the client rect; the paint layout derives the
+  // letterboxed image rect from that client size (2:1 source height).
+  const int client_w = client.right;
+  const int client_h = client.bottom;
+  const int image_h = static_cast<int>(std::lround(client_w / 2.0));
+  const int image_top = (client_h - image_h) / 2;
+  const int image_bottom = image_top + image_h;
+  const int qx1 = client_w / 4;
+  const int qx2 = client_w * 3 / 4;
+  const int qy1 = image_top + (image_bottom - image_top) / 4;
+  const int qy2 = image_top + (image_bottom - image_top) * 3 / 4;
+
+  // Four-color asymmetric quadrants: TL red, TR green, BL blue, BR white.
+  // Swapping swaps only the TL/BR pair so replacement is observable.
+  const auto make_frame = [](const bool swapped) {
+    auto image = std::make_shared<layerc::capture::CaptureFrame>();
+    image->width = 128;
+    image->height = 64;
+    const layerc::core::RgbPixel red{255, 0, 0};
+    const layerc::core::RgbPixel green{0, 255, 0};
+    const layerc::core::RgbPixel blue{0, 0, 255};
+    const layerc::core::RgbPixel white{255, 255, 255};
+    image->pixels.resize(128U * 64U);
+    for (std::uint32_t y = 0; y < 64; ++y)
+      for (std::uint32_t x = 0; x < 128; ++x)
+        image->pixels[y * 128U + x] =
+            y < 32 ? (x < 64 ? (swapped ? white : red) : green)
+                   : (x < 64 ? blue : (swapped ? red : white));
+    return image;
+  };
+
+  struct PaintSurface final {
+    HDC dc = CreateCompatibleDC(nullptr);
+    HBITMAP bitmap = nullptr;
+    HGDIOBJ original = nullptr;
+    PaintSurface() {
+      BITMAPINFO info{};
+      info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+      info.bmiHeader.biWidth = 320;
+      info.bmiHeader.biHeight = -200;
+      info.bmiHeader.biPlanes = 1;
+      info.bmiHeader.biBitCount = 32;
+      info.bmiHeader.biCompression = BI_RGB;
+      void *bits = nullptr;
+      bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+      if (bitmap != nullptr)
+        original = SelectObject(dc, bitmap);
+      if (bits != nullptr) {
+        auto *pixels = static_cast<std::uint32_t *>(bits);
+        for (int i = 0; i < 320 * 200; ++i)
+          pixels[i] = 0x00FF00FFU; // magenta sentinel
+      }
+    }
+    ~PaintSurface() {
+      if (original != nullptr)
+        SelectObject(dc, original);
+      if (bitmap != nullptr)
+        DeleteObject(bitmap);
+      if (dc != nullptr)
+        DeleteDC(dc);
+    }
+  } surface;
+  if (!expect(surface.dc != nullptr && surface.bitmap != nullptr,
+             "the paint surface DIB should be created"))
+    return;
+  const auto paint = [&] {
+    DRAWITEMSTRUCT draw{};
+    draw.CtlType = ODT_STATIC;
+    draw.CtlID = IDC_CAL_PREVIEW;
+    draw.hwndItem = preview;
+    draw.hDC = surface.dc;
+    SetRect(&draw.rcItem, 0, 0, client_w, client_h);
+    return Access::draw_item(window, dialog.handle, draw) == TRUE;
+  };
+  const auto pixel = [&](const int x, const int y) {
+    return GetPixel(surface.dc, x, y);
+  };
+
+  Access::frame(window, make_frame(false));
+  expect(paint(), "WM_DRAWITEM for the preview paints and returns TRUE");
+  const COLORREF letterbox = pixel(2, 2);
+  expect(letterbox == RGB(0x21, 0x2A, 0x33) &&
+             letterbox == pixel(client_w - 3, client_h - 3) &&
+             letterbox == pixel(client_w / 2, 2) &&
+             letterbox == pixel(client_w / 2, client_h - 3),
+         "letterbox bands fill with the controlled input color, corner=" +
+             std::to_string(static_cast<unsigned long>(letterbox)));
+  expect(pixel(qx1, qy1) == RGB(255, 0, 0) && pixel(qx2, qy1) == RGB(0, 255, 0) &&
+             pixel(qx1, qy2) == RGB(0, 0, 255) &&
+             pixel(qx2, qy2) == RGB(255, 255, 255),
+         "quadrant interiors keep channel order and orientation, TL=" +
+             std::to_string(static_cast<unsigned long>(pixel(qx1, qy1))) +
+             " TR=" + std::to_string(static_cast<unsigned long>(pixel(qx2, qy1))) +
+             " BL=" + std::to_string(static_cast<unsigned long>(pixel(qx1, qy2))) +
+             " BR=" + std::to_string(static_cast<unsigned long>(pixel(qx2, qy2))));
+
+  Access::frame(window, make_frame(true));
+  expect(paint(), "repainting after frame replacement returns TRUE");
+  expect(pixel(qx1, qy1) == RGB(255, 255, 255) &&
+             pixel(qx2, qy2) == RGB(255, 0, 0) &&
+             pixel(qx2, qy1) == RGB(0, 255, 0) && pixel(qx1, qy2) == RGB(0, 0, 255),
+         "a replaced frame repaints with the new quadrant colors");
+
+  const auto before_selection = Access::selection(window);
+  Access::clear_frame(window);
+  expect(paint(), "repainting after clearing the frame returns TRUE");
+  expect(pixel(qx1, qy1) == letterbox && pixel(qx2, qy1) == letterbox &&
+             pixel(qx1, qy2) == letterbox && pixel(qx2, qy2) == letterbox,
+         "all four quadrant interior points return to the controlled fill");
+  bool waiting_glyphs = false;
+  for (int y = client_h / 2 - 10; y < client_h / 2 + 10; ++y)
+    for (int x = 60; x < client_w - 60; ++x)
+      waiting_glyphs |= pixel(x, y) != letterbox;
+  expect(waiting_glyphs,
+         "clearing the frame restores waiting-text glyph ink at the center");
+  expect(Access::selection(window) == before_selection,
+         "clearing the frame keeps the selection");
 }
