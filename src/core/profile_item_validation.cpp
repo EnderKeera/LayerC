@@ -51,6 +51,8 @@ using Result = std::optional<ProfileError>;
     return ProfileError{path + ".id", "opaque item cannot carry a typed id"};
   if (item.label.has_value())
     return ProfileError{path + ".label", "opaque item cannot carry a typed label"};
+  if (item.color.has_value())
+    return ProfileError{path + ".color", "opaque item cannot carry a typed color"};
   if (!item.extra_fields.empty())
     return ProfileError{path, "opaque item cannot carry typed extensions"};
   if (!opaque.value.is_object())

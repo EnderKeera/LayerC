@@ -29,6 +29,20 @@ namespace {
 
 } // namespace
 
+std::optional<std::array<double, 3>>
+counter_preview_values(const core::CounterItem &counter) {
+  const bool pips = counter.display == core::CounterDisplay::pips;
+  if (!counter.max) {
+    if (pips) return std::nullopt;
+    return std::array{0.0, 1.0, 10.0};
+  }
+  const double top = *counter.max;
+  if (!std::isfinite(top) || top <= 0.0 ||
+      (pips && (top > core::max_counter_pips || std::trunc(top) != top)))
+    return std::nullopt;
+  return std::array{0.0, pips ? std::floor(top / 2.0) : top / 2.0, top};
+}
+
 StagedItemPreview stage_item_preview(
     const core::GameProfile &profile,
     const std::optional<core::AutomationProfile> &automation,
@@ -39,17 +53,13 @@ StagedItemPreview stage_item_preview(
   staged.panel = panel_in;
   if (!staged.panel.items)
     staged.panel.items = std::vector<core::OverlayItem>{};
-  bool replaced = false;
-  if (replaced_current) {
-    for (auto &item : *staged.panel.items) {
-      if (item.id == draft.id) {
-        item = draft;
-        replaced = true;
-        break;
-      }
-    }
-  }
-  if (!replaced) staged.panel.items->push_back(draft);
+  auto &items = *staged.panel.items;
+  // New drafts and opaque siblings both have empty typed IDs.
+  const auto slot = replaced_current && !draft.id.empty()
+      ? std::ranges::find(items, draft.id, &core::OverlayItem::id)
+      : items.end();
+  auto &staged_draft = slot == items.end() ? items.emplace_back(draft)
+                                           : (*slot = draft);
 
   const auto *cooldown = std::get_if<core::CooldownItem>(&draft.content);
   const auto *active =
@@ -124,31 +134,21 @@ StagedItemPreview stage_item_preview(
     }
   }
   if (counter) {
-    if (show == 3)
+    const auto values = counter_preview_values(*counter);
+    if (!values || show < 0 || show >= 3)
       automation_snapshot.reset();
     else if (automation_snapshot) {
-      std::int64_t value{};
-      if (counter->max) {
-        if (show == 1)
-          value = static_cast<std::int64_t>(std::floor(*counter->max / 2.0));
-        else if (show == 2)
-          value = static_cast<std::int64_t>(*counter->max);
-      } else if (show == 1) {
-        value = 1;
-      } else if (show == 2) {
-        value = 10;
-      }
+      const double value = (*values)[static_cast<std::size_t>(show)];
       automation_snapshot->variables[counter->variable] =
-          core::AutomationValue(value);
+          counter->display == core::CounterDisplay::pips
+              ? core::AutomationValue(static_cast<std::int64_t>(value))
+              : core::AutomationValue(value);
     }
   }
   if (indicator) {
     if (show == 0) {
-      // Steady Lit: the presented panel copy loses the flash rate; the
-      // draft (and any saved item) keeps its own flash_hz.
-      for (auto &item : *staged.panel.items)
-        if (item.id == draft.id)
-          std::get<core::IndicatorItem>(item.content).flash_hz = 0.0;
+      if (auto *lit = std::get_if<core::IndicatorItem>(&staged_draft.content))
+        lit->flash_hz = 0.0;
     }
     if (show == 3)
       automation_snapshot.reset();

@@ -974,6 +974,60 @@ void test_profile_items_legacy_compatibility() {
   expect(validation_path(invalid_opaque) == std::optional<std::string>{
              "$.panels[0].items[0].id"},
          "opaque variants reject accidental typed common members");
+  {
+    // R9: a typed color accidentally set on an opaque variant is
+    // refused at .color, exactly like typed id/label.
+    invalid_opaque.panels.front().items->front().id.clear();
+    invalid_opaque.panels.front().items->front().color = 0x112233U;
+    expect(validation_path(invalid_opaque) ==
+               std::optional<std::string>{"$.panels[0].items[0].color"},
+           "R9: opaque variants reject accidental typed color");
+  }
+  {
+    // R9 positive: raw id/color inside the opaque object itself are
+    // legal preserved data and round trip without becoming typed.
+    auto legal_opaque = base_profile();
+    const Value raw_object{Object{
+        {"kind", Value(std::string("future"))},
+        {"id", Value(std::string("vendor-id"))},
+        {"color", Value(std::string("#112233"))}}};
+    legal_opaque.panels.front().items =
+        std::vector<OverlayItem>{OverlayItem{.content =
+                                                 OpaqueOverlayItem{raw_object}}};
+    expect(!validation_path(legal_opaque) &&
+               !serializer_throws(legal_opaque),
+           "R9: raw id/color inside an opaque object remain legal "
+           "preserved data");
+    const auto serialized = root_object(legal_opaque);
+    const auto item_object = serialized.at("panels")
+                                 .as_array()
+                                 .at(0)
+                                 .as_object()
+                                 .at("items")
+                                 .as_array()
+                                 .at(0)
+                                 .as_object();
+    expect(item_object.at("id").as_string() == "vendor-id" &&
+               item_object.at("color").as_string() == "#112233" &&
+               item_object.at("kind").as_string() == "future",
+           "R9: legal raw id/color serialize unchanged");
+    const auto reparsed = parse_root(root_object(legal_opaque));
+    const auto *reparsed_profile = std::get_if<GameProfile>(&reparsed);
+    const auto *reparsed_item =
+        reparsed_profile && reparsed_profile->panels.front().items &&
+                !reparsed_profile->panels.front().items->empty()
+            ? &reparsed_profile->panels.front().items->front()
+            : nullptr;
+    const auto *reparsed_opaque =
+        reparsed_item ? std::get_if<OpaqueOverlayItem>(
+                            &reparsed_item->content)
+                      : nullptr;
+    expect(reparsed_opaque && reparsed_opaque->value == raw_object &&
+               reparsed_item->id.empty() &&
+               !reparsed_item->color.has_value(),
+           "R9: legal raw id/color round trip as opaque data without "
+           "typed members");
+  }
 }
 
 } // namespace layerc::test

@@ -2,6 +2,8 @@
 #include "appearance_floor.hpp"
 #include "editor_color.hpp"
 
+#include <limits>
+
 namespace {
 void item_preview_contrast(const core::GameProfile &profile) {
   core::GameProfile readme_profile = profile;
@@ -395,6 +397,319 @@ void item_preview_state(const core::GameProfile &profile) {
     expect(saved_flash == 2.0,
            "saving from the preview keeps the indicator flash_hz");
     dialog.hide();
+  }
+  {
+    // R1 regression: an opaque sibling carrying raw id/color sits next
+    // to a normal cooldown. Its typed id is empty like a new draft's,
+    // so staging must address the draft slot, never match by id.
+    core::OverlayItem opaque;
+    opaque.content = core::OpaqueOverlayItem{core::json::Value(
+        core::json::Value::Object{
+            {"kind", core::json::Value(std::string("future"))},
+            {"id", core::json::Value(std::string("vendor-id"))},
+            {"color", core::json::Value(std::string("#112233"))}})};
+    const auto opaque_before = opaque;
+    const auto make_opaque_profile = [&] {
+      auto with_opaque = profile;
+      with_opaque.panels.front().items =
+          std::vector<core::OverlayItem>{
+              core::OverlayItem{.id = "ability-row",
+                                .content = core::CooldownItem{
+                                    with_opaque.cooldowns.front().id}},
+              opaque};
+      return with_opaque;
+    };
+    {
+      std::optional<editor::PanelItemDraft> saved;
+      editor::PanelItemDialog dialog(
+          make_opaque_profile(), show_automation, std::nullopt,
+          [&](const editor::PanelItemDraft &accepted) {
+            saved = accepted;
+            return std::nullopt;
+          });
+      dialog.show();
+      Fl::check();
+      auto *kind = control<Fl_Choice>(dialog, "Item type");
+      auto *show = control<Fl_Choice>(dialog, "Show");
+      std::string opaque_words[4];
+      if (kind && show) {
+        kind->value(4);
+        kind->do_callback();
+        if (auto *source = control<Fl_Choice>(dialog, "Source");
+            source && source->value() < 0)
+          source->value(0);
+        if (auto *flash = control<Fl_Input>(dialog, "Flash Hz (0 = off)")) {
+          flash->value("2");
+          flash->do_callback();
+        }
+        Fl::check();
+        for (int state = 0; state < 4; ++state) {
+          show->value(state);
+          show->do_callback();
+          Fl::check();
+          opaque_words[state] = description(dialog);
+        }
+      }
+      expect(contains(opaque_words[0], "Lit") &&
+                 !contains(opaque_words[0], "flashing") &&
+                 contains(opaque_words[1], "Lit flashing") &&
+                 contains(opaque_words[2], "Off") &&
+                 contains(opaque_words[3], "Unavailable"),
+             "R1: indicator beside an opaque sibling previews steady Lit, "
+             "flashing, Off and Unavailable without throwing");
+      dialog.hide();
+      Fl::check();
+      expect(!saved.has_value(),
+             "R1: cancelling the indicator beside an opaque sibling "
+             "saves nothing");
+    }
+    {
+      double saved_flash{-1.0};
+      editor::PanelItemDialog dialog(
+          make_opaque_profile(), show_automation, std::nullopt,
+          [&](const editor::PanelItemDraft &accepted) {
+            if (const auto *item = std::get_if<core::IndicatorItem>(
+                    &accepted.item.content))
+              saved_flash = item->flash_hz;
+            return std::nullopt;
+          });
+      dialog.show();
+      Fl::check();
+      if (auto *kind = control<Fl_Choice>(dialog, "Item type")) {
+        kind->value(4);
+        kind->do_callback();
+      }
+      if (auto *source = control<Fl_Choice>(dialog, "Source");
+          source && source->value() < 0)
+        source->value(0);
+      if (auto *flash = control<Fl_Input>(dialog, "Flash Hz (0 = off)"))
+        flash->value("2");
+      if (auto *show = control<Fl_Choice>(dialog, "Show")) {
+        show->value(1);
+        show->do_callback();
+      }
+      Fl::check();
+      if (auto *primary = control<Fl_Button>(dialog, "&Add item"))
+        primary->do_callback();
+      Fl::check();
+      expect(saved_flash == 2.0,
+             "R1: saving beside an opaque sibling preserves the "
+             "indicator flash_hz");
+      dialog.hide();
+    }
+    {
+      const auto opaque_profile = make_opaque_profile();
+      const auto now = core::MonotonicClock::now();
+      core::OverlayItem draft;
+      draft.content = core::IndicatorItem{"flag", 2.0};
+      const auto flashing = editor::stage_item_preview(
+          opaque_profile, show_automation, opaque_profile.panels.front(),
+          draft, false, 1, now, now, false);
+      expect(flashing.state_word == "Lit flashing" &&
+                 flashing.panel.items &&
+                 flashing.panel.items->size() == 3 &&
+                 flashing.panel.items->at(1) == opaque_before,
+             "R1: direct staging flashes only the draft and preserves "
+             "the raw opaque sibling verbatim");
+      const auto steady = editor::stage_item_preview(
+          opaque_profile, show_automation, opaque_profile.panels.front(),
+          draft, false, 0, now, now, false);
+      const auto *steady_draft =
+          steady.panel.items
+              ? std::get_if<core::IndicatorItem>(
+                    &steady.panel.items->back().content)
+              : nullptr;
+      expect(steady.state_word == "Lit" && steady_draft &&
+                 steady_draft->flash_hz == 0.0,
+             "R1: steady Lit clears flash only on the staged draft "
+             "slot beside an opaque sibling");
+    }
+  }
+  {
+    // R3 regression (dialog): fractional and huge maxima keep their
+    // double values; invalid transient maxima preview as Unavailable
+    // and are refused on save.
+    std::optional<editor::PanelItemDraft> saved;
+    editor::PanelItemDialog dialog(
+        profile, show_automation, std::nullopt,
+        [&](const editor::PanelItemDraft &accepted) {
+          saved = accepted;
+          return std::nullopt;
+        });
+    dialog.show();
+    Fl::check();
+    auto *kind = control<Fl_Choice>(dialog, "Item type");
+    auto *show = control<Fl_Choice>(dialog, "Show");
+    auto *display = control<Fl_Choice>(dialog, "Counter display");
+    auto *maximum = control<Fl_Input>(dialog, "Counter maximum (optional)");
+    expect(kind && show && display && maximum,
+           "R3: the counter dialog exposes display and maximum controls");
+    if (kind && show && display && maximum) {
+      const auto show_word = [&] {
+        show->do_callback();
+        Fl::check();
+        return description(dialog);
+      };
+      kind->value(3);
+      kind->do_callback();
+      if (auto *source = control<Fl_Choice>(dialog, "Source");
+          source && source->value() < 0)
+        source->value(0);
+      display->value(0);
+      display->do_callback();
+      maximum->value("2.5");
+      maximum->do_callback();
+      Fl::check();
+      std::string fractional[4];
+      for (int state = 0; state < 4; ++state) {
+        show->value(state);
+        fractional[state] = show_word();
+      }
+      expect(contains(fractional[0], "0/2.5") &&
+                 contains(fractional[1], "1.25/2.5") &&
+                 contains(fractional[2], "2.5/2.5") &&
+                 contains(fractional[3], "Unavailable"),
+             "R3: Number counter keeps fractional half/max (1.25/2.5), "
+             "never narrowed to integers");
+      maximum->value("1e30");
+      maximum->do_callback();
+      show->value(2);
+      const auto huge = show_word();
+      std::string huge_token;
+      for (std::size_t begin = 0; begin < huge.size();) {
+        const auto end = huge.find(' ', begin);
+        const auto token = huge.substr(
+            begin, end == std::string::npos ? std::string::npos
+                                            : end - begin);
+        if (token.find('/') != std::string::npos) huge_token = token;
+        if (end == std::string::npos) break;
+        begin = end + 1;
+      }
+      const auto slash = huge_token.find('/');
+      expect(slash != std::string::npos && slash > 3 &&
+                 huge_token.substr(0, slash) ==
+                     huge_token.substr(slash + 1),
+             "R3: a 1e30 maximum renders full-width on both sides of "
+             "the slash");
+      display->value(1);
+      display->do_callback();
+      maximum->value("5");
+      maximum->do_callback();
+      show->value(1);
+      const auto odd_pips = show_word();
+      expect(contains(odd_pips, "2/5"),
+             "R3: an odd 5-pip maximum previews its half as 2/5");
+      maximum->value("2.5");
+      maximum->do_callback();
+      show->value(0);
+      const auto fractional_pips = show_word();
+      expect(contains(fractional_pips, "Unavailable") &&
+                 !contains(fractional_pips, "/"),
+             "R3: a fractional pips maximum previews as Unavailable");
+      maximum->value("9");
+      maximum->do_callback();
+      show->value(0);
+      expect(contains(show_word(), "Unavailable"),
+             "R3: a pips maximum above 8 previews as Unavailable");
+      display->value(0);
+      display->do_callback();
+      maximum->value("-2.5");
+      maximum->do_callback();
+      show->value(0);
+      expect(contains(show_word(), "Unavailable"),
+             "R3: a negative maximum previews as Unavailable");
+      maximum->value("0");
+      maximum->do_callback();
+      show->value(0);
+      expect(contains(show_word(), "Unavailable"),
+             "R3: a zero maximum previews as Unavailable");
+      maximum->value("abc");
+      maximum->do_callback();
+      Fl::check();
+      if (auto *primary = control<Fl_Button>(dialog, "&Add item"))
+        primary->do_callback();
+      Fl::check();
+      expect(!saved.has_value(),
+             "R3: a non-numeric counter maximum is refused on save");
+    }
+    dialog.hide();
+  }
+  {
+    // R3 regression (direct staging): preview values stay double,
+    // invalid maxima are unavailable, pips halve integrally.
+    const auto now = core::MonotonicClock::now();
+    const auto stage_counter =
+        [&](const core::CounterItem &counter, int show) {
+          core::OverlayItem draft;
+          draft.content = counter;
+          return editor::stage_item_preview(profile, show_automation,
+                                            core::Panel{}, draft, false,
+                                            show, now, now, false);
+        };
+    core::CounterItem counter;
+    counter.variable = "count";
+    counter.max = 2.5;
+    const auto fractional = editor::counter_preview_values(counter);
+    expect(fractional && (*fractional)[1] == 1.25 &&
+               (*fractional)[2] == 2.5,
+           "R3: counter preview values keep the fractional half and "
+           "maximum as doubles");
+    const auto half = stage_counter(counter, 1);
+    expect(half.items.size() == 1 &&
+               half.items.front().value_text == "1.25/2.5" &&
+               half.items.front().remaining == 0.5,
+           "R3: direct staging presents 1.25/2.5 at half progress");
+    counter.max = 1e30;
+    const auto huge = editor::counter_preview_values(counter);
+    expect(huge && (*huge)[2] == 1e30,
+           "R3: a finite 1e30 maximum survives preview values "
+           "unnarrowed");
+    const auto top = stage_counter(counter, 2);
+    const auto top_slash =
+        top.items.empty() ? std::string::npos
+                          : top.items.front().value_text.find('/');
+    expect(top.items.size() == 1 && top_slash != std::string::npos &&
+               top.items.front().value_text.substr(0, top_slash) ==
+                   top.items.front().value_text.substr(top_slash + 1) &&
+               top.items.front().remaining == 1.0,
+           "R3: 1e30 presents identical full-width text on both sides "
+           "of the slash at full progress");
+    const auto huge_half = stage_counter(counter, 1);
+    expect(huge_half.items.size() == 1 &&
+               huge_half.items.front().remaining == 0.5,
+           "R3: the 1e30 half presents at half progress");
+    for (const double invalid_max :
+         {std::numeric_limits<double>::quiet_NaN(),
+          std::numeric_limits<double>::infinity(), -1.0, 0.0}) {
+      counter.max = invalid_max;
+      const auto staged = stage_counter(counter, 1);
+      expect(!editor::counter_preview_values(counter).has_value() &&
+                 staged.state_word == "Unavailable" &&
+                 staged.items.size() == 1 &&
+                 staged.items.front().unavailable,
+             "R3: invalid, nonfinite and negative maxima stage as "
+             "Unavailable");
+    }
+    counter.display = core::CounterDisplay::pips;
+    counter.max = 5.0;
+    const auto odd = editor::counter_preview_values(counter);
+    expect(odd && (*odd)[1] == 2.0,
+           "R3: an odd 5-pip maximum halves to 2");
+    const auto pip_half = stage_counter(counter, 1);
+    expect(pip_half.items.size() == 1 &&
+               pip_half.items.front().value_text == "2/5" &&
+               pip_half.items.front().pips == 5 &&
+               pip_half.items.front().filled_pips == 2 &&
+               pip_half.items.front().remaining == 0.4,
+           "R3: 5 pips present 2/5 with two filled and 0.4 progress");
+    for (const double invalid_pips : {0.0, 9.0, 2.5, -3.0}) {
+      counter.max = invalid_pips;
+      const auto staged = stage_counter(counter, 1);
+      expect(!editor::counter_preview_values(counter).has_value() &&
+                 staged.state_word == "Unavailable",
+             "R3: pips maxima outside 1..8 or fractional stage as "
+             "Unavailable");
+    }
   }
   {
     editor::PanelItemDialog dialog(

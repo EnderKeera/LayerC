@@ -6,6 +6,7 @@
 #include "layerc/core/profile.hpp"
 #include "platform/overlay_preview.hpp"
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -35,6 +36,9 @@ struct StagedItemPreview {
   bool cooldown_moving{};
   std::optional<core::TimePoint> next_wakeup;
 };
+
+[[nodiscard]] std::optional<std::array<double, 3>>
+counter_preview_values(const core::CounterItem &counter);
 
 [[nodiscard]] StagedItemPreview stage_item_preview(
     const core::GameProfile &profile,

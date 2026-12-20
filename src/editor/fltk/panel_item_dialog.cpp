@@ -447,7 +447,6 @@ PanelItemDialog::PanelItemDialog(
   backdrop_label_ = side_label(*content_, backdrop_);
   backdrop_->add("Dark|Bright");
   backdrop_->value(0);
-  rebuild_show_items();
   content_->end();
 
   auto &buttons = *new kit::ButtonRow;
@@ -485,11 +484,13 @@ PanelItemDialog::PanelItemDialog(
     static_cast<PanelItemDialog *>(data)->update_fields();
   }, this);
   maximum_->when(FL_WHEN_CHANGED);
-  maximum_->callback([](Fl_Widget *, void *data) {
+  const auto counter_changed = [](Fl_Widget *, void *data) {
     auto &dialog = *static_cast<PanelItemDialog *>(data);
     dialog.rebuild_show_items(true);
     dialog.refresh_preview();
-  }, this);
+  };
+  maximum_->callback(counter_changed, this);
+  display_->callback(counter_changed, this);
   show_->callback([](Fl_Widget *, void *data) {
     static_cast<PanelItemDialog *>(data)->refresh_preview();
   }, this);
@@ -548,6 +549,7 @@ PanelItemDialog::PanelItemDialog(
     position(owner_->x(), owner_->y());
   }
   fill_sources(source);
+  rebuild_show_items();
   update_fields();
   frame_->place();
   apply_editor_window_appearance(*this);
@@ -677,7 +679,8 @@ core::OverlayItem PanelItemDialog::draft_item() const {
   case 3: {
     core::CounterItem counter;
     counter.variable = id;
-    counter.max = number(maximum_->value());
+    if (*maximum_->value())
+      counter.max = number(maximum_->value()).value_or(0.0);
     counter.display = display_->value() == 1 ? core::CounterDisplay::pips
                                               : core::CounterDisplay::number;
     item.content = std::move(counter);
@@ -700,15 +703,13 @@ void PanelItemDialog::rebuild_show_items(const bool keep_index) {
   clear_editor_menu(*show_);
   const int kind = kind_ ? kind_->value() : 0;
   if (kind == 3) {
-    std::optional<double> maximum;
-    if (maximum_ && *maximum_->value()) maximum = number(maximum_->value());
-    const double half = maximum ? std::floor(*maximum / 2.0) : 1.0;
-    const double top = maximum ? *maximum : 10.0;
-    show_->add(("0|" + number_text(half) + "|" + number_text(top) +
-                "|Unavailable")
-                   .c_str());
-  }
-  else if (kind == 4)
+    const auto draft = draft_item();
+    const auto values = counter_preview_values(std::get<core::CounterItem>(draft.content));
+    if (values)
+      for (const double value : *values)
+        show_->add(number_text(value).c_str());
+    show_->add("Unavailable");
+  } else if (kind == 4)
     show_->add("Lit|Lit flashing|Off|Unavailable");
   else if (kind == 1 || kind == 2)
     show_->add("Running|Stopped|Unavailable");
