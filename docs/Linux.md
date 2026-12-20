@@ -348,7 +348,7 @@ cmake --build build-linux --target layere
 An X11 display is required. The editor reads the normal XDG profile store.
 It creates, duplicates, renames, enables/disables and deletes profiles, and
 edits game matching, cooldowns, keyboard and mouse bindings (with capture), and
-panels. Cooldowns > Cooldown groups edits propagation groups and shared pools,
+panels. Edit > Edit groups edits propagation groups and shared pools,
 including members, timing, charges, recovery and retrigger, as one undoable
 transaction. It has undo/redo, menus and context menus, and JSON/`.layercprofile`
 import with collision review. Pack export has individual profile checkboxes,
@@ -409,9 +409,11 @@ Tools > Runtime diagnostics shows connection and snapshot status, plus the
 daemon's process, X11, capability, service, session and automation-fault
 details. Refresh snapshot queries LayerD on request; Copy raw JSON copies
 the original response. Closing the window discards its snapshot. Help lists
-the keyboard shortcuts (F1) and the
-version. Access-key underlines are always visible; tap Alt or press F10 to
-focus the menu bar. Shift+F10 or the Menu key opens the focused list's context
+the keyboard shortcuts (F1) and the version. File holds profile actions
+(Ctrl+D duplicates a profile on Linux). Edit holds cooldown and item actions,
+Split grouped bars, and the Bindings and Panels submenus. Ctrl+1 through
+Ctrl+4 and Ctrl+6 focus editor groups without opening a menu. Tap Alt or press
+F10 to focus the menu bar. Shift+F10 or the Menu key opens the focused list's context
 menu. Captured bindings come from focused input only: keys, mouse buttons and
 buttons of XI2 gamepad-class devices; generic HID capture is unavailable.
 File > Save as writes the open profile and its modules under a new name, and

@@ -48,10 +48,11 @@ EditorMenus::EditorMenus(EditorApp &app, Fl_Window &window)
   bar_->box(editor_menu_bar_box());
   for (std::size_t i = 0; i < actions_.size(); ++i)
     actions_[i] = Action{&app, static_cast<EditorCommand>(i)};
-  for (const auto &spec : editor_command_specs())
-    if (spec.menu_path != nullptr)
-      bar_->add(spec.menu_path, spec.shortcut, invoke,
-                &actions_[static_cast<std::size_t>(spec.command)], spec.menu_flags);
+  for (const auto &spec : editor_command_specs()) {
+    if (spec.menu_path == nullptr) continue;
+    bar_->add(spec.menu_path, spec.shortcut, invoke,
+              &actions_[static_cast<std::size_t>(spec.command)], spec.menu_flags);
+  }
   for (std::size_t i = 0; i < text_scale_choices.size(); ++i)
     bar_->add(text_size_paths[i], 0, text_size_callbacks[i], nullptr, FL_MENU_RADIO);
 }
@@ -328,14 +329,48 @@ void EditorMenus::configure_context(Fl_Menu_Button &menu, EditorMenuContext cont
                                     bool has_target) {
   clear_editor_menu(menu);
   const unsigned bit = context_bit(context);
+  // Keep row labels short and access keys unique within each context.
+  const auto context_label = [&](const EditorCommandSpec &spec) -> const char * {
+    switch (spec.command) {
+    case EditorCommand::duplicate: return "&Duplicate";
+    case EditorCommand::rename_profile: return "R&ename";
+    case EditorCommand::toggle_enabled:
+      return app_.session.has_document() && app_.session.document().profile().enabled
+          ? "Turn &off" : "Turn &on";
+    case EditorCommand::delete_profile: return "De&lete...";
+    case EditorCommand::add_cooldown: return "&Add";
+    case EditorCommand::duplicate_cooldown: return "Dupli&cate";
+    case EditorCommand::rename_cooldown: return "Re&name";
+    case EditorCommand::delete_cooldown: return "Re&move...";
+    case EditorCommand::cooldown_groups: return "Edit gr&oups...";
+    default: return spec.label;
+    }
+  };
+  // Advertise scoped keys only in the contexts where they work.
+  const auto context_shortcut = [&](const EditorCommandSpec &spec) -> int {
+    if (spec.command == EditorCommand::rename_profile ||
+        spec.command == EditorCommand::rename_cooldown)
+      return command_spec(EditorCommand::rename).shortcut;
+    for (const auto &binding : editor_list_shortcuts())
+      if (binding.command == spec.command && (binding.contexts & bit) != 0)
+        return binding.shortcut;
+    return spec.shortcut;
+  };
+  // An empty profile area offers only creating or importing a profile.
+  // Save as is absent here, so its divider lands after Save instead.
+  const bool empty_profiles = context == EditorMenuContext::profiles && !has_target;
   for (const auto &spec : editor_command_specs()) {
     if ((spec.contexts & bit) == 0) continue;
+    if (empty_profiles && spec.command != EditorCommand::new_profile &&
+        spec.command != EditorCommand::import_profiles)
+      continue;
     const bool available = command_enabled(app_, spec.command) &&
                            (has_target || (spec.target_contexts & bit) == 0);
-    const int shortcut = windows_editor_keys && spec.command == EditorCommand::duplicate_cooldown
-        ? spec.shortcut : 0;
-    menu.add(spec.label, shortcut, invoke, &actions_[static_cast<std::size_t>(spec.command)],
-             available ? 0 : FL_MENU_INACTIVE);
+    int flags = available ? 0 : FL_MENU_INACTIVE;
+    flags |= spec.menu_flags & FL_MENU_DIVIDER;
+    if (spec.command == EditorCommand::save) flags |= FL_MENU_DIVIDER;
+    menu.add(context_label(spec), context_shortcut(spec), invoke,
+             &actions_[static_cast<std::size_t>(spec.command)], flags);
   }
 }
 void EditorMenus::popup(EditorMenuContext context, bool has_target,

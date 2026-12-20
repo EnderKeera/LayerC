@@ -568,7 +568,8 @@ shortcuts for the running editor.
 | Ctrl+N | New profile |
 | Ctrl+S / Ctrl+Shift+S | Save / Save as |
 | Ctrl+Z / Ctrl+Y | Undo / Redo |
-| Ctrl+D | Duplicate the selected cooldown |
+| Ctrl+D | Duplicate the selected cooldown on Windows or the selected profile on Linux |
+| Ctrl+1 / 2 / 3 / 4 / 6 | Focus Profile / Cooldowns / Bindings / Panels / Visual (FLTK) |
 | Ctrl+Shift+A | Show or hide advanced settings |
 | Ctrl+, | Options |
 | Ctrl+Plus / Ctrl+Minus / Ctrl+0 | Increase / decrease / reset text size (both FLTK platforms) |
@@ -844,8 +845,8 @@ and each item's shortcut right-aligned in `secondary`.
   unavailable; a 1 px `divider` separates groups.
 - Offer the menu bar's group for the row, in the same order, with the same
   verbs and shortcuts but without the noun, because the row is the object:
-  Rename (F2), Duplicate (Ctrl+D), Remove... (Del). Menus lists every context
-  menu.
+  Rename (F2), Duplicate and Remove.... Show Ctrl+D on the cooldown row on
+  Windows and on the profile row on Linux. Show Del only on Windows.
 - F2 and Del act on the focused list, so they appear here rather than in the
   menu bar.
 - Every item has a shortcut or access key, and the menu closes with Esc.
@@ -1097,23 +1098,29 @@ group for the row you clicked.
 - **File:** every profile command, since the profile is the document: New
   profile (Ctrl+N), Duplicate profile, Rename profile, Turn on / Turn off
   profile, Delete profile... · Save (Ctrl+S), Save as... (Ctrl+Shift+S) ·
-  Import pack..., Export pack... · Open profiles folder · Exit.
-- **Edit:** Undo (Ctrl+Z), Redo (Ctrl+Y) · Add cooldown, Duplicate cooldown
-  (Ctrl+D), Rename cooldown, Remove cooldown... · Add item..., Edit item...,
-  Move up, Move down, Remove item... · Split grouped bars....
+  Import pack or JSON..., Export JSON..., Export pack... · Open profiles
+  folder · Exit.
+- **Edit:** Undo (Ctrl+Z), Redo (Ctrl+Shift+Z or Ctrl+Y) · Add cooldown,
+  Duplicate cooldown, Rename cooldown, Remove cooldown..., Edit groups... ·
+  Add item..., Edit item..., Move up, Move down, Remove item... · Split
+  grouped bars · Bindings and Panels. Bindings contains Add key, Add mouse,
+  Capture key..., HID binding... (Windows only) and Remove binding. Panels
+  contains Add panel, Remove panel..., Choose colors... and Position on window.
 - **View:** Show advanced settings (Ctrl+Shift+A) · Text size: 100 %, 115 %,
   130 % as radio items. Text size has no other home; Options doesn't repeat
   it.
-- **Tools:** Options... (Ctrl+,), Appearance..., Automation... · Runtime
-  diagnostics....
+- **Tools:** Options... (Ctrl+,), Appearance..., Automation... · Detected
+  tasks..., LayerD status, Runtime diagnostics....
 - **Help:** Keyboard shortcuts (F1) · About LayerC Editor.
-- **Context menus** for a profile row, a cooldown row, a panel item row and an
-  empty profile list (New profile, Import pack...). They use the menu bar's
+- **Context menus** for profile, cooldown, binding, panel and panel item rows,
+  and empty profile space (New profile, Import pack or JSON...). They use the menu bar's
   verbs, order and shortcuts, without the noun, because the row is the object:
   Rename, Duplicate, Remove....
 - **Shortcuts shown:** keys that always do the same thing appear in the menu
   bar; F2 and Del act on the focused list, so they appear in context menus and
-  in Keyboard shortcuts.
+  in Keyboard shortcuts. Ctrl+D duplicates a cooldown on Windows and a
+  profile on Linux. Group focus shortcuts appear in Keyboard shortcuts, not
+  as View commands.
 - **Access keys** are unique within each menu (Duplicate cooldown takes C,
   since U is Undo's).
 - **Words:** Delete takes a file off disk (profiles); Remove takes something
@@ -1263,9 +1270,9 @@ Help > Keyboard shortcuts (F1): a message Dialog with a primary OK.
   chips in `secondary`.
 - A `subtext` line under the list for input that isn't a key: "The mouse wheel
   steps a focused number like Up and Down."
-- **Source:** the command table (`editor_shortcuts.cpp`; Linux
-  `shortcut_help`). A command's group is its menu, so a new shortcut lands in
-  the right group without an edit.
+- **Source:** both FLTK editors use `shortcut_help` in `editor_commands.cpp`;
+  legacy Win32 uses `editor_shortcuts.cpp`. Menu commands are grouped by
+  their home menu.
 - **Keyboard and screen readers:** the arrow keys, Page Up / Page Down and
   Home / End scroll the read-only reference. Each row reads as one item,
   "Ctrl+Shift+S, Save as..."; chips are drawn, not separate controls.
@@ -1450,8 +1457,8 @@ Until v2.1 lands, the shipped editor differs from these rules here; don't copy
 any of it:
 
 - The legacy Win32 editor still repeats View > Text size in Options.
-- In the Edit menu, Undo and Duplicate cooldown share the access key U.
-- Rename profile and Turn on are only in the profile's context menu; panel
+- In legacy Win32, Undo and Duplicate cooldown share the access key U.
+  Rename profile and Turn on are only in the profile's context menu; panel
   items have no menu; Split grouped bars sits under Tools.
 - The Win32 editor's Add overlay item and Edit overlay item have no Color;
   they keep an item's stored color unchanged. The FLTK dialogs have it.
@@ -1496,10 +1503,10 @@ The v2 changes are in the code. The remaining screen work includes:
 - **Lit cards ([Overlay](#overlay)):** `overlay_render.cpp`, the X11 overlay
   and the editor preview pick #141414 for a lit card's text when the item
   color's luma is at least 140000, through one core helper.
-- **Menus ([Menus](#menus)):** `editor_commands.cpp` and `editor_menus.cpp`
-  define the shared FLTK commands and View > Text size. `options_window.cpp`
-  leaves text size to View. The legacy Win32 menus and `IDD_OPTIONS` live in
-  `editor_resources.rc`.
+- **Legacy Win32 menus ([Menus](#menus)):** `editor_resources.rc` still
+  defines the legacy menus and the duplicate text size control in
+  `IDD_OPTIONS`. Both FLTK editors use `editor_commands.cpp` and
+  `editor_menus.cpp` for the five menus and View > Text size.
 
 The implementation map identifies the production helpers; the tests and
 rendered checks below cover each change.

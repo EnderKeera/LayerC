@@ -38,9 +38,9 @@ EXPECTED = merge_cases(
         "keyboard-navigation": "Tab/Shift+Tab move focus between fields; Ctrl+2/Ctrl+1 focus "
                                "Cooldowns and Profile; Alt+F opens the File menu and Escape closes it.",
         "menus-context": "The empty-list context menu leaves the document unchanged; the "
-                         "selected-row context menu duplicates the profile; Profile > Delete "
+                         "selected-row context menu duplicates the profile; File > Delete profile "
                          "is cancelled with Escape, then confirmed, and removes the copy.",
-        "profiles-crud": "Ctrl+N creates a profile that saves durably; Profile > Turn off profile "
+        "profiles-crud": "Ctrl+N creates a profile that saves durably; File > Turn off profile "
                          "autosaves; undo/redo restore durable values; an invalid pending "
                          "selection change prompts, cancels, then discards.",
         "invalid-no-write": "Duration 'nan' is reported as invalid while typing and after "

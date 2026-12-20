@@ -764,7 +764,7 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
     }};
     view_probe.track([&] { editor::track_editor_popup(bar, view); });
   }
-  const int tools_reason = bar.find_index("&Tools");
+  const int edit_reason = bar.find_index("&Edit");
   auto &menus = *editor::EditorAppTestAccess::menus(app);
   if (!app.session.has_document()) {
     // The menu fixture starts document-less; a fresh draft is the ungrouped
@@ -772,10 +772,10 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
     app.command(editor::EditorCommand::new_profile);
     menus.update();
   }
-  if (expect(tools_reason >= 0, "Tools menu is present for the Split reason") &&
+  if (expect(edit_reason >= 0, "Edit menu is present for the Split reason") &&
       expect(app.session.has_document(), name + " the menu fixture has a profile open")) {
     const void *split_token{};
-    // One extraction for every Tools probe: Split's row in popup pixels.
+    // One extraction for every Edit probe: Split's row in popup pixels.
     // `reason` is the text expected in the trailing slot; empty is the
     // enabled row, which paints no reason.
     const auto probe_split = [&](const std::string_view suffix, const std::string_view reason,
@@ -783,7 +783,7 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
       MenuProbe probe{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
         const int split = owner.find_index(
             editor::command_spec(editor::EditorCommand::split_bars).menu_path);
-        if (!expect(split >= 0, name + " Split grouped bars is in Tools")) return;
+        if (!expect(split >= 0, name + " Split grouped bars is in Edit")) return;
         split_token = owner.menu()[split].user_data();
         if (!expect(app.command_enabled(editor::EditorCommand::split_bars) == reason.empty() &&
                         (owner.menu()[split].active() != 0) == reason.empty() &&
@@ -877,7 +877,7 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
                  name + " a reason-only change cancels the stale popup session");
         }
       }};
-      probe.track([&] { editor::track_editor_popup(bar, tools_reason); });
+      probe.track([&] { editor::track_editor_popup(bar, edit_reason); });
     };
     probe_split("-split-reason", "Needs a bar with multiple cooldowns only.",
                 name + " Split grouped bars is disabled with its reason", true);
@@ -927,7 +927,20 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
     if (expect(selected >= 0, "context has an enabled command"))
       capture_popup(window, owner, popup, selected, tool_ink, tool, id + "-context", -1, captures);
   }};
-  context.track([&] { app.show_context_menu(editor::EditorMenuContext::profiles, false, EditorBounds{70, 72, 0, 0}); });
+  // A draft has a name to edit but no file to delete. Exercise disabled
+  // ink on its row; empty space only offers the two creation commands.
+  const auto open_profiles = [&](bool row) {
+    app.show_context_menu(editor::EditorMenuContext::profiles, row, EditorBounds{70, 72, 0, 0});
+  };
+  context.track([&] { open_profiles(true); });
+  MenuProbe empty{window, [&](Fl_Menu_ &owner, Fl_Window &) {
+    expect(owner.size() == 3 && owner.find_index("&New profile") == 0 &&
+               owner.find_index("&Import pack or JSON...") == 1 &&
+               owner.menu()[0].active() && owner.menu()[1].active() &&
+               editor::popup_item_bounds(owner, 0) && editor::popup_item_bounds(owner, 1),
+           name + " empty profile space shows only enabled New and Import rows");
+  }};
+  empty.track([&] { open_profiles(false); });
   Fl_Group::current(&window);
   editor::EditorChoice choice(72, 95, 180, kit::metric(Metric::combo_height));
   Fl_Group::current(nullptr);

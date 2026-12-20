@@ -531,9 +531,9 @@ void duplicate_cooldown_menu_context_and_shortcut() {
   auto &bar = menus->bar();
   Fl_Menu_Button context(0, 0, 0, 0);
   menus->configure_context(context, editor::EditorMenuContext::cooldowns, true);
-  const auto *item = bar.find_item("&Cooldowns/D&uplicate cooldown");
-  const auto *profile_item = bar.find_item("&Profile/&Duplicate");
-  const auto *context_item = context.find_item("D&uplicate cooldown");
+  const auto *item = bar.find_item("&Edit/Duplicate &cooldown");
+  const auto *profile_item = bar.find_item("&File/&Duplicate profile");
+  const auto *context_item = context.find_item("Dupli&cate");
   if (!expect(item && item->active() && profile_item && context_item && context_item->active(),
               "the menu bar and cooldown context offer their correct commands")) return;
   const int key = FL_CTRL | 'd';

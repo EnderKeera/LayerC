@@ -90,7 +90,8 @@ class RuntimeWalk:
         self.focus("LayerE", "help-focused")
         self.key("F1", "help-shortcuts")
         names = {"File", "Edit", "In a list", "In a field or the preview", "View, tools and help",
-                 "F2, Rename", "Ctrl+S, Save", "F1, Keyboard shortcuts"}
+                 "F2, Rename", "Ctrl+S, Save", "F1, Keyboard shortcuts", "Ctrl+D, Duplicate profile",
+                 "Ctrl+O, Import pack or JSON...", "Ctrl+2, Focus cooldowns"}
         self.until(lambda nodes: names <= {row["name"] for row in nodes if row["role"] == "label"},
                    "F1 did not expose the grouped shortcuts as complete rows")
         self.press("OK", "help-shortcuts-closed")
@@ -127,10 +128,7 @@ class RuntimeWalk:
         snapshot = self.profile()[0]["json"]
         before = snapshot["cooldowns"]
         self.key("ctrl+2", "duplicate-cooldowns")
-        self.key("alt+c", "cooldown-menu")
-        self.key("Down", "cooldown-menu-add")
-        self.key("Down", "cooldown-menu-duplicate")
-        self.key("Return", "cooldown-duplicated")
+        self.menu_command("alt+e", "Duplicate cooldown", "c", "cooldown-duplicated")
         copy_name = before[0]["name"] + " copy"
         self.autosaved("cooldown-duplicate-saved",
                        lambda: [c["name"] for c in self.profile()[0]["json"]["cooldowns"]][-1] == copy_name)

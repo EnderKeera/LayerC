@@ -411,17 +411,25 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
   struct PopupCapture {
     const Gallery &gallery;
     Fl_Window &document;
+    bool row{};
     bool captured{};
     static void run(void *data) {
       auto &self = *static_cast<PopupCapture *>(data);
       auto *popup = Fl::grab();
       auto *owner = editor::popup_owner();
       if (!popup || !owner) { self.document.hide(); return; }
-      const int first = owner->find_index("&New profile");
-      if (expect(first >= 0 && owner->menu()[first].active() &&
-                   owner->menu()[first].shortcut() == 0 && editor::popup_item_bounds(*owner, first),
-                 "tracked Profiles context contains its real command without a fabricated shortcut")) {
-        self.gallery.page("ContextMenu", "production Profiles commands", popup->w(), popup->h(),
+      const auto visible = [&](const char *label, int shortcut) {
+        const int i = owner->find_index(label);
+        return i >= 0 && owner->menu()[i].active() && owner->menu()[i].shortcut() == shortcut &&
+               editor::popup_item_bounds(*owner, i).has_value();
+      };
+      if (expect(visible("&New profile", FL_CTRL | 'n') &&
+                     visible("&Import pack or JSON...", FL_CTRL | 'o') &&
+                     (self.row ? visible("R&ename", FL_F + 2) : owner->size() == 3),
+                 "tracked Profiles context shows the real shortcuts for its target")) {
+        self.gallery.page(self.row ? "ContextMenu" : "EmptyProfileContextMenu",
+                          self.row ? "production Profiles commands" : "empty profile space",
+                          popup->w(), popup->h(),
                           [&](auto &surface) { surface.draw(popup); });
         self.captured = true;
       }
@@ -431,10 +439,14 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
       Fl::e_keysym = key;
     }
   } popup{gallery, window};
-  Fl::add_timeout(0, PopupCapture::run, &popup);
-  app.show_context_menu(editor::EditorMenuContext::profiles, false, EditorBounds{70, 72, 0, 0});
-  Fl::remove_timeout(PopupCapture::run, &popup);
-  expect(popup.captured && !Fl::grab(), "production Profiles popup is captured and dismissed");
+  for (const bool row : {false, true}) {
+    popup.row = row;
+    popup.captured = false;
+    Fl::add_timeout(0, PopupCapture::run, &popup);
+    app.show_context_menu(editor::EditorMenuContext::profiles, row, EditorBounds{70, 72, 0, 0});
+    Fl::remove_timeout(PopupCapture::run, &popup);
+    expect(popup.captured && !Fl::grab(), "production Profiles popup is captured and dismissed");
+  }
 
   Access::show_page(app, Access::panel_tab(app));
   struct ItemPopupCapture {

@@ -1,4 +1,4 @@
-"""File and Tools menu cases: Options, Save As, profiles folder, Split grouped
+"""File, Edit and Tools menu cases: Options, Save As, profiles folder, Split grouped
 bars and editor Appearance. Real X input only."""
 import json
 from copy import deepcopy
@@ -23,7 +23,7 @@ EXPECTED = {
                              "renamed copy with the same cooldowns, which Delete then removes.",
     "split-grouped-bars": "A bar shared by two cooldowns splits into two single-cooldown bars "
                           "stacked around the shared anchor, autosaves, and undoes exactly; "
-                          "without a shared bar Tools > Split grouped bars is unavailable, "
+                          "without a shared bar Edit > Split grouped bars is unavailable, "
                           "as in the Windows editor, and the profile is unchanged.",
     "editor-appearance": "Without a saved appearance the editor paints Graphite / Copper; Tools > "
                          "Appearance previews a preset live, advanced colors exposes the role list "
@@ -69,6 +69,14 @@ class ToolsWalk:
         for step in range(downs):
             self.key("Down", f"{label}-down-{step}")
         self.key("Return", label)
+
+    def menu_command(self: Any, menu, name, mnemonic, label):
+        # Disabled entries are skipped by Down. Check the open menu before
+        # using its access key, especially for destructive commands.
+        self.key(menu, label + "-menu")
+        item = self.find("menu item", name, showing=True)
+        require(item["enabled"], f"{name} is disabled")
+        self.key(mnemonic, label)
 
     def window_pixels(self: Any, label, *colours):
         self.capture(label)
@@ -119,8 +127,7 @@ class ToolsWalk:
         require("View > Show advanced settings" in options and "Ctrl+Shift+A" in options,
                 f"Options does not explain how to toggle advanced settings: {options!r}")
         self.press("Close", "options-closed")
-        # File: New, Import, Export JSON, Export pack, Save, Save As, Open profiles folder.
-        self.menu_item("alt+f", 7, "folder-opened")
+        self.menu_command("alt+f", "Open profiles folder", "f", "folder-opened")
         folder = self.until(lambda n: (t := self.status_text(n)) and "profiles folder" in t
                             and "/layerc/profiles" in t and t,
                             "Open profiles folder showed no outcome with the path")
@@ -139,8 +146,7 @@ class ToolsWalk:
                 copy["cooldowns"] == original["cooldowns"] and copy["panels"] == original["panels"],
                 f"Save As did not write a renamed copy: {copy!r}"[:400])
         require(self.profile()[0]["json"] == original, "Save As changed the original profile")
-        # Profile: Duplicate, Delete -- removes the copy that Save As opened.
-        self.menu_item("alt+p", 2, "save-as-delete-prompt")
+        self.menu_command("alt+f", "Delete profile...", "l", "save-as-delete-prompt")
         self.until(lambda _: self.dialog(), "Delete did not prompt for the copy")
         self.press("Delete", "save-as-deleted")
         self.until(lambda _: added not in self.store(), "Delete kept the Save As copy")
@@ -155,14 +161,14 @@ class ToolsWalk:
         # As in the Windows editor, Split is unavailable until a bar is shared.
         # Keyboard navigation skips inactive items, so read the exported state
         # instead of walking to it.
-        self.key("alt+t", "split-none-menu")
+        self.key("alt+e", "split-none-menu")
         item = self.until(lambda n: next(
             (node for node in n if node["role"] == "menu item" and
              node["name"].replace("&", "") == "Split grouped bars" and node.get("showing")), None),
-            "Tools did not show Split grouped bars")
+            "Edit did not show Split grouped bars")
         require(not item["enabled"], "Split grouped bars is available without a shared bar")
         self.key("Escape", "split-none-closed")
-        require(self.profile()[0]["json"] == original, "opening Tools changed the profile")
+        require(self.profile()[0]["json"] == original, "opening Edit changed the profile")
 
         # The ordered item editor deliberately authors typed panels, which
         # Split must preserve (IDs may be automation targets). Import a legacy
@@ -200,7 +206,7 @@ class ToolsWalk:
                 "items" not in snapshot["panels"][0], "the imported panel is not legacy grouped")
         self.key("ctrl+1", "split-import-profile-page")
         self.row(self.row_of(snapshot["name"]), "split-import-selected")
-        self.menu_item("alt+t", 4, "split-applied")
+        self.menu_command("alt+e", "Split grouped bars", "b", "split-applied")
         self.autosaved("split-saved", lambda: len(profile()["json"]["panels"]) == 2)
         panels = profile()["json"]["panels"]
         ids = [p["id"] for p in panels]
@@ -212,7 +218,7 @@ class ToolsWalk:
                 f"the split bars are not stacked single-cooldown bars: {panels!r}"[:500])
         self.menu_item("alt+e", 1, "split-undone")
         self.autosaved("split-undo-saved", lambda: profile()["json"] == snapshot)
-        self.menu_item("alt+p", 2, "split-delete-prompt")
+        self.menu_command("alt+f", "Delete profile...", "l", "split-delete-prompt")
         self.until(lambda _: self.dialog(), "Delete did not prompt for the split fixture")
         self.press("Delete", "split-fixture-deleted")
         self.until(lambda _: set(self.store()) == before, "the split fixture was not removed")

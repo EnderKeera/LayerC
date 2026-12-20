@@ -801,7 +801,7 @@ void linux_editor_panel_item_menu_commands() {
     const int index = bar.find_index(path);
     return index >= 0 && (bar.mode(index) & FL_MENU_INACTIVE) == 0;
   };
-  constexpr const char *add_path = "&Edit/&Add item...";
+  constexpr const char *add_path = "&Edit/Add &item...";
   constexpr const char *edit_path = "&Edit/&Edit item...";
   constexpr const char *up_path = "&Edit/Move u&p";
   constexpr const char *down_path = "&Edit/Move &down";

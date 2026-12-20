@@ -13,17 +13,17 @@ class EditorApp;
 // Menu order is the table order: the bar, the context menus, the shortcut
 // dispatch and the help all read this one list.
 enum class EditorCommand {
-  new_profile, import_profiles, export_json, export_pack, save, save_as, open_folder, close,
+  new_profile, duplicate, rename_profile, toggle_enabled, delete_profile,
+  save, save_as, import_profiles, export_json, export_pack, open_folder, close,
   undo, redo, rename,
+  add_cooldown, duplicate_cooldown, rename_cooldown, delete_cooldown, cooldown_groups,
   add_item, edit_item, move_item_up, move_item_down, remove_item,
-  duplicate, delete_profile, toggle_enabled,
-  add_cooldown, duplicate_cooldown, delete_cooldown, cooldown_groups,
+  split_bars,
   add_keyboard, add_mouse, capture_binding, capture_hid_binding, delete_binding,
   add_panel, delete_panel, panel_colors, position,
   profile_page, cooldown_page, binding_page, panel_page, visual_page,
   advanced_view,
-  refresh,
-  options, appearance, automation, split_bars, tasks, diagnostics, shortcuts_help, about,
+  options, appearance, automation, tasks, refresh, diagnostics, shortcuts_help, about,
   count
 };
 

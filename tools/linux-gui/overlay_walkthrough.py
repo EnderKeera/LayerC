@@ -130,11 +130,8 @@ class OverlayWalk:
         raise AssertionError(f"saved profile {filename!r} did not open")
 
     def toggle_profile(self: Any, enabled, label):
-        # Closed menu items have no screen rectangle. Check the command
-        # offered for this profile, then use Profile > Duplicate, Delete, Turn on/off.
         command = "Turn on profile" if enabled else "Turn off profile"
-        require(self.find("menu item", command)["enabled"], f"{command} is unavailable")
-        self.menu_item("alt+p", 3, label)
+        self.menu_command("alt+f", command, "o", label)
 
     def isolate_overlay_fixture(self: Any):
         """Previous cases intentionally leave imported copies and a failed draft.

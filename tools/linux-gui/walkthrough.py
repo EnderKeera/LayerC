@@ -326,10 +326,12 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         before = self.store()
         x, y, w, h = self.find("list", "Profiles")["extents"]
         self.act("click", "context-empty", x=x + w // 2, y=y + h - 12, button=3)
+        items = [n["name"] for n in self.nodes() if n["role"] == "menu item" and n["showing"]]
+        check(items == ["New profile", "Import pack or JSON..."], f"empty profile menu: {items}")
         self.key("Escape", "context-empty-closed")
         check(self.store().keys() == before.keys(), "empty-area context menu changed the store")
         self.row(0, "context-row", button=3)
-        for step in range(6):  # New, Import, Export JSON, Export pack, Save, Duplicate.
+        for step in range(2):  # New profile, Duplicate.
             self.key("Down", f"context-row-down-{step}")
         self.key("Return", "context-duplicate")
         self.until(lambda n: "(copy)" in n[1]["name"], "Duplicate did not open the copy")
@@ -337,17 +339,11 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         added = set(self.store()) - set(before)
         check(len(added) == 1, f"saving the duplicate added {sorted(added)}")
         copy = added.pop()
-        self.key("alt+p", "profile-menu")
-        self.key("Down", "profile-menu-duplicate")
-        self.key("Down", "profile-menu-delete")
-        self.key("Return", "delete-prompt")
+        self.menu_command("alt+f", "Delete profile...", "l", "delete-prompt")
         self.until(lambda _: self.dialog(), "Delete did not prompt")
         self.key("Escape", "delete-cancelled")
         check(copy in self.store() and self.dialog() is None, "cancelled Delete removed the copy")
-        self.key("alt+p", "profile-menu-again")
-        self.key("Down", "profile-menu-duplicate-again")
-        self.key("Down", "profile-menu-delete-again")
-        self.key("Return", "delete-prompt-again")
+        self.menu_command("alt+f", "Delete profile...", "l", "delete-prompt-again")
         self.until(lambda _: self.dialog(), "Delete did not prompt again")
         self.press("Delete", "delete-confirmed")
         self.until(lambda _: copy not in self.store(), "confirmed Delete kept the copy")

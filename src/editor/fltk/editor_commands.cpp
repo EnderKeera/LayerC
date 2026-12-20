@@ -167,36 +167,65 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.refresh();
          app.report(StatusKind::information, "New unsaved profile. Enter an executable name or path.");
        }},
-      {EditorCommand::import_profiles, "&File/&Import...", "&Import...",
-       FL_CTRL | 'o', 0, 0, profiles, 0,
-       +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) { app.import_profiles(); }},
-      {EditorCommand::export_json, "&File/Export &JSON...", "Export &JSON...",
-       FL_CTRL | FL_SHIFT | 'e', 0, 0, profiles, 0,
-       +[](const EditorApp &app) { return app.session.has_document(); },
+      {EditorCommand::duplicate, "&File/&Duplicate profile", "&Duplicate profile",
+       windows_editor_keys ? 0 : (FL_CTRL | 'd'), 0, 0, profiles, profiles,
+       +[](const EditorApp &app) {
+         return app.session.has_document() && app.session.current_row().has_value();
+       },
        +[](EditorApp &app) {
-         if (!app.session.has_document()) {
-           app.report(StatusKind::failure, "Create or select a profile first.");
-           return;
-         }
-         app.export_profile(false);
+         if (!app.may_leave()) return;
+         app.changed(app.session.duplicate_current());
        }},
-      {EditorCommand::export_pack, "&File/Export &pack...", "Export &pack...",
-       FL_CTRL | FL_ALT | FL_SHIFT | 'e', 0, FL_MENU_DIVIDER, profiles, 0,
+      {EditorCommand::rename_profile, "&File/&Rename profile", "&Rename profile",
+       0, 0, 0, profiles, profiles,
        +[](const EditorApp &app) { return app.session.has_document(); },
+       +[](EditorApp &app) { app.profile_page_->focus_name(); }},
+      {EditorCommand::toggle_enabled, "&File/Turn &on profile",
+       "Turn &on profile", 0, 0, 0, profiles, profiles,
+       +[](const EditorApp &app) {
+         return app.session.has_document() && app.session.current_row().has_value();
+       },
        +[](EditorApp &app) {
-         if (!app.session.has_document()) {
-           app.report(StatusKind::failure, "Create or select a profile first.");
+         if (!app.may_leave()) return;
+         const auto row = app.session.current_row();
+         if (!row) {
+           app.report(StatusKind::failure, "Save this draft before toggling it on disk.");
            return;
          }
-         app.export_profile(true);
+         const auto outcome = app.session.set_enabled(
+             *row, !app.session.document().profile().enabled,
+             confirm_profile_upgrade);
+         app.refresh();
+         app.report(outcome.kind, outcome.text);
+         app.query_status();
+       }},
+      {EditorCommand::delete_profile, "&File/De&lete profile...", "De&lete profile...", 0, 0,
+       FL_MENU_DIVIDER, profiles, profiles,
+       +[](const EditorApp &app) {
+         return app.session.has_document() && app.session.current_row().has_value();
+       },
+       +[](EditorApp &app) {
+         if (!app.may_leave()) return;
+         if (!app.session.has_document()) {
+           app.report(StatusKind::success, "Draft discarded.");
+           return;
+         }
+         if (!confirm_prompt(app.main_window(), "Delete profile",
+                             "Delete this profile, all modules and recovery copies?\n"
+                             "This cannot be undone.",
+                             "Delete"))
+           return;
+         const auto outcome = app.session.delete_current();
+         app.refresh();
+         app.report(outcome.kind, outcome.text);
+         app.query_status();
        }},
       {EditorCommand::save, "&File/&Save", "&Save", FL_CTRL | 's', 0, 0,
        profiles, 0,
        +[](const EditorApp &app) { return app.session.has_document(); },
        +[](EditorApp &app) { (void)app.save(); }},
       {EditorCommand::save_as, "&File/Save &as...", "Save &as...",
-       FL_CTRL | FL_SHIFT | 's', 0, 0, 0, 0,
+       FL_CTRL | FL_SHIFT | 's', 0, FL_MENU_DIVIDER, 0, 0,
        +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
          if (!app.session.has_document()) {
@@ -236,11 +265,35 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.refresh();
          (void)app.save();
        }},
+      {EditorCommand::import_profiles, "&File/&Import pack or JSON...", "&Import pack or JSON...",
+       FL_CTRL | 'o', 0, 0, profiles, 0,
+       +[](const EditorApp &) { return true; },
+       +[](EditorApp &app) { app.import_profiles(); }},
+      {EditorCommand::export_json, "&File/Export &JSON...", "Export &JSON...",
+       FL_CTRL | FL_SHIFT | 'e', 0, 0, profiles, 0,
+       +[](const EditorApp &app) { return app.session.has_document(); },
+       +[](EditorApp &app) {
+         if (!app.session.has_document()) {
+           app.report(StatusKind::failure, "Create or select a profile first.");
+           return;
+         }
+         app.export_profile(false);
+       }},
+      {EditorCommand::export_pack, "&File/Export &pack...", "Export &pack...",
+       FL_CTRL | FL_ALT | FL_SHIFT | 'e', 0, FL_MENU_DIVIDER, profiles, 0,
+       +[](const EditorApp &app) { return app.session.has_document(); },
+       +[](EditorApp &app) {
+         if (!app.session.has_document()) {
+           app.report(StatusKind::failure, "Create or select a profile first.");
+           return;
+         }
+         app.export_profile(true);
+       }},
       {EditorCommand::open_folder, "&File/Open profiles &folder",
        "Open profiles &folder", 0, 0, FL_MENU_DIVIDER, 0, 0,
        +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { app.open_profiles_folder(); }},
-      {EditorCommand::close, "&File/&Quit", "&Quit", FL_CTRL | 'q', 0, 0, 0, 0,
+      {EditorCommand::close, "&File/E&xit", "E&xit", FL_CTRL | 'q', 0, 0, 0, 0,
        +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { app.close_window(); }},
       {EditorCommand::undo, "&Edit/&Undo", "&Undo", FL_CTRL | 'z', 0, 0, 0, 0,
@@ -288,7 +341,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
                     done ? "History restored. " + app.edit_status()
                          : "No history in that direction.");
        }},
-      {EditorCommand::rename, "&Edit/Re&name", "Re&name", FL_F + 2, 0, FL_MENU_DIVIDER, 0, 0,
+      {EditorCommand::rename, nullptr, "Rename", FL_F + 2, 0, 0, 0, 0,
        +[](const EditorApp &app) { return app.session.has_document(); },
        +[](EditorApp &app) {
          const auto *focus = Fl::focus();
@@ -298,7 +351,90 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          else
            app.profile_page_->focus_name();
        }},
-      {EditorCommand::add_item, "&Edit/&Add item...", "&Add...",
+      {EditorCommand::add_cooldown, "&Edit/&Add cooldown", "&Add cooldown", 0,
+       0, 0, cooldowns, 0,
+       +[](const EditorApp &app) { return app.session.has_document(); },
+       +[](EditorApp &app) {
+         if (!app.session.has_document()) {
+           app.report(StatusKind::failure, "Create or select a profile first.");
+           return;
+         }
+         if (!app.apply_fields()) return;
+         app.session.end_text_edit();
+         std::string id;
+         const auto error =
+             app.session.edit([&](auto &profile) { id = add_cooldown(profile); });
+         if (!error) {
+           app.cooldown_id_ = std::move(id);
+           app.cooldown_selection_explicit();
+         }
+         app.changed(error);
+       }},
+      {EditorCommand::duplicate_cooldown, "&Edit/Duplicate &cooldown",
+       "Duplicate &cooldown", windows_editor_keys ? (FL_CTRL | 'd') : 0, 0, 0,
+       cooldowns, cooldowns,
+       +[](const EditorApp &app) { return app.cooldown_index().has_value(); },
+       +[](EditorApp &app) {
+         if (!app.session.has_document()) {
+           app.report(StatusKind::failure, "Create or select a profile first.");
+           return;
+         }
+         if (!app.apply_fields()) return;
+         app.session.end_text_edit();
+         std::string id;
+         const auto error = app.session.edit(
+             [&](auto &profile) { id = duplicate_cooldown(profile, app.cooldown_id_); });
+         if (!error && id.empty()) {
+           app.report(StatusKind::failure, "Select a cooldown to duplicate.");
+           return;
+         }
+         if (!error) {
+           app.cooldown_id_ = std::move(id);
+           app.cooldown_selection_explicit();
+         }
+         app.changed(error);
+         if (!error)
+           app.report(StatusKind::success,
+               "Cooldown duplicated without bindings; add a binding for the copy.");
+       }},
+      {EditorCommand::rename_cooldown, "&Edit/Re&name cooldown", "Re&name cooldown",
+       0, 0, 0, cooldowns, cooldowns,
+       +[](const EditorApp &app) { return app.cooldown_index().has_value(); },
+       +[](EditorApp &app) { app.cooldown_page_->focus_name(); }},
+      {EditorCommand::delete_cooldown, "&Edit/Re&move cooldown...",
+       "Re&move cooldown...", 0, 0, 0, cooldowns, cooldowns,
+       +[](const EditorApp &app) { return app.cooldown_index().has_value(); },
+       +[](EditorApp &app) {
+         if (!app.session.has_document()) {
+           app.report(StatusKind::failure, "Create or select a profile first.");
+           return;
+         }
+         if (!app.apply_fields()) return;
+         app.session.end_text_edit();
+         if (confirm_prompt(app.main_window(), "Remove cooldown",
+                            "Remove this cooldown, its bindings and memberships?", "Remove"))
+           app.changed(app.session.remove_cooldown(app.cooldown_id_));
+       }},
+      {EditorCommand::cooldown_groups, "&Edit/Edit gr&oups...",
+       "Edit gr&oups...", 0, 0, FL_MENU_DIVIDER, cooldowns, 0,
+       +[](const EditorApp &app) { return app.session.has_document(); },
+       +[](EditorApp &app) {
+         if (!app.session.has_document() || !app.apply_fields()) return;
+         Fl_Widget_Tracker focus(Fl::focus());
+         bool applied{};
+         {
+           CooldownGroupsDialog dialog(app.session, &app.window, app.accessibility.get());
+           dialog.run();
+           applied = dialog.applied;
+         }
+         if (auto *widget = focus.widget(); widget && app.window.contains(widget))
+           (void)widget->take_focus();
+         if (applied)
+           app.changed(std::nullopt);
+         else
+           app.report(StatusKind::information, "Cooldown groups unchanged.");
+       }},
+      {EditorCommand::add_item, "&Edit/Add &item...", "&Add...",
        0, 0, 0, context_bit(EditorMenuContext::panel_items), 0,
        &item_action_enabled<&PanelItemsControls::add_>,
        +[](EditorApp &app) {
@@ -326,141 +462,40 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          if (app.panel_page_) app.panel_page_->items().move(1);
        }},
       {EditorCommand::remove_item, "&Edit/Remo&ve item...", "Remo&ve...",
-       0, 0, 0, context_bit(EditorMenuContext::panel_items),
+       0, 0, FL_MENU_DIVIDER, context_bit(EditorMenuContext::panel_items),
        context_bit(EditorMenuContext::panel_items),
        &item_action_enabled<&PanelItemsControls::remove_>,
        +[](EditorApp &app) {
          if (app.panel_page_) app.panel_page_->items().remove();
        }},
-      {EditorCommand::duplicate, "&Profile/&Duplicate", "&Duplicate",
-       windows_editor_keys ? 0 : (FL_CTRL | 'd'), 0, 0, profiles, profiles,
+      {EditorCommand::split_bars, "&Edit/Split grouped &bars",
+       "Split grouped &bars", 0, 0, FL_MENU_DIVIDER, 0, 0,
        +[](const EditorApp &app) {
-         return app.session.has_document() && app.session.current_row().has_value();
+         return app.session.has_document() &&
+                std::ranges::any_of(app.session.document().profile().panels,
+                    [](const auto &panel) { return can_split_grouped_bar(panel); });
        },
        +[](EditorApp &app) {
-         if (!app.may_leave()) return;
-         app.changed(app.session.duplicate_current());
-       }},
-      {EditorCommand::delete_profile, "&Profile/&Delete...", "&Delete...", 0, 0,
-       0, profiles, profiles,
-       +[](const EditorApp &app) {
-         return app.session.has_document() && app.session.current_row().has_value();
-       },
-       +[](EditorApp &app) {
-         if (!app.may_leave()) return;
-         if (!app.session.has_document()) {
-           app.report(StatusKind::success, "Draft discarded.");
-           return;
-         }
-         if (!confirm_prompt(app.main_window(), "Delete profile",
-                             "Delete this profile, all modules and recovery copies?\n"
-                             "This cannot be undone.",
-                             "Delete"))
-           return;
-         const auto outcome = app.session.delete_current();
-         app.refresh();
-         app.report(outcome.kind, outcome.text);
-         app.query_status();
-       }},
-      {EditorCommand::toggle_enabled, "&Profile/Turn &on profile",
-       "Turn &on profile", 0, 0, 0, profiles, profiles,
-       +[](const EditorApp &app) {
-         return app.session.has_document() && app.session.current_row().has_value();
-       },
-       +[](EditorApp &app) {
-         if (!app.may_leave()) return;
-         const auto row = app.session.current_row();
-         if (!row) {
-           app.report(StatusKind::failure, "Save this draft before toggling it on disk.");
-           return;
-         }
-         const auto outcome = app.session.set_enabled(
-             *row, !app.session.document().profile().enabled,
-             confirm_profile_upgrade);
-         app.refresh();
-         app.report(outcome.kind, outcome.text);
-         app.query_status();
-       }},
-      {EditorCommand::add_cooldown, "&Cooldowns/&Add cooldown", "&Add cooldown", 0,
-       0, 0, cooldowns, 0,
-       +[](const EditorApp &app) { return app.session.has_document(); },
-       +[](EditorApp &app) {
-         if (!app.session.has_document()) {
-           app.report(StatusKind::failure, "Create or select a profile first.");
-           return;
-         }
          if (!app.apply_fields()) return;
-         app.session.end_text_edit();
-         std::string id;
-         const auto error =
-             app.session.edit([&](auto &profile) { id = add_cooldown(profile); });
-         if (!error) {
-           app.cooldown_id_ = std::move(id);
-           app.cooldown_selection_explicit();
-         }
-         app.changed(error);
-       }},
-      {EditorCommand::duplicate_cooldown, "&Cooldowns/D&uplicate cooldown",
-       "D&uplicate cooldown", windows_editor_keys ? (FL_CTRL | 'd') : 0, 0, 0,
-       cooldowns, cooldowns,
-       +[](const EditorApp &app) { return app.cooldown_index().has_value(); },
-       +[](EditorApp &app) {
-         if (!app.session.has_document()) {
-           app.report(StatusKind::failure, "Create or select a profile first.");
+         std::optional<std::size_t> first;
+         const auto error = app.session.edit([&](auto &profile) {
+           first = split_grouped_bars(profile, app.preview->h());
+         });
+         if (error) {
+           app.changed(error);
            return;
          }
-         if (!app.apply_fields()) return;
-         app.session.end_text_edit();
-         std::string id;
-         const auto error = app.session.edit(
-             [&](auto &profile) { id = duplicate_cooldown(profile, app.cooldown_id_); });
-         if (!error && id.empty()) {
-           app.report(StatusKind::failure, "Select a cooldown to duplicate.");
+         if (!first) {
+           app.report(StatusKind::information, "Bars are already independent; nothing was split.");
            return;
          }
-         if (!error) {
-           app.cooldown_id_ = std::move(id);
-           app.cooldown_selection_explicit();
-         }
-         app.changed(error);
-         if (!error)
-           app.report(StatusKind::success,
-               "Cooldown duplicated without bindings; add a binding for the copy.");
+         app.panel_id_ = app.session.document().profile().panels[*first].id;
+         app.changed(std::nullopt);
+         app.report(StatusKind::success, "Split grouped bars into independently positioned cooldown "
+                    "bars. " +
+                    app.edit_status());
        }},
-      {EditorCommand::delete_cooldown, "&Cooldowns/&Remove cooldown...",
-       "&Remove cooldown...", 0, 0, 0, cooldowns, cooldowns,
-       +[](const EditorApp &app) { return app.cooldown_index().has_value(); },
-       +[](EditorApp &app) {
-         if (!app.session.has_document()) {
-           app.report(StatusKind::failure, "Create or select a profile first.");
-           return;
-         }
-         if (!app.apply_fields()) return;
-         app.session.end_text_edit();
-         if (confirm_prompt(app.main_window(), "Remove cooldown",
-                            "Remove this cooldown, its bindings and memberships?", "Remove"))
-           app.changed(app.session.remove_cooldown(app.cooldown_id_));
-       }},
-      {EditorCommand::cooldown_groups, "&Cooldowns/Edit &groups...",
-       "Edit &groups...", 0, 0, 0, cooldowns, 0,
-       +[](const EditorApp &app) { return app.session.has_document(); },
-       +[](EditorApp &app) {
-         if (!app.session.has_document() || !app.apply_fields()) return;
-         Fl_Widget_Tracker focus(Fl::focus());
-         bool applied{};
-         {
-           CooldownGroupsDialog dialog(app.session, &app.window, app.accessibility.get());
-           dialog.run();
-           applied = dialog.applied;
-         }
-         if (auto *widget = focus.widget(); widget && app.window.contains(widget))
-           (void)widget->take_focus();
-         if (applied)
-           app.changed(std::nullopt);
-         else
-           app.report(StatusKind::information, "Cooldown groups unchanged.");
-       }},
-      {EditorCommand::add_keyboard, "&Bindings/Add &key", "Add &key", 0, 0, 0,
+      {EditorCommand::add_keyboard, "&Edit/Bindin&gs/Add &key", "Add &key", 0, 0, 0,
        bindings, 0,
        +[](const EditorApp &app) {
          return app.session.has_document() && app.cooldown_index().has_value();
@@ -484,7 +519,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.changed(app.edit_fields(
              [&](auto &profile) { add_binding(profile, id, std::move(chord)); }));
        }},
-      {EditorCommand::add_mouse, "&Bindings/Add &mouse", "Add &mouse", 0, 0, 0,
+      {EditorCommand::add_mouse, "&Edit/Bindin&gs/Add &mouse", "Add &mouse", 0, 0, 0,
        bindings, 0,
        +[](const EditorApp &app) {
          return app.session.has_document() && app.cooldown_index().has_value();
@@ -504,7 +539,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.changed(app.edit_fields(
              [&](auto &profile) { add_binding(profile, id, std::move(chord)); }));
        }},
-      {EditorCommand::capture_binding, "&Bindings/&Capture key...",
+      {EditorCommand::capture_binding, "&Edit/Bindin&gs/&Capture key...",
        "&Capture key...", 0, 0, 0, bindings, 0,
        +[](const EditorApp &app) {
          return app.session.has_document() && app.cooldown_index().has_value();
@@ -522,7 +557,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          if (captured) app.accept_capture(id, *captured);
        }},
       {EditorCommand::capture_hid_binding,
-       hid_binding_capture_available() ? "&Bindings/&HID binding..." : nullptr,
+       hid_binding_capture_available() ? "&Edit/Bindin&gs/&HID binding..." : nullptr,
        "&HID binding...", 0, 0, 0, hid_binding_capture_available() ? bindings : 0U, 0,
        +[](const EditorApp &app) {
          return hid_binding_capture_available() && app.session.has_document() &&
@@ -561,7 +596,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            app.report(StatusKind::success, "HID binding added. " + app.edit_status());
          }
        }},
-      {EditorCommand::delete_binding, "&Bindings/&Remove binding",
+      {EditorCommand::delete_binding, "&Edit/Bindin&gs/&Remove binding",
        "&Remove binding", 0, 0, 0, bindings, bindings,
        +[](const EditorApp &app) {
          return app.session.has_document() && app.binding_index_ >= 0 &&
@@ -578,7 +613,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
              (void)remove_binding(profile, static_cast<std::size_t>(app.binding_index_));
            }));
        }},
-      {EditorCommand::add_panel, "&Panels/&Add panel", "&Add panel", 0, 0, 0,
+      {EditorCommand::add_panel, "&Edit/Pane&ls/&Add panel", "&Add panel", 0, 0, 0,
        panels, 0,
        +[](const EditorApp &app) { return app.session.has_document(); },
        +[](EditorApp &app) {
@@ -594,7 +629,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          if (!error) app.panel_id_ = std::move(id);
          app.changed(error);
        }},
-      {EditorCommand::delete_panel, "&Panels/&Remove panel...",
+      {EditorCommand::delete_panel, "&Edit/Pane&ls/&Remove panel...",
        "&Remove panel...", 0, 0, 0, panels, panels,
        +[](const EditorApp &app) { return app.panel_index().has_value(); },
        +[](EditorApp &app) {
@@ -609,11 +644,11 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            app.changed(app.session.edit(
                [&](auto &profile) { (void)remove_panel(profile, app.panel_id_); }));
        }},
-      {EditorCommand::panel_colors, "&Panels/Choose &colors...",
+      {EditorCommand::panel_colors, "&Edit/Pane&ls/Choose &colors...",
        "Choose &colors...", 0, 0, 0, panels, panels,
        +[](const EditorApp &app) { return app.panel_index().has_value(); },
        +[](EditorApp &app) { app.panel_page_->choose_colors(); }},
-      {EditorCommand::position, "&Panels/&Position on window",
+      {EditorCommand::position, "&Edit/Pane&ls/&Position on window",
        "&Position on window", 0, 0, 0, 0, 0,
        +[](const EditorApp &app) { return app.session.has_document(); },
        +[](EditorApp &app) {
@@ -623,17 +658,17 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          }
          app.position_command();
        }},
-      {EditorCommand::profile_page, "&View/&Profile", "&Profile", FL_CTRL | '1',
+      {EditorCommand::profile_page, nullptr, "Focus profile", FL_CTRL | '1',
        0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { focus_first_input(app.profile_tab); }},
-      {EditorCommand::cooldown_page, "&View/&Cooldowns", "&Cooldowns",
+      {EditorCommand::cooldown_page, nullptr, "Focus cooldowns",
        FL_CTRL | '2', 0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
          app.cooldown_selection_explicit();
          if (!focus_first_input(app.cooldown_page_->fields_group()))
            focus_first_input(app.cooldown_tab);
        }},
-      {EditorCommand::binding_page, "&View/&Bindings", "&Bindings",
+      {EditorCommand::binding_page, nullptr, "Focus bindings",
        FL_CTRL | '3', 0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
          app.cooldown_selection_explicit();
@@ -645,10 +680,10 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          }
          focus_first_input(app.binding_tab);
        }},
-      {EditorCommand::panel_page, "&View/&Panels", "&Panels", FL_CTRL | '4', 0,
-       FL_MENU_DIVIDER, 0, 0, +[](const EditorApp &) { return true; },
+      {EditorCommand::panel_page, nullptr, "Focus panels", FL_CTRL | '4', 0,
+       0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { focus_first_input(app.panel_tab); }},
-      {EditorCommand::visual_page, "&View/&Visual", "&Visual", FL_CTRL | '6', 0,
+      {EditorCommand::visual_page, nullptr, "Focus visual", FL_CTRL | '6', 0,
        0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
          if (app.visual) {
@@ -662,9 +697,6 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        FL_MENU_TOGGLE | FL_MENU_DIVIDER, 0, 0,
        +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { app.set_advanced_shown(!app.advanced_shown()); }},
-      {EditorCommand::refresh, "&View/LayerD &status", "LayerD &status", 0, 0, 0,
-       0, 0, +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) { app.query_status(); }},
       {EditorCommand::options, "&Tools/&Options...", "&Options...", FL_CTRL | ',',
        0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
@@ -705,36 +737,12 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        +[](EditorApp &app) {
          if (app.automation) app.automation->show();
        }},
-      {EditorCommand::split_bars, "&Tools/Split grouped &bars",
-       "Split grouped &bars", 0, 0, FL_MENU_DIVIDER, 0, 0,
-       +[](const EditorApp &app) {
-         return app.session.has_document() &&
-                std::ranges::any_of(app.session.document().profile().panels,
-                    [](const auto &panel) { return can_split_grouped_bar(panel); });
-       },
-       +[](EditorApp &app) {
-         if (!app.apply_fields()) return;
-         std::optional<std::size_t> first;
-         const auto error = app.session.edit([&](auto &profile) {
-           first = split_grouped_bars(profile, app.preview->h());
-         });
-         if (error) {
-           app.changed(error);
-           return;
-         }
-         if (!first) {
-           app.report(StatusKind::information, "Bars are already independent; nothing was split.");
-           return;
-         }
-         app.panel_id_ = app.session.document().profile().panels[*first].id;
-         app.changed(std::nullopt);
-         app.report(StatusKind::success, "Split grouped bars into independently positioned cooldown "
-                    "bars. " +
-                    app.edit_status());
-       }},
       {EditorCommand::tasks, "&Tools/Detected &tasks...", "Detected &tasks...",
        FL_CTRL | 't', 0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { app.show_tasks(); }},
+      {EditorCommand::refresh, "&Tools/LayerD &status", "LayerD &status", 0, 0, 0,
+       0, 0, +[](const EditorApp &) { return true; },
+       +[](EditorApp &app) { app.query_status(); }},
       {EditorCommand::diagnostics, "&Tools/Runtime &diagnostics...",
        "Runtime &diagnostics...", 0, 0, 0, 0, 0,
        +[](const EditorApp &) { return true; },
@@ -743,10 +751,10 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.diagnostics->show();
        }},
       {EditorCommand::shortcuts_help, "&Help/&Keyboard shortcuts",
-       "&Keyboard shortcuts", FL_F + 1, 0, 0, 0, 0,
+       "&Keyboard shortcuts", FL_F + 1, 0, FL_MENU_DIVIDER, 0, 0,
        +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { show_shortcuts_dialog(*app.main_window()); }},
-      {EditorCommand::about, "&Help/&About LayerE", "&About LayerE", 0, 0, 0, 0,
+      {EditorCommand::about, "&Help/&About LayerC Editor", "&About LayerC Editor", 0, 0, 0, 0,
        0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
          show_about_dialog(*app.main_window(), app.daemon_text_,
@@ -799,10 +807,10 @@ std::vector<ShortcutHelpRow> shortcut_help() {
     if (!spec.shortcut && !spec.alternate_shortcut) continue;
     const std::string_view path = spec.menu_path ? spec.menu_path : "";
     const auto menu = path.substr(0, path.find('/'));
-    Group group = Group::list;
+    // F2 and the group focus shortcuts have no menu row.
+    Group group = Group::view_tools_help;
     if (menu == "&File") group = Group::file;
-    else if (menu == "&Edit") group = Group::edit;
-    else if (menu == "&View" || menu == "&Tools" || menu == "&Help") group = Group::view_tools_help;
+    else if (menu == "&Edit" || spec.command == EditorCommand::rename) group = Group::edit;
     std::string action = spec.label ? spec.label : "";
     std::erase(action, '&');
     for (const int key : {spec.shortcut, spec.alternate_shortcut})

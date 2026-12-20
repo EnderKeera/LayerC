@@ -26,7 +26,7 @@ def reviewed_destinations(dialog):
 
 class ParityWalk:
     def open_groups(self: Any, label):
-        self.menu_item("alt+c", 4, label)
+        self.menu_command("alt+e", "Edit groups...", "o", label)
         self.until(lambda n: self.window_open(GROUPS, n), "Cooldown groups did not open")
 
     def case_cooldown_groups(self: Any):

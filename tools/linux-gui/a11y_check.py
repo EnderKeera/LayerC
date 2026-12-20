@@ -117,9 +117,14 @@ def main():
                       "main window exported")
         until(lambda: lookup("Accessibility: AT-SPI bridge active", "label"),
               "visible bridge status exported")
-        menus = [m.name for m in children(find("Main menu", "menu bar"))]
-        assert menus == ["File", "Edit", "Profile", "Cooldowns", "Bindings", "Panels", "View", "Tools",
-                         "Help"], menus
+        menus = children(find("Main menu", "menu bar"))
+        assert [m.name for m in menus] == ["File", "Edit", "View", "Tools", "Help"]
+        file_menu, edit_menu, view_menu, tools_menu, _ = menus
+        assert [m.name for m in children(view_menu)] == ["Show advanced settings", "Text size"]
+        find("Import pack or JSON...", "menu item", file_menu)
+        find("Export JSON...", "menu item", file_menu)
+        find("Split grouped bars", "menu item", edit_menu)
+        find("LayerD status", "menu item", tools_menu)
         save_item = find("Save", "menu item")
         assert "<Control>s" in save_item.queryAction().getKeyBinding(0)
         checks.append("menu bar, items and Ctrl+S keybinding exported")
@@ -205,9 +210,9 @@ def main():
         add_cooldown = find("Add cooldown", "button")
         assert add_cooldown.queryComponent().grabFocus()
         until(lambda: state(add_cooldown, pyatspi.STATE_FOCUSED), "Add cooldown accepted focus")
-        assert find("Cooldowns", "menu item").queryAction().doAction(0)
+        assert find("Rename cooldown", "menu item", edit_menu).queryAction().doAction(0)
         cooldown_name = find("Cooldown name", "entry")
-        until(lambda: state(cooldown_name, pyatspi.STATE_FOCUSED), "View action focused Cooldown name")
+        until(lambda: state(cooldown_name, pyatspi.STATE_FOCUSED), "Edit > Rename cooldown focused Cooldown name")
         until(lambda: state(cooldown_name, pyatspi.STATE_SHOWING), "cooldown fields showing")
         recovery = find("Recovery mode", "combo box").querySelection()
         assert recovery.nSelectedChildren == 1 and recovery.getSelectedChild(0).name
@@ -222,7 +227,7 @@ def main():
         until(lambda: rows[fixture].name.startswith(REPLACEMENT + "  —  ") and
               selection.isChildSelected(fixture), "original profile row retained after save")
 
-        assert find("Delete...", "menu item").queryAction().doAction(0)
+        assert find("Delete profile...", "menu item", file_menu).queryAction().doAction(0)
         dialog = until(lambda: first(children(application()),
                                      lambda c: c.getRoleName() == "dialog"),
                        "modal Delete dialog exported")

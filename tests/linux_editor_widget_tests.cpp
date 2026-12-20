@@ -322,18 +322,18 @@ void menus_follow_document_history_and_context() {
   auto &bar = editor::EditorAppTestAccess::menus(app)->bar();
   expect(menu_item(bar, "&File/&New profile").active() &&
          !menu_item(bar, "&File/&Save").active() &&
-         !menu_item(bar, "&Profile/&Delete...").active() &&
+         !menu_item(bar, "&File/De&lete profile...").active() &&
          !menu_item(bar, "&Edit/&Undo").active(),
          "an empty store enables New but not document/history commands");
   activate_menu(bar, "&File/&Save");
   expect(!app.session.has_document(), "even a direct disabled callback cannot create a document");
   activate_menu(bar, "&File/&New profile");
-  expect(app.session.is_draft() && !menu_item(bar, "&Profile/&Delete...").active(),
+  expect(app.session.is_draft() && !menu_item(bar, "&File/De&lete profile...").active(),
          "New routes through the session model and draft deletion remains disabled");
   editor::EditorAppTestAccess::application(app)->value("menu.exe"); app.field_changed(editor::EditorAppTestAccess::application(app));
   activate_menu(bar, "&File/&Save");
   expect(!app.session.is_draft() && !app.session.has_unsaved_changes() &&
-         menu_item(bar, "&Profile/&Delete...").active(), "menu Save durably publishes the draft");
+         menu_item(bar, "&File/De&lete profile...").active(), "menu Save durably publishes the draft");
   const auto original = app.session.document().profile().name;
   editor::EditorAppTestAccess::name(app)->value("Menu edit"); app.field_changed(editor::EditorAppTestAccess::name(app));
   expect(menu_item(bar, "&Edit/&Undo").active(), "accepted text updates menu history state");
@@ -345,25 +345,52 @@ void menus_follow_document_history_and_context() {
   Fl_Menu_Button context(0, 0, 0, 0);
   const auto before = app.session.document().profile();
   editor::EditorAppTestAccess::menus(app)->configure_context(context, editor::EditorMenuContext::profiles, false);
-  expect(!menu_item(context, "&Duplicate").active() &&
-         menu_item(context, "&New profile").active(), "empty-area context does not inherit selected actions");
-  activate_menu(context, "&Duplicate");
-  expect(app.session.document().profile() == before && !app.session.is_draft(),
-         "a disabled empty-area callback cannot duplicate the previous selection");
+  std::vector<std::string> empty_rows;
+  for (int i = 0; i + 1 < context.size(); ++i)
+    empty_rows.emplace_back(context.menu()[i].label() ? context.menu()[i].label() : "");
+  expect(empty_rows == std::vector<std::string>{"&New profile", "&Import pack or JSON..."} &&
+             menu_item(context, "&New profile").active() &&
+             menu_item(context, "&Import pack or JSON...").active() &&
+             context.find_item("&Duplicate") == nullptr &&
+             app.session.document().profile() == before && !app.session.is_draft(),
+         "empty-area context offers exactly New profile and Import, with no Duplicate");
   editor::EditorAppTestAccess::menus(app)->configure_context(context, editor::EditorMenuContext::profiles, true);
-  expect(menu_item(context, "&Duplicate").active(), "selected-row context enables its own commands");
+  const bool profile_on = app.session.document().profile().enabled;
+  expect(menu_item(context, "&Duplicate").active() &&
+             menu_item(context, "R&ename").active() &&
+             menu_item(context, profile_on ? "Turn &off" : "Turn &on").active() &&
+             menu_item(context, "De&lete...").active() &&
+             menu_item(context, "&Duplicate").shortcut() ==
+                 (editor::windows_editor_keys ? 0 : (FL_CTRL | 'd')) &&
+             menu_item(context, "R&ename").shortcut() == FL_F + 2 &&
+             menu_item(context, "De&lete...").shortcut() ==
+                 (editor::windows_editor_keys ? FL_Delete : 0),
+         "selected-row context enables its own commands with F2/Delete shown");
+  expect((menu_item(context, "De&lete...").flags & FL_MENU_DIVIDER) &&
+             (menu_item(context, "&Save").flags & FL_MENU_DIVIDER),
+         "profile context separates row actions, Save and transfers");
+  Fl::focus(editor::EditorAppTestAccess::cooldown_name(app));
+  activate_menu(context, "R&ename");
+  {
+    auto *name = editor::EditorAppTestAccess::name(app);
+    expect(Fl::focus() == name && name->size() > 0 && name->insert_position() == name->size() &&
+               name->mark() == 0,
+           "profile Rename targets the name field without relying on prior focus");
+  }
   {
     Answer answer("Cancel");
-    activate_menu(context, "&Delete...");
+    activate_menu(context, "De&lete...");
     expect(answer.delivered() && std::filesystem::exists(app.session.document().path()),
            "menu deletion obeys dirty-cancel and preserves the store");
   }
-  activate_menu(bar, "&View/&Cooldowns");
+  expect(editor::EditorAppTestAccess::menus(app)->shortcut('2', FL_CTRL),
+         "Ctrl+2 focuses the cooldowns page through the shortcut");
   const auto generation = app.session.edit_generation();
   const auto stored = layerc::test::read_file(app.session.document().path());
   editor::EditorAppTestAccess::duration(app)->value("nan"); app.field_changed(editor::EditorAppTestAccess::duration(app));
-  activate_menu(bar, "&Bindings/Add &mouse");
-  activate_menu(bar, "&View/&Panels");
+  activate_menu(bar, "&Edit/Bindin&gs/Add &mouse");
+  expect(editor::EditorAppTestAccess::menus(app)->shortcut('4', FL_CTRL),
+         "Ctrl+4 focuses the panels page through the shortcut");
   expect(std::string_view(editor::EditorAppTestAccess::duration(app)->value()) == "nan" &&
              editor::EditorAppTestAccess::pending(app) && generation == app.session.edit_generation() &&
              layerc::test::read_file(app.session.document().path()) == stored,
@@ -456,14 +483,39 @@ void context_rows_and_fixed_menu_geometry() {
          "edit selection outline keeps the renderer colour and width");
   Fl_Menu_Button context(0, 0, 0, 0);
   editor::EditorAppTestAccess::menus(app)->configure_context(context, editor::EditorMenuContext::cooldowns, false);
-  expect(menu_item(context, "&Add cooldown").active() &&
-         !menu_item(context, "&Remove cooldown...").active(),
-         "empty cooldown context permits Add but not removal of a previous row");
+  const auto stale_profile = app.session.document().profile();
+  expect(menu_item(context, "&Add").active() &&
+             !menu_item(context, "Re&move...").active() &&
+             !menu_item(context, "Dupli&cate").active(),
+         "empty cooldown context permits Add but not removal or duplication of a previous row");
+  activate_menu(context, "Dupli&cate");
+  expect(app.session.document().profile() == stale_profile,
+         "a disabled empty-area callback cannot duplicate the previous selection");
   editor::EditorAppTestAccess::menus(app)->configure_context(context, editor::EditorMenuContext::cooldowns, true);
+  expect(menu_item(context, "&Add").active() && menu_item(context, "Dupli&cate").active() &&
+             menu_item(context, "Re&name").active() && menu_item(context, "Re&move...").active() &&
+             menu_item(context, "Edit gr&oups...").active() &&
+             menu_item(context, "Dupli&cate").shortcut() ==
+                 (editor::windows_editor_keys ? (FL_CTRL | 'd') : 0) &&
+             menu_item(context, "Re&name").shortcut() == FL_F + 2 &&
+             menu_item(context, "Re&move...").shortcut() ==
+                 (editor::windows_editor_keys ? FL_Delete : 0),
+         "selected cooldown context offers its commands with F2/Delete shown");
   const auto before = app.session.document().profile().cooldowns.size();
-  activate_menu(context, "&Add cooldown");
+  activate_menu(context, "&Add");
   expect(app.session.document().profile().cooldowns.size() == before + 1,
          "context Add uses the same validated command as the button");
+  expect(editor::EditorAppTestAccess::menus(app)->shortcut('2', FL_CTRL),
+         "Ctrl+2 shows the cooldowns page before Rename");
+  Fl::focus(editor::EditorAppTestAccess::name(app));
+  activate_menu(context, "Re&name");
+  {
+    auto *cooldown_name = editor::EditorAppTestAccess::cooldown_name(app);
+    expect(Fl::focus() == cooldown_name && cooldown_name->size() > 0 &&
+               cooldown_name->insert_position() == cooldown_name->size() &&
+               cooldown_name->mark() == 0,
+           "cooldown Rename targets the cooldown name without relying on prior focus");
+  }
   editor::EditorAppTestAccess::window(app).hide();
 }
 void document_shortcuts_and_native_text_keys() {
@@ -579,14 +631,14 @@ void application_field_and_turn_on_contracts() {
   expect(app.save(), "save the application edits");
   auto *menus = Access::menus(app);
   const auto label = [&] {
-    const auto *item = menus->bar().find_item("&Profile/Turn &on profile");
-    if (item == nullptr) item = menus->bar().find_item("&Profile/Turn &off profile");
+    const auto *item = menus->bar().find_item("&File/Turn &on profile");
+    if (item == nullptr) item = menus->bar().find_item("&File/Turn &off profile");
     return item ? std::string(item->label()) : std::string{};
   };
   const bool enabled = app.session.document().profile().enabled;
   menus->update();
   expect(label() == (enabled ? "Turn &off profile" : "Turn &on profile"),
-         "the Profile menu offers the opposite of the saved state");
+         "the File menu offers the opposite of the saved state");
   app.command(editor::EditorCommand::toggle_enabled);
   menus->update();
   expect(app.session.document().profile().enabled == !enabled &&
@@ -648,10 +700,10 @@ void advanced_view_toggle_contracts() {
   activate_menu(menus->bar(), "&View/Show &advanced settings");
   expect(app.advanced_shown(), "the menu shows advanced settings");
   expect(isolated.visible_r(), "isolate capture appears with advanced settings");
-  activate_menu(menus->bar(), "&View/&Bindings");
+  expect(menus->shortcut('3', FL_CTRL), "Ctrl+3 focuses the bindings page through the shortcut");
   const auto *bindings = editor::EditorAppTestAccess::binding_tab(app);
   expect(code->visible_r() && code->active_r() && Fl::focus() && bindings->contains(Fl::focus()),
-         "the Bindings menu moves focus into the group with the scan code available");
+         "the Ctrl+3 shortcut moves focus into the group with the scan code available");
   const int index = menus->bar().find_index("&View/Show &advanced settings");
   expect(index >= 0 && (menus->bar().menu()[index].flags & FL_MENU_VALUE) != 0,
          "the menu item follows the advanced view");
