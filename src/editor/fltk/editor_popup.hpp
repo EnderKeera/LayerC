@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 namespace layerc::editor {
 enum class EditorRole : std::uint8_t;
@@ -26,14 +27,20 @@ void track_editor_popup(Fl_Menu_ &owner, int title = -1,
 // Structural edits must cancel an open session before FLTK can reuse its storage.
 void clear_editor_menu(Fl_Menu_ &owner);
 
-class EditorMenuBar final : public Fl_Menu_Bar, public a11y::MenuItemDescriptions {
+// Shared by the bar and temporary context buttons. Track identity tokens,
+// not indices: a rebuilt or shifted row must not inherit a stale reason.
+class EditorMenuReasons : public a11y::MenuItemDescriptions {
+public:
+  void set_item_description(const void *action, std::string_view reason);
+  [[nodiscard]] std::string_view menu_item_description(int index) const override;
+private:
+  std::unordered_map<const void *, std::string> reasons_;
+};
+
+class EditorMenuBar final : public Fl_Menu_Bar, public EditorMenuReasons {
 public:
   using Fl_Menu_Bar::Fl_Menu_Bar;
   [[nodiscard]] int keyboard_title() const noexcept { return keyboard_title_; }
-  // Disabled-item reasons, keyed by the owning action's identity token and
-  // supplied by command identity (EditorMenus::update), never an index.
-  void set_item_description(const void *action, std::string_view reason);
-  [[nodiscard]] std::string_view menu_item_description(int index) const override;
   [[nodiscard]] bool enter_keyboard_mode();
   void leave_keyboard_mode(bool restore_focus);
   [[nodiscard]] bool handle_keyboard_mode(int key, int modifiers);
@@ -44,7 +51,5 @@ private:
   int hot_title_{-1};
   int keyboard_title_{-1};
   std::optional<Fl_Widget_Tracker> previous_focus_;
-  const void *description_action_{};
-  std::string description_;
 };
 } // namespace layerc::editor

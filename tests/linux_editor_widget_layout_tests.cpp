@@ -485,6 +485,10 @@ void profile_note_reason_and_wide_strip() {
   }
   window.size(editor::kit::scaled(1500), editor::kit::scaled(800));
   Fl::check();
+  // Compare the settled application layout, not a transient native resize
+  // against a later automatic work-area refit during the confirmation.
+  app.relayout_main();
+  Fl::check();
   auto *note = Access::profile_note(app);
   expect(note && std::string_view(note->label()) ==
                      "Edit offline. Save to publish changes and ask LayerD to reload.",

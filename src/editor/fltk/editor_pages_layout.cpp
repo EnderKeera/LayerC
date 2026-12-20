@@ -146,6 +146,9 @@ void CooldownPage::place_fields(RowFlow &flow) {
                      retrigger_, cooldown_id_, groups_});
   flow.row(cooldown_name_);
   flow.pair(duration_, active_duration_);
+  const int hint_h = wrapped_widget_text_height(active_hint_, flow.width());
+  flow.place(active_hint_, flow.x(), flow.y(), flow.width(), hint_h);
+  flow.skip(hint_h + gap());
   const int button_gap = gap();
   const int key_w = kit::scaled(105);
   const int hid_w = capture_hid_ != nullptr && capture_hid_->visible() ? key_w : 0;
@@ -253,11 +256,12 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
   const int hint_h = wrapped_widget_text_height(drag_hint_, fields.width());
   fields.place(drag_hint_, fields.x(), fields.y(), fields.width(), hint_h);
   fields.skip(hint_h + gap());
-  const int contrast_h = kit::scaled(36);
-  fields.place(contrast_mark_, fields.x(), fields.y(), kit::scaled(18), contrast_h);
-  fields.place(contrast_line_, fields.x() + kit::scaled(18) + gap(), fields.y(),
-               std::max(0, fields.width() - kit::scaled(18) - gap()), contrast_h);
-  fields.skip(contrast_h + gap());
+  const int mark_w = kit::scaled(18);
+  const int text_w = std::max(0, fields.width() - mark_w - gap());
+  const int contrast_h = wrapped_widget_text_height(contrast_line_, text_w);
+  fields.place(contrast_mark_, fields.x(), fields.y(), mark_w, text_line_height(contrast_line_));
+  fields.place(contrast_line_, fields.x() + mark_w + gap(), fields.y(), text_w, contrast_h);
+  if (shown(contrast_line_)) fields.skip(contrast_h + gap());
 
   flow.skip(fields.y() - flow.y());
 }

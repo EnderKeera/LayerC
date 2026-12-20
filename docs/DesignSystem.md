@@ -482,9 +482,9 @@ in the File menu.
 - **Tab order** follows reading order: fields, list, preview corner, then
   slots 1 to 3.
 - **The look slot** ends with the drag hint in `subtext` ("Drag the bar in
-  the preview, or nudge it with the arrow keys. Direct drag works during
-  Position on window.") and the overlay contrast line
-  ([OverlayBar](#overlaybar)).
+  the preview, or nudge it with the arrow keys.") and the overlay contrast
+  line ([OverlayBar](#overlaybar)). Append "Direct drag works during
+  Position on window." only where the Direct drag control is available.
 - **Reasons** for disabled buttons sit under their buttons in `subtext`, such
   as "A profile needs at least one cooldown." under Remove cooldown
   ([Button](#button)).

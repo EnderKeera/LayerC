@@ -60,9 +60,7 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
                      EditorMenuContext context) {
     return builder.browser(x, y, width, height, label, context);
   };
-  // Sidebar (profiles, their commands, preservation and daemon state) beside
-  // the tabbed form and preview; one footer row. Everything fits the default
-  // window without scrolling; smaller windows scroll instead of overlapping.
+  // The sidebar stays beside the form and preview; the footer spans both.
   auto *new_profile = button(15, 15, 70, "&New", EditorCommand::new_profile);
   new_profile->shortcut(FL_CTRL | 'n');
   new_profile_button_ = new_profile;
@@ -102,13 +100,8 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   automation = std::make_unique<LinuxAutomationEditor>(*this);
   visual = std::make_unique<LinuxVisualEditor>(*this);
   preview = new PanelPreview(270, 460, 775, 190, *this);
-  // Reading order (DesignSystem.md, MainWindowLayout): profile fields, the
-  // cooldown list, the preview corner, the cooldown fields, then slots 1-3.
-  // Preview and fields stay content children (their layout rectangles sit
-  // outside the cooldown tab's bounds, so the tab's clip would hide them)
-  // inserted right after the cooldown tab in that order; the visual group
-  // precedes the panel group. FLTK focus and the accessibility tree walk
-  // this order depth-first.
+  // Keep preview and fields outside the list group's clip, immediately
+  // after it in focus and accessibility reading order.
   if (preview != nullptr && cooldown_tab != nullptr) {
     content->remove(preview);
     content->insert(*preview, content->find(cooldown_tab) + 1);

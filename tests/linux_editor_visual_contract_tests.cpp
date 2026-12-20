@@ -387,7 +387,7 @@ void linux_editor_main_window_text_and_tab_labels() {
            "Linux retains the wrapped Profile ID output");
   }
   for (const char *label : {"Preservation / module faults", "Save / reload outcome",
-                            "LayerD status and capability faults", "Visual assignment"})
+                            "LayerD status and capability faults", "Assignment"})
     expect(wrapped_labels.count(label) == 1, "the labelled multiline output is present and wrapped");
   for (int index = 0; index < content->children(); ++index) {
     auto *page = content->child(index)->as_group();
@@ -850,8 +850,9 @@ void split_disabled_reason_contracts() {
   const editor::a11y::Target split_target{&bar, editor::a11y::TargetKind::menu_item, split};
   menu_bar->set_item_description(bar.menu()[undo].user_data(), "Bogus reason.");
   expect(editor::a11y::description(split_target).find("Bogus") == std::string::npos &&
-             menu_bar->menu_item_description(split).empty(),
-         "another action's reason never lands on Split at the same index");
+             menu_bar->menu_item_description(split) == ungrouped,
+         "another action's reason cannot replace Split's own reason");
+  menu_bar->set_item_description(bar.menu()[undo].user_data(), {});
   menu_bar->set_item_description(bar.menu()[split].user_data(), ungrouped);
   expect(editor::a11y::description(split_target) == std::string(ungrouped),
          "Split's own action token carries its reason");

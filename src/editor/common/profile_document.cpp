@@ -318,7 +318,8 @@ ProfileDocument::cooldown_removal_error(const std::string_view id) const {
 }
 
 std::optional<CooldownRemovalError>
-ProfileDocument::remove_cooldown(const std::string_view id) {
+ProfileDocument::remove_cooldown(const std::string_view id,
+                                 const core::CompanionProfile *companion) {
   if (const auto error = cooldown_removal_error(id))
     return error;
 
@@ -370,6 +371,10 @@ ProfileDocument::remove_cooldown(const std::string_view id) {
     if (!error.message.empty())
       return CooldownRemovalError{error.describe()};
   }
+
+  if (companion && !core::CompanionModule::valid(*companion, candidate))
+    return CooldownRemovalError{
+        "Removing this cooldown would invalidate the read-only Game Bar companion module."};
 
   profile_ = std::move(candidate);
   if (automation != automation_.profile) {

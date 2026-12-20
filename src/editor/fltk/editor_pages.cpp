@@ -416,7 +416,11 @@ void CooldownPage::build(FormBuilder &builder) {
   cooldown_fields_->begin();
   cooldown_name_ = builder.input(545, 90, 470, "Cooldown name");
   duration_ = builder.number_input(545, 150, 220, "Duration (seconds)", NumberStep::duration);
-  active_duration_ = builder.input(795, 150, 220, "Active duration (seconds; 0 = off)");
+  active_duration_ = builder.input(795, 150, 220, "Active duration");
+  accessibility::set_accessible_name(*active_duration_, "Active duration (seconds; 0 = off)");
+  active_hint_ = make_disabled_reason(545, 180, 470, 0);
+  active_hint_->copy_label("Active duration is in seconds. Set it to 0 to turn it off.");
+  active_hint_->show();
   const auto output = [](const int x, const int y, const int width, const char *label) {
     auto *field = new EditorField<Fl_Output>(x, y, width,
                                              kit::metric(kit::Metric::control_height), label);
@@ -461,8 +465,8 @@ void CooldownPage::fill_list(const layerc::core::GameProfile &profile,
   cooldowns_->clear();
   for (const auto &item : profile.cooldowns) cooldowns_->add(item.name.c_str());
   if (selected) cooldowns_->value(static_cast<int>(*selected + 1));
-  const bool last = selected && profile.cooldowns.size() == 1;
-  const char *reason = last ? "A profile needs at least one cooldown." : "";
+  const char *reason = selected ? cooldown_removal_reason(profile.cooldowns.size()) : "";
+  const bool last = *reason != '\0';
   if (selected && !last) remove_->activate(); else remove_->deactivate();
   accessibility::describe_with_tooltip(*remove_, reason);
   remove_reason_->label(reason);
@@ -554,6 +558,7 @@ std::optional<FieldBufferError> CooldownPage::read(layerc::core::CooldownDefinit
 }
 
 void CooldownPage::focus_name() {
+  app_.cooldown_selection_explicit();
   cooldown_name_->take_focus();
   cooldown_name_->insert_position(cooldown_name_->size(), 0);
 }
@@ -565,7 +570,7 @@ bool CooldownPage::owns_list(const Fl_Widget *widget) const {
 bool CooldownPage::owns(const Fl_Widget *widget) const {
   return widget != nullptr &&
          (widget == cooldown_tab_ || widget == cooldown_fields_ || widget == cooldowns_ ||
-          widget == cooldown_name_ || widget == duration_ || widget == active_duration_ ||
+          widget == cooldown_name_ || widget == duration_ || widget == active_duration_ || widget == active_hint_ ||
           widget == charges_ ||
           widget == recovery_ || widget == retrigger_ || widget == binding_ ||
           widget == capture_key_ || widget == capture_hid_ || widget == cooldown_id_ ||
@@ -659,9 +664,9 @@ void PanelPage::build(FormBuilder &builder) {
   // PanelPage::place. The hint wraps at the slot width in place().
   drag_hint_ = make_disabled_reason(500, 300, 250, 36);
   drag_hint_->show();
-  drag_hint_->copy_label(
-      "Drag the bar in the preview, or nudge it with the arrow keys. "
-      "Direct drag works during Position on window.");
+  std::string hint = "Drag the bar in the preview, or nudge it with the arrow keys.";
+  if (direct_drag_) hint += " Direct drag works during Position on window.";
+  drag_hint_->copy_label(hint.c_str());
   // DesignSystem.md, OverlayBar: one warning line under the colour fields
   // while a pair is below its Overlay minimum; hidden once every pair passes.
   contrast_mark_ = new EditorStatusMark(500, 237, 18, 36);
@@ -760,6 +765,7 @@ void PanelPage::set_contrast(const std::string &line) {
   // The four fields carry the line for screen readers, cleared with it.
   for (Fl_Input *field : {fill_, background_, border_, text_color_})
     accessibility::set_accessible_description(*field, line);
+  app_.relayout_main();
   panel_fields_->redraw();
 }
 

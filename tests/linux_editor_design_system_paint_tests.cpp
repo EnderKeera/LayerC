@@ -20,6 +20,7 @@
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Image_Surface.H>
+#include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Input.H>
 #include <FL/fl_draw.H>
 #include <FL/platform.H>
@@ -534,4 +535,83 @@ void linux_editor_preview_caption_uses_preview_ink() {
              description().find("Positioning on") == std::string::npos &&
              std::string(preview.tooltip() ? preview.tooltip() : "") == description(),
          "ending positioning restores the drag-only description and tooltip");
+#ifndef _WIN32
+  // X11 has no remote edit session. Switching profiles must still retire
+  // the preview target, both when returning to A and when starting on B.
+  auto other = profile;
+  other.id = "other-profile";
+  other.name = "Other profile";
+  other.game.executable_name = "no-such-layerc-test-target.exe";
+  const auto directory = layerc::platform::profile_directory();
+  if (!expect(layerc::platform::write_profile_file(directory / "other.json",
+                  layerc::core::serialize_profile_json(other)).ok(), "write second saved profile")) return;
+  app.session.rescan();
+  const auto open = [&](const char *file) {
+    expect(!app.session.open_path(directory / file), "open saved placement fixture");
+    app.refresh();
+  };
+  for (int pass = 0; pass < 2; ++pass) {
+    Access::position_on(app, target);
+    expect(app.placement_active(), "start positioning on A");
+    open("other.json");
+    expect(!app.placement(), "switching to B retires A without a live hub");
+    if (pass) {
+      app.command(editor::EditorCommand::position);
+      auto *tasks = Access::tasks_window(app);
+      expect(tasks && tasks->shown(), "first Position on B opens target selection instead of ending A");
+      if (tasks) tasks->hide();
+    }
+    open("fixture.json");
+    expect(!app.placement(), "returning to A never revives the old placement");
+  }
+#endif
+
+  // Only the last item has this label. Selecting it must pan the 1:1
+  // painting, not just move the list highlight or the scaled frame.
+  for (const auto layout : {layerc::core::PanelLayout::row, layerc::core::PanelLayout::column}) {
+    const auto error = app.session.edit_items([&](auto &model, auto &) -> std::optional<std::string> {
+      auto &panel = model.panels.front();
+      panel.style = layerc::core::PanelStyle::card;
+      panel.layout = layout;
+      auto &items = panel.items.emplace();
+      for (int n = 0; n < 16; ++n) {
+        layerc::core::OverlayItem item;
+        item.id = "slot-" + std::to_string(n);
+        item.content = layerc::core::CooldownItem{model.cooldowns.front().id};
+        item.label = n == 15 ? "Late" : "First";
+        items.push_back(std::move(item));
+      }
+      panel.cooldown_ids = layerc::core::overlay_cooldown_projection(items);
+      return std::nullopt;
+    });
+    if (!expect(!error, "build a long typed panel")) return;
+    app.refresh();
+    auto *rows = Access::items(app);
+    if (!expect(rows && rows->size() == 16, "all typed rows appear in the sidebar")) return;
+    const auto strip = [&](int row) {
+      rows->value(row);
+      rows->do_callback();
+      const auto image = capture(preview);
+      const int bottom = preview.h() - editor::kit::metric(editor::kit::Metric::margin);
+      const int top = bottom - Access::preview_strip_height(app) +
+          editor::kit::metric(editor::kit::Metric::profile_row) + editor::kit::metric(editor::kit::Metric::gap_dialog);
+      std::vector<std::uint32_t> result;
+      if (image.rgb.empty() || !expect(top > 0 && top < bottom, "the Actual size viewport remains visible"))
+        return result;
+      // Even a tall column centered on the target must leave clear space
+      // between the Actual size caption and the 1:1 paint.
+      bool clear_gap = true;
+      for (int x = 0; x < image.width; ++x)
+        clear_gap &= image.at(x, top - 1) == image.at(0, top - 1);
+      expect(clear_gap, "scaled panels stop before the Actual size caption");
+      for (int y = top; y < bottom; ++y)
+        for (int x = 0; x < image.width; ++x) result.push_back(image.at(x, y));
+      if (row == 16) save_preview_sample(image, layout == layerc::core::PanelLayout::row ? "late-row" : "late-column");
+      return result;
+    };
+    const auto first = strip(1);
+    const auto last = strip(16);
+    expect(!first.empty() && last.size() == first.size() && last != first && strip(1) == first,
+           "Actual size follows the selected item on both axes and returns to the first");
+  }
 }

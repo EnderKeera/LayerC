@@ -60,6 +60,43 @@ EditorMenus::EditorMenus(EditorApp &app, Fl_Window &window)
 namespace {
 // Tracking ends before picked() runs. Keep the original target on the
 // stack-local menu so a reentrant edit cannot redirect the command.
+class RowMenuButton final : public Fl_Menu_Button, public EditorMenuReasons {
+public:
+  RowMenuButton(const EditorApp &app, EditorMenuContext context, bool targeted)
+      : Fl_Menu_Button(Fl::event_x(), Fl::event_y(), 0, 0),
+        guarded_(targeted && (context == EditorMenuContext::panels ||
+                              context == EditorMenuContext::cooldowns)),
+        target_(guarded_ ? EditorRowTarget::selected(app, context) : std::nullopt) {}
+
+  [[nodiscard]] bool current(const EditorApp &app) const {
+    return !guarded_ || (target_ && target_->current(app));
+  }
+
+private:
+  bool guarded_;
+  std::optional<EditorRowTarget> target_;
+};
+
+std::string_view disabled_reason(const EditorApp &app, EditorCommand command) {
+  switch (command) {
+  case EditorCommand::split_bars:
+    return app.session.has_document() ? "Needs a bar with multiple cooldowns only."
+                                      : "Open a profile first.";
+  case EditorCommand::delete_cooldown:
+    if (app.cooldown_index())
+      return cooldown_removal_reason(app.session.document().profile().cooldowns.size());
+    return {};
+  case EditorCommand::add_keyboard:
+  case EditorCommand::add_mouse:
+  case EditorCommand::delete_binding:
+    if (!app.session.has_document()) return {};
+    if (!app.advanced_shown()) return "Show advanced settings first.";
+    return command == EditorCommand::delete_binding ? "Select a binding first."
+                                                     : "Select a cooldown first.";
+  default: return {};
+  }
+}
+
 class PanelItemMenuButton final : public Fl_Menu_Button {
 public:
   PanelItemMenuButton(const EditorApp &app, kit::ListBrowser &list, bool targeted)
@@ -90,6 +127,8 @@ private:
 
 void EditorMenus::invoke(Fl_Widget *widget, void *data) {
   auto &action = *static_cast<Action *>(data);
+  if (const auto *row = dynamic_cast<RowMenuButton *>(widget);
+      row && !row->current(*action.app)) return;
   if (auto *guarded = dynamic_cast<PanelItemMenuButton *>(widget);
       guarded && !guarded->current(*action.app, action.command)) return;
   if (auto *menu = dynamic_cast<Fl_Menu_ *>(widget)) {
@@ -120,17 +159,9 @@ void EditorMenus::update() {
     bar_->mode(index, spec.menu_flags | (enabled ? 0 : FL_MENU_INACTIVE) |
         (spec.command == EditorCommand::advanced_view && app_.advanced_shown()
              ? FL_MENU_VALUE : 0));
-    if (spec.command == EditorCommand::split_bars) {
-      if (auto *described = dynamic_cast<EditorMenuBar *>(bar_)) {
-        // `index` was found by this same action identity above; the token
-        // pins the reason to the action, not to the row's current index.
-        described->set_item_description(
-            &actions_[static_cast<std::size_t>(spec.command)],
-            enabled ? std::string_view{}
-            : app_.session.has_document() ? "Needs a bar with multiple cooldowns only."
-                                          : "Open a profile first.");
-      }
-    }
+    if (auto *described = dynamic_cast<EditorMenuReasons *>(bar_))
+      described->set_item_description(&actions_[static_cast<std::size_t>(spec.command)],
+                                      enabled ? std::string_view{} : disabled_reason(app_, spec.command));
   }
   for (std::size_t i = 0; i < text_scale_choices.size(); ++i) {
     const auto index = bar_->find_index(text_size_paths[i]);
@@ -369,8 +400,11 @@ void EditorMenus::configure_context(Fl_Menu_Button &menu, EditorMenuContext cont
     int flags = available ? 0 : FL_MENU_INACTIVE;
     flags |= spec.menu_flags & FL_MENU_DIVIDER;
     if (spec.command == EditorCommand::save) flags |= FL_MENU_DIVIDER;
-    menu.add(context_label(spec), context_shortcut(spec), invoke,
-             &actions_[static_cast<std::size_t>(spec.command)], flags);
+    auto *action = &actions_[static_cast<std::size_t>(spec.command)];
+    menu.add(context_label(spec), context_shortcut(spec), invoke, action, flags);
+    if (!available && has_target)
+      if (auto *described = dynamic_cast<EditorMenuReasons *>(&menu))
+        described->set_item_description(action, disabled_reason(app_, spec.command));
   }
 }
 void EditorMenus::popup(EditorMenuContext context, bool has_target,
@@ -387,7 +421,7 @@ void EditorMenus::popup(EditorMenuContext context, bool has_target,
     track_editor_popup(menu, -1, anchor, EditorRole::toolbar);
     return;
   }
-  Fl_Menu_Button menu(Fl::event_x(), Fl::event_y(), 0, 0);
+  RowMenuButton menu(app_, context, has_target);
   Fl_Group::current(previous);
   configure_context(menu, context, has_target);
   track_editor_popup(menu, -1, anchor, EditorRole::toolbar);

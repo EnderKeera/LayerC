@@ -52,6 +52,7 @@ void EditorApp::apply_cooldown_group_visibility() {
     if (shown) visual->group()->show();
     else visual->group()->hide();
   }
+  update_menus();
 }
 
 void EditorApp::panel_item_cooldown_selected(const std::string &cooldown_id) {
@@ -110,7 +111,6 @@ void EditorApp::set_advanced_shown(const bool shown) {
            "Could not save the advanced-settings view preference.");
   apply_advanced_view();
   relayout_main();
-  if (menus) menus->update();
   window.redraw();
 }
 
@@ -411,8 +411,14 @@ bool EditorApp::command_enabled(const EditorCommand action) const {
 }
 
 void EditorApp::command(const EditorCommand action) {
-  // Buttons keep their own guards and messages; menus, shortcuts and context
-  // menus go through run_command, which checks enablement first.
+  // A queued button callback can outlive its selection or visible fields.
+  // Recheck the same preconditions as the menu before using those inputs.
+  if (action == EditorCommand::delete_cooldown || action == EditorCommand::add_keyboard ||
+      action == EditorCommand::add_mouse || action == EditorCommand::delete_binding) {
+    run_command(*this, action);
+    return;
+  }
+  // Other buttons provide their own rejection messages.
   command_spec(action).run(*this);
 }
 

@@ -58,16 +58,19 @@ struct LinuxVisualEditor::Impl {
     heading = new Fl_Box(290, 85, 730, kit::metric(kit::Metric::control_height), "Visual trigger");
     heading->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
     heading->labelfont(FL_HELVETICA_BOLD);
-    summary = new EditorField<Fl_Multiline_Output>(290, 165, 730, 90, "Visual assignment");
+    summary = new EditorField<Fl_Multiline_Output>(290, 165, 730, 90, "Assignment");
+    accessibility::set_accessible_name(*summary, "Visual assignment");
     summary->wrap(1);
-    summary->align(FL_ALIGN_TOP_LEFT);
+    summary->align(FL_ALIGN_LEFT);
     enabled = new kit::CheckBox(290, 265, 300, kit::metric(kit::Metric::control_height), "Enabled");
     isolated = new kit::CheckBox(620, 265, 400, kit::metric(kit::Metric::control_height), "Isolate capture");
     calibrate = new Fl_Button(290, 310, 350, kit::metric(kit::Metric::control_height), "Calibrate...");
     remove = new Fl_Button(660, 310, 360, kit::metric(kit::Metric::control_height), "Remove trigger");
-    hint = new EditorField<Fl_Multiline_Output>(290, 370, 730, 75, "Visual availability / preservation");
+    hint = new EditorField<Fl_Multiline_Output>(290, 370, 730, 75, "Details");
+    accessibility::set_accessible_name(*hint, "Visual availability / preservation");
     hint->wrap(1);
-    hint->align(FL_ALIGN_TOP_LEFT); hint->textsize(FL_NORMAL_SIZE);
+    hint->align(FL_ALIGN_LEFT);
+    hint->textsize(FL_NORMAL_SIZE);
     for (Fl_Widget *w : std::array<Fl_Widget *, 4>{enabled, isolated, calibrate, remove})
       w->callback([](Fl_Widget *widget, void *data) {
         static_cast<Impl *>(data)->handle(widget);
@@ -327,8 +330,14 @@ void LinuxVisualEditor::place(RowFlow &flow) {
   const int pitch = kit::metric(kit::Metric::row_pitch);
   flow.place(im.heading, flow.x(), flow.y(), flow.width(), ch);
   flow.skip(pitch);
-  const int summary_h = wrapped_text_height(im.summary, flow.width());
-  flow.block(im.summary, summary_h);
+  flow.label_column({im.summary, im.hint});
+  const auto output = [&](Fl_Multiline_Output *field) {
+    const int width = flow.width() - flow.label_width();
+    const int height = std::max(ch, wrapped_text_height(field, width));
+    flow.place(field, flow.x() + flow.label_width(), flow.y(), width, height);
+    flow.skip(height + gap);
+  };
+  output(im.summary);
   const int half = std::max(0, (flow.width() - gap) / 2);
   flow.place(im.enabled, flow.x(), flow.y(), half, ch);
   flow.place(im.isolated, flow.x() + half + gap, flow.y(), flow.width() - half - gap, ch);
@@ -336,8 +345,7 @@ void LinuxVisualEditor::place(RowFlow &flow) {
   flow.place(im.calibrate, flow.x(), flow.y(), half, ch);
   flow.place(im.remove, flow.x() + half + gap, flow.y(), flow.width() - half - gap, ch);
   flow.skip(pitch);
-  const int hint_h = wrapped_text_height(im.hint, flow.width());
-  flow.block(im.hint, hint_h);
+  output(im.hint);
 }
 
 void LinuxVisualEditor::refresh() {

@@ -17,7 +17,10 @@
 #include <FL/platform.H>
 #include <array>
 #include <chrono>
+#include <cstdint>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -569,6 +572,335 @@ void end_stuck_loop(void *window) {
   if (window) static_cast<Fl_Window *>(window)->hide();
 }
 
+// R2: confirmation prompts and targeted popups keep acting on the row
+// they opened for; a remote drag pumped by Fl::wait must not retarget them.
+std::string stripped_label(const char *label) {
+  std::string result;
+  if (label)
+    for (const char *at = label; *at; ++at)
+      if (*at != '&') result.push_back(*at);
+  return result;
+}
+
+Fl_Button *find_labeled_button(Fl_Group &group, const std::string_view label) {
+  for (int index = 0; index < group.children(); ++index) {
+    auto *const child = group.child(index);
+    if (auto *button = dynamic_cast<Fl_Button *>(child);
+        button && stripped_label(button->label()) == label)
+      return button;
+    if (auto *nested = child->as_group())
+      if (auto *button = find_labeled_button(*nested, label)) return button;
+  }
+  return nullptr;
+}
+
+struct PromptStep {
+  Fixture *fixture{};
+  editor::EditorApp *app{};
+  std::optional<Event> anchor;
+  bool clicked{};
+  int attempts{};
+};
+
+// Delivers the queued anchor (once), then clicks Remove in the modal.
+// Bounded retries; the caller's rescue timeout hides a stuck modal.
+void prompt_step(void *data) {
+  auto &step = *static_cast<PromptStep *>(data);
+  if (step.anchor && step.attempts == 0)
+    step.fixture->edit.deliver(*step.app, *step.anchor);
+  ++step.attempts;
+  if (auto *modal = Fl::modal())
+    if (auto *remove = find_labeled_button(*modal, "Remove")) {
+      remove->do_callback();
+      step.clicked = true;
+      return;
+    }
+  if (step.attempts < 200) Fl::add_timeout(.05, prompt_step, data);
+}
+
+struct PanelPair {
+  std::string a_id, b_id, a_cooldown, b_cooldown;
+};
+
+PanelPair make_two_panel_fixture(Fixture &fixture) {
+  auto &app = fixture.app();
+  PanelPair pair;
+  const auto &first = fixture.panel();
+  if (!expect(!first.cooldown_ids.empty(), "fixture panel has a cooldown")) return pair;
+  pair.a_id = first.id;
+  pair.a_cooldown = first.cooldown_ids.front();
+  app.command(editor::EditorCommand::add_panel);
+  const auto &panels = app.session.document().profile().panels;
+  if (!expect(panels.size() == 2, "Add panel creates the second panel")) return pair;
+  pair.b_id = panels.back().id;
+  pair.b_cooldown = "second";
+  const auto error = app.session.edit([&](core::GameProfile &profile) {
+    core::CooldownDefinition second;
+    second.id = pair.b_cooldown;
+    second.name = "Second";
+    second.duration = core::Milliseconds(3000);
+    profile.cooldowns.push_back(second);
+    // Removing either cooldown must leave a valid binding for the other.
+    profile.bindings.push_back({.cooldown_id = second.id,
+        .chord = core::InputChord{{{core::InputDevice::keyboard, 0x13, 0}}}});
+    auto &bar = profile.panels.back();
+    bar.style = core::PanelStyle::bar;
+    bar.bar = editor::new_bar_appearance();
+    bar.cooldown_ids = {pair.b_cooldown};
+  });
+  expect(!error, "give the second panel its own cooldown");
+  expect(app.session.save([] { return true; }).saved(), "save the two-panel baseline");
+  app.refresh();
+  return pair;
+}
+
+void select_panel_row(editor::EditorApp &app, const int row) {
+  if (auto *panels = Access::panels(app)) {
+    panels->value(row);
+    app.selection_changed(panels);
+  }
+}
+
+struct Baseline {
+  core::GameProfile profile;
+  std::uint64_t generation{};
+  bool can_undo{};
+  std::optional<std::string> bytes;
+};
+
+Baseline take_baseline(Fixture &fixture, editor::EditorApp &app) {
+  return {app.session.document().profile(), app.session.edit_generation(),
+          app.session.can_undo(), layerc::test::read_file(fixture.first())};
+}
+
+bool unchanged_since(Fixture &fixture, editor::EditorApp &app, const Baseline &base) {
+  return app.session.document().profile() == base.profile &&
+         app.session.edit_generation() == base.generation &&
+         app.session.can_undo() == base.can_undo &&
+         layerc::test::read_file(fixture.first()) == base.bytes;
+}
+
+void anchor_panel(core::GameProfile &profile, const std::string &id, const double x,
+                  const double y) {
+  for (auto &panel : profile.panels)
+    if (panel.id == id) {
+      panel.anchor_x = x;
+      panel.anchor_y = y;
+    }
+}
+
+void erase_panel(core::GameProfile &profile, const std::string &id) {
+  std::erase_if(profile.panels, [&](const core::Panel &panel) { return panel.id == id; });
+}
+
+void remove_prompts_keep_pinned_target_during_remote_drag() {
+  Fixture fixture;
+  if (!fixture.build()) return;
+  auto &app = fixture.app();
+  app.show();
+  Fl::check();
+  const auto pair = make_two_panel_fixture(fixture);
+  if (!expect(!pair.b_id.empty(), "fixture has two independent panels")) return;
+  fixture.start();
+  fixture.started();
+  const auto run_prompt = [&](PromptStep &step, const editor::EditorCommand command) {
+    Fl::add_timeout(.05, prompt_step, &step);
+    Fl::add_timeout(5.0, end_stuck_loop, nullptr);
+    app.command(command);
+    Fl::remove_timeout(end_stuck_loop, nullptr);
+    Fl::remove_timeout(prompt_step, &step);
+  };
+  const auto anchor = [&](const bool final) {
+    return Event{.kind = Event::Kind::anchor, .panel_id = pair.b_id,
+                 .x = final ? .25 : .15, .y = final ? .35 : .2,
+                 .final = final, .text = {}};
+  };
+
+  {
+    select_panel_row(app, 1);
+    if (!expect(app.selected_panel() == pair.a_id, "panel A is selected")) return;
+    const auto base = take_baseline(fixture, app);
+    PromptStep step{&fixture, &app, anchor(false)};
+    run_prompt(step, editor::EditorCommand::delete_panel);
+    const auto &panels = app.session.document().profile().panels;
+    expect(step.clicked && app.selected_panel() == pair.b_id && panels.size() == 2 &&
+               Access::preview_panel(app, panels[1]).panel.anchor_x == .15 &&
+               Access::preview_panel(app, panels[1]).panel.anchor_y == .2 &&
+               unchanged_since(fixture, app, base),
+           "R2: selection-only anchor inside Remove panel refuses the removal");
+  }
+  {
+    select_panel_row(app, 1);
+    const auto base = take_baseline(fixture, app);
+    PromptStep step{&fixture, &app, anchor(true)};
+    run_prompt(step, editor::EditorCommand::delete_panel);
+    auto expected = base.profile;
+    anchor_panel(expected, pair.b_id, .25, .35);
+    expect(step.clicked && app.session.document().profile() == expected &&
+               app.session.edit_generation() == base.generation + 1 &&
+               (layerc::test::read_file(fixture.first()) == base.bytes ||
+                layerc::test::read_file(fixture.first()) ==
+                    std::optional<std::string>{core::serialize_profile_json(expected)}),
+           "R2: final anchor inside Remove panel commits only the anchor");
+    app.command(editor::EditorCommand::undo);
+    expect(app.session.document().profile() == base.profile, "Undo reverts only the anchor");
+  }
+  {
+    select_panel_row(app, 1);
+    app.panel_item_cooldown_selected(pair.a_cooldown);
+    if (!expect(Access::selected_cooldown_id(app) == pair.a_cooldown,
+                "panel A's cooldown drives the cooldown selection")) return;
+    const auto base = take_baseline(fixture, app);
+    PromptStep step{&fixture, &app, anchor(false)};
+    run_prompt(step, editor::EditorCommand::delete_cooldown);
+    expect(step.clicked && Access::selected_cooldown_id(app) == pair.b_cooldown &&
+               unchanged_since(fixture, app, base),
+           "R2: selection-only anchor inside Remove cooldown refuses; both cooldowns stay");
+  }
+  {
+    select_panel_row(app, 1);
+    const auto base = take_baseline(fixture, app);
+    PromptStep step{&fixture, &app, std::nullopt};
+    run_prompt(step, editor::EditorCommand::delete_panel);
+    auto expected = base.profile;
+    erase_panel(expected, pair.a_id);
+    expect(step.clicked && app.session.document().profile() == expected &&
+               app.session.edit_generation() == base.generation + 1,
+           "unchanged Remove panel removes panel A only");
+    app.command(editor::EditorCommand::undo);
+    expect(app.session.document().profile() == base.profile, "Undo restores the removed panel");
+  }
+  {
+    select_panel_row(app, 1);
+    app.panel_item_cooldown_selected(pair.a_cooldown);
+    const auto base = take_baseline(fixture, app);
+    PromptStep step{&fixture, &app, std::nullopt};
+    run_prompt(step, editor::EditorCommand::delete_cooldown);
+    auto expected = base.profile;
+    std::erase_if(expected.cooldowns,
+                  [&](const core::CooldownDefinition &c) { return c.id == pair.a_cooldown; });
+    std::erase_if(expected.bindings,
+                  [&](const auto &binding) { return binding.cooldown_id == pair.a_cooldown; });
+    erase_panel(expected, pair.a_id);
+    expect(step.clicked && app.session.document().profile() == expected,
+           "unchanged Remove cooldown removes A's cooldown and its emptied panel");
+    app.command(editor::EditorCommand::undo);
+    expect(app.session.document().profile() == base.profile,
+           "Undo restores the removed cooldown and panel");
+  }
+}
+
+struct PopupProbe {
+  Fl_Window &document;
+  std::function<void(Fl_Menu_ &, Fl_Window &)> inspect{};
+  bool ran{};
+  bool rescue_fired{};
+  static void rescue(void *data) {
+    auto &probe = *static_cast<PopupProbe *>(data);
+    probe.rescue_fired = true;
+    end_stuck_loop(&probe.document);
+  }
+  static void run(void *context) {
+    auto &probe = *static_cast<PopupProbe *>(context);
+    auto *owner = editor::popup_owner();
+    auto *popup = Fl::grab();
+    probe.ran = owner && popup;
+    if (!probe.ran) { probe.document.hide(); return; }
+    probe.inspect(*owner, *popup);
+    if (Fl::grab() == popup) {
+      const int key = Fl::e_keysym;
+      Fl::e_keysym = FL_Escape;
+      popup->handle(FL_KEYBOARD);
+      Fl::e_keysym = key;
+    }
+  }
+  void track(const std::function<void()> &open) {
+    ran = rescue_fired = false;
+    Fl::add_timeout(0.0, run, this);
+    Fl::add_timeout(5.0, rescue, this);
+    open();
+    Fl::remove_timeout(run, this); Fl::remove_timeout(rescue, this);
+  }
+};
+
+int popup_index(Fl_Menu_ &owner, const std::string_view text) {
+  for (int index = 0; index + 1 < owner.size(); ++index)
+    if (stripped_label(owner.menu()[index].label()).find(text) !=
+        std::string::npos)
+      return index;
+  return -1;
+}
+
+void targeted_popups_reject_stale_remote_drag() {
+  Fixture fixture;
+  if (!fixture.build()) return;
+  auto &app = fixture.app();
+  app.show();
+  Fl::check();
+  const auto pair = make_two_panel_fixture(fixture);
+  if (!expect(!pair.b_id.empty(), "fixture has two independent panels")) return;
+  fixture.start();
+  fixture.started();
+  PopupProbe probe{*app.main_window()};
+  const auto open_menu = [&](const editor::EditorMenuContext context) {
+    probe.track([&] { app.show_context_menu(context, true, editor::EditorBounds{70, 72, 0, 0}); });
+  };
+  const auto stale_pick = [&](const editor::EditorMenuContext context, const Event &event,
+                             const char *label) {
+    probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
+      fixture.edit.deliver(app, event);
+      const auto index = popup_index(owner, "Remove");
+      expect(index >= 0, label);
+      if (index >= 0) expect(editor::popup_pick(owner, index), "the tracked popup accepts the pick");
+    };
+    open_menu(context);
+  };
+  {
+    select_panel_row(app, 1);
+    const auto base = take_baseline(fixture, app);
+    stale_pick(editor::EditorMenuContext::panels,
+               {.kind = Event::Kind::anchor, .panel_id = pair.b_id, .x = .15, .y = .2, .text = {}},
+               "the panel popup offers Remove");
+    expect(probe.ran && !probe.rescue_fired && app.selected_panel() == pair.b_id &&
+               unchanged_since(fixture, app, base),
+           "R2: picking Remove panel after a remote reselection removes nothing");
+  }
+  {
+    select_panel_row(app, 1);
+    app.panel_item_cooldown_selected(pair.a_cooldown);
+    const auto base = take_baseline(fixture, app);
+    stale_pick(editor::EditorMenuContext::cooldowns,
+               {.kind = Event::Kind::anchor, .panel_id = pair.b_id, .x = .25, .y = .35, .final = true, .text = {}},
+               "the cooldown popup offers Remove (Re&move...)");
+    auto expected = base.profile;
+    anchor_panel(expected, pair.b_id, .25, .35);
+    expect(probe.ran && !probe.rescue_fired && app.session.document().profile() == expected &&
+               app.session.edit_generation() == base.generation + 1,
+           "R2: picking Remove cooldown after a final anchor commits only the anchor");
+    app.command(editor::EditorCommand::undo);
+    expect(app.session.document().profile() == base.profile, "Undo reverts only the anchor");
+  }
+  {
+    select_panel_row(app, 1);
+    const auto base = take_baseline(fixture, app);
+    PromptStep step{&fixture, &app, std::nullopt};
+    probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
+      Fl::add_timeout(.05, prompt_step, &step);
+      const auto index = popup_index(owner, "Remove");
+      expect(index >= 0, "the panel popup offers Remove");
+      if (index >= 0) expect(editor::popup_pick(owner, index), "the tracked popup accepts the pick");
+    };
+    open_menu(editor::EditorMenuContext::panels);
+    Fl::remove_timeout(prompt_step, &step);
+    const auto &panels = app.session.document().profile().panels;
+    expect(probe.ran && !probe.rescue_fired && step.clicked && panels.size() == 1 &&
+               panels.front().id == pair.b_id,
+           "the unchanged panel popup removes panel A through its confirmation");
+    app.command(editor::EditorCommand::undo);
+    expect(app.session.document().profile() == base.profile, "Undo restores the removed panel");
+  }
+}
+
 // layer57 L57-02: Esc as a real key press in Options, in an open popup and in
 // the main window ends Direct drag, and the dialog or popup still closes. The
 // end of the edit, by LayerD or by a profile switch, cancels an armed Pick
@@ -742,4 +1074,6 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(escape_and_edit_end_reach_both_modes),
     LAYERC_TEST_CASE(closing_main_window_closes_tool_windows_and_edit),
     LAYERC_TEST_CASE(switching_or_closing_profile_ends_edit),
+    LAYERC_TEST_CASE(remove_prompts_keep_pinned_target_during_remote_drag),
+    LAYERC_TEST_CASE(targeted_popups_reject_stale_remote_drag),
     LAYERC_TEST_CASE(preview_corner_frame_and_strip))

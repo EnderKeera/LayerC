@@ -161,6 +161,7 @@ struct EditorAppTestAccess {
   static ContextBrowser *panels(EditorApp &app) {
     return app.panel_page_ ? app.panel_page_->panels_ : nullptr;
   }
+  static PanelPage &panel_page(EditorApp &app) { return *app.panel_page_; }
   static Fl_Group *panel_fields(EditorApp &app) {
     return app.panel_page_ ? app.panel_page_->panel_fields_ : nullptr;
   }

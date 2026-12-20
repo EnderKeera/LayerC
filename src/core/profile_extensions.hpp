@@ -62,22 +62,15 @@ known_profile_fields(const ProfileObject kind,
   return {};
 }
 
-// The one item-color parser: only a string that parses as #RRGGBB
-// yields a typed color. Shared by read_item and the classification
-// predicate below so the typed field and the preserved extension can
-// never disagree about the same JSON value.
+// Only #RRGGBB strings are typed item colors.
 inline std::optional<std::uint32_t> parse_item_color(
     const json::Value &value) noexcept {
   if (!value.is_string()) return std::nullopt;
   return json::parse_color_text(value.as_string());
 }
 
-// The single field-classification predicate. Item `color` is known
-// only when parse_item_color accepts the value; every other JSON value
-// under that name is an extension preserved unchanged. All other known
-// names classify by name alone. Shared by unknown_profile_fields,
-// with_profile_extensions and validate_extensions so parsing,
-// serialization and validation agree.
+// Schema 5 also permits an extension named color. Preserve non-RGB
+// values unchanged; all other fields classify by name alone.
 inline bool is_known_profile_field(const ProfileObject kind,
                                    const std::string_view key,
                                    const json::Value &value,

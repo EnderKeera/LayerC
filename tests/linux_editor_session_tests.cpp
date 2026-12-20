@@ -372,6 +372,90 @@ void field_parser_contracts() {
              editor::format_rgb(0xAB12EFU) == "#AB12EF",
          "display formatting round-trips values and names the physical binding");
 }
+
+// R5: removing the only cooldown of a companion-mapped panel must be
+// refused before history, generation or durable bytes change. Nothing
+// else blocks the removal (no automation references either cooldown),
+// and an independent second bar stays removable.
+void companion_cooldown_removal_refused() {
+  Fixture fixture;
+  auto &profile = fixture.profile;
+  core::CooldownDefinition second;
+  second.id = "second";
+  second.name = "Second";
+  second.duration = core::Milliseconds(3000);
+  profile.cooldowns.push_back(second);
+  // Removing either cooldown must leave a valid binding for the other.
+  profile.bindings.push_back({.cooldown_id = second.id,
+      .chord = core::InputChord{{{core::InputDevice::keyboard, 0x13, 0}}}});
+  core::Panel second_panel;
+  second_panel.id = "second-panel";
+  second_panel.name = "Second panel";
+  second_panel.style = core::PanelStyle::bar;
+  second_panel.bar = editor::new_bar_appearance();
+  second_panel.anchor_x = 0.5;
+  second_panel.anchor_y = 0.75;
+  second_panel.cooldown_ids = {second.id};
+  profile.panels.push_back(second_panel);
+  core::CompanionProfile companion;
+  companion.profile_id = profile.id;
+  core::CompanionSlotMapping slot;
+  slot.slot_index = 0;
+  slot.panel_id = "main";
+  companion.slots.push_back(slot);
+  core::VisualProfile visual;
+  visual.profile_id = profile.id;
+  expect(platform::write_profile_bundle(
+             fixture.path, profile,
+             platform::ProfileModuleIntents{visual, platform::RemoveModule{},
+                                            companion})
+             .ok(),
+         "store a companion mapped to the one-cooldown first panel");
+  editor::EditorSession session(fixture.directory);
+  if (!expect(!session.open(0), "open the companion-mapped bundle")) return;
+  const auto before = session.document().profile();
+  const auto generation = session.edit_generation();
+  const auto can_undo = session.can_undo();
+  const auto companion_path = platform::companion_sidecar_path(fixture.path);
+  const auto base_bytes = layerc::test::read_file(fixture.path);
+  const auto companion_bytes = layerc::test::read_file(companion_path);
+  if (!expect(base_bytes && companion_bytes,
+              "capture durable bytes before the removal")) return;
+  const auto refused = session.remove_cooldown("ability");
+  expect(refused &&
+             refused->find("companion") != std::string::npos &&
+             session.document().profile() == before &&
+             session.can_undo() == can_undo &&
+             session.edit_generation() == generation &&
+             layerc::test::read_file(fixture.path) == base_bytes &&
+             layerc::test::read_file(companion_path) == companion_bytes,
+         "R5: removing the companion-mapped cooldown is refused, "
+         "mentioning the companion, before profile, history, generation "
+         "or bytes change: " +
+             refused.value_or("-"));
+  expect(!session.remove_cooldown(second.id),
+         "R5: the unmapped independent cooldown can be removed");
+  expect(session.document().profile().panels.size() == 1 &&
+             session.document().profile().panels.front().id == "main" &&
+             session.document().profile().cooldowns.size() == 1 &&
+             session.document().profile().cooldowns.front().id == "ability",
+         "only the second bar and its cooldown are gone");
+  expect(session.save([] { return true; }).saved(),
+         "save the accepted removal");
+  const auto reopened = load(fixture.path);
+  expect(reopened &&
+             reopened->modules.get<core::CompanionModule>().usable() &&
+             *reopened->modules.get<core::CompanionModule>().profile() ==
+                 companion &&
+             reopened->profile.panels.size() == 1 &&
+             reopened->profile.cooldowns.size() == 1,
+         "R5: save/reopen retains the companion mapping");
+  editor::EditorSession reopened_session(fixture.directory);
+  expect(!reopened_session.open_path(fixture.path) &&
+             reopened_session.document().profile() ==
+                 session.document().profile(),
+         "a fresh session reopens the retained companion bundle");
+}
 // Calibration is prepared once into a typed value: preparation is inert and
 // the accepted value applies without asking the shared-choice dialog again.
 } // namespace
@@ -500,4 +584,5 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(drafts_and_history),
                  LAYERC_TEST_CASE(calibration_assets_publish_with_bundle_and_survive_undo),
                  LAYERC_TEST_CASE(calibration_prepare_is_inert_and_accepts_once),
                  LAYERC_TEST_CASE(calibration_assets_and_stale_tokens),
+                 LAYERC_TEST_CASE(companion_cooldown_removal_refused),
                  LAYERC_TEST_CASE(field_parser_contracts))

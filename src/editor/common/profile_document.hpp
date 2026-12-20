@@ -159,7 +159,7 @@ public:
   [[nodiscard]] std::optional<CooldownRemovalError>
   cooldown_removal_error(std::string_view id) const;
   [[nodiscard]] std::optional<CooldownRemovalError>
-  remove_cooldown(std::string_view id);
+  remove_cooldown(std::string_view id, const core::CompanionProfile *companion = nullptr);
 
   // An invalid module without a parsed profile (see ProfileBundle).
   [[nodiscard]] bool has_unreadable_module() const noexcept {

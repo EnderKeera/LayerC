@@ -333,6 +333,7 @@ bool PanelItemsControls::select() {
   app_.session.end_text_edit();
   selection_ = selected();
   sync_cooldown_view();
+  app_.redraw_preview();
   update_reasons();
   app_.update_menus();
   return true;

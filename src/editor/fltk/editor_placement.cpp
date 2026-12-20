@@ -154,8 +154,8 @@ void EditorApp::end_placement(const StatusKind kind, const std::string &status) 
 
 void EditorApp::update_position_button() {
   // Another or no profile: the edit session ends with the placement.
-  if (on_window_live_ && !placement_active()) {
-    end_on_window(true);
+  if ((placement_ || on_window_live_) && !placement_active()) {
+    if (on_window_live_) end_on_window(true);
     placement_.reset();
     placement_profile_.clear();
   }

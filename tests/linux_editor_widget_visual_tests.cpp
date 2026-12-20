@@ -1,4 +1,5 @@
 #include "linux_editor_widget_fixture.hpp"
+#include "accessible_widgets.hpp"
 #include <cstring>
 #include "platform/editor_options.hpp"
 #ifdef _WIN32
@@ -216,12 +217,12 @@ void visual_page_history_and_cancel() {
   if constexpr (editor::windows_editor_keys) {
     expect(app.session.document().profile().visual_runtime == core::VisualRuntime::isolated &&
                std::string_view(visual_control<Fl_Multiline_Output>(app,
-                   "Visual availability / preservation").value()).find("Job-bounded worker") != std::string_view::npos,
+                   "Details").value()).find("Job-bounded worker") != std::string_view::npos,
            "Windows isolated runtime is retained and explains the worker");
   } else {
     expect(app.session.document().profile().visual_runtime == core::VisualRuntime::isolated &&
             std::string(visual_control<Fl_Multiline_Output>(app,
-                "Visual availability / preservation").value()).find("Unavailable:") != std::string::npos,
+                "Details").value()).find("Unavailable:") != std::string::npos,
             "unsupported isolated runtime is retained with an explicit reason");
   }
   app.command(editor::EditorCommand::undo);
@@ -594,8 +595,22 @@ void visual_text_fits_measured_heights() {
   editor::EditorApp app;
   show(app);
   using Access = editor::EditorAppTestAccess;
-  auto &summary = visual_control<Fl_Multiline_Output>(app, "Visual assignment");
-  auto &hint = visual_control<Fl_Multiline_Output>(app, "Visual availability / preservation");
+  auto &summary = visual_control<Fl_Multiline_Output>(app, "Assignment");
+  auto &hint = visual_control<Fl_Multiline_Output>(app, "Details");
+  expect(editor::accessibility::accessible_name(summary) ==
+                 std::optional<std::string>("Visual assignment") &&
+             editor::accessibility::accessible_name(hint) ==
+                 std::optional<std::string>("Visual availability / preservation"),
+         "side outputs keep their accessible names under the short labels");
+  expect(summary.align() == FL_ALIGN_LEFT && hint.align() == FL_ALIGN_LEFT,
+         "both side outputs carry left-aligned labels");
+  auto *duration = Access::active_duration(app);
+  const auto duration_name = duration ? editor::accessibility::accessible_name(*duration)
+                                      : std::optional<std::string>{};
+  expect(duration && duration->align() == FL_ALIGN_LEFT && duration->label() &&
+             std::string_view(duration->label()) == "Active duration" &&
+             duration_name && *duration_name == "Active duration (seconds; 0 = off)",
+         "Active duration keeps its label and preserved accessible name");
   const std::vector<Fl_Multiline_Output *> texts{&summary, &hint};
   struct LineProbe final : Fl_Multiline_Output {
     using Fl_Multiline_Output::Fl_Multiline_Output;

@@ -437,10 +437,14 @@ void linux_editor_pending_automation_status_contracts() {
   show(app);
   const auto generation = app.session.edit_generation();
   const auto disk = layerc::test::read_file(fixture.path);
+  const bool advanced = app.advanced_shown();
+  app.set_advanced_shown(true);
+  expect(app.command_enabled(editor::EditorCommand::add_mouse), "test a visible mouse selector");
   Access::duration(app)->value("bad");
   app.field_changed(Access::duration(app));
   Access::capture(app, {{{layerc::core::InputDevice::keyboard, 31, 0}}});
   app.command(editor::EditorCommand::add_mouse);
+  app.set_advanced_shown(advanced);
   expect(Access::pending(app) && app.session.edit_generation() == generation && !app.session.can_undo() &&
          std::string_view(Access::duration(app)->value()) == "bad" &&
          layerc::test::read_file(fixture.path) == disk, "binding refuses invalid fields");

@@ -1,4 +1,9 @@
 #include "linux_editor_dialog_fixture.hpp"
+#include <FL/fl_draw.H>
+#include "kit/metrics.hpp"
+#include "main_layout.hpp"
+#include "kit/text_scale.hpp"
+#include "platform/editor_options.hpp"
 
 namespace {
 using namespace std::chrono_literals;
@@ -550,6 +555,52 @@ void panel_contrast_line_follows_colors() {
       "Border is 1.1:1 on Background; aim for 3:1.";
   expect(line->visible() && line->label() && faint == line->label() && described(faint),
          "faint colours show the exact line and describe all four colour fields");
+  // The three-pair warning must fit wrapped at the minimum wide slot
+  // (260 scaled) at body 12, body 14 and 130% text scale: place() sizes
+  // the line from its measured wrapped height and aligns the mark with
+  // its first line. Restore style and layout afterwards.
+  {
+    auto *mark = Access::contrast_mark(app);
+    auto *group = Access::panel_fields(app);
+    const auto original_size = line->labelsize();
+    const int original_body = editor::kit::body();
+    const int original_scale = editor::current_editor_text_scale();
+    const auto fits_at_minimum_slot = [&](const char *what) {
+      const int slot_min = editor::kit::metric(editor::kit::Metric::slot_min);
+      line->labelsize(editor::kit::body());
+      editor::RowFlow measure(0, 0, slot_min, false);
+      Access::panel_page(app).place(measure, false);
+      editor::RowFlow place(0, 0, slot_min, true);
+      place.set_bottom(measure.y());
+      Access::panel_page(app).place(place, false);
+      fl_font(line->labelfont(), line->labelsize());
+      int measured_w = line->w(), measured_h = 0;
+      fl_measure(faint.c_str(), measured_w, measured_h, 1);
+      expect(group && group->w() == slot_min && place.y() == measure.y() &&
+                 line->y() + line->h() <= group->y() + group->h() &&
+                 line->visible() && line->label() && faint == line->label() &&
+                 measured_w <= line->w() && measured_h <= line->h() &&
+                 mark && mark->y() == line->y() && mark->h() == fl_height() &&
+                 mark->x() + mark->w() <= line->x(),
+             what);
+    };
+    editor::kit::set_body(12);
+    fits_at_minimum_slot("the three-pair warning fits wrapped at the minimum slot, body 12");
+    editor::kit::set_body(14);
+    fits_at_minimum_slot("the three-pair warning fits wrapped at the minimum slot, body 14");
+    editor::kit::set_body(original_body);
+    editor::kit::apply_text_scale(130);
+    app.relayout_main();
+    Fl::check();
+    fits_at_minimum_slot("the three-pair warning fits wrapped at the minimum slot, 130% text");
+    editor::kit::apply_text_scale(original_scale);
+    editor::kit::set_body(original_body);
+    line->labelsize(original_size);
+    app.relayout_main();
+    Fl::check();
+    expect(line->visible() && line->label() && faint == line->label() && described(faint),
+           "restoring body and text scale keeps the exact warning and descriptions");
+  }
   fields[0]->value("#12"); app.field_changed(fields[0]);
   expect(line->visible() && line->label() && faint == line->label(),
          "an unparsable colour keeps the last line");

@@ -316,6 +316,70 @@ void activate_menu(Fl_Menu_ &menu, const char *path) {
   const auto item = menu_item(menu, path);
   item.do_callback(&menu);
 }
+void hidden_binding_and_last_cooldown_commands() {
+  using Access = editor::EditorAppTestAccess;
+  using Command = editor::EditorCommand;
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
+  const bool advanced = app.advanced_shown();
+  auto &menus = *Access::menus(app);
+  auto &bar = menus.bar();
+  const auto before = app.session.document().profile();
+  const auto generation = app.session.edit_generation();
+  const auto disk = layerc::test::read_file(fixture.path);
+  const auto blocked = [&](Command command) {
+    const auto path = editor::command_spec(command).menu_path;
+    const int index = bar.find_index(path);
+    expect(index >= 0 && !menu_item(bar, path).active() && !app.command_enabled(command) &&
+               !editor::a11y::description({&bar, editor::a11y::TargetKind::menu_item, index}).empty(),
+           std::string(path) + " is disabled with an accessible reason");
+    activate_menu(bar, path);
+    app.command(command);
+  };
+  app.set_advanced_shown(false);
+  {
+    Answer cancel("Cancel");
+    blocked(Command::delete_cooldown);
+    expect(!cancel.delivered() && !Access::remove_cooldown(app)->active(),
+           "no confirmation is offered for the last cooldown");
+  }
+  blocked(Command::add_keyboard);
+  blocked(Command::add_mouse);
+  expect(menus.shortcut('3', FL_CTRL) && Fl::focus() == Access::capture_key_button(app) &&
+             app.command_enabled(Command::capture_binding),
+         "Ctrl+3 focuses Capture key when advanced settings are hidden");
+  app.set_advanced_shown(true);
+  Access::key_code(app)->value("43");
+  Access::mouse_button(app)->value(5);
+  auto *bindings = Access::bindings(app);
+  bindings->value(1);
+  app.selection_changed(bindings);
+  expect(app.command_enabled(Command::delete_binding), "the visible binding can be removed");
+  app.set_advanced_shown(false);
+  blocked(Command::delete_binding);
+  blocked(Command::add_keyboard);
+  blocked(Command::add_mouse);
+  app.set_advanced_shown(true);
+  app.panel_item_noncooldown_selected();
+  blocked(Command::delete_binding);
+  blocked(Command::add_keyboard);
+  blocked(Command::add_mouse);
+  activate_menu(bar, "&Edit/Re&name cooldown");
+  expect(Access::cooldown_name(app)->visible_r() && Fl::focus() == Access::cooldown_name(app),
+         "Rename restores hidden fields and focuses the selected cooldown");
+  app.panel_item_noncooldown_selected();
+  Fl::focus(Access::panels(app));
+  expect(menus.shortcut(FL_F + 2, 0) && Fl::focus() == Access::cooldown_name(app) &&
+             Access::cooldown_name(app)->visible_r(),
+         "F2 also restores and focuses the hidden cooldown name");
+  expect(app.session.document().profile() == before && app.session.edit_generation() == generation &&
+             !app.session.can_undo() && disk && layerc::test::read_file(fixture.path) == disk,
+         "hidden and last-row commands change no history, generation or stored data");
+  app.set_advanced_shown(advanced);
+  Access::window(app).hide();
+}
 void menus_follow_document_history_and_context() {
   Fixture fixture;
   editor::EditorApp app; show(app);
@@ -385,6 +449,9 @@ void menus_follow_document_history_and_context() {
   }
   expect(editor::EditorAppTestAccess::menus(app)->shortcut('2', FL_CTRL),
          "Ctrl+2 focuses the cooldowns page through the shortcut");
+  const bool advanced = app.advanced_shown();
+  app.set_advanced_shown(true);
+  expect(menu_item(bar, "&Edit/Bindin&gs/Add &mouse").active(), "test a visible binding chooser");
   const auto generation = app.session.edit_generation();
   const auto stored = layerc::test::read_file(app.session.document().path());
   editor::EditorAppTestAccess::duration(app)->value("nan"); app.field_changed(editor::EditorAppTestAccess::duration(app));
@@ -397,6 +464,7 @@ void menus_follow_document_history_and_context() {
          "menu binding and navigation preserve invalid input, history and stored bytes");
   activate_menu(bar, "&Edit/&Undo");
   expect(std::string(editor::EditorAppTestAccess::duration(app)->value()) != "nan", "menu Undo explicitly discards invalid text");
+  app.set_advanced_shown(advanced);
   editor::EditorAppTestAccess::window(app).hide();
 }
 void context_rows_and_fixed_menu_geometry() {
@@ -493,18 +561,22 @@ void context_rows_and_fixed_menu_geometry() {
          "a disabled empty-area callback cannot duplicate the previous selection");
   editor::EditorAppTestAccess::menus(app)->configure_context(context, editor::EditorMenuContext::cooldowns, true);
   expect(menu_item(context, "&Add").active() && menu_item(context, "Dupli&cate").active() &&
-             menu_item(context, "Re&name").active() && menu_item(context, "Re&move...").active() &&
+             menu_item(context, "Re&name").active() && !menu_item(context, "Re&move...").active() &&
              menu_item(context, "Edit gr&oups...").active() &&
              menu_item(context, "Dupli&cate").shortcut() ==
                  (editor::windows_editor_keys ? (FL_CTRL | 'd') : 0) &&
              menu_item(context, "Re&name").shortcut() == FL_F + 2 &&
              menu_item(context, "Re&move...").shortcut() ==
                  (editor::windows_editor_keys ? FL_Delete : 0),
-         "selected cooldown context offers its commands with F2/Delete shown");
+         "selected last cooldown shows F2/Delete but cannot be removed");
   const auto before = app.session.document().profile().cooldowns.size();
   activate_menu(context, "&Add");
   expect(app.session.document().profile().cooldowns.size() == before + 1,
          "context Add uses the same validated command as the button");
+  editor::EditorAppTestAccess::menus(app)->configure_context(context, editor::EditorMenuContext::cooldowns, true);
+  expect(menu_item(context, "Re&move...").active() && menu_item(bar, "&Edit/Re&move cooldown...").active() &&
+             editor::EditorAppTestAccess::remove_cooldown(app)->active(),
+         "adding a second cooldown enables removal everywhere");
   expect(editor::EditorAppTestAccess::menus(app)->shortcut('2', FL_CTRL),
          "Ctrl+2 shows the cooldowns page before Rename");
   Fl::focus(editor::EditorAppTestAccess::name(app));
@@ -987,13 +1059,14 @@ void preview_focus_nudge_and_reading_order() {
   // wrapped height, and creation/tree order mirrors the layout order.
   auto *hint = Access::drag_hint(app);
   auto *contrast = Access::contrast_mark(app);
+  const std::string expected_hint =
+      std::string("Drag the bar in the preview, or nudge it with the arrow keys.") +
+      (Access::direct_drag(app) ? " Direct drag works during Position on window." : "");
   expect(hint && contrast && hint->visible() && Access::panel_tab(app)->contains(hint) &&
              hint->y() > Access::show_text(app)->y() &&
              hint->y() > Access::hide_ready(app)->y() &&
              contrast->y() >= hint->y() + hint->h() && hint->h() > 0 &&
-             std::string_view(hint->label()) ==
-                 "Drag the bar in the preview, or nudge it with the arrow keys. "
-                 "Direct drag works during Position on window.",
+             std::string_view(hint->label()) == expected_hint,
          "the exact drag hint shows wrapped last-but-one, before the contrast line");
   auto *panel_fields = Access::panel_fields(app);
   const auto field_index = [&](const Fl_Widget *widget) {
@@ -1240,6 +1313,7 @@ int main() {
   LAYERC_TEST_CASE(automation_window_measured_layout),
   LAYERC_TEST_CASE(profile_note_reason_and_wide_strip),
   LAYERC_TEST_CASE(visual_text_fits_measured_heights),
+  LAYERC_TEST_CASE(hidden_binding_and_last_cooldown_commands),
   LAYERC_TEST_CASE(menus_follow_document_history_and_context),
   LAYERC_TEST_CASE(context_rows_and_fixed_menu_geometry),
   LAYERC_TEST_CASE(document_shortcuts_and_native_text_keys),

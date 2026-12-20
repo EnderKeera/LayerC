@@ -350,7 +350,7 @@ EditorSession::set_visual_runtime(const core::VisualRuntime runtime) {
 
 std::optional<std::string> EditorSession::remove_cooldown(const std::string_view id) {
   if (!opened_) return "No profile is open.";
-  if (const auto error = document_.remove_cooldown(id)) return error->message;
+  if (const auto error = document_.remove_cooldown(id, companion_.profile())) return error->message;
   mark_changed();
   return std::nullopt;
 }

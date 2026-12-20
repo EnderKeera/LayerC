@@ -102,8 +102,7 @@ private:
   Fl_Input *label_{}, *maximum_{}, *flash_{}, *interval_{};
   Fl_Check_Button *custom_label_{}, *use_panel_fill_{};
   Fl_Button *primary_{};
-  // Unset draws the panel fill; choosing the fill for an unset item keeps
-  // it unset so the item follows later fill changes.
+  // Unset follows the panel fill. Accepting a color pins it, even if equal.
   kit::ColorButton *color_{};
   std::optional<std::uint32_t> item_color_;
   ItemPreview *preview_{};

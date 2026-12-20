@@ -2,6 +2,8 @@
 
 #include "editor_geometry.hpp"
 
+#include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -31,6 +33,24 @@ enum class EditorMenuContext { profiles, cooldowns, bindings, panels, panel_item
 
 inline constexpr unsigned context_bit(const EditorMenuContext context) noexcept {
   return 1U << static_cast<unsigned>(context);
+}
+
+// Both popup tracking and confirmation pump events. A non-final remote
+// anchor can change the selected row without changing the edit generation.
+struct EditorRowTarget {
+  EditorMenuContext context;
+  std::filesystem::path path;
+  std::uint64_t generation;
+  std::string id;
+
+  [[nodiscard]] static std::optional<EditorRowTarget>
+  selected(const EditorApp &app, EditorMenuContext context);
+  [[nodiscard]] bool current(const EditorApp &app) const;
+  bool operator==(const EditorRowTarget &) const = default;
+};
+
+[[nodiscard]] constexpr const char *cooldown_removal_reason(std::size_t count) {
+  return count <= 1 ? "A profile needs at least one cooldown." : "";
 }
 
 struct EditorCommandSpec {

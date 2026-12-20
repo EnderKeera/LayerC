@@ -170,6 +170,7 @@ public:
   [[nodiscard]] int list_region_minimum() const;
   void place_fields(RowFlow &flow);
   [[nodiscard]] Fl_Group *fields_group() const { return cooldown_fields_; }
+  [[nodiscard]] Fl_Button *capture_key_button() const { return capture_key_; }
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
 private:
@@ -182,7 +183,6 @@ private:
   [[nodiscard]] Fl_Choice *recovery() const { return recovery_; }
   [[nodiscard]] Fl_Choice *retrigger() const { return retrigger_; }
   [[nodiscard]] Fl_Output *binding_output() const { return binding_; }
-  [[nodiscard]] Fl_Button *capture_key_button() const { return capture_key_; }
   [[nodiscard]] Fl_Button *capture_hid_button() const { return capture_hid_; }
   [[nodiscard]] Fl_Output *cooldown_id_output() const { return cooldown_id_; }
   [[nodiscard]] Fl_Output *groups_output() const { return groups_; }
@@ -195,6 +195,7 @@ private:
   Fl_Input *cooldown_name_{};
   kit::NumberField *duration_{};
   Fl_Input *active_duration_{};
+  Fl_Box *active_hint_{};
   Fl_Input *charges_{};
   Fl_Choice *recovery_{};
   Fl_Choice *retrigger_{};

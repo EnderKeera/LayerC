@@ -105,12 +105,7 @@ split_grouped_bars(layerc::core::GameProfile &profile, const long target_height)
                             (static_cast<double>(index) - (count - 1.0) / 2.0) * offset,
                         0.0, 1.0);
     };
-    // One order/offset/ID loop for both source forms; only the source
-    // selection and the single-entry assignment differ. The template
-    // panel has its typed items and legacy vector cleared once, outside
-    // the loop, so no iteration copies the full typed list. Typed items
-    // are authoritative (metadata and extensions preserved; the
-    // serializer re-derives the legacy projection).
+    // Typed items own metadata and extensions; the serializer derives the legacy projection.
     auto bar = panel;
     bar.items.reset();
     bar.cooldown_ids.clear();
@@ -122,9 +117,9 @@ split_grouped_bars(layerc::core::GameProfile &profile, const long target_height)
       auto result = bar;
       std::string cooldown;
       if (typed) {
-        const auto item = panel.items->at(index);
+        const auto &item = panel.items->at(index);
         cooldown = std::get<layerc::core::CooldownItem>(item.content).cooldown_id;
-        result.items = std::vector<layerc::core::OverlayItem>{item};
+        result.items.emplace().push_back(item);
       } else {
         cooldown = panel.cooldown_ids[index];
         result.cooldown_ids = {cooldown};

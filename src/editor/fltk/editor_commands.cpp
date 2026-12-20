@@ -15,6 +15,7 @@
 #include "profile_edit.hpp"
 #include "profile_mutations.hpp"
 #include "prompt_dialog.hpp"
+#include "literal_text.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Group.H>
@@ -111,30 +112,48 @@ bool focus_first_input(Fl_Group *group) {
   return false;
 }
 
-bool focus_button_with_label(Fl_Group *group, const char *needle) {
-  if (group == nullptr)
-    return false;
-  for (int index = 0; index < group->children(); ++index) {
-    auto *child = group->child(index);
-    if (child == nullptr)
-      continue;
-    if (!child->visible())
-      continue;
-    if (auto *nested = child->as_group()) {
-      if (focus_button_with_label(nested, needle))
-        return true;
-      continue;
-    }
-    const char *label = child->label();
-    if (label != nullptr && std::string(label).find(needle) != std::string::npos) {
-      if (focus_and_reveal(*child))
-        return true;
-    }
+std::optional<EditorRowTarget> confirm_removal(EditorApp &app, Context context) {
+  if (!app.apply_fields()) return std::nullopt;
+  app.session.end_text_edit();
+  const auto target = EditorRowTarget::selected(app, context);
+  if (!target) return std::nullopt;
+  const auto &profile = app.session.document().profile();
+  const bool panel = context == Context::panels;
+  const auto name = review_text(panel ? profile.panels[*app.panel_index()].name
+                                      : profile.cooldowns[*app.cooldown_index()].name);
+  if (!confirm_prompt(app.main_window(), panel ? "Remove panel" : "Remove cooldown",
+                      panel ? "Remove panel “" + name + "”? Module references can block this edit."
+                            : "Remove cooldown “" + name + "”, its bindings and memberships?",
+                      "Remove"))
+    return std::nullopt;
+  if (!target->current(app)) {
+    app.report(StatusKind::warning, "The profile or selection changed. Nothing was removed.");
+    return std::nullopt;
   }
-  return false;
+  return target;
 }
 
 } // namespace
+
+std::optional<EditorRowTarget>
+EditorRowTarget::selected(const EditorApp &app, const EditorMenuContext context) {
+  if (!app.session.has_document()) return std::nullopt;
+  const auto &document = app.session.document();
+  if (context == EditorMenuContext::panels) {
+    if (const auto index = app.panel_index())
+      return EditorRowTarget{context, document.path(), app.session.edit_generation(),
+                             document.profile().panels[*index].id};
+  } else if (context == EditorMenuContext::cooldowns) {
+    if (const auto index = app.cooldown_index())
+      return EditorRowTarget{context, document.path(), app.session.edit_generation(),
+                             document.profile().cooldowns[*index].id};
+  }
+  return std::nullopt;
+}
+
+bool EditorRowTarget::current(const EditorApp &app) const {
+  return selected(app, context) == *this;
+}
 
 // The single command table. Each row's lambdas are captureless so they decay to
 // the plain function pointers the spec stores; being members of this friend
@@ -403,17 +422,13 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        +[](EditorApp &app) { app.cooldown_page_->focus_name(); }},
       {EditorCommand::delete_cooldown, "&Edit/Re&move cooldown...",
        "Re&move cooldown...", 0, 0, 0, cooldowns, cooldowns,
-       +[](const EditorApp &app) { return app.cooldown_index().has_value(); },
+       +[](const EditorApp &app) {
+         return app.cooldown_index().has_value() &&
+                !*cooldown_removal_reason(app.session.document().profile().cooldowns.size());
+       },
        +[](EditorApp &app) {
-         if (!app.session.has_document()) {
-           app.report(StatusKind::failure, "Create or select a profile first.");
-           return;
-         }
-         if (!app.apply_fields()) return;
-         app.session.end_text_edit();
-         if (confirm_prompt(app.main_window(), "Remove cooldown",
-                            "Remove this cooldown, its bindings and memberships?", "Remove"))
-           app.changed(app.session.remove_cooldown(app.cooldown_id_));
+         if (const auto target = confirm_removal(app, Context::cooldowns))
+           app.changed(app.session.remove_cooldown(target->id));
        }},
       {EditorCommand::cooldown_groups, "&Edit/Edit gr&oups...",
        "Edit gr&oups...", 0, 0, FL_MENU_DIVIDER, cooldowns, 0,
@@ -498,7 +513,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::add_keyboard, "&Edit/Bindin&gs/Add &key", "Add &key", 0, 0, 0,
        bindings, 0,
        +[](const EditorApp &app) {
-         return app.session.has_document() && app.cooldown_index().has_value();
+         return app.binding_tab && app.binding_tab->visible() && app.cooldown_index().has_value();
        },
        +[](EditorApp &app) {
          const auto selected = app.cooldown_index();
@@ -522,7 +537,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::add_mouse, "&Edit/Bindin&gs/Add &mouse", "Add &mouse", 0, 0, 0,
        bindings, 0,
        +[](const EditorApp &app) {
-         return app.session.has_document() && app.cooldown_index().has_value();
+         return app.binding_tab && app.binding_tab->visible() && app.cooldown_index().has_value();
        },
        +[](EditorApp &app) {
          const auto selected = app.cooldown_index();
@@ -599,7 +614,8 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::delete_binding, "&Edit/Bindin&gs/&Remove binding",
        "&Remove binding", 0, 0, 0, bindings, bindings,
        +[](const EditorApp &app) {
-         return app.session.has_document() && app.binding_index_ >= 0 &&
+         return app.binding_tab && app.binding_tab->visible() && app.session.has_document() &&
+                app.binding_index_ >= 0 &&
                 static_cast<std::size_t>(app.binding_index_) <
                     app.session.document().profile().bindings.size();
        },
@@ -633,16 +649,9 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        "&Remove panel...", 0, 0, 0, panels, panels,
        +[](const EditorApp &app) { return app.panel_index().has_value(); },
        +[](EditorApp &app) {
-         if (!app.session.has_document()) {
-           app.report(StatusKind::failure, "Create or select a profile first.");
-           return;
-         }
-         if (!app.apply_fields()) return;
-         app.session.end_text_edit();
-         if (confirm_prompt(app.main_window(), "Remove panel",
-                            "Remove this panel? Module references can block this edit.", "Remove"))
+         if (const auto target = confirm_removal(app, Context::panels))
            app.changed(app.session.edit(
-               [&](auto &profile) { (void)remove_panel(profile, app.panel_id_); }));
+               [&](auto &profile) { (void)remove_panel(profile, target->id); }));
        }},
       {EditorCommand::panel_colors, "&Edit/Pane&ls/Choose &colors...",
        "Choose &colors...", 0, 0, 0, panels, panels,
@@ -675,7 +684,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          if (!app.advanced_shown()) {
            app.report(StatusKind::information,
                       "Show advanced settings to edit the binding list.");
-           focus_button_with_label(app.binding_tab, "Capture");
+           focus_and_reveal(*app.cooldown_page_->capture_key_button());
            return;
          }
          focus_first_input(app.binding_tab);

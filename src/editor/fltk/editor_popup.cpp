@@ -545,24 +545,24 @@ void track_editor_popup(Fl_Menu_ &owner, int title, const std::optional<EditorBo
     (void)owner.picked(owner.menu() + session.picked);
 }
 
-void EditorMenuBar::set_item_description(const void *const action, const std::string_view reason) {
-  description_action_ = reason.empty() ? nullptr : action;
-  description_ = reason;
+void EditorMenuReasons::set_item_description(const void *const action, const std::string_view reason) {
+  if (!action) reasons_.clear();
+  else if (reason.empty()) reasons_.erase(action);
+  else reasons_[action] = reason;
 }
 
-std::string_view EditorMenuBar::menu_item_description(const int index) const {
-  if (!description_action_ || description_.empty() || !menu() || index < 0 || index >= size())
-    return {};
-  const auto &item = menu()[index];
-  // Identity only, never dereferenced: a shifted or replaced row must not
-  // inherit another action's reason.
-  if (!item.label() || item.active() || item.user_data() != description_action_) return {};
-  return description_;
+std::string_view EditorMenuReasons::menu_item_description(const int index) const {
+  const auto *owner = dynamic_cast<const Fl_Menu_ *>(this);
+  if (!owner || !owner->menu() || index < 0 || index >= owner->size()) return {};
+  const auto &item = owner->menu()[index];
+  if (!item.label() || item.active()) return {};
+  const auto found = reasons_.find(item.user_data());
+  return found == reasons_.end() ? std::string_view{} : std::string_view{found->second};
 }
 
 void clear_editor_menu(Fl_Menu_ &owner) {
   if (tracks(owner)) tracking->cancel();
-  if (auto *bar = dynamic_cast<EditorMenuBar *>(&owner)) bar->set_item_description(nullptr, {});
+  if (auto *menu = dynamic_cast<EditorMenuReasons *>(&owner)) menu->set_item_description(nullptr, {});
   owner.clear();
 }
 

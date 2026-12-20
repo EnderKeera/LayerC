@@ -2,6 +2,8 @@
 #include "editor_style.hpp"
 #include "accessible_widgets.hpp"
 #include "literal_text.hpp"
+#include "item_preview.hpp"
+#include "layerc/core/panel_presentation.hpp"
 #include "layerc/core/panel_geometry.hpp"
 #include "layerc/core/utf8.hpp"
 #include "layerc/core/cooldown_engine.hpp"
@@ -105,16 +107,17 @@ PreviewCorner PanelPreview::corner() const {
     target_width = app_.placement()->width;
     target_height = app_.placement()->height;
   }
-  // The strip under the frame shows the selected panel at actual size: its
-  // height plus the label row and the gap under it.
+  // A tall panel gets a clipped 1:1 viewport, never more than half the
+  // corner. Reserve the caption separately so the item cannot cover it.
   int actual_height = 0;
   if (const auto index = app_.panel_index()) {
     const auto &panel = app_.session.document().profile().panels[*index];
     const auto view = present(panel);
     if (view.presentation.visible && !view.presentation.items.empty()) {
       const auto geometry = core::panel_geometry(view.panel, view.presentation.items.size());
-      actual_height = geometry.size.height + kit::metric(kit::Metric::profile_row) +
-          kit::metric(kit::Metric::gap_dialog);
+      const int label = kit::metric(kit::Metric::profile_row) + kit::metric(kit::Metric::gap_dialog);
+      if (h() / 2 > label)
+        actual_height = std::min(geometry.size.height + label, h() / 2);
     }
   }
   // The kit margin insets the frame (scaled), as on the Win32 canvas.
@@ -201,6 +204,10 @@ void PanelPreview::draw() {
     }
   }
   if (app_.session.has_document()) {
+    // A scaled panel may extend past the game edge, but the separate
+    // Actual size caption and viewport never belong to the drag surface.
+    if (view_corner.strip_height > 0)
+      fl_push_clip(x(), y(), w(), std::max(0, view_corner.strip_top - y()));
     const auto &profile = app_.session.document().profile();
     for (const auto &panel : profile.panels) {
       bool simulated = false;
@@ -229,6 +236,7 @@ void PanelPreview::draw() {
         fl_line_style(0);
       }
     }
+    if (view_corner.strip_height > 0) fl_pop_clip();
   }
   if (view_corner.strip_height > 0) {
     if (const auto index = app_.panel_index()) {
@@ -242,14 +250,31 @@ void PanelPreview::draw() {
                 std::max(w() - inset * 2, 1), kit::metric(kit::Metric::profile_row),
                 FL_ALIGN_LEFT | FL_ALIGN_TOP, nullptr, 0);
         const auto paint = overlay_preview_paint(view.panel, view.presentation.items);
-        // Clip to the inset strip, as the Win32 canvas does, so a bar wider
-        // than the corner stops at the margin instead of the widget edge.
-        fl_push_clip(x() + inset, view_corner.strip_top, std::max(w() - inset * 2, 0),
-                     view_corner.strip_height);
-        draw_overlay_paint(paint, x() + inset,
-                           view_corner.strip_top + kit::metric(kit::Metric::profile_row) +
-                               kit::metric(kit::Metric::gap_dialog),
-                           1.0);
+        const auto geometry = core::panel_geometry(view.panel, view.presentation.items.size());
+        std::optional<core::PanelRect> focus;
+        // Opaque and hidden rows need not occupy a presentation slot.
+        if (const auto row = app_.panel_page_->items().selected()) {
+          std::string id;
+          if (selected.items && *row < selected.items->size())
+            id = (*selected.items)[*row].id;
+          else if (!selected.items && *row < selected.cooldown_ids.size())
+            id = core::legacy_item_id(*row);
+          if (!id.empty()) {
+            const auto &items = view.presentation.items;
+            for (std::size_t i = 0; i < items.size() && i < geometry.items.size(); ++i)
+              if (items[i].item_id == id) {
+                focus = geometry.items[i];
+                break;
+              }
+          }
+        }
+        const int label = kit::metric(kit::Metric::profile_row) + kit::metric(kit::Metric::gap_dialog);
+        const int width = std::max(w() - inset * 2, 0);
+        const int height = view_corner.strip_height - label;
+        const auto [dx, dy] = preview_offset(width, height, geometry.size.width, geometry.size.height,
+                                              0.0, 0.0, focus);
+        fl_push_clip(x() + inset, view_corner.strip_top + label, width, height);
+        draw_overlay_paint(paint, x() + inset + dx, view_corner.strip_top + label + dy, 1.0);
         fl_pop_clip();
       }
     }
@@ -328,7 +353,9 @@ int PanelPreview::handle(int event) {
   if (event == FL_PUSH && Fl::event_button() == FL_LEFT_MOUSE) {
     take_focus();
     if (!app_.apply_fields()) return 1;
-    const auto frame = corner().frame;
+    const auto view_corner = corner();
+    if (view_corner.strip_height > 0 && Fl::event_y() >= view_corner.strip_top) return 1;
+    const auto &frame = view_corner.frame;
     for (const auto &panel : app_.session.document().profile().panels) {
       const auto view = present(panel);
       if (!view.presentation.visible) continue;

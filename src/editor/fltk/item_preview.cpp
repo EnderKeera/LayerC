@@ -46,13 +46,18 @@ namespace {
 }
 } // namespace
 
+std::pair<int, int> preview_offset(int width, int height, int panel_width,
+                                   int panel_height, double anchor_x, double anchor_y,
+                                   std::optional<core::PanelRect> focus) {
+  const auto rect = focus.value_or(core::PanelRect{});
+  return {axis_offset(width, panel_width, anchor_x, rect.left, rect.right, focus.has_value()),
+          axis_offset(height, panel_height, anchor_y, rect.top, rect.bottom, focus.has_value())};
+}
+
 std::pair<int, int> ItemPreview::paint_origin() const {
-  const bool has_focus = focus_.has_value();
-  const core::PanelRect focus = has_focus ? *focus_ : core::PanelRect{};
-  return {x() + axis_offset(w(), geometry_width_, anchor_x_, focus.left,
-                            focus.right, has_focus),
-          y() + axis_offset(h(), geometry_height_, anchor_y_, focus.top,
-                            focus.bottom, has_focus)};
+  const auto [dx, dy] = preview_offset(w(), h(), geometry_width_, geometry_height_,
+                                       anchor_x_, anchor_y_, focus_);
+  return {x() + dx, y() + dy};
 }
 
 void ItemPreview::draw() {

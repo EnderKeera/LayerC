@@ -27,6 +27,7 @@ public:
   void show(const core::GameProfile &profile, std::optional<std::size_t> panel);
   // No open document: no rows, no reasons, and the sidebar list inactive.
   void clear();
+  [[nodiscard]] std::optional<std::size_t> selected() const;
   void place(int x, int y, int width, int height);
   // Applies the selected row's kind to slots 1-2 (see EditorApp): a cooldown
   // row selects its cooldown, any other kind hides the cooldown groups.
@@ -46,7 +47,6 @@ private:
   // same row.
   bool select();
   void update_reasons();
-  [[nodiscard]] std::optional<std::size_t> selected() const;
   class ItemBrowser;
   EditorApp &app_;
   std::optional<std::size_t> selection_;

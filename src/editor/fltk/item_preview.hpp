@@ -12,6 +12,12 @@
 
 namespace layerc::editor {
 
+// Offset the 1:1 panel inside a viewport, centring a selected item on
+// overflowing axes without exposing space beyond either edge.
+[[nodiscard]] std::pair<int, int> preview_offset(int width, int height,
+    int panel_width, int panel_height, double anchor_x, double anchor_y,
+    std::optional<core::PanelRect> focus);
+
 // One static image of the edited panel, painted by the shared overlay
 // painter at 1:1 and clipped to the widget. The dialog owns the paint
 // list and refreshes it when fields or its Show/Backdrop choices change
