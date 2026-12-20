@@ -1,6 +1,8 @@
 #include "fltk_kit_geometry_fixture.hpp"
 #include "appearance_floor.hpp"
 #include "editor_color.hpp"
+#include "panel_items.hpp"
+#include "profile_document.hpp"
 
 #include <limits>
 
@@ -464,13 +466,27 @@ void item_preview_state(const core::GameProfile &profile) {
              "saves nothing");
     }
     {
-      double saved_flash{-1.0};
+      const auto original = make_opaque_profile();
+      editor::ProfileDocument document;
+      document.start_draft(original, editor::DraftOrigin::fresh);
+      core::AutomationProfile graph;
+      graph.profile_id = original.id;
+      graph.variables = {flag_variable};
+      const auto setup = document.edit_automation([&](auto &automation) {
+        automation = graph;
+        return std::nullopt;
+      }, editor::DocumentChangeKind::immediate);
+      expect(setup.accepted(), "R1: attach the indicator source");
       editor::PanelItemDialog dialog(
-          make_opaque_profile(), show_automation, std::nullopt,
-          [&](const editor::PanelItemDraft &accepted) {
-            if (const auto *item = std::get_if<core::IndicatorItem>(
-                    &accepted.item.content))
-              saved_flash = item->flash_hz;
+          document.profile(), document.automation(), std::nullopt,
+          [&](const editor::PanelItemDraft &accepted) -> std::optional<std::string> {
+            const auto result = document.edit_profile_and_automation(
+                [&](auto &base, auto &automation) -> std::optional<std::string> {
+                  if (const auto error = editor::add_panel_item(base, automation, 0, accepted.item))
+                    return error->message;
+                  return std::nullopt;
+                }, editor::DocumentChangeKind::immediate);
+            if (!result.accepted()) return result.message;
             return std::nullopt;
           });
       dialog.show();
@@ -492,9 +508,13 @@ void item_preview_state(const core::GameProfile &profile) {
       if (auto *primary = control<Fl_Button>(dialog, "&Add item"))
         primary->do_callback();
       Fl::check();
-      expect(saved_flash == 2.0,
-             "R1: saving beside an opaque sibling preserves the "
-             "indicator flash_hz");
+      const auto &items = document.profile().panels.front().items;
+      const auto *saved = items && items->size() == 3
+          ? std::get_if<core::IndicatorItem>(&items->back().content) : nullptr;
+      expect(saved && saved->flash_hz == 2.0 && items->at(1) == opaque_before,
+             "R1: saving beside an opaque sibling preserves the indicator flash_hz and raw sibling");
+      expect(document.undo() && document.profile() == original && document.automation() == graph,
+             "R1: one Undo restores the complete panel and retains the indicator source");
       dialog.hide();
     }
     {

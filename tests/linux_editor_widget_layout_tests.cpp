@@ -527,6 +527,9 @@ void profile_note_reason_and_wide_strip() {
              remove->y() + remove->h() == region_bottom() &&
              remove->y() - (list->y() + list->h()) == gap_d,
          "hiding the reason reclaims its row; buttons end at the region bottom");
+  // A successful autosave advances the generation pinned by Remove. Settle
+  // the add before confirming so this geometry test has an unchanged target.
+  expect(app.flush_autosave(), "the added cooldown is saved before removal");
   {
     Answer remove_answer("Remove");
     remove->do_callback();
@@ -534,7 +537,8 @@ void profile_note_reason_and_wide_strip() {
     expect(remove_answer.delivered(),
            "removing the added cooldown asks for confirmation");
   }
-  expect(reason->visible() && list->h() == one_h &&
+  expect(app.session.document().profile().cooldowns.size() == 1 &&
+             reason->visible() && list->h() == one_h &&
              reason->y() + reason->h() == region_bottom(),
          "the reason row returns to the region bottom at one cooldown");
   expect(preview && preview->visible_r() && preview->h() >= 2 * strip_h,

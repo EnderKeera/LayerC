@@ -14,7 +14,6 @@
 #include <FL/Fl.H>
 #include <FL/fl_draw.H>
 #include <algorithm>
-#include <cmath>
 #include <optional>
 #include <string>
 #include <vector>
