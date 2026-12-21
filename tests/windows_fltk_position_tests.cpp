@@ -197,13 +197,21 @@ void begin_toggle_and_preview_drag() {
   expect(drag->value() && fixture.edit.direct_drag == std::vector<bool>{true, false, true},
          "Direct Drag turns on again once the off is confirmed");
 
+  // This fixture does not show the window. Give it a wide client area even
+  // on a small CI desktop: a narrow layout hides the preview at zero width.
+  auto &window = Access::window(app);
+  window.resize(window.x(), window.y(), editor::kit::scaled(1500), editor::kit::scaled(900));
   auto &preview = *Access::preview(app);
+  if (!expect(preview.visible() && preview.w() > 0 && preview.h() > 0,
+              "wide layout exposes a drag surface")) return;
   const auto view = Access::preview_panel(app, fixture.panel());
   const auto geometry = core::panel_geometry(view.panel, view.presentation.items.size());
   const int actual_h = view.presentation.visible && !view.presentation.items.empty()
       ? geometry.size.height + editor::kit::metric(editor::kit::Metric::profile_row) +
             editor::kit::metric(editor::kit::Metric::gap_dialog)
       : 0;
+  if (!expect(actual_h > 0 && Access::preview_strip_height(app) == actual_h,
+              "the default panel has a full Actual size strip below the target")) return;
   const auto frame = editor::preview_corner(preview.x(), preview.y(), preview.w(), preview.h(),
       fixture.task.width, fixture.task.height, editor::kit::metric(editor::kit::Metric::margin),
       actual_h).frame;

@@ -103,6 +103,35 @@ std::filesystem::path menu_capture_dir() {
 #endif
 }
 
+// A short string at a small body size can have no fully covered pixels
+// under Xft. Compare the entire trailing slot against an independent draw
+// in the required ink, not a tolerance around the nearest gray pixel.
+bool matches_disabled_reason(const MenuPixels &actual, const EditorBounds slot,
+                             const kit::MenuInk &ink, const Fl_Menu_ &owner,
+                             const std::string &reason) {
+  if (slot.width <= 0 || slot.height <= 0) return false;
+  Fl_Image_Surface surface(slot.width, slot.height);
+  Fl_Surface_Device::push_current(&surface);
+  fl_rectf(0, 0, slot.width, slot.height, kit::fl_of(ink.fill));
+  fl_font(owner.textfont(), owner.textsize());
+  fl_color(kit::fl_of(ink.disabled));
+  const auto cues = fl_draw_shortcut;
+  fl_draw_shortcut = 0;
+  fl_draw(reason.c_str(), 0, 0, slot.width, slot.height, FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
+  fl_draw_shortcut = cues;
+  Fl_Surface_Device::pop_current();
+  const MenuPixels reference(surface);
+  bool visible = false;
+  for (int y = 0; y < slot.height; ++y) {
+    for (int x = 0; x < slot.width; ++x) {
+      const auto expected = reference.at(x, y);
+      if (expected > 0xFFFFFFU || actual.at(slot.x + x, slot.y + y) != expected) return false;
+      visible |= expected != ink.fill;
+    }
+  }
+  return visible;
+}
+
 void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::string &name,
                            const std::filesystem::path &capture) {
   const kit::MenuLabel label{"&Hamburg", FL_HELVETICA_BOLD, static_cast<Fl_Fontsize>(body)};
@@ -822,10 +851,9 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
           return count;
         };
         if (!reason.empty()) {
-          if (!expect(pixels.find("split-reason", tool_ink.disabled,
-                                  {strip_x, row.y, reason_right + 4 - strip_x, row.height})
-                           .has_value(),
-                      name + " disabled Split paints its reason in disabled ink"))
+          const EditorBounds slot{reason_right - reason_px, row.y, reason_px, row.height};
+          if (!expect(matches_disabled_reason(pixels, slot, tool_ink, owner, std::string(reason)),
+                      id + std::string(suffix) + " disabled Split paints its reason in disabled ink"))
             return;
           expect(label_x + label_px + inset <= reason_right - reason_px + 2,
                  name + " Split label and reason do not overlap");

@@ -237,8 +237,11 @@ void calibration_layout_viewport_contracts() {
   const HWND viewport = LayoutAccess::viewport(window);
   const HWND inner = LayoutAccess::inner(window);
   const HWND preview = GetDlgItem(body, IDC_CAL_PREVIEW);
-  expect(viewport != nullptr && inner != nullptr && IsWindowVisible(viewport) &&
-             GetParent(viewport) == dialog.handle &&
+  if (!viewport || !inner || !preview) {
+    expect(false, "the calibration viewport, inner content and preview must exist");
+    return;
+  }
+  expect(IsWindowVisible(viewport) && GetParent(viewport) == dialog.handle &&
              GetParent(inner) == viewport && GetParent(preview) == inner,
          "content lives in a visible inner content viewport");
   expect((GetWindowLongPtrW(viewport, GWL_EXSTYLE) &

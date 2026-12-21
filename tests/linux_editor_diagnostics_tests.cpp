@@ -161,6 +161,7 @@ void linux_editor_field_error_contracts() {
       auto &group = *width->parent();
       for (int i = 0; i < group.children(); ++i) {
         const auto *other = group.child(i);
+        if (other == nullptr) return false;
         if (other == width || !other->visible() || dynamic_cast<const Fl_Box *>(other) ||
             other->y() <= width->y() || other->x() >= width->x() + width->w() ||
             other->x() + other->w() <= width->x())

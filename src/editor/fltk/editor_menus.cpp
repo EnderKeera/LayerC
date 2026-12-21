@@ -37,6 +37,8 @@ constexpr Fl_Callback *text_size_callbacks[]{
 
 } // namespace
 
+Fl_Menu_Bar &EditorMenus::bar() const { return *bar_; }
+
 int EditorMenus::bar_height() noexcept {
   return kit::metric(kit::Metric::status_strip);
 }
@@ -159,9 +161,8 @@ void EditorMenus::update() {
     bar_->mode(index, spec.menu_flags | (enabled ? 0 : FL_MENU_INACTIVE) |
         (spec.command == EditorCommand::advanced_view && app_.advanced_shown()
              ? FL_MENU_VALUE : 0));
-    if (auto *described = dynamic_cast<EditorMenuReasons *>(bar_))
-      described->set_item_description(&actions_[static_cast<std::size_t>(spec.command)],
-                                      enabled ? std::string_view{} : disabled_reason(app_, spec.command));
+    bar_->set_item_description(&actions_[static_cast<std::size_t>(spec.command)],
+                               enabled ? std::string_view{} : disabled_reason(app_, spec.command));
   }
   for (std::size_t i = 0; i < text_scale_choices.size(); ++i) {
     const auto index = bar_->find_index(text_size_paths[i]);

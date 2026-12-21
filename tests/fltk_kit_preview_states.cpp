@@ -126,31 +126,32 @@ void item_preview_contrast(const core::GameProfile &profile) {
   }
 }
 
-void item_preview_state(const core::GameProfile &profile) {
-  core::AutomationProfile show_automation;
-  core::AutomationVariable count_variable;
-  count_variable.id = "count";
-  count_variable.type = core::AutomationValueType::integer;
-  count_variable.default_value = core::AutomationValue(std::int64_t{0});
-  core::AutomationVariable flag_variable;
-  flag_variable.id = "flag";
-  flag_variable.type = core::AutomationValueType::boolean;
-  flag_variable.default_value = core::AutomationValue(false);
-  show_automation.variables = {count_variable, flag_variable};
-  core::AutomationAction create_timer;
-  create_timer.kind = core::AutomationActionKind::create_timer;
-  create_timer.target = "tick";
-  core::AutomationRule timer_rule;
-  timer_rule.actions = {create_timer};
-  core::AutomationDefinition timer_definition;
-  timer_definition.id = "timer-rule";
-  timer_definition.rules = {timer_rule};
-  show_automation.automations = {timer_definition};
-  core::GameProfile active_profile = profile;
-  if (!active_profile.cooldowns.empty())
-    active_profile.cooldowns.front().active_duration =
-        core::Milliseconds{4000};
-  const auto find_preview = [](Fl_Widget &root) {
+struct ItemPreviewStateFixture {
+  explicit ItemPreviewStateFixture(const core::GameProfile &input)
+      : profile(input), active_profile(input) {
+    core::AutomationVariable count_variable;
+    count_variable.id = "count";
+    count_variable.type = core::AutomationValueType::integer;
+    count_variable.default_value = core::AutomationValue(std::int64_t{0});
+    flag_variable.id = "flag";
+    flag_variable.type = core::AutomationValueType::boolean;
+    flag_variable.default_value = core::AutomationValue(false);
+    show_automation.variables = {count_variable, flag_variable};
+    core::AutomationAction create_timer;
+    create_timer.kind = core::AutomationActionKind::create_timer;
+    create_timer.target = "tick";
+    core::AutomationRule timer_rule;
+    timer_rule.actions = {create_timer};
+    core::AutomationDefinition timer_definition;
+    timer_definition.id = "timer-rule";
+    timer_definition.rules = {timer_rule};
+    show_automation.automations = {timer_definition};
+    if (!active_profile.cooldowns.empty())
+      active_profile.cooldowns.front().active_duration =
+          core::Milliseconds{4000};
+  }
+
+  static editor::ItemPreview *find_preview(Fl_Widget &root) {
     editor::ItemPreview *found = nullptr;
     const std::function<void(Fl_Group &)> visit = [&](Fl_Group &group) {
       for (int i = 0; i < group.children() && !found; ++i) {
@@ -163,18 +164,22 @@ void item_preview_state(const core::GameProfile &profile) {
     };
     if (auto *group = root.as_group()) visit(*group);
     return found;
-  };
-  const auto description = [&](editor::PanelItemDialog &dialog) {
+  }
+
+  static std::string description(editor::PanelItemDialog &dialog) {
     auto *preview = find_preview(dialog);
     return preview
                ? editor::accessibility::accessible_description(*preview)
                : std::string{};
-  };
-  const auto contains = [](const std::string &text, const char *word) {
+  }
+
+  static bool contains(const std::string &text, const char *word) {
     return text.find(word) != std::string::npos;
-  };
-  const auto save_with = [&](const core::GameProfile &dialog_profile,
-                             int kind_value, int show_value, bool bright) {
+  }
+
+  std::optional<editor::PanelItemDraft> save_with(
+      const core::GameProfile &dialog_profile, int kind_value, int show_value,
+      bool bright) {
     std::optional<editor::PanelItemDraft> saved;
     editor::PanelItemDialog dialog(
         dialog_profile, show_automation, std::nullopt,
@@ -204,7 +209,26 @@ void item_preview_state(const core::GameProfile &profile) {
     Fl::check();
     dialog.hide();
     return saved;
-  };
+  }
+
+  void cooldown_automation();
+  void indicator_opaque();
+  void counter_active();
+
+  const core::GameProfile &profile;
+  core::AutomationProfile show_automation;
+  core::AutomationVariable flag_variable;
+  core::GameProfile active_profile;
+};
+
+void item_preview_state(const core::GameProfile &profile) {
+  ItemPreviewStateFixture fixture{profile};
+  fixture.cooldown_automation();
+  fixture.indicator_opaque();
+  fixture.counter_active();
+}
+
+void ItemPreviewStateFixture::cooldown_automation() {
   {
     editor::PanelItemDialog dialog(
         profile, show_automation, std::nullopt,
@@ -372,6 +396,9 @@ void item_preview_state(const core::GameProfile &profile) {
            "rate is off");
     dialog.hide();
   }
+}
+
+void ItemPreviewStateFixture::indicator_opaque() {
   {
     double saved_flash{-1.0};
     editor::PanelItemDialog dialog(
@@ -545,6 +572,9 @@ void item_preview_state(const core::GameProfile &profile) {
              "slot beside an opaque sibling");
     }
   }
+}
+
+void ItemPreviewStateFixture::counter_active() {
   {
     // R3 regression (dialog): fractional and huge maxima keep their
     // double values; invalid transient maxima preview as Unavailable

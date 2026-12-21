@@ -42,7 +42,7 @@ public:
   // Height of the menu strip: the body-scaled status strip metric.
   [[nodiscard]] static int bar_height() noexcept;
   EditorMenus(EditorApp &app, Fl_Window &window);
-  [[nodiscard]] Fl_Menu_Bar &bar() const { return *bar_; }
+  [[nodiscard]] Fl_Menu_Bar &bar() const;
   void update();
   [[nodiscard]] bool shortcut(int key, int modifiers);
   void configure_context(Fl_Menu_Button &menu, EditorMenuContext context, bool has_target);
@@ -54,7 +54,7 @@ private:
   std::array<Action, static_cast<std::size_t>(EditorCommand::count)> actions_{};
   EditorApp &app_;
   Fl_Window &window_;
-  Fl_Menu_Bar *bar_{};
+  EditorMenuBar *bar_{};
   static void invoke(Fl_Widget *widget, void *data);
 };
 
