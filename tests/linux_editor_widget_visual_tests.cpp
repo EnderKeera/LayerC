@@ -602,9 +602,13 @@ void visual_text_fits_measured_heights() {
              editor::accessibility::accessible_name(hint) ==
                  std::optional<std::string>("Visual availability / preservation"),
          "side outputs keep their accessible names under the short labels");
-  expect(std::string_view(hint.value()).find("X11 capture uses Composite/Damage") !=
-             std::string_view::npos,
-         "the Visual page names X11 capture while a display is connected");
+#ifdef _WIN32
+  constexpr std::string_view capture_route = "capture uses Windows Graphics Capture";
+#else
+  constexpr std::string_view capture_route = "X11 capture uses Composite/Damage";
+#endif
+  expect(std::string_view(hint.value()).find(capture_route) != std::string_view::npos,
+         "the Visual page names this platform's capture route while a display is connected");
   expect(summary.align() == FL_ALIGN_LEFT && hint.align() == FL_ALIGN_LEFT,
          "both side outputs carry left-aligned labels");
   auto *duration = Access::active_duration(app);
