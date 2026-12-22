@@ -136,6 +136,8 @@ public:
   // The document has no desktop position: panes use its client coordinates
   // and the compositor keeps them on screen.
   const bool local;
+  // Where the current event arrived; compared only, never dereferenced.
+  const Fl_Window *source{};
   const std::uint64_t revision = ++next_revision;
   const bool bar;
   // Present only the owned copy; picked() always receives the live item.
@@ -154,6 +156,12 @@ public:
   [[nodiscard]] bool mapped() const {
     return std::all_of(windows.begin(), windows.end(),
                        [](const auto &pane) { return pane->shown() != 0; });
+  }
+  // A slid pane is not where it was requested, so only its own events can be
+  // matched to its rows; elsewhere every pane shares desktop coordinates.
+  [[nodiscard]] bool reaches(const PopupWindow &pane) const { return !local || source == &pane; }
+  [[nodiscard]] bool over() const {
+    return done || windows.empty() || !mapped() || !unchanged();
   }
   [[nodiscard]] bool enabled(int index) const;
   [[nodiscard]] int title() const { return bar && !windows.empty() ? windows.front()->opener : -1; }
@@ -263,11 +271,9 @@ PopupWindow::PopupWindow(PopupSession &session, int opener_index, int x, int y, 
 }
 void PopupWindow::map(PopupWindow *parent) {
   if (!session_.local) { show(); return; }
-  // FLTK's Wayland driver maps a window as xdg_popup only with its POPUP flag,
-  // casts every POPUP menu window to its private menu class, and takes a
-  // tooltip's parent surface from the current tooltip widget. Present the pane
-  // as a tooltip of its surface while it maps, then as a plain menu window.
-  // A submenu belongs to the pane that opened it: the compositor may have slid
+  // FLTK's Wayland driver casts every POPUP menu window to its private menu
+  // class, so the pane maps as a tooltip instead. A submenu belongs to the
+  // pane that opened it: the compositor may have slid
   // that pane, and only the compositor knows where it is.
   Fl_Window &surface = parent ? static_cast<Fl_Window &>(*parent) : *session_.owner.top_window();
   const bool bare = surface.tooltip() == nullptr;
@@ -516,12 +522,15 @@ int PopupSession::handle(int event) {
     return 1;
   case FL_ENTER: case FL_MOVE: case FL_DRAG: case FL_PUSH: {
     const int x = Fl::event_x_root(), y = Fl::event_y_root();
-    if (bar) {
-      const auto *window = owner.top_window();
+    const auto *window = owner.top_window();
+    if (bar && (!local || source == window)) {
       const int index = title_at(owner, x - window->x_root(), y - window->y_root());
       if (index >= 0) { (void)open(index); return 1; }
     }
+    bool in_pane = !local;
     for (std::size_t level = windows.size(); level-- > 0;) {
+      if (!reaches(*windows[level])) continue;
+      in_pane = true;
       const int index = windows[level]->row_at(x, y);
       if (index >= 0) {
         select(level, index);
@@ -531,10 +540,13 @@ int PopupSession::handle(int event) {
       }
     }
     if (event == FL_PUSH) finish();
-    else if (!windows.empty()) select(windows.size() - 1, -1);
+    else if (in_pane && !windows.empty()) select(windows.size() - 1, -1);
     return 1;
   }
   case FL_RELEASE:
+    // The press that opened the menu is released on its owner: keep it open.
+    if (std::none_of(windows.begin(), windows.end(),
+                     [this](const auto &pane) { return reaches(*pane); })) return 1;
     if (pushed || !Fl::event_is_click()) (void)choose(current);
     return 1;
   default: break;
@@ -559,8 +571,15 @@ bool tracks(const Fl_Menu_ &owner) {
 
 Fl_Event_Dispatch previous_dispatch{};
 int dispatch_local(const int event, Fl_Window *window) {
+  if (tracking) tracking->source = window;
   if (event == FL_UNFOCUS && tracking && !tracking->done) tracking->cancel();
   return previous_dispatch ? previous_dispatch(event, window) : Fl::handle_(event, window);
+}
+
+// Fl::wait() runs timers and then sleeps in the same call. A timer that ends
+// the menu, or deletes its owner, must not leave it open until the next event.
+void wake_when_over(void *) {
+  if (tracking && tracking->over()) Fl::add_timeout(0.0, [](void *) {});
 }
 
 bool can_track(const Fl_Menu_ &owner) {
@@ -587,10 +606,12 @@ void track_editor_popup(Fl_Menu_ &owner, int title, const std::optional<EditorBo
     Fl::event_dispatch(dispatch_local);
   }
   session.start(title, anchor);
-  while (!session.done && !session.windows.empty() && session.mapped() && session.unchanged()) {
+  Fl::add_check(wake_when_over);
+  while (!session.over()) {
     Fl::wait();
     session.retired.clear();
   }
+  Fl::remove_check(wake_when_over);
   if (!session.done) session.cancel();
   if (session.local && Fl::event_dispatch() == dispatch_local)
     Fl::event_dispatch(previous_dispatch);

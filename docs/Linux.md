@@ -494,27 +494,31 @@ In a native window:
   reported as unavailable, because Wayland does not disclose them. If the desktop
   moves an open menu to keep it on screen, the positions reported for that menu's
   items and submenus do not follow it.
-- GTK's accessibility bridge stays off while the decoration plugin loads, so
-  assistive tools see one LayerE application. The user's `NO_AT_BRIDGE` setting is
-  restored afterwards and still applies to LayerE's own bridge.
+- FLTK 1.4.5 loads the decoration plugin while it opens the display. GTK's
+  accessibility bridge is off for that step only, so its plugin does not register
+  a second LayerE application; the user's `NO_AT_BRIDGE` setting then applies
+  again. FLTK 1.4.3 loads the plugin with the first window, outside that step;
+  one application was observed there too.
 - With FLTK 1.4.3, as in Debian stable, the window's app ID is `layere` instead of
   `io.github.EnderKeera.LayerC`, so a desktop may not pair it with the launcher
   icon. The pinned FLTK 1.4.5 reads the correct ID from the window class.
 
 Memory depends on the libdecor plugin that draws the title bar. libdecor prefers
-its GTK plugin when both are installed. Idle USS measured on 2026-12-22 (WSL
-Debian, headless sway):
+its GTK plugin when both are installed. USS measured on 2026-12-22 and 2026-12-23
+(WSL Debian, headless sway):
 
 | FLTK and store | GTK plugin | Cairo plugin | Ceiling |
 | --- | ---: | ---: | ---: |
 | 1.4.3, no profile selected | 26–28 MiB | 16–17 MiB | 20 MiB |
 | 1.4.5, no profile selected | 24.4 MiB | 13.2 MiB | 20 MiB |
-| 1.4.5, representative 20-profile store | 25.9 MiB | 14.8 MiB | 32 MiB |
+| 1.4.5, representative 20-profile store | 26–27 MiB | 15–16 MiB | 32 MiB |
+| 1.4.5, peak from launch through automation JSON and simulator playback | 53 MiB | 42–43 MiB | 48 MiB |
 
-**The GTK plugin therefore misses the 20 MiB idle ceiling above**; that ceiling is
-unchanged and is met by the default X11/XWayland editor. On 1.4.5, both plugins
-idled at 0.0% CPU over 60 s and stayed within 2 MiB over 100 profile and dialog
-cycles.
+**The GTK plugin therefore misses the 20 MiB idle and 48 MiB peak ceilings above**;
+both are unchanged and are met by the default X11/XWayland editor. The native peak
+run samples every 5 ms and excludes capture and live trace: capture is unavailable
+there, and no LayerD was running. On 1.4.5, both plugins idled at 0.0% CPU over
+60 s and stayed within 2 MiB over 100 profile and dialog cycles.
 
 Automated evidence is headless sway only, which draws title bars itself. Neither
 plugin's own title bar, a real GNOME, KDE or wlroots desktop, a physical screen
@@ -726,7 +730,9 @@ disposable workers and performs the following:
   status snapshots, PPM/JSON captures, process resources, environment/tool
   versions, the exact Git commit and dirty state, plus SHA-256 checksums;
 - with `--wayland off|auto|required` (default `auto`), runs the V2.7 `wayland`,
-  `dbus` and `gjs` gates. Each suite owns its headless compositor or private bus;
+  `wayland-editor`, `dbus` and `gjs` gates. `wayland-editor` needs a built
+  editor, `wayland-client` development files and `dbus-run-session`; it is
+  `unavailable` when `--editor auto` built no editor. Each suite owns its headless compositor or private bus;
   the caller's display, bus and input opt-in are cleared. `auto` records a
   missing lane/harness or an allowed skip as `unavailable`, never a pass.
   `required` makes every backend policy suite (including optional PipeWire)

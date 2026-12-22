@@ -596,16 +596,18 @@ if(NOT WIN32)
         if(layerc_fltk_wayland AND NOT LAYERC_EDITOR_X11_ONLY)
             pkg_check_modules(LAYERC_WAYLAND_EDITOR_CLIENT QUIET IMPORTED_TARGET wayland-client)
         endif()
-        if(LAYERC_WAYLAND_EDITOR_CLIENT_FOUND)
+        # The cached FOUND outlives a reconfigure that skips the check above.
+        if(TARGET PkgConfig::LAYERC_WAYLAND_EDITOR_CLIENT)
             layerc_add_test(layerc_linux_wayland_editor_tests
                 SOURCES tests/linux_wayland_editor_tests.cpp tests/linux_atspi_test_harness.cpp
                 LINK layerc_editor_fltk PkgConfig::LAYERC_WAYLAND_EDITOR_CLIENT NO_REGISTER)
             add_test(NAME layerc_linux_wayland_editor_tests
                 COMMAND bash "${PROJECT_SOURCE_DIR}/tools/wayland-test-session.sh"
                     bash "${PROJECT_SOURCE_DIR}/tools/dbus-test-session.sh"
-                    $<TARGET_FILE:layerc_linux_wayland_editor_tests>)
+                    $<TARGET_FILE:layerc_linux_wayland_editor_tests> $<TARGET_FILE:layere>)
+            add_dependencies(layerc_linux_wayland_editor_tests layere)
             set_tests_properties(layerc_linux_wayland_editor_tests PROPERTIES
-                TIMEOUT 60 SKIP_RETURN_CODE 77 LABELS wayland-editor
+                TIMEOUT 120 SKIP_RETURN_CODE 77 LABELS wayland-editor
                 ENVIRONMENT "FLTK_BACKEND=wayland;NO_AT_BRIDGE=1")
             layerc_editor_build_runtime(layerc_linux_wayland_editor_tests)
         endif()

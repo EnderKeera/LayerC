@@ -123,6 +123,11 @@ if(LAYERC_EDITOR_SYSROOT AND NOT LAYERC_FLTK_BUNDLED)
         "${LAYERC_EDITOR_SYSROOT}/usr/include")
 endif()
 target_compile_options(layerc_editor_fltk_a11y PUBLIC ${LAYERC_FLTK_CXXFLAGS})
+# FLTK's headers alone don't prove its library links, and a hybrid FLTK must
+# not reopen the backend an X11-only build opted out of.
+if(layerc_fltk_wayland AND NOT LAYERC_EDITOR_X11_ONLY)
+    target_compile_definitions(layerc_editor_fltk_a11y PUBLIC LAYERC_EDITOR_NATIVE_WAYLAND=1)
+endif()
 target_link_libraries(layerc_editor_fltk_a11y PUBLIC
     layerc_editor_accessibility layerc_x11 ${LAYERC_FLTK_LDFLAGS})
 layerc_enable_warnings(layerc_editor_fltk_a11y)
@@ -168,10 +173,6 @@ target_link_libraries(layerc_editor_fltk PUBLIC
 layerc_enable_warnings(layerc_editor_fltk)
 add_executable(layere src/editor/fltk/main.cpp)
 target_link_libraries(layere PRIVATE layerc_editor_fltk)
-if(LAYERC_EDITOR_X11_ONLY)
-    # A hybrid system FLTK must not reopen the backend this build opted out of.
-    target_compile_definitions(layere PRIVATE LAYERC_EDITOR_X11_ONLY=1)
-endif()
 layerc_enable_warnings(layere)
 
 # Extracted development dependencies must be runnable without environment

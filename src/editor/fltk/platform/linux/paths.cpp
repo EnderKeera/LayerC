@@ -1,3 +1,4 @@
+#include "daemon_link.hpp"
 #include "platform/contrast.hpp"
 #include "platform/editor_appearance_store.hpp"
 #include "platform/editor_options.hpp"
@@ -96,6 +97,9 @@ const char *visual_tab_note() noexcept {
 }
 
 const char *placement_drag_note() noexcept {
+  // The Wayland scope note follows in the same two-line outcome field.
+  if (wayland_environment())
+    return "drag bars in the preview; LayerD moves the overlay through the live draft.";
   return "drag bars in the preview; LayerD moves the overlay through the live draft. "
          "Direct Drag is unavailable on X11 because overlays stay click-through.";
 }

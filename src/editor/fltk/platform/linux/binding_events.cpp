@@ -22,7 +22,7 @@ namespace platform = layerc::platform;
 // A native Wayland client receives no XI2 events, and FLTK does not expose the
 // physical key code of its focused key events there.
 bool native_wayland() {
-#if defined(FLTK_USE_WAYLAND)
+#if defined(LAYERC_EDITOR_NATIVE_WAYLAND)
   return fl_wl_display() != nullptr;
 #else
   return false;

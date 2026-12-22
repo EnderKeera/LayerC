@@ -91,8 +91,7 @@ bool DaemonStatus::wayland_session() const noexcept {
 
 bool wayland_environment() {
   const char *type = std::getenv("XDG_SESSION_TYPE");
-  return display_environment().wayland ||
-         (type != nullptr && std::string_view{type} == "wayland");
+  return wayland_desktop(display_environment(), type ? std::string_view{type} : std::string_view{});
 }
 
 std::string wayland_scope_note(const DaemonStatus &status, const bool wayland_environment) {

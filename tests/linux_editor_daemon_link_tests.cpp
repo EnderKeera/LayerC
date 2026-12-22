@@ -219,13 +219,29 @@ void display_backend_choice() {
          "a backend that cannot work is refused with its reason, never replaced");
 }
 
+void wayland_desktop_is_not_any_compositor() {
+  using layerc::editor::wayland_desktop;
+  using Environment = layerc::editor::DisplayEnvironment;
+  const Environment nested{.requested = "x11", .x11 = true, .wayland = true};
+  expect(!wayland_desktop(nested, "x11"),
+         "a compositor listening beside an X11 session does not make it a Wayland one");
+  expect(wayland_desktop(nested, "wayland") && wayland_desktop(nested, ""),
+         "XWayland in a Wayland session is one, as is an unnamed session with a compositor");
+  expect(wayland_desktop({.requested = "wayland"}, "") &&
+             wayland_desktop({.requested = "wayland"}, "x11"),
+         "a native editor stays one after libwayland consumes WAYLAND_SOCKET");
+  expect(wayland_desktop({.requested = "x11", .wayland = true, .wayland_named = true}, "x11"),
+         "a named compositor is this process's own");
+  expect(!wayland_desktop({.requested = "x11", .x11 = true}, ""), "plain X11 is not Wayland");
+}
+
 void gtk_bridge_opt_out_is_temporary() {
   using Value = std::optional<std::string>;
   const auto current = [] {
     const char *value = std::getenv("NO_AT_BRIDGE");
     return value ? Value{value} : Value{};
   };
-  for (const Value &user : {Value{}, Value{"0"}, Value{"1"}}) {
+  for (const Value &user : {Value{}, Value{""}, Value{"0"}, Value{"1"}}) {
     const layerc::test::ScopedEnvironment scoped{
         "NO_AT_BRIDGE", user ? std::optional<std::filesystem::path>{*user} : std::nullopt};
     if (!expect(scoped.applied(), "the user's NO_AT_BRIDGE is set up")) return;
@@ -233,6 +249,11 @@ void gtk_bridge_opt_out_is_temporary() {
     layerc::editor::without_gtk_accessibility_bridge([&] { during = current(); });
     expect(during == Value{"1"}, "GTK is opted out while the display opens");
     expect(current() == user, "LayerE's bridge and started programs see the user's own value");
+    try {
+      layerc::editor::without_gtk_accessibility_bridge([] { throw 1; });
+    } catch (int) {
+    }
+    expect(current() == user, "a failed display open restores it too");
   }
 }
 
@@ -583,6 +604,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(display_name_contracts),
                  LAYERC_TEST_CASE(running_contracts),
                  LAYERC_TEST_CASE(wayland_status_and_scope_notes),
                  LAYERC_TEST_CASE(display_backend_choice),
+                 LAYERC_TEST_CASE(wayland_desktop_is_not_any_compositor),
                  LAYERC_TEST_CASE(gtk_bridge_opt_out_is_temporary),
                  LAYERC_TEST_CASE(save_mode_text_contracts),
                  LAYERC_TEST_CASE(refused_contracts),

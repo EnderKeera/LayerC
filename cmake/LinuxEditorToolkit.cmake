@@ -20,18 +20,14 @@ function(layerc_probe_fltk result condition body)
 endfunction()
 
 function(layerc_system_fltk_capabilities)
-    # Required capability set: linked X11 in every mode (the frontend calls
-    # fl_x11_display()) and linked Wayland unless the source-build opt-out
-    # is requested. These probes are the single result behind both
-    # selection (layerc_fltk_problem, consumed by LinuxEditorGUI.cmake)
-    # and evidence (layerc_fltk_x11/wayland/cairo), so a header/link
+    # Selection and recorded evidence share these results, so a header/link
     # mismatch can neither pass selection nor be recorded as capable.
     layerc_probe_fltk(x11_probe "FLTK_USE_X11" "return XFlush(fl_x11_display());")
     # Probe hybrid use, not a Wayland-only executable. With --as-needed the
     # link otherwise drops the selected shared X11 library and fltk-config's
     # later -lX11 can pull in an incomplete sysroot's static archive instead.
     layerc_probe_fltk(wayland_probe "FLTK_USE_WAYLAND"
-        "XFlush(fl_x11_display()); return fl_wl_display() != nullptr;")
+        "XFlush(fl_x11_display()); return fl_wl_display() && fl_wl_xid(nullptr);")
     layerc_probe_fltk(cairo_probe "FLTK_USE_CAIRO" "return 0;")
     set(layerc_fltk_x11 ${x11_probe} PARENT_SCOPE)
     set(layerc_fltk_wayland ${wayland_probe} PARENT_SCOPE)

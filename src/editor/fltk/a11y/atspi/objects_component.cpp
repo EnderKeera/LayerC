@@ -47,6 +47,37 @@ NodeId find_at(const ObjectSource &source, const Node &parent, const double x,
   return no_node;
 }
 
+bool menu_entry(const Role role) {
+  return role == Role::menu || role == Role::menu_item || role == Role::check_menu_item ||
+         role == Role::radio_menu_item;
+}
+
+struct MenuHit {
+  NodeId id{no_node};
+  std::size_t depth{};
+};
+
+// An open pane lies outside the control that owns its entries, so pruning by
+// the parent's bounds misses it. The deepest pane is on top.
+void find_menu_entry(const ObjectSource &source, const Node &parent, const double x,
+                     const double y, const std::size_t depth, MenuHit &hit) {
+  for (const NodeId child_id : parent.children) {
+    const Node *child = find_node(source, child_id);
+    if (child == nullptr || child->coordinate_root != parent.coordinate_root ||
+        !child->states.showing)
+      continue;
+    if (menu_entry(child->role) && depth > hit.depth && contains(child->bounds, x, y))
+      hit = {child_id, depth};
+    find_menu_entry(source, *child, x, y, depth + 1, hit);
+  }
+}
+
+NodeId hit_test(const ObjectSource &source, const Node &node, const double x, const double y) {
+  MenuHit entry;
+  find_menu_entry(source, node, x, y, 1, entry);
+  return entry.id != no_node ? entry.id : find_at(source, node, x, y);
+}
+
 const Node *request_node(const ObjectSource &source, sd_bus_message *message,
                          sd_bus_error *error) {
   return node_of_request(source, message, error);
@@ -90,7 +121,7 @@ int accessible_at_point(sd_bus_message *message, void *data,
   if (!node) return -ENOENT;
   const auto point = model_point(source, *node, {static_cast<double>(x), static_cast<double>(y)},
                                  coordinate);
-  const NodeId found = point ? find_at(source, *node, point->x, point->y) : no_node;
+  const NodeId found = point ? hit_test(source, *node, point->x, point->y) : no_node;
   sd_bus_message *reply = nullptr;
   if (sd_bus_message_new_method_return(message, &reply) < 0) return -ENOMEM;
   const int appended =

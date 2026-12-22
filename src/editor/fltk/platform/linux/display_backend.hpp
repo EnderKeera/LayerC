@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <string>
+#include <string_view>
 
 namespace layerc::editor {
 
@@ -10,6 +11,7 @@ struct DisplayEnvironment {
   std::string requested;  // FLTK_BACKEND
   bool x11{};             // DISPLAY names a server
   bool wayland{};         // a compositor socket is named, inherited or present
+  bool wayland_named{};   // the environment names it: this process is its client
 };
 
 struct DisplayBackendChoice {
@@ -23,11 +25,14 @@ struct DisplayBackendChoice {
 [[nodiscard]] DisplayBackendChoice choose_display_backend(const DisplayEnvironment &environment,
                                                           bool native_wayland);
 
-// libdecor's GTK plugin initializes GTK, whose accessibility bridge then
-// registers a second application for this process that never answers, and
-// assistive tools stall on it. Runs `open_display` with GTK opted out, then
-// restores the user's NO_AT_BRIDGE: LayerE's own bridge reads it later and
-// started programs inherit it. Call before any thread starts.
+// Whether the desktop itself is a Wayland session, unlike a nested compositor
+// that merely listens beside an X11 one.
+[[nodiscard]] bool wayland_desktop(const DisplayEnvironment &environment,
+                                   std::string_view session_type);
+
+// GTK, loaded by a libdecor plugin, would register a second accessible
+// application that never answers. LayerE's own bridge and started programs
+// still need the user's NO_AT_BRIDGE. Call before any thread starts.
 void without_gtk_accessibility_bridge(const std::function<void()> &open_display);
 
 } // namespace layerc::editor

@@ -78,8 +78,10 @@ PY
 
 run_backend_gates() {
   run_backend_gate wayland sway swaymsg || return $?
-  # Editor-off builds never promised a native editor.
-  if [[ ${editor_policy:-off} != off ]]; then
+  # Only a build that has the editor promised its native suite.
+  if [[ ${editor_policy:-off} == auto && ! -x $build_dir/layere ]]; then
+    record_stage wayland-editor unavailable 'layere was not built'
+  elif [[ ${editor_policy:-off} != off ]]; then
     run_backend_gate wayland-editor sway swaymsg dbus-run-session || return $?
   fi
   run_backend_gate dbus dbus-run-session || return $?

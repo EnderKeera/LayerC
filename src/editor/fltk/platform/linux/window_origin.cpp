@@ -8,7 +8,7 @@
 namespace layerc::editor::a11y {
 
 bool window_is_local_only(Fl_Window &window) {
-#if defined(FLTK_USE_WAYLAND)
+#if defined(LAYERC_EDITOR_NATIVE_WAYLAND)
   return window.shown() && fl_wl_display() && fl_wl_xid(&window);
 #else
   (void)window;

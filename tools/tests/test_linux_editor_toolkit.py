@@ -37,7 +37,9 @@ endif()
             config.write_text("#define FLTK_USE_X11 1\n#define FLTK_USE_WAYLAND 1\n")
             platform = headers / "platform.H"
             x11 = "inline void *fl_x11_display() { return nullptr; }\ninline int XFlush(void*) { return 0; }\n"
-            platform.write_text(x11 + "inline void *fl_wl_display() { return nullptr; }\n")
+            wayland = ("inline void *fl_wl_display() { return nullptr; }\n"
+                       "inline void *fl_wl_xid(const void*) { return nullptr; }\n")
+            platform.write_text(x11 + wayland)
 
             def configure(accepted, *, only=False, provider=False, flags=None):
                 args = ["cmake", "-S", root, "-B", root / "build",
@@ -63,8 +65,11 @@ endif()
             configure(False)
             # Nor are matching headers with a library missing the Wayland symbol.
             config.write_text("#define FLTK_USE_X11 1\n#define FLTK_USE_WAYLAND 1\n")
-            platform.write_text(x11 + "void *fl_wl_display();\n")
-            configure(False)
+            for symbol in ("fl_wl_display() {", "fl_wl_xid(const void*) {"):
+                broken = "\n".join(line.split(" {")[0].removeprefix("inline ") + ";" if symbol in line else line
+                                   for line in wayland.splitlines())
+                platform.write_text(x11 + broken + "\n")
+                configure(False)
             configure(True, only=True, flags="1:0")
             config.write_text("#define FLTK_USE_X11 1\n")
             platform.write_text(x11)
@@ -81,7 +86,7 @@ endif()
             config.write_text("#define FLTK_USE_X11 1\n#define FLTK_USE_WAYLAND 1\n")
             platform.write_text("inline void *fl_x11_display() { return nullptr; }\n"
                                 "int XFlush(void*);\n"
-                                "inline void *fl_wl_display() { return nullptr; }\n")
+                                + wayland)
             configure(False, only=True, flags="0:0")
 
 

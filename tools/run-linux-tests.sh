@@ -24,7 +24,8 @@ Options:
                           installing it needs a disposable container root.
   --wayland POLICY        off, auto, or required (default: auto). Selects the
                           in-development V2.7 Wayland-backend gates: wayland
-                          (headless sway), dbus (private bus fakes) and gjs
+                          (headless sway), wayland-editor (LayerE there, when
+                          it was built), dbus (private bus fakes) and gjs
                           (KWin script, GNOME extension). auto runs each gate
                           its build registered; required fails when a gate's
                           suites or harness tools are missing.

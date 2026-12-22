@@ -13,9 +13,7 @@
 #include <utility>
 
 namespace {
-// Whether this build's toolkit can open a native Wayland window. An X11-only
-// build stays on X11 even when the system FLTK could do more.
-#if defined(FLTK_USE_WAYLAND) && !defined(LAYERC_EDITOR_X11_ONLY)
+#if defined(LAYERC_EDITOR_NATIVE_WAYLAND)
 constexpr bool native_wayland_build = true;
 #else
 constexpr bool native_wayland_build = false;
@@ -52,7 +50,7 @@ int main(const int argc, char **argv) {
   // The window class names the installed desktop entry, so desktops pair the
   // window with its launcher and icon.
   Fl_Window::default_xclass("io.github.EnderKeera.LayerC");
-  // FLTK 1.4.5 loads the decoration plugin while it opens the display.
+  // FLTK 1.4.5 loads the decoration plugin here; 1.4.3 does with its first window.
   if (backend.backend == "wayland")
     layerc::editor::without_gtk_accessibility_bridge([] { fl_open_display(); });
   layerc::editor::install_editor_style();

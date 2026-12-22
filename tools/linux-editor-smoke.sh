@@ -75,6 +75,9 @@ mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" \
   "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$HOME"
 chmod 700 "$smoke_root" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" \
   "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$HOME"
+# The caller's own backend choice must not lead either program off its display.
+unset WAYLAND_DISPLAY WAYLAND_SOCKET
+export FLTK_BACKEND=x11 LAYERC_DISPLAY_BACKEND=x11
 
 # shellcheck disable=SC2034 # set and read by the linux-lib.sh daemon helpers
 layerc_daemon_pid=

@@ -15,6 +15,26 @@ std::string_view variable(const char *name) {
   return value ? std::string_view{value} : std::string_view{};
 }
 
+class ScopedVariable {
+public:
+  ScopedVariable(const char *name, const char *value) : name_(name) {
+    if (const char *current = std::getenv(name)) previous_ = current;
+    applied_ = ::setenv(name, value, 1) == 0;
+  }
+  ~ScopedVariable() {
+    if (!applied_) return;
+    if (previous_) ::setenv(name_, previous_->c_str(), 1);
+    else ::unsetenv(name_);
+  }
+  ScopedVariable(const ScopedVariable &) = delete;
+  ScopedVariable &operator=(const ScopedVariable &) = delete;
+
+private:
+  const char *name_;
+  std::optional<std::string> previous_;
+  bool applied_{};
+};
+
 } // namespace
 
 DisplayEnvironment display_environment() {
@@ -22,7 +42,8 @@ DisplayEnvironment display_environment() {
   result.requested = variable("FLTK_BACKEND");
   result.x11 = !variable("DISPLAY").empty();
   const auto runtime = variable("XDG_RUNTIME_DIR");
-  result.wayland = !variable("WAYLAND_SOCKET").empty() || !variable("WAYLAND_DISPLAY").empty();
+  result.wayland_named = !variable("WAYLAND_SOCKET").empty() || !variable("WAYLAND_DISPLAY").empty();
+  result.wayland = result.wayland_named;
   if (!result.wayland && !runtime.empty()) {
     // libwayland's default when WAYLAND_DISPLAY is unset.
     std::error_code error;
@@ -52,13 +73,16 @@ DisplayBackendChoice choose_display_backend(const DisplayEnvironment &environmen
 }
 
 void without_gtk_accessibility_bridge(const std::function<void()> &open_display) {
-  constexpr const char *name = "NO_AT_BRIDGE";
-  std::optional<std::string> previous;
-  if (const char *value = std::getenv(name)) previous = value;
-  ::setenv(name, "1", 1);
+  const ScopedVariable opt_out("NO_AT_BRIDGE", "1");
   open_display();
-  if (previous) ::setenv(name, previous->c_str(), 1);
-  else ::unsetenv(name);
+}
+
+bool wayland_desktop(const DisplayEnvironment &environment, const std::string_view session_type) {
+  // main() records the chosen backend in FLTK_BACKEND, and libwayland consumes
+  // WAYLAND_SOCKET when it connects.
+  if (environment.requested == "wayland" || environment.wayland_named || session_type == "wayland")
+    return true;
+  return session_type != "x11" && environment.wayland;
 }
 
 } // namespace layerc::editor
