@@ -24,6 +24,7 @@ NOTICES = (
     "usr/share/licenses/LayerC/miniz/UPSTREAM.md",
     "usr/share/licenses/LayerC/fltk/COPYING",
     "usr/share/licenses/LayerC/fltk/UPSTREAM.md",
+    "usr/share/licenses/LayerC/fltk/libdecor/LICENSE",
 )
 APP_ID = "io.github.EnderKeera.LayerC"
 # The release tree enables the optional user unit; it must run the packaged

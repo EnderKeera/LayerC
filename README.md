@@ -113,9 +113,10 @@ $env:LAYERC_SETTINGS_KEY = 'Software\LayerC.Dev'
 
 Requirements: a C++20 compiler, CMake 3.28+, and Ninja or Make. X11 development
 libraries enable input, overlays, capture, and `layercal`; without them LayerC
-builds a headless store/control daemon. FLTK 1.4+ with `fltk-config` (or,
-where the distribution lacks it, the pinned FLTK 1.4.5 in `third_party/fltk`)
-and sd-bus development files additionally enable the Linux `layere` editor; see
+builds a headless store/control daemon. The Linux editor needs sd-bus and
+FLTK 1.4+ with X11 and Wayland backends (Cairo/Pango text), from the system
+with `fltk-config` or the pinned 1.4.5 fallback. Source builds can explicitly
+request `LAYERC_EDITOR_X11_ONLY`. `layere` still runs on X11/XWayland only; see
 [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c).
 
 ```sh

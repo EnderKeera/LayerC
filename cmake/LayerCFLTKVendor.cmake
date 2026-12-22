@@ -15,14 +15,18 @@ function(layerc_add_fltk_vendor)
             FLTK_BUILD_EXAMPLES FLTK_BUILD_HTML_DOCS FLTK_BUILD_PDF_DOCS
             FLTK_BUILD_FLUID_DOCS)
     if(NOT WIN32)
-        # The editor runs on X11 (XWayland under Wayland) until the Wayland
-        # editor transition and text uses Xft, as the distribution builds do.
-        # The editor links only the base library, as on Windows, so the image
-        # libraries never look for system copies.
-        list(APPEND disabled FLTK_BACKEND_WAYLAND FLTK_USE_PANGO
-            FLTK_USE_SYSTEM_LIBJPEG FLTK_USE_SYSTEM_LIBPNG FLTK_USE_SYSTEM_ZLIB)
-        set(FLTK_BACKEND_X11 ON CACHE BOOL "LayerC's pinned FLTK draws through X11" FORCE)
-        set(FLTK_USE_XFT ON CACHE BOOL "LayerC's pinned FLTK uses Xft text" FORCE)
+        # Only the base library is linked. Hybrid FLTK uses Cairo/Pango on
+        # both backends; LayerE still explicitly starts on X11.
+        list(APPEND disabled FLTK_USE_SYSTEM_LIBJPEG FLTK_USE_SYSTEM_LIBPNG FLTK_USE_SYSTEM_ZLIB)
+        set(FLTK_BACKEND_X11 ON CACHE BOOL "Build the FLTK X11 backend" FORCE)
+        if(LAYERC_EDITOR_X11_ONLY)
+            list(APPEND disabled FLTK_BACKEND_WAYLAND FLTK_USE_PANGO FLTK_GRAPHICS_CAIRO)
+            set(FLTK_USE_XFT ON CACHE BOOL "Use Xft for the X11-only editor" FORCE)
+        else()
+            foreach(option FLTK_BACKEND_WAYLAND FLTK_USE_SYSTEM_LIBDECOR FLTK_USE_DBUS)
+                set(${option} ON CACHE BOOL "Required for LayerC's hybrid FLTK" FORCE)
+            endforeach()
+        endif()
     endif()
     foreach(option IN LISTS disabled)
         set(${option} OFF CACHE BOOL "Disabled in LayerC's pinned FLTK build" FORCE)
@@ -36,6 +40,24 @@ function(layerc_add_fltk_vendor)
         "${PROJECT_BINARY_DIR}/third_party/fltk" EXCLUDE_FROM_ALL SYSTEM)
     get_directory_property(layerc_fltk_version
         DIRECTORY "${PROJECT_SOURCE_DIR}/third_party/fltk" DEFINITION FLTK_VERSION)
+    if(NOT WIN32)
+        foreach(feature X11 WAYLAND CAIRO SYSTEM_LIBDECOR)
+            set(var FLTK_USE_${feature})
+            if(feature STREQUAL "SYSTEM_LIBDECOR")
+                set(var USE_SYSTEM_LIBDECOR) # effective, not the requested cache option
+            endif()
+            get_directory_property(enabled DIRECTORY "${PROJECT_SOURCE_DIR}/third_party/fltk"
+                DEFINITION ${var})
+            string(TOLOWER "${feature}" name)
+            if(enabled)
+                set(layerc_fltk_${name} 1 PARENT_SCOPE)
+            elseif(LAYERC_EDITOR_X11_ONLY)
+                set(layerc_fltk_${name} 0 PARENT_SCOPE)
+            else()
+                message(FATAL_ERROR "LayerC requires hybrid FLTK with system libdecor; ${var} is disabled")
+            endif()
+        endforeach()
+    endif()
     if(NOT layerc_fltk_version VERSION_EQUAL "1.4.5")
         message(FATAL_ERROR "LayerC's pinned FLTK build must be version 1.4.5")
     endif()

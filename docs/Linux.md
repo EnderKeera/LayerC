@@ -325,15 +325,21 @@ qualify physical desktops. Compared with the Windows editor, X11
 has no Generic HID capture, Game Bar companion, capture exclusion or isolated
 recognition (their data is preserved), the isolated-runtime setting has no
 Linux counterpart (its value is preserved), and there is no Pick Window or direct
-overlay drag because X11 overlays never take input. When X11 development libraries, FLTK 1.4+ with
-`fltk-config`, and sd-bus development files (`libsystemd-dev`) are
-available, `LAYERC_BUILD_EDITOR=ON` (the default) adds the `layere`
-target. Where the distribution has no FLTK 1.4 (Ubuntu 24.04 ships 1.3), a
-source build instead compiles the pinned FLTK 1.4.5 in `third_party/fltk`
-statically for X11 with Xft text; it needs the Xft, fontconfig, Xinerama,
-Xcursor and Xrender development headers, and `-DLAYERC_FLTK_FALLBACK=OFF`
-reports the editor unavailable instead. The native package always links the
-distribution's FLTK 1.4. `tools/linux-editor-deps.txt` lists the editor's
+overlay drag because X11 overlays never take input. The editor needs X11 and
+sd-bus development files (`libsystemd-dev`) and FLTK 1.4+ with `fltk-config`
+and both X11 and Wayland backends (Cairo/Pango text). The toolkit supports
+both backends; `layere` still runs on X11 or XWayland only.
+
+`LAYERC_BUILD_EDITOR=ON` (the default) adds `layere` when these dependencies
+are available. If the distribution lacks a suitable FLTK (Ubuntu 24.04 ships
+1.3), the fallback builds the pinned 1.4.5 base library statically. It needs
+Xft, fontconfig, Xfixes, Xinerama, Xcursor, Xrender, the Wayland client,
+cursor, protocols and scanner, xkbcommon, Cairo, Pango, D-Bus and system
+libdecor 0.2.0+ with its plugin directory. `-DLAYERC_FLTK_FALLBACK=OFF`
+disables this fallback. Source builds without the Wayland development files
+may explicitly use `-DLAYERC_EDITOR_X11_ONLY=ON`; release lanes do not.
+The native package always links the distribution's hybrid FLTK.
+`tools/linux-editor-deps.txt` lists the editor's
 Debian packages and their suite. Missing dependencies leave the existing daemon/CLI and headless build
 graph usable and do not count as passing an editor gate. Configure with
 `-DLAYERC_REQUIRE_EDITOR=ON` to make them a configuration error instead.
@@ -634,7 +640,7 @@ ctest --test-dir build-linux --output-on-failure   # portable + Linux suites
 ```
 
 Linux builds `layerd`, `layerctl`, and `layercal` when the required X11
-libraries are present. FLTK 1.4+ (or the pinned fallback described above) and
+libraries are present. Hybrid FLTK 1.4+ (or the pinned fallback described above) and
 sd-bus development files additionally enable the X11 `layere` editor
 described above.
 Missing editor dependencies do not disable
@@ -821,7 +827,7 @@ The bundle is unsigned (it is not served from a GPG-signed repository), so
 
 ```sh
 cmake -S . -B build-deb -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_INSTALL_PREFIX=/usr -DLAYERC_REQUIRE_EDITOR=ON
+    -DCMAKE_INSTALL_PREFIX=/usr -DLAYERC_REQUIRE_EDITOR=ON -DLAYERC_FLTK_FALLBACK=OFF
 cmake --build build-deb --parallel
 cpack --config build-deb/CPackConfig.cmake -B build-deb/cpack   # layerc_2.7.2-1_amd64.deb
 ```
@@ -856,14 +862,15 @@ and `UMask=0077`. Direct launch remains the baseline and behaves equivalently.
 
 Manifest: `packaging/flatpak/io.github.EnderKeera.LayerC.json`
 (runtime `org.freedesktop.Platform` 25.08). The runtime has no FLTK, so the
-manifest builds FLTK 1.4.5 (static; the same release archive vendored in
+manifest builds hybrid FLTK 1.4.5 (static base library, system libdecor;
+the same release archive vendored in
 `third_party/fltk`) from a checksum-pinned upstream archive before LayerC;
 the editor's own AT-SPI bridge uses the runtime's sd-bus. The editor is
 required there. Its default command is `layere`, and it installs the desktop
 entry, icons and desktop-application metainfo. Every Linux install, including the Flatpak, carries the notices for the
 statically linked miniz and for FLTK under `share/licenses/LayerC/`
 (`THIRD_PARTY_NOTICES.md`, `miniz/LICENSE`, `miniz/UPSTREAM.md`,
-`fltk/COPYING`, `fltk/UPSTREAM.md`); the automated gate fails if the native or
+`fltk/COPYING`, `fltk/UPSTREAM.md`, `fltk/libdecor/LICENSE`); the automated gate fails if the native or
 Flatpak install tree lacks them.
 
 The metainfo uses `LicenseRef-proprietary` because the repository has no
@@ -928,7 +935,7 @@ job details are in
 [`../CONTRIBUTING.md`](../CONTRIBUTING.md#ci-and-release-gates). The
 `debian:stable` job runs `--editor required --package required`; `ubuntu:24.04`
 (FLTK 1.3) runs `--editor required --package off`: its editor builds the
-pinned FLTK 1.4.5 and must pass the same editor gate, while the native package,
+pinned hybrid FLTK 1.4.5 and must pass the same X11 editor gate, while the native package,
 which depends on the distribution's FLTK 1.4, stays on Debian. `release.yml` reruns the
 `debian:stable` gate and the Flatpak gate on the tag and publishes their
 `.deb` and bundle with the Windows ZIP; `ci.yml` and `rolling` keep them as

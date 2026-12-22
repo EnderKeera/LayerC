@@ -12,6 +12,11 @@ option(LAYERC_BUILD_EDITOR "Build the native LayerE editor" ON)
 # Editor CI and release jobs set this so a missing Linux editor fails
 # configuration instead of being skipped.
 option(LAYERC_REQUIRE_EDITOR "Fail configuration when Linux LayerE cannot be built" OFF)
+# Reconfiguring without X11 or with the editor off bypasses LinuxEditorGUI.
+# Never leave a previous build's toolkit report in either case.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    file(REMOVE "${CMAKE_BINARY_DIR}/linux-editor-toolkit.txt")
+endif()
 if(LAYERC_REQUIRE_EDITOR AND NOT LAYERC_BUILD_EDITOR)
     message(FATAL_ERROR "LAYERC_REQUIRE_EDITOR needs LAYERC_BUILD_EDITOR=ON")
 endif()
@@ -926,6 +931,10 @@ install(FILES third_party/miniz/LICENSE third_party/miniz/UPSTREAM.md
     DESTINATION ${layerc_miniz_notice_dir} COMPONENT Runtime)
 install(FILES third_party/fltk/COPYING third_party/fltk/UPSTREAM.md
     DESTINATION ${layerc_fltk_notice_dir} COMPONENT Runtime)
+if(NOT WIN32)
+    install(FILES third_party/fltk/libdecor/LICENSE
+        DESTINATION ${layerc_fltk_notice_dir}/libdecor COMPONENT Runtime)
+endif()
 
 if(WIN32)
 set(CPACK_GENERATOR "ZIP")

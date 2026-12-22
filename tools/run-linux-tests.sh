@@ -235,7 +235,6 @@ git -c "safe.directory=$source_dir" -C "$source_dir" status --short >"$evidence_
   python3 --version
   flatpak --version 2>/dev/null || true
   flatpak-builder --version 2>/dev/null || true
-  fltk-config --version 2>/dev/null | sed 's/^/fltk /' || true
   dpkg-deb --version 2>/dev/null | head -n1 || true
   sway --version 2>/dev/null || true
   gjs --version 2>/dev/null || true
@@ -260,7 +259,7 @@ run_editor_smoke() {
 assert_notices() {
   local root=$1 notice
   for notice in THIRD_PARTY_NOTICES.md miniz/LICENSE miniz/UPSTREAM.md \
-      fltk/COPYING fltk/UPSTREAM.md; do
+      fltk/COPYING fltk/UPSTREAM.md fltk/libdecor/LICENSE; do
     if [[ ! -s $root/share/licenses/LayerC/$notice ]]; then
       echo "error: $root lacks share/licenses/LayerC/$notice" >&2
       return 1
@@ -280,12 +279,33 @@ case $editor_policy in
   auto) editor_cmake=(-DLAYERC_BUILD_EDITOR=ON -DLAYERC_REQUIRE_EDITOR=OFF) ;;
   required) editor_cmake=(-DLAYERC_BUILD_EDITOR=ON -DLAYERC_REQUIRE_EDITOR=ON) ;;
 esac
+editor_cmake+=(-DLAYERC_EDITOR_X11_ONLY=OFF)
 native_editor_cmake=("${editor_cmake[@]}")
+if [[ $package_policy == required ]]; then
+  native_editor_cmake+=(-DLAYERC_FLTK_FALLBACK=OFF)
+else
+  native_editor_cmake+=(-DLAYERC_FLTK_FALLBACK=ON)
+fi
 [[ $flatpak_only == false ]] ||
   native_editor_cmake=(-DLAYERC_BUILD_EDITOR=OFF -DLAYERC_REQUIRE_EDITOR=OFF)
+# No old capability record may stand in for a disabled or missing editor.
+rm -f -- "$build_dir/linux-editor-toolkit.txt" "$evidence_dir/linux-editor-toolkit.txt"
 run_logged configure cmake -S "$source_dir" -B "$build_dir" -G Ninja \
   -DCMAKE_BUILD_TYPE=Debug -DLAYERC_BUILD_TESTS=ON \
   -DCMAKE_INSTALL_PREFIX="$build_dir/install" "${native_editor_cmake[@]}"
+record_toolkit() {
+  local record=$1 destination=$2
+  cp -- "$record" "$destination"
+  if ! grep -Fxq 'x11=1' "$destination" || ! grep -Fxq 'wayland=1' "$destination" ||
+      ! grep -Fxq 'x11_only_requested=0' "$destination"; then
+    echo "error: required X11/Wayland FLTK missing from $record" >&2
+    return 1
+  fi
+}
+if [[ $flatpak_only == false && $editor_policy != off ]] &&
+    [[ $editor_policy == required || -f $build_dir/linux-editor-toolkit.txt ]]; then
+  record_toolkit "$build_dir/linux-editor-toolkit.txt" "$evidence_dir/linux-editor-toolkit.txt"
+fi
 if [[ $flatpak_only == true ]]; then
   # The native Linux jobs own the build, CTest, and native smokes; the Flatpak
   # smoke only needs the fixture window from the native tree.
@@ -390,7 +410,9 @@ else
     run_logged package-configure cmake -S "$source_dir" -B "$package_build" -G Ninja \
       -DCMAKE_BUILD_TYPE=Release -DLAYERC_BUILD_TESTS=OFF \
       -DCMAKE_INSTALL_PREFIX=/usr -DLAYERC_INSTALL_SYSTEMD_USER_UNIT=ON \
-      -DLAYERC_BUILD_EDITOR=ON -DLAYERC_REQUIRE_EDITOR=ON
+      -DLAYERC_BUILD_EDITOR=ON -DLAYERC_REQUIRE_EDITOR=ON \
+      -DLAYERC_EDITOR_X11_ONLY=OFF -DLAYERC_FLTK_FALLBACK=OFF
+    record_toolkit "$package_build/linux-editor-toolkit.txt" "$evidence_dir/package-editor-toolkit.txt"
     run_logged package-build cmake --build "$package_build" --parallel
     rm -rf -- "$package_build/cpack"
     run_logged package-deb cpack --config "$package_build/CPackConfig.cmake" \
