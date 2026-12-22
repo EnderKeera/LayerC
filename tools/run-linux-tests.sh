@@ -244,12 +244,17 @@ git -c "safe.directory=$source_dir" -C "$source_dir" status --short >"$evidence_
   done
 } >"$evidence_dir/tool-versions.txt"
 
+# Xvfb resets by default when its last client leaves, and refuses clients that
+# connect meanwhile. Suites run one after another, so that made them skip or
+# fail at random. The screen is xvfb-run's own default.
+xvfb=(xvfb-run -a -s '-screen 0 1280x1024x24 -noreset')
+
 # The editor smoke runs in its own session bus, so its accessibility bridge
 # starts (and must shut down) against a private bus and never autolaunches one.
 editor_session=(env DBUS_SESSION_BUS_ADDRESS=disabled:)
 command -v dbus-run-session >/dev/null && editor_session=(dbus-run-session --)
 run_editor_smoke() {
-  xvfb-run -a "${editor_session[@]}" bash -c \
+  "${xvfb[@]}" "${editor_session[@]}" bash -c \
     'source "$1"; shift; layerc_x11_exec 50 0.2 "$@"' _ "$source_dir/tools/linux-lib.sh" \
     bash "$source_dir/tools/linux-editor-smoke.sh" "$@"
 }
@@ -346,12 +351,12 @@ else
     "$source_dir/examples/lctest.json"
 
   x11_junit="$evidence_dir/ctest-x11.xml"
-  run_logged ctest-x11 env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET LAYERC_DISPLAY_BACKEND=x11 xvfb-run -a bash -c \
+  run_logged ctest-x11 env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET LAYERC_DISPLAY_BACKEND=x11 "${xvfb[@]}" bash -c \
     'source "$1"; shift; layerc_x11_exec 50 0.2 "$@"' _ "$source_dir/tools/linux-lib.sh" \
     ctest --test-dir "$build_dir" -L '^x11$' --output-on-failure --no-tests=error \
     --output-junit "$x11_junit"
   verify_base_gate x11
-  run_logged native-x11-smoke xvfb-run -a \
+  run_logged native-x11-smoke "${xvfb[@]}" \
     bash "$source_dir/tools/linux-runtime-smoke.sh" x11 \
     "$build_dir/install/bin" "$evidence_dir/native-x11" \
     "$source_dir/examples/lctest.json" "$build_dir/layerc_linux_x11_smoke_fixture"
@@ -368,7 +373,7 @@ else
     fi
   else
     editor_junit="$evidence_dir/ctest-editor.xml"
-    run_logged ctest-editor env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET LAYERC_DISPLAY_BACKEND=x11 xvfb-run -a "${editor_session[@]}" bash -c \
+    run_logged ctest-editor env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET LAYERC_DISPLAY_BACKEND=x11 "${xvfb[@]}" "${editor_session[@]}" bash -c \
       'source "$1"; shift; layerc_x11_exec 50 0.2 "$@"' _ "$source_dir/tools/linux-lib.sh" \
       ctest --test-dir "$build_dir" -L '^editor$' --output-on-failure --no-tests=error \
       --output-junit "$editor_junit"
@@ -440,7 +445,7 @@ else
       run_logged package-headless-smoke env -u DISPLAY \
         bash "$source_dir/tools/linux-runtime-smoke.sh" headless \
         /usr/bin "$evidence_dir/package-headless" "$source_dir/examples/lctest.json"
-      run_logged package-x11-smoke xvfb-run -a \
+      run_logged package-x11-smoke "${xvfb[@]}" \
         bash "$source_dir/tools/linux-runtime-smoke.sh" x11 \
         /usr/bin "$evidence_dir/package-x11" \
         "$source_dir/examples/lctest.json" "$build_dir/layerc_linux_x11_smoke_fixture"
@@ -557,7 +562,7 @@ PY
     bash "$source_dir/tools/linux-runtime-smoke.sh" headless \
     "flatpak:$app_id" "$evidence_dir/flatpak-headless" \
     "$source_dir/examples/lctest.json"
-  run_logged flatpak-x11-smoke xvfb-run -a \
+  run_logged flatpak-x11-smoke "${xvfb[@]}" \
     bash "$source_dir/tools/linux-runtime-smoke.sh" x11 \
     "flatpak:$app_id" "$evidence_dir/flatpak-x11" \
     "$source_dir/examples/lctest.json" "$build_dir/layerc_linux_x11_smoke_fixture"
