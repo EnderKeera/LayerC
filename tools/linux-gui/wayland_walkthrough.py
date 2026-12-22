@@ -79,7 +79,7 @@ class WaylandWalk(Walk):
               "xwayland_windows_only" in windows["reasons"],
               f"XWayland window tracking is not reported degraded: {windows}")
         self.focus("LayerE", "wayland-status-focused")
-        self.click(self.find("button", "LayerD status"), "wayland-status-refresh")
+        self.click(self.scroll_to_status("wayland-status"), "wayland-status-refresh")
         text = self.until(lambda n: (t := self.find("text", DAEMON, n).get("text", "")) and
                           "Wayland (wlroots), XWayland connected" in t and t,
                           "Daemon status does not name the Wayland session")
