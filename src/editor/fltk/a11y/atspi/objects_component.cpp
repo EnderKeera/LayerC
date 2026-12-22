@@ -36,7 +36,8 @@ NodeId find_at(const ObjectSource &source, const Node &parent, const double x,
                const double y) {
   for (const NodeId child_id : parent.children) {
     const Node *child = find_node(source, child_id);
-    if (child == nullptr || !child->states.showing ||
+    if (child == nullptr || child->coordinate_root != parent.coordinate_root ||
+        !child->states.showing ||
         child->bounds.width <= 0.0 || child->bounds.height <= 0.0)
       continue;
     if (!contains(child->bounds, x, y)) continue;
@@ -71,10 +72,9 @@ int contains_point(sd_bus_message *message, void *data, sd_bus_error *error) {
                              "Contains needs x, y and a coordinate type");
   const Node *node = request_node(source, message, error);
   if (!node) return -ENOENT;
-  const Point point = to_screen(source, *node,
-                                {static_cast<double>(x), static_cast<double>(y)},
-                                coordinate);
-  return reply_bool(message, contains(node->bounds, point.x, point.y));
+  const auto point = model_point(source, *node, {static_cast<double>(x), static_cast<double>(y)},
+                                 coordinate);
+  return reply_bool(message, point && contains(node->bounds, point->x, point->y));
 }
 
 int accessible_at_point(sd_bus_message *message, void *data,
@@ -88,10 +88,9 @@ int accessible_at_point(sd_bus_message *message, void *data,
                              "GetAccessibleAtPoint needs x, y and a coordinate");
   const Node *node = request_node(source, message, error);
   if (!node) return -ENOENT;
-  const Point point = to_screen(source, *node,
-                                {static_cast<double>(x), static_cast<double>(y)},
-                                coordinate);
-  const NodeId found = find_at(source, *node, point.x, point.y);
+  const auto point = model_point(source, *node, {static_cast<double>(x), static_cast<double>(y)},
+                                 coordinate);
+  const NodeId found = point ? find_at(source, *node, point->x, point->y) : no_node;
   sd_bus_message *reply = nullptr;
   if (sd_bus_message_new_method_return(message, &reply) < 0) return -ENOMEM;
   const int appended =

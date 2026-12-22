@@ -69,6 +69,15 @@ struct FltkTree::Impl {
   struct ScreenSpace {
     std::optional<std::pair<int, int>> origin;
     double scale{};
+    NodeId root{};
+
+    [[nodiscard]] Bounds physical(const Bounds &local) const {
+      if (!origin && root == no_node) return {};
+      const auto pixels = [this](double value) { return std::round(value * scale); };
+      return {(origin ? origin->first : 0) + pixels(local.left),
+              (origin ? origin->second : 0) + pixels(local.top),
+              pixels(local.width), pixels(local.height)};
+    }
   };
   // A single native coordinate query per window and pass, not per list row
   // or text glyph. Unavailable origins are cached for the pass as well.
@@ -125,21 +134,22 @@ struct FltkTree::Impl {
     return id;
   }
 
-  [[nodiscard]] std::optional<Bounds> screen_bounds(const Target &target,
-                                                   const Bounds &local) {
+  [[nodiscard]] ScreenSpace coordinate_space(const Target &target) {
     auto *window = target.widget != nullptr ? target.widget->top_window() : nullptr;
-    if (window == nullptr) return std::nullopt;
+    if (window == nullptr) return {};
     auto [space, inserted] = spaces.try_emplace(window);
     if (inserted) {
-      space->second.origin = window_screen_origin(*window);
+      if (window_is_local_only(*window)) {
+        // The top-level is visited before its children. Never substitute
+        // another surface's origin for a window absent from the tree.
+        if (const auto it = widgets.find(window); it != widgets.end())
+          space->second.root = it->second;
+      } else {
+        space->second.origin = window_screen_origin(*window);
+      }
       space->second.scale = static_cast<double>(Fl::screen_scale(window->screen_num()));
     }
-    const auto &origin = space->second.origin;
-    const double scale = space->second.scale;
-    if (!origin) return std::nullopt;
-    const auto physical = [scale](double value) { return std::round(value * scale); };
-    return Bounds{origin->first + physical(local.left), origin->second + physical(local.top),
-                  physical(local.width), physical(local.height)};
+    return space->second;
   }
 
   [[nodiscard]] NodeId visit(const Target &target, NodeId parent, Snapshot &snapshot,
@@ -178,13 +188,13 @@ struct FltkTree::Impl {
       node.range = range_of(*widget);
       node.scroll = scroll_of(target);
     }
-    if (const auto local = local_bounds(target))
-      if (const auto bounds = screen_bounds(target, *local)) node.bounds = *bounds;
+    const auto space = coordinate_space(target);
+    node.coordinate_root = space.root;
+    if (const auto local = local_bounds(target)) node.bounds = space.physical(*local);
     if (node.text) {
       node.value = node.text->value;
-      node.text->caret_bounds = screen_bounds(target, node.text->caret_bounds).value_or(Bounds{});
-      for (auto &run : node.text->runs)
-        run.bounds = screen_bounds(target, run.bounds).value_or(Bounds{});
+      node.text->caret_bounds = space.physical(node.text->caret_bounds);
+      for (auto &run : node.text->runs) run.bounds = space.physical(run.bounds);
     }
 
     std::vector<Target> previous_list;

@@ -3,6 +3,7 @@
 #include "daemon_link.hpp"
 #include "live_draft_client.hpp"
 #include "live_draft.hpp"
+#include "platform/linux/display_backend.hpp"
 #include "profile_edit.hpp"
 #include "layerc/core/profile.hpp"
 #include "test_support.hpp"
@@ -180,6 +181,41 @@ void wayland_status_and_scope_notes() {
   expect(unreported.ends_with("LayerD did not report a window provider."),
          "a running daemon without display diagnostics says it did not report one: " +
              unreported);
+}
+
+void display_backend_choice() {
+  using layerc::editor::choose_display_backend;
+  using Environment = layerc::editor::DisplayEnvironment;
+  const auto chosen = [](const Environment &environment, const bool native) {
+    const auto choice = choose_display_backend(environment, native);
+    return choice.error.empty() ? "[" + choice.backend + "]" : choice.error;
+  };
+  const auto refuses = [&](const Environment &environment, const bool native, const char *why) {
+    return chosen(environment, native).find(why) != std::string::npos;
+  };
+  expect(chosen({"", true, true}, true) == "[x11]" && chosen({"", true, false}, true) == "[x11]",
+         "X11 or XWayland is the default, even beside a Wayland compositor");
+  expect(chosen({"x11", true, true}, true) == "[x11]" &&
+             chosen({"wayland", true, true}, true) == "[wayland]" &&
+             chosen({"wayland", false, true}, true) == "[wayland]",
+         "an explicit backend is honoured, and native Wayland needs no X11 display");
+  expect(chosen({"", true, true}, false) == "[x11]",
+         "an X11-only build never opens a Wayland window");
+  expect(refuses({"", false, true}, true, "Set FLTK_BACKEND=wayland"),
+         "without XWayland the native preview is offered, not entered silently");
+  const auto offers_native = [&](const Environment &environment, const bool native) {
+    return refuses(environment, native, "FLTK_BACKEND=wayland");
+  };
+  expect(!offers_native({"", false, false}, true) && !offers_native({"", false, true}, false) &&
+             !offers_native({"x11", false, true}, true),
+         "the native preview is offered only where it could open and X11 was not requested");
+  expect(refuses({"wayland", true, true}, false, "X11 only") &&
+             refuses({"wayland", true, false}, true, "no Wayland display") &&
+             refuses({"x11", false, true}, true, "DISPLAY is not set") &&
+             refuses({"", false, true}, false, "DISPLAY is not set") &&
+             refuses({"", false, false}, true, "DISPLAY is not set") &&
+             refuses({"cocoa", true, true}, true, "'cocoa'"),
+         "a backend that cannot work is refused with its reason, never replaced");
 }
 
 // Every CommitResult/ReloadState phrase is derived from the typed save mode, so
@@ -528,6 +564,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(display_name_contracts),
   LAYERC_TEST_CASE(offline_contracts),
                  LAYERC_TEST_CASE(running_contracts),
                  LAYERC_TEST_CASE(wayland_status_and_scope_notes),
+                 LAYERC_TEST_CASE(display_backend_choice),
                  LAYERC_TEST_CASE(save_mode_text_contracts),
                  LAYERC_TEST_CASE(refused_contracts),
                  LAYERC_TEST_CASE(lost_acknowledgement_is_uncertain),

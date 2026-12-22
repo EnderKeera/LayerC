@@ -1,6 +1,6 @@
 #include "linux_atspi_test_harness.hpp"
 
-#include "linux_atspi_test_fixture.hpp"
+#include "linux_atspi_interfaces_fixture.hpp"
 
 namespace layerc::test::atspi_fixture {
 
@@ -327,6 +327,34 @@ bool wait_event(Harness &harness, const std::size_t mark, const EventQuery &quer
                 const std::chrono::milliseconds limit) {
   return harness.spin_until(
       [&] { return find_event(harness, mark, query).has_value(); }, limit);
+}
+
+// --- shared lookups -------------------------------------------------------
+
+std::optional<std::string> node_path_named(Harness &harness,
+                                           const std::string_view name) {
+  std::vector<std::string> queue{std::string{atspi::kRootPath}};
+  for (std::size_t i = 0; i < queue.size(); ++i) {
+    const std::string path = queue[i];
+    const auto label = variant_text(
+        harness.property(path, kAccessibleInterface, "Name").reply);
+    if (label && *label == name) return path;
+    for (const auto &child : children_of(harness, path))
+      queue.push_back(child.path);
+  }
+  return std::nullopt;
+}
+
+std::vector<Reference> children_of(Harness &harness, const std::string &path) {
+  return reply_references(
+      harness.get(path, kAccessibleInterface, "GetChildren").reply);
+}
+
+bool embed(Harness &harness, const atspi::Adaptor &adaptor) {
+  (void)adaptor;
+  return harness.spin_until(
+      [&] { return harness.embeds() > 0 && harness.registered_calls() > 0; },
+      ms(3000));
 }
 
 } // namespace layerc::test::atspi_fixture

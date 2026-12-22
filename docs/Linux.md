@@ -116,9 +116,10 @@ reason tokens; the editor's Runtime Diagnostics repeats those rows.
   degraded `user_selected_window`, because the portal does not verify that the
   stream is the tracked window; `monitor_crop` marks the explicit degraded
   monitor mode. XWayland windows can retain X11 capture.
-- `layere` remains an X11 client and requires XWayland. Its Detected Tasks,
-  placement and calibration address XWayland windows only, not native windows;
-  status and diagnostics do not hide that degradation.
+- `layere` runs on XWayland by default; native Wayland windows are an
+  [opt-in preview](#native-wayland-windows-opt-in-preview). Either way its
+  Detected Tasks, placement and calibration address XWayland windows only, not
+  native windows; status and diagnostics do not hide that degradation.
 - The optional GNOME extension installs under
   `<datadir>/gnome-shell/extensions/layerc@enderkeera.github.io/` but is never
   enabled by installation. For a native user install, use
@@ -200,8 +201,7 @@ presets, numeric/pip counters, and indicators with flashing off or 0.5–3 Hz
 Preview and simulation use the same typed presentation. Existing legacy
 cooldown-only profiles retain their `cooldowns` representation; schema 5 is
 used for new typed features. See the [profile/item format](../README.md#overlay-items-v27-in-development).
-The editor remains an X11/XWayland client; these controls do not add native
-Wayland editor support or physical-desktop evidence.
+These controls do not add Wayland editor support or physical-desktop evidence.
 
 Smoke test on a headless box:
 
@@ -327,8 +327,8 @@ recognition (their data is preserved), the isolated-runtime setting has no
 Linux counterpart (its value is preserved), and there is no Pick Window or direct
 overlay drag because X11 overlays never take input. The editor needs X11 and
 sd-bus development files (`libsystemd-dev`) and FLTK 1.4+ with `fltk-config`
-and both X11 and Wayland backends (Cairo/Pango text). The toolkit supports
-both backends; `layere` still runs on X11 or XWayland only.
+and both X11 and Wayland backends (Cairo/Pango text). `layere` uses X11 or
+XWayland unless native Wayland is requested.
 
 `LAYERC_BUILD_EDITOR=ON` (the default) adds `layere` when these dependencies
 are available. If the distribution lacks a suitable FLTK (Ubuntu 24.04 ships
@@ -351,7 +351,8 @@ cmake --build build-linux --target layere
 ./build-linux/layere
 ```
 
-An X11 display is required. The editor reads the normal XDG profile store.
+An X11 or XWayland display is required unless native Wayland is requested as
+described next. The editor reads the normal XDG profile store.
 It creates, duplicates, renames, enables/disables and deletes profiles, and
 edits game matching, cooldowns, keyboard and mouse bindings (with capture), and
 panels. Edit > Edit groups edits propagation groups and shared pools,
@@ -471,6 +472,41 @@ roots, must map its window, stay within the 20 MiB idle USS and 0.2% idle
 CPU targets, and quit through Ctrl+Q. Xvfb walkthrough evidence is automated evidence, not physical
 GNOME/KDE coverage or a screen-reader user study.
 Gamescope and native Wayland remain unsupported in V2.6.
+
+### Native Wayland windows (opt-in preview)
+
+```sh
+FLTK_BACKEND=wayland layere
+```
+
+`layere` opens on X11 or XWayland unless `FLTK_BACKEND=wayland` is set. It never
+switches by itself: a requested backend that is not available is an error, and
+without `DISPLAY` the editor names this option and exits. Builds configured with
+`LAYERC_EDITOR_X11_ONLY` refuse it.
+
+In a native window:
+
+- Detected Tasks, placement and calibration still need XWayland and address
+  XWayland windows only. Without `DISPLAY` they stay visible and give the reason.
+- Keyboard and gamepad binding capture is unavailable and says so; start with
+  `FLTK_BACKEND=x11` to record them. Mouse buttons can be captured.
+- Accessibility clients receive window-relative positions. Screen positions are
+  reported as unavailable, because Wayland does not disclose them.
+- With FLTK 1.4.3, as in Debian stable, the window's app ID is `layere` instead of
+  `io.github.EnderKeera.LayerC`, so a desktop may not pair it with the launcher
+  icon. The pinned FLTK 1.4.5 reads the correct ID from the window class.
+
+Memory depends on the libdecor plugin that draws the title bar. libdecor prefers
+its GTK plugin when both are installed. Measured on 2026-12-22 (WSL Debian,
+headless sway, no profile selected), idle USS was 26–28 MiB with the GTK plugin
+and 16–17 MiB with the Cairo plugin. **The GTK plugin therefore misses the 20 MiB
+idle ceiling above**; that ceiling is unchanged and is met by the default
+X11/XWayland editor.
+
+Automated evidence is headless sway only, which draws title bars itself. Neither
+plugin's own title bar, a real GNOME, KDE or wlroots desktop, a physical screen
+reader, CJK input, mixed DPI, nor a native run from the Flatpak has been observed.
+This is not a Wayland support claim.
 
 ### GUI walkthrough runner and agent bridge
 
@@ -897,7 +933,8 @@ only a user's explicit
 input devices (the user's host permissions and LayerC's opt-in still apply).
 LayerC never performs this override. X11 access is intentionally separately
 reviewed because an X server does not isolate clients. Removing X11 disables
-the editor (still X11-only); removing both display sockets returns to headless
+the editor by default, leaving only its opt-in native Wayland windows; removing
+both display sockets returns to headless
 store/control operation via `--command=`. Remove the two folders to restrict
 file exchange to shell redirection. These permissions do not assert Wayland
 support or install the GNOME extension in the host Shell.

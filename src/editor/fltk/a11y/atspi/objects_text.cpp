@@ -131,7 +131,7 @@ std::optional<Boundary> unit_at(const std::string_view value,
   }
 }
 
-// Runs are published per code point in screen space, so a run's byte range
+// Runs use the same space as the field, so a run's byte range
 // and rect answer extents and hit tests without recomputing text metrics.
 const TextRun *run_of(const Text &text, const std::size_t byte) {
   const auto found = std::find_if(
@@ -393,14 +393,14 @@ int get_offset_at_point(sd_bus_message *message, void *data,
   const Node *node = request_text(source, message, error);
   if (!node) return -ENOENT;
   const Text &text = *node->text;
-  const Point point = to_screen(source, *node,
-                                {static_cast<double>(x), static_cast<double>(y)},
-                                coordinate);
+  const auto point = model_point(source, *node, {static_cast<double>(x), static_cast<double>(y)},
+                                 coordinate);
+  if (!point) return reply_int32(message, -1);
   for (const auto &run : text.runs) {
     const Bounds &bounds = run.bounds;
-    if (point.x < bounds.left || point.y < bounds.top ||
-        point.x >= bounds.left + bounds.width ||
-        point.y >= bounds.top + bounds.height)
+    if (point->x < bounds.left || point->y < bounds.top ||
+        point->x >= bounds.left + bounds.width ||
+        point->y >= bounds.top + bounds.height)
       continue;
     if (const auto character = char_offset(text.value, run.begin))
       return reply_int32(message, static_cast<std::int32_t>(*character));

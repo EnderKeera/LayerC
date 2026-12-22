@@ -3,6 +3,7 @@
 
 #include "control_channel.hpp"
 #include "runtime_diagnostics_view.hpp"
+#include "platform/linux/display_backend.hpp"
 
 #include "layerc/core/json.hpp"
 #include "layerc/core/json_reader.hpp"
@@ -89,9 +90,8 @@ bool DaemonStatus::wayland_session() const noexcept {
 }
 
 bool wayland_environment() {
-  const char *socket = std::getenv("WAYLAND_DISPLAY");
   const char *type = std::getenv("XDG_SESSION_TYPE");
-  return (socket != nullptr && *socket != '\0') ||
+  return display_environment().wayland ||
          (type != nullptr && std::string_view{type} == "wayland");
 }
 

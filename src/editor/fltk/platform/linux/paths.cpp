@@ -76,7 +76,7 @@ void apply_editor_options_live(const EditorOptions &) {}
 
 std::string_view folder_opener_name() noexcept { return "xdg-open"; }
 
-std::string_view editor_product_line() noexcept { return "Linux X11 editor"; }
+std::string_view editor_product_line() noexcept { return "Linux editor"; }
 
 const char *editor_options_text() noexcept {
   return "Exclude editor windows from screen capture\n"

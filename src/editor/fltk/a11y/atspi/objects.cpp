@@ -62,40 +62,40 @@ const Node *window_of(const ObjectSource &source, const Node &node) {
   return nullptr;
 }
 
+// Requests and replies must agree about which transformations are possible.
+// In particular a window's parent may be the application, with no common
+// coordinate space on a compositor that withholds desktop positions.
+std::optional<Point> coordinate_origin(const ObjectSource &source, const Node &node,
+                                       const std::uint32_t coordinate) {
+  const Node *reference = nullptr;
+  if (coordinate == kCoordWindow)
+    reference = window_of(source, node);
+  else if (coordinate == kCoordParent && node.parent)
+    reference = find_node(source, node.parent);
+  if (!reference) {
+    if (node.coordinate_root != no_node) return std::nullopt;
+    return Point{};
+  }
+  if (reference->coordinate_root != node.coordinate_root) return std::nullopt;
+  return Point{reference->bounds.left, reference->bounds.top};
+}
+
 } // namespace
 
 Bounds to_coordinate(const ObjectSource &source, const Node &node, Bounds bounds,
                      const std::uint32_t coordinate) {
-  if (coordinate == kCoordWindow) {
-    if (const Node *window = window_of(source, node)) {
-      bounds.left -= window->bounds.left;
-      bounds.top -= window->bounds.top;
-    }
-  } else if (coordinate == kCoordParent) {
-    if (const Node *parent =
-            node.parent ? find_node(source, node.parent) : nullptr) {
-      bounds.left -= parent->bounds.left;
-      bounds.top -= parent->bounds.top;
-    }
-  }
+  const auto origin = coordinate_origin(source, node, coordinate);
+  if (!origin) return {};
+  bounds.left -= origin->x;
+  bounds.top -= origin->y;
   return bounds;
 }
 
-Point to_screen(const ObjectSource &source, const Node &node, Point point,
-                const std::uint32_t coordinate) {
-  if (coordinate == kCoordWindow) {
-    if (const Node *window = window_of(source, node)) {
-      point.x += window->bounds.left;
-      point.y += window->bounds.top;
-    }
-  } else if (coordinate == kCoordParent) {
-    if (const Node *parent =
-            node.parent ? find_node(source, node.parent) : nullptr) {
-      point.x += parent->bounds.left;
-      point.y += parent->bounds.top;
-    }
-  }
-  return point;
+std::optional<Point> model_point(const ObjectSource &source, const Node &node, Point point,
+                                 const std::uint32_t coordinate) {
+  const auto origin = coordinate_origin(source, node, coordinate);
+  if (!origin) return std::nullopt;
+  return Point{point.x + origin->x, point.y + origin->y};
 }
 
 int finish(sd_bus_message *message, sd_bus_message *reply) {

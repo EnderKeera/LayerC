@@ -5,6 +5,8 @@
 
 namespace layerc::editor::a11y {
 
+bool window_is_local_only(Fl_Window &) { return false; }
+
 std::optional<std::pair<int, int>> window_screen_origin(Fl_Window &window) {
   if (!window.shown()) return std::nullopt;
   const auto hwnd = fl_xid(&window);

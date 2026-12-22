@@ -27,7 +27,7 @@ published release.
 | Linux X11 input/overlay/capture (V2.6.1–V2.6.2) | Implemented with XI2, Shape, RandR, Composite, Damage, and XFixes | Physical GNOME Xorg/KDE X11 native and Flatpak evidence is pending; see [`docs/Linux.md`](docs/Linux.md) |
 | Linux editor (v2.6c feature set; package version `2.7.2`) | FLTK X11 `layere` with the first-release feature set, AT-SPI accessibility, automation editing, visual calibration, autosave and leased live drafts, runtime diagnostics, device capture, appearance, detected tasks and live placement; X11 limits in [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c) | Native `.deb` and Flatpak installed-editor gates and source-bound local rendered/resource/regression qualification pass; [36/36 required walkthrough cases](docs/LinuxEditorPlan.md#required-overlay-walkthrough-audit-repair-2026-10-21) include controlled-target focus/resize, actual click-through and cleanup; [evidence and scope](docs/LinuxEditorPlan.md#rendered-audit-repairs-and-current-local-qualification-2026-10-21); the release workflow publishes the gate-built `.deb` and Flatpak; physical evidence pending |
 | Typed overlay items (V2.7) | Cooldown, timer, counter, and indicator items in the shared core, both editors, Win32/X11 overlays, Wayland/GNOME frames, and Game Bar slots | Shared presentation in release packages; no expanded desktop/hardware support claim |
-| Wayland (V2.7 preview) | Native providers, explicit XWayland degradation, opt-in passive evdev, portal capture and GNOME extension implemented as a preview; the editor remains an XWayland client | Automated headless sway and private-bus fixtures only; no support claim or physical KWin/GNOME evidence; see [`docs/Wayland.md`](docs/Wayland.md) |
+| Wayland (V2.7 preview) | Native providers, explicit XWayland degradation, opt-in passive evdev, portal capture and GNOME extension implemented as a preview; the editor runs on XWayland by default, with opt-in native windows | Automated headless sway and private-bus fixtures only; no support claim or physical KWin/GNOME evidence; see [`docs/Wayland.md`](docs/Wayland.md) |
 | Gamescope | Not supported | Out of scope |
 
 Package metadata reports **2.7.2**: the typed overlay items and Wayland preview
@@ -116,7 +116,8 @@ libraries enable input, overlays, capture, and `layercal`; without them LayerC
 builds a headless store/control daemon. The Linux editor needs sd-bus and
 FLTK 1.4+ with X11 and Wayland backends (Cairo/Pango text), from the system
 with `fltk-config` or the pinned 1.4.5 fallback. Source builds can explicitly
-request `LAYERC_EDITOR_X11_ONLY`. `layere` still runs on X11/XWayland only; see
+request `LAYERC_EDITOR_X11_ONLY`. `layere` runs on X11/XWayland by default;
+native Wayland windows are an opt-in preview; see
 [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c).
 
 ```sh
@@ -137,7 +138,7 @@ calibration, and hardware evidence are documented in [`docs/Linux.md`](docs/Linu
 | --- | ---: | ---: | --- |
 | `layerc` | yes | no | Per-user launcher with opt-in signed updates; starts the installed daemon and exits (v2.6b; in the Windows ZIP since 2.7.1) |
 | `layerd` | yes | yes | Overlay/automation daemon; background desktop app on Windows, foreground service on Linux |
-| `layere` | yes | X11 (v2.6c) | Full native editor on Windows; on Linux the X11 editor (v2.6c feature set, included since `v2.7.0`; limits in [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c)) |
+| `layere` | yes | X11 (v2.6c); opt-in Wayland preview | Full native editor on Windows; on Linux the X11 editor (v2.6c feature set, included since `v2.7.0`; limits in [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c)) |
 | `layercal` | GUI | CLI on X11 | Visual calibration helper or bounded PPM/JSON snapshot tool |
 | `layerw` | yes | no | Demand-launched isolated WGC capture worker with a 256 MiB Job limit |
 | `layerctl` | no | yes | Status, reload, stop, and transactional profile/bundle import/export |
@@ -381,6 +382,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_linux_wayland_keymap_tests` | Optional test-only Wayland server: seat keyboard keymap delivery, format/size bounds, capability loss, and seat removal |
 | `layerc_linux_wayland_paint_tests` | Layer-shell painter without a compositor: display-list operations on exact device pixels at integer buffer scales |
 | `layerc_linux_wayland_native_tests` | Wayland lane under headless sway (CTest label `wayland`): outputs, layer-shell panels, foreign toplevels, and the display seam end to end |
+| `layerc_linux_wayland_editor_tests` | Opt-in native Wayland editor under headless sway without XWayland (CTest label `wayland-editor`): accessibility geometry, popup menus, and visible reasons for X11-only services |
 | `layerc_linux_evdev_input_tests` | Passive evdev source over FIFO-backed synthetic devices: classification, read-only opens, key/button/wheel/hat mapping, `SYN_DROPPED` resync, and hotplug (CTest label `evdev`) |
 | `layerc_linux_evdev_keymap_tests`, `layerc_linux_evdev_us_keymap_tests` | evdev keycode translation with xkbcommon and with the built-in US table |
 | `layerc_linux_evdev_daemon_tests` | Opted-in evdev route in the daemon: no opens without the opt-in, demand-driven open/close on the event loop, cooldown triggers, hotplug registrations, and permission/missing-class reasons |

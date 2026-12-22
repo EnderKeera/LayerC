@@ -53,8 +53,8 @@ struct DaemonStatus {
   [[nodiscard]] bool wayland_session() const noexcept;
 };
 
-// Whether the editor runs inside a Wayland session (it always draws through
-// X11, so there it is an XWayland client).
+// Whether the editor runs inside a Wayland session, as a native or an XWayland
+// client.
 [[nodiscard]] bool wayland_environment();
 
 // Detected Tasks and placement scan X11 windows: in a Wayland session they

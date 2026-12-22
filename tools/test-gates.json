@@ -130,6 +130,13 @@
         "layerc_linux_wayland_native_tests"
       ]
     },
+    "linux-wayland-editor": {
+      "description": "LayerE as a native Wayland client on a private compositor without XWayland and a private session bus (CTest label wayland-editor); registered with a hybrid FLTK.",
+      "label": "wayland-editor",
+      "required": [
+        "layerc_linux_wayland_editor_tests"
+      ]
+    },
     "linux-editor": {
       "description": "Linux LayerE toolkit suites under an X display (CTest label editor); selected by tools/run-linux-tests.sh --editor.",
       "label": "editor",

@@ -19,6 +19,16 @@ namespace {
 namespace core = layerc::core;
 namespace platform = layerc::platform;
 
+// A native Wayland client receives no XI2 events, and FLTK does not expose the
+// physical key code of its focused key events there.
+bool native_wayland() {
+#if defined(FLTK_USE_WAYLAND)
+  return fl_wl_display() != nullptr;
+#else
+  return false;
+#endif
+}
+
 // The profile format names XInput buttons 1-10 and 13-18 for the first four
 // controllers; any other gamepad button has no token to record.
 bool controller_token_valid(const core::InputToken &token) {
@@ -108,6 +118,9 @@ private:
 
 std::string KeyboardMapListener::start() {
   stop();
+  if (native_wayland())
+    return "Keyboard: physical keys cannot be read in a native Wayland window; no token is guessed. "
+           "Start LayerE with FLTK_BACKEND=x11 to capture them.";
   auto *shared = fl_x11_display();
   if (shared == nullptr)
     return "Keyboard: the X display is unavailable; mouse/gamepad capture is unchanged.";
@@ -191,6 +204,9 @@ KeyboardMapListener::scan_code(const std::uint32_t keycode) {
 }
 
 std::string GamepadListener::start() {
+  if (native_wayland())
+    return unavailable_ = "XInput 2 does not reach a native Wayland window (start LayerE with "
+                          "FLTK_BACKEND=x11)";
   display_ = fl_x11_display();
   int event{}, error{};
   if (!display_ || !XQueryExtension(display_, "XInputExtension", &opcode_, &event, &error))
@@ -309,9 +325,16 @@ bool FocusedBindingEvents::mouse_input_inside(const int x, const int y,
 }
 
 std::optional<core::InputToken> FocusedBindingEvents::mouse_button_token() const {
-  const auto *native = fl_xevent;
-  const auto code = native && native->type == ButtonPress
-      ? platform::button_to_mouse_code(native->xbutton.button) : std::uint16_t{};
+  std::uint16_t code{};
+  if (native_wayland()) {
+    // FLTK already maps the compositor's button to left, middle, right, back
+    // and forward; the profile order is left, right, middle, X1, X2.
+    constexpr std::uint16_t codes[]{0, 1, 3, 2, 4, 5};
+    const int button = Fl::event_button();
+    if (button >= 1 && button <= 5) code = codes[button];
+  } else if (const auto *native = fl_xevent; native && native->type == ButtonPress) {
+    code = platform::button_to_mouse_code(native->xbutton.button);
+  }
   if (code == 0) return std::nullopt;
   return core::InputToken{core::InputDevice::mouse, code, 0};
 }

@@ -7,13 +7,23 @@
 
 namespace layerc::editor::a11y {
 
+bool window_is_local_only(Fl_Window &window) {
+#if defined(FLTK_USE_WAYLAND)
+  return window.shown() && fl_wl_display() && fl_wl_xid(&window);
+#else
+  (void)window;
+  return false;
+#endif
+}
+
 std::optional<std::pair<int, int>> window_screen_origin(Fl_Window &window) {
   if (!window.shown()) return std::nullopt;
   auto *display = fl_x11_display();
+  if (!display) return std::nullopt;
   const auto xid = fl_x11_xid(&window);
   int origin_x{}, origin_y{};
   Window child{};
-  if (!display || !xid ||
+  if (!xid ||
       !XTranslateCoordinates(display, xid, DefaultRootWindow(display), 0, 0, &origin_x,
                              &origin_y, &child))
     return std::nullopt;

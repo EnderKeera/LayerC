@@ -665,6 +665,7 @@ if(LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
         # authenticated control client for daemon status and reload.
         add_library(layerc_editor_linux STATIC
             src/editor/fltk/platform/linux/daemon_link.cpp
+            src/editor/fltk/platform/linux/display_backend.cpp
             src/editor/fltk/platform/linux/automation_trace_client.cpp
             src/editor/fltk/platform/linux/live_draft_client.cpp
             src/editor/fltk/platform/linux/paths.cpp

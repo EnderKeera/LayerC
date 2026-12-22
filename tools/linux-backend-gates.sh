@@ -78,6 +78,10 @@ PY
 
 run_backend_gates() {
   run_backend_gate wayland sway swaymsg || return $?
+  # Editor-off builds never promised a native editor.
+  if [[ ${editor_policy:-off} != off ]]; then
+    run_backend_gate wayland-editor sway swaymsg dbus-run-session || return $?
+  fi
   run_backend_gate dbus dbus-run-session || return $?
   run_backend_gate gjs gjs dbus-run-session
 }

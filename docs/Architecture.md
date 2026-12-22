@@ -24,7 +24,7 @@ flowchart LR
   end
   subgraph Linux
     CTL[layerctl] <-->|control protocol 1<br/>AF_UNIX + SO_PEERCRED| LDL[layerd]
-    EDL[layere FLTK<br/>X11 / XWayland client] <-->|control socket:<br/>status, reload, live drafts, trace leases| LDL
+    EDL[layere FLTK<br/>X11 / XWayland client<br/>opt-in native Wayland] <-->|control socket:<br/>status, reload, live drafts, trace leases| LDL
     LCALL[layercal CLI] -->|PPM/JSON snapshots| X[(X11 server)]
     LDL --> X
     LDL -.->|V2.7 preview| WL[(Wayland compositor)]

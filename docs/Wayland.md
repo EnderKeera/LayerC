@@ -458,8 +458,10 @@ This is not a V2.7 support claim.
   signal and name), a lexical scan for network, system-bus, and process APIs,
   and a component install into a disposable prefix. No GNOME Shell was
   running; actor stacking above fullscreen windows is unverified.
-- Editor on Wayland: `layere` stays an FLTK X11 client, so on Wayland it is an
-  XWayland client. Daemon status names the session ("Wayland (wlroots),
+- Editor on Wayland: `layere` is an XWayland client by default. Native Wayland
+  windows are an opt-in preview (`FLTK_BACKEND=wayland`); its limits and measured
+  memory are in [`Linux.md`](Linux.md#native-wayland-windows-opt-in-preview).
+  Daemon status names the session ("Wayland (wlroots),
   XWayland connected"); Runtime Diagnostics adds a `Display:` line and one row
   per provider exactly as LayerD reports it. Detected Tasks and Position on
   window scan X11 windows only: on Wayland they list XWayland clients and say
@@ -473,12 +475,17 @@ This is not a V2.7 support claim.
   resource targets and cleanup. Rootless XWayland has no root image, so
   screenshots compose the X windows; native windows are absent from them. The
   X11 walkthrough is unchanged. sway only; no KWin, GNOME, or physical desktop.
+- Automated native editor evidence: `layerc_linux_wayland_editor_tests` maps
+  editor windows on a private headless sway without XWayland and checks
+  window-relative accessibility geometry, popup menus, and the reasons given by
+  task scan, calibration and binding capture without an X display.
 
 ## Tests
 
 | Label | Harness | Skips (77) when |
 | --- | --- | --- |
 | `wayland` | headless sway (`WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1`, private `XDG_RUNTIME_DIR`) via `tools/wayland-test-session.sh` | sway is missing |
+| `wayland-editor` | the same headless sway without XWayland, plus a private session bus; registered when the editor is built with a hybrid FLTK | sway is missing |
 | `dbus` | `dbus-run-session` with fake `org.kde.KWin`, `org.gnome.Shell`, and portal services | `dbus-run-session` is missing |
 | `evdev` | synthetic event streams and capability bitmaps | — |
 | `gjs` | `gjs -m` tests of the KWin script and the GNOME extension (glue under `dbus-run-session`), plus its datadir install | gjs (or `dbus-run-session` for the glue) is missing |
@@ -496,7 +503,7 @@ Root containers drop only the sway fixture to their existing unprivileged
 
 | Environment | Observed automated evidence | Not established |
 | --- | --- | --- |
-| Headless sway/pixman | Native output, foreign-toplevel and click-through layer-shell tests with scale 1/2; XWayland editor walkthrough (5/5) | Physical outputs/GPU, all wlroots-family compositors, real games |
+| Headless sway/pixman | Native output, foreign-toplevel and click-through layer-shell tests with scale 1/2; XWayland editor walkthrough (5/5); opt-in native editor windows, popups and accessibility geometry | Physical outputs/GPU, all wlroots-family compositors, real games |
 | X11/Xvfb | Existing daemon suites, installed smokes, editor walkthrough (30/30) | Physical GNOME Xorg/KDE X11, real input/gamepad/HiDPI desktops |
 | KWin | Private-bus script load/run/unload/authentication and GJS script fixtures | Real Plasma/KWin 5/6, fullscreen stacking, native portal consent |
 | GNOME | GJS pure modules and unmodified glue with fake Shell/Mutter objects on a private bus; real GNOME Shell 48 (headless, owned private session) for portal consent | Host GNOME 45–50 desktops, host extension enablement, fullscreen stacking, accessibility user study |
@@ -606,7 +613,9 @@ wait "$test_pid"
 ```
 
 Record provider names, states and reasons; native versus XWayland matching; and
-the editor's degraded XWayland-only task and calibration view. Exercise
+the editor's degraded XWayland-only task and calibration view. With
+`FLTK_BACKEND=wayland`, check the editor's title bar, popups, scaling, input
+method and screen reader. Exercise
 layer-shell/KWin/GNOME overlay stacking, click-through, real fullscreen and
 mixed DPI. Validate real portal deny/cancel/grant/revoke and decoded
 selected-window/monitor-crop frames without repeated consent loops. Physical

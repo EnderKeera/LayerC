@@ -66,14 +66,12 @@ struct Point {
 };
 
 // A rect in the node's own space, expressed in the client's coordinate type.
-// Screen space is the model's own space; published bounds are already clipped
-// to what the viewport shows.
+// Return empty bounds if the requested origin is unavailable.
 [[nodiscard]] Bounds to_coordinate(const ObjectSource &source, const Node &node,
                                    Bounds bounds, std::uint32_t coordinate);
-// A client point in the requested space, converted into the model's screen
-// space so a lookup converts once, not once per candidate.
-[[nodiscard]] Point to_screen(const ObjectSource &source, const Node &node,
-                              Point point, std::uint32_t coordinate);
+// Convert once per lookup, never across independent top-level surfaces.
+[[nodiscard]] std::optional<Point> model_point(const ObjectSource &source, const Node &node,
+                                               Point point, std::uint32_t coordinate);
 
 // The shared fallback lookup: a registered interface answers only for paths
 // whose node exists and exposes it, so a client never sees an interface the

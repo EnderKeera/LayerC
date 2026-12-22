@@ -81,6 +81,9 @@ struct Node {
   std::string keybinding;
   std::vector<std::string> actions;
   std::vector<NodeId> children, labelled_by, described_by;
+  // Bounds, including text runs and caret, use physical pixels. With no
+  // desktop coordinates they belong only to this top-level's client area.
+  NodeId coordinate_root{no_node}; // no_node means screen coordinates
 };
 
 struct Snapshot {

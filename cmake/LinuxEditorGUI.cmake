@@ -168,6 +168,10 @@ target_link_libraries(layerc_editor_fltk PUBLIC
 layerc_enable_warnings(layerc_editor_fltk)
 add_executable(layere src/editor/fltk/main.cpp)
 target_link_libraries(layere PRIVATE layerc_editor_fltk)
+if(LAYERC_EDITOR_X11_ONLY)
+    # A hybrid system FLTK must not reopen the backend this build opted out of.
+    target_compile_definitions(layere PRIVATE LAYERC_EDITOR_X11_ONLY=1)
+endif()
 layerc_enable_warnings(layere)
 
 # Extracted development dependencies must be runnable without environment

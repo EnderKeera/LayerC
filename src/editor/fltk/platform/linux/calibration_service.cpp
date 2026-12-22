@@ -3,6 +3,7 @@
 #include "calibration_window.hpp"
 #include "profile_document.hpp"
 
+#include <cstdlib>
 #include <utility>
 
 namespace layerc::editor {
@@ -18,6 +19,12 @@ CalibrationRunResult run_platform_calibration(
 }
 
 std::string_view visual_capture_note() noexcept {
+  // This explains Calibrate only: LayerD chooses its own capture and may have a
+  // Wayland route where the editor has none.
+  const char *display = std::getenv("DISPLAY");
+  if (!display || !*display)
+    return "Unavailable: live calibration capture needs X11 or XWayland, and DISPLAY is not set. "
+           "LayerD reports its own capture separately.\n";
   return "X11 capture uses Composite/Damage, with a bounded full-frame fallback.\n";
 }
 

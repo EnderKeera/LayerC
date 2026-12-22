@@ -1,14 +1,18 @@
 #include "platform/services.hpp"
+#include "x11_display.hpp"
 
 #include <FL/Fl.H>
 #include <FL/platform.H>
+#include <X11/Xlib.h>
 
+#include <optional>
 #include <span>
 #include <string>
 
 namespace layerc::editor {
 
-// Gtk/FontName from the XSETTINGS manager of FLTK's screen, if one runs.
+// Gtk/FontName from the XSETTINGS manager of FLTK's screen, if one runs. A
+// native Wayland window asks XWayland's, when there is one.
 namespace {
 std::optional<bool> preview_motion_override;
 }
@@ -26,9 +30,15 @@ void set_preview_motion_override_for_testing(
 
 std::optional<DesktopFont> desktop_font() {
   fl_open_display();
-  Display *display = fl_display;
-  if (display == nullptr) return std::nullopt;
-  const auto selection = "_XSETTINGS_S" + std::to_string(fl_screen);
+  Display *display = fl_x11_display();
+  std::optional<layerc::platform::X11Display> owned;
+  if (display == nullptr) {
+    std::string error;
+    owned = layerc::platform::X11Display::open(error);
+    if (!owned) return std::nullopt;
+    display = owned->raw();
+  }
+  const auto selection = "_XSETTINGS_S" + std::to_string(DefaultScreen(display));
   const Atom selection_atom = XInternAtom(display, selection.c_str(), True);
   const Atom settings_atom = XInternAtom(display, "_XSETTINGS_SETTINGS", True);
   if (selection_atom == None || settings_atom == None) return std::nullopt;
