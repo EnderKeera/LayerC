@@ -173,3 +173,4 @@ void visual_page_history_and_cancel();
 void visual_remove_refuses_nested_selection_change();
 void calibration_mask_coalesced_pointer_strokes();
 void calibration_unavailable_and_owned_capture();
+void positioning_without_x11_shows_its_reason();

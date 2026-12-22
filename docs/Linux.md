@@ -454,7 +454,8 @@ on X11. Tools > Detected tasks (Ctrl+T) lists top-level EWMH windows (never the
 editor) through a short-lived X11 connection, scanned only on open and Refresh,
 and can set the profile's executable matcher. Position on window maps the
 preview to the matching game window with the overlay's centred-anchor rule;
-each drag is published through the live draft, so the overlay follows. Direct
+each drag is published through the live draft, so the overlay follows. Without a
+reachable X11 display it opens Detected tasks with the reason instead. Direct
 Drag is not offered because X11 overlays never accept input.
 Closing or selecting another profile flushes autosave first. It prompts to
 save, discard or cancel only when edits remain unsaved: invalid field text, a

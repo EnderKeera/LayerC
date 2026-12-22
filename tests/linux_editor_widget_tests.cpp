@@ -1175,7 +1175,8 @@ void windows_fltk_nested_menu_uia();
   LAYERC_TEST_CASE(linux_editor_number_field_value), \
   LAYERC_TEST_CASE(linux_editor_accessibility_keeps_fltk_file_chooser),
 #define LAYERC_CALIBRATION_LAYOUT_CASE LAYERC_TEST_CASE(linux_editor_calibration_layout_contracts),
-#define LAYERC_NATIVE_CAPTURE_CASE , LAYERC_TEST_CASE(calibration_unavailable_and_owned_capture)
+#define LAYERC_NATIVE_CAPTURE_CASE , LAYERC_TEST_CASE(calibration_unavailable_and_owned_capture), \
+  LAYERC_TEST_CASE(positioning_without_x11_shows_its_reason)
 #define LAYERC_TASK_PICK_CASES
 #endif
 void profile_identity_and_browse();

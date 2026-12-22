@@ -13,5 +13,7 @@ void windows_editor_platform_exclusions() {
          "(XTest/X11 focus capture; Windows: layerc_windows_fltk_binding_tests)\n"
          "Not applicable: linux_editor_calibration_layout_contracts, "
          "calibration_unavailable_and_owned_capture (in-process X11 calibration; "
-         "Windows: layerc_windows_fltk_calibration_tests)\n";
+         "Windows: layerc_windows_fltk_calibration_tests)\n"
+         "Not applicable: positioning_without_x11_shows_its_reason "
+         "(X11 window discovery; no Windows counterpart)\n";
 }

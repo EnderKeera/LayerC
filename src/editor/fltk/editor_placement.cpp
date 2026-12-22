@@ -83,6 +83,9 @@ std::optional<TaskCandidate> EditorApp::window_target(const TaskRequest request)
   const auto tasks = scan_tasks(error);
   if (!error.empty() && tasks.empty()) {
     report(StatusKind::failure, "Window discovery failed: " + error);
+    // The outcome line can be scrolled out of view; the chooser's own scan
+    // names the same fault in front of the user and offers Refresh.
+    show_tasks({}, request);
     return std::nullopt;
   }
   auto game = session.document().profile().game;

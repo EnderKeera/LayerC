@@ -7,6 +7,7 @@
 #endif
 
 #include <chrono>
+#include <functional>
 #include <optional>
 
 void editor_file_chooser_routing() {
@@ -451,6 +452,36 @@ void calibration_mask_coalesced_pointer_strokes() {
 }
 
 #ifndef _WIN32
+void positioning_without_x11_shows_its_reason() {
+  Fixture fixture; fixture.store();
+  editor::EditorApp app; show(app);
+  // The editor keeps its own connection; only a new discovery one fails.
+  const layerc::test::ScopedEnvironment display("DISPLAY", "/nonexistent/layerc-display");
+  expect(display.applied(), "discovery is pointed at a display that does not exist");
+  app.command(editor::EditorCommand::position);
+  auto *status = editor::EditorAppTestAccess::status(app);
+  expect(editor::EditorAppTestAccess::status_kind(app) == editor::StatusKind::failure &&
+             std::string_view(status->value()).starts_with("Window discovery failed: "),
+         "the outcome line keeps the discovery failure");
+  auto *tasks = editor::EditorAppTestAccess::tasks_window(app);
+  if (!expect(tasks && tasks->shown(), "a failed discovery opens Detected tasks")) return;
+  const std::function<bool(const Fl_Group &)> names_fault = [&](const Fl_Group &group) {
+    for (int i = 0; i < group.children(); ++i) {
+      const auto *child = group.child(i);
+      if (child->visible() && child->label() &&
+          std::string_view(child->label()).starts_with("Window discovery: ")) return true;
+      const auto *nested = dynamic_cast<const Fl_Group *>(child);
+      if (nested && names_fault(*nested)) return true;
+    }
+    return false;
+  };
+  bool named = false;
+  for (auto *window = Fl::first_window(); window; window = Fl::next_window(window))
+    named = named || names_fault(*window);
+  expect(named, "Detected tasks shows why no window can be chosen");
+  tasks->hide();
+}
+
 void calibration_unavailable_and_owned_capture() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);
