@@ -400,7 +400,7 @@ struct LinuxAutomationEditor::Impl {
     flow.label_column({sim_event, sim_source, sim_fields, breakpoint, assertions});
     flow.row(sim_event);
     flow.pair(sim_source, sim_fields);
-    flow.row_with_buttons(event_add, {{reset, 0}, {step, 0}, {play, 0}});
+    flow.button_row({event_add, reset, step, play});
     flow.row(speed);
     flow.pair(breakpoint, assertions);
     flow.block(state_scroll, kit::scaled(92));

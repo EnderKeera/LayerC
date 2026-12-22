@@ -251,6 +251,28 @@ void RowFlow::row_with_buttons(Fl_Widget *field,
         (wrap ? 0 : error_reserve(field, row_clearance(height)));
 }
 
+void RowFlow::button_row(const std::initializer_list<Fl_Widget *> buttons) {
+  const int gap = kit::metric(kit::Metric::gap_dialog);
+  const int height = kit::metric(kit::Metric::control_height);
+  int total = 0;
+  for (const auto *button : buttons)
+    if (shown(button)) total += measured_button_width(button) + gap;
+  if (total == 0) return;
+  const int indent = total - gap <= width_ - label_col_ ? label_col_ : 0;
+  int offset = indent;
+  for (auto *button : buttons) {
+    if (!shown(button)) continue;
+    const int width = measured_button_width(button);
+    if (offset > indent && offset + width > width_) {
+      y_ += height + gap;
+      offset = indent;
+    }
+    place(button, x_ + offset, y_, width, height);
+    offset += width + gap;
+  }
+  y_ += kit::metric(kit::Metric::row_pitch);
+}
+
 void RowFlow::pair(Fl_Widget *left, Fl_Widget *right) {
   if (!shown(left) && !shown(right))
     return;

@@ -26,6 +26,9 @@ public:
   // 0 measures the caption (plus padding, at least button_min_width).
   void row_with_buttons(Fl_Widget *field,
                         std::initializer_list<std::pair<Fl_Widget *, int>> buttons);
+  // Buttons only, at their measured widths from the label column. They use the
+  // full width, then more rows, when they do not fit.
+  void button_row(std::initializer_list<Fl_Widget *> buttons);
   // Two labelled fields sharing one row, each with its own label column.
   void pair(Fl_Widget *left, Fl_Widget *right);
   // An unlabelled widget (check or button row) at the label column.

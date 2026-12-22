@@ -220,6 +220,16 @@ void automation_json_and_simulator_lifetime() {
   auto &state = automation_control<Fl_Multiline_Output>(app, "Simulator state");
   expect(std::string(state.value()).find("Events: 0/1") == 0,
          "the simulator seeds sessionStarted and does not run the real daemon");
+  const std::function<void(const Fl_Group &)> captions_inside = [&](const Fl_Group &group) {
+    for (int i = 0; i < group.children(); ++i) {
+      const auto *child = group.child(i);
+      if (const auto *nested = dynamic_cast<const Fl_Group *>(child)) captions_inside(*nested);
+      if (!dynamic_cast<const Fl_Button *>(child) || !child->label()) continue;
+      expect((child->align() & FL_ALIGN_POSITION_MASK) == 0 || (child->align() & FL_ALIGN_INSIDE),
+             std::string(child->label()) + " is drawn on its button, not beside it");
+    }
+  };
+  captions_inside(*view.top_window());
   automation_control<Fl_Button>(app, "Step").do_callback();
   expect(std::string(state.value()).find("Events: 1/1") == 0, "Step consumes one deterministic root");
   auto &fields = automation_control<Fl_Input>(app, "Fields: name=JSON; ...");
