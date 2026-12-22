@@ -491,17 +491,30 @@ In a native window:
 - Keyboard and gamepad binding capture is unavailable and says so; start with
   `FLTK_BACKEND=x11` to record them. Mouse buttons can be captured.
 - Accessibility clients receive window-relative positions. Screen positions are
-  reported as unavailable, because Wayland does not disclose them.
+  reported as unavailable, because Wayland does not disclose them. If the desktop
+  moves an open menu to keep it on screen, the positions reported for that menu's
+  items and submenus do not follow it.
+- GTK's accessibility bridge stays off while the decoration plugin loads, so
+  assistive tools see one LayerE application. The user's `NO_AT_BRIDGE` setting is
+  restored afterwards and still applies to LayerE's own bridge.
 - With FLTK 1.4.3, as in Debian stable, the window's app ID is `layere` instead of
   `io.github.EnderKeera.LayerC`, so a desktop may not pair it with the launcher
   icon. The pinned FLTK 1.4.5 reads the correct ID from the window class.
 
 Memory depends on the libdecor plugin that draws the title bar. libdecor prefers
-its GTK plugin when both are installed. Measured on 2026-12-22 (WSL Debian,
-headless sway, no profile selected), idle USS was 26–28 MiB with the GTK plugin
-and 16–17 MiB with the Cairo plugin. **The GTK plugin therefore misses the 20 MiB
-idle ceiling above**; that ceiling is unchanged and is met by the default
-X11/XWayland editor.
+its GTK plugin when both are installed. Idle USS measured on 2026-12-22 (WSL
+Debian, headless sway):
+
+| FLTK and store | GTK plugin | Cairo plugin | Ceiling |
+| --- | ---: | ---: | ---: |
+| 1.4.3, no profile selected | 26–28 MiB | 16–17 MiB | 20 MiB |
+| 1.4.5, no profile selected | 24.4 MiB | 13.2 MiB | 20 MiB |
+| 1.4.5, representative 20-profile store | 25.9 MiB | 14.8 MiB | 32 MiB |
+
+**The GTK plugin therefore misses the 20 MiB idle ceiling above**; that ceiling is
+unchanged and is met by the default X11/XWayland editor. On 1.4.5, both plugins
+idled at 0.0% CPU over 60 s and stayed within 2 MiB over 100 profile and dialog
+cycles.
 
 Automated evidence is headless sway only, which draws title bars itself. Neither
 plugin's own title bar, a real GNOME, KDE or wlroots desktop, a physical screen

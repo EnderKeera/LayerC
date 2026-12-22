@@ -12,10 +12,15 @@
 #include <wayland-client-core.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
+#include <vector>
 
 namespace layerc::test::atspi_fixture {
 namespace {
@@ -195,11 +200,94 @@ void menu_popups_map_on_the_compositor() {
   expect(wl_display_get_error(fl_wl_display()) == 0, "no Wayland protocol error was raised");
 }
 
+// Runs in a child process whose Wayland requests are traced to stderr: the
+// toolkit does not report where the compositor placed a popup.
+constexpr auto submenu_trace = "LAYERC_TEST_SUBMENU_TRACE";
+
+void close_traced_menu(void *data) {
+  auto &menu = *static_cast<editor::EditorMenuBar *>(data);
+  if (editor::popup_owner() == &menu) editor::clear_editor_menu(menu);
+}
+
+void open_traced_submenu(void *data) {
+  auto &bar = *static_cast<editor::EditorMenuBar *>(data);
+  const int group = bar.find_index("Edit/Group");
+  if (const auto row = editor::popup_item_bounds(bar, group))
+    std::fprintf(stderr, "SUBMENU_ROW %d\n",
+                 static_cast<int>(static_cast<float>(row->y - bar.h()) * Fl::screen_scale(0)));
+  (void)editor::popup_pick(bar, group);
+  Fl::add_timeout(0.5, close_traced_menu, &bar);
+}
+
+int trace_submenu() {
+  Fl_Double_Window window(480, 320, "Menu host");
+  editor::EditorMenuBar bar(0, 0, 480, 28);
+  for (const char *path : {"Edit/First", "Edit/Group/One", "Edit/Group/Two", "Edit/Last"})
+    bar.add(path, 0, nullptr);
+  window.end();
+  window.show();
+  for (int turn = 0; turn < 100 && !window.visible_r(); ++turn) Fl::wait(0.02);
+  for (int turn = 0; turn < 10; ++turn) Fl::wait(0.02);
+  Fl::add_timeout(0.5, open_traced_submenu, &bar);
+  Fl::add_timeout(5.0, close_traced_menu, &bar);
+  editor::track_editor_popup(bar, 0);
+  return 0;
+}
+
+struct TracedPopup {
+  std::string surface, parent, id;
+  std::optional<int> y;
+};
+
+void submenus_open_beside_their_row() {
+  std::error_code error;
+  const auto self = std::filesystem::read_symlink("/proc/self/exe", error);
+  if (!expect(!error, "the test finds its own executable")) return;
+  const auto command = std::string(submenu_trace) + "=1 WAYLAND_DEBUG=1 '" + self.string() + "' 2>&1";
+  auto *trace = ::popen(command.c_str(), "r");
+  if (!expect(trace != nullptr, "the traced editor menu starts")) return;
+  std::vector<TracedPopup> popups;
+  std::optional<int> row;
+  char buffer[1024];
+  while (std::fgets(buffer, sizeof buffer, trace)) {
+    const std::string line(buffer);
+    if (line.starts_with("SUBMENU_ROW ")) row = std::atoi(line.c_str() + 12);
+    // [time] -> xdg_surface#9.get_popup(new id xdg_popup#11, xdg_surface#7, xdg_positioner#10)
+    constexpr std::string_view request = ".get_popup(new id ";
+    if (const auto at = line.find(request); at != std::string::npos) {
+      const auto surface = line.rfind(' ', at) + 1;
+      const auto id = at + request.size();
+      const auto parent = line.find(", ", id);
+      const auto end = parent == std::string::npos ? parent : line.find(',', parent + 2);
+      if (!expect(end != std::string::npos, "the popup request is readable")) continue;
+      popups.push_back({line.substr(surface, at - surface),
+                        line.substr(parent + 2, end - parent - 2), line.substr(id, parent - id), {}});
+      continue;
+    }
+    for (auto &popup : popups) {
+      const auto event = popup.id + ".configure(";
+      const auto at = line.find(event);
+      const auto y = at == std::string::npos ? at : line.find(", ", at);
+      if (y != std::string::npos && !popup.y) popup.y = std::atoi(line.c_str() + y + 2);
+    }
+  }
+  expect(::pclose(trace) == 0, "the traced editor menu exits cleanly");
+  if (!expect(popups.size() == 2, "the menu and its submenu each map one popup")) return;
+  expect(popups[1].parent == popups[0].surface, "the submenu belongs to the menu that opened it");
+  // FLTK's driver places every popup up to two pixels below the requested row.
+  expect(row && popups[1].y && *popups[1].y >= *row && *popups[1].y <= *row + 2,
+         "the submenu opens level with its row");
+}
+
 } // namespace
 } // namespace layerc::test::atspi_fixture
 
-using namespace layerc::test::atspi_fixture;
-LAYERC_TEST_MAIN(
-    LAYERC_TEST_CASE(native_components_keep_window_geometry_and_actions),
-    LAYERC_TEST_CASE(menu_popups_map_on_the_compositor),
-    LAYERC_TEST_CASE(x11_services_are_unavailable_without_losing_the_editor))
+int main() {
+  using namespace layerc::test::atspi_fixture;
+  if (std::getenv(submenu_trace)) return trace_submenu();
+  return layerc::test::run(
+      {LAYERC_TEST_CASE(native_components_keep_window_geometry_and_actions),
+       LAYERC_TEST_CASE(menu_popups_map_on_the_compositor),
+       LAYERC_TEST_CASE(submenus_open_beside_their_row),
+       LAYERC_TEST_CASE(x11_services_are_unavailable_without_losing_the_editor)});
+}

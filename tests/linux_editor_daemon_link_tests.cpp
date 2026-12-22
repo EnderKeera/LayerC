@@ -21,6 +21,7 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <functional>
@@ -216,6 +217,23 @@ void display_backend_choice() {
              refuses({"", false, false}, true, "DISPLAY is not set") &&
              refuses({"cocoa", true, true}, true, "'cocoa'"),
          "a backend that cannot work is refused with its reason, never replaced");
+}
+
+void gtk_bridge_opt_out_is_temporary() {
+  using Value = std::optional<std::string>;
+  const auto current = [] {
+    const char *value = std::getenv("NO_AT_BRIDGE");
+    return value ? Value{value} : Value{};
+  };
+  for (const Value &user : {Value{}, Value{"0"}, Value{"1"}}) {
+    const layerc::test::ScopedEnvironment scoped{
+        "NO_AT_BRIDGE", user ? std::optional<std::filesystem::path>{*user} : std::nullopt};
+    if (!expect(scoped.applied(), "the user's NO_AT_BRIDGE is set up")) return;
+    Value during;
+    layerc::editor::without_gtk_accessibility_bridge([&] { during = current(); });
+    expect(during == Value{"1"}, "GTK is opted out while the display opens");
+    expect(current() == user, "LayerE's bridge and started programs see the user's own value");
+  }
 }
 
 // Every CommitResult/ReloadState phrase is derived from the typed save mode, so
@@ -565,6 +583,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(display_name_contracts),
                  LAYERC_TEST_CASE(running_contracts),
                  LAYERC_TEST_CASE(wayland_status_and_scope_notes),
                  LAYERC_TEST_CASE(display_backend_choice),
+                 LAYERC_TEST_CASE(gtk_bridge_opt_out_is_temporary),
                  LAYERC_TEST_CASE(save_mode_text_contracts),
                  LAYERC_TEST_CASE(refused_contracts),
                  LAYERC_TEST_CASE(lost_acknowledgement_is_uncertain),

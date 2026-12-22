@@ -477,7 +477,8 @@ This is not a V2.7 support claim.
   X11 walkthrough is unchanged. sway only; no KWin, GNOME, or physical desktop.
 - Automated native editor evidence: `layerc_linux_wayland_editor_tests` maps
   editor windows on a private headless sway without XWayland and checks
-  window-relative accessibility geometry, popup menus, and the reasons given by
+  window-relative accessibility geometry, popup menus, submenu placement beside
+  the opening row (from the client's protocol trace), and the reasons given by
   task scan, calibration and binding capture without an X display.
 
 ## Tests

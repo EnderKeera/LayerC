@@ -108,7 +108,7 @@ public:
   int row_at(int x, int y) const;
   void reveal(int index);
   void scroll(int lines);
-  void map();
+  void map(PopupWindow *parent);
   int handle(int event) override;
   const int opener;
   const std::vector<int> items;
@@ -261,22 +261,33 @@ PopupWindow::PopupWindow(PopupSession &session, int opener_index, int x, int y, 
   if (session.local) resize(x, y, width, height);
   else resize(std::clamp(x, sx, sx + sw - width), std::clamp(y, sy, sy + sh - height), width, height);
 }
-void PopupWindow::map() {
+void PopupWindow::map(PopupWindow *parent) {
   if (!session_.local) { show(); return; }
   // FLTK's Wayland driver maps a window as xdg_popup only with its POPUP flag,
   // casts every POPUP menu window to its private menu class, and takes a
   // tooltip's parent surface from the current tooltip widget. Present the pane
-  // as a tooltip of the document while it maps, then as a plain menu window.
-  auto &document = *session_.owner.top_window();
-  const bool bare = document.tooltip() == nullptr;
-  if (bare) document.tooltip("");
-  Fl_Tooltip::current(&document);
-  if (bare) document.tooltip(nullptr);
+  // as a tooltip of its surface while it maps, then as a plain menu window.
+  // A submenu belongs to the pane that opened it: the compositor may have slid
+  // that pane, and only the compositor knows where it is.
+  Fl_Window &surface = parent ? static_cast<Fl_Window &>(*parent) : *session_.owner.top_window();
+  const bool bare = surface.tooltip() == nullptr;
+  if (bare) surface.tooltip("");
+  // show() leaves the current tooltip before the driver reads it, which would
+  // make the parent whatever window is below the mouse.
+  auto *const leave = Fl_Tooltip::exit;
+  Fl_Tooltip::exit = [](Fl_Widget *) {};
+  Fl_Tooltip::current(&surface);
+  if (bare) surface.tooltip(nullptr);
   set_tooltip_window();
   set_flag(POPUP);
+  // The driver reads the position as an offset from the parent surface.
+  const int left = x(), top = y();
+  if (parent) { x(left - parent->x()); y(top - parent->y()); }
   show();
+  x(left); y(top);
   clear_flag(TOOLTIP_WINDOW | POPUP);
   set_menu_window();
+  Fl_Tooltip::exit = leave;
   Fl_Tooltip::current(nullptr);
 }
 bool PopupWindow::divider_after(const std::size_t row) const {
@@ -371,7 +382,7 @@ void PopupSession::add_window(int opener, int x, int y, int minimum_width) {
   windows.push_back(std::make_unique<PopupWindow>(*this, opener, x, y, minimum_width));
   Fl_Group::current(group);
   if (windows.size() == 1) Fl::grab(windows.front().get());
-  windows.back()->map();
+  windows.back()->map(windows.size() > 1 ? windows[windows.size() - 2].get() : nullptr);
 }
 
 void PopupSession::finish(int index) {

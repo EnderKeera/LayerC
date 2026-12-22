@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 
 namespace layerc::editor {
@@ -21,5 +22,12 @@ struct DisplayBackendChoice {
 [[nodiscard]] DisplayEnvironment display_environment();
 [[nodiscard]] DisplayBackendChoice choose_display_backend(const DisplayEnvironment &environment,
                                                           bool native_wayland);
+
+// libdecor's GTK plugin initializes GTK, whose accessibility bridge then
+// registers a second application for this process that never answers, and
+// assistive tools stall on it. Runs `open_display` with GTK opted out, then
+// restores the user's NO_AT_BRIDGE: LayerE's own bridge reads it later and
+// started programs inherit it. Call before any thread starts.
+void without_gtk_accessibility_bridge(const std::function<void()> &open_display);
 
 } // namespace layerc::editor

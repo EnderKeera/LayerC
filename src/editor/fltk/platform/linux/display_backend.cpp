@@ -2,6 +2,8 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <system_error>
 
@@ -47,6 +49,16 @@ DisplayBackendChoice choose_display_backend(const DisplayEnvironment &environmen
     return {{}, "LayerE uses X11 or XWayland, but DISPLAY is not set. Set FLTK_BACKEND=wayland "
                 "to try the native Wayland preview."};
   return {{}, "LayerE requires an X11 or XWayland display, but DISPLAY is not set."};
+}
+
+void without_gtk_accessibility_bridge(const std::function<void()> &open_display) {
+  constexpr const char *name = "NO_AT_BRIDGE";
+  std::optional<std::string> previous;
+  if (const char *value = std::getenv(name)) previous = value;
+  ::setenv(name, "1", 1);
+  open_display();
+  if (previous) ::setenv(name, previous->c_str(), 1);
+  else ::unsetenv(name);
 }
 
 } // namespace layerc::editor

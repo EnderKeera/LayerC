@@ -52,6 +52,9 @@ int main(const int argc, char **argv) {
   // The window class names the installed desktop entry, so desktops pair the
   // window with its launcher and icon.
   Fl_Window::default_xclass("io.github.EnderKeera.LayerC");
+  // FLTK 1.4.5 loads the decoration plugin while it opens the display.
+  if (backend.backend == "wayland")
+    layerc::editor::without_gtk_accessibility_bridge([] { fl_open_display(); });
   layerc::editor::install_editor_style();
   layerc::editor::EditorApp app;
   app.build();
