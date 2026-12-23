@@ -18,7 +18,10 @@ TOKEN_SOURCES = frozenset({NATIVE_THEME, LINUX_THEME, "src/platform/win32/native
                            COLOR_MATH, PICKER_PALETTE, "src/editor/common/editor_color.cpp"})
 SHARED_CHROME = (NATIVE_THEME, "src/platform/win32/native_theme.cpp",
                  "src/platform/win32/native_controls.cpp")
-NATIVE_METRICS = "src/editor/dialog_layout.hpp"
+NATIVE_METRICS = "src/calibration/dialog_layout.hpp"
+# Fills an image with captured pixels and marks the ones a mask ignores. It
+# paints no chrome, so the whole-tree check leaves out this file and no other.
+CAPTURED_PIXELS = "src/calibration/calibration_preview.cpp"
 KIT_METRICS = "src/editor/fltk/kit/metrics.cpp"
 METRIC_SOURCES = frozenset({NATIVE_METRICS, KIT_METRICS, "src/editor/fltk/kit/metrics.hpp"})
 KIT_SHARED_TOKENS = frozenset({

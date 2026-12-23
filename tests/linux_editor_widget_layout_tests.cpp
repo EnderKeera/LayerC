@@ -1,6 +1,6 @@
 #include "linux_editor_widget_fixture.hpp"
-#include "../src/editor/editor_layout_rules.hpp"
 #include "a11y/fltk_semantics.hpp"
+#include "editor_layout_rules.hpp"
 #include "accessible_widgets.hpp"
 #include "editor_scroll.hpp"
 #include "main_layout.hpp"

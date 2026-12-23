@@ -1,6 +1,6 @@
 #include "main_layout.hpp"
 
-#include "../editor_layout_rules.hpp"
+#include "editor_layout_rules.hpp"
 #include "editor_app.hpp"
 #include "editor_pages.hpp"
 #include "editor_scroll.hpp"

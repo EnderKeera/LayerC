@@ -47,7 +47,7 @@ BEGIN
   COMBOBOX IDC_CAL_SAMPLE_RATE, 612, 303, 75, 65, CBS_DROPDOWNLIST | WS_TABSTOP
   LTEXT "Quality", IDC_CAL_QUALITY_LABEL, 695, 307, 42, 10
   COMBOBOX IDC_CAL_QUALITY, 740, 303, 48, 65, CBS_DROPDOWNLIST | WS_TABSTOP
-  LTEXT "Exact retains full-resolution data and is outside the Low/Balanced performance budget.", IDC_CAL_WARNING, 540, 333, 248, 24
+  LTEXT "Exact keeps full-resolution data. The performance budget does not cover it.", IDC_CAL_WARNING, 540, 333, 248, 24
 
   LTEXT "Waiting for a frame...", IDC_CAL_MATCH, 540, 361, 248, 28
   LTEXT "Template matching", IDC_CAL_TEMPLATE_GROUP, 540, 393, 248, 10, WS_GROUP

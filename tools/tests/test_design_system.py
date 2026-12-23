@@ -233,6 +233,12 @@ class TokenRules(unittest.TestCase):
             "win-gap-dialog: found None; expected '8px'", "win-gap-missing: found '8px'; expected None",
         )], rules.token_violations(self.root))
 
+    def test_native_control_height_mutation_is_caught(self):
+        self.put(rules.NATIVE_METRICS, "int native_control_height = 27;")
+        self.assertTrue(rules.token_violations(self.root))
+        (self.root / rules.NATIVE_METRICS).unlink()
+        self.assertTrue(rules.token_violations(self.root))
+
     def test_missing_spec_fails_closed(self):
         (self.root / "docs/design-system/tokens.json").unlink()
         self.assertTrue(rules.token_violations(self.root))
@@ -240,6 +246,22 @@ class TokenRules(unittest.TestCase):
     def test_cli_missing_path_fails_closed(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(1, check.main(["--root", str(self.root), "missing.cpp"]))
+
+
+
+class Coverage(unittest.TestCase):
+    """The default run must keep reaching every place chrome is written."""
+
+    def test_the_tree_scan_reaches_the_editor_and_calibration(self):
+        root = Path(__file__).resolve().parents[2]
+        files = {path.relative_to(root).as_posix() for path in check.editor_files(root)}
+        for relative in (*rules.SHARED_CHROME, rules.NATIVE_METRICS, rules.KIT_METRICS,
+                         rules.LINUX_THEME, "src/calibration/calibration_resources.rc"):
+            with self.subTest(relative=relative):
+                self.assertIn(relative, files)
+        calibration = {path.relative_to(root).as_posix() for path in (root / "src/calibration").iterdir()
+                       if path.suffix in check.SOURCE_SUFFIXES}
+        self.assertEqual({rules.CAPTURED_PIXELS}, calibration - files)
 
 
 if __name__ == "__main__":

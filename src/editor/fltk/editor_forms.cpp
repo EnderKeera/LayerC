@@ -13,7 +13,7 @@
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Multiline_Output.H>
 #include "editor_scroll.hpp"
-#include "../editor_layout_rules.hpp"
+#include "editor_layout_rules.hpp"
 #include "main_layout.hpp"
 
 #include <algorithm>

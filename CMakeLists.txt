@@ -466,7 +466,7 @@ if(WIN32 AND (LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS))
         src/editor/accessible_text.cpp
         src/editor/editor_color_picker.cpp
         src/editor/editor_dialog_layouts.cpp
-        src/editor/dialog_frame.cpp
+        src/calibration/dialog_frame.cpp
         src/editor/editor_shortcuts.cpp
         src/editor/editor_live_edit.cpp
         src/editor/editor_visual.cpp
@@ -478,7 +478,7 @@ if(WIN32 AND (LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS))
         src/editor/editor_packs.cpp
         src/editor/editor_diagnostics.cpp
         src/editor/editor_hid.cpp)
-    target_include_directories(layerc_editor_ui PUBLIC src/editor)
+    target_include_directories(layerc_editor_ui PUBLIC src/editor src/calibration)
     target_link_libraries(layerc_editor_ui PUBLIC
         layerc_editor_live layerc_editor_core layerc_editor_contrast layerc_core
         layerc_runtime layerc_windows layerc_bundle
@@ -490,7 +490,7 @@ if(WIN32 AND (LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS))
         src/calibration/calibration_window.cpp
         src/calibration/calibration_layout.cpp
         src/calibration/calibration_scroll.cpp
-        src/editor/dialog_frame.cpp
+        src/calibration/dialog_frame.cpp
         src/calibration/calibration_preview.cpp
         src/calibration/calibration_capture.cpp
         src/calibration/calibration_templates.cpp)

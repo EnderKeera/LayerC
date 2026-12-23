@@ -1,7 +1,7 @@
 // Features the replaced Win32 editor had, checked on the FLTK editor for both
 // platforms. Events go straight to the widgets; nothing here is native input.
 #include "linux_editor_widget_fixture.hpp"
-#include "../src/editor/editor_layout_rules.hpp"
+#include "editor_layout_rules.hpp"
 #include "a11y/fltk_actions.hpp"
 #include "a11y/fltk_semantics.hpp"
 #include "kit/layout.hpp"

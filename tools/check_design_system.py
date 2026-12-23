@@ -2,7 +2,7 @@
 """Fail on mechanically decidable rules from docs/DesignSystem.md.
 
 Usage: python tools/check_design_system.py [--root DIR] [PATH ...]
-Without PATH, check both editors and their shared native chrome. Token agreement
+Without PATH, check the editor, LayerC Calibration and their native chrome. Token agreement
 is always checked. Rendered layout, keyboard paths and accessibility still need
 the review and native tests prescribed by the design system.
 """
@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from design_system_checks import (
+    CAPTURED_PIXELS,
     NONCODE,
     SHARED_CHROME,
     token_violations,
@@ -148,10 +149,11 @@ def check_path(path: Path, root: Path | None = None) -> list[Violation]:
 
 
 def editor_files(root: Path) -> list[Path]:
-    files = [path for path in (root / "src/editor").rglob("*")
+    files = [path for folder in ("src/editor", "src/calibration")
+             for path in (root / folder).rglob("*")
              if path.suffix in SOURCE_SUFFIXES and path.is_file()]
     files.extend(root / relative for relative in SHARED_CHROME)
-    return sorted(set(files))
+    return sorted(set(files) - {root / CAPTURED_PIXELS})
 
 
 def main(argv: list[str]) -> int:

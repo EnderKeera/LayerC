@@ -730,7 +730,7 @@ if(WIN32)
     # F01: the live-edit controller against a scripted transport and clock.
     layerc_add_test(layerc_editor_live_edit_tests
         SOURCES tests/editor_live_edit_session_tests.cpp
-        LINK layerc_editor_ui WIN32 TIMEOUT 30)
+        LINK layerc_editor_live WIN32 TIMEOUT 30)
 
     layerc_add_test(layerc_windows_fltk_daemon_link_tests
         SOURCES tests/windows_fltk_daemon_link_tests.cpp

@@ -1,7 +1,7 @@
 #include "calibration_window.hpp"
 
 #include "../editor/common/editor_text_scale.hpp"
-#include "../editor/dialog_layout.hpp"
+#include "dialog_layout.hpp"
 
 #include "calibration_resource.h"
 

@@ -2,7 +2,7 @@
 
 #include "calibration_resource.h"
 
-#include "../editor/dialog_layout.hpp"
+#include "dialog_layout.hpp"
 
 #include <algorithm>
 #include <string>
