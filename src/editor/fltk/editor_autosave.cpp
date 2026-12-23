@@ -1,5 +1,6 @@
 #include "editor_app.hpp"
 #include "platform/product_text.hpp"
+#include "visual_runtime_status.hpp"
 #include "layerc/core/profile.hpp"
 
 #include <FL/Fl.H>
@@ -37,10 +38,16 @@ std::string EditorApp::edit_status() const {
   return session.is_draft() ? "Draft changed — use Save once to create the profile."
                             : "Editing — autosave pending.";
 }
+std::string EditorApp::daemon_report() const {
+  return daemon_text_ + (visual_text_.empty() ? "" : "\n" + visual_text_) + capability_text_;
+}
 void EditorApp::update_daemon_status() {
-  const auto text = daemon_text_ +
+  const auto text = daemon_report() +
       (live_draft_text_.empty() ? "" : "\nLive draft: " + live_draft_text_);
-  status_pane_->set_daemon(most_severe(daemon_kind_, live_draft_kind_), text);
+  const auto visual_kind =
+      visual_text_.empty() ? StatusKind::none : visual_runtime_status_kind(visual_text_);
+  status_pane_->set_daemon(most_severe(most_severe(daemon_kind_, visual_kind), live_draft_kind_),
+                           text);
 }
 void EditorApp::end_live_draft() {
   // Queued, never joined here: the worker ends any lease off the UI thread.

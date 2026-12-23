@@ -41,6 +41,8 @@ struct DaemonStatus {
   std::string x11_reason;
   std::size_t sessions{};
   std::vector<CapabilityLine> capabilities;
+  // LayerD's "Visual recognition: ..." line; Windows only.
+  std::string visual_recognition;
   // V2.7 display session and provider rows; absent from V2.6 daemons.
   std::optional<layerc::runtime::DisplayStatusSnapshot> display;
   // The raw RuntimeDiagnostics payload, for the Runtime Diagnostics view.

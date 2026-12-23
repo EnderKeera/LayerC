@@ -7,7 +7,6 @@
 #include "editor_shortcuts.hpp"
 #include "static_style.hpp"
 #include "test_support.hpp"
-#include "visual_runtime_status.hpp"
 
 #include "layerc/platform/native_theme.hpp"
 #include "editor_palette.hpp"
@@ -479,44 +478,6 @@ void editor_main_layout_contracts() {
              status_glyph(StatusKind::information) == StatusGlyph::accent_2 &&
              !status_glyph(StatusKind::none),
          "each status kind maps to its glyph");
-
-  // LayerD's visual recognition phrases, read only at the adapter.
-  using layerc::editor::visual_runtime_status_kind;
-  const std::pair<std::wstring_view, StatusKind> visual_states[]{
-      {L"WGC active", StatusKind::success},
-      {L"Desktop Duplication fallback", StatusKind::warning},
-      {L"inactive", StatusKind::information},
-      {L"disabled", StatusKind::information},
-      {L"connecting", StatusKind::information},
-      {L"blocked (invalid sidecar)", StatusKind::failure},
-      {L"isolated helper quarantined (use Runtime Diagnostics to retry)",
-       StatusKind::failure},
-      {L"template asset missing or corrupt", StatusKind::failure},
-      {L"capture unavailable", StatusKind::failure},
-  };
-  for (const auto &[state, kind] : visual_states) {
-    const std::wstring text = L"Visual recognition: " + std::wstring(state);
-    expect(visual_runtime_status_kind(text) == kind &&
-               visual_runtime_status_kind(text + L" - NVIDIA GeForce RTX") ==
-                   kind,
-           "each visual runtime state keeps its kind with a GPU suffix");
-  }
-  expect(visual_runtime_status_kind(
-             L"Visual recognition: capture unavailable - active GPU") ==
-                 StatusKind::failure &&
-             visual_runtime_status_kind(L"Visual recognition: rebooting") ==
-                 StatusKind::information &&
-             visual_runtime_status_kind(L"WGC active") ==
-                 StatusKind::information &&
-             visual_runtime_status_kind(L"Visual: WGC active") ==
-                 StatusKind::information,
-         "a word in the GPU name never decides; unknown or unprefixed text "
-         "is information");
-  expect(visual_runtime_status_kind(L"Visual recognition: WGC active-not-really") ==
-             StatusKind::information &&
-             visual_runtime_status_kind(L"Visual recognition: Desktop Duplication fallback-new-state") ==
-             StatusKind::information,
-         "a known phrase prefix is not a recognized state");
 
   const HWND editor = open_dialog(IDD_EDITOR);
   if (editor == nullptr) {

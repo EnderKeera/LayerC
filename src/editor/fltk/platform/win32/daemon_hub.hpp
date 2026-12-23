@@ -60,6 +60,12 @@ public:
   [[nodiscard]] DaemonCommandResult retry_automation(
       const std::filesystem::path &profile, std::string_view automation_id);
 
+  // LayerD's visual recognition state as it last sent it; empty while no
+  // connection is held. The listener runs on the worker after each change;
+  // it must only post to the UI loop.
+  [[nodiscard]] std::string visual_status() const;
+  void set_visual_listener(std::function<void()> listener);
+
   // The automation trace subscription LayerD pushes over the same pipe
   // (TraceRelay). subscribe_trace starts a fresh subscription and returns
   // its id; the others act only while that id is current. None of them

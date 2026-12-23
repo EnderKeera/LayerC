@@ -4,6 +4,7 @@
 #include "profile_edit.hpp"
 #include "task_list.hpp"
 #include "status_voice.hpp"
+#include "visual_runtime_status.hpp"
 #include "editor_test_environment.hpp"
 #include "layerc/platform/profile_bundle_load.hpp"
 
@@ -14,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -820,6 +822,36 @@ void typed_status_outcome_contracts() {
          "combined status lines retain the more severe typed outcome");
 }
 
+void visual_runtime_status_kind_contracts() {
+  using layerc::editor::StatusKind;
+  using layerc::editor::visual_runtime_status_kind;
+  const std::pair<std::string_view, StatusKind> states[]{
+      {"WGC active", StatusKind::success},
+      {"Desktop Duplication fallback", StatusKind::warning},
+      {"inactive", StatusKind::information},
+      {"disabled", StatusKind::information},
+      {"connecting", StatusKind::information},
+      {"blocked (invalid sidecar)", StatusKind::failure},
+      {"isolated helper quarantined (use Runtime Diagnostics to retry)", StatusKind::failure},
+      {"template asset missing or corrupt", StatusKind::failure},
+      {"capture unavailable", StatusKind::failure},
+  };
+  for (const auto &[state, kind] : states) {
+    const std::string text = "Visual recognition: " + std::string(state);
+    expect(visual_runtime_status_kind(text) == kind &&
+               visual_runtime_status_kind(text + " - NVIDIA GeForce RTX") == kind,
+           "each visual runtime state keeps its kind with a GPU suffix");
+  }
+  expect(visual_runtime_status_kind("Visual recognition: capture unavailable - active GPU") ==
+             StatusKind::failure,
+         "a word in the GPU name never decides");
+  for (const auto text : {"Visual recognition: rebooting", "WGC active", "Visual: WGC active",
+                          "Visual recognition: WGC active-not-really",
+                          "Visual recognition: Desktop Duplication fallback-new-state"})
+    expect(visual_runtime_status_kind(text) == StatusKind::information,
+           "unknown, unprefixed or merely similar text is information");
+}
+
 void daemon_status_kind_contracts() {
   using namespace layerc::editor;
   using layerc::runtime::CapabilityAvailability;
@@ -935,6 +967,7 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(fltk_kit_metrics_change_notifications),
     LAYERC_TEST_CASE(save_report_kind_contracts),
     LAYERC_TEST_CASE(daemon_status_kind_contracts),
+    LAYERC_TEST_CASE(visual_runtime_status_kind_contracts),
     LAYERC_TEST_CASE(edit_save_roundtrip_and_disconnected),
     LAYERC_TEST_CASE(selection_survives_save_rescan),
     LAYERC_TEST_CASE(invalid_candidates_are_atomic),

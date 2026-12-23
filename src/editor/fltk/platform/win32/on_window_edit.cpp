@@ -1,50 +1,31 @@
 // The Windows on-window edit session: a thin client of the editor's one
-// DaemonHub, which owns the live pipe. The hub's worker posts to a
-// message-only window; its procedure defers to an FLTK timeout so `ready`
-// always runs on the UI loop, outside FLTK's own event dispatch.
+// DaemonHub, which owns the live pipe. The hub's worker wakes the UI loop
+// through a WindowsUiNotifier.
 #include "platform/on_window_edit.hpp"
 #include "platform/win32/daemon_hub.hpp"
-
-#include <FL/Fl.H>
+#include "platform/win32/ui_notifier.hpp"
 
 #include <utility>
-
-#include <windows.h>
 
 namespace layerc::editor {
 namespace {
 
-constexpr wchar_t notify_class[] = L"LayerC.LayerE.FLTK.OnWindowEdit";
-constexpr UINT events_message = WM_APP + 1;
 thread_local std::function<bool()> release_for_test;
 
 class HubOnWindowEdit final : public OnWindowEdit {
 public:
   HubOnWindowEdit(DaemonHub &hub, std::function<void()> ready)
-      : hub_(hub), ready_(std::move(ready)), instance_(GetModuleHandleW(nullptr)) {
-    WNDCLASSW definition{};
-    definition.lpfnWndProc = procedure;
-    definition.hInstance = instance_;
-    definition.lpszClassName = notify_class;
-    // A second instance reuses the class an earlier one registered.
-    window_class_ = RegisterClassW(&definition) != 0;
-    window_ = CreateWindowExW(0, notify_class, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE,
-                              nullptr, instance_, this);
-    if (window_ == nullptr) return;
-    const HWND window = window_;
-    hub_.set_edit_listener([window] { (void)PostMessageW(window, events_message, 0, 0); });
+      : hub_(hub), notifier_(std::move(ready)) {
+    if (usable()) hub_.set_edit_listener(notifier_.notify());
   }
   ~HubOnWindowEdit() override {
     hub_.set_edit_listener({});
     end(true);
-    Fl::remove_timeout(deliver, this);
-    if (window_ != nullptr) DestroyWindow(window_);
-    if (window_class_) (void)UnregisterClassW(notify_class, instance_);
   }
   HubOnWindowEdit(const HubOnWindowEdit &) = delete;
   HubOnWindowEdit &operator=(const HubOnWindowEdit &) = delete;
 
-  [[nodiscard]] bool usable() const noexcept { return window_ != nullptr; }
+  [[nodiscard]] bool usable() const noexcept { return notifier_.usable(); }
 
   void begin(const std::uint64_t window, OnWindowEditBegin payload) override {
     session_ = hub_.begin_edit(window, std::move(payload));
@@ -72,35 +53,8 @@ public:
   }
 
 private:
-  static LRESULT CALLBACK procedure(const HWND window, const UINT message,
-                                    const WPARAM wparam, const LPARAM lparam) {
-    if (message == WM_NCCREATE) {
-      const auto *create = reinterpret_cast<const CREATESTRUCTW *>(lparam);
-      SetWindowLongPtrW(window, GWLP_USERDATA,
-                        reinterpret_cast<LONG_PTR>(create->lpCreateParams));
-    } else if (message == events_message) {
-      auto *self =
-          reinterpret_cast<HubOnWindowEdit *>(GetWindowLongPtrW(window, GWLP_USERDATA));
-      if (self != nullptr && !self->pending_) {
-        self->pending_ = true;
-        Fl::add_timeout(0.0, deliver, self);
-      }
-      return 0;
-    }
-    return DefWindowProcW(window, message, wparam, lparam);
-  }
-  static void deliver(void *data) {
-    auto &self = *static_cast<HubOnWindowEdit *>(data);
-    self.pending_ = false;
-    if (self.ready_) self.ready_();
-  }
-
   DaemonHub &hub_;
-  std::function<void()> ready_;
-  HINSTANCE instance_{};
-  HWND window_{};
-  bool window_class_{};
-  bool pending_{};
+  WindowsUiNotifier notifier_;
   std::uint64_t session_{};
 };
 

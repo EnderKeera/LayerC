@@ -48,6 +48,7 @@ void binding_transactions();
 void application_transactions();
 void match_round_trips();
 void diagnostics_summary_raw_and_retry();
+void visual_status_shows_with_layerd_status();
 void appearance_checks_diagnostics_both_modes();
 void automation_validate_json_is_a_dry_run();
 void linux_editor_calibration_layout_contracts();
@@ -1248,6 +1249,7 @@ int main() {
   LAYERC_TEST_CASE(match_round_trips),
   LAYERC_TEST_CASE(linux_editor_pending_automation_status_contracts),
   LAYERC_TEST_CASE(diagnostics_summary_raw_and_retry),
+  LAYERC_TEST_CASE(visual_status_shows_with_layerd_status),
   LAYERC_TEST_CASE(appearance_checks_diagnostics_both_modes),
   LAYERC_TEST_CASE(save_as_shortcut_saves_separate_named_profile),
   LAYERC_TEST_CASE(open_profiles_folder_passes_private_store_to_launcher),

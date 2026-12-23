@@ -73,6 +73,8 @@ struct DaemonHub::State {
   std::shared_ptr<daemon_hub_detail::Request> active;
   std::thread worker;
   TraceRelay trace;
+  std::string visual_status;
+  std::function<void()> visual_listener;
   // The on-window edit session: UI commands in order, and the events the
   // worker's HubEditDriver produced for the current id.
   std::deque<HubEditCommand> edit_commands;

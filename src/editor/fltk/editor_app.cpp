@@ -197,16 +197,25 @@ void EditorApp::render_status() {
 }
 
 void EditorApp::query_status() {
-  const auto state = query_daemon_status();
+  auto state = query_daemon_status();
   daemon_text_ = state.summary();
   daemon_kind_ = state.kind();
+  visual_text_ = std::move(state.visual_recognition);
+  capability_text_.clear();
   for (const auto &capability : state.capabilities) {
-    daemon_text_ += "\n" + capability.name + ": " +
-                    std::string(layerc::runtime::availability_name(capability.availability));
-    if (!capability.reasons.empty()) daemon_text_ += " (" + capability.reasons + ")";
+    capability_text_ += "\n" + capability.name + ": " +
+                        std::string(layerc::runtime::availability_name(capability.availability));
+    if (!capability.reasons.empty()) capability_text_ += " (" + capability.reasons + ")";
   }
   update_daemon_status();
 }
+
+void EditorApp::set_visual_status(std::string text) {
+  if (visual_text_ == text) return;
+  visual_text_ = std::move(text);
+  update_daemon_status();
+}
+
 bool EditorApp::pending_fields() const {
   return main_pending_ || (automation && automation->has_pending());
 }

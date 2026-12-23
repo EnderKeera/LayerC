@@ -7,6 +7,6 @@ The Windows main window's bottom strip: `background` fill, a 1 px `divider` line
 
 - **With the status colors:** each state leads with its glyph and status word: ✕ LayerD: not running in `no`, ✓ LayerD: connected in `yes`, … Visual recognition: connecting in `accent_2`. The action outcome on the left stays `secondary`. StatusText shows it.
 
-The consumer supplies the three messages and each state's `StatusKind` (see StatusText). Linux shows the same information in fixed regions instead (Save / reload outcome; LayerD status, in the body size). Explicit outcomes and failures are announced (Screen readers).
+The consumer supplies the three messages and each state's `StatusKind` (see StatusText). The FLTK editors show the same information in fixed regions instead (Save / reload outcome; LayerD status, in the body size). On Windows, LayerD status includes LayerD's visual recognition state and follows it while the editor is connected; its mark shows the most severe state. Explicit outcomes and failures are announced (Screen readers).
 
 The preview is a static HTML rendition of these rules; the painters named above are the source of truth. The Screens pages show it in place.

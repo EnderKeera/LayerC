@@ -188,11 +188,12 @@ public:
   }
 
   [[nodiscard]] bool push_trace(std::string packet) {
-    {
-      std::lock_guard lock(mutex_);
-      pending_trace_packets_.push_back(std::move(packet));
-    }
-    return work_event_ != nullptr && SetEvent(work_event_) != FALSE;
+    return push({.type = core::LiveMessageType::automation_trace_event,
+                 .text = std::move(packet)});
+  }
+
+  [[nodiscard]] bool push_visual_status(std::string text) {
+    return push({.type = core::LiveMessageType::runtime_status, .text = std::move(text)});
   }
 
   [[nodiscard]] bool wait_for_disconnect(const std::chrono::milliseconds timeout,
@@ -239,7 +240,18 @@ public:
     });
   }
 
+  // What LayerD sends right after it accepts a handshake.
+  static constexpr auto greeting_visual_status = "Visual recognition: inactive";
+
 private:
+  bool push(core::LiveMessage message) {
+    {
+      std::lock_guard lock(mutex_);
+      pending_pushes_.push_back(std::move(message));
+    }
+    return work_event_ != nullptr && SetEvent(work_event_) != FALSE;
+  }
+
   void reply(platform::NamedPipeEditorDaemonChannel &channel,
              const core::LiveMessage &request, const core::LiveMessageType type,
              std::string text = {}) {
@@ -261,6 +273,8 @@ private:
       reply(channel, message, core::LiveMessageType::acknowledgement,
             core::package_identity("LayerD") + ";" +
                 (release_proof_ ? std::string(core::live_release_proof_capability) : "test"));
+      (void)channel.send({.type = core::LiveMessageType::runtime_status,
+                          .text = greeting_visual_status});
       return;
     }
     if (message.type == core::LiveMessageType::diagnostics_request) {
@@ -361,7 +375,7 @@ private:
     if (!pipe_ready) return;
 
     while (WaitForSingleObject(stop_event_, 0) != WAIT_OBJECT_0) {
-      std::deque<std::string> trace_packets;
+      std::deque<core::LiveMessage> pushes;
       bool disconnect{};
       bool reads_paused{};
       {
@@ -369,7 +383,7 @@ private:
         reads_paused = reads_paused_ = pause_reads_requested_;
         if (!reads_paused) {
           disconnect = std::exchange(disconnect_requested_, false);
-          trace_packets.swap(pending_trace_packets_);
+          pushes.swap(pending_pushes_);
         }
       }
       request_cv_.notify_all();
@@ -385,12 +399,7 @@ private:
               std::string(core::live_direct_drag_off_ack));
         held_off_.reset();
       }
-      for (auto &packet : trace_packets) {
-        core::LiveMessage message;
-        message.type = core::LiveMessageType::automation_trace_event;
-        message.text = std::move(packet);
-        (void)channel->send(message);
-      }
+      for (const auto &message : pushes) (void)channel->send(message);
       for (const auto &result : channel->poll()) {
         if (const auto *message = std::get_if<core::LiveMessage>(&result))
           handle(*channel, *message);
@@ -442,7 +451,7 @@ private:
   std::size_t trace_unsubscribe_count_{};
   bool disconnect_requested_{};
   std::size_t disconnects_{};
-  std::deque<std::string> pending_trace_packets_;
+  std::deque<core::LiveMessage> pending_pushes_;
   std::vector<EditPacket> edit_packets_;
   std::string diagnostics_json_;
 };

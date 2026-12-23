@@ -477,6 +477,25 @@ void linux_editor_pending_automation_status_contracts() {
   editor::EditorAppTestAccess::window(app).hide();
 }
 
+void visual_status_shows_with_layerd_status() {
+  Fixture fixture;
+  editor::EditorApp app;
+  app.build();
+  auto *const output = editor::EditorAppTestAccess::daemon_status(app);
+  if (!expect(output != nullptr, "the main window shows LayerD status")) return;
+  editor::EditorAppTestAccess::show_daemon(app, editor::StatusKind::success, "LayerD test");
+  const std::string before = output->value();
+  app.set_visual_status("Visual recognition: capture unavailable - Test GPU");
+  const std::string shown = output->value();
+  expect(shown.starts_with("LayerD test\nVisual recognition: capture unavailable - Test GPU") &&
+             editor::EditorAppTestAccess::daemon_kind(app) == editor::StatusKind::failure,
+         "LayerD status shows the visual state and marks its failure");
+  app.set_visual_status({});
+  expect(output->value() == before &&
+             editor::EditorAppTestAccess::daemon_kind(app) == editor::StatusKind::success,
+         "an unknown visual state leaves only LayerD's status");
+}
+
 void diagnostics_summary_raw_and_retry() {
   Fixture fixture;
   namespace runtime = layerc::runtime;

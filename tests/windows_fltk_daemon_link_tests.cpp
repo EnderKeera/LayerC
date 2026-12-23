@@ -148,6 +148,38 @@ void status_reply_is_parsed_and_windows_summary_is_neutral() {
                        "status parses diagnostics and omits Linux X11 wording");
 }
 
+void visual_status_follows_layerd() {
+  FakeLayerD server(ReplyMode::acknowledge);
+  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
+    return;
+  std::atomic<unsigned> starts{};
+  std::atomic<unsigned> signals{};
+  std::mutex mutex;
+  std::condition_variable changed;
+  editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals));
+  hub.set_visual_listener([&] {
+    { std::lock_guard lock(mutex); }
+    changed.notify_all();
+  });
+  const auto becomes = [&](const std::string_view text) {
+    std::unique_lock lock(mutex);
+    return changed.wait_for(lock, 2s, [&] { return hub.visual_status() == text; });
+  };
+  layerc::test::expect(hub.visual_status().empty(), "the state is unknown before a connection");
+  const auto status = hub.status();
+  layerc::test::expect(status.running &&
+                           status.visual_recognition == FakeLayerD::greeting_visual_status,
+                       "LayerD's greeting state arrives with the first status");
+  constexpr auto active = "Visual recognition: WGC active - Test GPU";
+  layerc::test::expect(server.push_visual_status(active) && becomes(active),
+                       "an idle connection delivers a change without a request");
+  layerc::test::expect(hub.status().visual_recognition == active && server.handshakes() == 1,
+                       "a later status keeps the latest state on the same connection");
+  layerc::test::expect(server.disconnect_client() && becomes(""),
+                       "a closed connection leaves the state unknown");
+  hub.shutdown();
+}
+
 void held_connection_serves_later_requests_without_rehandshake() {
   FakeLayerD server(ReplyMode::acknowledge);
   if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
@@ -285,6 +317,7 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(rejected_client_fails_and_signals_without_launching),
     LAYERC_TEST_CASE(nullopt_reload_reports_signal_and_unavailable_results),
     LAYERC_TEST_CASE(status_reply_is_parsed_and_windows_summary_is_neutral),
+    LAYERC_TEST_CASE(visual_status_follows_layerd),
     LAYERC_TEST_CASE(held_connection_serves_later_requests_without_rehandshake),
     LAYERC_TEST_CASE(second_editor_reports_a_busy_pipe),
     LAYERC_TEST_CASE(shutdown_joins_with_a_pending_status_demand),

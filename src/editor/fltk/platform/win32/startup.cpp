@@ -5,6 +5,7 @@
 #include "editor_style.hpp"
 #include "settings_store.hpp"
 #include "steady_timeout.hpp"
+#include "visual_status_listener.hpp"
 #include "window_chrome.hpp"
 #include "window_settings.hpp"
 #include "layerc/platform/editor_instance.hpp"
@@ -158,6 +159,11 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   const WindowsDesktopListener desktop(instance, [&app] { app.refresh_desktop_appearance(); });
   if (!desktop.native_handle())
     std::fputs("The LayerE desktop change listener could not be created.\n", stderr);
+  const WindowsVisualStatusListener visual_status(product_daemon_hub(), [&app](std::string text) {
+    app.set_visual_status(std::move(text));
+  });
+  if (!visual_status.usable())
+    std::fputs("The LayerE visual status listener could not be created.\n", stderr);
   app.show();
   auto *const window = app.main_window();
   const HWND handle = fl_xid(window);

@@ -152,6 +152,8 @@ public:
               StatusVoice voice = StatusVoice::announced);
   void set_capture_exclusion_warning(std::string_view warning);
   void query_status();
+  // LayerD's visual recognition line; empty when unknown.
+  void set_visual_status(std::string text);
   void module_fields_changed(bool pending);
   void field_changed(Fl_Widget *widget);
   void selection_changed(Fl_Widget *widget);
@@ -195,7 +197,7 @@ private:
   const SteadyTimeout::Now timer_now_;
   const SteadyTimeout::Scheduler timer_scheduler_;
   SteadyTimeout autosave_timer_;
-  std::string cooldown_id_, panel_id_, status_text_, daemon_text_, capture_exclusion_warning_;
+  std::string cooldown_id_, panel_id_, status_text_, daemon_text_, visual_text_, capability_text_, capture_exclusion_warning_;
   StatusKind status_kind_{StatusKind::none}, daemon_kind_{StatusKind::none};
   void render_status();
   void apply_advanced_view();
@@ -221,6 +223,7 @@ private:
   void sync_edit_services();
   void schedule_autosave(bool text_change);
   void stop_edit_services();
+  [[nodiscard]] std::string daemon_report() const;
   void update_daemon_status();
   void autosave_tick();
   void live_draft_ready();

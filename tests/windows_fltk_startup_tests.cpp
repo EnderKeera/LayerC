@@ -1,16 +1,17 @@
 #include "platform/product_text.hpp"
 #include "platform/win32/startup.hpp"
+#include "platform/win32/visual_status_listener.hpp"
 #include "layerc/platform/editor_instance.hpp"
 #include "layerc/platform/win32_handle.hpp"
-#include "test_support.hpp"
+#include "windows_fltk_daemon_link_fixture.hpp"
+
+#include <FL/Fl.H>
 
 #include <cwchar>
 #include <iterator>
 #include <string_view>
 
 namespace {
-namespace editor = layerc::editor;
-namespace platform = layerc::platform;
 using layerc::test::expect;
 
 void shared_guard_name() {
@@ -101,9 +102,51 @@ void product_text() {
              "LayerE — Windows editor — Sample *", "dirty profile title");
 }
 
+void visual_status_reaches_the_ui_loop() {
+  FakeLayerD server(ReplyMode::acknowledge);
+  if (!expect(server.start(), "the private fake LayerD pipe is ready")) return;
+  std::atomic<unsigned> starts{};
+  std::atomic<unsigned> signals{};
+  editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals));
+  const auto ui_thread = GetCurrentThreadId();
+  std::vector<std::string> received;
+  bool on_ui_thread = true;
+  const auto becomes = [&](const std::string_view text) {
+    const auto deadline = std::chrono::steady_clock::now() + 2s;
+    while (received.empty() || received.back() != text) {
+      if (std::chrono::steady_clock::now() >= deadline) return false;
+      (void)Fl::wait(0.02);
+    }
+    return true;
+  };
+  {
+    const editor::WindowsVisualStatusListener listener(hub, [&](std::string text) {
+      on_ui_thread = on_ui_thread && GetCurrentThreadId() == ui_thread;
+      received.push_back(std::move(text));
+    });
+    expect(listener.usable() && becomes(""), "the listener reports the unknown state at the start");
+    expect(hub.status().running && becomes(FakeLayerD::greeting_visual_status),
+           "LayerD's greeting state reaches the UI loop");
+    constexpr auto lost = "Visual recognition: capture unavailable";
+    expect(server.push_visual_status(lost) && becomes(lost),
+           "a change LayerD pushes reaches the UI loop without a request");
+    expect(on_ui_thread, "the listener runs only on the UI thread");
+  }
+  const auto count = received.size();
+  constexpr auto active = "Visual recognition: WGC active";
+  expect(server.push_visual_status(active), "LayerD pushes after the listener is gone");
+  const auto deadline = std::chrono::steady_clock::now() + 2s;
+  while (hub.visual_status() != active && std::chrono::steady_clock::now() < deadline)
+    (void)Fl::wait(0.02);
+  (void)Fl::wait(0.02);
+  expect(hub.visual_status() == active && received.size() == count,
+         "a removed listener hears nothing");
+  hub.shutdown();
+}
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(shared_guard_name),
+                 LAYERC_TEST_CASE(visual_status_reaches_the_ui_loop),
                  LAYERC_TEST_CASE(second_instance_raises_fltk_window),
                  LAYERC_TEST_CASE(second_instance_raises_replaced_win32_editor),
                  LAYERC_TEST_CASE(recovery_failure_text),

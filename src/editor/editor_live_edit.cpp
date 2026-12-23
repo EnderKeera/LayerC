@@ -305,8 +305,7 @@ void EditorWindow::handle_live_message(
     const layerc::core::LiveMessage &message) {
   if (message.type == layerc::core::LiveMessageType::runtime_status) {
     shell_.visual_runtime_status = to_wide(message.text);
-    shell_.visual_runtime_kind =
-        visual_runtime_status_kind(shell_.visual_runtime_status);
+    shell_.visual_runtime_kind = visual_runtime_status_kind(message.text);
     visual_editor_.refresh();
     return;
   }

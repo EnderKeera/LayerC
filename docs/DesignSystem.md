@@ -1297,8 +1297,10 @@ line along its top, `secondary` text, `win-status-strip` (28 px) tall.
   `secondary`. StatusText shows it.
 
 The consumer supplies the three messages and each state's `StatusKind` (see
-StatusText). Linux shows the same information in fixed regions instead (Save /
-reload outcome; LayerD status, in the body size). Explicit outcomes and
+StatusText). The FLTK editors show the same information in fixed regions instead
+(Save / reload outcome; LayerD status, in the body size). On Windows, LayerD
+status includes LayerD's visual recognition state and follows it while the
+editor is connected; its mark shows the most severe state. Explicit outcomes and
 failures are announced ([Screen readers](#screen-readers)).
 
 The preview is a static HTML rendition of these rules; the painters named

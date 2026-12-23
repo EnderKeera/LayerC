@@ -360,6 +360,18 @@ struct ActiveDemand {
 
 // Routes one valid, authenticated poll in arrival order: pushed trace
 // packets reach the relay, and the active request's reply completes it.
+void publish_visual_status(const std::shared_ptr<DaemonHub::State> &state,
+                           std::string text) {
+  std::function<void()> listener;
+  {
+    std::lock_guard lock(state->mutex);
+    if (state->visual_status == text) return;
+    state->visual_status = std::move(text);
+    listener = state->visual_listener;
+  }
+  if (listener) listener();
+}
+
 std::optional<LiveMessageType>
 route_forwarded(const std::shared_ptr<DaemonHub::State> &state,
                 const LiveEditStep &step, const ActiveDemand *active) {
@@ -370,6 +382,11 @@ route_forwarded(const std::shared_ptr<DaemonHub::State> &state,
       state->trace.append_packet(message.text);
       continue;
     }
+    // Sent after the handshake, so before any reply, and on every change.
+    if (message.type == LiveMessageType::runtime_status) {
+      publish_visual_status(state, message.text);
+      continue;
+    }
     if (!reply && active != nullptr && active->request->request_sent.load() &&
         handle_reply(state, active->request, active->reply_revision, message))
       reply = message.type;
@@ -377,14 +394,18 @@ route_forwarded(const std::shared_ptr<DaemonHub::State> &state,
   return reply;
 }
 
-// A closed connection also drops LayerD's trace subscription.
+// A closed connection also drops LayerD's trace subscription and leaves its
+// visual recognition state unknown.
 void discard_session(const std::shared_ptr<DaemonHub::State> &state,
                      std::unique_ptr<LiveEditSession> &session,
                      PipeLiveEditTransport *&transport) {
   session.reset();
   transport = nullptr;
-  std::lock_guard lock(state->mutex);
-  state->trace.connection_lost();
+  {
+    std::lock_guard lock(state->mutex);
+    state->trace.connection_lost();
+  }
+  publish_visual_status(state, {});
 }
 
 bool skip_unsent_trace(const std::shared_ptr<DaemonHub::State> &state,
@@ -809,7 +830,19 @@ DaemonHubEnvironment product_daemon_hub_environment() {
 
 DaemonStatus DaemonHub::status() {
   const auto request = submit_request(state_, environment_, Request::Status{});
-  return std::get<DaemonStatus>(std::move(*request->result));
+  auto status = std::get<DaemonStatus>(std::move(*request->result));
+  if (status.running) status.visual_recognition = visual_status();
+  return status;
+}
+
+std::string DaemonHub::visual_status() const {
+  std::lock_guard lock(state_->mutex);
+  return state_->visual_status;
+}
+
+void DaemonHub::set_visual_listener(std::function<void()> listener) {
+  std::lock_guard lock(state_->mutex);
+  state_->visual_listener = std::move(listener);
 }
 
 ReloadResult DaemonHub::reload(

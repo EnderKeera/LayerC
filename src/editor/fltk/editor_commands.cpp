@@ -766,7 +766,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::about, "&Help/&About LayerC Editor", "&About LayerC Editor", 0, 0, 0, 0,
        0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
-         show_about_dialog(*app.main_window(), app.daemon_text_,
+         show_about_dialog(*app.main_window(), app.daemon_report(),
                            app.status_pane_->accessibility_text());
        }},
   }};
