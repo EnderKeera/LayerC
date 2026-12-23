@@ -174,18 +174,24 @@ fixtures; `tools/test-gates.json` is authoritative.
 same setup and `build-package` actions, so benchmark gating cannot drift.
 `main` puts only the Windows x64 ZIP on `rolling`; tags also add the signed
 launcher update feed there
-([Release signing](#release-signing-windows-updates)). A tag publishes a non-prerelease
-release with the Windows ZIP, the Debian 13 `.deb` that its own
+([Release signing](#release-signing-windows-updates)). A final tag publishes a normal
+release and a `-preview.<n>` tag a prerelease that is never marked latest and
+never touches the launcher feed. Both carry the Windows ZIP, the Debian 13 `.deb` that its own
 `debian:stable` gate (`--editor required --package required --wayland
 required`, the same image digest as `ci.yml`) built, installed and removed,
 the `layerc-<version>-x86_64.flatpak` bundle that its required Flatpak smoke
-installed, and `SHA256SUMS`. Its `version` job refuses a tag that differs from
-`project(LayerC VERSION ...)`, from either AppStream `<release>` entry, or from
-the `LayerC <version>` line of
+installed, and `SHA256SUMS`. Its `version` job runs
+[`tools/release_identity.py`](tools/release_identity.py): the tag must be
+`v<version>`, plus `-<prerelease>` when `LAYERC_PRERELEASE` in
+`CMakeLists.txt` is not empty; both AppStream `<release>` entries must name the
+version with type `stable`, or `development` for a preview; and
 [`packaging/release-notes.md`](packaging/release-notes.md), which is the
-release body. Bump the version, both metainfo release entries, the release
-notes and the README/`docs/Linux.md` status text in one change before tagging,
-and tag only a commit whose `ci.yml` run is green.
+release body, must start with `# LayerC <version>[-<prerelease>]`. The ZIP and
+Flatpak names carry the prerelease, and the `.deb` version spells it with `~`
+so that the final release upgrades a preview. Bump the version, prerelease,
+both metainfo release entries, the release notes and the README/`docs/Linux.md`
+status text in one change before tagging, and tag only a commit whose `ci.yml`
+run is green.
 
 [`tools/publish-rolling.sh`](tools/publish-rolling.sh) promotes `rolling` in
 one serialized job (`concurrency: publish-rolling`). It skips a commit older
@@ -305,9 +311,11 @@ into it only while `LAYERC_UPDATE_PUBLIC_KEY` is non-empty. A keyless launcher
 cannot bootstrap a first build, so it is then omitted from the ZIP while the
 launcher and its tests still build unconditionally.
 
-For every `v*.*.*` tag, `release.yml` publishes the update feed that launchers
-read from the release named by `LAYERC_UPDATE_CHANNEL` (`rolling`, embedded as
-`release_tag`):
+For every final `v*.*.*` tag, `release.yml` publishes the update feed that
+launchers read from the release named by `LAYERC_UPDATE_CHANNEL` (`rolling`,
+embedded as `release_tag`). A `-preview.<n>` tag skips `sign-update` and
+`publish-update`: it shares its sequence with the final release of that version,
+which the feed and installed launchers would then refuse.
 
 | Job | Update-feed role |
 | --- | --- |
@@ -316,7 +324,7 @@ read from the release named by `LAYERC_UPDATE_CHANNEL` (`rolling`, embedded as
 | `sign-update` | The only job that reads the secret; builds nothing. Runs `tests/update_release_tests.py` with disposable keys, signs the payload with `tools/prepare_update_release.py`, deletes its temporary key file, and checks the result with the launcher's CNG verifier |
 | `publish-update` | Runs only after the versioned release is published (`concurrency: update-feed`). Refuses a feed whose published sequence is higher, or equal for another commit; uploads only the hash-named assets `rolling` lacks, then replaces `manifest.sig` and `manifest.json` |
 
-Launchers therefore move only between tagged releases, never to an older one,
+Launchers therefore move only between final tagged releases, never to an older one,
 and `main` builds never change the feed: `publish-rolling.sh` replaces only
 `*.zip` and `*.staged` assets. Hash-named assets are never deleted, so a
 release owner who prunes them must keep every one the current manifest names.

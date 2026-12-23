@@ -139,6 +139,7 @@ calibration, and hardware evidence are documented in [`docs/Linux.md`](docs/Linu
 | `layerc` | yes | no | Per-user launcher with opt-in signed updates; starts the installed daemon and exits (v2.6b; in the Windows ZIP since 2.7.1) |
 | `layerd` | yes | yes | Overlay/automation daemon; background desktop app on Windows, foreground service on Linux |
 | `layere` | yes | X11 (v2.6c); opt-in Wayland preview | Full native editor on Windows; on Linux the X11 editor (v2.6c feature set, included since `v2.7.0`; limits in [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c)) |
+| `layere_fltk` | yes | no | Preview of the shared FLTK editor that Linux already uses, in the Windows ZIP beside `layere`; start it directly. LayerD's tray menu opens `layere`, and only one of the two runs at a time |
 | `layercal` | GUI | CLI on X11 | Visual calibration helper or bounded PPM/JSON snapshot tool |
 | `layerw` | yes | no | Demand-launched isolated WGC capture worker with a 256 MiB Job limit |
 | `layerctl` | no | yes | Status, reload, stop, and transactional profile/bundle import/export |
@@ -191,7 +192,8 @@ interruption before activation keeps the previous build selected. Same-build-ID
 repairs park the old directory until the replacement is committed and recover
 it on the next read if the replacement directory is absent.
 
-An opted-in launcher follows tagged releases only. Each `v*.*.*` tag's
+An opted-in launcher follows final tagged releases only; a `-preview.<n>`
+prerelease never reaches it. Each final `v*.*.*` tag's
 `release.yml` run signs the tested install tree with the ECDSA P-256 release
 key and publishes `manifest.json`, its detached DER `manifest.sig`, and the
 SHA-256-named file assets to the `rolling` release. The rolling `main` ZIP is
@@ -344,7 +346,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_editor_tests` | Win32 editor dialogs, contrast/focus/glyph and contrast-theme seams, layout and accessibility contracts, schema helpers, automation palette, the desktop-identity decision for disabling IME in tests, and Pick window cancelling when an edit ends or refusing to start without Direct drag release proof |
 | `layerc_editor_live_edit_tests` | Editor live-edit session: package authentication, target expiry and loss, anchor ordering/throttling, heartbeats and committed profiles; a Direct drag off needs the newest matching answer, and an unconfirmed or unsent off ends the edit without another heartbeat. A retired session's release obligation survives supersession, transport reset and session replacement; it settles only on a matching release reply, a fresh capable connection, or peer exit |
 | `layerc_calibration_tests` | Calibration window layout, behavior, and worker interaction |
-| `layerc_windows_fltk_accessibility_tests` | FLTK editor (`layere_fltk.exe`, built but not shipped): a real `IUIAutomation` client reads a fixture window's names, roles, descriptions and reading order, edits and invokes through Value/Invoke, checks read-only refusal, text ranges, text/selection/value/focus events and status notifications, and sees providers disconnect on close |
+| `layerc_windows_fltk_accessibility_tests` | FLTK editor (`layere_fltk.exe`, a preview beside `layere.exe`): a real `IUIAutomation` client reads a fixture window's names, roles, descriptions and reading order, edits and invokes through Value/Invoke, checks read-only refusal, text ranges, text/selection/value/focus events and status notifications, and sees providers disconnect on close |
 | `layerc_windows_fltk_notification_tests` | FLTK editor: a real UI Automation client receives child-list and accessible-name changes, but not announcements made before it connected |
 | `layerc_windows_fltk_patterns_tests` | FLTK editor: a real `IUIAutomation` client drives Toggle, RangeValue, Selection/SelectionItem, ExpandCollapse and Scroll, an idle client costs at most one tree walk per refresh interval, and app-side changes are published without a client request |
 | `layerc_windows_fltk_text_tests` | FLTK editor: a real client drives Text and TextPattern2 on single-line, multiline and scrolled fields: line and endpoint movement, search, single-selection and child-range contracts, text and selection events, insertion-point geometry, offscreen range refusal, and Windows system-caret position and lifetime |

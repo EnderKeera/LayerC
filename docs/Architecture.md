@@ -16,7 +16,7 @@ win.
 flowchart LR
   subgraph Windows
     LC[layerc.exe launcher<br/>opt-in signed updates] -->|starts, exits| LDW[layerd.exe]
-    EDW[layere.exe Win32 editor<br/>layere_fltk.exe FLTK, not shipped] <-->|live-edit protocol 5<br/>framed named pipe| LDW
+    EDW[layere.exe Win32 editor<br/>layere_fltk.exe FLTK preview] <-->|live-edit protocol 5<br/>framed named pipe| LDW
     EDW <-->|calibration protocol 2<br/>anonymous pipes| LCALW[layercal.exe]
     LDW -->|demand-launched, authenticated,<br/>Job 256 MiB, kill-on-close| LW[layerw.exe WGC worker]
     LDW -->|snapshots ≤ 64 KiB<br/>App Service LayerC.GameBar.v1| GB[Game Bar host]

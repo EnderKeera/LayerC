@@ -430,7 +430,7 @@ else
     fi
     cp -- "${debs[0]}" "$package_out/"
     deb=$package_out/$(basename -- "${debs[0]}")
-    package_version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' "$package_build/CMakeCache.txt")
+    package_version=$(sed -n 's/^set(CPACK_PACKAGE_VERSION "\(.*\)")$/\1/p' "$package_build/CPackConfig.cmake")
     run_logged package-check python3 "$source_dir/tools/linux_package_check.py" "$deb" \
       --version "$package_version" --editor yes \
       --report "$evidence_dir/package-check.json"

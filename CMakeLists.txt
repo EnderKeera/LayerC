@@ -1,6 +1,14 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(LayerC VERSION 2.7.2 LANGUAGES C CXX)
+# Empty for a final release, or "preview.<n>". Package names carry it and
+# release.yml publishes only the tag v<version>[-<prerelease>]
+# (tools/release_identity.py).
+set(LAYERC_PRERELEASE "")
+set(LAYERC_RELEASE_NAME "${PROJECT_VERSION}")
+if(LAYERC_PRERELEASE)
+    string(APPEND LAYERC_RELEASE_NAME "-${LAYERC_PRERELEASE}")
+endif()
 
 set(LAYERC_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
 file(MAKE_DIRECTORY "${LAYERC_GENERATED_INCLUDE_DIR}/layerc/core")
@@ -857,7 +865,10 @@ if(LAYERC_GAMEBAR_SIGNING_THUMBPRINT AND TARGET layerc_gamebar_msix)
 endif()
 
 if(WIN32)
-    foreach(layerc_runtime_target IN ITEMS layerc_launcher layerd layere layercal layerw)
+    # layere.exe stays the default editor; layere_fltk.exe ships beside it until
+    # the switch in docs/EditorUnificationPlan.md is approved.
+    foreach(layerc_runtime_target IN ITEMS
+            layerc_launcher layerd layere layere_fltk layercal layerw)
         # A keyless launcher cannot bootstrap a first build, so a portable
         # ZIP configured without a release key starts via layerd.exe only.
         if(layerc_runtime_target STREQUAL "layerc_launcher" AND
@@ -941,9 +952,9 @@ if(WIN32)
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_NAME "LayerC")
 set(CPACK_PACKAGE_VENDOR "LayerC")
-set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_VERSION "${LAYERC_RELEASE_NAME}")
 set(CPACK_PACKAGE_FILE_NAME
-    "LayerC-${PROJECT_VERSION}-windows-x64")
+    "LayerC-${LAYERC_RELEASE_NAME}-windows-x64")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
 set(CPACK_MONOLITHIC_INSTALL ON)
 include(CPack)
@@ -957,7 +968,8 @@ else()
 set(CPACK_GENERATOR "DEB")
 set(CPACK_PACKAGE_NAME "layerc")
 set(CPACK_PACKAGE_VENDOR "LayerC")
-set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+# dpkg sorts "2.8.0~preview.1" before "2.8.0", so apt upgrades a preview.
+string(REPLACE "-" "~" CPACK_PACKAGE_VERSION "${LAYERC_RELEASE_NAME}")
 set(CPACK_PACKAGE_CONTACT "EnderKeera <EnderKeera@users.noreply.github.com>")
 set(CPACK_PACKAGING_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
 set(CPACK_PACKAGE_DESCRIPTION

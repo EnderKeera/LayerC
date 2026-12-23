@@ -120,7 +120,7 @@ def check(deb: Path, version: str, editor: bool) -> dict[str, object]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("deb", type=Path)
-    parser.add_argument("--version", required=True, help="configured PROJECT_VERSION")
+    parser.add_argument("--version", required=True, help="configured CPACK_PACKAGE_VERSION")
     parser.add_argument("--editor", choices=("yes", "no"), required=True)
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()

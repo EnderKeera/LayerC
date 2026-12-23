@@ -20,54 +20,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      name: ${{ steps.declared.outputs.name }}
+      prerelease: ${{ steps.declared.outputs.prerelease }}
       sequence: ${{ steps.declared.outputs.sequence }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # tools/release_identity.py owns the rule and tools/tests covers it, so a
+      # preview tag's handling is tested without pushing a tag.
       - name: Require the tag to match the declared version
         id: declared
         shell: bash
-        run: |
-          pattern='s/^project\(LayerC VERSION ([0-9.]+) .*/\1/p'
-          version=$(sed -nE "$pattern" CMakeLists.txt)
-          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
-            echo "::error::tag $GITHUB_REF_NAME is not version $version"
-            exit 1
-          fi
-          app=io.github.EnderKeera.LayerC
-          for metainfo in "packaging/flatpak/$app.metainfo.xml" \
-              "packaging/linux/$app.editor.metainfo.xml"; do
-            if ! grep -q "<release version=\"$version\"" "$metainfo"; then
-              echo "::error::$metainfo has no $version release entry"
-              exit 1
-            fi
-          done
-          notes=packaging/release-notes.md
-          if ! grep -q "LayerC $version" "$notes"; then
-            echo "::error::$notes does not name LayerC $version"
-            exit 1
-          fi
-          channel="set(LAYERC_UPDATE_CHANNEL \"$UPDATE_CHANNEL\""
-          if ! grep -qF "$channel" CMakeLists.txt; then
-            echo "::error::CMake's update channel is not $UPDATE_CHANNEL"
-            exit 1
-          fi
-          # Launchers refuse a lower update sequence, so it follows the
-          # declared version: a.b.c -> a * 1000000 + b * 1000 + c.
-          if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-            echo "::error::$version is not major.minor.patch"
-            exit 1
-          fi
-          major=$((10#${BASH_REMATCH[1]}))
-          minor=$((10#${BASH_REMATCH[2]}))
-          patch=$((10#${BASH_REMATCH[3]}))
-          if (( minor > 999 || patch > 999 )); then
-            echo "::error::$version does not map to an update sequence"
-            exit 1
-          fi
-          sequence=$(( major * 1000000 + minor * 1000 + patch ))
-          echo "sequence=$sequence" >> "$GITHUB_OUTPUT"
+        run: >-
+          python3 tools/release_identity.py
+          --tag "$GITHUB_REF_NAME" --channel "$UPDATE_CHANNEL"
+          --output "$GITHUB_OUTPUT"
 
   build:
     runs-on: windows-2022
@@ -109,8 +77,10 @@ jobs:
 
   # Only this job reads the signing key, and it builds nothing: it signs the
   # build job's payload after the offline tools pass their disposable-key tests.
+  # A preview skips it, and with it the feed.
   sign-update:
     needs: [version, build]
+    if: needs.version.outputs.prerelease == 'false'
     runs-on: windows-2022
     timeout-minutes: 15
     env:
@@ -271,10 +241,15 @@ jobs:
           merge-multiple: true
       - name: Name the Flatpak bundle and record checksums
         shell: bash
+        env:
+          RELEASE_NAME: ${{ needs.version.outputs.name }}
         run: |
           cd release-input
-          mv LayerC.flatpak "layerc-${GITHUB_REF_NAME#v}-x86_64.flatpak"
+          mv LayerC.flatpak "layerc-$RELEASE_NAME-x86_64.flatpak"
           shopt -s nullglob
+          # GitHub renames an asset whose name contains a tilde, which would
+          # leave SHA256SUMS naming a file that does not exist.
+          for package in *~*; do mv -- "$package" "${package//\~/-}"; done
           assets=(*.zip *.deb *.flatpak)
           if [[ ${#assets[@]} -ne 3 ]]; then
             echo "::error::want one ZIP, .deb and .flatpak: ${assets[*]}"
@@ -289,6 +264,8 @@ jobs:
             release-input/*.deb
             release-input/*.flatpak
             release-input/SHA256SUMS
+          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.version.outputs.prerelease == 'false' }}
           generate_release_notes: true
           body_path: packaging/release-notes.md
 
@@ -296,6 +273,7 @@ jobs:
   # never to a lower sequence, and never to another commit at the same one.
   publish-update:
     needs: [version, publish, sign-update]
+    if: needs.version.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
