@@ -143,16 +143,53 @@ private:
   std::unique_ptr<editor::EditorApp> app_;
 };
 
-int preview_event(editor::PanelPreview &preview, const int event, const int x, const int y) {
+int preview_event(editor::PanelPreview &preview, const int event, const int x, const int y,
+                  const bool button_down = true) {
   const int previous_x = Fl::e_x, previous_y = Fl::e_y, previous_key = Fl::e_keysym;
+  const int previous_state = Fl::e_state;
   Fl::e_x = x;
   Fl::e_y = y;
   Fl::e_keysym = FL_Button + FL_LEFT_MOUSE;
+  Fl::e_state = button_down ? FL_BUTTON1 : 0;
   const int handled = preview.handle(event);
   Fl::e_x = previous_x;
   Fl::e_y = previous_y;
   Fl::e_keysym = previous_key;
+  Fl::e_state = previous_state;
   return handled;
+}
+
+// Where to press the first panel, and a different place to drag it to.
+struct DragPath {
+  int from_x{}, from_y{}, x{}, y{};
+  editor::Anchor moved;
+};
+
+std::optional<DragPath> drag_path(Fixture &fixture) {
+  auto &app = fixture.app();
+  // This fixture does not show the window. Give it a wide client area even
+  // on a small CI desktop: a narrow layout hides the preview at zero width.
+  auto &window = Access::window(app);
+  window.resize(window.x(), window.y(), editor::kit::scaled(1500), editor::kit::scaled(900));
+  auto &preview = *Access::preview(app);
+  if (!expect(preview.visible() && preview.w() > 0 && preview.h() > 0,
+              "wide layout exposes a drag surface")) return std::nullopt;
+  const auto view = Access::preview_panel(app, fixture.panel());
+  const auto geometry = core::panel_geometry(view.panel, view.presentation.items.size());
+  const int actual_h = view.presentation.visible && !view.presentation.items.empty()
+      ? geometry.size.height + editor::kit::metric(editor::kit::Metric::profile_row) +
+            editor::kit::metric(editor::kit::Metric::gap_dialog)
+      : 0;
+  if (!expect(actual_h > 0 && Access::preview_strip_height(app) == actual_h,
+              "the default panel has a full Actual size strip below the target")) return std::nullopt;
+  const auto frame = editor::preview_corner(preview.x(), preview.y(), preview.w(), preview.h(),
+      fixture.task.width, fixture.task.height, editor::kit::metric(editor::kit::Metric::margin),
+      actual_h).frame;
+  const auto origin = editor::placed_origin(frame, view.panel.anchor_x, view.panel.anchor_y,
+      static_cast<int>(geometry.size.width * frame.scale),
+      static_cast<int>(geometry.size.height * frame.scale));
+  const int x = frame.x + frame.width / 3, y = frame.y + frame.height / 2;
+  return DragPath{origin.x + 1, origin.y + 1, x, y, editor::anchor_at(frame, x, y)};
 }
 
 void begin_toggle_and_preview_drag() {
@@ -197,32 +234,14 @@ void begin_toggle_and_preview_drag() {
   expect(drag->value() && fixture.edit.direct_drag == std::vector<bool>{true, false, true},
          "Direct Drag turns on again once the off is confirmed");
 
-  // This fixture does not show the window. Give it a wide client area even
-  // on a small CI desktop: a narrow layout hides the preview at zero width.
-  auto &window = Access::window(app);
-  window.resize(window.x(), window.y(), editor::kit::scaled(1500), editor::kit::scaled(900));
+  const auto path = drag_path(fixture);
+  if (!path) return;
   auto &preview = *Access::preview(app);
-  if (!expect(preview.visible() && preview.w() > 0 && preview.h() > 0,
-              "wide layout exposes a drag surface")) return;
-  const auto view = Access::preview_panel(app, fixture.panel());
-  const auto geometry = core::panel_geometry(view.panel, view.presentation.items.size());
-  const int actual_h = view.presentation.visible && !view.presentation.items.empty()
-      ? geometry.size.height + editor::kit::metric(editor::kit::Metric::profile_row) +
-            editor::kit::metric(editor::kit::Metric::gap_dialog)
-      : 0;
-  if (!expect(actual_h > 0 && Access::preview_strip_height(app) == actual_h,
-              "the default panel has a full Actual size strip below the target")) return;
-  const auto frame = editor::preview_corner(preview.x(), preview.y(), preview.w(), preview.h(),
-      fixture.task.width, fixture.task.height, editor::kit::metric(editor::kit::Metric::margin),
-      actual_h).frame;
-  const auto origin = editor::placed_origin(frame, view.panel.anchor_x, view.panel.anchor_y,
-      static_cast<int>(geometry.size.width * frame.scale),
-      static_cast<int>(geometry.size.height * frame.scale));
-  const int x = frame.x + frame.width / 3, y = frame.y + frame.height / 2;
-  const auto moved = editor::anchor_at(frame, x, y);
+  const auto &moved = path->moved;
   const auto panel_id = fixture.panel().id;
-  if (!expect(preview_event(preview, FL_PUSH, origin.x + 1, origin.y + 1) &&
-                  preview_event(preview, FL_DRAG, x, y) && preview_event(preview, FL_RELEASE, x, y),
+  if (!expect(preview_event(preview, FL_PUSH, path->from_x, path->from_y) &&
+                  preview_event(preview, FL_DRAG, path->x, path->y) &&
+                  preview_event(preview, FL_RELEASE, path->x, path->y),
               "the preview handles the real drag callbacks")) return;
   expect(fixture.edit.anchors == std::vector<AnchorSend>{{panel_id, moved.x, moved.y, false},
                                                        {panel_id, moved.x, moved.y, true}},
@@ -234,6 +253,39 @@ void begin_toggle_and_preview_drag() {
   expect(!app.placement_active() && !drag->active() && !drag->value() &&
              fixture.edit.end == std::vector<bool>{true},
          "manual end notifies LayerD and turns off and disables Direct Drag");
+}
+
+// Another window can take the mouse mid-drag; FLTK then delivers no release.
+void lost_release_ends_a_preview_drag() {
+  Fixture fixture;
+  if (!fixture.build()) return;
+  auto &app = fixture.app();
+  fixture.start();
+  fixture.started();
+  const auto path = drag_path(fixture);
+  if (!path) return;
+  auto &preview = *Access::preview(app);
+  const auto original = fixture.panel();
+  const auto at_moved = [&] {
+    return fixture.panel().anchor_x == path->moved.x && fixture.panel().anchor_y == path->moved.y;
+  };
+  if (!expect(preview_event(preview, FL_PUSH, path->from_x, path->from_y) &&
+                  preview_event(preview, FL_DRAG, path->x + 9, path->y + 9) &&
+                  preview_event(preview, FL_DRAG, path->x, path->y) && at_moved(),
+              "the panel follows the drag")) return;
+  Fl::pushed(&preview);
+  expect(preview_event(preview, FL_DRAG, path->x + 40, path->y + 20, false) == 1 && at_moved() &&
+             Fl::pushed() == nullptr && !fixture.edit.anchors.empty() &&
+             fixture.edit.anchors.back() ==
+                 AnchorSend{fixture.panel().id, path->moved.x, path->moved.y, true},
+         "motion with the button up ends the drag where it was and sends the final anchor");
+  const auto sent = fixture.edit.anchors.size();
+  (void)preview_event(preview, FL_DRAG, path->x + 60, path->y + 30);
+  expect(at_moved() && fixture.edit.anchors.size() == sent, "later motion moves nothing");
+  app.command(editor::EditorCommand::undo);
+  expect(fixture.panel().anchor_x == original.anchor_x &&
+             fixture.panel().anchor_y == original.anchor_y,
+         "the whole drag is one undo step");
 }
 
 void incoming_anchor_and_accepted_edit() {
@@ -1073,6 +1125,7 @@ void switching_or_closing_profile_ends_edit() {
 
 LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(begin_toggle_and_preview_drag),
+    LAYERC_TEST_CASE(lost_release_ends_a_preview_drag),
     LAYERC_TEST_CASE(incoming_anchor_and_accepted_edit),
     LAYERC_TEST_CASE(remote_anchor_keeps_pending_buffers_on_their_panel),
     LAYERC_TEST_CASE(profile_id_edit_ends_live_session),

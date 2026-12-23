@@ -367,6 +367,13 @@ int PanelPreview::handle(int event) {
       }
     }
   } else if (event == FL_DRAG && !dragging_.empty()) {
+    // FLTK sends no event when another window takes the mouse, so the release
+    // may never arrive. Motion with the button up ends the drag instead.
+    if ((Fl::event_state() & FL_BUTTON1) == 0) {
+      finish_move(dragging_);
+      Fl::pushed(nullptr);
+      return 1;
+    }
     const auto frame = corner().frame;
     move_anchor(dragging_, [&](core::Panel &panel) {
       // The cursor is the overlay's centre, as LayerD draws it.
