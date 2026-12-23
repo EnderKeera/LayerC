@@ -46,7 +46,9 @@ plan to do that; see "New in profiles" below.
   calibration window and input-method candidate windows can still be captured.
 - Native Wayland is not a supported platform; it was tested only on headless sway.
   Gamescope remains unsupported.
-- Game Bar's real-host checks, production signing and certification remain pending.
+- The Game Bar package is not part of this preview and has not been built with the
+  new editor. Its real-host checks, production signing and certification remain
+  pending.
 
 ## Feedback
 
