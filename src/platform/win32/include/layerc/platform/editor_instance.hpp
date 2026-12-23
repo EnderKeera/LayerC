@@ -1,5 +1,8 @@
 #pragma once
 
+#include "layerc/platform/win32_handle.hpp"
+
+#include <chrono>
 #include <string>
 
 #include <windows.h>
@@ -15,5 +18,13 @@ using EditorImageMatch = bool (*)(DWORD, const wchar_t *);
 // False when no editor window beside this program was found: it may still be
 // starting, or belong to a LayerC copy in another folder.
 bool raise_existing_editor();
+
+enum class RunningEditor { raised, ended, not_found };
+// For a start that found `guard` taken. The owner may not have shown its window
+// yet, or may be closing: raises its window, or takes the guard when it ends.
+[[nodiscard]] RunningEditor join_running_editor(SingleInstanceGuard &guard,
+                                                EditorImageMatch matches_image,
+                                                std::chrono::milliseconds patience);
+[[nodiscard]] RunningEditor join_running_editor(SingleInstanceGuard &guard);
 
 } // namespace layerc::platform

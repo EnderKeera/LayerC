@@ -83,16 +83,6 @@ constexpr char editor_already_open_elsewhere[] =
     "Another LayerC editor is already open, but not from this folder.\n"
     "Close it, then open LayerE again.";
 
-// An editor that has just started holds the guard before it shows its window.
-bool raise_running_editor() {
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-  while (!platform::raise_existing_editor()) {
-    if (std::chrono::steady_clock::now() >= deadline) return false;
-    Sleep(50);
-  }
-  return true;
-}
-
 bool smoke_store_overridden() {
   const auto profile = GetEnvironmentVariableW(L"LAYERC_PROFILE_DIR", nullptr, 0);
   const auto settings = GetEnvironmentVariableW(L"LAYERC_SETTINGS_KEY", nullptr, 0);
@@ -120,7 +110,7 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   install_editor_icon(instance);
 
   const bool smoke = command_line == L"--smoke";
-  const platform::SingleInstanceGuard guard(platform::editor_single_instance_name().c_str());
+  platform::SingleInstanceGuard guard(platform::editor_single_instance_name().c_str());
   if (guard.state() == platform::SingleInstanceGuard::State::failed) {
     fl_message_title(editor_name);
     fl_alert("%s could not create its single-instance guard.", editor_name);
@@ -131,10 +121,13 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
       std::fputs("Smoke requires the editor single-instance guard.\n", stderr);
       return 1;
     }
-    if (raise_running_editor()) return 0;
-    fl_message_title(editor_name);
-    fl_alert("%s", editor_already_open_elsewhere);
-    return 1;
+    const auto running = platform::join_running_editor(guard);
+    if (running == platform::RunningEditor::raised) return 0;
+    if (running == platform::RunningEditor::not_found) {
+      fl_message_title(editor_name);
+      fl_alert("%s", editor_already_open_elsewhere);
+      return 1;
+    }
   }
 
   if (smoke && !smoke_store_overridden()) {

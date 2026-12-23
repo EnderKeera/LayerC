@@ -10,12 +10,16 @@
 #include <FL/Fl.H>
 #include <FL/platform.H>
 
+#include <chrono>
 #include <cstddef>
 #include <cstring>
 #include <cwchar>
+#include <future>
 #include <iterator>
 #include <span>
+#include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 
 namespace {
@@ -46,7 +50,8 @@ void second_instance_raises_fltk_window() {
   const auto name = L"Local\\LayerC.LayerE.StartupTest." +
                     std::to_wstring(GetCurrentProcessId());
   using State = platform::SingleInstanceGuard::State;
-  const platform::SingleInstanceGuard first(name.c_str()), second(name.c_str());
+  const platform::SingleInstanceGuard first(name.c_str());
+  platform::SingleInstanceGuard second(name.c_str());
   if (!expect(first.state() == State::acquired &&
               second.state() == State::already_running,
               "a second editor sees the held guard"))
@@ -78,6 +83,11 @@ void second_instance_raises_fltk_window() {
     }
     expect(found == window && IsIconic(window) == FALSE,
            "the shared raiser finds and restores a matching FLTK window");
+    expect(platform::join_running_editor(
+               second, [](const DWORD process, const wchar_t *) { return process == GetCurrentProcessId(); },
+               std::chrono::milliseconds(0)) == platform::RunningEditor::raised &&
+               second.state() == State::already_running,
+           "an open editor is raised and keeps its guard");
     DestroyWindow(window);
   }
 
@@ -104,6 +114,44 @@ void second_instance_raises_fltk_window() {
   expect(stuck != nullptr && returned && raised.get() == stuck,
          "a minimized editor that hangs does not block the start that raises it");
   UnregisterClassW(window_class.lpszClassName, window_class.hInstance);
+}
+
+// The owners run on their own threads: a mutex lets its owning thread wait again.
+void second_instance_takes_over_from_a_closing_editor() {
+  using State = platform::SingleInstanceGuard::State;
+  const auto name = L"Local\\LayerC.LayerE.ClosingTest." + std::to_wstring(GetCurrentProcessId());
+  const platform::EditorImageMatch no_window = [](DWORD, const wchar_t *) { return false; };
+  std::promise<void> held, close;
+  std::thread closing([&] {
+    const platform::SingleInstanceGuard owner(name.c_str());
+    held.set_value();
+    close.get_future().wait();
+  });
+  held.get_future().wait();
+  platform::SingleInstanceGuard next(name.c_str());
+  expect(next.state() == State::already_running, "the closing editor still holds the guard");
+  expect(platform::join_running_editor(next, no_window, std::chrono::milliseconds(0)) ==
+                 platform::RunningEditor::not_found &&
+             next.state() == State::already_running,
+         "an editor that stays open without a window here is not taken over");
+  close.set_value();
+  expect(platform::join_running_editor(next, no_window, std::chrono::seconds(3)) ==
+                 platform::RunningEditor::ended &&
+             next.state() == State::acquired,
+         "the next editor starts once the closing one releases the guard");
+  closing.join();
+  expect(platform::SingleInstanceGuard(name.c_str()).state() == State::already_running,
+         "the guard taken over still refuses another editor");
+
+  const auto ended_name = name + L".Ended";
+  HANDLE raw_mutex{};
+  std::thread([&] { raw_mutex = CreateMutexW(nullptr, TRUE, ended_name.c_str()); }).join();
+  const platform::OwnedHandle abandoned(raw_mutex);
+  platform::SingleInstanceGuard after_crash(ended_name.c_str());
+  expect(abandoned.valid() && after_crash.state() == State::already_running &&
+             platform::join_running_editor(after_crash, no_window, std::chrono::seconds(3)) ==
+                 platform::RunningEditor::ended,
+         "the next editor starts after one that ended without releasing the guard");
 }
 
 void second_instance_raises_replaced_win32_editor() {
@@ -340,6 +388,7 @@ void editor_returns_to_its_stored_place() {
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(shared_guard_name),
                  LAYERC_TEST_CASE(visual_status_reaches_the_ui_loop),
                  LAYERC_TEST_CASE(second_instance_raises_fltk_window),
+                 LAYERC_TEST_CASE(second_instance_takes_over_from_a_closing_editor),
                  LAYERC_TEST_CASE(second_instance_raises_replaced_win32_editor),
                  LAYERC_TEST_CASE(recovery_failure_text),
                  LAYERC_TEST_CASE(product_text),

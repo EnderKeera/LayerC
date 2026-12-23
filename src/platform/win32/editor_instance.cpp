@@ -1,7 +1,6 @@
 #include "layerc/platform/editor_instance.hpp"
 
 #include "layerc/platform/text.hpp"
-#include "layerc/platform/win32_handle.hpp"
 #include "layerc/platform/window_query.hpp"
 
 #include <cwchar>
@@ -68,6 +67,25 @@ HWND raise_existing_editor(const EditorImageMatch matches_image) {
 
 bool raise_existing_editor() {
   return raise_existing_editor(is_sibling_process_image) != nullptr;
+}
+
+RunningEditor join_running_editor(SingleInstanceGuard &guard,
+                                  const EditorImageMatch matches_image,
+                                  const std::chrono::milliseconds patience) {
+  const auto deadline = std::chrono::steady_clock::now() + patience;
+  for (;;) {
+    if (raise_existing_editor(matches_image) != nullptr)
+      return RunningEditor::raised;
+    if (guard.take_over(50))
+      return RunningEditor::ended;
+    if (std::chrono::steady_clock::now() >= deadline)
+      return RunningEditor::not_found;
+  }
+}
+
+RunningEditor join_running_editor(SingleInstanceGuard &guard) {
+  return join_running_editor(guard, is_sibling_process_image,
+                             std::chrono::seconds(3));
 }
 
 } // namespace layerc::platform
