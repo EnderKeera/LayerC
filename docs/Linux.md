@@ -867,11 +867,14 @@ without it, only the console-application metainfo is installed.
 
 Each `v*.*.*` release attaches `layerc_<version>-1_amd64.deb`,
 `layerc-<version>-x86_64.flatpak` and `SHA256SUMS`. Verify the download, then
-install the `.deb` as described under [Debian package](#debian-package), or
-the Flatpak bundle, which fetches its runtime from Flathub:
+install the `.deb` or the Flatpak bundle, which fetches its runtime from
+Flathub. A preview's published `.deb` has `-` before `preview`; a local
+[Debian package](#debian-package) build names the same file with `~`:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
+sudo apt install ./layerc_2.8.0-preview.1-1_amd64.deb
+# or
 flatpak install --user ./layerc-2.8.0-preview.1-x86_64.flatpak
 flatpak run io.github.EnderKeera.LayerC          # layere
 ```

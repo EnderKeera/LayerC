@@ -5,17 +5,24 @@ from the same code as the Linux editor. 2.7.2 remains the latest stable version.
 
 An opted-in launcher never installs a preview, so download the ZIP yourself. Exit
 LayerD if it is running, extract the ZIP to a new folder, and start `layerd.exe`
-from there. The ZIP's `layerc.exe` starts the LayerC version that is already
-installed, not this preview.
+from there. Do not start the ZIP's `layerc.exe`: it is the launcher for installed
+final releases and does not run this preview.
 
-To go back, exit LayerD and start 2.7.2 again. Back up your profiles first if you
-plan to do that; see "New in profiles" below.
+The programs need the Microsoft Visual C++ 2015-2022 Redistributable (x64). If
+Windows reports a missing `MSVCP140.dll` or `VCRUNTIME140.dll`, install it from
+https://aka.ms/vs/17/release/vc_redist.x64.exe.
+
+To go back, exit LayerD and LayerE and start 2.7.2 again. On the same PC it opens
+your existing profiles, so you do not need to export them. Back up
+`%LOCALAPPDATA%\LayerC\profiles` first; see "New in profiles" below.
 
 ## New Windows editor
 
 - `layere.exe` is now the new editor, and **Open editor** in LayerD's tray menu
   opens it. The old editor is no longer included.
 - It uses your existing profiles.
+- Only one LayerC editor can be open at a time. Close the 2.7.2 editor before you
+  open this one.
 - Automation is under Tools > Automation...
 - Imports are reviewed on one screen, where you choose Copy or Replace for each
   profile that already exists.
@@ -25,7 +32,11 @@ plan to do that; see "New in profiles" below.
 - An overlay item can have its own color. Set it in the item dialog.
 - `.layercprofile` bundles that contain schema-5 profiles can now be imported.
 - LayerC 2.7.2 keeps item colors but does not draw them, and it cannot import
-  schema-5 bundles. To move such a profile back to 2.7.2, export validated JSON.
+  schema-5 bundles.
+- To take such a profile to 2.7.2 on another PC, use File > Export JSON... and put
+  the file in that PC's `%LOCALAPPDATA%\LayerC\profiles` folder. The JSON holds
+  only the base profile: automation, visual triggers and companion settings are
+  left out.
 
 ## Linux
 
@@ -42,19 +53,23 @@ plan to do that; see "New in profiles" below.
 - Not tested: typing through installed Japanese, Chinese or Korean input methods,
   physical high-DPI or mixed-DPI monitors, real contrast themes, physical HID
   devices, and visual calibration against a real capture source or GPU.
+- Key, mouse and controller capture for bindings, and placing panels with Position
+  on window, were tested automatically, not with physical devices or a running
+  game.
 - With "Hide the editor from screen capture" on, the Windows file dialog,
   calibration window and input-method candidate windows can still be captured.
 - Native Wayland is not a supported platform; it was tested only on headless sway.
-  Gamescope remains unsupported.
+  Native Wayland windows from the Flatpak were not tested. Gamescope remains
+  unsupported.
 - The Game Bar package is not part of this preview and has not been built with the
   new editor. Its real-host checks, production signing and certification remain
   pending.
 
 ## Feedback
 
-Report problems at https://github.com/EnderKeera/LayerC/issues. Include your
-Windows version or Linux distribution, display scaling, and the steps that led to
-the problem.
+Report problems at https://github.com/EnderKeera/LayerC/issues. Include the version
+shown in Help > About LayerC Editor, your Windows version or Linux distribution,
+display scaling, and the steps that led to the problem.
 
 ## Packages
 
