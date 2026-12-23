@@ -358,8 +358,6 @@ struct ActiveDemand {
   ProfileRevision reply_revision{};
 };
 
-// Routes one valid, authenticated poll in arrival order: pushed trace
-// packets reach the relay, and the active request's reply completes it.
 void publish_visual_status(const std::shared_ptr<DaemonHub::State> &state,
                            std::string text) {
   std::function<void()> listener;
@@ -372,6 +370,16 @@ void publish_visual_status(const std::shared_ptr<DaemonHub::State> &state,
   if (listener) listener();
 }
 
+// Without an authenticated connection LayerD's visual state is unknown, even
+// while a session waits to reconnect.
+void forget_lost_visual_status(const std::shared_ptr<DaemonHub::State> &state,
+                               const LiveEditSession &session) {
+  if (!session.authenticated()) publish_visual_status(state, {});
+}
+
+// Routes one valid, authenticated poll in arrival order: pushed trace
+// packets and visual states are kept, and the active request's reply
+// completes it.
 std::optional<LiveMessageType>
 route_forwarded(const std::shared_ptr<DaemonHub::State> &state,
                 const LiveEditStep &step, const ActiveDemand *active) {
@@ -520,6 +528,7 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
         }
         poll_now = false;
         const auto step = session->poll({});
+        forget_lost_visual_status(state, *session);
         publish_release();
         edit.apply_step(step, *session);
         if (step.authentication_rejected) {
@@ -608,6 +617,7 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
 
     poll_now = false;
     const auto step = session->poll({});
+    forget_lost_visual_status(state, *session);
     publish_release();
     edit.apply_step(step, *session);
     if (step.authentication_rejected) {
@@ -738,8 +748,14 @@ void run_worker(const std::shared_ptr<DaemonHub::State> &state,
   try {
     process_worker(state, environment);
   } catch (...) {
-    std::lock_guard lock(state->mutex);
-    fail_worker_locked(*state, "The LayerD link worker stopped unexpectedly.");
+    std::function<void()> listener;
+    {
+      std::lock_guard lock(state->mutex);
+      fail_worker_locked(*state, "The LayerD link worker stopped unexpectedly.");
+      state->visual_status.clear();
+      listener.swap(state->visual_listener);
+    }
+    if (listener) listener();
   }
 }
 

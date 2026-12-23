@@ -159,7 +159,7 @@ void hub_unsent_off_keeps_idle_session_until_capable_reconnect() {
   using layerc::test::expect;
   FakeLayerD server(ReplyMode::acknowledge);
   if (!expect(server.start(), "private fake LayerD listens")) return;
-  std::atomic<unsigned> starts{}, signals{}, carries{};
+  std::atomic<unsigned> starts{}, signals{}, carries{}, forgets{};
   editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals));
   editor::DaemonHubTestAccess::on_release_carried(hub, [&](editor::DirectDragRelease &) { ++carries; });
   const auto id = begin_on_desktop(hub);
@@ -189,9 +189,12 @@ void hub_unsent_off_keeps_idle_session_until_capable_reconnect() {
   if (!expect(reconnected, "the reset closes the pipe and the idle hub authenticates again")) return;
   expect(!hub.direct_drag_released(), "an ack without release-proof-v1 does not release");
   server.release_proof_capability(true);
+  hub.set_visual_listener([&] { if (hub.visual_status().empty()) ++forgets; });
   expect(server.disconnect_client() && until([&] { return hub.direct_drag_released(); }, 3s) &&
              server.handshakes() >= 3 && starts == 0,
          "only the fresh capable handshake releases the drag after an unsent off");
+  expect(forgets == 1 && until([&] { return hub.visual_status() == FakeLayerD::greeting_visual_status; }),
+         "a session kept for its release still forgets the lost connection's visual state");
 }
 
 void hub_discarded_drag_release_uses_reconnect_or_peer_exit() {

@@ -152,7 +152,7 @@ public:
               StatusVoice voice = StatusVoice::announced);
   void set_capture_exclusion_warning(std::string_view warning);
   void query_status();
-  // LayerD's visual recognition line; empty when unknown.
+  // LayerD's visual recognition line; empty once its connection closes.
   void set_visual_status(std::string text);
   void module_fields_changed(bool pending);
   void field_changed(Fl_Widget *widget);

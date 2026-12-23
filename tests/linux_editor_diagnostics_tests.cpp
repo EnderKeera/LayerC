@@ -483,17 +483,24 @@ void visual_status_shows_with_layerd_status() {
   app.build();
   auto *const output = editor::EditorAppTestAccess::daemon_status(app);
   if (!expect(output != nullptr, "the main window shows LayerD status")) return;
-  editor::EditorAppTestAccess::show_daemon(app, editor::StatusKind::success, "LayerD test");
-  const std::string before = output->value();
+  editor::EditorAppTestAccess::show_daemon(app, editor::StatusKind::success, "LayerD test",
+                                           "Visual recognition: inactive");
+  expect(editor::EditorAppTestAccess::daemon_kind(app) == editor::StatusKind::success,
+         "an idle visual state does not mark a healthy LayerD");
   app.set_visual_status("Visual recognition: capture unavailable - Test GPU");
   const std::string shown = output->value();
   expect(shown.starts_with("LayerD test\nVisual recognition: capture unavailable - Test GPU") &&
              editor::EditorAppTestAccess::daemon_kind(app) == editor::StatusKind::failure,
          "LayerD status shows the visual state and marks its failure");
   app.set_visual_status({});
-  expect(output->value() == before &&
-             editor::EditorAppTestAccess::daemon_kind(app) == editor::StatusKind::success,
-         "an unknown visual state leaves only LayerD's status");
+  expect(std::string_view(output->value()) ==
+                 "The connection to LayerD closed. Choose LayerD status to check it again." &&
+             editor::EditorAppTestAccess::daemon_kind(app) == editor::StatusKind::warning,
+         "a closed connection never leaves an earlier LayerD summary marked healthy");
+  app.set_visual_status("Visual recognition: WGC active");
+  expect(std::string_view(output->value()).find("LayerD closed") == std::string_view::npos &&
+             editor::EditorAppTestAccess::daemon_kind(app) == editor::StatusKind::failure,
+         "a new connection asks LayerD for its status, which here finds none running");
 }
 
 void diagnostics_summary_raw_and_retry() {

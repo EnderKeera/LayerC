@@ -1300,8 +1300,8 @@ The consumer supplies the three messages and each state's `StatusKind` (see
 StatusText). The FLTK editors show the same information in fixed regions instead
 (Save / reload outcome; LayerD status, in the body size). On Windows, LayerD
 status includes LayerD's visual recognition state and follows it while the
-editor is connected; its mark shows the most severe state. Explicit outcomes and
-failures are announced ([Screen readers](#screen-readers)).
+editor is connected. One mark shows the most severe state, and a change LayerD
+sends by itself is not announced. Explicit outcomes and failures are announced ([Screen readers](#screen-readers)).
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.

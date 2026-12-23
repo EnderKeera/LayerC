@@ -212,7 +212,17 @@ void EditorApp::query_status() {
 
 void EditorApp::set_visual_status(std::string text) {
   if (visual_text_ == text) return;
+  if (visual_text_.empty()) {
+    // LayerD connected without a status request, so its summary is out of date.
+    query_status();
+    return;
+  }
   visual_text_ = std::move(text);
+  if (visual_text_.empty()) {
+    daemon_text_ = "The connection to LayerD closed. Choose LayerD status to check it again.";
+    daemon_kind_ = StatusKind::warning;
+    capability_text_.clear();
+  }
   update_daemon_status();
 }
 

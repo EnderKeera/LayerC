@@ -59,9 +59,11 @@ struct EditorAppTestAccess {
   static Fl_Multiline_Output *daemon_status(EditorApp &app) {
     return app.status_pane_ ? app.status_pane_->daemon() : nullptr;
   }
-  static void show_daemon(EditorApp &app, const StatusKind kind, std::string text) {
+  static void show_daemon(EditorApp &app, const StatusKind kind, std::string text,
+                          std::string visual) {
     app.daemon_kind_ = kind;
     app.daemon_text_ = std::move(text);
+    app.visual_text_ = std::move(visual);
     app.update_daemon_status();
   }
   static StatusKind daemon_kind(EditorApp &app) {

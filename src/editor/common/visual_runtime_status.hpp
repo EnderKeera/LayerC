@@ -19,7 +19,7 @@ visual_runtime_status_kind(const std::string_view text) noexcept {
   if (!text.starts_with(prefix))
     return StatusKind::information;
   const auto remainder = text.substr(prefix.size());
-  const auto state = remainder.substr(0, remainder.find(L" - "));
+  const auto state = remainder.substr(0, remainder.find(" - "));
   constexpr std::array<std::pair<std::string_view, StatusKind>, 10> phrases{{
       {"WGC active", StatusKind::success},
       {"Desktop Duplication fallback", StatusKind::warning},
