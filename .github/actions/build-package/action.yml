@@ -65,5 +65,10 @@ runs:
       shell: pwsh
       run: |
         cpack --preset ci --verbose
+        if ($LASTEXITCODE -ne 0) { throw 'Packaging failed.' }
+        $packages = @(Get-ChildItem build/ci -Filter *.zip -File)
+        if ($packages.Count -ne 1) { throw "Expected one ZIP, found $($packages.Count)." }
+        python tools/windows_package_check.py $packages[0].FullName
+        if ($LASTEXITCODE -ne 0) { throw 'Windows package check failed.' }
         Get-ChildItem -Recurse -Filter *.zip |
           Select-Object FullName,Length | Format-Table

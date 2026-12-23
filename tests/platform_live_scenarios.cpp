@@ -38,6 +38,39 @@ using layerc::test::platform_live::test_profile;
 using layerc::test::platform_live::test_visual_profile;
 using layerc::test::platform_live::visual_gc_blocked_by;
 
+// A copy of this program running as one end of the live pipe; ended if it is
+// still running when the test leaves the scope.
+class AuthPeer {
+public:
+  AuthPeer(const std::filesystem::path &executable, const wchar_t *const mode,
+           const std::wstring &pipe)
+      : launched_(launch_auth_peer(executable, mode, pipe, process_)) {}
+  ~AuthPeer() {
+    if (!launched_)
+      return;
+    if (still_running_after(0)) {
+      TerminateProcess(process_.hProcess, 1);
+      WaitForSingleObject(process_.hProcess, 1'000);
+    }
+    CloseHandle(process_.hThread);
+    CloseHandle(process_.hProcess);
+  }
+  AuthPeer(const AuthPeer &) = delete;
+  AuthPeer &operator=(const AuthPeer &) = delete;
+  [[nodiscard]] bool still_running_after(const DWORD milliseconds) const {
+    return launched_ && WaitForSingleObject(process_.hProcess, milliseconds) == WAIT_TIMEOUT;
+  }
+  [[nodiscard]] bool succeeded() const {
+    DWORD exit_code{1};
+    return launched_ && WaitForSingleObject(process_.hProcess, 10'000) == WAIT_OBJECT_0 &&
+           GetExitCodeProcess(process_.hProcess, &exit_code) != FALSE && exit_code == 0;
+  }
+
+private:
+  PROCESS_INFORMATION process_{};
+  bool launched_{};
+};
+
 class ScopedCurrentDirectory {
 public:
   explicit ScopedCurrentDirectory(const std::filesystem::path &directory)
@@ -430,69 +463,30 @@ void platform_sibling_authentication() {
   const DWORD own_length =
       GetModuleFileNameW(nullptr, own_executable.data(),
                          static_cast<DWORD>(own_executable.size()));
-  const auto sibling_server = directory / L"layerd.exe";
-  const auto sibling_client = directory / L"layere.exe";
-  const bool copied_peers =
-      own_length != 0 && own_length < own_executable.size() &&
-      CopyFileW(own_executable.data(), sibling_server.c_str(), FALSE) !=
-          FALSE &&
-      CopyFileW(own_executable.data(), sibling_client.c_str(), FALSE) != FALSE;
-  expect(copied_peers,
-         "sibling-image authentication test peers should be created");
-  if (copied_peers) {
-    const std::wstring sibling_pipe = L"\\\\.\\pipe\\LayerC.SiblingAuthTest." +
-                                      std::to_wstring(GetCurrentProcessId()) +
-                                      L"." + std::to_wstring(GetTickCount64());
-    PROCESS_INFORMATION server_process{};
-    PROCESS_INFORMATION client_process{};
-    const bool server_launched = launch_auth_peer(
-        sibling_server, L"--auth-server", sibling_pipe, server_process);
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    const bool client_launched = launch_auth_peer(
-        sibling_client, L"--auth-client", sibling_pipe, client_process);
-    expect(server_launched && client_launched,
-           "sibling layerd/layere authentication peers should launch");
-    // Guard on the handles themselves: a failed launch leaves them null.
-    const HANDLE server = server_process.hProcess;
-    const HANDLE client = client_process.hProcess;
-    if (server != nullptr && client != nullptr) {
-      const DWORD server_wait = WaitForSingleObject(server, 10'000);
-      const DWORD client_wait = WaitForSingleObject(client, 10'000);
-      DWORD server_exit{1};
-      DWORD client_exit{1};
-      if (server_wait == WAIT_OBJECT_0)
-        (void)GetExitCodeProcess(server, &server_exit);
-      if (client_wait == WAIT_OBJECT_0)
-        (void)GetExitCodeProcess(client, &client_exit);
-      expect(server_wait == WAIT_OBJECT_0 && client_wait == WAIT_OBJECT_0 &&
-                 server_exit == 0 && client_exit == 0,
-             "same-user, same-session sibling images should authenticate "
-             "bidirectionally");
-      if (server_wait != WAIT_OBJECT_0) {
-        TerminateProcess(server, 1);
-        WaitForSingleObject(server, 1'000);
-      }
-      if (client_wait != WAIT_OBJECT_0) {
-        TerminateProcess(client, 1);
-        WaitForSingleObject(client, 1'000);
-      }
-    } else {
-      if (server != nullptr) {
-        TerminateProcess(server, 1);
-        WaitForSingleObject(server, 1'000);
-      }
-      if (client != nullptr) {
-        TerminateProcess(client, 1);
-        WaitForSingleObject(client, 1'000);
-      }
-    }
-    for (auto *process : {&client_process, &server_process}) {
-      if (process->hThread != nullptr)
-        CloseHandle(process->hThread);
-      if (process->hProcess != nullptr)
-        CloseHandle(process->hProcess);
-    }
+  const auto copy_as = [&](const wchar_t *const name) {
+    return own_length != 0 && own_length < own_executable.size() &&
+           CopyFileW(own_executable.data(), (directory / name).c_str(), FALSE) != FALSE;
+  };
+  if (!expect(copy_as(L"layerd.exe") && copy_as(L"layere.exe") &&
+                  copy_as(L"layere_win32.exe") && copy_as(L"layere_fltk.exe"),
+              "sibling-image authentication test peers should be created"))
+    return;
+  const std::wstring pipe = L"\\\\.\\pipe\\LayerC.SiblingAuthTest." +
+                            std::to_wstring(GetCurrentProcessId()) + L"." +
+                            std::to_wstring(GetTickCount64());
+  AuthPeer server(directory / L"layerd.exe", L"--auth-server", pipe);
+  std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  // An accepted peer ends both programs within milliseconds. The same server
+  // then accepts layere.exe, so it was listening while it refused these.
+  for (const auto *const retired : {L"layere_win32.exe", L"layere_fltk.exe"}) {
+    AuthPeer client(directory / retired, L"--auth-client", pipe);
+    expect(client.still_running_after(750) && server.still_running_after(0),
+           "a retired editor name beside LayerD should be refused");
   }
+  AuthPeer client(directory / L"layere.exe", L"--auth-client", pipe);
+  expect(server.succeeded() && client.succeeded(),
+         "same-user, same-session sibling images should authenticate "
+         "bidirectionally");
 }
 
 void platform_profile_writes() {

@@ -39,7 +39,7 @@ HWND raise_existing_editor(const EditorImageMatch matches_image) {
         if (GetWindow(window, GW_OWNER) != nullptr)
           return TRUE;
         const auto window_type = window_class(window);
-        // A Win32 editor from an earlier release has the same image name.
+        // An earlier release's Win32 editor, when this one replaced it in place.
         const bool win32_editor =
             window_type == L"#32770" &&
             window_text(window).ends_with(L"LayerC Editor");
@@ -65,8 +65,8 @@ HWND raise_existing_editor(const EditorImageMatch matches_image) {
   return search.found;
 }
 
-void raise_existing_editor() {
-  (void)raise_existing_editor(is_sibling_process_image);
+bool raise_existing_editor() {
+  return raise_existing_editor(is_sibling_process_image) != nullptr;
 }
 
 } // namespace layerc::platform

@@ -625,7 +625,7 @@ void show_about_dialog(Fl_Window &owner, const std::string &daemon_summary,
 #else
   constexpr const char *build = "debug";
 #endif
-  const std::string version(layerc::core::product_version);
+  const std::string version(layerc::core::release_name);
   const std::string text =
       "LayerE " + version + " — " + std::string(editor_product_line()) + "\n\n"
       "Creates and edits cooldown overlay profiles. " + std::string(about_input_promise()) +

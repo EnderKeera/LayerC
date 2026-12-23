@@ -101,7 +101,8 @@ class RuntimeWalk:
         self.key("Return", "about-opened")
         about = self.until(lambda n: (t := self.find("text", "About LayerE", n).get("text", "")) and t,
                            "About did not open")
-        require(about.startswith(f"LayerE {self.notes['version']} ") and
+        # About names the release, so a preview adds its suffix to LayerD's version.
+        require(re.match(rf"LayerE {re.escape(self.notes['version'])}(-preview\.\d+)? ", about) and
                 "never accesses the network" in about,
                 f"About text is unexpected: {about!r}"[:300])
         self.press("Close", "about-closed")

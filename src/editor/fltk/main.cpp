@@ -29,7 +29,7 @@ int main(const int argc, char **argv) {
     return 0;
   }
   if (argc == 2 && std::string_view(argv[1]) == "--version") {
-    std::puts(layerc::core::product_version.data());
+    std::puts(layerc::core::release_name.data());
     return 0;
   }
   if (argc != 1) {

@@ -1,6 +1,7 @@
 #include "linux_editor_visual_fixture.hpp"
 #include "a11y/fltk_semantics.hpp"
 #include "editor_popup.hpp"
+#include "layerc/core/version.hpp"
 
 // Native sampling dialog on Windows: layerc_windows_fltk_calibration_tests.
 #ifndef _WIN32
@@ -910,7 +911,8 @@ void about_shows_product_and_copies_build_details() {
                    std::string_view(modal.label()) == "About LayerE",
                "Help > About displays its text and copy action")) {
       const std::string_view text = body->value();
-      expect(text.starts_with("LayerE ") && text.find("Creates and edits cooldown overlay profiles.") !=
+      expect(text.starts_with("LayerE " + std::string(layerc::core::release_name) + " ") &&
+                 text.find("Creates and edits cooldown overlay profiles.") !=
                  std::string_view::npos, "About describes LayerE and its purpose");
 #ifdef _WIN32
       constexpr std::string_view promise =

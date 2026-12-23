@@ -76,6 +76,20 @@ void fit_initial_window(const HWND window) {
   SetWindowPos(window, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+constexpr char editor_already_open_elsewhere[] =
+    "Another LayerC editor is already open, but not from this folder.\n"
+    "Close it, then open LayerE again.";
+
+// An editor that has just started holds the guard before it shows its window.
+bool raise_running_editor() {
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+  while (!platform::raise_existing_editor()) {
+    if (std::chrono::steady_clock::now() >= deadline) return false;
+    Sleep(50);
+  }
+  return true;
+}
+
 bool smoke_store_overridden() {
   const auto profile = GetEnvironmentVariableW(L"LAYERC_PROFILE_DIR", nullptr, 0);
   const auto settings = GetEnvironmentVariableW(L"LAYERC_SETTINGS_KEY", nullptr, 0);
@@ -110,9 +124,14 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
     return 1;
   }
   if (guard.state() == platform::SingleInstanceGuard::State::already_running) {
-    platform::raise_existing_editor();
-    if (smoke) std::fputs("Smoke requires the editor single-instance guard.\n", stderr);
-    return smoke ? 1 : 0;
+    if (smoke) {
+      std::fputs("Smoke requires the editor single-instance guard.\n", stderr);
+      return 1;
+    }
+    if (raise_running_editor()) return 0;
+    fl_message_title(editor_name);
+    fl_alert("%s", editor_already_open_elsewhere);
+    return 1;
   }
 
   if (smoke && !smoke_store_overridden()) {

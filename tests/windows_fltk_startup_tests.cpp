@@ -69,6 +69,21 @@ void second_instance_raises_fltk_window() {
   UnregisterClassW(window_class.lpszClassName, window_class.hInstance);
 }
 
+void second_instance_raises_replaced_win32_editor() {
+  const HWND window = CreateWindowExW(0, L"#32770", L"Sample - LayerC Editor", WS_OVERLAPPEDWINDOW,
+                                      0, 0, 320, 160, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+  if (!expect(window != nullptr, "the Win32 editor fixture is created")) return;
+  expect(platform::raise_existing_editor([](DWORD, const wchar_t *) { return false; }) == nullptr,
+         "a Win32 editor from another folder is not raised");
+  expect(platform::raise_existing_editor([](const DWORD process, const wchar_t *image) {
+           return process == GetCurrentProcessId() && std::wstring_view(image) == L"layere.exe";
+         }) == window,
+         "a Win32 editor replaced in place is raised");
+  expect(!platform::raise_existing_editor(),
+         "the production raiser reports that no editor beside this program was found");
+  DestroyWindow(window);
+}
+
 void recovery_failure_text() {
   const auto message = editor::recover_startup_profiles({});
   expect(message ==
@@ -90,5 +105,6 @@ void product_text() {
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(shared_guard_name),
                  LAYERC_TEST_CASE(second_instance_raises_fltk_window),
+                 LAYERC_TEST_CASE(second_instance_raises_replaced_win32_editor),
                  LAYERC_TEST_CASE(recovery_failure_text),
                  LAYERC_TEST_CASE(product_text))
