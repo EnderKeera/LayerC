@@ -84,6 +84,29 @@ struct Host {
           static_cast<double>(rectangle.right - rectangle.left),
           static_cast<double>(rectangle.bottom - rectangle.top)};
 }
+[[nodiscard]] bool menu_row(const Role role) {
+  return role == Role::menu || role == Role::menu_item || role == Role::check_menu_item ||
+         role == Role::radio_menu_item;
+}
+
+// The menu whose rows an open menu window shows. FLTK gives that window no node
+// of its own; its rows belong to the menu bar or button that opened it.
+[[nodiscard]] NodeId menu_shown_in(const Snapshot &full, const Bounds &pane) {
+  std::map<NodeId, int> rows;
+  NodeId best = no_node;
+  for (const auto &[id, node] : full.nodes) {
+    (void)id;
+    const double x = node.bounds.left + node.bounds.width / 2;
+    const double y = node.bounds.top + node.bounds.height / 2;
+    if (!menu_row(node.role) || !node.states.showing || node.parent == no_node ||
+        x < pane.left || y < pane.top || x >= pane.left + pane.width ||
+        y >= pane.top + pane.height)
+      continue;
+    const int count = ++rows[node.parent];
+    if (best == no_node || count > rows[best]) best = node.parent;
+  }
+  return best;
+}
 } // namespace
 
 struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
@@ -250,6 +273,8 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
       // serve the generation that preceded the client's own change.
       self->exposed = true;
       if (self->sync()) return 0;
+      if (host.context->root.load() == no_node)
+        return DefSubclassProc(hwnd, message, wparam, lparam);
       auto *provider = make_provider(host.context, host.context->root.load());
       if (provider == nullptr) return 0;
       const auto result = UiaReturnRawElementProvider(hwnd, wparam, lparam, provider);
@@ -275,6 +300,20 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
     return DefSubclassProc(hwnd, message, wparam, lparam);
   }
 
+  // Where a message without a control is spoken: the active LayerE window, or
+  // the last one used.
+  [[nodiscard]] static Fl_Window *message_window() {
+    const HWND active = GetActiveWindow();
+    Fl_Window *recent = nullptr;
+    for (auto *window = Fl::first_window(); window != nullptr;
+         window = Fl::next_window(window)) {
+      if (!window->shown() || window->menu_window() || window->tooltip_window()) continue;
+      if (fl_xid(window) == active) return window;
+      if (recent == nullptr) recent = window;
+    }
+    return recent;
+  }
+
   [[nodiscard]] std::optional<AdaptorError> sync() {
     discover();
     return refresh();
@@ -296,7 +335,9 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
     for (auto &[handle, host] : hosts) {
       if (!host.context || !host.context->connected.load() || host.window == nullptr)
         continue;
-      const auto root = tree.id_for(*host.window);
+      const bool menu = host.window->menu_window() != 0;
+      const auto root = menu ? menu_shown_in(full, window_bounds(handle))
+                             : tree.id_for(*host.window);
       auto part = subtree(full, root);
       if (!part) continue;
       host.context->root.store(root);
@@ -322,6 +363,9 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
         continue;
       }
       host.context->prune(*part);
+      // The window that owns the menu reports its changes; a second event for
+      // the same row would be spoken twice.
+      if (menu) continue;
       raise_changes(host.context, before, *part);
       if (caret_owner == nullptr)
         for (const auto &[id, item] : part->nodes) {
@@ -444,7 +488,7 @@ void Adaptor::announce(Fl_Widget *source, std::string text) {
   ++impl_->announcement_sequence;
   impl_->announcement_source = source;
   impl_->announcement_window =
-      source != nullptr ? source->top_window() : nullptr;
+      source != nullptr ? source->top_window() : Impl::message_window();
   (void)impl_->sync();
 }
 

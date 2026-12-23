@@ -4,33 +4,26 @@
 #include "editor_popup.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "fltk_pixel_capture.hpp"
 #include "kit/check_box.hpp"
 #include "kit/color_button.hpp"
 #include "kit/painters.hpp"
 #include "kit/pointer_state.hpp"
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
-#include <windows.h>
 #endif
 
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Double_Window.H>
-#include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Return_Button.H>
 #include <FL/fl_draw.H>
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <iomanip>
 #include <initializer_list>
 #include <iostream>
-#include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 
@@ -41,6 +34,8 @@ using editor::EditorRole;
 using editor::EditorTheme;
 using kit::Metric;
 using layerc::test::expect;
+using layerc::test::fltk_pixels::Pixels;
+using layerc::test::fltk_pixels::rgb_hex;
 
 struct PaintSettings {
   const editor::EditorAppearance appearance = editor::current_editor_style_appearance();
@@ -61,83 +56,9 @@ struct PaintSettings {
   }
 };
 
-std::filesystem::path capture_directory() {
-#ifdef _WIN32
-  constexpr auto name = L"LAYERC_TEST_KIT_ROLE_CAPTURES";
-  const auto size = GetEnvironmentVariableW(name, nullptr, 0);
-  if (!size) return {};
-  std::wstring value(size, L'\0');
-  const auto copied = GetEnvironmentVariableW(name, value.data(), size);
-  if (!copied || copied >= size) return {};
-  value.resize(copied);
-  return value;
-#else
-  const auto *value = std::getenv("LAYERC_TEST_KIT_ROLE_CAPTURES");
-  return value ? std::filesystem::path(value) : std::filesystem::path{};
-#endif
-}
-
-struct PixelTap {
-  const char *name;
-  int x, y;
-};
-
-class Pixels {
-public:
-  explicit Pixels(Fl_Window &window) {
-    Fl_Image_Surface surface(window.w(), window.h());
-    surface.draw(&window);
-    image_.reset(surface.image());
-    if (!expect(image_ && image_->data_w() == window.w() && image_->data_h() == window.h() &&
-                image_->d() == 3, "capture the fixture at one RGB sample per logical pixel"))
-      image_.reset();
-  }
-
-  std::uint32_t at(int x, int y) const {
-    if (!image_ || x < 0 || y < 0 || x >= image_->data_w() || y >= image_->data_h())
-      return 0x1000000U;
-    const int stride = image_->ld() ? image_->ld() : image_->data_w() * image_->d();
-    const auto *p = image_->array + y * stride + x * image_->d();
-    return (static_cast<std::uint32_t>(p[0]) << 16U) |
-           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
-  }
-
-  bool has(std::uint32_t color, int left, int right, int top, int bottom) const {
-    for (int y = top; y < bottom; ++y)
-      for (int x = left; x < right; ++x)
-        if (at(x, y) == color) return true;
-    return false;
-  }
-
-  void capture(const std::filesystem::path &dir, const std::string &id,
-               std::initializer_list<PixelTap> taps) const {
-    if (dir.empty() || !image_) return;
-    std::ofstream ppm(dir / (id + ".ppm"), std::ios::binary);
-    const int width = image_->data_w(), height = image_->data_h();
-    const int stride = image_->ld() ? image_->ld() : width * image_->d();
-    ppm << "P6\n" << width << ' ' << height << "\n255\n";
-    for (int y = 0; y < height; ++y)
-      ppm.write(image_->data()[0] + y * stride, width * image_->d());
-    std::ofstream samples(dir / (id + ".samples"));
-    for (const auto &tap : taps)
-      samples << std::dec << tap.name << '@' << tap.x << ',' << tap.y << "=#" << std::uppercase
-              << std::hex << std::setfill('0') << std::setw(6) << at(tap.x, tap.y) << '\n';
-    expect(ppm.good() && samples.good(), id + " writes the RGB capture and samples");
-  }
-
-private:
-  std::unique_ptr<Fl_RGB_Image> image_;
-};
-
-std::string rgb(std::uint32_t color) {
-  std::ostringstream out;
-  out << '#' << std::hex << std::setfill('0') << std::setw(6) << color;
-  return out.str();
-}
-
 void equal_pixel(std::uint32_t actual, std::uint32_t expected, std::string_view where) {
   if (actual != expected)
-    expect(false, std::string(where) + ": expected " + rgb(expected) + ", drew " + rgb(actual));
+    expect(false, std::string(where) + ": expected " + rgb_hex(expected) + ", drew " + rgb_hex(actual));
 }
 
 void frame(const Pixels &pixels, const Fl_Widget &widget, std::uint32_t fill, std::uint32_t edge,
@@ -163,10 +84,10 @@ void button_label(const Pixels &pixels, const Fl_Button &button, std::uint32_t e
   const int inset = kit::metric(Metric::focus_width);
   if (text_pixel(pixels, button, expected, inset, button.w() - inset)) return;
   const auto alternate = kit::rgb_of(fl_contrast(button.labelcolor(), button.selection_color()));
-  std::string details = std::string(where) + ": expected label " + rgb(expected);
+  std::string details = std::string(where) + ": expected label " + rgb_hex(expected);
   if (button.active_r() && button.value() && alternate != expected)
-    details += "; FLTK fl_contrast maps it to " + rgb(alternate) +
-        " against selection " + rgb(kit::rgb_of(button.selection_color()));
+    details += "; FLTK fl_contrast maps it to " + rgb_hex(alternate) +
+        " against selection " + rgb_hex(kit::rgb_of(button.selection_color()));
   expect(false, details);
 }
 
@@ -400,7 +321,7 @@ void dropdown_contract(PainterFixture &f, const std::string &name) {
 }
 
 void role_parts_contract(PainterFixture &f, editor::EditorAppearance appearance, const bool contrast,
-                         const std::string &id, const std::filesystem::path &captures) {
+                         const std::string &id) {
   constexpr std::uint32_t button_hover = 0x32644B, button_border = 0xBD8848, edit_hover = 0x3D6693,
                           edit_border = 0x5B8399, disabled = 0xA53655, window_fill = 0x344E61,
                           check_hover = 0x6B4475;
@@ -420,15 +341,12 @@ void role_parts_contract(PainterFixture &f, editor::EditorAppearance appearance,
   const bool outline = contrast || system;
   const auto border = contrast ? tokens.border : button_border;
   const auto hot_edge = outline ? tokens.accent : border;
-  const auto pad = kit::metric(Metric::outline);
   const auto sample = [&](Fl_Widget &widget, const char *state, const bool hot,
                           const std::uint32_t fill, const std::uint32_t edge) {
     if (hot) kit::set_pointer_state_for_test(&widget, nullptr);
     const auto name = id + '-' + state;
     const Pixels pixels(f.window);
     frame(pixels, widget, fill, edge, Metric::outline, name);
-    pixels.capture(captures, name, {{"fill", widget.x() + widget.w() / 2, widget.y() + pad},
-                                   {"outline", widget.x(), widget.y()}});
   };
   const auto rest = kit::rgb_of(f.button.color());
   sample(f.button, "button-rest", false, rest, border);
@@ -445,19 +363,14 @@ void role_parts_contract(PainterFixture &f, editor::EditorAppearance appearance,
     const auto name = id + "-edit-disabled";
     frame(pixels, f.choice, contrast ? tokens.background : window_fill, divider, Metric::outline, name);
     const int inset = kit::metric(Metric::swatch_inset), focus = kit::metric(Metric::focus_width);
-    int ink_x = -1, ink_y = -1;
+    int ink_x = -1;
     for (int y = f.choice.y() + focus; y < f.choice.y() + f.choice.h() - focus && ink_x < 0; ++y)
       for (int x = f.choice.x() + inset; x < f.choice.x() + inset + kit::scaled(5); ++x)
         if (pixels.at(x, y) == ink) {
           ink_x = x;
-          ink_y = y;
           break;
         }
     expect(ink_x >= 0, name + " draws the resolved disabled value ink");
-    if (ink_x >= 0)
-      pixels.capture(captures, name,
-                     {{"fill", f.choice.x() + f.choice.w() / 2, f.choice.y() + pad},
-                      {"base-divider", f.choice.x(), f.choice.y()}, {"value-ink", ink_x, ink_y}});
   }
   f.choice.activate();
   kit::set_pointer_state_for_test(&f.check, nullptr);
@@ -467,7 +380,6 @@ void role_parts_contract(PainterFixture &f, editor::EditorAppearance appearance,
   const auto name = id + "-check-hot";
   equal_pixel(pixels.at(x + size / 2, y + size / 2), contrast ? tokens.input : check_hover, name);
   equal_pixel(pixels.at(x, y), outline ? tokens.accent : kit::rgb_of(f.check.labelcolor()), name);
-  pixels.capture(captures, name, {{"fill", x + size / 2, y + size / 2}, {"outline", x, y}});
   kit::clear_pointer_state_for_test();
 }
 
@@ -572,7 +484,6 @@ void fltk_kit_painter_contracts() {
   fltk_kit_check_contracts();
   const layerc::test::EditorTestEnvironment store("layerc-kit-painters", layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
-  const auto captures = capture_directory();
   for (const int body : {12, 14}) {
     const auto old_body = kit::body();
     const auto old_font = FL_NORMAL_SIZE;
@@ -604,7 +515,7 @@ void fltk_kit_painter_contracts() {
         if (theme != EditorTheme::teal || high_contrast) {
           const auto state = high_contrast ? "contrast" : theme == EditorTheme::system ? "system" : "copper";
           role_parts_contract(fixture, appearance, high_contrast,
-                              std::string(state) + '-' + std::to_string(body), captures);
+                              std::string(state) + '-' + std::to_string(body));
         }
       };
       run(EditorTheme::copper, false, "Copper");

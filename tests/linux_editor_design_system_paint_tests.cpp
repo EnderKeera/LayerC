@@ -8,6 +8,7 @@
 #include "editor_menus.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "fltk_pixel_capture.hpp"
 #include "kit/check_box.hpp"
 #include "kit/layout.hpp"
 #include "layerc/core/panel_geometry.hpp"
@@ -17,9 +18,7 @@
 #include "profile_edit.hpp"
 
 #include <FL/Fl_Box.H>
-#include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Group.H>
-#include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Input.H>
 #include <FL/fl_draw.H>
@@ -27,22 +26,14 @@
 
 #include <array>
 #include <cstdint>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace {
 using layerc::test::expect;
+using layerc::test::fltk_pixels::PaintWindow;
 namespace editor = layerc::editor;
-
-class PaintWindow final : public Fl_Double_Window {
-public:
-  using Fl_Double_Window::Fl_Double_Window;
-  void paint() { damage(FL_DAMAGE_ALL); draw(); }
-};
 
 class PreviewEdit final : public editor::OnWindowEdit {
 public:
@@ -87,22 +78,8 @@ Pixels capture(PaintWindow &window) {
   return {window.w(), std::vector<unsigned char>(pixels.get(), pixels.get() + bytes)};
 }
 
-Pixels capture(Fl_Widget &widget) {
-  Fl_Image_Surface surface(widget.w(), widget.h());
-  surface.draw(&widget);
-  const std::unique_ptr<Fl_RGB_Image> image(surface.image());
-  if (!expect(image && image->data_w() == widget.w() && image->data_h() == widget.h() &&
-                  image->d() == 3,
-              "the fixture paints RGB pixels at one sample per layout pixel")) return {};
-  const auto row_bytes = widget.w() * 3;
-  const auto stride = image->ld() ? image->ld() : row_bytes;
-  Pixels pixels{widget.w(), {}};
-  pixels.rgb.reserve(static_cast<std::size_t>(row_bytes) * widget.h());
-  for (int y = 0; y < widget.h(); ++y) {
-    const auto *row = image->array + y * stride;
-    pixels.rgb.insert(pixels.rgb.end(), row, row + row_bytes);
-  }
-  return pixels;
+layerc::test::fltk_pixels::Pixels capture(Fl_Widget &widget) {
+  return layerc::test::fltk_pixels::Pixels(widget);
 }
 
 void ring(const Pixels &pixels, const Fl_Widget &widget, std::uint32_t color) {
@@ -285,40 +262,6 @@ void linux_editor_inactive_rgb_matches_fltk() {
   }
 }
 
-// Optional rendered-sample output: when
-// LAYERC_PREVIEW_SAMPLE_DIR is set, writes the captured preview as a P6 PPM.
-std::string preview_sample_dir() {
-#if defined(_WIN32)
-  char *value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, "LAYERC_PREVIEW_SAMPLE_DIR") != 0 || value == nullptr)
-    return {};
-  std::string result(value);
-  std::free(value);
-  return result;
-#else
-  const char *value = std::getenv("LAYERC_PREVIEW_SAMPLE_DIR");
-  return value != nullptr ? value : "";
-#endif
-}
-
-void save_preview_sample(const Pixels &image, const char *name) {
-  const std::string dir = preview_sample_dir();
-  if (dir.empty() || image.rgb.empty() || image.width <= 0) return;
-  const int height = static_cast<int>(
-      image.rgb.size() / (static_cast<std::size_t>(image.width) * 3U));
-  if (height <= 0) return;
-  std::error_code ec;
-  std::filesystem::create_directories(dir, ec);
-  std::ofstream out(std::filesystem::path(dir) / (std::string(name) + ".ppm"),
-                    std::ios::binary);
-  if (!expect(out.good(), "preview sample file opens")) return;
-  out << "P6\n" << image.width << ' ' << height << "\n255\n";
-  out.write(reinterpret_cast<const char *>(image.rgb.data()),
-            static_cast<std::streamsize>(image.rgb.size()));
-  expect(out.good(), "preview sample file writes");
-}
-
 void linux_editor_preview_caption_uses_preview_ink() {
   layerc::test::require_fltk_editor_window();
   layerc::test::EditorTestEnvironment store("layerc-editor-preview-ink-paint", layerc::test::EditorTestScope::widget,
@@ -364,7 +307,7 @@ void linux_editor_preview_caption_uses_preview_ink() {
   appearance.overrides[preview_role].text = next_ink;
   editor::apply_editor_appearance(appearance, window, Access::profiles(app), &preview);
   const auto after = capture(preview);
-  if (before.rgb.empty() || after.rgb.empty()) return;
+  if (!before.valid() || !after.valid()) return;
   const auto view = Access::preview_panel(app, app.session.document().profile().panels.front());
   const auto geometry = layerc::core::panel_geometry(view.panel, view.presentation.items.size());
   const int actual_h = view.presentation.visible && !view.presentation.items.empty()
@@ -409,7 +352,7 @@ void linux_editor_preview_caption_uses_preview_ink() {
                                   editor::kit::metric(editor::kit::Metric::margin),
                                   actual_h).frame;
   };
-  const auto caption_state = [&](const Pixels &image, const auto &fr) {
+  const auto caption_state = [&](const layerc::test::fltk_pixels::Pixels &image, const auto &fr) {
     std::array<bool, 3> state{}; // caption ink inside band, caption ink outside frame, bar ink
     for (int y = 0; y < preview.h(); ++y)
       for (int x = 0; x < preview.w(); ++x) {
@@ -440,7 +383,6 @@ void linux_editor_preview_caption_uses_preview_ink() {
     expect(description().find(candidate.title) != std::string::npos &&
                std::string(preview.tooltip() ? preview.tooltip() : "") == description(),
            "the full long title stays in the description and tooltip");
-    save_preview_sample(image, "long-ascii");
   }
   {
     auto candidate = target;
@@ -453,7 +395,6 @@ void linux_editor_preview_caption_uses_preview_ink() {
            "a multibyte caption stays inside the frame with the bar unchanged");
     expect(description().find(candidate.title) != std::string::npos,
            "the full multibyte title stays in the description");
-    save_preview_sample(image, "multibyte");
   }
   fl_font(FL_HELVETICA, static_cast<int>(FL_NORMAL_SIZE));
   const int inset = editor::kit::metric(editor::kit::Metric::gap_dialog) / 2;
@@ -489,7 +430,6 @@ void linux_editor_preview_caption_uses_preview_ink() {
       const auto state = caption_state(image, frame_for(candidate));
       expect(!state[1] && state[0] && state[2],
              "the dimensions paint in the narrow fallback, inside the frame");
-      save_preview_sample(image, "narrow-dims");
     }
   }
   {
@@ -511,7 +451,6 @@ void linux_editor_preview_caption_uses_preview_ink() {
       const auto state = caption_state(image, frame_for(candidate));
       expect(!state[0] && !state[1],
              "a too-short frame omits the caption entirely");
-      save_preview_sample(image, "too-short");
     }
   }
   {
@@ -528,7 +467,6 @@ void linux_editor_preview_caption_uses_preview_ink() {
     const auto state = caption_state(image, frame_for(candidate));
     expect(!state[0] && !state[1],
            "a too-narrow frame omits the caption entirely");
-    save_preview_sample(image, "too-narrow");
   }
   Access::end_placement(app);
   expect(description().find("Drag the selected bar.") != std::string::npos &&
@@ -596,17 +534,16 @@ void linux_editor_preview_caption_uses_preview_ink() {
       const int top = bottom - Access::preview_strip_height(app) +
           editor::kit::metric(editor::kit::Metric::profile_row) + editor::kit::metric(editor::kit::Metric::gap_dialog);
       std::vector<std::uint32_t> result;
-      if (image.rgb.empty() || !expect(top > 0 && top < bottom, "the Actual size viewport remains visible"))
+      if (!image.valid() || !expect(top > 0 && top < bottom, "the Actual size viewport remains visible"))
         return result;
       // Even a tall column centered on the target must leave clear space
       // between the Actual size caption and the 1:1 paint.
       bool clear_gap = true;
-      for (int x = 0; x < image.width; ++x)
+      for (int x = 0; x < image.width(); ++x)
         clear_gap &= image.at(x, top - 1) == image.at(0, top - 1);
       expect(clear_gap, "scaled panels stop before the Actual size caption");
       for (int y = top; y < bottom; ++y)
-        for (int x = 0; x < image.width; ++x) result.push_back(image.at(x, y));
-      if (row == 16) save_preview_sample(image, layout == layerc::core::PanelLayout::row ? "late-row" : "late-column");
+        for (int x = 0; x < image.width(); ++x) result.push_back(image.at(x, y));
       return result;
     };
     const auto first = strip(1);

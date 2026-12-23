@@ -1,30 +1,23 @@
 #include "appearance_window.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "fltk_pixel_capture.hpp"
 #include "kit/access_keys.hpp"
 #include "kit/check_box.hpp"
 #include "kit/disabled_ink.hpp"
 #include "kit/layout.hpp"
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
-#include <windows.h>
 #endif
 
 #include <FL/Fl_Double_Window.H>
-#include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Menu_Item.H>
 #include <FL/fl_draw.H>
 #include <FL/platform.H>
 
 #include <cstdint>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <iomanip>
 #include <initializer_list>
-#include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 
 namespace {
@@ -34,78 +27,13 @@ using editor::EditorRole;
 using editor::EditorTheme;
 using kit::Metric;
 using layerc::test::expect;
+using layerc::test::fltk_pixels::Pixels;
+using layerc::test::fltk_pixels::rgb_hex;
 
-struct PixelPoint {
-  int x, y;
-};
-
-std::filesystem::path capture_directory() {
-#ifdef _WIN32
-  constexpr auto name = L"LAYERC_TEST_K3C2_CAPTURES";
-  const auto size = GetEnvironmentVariableW(name, nullptr, 0);
-  if (!size) return {};
-  std::wstring value(size, L'\0');
-  const auto copied = GetEnvironmentVariableW(name, value.data(), size);
-  if (!copied || copied >= size) return {};
-  value.resize(copied);
-  return value;
-#else
-  const auto *value = std::getenv("LAYERC_TEST_K3C2_CAPTURES");
-  return value ? std::filesystem::path(value) : std::filesystem::path{};
-#endif
-}
-
-class Pixels {
-public:
-  explicit Pixels(Fl_Window &window) {
-    Fl_Image_Surface surface(window.w(), window.h());
-    surface.draw(&window);
-    image_.reset(surface.image());
-    if (!expect(image_ && image_->data_w() == window.w() && image_->data_h() == window.h() &&
-                image_->d() == 3, "capture disabled labels at one RGB sample per logical pixel"))
-      image_.reset();
-  }
-
-  std::uint32_t at(int x, int y) const {
-    if (!image_) return 0x1000000U;
-    const int stride = image_->ld() ? image_->ld() : image_->data_w() * image_->d();
-    const auto *p = image_->array + y * stride + x * image_->d();
-    return (static_cast<std::uint32_t>(p[0]) << 16U) |
-           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
-  }
-
-  void capture(const std::filesystem::path &directory, const std::string &name,
-               std::initializer_list<std::pair<const char *, std::optional<PixelPoint>>> taps) const {
-    if (directory.empty() || !image_) return;
-    std::ofstream ppm(directory / (name + ".ppm"), std::ios::binary);
-    const int width = image_->data_w(), height = image_->data_h();
-    const int stride = image_->ld() ? image_->ld() : width * image_->d();
-    ppm << "P6\n" << width << ' ' << height << "\n255\n";
-    for (int y = 0; y < height; ++y)
-      ppm.write(image_->data()[0] + y * stride, width * image_->d());
-    std::ofstream samples(directory / (name + ".samples"));
-    for (const auto &[role, point] : taps)
-      if (point)
-        samples << std::dec << role << '@' << point->x << ',' << point->y << "=#"
-                << std::hex << std::uppercase << std::setfill('0') << std::setw(6)
-                << at(point->x, point->y) << '\n';
-    expect(ppm.good() && samples.good(), name + " writes the ink capture and samples");
-  }
-
-private:
-  std::unique_ptr<Fl_RGB_Image> image_;
-};
-
-std::string rgb(const std::uint32_t color) {
-  std::ostringstream out;
-  out << '#' << std::hex << std::setw(6) << std::setfill('0') << color;
-  return out.str();
-}
-
-std::optional<PixelPoint> probe_ink(const Pixels &enabled, const Pixels &disabled,
-                                    const Fl_Widget &widget, const Fl_Color source,
-                                    const std::uint32_t expected, const int inset,
-                                    const std::string &name) {
+void probe_ink(const Pixels &enabled, const Pixels &disabled,
+               const Fl_Widget &widget, const Fl_Color source,
+               const std::uint32_t expected, const int inset,
+               const std::string &name) {
   const auto active_ink = kit::rgb_of(source);
   const int pad = kit::metric(Metric::focus_width);
   std::optional<std::uint32_t> actual;
@@ -113,13 +41,12 @@ std::optional<PixelPoint> probe_ink(const Pixels &enabled, const Pixels &disable
     for (int x = widget.x() + inset; x < widget.x() + widget.w() - pad; ++x) {
       if (enabled.at(x, y) != active_ink) continue;
       const auto pixel = disabled.at(x, y);
-      if (pixel == expected) return PixelPoint{x, y};
+      if (pixel == expected) return;
       if (!actual) actual = pixel;
     }
   }
-  expect(false, name + ": expected " + rgb(expected) +
-      (actual ? ", drew " + rgb(*actual) : ", no enabled label pixel in " + rgb(active_ink)));
-  return std::nullopt;
+  expect(false, name + ": expected " + rgb_hex(expected) +
+      (actual ? ", drew " + rgb_hex(*actual) : ", no enabled label pixel in " + rgb_hex(active_ink)));
 }
 
 class MenuProbe : public Fl_Box {
@@ -198,8 +125,8 @@ void probe_access_key(Fixture &f, const Pixels &plain, const std::uint32_t expec
       saw_underline = true;
       const auto pixel = marked.at(x, y);
       if (pixel != reference || pixel == plain.at(x, y)) {
-        expect(false, name + " access-key underline in " + rgb(expected) +
-            ": expected pixel " + rgb(reference) + ", drew " + rgb(pixel));
+        expect(false, name + " access-key underline in " + rgb_hex(expected) +
+            ": expected pixel " + rgb_hex(reference) + ", drew " + rgb_hex(pixel));
         return;
       }
     }
@@ -208,8 +135,7 @@ void probe_access_key(Fixture &f, const Pixels &plain, const std::uint32_t expec
 }
 
 void palette_contract(Fixture &f, const EditorTheme theme, const bool high_contrast,
-                      const bool with_overrides, const std::string &state,
-                      const std::filesystem::path &captures) {
+                      const bool with_overrides, const std::string &state) {
   const std::string name = state + '-' + std::to_string(kit::body());
 #ifdef _WIN32
   layerc::platform::set_native_high_contrast_override(high_contrast);
@@ -271,21 +197,17 @@ void palette_contract(Fixture &f, const EditorTheme theme, const bool high_contr
   const Pixels menu_disabled(f.menu_window);
   const int pad = kit::metric(Metric::focus_width);
   const auto sample = [&](const Fl_Widget &widget, EditorRole role, int inset, const char *what) {
-    return probe_ink(enabled, disabled, widget, widget.labelcolor(),
-                     expected_for(widget.labelcolor(), role), inset, name + ' ' + what);
+    probe_ink(enabled, disabled, widget, widget.labelcolor(),
+              expected_for(widget.labelcolor(), role), inset, name + ' ' + what);
   };
-  const auto label = sample(f.label, EditorRole::label, pad, "Fl_Box label");
-  const auto button = sample(f.button, EditorRole::button, pad, "neutral button label");
-  const auto primary = sample(f.primary, EditorRole::button, pad, "primary button label");
-  const auto check = sample(f.check, EditorRole::checkbox, kit::check_label_offset(), "check-box label");
-  const auto radio = sample(f.radio, EditorRole::checkbox, kit::check_label_offset(), "radio label");
+  sample(f.label, EditorRole::label, pad, "Fl_Box label");
+  sample(f.button, EditorRole::button, pad, "neutral button label");
+  sample(f.primary, EditorRole::button, pad, "primary button label");
+  sample(f.check, EditorRole::checkbox, kit::check_label_offset(), "check-box label");
+  sample(f.radio, EditorRole::checkbox, kit::check_label_offset(), "radio label");
   const auto menu_ink = f.menu.item.labelcolor();
-  const auto menu = probe_ink(menu_enabled, menu_disabled, f.menu, menu_ink,
-                              expected_for(menu_ink, EditorRole::toolbar), pad, name + " menu-item label");
-  disabled.capture(captures, name + "-controls",
-                   {{"Labels", label}, {"Buttons", button}, {"Primary", primary},
-                    {"Check boxes", check}, {"Radio", radio}});
-  menu_disabled.capture(captures, name + "-menu", {{"Menu bar", menu}});
+  probe_ink(menu_enabled, menu_disabled, f.menu, menu_ink,
+            expected_for(menu_ink, EditorRole::toolbar), pad, name + " menu-item label");
   probe_access_key(f, disabled, expected_for(f.label.labelcolor(), EditorRole::label), name);
   f.label.activate();
   f.check.activate();
@@ -313,19 +235,18 @@ void fltk_kit_disabled_ink_contracts() {
          "normal-label measurement keeps width and height after editor style install");
 
   const int old_body = kit::body();
-  const auto captures = capture_directory();
   // The underline probe needs drawn cues. Windows hides them until Alt unless
   // SPI_GETKEYBOARDCUES is on, so pin that setting rather than the host's.
   kit::set_access_key_cue_query_for_test(+[]() noexcept { return true; });
   for (const int body : {12, 14}) {
     kit::set_body(body);
     Fixture fixture;
-    palette_contract(fixture, EditorTheme::copper, false, true, "copper-overrides", captures);
-    palette_contract(fixture, EditorTheme::teal, false, false, "teal-label-text", captures);
-    palette_contract(fixture, EditorTheme::system, false, false, "system-default", captures);
-    palette_contract(fixture, EditorTheme::system, false, true, "system-button-override", captures);
+    palette_contract(fixture, EditorTheme::copper, false, true, "copper-overrides");
+    palette_contract(fixture, EditorTheme::teal, false, false, "teal-label-text");
+    palette_contract(fixture, EditorTheme::system, false, false, "system-default");
+    palette_contract(fixture, EditorTheme::system, false, true, "system-button-override");
 #ifdef _WIN32
-    palette_contract(fixture, EditorTheme::copper, true, true, "contrast-overrides", captures);
+    palette_contract(fixture, EditorTheme::copper, true, true, "contrast-overrides");
 #endif
   }
   kit::set_access_key_cue_query_for_test(nullptr);

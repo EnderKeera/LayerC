@@ -4,6 +4,7 @@ namespace layerc::test::atspi_fixture {
 void a_change_inside_the_throttle_window_still_reaches_clients();
 void a_lost_accessibility_bus_is_reported_and_recovered();
 void a_refused_embed_is_reported_and_recovered();
+void a_registry_that_appears_during_embed_gets_one_application();
 void listeners_from_two_buses_are_tracked_separately();
 void a_listener_signal_before_the_reply_keeps_the_known_listeners();
 void a_failed_bus_open_names_its_cause_and_recovers();
@@ -669,6 +670,7 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(a_change_inside_the_throttle_window_still_reaches_clients),
     LAYERC_TEST_CASE(a_lost_accessibility_bus_is_reported_and_recovered),
     LAYERC_TEST_CASE(a_refused_embed_is_reported_and_recovered),
+    LAYERC_TEST_CASE(a_registry_that_appears_during_embed_gets_one_application),
     LAYERC_TEST_CASE(listeners_from_two_buses_are_tracked_separately),
     LAYERC_TEST_CASE(a_listener_signal_before_the_reply_keeps_the_known_listeners),
     LAYERC_TEST_CASE(a_failed_bus_open_names_its_cause_and_recovers),

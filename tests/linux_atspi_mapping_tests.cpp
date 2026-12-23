@@ -271,9 +271,19 @@ void boundaries_follow_reading_units() {
   expect(boundary && boundary->start == 12 && boundary->end == 29,
          "the trailing sentence keeps the newline");
   boundary = boundary_at(text, 12, Granularity::line);
-  expect(boundary && boundary->start == 0 && boundary->end == 17 &&
-             boundary->text == "alpha beta. gamma",
-         "lines split on newlines");
+  expect(boundary && boundary->start == 0 && boundary->end == 18 &&
+             boundary->text == "alpha beta. gamma\n",
+         "a line includes the newline that ends it");
+  boundary = boundary_at(text, 17, Granularity::line);
+  expect(boundary && boundary->start == 0 && boundary->end == 18 &&
+             boundary->text == "alpha beta. gamma\n",
+         "the caret after End still reads its line");
+  boundary = boundary_at("a\n\nb\n", 2, Granularity::line);
+  expect(boundary && boundary->start == 2 && boundary->end == 3 && boundary->text == "\n",
+         "an empty line is only its newline");
+  boundary = boundary_at("a\n\nb\n", 5, Granularity::line);
+  expect(boundary && boundary->start == 5 && boundary->end == 5 && boundary->text.empty(),
+         "nothing follows the last newline");
   boundary = boundary_at(text, 18, Granularity::line);
   expect(boundary && boundary->text == "second line",
          "the last line runs to the end");

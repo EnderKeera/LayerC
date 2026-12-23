@@ -1325,6 +1325,7 @@ int main() {
   LAYERC_TEST_CASE(automation_invalid_module_empty_copy),
   LAYERC_TEST_CASE(automation_tool_window_lifecycle),
   LAYERC_TEST_CASE(automation_json_and_simulator_lifetime),
+  LAYERC_TEST_CASE(automation_autosave_keeps_the_typed_text),
   LAYERC_TEST_CASE(automation_trace_disconnect),
   LAYERC_TEST_CASE(editor_file_chooser_routing),
 #ifdef _WIN32

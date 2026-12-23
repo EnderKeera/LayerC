@@ -21,9 +21,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -332,32 +329,6 @@ void options_contract() {
          "live Options refits back to its initial geometry without rebuilding");
 }
 
-void capture_options(Fl_Window &options, const char *name) {
-#ifdef _WIN32
-  constexpr auto variable = L"LAYERC_TEST_KIT_LAYOUT_CAPTURES";
-  const auto size = GetEnvironmentVariableW(variable, nullptr, 0);
-  if (!size) return;
-  std::wstring directory(size, L'\0');
-  const auto copied = GetEnvironmentVariableW(variable, directory.data(), size);
-  if (copied == 0 || copied >= size) return;
-  directory.resize(copied);
-#else
-  const auto *directory = std::getenv("LAYERC_TEST_KIT_LAYOUT_CAPTURES");
-  if (!directory || !*directory) return;
-#endif
-  Fl_Image_Surface surface(options.w(), options.h());
-  surface.draw(&options);
-  const std::unique_ptr<Fl_RGB_Image> image(surface.image());
-  if (!expect(image && image->d() == 3, "Options capture provides RGB pixels")) return;
-  std::ofstream out(std::filesystem::path(directory) / name, std::ios::binary);
-  const int width = image->data_w(), height = image->data_h();
-  const int stride = image->ld() ? image->ld() : 3 * width;
-  out << "P6\n" << width << ' ' << height << "\n255\n";
-  for (int y = 0; y < height; ++y)
-    out.write(image->data()[0] + y * stride, 3 * width);
-  expect(out.good(), "write the Options capture");
-}
-
 void options_constrained_scale() {
   int commits = 0;
   editor::OptionsWindow options({}, {}, 0,
@@ -380,7 +351,6 @@ void options_constrained_scale() {
   Fl::focus(last);
   Fl::check();
   const auto initial = bounds(options);
-  capture_options(options, "options-natural.ppm");
   const int screen = options.screen_num();
   struct RestoreScale {
     int screen;
@@ -421,7 +391,6 @@ void options_constrained_scale() {
   expect(apply->active() && bottom(*apply) == options.h() - kit::metric(Metric::margin) &&
              bottom(*cancel) == bottom(*apply) && apply->y() >= bottom(*scroll),
          "Apply and Cancel stay visible outside the viewport");
-  capture_options(options, "options-constrained.ppm");
   Fl::focus(apply);
   layerc::test::press_dialog_key(options, FL_Enter);
   expect(commits == 1 && options.shown(), "keyboard can apply inside the constrained dialog");

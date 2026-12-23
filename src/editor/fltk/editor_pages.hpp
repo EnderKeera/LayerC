@@ -34,6 +34,7 @@ namespace kit { class NumberField; }
 struct FieldBufferError {
   std::string message;
   bool inline_number{};
+  bool automation{}; // refused with the pending automation, not by a main field
 };
 
 // Adds an authored name as a labelled choice item ('/' and '&' are text).

@@ -143,15 +143,19 @@ void text_offsets_are_characters_and_geometry_is_real() {
          "a sentence run starts at the offset");
 
   // AtspiTextBoundaryType: 0 char, 1 word start, 2 word end, 3 sentence start,
-  // 4 sentence end, 5 line start, 6 line end.
+  // 4 sentence end, 5 line start, 6 line end. A line start boundary runs to the
+  // start of the next line, so the newline is part of the answer.
   const auto first_line = span_at(harness, field, "GetTextAtOffset", 0, 5);
-  expect(first_line && first_line->text == "a\xc3\xa9\xf0\x9f\x98\x80 b" &&
-             first_line->start == 0 && first_line->end == 5,
+  expect(first_line && first_line->text == "a\xc3\xa9\xf0\x9f\x98\x80 b\n" &&
+             first_line->start == 0 && first_line->end == 6,
          "GetTextAtOffset names the line around the offset");
   const auto before = span_at(harness, field, "GetTextBeforeOffset", 6, 5);
-  expect(before && before->text == "a\xc3\xa9\xf0\x9f\x98\x80 b" &&
-             before->end == 5,
-         "GetTextBeforeOffset names the line in front of a newline");
+  expect(before && before->text == "a\xc3\xa9\xf0\x9f\x98\x80 b\n" &&
+             before->start == 0 && before->end == 6,
+         "GetTextBeforeOffset names the line in front of the offset");
+  const auto line_end = span_at(harness, field, "GetTextAtOffset", 5, 5);
+  expect(line_end && line_end->text == "a\xc3\xa9\xf0\x9f\x98\x80 b\n",
+         "the caret at the end of a line still reads that line");
   const auto after = span_at(harness, field, "GetTextAfterOffset", 0, 1);
   expect(after && after->text == " " && after->start == 3,
          "GetTextAfterOffset names the run behind the word");

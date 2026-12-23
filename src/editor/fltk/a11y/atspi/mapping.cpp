@@ -119,7 +119,8 @@ std::vector<Span> spans(const std::string_view value, const Starts &starts,
   std::size_t begin = 0;
   for (std::size_t index = 0; index < count; ++index) {
     if (value[starts[index]] != '\n') continue;
-    spans.emplace_back(begin, index);
+    // The break belongs to the line it ends: the caret sits on it after End.
+    spans.emplace_back(begin, index + 1);
     begin = index + 1;
   }
   spans.emplace_back(begin, count);

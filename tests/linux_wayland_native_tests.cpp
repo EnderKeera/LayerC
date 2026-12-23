@@ -75,6 +75,8 @@ const WindowSnapshot *find_window(const WindowScan &scan, std::string_view title
   const auto it = std::ranges::find(scan.windows, title, &WindowSnapshot::title);
   return it == scan.windows.end() ? nullptr : &*it;
 }
+// The result points into the scan, so the scan must outlive it.
+const WindowSnapshot *find_window(WindowScan &&, std::string_view) = delete;
 
 OverlayDisplayList solid_panel(int x, int y, int width, int height) {
   OverlayDisplayList list;
@@ -127,7 +129,8 @@ void toplevels_track_fixture_window() {
     providers.pump();
   };
   const bool tracked = layerc::test::wait_until(pump, [&] {
-    const auto *window = find_window(providers.toplevels.scan(providers.monitors), fixture_title);
+    const auto now = providers.toplevels.scan(providers.monitors);
+    const auto *window = find_window(now, fixture_title);
     return window && window->active && window->fullscreen;
   });
   if (!expect(tracked, "foreign toplevel reports the fixture as active fullscreen")) {
@@ -155,7 +158,8 @@ void toplevels_track_fixture_window() {
     expect(std::system("swaymsg -q output HEADLESS-2 unplug") == 0, "unplug the second output");
   }
   const bool placed = layerc::test::wait_until(pump, [&] {
-    const auto *current = find_window(providers.toplevels.scan(providers.monitors), fixture_title);
+    const auto now = providers.toplevels.scan(providers.monitors);
+    const auto *current = find_window(now, fixture_title);
     return current && current->x == 0 && current->y == 0 && current->width == 1280 &&
            current->height == 720 && !current->hidden;
   });
@@ -164,7 +168,8 @@ void toplevels_track_fixture_window() {
   (void)providers.toplevels.take_changed();
   client.close_window();
   const bool closed = layerc::test::wait_until(pump, [&] {
-    return !find_window(providers.toplevels.scan(providers.monitors), fixture_title);
+    const auto now = providers.toplevels.scan(providers.monitors);
+    return !find_window(now, fixture_title);
   });
   expect(closed && providers.toplevels.take_changed(), "a closed toplevel leaves the scan");
   for (const auto &remaining : providers.toplevels.scan(providers.monitors).windows)

@@ -36,6 +36,10 @@ public:
   void refresh();
   [[nodiscard]] bool has_pending() const;
   void discard_pending();
+  // The pending buffer is now in the document. The focused field keeps its text.
+  void accept_pending();
+  // Moves the cursor to a reported JSON error; only for an explicit request.
+  void select_json_error();
   void report_refusal(const std::string &reason);
   [[nodiscard]] std::optional<std::string> read_pending(
       const core::GameProfile &profile, std::optional<core::AutomationProfile> &graph);

@@ -155,6 +155,12 @@ struct Adaptor::Impl {
   // A registry that answered Embed with a refusal, and a lost accessibility
   // connection: both outlive the status report that revealed them.
   std::string registry_fault;
+  // Embed can itself start the registry, whose arrival then must not register
+  // the application again: a registry keeps both entries.
+  std::string registry_owner; // as last announced; empty when never announced
+  std::string embedded_owner; // the registry that accepted the application
+  bool embed_pending{};
+  bool owner_appeared{}; // since the pending or last Embed was sent
   std::string bus_fault;
   // Why the last open_a11y() failed. It is stored into bus_fault only after the
   // failed connection is closed, so the reason survives close_a11y().
@@ -340,6 +346,8 @@ bool Adaptor::Impl::open_a11y(const std::string &bus_address) {
   next_refresh = std::chrono::steady_clock::now();
   refresh();
   if (a11y && !a11y->failed()) {
+    registry_owner.clear();
+    embedded_owner.clear();
     embed();
     ask_registered_events();
   }
@@ -595,14 +603,24 @@ void Adaptor::Impl::embed() {
     update_status();
     return;
   }
-  if (!call_async(*a11y, call, kCallDeadlineUsec, on_embedded, this))
-    registry_fault = "the registry call could not be sent";
+  owner_appeared = false;
+  embed_pending = call_async(*a11y, call, kCallDeadlineUsec, on_embedded, this);
+  if (!embed_pending) registry_fault = "the registry call could not be sent";
   update_status();
 }
 
 int Adaptor::Impl::on_embedded(sd_bus_message *message, void *data,
                                sd_bus_error *) {
   auto *impl = static_cast<Impl *>(data);
+  impl->embed_pending = false;
+  const char *sender = sd_bus_message_get_sender(message);
+  const std::string answered = sender ? sender : "";
+  if (impl->owner_appeared && !impl->registry_owner.empty() &&
+      answered != impl->registry_owner) {
+    // Not the answer of the registry that is there now.
+    impl->embed();
+    return 0;
+  }
   if (sd_bus_message_is_method_error(message, nullptr)) {
     // Nobody listening is not a refusal: accessibility stays on until a
     // registry exists, which announce themselves with an owner change.
@@ -614,6 +632,7 @@ int Adaptor::Impl::on_embedded(sd_bus_message *message, void *data,
     return 0;
   }
   impl->registry_fault.clear();
+  impl->embedded_owner = answered;
   if (sd_bus_message_enter_container(message, SD_BUS_TYPE_STRUCT, "so") < 0) {
     impl->update_status();
     return 0;
@@ -714,12 +733,17 @@ int Adaptor::Impl::on_registry_owner(sd_bus_message *message, void *data,
     // The registry left; a new one announces itself before it can listen.
     impl->listeners.clear();
     impl->listeners_known = false;
+    impl->registry_owner.clear();
+    impl->embedded_owner.clear();
     return 0;
   }
   // A different registry knows its own listeners: start from its answer.
   impl->listeners.clear();
   impl->listeners_known = false;
-  impl->embed();
+  impl->registry_owner = next;
+  impl->owner_appeared = true;
+  // A pending call answers for this registry, or on_embedded sends another.
+  if (!impl->embed_pending && impl->embedded_owner != impl->registry_owner) impl->embed();
   impl->ask_registered_events();
   return 0;
 }

@@ -155,7 +155,9 @@ public:
   void module_fields_changed(bool pending);
   void field_changed(Fl_Widget *widget);
   void selection_changed(Fl_Widget *widget);
-  [[nodiscard]] bool apply_fields(bool text_change = false);
+  // automation_request: the user asked for this in the Automation editor, so a
+  // refusal caused by its JSON may move the cursor to the error.
+  [[nodiscard]] bool apply_fields(bool text_change = false, bool automation_request = false);
   [[nodiscard]] bool save();
   [[nodiscard]] bool flush_autosave();
   [[nodiscard]] bool may_leave();

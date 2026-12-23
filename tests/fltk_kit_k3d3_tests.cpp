@@ -1,6 +1,7 @@
 #include "appearance_window.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "fltk_pixel_capture.hpp"
 #include "kit/key_chip.hpp"
 #include "kit/metrics.hpp"
 #include "kit/painters.hpp"
@@ -19,10 +20,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -37,6 +34,7 @@ using kit::KeyChipSeparator;
 using kit::Metric;
 using kit::metric;
 using layerc::test::expect;
+using layerc::test::fltk_pixels::Pixels;
 
 constexpr auto toolbar = static_cast<std::size_t>(EditorRole::toolbar);
 constexpr std::array kinds{StatusKind::success, StatusKind::failure, StatusKind::warning,
@@ -53,67 +51,6 @@ constexpr std::string_view platform_name = "windows";
 #else
 constexpr std::string_view platform_name = "linux";
 #endif
-
-std::filesystem::path capture_directory() {
-#ifdef _WIN32
-  constexpr auto variable = L"LAYERC_TEST_K3D3_CAPTURES";
-  const auto size = GetEnvironmentVariableW(variable, nullptr, 0);
-  if (size == 0) return {};
-  std::wstring value(size, L'\0');
-  const auto length = GetEnvironmentVariableW(variable, value.data(), size);
-  if (length == 0 || length >= size) return {};
-  value.resize(length);
-  return value;
-#else
-  const auto *value = std::getenv("LAYERC_TEST_K3D3_CAPTURES");
-  return value ? std::filesystem::path(value) : std::filesystem::path{};
-#endif
-}
-
-class Pixels {
-public:
-  template <typename Draw>
-  Pixels(const int width, const int height, Draw draw) : width_(width), height_(height) {
-    Fl_Image_Surface surface(width, height);
-    Fl_Surface_Device::push_current(&surface);
-    draw(surface);
-    Fl_Surface_Device::pop_current();
-    image_.reset(surface.image());
-    if (!expect(image_ && image_->data_w() == width && image_->data_h() == height && image_->d() == 3,
-                "K3D3 captures one RGB sample per logical pixel"))
-      image_.reset();
-  }
-
-  std::uint32_t at(const int x, const int y) const {
-    if (!image_ || x < 0 || x >= width_ || y < 0 || y >= height_) return 0x1000000U;
-    const auto *p = image_->array + y * stride() + x * 3;
-    return (static_cast<std::uint32_t>(p[0]) << 16U) |
-           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
-  }
-
-  bool matches(const Pixels &other, int left, int right) const {
-    if (!image_ || !other.image_) return false;
-    for (int y = 0; y < height_; ++y)
-      for (int x = left; x < right; ++x)
-        if (at(x, y) != other.at(x, y)) return false;
-    return true;
-  }
-
-  void capture(const std::filesystem::path &dir, const std::string &name) const {
-    if (dir.empty() || !image_) return;
-    std::ofstream file(dir / (name + ".ppm"), std::ios::binary);
-    file << "P6\n" << width_ << ' ' << height_ << "\n255\n";
-    for (int y = 0; y < height_; ++y)
-      file.write(image_->data()[0] + y * stride(), width_ * 3);
-    expect(file.good(), "K3D3 writes " + name);
-  }
-
-private:
-  int stride() const { return image_->ld() ? image_->ld() : width_ * 3; }
-
-  int width_, height_;
-  std::unique_ptr<Fl_RGB_Image> image_;
-};
 
 struct RestoreStyle {
   Fl_Window &window;
@@ -164,7 +101,7 @@ void tooltip_ink(const editor::RoleColors &ink, const std::string &name) {
          name + " tooltip takes toolbar fill and text");
 }
 
-void tooltip_popup(Fl_Widget &anchor, const std::string &name, const std::filesystem::path &captures) {
+void tooltip_popup(Fl_Widget &anchor, const std::string &name) {
   Fl_Tooltip::enter_area(&anchor, 0, 0, anchor.w(), anchor.h(), tooltip_text);
   Fl::check();
   const auto *const target = Fl_Tooltip::current();
@@ -177,7 +114,6 @@ void tooltip_popup(Fl_Widget &anchor, const std::string &name, const std::filesy
     const int margin = Fl_Tooltip::margin_width();
     expect(pixels.at(margin / 2, popup->h() / 2) == kit::rgb_of(Fl_Tooltip::color()),
            name + " tooltip paints the fill inside its margin");
-    pixels.capture(captures, name + "-tooltip");
   }
   Fl_Tooltip::current(nullptr);
   expect(!popup || !popup->shown(), name + " tooltip hides when its target is cleared");
@@ -302,29 +238,6 @@ void chips_contract(const std::string &name, std::span<const kit::KeyChip> keys,
          name + " drawing stays within the measured dimensions");
 }
 
-void gallery(const std::filesystem::path &captures, const std::string &name) {
-  if (captures.empty()) return;
-  const int gap = metric(Metric::gap_dialog), margin = metric(Metric::margin);
-  const int cell = 3 * metric(Metric::control_height), glyph = metric(Metric::status_glyph);
-  const int chip_height = metric(Metric::key_chip);
-  const int width = 2 * margin + 4 * cell, height = 2 * margin + glyph + 2 * gap + 2 * chip_height;
-  const Pixels image(width, height, [&](Fl_Image_Surface &) {
-    const auto tokens = editor::current_editor_tokens();
-    fl_rectf(0, 0, width, height, kit::fl_of(tokens.background));
-    const std::array labels{"Success", "Failure", "Warning", "Information"};
-    fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
-    for (std::size_t i = 0; i < labels.size(); ++i) {
-      const int left = margin + static_cast<int>(i) * cell;
-      kit::paint_status_glyph(kinds[i], left, margin);
-      fl_color(kit::fl_of(tokens.text));
-      fl_draw(labels[i], left + glyph + gap, margin + glyph);
-    }
-    kit::paint_key_chip(margin, margin + glyph + gap, chord);
-    kit::paint_key_chip(margin, margin + glyph + 2 * gap + chip_height, alternative);
-  });
-  image.capture(captures, name + "-gallery");
-}
-
 } // namespace
 
 void fltk_kit_k3d3_contracts() {
@@ -345,7 +258,6 @@ void fltk_kit_k3d3_contracts() {
   const auto apply = [&](const editor::EditorAppearance &appearance) {
     editor::apply_editor_appearance(appearance, window, nullptr, nullptr);
   };
-  const auto captures = capture_directory();
   const std::array<std::string_view, 2> plus{"+", "+"};
   const std::array<std::string_view, 1> slash{"/"};
   for (const int body : {12, 14}) {
@@ -362,11 +274,10 @@ void fltk_kit_k3d3_contracts() {
       tooltip_ink(preset.value_or(editor::RoleColors{kit::rgb_of(FL_BACKGROUND_COLOR),
                                                    kit::rgb_of(FL_FOREGROUND_COLOR), 0}), name);
       tooltip_metrics(name);
-      tooltip_popup(anchor, name, captures);
+      tooltip_popup(anchor, name);
       status_contract(name);
       chips_contract(name + " Ctrl+Shift+S", chord, plus);
       chips_contract(name + " Up / Down", alternative, slash);
-      gallery(captures, name);
     }
   }
 

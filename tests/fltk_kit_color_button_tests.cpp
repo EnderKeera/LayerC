@@ -1,16 +1,15 @@
 #include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
-#include "diagnostics_window.hpp"
 #include "editor_color.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
 #include "editor_tools.hpp"
+#include "fltk_pixel_capture.hpp"
 #include "kit/check_box.hpp"
 #include "kit/color_button.hpp"
 #include "kit/layout.hpp"
 #include "kit/list_browser.hpp"
 #include "kit/pointer_state.hpp"
-#include "options_window.hpp"
 #include "platform/editor_appearance_store.hpp"
 #include "profile_mutations.hpp"
 #ifdef _WIN32
@@ -18,8 +17,6 @@
 #endif
 
 #include <FL/Fl.H>
-#include <FL/Fl_Double_Window.H>
-#include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Scroll.H>
 #include <FL/Fl_Scrollbar.H>
@@ -28,12 +25,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
 #include <functional>
 #include <iostream>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,71 +38,21 @@ namespace editor = layerc::editor;
 namespace kit = editor::kit;
 using kit::Metric;
 using layerc::test::expect;
-
-std::filesystem::path capture_directory() {
-  constexpr auto name = "LAYERC_TEST_KIT_COLOR_CAPTURES";
-#ifdef _WIN32
-  const auto size = GetEnvironmentVariableA(name, nullptr, 0);
-  if (!size) return {};
-  std::string value(size, '\0');
-  const auto copied = GetEnvironmentVariableA(name, value.data(), size);
-  if (!copied || copied >= size) return {};
-  value.resize(copied);
-  return value;
-#else
-  if (const auto *value = std::getenv(name)) return value;
-  return {};
-#endif
-}
-
-class PaintWindow final : public Fl_Double_Window {
-public:
-  using Fl_Double_Window::Fl_Double_Window;
-
-  void paint() {
-    clear_damage(FL_DAMAGE_ALL);
-    draw();
-  }
-};
+using layerc::test::fltk_pixels::PaintWindow;
+using layerc::test::fltk_pixels::Pixels;
 
 class Probe {
 public:
-  Probe(Fl_Window &window, std::string name, const std::filesystem::path &captures,
-        PaintWindow *offscreen = nullptr)
-      : name_(std::move(name)), width_(window.w()), height_(window.h()), stride_(width_ * 3) {
-    Fl_Image_Surface surface(width_, height_);
-    if (offscreen) {
-      Fl_Surface_Device::push_current(&surface);
-      offscreen->paint();
-      Fl_Surface_Device::pop_current();
-    } else {
-      surface.draw(&window);
-    }
-    image_.reset(surface.image());
-    if (image_ && image_->data_w() == width_ && image_->data_h() == height_ && image_->d() == 3) {
-      data_ = image_->array;
-      if (image_->ld()) stride_ = image_->ld();
-    }
-    if (!expect(data_ != nullptr, name_ + " produces an RGB image") || captures.empty()) return;
-    auto file = captures / name_;
-    std::ofstream ppm(file.replace_extension(".ppm"), std::ios::binary);
-    ppm << "P6\n" << width_ << ' ' << height_ << "\n255\n";
-    for (int y = 0; y < height_; ++y)
-      ppm.write(reinterpret_cast<const char *>(data_ + y * stride_), width_ * 3);
-    samples_.open(file.replace_extension(".samples"));
-    expect(ppm.good() && samples_.is_open(), name_ + " writes capture and samples");
-  }
+  Probe(PaintWindow &window, std::string name)
+      : name_(std::move(name)),
+        pixels_(window.w(), window.h(), [&](Fl_Image_Surface &) { window.paint(); }) {}
 
   std::uint32_t at(const int x, const int y) const {
-    if (!data_ || x < 0 || y < 0 || x >= width_ || y >= height_) return 0;
-    const auto *p = data_ + y * stride_ + x * 3;
-    return (static_cast<std::uint32_t>(p[0]) << 16U) |
-           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
+    return pixels_.valid() ? pixels_.at(x, y) : 0;
   }
 
-  void pixel(const std::string_view sample, const int x, const int y, const std::uint32_t expected) {
+  void pixel(const std::string_view sample, const int x, const int y, const std::uint32_t expected) const {
     const auto rgb = at(x, y);
-    if (samples_.is_open()) samples_ << sample << '@' << x << ',' << y << '=' << editor::format_rgb(rgb) << '\n';
     if (rgb != expected)
       expect(false, name_ + " " + std::string(sample) + " at (" + std::to_string(x) + "," +
                     std::to_string(y) + "): expected " + editor::format_rgb(expected) +
@@ -118,10 +61,7 @@ public:
 
 private:
   std::string name_;
-  int width_, height_, stride_;
-  std::unique_ptr<Fl_RGB_Image> image_;
-  const uchar *data_{};
-  std::ofstream samples_;
+  Pixels pixels_;
 };
 
 int swatch_size(const Fl_Widget &widget) {
@@ -147,7 +87,7 @@ void swatch_pixels(Probe &probe, const kit::ColorButton &button,
 }
 
 void paint_contract(const editor::EditorAppearance &appearance, const std::string &id,
-                    const bool state_outline, const std::filesystem::path &captures) {
+                    const bool state_outline) {
   PaintWindow window(320, 60);
   kit::ColorButton button(12, 12, 294, kit::metric(Metric::control_height), "Choose color...");
   window.end();
@@ -171,7 +111,7 @@ void paint_contract(const editor::EditorAppearance &appearance, const std::strin
                                const std::uint32_t fill, const std::uint32_t outline) {
     kit::set_pointer_state_for_test(hot ? &button : nullptr, pressed ? &button : nullptr);
     button.value(pressed ? 1 : 0);
-    Probe probe(window, id + "-" + name, captures, &window);
+    Probe probe(window, id + "-" + name);
     probe.pixel("button-fill", right - 4, mid, fill);
     probe.pixel("button-outline", right, mid, outline);
     swatch_pixels(probe, button, ink, fill);
@@ -199,7 +139,7 @@ void paint_contract(const editor::EditorAppearance &appearance, const std::strin
   button.activate();
   kit::clear_pointer_state_for_test();
   Fl::focus(&button);
-  Probe focus(window, id + "-focus", captures, &window);
+  Probe focus(window, id + "-focus");
   focus.pixel("ring", right - 4, y, ink.accent);
   focus.pixel("ring-inner", right - 4, y + 1, ink.accent);
   focus.pixel("focused-fill", right - 4, mid, ink.fill);
@@ -289,25 +229,6 @@ struct DialogProbe {
     }
   }
 };
-
-void check_color_swatches(Fl_Group &group, Probe &probe) {
-  for (int i = 0; i < group.children(); ++i) {
-    auto *child = group.child(i);
-    if (auto *button = dynamic_cast<kit::ColorButton *>(child)) {
-      const auto ink = kit::control_ink(editor::EditorRole::button, kit::rgb_of(button->color()));
-      swatch_pixels(probe, *button, ink, ink.fill);
-    } else if (auto *nested = child->as_group()) {
-      check_color_swatches(*nested, probe);
-    }
-  }
-}
-
-void chooser_screenshot(Fl_Window &window, const std::string &id,
-                        const std::filesystem::path &captures) {
-  if (captures.empty()) return;
-  Probe probe(window, id, captures);
-  check_color_swatches(window, probe);
-}
 
 constexpr std::array appearance_fields{"Accent #RRGGBB", "Role fill", "Role text", "Role border",
                                        "Role hover", "Role selection", "Role disabled"};
@@ -446,8 +367,7 @@ void appearance_picker(Fl_Window &window, const std::size_t row, const char *tit
   expect(picker.delivered && Fl::focus() == button, "the picker returns focus to its opener");
 }
 
-void appearance_contract(const editor::EditorTheme theme, const char *name, const int body,
-                         const std::filesystem::path &captures) {
+void appearance_contract(const editor::EditorTheme theme, const char *name, const int body) {
   using editor::EditorRole;
   PaintWindow root(240, 155);
   const int h = kit::metric(Metric::control_height);
@@ -470,7 +390,6 @@ void appearance_contract(const editor::EditorTheme theme, const char *name, cons
   DialogProbe probe{[&](Fl_Window &window) {
     Fl::focus(nullptr);
     reveal_advanced(window);
-    chooser_screenshot(window, id, captures);
     appearance_geometry(window);
     auto *role = appearance_child<kit::ListBrowser>(window, "Control &role");
     if (!expect(role && role->size() == static_cast<int>(editor::editor_role_count) &&
@@ -517,16 +436,16 @@ void appearance_contract(const editor::EditorTheme theme, const char *name, cons
       if (!hot) continue;
       const int y = hot->y() + hot->h() / 2;
       const auto &outlined = selected == EditorRole::edit ? static_cast<Fl_Widget &>(field) : *hot;
-      const Probe rest(root, id + "-rest", {}, &root);
+      const Probe rest(root, id + "-rest");
       expect(rest.at(outlined.x(), outlined.y() + outlined.h() / 2) == defaults[3],
              "the Border fallback matches the actual control outline");
       kit::set_pointer_state_for_test(hot, nullptr);
-      const Probe hovered(root, id + "-hover", {}, &root);
+      const Probe hovered(root, id + "-hover");
       expect(hovered.at(hot->x() + 4, y) == defaults[4],
              "the Hover fallback matches the button, drop-down or unchecked indicator pixels");
       kit::clear_pointer_state_for_test();
       hot->deactivate();
-      const Probe dim(root, id + "-disabled", {}, &root);
+      const Probe dim(root, id + "-disabled");
       hot->activate();
       const int left = hot->x() + (selected == EditorRole::checkbox ? kit::check_label_offset() : 2);
       std::optional<std::uint32_t> actual;
@@ -553,7 +472,7 @@ void appearance_contract(const editor::EditorTheme theme, const char *name, cons
   expect(probe.delivered && !draft, "Appearance probes its own modal and cancels");
 }
 
-void appearance_refusal_contract(Fl_Window &root, const int body, const std::filesystem::path &captures) {
+void appearance_refusal_contract(Fl_Window &root) {
   using editor::ContrastPairKind;
   using editor::EditorRole;
   using editor::RoleOverride;
@@ -596,7 +515,6 @@ void appearance_refusal_contract(Fl_Window &root, const int body, const std::fil
       }
     refuse(EditorRole::button, *disabled, "Buttons: Disabled / Fill contrast is 2.0:1",
            "Buttons Disabled / Fill refusal focuses Role disabled");
-    chooser_screenshot(window, "dialog-appearance-copper-refusal-body-" + std::to_string(body), captures);
     disabled->value("");
     hover->value("#F3F3F3");
     hover->do_callback();
@@ -677,19 +595,17 @@ void appearance_hover_contract(Fl_Window &root) {
   }
 }
 
-void dialog_contract(Fl_Window &root, const int body, const std::filesystem::path &captures) {
+void dialog_contract(Fl_Window &root, const int body) {
   const auto tokens = editor::editor_tokens({});
-  const auto suffix = "-body-" + std::to_string(body);
-  appearance_contract(editor::EditorTheme::copper, "copper", body, captures);
-  appearance_contract(editor::EditorTheme::system, "system", body, captures);
-  appearance_refusal_contract(root, body, captures);
+  appearance_contract(editor::EditorTheme::copper, "copper", body);
+  appearance_contract(editor::EditorTheme::system, "system", body);
+  appearance_refusal_contract(root);
   appearance_hover_contract(root);
   editor::apply_editor_appearance({}, root, nullptr, nullptr);
 
   const editor::PanelColorValues panel{{tokens.yes, tokens.input, tokens.accent, tokens.text}};
   const std::array panel_names{"Fill", "Background", "Border", "Text"};
   DialogProbe panel_probe{[&](Fl_Window &window) {
-    chooser_screenshot(window, "dialog-panel-colors" + suffix, captures);
     for (std::size_t i = 0; i < panel.values.size(); ++i) {
       const std::string name(panel_names[i]);
       check_chooser(window, name + " #RRGGBB", "Choose " + name + "...", name, false, body,
@@ -718,7 +634,6 @@ void dialog_contract(Fl_Window &root, const int body, const std::filesystem::pat
                editor::accessibility::accessible_description(*background) == refusal &&
                message->y() + message->h() < ok->y() && ok->y() + ok->h() + kit::metric(Metric::margin) == window.h(),
            "refusal focuses the bad Hex, describes it and fits above accessible actions");
-    chooser_screenshot(window, "dialog-panel-colors-refusal" + suffix, captures);
     background->value("#123456");
     background->do_callback();
     expect(window.h() == before && editor::accessibility::accessible_description(*background).empty(),
@@ -734,51 +649,6 @@ void dialog_contract(Fl_Window &root, const int body, const std::filesystem::pat
          "only successful acceptance returns the corrected color and preserves the other values");
 }
 
-void check_screenshot(Fl_Group &group, Probe &probe) {
-  for (int i = 0; i < group.children(); ++i) {
-    auto *child = group.child(i);
-    if (auto *check = dynamic_cast<kit::CheckBox *>(child)) {
-      const auto ink = kit::control_ink(editor::EditorRole::checkbox, kit::rgb_of(check->color()));
-      const int size = kit::metric(Metric::checkbox);
-      probe.pixel("check-fill", check->x() + size / 2, check->y() + (check->h() - size) / 2 + 1,
-                  check->value() ? ink.accent : ink.input);
-    } else if (auto *radio = dynamic_cast<kit::RadioButton *>(child)) {
-      const auto ink = kit::control_ink(editor::EditorRole::checkbox, kit::rgb_of(radio->color()));
-      const int size = kit::metric(Metric::checkbox);
-      probe.pixel("radio-center", radio->x() + size / 2, radio->y() + radio->h() / 2,
-                  radio->value() ? ink.accent : ink.input);
-    } else if (auto *nested = child->as_group()) {
-      check_screenshot(*nested, probe);
-    }
-  }
-}
-
-void check_dialog_screenshots(const int body, const std::filesystem::path &captures) {
-  if (captures.empty()) return;
-  const auto suffix = "-body-" + std::to_string(body);
-  editor::EditorOptions options{};
-  options.visual_recognition = true;
-  editor::OptionsWindow window(options, {}, 740, {}, {}, {});
-  window.show();
-  Fl::focus(nullptr);
-  Probe options_image(window, "dialog-options" + suffix, captures);
-  check_screenshot(window, options_image);
-  window.hide();
-  editor::DiagnosticsWindow diagnostics([] {
-    editor::DaemonStatus snapshot;
-    snapshot.running = true;
-    snapshot.payload_json = R"({"schemaVersion":1})";
-    return snapshot;
-  });
-  diagnostics.show();
-  if (auto *dialog = Fl::first_window()) {
-    Fl::focus(nullptr);
-    Probe diagnostics_image(*dialog, "dialog-diagnostics" + suffix, captures);
-    check_screenshot(*dialog, diagnostics_image);
-  }
-  diagnostics.hide();
-}
-
 } // namespace
 
 void fltk_kit_color_button_contracts() {
@@ -787,7 +657,6 @@ void fltk_kit_color_button_contracts() {
   const auto existing = editor::current_editor_style_appearance();
   const auto previous_size = FL_NORMAL_SIZE;
   const int previous_body = kit::body(), previous_focus = Fl::visible_focus();
-  const auto captures = capture_directory();
   Fl_Double_Window root(180, 60);
   Fl_Box label(12, 12, 120, kit::metric(Metric::control_height), "Unboxed label");
   root.end();
@@ -805,16 +674,15 @@ void fltk_kit_color_button_contracts() {
                                      std::pair{editor::EditorTheme::system, "system"}}) {
       editor::EditorAppearance appearance{};
       appearance.theme = theme;
-      paint_contract(appearance, name + suffix, theme == editor::EditorTheme::system, captures);
+      paint_contract(appearance, name + suffix, theme == editor::EditorTheme::system);
     }
 #ifdef _WIN32
     layerc::platform::set_native_high_contrast_override(true);
-    paint_contract({}, "contrast" + suffix, true, captures);
+    paint_contract({}, "contrast" + suffix, true);
     layerc::platform::set_native_high_contrast_override(false);
 #endif
     editor::apply_editor_appearance({}, root, nullptr, nullptr);
-    dialog_contract(root, body, captures);
-    check_dialog_screenshots(body, captures);
+    dialog_contract(root, body);
   }
   Fl::visible_focus(previous_focus);
   FL_NORMAL_SIZE = previous_size;

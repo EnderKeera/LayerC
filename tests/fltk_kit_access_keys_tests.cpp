@@ -8,10 +8,11 @@
 #include "kit/metrics.hpp"
 #include "linux_editor_test_access.hpp"
 #include "editor_test_environment.hpp"
+#include "fltk_pixel_capture.hpp"
 #ifdef _WIN32
 #include "a11y/uia/context.hpp"
-#include <FL/platform.H>
 #endif
+#include <FL/platform.H>
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Image_Surface.H>
@@ -21,11 +22,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <iomanip>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,6 +34,7 @@ namespace kit = editor::kit;
 namespace a11y = editor::a11y;
 using kit::AccessKeyCues;
 using layerc::test::expect;
+using layerc::test::fltk_pixels::Pixels;
 using AppAccess = editor::EditorAppTestAccess;
 
 void key(Fl_Window &window, int symbol, int modifiers = 0, int event = FL_KEYDOWN) {
@@ -50,6 +47,9 @@ void key(Fl_Window &window, int symbol, int modifiers = 0, int event = FL_KEYDOW
   Fl::e_state = modifiers;
   Fl::e_text = input;
   Fl::e_length = input[0] ? 1 : 0;
+#ifndef _WIN32
+  fl_xevent = nullptr; // no X event is behind this key; the last one has expired
+#endif
   (void)Fl::handle(event, &window);
   Fl::e_number = old_event;
   Fl::e_keysym = old_key;
@@ -79,55 +79,19 @@ void click_strip_end(Fl_Window &window) {
   Fl::e_state = state;
 }
 
-std::filesystem::path captures() {
-#ifdef _WIN32
-  const auto size = GetEnvironmentVariableW(L"LAYERC_TEST_D2_CAPTURES", nullptr, 0);
-  if (!size) return {};
-  std::wstring value(size, L'\0');
-  const auto copied = GetEnvironmentVariableW(L"LAYERC_TEST_D2_CAPTURES", value.data(), size);
-  if (!copied || copied >= size) return {};
-  value.resize(copied);
-  return value;
-#else
-  const auto *value = std::getenv("LAYERC_TEST_D2_CAPTURES");
-  return value ? std::filesystem::path(value) : std::filesystem::path{};
-#endif
+std::optional<std::pair<int, int>> first_difference(const Pixels &a, const Pixels &b) {
+  if (!a.valid() || !b.valid() || a.width() != b.width() || a.height() != b.height()) return {};
+  for (int y = 0; y < a.height(); ++y)
+    for (int x = 0; x < a.width(); ++x)
+      if (a.at(x, y) != b.at(x, y)) return std::pair{x, y};
+  return {};
 }
-
-struct Pixels {
-  std::unique_ptr<Fl_RGB_Image> image;
-  bool valid() const { return image && image->d() == 3 && image->data_w() > 0 && image->data_h() > 0; }
-  int stride() const { return image->ld() ? image->ld() : 3 * image->data_w(); }
-  std::uint32_t at(int x, int y) const {
-    const auto *p = image->array + y * stride() + x * 3;
-    return (static_cast<std::uint32_t>(p[0]) << 16U) | (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
-  }
-  std::optional<std::pair<int, int>> difference(const Pixels &other) const {
-    if (!valid() || !other.valid() || image->data_w() != other.image->data_w() ||
-        image->data_h() != other.image->data_h()) return {};
-    for (int y = 0; y < image->data_h(); ++y)
-      for (int x = 0; x < image->data_w(); ++x)
-        if (at(x, y) != other.at(x, y)) return std::pair{x, y};
-    return {};
-  }
-  void save(const std::filesystem::path &dir, const char *name, const char *sample, int x, int y) const {
-    if (dir.empty() || !valid()) return;
-    std::ofstream ppm(dir / (std::string(name) + ".ppm"), std::ios::binary);
-    ppm << "P6\n" << image->data_w() << ' ' << image->data_h() << "\n255\n";
-    for (int y0 = 0; y0 < image->data_h(); ++y0)
-      ppm.write(image->data()[0] + y0 * stride(), 3 * image->data_w());
-    std::ofstream rgb(dir / (std::string(name) + ".samples"));
-    rgb << sample << '@' << x << ',' << y << "=#" << std::uppercase << std::hex
-        << std::setfill('0') << std::setw(6) << at(x, y) << '\n';
-    expect(ppm && rgb, "save D2 offscreen probe and RGB sample");
-  }
-};
 
 Pixels capture(Fl_Widget &widget, Fl_Window &window) {
   window.make_current();
   Fl_Image_Surface surface(widget.w(), widget.h());
   surface.draw(&widget);
-  return {std::unique_ptr<Fl_RGB_Image>(surface.image())};
+  return Pixels(surface);
 }
 
 Pixels capture_menu_row(Fl_Window &window) {
@@ -140,10 +104,10 @@ Pixels capture_menu_row(Fl_Window &window) {
   kit::paint_menu_row({edge, edge, width - 2 * edge, height - 2 * edge}, ink,
                      {"&Name", FL_HELVETICA, static_cast<Fl_Fontsize>(kit::body()), &window}, {});
   Fl_Surface_Device::pop_current();
-  return {std::unique_ptr<Fl_RGB_Image>(surface.image())};
+  return Pixels(surface);
 }
 
-void cue_rendering(const std::filesystem::path &dir) {
+void cue_rendering() {
   const int margin = kit::metric(kit::Metric::margin);
   const int height = kit::metric(kit::Metric::control_height);
   kit::DialogWindow dialog(180, height + 2 * margin, "Cue probe");
@@ -163,31 +127,26 @@ void cue_rendering(const std::filesystem::path &dir) {
   key(dialog, FL_Alt_L, FL_ALT);
   const auto shown = capture(dialog, dialog);
   const auto row_shown = capture_menu_row(dialog);
-  const auto underline = shown.difference(plain);
+  const auto underline = first_difference(shown, plain);
   expect(kit::access_key_cues(&dialog) == AccessKeyCues::shown && underline.has_value(),
          "Alt shows the field-label underline");
 #ifdef _WIN32
-  expect(before.valid() && plain.valid() && !before.difference(plain),
+  expect(before.valid() && plain.valid() && !first_difference(before, plain),
          "Windows hidden cue draws the label without underline or ampersand");
-  expect(row_shown.difference(row_before).has_value(), "Windows menu rows obey cue visibility too");
+  expect(first_difference(row_shown, row_before).has_value(), "Windows menu rows obey cue visibility too");
 #else
   expect(before.valid() && row_before.valid() && row_shown.valid() &&
-             !before.difference(shown) && !row_before.difference(row_shown),
+             !first_difference(before, shown) && !first_difference(row_before, row_shown),
          "Linux labels and menu rows always show their cues");
 #endif
-  if (underline) {
-    const auto [x, y] = *underline;
-    before.save(dir, "dialog-before", "underline", x, y);
-    shown.save(dir, "dialog-shown", "underline", x, y);
-  }
   (void)Fl::handle(FL_UNFOCUS, &dialog);
 #ifdef _WIN32
-  expect(kit::access_key_cues(&dialog) == AccessKeyCues::hidden && !capture(dialog, dialog).difference(plain),
+  expect(kit::access_key_cues(&dialog) == AccessKeyCues::hidden && !first_difference(capture(dialog, dialog), plain),
          "window deactivation resets Windows cues and their pixels");
 #endif
   kit::set_access_key_cue_query_for_test(+[]() noexcept { return true; });
   const auto always = capture(dialog, dialog);
-  expect(kit::access_key_cues(&dialog) == AccessKeyCues::shown && always.valid() && !always.difference(shown),
+  expect(kit::access_key_cues(&dialog) == AccessKeyCues::shown && always.valid() && !first_difference(always, shown),
          "always-show setting draws the cue even after deactivation");
   kit::set_access_key_cue_query_for_test(nullptr);
   dialog.hide();
@@ -336,8 +295,7 @@ void menu_keybindings(Fl_Window &window, editor::EditorMenuBar &bar, a11y::FltkT
   }
 }
 
-void keyboard_mode(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Widget &list,
-                   const std::filesystem::path &dir) {
+void keyboard_mode(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Widget &list) {
   // Adding under Tools shifts every later title, so read indices afterwards.
   const int nested = bar.add("&Tools/Test &modes/&Zoom", FL_CTRL | (FL_F + 2), nullptr);
   const int first = bar.find_index("&File"), last = bar.find_index("&Help");
@@ -360,7 +318,6 @@ void keyboard_mode(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Widget &lis
     const int x = bounds->x - bar.x() + 2, y = bounds->y - bar.y() + 2;
     expect(pixels.valid() && pixels.at(x, y) == ink.hover_fill,
            "the keyboard title paints the toolbar role highlight");
-    pixels.save(dir, "bar", "highlight", x, y);
   }
   key(window, FL_Left);
   expect(bar.keyboard_title() == last && focused(last), "Left wraps to Help and transfers model focus");
@@ -488,10 +445,9 @@ void fltk_kit_access_keys_contracts() {
   if (!expect(bar != nullptr, "editor has its own menu bar")) return;
   window.show();
   Fl::check();
-  const auto dir = captures();
-  cue_rendering(dir);
+  cue_rendering();
   auto &list = *AppAccess::profiles(app);
-  keyboard_mode(window, *bar, list, dir);
+  keyboard_mode(window, *bar, list);
   preserve_capture_keys(window, *bar, list);
   window.hide();
 }

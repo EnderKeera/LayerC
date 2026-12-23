@@ -151,6 +151,7 @@ public:
     sd_bus_slot_unref(registry_slot_);
     sd_bus_slot_unref(match_slot_);
     sd_bus_message_unref(held_registered_);
+    sd_bus_message_unref(held_embed_);
     for (sd_bus_message *held : held_address_) sd_bus_message_unref(held);
     if (bus_) sd_bus_flush_close_unref(bus_);
   }
@@ -211,6 +212,28 @@ public:
   // The registry refuses Embed with this error until it is cleared.
   void set_embed_error(std::string name) { embed_error_ = std::move(name); }
   [[nodiscard]] const std::string &embed_error() const { return embed_error_; }
+
+  // Holds Embed so the registry name can change hands before the answer, as it
+  // does when the call itself started the registry.
+  void hold_embed_replies(const bool hold) { hold_embed_ = hold; }
+
+  // Returns true when the answer must wait for release_embed_reply().
+  bool hold_embed(sd_bus_message *message) {
+    if (!hold_embed_) return false;
+    sd_bus_message_unref(held_embed_);
+    held_embed_ = sd_bus_message_ref(message);
+    return true;
+  }
+
+  bool release_embed_reply() {
+    sd_bus_message *held = std::exchange(held_embed_, nullptr);
+    if (held == nullptr) return false;
+    const int sent = sd_bus_reply_method_return(held, "(so)", kRegistryName,
+                                                std::string{atspi::kRootPath}.c_str());
+    sd_bus_message_unref(held);
+    sd_bus_flush(bus_);
+    return sent >= 0;
+  }
 
   // Holds GetRegisteredEvents so a listener signal can arrive before the
   // answer, as a busy registry delivers them.
@@ -626,6 +649,8 @@ private:
   bool address_error_{};
   std::vector<Registered> registered_;
   std::string embed_error_;
+  bool hold_embed_{};
+  sd_bus_message *held_embed_{};
   bool hold_registered_{};
   sd_bus_message *held_registered_{};
   bool hold_address_{};

@@ -4,6 +4,7 @@
 #include "editor_popup.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "fltk_pixel_capture.hpp"
 #include "kit/check_box.hpp"
 #include "kit/menus.hpp"
 #include "kit/metrics.hpp"
@@ -22,13 +23,8 @@
 #include <FL/fl_draw.H>
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <functional>
-#include <iomanip>
-#include <iostream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,69 +40,16 @@ using editor::EditorRole;
 using editor::EditorTheme;
 using kit::Metric;
 using layerc::test::expect;
+using layerc::test::fltk_pixels::Pixels;
 
-struct Tap {
-  const char *name;
-  int x, y;
-};
-
-class MenuPixels {
-public:
-  explicit MenuPixels(Fl_Image_Surface &surface) : image_(surface.image()) {}
-
-  std::uint32_t at(const int x, const int y) const {
-    if (!image_ || image_->d() != 3 || x < 0 || y < 0 || x >= image_->data_w() || y >= image_->data_h())
-      return 0x1000000U;
-    const auto *p = image_->array + y * stride() + 3 * x;
-    return (static_cast<std::uint32_t>(p[0]) << 16U) |
-           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
-  }
-
-  std::optional<Tap> find(const char *name, const std::uint32_t color, const EditorBounds &box) const {
-    for (int y = box.y; y < box.y + box.height; ++y)
-      for (int x = box.x; x < box.x + box.width; ++x)
-        if (at(x, y) == color) return Tap{name, x, y};
-    return {};
-  }
-
-  void capture(const std::filesystem::path &path, const std::vector<Tap> &samples) const {
-    if (path.empty() || !image_) return;
-    std::ofstream ppm(path.string() + ".ppm", std::ios::binary);
-    ppm << "P6\n" << image_->data_w() << ' ' << image_->data_h() << "\n255\n";
-    for (int y = 0; y < image_->data_h(); ++y)
-      ppm.write(image_->data()[0] + y * stride(), 3 * image_->data_w());
-    std::ofstream log(path.string() + ".samples");
-    for (const auto &tap : samples)
-      log << std::dec << tap.name << '@' << tap.x << ',' << tap.y << "=#" << std::uppercase
-          << std::hex << std::setfill('0') << std::setw(6) << at(tap.x, tap.y) << '\n';
-    expect(ppm && log, "write menu probe and RGB samples");
-  }
-
-private:
-  std::unique_ptr<Fl_RGB_Image> image_;
-  int stride() const { return image_->ld() ? image_->ld() : 3 * image_->data_w(); }
-};
-
-std::filesystem::path menu_capture_dir() {
-#ifdef _WIN32
-  constexpr const auto name = L"LAYERC_TEST_KIT_MENU_CAPTURES";
-  const auto size = GetEnvironmentVariableW(name, nullptr, 0);
-  if (!size) return {};
-  std::wstring value(size, L'\0');
-  const auto copied = GetEnvironmentVariableW(name, value.data(), size);
-  if (!copied || copied >= size) return {};
-  value.resize(copied);
-  return value;
-#else
-  const auto *value = std::getenv("LAYERC_TEST_KIT_MENU_CAPTURES");
-  return value ? std::filesystem::path(value) : std::filesystem::path{};
-#endif
+bool has_color(const Pixels &pixels, const std::uint32_t color, const EditorBounds &box) {
+  return pixels.has(color, box.x, box.x + box.width, box.y, box.y + box.height);
 }
 
 // A short string at a small body size can have no fully covered pixels
 // under Xft. Compare the entire trailing slot against an independent draw
 // in the required ink, not a tolerance around the nearest gray pixel.
-bool matches_disabled_reason(const MenuPixels &actual, const EditorBounds slot,
+bool matches_disabled_reason(const Pixels &actual, const EditorBounds slot,
                              const kit::MenuInk &ink, const Fl_Menu_ &owner,
                              const std::string &reason) {
   if (slot.width <= 0 || slot.height <= 0) return false;
@@ -120,7 +63,7 @@ bool matches_disabled_reason(const MenuPixels &actual, const EditorBounds slot,
   fl_draw(reason.c_str(), 0, 0, slot.width, slot.height, FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
   fl_draw_shortcut = cues;
   Fl_Surface_Device::pop_current();
-  const MenuPixels reference(surface);
+  const Pixels reference(surface);
   bool visible = false;
   for (int y = 0; y < slot.height; ++y) {
     for (int x = 0; x < slot.width; ++x) {
@@ -132,8 +75,7 @@ bool matches_disabled_reason(const MenuPixels &actual, const EditorBounds slot,
   return visible;
 }
 
-void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::string &name,
-                           const std::filesystem::path &capture) {
+void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::string &name) {
   const kit::MenuLabel label{"&Hamburg", FL_HELVETICA_BOLD, static_cast<Fl_Fontsize>(body)};
   const kit::MenuRow enabled{.shortcut = "Ctrl+H", .highlighted = true};
   const kit::MenuRow disabled{.shortcut = "Ctrl+H", .enabled = false, .highlighted = true};
@@ -158,7 +100,7 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
   kit::paint_menu_row(row(second + 2 * pitch), ink, label, check);
   kit::paint_menu_row(row(second + 3 * pitch), ink, label, submenu);
   Fl_Surface_Device::pop_current();
-  const MenuPixels pixels(surface);
+  const Pixels pixels(surface);
   const auto hot_fill = ink.hover_fill;
   expect(pixels.at(0, 0) == ink.border && pixels.at(0, height / 2) == ink.border &&
              pixels.at(width - 1, height - 1) == ink.border && pixels.at(2, height - 2) == ink.fill,
@@ -172,11 +114,11 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
   // ListRow insets: `margin` before the label, `gap_dialog` after the shortcut.
   const int inset = kit::metric(Metric::gap_dialog);
   const int left = edge + kit::metric(Metric::margin), right = width - edge - inset;
-  expect(pixels.find("label", ink.disabled, {left, second, 78, pitch}).has_value() &&
-             pixels.find("shortcut", ink.disabled, {right - 65, second, 65, pitch}).has_value(),
+  expect(has_color(pixels, ink.disabled, {left, second, 78, pitch}) &&
+             has_color(pixels, ink.disabled, {right - 65, second, 65, pitch}),
          name + " both disabled columns take role disabled ink");
-  expect(pixels.find("shortcut", ink.secondary, {right - 65, edge, 65, pitch}).has_value() &&
-             !pixels.find("shortcut", ink.secondary, {right, 2 * edge, inset, pitch - 2 * edge}),
+  expect(has_color(pixels, ink.secondary, {right - 65, edge, 65, pitch}) &&
+             !has_color(pixels, ink.secondary, {right, 2 * edge, inset, pitch - 2 * edge}),
          name + " enabled secondary shortcut is right-aligned at the text inset");
   const int mark = kit::metric(Metric::checkbox);
   expect(pixels.at(left + mark / 2, second + pitch + pitch / 2) == ink.accent,
@@ -187,23 +129,23 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
   const int start_x = mark * 7 / 16, start_y = mark * 12 / 16;
   const int dx = mark * 12 / 16 - start_x, dy = start_y - mark * 5 / 16;
   const int tx = dx / 2, ty = start_y - (tx * dy + dx / 2) / dx;
-  const Tap tick{"tick", left + start_x + tx, square_y + ty};
-  expect(pixels.at(tick.x, tick.y) == ink.text, name + " check tick stroke centre uses text ink");
+  const int tick_x = left + start_x + tx, tick_y = square_y + ty;
+  expect(pixels.at(tick_x, tick_y) == ink.text, name + " check tick stroke centre uses text ink");
   Fl_Image_Surface reference_surface(mark, mark);
   Fl_Surface_Device::push_current(&reference_surface);
   fl_rectf(0, 0, mark, mark, kit::fl_of(ink.fill));
   kit::paint_tick({0, 0, mark, mark}, ink.text);
   Fl_Surface_Device::pop_current();
-  const MenuPixels reference(reference_surface);
+  const Pixels reference(reference_surface);
   // Compare the region the stroke can reach. The square's last column borders
   // the label, whose anti-aliased first glyph reaches into it under Xft.
-  bool same_tick = reference.at(tick.x - left, tick.y - square_y) == ink.text;
+  bool same_tick = reference.at(tick_x - left, tick_y - square_y) == ink.text;
   const int stroke = std::max(2, kit::metric(Metric::focus_width));
   for (int y = std::max(0, mark * 5 / 16 - stroke); y <= std::min(mark - 1, mark * 12 / 16 + stroke); ++y)
     for (int x = std::max(0, mark * 4 / 16 - stroke); x <= std::min(mark - 2, mark * 12 / 16 + stroke); ++x)
       same_tick &= pixels.at(left + x, square_y + y) == reference.at(x, y);
   expect(same_tick, name + " menu check paints the kit check-box tick");
-  expect(pixels.find("submenu", ink.text, {right - mark, second + 3 * pitch, mark, pitch}).has_value(),
+  expect(has_color(pixels, ink.text, {right - mark, second + 3 * pitch, mark, pitch}),
          name + " submenu arrow uses text ink");
   // F18: a disabled reason shares the shortcut's trailing slot in disabled
   // ink, measured like a shortcut; a shortcut still wins the slot, and an
@@ -237,33 +179,27 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
     kit::paint_menu_row({edge, 2 * pitch, width - 2 * edge, pitch}, ink, label, shortcut_only);
     kit::paint_menu_row({edge, 3 * pitch, width - 2 * edge, pitch}, ink, label, enabled_reason);
     Fl_Surface_Device::pop_current();
-    const MenuPixels reason_pixels(reason_surface);
+    const Pixels reason_pixels(reason_surface);
     // Reason-plus-shortcut vs shortcut-only: the shortcut paints in the same
     // slot in both rows; the reason's extra extent left of it stays blank
     // in both, and only the reason-only row paints there.
     // Absence strips sit where no glyph is painted: under Xft the fringe
     // blends of text ink pass through the disabled/secondary grays, so an
     // exact-ink search is only meaningful clear of the label and shortcut.
-    expect(reason_pixels.find("reason", ink.disabled,
-                              {right - reason_px / 2 - 4, 0, reason_px / 2 + 4, pitch})
-                .has_value(),
+    expect(has_color(reason_pixels, ink.disabled,
+                     {right - reason_px / 2 - 4, 0, reason_px / 2 + 4, pitch}),
            name + " disabled trailing reason paints in disabled ink");
-    expect(reason_pixels.find("shortcut", ink.disabled,
-                              {right - shortcut_px - 4, pitch, shortcut_px + 4, pitch})
-                .has_value() &&
-               !reason_pixels.find("reason-behind-shortcut", ink.disabled,
-                                   {right - shortcut_px - 34, pitch, 30, pitch})
-                    .has_value() &&
-               !reason_pixels.find("reason-behind-shortcut-only", ink.disabled,
-                                   {right - shortcut_px - 34, 2 * pitch, 30, pitch})
-                    .has_value(),
+    expect(has_color(reason_pixels, ink.disabled,
+                     {right - shortcut_px - 4, pitch, shortcut_px + 4, pitch}) &&
+               !has_color(reason_pixels, ink.disabled,
+                          {right - shortcut_px - 34, pitch, 30, pitch}) &&
+               !has_color(reason_pixels, ink.disabled,
+                          {right - shortcut_px - 34, 2 * pitch, 30, pitch}),
            name + " a shortcut keeps the trailing slot over a reason");
-    expect(!reason_pixels.find("enabled-reason", ink.disabled,
-                               {right - reason_px / 2 - 4, 3 * pitch, reason_px / 2 + 4, pitch})
-                .has_value() &&
-               !reason_pixels.find("enabled-reason-secondary", ink.secondary,
-                                   {right - reason_px / 2 - 4, 3 * pitch, reason_px / 2 + 4, pitch})
-                .has_value(),
+    expect(!has_color(reason_pixels, ink.disabled,
+                      {right - reason_px / 2 - 4, 3 * pitch, reason_px / 2 + 4, pitch}) &&
+               !has_color(reason_pixels, ink.secondary,
+                          {right - reason_px / 2 - 4, 3 * pitch, reason_px / 2 + 4, pitch}),
            name + " an enabled row never paints a reason in either ink");
   }
   // F18: "Ctrl+," at its natural measured width paints the same glyphs as an
@@ -281,7 +217,7 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
     kit::paint_menu_frame({0, 0, natural + 2 * edge, comma_pitch}, ink);
     kit::paint_menu_row({edge, edge, natural, comma_pitch - 2 * edge}, ink, options, comma_row);
     Fl_Surface_Device::pop_current();
-    const MenuPixels natural_pixels(natural_surface);
+    const Pixels natural_pixels(natural_surface);
     const auto generous = [&](const char *shortcut, const Fl_Align align) {
       const int width = natural + 2 * edge + 96;
       Fl_Image_Surface surface(width, comma_pitch);
@@ -294,11 +230,11 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
       fl_draw(shortcut, 8, 0, width - 16, comma_pitch, align);
       fl_draw_shortcut = cues;
       Fl_Surface_Device::pop_current();
-      return MenuPixels(surface);
+      return Pixels(surface);
     };
-    const MenuPixels right_reference = generous("Ctrl+,", FL_ALIGN_RIGHT);
-    const MenuPixels left_reference = generous("Ctrl+,", FL_ALIGN_LEFT);
-    const MenuPixels left_shortened = generous("Ctrl+", FL_ALIGN_LEFT);
+    const Pixels right_reference = generous("Ctrl+,", FL_ALIGN_RIGHT);
+    const Pixels left_reference = generous("Ctrl+,", FL_ALIGN_LEFT);
+    const Pixels left_shortened = generous("Ctrl+", FL_ALIGN_LEFT);
     const int right_natural = natural + edge - inset;
     const int right_reference_edge = natural + 2 * edge + 96 - 8;
     // Rasterizer fringe may land a pixel either way; the contract is that
@@ -330,12 +266,7 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
           comma_low += y > comma_pitch / 2;
         }
     expect(comma_diff > 0 && comma_low > 0, name + " reference proves the comma glyph rides low");
-    if (!capture.empty()) {
-      natural_pixels.capture(std::filesystem::path(capture.string() + "-comma-natural"), {});
-      right_reference.capture(std::filesystem::path(capture.string() + "-comma-reference"), {});
-    }
   }
-  pixels.capture(capture, {{"frame", 0, 0}, {"radio", left + mark / 2, second + pitch + pitch / 2}, tick});
 }
 
 void menu_move(Fl_Window &popup, const int x, const int y) {
@@ -386,7 +317,7 @@ struct ExpectedMenu {
 
 void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const int selected,
                    const kit::MenuInk &ink, const ExpectedMenu &expected, const std::string &name,
-                   const int open_title, const std::filesystem::path &captures) {
+                   const int open_title) {
   const auto popup_row = [&](const int index) {
     auto bounds = editor::popup_item_bounds(owner, index);
     if (bounds) {
@@ -418,9 +349,8 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
   } else {
     surface.draw(&popup);
   }
-  const MenuPixels pixels(surface);
+  const Pixels pixels(surface);
   const int hot_x = left + x, hot_y = top + y;
-  std::vector<Tap> taps{{"frame", left, top}, {"hot", hot_x, hot_y + 2}, {"hot-edge", hot_x, hot_y}};
   const auto hot = expected.hover;
   expect(pixels.at(left, top) == expected.border && pixels.at(hot_x, hot_y + 2) == hot &&
              pixels.at(hot_x, hot_y) == (ink.state_outline ? ink.accent : hot),
@@ -428,8 +358,6 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
   if (bar) {
     const auto title = editor::popup_item_bounds(owner, open_title);
     if (expect(title.has_value(), name + " File title has bounds")) {
-      taps.insert(taps.end(), {{"title", title->x + 2, title->y + 2}, {"title-edge", title->x + 2, title->y},
-                               {"strip", 2, bar->h() / 2}, {"strip-line", 2, bar->h() - 1}});
       expect(pixels.at(title->x + 2, title->y + 2) == hot &&
                  pixels.at(title->x + 2, title->y) == (ink.state_outline ? ink.accent : hot) &&
                  pixels.at(2, bar->h() / 2) == expected.fill && pixels.at(2, bar->h() - 1) == ink.divider &&
@@ -447,7 +375,6 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
                  std::to_string(kit::metric(Metric::status_strip)) +
                  ", title=" + std::to_string(title->height) +
                  ", label=" + std::to_string(label_height) + ")");
-      if (!captures.empty()) std::cout << "D1 " << name << " title " << label_height << '/' << title->height << '\n';
     }
   }
   const bool context = !bar && !dynamic_cast<editor::EditorChoice *>(&owner);
@@ -457,16 +384,13 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
     const auto bounds = popup_row(i);
     if (!bounds) continue;
     const int dx = left + bounds->x + 2, dy = top + bounds->y;
-    taps.push_back({"disabled-fill", dx, dy + bounds->height / 2});
     expect(pixels.at(dx, dy + bounds->height / 2) == expected.fill, name + " disabled row rests on its role fill");
-    const auto text = pixels.find("disabled-text", expected.disabled, {dx + 3, dy + 1, bounds->width - 7, bounds->height - 2});
-    if (text) taps.push_back(*text);
-    if (context) expect(text.has_value(), name + " disabled context row paints the Toolbar disabled ink");
+    const bool has_text = has_color(pixels, expected.disabled, {dx + 3, dy + 1, bounds->width - 7, bounds->height - 2});
+    if (context) expect(has_text, name + " disabled context row paints the Toolbar disabled ink");
     saw_disabled = true;
     break;
   }
   if (context) expect(saw_disabled, name + " real context menu has a visible disabled row");
-  pixels.capture(captures.empty() ? captures : captures / ("d1-" + name), taps);
 }
 
 void popup_geometry(Fl_Window &document, const int body) {
@@ -512,7 +436,7 @@ void popup_geometry(Fl_Window &document, const int body) {
           if (visible_top == top && visible_bottom == bottom) {
             Fl_Image_Surface surface(popup.w(), popup.h());
             surface.draw(&popup);
-            const MenuPixels pixels(surface);
+            const Pixels pixels(surface);
             expect(pixels.at(3, top + 1) == hot && pixels.at(3, bottom - 2) == hot &&
                        pixels.at(3, top) == (ink.state_outline ? ink.accent : hot) &&
                        pixels.at(3, bottom - 1) == (ink.state_outline ? ink.accent : hot),
@@ -525,7 +449,7 @@ void popup_geometry(Fl_Window &document, const int body) {
           for (int i = 0; i < count; ++i) hit |= editor::popup_current(owner, i);
           Fl_Image_Surface surface(popup.w(), popup.h());
           surface.draw(&popup);
-          expect(!hit && MenuPixels(surface).at(3, bottom) == ink.divider,
+          expect(!hit && Pixels(surface).at(3, bottom) == ink.divider,
                  "painted separator pixel is not a row or hit target, even after scrolling");
         }
         top = bottom + (divided(index) ? edge : 0);
@@ -535,8 +459,7 @@ void popup_geometry(Fl_Window &document, const int body) {
   probe.track([&] { editor::track_editor_popup(choice); });
 }
 
-void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int body,
-                      const std::filesystem::path &captures) {
+void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int body) {
   const std::string name = "mark gutter body-" + std::to_string(body);
   const int edge = kit::metric(Metric::outline);
   const int margin = kit::metric(Metric::margin);
@@ -567,7 +490,7 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
   // the row's own background (fill, or hover when highlighted), sampled at
   // the row corner where no glyph or mark can reach. Search stays one pixel
   // inside the row so an accent state outline cannot pose as label ink.
-  const auto glyph_span = [](const MenuPixels &pixels, const EditorBounds &row, const int skip_left,
+  const auto glyph_span = [](const Pixels &pixels, const EditorBounds &row, const int skip_left,
                              const int limit_x) {
     const std::uint32_t background = pixels.at(row.x + 1, row.y + 1);
     const auto channel = [](const std::uint32_t color, const unsigned shift) {
@@ -599,7 +522,7 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
       expect(&owner == &marked, name + " marked fixture opens its popup");
       Fl_Image_Surface surface(popup.w(), popup.h());
       surface.draw(&popup);
-      const MenuPixels pixels(surface);
+      const Pixels pixels(surface);
       // Search shortcut ink only in the trail zone: in palettes where the
       // secondary ink approaches the text ink, label fringe could otherwise
       // pose as the shortcut's first pixel.
@@ -628,13 +551,13 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
         }
         const EditorBounds square{row.x + margin, row.y, mark, row.height};
         if (index == 2)
-          expect(pixels.find("tick", ink.text, square).has_value(),
+          expect(has_color(pixels, ink.text, square),
                  name + " checked toggle paints its tick in the gutter");
         else
-          expect(!pixels.find("empty-gutter", ink.text, square).has_value(),
+          expect(!has_color(pixels, ink.text, square),
                  name + " gutter stays empty unless a mark is checked");
         if (index == 3)
-          expect(pixels.find("dot", ink.accent, square).has_value(),
+          expect(has_color(pixels, ink.accent, square),
                  name + " checked radio paints its dot in the gutter");
         if (index == 2) {
           expect(shortcut_span.has_value() && label.has_value() && shortcut_span->first > label->second &&
@@ -650,7 +573,6 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
       const int without_slot = kit::menu_row_width(widest, {}, height);
       expect(popup.w() - 2 * edge >= with_slot && with_slot - without_slot == mark,
              name + " popup width measures the level gutter on the widest plain row");
-      if (!captures.empty()) pixels.capture(captures / ("d1-" + name + "-mixed"), {});
     }};
     probe.track([&] { editor::track_editor_popup(marked); });
   }
@@ -660,7 +582,7 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
              name + " unmarked fixture opens after the marked level");
       Fl_Image_Surface surface(popup.w(), popup.h());
       surface.draw(&popup);
-      const MenuPixels pixels(surface);
+      const Pixels pixels(surface);
       for (int index = 0; index < 2; ++index) {
         const auto bounds = editor::popup_item_bounds(owner, index);
         if (!expect(bounds.has_value(), name + " every unmarked row is visible")) continue;
@@ -672,7 +594,6 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
       }
       expect(marked_width > 0 && popup.w() == marked_width - mark,
              name + " unmarked popup is exactly one gutter narrower");
-      if (!captures.empty()) pixels.capture(captures / ("d1-" + name + "-unmarked"), {});
     }};
     probe.track([&] { editor::track_editor_popup(plain); });
   }
@@ -721,7 +642,7 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
       if (!child) return;
       Fl_Image_Surface surface(child->w(), child->h());
       surface.draw(child);
-      const MenuPixels pixels(surface);
+      const Pixels pixels(surface);
       std::optional<int> common;
       for (int i = 0; i < 3; ++i) {
         const auto bounds = editor::popup_item_bounds(owner, first_size + i);
@@ -735,7 +656,6 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
           expect(std::abs(label->first - *common) <= 2, name + " nested radio labels share one start");
         }
       }
-      if (!captures.empty()) pixels.capture(captures / ("d1-" + name + "-nested"), {});
       Fl::e_keysym = FL_Left;
       popup.handle(FL_KEYBOARD);
       Fl::e_keysym = keysym;
@@ -748,7 +668,7 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
 }
 
 void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor::EditorAppearance &appearance,
-               const bool contrast, const std::string &name, const std::filesystem::path &captures) {
+               const bool contrast, const std::string &name) {
   const int body = kit::body();
 #ifdef _WIN32
   layerc::platform::set_native_high_contrast_override(contrast);
@@ -778,18 +698,18 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
              tool_ink.accent == tokens.accent && tool_ink.disabled == tool.disabled,
          name + " menu ink is resolved by role and theme");
   const auto id = name + "-body-" + std::to_string(body);
-  menu_painter_contract(body, tool_ink, name, captures.empty() ? captures : captures / ("d1-" + id + "-rows"));
+  menu_painter_contract(body, tool_ink, name);
   const int title = bar.find_index("&File");
   if (expect(title >= 0, "File menu is present")) {
     MenuProbe file{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      capture_popup(window, owner, popup, title + 1, tool_ink, tool, id + "-file", title, captures);
+      capture_popup(window, owner, popup, title + 1, tool_ink, tool, id + "-file", title);
     }};
     file.track([&] { editor::track_editor_popup(bar, title); });
   }
   const int view = bar.find_index("&View");
   if (expect(view >= 0, "View menu is present")) {
     MenuProbe view_probe{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      capture_popup(window, owner, popup, view + 1, tool_ink, tool, id + "-view", view, captures);
+      capture_popup(window, owner, popup, view + 1, tool_ink, tool, id + "-view", view);
     }};
     view_probe.track([&] { editor::track_editor_popup(bar, view); });
   }
@@ -827,7 +747,7 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
                                bounds->height};
         Fl_Image_Surface surface(popup.w(), popup.h());
         surface.draw(&popup);
-        const MenuPixels pixels(surface);
+        const Pixels pixels(surface);
         fl_font(owner.textfont(), owner.textsize());
         const std::string_view shown = reason.empty()
             ? "Needs a bar with multiple cooldowns only." : reason;
@@ -890,12 +810,10 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
                        " split=" + std::to_string(split_count) + ")");
           }
         } else {
-          expect(!pixels.find("enabled-split", tool_ink.disabled,
-                              {strip_x, row.y, reason_right + 4 - strip_x, row.height})
-                      .has_value(),
+          expect(!has_color(pixels, tool_ink.disabled,
+                            {strip_x, row.y, reason_right + 4 - strip_x, row.height}),
                  name + " enabled Split paints no reason");
         }
-        if (!captures.empty()) pixels.capture(captures / ("d1-" + id + std::string(suffix)), {});
         if (stale_check) {
           // Description only: no flag, label, or fixture change. The open
           // session's snapshot must notice and cancel.
@@ -944,7 +862,7 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
   const int tools = bar.find_index("&Tools");
   if (expect(tools >= 0, "Tools menu is present")) {
     MenuProbe tools_probe{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      capture_popup(window, owner, popup, tools + 1, tool_ink, tool, id + "-tools", tools, captures);
+      capture_popup(window, owner, popup, tools + 1, tool_ink, tool, id + "-tools", tools);
     }};
     tools_probe.track([&] { editor::track_editor_popup(bar, tools); });
   }
@@ -953,7 +871,7 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
     for (int i = 0; i < owner.size() - 1; ++i)
       if (owner.menu()[i].active()) { selected = i; break; }
     if (expect(selected >= 0, "context has an enabled command"))
-      capture_popup(window, owner, popup, selected, tool_ink, tool, id + "-context", -1, captures);
+      capture_popup(window, owner, popup, selected, tool_ink, tool, id + "-context", -1);
   }};
   // A draft has a name to edit but no file to delete. Exercise disabled
   // ink on its row; empty space only offers the two creation commands.
@@ -976,7 +894,7 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
   choice.add("Nearest|Automatic|Manual");
   choice.value(1);
   MenuProbe dropdown{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-    capture_popup(window, owner, popup, 1, edit_ink, edit, id + "-dropdown", -1, captures);
+    capture_popup(window, owner, popup, 1, edit_ink, edit, id + "-dropdown", -1);
   }};
   dropdown.track([&] { editor::track_editor_popup(choice); });
 }
@@ -1100,7 +1018,6 @@ void windows_fltk_nested_menu_uia() {
 void fltk_kit_menus_contracts() {
   const layerc::test::EditorTestEnvironment store("layerc-kit-menus", layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
-  const auto captures = menu_capture_dir();
   const auto saved = editor::current_editor_style_appearance();
   const int body_before = kit::body();
   const auto font_before = FL_NORMAL_SIZE;
@@ -1126,10 +1043,10 @@ void fltk_kit_menus_contracts() {
                                      std::pair{EditorTheme::system, "system"}}) {
       editor::EditorAppearance appearance;
       appearance.theme = theme;
-      menu_mode(app, *bar, appearance, false, name, captures);
+      menu_mode(app, *bar, appearance, false, name);
     }
 #ifdef _WIN32
-    menu_mode(app, *bar, {}, true, "contrast", {});
+    menu_mode(app, *bar, {}, true, "contrast");
 #endif
     editor::EditorAppearance override;
     override.theme = EditorTheme::copper;
@@ -1138,16 +1055,16 @@ void fltk_kit_menus_contracts() {
     toolbar.hover = 0x462D51;
     toolbar.disabled = 0xDB82B6;
     override.overrides[static_cast<std::size_t>(EditorRole::edit)].hover = 0x2B4C52;
-    menu_mode(app, *bar, override, false, "role-overrides", {});
+    menu_mode(app, *bar, override, false, "role-overrides");
     override.theme = EditorTheme::system;
-    menu_mode(app, *bar, override, false, "system-role-overrides", {});
+    menu_mode(app, *bar, override, false, "system-role-overrides");
 #ifdef _WIN32
-    menu_mode(app, *bar, override, true, "contrast-ignores-overrides", {});
+    menu_mode(app, *bar, override, true, "contrast-ignores-overrides");
     layerc::platform::set_native_high_contrast_override(false);
     editor::apply_editor_appearance({}, window, nullptr, nullptr);
 #endif
     popup_geometry(window, body);
-    menu_mark_gutter(window, *bar, body, captures);
+    menu_mark_gutter(window, *bar, body);
   }
 #ifdef _WIN32
   layerc::platform::set_native_high_contrast_override(std::nullopt);

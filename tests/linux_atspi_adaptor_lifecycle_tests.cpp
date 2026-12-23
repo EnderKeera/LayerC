@@ -188,6 +188,54 @@ void a_refused_embed_is_reported_and_recovered() {
   expect(adaptor.connected(), "the connection stays up");
 }
 
+// A registry keeps every Embed it accepts, so a second one lists LayerE twice.
+void a_registry_that_appears_during_embed_gets_one_application() {
+  layerc::test::require_fltk_x11();
+  require_session_bus();
+  Harness harness;
+  require_private_bus(harness);
+  harness.set_registered_events({});
+  harness.hold_embed_replies(true);
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
+                                                    std::nullopt};
+  Fixture fixture;
+  atspi::Adaptor adaptor{fixture.tree};
+  harness.set_flags(true, false);
+  if (!expect(harness.spin_until([&] { return harness.embeds() == 1; }, ms(3000)),
+              "the embed is sent"))
+    return;
+  // The name appears while the call is pending, then the same registry answers.
+  const int asked = harness.registered_calls();
+  harness.release_registry_name();
+  harness.request_registry_name();
+  expect(harness.spin_until([&] { return harness.registered_calls() > asked; }, ms(3000)),
+         "the new owner is noticed while the embed is pending");
+  expect(harness.release_embed_reply(), "the registry accepts the application");
+  harness.spin(ms(300));
+  expect(harness.embeds() == 1, "the registry that answered is not asked again");
+  expect(adaptor.status().state == atspi::StatusState::on, "the status reports on");
+
+  // It leaves and returns: the new registry knows nothing about LayerE.
+  harness.release_registry_name();
+  harness.request_registry_name();
+  if (!expect(harness.spin_until([&] { return harness.embeds() == 2; }, ms(3000)),
+              "a returning registry is asked again"))
+    return;
+  // Another registry replaces it before it answers.
+  harness.release_registry_name();
+  RegistryHost host{harness.session_address()};
+  if (!expect(host.is_open(), "another registry takes the name")) return;
+  harness.pump([&host] { host.drain(); });
+  harness.spin(ms(300));
+  expect(harness.release_embed_reply(), "the replaced registry answers late");
+  expect(harness.spin_until([&] { return host.embeds() == 1; }, ms(3000)),
+         "the application moves to the registry that is there now");
+  harness.spin(ms(300));
+  expect(host.embeds() == 1 && harness.embeds() == 2,
+         "each registry holds the application once");
+  harness.pump({});
+}
+
 // --- case j ---------------------------------------------------------------
 
 void listeners_from_two_buses_are_tracked_separately() {

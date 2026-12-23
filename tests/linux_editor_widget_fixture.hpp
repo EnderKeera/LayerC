@@ -166,6 +166,7 @@ void automation_empty_lists_transition();
 void automation_invalid_module_empty_copy();
 void automation_tool_window_lifecycle();
 void automation_json_and_simulator_lifetime();
+void automation_autosave_keeps_the_typed_text();
 void automation_trace_disconnect();
 void editor_file_chooser_routing();
 void calibration_confirms_separate_window_only_when_exclusion_requested();

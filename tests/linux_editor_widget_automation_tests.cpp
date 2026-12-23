@@ -263,6 +263,121 @@ void automation_json_and_simulator_lifetime() {
   play.do_callback();
   editor::EditorAppTestAccess::window(app).hide(); // destruction removes the owned timeout before FLTK frees its widgets
 }
+void automation_autosave_keeps_the_typed_text() {
+  Fixture fixture; fixture.store();
+  editor::EditorApp app; show(app);
+  app.command(editor::EditorCommand::automation);
+  auto &view = automation_control<Fl_Choice>(app, "Automation view");
+  auto &preset = automation_control<Fl_Choice>(app, "Starter preset");
+  auto &json = automation_control<Fl_Multiline_Input>(app, "Advanced automation JSON");
+  preset.value(1);
+  automation_control<Fl_Button>(app, "New automation").do_callback();
+  // No preset holds a plain number, and stored numbers are written differently
+  // from how people type them: 1.0 becomes 1.
+  const auto seeded = app.session.edit_automation([](auto &graph) -> std::optional<std::string> {
+    if (!graph || graph->automations.empty()) return "no automation to extend";
+    auto &definition = graph->automations.front();
+    layerc::core::AutomationVariable variable;
+    variable.id = "level";
+    variable.type = layerc::core::AutomationValueType::number;
+    variable.default_value = layerc::core::AutomationValue(2.0);
+    graph->variables.push_back(std::move(variable));
+    layerc::core::AutomationAction assign;
+    assign.kind = layerc::core::AutomationActionKind::set_variable;
+    assign.target = "level";
+    assign.value = layerc::core::expr::literal(layerc::core::AutomationValue(2.0));
+    definition.rules.front().actions.push_back(std::move(assign));
+    return std::nullopt;
+  });
+  expect(!seeded, "add an action that stores a number: " + seeded.value_or(""));
+  app.refresh();
+  expect(app.save(), "the automation is saved before typing");
+  view.value(2); view.do_callback();
+
+  const auto type_json = [&](const std::string &text, const int caret) {
+    json.take_focus();
+    json.value(text.c_str());
+    json.insert_position(caret);
+    json.do_callback();
+    drain_autosave(app);
+  };
+  const std::string stored = json.value();
+  const auto graph = editor::automation_graph_json(app.session.document().automation());
+  // Half-typed JSON: autosave reports it and leaves focus, caret and text.
+  const auto half = stored + "\"note";
+  type_json(half, static_cast<int>(half.size()));
+  expect(Fl::focus() == &json && json.insert_position() == static_cast<int>(half.size()) &&
+             json.mark() == json.insert_position() && half == json.value(),
+         "autosave leaves the caret in half-typed JSON");
+  auto &validation = automation_control<Fl_Output>(app, "Automation validation");
+  expect(std::string_view(validation.value()).find("not applied") != std::string_view::npos,
+         "autosave still reports the invalid JSON");
+  auto &other = automation_control<Fl_Button>(app, "Validate / Apply JSON");
+  other.take_focus();
+  (void)app.apply_fields();
+  expect(Fl::focus() == &other, "an edit elsewhere does not move the focus to the JSON");
+  other.do_callback();
+  expect(Fl::focus() == &json && json.mark() != json.insert_position(),
+         "Validate / Apply selects the error it was asked about");
+  // Save names the first field it refuses; the cursor must not go elsewhere.
+  auto *application = editor::EditorAppTestAccess::application(app);
+  const std::string executable = application->value();
+  application->value("");
+  other.take_focus();
+  expect(!app.save() && Fl::focus() == &other,
+         "Save does not jump to the JSON when another field was refused");
+  application->value(executable.c_str());
+  expect(!app.save() && Fl::focus() == &json, "Save selects the JSON error it refused");
+
+  // Valid JSON with extra spaces is saved, and stays as typed.
+  const auto spaced = stored + "  ";
+  type_json(spaced, 1);
+  expect(!app.session.has_unsaved_changes() && spaced == json.value() &&
+             json.insert_position() == 1,
+         "autosave keeps accepted JSON and its caret as typed");
+  expect(editor::automation_graph_json(app.session.document().automation()) == graph,
+         "spaces alone do not change the automation");
+
+  view.value(0); view.do_callback();
+  const auto saved_graph = app.session.document().automation();
+  expect(saved_graph && !saved_graph->automations.front().rules.empty(), "the automation has a rule");
+  auto &nodes = automation_control<Fl_Hold_Browser>(app, "Rules and actions");
+  auto &value = automation_control<Fl_Input>(app, "Typed JSON value (expressions kept)");
+  auto &source = automation_control<Fl_Input>(app, "Source filter");
+  int numeric = 0;
+  for (int row = 1; row <= nodes.size() && numeric == 0; ++row) {
+    nodes.value(row); nodes.do_callback();
+    char *end{};
+    const std::string text = value.value();
+    (void)std::strtod(text.c_str(), &end);
+    if (value.active_r() && !text.empty() && *end == '\0') numeric = row;
+  }
+  if (!expect(numeric != 0, "the automation has an action with a numeric value")) return;
+  const auto type_value = [&](const char *text) {
+    value.take_focus();
+    value.value(text);
+    value.insert_position(value.size());
+    value.do_callback();
+    drain_autosave(app);
+  };
+  for (const char *text : {"0.1", "1.0"}) {
+    type_value(text);
+    expect(!app.session.has_unsaved_changes() && std::string(value.value()) == text &&
+               value.insert_position() == value.size(),
+           std::string("autosave keeps the typed value ") + text);
+    expect(app.save() && std::string(value.value()) == text,
+           std::string("Save keeps the typed value ") + text);
+  }
+  source.take_focus();
+  nodes.do_callback();
+  expect(std::string(value.value()) == "1", "a field without focus shows the stored value");
+  type_value("0.15");
+  expect(std::string(value.value()) == "0.15", "the continued value is the one typed");
+  app.command(editor::EditorCommand::undo);
+  expect(std::string(value.value()) != "0.15", "Undo still updates the focused field");
+  editor::EditorAppTestAccess::window(app).hide();
+}
+
 void automation_trace_disconnect() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);

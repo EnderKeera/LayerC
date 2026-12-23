@@ -3,20 +3,16 @@
 #include "editor_menus.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "fltk_pixel_capture.hpp"
 #include "kit/list_browser.hpp"
 #include "kit/pointer_state.hpp"
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
 #endif
 
-#include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Image_Surface.H>
 #include <FL/fl_draw.H>
 
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <memory>
 #include <optional>
 #include <string>
 
@@ -28,83 +24,24 @@ using editor::EditorRole;
 using editor::EditorTheme;
 using kit::Metric;
 using layerc::test::expect;
+using layerc::test::fltk_pixels::PaintWindow;
+using layerc::test::fltk_pixels::Pixels;
 
-class PaintWindow final : public Fl_Double_Window {
-public:
-  using Fl_Double_Window::Fl_Double_Window;
-  void paint() {
-    clear_damage(FL_DAMAGE_ALL);
-    Fl_Window::draw();
-  }
-};
-
-std::filesystem::path capture_directory() {
-  constexpr auto name = "LAYERC_TEST_KIT_LIST_CAPTURES";
-#ifdef _WIN32
-  const auto size = GetEnvironmentVariableA(name, nullptr, 0);
-  if (!size) return {};
-  std::string value(size, '\0');
-  const auto length = GetEnvironmentVariableA(name, value.data(), size);
-  if (length == 0 || length >= size) return {};
-  value.resize(length);
-  return value;
-#else
-  const auto *value = std::getenv(name);
-  return value ? std::filesystem::path(value) : std::filesystem::path{};
-#endif
+Pixels paint_pixels(PaintWindow &window) {
+  return Pixels(window.w(), window.h(), [&](Fl_Image_Surface &) { window.paint(); });
 }
 
-class ListPixels {
-public:
-  explicit ListPixels(PaintWindow &window) {
-    Fl_Image_Surface surface(window.w(), window.h());
-    Fl_Surface_Device::push_current(&surface);
-    window.paint();
-    Fl_Surface_Device::pop_current();
-    image_.reset(surface.image());
-    if (!expect(image_ && image_->data_w() == window.w() && image_->data_h() == window.h() &&
-                image_->d() == 3, "list fixture captures one RGB sample per logical pixel")) {
-      image_.reset();
-      return;
-    }
-    stride_ = image_->ld() ? image_->ld() : image_->data_w() * image_->d();
-  }
+bool has_color(const Pixels &pixels, const EditorBounds &area, const std::uint32_t color) {
+  return pixels.has(color, area.x, area.x + area.width, area.y, area.y + area.height);
+}
 
-  [[nodiscard]] std::uint32_t at(const int x, const int y) const {
-    if (!image_ || x < 0 || y < 0 || x >= image_->data_w() || y >= image_->data_h()) return 0x1000000;
-    const auto *p = image_->array + y * stride_ + x * 3;
-    return (static_cast<std::uint32_t>(p[0]) << 16U) |
-           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
-  }
-
-  [[nodiscard]] bool has(const EditorBounds &area, const std::uint32_t color) const {
+std::optional<int> first_ink_x(const Pixels &pixels, const EditorBounds &area, const std::uint32_t fill) {
+  if (!pixels.valid()) return std::nullopt;
+  for (int x = area.x; x < area.x + area.width; ++x)
     for (int y = area.y; y < area.y + area.height; ++y)
-      for (int x = area.x; x < area.x + area.width; ++x)
-        if (at(x, y) == color) return true;
-    return false;
-  }
-
-  [[nodiscard]] std::optional<int> first_ink_x(const EditorBounds &area, const std::uint32_t fill) const {
-    if (!image_) return std::nullopt;
-    for (int x = area.x; x < area.x + area.width; ++x)
-      for (int y = area.y; y < area.y + area.height; ++y)
-        if (at(x, y) != fill) return x;
-    return std::nullopt;
-  }
-
-  void save(const std::filesystem::path &path) const {
-    if (!image_ || path.empty()) return;
-    std::ofstream file(path, std::ios::binary);
-    file << "P6\n" << image_->data_w() << ' ' << image_->data_h() << "\n255\n";
-    for (int y = 0; y < image_->data_h(); ++y)
-      file.write(reinterpret_cast<const char *>(image_->array) + y * stride_, image_->data_w() * 3);
-    expect(file.good(), "list fixture writes its screenshot");
-  }
-
-private:
-  std::unique_ptr<Fl_RGB_Image> image_;
-  int stride_{};
-};
+      if (pixels.at(x, y) != fill) return x;
+  return std::nullopt;
+}
 
 struct RestoreListFixture {
   Fl_Window &window;
@@ -139,8 +76,7 @@ std::string name_for(const EditorTheme theme, const int body) {
   return std::string(editor::theme_name(theme)) + "-" + std::to_string(body);
 }
 
-void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &name,
-                const std::filesystem::path &captures) {
+void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &name) {
   const auto span = rows.row_bounds(1);
   const auto hot_row = rows.row_bounds(2);
   const auto plain_row = rows.row_bounds(3);
@@ -177,7 +113,7 @@ void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &
   Fl::focus(nullptr);
   kit::set_pointer_state_for_test(&rows, nullptr, nullptr);
   pointer(rows, FL_ENTER, right, hot_row->y + pitch / 2);
-  const ListPixels body(window);
+  const Pixels body = paint_pixels(window);
   expect(body.at(right, first.y + pitch / 2) == selection &&
              body.at(first.x + rail - 1, first.y + pitch / 2) == tokens.accent &&
              body.at(first.x + rail, first.y + pitch / 2) == selection,
@@ -189,17 +125,17 @@ void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &
          name + " only the hovered row tints or draws an outline");
   const EditorBounds label{first.x + inset, first.y, 90, first.height};
   const EditorBounds before_label{first.x + rail, first.y, inset - rail, first.height};
-  expect(body.has(label, selected_text) && !body.has(before_label, selected_text),
+  expect(has_color(body, label, selected_text) && !has_color(body, before_label, selected_text),
          name + " selected text uses its role ink and starts after the inset");
   const int second_cell = first.x + rows.column_widths()[0];
   const int second_x = second_cell + inset;
   // Small glyphs can be entirely antialiased. Check the empty gutter and first
   // em of the label against the row fill; the first column checks the ink role.
-  const auto second_ink = body.first_ink_x({second_cell, first.y, inset + rows.textsize(), first.height}, selection);
+  const auto second_ink = first_ink_x(body, {second_cell, first.y, inset + rows.textsize(), first.height}, selection);
   expect(second_ink && *second_ink >= second_x, name + " the second column starts at its own inset");
 
   Fl::focus(&rows);
-  const ListPixels focused(window);
+  const Pixels focused = paint_pixels(window);
   const int mid = first.y + pitch / 2;
   const auto ring = selection == tokens.accent ? tokens.on_accent : tokens.accent;
   expect(focused.at(first.x + focus - 1, mid) == ring &&
@@ -207,14 +143,13 @@ void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &
          name + " the focused row replaces its rail with a ring");
   expect(focused.at(right, rows.y() + rows.h() - focus) == tokens.accent,
          name + " the focused list has the accent bottom edge");
-  if (!captures.empty()) focused.save(captures / (name + "-rows.ppm"));
 
   Fl::focus(nullptr);
   rows.deselect();
   rows.deactivate();
-  const ListPixels disabled(window);
+  const Pixels disabled = paint_pixels(window);
   expect(disabled.at(right, hot_row->y + pitch / 2) == kit::rgb_of(fl_inactive(rows.color())) &&
-             disabled.has(label, ink.disabled), name + " the disabled list drops hover and uses its Disabled ink");
+             has_color(disabled, label, ink.disabled), name + " the disabled list drops hover and uses its Disabled ink");
   rows.activate();
   pointer(rows, FL_LEAVE, right, hot_row->y + pitch / 2);
   kit::clear_pointer_state_for_test();
@@ -224,7 +159,7 @@ void scroll_and_refit(PaintWindow &window, kit::ListBrowser &rows) {
   kit::set_body(12);
   rows.vposition(0);
   rows.deselect();
-  static_cast<void>(ListPixels(window));
+  static_cast<void>(paint_pixels(window));
   const auto first = rows.row_bounds(1);
   const auto second = rows.row_bounds(2);
   if (!expect(first && second && rows.scrollbar.visible(), "wheel fixture shows the vertical scrollbar")) return;
@@ -233,7 +168,7 @@ void scroll_and_refit(PaintWindow &window, kit::ListBrowser &rows) {
   kit::set_pointer_state_for_test(&rows, nullptr, nullptr);
   pointer(rows, FL_ENTER, x, y);
   pointer(rows, FL_MOUSEWHEEL, x, y, 1);
-  const ListPixels after(window);
+  const Pixels after = paint_pixels(window);
   const int old = rows.vposition();
   const auto clipped = rows.row_bounds(2);
   expect(old == kit::metric(Metric::profile_row) && !rows.row_bounds(1) && clipped &&
@@ -245,7 +180,7 @@ void scroll_and_refit(PaintWindow &window, kit::ListBrowser &rows) {
   rows.value(3);
   rows.vposition(old + 3);
   kit::set_body(14);
-  static_cast<void>(ListPixels(window));
+  static_cast<void>(paint_pixels(window));
   const int pitch = kit::metric(Metric::profile_row);
   const auto tops = rows.row_tops();
   const auto resized = rows.row_bounds(2, tops);
@@ -303,7 +238,7 @@ void select_rows(PaintWindow &window, kit::ListBrowser &rows, kit::ListBrowser &
     other.vposition(0);
     rows.value(3);
     rows.vposition(kit::metric(Metric::profile_row) + 3);
-    static_cast<void>(ListPixels(window));
+    static_cast<void>(paint_pixels(window));
     const auto row = rows.row_bounds(3);
     const auto item = other.row_bounds(1);
     if (!expect(row && item && row->height == kit::metric(Metric::profile_row) &&
@@ -318,7 +253,7 @@ void select_rows(PaintWindow &window, kit::ListBrowser &rows, kit::ListBrowser &
                selection.reason == FL_REASON_CHANGED,
            "click one pixel before a scrolled row boundary selects the preceding row");
     rows.vposition(kit::metric(Metric::profile_row) + 3);
-    static_cast<void>(ListPixels(window));
+    static_cast<void>(paint_pixels(window));
     press(boundary);
     dispatch(window, FL_RELEASE, x, boundary);
     expect(rows.value() == 3 && selection.count == 2 && selection.row == 3,
@@ -378,7 +313,6 @@ void fltk_kit_list_browser_contracts() {
 #endif
   window.show();
   Fl::check();
-  const auto captures = capture_directory();
   for (const int body : {12, 14}) {
     kit::set_body(body);
     for (const auto theme : {EditorTheme::dark, EditorTheme::copper, EditorTheme::system}) {
@@ -386,8 +320,8 @@ void fltk_kit_list_browser_contracts() {
       appearance.theme = theme;
       editor::apply_editor_appearance(appearance, window);
       rows.vposition(0);
-      static_cast<void>(ListPixels(window));
-      row_states(window, rows, name_for(theme, body), captures);
+      static_cast<void>(paint_pixels(window));
+      row_states(window, rows, name_for(theme, body));
     }
   }
 
@@ -402,20 +336,20 @@ void fltk_kit_list_browser_contracts() {
   sidebar.disabled = colors.subtext;
   editor::apply_editor_appearance(custom, window);
   rows.vposition(0);
-  const ListPixels overridden(window);
+  const Pixels overridden = paint_pixels(window);
   expect(overridden.at(rows.x(), rows.y() + rows.h() / 2) == *sidebar.border &&
              kit::rgb_of(rows.color()) == *sidebar.fill && kit::rgb_of(empty.color()) == colors.input,
          "the sidebar gets its own fill and Border, not the Lists colors");
-  row_states(window, rows, "sidebar-override", captures);
+  row_states(window, rows, "sidebar-override");
   custom.theme = EditorTheme::system;
   editor::apply_editor_appearance(custom, window);
   rows.vposition(0);
-  row_states(window, rows, "system-sidebar-override", captures);
+  row_states(window, rows, "system-sidebar-override");
 #ifdef _WIN32
   layerc::platform::set_native_high_contrast_override(true);
   editor::apply_editor_appearance(custom, window);
   expect(editor::editor_style_contrast_palette().has_value(), "the contrast theme seam reports the palette");
-  row_states(window, rows, "contrast", captures);
+  row_states(window, rows, "contrast");
   layerc::platform::set_native_high_contrast_override(false);
 #endif
   editor::apply_editor_appearance(editor::EditorAppearance{}, window);

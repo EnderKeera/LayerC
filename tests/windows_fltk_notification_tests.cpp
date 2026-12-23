@@ -1,20 +1,22 @@
+#include "a11y/fltk_hooks.hpp"
 #include "a11y/fltk_tree.hpp"
 #include "a11y/uia/adaptor.hpp"
 #include "accessible_widgets.hpp"
-#include "test_support.hpp"
+#include "windows_fltk_uia_client.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Double_Window.H>
+#include <FL/Fl_Menu_Bar.H>
+#include <FL/Fl_Menu_Window.H>
 #include <FL/platform.H>
-#include <ole2.h>
-#include <uiautomation.h>
 
 #include <atomic>
 #include <chrono>
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -28,63 +30,10 @@ using layerc::editor::a11y::Role;
 using layerc::editor::a11y::uia::Adaptor;
 using layerc::editor::accessibility::set_accessible_name;
 using layerc::editor::accessibility::set_accessible_role;
-
-template <typename T> class Ref {
-public:
-  Ref() = default;
-  ~Ref() { if (value_) value_->Release(); }
-  Ref(const Ref &) = delete;
-  Ref &operator=(const Ref &) = delete;
-  Ref(Ref &&other) noexcept : value_(std::exchange(other.value_, nullptr)) {}
-  Ref &operator=(Ref &&other) noexcept {
-    if (this != &other) {
-      if (value_) value_->Release();
-      value_ = std::exchange(other.value_, nullptr);
-    }
-    return *this;
-  }
-  T *operator->() const { return value_; }
-  T *get() const { return value_; }
-  T **put() { if (value_) value_->Release(); value_ = nullptr; return &value_; }
-  explicit operator bool() const { return value_ != nullptr; }
-private:
-  T *value_{};
-};
-
-struct Apartment {
-  HRESULT result{CoInitializeEx(nullptr, COINIT_MULTITHREADED)};
-  ~Apartment() { if (SUCCEEDED(result)) CoUninitialize(); }
-};
-
-bool ok(HRESULT result, const char *message) {
-  if (FAILED(result))
-    std::cerr << message << ": HRESULT=" << std::hex
-              << static_cast<unsigned long>(result) << std::dec << '\n';
-  return expect(SUCCEEDED(result), message);
-}
-
-// A real UI Automation client on its own apartment, with bounded timeouts so a
-// stuck provider fails the case instead of hanging the suite.
-struct Client {
-  Apartment apartment;
-  Ref<IUIAutomation> automation;
-  Client() {
-    if (!ok(apartment.result, "initialize client MTA")) return;
-    if (!ok(CoCreateInstance(CLSID_CUIAutomation8, nullptr, CLSCTX_INPROC_SERVER,
-                             IID_IUIAutomation,
-                             reinterpret_cast<void **>(automation.put())),
-            "create real IUIAutomation client"))
-      return;
-    Ref<IUIAutomation2> timeouts;
-    if (ok(automation->QueryInterface(IID_IUIAutomation2,
-                                      reinterpret_cast<void **>(timeouts.put())),
-           "UIA timeout interface")) {
-      ok(timeouts->put_ConnectionTimeout(2000), "bound connection timeout");
-      ok(timeouts->put_TransactionTimeout(2000), "bound transaction timeout");
-    }
-  }
-  explicit operator bool() const { return static_cast<bool>(automation); }
-};
+using layerc::test::uia::Apartment;
+using layerc::test::uia::Client;
+using layerc::test::uia::ok;
+using layerc::test::uia::Ref;
 
 // Only this process's announcements count: the desktop-wide subscription also
 // relays whatever other applications post.
@@ -160,13 +109,15 @@ struct CloseOnExit {
 struct AnnounceStep {
   Fixture *fixture{};
   const char *text{};
+  bool sourceless{};
 };
 
 // Announcements belong to the FLTK thread; the client asks for one through the
 // loop the way a status callback would.
 void announce_ui(void *data) {
   std::unique_ptr<AnnounceStep> step(static_cast<AnnounceStep *>(data));
-  step->fixture->adaptor->announce(&step->fixture->status, step->text);
+  step->fixture->adaptor->announce(step->sourceless ? nullptr : &step->fixture->status,
+                                   step->text);
 }
 
 // D1: an announcement made while no client is listening must not be replayed,
@@ -235,6 +186,14 @@ void stale_announcement_is_not_replayed() {
         expect(seen->texts.size() == 1, detail);
         expect(!seen->texts.empty() && seen->texts.front() == L"fresh",
                "the connected client receives the new announcement, not the dropped one"); }
+      // The editor's own status line names no control.
+      Fl::awake(announce_ui, new AnnounceStep{&fixture, "sourceless", true});
+      const auto spoken = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+      while (seen->count() < 2 && std::chrono::steady_clock::now() < spoken)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      { const std::lock_guard lock(seen->mutex);
+        expect(seen->texts.size() == 2 && seen->texts.back() == L"sourceless",
+               "a message without a control is spoken once"); }
     } catch (const std::exception &exception) { expect(false, exception.what()); }
     catch (...) { expect(false, "unexpected UIA notification exception"); }
   });
@@ -347,7 +306,93 @@ void child_and_name_changes_reach_subscribers() {
   Fl::run();
   worker.join();
 }
+
+// An open menu as the editor shows it: a menu window over the document window,
+// with row bounds given in the document window.
+struct OpenMenu {
+  static constexpr int left = 20, top = 30, width = 160, row_height = 30;
+  static inline Fl_Menu_ *menu{};
+  static Fl_Menu_ *owner() { return menu; }
+  static bool current(const Fl_Menu_ &, int) { return false; }
+  static std::optional<layerc::editor::EditorBounds> item_bounds(const Fl_Menu_ &, int index) {
+    // 0 is the File title; 1 and 2 are its rows.
+    if (menu == nullptr || index < 1 || index > 2) return std::nullopt;
+    return layerc::editor::EditorBounds{left, top + (index - 1) * row_height, width, row_height};
+  }
+  static bool expanded(const Fl_Menu_ &, int index) { return index == 0; }
+};
+
+void open_menu_rows_are_found_in_their_window() {
+  const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  if (!ok(apartment, "initialize menu fixture STA")) return;
+  struct Sta { ~Sta() { CoUninitialize(); } } sta;
+  Fl::lock();
+  Fixture fixture;
+  auto *bar = new Fl_Menu_Bar(0, 0, 320, 24); // window owns the bar
+  fixture.window.add(bar);
+  bar->add("File/Open");
+  bar->add("File/Quit");
+  layerc::editor::a11y::PopupMenus menus;
+  menus.owner = &OpenMenu::owner;
+  menus.current = &OpenMenu::current;
+  menus.item_bounds = &OpenMenu::item_bounds;
+  menus.expanded = &OpenMenu::expanded;
+  OpenMenu::menu = bar;
+  layerc::editor::a11y::set_popup_menus(menus);
+  struct Uninstall {
+    ~Uninstall() {
+      layerc::editor::a11y::set_popup_menus({});
+      OpenMenu::menu = nullptr;
+    }
+  } uninstall;
+  Fl_Menu_Window pane(fixture.window.x() + OpenMenu::left, fixture.window.y() + OpenMenu::top,
+                      OpenMenu::width, 2 * OpenMenu::row_height);
+  pane.end();
+  pane.set_menu_window();
+  pane.clear_border();
+  pane.show();
+  Fl::check();
+  const HWND hwnd = fl_xid(&pane);
+  std::thread worker([&] {
+    struct Close {
+      Fixture &fixture;
+      Fl_Window &pane;
+      ~Close() {
+        Fl::awake([](void *data) { static_cast<Fl_Window *>(data)->hide(); }, &pane);
+        fixture.close_from_client();
+      }
+    } close{fixture, pane};
+    Client client;
+    if (!client) return;
+    Ref<IUIAutomationElement> root;
+    if (!ok(client.automation->ElementFromHandle(hwnd, root.put()), "find the menu window") ||
+        !root)
+      return;
+    BSTR title{};
+    ok(root->get_CurrentName(&title), "read the menu window's name");
+    expect(title != nullptr && std::wstring_view(title, SysStringLen(title)) == L"File",
+           "the menu window is the menu that opened it");
+    SysFreeString(title);
+    const auto quit = named_child(*client.automation.get(), *root.get(), L"Quit");
+    if (!expect(quit.get() != nullptr, "the menu window contains its rows")) return;
+    RECT bounds{};
+    ok(quit->get_CurrentBoundingRectangle(&bounds), "read the row's bounds");
+    const POINT middle{(bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2};
+    if (!expect(WindowFromPoint(middle) == hwnd, "the row is drawn in the menu window")) return;
+    Ref<IUIAutomationElement> hit;
+    if (!ok(client.automation->ElementFromPoint(middle, hit.put()), "hit-test the row") || !hit)
+      return;
+    BSTR name{};
+    ok(hit->get_CurrentName(&name), "read the row's name");
+    expect(name != nullptr && std::wstring_view(name, SysStringLen(name)) == L"Quit",
+           "the pointer finds the row below it");
+    SysFreeString(name);
+  });
+  Fl::run();
+  worker.join();
+}
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(stale_announcement_is_not_replayed),
+                 LAYERC_TEST_CASE(open_menu_rows_are_found_in_their_window),
                  LAYERC_TEST_CASE(child_and_name_changes_reach_subscribers))

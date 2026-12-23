@@ -226,11 +226,12 @@ void EditorApp::refresh() {
   update_menus();
 }
 
-bool EditorApp::apply_fields(const bool text_change) {
+bool EditorApp::apply_fields(const bool text_change, const bool automation_request) {
   if (const auto error = apply_field_buffers(text_change)) {
     // Repeated on every keystroke while the field stays invalid.
     report(StatusKind::failure, error->inline_number ? invalid_number_status : error->message,
            StatusVoice::changed);
+    if (automation_request && error->automation) automation->select_json_error();
     return false;
   }
   return true;
@@ -276,14 +277,14 @@ std::optional<FieldBufferError> EditorApp::apply_field_buffers(
         end_placement(StatusKind::information,
                       "Positioning ended because the profile ID changed.");
       if (joint) {
-        automation->discard_pending();
+        automation->accept_pending();
         automation->refresh();
       }
       return std::nullopt;
     }
     if (joint) automation->report_refusal(*failure);
     else if (!change) main_pending_ = true;
-    error = FieldBufferError{std::move(*failure)};
+    error = FieldBufferError{.message = std::move(*failure), .automation = joint};
   }
   if (error) error->message.insert(0, "Invalid input: ");
   return error;
@@ -357,6 +358,7 @@ bool EditorApp::save() {
     saving_ = false;
     observed_generation_ = session.edit_generation();
     report(StatusKind::failure, "Not saved. " + error->message);
+    if (error->automation) automation->select_json_error();
     return false;
   }
   session.end_text_edit();

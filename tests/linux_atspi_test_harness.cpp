@@ -45,6 +45,7 @@ static int socket_embed(sd_bus_message *message, void *data, sd_bus_error *) {
     return sd_bus_reply_method_errorf(message, SD_BUS_ERROR_INVALID_ARGS,
                                       "Embed needs a reference");
   harness->note_embed(name ? name : "", path ? path : "");
+  if (harness->hold_embed(message)) return 1;
   if (!harness->embed_error().empty())
     return sd_bus_reply_method_errorf(message, harness->embed_error().c_str(),
                                       "the registry refused the application");

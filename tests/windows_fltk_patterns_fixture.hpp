@@ -4,7 +4,7 @@
 #include "a11y/fltk_tree.hpp"
 #include "a11y/uia/adaptor.hpp"
 #include "accessible_widgets.hpp"
-#include "test_support.hpp"
+#include "windows_fltk_uia_client.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
@@ -20,8 +20,6 @@
 #include <FL/Fl_Slider.H>
 #include <FL/Fl_Tabs.H>
 #include <FL/platform.H>
-#include <ole2.h>
-#include <uiautomation.h>
 
 #include <atomic>
 #include <chrono>
@@ -50,63 +48,14 @@ using layerc::editor::a11y::PopupMenus;
 using layerc::editor::a11y::set_popup_menus;
 using layerc::editor::a11y::uia::Adaptor;
 using layerc::editor::accessibility::set_accessible_name;
-
-template <typename T> class Ref {
-public:
-  Ref() = default;
-  ~Ref() { if (value_) value_->Release(); }
-  Ref(const Ref &) = delete;
-  Ref &operator=(const Ref &) = delete;
-  Ref(Ref &&other) noexcept : value_(std::exchange(other.value_, nullptr)) {}
-  Ref &operator=(Ref &&other) noexcept {
-    if (this != &other) {
-      if (value_) value_->Release();
-      value_ = std::exchange(other.value_, nullptr);
-    }
-    return *this;
-  }
-  T *operator->() const { return value_; }
-  T *get() const { return value_; }
-  T **put() { if (value_) value_->Release(); value_ = nullptr; return &value_; }
-  explicit operator bool() const { return value_ != nullptr; }
-private:
-  T *value_{};
-};
-
-struct Apartment {
-  HRESULT result{CoInitializeEx(nullptr, COINIT_MULTITHREADED)};
-  ~Apartment() { if (SUCCEEDED(result)) CoUninitialize(); }
-};
-
-inline bool ok(HRESULT result, const char *message) {
-  if (FAILED(result))
-    std::cerr << message << ": HRESULT=" << std::hex
-              << static_cast<unsigned long>(result) << std::dec << '\n';
-  return expect(SUCCEEDED(result), message);
-}
-
-// A real UI Automation client with bounded timeouts, so a stuck provider fails
-// the case instead of hanging the suite.
-struct Client {
-  Apartment apartment;
-  Ref<IUIAutomation> automation;
-  Client() {
-    if (!ok(apartment.result, "initialize client MTA")) return;
-    if (!ok(CoCreateInstance(CLSID_CUIAutomation8, nullptr, CLSCTX_INPROC_SERVER,
-                             IID_IUIAutomation,
-                             reinterpret_cast<void **>(automation.put())),
-            "create real IUIAutomation client"))
-      return;
-    Ref<IUIAutomation2> timeouts;
-    if (ok(automation->QueryInterface(IID_IUIAutomation2,
-                                      reinterpret_cast<void **>(timeouts.put())),
-           "UIA timeout interface")) {
-      ok(timeouts->put_ConnectionTimeout(2000), "bound connection timeout");
-      ok(timeouts->put_TransactionTimeout(2000), "bound transaction timeout");
-    }
-  }
-  explicit operator bool() const { return static_cast<bool>(automation); }
-};
+using layerc::test::uia::Apartment;
+using layerc::test::uia::Client;
+using layerc::test::uia::find;
+using layerc::test::uia::has_pattern;
+using layerc::test::uia::name_of;
+using layerc::test::uia::ok;
+using layerc::test::uia::pattern;
+using layerc::test::uia::Ref;
 
 // Property-changed and automation events arrive on UIA's own thread; the client
 // thread only counts them under the lock.
@@ -342,61 +291,14 @@ struct CloseOnExit {
   }
 };
 
-inline Ref<IUIAutomationElement> find(IUIAutomation &automation, IUIAutomationElement &root,
-                               const wchar_t *name) {
-  VARIANT value{};
-  value.vt = VT_BSTR;
-  value.bstrVal = SysAllocString(name);
-  Ref<IUIAutomationCondition> condition;
-  const auto result = automation.CreatePropertyCondition(UIA_NamePropertyId, value,
-                                                          condition.put());
-  VariantClear(&value);
-  Ref<IUIAutomationElement> element;
-  if (ok(result, "build name condition") && condition)
-    ok(root.FindFirst(TreeScope_Descendants, condition.get(), element.put()),
-       "find real UIA descendant");
-  expect(static_cast<bool>(element), "fixture element is in the client tree");
-  return element;
-}
-
-template <typename Pattern>
-inline bool pattern(IUIAutomationElement &element, PATTERNID id, REFIID iid, Ref<Pattern> &out) {
-  return ok(element.GetCurrentPatternAs(id, iid, reinterpret_cast<void **>(out.put())),
-            "read a published pattern") && out;
-}
-
-template <typename Pattern>
-inline bool has_pattern(IUIAutomationElement &element, PATTERNID id, REFIID iid) {
-  Ref<Pattern> probe;
-  const bool found = SUCCEEDED(element.GetCurrentPatternAs(id, iid,
-                                                           reinterpret_cast<void **>(probe.put()))) &&
-                     probe;
-  return found;
-}
-
 // Bounded polling: every action lands from FLTK's loop, so the test waits for the
 // published value it asked for instead of sleeping a fixed period.
 template <typename Done> bool wait(Done done, int milliseconds = 3000) {
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(milliseconds);
-  while (std::chrono::steady_clock::now() < deadline) {
-    if (done()) return true;
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  }
-  return done();
+  return layerc::test::uia::wait_for(done, milliseconds);
 }
 
 inline std::string text_of(const std::wstring &wide) {
-  std::string text;
-  for (const auto unit : wide) text += unit < 128 ? static_cast<char>(unit) : '?';
-  return text;
-}
-
-inline std::string name_of(IUIAutomationElement &element) {
-  BSTR name{};
-  if (FAILED(element.get_CurrentName(&name)) || name == nullptr) return {};
-  std::wstring wide(name, SysStringLen(name));
-  SysFreeString(name);
-  return text_of(wide);
+  return layerc::test::uia::ascii_of(wide);
 }
 
 // Subscribes for the property and event ids the pattern cases watch, and drops

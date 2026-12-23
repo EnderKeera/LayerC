@@ -3,6 +3,7 @@
 #include "editor_color.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "fltk_pixel_capture.hpp"
 #include "kit/check_box.hpp"
 #include "kit/layout.hpp"
 #include "kit/pointer_state.hpp"
@@ -10,19 +11,11 @@
 #include "layerc/platform/native_theme.hpp"
 #endif
 
-#include <FL/Fl_Double_Window.H>
-#include <FL/Fl_Image_Surface.H>
 #include <FL/fl_draw.H>
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <iomanip>
-#include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -33,82 +26,26 @@ namespace editor = layerc::editor;
 namespace kit = editor::kit;
 using kit::Metric;
 using layerc::test::expect;
-
-std::filesystem::path capture_directory() {
-  constexpr auto name = "LAYERC_TEST_KIT_CHECK_CAPTURES";
-#ifdef _WIN32
-  const auto size = GetEnvironmentVariableA(name, nullptr, 0);
-  if (!size) return {};
-  std::string value(size, '\0');
-  const auto copied = GetEnvironmentVariableA(name, value.data(), size);
-  if (!copied || copied >= size) return {};
-  value.resize(copied);
-  return value;
-#else
-  if (const auto *value = std::getenv(name)) return value;
-  return {};
-#endif
-}
-
-std::string hex(const std::uint32_t rgb) {
-  std::ostringstream out;
-  out << '#' << std::hex << std::setfill('0') << std::setw(6) << rgb;
-  return out.str();
-}
-
-class PaintWindow final : public Fl_Double_Window {
-public:
-  using Fl_Double_Window::Fl_Double_Window;
-  void paint() {
-    clear_damage(FL_DAMAGE_ALL);
-    draw();
-  }
-};
+using layerc::test::fltk_pixels::PaintWindow;
+using layerc::test::fltk_pixels::Pixels;
+using layerc::test::fltk_pixels::rgb_hex;
 
 class Probe {
 public:
-  Probe(PaintWindow &window, std::string id, const std::filesystem::path &captures)
-      : id_(std::move(id)) {
-    Fl_Image_Surface surface(window.w(), window.h());
-    Fl_Surface_Device::push_current(&surface);
-    window.paint();
-    Fl_Surface_Device::pop_current();
-    image_.reset(surface.image());
-    if (!expect(image_ && image_->data_w() == window.w() && image_->data_h() == window.h() &&
-                image_->d() == 3, id_ + " offscreen RGB image")) {
-      image_.reset();
-      return;
-    }
-    stride_ = image_->ld() ? image_->ld() : image_->data_w() * image_->d();
-    if (!captures.empty()) {
-      auto file = captures / id_;
-      std::ofstream ppm(file.replace_extension(".ppm"), std::ios::binary);
-      ppm << "P6\n" << image_->data_w() << ' ' << image_->data_h() << "\n255\n";
-      for (int y = 0; y < image_->data_h(); ++y)
-        ppm.write(image_->data()[0] + y * stride_, image_->data_w() * image_->d());
-      samples_.open(file.replace_extension(".samples"));
-      expect(ppm.good() && samples_.is_open(), id_ + " writes capture and pixel samples");
-    }
-  }
+  Probe(PaintWindow &window, std::string id)
+      : id_(std::move(id)),
+        pixels_(window.w(), window.h(), [&](Fl_Image_Surface &) { window.paint(); }) {}
 
   std::uint32_t at(const int x, const int y) const {
-    if (!image_) return 0;
-    const auto *p = image_->array + y * stride_ + x * 3;
-    return (static_cast<std::uint32_t>(p[0]) << 16U) |
-           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
+    return pixels_.valid() ? pixels_.at(x, y) : 0;
   }
 
-  std::uint32_t sample(const std::string_view what, const int x, const int y) {
+  void pixel(const std::string_view what, const int x, const int y, const std::uint32_t expected) const {
     const auto rgb = at(x, y);
-    if (samples_.is_open()) samples_ << what << '@' << x << ',' << y << '=' << hex(rgb) << '\n';
-    return rgb;
-  }
-
-  void pixel(const std::string_view what, const int x, const int y, const std::uint32_t expected) {
-    const auto rgb = sample(what, x, y);
     if (rgb != expected)
       expect(false, id_ + " " + std::string(what) + " at (" + std::to_string(x) + "," +
-                        std::to_string(y) + "): expected " + hex(expected) + ", got " + hex(rgb));
+                        std::to_string(y) + "): expected " + rgb_hex(expected) + ", got " +
+                        rgb_hex(rgb));
   }
 
   void check(const bool good, const std::string_view what) const {
@@ -117,9 +54,7 @@ public:
 
 private:
   std::string id_;
-  std::unique_ptr<Fl_RGB_Image> image_;
-  int stride_{};
-  std::ofstream samples_;
+  Pixels pixels_;
 };
 
 struct RestorePaint {
@@ -223,8 +158,7 @@ void focus_ring(Probe &probe, const Fl_Widget &widget, const std::uint32_t accen
 }
 
 void check_states(PaintWindow &window, kit::CheckBox &check, kit::CheckBox &wrapped,
-                  const Palette &p, const std::string &prefix,
-                  const std::filesystem::path &captures) {
+                  const Palette &p, const std::string &prefix) {
   const auto &t = p.tokens;
   const auto hover_fill = p.outline ? t.input : t.button_hover;
   const auto hover_border = p.outline ? t.accent : p.role.text;
@@ -256,7 +190,7 @@ void check_states(PaintWindow &window, kit::CheckBox &check, kit::CheckBox &wrap
     if (c.state.enabled) check.activate(); else check.deactivate();
     pointer_state(window, check, c.state.hot, c.state.pressed, c.inside);
     Fl::focus(nullptr);
-    Probe probe(window, prefix + "check-" + c.name, captures);
+    Probe probe(window, prefix + "check-" + c.name);
     probe.pixel("fill", x + size / 2, y + 2, c.fill);
     probe.pixel("outline", x, y + size / 2, c.border);
     if (c.state.checked) {
@@ -285,34 +219,34 @@ void check_states(PaintWindow &window, kit::CheckBox &check, kit::CheckBox &wrap
   check.value(0);
   kit::clear_pointer_state_for_test();
   Fl::focus(&check);
-  Probe focused(window, prefix + "check-focused", captures);
+  Probe focused(window, prefix + "check-focused");
   focus_ring(focused, check, t.accent, t.background);
   Fl::focus(nullptr);
 
   const auto text = label_size(wrapped, wrapped.label(), wrapped.w() - kit::check_label_offset());
   const int wrap_size = std::min(size, text.line);
   const int top = wrapped.y() + (wrapped.h() - text.height) / 2 + (text.line - wrap_size) / 2;
-  Probe wrap(window, prefix + "check-wrapped", captures);
+  Probe wrap(window, prefix + "check-wrapped");
   wrap.check(text.height == 2 * text.line, "fixture label wraps to exactly two lines");
   box_geometry(wrap, wrapped.x(), top, wrap_size, p.border, t.background);
   wrap.pixel("fill", wrapped.x() + wrap_size / 2, top + wrap_size / 2, t.input);
 }
 
 void radio_states(PaintWindow &window, kit::RadioButton &radio, const Palette &p,
-                  const std::string &prefix, const std::filesystem::path &captures) {
+                  const std::string &prefix) {
   const auto &t = p.tokens;
   const int size = kit::metric(Metric::checkbox), dot = kit::metric(Metric::gap_dialog);
   const int x = radio.x(), top = radio.y() + (radio.h() - size) / 2, y = top + size / 2;
   radio.value(0);
-  Probe rest(window, prefix + "radio-rest", captures);
-  rest.check(rest.sample("outline", x, y) != t.input, "circle is outlined at its left edge");
+  Probe rest(window, prefix + "radio-rest");
+  rest.check(rest.at(x, y) != t.input, "circle is outlined at its left edge");
   rest.pixel("input", x + 2, y, t.input);
   rest.pixel("centre", x + size / 2, y, t.input);
   rest.pixel("outside-left", x - 1, y, t.background);
   rest.pixel("outside-right", x + size, y, t.background);
   rest.pixel("square-corner", x, top, t.background);
   radio.value(1);
-  Probe checked(window, prefix + "radio-checked", captures);
+  Probe checked(window, prefix + "radio-checked");
   checked.pixel("input", x + 2, y, t.input);
   checked.pixel("dot", x + size / 2, y, t.accent);
   const int dot_left = x + (size - dot) / 2;
@@ -320,15 +254,13 @@ void radio_states(PaintWindow &window, kit::RadioButton &radio, const Palette &p
   for (int col = x; col < x + size; ++col)
     diameter &= (checked.at(col, y) != rest.at(col, y)) == (col >= dot_left && col < dot_left + dot);
   checked.check(diameter, "radio dot spans exactly gap_dialog pixels at the centre");
-  checked.sample("dot-left", dot_left, y);
-  checked.sample("dot-right", dot_left + dot - 1, y);
   checked.pixel("after-dot", dot_left + dot, y, t.input);
   radio.deactivate();
   Fl::focus(nullptr);
-  Probe disabled(window, prefix + "radio-disabled-checked", captures);
+  Probe disabled(window, prefix + "radio-disabled-checked");
   disabled.pixel("dot", x + size / 2, y, p.disabled);
   disabled.pixel("disabled-fill", x + 2, y, p.role.fill);
-  disabled.check(disabled.sample("outline", x, y) != p.role.fill, "disabled circle has an outline");
+  disabled.check(disabled.at(x, y) != p.role.fill, "disabled circle has an outline");
   radio.activate();
 }
 
@@ -337,7 +269,6 @@ void radio_states(PaintWindow &window, kit::RadioButton &radio, const Palette &p
 void fltk_kit_check_contracts() {
   const layerc::test::EditorTestEnvironment store("layerc-kit-checks", layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
-  const auto captures = capture_directory();
   for (const int body : {12, 14}) {
     PaintWindow window(312, 172, "FLTK check paint fixture");
     const RestorePaint restore{window};
@@ -377,8 +308,8 @@ void fltk_kit_check_contracts() {
       const auto p = palette(appearance);
       const auto prefix = std::string(name) + "-body-" + std::to_string(body) + '-';
       radio.value(0);
-      check_states(window, check, wrapped, p, prefix, captures);
-      radio_states(window, radio, p, prefix, captures);
+      check_states(window, check, wrapped, p, prefix);
+      radio_states(window, radio, p, prefix);
     };
     run(editor::EditorTheme::copper, false, "copper");
     run(editor::EditorTheme::teal, false, "teal");

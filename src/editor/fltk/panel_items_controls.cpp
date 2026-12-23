@@ -74,9 +74,12 @@ public:
               const char *label, PanelItemsControls &owner)
       : kit::KeyedListBrowser(x, y, width, height, label), owner_(owner) {}
   int handle(const int event) override {
-    auto &app = owner_.app_;
     const bool keyboard = event == FL_KEYDOWN && Fl::focus() == this && active_r();
     const bool pointer = event == FL_PUSH && Fl::event_button() == FL_RIGHT_MOUSE && active_r();
+    // The list can outlive its page while the window closes and still gets
+    // focus and leave events then, so the owner is read only past this point.
+    if (!keyboard && !pointer) return kit::KeyedListBrowser::handle(event);
+    auto &app = owner_.app_;
     if (keyboard) {
       if (const auto *item = focused_context_shortcut(EditorMenuContext::panel_items)) {
         if (item->command) {
@@ -85,8 +88,7 @@ public:
         }
       } else
         return kit::KeyedListBrowser::handle(event);
-    } else if (!pointer)
-      return kit::KeyedListBrowser::handle(event);
+    }
     // One pin/select/refusal path for both entry points: pin the target
     // row's full key and the panel before selecting; a refused or
     // retargeted selection (even for the same row) opens nothing. A

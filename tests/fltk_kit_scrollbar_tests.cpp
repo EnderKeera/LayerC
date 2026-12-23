@@ -2,25 +2,20 @@
 #include "editor_scroll.hpp"
 #include "editor_style.hpp"
 #include "editor_test_environment.hpp"
+#include "fltk_pixel_capture.hpp"
 #include "kit/list_browser.hpp"
 #include "kit/scrollbar.hpp"
 #include "test_support.hpp"
 
 #ifdef _WIN32
 #include "layerc/platform/native_theme.hpp"
-#else
-#include <cstdlib>
 #endif
 
-#include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Scrollbar.H>
 #include <FL/fl_draw.H>
 
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
-#include <memory>
 #include <string>
 #include <utility>
 
@@ -30,67 +25,11 @@ namespace kit = editor::kit;
 using editor::EditorTheme;
 using kit::Metric;
 using layerc::test::expect;
+using layerc::test::fltk_pixels::PaintWindow;
+using layerc::test::fltk_pixels::Pixels;
 
-class ScrollPaintWindow final : public Fl_Double_Window {
-public:
-  using Fl_Double_Window::Fl_Double_Window;
-  void paint() {
-    clear_damage(FL_DAMAGE_ALL);
-    Fl_Window::draw();
-  }
-};
-
-class ScrollPixels {
-public:
-  explicit ScrollPixels(ScrollPaintWindow &window) {
-    Fl_Image_Surface surface(window.w(), window.h());
-    Fl_Surface_Device::push_current(&surface);
-    window.paint();
-    Fl_Surface_Device::pop_current();
-    image_.reset(surface.image());
-    if (!expect(image_ && image_->data_w() == window.w() && image_->data_h() == window.h() &&
-                image_->d() == 3, "scrollbar fixture reads an RGB image in logical coordinates")) {
-      image_.reset();
-      return;
-    }
-    stride_ = image_->ld() ? image_->ld() : image_->data_w() * 3;
-  }
-
-  [[nodiscard]] std::uint32_t at(int x, int y) const {
-    if (!image_ || x < 0 || y < 0 || x >= image_->data_w() || y >= image_->data_h()) return 0x1000000U;
-    const auto *p = image_->array + y * stride_ + x * 3;
-    return (static_cast<std::uint32_t>(p[0]) << 16U) |
-           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
-  }
-
-  void save(const std::filesystem::path &dir, const std::string &name) const {
-    if (!image_ || dir.empty()) return;
-    std::ofstream out(dir / (name + ".ppm"), std::ios::binary);
-    out << "P6\n" << image_->data_w() << ' ' << image_->data_h() << "\n255\n";
-    for (int y = 0; y < image_->data_h(); ++y)
-      out.write(image_->data()[0] + y * stride_, image_->data_w() * 3);
-    expect(out.good(), "scrollbar fixture writes " + name);
-  }
-
-private:
-  std::unique_ptr<Fl_RGB_Image> image_;
-  int stride_{};
-};
-
-std::filesystem::path capture_dir() {
-#ifdef _WIN32
-  constexpr auto name = L"LAYERC_TEST_KIT_SCROLLBAR_CAPTURES";
-  const auto size = GetEnvironmentVariableW(name, nullptr, 0);
-  if (size == 0) return {};
-  std::wstring value(size, L'\0');
-  const auto length = GetEnvironmentVariableW(name, value.data(), size);
-  if (length == 0 || length >= size) return {};
-  value.resize(length);
-  return value;
-#else
-  const auto *value = std::getenv("LAYERC_TEST_KIT_SCROLLBAR_CAPTURES");
-  return value ? std::filesystem::path(value) : std::filesystem::path{};
-#endif
+Pixels paint_pixels(PaintWindow &window) {
+  return Pixels(window.w(), window.h(), [&](Fl_Image_Surface &) { window.paint(); });
 }
 
 template <class F> void pointer(int x, int y, F deliver) {
@@ -169,13 +108,12 @@ struct RestoreScrollStyle {
   }
 };
 
-void check_paint(ScrollPaintWindow &window, kit::ListBrowser &list, editor::EditorScroll &host,
-                 const std::filesystem::path &dir, const std::string &name) {
+void check_paint(PaintWindow &window, kit::ListBrowser &list, editor::EditorScroll &host) {
   // The list's keyboard-focus edge legitimately crosses the scrollbar end.
   // Clear focus so this probe measures the arrow-free track itself.
   move_pointer(window, 1, 1);
   Fl::focus(nullptr);
-  const ScrollPixels rest(window);
+  const Pixels rest = paint_pixels(window);
   const auto &v = list.scrollbar;
   const auto &h = host.hscrollbar;
   if (!expect(v.visible() && h.visible() && host.scrollbar.visible(), "list and pane expose both scroll directions"))
@@ -215,27 +153,25 @@ void check_paint(ScrollPaintWindow &window, kit::ListBrowser &list, editor::Edit
              rest.at(host.scrollbar.x() + 2, h.y() + 2) == ink.track,
          "both orientations paint the resting thumb, content edge and corner");
   move_pointer(window, vx, vy);
-  const ScrollPixels hot_list(window);
+  const Pixels hot_list = paint_pixels(window);
   expect(hot_list.at(vx, vy) == ink.hot_thumb && hot_list.at(hx, hy) == ink.thumb &&
              hot_list.at(vg.thumb.x, vy) == ink.hot_outline.value_or(ink.hot_thumb) &&
              (hot_list.at(vx, vy) != rest.at(vx, vy) ||
               hot_list.at(vg.thumb.x, vy) != rest.at(vg.thumb.x, vy)),
          "vertical hover has a visible cue without recoloring the pane");
-  hot_list.save(dir, name + "-list");
   move_pointer(window, hx, hy);
-  const ScrollPixels hot_pane(window);
+  const Pixels hot_pane = paint_pixels(window);
   expect(hot_pane.at(vx, vy) == ink.thumb && hot_pane.at(hx, hy) == ink.hot_thumb &&
              hot_pane.at(hx, hg.thumb.y) == ink.hot_outline.value_or(ink.hot_thumb) &&
              (hot_pane.at(hx, hy) != rest.at(hx, hy) ||
               hot_pane.at(hx, hg.thumb.y) != rest.at(hx, hg.thumb.y)),
          "leaving the list restores its thumb and horizontal hover has a visible cue");
-  hot_pane.save(dir, name + "-pane");
   move_pointer(window, h.x() + 1, hy);
-  expect(ScrollPixels(window).at(hx, hy) == ink.thumb, "the track end is not a hovered thumb");
+  expect(paint_pixels(window).at(hx, hy) == ink.thumb, "the track end is not a hovered thumb");
 }
 
 void nested_clip() {
-  ScrollPaintWindow window(280, 210, "Nested scroll fixture");
+  PaintWindow window(280, 210, "Nested scroll fixture");
   editor::EditorScroll outer(15, 15, 210, 160);
   outer.type(Fl_Scroll::VERTICAL);
   Fl_Box canvas(16, 16, 192, 440);
@@ -245,7 +181,7 @@ void nested_clip() {
   inner.end();
   outer.end();
   window.end();
-  const ScrollPixels pixels(window);
+  const Pixels pixels = paint_pixels(window);
   const auto g = kit::scrollbar_geometry(inner.scrollbar, true);
   const int x = g.track.x + g.track.width - 2;
   expect(inner.scrollbar.visible() && g.track.contains(x, 130) && g.track.contains(x, 187) &&
@@ -259,7 +195,7 @@ void nested_clip() {
 void fltk_kit_scrollbar_contracts() {
   layerc::test::require_fltk_editor_window();
   editor::install_editor_style();
-  ScrollPaintWindow window(540, 228, "LayerE scrollbar fixture");
+  PaintWindow window(540, 228, "LayerE scrollbar fixture");
   kit::ListBrowser list(16, 16, 220, 190, nullptr, editor::EditorRole::sidebar);
   for (int i = 1; i <= 26; ++i) list.add(("Profile " + std::to_string(i) + "   Game").c_str());
   list.value(6);
@@ -287,14 +223,13 @@ void fltk_kit_scrollbar_contracts() {
   layerc::platform::set_native_high_contrast_override(false);
 #endif
   host.scroll_to(24, 46);
-  const auto captures = capture_dir();
   for (int body : {12, 14}) {
     kit::set_body(body);
     for (const auto theme : {EditorTheme::dark, EditorTheme::copper, EditorTheme::system}) {
       editor::EditorAppearance appearance;
       appearance.theme = theme;
       editor::apply_editor_appearance(appearance, window, &list);
-      check_paint(window, list, host, captures, std::string(editor::theme_name(theme)) + "-" + std::to_string(body));
+      check_paint(window, list, host);
     }
   }
   const editor::EditorAppearance appearance;
@@ -303,7 +238,7 @@ void fltk_kit_scrollbar_contracts() {
 #ifdef _WIN32
   layerc::platform::set_native_high_contrast_override(true);
   editor::apply_editor_appearance(appearance, window, &list);
-  check_paint(window, list, host, captures, "contrast");
+  check_paint(window, list, host);
 #endif
   window.hide();
   Fl::screen_scale(restore.screen, restore.scale);

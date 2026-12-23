@@ -127,6 +127,15 @@ struct LinuxAutomationEditor::Impl {
   std::string simulated_graph; // graph JSON the simulator was last reset with
   std::optional<core::GameProfile> simulated_profile;
   Pending pending{Pending::none};
+  // The focused field as typed when its edit was accepted, and the text the
+  // document gives for it. While that text stays the same, a refresh leaves the
+  // field alone: refilling it would move the cursor and change what the next
+  // key does ("0.1" is stored as 0.10000000000000001).
+  struct AcceptedText {
+    Fl_Input *field{};
+    std::string typed;
+    std::optional<std::string> stored;
+  } accepted;
   int current_view{};
   bool playing{};
   SteadyTimeout playback_timer;
@@ -505,6 +514,24 @@ struct LinuxAutomationEditor::Impl {
                           static_cast<int>(std::min(*last_json_error.begin, bound)));
     return true;
   }
+  // For something the user asked for. Autosave and typing elsewhere only report
+  // the error; taking the focus then would redirect the next key.
+  [[nodiscard]] bool apply_requested() { return app.apply_fields(false, true); }
+  void accept_pending() {
+    pending = Pending::none;
+    accepted = {};
+    for (auto *field : {name, rule_id, source, priority, target, value,
+                        static_cast<Fl_Input *>(json)})
+      if (Fl::focus() == field) accepted = {field, field->value(), std::nullopt};
+  }
+  void fill(Fl_Input &field, const std::string &text) {
+    if (accepted.field == &field && Fl::focus() == &field && accepted.typed == field.value() &&
+        accepted.stored.value_or(text) == text) {
+      accepted.stored = text;
+      return;
+    }
+    field.value(text.c_str());
+  }
   void validate_json() {
     const std::string_view text(json->value());
     const auto parsed = core::parse_automation_profile_json(text, app.session.document().profile());
@@ -592,13 +619,14 @@ struct LinuxAutomationEditor::Impl {
     if (selection.automation < 0 && graph && !graph->automations.empty())
       selection = {0, -1, -1};
     automations->clear(); nodes->clear(); rows.clear();
-    name->value(""); enabled->value(0);
+    std::string name_text;
+    enabled->value(0);
     if (graph) {
       for (const auto &item : graph->automations)
         automations->add_row(automation_label(item), profile_id + '\0' + item.id);
       if (selection.automation >= 0) {
         const auto &item = graph->automations[static_cast<std::size_t>(selection.automation)];
-        name->value(item.name.c_str()); enabled->value(item.enabled);
+        name_text = item.name; enabled->value(item.enabled);
         if (!item.rules.empty()) rows = automation_node_rows(item);
         // Actions have no stable ID. Retire their positional keys on an
         // accepted edit, not when this projection is merely repainted.
@@ -628,12 +656,13 @@ struct LinuxAutomationEditor::Impl {
     if (selection.action < 0) action_fields->deactivate();
     else action_fields->activate();
     const auto fields = graph ? automation_node_fields(*graph, selection) : AutomationNodeFields{};
-    rule_id->value(fields.rule_id.c_str()); event->value(fields.event_index);
-    source->value(fields.source_filter.c_str()); priority->value(fields.priority.c_str());
-    action->value(fields.action_kind_index); target->value(fields.target.c_str());
-    value->value(fields.value.c_str()); repeating->value(fields.repeating);
+    fill(*name, name_text);
+    fill(*rule_id, fields.rule_id); event->value(fields.event_index);
+    fill(*source, fields.source_filter); fill(*priority, fields.priority);
+    action->value(fields.action_kind_index); fill(*target, fields.target);
+    fill(*value, fields.value); repeating->value(fields.repeating);
     auto graph_json = current_graph_json();
-    json->value(display_lines(graph_json).c_str());
+    fill(*json, display_lines(graph_json));
     validation->value(automation_validation_summary(graph, document.profile()).c_str());
     if (document.automation_state() == platform::ModuleSidecarState::invalid) {
       basic->deactivate(); advanced->deactivate(); create->deactivate(); remove->deactivate();
@@ -669,7 +698,6 @@ struct LinuxAutomationEditor::Impl {
       auto parsed = core::parse_automation_profile_json(source_text, profile);
       if (const auto *failure = std::get_if<core::AutomationError>(&parsed)) {
         show_json_error(source_text, *failure);
-        (void)select_json_error();
         return "Invalid automation JSON: " + last_json_error.message;
       }
       last_json_error = {};
@@ -694,7 +722,7 @@ struct LinuxAutomationEditor::Impl {
   }
   bool edit_graph(const std::function<AutomationEditResult(std::optional<core::AutomationProfile> &)> &edit,
                   const bool repair = false) {
-    if (!app.apply_fields()) return false;
+    if (!apply_requested()) return false;
     auto next = selection;
     const auto error = app.session.edit_automation([&](auto &graph) -> std::optional<std::string> {
       const auto result = edit(graph);
@@ -746,7 +774,7 @@ struct LinuxAutomationEditor::Impl {
     if (!app.session.has_document()) return;
     if (widget == view) {
       const auto next = view->value();
-      if (!app.apply_fields()) { view->value(current_view); return; }
+      if (!apply_requested()) { view->value(current_view); return; }
       stop(); if (next != 3) stop_live();
       current_view = next; show_view(); return;
     }
@@ -802,7 +830,7 @@ struct LinuxAutomationEditor::Impl {
     if (widget == automations || widget == nodes) {
       const int chosen = static_cast<Fl_Hold_Browser *>(widget)->value() - 1;
       const auto previous = selection;
-      if (!app.apply_fields()) {
+      if (!apply_requested()) {
         automations->value(previous.automation + 1);
         for (std::size_t i = 0; i < rows.size(); ++i)
           if (rows[i].rule == previous.rule && rows[i].action == previous.action)
@@ -828,7 +856,7 @@ struct LinuxAutomationEditor::Impl {
       return;
     }
     if (widget == apply || widget == json_apply) {
-      if (app.apply_fields())
+      if (apply_requested())
         message(StatusKind::success, "Automation applied to the document. Save publishes it.");
       return;
     }
@@ -974,7 +1002,7 @@ void LinuxAutomationEditor::show() {
   if (!Fl::focus() || Fl::focus()->window() != window_.get()) window_->close_button().take_focus();
 }
 void LinuxAutomationEditor::close() {
-  if (has_pending() && !app_.apply_fields()) return;
+  if (has_pending() && !impl_->apply_requested()) return;
   hide();
 }
 void LinuxAutomationEditor::hide() {
@@ -993,6 +1021,12 @@ bool LinuxAutomationEditor::has_pending() const {
 }
 void LinuxAutomationEditor::discard_pending() {
   if (impl_) impl_->pending = Impl::Pending::none;
+}
+void LinuxAutomationEditor::accept_pending() {
+  if (impl_) impl_->accept_pending();
+}
+void LinuxAutomationEditor::select_json_error() {
+  if (impl_) (void)impl_->select_json_error();
 }
 void LinuxAutomationEditor::report_refusal(const std::string &reason) {
   // A JSON parse failure already shows the precise location and jump target.
