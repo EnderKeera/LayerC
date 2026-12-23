@@ -16,7 +16,7 @@ win.
 flowchart LR
   subgraph Windows
     LC[layerc.exe launcher<br/>opt-in signed updates] -->|starts, exits| LDW[layerd.exe]
-    EDW[layere.exe Win32 editor<br/>layere_fltk.exe FLTK preview] <-->|live-edit protocol 5<br/>framed named pipe| LDW
+    EDW[layere.exe<br/>FLTK editor] <-->|live-edit protocol 5<br/>framed named pipe| LDW
     EDW <-->|calibration protocol 2<br/>anonymous pipes| LCALW[layercal.exe]
     LDW -->|demand-launched, authenticated,<br/>Job 256 MiB, kill-on-close| LW[layerw.exe WGC worker]
     LDW -->|snapshots ≤ 64 KiB<br/>App Service LayerC.GameBar.v1| GB[Game Bar host]
@@ -68,7 +68,7 @@ flowchart TB
     iso[layerc_isolated]
     gbar[layerc_gamebar]
     dwin[layerc_daemon_windows]
-    edw[layerc_editor_ui<br/>Win32 editor]
+    edw[layerc_editor_ui<br/>retired Win32 editor, not packaged]
     fltkw[layerc_editor_fltk<br/>+ _support, _uia, _a11y]
   end
 
@@ -111,8 +111,8 @@ flowchart TB
 ```
 
 - Executables: `layerd` links `layerc_daemon_windows` or `layerc_daemon_linux`;
-  Windows `layere` links `layerc_editor_ui` and `layere_fltk` links
-  `layerc_editor_fltk`; Linux `layere` links its `layerc_editor_fltk`;
+  `layere` links its platform's `layerc_editor_fltk`; `layere_win32`, the
+  retired Windows editor, links `layerc_editor_ui` and is never installed;
   `layerctl` links `layerc_bundle` and `layerc_runtime`; Linux `layercal`
   links `layerc_x11` and Windows `layercal` links `layerc_calibration_ui`;
   `layerw` links `layerc_isolated`; `layerc.exe` is the `layerc_launcher` target.

@@ -1,4 +1,4 @@
-# Phase 0 trial: intentionally absent from Runtime installation/packaging.
+# The Windows LayerE editor, on the frontend Linux also uses.
 include(cmake/LayerCFLTKVendor.cmake)
 
 # The toolkit-side accessibility layer the Linux AT-SPI adaptor also uses.
@@ -70,9 +70,9 @@ target_link_libraries(layerc_editor_fltk PUBLIC
 layerc_win32(layerc_editor_fltk)
 
 if(LAYERC_BUILD_EDITOR)
-    add_executable(layere_fltk WIN32
+    add_executable(layere WIN32
         src/editor/fltk/platform/win32/main.cpp
-        resources/windows/layere_fltk.rc)
-    target_link_libraries(layere_fltk PRIVATE layerc_editor_fltk)
-    layerc_win32_exe(layere_fltk)
+        resources/windows/layere.rc)
+    target_link_libraries(layere PRIVATE layerc_editor_fltk)
+    layerc_win32_exe(layere)
 endif()

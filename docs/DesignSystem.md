@@ -1,8 +1,8 @@
 # LayerE Design System
 
-The visual language of LayerE. The shared kit is used by Windows
-`layere_fltk.exe` and Linux `layere` (FLTK on X11). Windows `layere.exe`
-is the existing Win32 editor. This document owns the editor look; source
+The visual language of LayerE. Windows `layere.exe` and Linux `layere` share
+one FLTK kit. The retired Win32 editor is still built from source but is
+no longer packaged. This document owns the editor look; source
 owns exact behavior. Behavior, support claims and evidence stay in
 [`README.md`](../README.md) and [`Linux.md`](Linux.md).
 
@@ -261,7 +261,7 @@ What the contrast test asserts, in every preset (`layerc_editor_tests`, and
 ### Roles
 
 People can override each role's fill, text, border, hover, selection and
-disabled colors in Tools > Appearance in both editors. The roles: `window`,
+disabled colors in Tools > Appearance. The roles: `window`,
 `toolbar` (menu bar and status strip), `sidebar` (profile list), `label`,
 `button`, `edit`, `list`, `checkbox`, `preview`, `status`. Check boxes
 and radios keep their `accent` and `on_accent` inks for checked indicators.
@@ -1469,8 +1469,8 @@ listed under [Verification](#verification).
 
 ## Implementation map
 
-The paths below are under `src/editor/fltk/`. The Win32 editor takes fixes
-only until retirement.
+The paths below are under `src/editor/fltk/`. The retired Win32
+editor takes fixes only until its source is removed.
 
 | Concern | Shared FLTK editor |
 | --- | --- |

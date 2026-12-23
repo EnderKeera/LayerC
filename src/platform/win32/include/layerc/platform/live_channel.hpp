@@ -20,13 +20,10 @@ namespace layerc::platform {
 inline constexpr wchar_t live_edit_pipe_name[] =
     L"\\\\.\\pipe\\LayerC.LayerD.LiveEdit.v3";
 
-// The editor images LayerD trusts beside itself: the Win32 editor and, until
-// the switch to one FLTK editor retires it, the FLTK editor that ships
-// next to it. Only one editor holds the live-edit pipe at a time.
-inline constexpr std::array<const wchar_t *, 2> layerc_editor_image_names{
-    L"layere.exe", L"layere_fltk.exe"};
+// The only editor image LayerD trusts beside itself.
+inline constexpr wchar_t layerc_editor_image_name[] = L"layere.exe";
 
-// True when the process runs one of the editor images from LayerD's directory.
+// True when the process runs the editor image from LayerD's directory.
 [[nodiscard]] bool is_sibling_editor_process(DWORD process_id);
 
 // True for the authenticated live-edit peer or a sibling LayerC editor image.

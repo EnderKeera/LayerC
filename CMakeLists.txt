@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(LayerC VERSION 2.7.2 LANGUAGES C CXX)
+project(LayerC VERSION 2.8.0 LANGUAGES C CXX)
 # Empty for a final release, or "preview.<n>". Package names carry it and
 # release.yml publishes only the tag v<version>[-<prerelease>]
 # (tools/release_identity.py).
-set(LAYERC_PRERELEASE "")
+set(LAYERC_PRERELEASE "preview.1")
 set(LAYERC_RELEASE_NAME "${PROJECT_VERSION}")
 if(LAYERC_PRERELEASE)
     string(APPEND LAYERC_RELEASE_NAME "-${LAYERC_PRERELEASE}")
@@ -749,12 +749,15 @@ if(WIN32 AND MSVC AND LAYERC_BUILD_GAMEBAR_HOST)
 endif()
 
 if(WIN32 AND LAYERC_BUILD_EDITOR)
-    add_executable(layere WIN32
+    # The retired Win32 frontend. It stays compiled until phase 6 of
+    # docs/EditorUnificationPlan.md removes it, is never installed, and LayerD
+    # does not trust its image name.
+    add_executable(layere_win32 WIN32
         src/editor/main.cpp
         src/editor/editor_resources.rc)
-    target_include_directories(layere PRIVATE src/editor)
-    target_link_libraries(layere PRIVATE layerc_editor_ui)
-    layerc_win32_exe(layere)
+    target_include_directories(layere_win32 PRIVATE src/editor)
+    target_link_libraries(layere_win32 PRIVATE layerc_editor_ui)
+    layerc_win32_exe(layere_win32)
 
     add_executable(layercal WIN32
         src/calibration/main.cpp
@@ -865,10 +868,8 @@ if(LAYERC_GAMEBAR_SIGNING_THUMBPRINT AND TARGET layerc_gamebar_msix)
 endif()
 
 if(WIN32)
-    # layere.exe stays the default editor; layere_fltk.exe ships beside it until
-    # the switch in docs/EditorUnificationPlan.md is approved.
     foreach(layerc_runtime_target IN ITEMS
-            layerc_launcher layerd layere layere_fltk layercal layerw)
+            layerc_launcher layerd layere layercal layerw)
         # A keyless launcher cannot bootstrap a first build, so a portable
         # ZIP configured without a release key starts via layerd.exe only.
         if(layerc_runtime_target STREQUAL "layerc_launcher" AND

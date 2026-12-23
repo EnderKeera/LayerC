@@ -39,19 +39,18 @@ HWND raise_existing_editor(const EditorImageMatch matches_image) {
         if (GetWindow(window, GW_OWNER) != nullptr)
           return TRUE;
         const auto window_type = window_class(window);
-        const wchar_t *filename{};
-        if (window_type == L"#32770" &&
-            window_text(window).ends_with(L"LayerC Editor")) {
-          filename = L"layere.exe";
-        } else if (window_type == context.fltk_class && IsWindowVisible(window) &&
-                   (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) == 0) {
-          filename = L"layere_fltk.exe";
-        } else {
+        // A Win32 editor from an earlier release has the same image name.
+        const bool win32_editor =
+            window_type == L"#32770" &&
+            window_text(window).ends_with(L"LayerC Editor");
+        const bool fltk_editor =
+            window_type == context.fltk_class && IsWindowVisible(window) &&
+            (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) == 0;
+        if (!win32_editor && !fltk_editor)
           return TRUE;
-        }
         DWORD process_id{};
         GetWindowThreadProcessId(window, &process_id);
-        if (process_id == 0 || !context.matches_image(process_id, filename))
+        if (process_id == 0 || !context.matches_image(process_id, L"layere.exe"))
           return TRUE;
         context.found = window;
         return FALSE;

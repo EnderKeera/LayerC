@@ -60,7 +60,7 @@ void second_instance_raises_fltk_window() {
            "a matching window class alone is insufficient");
     const HWND found = platform::raise_existing_editor(
         [](const DWORD process, const wchar_t *image) {
-          return process == GetCurrentProcessId() && std::wstring_view(image) == L"layere_fltk.exe";
+          return process == GetCurrentProcessId() && std::wstring_view(image) == L"layere.exe";
         });
     expect(found == window && IsIconic(window) == FALSE,
            "the shared raiser finds and restores a matching FLTK window");

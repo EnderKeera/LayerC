@@ -29,9 +29,7 @@ HANDLE make_event() {
 
 bool is_sibling_editor_process(const DWORD process_id) {
   return process_id != 0 &&
-         std::ranges::any_of(layerc_editor_image_names, [&](const wchar_t *image) {
-           return is_sibling_process_image(process_id, image);
-         });
+         is_sibling_process_image(process_id, layerc_editor_image_name);
 }
 
 bool is_layerc_editor_process(const DWORD process_id,

@@ -171,8 +171,8 @@ if(TARGET layerc_editor_fltk)
         layerc_editor_build_runtime(layerc_fltk_kit_gallery_tests)
     endif()
 endif()
-if(TARGET layere_fltk)
-    add_test(NAME layerc_windows_fltk_smoke COMMAND layere_fltk --smoke)
+if(WIN32 AND TARGET layere)
+    add_test(NAME layerc_windows_fltk_smoke COMMAND layere --smoke)
     string(SHA256 smoke_settings_id "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(layerc_windows_fltk_smoke PROPERTIES
         TIMEOUT 15 LABELS "required;editor"

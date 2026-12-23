@@ -295,19 +295,10 @@ void hub_edit_disconnect_and_shutdown() {
 }
 
 void editor_image_allowlist_is_exact() {
-  const auto &names = platform::layerc_editor_image_names;
-  const bool accepts_windows = names.size() == 2 &&
-      std::wstring_view(names[0]) == L"layere.exe" &&
-      std::wstring_view(names[1]) == L"layere_fltk.exe";
-  const auto contains = [](const std::wstring_view image) {
-    for (const auto *name : platform::layerc_editor_image_names)
-      if (std::wstring_view(name) == image) return true;
-    return false;
-  };
-  layerc::test::expect(accepts_windows && contains(L"layere.exe") &&
-                           contains(L"layere_fltk.exe") &&
-                           !contains(L"layerd.exe") && !contains(L"other.exe"),
-                       "the editor trust allowlist accepts only both editor images");
+  layerc::test::expect(
+      std::wstring_view(platform::layerc_editor_image_name) == L"layere.exe" &&
+          !platform::is_sibling_editor_process(GetCurrentProcessId()),
+      "LayerD trusts only layere.exe beside it, not another image there");
 }
 
 void hub_retry_visual_and_automation_replies() {
