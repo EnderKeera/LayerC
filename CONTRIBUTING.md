@@ -11,6 +11,7 @@ owns each decision and describes the CI and release gates.
 | Architecture, invariants, code conventions | [Project boundaries](#project-boundaries); system map in [`docs/Architecture.md`](docs/Architecture.md) |
 | Editor UI on either platform (binding design rules) | [`docs/DesignSystem.md`](docs/DesignSystem.md) |
 | Linux adapters, CLI, packaging, or physical evidence | [`docs/Linux.md`](docs/Linux.md) |
+| Wayland preview architecture, providers, and compositor evidence gaps | [`docs/Wayland.md`](docs/Wayland.md) |
 | Desktop/hardware evidence | [`docs/DesktopEvidence.md`](docs/DesktopEvidence.md) |
 | Game Bar transport, widgets, or MSIX | [`docs/GameBarCompanion.md`](docs/GameBarCompanion.md) |
 | Exact build graph or CI behavior | current `CMakeLists.txt` or affected workflow |
@@ -146,7 +147,7 @@ and manual dispatch; a newer push to a pull request cancels its older run.
 
 | Job | Gate |
 | --- | --- |
-| `workflow-lint` | `actionlint` over every workflow; design-system checker and planted-violation tests (`tools/check_design_system.py`, `tools/tests/test_design_system.py`) |
+| `workflow-lint` | `actionlint` over every workflow; design-system checker and planted-violation tests (`tools/check_design_system.py`, `tools/tests/test_design_system.py`); editor file-chooser ownership validation (`tools/tests/test_editor_file_chooser.py`) |
 | `windows-msvc` | [`build-package`](.github/actions/build-package/action.yml): `ci` preset (Ninja, sccache, unity), CTest with registration/JUnit policy, `benchmark_v22`, `benchmark_v23`, install, ZIP, artifacts |
 | `windows-analyze` | Non-unity Release build with MSVC `/analyze` for every LayerC target (compile-time only) |
 | `linux` | [`tools/ci-linux.sh`](tools/ci-linux.sh) in digest-pinned `debian:stable` and `ubuntu:24.04`: headless and required Xvfb suites, installed-binary smoke with private XDG roots, commit-bound evidence. `debian:stable` also requires the `editor` gate, installed-editor smoke and the `.deb` build/install/remove (`--editor required --package required`); `ubuntu:24.04` also requires the `editor` gate and installed-editor smoke with the pinned FLTK 1.4.5 (Ubuntu ships FLTK 1.3), without the `.deb` (`--editor required --package off`). Both record and require a hybrid X11/Wayland FLTK for the X11 editor gate. Separately, both require `--wayland required`: headless sway, private-bus and GJS fixtures, not physical compositor qualification |
@@ -154,7 +155,7 @@ and manual dispatch; a newer push to a pull request cancels its older run.
 | `publish-rolling` | `main` pushes only; needs all five jobs above and publishes the `rolling` prerelease |
 
 Every CTest gate (`windows-msvc` and the Linux
-`headless`, `x11`, `editor`, `wayland`, `dbus` and `gjs` stages) is validated by
+`headless`, `x11`, `editor`, `wayland`, `wayland-editor`, `dbus` and `gjs` stages) is validated by
 [`tools/linux_test_report.py`](tools/linux_test_report.py) against the suites
 that [`tools/test-gates.json`](tools/test-gates.json) names for it, not against
 whatever happened to be registered. A gate fails on empty runs, a required

@@ -6,8 +6,8 @@ A single-line text field: `input` fill in a 1 px `border` outline, text inset 6 
 - **Disabled:** `input` fill kept, so it still reads as a field (the code's stated intent, `editor_draw.cpp`); `divider` outline, `disabled` text. Read-only edits keep the same fill.
 - **Long values** such as an application path show their end, so the file name stays visible; the tooltip carries the full value.
 - **Size:** scaled `win-control-height` on both platforms; on Win32, at most `win-field-cap` wide.
-- **Label:** on Windows the row label sits to the left in `secondary`, shares the row height (`DialogLayout::row_label`, `SS_CENTERIMAGE`) and carries the field's access key (Profile &name); on Linux it sits above the field (`FL_ALIGN_TOP_LEFT`).
+- **Label:** in the Win32 editor, FLTK Options, and the Add/Edit overlay item dialogs, the row label sits to the left in `secondary`, shares the row height and carries the field's access key (such as Profile &name). The FLTK side label also names its field for screen readers. The remaining Linux dialogs keep their labels above the fields (`FL_ALIGN_TOP_LEFT`); the main window uses label-left rows.
 
-The consumer supplies the value, the label and the enabled state. Never round the corners or change the fill on focus: the ring is the whole focus signal.
+The consumer supplies the value, the label and the enabled state. Never round the corners or change the fill on focus: the ring is the whole focus signal. Painted by `paint_flat_frame` (Win32 editor frame) and `kit::paint_field` (FLTK on Windows and Linux; [`painters.hpp`](../../../../src/editor/fltk/kit/painters.hpp)). At rest, Win32 uses `border`; FLTK uses `control_border` of the rest fill on both platforms.
 
 The preview is a static HTML rendition of these rules; the painters named above are the source of truth. The Screens pages show it in place.

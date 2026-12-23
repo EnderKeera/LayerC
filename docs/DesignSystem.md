@@ -783,7 +783,7 @@ metrics stay unchanged.
   turns `button_hover` and the outline `text`; pressed, the fill is `pressed`.
   In FLTK, System and contrast keep the `input` fill and outline in
   `accent` on hover and press. Win32 System uses the hover fill and
-  `text` outline on hover. This is a known difference for Phase 4 review.
+  `text` outline on hover. This is a known difference between the editors.
 - **Checked:** `accent` fill and outline with an `on_accent` tick: a 2 px
   mitred line through (4, 9), (7, 12) and (12, 5) in the 16 px box. Under the
   pointer, `accent` blended 40/255 toward the check box role's `text`;

@@ -1,6 +1,6 @@
 # LayerE design system: visual reference
 
-Exported from the LayerE design system on 2026-11-16 (v2.1 draft). [`../DesignSystem.md`](../DesignSystem.md) is the source of truth; this folder shows it. When the two disagree, the document wins.
+Static HTML previews were exported from the LayerE design system on 2026-11-16 (v2.1 draft); the token table and component READMEs match [`../DesignSystem.md`](../DesignSystem.md) v2.3.2 (2026-12-19). [`../DesignSystem.md`](../DesignSystem.md) is the source of truth; this folder shows it. When the two disagree, the document wins.
 
 - [`index.html`](index.html) — every control and screen, with a Copper / Teal / Plum / Slate switch. Open it in a browser; it works offline.
 - [`tokens.json`](tokens.json) — every color, size, spacing and type token with its use. [`tokens.css`](tokens.css) is generated from it for the previews.

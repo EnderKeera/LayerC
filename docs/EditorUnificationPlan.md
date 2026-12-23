@@ -1,6 +1,6 @@
 # One LayerE editor on FLTK: migration plan
 
-**Status:** approved for trial implementation, 2026-11-16. Phase 0's gate passed on 2026-11-17 (commit `1487afc`); phase 1 is in progress. Support claims stay in [`README.md`](../README.md) and [`Linux.md`](Linux.md); design rules stay in [`DesignSystem.md`](DesignSystem.md); dated Linux editor evidence stays in [`LinuxEditorPlan.md`](LinuxEditorPlan.md).
+**Status:** approved for trial implementation, 2026-11-16. Phases 0 (`1487afc`, 2026-11-17), 1 (`2c6cb32`, 2026-11-20), 2 (`76ec7f3`, 2026-11-24), 3 (`cba38e9`, 2026-12-05), 4 (`3f4ce35`, 2026-12-21), and 7 (`cd17dc5`, 2026-12-22) passed their phase gates with green hosted `ci.yml` runs. In Phase 7, native Wayland windows stay an opt-in preview; on 2026-12-23 the user accepted its memory use above the idle and peak ceilings with libdecor's GTK plugin as a [documented limit](Linux.md#native-wayland-windows-opt-in-preview). The ceilings are unchanged, and no Wayland support claim is made. Phases 5 (tagged dual-editor prerelease) and 6 (approval-gated Win32 retirement) remain pending. Support claims stay in [`README.md`](../README.md) and [`Linux.md`](Linux.md); design rules stay in [`DesignSystem.md`](DesignSystem.md); dated Linux editor evidence stays in [`LinuxEditorPlan.md`](LinuxEditorPlan.md).
 
 ## 1. Decisions
 
@@ -177,7 +177,7 @@ Kept like the Linux matrix in [LinuxEditorPlan.md](LinuxEditorPlan.md): each Win
 Applied with the code they describe, never ahead of it:
 
 - **Metrics (D4):** the scale rule replaces `linux-input-height`, `linux-button-height`, `linux-margin` and `linux-group-gap`; Linux forms put labels beside fields, like Windows.
-- **Linux main window:** the tabbed 1080 × 790 layout and its coordinate table go; both platforms use [Windows main window](DesignSystem.md#windows-main-window), renamed "Main window". The Tabs component is retired.
+- **Linux main window:** the tabbed 1080 × 790 layout and its coordinate table go; both platforms use [Windows main window](DesignSystem.md#main-window), renamed "Main window". The Tabs component is retired.
 - **Menus (D7):** MenuBar and ContextMenu lose their Windows and Linux split.
 - **Window frame:** WindowFrame keeps DWM on Windows and the window manager's frame on Linux.
 - **Implementation map:** one FLTK column replaces the Windows and Linux columns.

@@ -327,6 +327,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_editor_accessibility_model_tests` | Toolkit-neutral editor accessibility model: validated atomic tree publication, text geometry checks, and value-copy boundaries |
 | `layerc_editor_accessibility_changes_tests` | Toolkit-neutral differences between two accessibility snapshots: additions, ordered structure, property and state changes, text/value spans, caret and selection, one focused node, window activation, announcements as occurrences, and silent geometry changes |
 | `layerc_fltk_accessibility_tree_tests` | FLTK widgets published to the toolkit-neutral accessibility tree (CTest label `editor`; on Linux under an X display): consistent snapshots, expansion and scroll state, actions, button roles, and field text equivalence, work bound and snapshots |
+| `layerc_fltk_kit_gallery_tests` | FLTK visual kit gallery (CTest label `editor`; on Linux under an X display): offscreen PNG capture and self-check of kit controls, states, dialogs, production popups, numeric refusals and overlay previews across themes and body sizes |
 
 ### Windows
 
@@ -405,6 +406,15 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_linux_x11_overlay_tests` | Shape click-through, panel geometry, monitor scaling, and painted output |
 | `layerc_linux_x11_capture_tests` | Composite/Damage capture, bounded fallback, resources, faults, and `layercal` output |
 | `layerc_linux_x11_visual_tests` | Visual demand/session integration and transition behavior |
+| `layerc_linux_bus_model_tests` | Display- and bus-free KWin/GNOME window report and GNOME overlay frame schema and bounds parsing |
+| `layerc_linux_native_visual_tests` | Display- and bus-free native visual capture seam with a fake portal factory |
+| `layerc_linux_dbus_service_tests` | Private session bus (`dbus` label): `Shell1` name ownership and conflict, `ReportWindows` sender authentication, and KWin 6 / 5.27 script load, run and unload |
+| `layerc_linux_gnome_bridge_tests` | Private session bus (`dbus` label): GNOME overlay bridge owner verification, bounded frame replacement, and bounds recovery |
+| `layerc_linux_portal_screencast_tests` | Private session bus (`dbus` label): ScreenCast portal request sequence, restore-token persistence, denial, spoofed responses, owner loss, and cancellation of pending calls |
+| `layerc_linux_bus_providers_tests` | Private session bus (`dbus` label): daemon bus-provider precedence, integration, and idle quiescence (including PipeWire when built) |
+| `layerc_linux_pipewire_capture_tests` | Optional PipeWire suite (`dbus` label): private remote stream lifecycle, file-descriptor and thread counts, partially visible window sampling, and version/config faults |
+| `layerc_linux_kwin_script_tests` | GJS fixture (`gjs` label): embedded KWin 6 / 5.27 window-reporting script behavior |
+| `layerc_linux_gnome_extension_report_tests`, `layerc_linux_gnome_extension_overlay_tests`, `layerc_linux_gnome_extension_network_tests`, `layerc_linux_gnome_extension_shell_tests`, `layerc_linux_gnome_extension_install_tests` | GJS fixtures (`gjs` label): GNOME Shell extension report coalescing and bounds, overlay frame reconciliation and authorization, lexical no-network boundary, unmodified `extension.js` glue on a private bus, and disposable-prefix datadir install |
 
 ## CI and releases
 
@@ -577,7 +587,10 @@ interactive cleanup command.
 Each document has a narrow owner; open the one that matches the task instead of
 treating the list as a required reading stack.
 
+- [`docs/Architecture.md`](docs/Architecture.md) — whole-system map of processes, CMake libraries, daemon data flow, Linux display seam, storage, and delivery.
+- [`docs/DesignSystem.md`](docs/DesignSystem.md) — binding LayerE editor design system, tokens, geometry, components, and verification rules.
 - [`docs/Linux.md`](docs/Linux.md) — Linux support, commands, packaging, permissions, and evidence.
+- [`docs/Wayland.md`](docs/Wayland.md) — V2.7 Wayland preview architecture, provider contracts, and compositor evidence gaps.
 - [`docs/DesktopEvidence.md`](docs/DesktopEvidence.md) — submitting desktop and hardware test evidence to pull requests.
 - [`docs/GameBarCompanion.md`](docs/GameBarCompanion.md) — Game Bar architecture and invariants.
 - [`docs/GameBarCompanion.audit.md`](docs/GameBarCompanion.audit.md) — V2.4 release-evidence record.

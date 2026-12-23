@@ -505,7 +505,7 @@ Root containers drop only the sway fixture to their existing unprivileged
 | Environment | Observed automated evidence | Not established |
 | --- | --- | --- |
 | Headless sway/pixman | Native output, foreign-toplevel and click-through layer-shell tests with scale 1/2; XWayland editor walkthrough (5/5); opt-in native editor windows, popups and accessibility geometry | Physical outputs/GPU, all wlroots-family compositors, real games |
-| X11/Xvfb | Existing daemon suites, installed smokes, editor walkthrough (30/30) | Physical GNOME Xorg/KDE X11, real input/gamepad/HiDPI desktops |
+| X11/Xvfb | Existing daemon suites, installed smokes, editor walkthrough (39/39) | Physical GNOME Xorg/KDE X11, real input/gamepad/HiDPI desktops |
 | KWin | Private-bus script load/run/unload/authentication and GJS script fixtures | Real Plasma/KWin 5/6, fullscreen stacking, native portal consent |
 | GNOME | GJS pure modules and unmodified glue with fake Shell/Mutter objects on a private bus; real GNOME Shell 48 (headless, owned private session) for portal consent | Host GNOME 45–50 desktops, host extension enablement, fullscreen stacking, accessibility user study |
 | ScreenCast/PipeWire | Fake portal sequencing/denial/owner loss and private local PipeWire stream lifecycle; real xdg-desktop-portal-gnome source picker deny/cancel/revoke against the product client (`tools/linux-portal-consent-tests.sh`) | KDE portal consent, decoded frames from a real portal stream, physical capture/GPU performance |

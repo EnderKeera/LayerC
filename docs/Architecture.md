@@ -114,9 +114,13 @@ flowchart TB
   Windows `layere` links `layerc_editor_ui` and `layere_fltk` links
   `layerc_editor_fltk`; Linux `layere` links its `layerc_editor_fltk`;
   `layerctl` links `layerc_bundle` and `layerc_runtime`; Linux `layercal`
-  links `layerc_x11`; `layerw` links `layerc_isolated`; `layerc.exe` is the
-  `layerc_launcher` target. `layerc_manifest` is a build-time tool that never
-  ships.
+  links `layerc_x11` and Windows `layercal` links `layerc_calibration_ui`;
+  `layerw` links `layerc_isolated`; `layerc.exe` is the `layerc_launcher` target.
+  `layerc_manifest` is a build-time tool that never ships.
+- Additional editor and calibration static libraries in `CMakeLists.txt` include
+  shared `layerc_editor_color`, `layerc_calibration_model` and
+  `layerc_editor_accessibility`, plus Windows `layerc_editor_live`,
+  `layerc_editor_contrast` and `layerc_calibration_ui`.
 - The Windows FLTK targets are defined in `cmake/WindowsEditorFLTK.cmake`, the
   Linux ones in `cmake/LinuxEditorGUI.cmake`, and the Wayland, bus and evdev
   adapters in `cmake/LayerCLinuxWayland.cmake`, `cmake/LayerCLinuxBus.cmake`
