@@ -124,7 +124,9 @@ void drive_modal(void *data) {
       modal->hide();
       return;
     }
-    XSetInputFocus(display, fl_xid(modal), RevertToParent, CurrentTime);
+    // The parent is the root window: reverting there would leave every later
+    // client on this display without the keyboard focus.
+    XSetInputFocus(display, fl_xid(modal), RevertToPointerRoot, CurrentTime);
     XSync(display, False);
     state.drive(*modal);
     state.delivered = true;
