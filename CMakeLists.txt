@@ -787,25 +787,42 @@ if(MINGW)
     endforeach()
 endif()
 
+# The runtime of the Visual Studio that compiles this build: the programs need
+# one at least as new as their compiler. Packages carry these files beside the
+# programs, so nobody has to install the redistributable.
+set(LAYERC_MSVC_RUNTIME_DLLS msvcp140.dll vcruntime140.dll vcruntime140_1.dll)
+set(LAYERC_MSVC_REDIST_DIR)
+if(MSVC)
+    cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH _msvc_bin)
+    cmake_path(SET _msvc_redist NORMALIZE "${_msvc_bin}/../../../../../../Redist/MSVC")
+    file(GLOB _msvc_redist_dirs LIST_DIRECTORIES true
+        "${_msvc_redist}/*/x64/Microsoft.VC*.CRT")
+    list(SORT _msvc_redist_dirs COMPARE NATURAL ORDER DESCENDING)
+    foreach(_redist IN LISTS _msvc_redist_dirs)
+        set(_redist_complete TRUE)
+        foreach(_dll IN LISTS LAYERC_MSVC_RUNTIME_DLLS)
+            if(NOT EXISTS "${_redist}/${_dll}")
+                set(_redist_complete FALSE)
+            endif()
+        endforeach()
+        if(_redist_complete)
+            set(LAYERC_MSVC_REDIST_DIR "${_redist}")
+            break()
+        endif()
+    endforeach()
+    if(LAYERC_MSVC_REDIST_DIR)
+        message(STATUS "Packaged Visual C++ runtime: ${LAYERC_MSVC_REDIST_DIR}")
+    else()
+        message(WARNING "No x64 Visual C++ runtime under ${_msvc_redist}; packages will lack it")
+    endif()
+endif()
+
 set(LAYERC_GAMEBAR_SIGNING_THUMBPRINT "" CACHE STRING
     "Public thumbprint of the CurrentUser My certificate for opt-in Game Bar MSIX signing")
 
 if(TARGET layerc_gamebar_host)
     find_program(LAYERC_MAKEAPPX makeappx.exe
         HINTS "${LAYERC_WINSDK_ROOT}/bin/${LAYERC_WINSDK_VER}/x64")
-    file(GLOB LAYERC_MSVC_REDIST_DIRS LIST_DIRECTORIES true
-        "C:/Program Files/Microsoft Visual Studio/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT"
-        "C:/Program Files (x86)/Microsoft Visual Studio/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT")
-    list(SORT LAYERC_MSVC_REDIST_DIRS ORDER DESCENDING)
-    set(LAYERC_MSVC_REDIST_DIR)
-    foreach(_redist IN LISTS LAYERC_MSVC_REDIST_DIRS)
-        if(EXISTS "${_redist}/msvcp140.dll" AND
-           EXISTS "${_redist}/vcruntime140.dll" AND
-           EXISTS "${_redist}/vcruntime140_1.dll")
-            set(LAYERC_MSVC_REDIST_DIR "${_redist}")
-            break()
-        endif()
-    endforeach()
     if(NOT LAYERC_MAKEAPPX)
         message(STATUS "makeappx not found; unsigned Game Bar MSIX target is not configured")
     elseif(NOT LAYERC_MSVC_REDIST_DIR)
@@ -890,6 +907,11 @@ if(WIN32)
 
     if(MINGW AND LAYERC_MINGW_RUNTIME_DLLS)
         install(FILES ${LAYERC_MINGW_RUNTIME_DLLS}
+            DESTINATION . COMPONENT Runtime)
+    elseif(LAYERC_MSVC_REDIST_DIR)
+        list(TRANSFORM LAYERC_MSVC_RUNTIME_DLLS PREPEND "${LAYERC_MSVC_REDIST_DIR}/"
+            OUTPUT_VARIABLE layerc_msvc_runtime_files)
+        install(FILES ${layerc_msvc_runtime_files}
             DESTINATION . COMPONENT Runtime)
     endif()
 else()

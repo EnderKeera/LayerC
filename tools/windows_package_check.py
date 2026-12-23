@@ -2,8 +2,9 @@
 """Check a built LayerC Windows ZIP before anything publishes it.
 
 The package must hold exactly the shipped programs, so a retired or missing
-editor fails the build, and the third-party notices, all under one folder named
-after the ZIP. Exits non-zero on failure.
+editor fails the build, exactly the Visual C++ runtime they load, and the
+third-party notices, all under one folder named after the ZIP. Exits non-zero
+on failure.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import zipfile
 from pathlib import Path
 
 PROGRAMS = ("layerc.exe", "layercal.exe", "layerd.exe", "layere.exe", "layerw.exe")
+RUNTIME = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 NOTICES = (
     "THIRD_PARTY_NOTICES.md",
     "licenses/fltk/COPYING",
@@ -33,10 +35,11 @@ def check(package: Path) -> list[str]:
         failures.append(f"files outside {root}: {', '.join(outside)}")
     names = [entry.filename.removeprefix(root) for entry in files]
     # Every depth counts: an executable in a subfolder still ships.
-    programs = sorted(name for name in names if name.lower().endswith(".exe"))
-    if programs != sorted(PROGRAMS):
-        failures.append(f"programs are {', '.join(programs) or 'missing'}; "
-                        f"expected {', '.join(PROGRAMS)}")
+    for suffix, expected in ((".exe", PROGRAMS), (".dll", RUNTIME)):
+        found = sorted(name for name in names if name.lower().endswith(suffix))
+        if found != sorted(expected):
+            failures.append(f"{suffix} files are {', '.join(found) or 'missing'}; "
+                            f"expected {', '.join(expected)}")
     empty = sorted(entry.filename for entry in files if entry.file_size == 0)
     if empty:
         failures.append(f"empty files: {', '.join(empty)}")
@@ -57,7 +60,7 @@ def main() -> int:
     for failure in failures:
         print(f"error: {package.name}: {failure}", file=sys.stderr)
     if not failures:
-        print(f"{package.name}: {', '.join(PROGRAMS)}")
+        print(f"{package.name}: {', '.join(PROGRAMS + RUNTIME)}")
     return 1 if failures else 0
 
 

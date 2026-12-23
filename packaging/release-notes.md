@@ -8,9 +8,8 @@ LayerD if it is running, extract the ZIP to a new folder, and start `layerd.exe`
 from there. Do not start the ZIP's `layerc.exe`: it is the launcher for installed
 final releases and does not run this preview.
 
-The programs need the Microsoft Visual C++ 2015-2022 Redistributable (x64). If
-Windows reports a missing `MSVCP140.dll` or `VCRUNTIME140.dll`, install it from
-https://aka.ms/vs/17/release/vc_redist.x64.exe.
+Keep all the extracted files together. The ZIP now includes the Microsoft Visual
+C++ runtime files the programs need, so you do not have to install them.
 
 To go back, exit LayerD and LayerE and start 2.7.2 again. On the same PC it opens
 your existing profiles, so you do not need to export them. Back up

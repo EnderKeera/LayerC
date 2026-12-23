@@ -1,6 +1,6 @@
 # Third-party notices
 
-This file records vendored-code notices only.
+This file records vendored code and the runtime files packages redistribute.
 
 ## miniz 3.1.2
 
@@ -17,9 +17,8 @@ General Public License, version 2, with the FLTK exception permitting static
 linking. The unmodified snapshot also retains upstream bundled image
 libraries and their notices in `jpeg/`, `png/` and `zlib/`.
 
-The Windows FLTK trial statically links only the base FLTK library, without
-OpenGL or the image libraries; it is not yet installed or shipped. The
-existing Win32 editor is unchanged. Native Linux uses the distribution's
+The Windows `layere.exe` statically links only the base FLTK library, without
+OpenGL or the image libraries. Native Linux uses the distribution's
 FLTK (1.4 or later); a Linux source build on a distribution without it
 statically links the same base library from this snapshot, and the Flatpak
 builds the checksum-pinned 1.4.5 archive.
@@ -98,3 +97,11 @@ For `text-input-unstable-v3.xml`:
     AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
     ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
     THIS SOFTWARE.
+
+## Microsoft Visual C++ runtime
+
+Windows packages built with MSVC carry unmodified copies of `msvcp140.dll`,
+`vcruntime140.dll` and `vcruntime140_1.dll` from the redistributable folder of
+the Visual Studio that built them. Microsoft owns them and licenses them for
+redistribution with programs built by Visual Studio; LayerC's license does not
+apply to them.

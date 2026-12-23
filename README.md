@@ -145,7 +145,8 @@ calibration, and hardware evidence are documented in [`docs/Linux.md`](docs/Linu
 
 ## Windows launcher and updates (v2.6b)
 
-The portable Windows ZIP starts LayerC via `layerd.exe`. It also contains
+The portable Windows ZIP starts LayerC via `layerd.exe` and carries the
+Microsoft Visual C++ runtime files its programs load. It also contains
 `layerc.exe` when `LAYERC_UPDATE_PUBLIC_KEY` is non-empty, which by default it
 is: CMake reads the committed release key from
 `packaging/windows/update-signing-key.hex`. The launcher and its tests are built
