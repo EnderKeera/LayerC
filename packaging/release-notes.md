@@ -35,7 +35,8 @@ your existing profiles, so you do not need to export them. Back up
 - To take such a profile to 2.7.2 on another PC, use File > Export JSON... and put
   the file in that PC's `%LOCALAPPDATA%\LayerC\profiles` folder. The JSON holds
   only the base profile: automation, visual triggers and companion settings are
-  left out.
+  left out. If that PC already has the profile, replace its file. Two files with
+  the same profile ID stop LayerC from loading profiles.
 
 ## Linux
 
