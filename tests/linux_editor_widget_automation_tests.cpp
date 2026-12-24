@@ -1,10 +1,12 @@
 #include "linux_editor_widget_fixture.hpp"
 #include "accessible_widgets.hpp"
 #include "automation_graph.hpp"
+#include "kit/access_keys.hpp"
 
 #include <FL/Fl_Scrollbar.H>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <fstream>
 #include <vector>
@@ -25,14 +27,14 @@ void automation_views_fit_the_minimum_width(editor::EditorApp &app) {
   auto *content = editor::EditorAppTestAccess::automation(app)->group();
   auto *viewport = content->parent();
   auto *close = find_control(window, "Close");
-  auto &speed = automation_control<Fl_Choice>(app, "Speed");
+  auto &speed = automation_control<Fl_Choice>(app, "Playback speed");
   if (!expect(viewport && viewport != &window && close, "the content scrolls above the action row"))
     return;
   constexpr const char *names[]{"Basic", "Simulator", "Advanced JSON", "Live trace"};
   for (int index = 0; index < 4; ++index) {
     const std::string name = names[index];
     select_automation_view(app, index);
-    expect((speed.visible_r() != 0) == (index == 1), name + ": Speed shows only in the Simulator view");
+    expect((speed.visible_r() != 0) == (index == 1), name + ": Playback speed shows only in the Simulator view");
     int minimum_width = 0, minimum_height = 0;
     expect(window.get_size_range(&minimum_width, &minimum_height) && minimum_width > 0 &&
                minimum_width <= window.w(),
@@ -75,6 +77,81 @@ void automation_views_fit_the_minimum_width(editor::EditorApp &app) {
              close->x() + close->w() == wide - editor::kit::metric(editor::kit::Metric::margin) &&
              close->y() + close->h() == tall - editor::kit::metric(editor::kit::Metric::margin),
          "a grown Automation window keeps its size between views, with Close at its bottom right");
+  select_automation_view(app, 0);
+}
+
+// The access keys of the visible, active controls in alphabetical order, one
+// letter per control, so a shared key shows twice.
+std::string active_access_keys(const Fl_Group &group) {
+  std::string keys;
+  for (int i = 0; i < group.children(); ++i) {
+    auto *child = group.child(i);
+    if (!child->visible_r() || !child->active_r()) continue;
+    if (const auto key = child->shortcut_label() ? Fl_Widget::label_shortcut(child->label()) : 0U;
+        key != 0 && key < 0x80)
+      keys += static_cast<char>(std::tolower(static_cast<int>(key)));
+    if (const auto *nested = child->as_group()) keys += active_access_keys(*nested);
+  }
+  std::sort(keys.begin(), keys.end());
+  return keys;
+}
+
+void automation_access_keys_are_unique(editor::EditorApp &app) {
+  auto &window = *editor::EditorAppTestAccess::automation_window(app);
+  // Select an action: only then is every Basic control active.
+  automation_control<Fl_Choice>(app, "Starter preset").value(1);
+  automation_control<Fl_Button>(app, "New automation").do_callback();
+  auto &nodes = automation_control<Fl_Hold_Browser>(app, "Rules and actions");
+  const auto &target = automation_control<Fl_Input>(app, "Action target");
+  for (int row = 1; row <= nodes.size() && !target.active_r(); ++row) {
+    nodes.value(row);
+    nodes.do_callback();
+  }
+  expect(target.active_r() != 0, "the preset has an action to select");
+
+  constexpr std::pair<const char *, const char *> views[]{{"Basic", "abcdegiklmnoprstuvwy"},
+                                                           {"Simulator", "defikmoprstuvwy"},
+                                                           {"Advanced JSON", "djmopvwy"},
+                                                           {"Live trace", "cmoprvw"}};
+  for (int index = 0; index < 4; ++index) {
+    select_automation_view(app, index);
+    const auto &[name, expected] = views[index];
+    const auto keys = active_access_keys(window);
+    expect(std::adjacent_find(keys.begin(), keys.end()) == keys.end(),
+           std::string(name) + ": no two active controls share an access key: " + keys);
+    expect(keys == expected, std::string(name) + ": the access keys are " + expected + ": " + keys);
+  }
+
+  select_automation_view(app, 1);
+  auto &play = automation_control<Fl_Button>(app, "Play");
+  play.do_callback();
+  const auto playing = active_access_keys(window);
+  expect(visible_text(play) == "Pause" && playing == "adefikmoprstuvw",
+         "Pause has its own access key while the simulator plays: " + playing);
+  select_automation_view(app, 0);
+  select_automation_view(app, 1);
+
+  auto &speed = automation_control<Fl_Choice>(app, "Playback speed");
+  find_control(window, "Close")->take_focus();
+  const auto before_key = Fl::e_keysym;
+  const auto before_state = Fl::e_state;
+  auto *const before_text = Fl::e_text;
+  const auto before_length = Fl::e_length;
+  char text[]{'k', '\0'};
+  Fl::e_keysym = 'k';
+  Fl::e_state = FL_ALT;
+  Fl::e_text = text;
+  Fl::e_length = 1;
+  const int handled = window.handle(FL_SHORTCUT);
+  Fl::e_keysym = before_key;
+  Fl::e_state = before_state;
+  Fl::e_text = before_text;
+  Fl::e_length = before_length;
+  expect(handled != 0 && Fl::focus() == &speed, "Alt+K focuses the Playback speed choice");
+#ifndef _WIN32
+  expect(editor::kit::access_key_cues(&window) == editor::kit::AccessKeyCues::shown,
+         "Linux always underlines the access keys");
+#endif
   select_automation_view(app, 0);
 }
 } // namespace
@@ -254,6 +331,7 @@ void automation_tool_window_lifecycle() {
   app.command(editor::EditorCommand::automation);
   expect(automation.shown() && automation.group() == page, "reopening reuses the built controls");
   automation_views_fit_the_minimum_width(app);
+  automation_access_keys_are_unique(app);
   editor::EditorAppTestAccess::window(app).hide();
   automation.hide();
 }
@@ -317,22 +395,22 @@ void automation_json_and_simulator_lifetime() {
   expect(std::string(state.value()).find("Events: 1/2") == 0, "a valid event appends at virtual time");
   auto &play = automation_control<Fl_Button>(app, "Play");
   play.do_callback();
-  expect(std::string(play.label()) == "Pause", "Play owns its scheduled timeout");
+  expect(visible_text(play) == "Pause", "Play owns its scheduled timeout");
   view.value(0); view.do_callback();
-  expect(std::string(play.label()) == "Play", "leaving the simulator cancels playback immediately");
+  expect(visible_text(play) == "Play", "leaving the simulator cancels playback immediately");
   const auto before_wait = std::string(state.value());
   Fl::wait(.05);
   expect(std::string(state.value()) == before_wait,
          "a hidden simulator cannot keep advancing on an orphaned timeout");
   view.value(1); view.do_callback();
-  automation_control<Fl_Choice>(app, "Speed").value(2);
+  automation_control<Fl_Choice>(app, "Playback speed").value(2);
   play.do_callback();
   // A monotonic deadline, not an iteration count: Fl::wait returns early on
   // any message, and a loaded runner can delay the 25 ms tick.
   for (const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-       std::string(play.label()) == "Pause" && std::chrono::steady_clock::now() < end;)
+       visible_text(play) == "Pause" && std::chrono::steady_clock::now() < end;)
     Fl::wait(.02);
-  expect(std::string(play.label()) == "Play" && std::string(state.value()).find("Events: 2/2") == 0,
+  expect(visible_text(play) == "Play" && std::string(state.value()).find("Events: 2/2") == 0,
          "playback consumes the remaining event and becomes idle without polling");
   automation_control<Fl_Button>(app, "Reset").do_callback();
   play.do_callback();

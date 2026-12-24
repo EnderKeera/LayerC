@@ -75,7 +75,13 @@ public:
   // and redo never restore the saved snapshot; a commit rebases it again.
   void forget_saved() noexcept { saved_.reset(); }
 
-  void end_text_coalescing() noexcept { coalescing_text_ = false; }
+  // Ends a run of coalesced edits. A run that finished where it began changed
+  // nothing, so it leaves no undo step.
+  void end_text_coalescing() {
+    if (std::exchange(coalescing_text_, false) && !undo_.empty() &&
+        materialize(undo_.back()) == baseline_)
+      undo_.pop_back();
+  }
 
   [[nodiscard]] bool
   is_baseline(const layerc::core::GameProfile &profile,

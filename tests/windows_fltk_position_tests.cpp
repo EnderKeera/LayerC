@@ -159,7 +159,8 @@ int preview_event(editor::PanelPreview &preview, const int event, const int x, c
   return handled;
 }
 
-// Where to press the first panel, and a different place to drag it to.
+// Where to press the first panel, a different place to drag it to, and the
+// anchor that keeps the pressed point of the panel under the pointer.
 struct DragPath {
   int from_x{}, from_y{}, x{}, y{};
   editor::Anchor moved;
@@ -189,7 +190,11 @@ std::optional<DragPath> drag_path(Fixture &fixture) {
       static_cast<int>(geometry.size.width * frame.scale),
       static_cast<int>(geometry.size.height * frame.scale));
   const int x = frame.x + frame.width / 3, y = frame.y + frame.height / 2;
-  return DragPath{origin.x + 1, origin.y + 1, x, y, editor::anchor_at(frame, x, y)};
+  const auto centre =
+      editor::placed_origin(frame, view.panel.anchor_x, view.panel.anchor_y, 0, 0);
+  const int from_x = origin.x + 1, from_y = origin.y + 1;
+  return DragPath{from_x, from_y, x, y,
+                  editor::anchor_at(frame, x - (from_x - centre.x), y - (from_y - centre.y))};
 }
 
 void begin_toggle_and_preview_drag() {

@@ -76,7 +76,7 @@ class Combo(AutomationWalk):
         combos = 2 if self.duplicate else 1
         tree: list[dict[str, Any]] = []
         for _ in range(combos):
-            tree.append({"role": "combo box", "name": "Speed", "depth": 3})
+            tree.append({"role": "combo box", "name": "Playback speed", "depth": 3})
             tree += [{"role": "menu item", "name": str(i), "depth": 5,
                       "selected": i == self.selected} for i in range(3)]
         return tree
@@ -93,17 +93,18 @@ class Combo(AutomationWalk):
 class ComboSelectionTests(unittest.TestCase):
     def test_moves_relative_to_the_exported_selection(self) -> None:
         combo = Combo(selected=2, moves=True)
-        combo.automation_choice("Speed", 0, "speed")
+        combo.automation_choice("Playback speed", 0, "speed")
         self.assertEqual(combo.keys, ["Up", "Up", "Return"])
         self.assertEqual(combo.selected, 0)
 
     def test_unchanged_or_ambiguous_selection_fails(self) -> None:
         with self.assertRaisesRegex(AssertionError, "did not select"):
-            Combo(selected=0, moves=False).automation_choice("Speed", 2, "speed")
+            Combo(selected=0, moves=False).automation_choice("Playback speed", 2, "speed")
         with self.assertRaisesRegex(AssertionError, "ambiguous"):
-            Combo(selected=0, moves=True, duplicate=True).automation_choice("Speed", 1, "speed")
+            Combo(selected=0, moves=True, duplicate=True).automation_choice(
+                "Playback speed", 1, "speed")
         with self.assertRaisesRegex(AssertionError, "no single selection"):
-            Combo(selected=0, moves=True).automation_choice("Speed", 3, "speed")
+            Combo(selected=0, moves=True).automation_choice("Playback speed", 3, "speed")
 
 
 if __name__ == "__main__":

@@ -42,6 +42,7 @@
         "layerc_windows_fltk_model_tests",
         "layerc_windows_fltk_notification_tests",
         "layerc_windows_fltk_on_window_tests",
+        "layerc_windows_fltk_parity_tests",
         "layerc_windows_fltk_patterns_tests",
         "layerc_windows_fltk_position_tests",
         "layerc_windows_fltk_session_tests",

@@ -349,6 +349,80 @@ void RowFlow::block_to_bottom(Fl_Widget *widget, const int min_height) {
   block(widget, height);
 }
 
+// The main window's rows measured at one client width, moving nothing.
+struct MainMeasure {
+  int sidebar_w{}, detail_left{}, row_w{}, slot_w{}, probe_w{};
+  bool wide{}, two_columns{};
+  int min_list{}, fields_h{}, slot1_h{}, visual_h{}, panel_h{}, top_h{}, settings_h{};
+  int list_top{}, detail_h{};
+
+  [[nodiscard]] static MainMeasure at(EditorApp &app, int width);
+};
+
+MainMeasure MainMeasure::at(EditorApp &app, const int width) {
+  const int margin = kit::metric(kit::Metric::margin);
+  const int gap_main = kit::metric(kit::Metric::gap_main);
+  const int section_gap = kit::metric(kit::Metric::section_gap);
+  MainMeasure m;
+  m.min_list = app.cooldown_page_->list_region_minimum();
+  m.sidebar_w = std::clamp(width / 5, kit::metric(kit::Metric::sidebar_min),
+                           kit::metric(kit::Metric::sidebar_max));
+  m.detail_left = margin + m.sidebar_w + gap_main;
+  m.row_w = width - m.detail_left - margin;
+  if (m.row_w <= 0) return m;
+
+  m.slot_w = main_slot_width(width, margin, m.detail_left, gap_main);
+  m.wide = main_layout_wide(width, m.slot_w, kit::metric(kit::Metric::preview_from),
+                            kit::metric(kit::Metric::slot_min));
+  if (m.wide) {
+    // The preview corner shows the default Actual size strip and the
+    // position controls need their row under it; keep the list region at
+    // least twice the strip height plus that row (bounded: the default
+    // bar only, enlarged bars keep their existing growth behavior).
+    // Both overlay paddings belong to the default one-bar strip height
+    // (panel_geometry adds them; spelled out here to avoid allocation).
+    const int strip_h = static_cast<int>(core::BarAppearance{}.height) +
+                        2 * core::overlay_metrics.padding +
+                        kit::metric(kit::Metric::profile_row) +
+                        kit::metric(kit::Metric::gap_dialog);
+    m.min_list = std::max(m.min_list, 2 * strip_h + section_gap +
+                                          kit::metric(kit::Metric::row_pitch) +
+                                          kit::metric(kit::Metric::control_height));
+  }
+  m.two_columns = !m.wide && m.row_w - gap_main >= kit::scaled(480);
+  m.probe_w = m.wide ? m.slot_w : (m.two_columns ? (m.row_w - gap_main) / 2 : m.row_w);
+
+  const auto measure = [](const int w, auto &&place_into) {
+    RowFlow flow(0, 0, w, false);
+    place_into(flow);
+    return flow.y();
+  };
+  // A hidden slot group (a non-cooldown panel item is selected) takes no
+  // room in either pass; its widgets keep their values untouched.
+  const auto shown = [](const Fl_Group *group) { return group != nullptr && group->visible() != 0; };
+  if (shown(app.cooldown_page_->fields_group()))
+    m.fields_h = measure(m.probe_w, [&](RowFlow &f) { app.cooldown_page_->place_fields(f); });
+  m.slot1_h = m.fields_h;
+  if (shown(app.binding_page_->group()))
+    m.slot1_h += section_gap + measure(m.probe_w, [&](RowFlow &f) { app.binding_page_->place(f); });
+  if (shown(app.visual->group()))
+    m.visual_h = measure(m.probe_w, [&](RowFlow &f) { app.visual->place(f); });
+  m.panel_h = measure(m.probe_w, [&](RowFlow &f) { app.panel_page_->place(f, !m.wide); });
+  m.top_h = measure(m.row_w, [&](RowFlow &f) { app.profile_page_->place(f); });
+
+  if (m.wide)
+    m.settings_h = std::max({m.slot1_h, m.visual_h, m.panel_h});
+  else if (m.two_columns)
+    m.settings_h = std::max(m.slot1_h + section_gap + m.visual_h, m.panel_h);
+  else
+    m.settings_h = m.slot1_h + section_gap + m.visual_h + section_gap + m.panel_h;
+
+  m.list_top = margin + m.top_h + section_gap;
+  m.detail_h = m.list_top + m.min_list + gap_main + m.settings_h + section_gap +
+               app.status_pane_->footer_height() + margin;
+  return m;
+}
+
 int layout_main_window(EditorApp &app) {
   Fl_Scroll *content = app.content;
   if (content == nullptr)
@@ -366,35 +440,17 @@ int layout_main_window(EditorApp &app) {
   const int section_gap = kit::metric(kit::Metric::section_gap);
   const int control_h = kit::metric(kit::Metric::control_height);
   const int row_pitch = kit::metric(kit::Metric::row_pitch);
-  int min_list = app.cooldown_page_->list_region_minimum();
 
-  const int vw = std::max(content->w(), kit::scaled(main_client_min_width));
+  const int narrow_w = kit::scaled(main_client_min_width);
+  const int vw = std::max(content->w(), narrow_w);
   const int vh = content->h();
-  const int sidebar_w =
-      std::clamp(vw / 5, kit::metric(kit::Metric::sidebar_min), kit::metric(kit::Metric::sidebar_max));
-  const int detail_left = margin + sidebar_w + gap_main;
-  const int row_w = vw - detail_left - margin;
-  if (row_w <= 0)
+  const auto size = MainMeasure::at(app, vw);
+  if (size.row_w <= 0)
     return vh;
-
-  const int slot_w3 = main_slot_width(vw, margin, detail_left, gap_main);
-  const bool wide = main_layout_wide(vw, slot_w3, kit::metric(kit::Metric::preview_from),
-                                     kit::metric(kit::Metric::slot_min));
-  if (wide) {
-    // The preview corner shows the default Actual size strip and the
-    // position controls need their row under it; keep the list region at
-    // least twice the strip height plus that row (bounded: the default
-    // bar only, enlarged bars keep their existing growth behavior).
-    // Both overlay paddings belong to the default one-bar strip height
-    // (panel_geometry adds them; spelled out here to avoid allocation).
-    const int strip_h = static_cast<int>(core::BarAppearance{}.height) +
-                        2 * core::overlay_metrics.padding +
-                        kit::metric(kit::Metric::profile_row) +
-                        kit::metric(kit::Metric::gap_dialog);
-    min_list = std::max(min_list, 2 * strip_h + section_gap + row_pitch + control_h);
-  }
-  const bool two_columns = !wide && row_w - gap_main >= kit::scaled(480);
-  const int probe_w = wide ? slot_w3 : (two_columns ? (row_w - gap_main) / 2 : row_w);
+  app.window.set_stacked_height(
+      bar_h + (vw == narrow_w ? size : MainMeasure::at(app, narrow_w)).detail_h);
+  const auto [sidebar_w, detail_left, row_w, slot_w3, probe_w, wide, two_columns, min_list,
+              fields_h, slot1_h, visual_h, panel_h, top_h, settings_h, list_top, detail_h] = size;
 
   ProfilePage &profile = *app.profile_page_;
   CooldownPage &cooldown = *app.cooldown_page_;
@@ -406,45 +462,19 @@ int layout_main_window(EditorApp &app) {
   const bool binding_shown =
       binding.group() != nullptr && binding.group()->visible() != 0;
 
-  const auto measure = [&](const int w, auto &&place_into) {
-    RowFlow flow(0, 0, w, false);
-    place_into(flow);
-    return flow.y();
-  };
-  // A hidden slot group (a non-cooldown panel item is selected) takes no
-  // room in either pass; its widgets keep their values untouched.
   const bool fields_shown =
       cooldown.fields_group() != nullptr && cooldown.fields_group()->visible() != 0;
   const bool visual_shown =
       visual.group() != nullptr && visual.group()->visible() != 0;
-  const int fields_h = fields_shown
-      ? measure(probe_w, [&](RowFlow &f) { cooldown.place_fields(f); }) : 0;
-  const int binding_h =
-      binding_shown ? measure(probe_w, [&](RowFlow &f) { binding.place(f); }) : 0;
-  const int slot1_h = fields_h + (binding_shown ? section_gap + binding_h : 0);
-  const int visual_h = visual_shown
-      ? measure(probe_w, [&](RowFlow &f) { visual.place(f); }) : 0;
-  const int panel_h = measure(probe_w, [&](RowFlow &f) { panel.place(f, !wide); });
-  const int top_h = measure(row_w, [&](RowFlow &f) { profile.place(f); });
-
-  int settings_h = 0;
-  if (wide)
-    settings_h = std::max({slot1_h, visual_h, panel_h});
-  else if (two_columns)
-    settings_h = std::max(slot1_h + section_gap + visual_h, panel_h);
-  else
-    settings_h = slot1_h + section_gap + visual_h + section_gap + panel_h;
 
   const int footer_h = status.footer_height();
-  const int list_top = margin + top_h + section_gap;
   const int sidebar_needed = margin + control_h + section_gap + label_reserve(app.profiles) +
                              kit::scaled(84) + section_gap +
                              panel.items().minimum_height(sidebar_w) + section_gap +
                              control_h * 2 + section_gap + row_pitch * 2 + section_gap +
                              row_pitch * 3;
   const int needed_h =
-      std::max(list_top + min_list + gap_main + settings_h + section_gap + footer_h + margin,
-               sidebar_needed + section_gap + footer_h + margin);
+      std::max(detail_h, sidebar_needed + section_gap + footer_h + margin);
   const int content_h = std::max(vh, needed_h);
   const int footer_top = content_h - margin - footer_h;
   const int settings_top =
@@ -613,9 +643,11 @@ void EditorWindow::check_viewport(void *data) {
   }
   const int screen = win.screen_num();
   const float scale = Fl::screen_scale(screen);
-  if (screen == win.fitted_screen_ && scale == win.fitted_scale_) return;
+  const bool moved = screen != win.fitted_screen_ || scale != win.fitted_scale_;
+  if (!moved && win.stacked_height_ == win.fitted_stacked_height_) return;
   win.fitted_screen_ = screen;
   win.fitted_scale_ = scale;
+  win.fitted_stacked_height_ = win.stacked_height_;
 
   // FLTK keeps the logical client size on zoom, even if the frame no longer
   // fits. Measure decorations after mapping, outside the resize callback.
@@ -627,9 +659,21 @@ void EditorWindow::check_viewport(void *data) {
   const int top = y + std::max(0, frame_h - frame_w / 2);
   const int available_w = std::max(1, width - frame_w);
   const int available_h = std::max(1, height - frame_h);
-  const int min_w = std::min(available_w, kit::scaled(main_client_min_width));
+  // Room for three slots even beside the widest sidebar.
+  const int wide_w = std::max(kit::metric(kit::Metric::preview_from),
+                              kit::metric(kit::Metric::margin) * 2 +
+                                  kit::metric(kit::Metric::sidebar_max) +
+                                  kit::metric(kit::Metric::gap_main) * 3 +
+                                  kit::metric(kit::Metric::slot_min) * 3);
+  const int min_w = main_minimum_width(kit::scaled(main_client_min_width), win.stacked_height_,
+                                       wide_w, available_w, available_h);
   const int min_h = std::min(available_h, kit::scaled(main_client_min_height));
+  if (!moved && min_w == win.fitted_min_width_) return;
+  win.fitted_min_width_ = min_w;
   win.size_range(min_w, min_h);
+  // New content only widens a window that is now too narrow. One the user
+  // spread over two screens stays as it is.
+  if (!moved && win.w() >= min_w) return;
   const int w = std::clamp(win.w(), min_w, available_w);
   const int h = std::clamp(win.h(), min_h, available_h);
   const int new_x = std::clamp(win.x(), left, left + available_w - w);

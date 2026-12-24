@@ -1053,7 +1053,9 @@ A row in a list on `input`: `row_hover` under the pointer, `selection` with a
 - **Profile rows** (`win-profile-row`, 21 px): a square CheckBox, the profile
   name in `text`, its executable in `secondary`, and an "Off" tag in
   `secondary` at the right when the profile is switched off. "Off" is a state,
-  so it never uses `disabled`.
+  so it never uses `disabled`. The executable shows only where it fits beside
+  the name. Clicking the check box, or Space on the focused row, turns that
+  profile on or off without opening it; the rest of the row opens it.
 - **Item rows** (`win-list-row`, 27 px): cooldowns ("Dash · 6.5 s · Shift +
   C"), panel items ("Cooldown: Dash"), control roles. Text starts at
   `list-text-inset` from the rail.
@@ -1061,7 +1063,8 @@ A row in a list on `input`: `row_hover` under the pointer, `selection` with a
 - `text` reads at 9.7:1 or more on `selection` in every preset.
 
 The consumer supplies the rows, the selected row, the focused row and the
-hovered row. Both FLTK editors use `kit::paint_list_row` through
+hovered row. Both FLTK editors use `kit::paint_list_row`, and
+`kit::paint_check_row` for profile rows, through
 [`kit::ListBrowser`](../src/editor/fltk/kit/list_browser.hpp). In System and
 contrast themes, hover draws an `accent` outline and keeps the fill unless
 System has an authored Hover. Contrast themes ignore color overrides.

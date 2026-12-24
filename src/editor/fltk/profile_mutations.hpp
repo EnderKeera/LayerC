@@ -15,11 +15,12 @@ namespace layerc::editor {
 // validates the complete candidate before it replaces the document, so these
 // helpers never need to leave a profile half-edited on a failed parse.
 
-// Adds a cooldown with a fresh id and returns that id. Bar panels gain it
-// through the shared panel normalization.
+// Adds a cooldown with a fresh id, bound to a keyboard key no other binding
+// uses, and returns that id. Bar panels gain it through the shared panel
+// normalization.
 std::string add_cooldown(layerc::core::GameProfile &profile);
-// Adds an unbound copy of a cooldown's timing under a new id; empty when the
-// source is missing.
+// Adds a copy of a cooldown's timing under a new id with an unused key of its
+// own; empty when the source is missing.
 std::string duplicate_cooldown(layerc::core::GameProfile &profile, std::string_view id);
 // Adds a card panel listing every cooldown; returns its id.
 std::string add_panel(layerc::core::GameProfile &profile);

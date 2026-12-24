@@ -224,18 +224,27 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          return app.session.has_document() && app.session.current_row().has_value();
        },
        +[](EditorApp &app) {
+         const bool draft = app.session.is_draft();
          if (!app.may_leave()) return;
-         if (!app.session.has_document()) {
+         if (draft) {
+           // Choosing Save kept the draft as a profile, so nothing is deleted.
+           if (app.session.has_document() && !app.session.is_draft()) return;
+           if (app.session.is_draft()) app.session.close_document();
+           app.open_first_profile();
            app.report(StatusKind::success, "Draft discarded.");
            return;
          }
+         if (!app.session.has_document()) return;
          if (!confirm_prompt(app.main_window(), "Delete profile",
-                             "Delete this profile, all modules and recovery copies?\n"
-                             "This cannot be undone.",
+                             recycle_bin_supported()
+                                 ? "Move '" + app.session.document().profile().name +
+                                       "' to the Recycle Bin?"
+                                 : "Delete this profile, all modules and recovery copies?\n"
+                                   "This cannot be undone.",
                              "Delete"))
            return;
          const auto outcome = app.session.delete_current();
-         app.refresh();
+         app.open_first_profile();
          app.report(outcome.kind, outcome.text);
          app.query_status();
        }},
@@ -388,6 +397,9 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            app.cooldown_selection_explicit();
          }
          app.changed(error);
+         if (!error)
+           app.report(StatusKind::success,
+               "Cooldown added with an unused keyboard binding; Capture key can change it.");
        }},
       {EditorCommand::duplicate_cooldown, "&Edit/Duplicate &cooldown",
        "Duplicate &cooldown", windows_editor_keys ? (FL_CTRL | 'd') : 0, 0, 0,
@@ -414,7 +426,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.changed(error);
          if (!error)
            app.report(StatusKind::success,
-               "Cooldown duplicated without bindings; add a binding for the copy.");
+               "Cooldown duplicated with an unused key; Capture key can change it.");
        }},
       {EditorCommand::rename_cooldown, "&Edit/Re&name cooldown", "Re&name cooldown",
        0, 0, 0, cooldowns, cooldowns,

@@ -162,6 +162,18 @@ bool activate(const Target &target) {
   return true;
 }
 
+bool toggle(const Target &target) {
+  if (target.kind != TargetKind::row) return activate(target);
+  const auto *rows = dynamic_cast<const RowGeometry *>(target.widget);
+  if (rows == nullptr || !rows->row_checked(target.index) || !enabled(target) || !showing(target))
+    return false;
+  defer(target.widget, [index = target.index, key = row_identity(target)](Fl_Widget &chosen) {
+    if (!key || key != row_identity({&chosen, TargetKind::row, index})) return;
+    if (auto *live_rows = dynamic_cast<RowGeometry *>(&chosen)) live_rows->toggle_row(index);
+  });
+  return true;
+}
+
 bool grab_focus(const Target &target) {
   auto *widget = target.widget;
   if (widget == nullptr || !showing(target) || !enabled(target) ||

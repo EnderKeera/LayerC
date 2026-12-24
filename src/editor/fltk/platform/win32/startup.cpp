@@ -7,6 +7,7 @@
 #include "steady_timeout.hpp"
 #include "visual_status_listener.hpp"
 #include "window_chrome.hpp"
+#include "window_placement.hpp"
 #include "window_settings.hpp"
 #include "layerc/platform/editor_instance.hpp"
 #include "layerc/platform/native_theme.hpp"
@@ -168,7 +169,8 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   auto *const window = app.main_window();
   const HWND handle = fl_xid(window);
   if (handle == nullptr) return 1;
-  fit_initial_window(handle);
+  if (!restore_window_placement(handle)) fit_initial_window(handle);
+  app.set_closing_handler([window] { save_window_placement(fl_xid(window)); });
   decorator.refresh();
   if (!app.sync_accessibility()) return 1;
   if (settings.capture_exclusion_read_failed)

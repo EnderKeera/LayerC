@@ -7,6 +7,8 @@
 namespace layerc::editor {
 
 [[nodiscard]] std::string_view editor_product_line() noexcept;
+// The system version for Copy details in About; empty where it adds nothing.
+[[nodiscard]] std::string editor_system_details();
 [[nodiscard]] std::string editor_window_title(
     std::optional<std::string_view> profile_name = std::nullopt, bool dirty = false);
 [[nodiscard]] const char *editor_options_text() noexcept;

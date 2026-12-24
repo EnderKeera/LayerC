@@ -460,7 +460,7 @@ void linux_editor_pending_automation_status_contracts() {
              "Pending JSON is invalid and not applied: "),
          "an invalid pending buffer describes itself in the validation box");
   const auto pending_text = std::string(validation.value());
-  automation_control<Fl_Button>(app, "Validate / Apply JSON").do_callback();
+  automation_control<Fl_Button>(app, "Validate / Appl&y JSON").do_callback();
   expect(std::string(editor::EditorAppTestAccess::status(app)->value()).find("Invalid automation JSON:") !=
                  std::string::npos &&
              std::string(validation.value()) == pending_text,
@@ -745,14 +745,14 @@ void automation_validate_json_is_a_dry_run() {
   auto *retry = find_typed<Fl_Button>(*group, "Retry");
   expect((retry != nullptr) == editor::daemon_retry_supported() && (!retry || !retry->active()),
          "Retry exists only on a supported platform and requires a selected automation");
-  automation_control<Fl_Button>(app, "New automation").do_callback();
+  automation_control<Fl_Button>(app, "Ne&w automation").do_callback();
   expect(!retry || retry->active(), "selecting an automation in a stored profile enables Retry");
   auto &view = automation_control<Fl_Choice>(app, "Automation view");
   view.value(2);
   view.do_callback();
   auto &json = automation_control<Fl_Multiline_Input>(app, "Advanced automation JSON");
   auto &validation = automation_control<Fl_Output>(app, "Automation validation");
-  auto &validate = automation_control<Fl_Button>(app, "Validate JSON");
+  auto &validate = automation_control<Fl_Button>(app, "Vali&date JSON");
   const auto original = app.session.document().automation();
   auto edited = original;
   expect(edited && !edited->automations.empty(), "seed one automation for the dry run");
@@ -775,7 +775,7 @@ void automation_validate_json_is_a_dry_run() {
   const std::string previous = width->value();
   width->value("bad");
   app.field_changed(width);
-  automation_control<Fl_Button>(app, "Validate / Apply JSON").do_callback();
+  automation_control<Fl_Button>(app, "Validate / Appl&y JSON").do_callback();
   expect(app.session.edit_generation() == generation && app.session.document().automation() == original &&
          Access::pending(app) && undo == app.session.can_undo() && redo == app.session.can_redo() &&
          layerc::test::read_file(fixture.path) == disk &&

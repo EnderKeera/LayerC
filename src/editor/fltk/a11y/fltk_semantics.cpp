@@ -386,7 +386,15 @@ bool selected(const Target &target) {
   return button != nullptr && button->type() == FL_RADIO_BUTTON;
 }
 
+// Empty for anything but a list row with its own check box.
+[[nodiscard]] static std::optional<bool> row_check(const Target &target) {
+  if (target.kind != TargetKind::row) return std::nullopt;
+  const auto *rows = dynamic_cast<const RowGeometry *>(target.widget);
+  return rows ? rows->row_checked(target.index) : std::nullopt;
+}
+
 bool checked(const Target &target) {
+  if (const auto row = row_check(target)) return *row;
   if (const auto *item = menu_item_of(target))
     return (item->flags & (FL_MENU_TOGGLE | FL_MENU_RADIO)) && item->value();
   const Fl_Widget *w = target.kind == TargetKind::widget ? target.widget : nullptr;
@@ -543,6 +551,7 @@ std::vector<std::string> action_names(const Target &target) {
     if (item->flags & FL_SUBMENU) return {"select", "expand", "collapse"};
     return {"select"};
   }
+  if (row_check(target)) return {"select", "toggle"};
   if (target.kind == TargetKind::row) return {"select"};
   switch (role_of(target)) {
   case Role::check_box: return {"toggle"};
@@ -594,6 +603,7 @@ States states(const Target &target) {
   }
   if (target.kind == TargetKind::row || target.kind == TargetKind::menu_item)
     result.selectable = true;
+  if (row_check(target)) result.checkable = true;
   if (target.kind == TargetKind::menu_item) result.focusable = true;
   if (const auto *item = menu_item_of(target); item && (item->flags & (FL_MENU_TOGGLE | FL_MENU_RADIO)))
     result.checkable = true;

@@ -145,7 +145,7 @@ void candidate_window_follows_both_carets() {
   fixture.app.command(editor::EditorCommand::automation);
   if (!expect(Access::automation(fixture.app)->shown(), "Tools > Automation opens its tool window")) return;
   auto &window = *Access::automation(fixture.app)->group()->window();
-  auto *create = find_visible<Fl_Button>(window, "New automation");
+  auto *create = find_visible<Fl_Button>(window, "Ne&w automation");
   if (!expect(create != nullptr, "the Automation page offers New automation")) return;
   create->do_callback();
   auto *view = find_visible<Fl_Choice>(window, "Automation view");

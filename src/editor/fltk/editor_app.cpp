@@ -392,9 +392,31 @@ bool EditorApp::save() {
   query_status();
   return outcome.saved();
 }
+void EditorApp::open_first_profile() {
+  if (!session.has_document() && !session.profiles().profiles.empty()) {
+    cooldown_id_.clear(); panel_id_.clear(); binding_index_ = -1;
+    cooldown_groups_shown_ = true; cooldown_groups_driven_ = false;
+    // An unreadable profile stays closed; choosing its row says why.
+    (void)session.open(0);
+  }
+  refresh();
+}
+
+void EditorApp::toggle_profile(const std::size_t row) {
+  const auto &rows = session.profiles().profiles;
+  if (row >= rows.size()) return;
+  if (session.current_row() == row) { command(EditorCommand::toggle_enabled); return; }
+  const auto outcome = session.set_enabled(row, !rows[row].profile.enabled, confirm_profile_upgrade);
+  // The open profile may hold typed text that is not in the document yet.
+  if (pending_fields()) fill_lists(); else refresh();
+  report(outcome.kind, outcome.text);
+  query_status();
+}
+
 void EditorApp::close_window() {
   if (!may_leave()) return;
   end_on_window(true);
+  if (closing_handler_) closing_handler_();
   stop_edit_services();
   if (diagnostics) diagnostics->hide();
   if (tasks_window) tasks_window->hide();

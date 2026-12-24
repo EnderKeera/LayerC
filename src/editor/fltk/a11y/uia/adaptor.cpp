@@ -449,7 +449,7 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
       break;
     case ActionKind::toggle:
       // A check state flips through the widget's own toggle, from FLTK's loop.
-      if (!activate(*target)) status = E_INVALIDARG;
+      if (!toggle(*target)) status = E_INVALIDARG;
       break;
     case ActionKind::expand:
       // The popup runs its own modal loop, so opening lands from FLTK's loop;

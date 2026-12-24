@@ -28,6 +28,11 @@ public:
   [[nodiscard]] virtual std::vector<int> row_tops() const = 0;
   [[nodiscard]] virtual std::optional<EditorBounds>
   row_bounds(int row, const std::vector<int> &tops) const = 0;
+  // The state of a row's own check box; empty for a row without one.
+  [[nodiscard]] virtual std::optional<bool> row_checked(int) const { return {}; }
+  // Flips that check box without selecting the row. It may run a modal prompt
+  // and rebuild the rows.
+  virtual void toggle_row(int) {}
 };
 
 // An editable numeric field that keeps FLTK's native text editing rather than

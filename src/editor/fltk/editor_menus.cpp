@@ -511,6 +511,20 @@ std::string ContextBrowser::row_key(const int row) const {
   return {};
 }
 
+std::optional<kit::CheckRow> ContextBrowser::check_row(const int row) const {
+  const auto &rows = app_.session.profiles().profiles;
+  if (context_ != EditorMenuContext::profiles || row < 1 ||
+      static_cast<std::size_t>(row) > rows.size())
+    return std::nullopt;
+  const auto &profile = rows[static_cast<std::size_t>(row - 1)].profile;
+  return kit::CheckRow{profile.name, profile.game.executable_name,
+                       profile.enabled ? "" : "Off", profile.enabled};
+}
+
+void ContextBrowser::toggle_row(const int row) {
+  if (row_checked(row)) app_.toggle_profile(static_cast<std::size_t>(row - 1));
+}
+
 void ContextBrowser::draw() {
   kit::ListBrowser::draw();
   if (size() == 0)

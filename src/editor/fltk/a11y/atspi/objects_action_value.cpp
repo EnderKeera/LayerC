@@ -148,6 +148,7 @@ int do_action(sd_bus_message *message, void *data, sd_bus_error *error) {
   const std::string_view name{action};
   if (name == "expand") return reply_bool(message, a11y::expand(*target));
   if (name == "collapse") return reply_bool(message, a11y::collapse(*target));
+  if (name == "toggle") return reply_bool(message, a11y::toggle(*target));
   // Application callbacks run later, on FLTK's loop.
   return reply_bool(message, a11y::activate(*target));
 }

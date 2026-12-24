@@ -136,6 +136,12 @@ struct LinuxAutomationEditor::Impl {
     std::string typed;
     std::optional<std::string> stored;
   } accepted;
+  struct KeyedLabel {
+    kit::RowLabel *label;
+    Fl_Widget *field;
+  };
+  std::vector<KeyedLabel> keyed_labels;
+  kit::RowLabel *name_label{};
   int current_view{};
   bool playing{};
   SteadyTimeout playback_timer;
@@ -145,78 +151,99 @@ struct LinuxAutomationEditor::Impl {
       : app(owner), page(&group),
         playback_timer([this] { tick(); }, app.timer_now_, app.timer_scheduler_) {
     page->begin();
+    // Access keys are unique among the controls each view shows.
     view = choice(0, 0, 170, "Automation view");
+    key_label(*view, "Automation &view");
     for (const auto label : automation_view_labels) append_choice(*view, label);
     append_choice(*view, "Live trace");
     view->value(0);
     preset = choice(0, 0, 260, "Starter preset");
+    key_label(*preset, "Starter &preset");
     for (const auto label : automation_preset_labels) append_choice(*preset, label);
     preset->value(0);
-    create = button(0, 0, 120, "New automation");
-    remove = button(0, 0, 150, "Remove automation");
+    create = button(0, 0, 120, "Ne&w automation");
+    remove = button(0, 0, 150, "Re&move automation");
 
     basic = new EditorScroll(0, 0, 0, 0);
     basic->begin();
     automations = browser(0, 0, 215, 200, "Automations");
+    key_label(*automations, "&Automations");
     if (daemon_retry_supported()) {
       retry = button(0, 0, 110, "Retry");
       accessibility::describe_with_tooltip(*retry, "Ask LayerD to retry this automation after a runtime fault.");
     }
     name = input(0, 0, 325, "Automation name");
-    enabled = check(0, 0, 170, "Automation enabled");
+    name_label = &key_label(*name, "Automation &name");
+    enabled = check(0, 0, 170, "Automation ena&bled");
     palette = choice(0, 0, 325, "Node palette");
+    key_label(*palette, "Node pa&lette");
     for (const auto &entry : automation_palette) append_choice(*palette, entry.label);
     palette->value(0);
-    add = button(0, 0, 75, "Add node");
-    erase = button(0, 0, 85, "Delete node");
+    add = button(0, 0, 75, "A&dd node");
+    erase = button(0, 0, 85, "Dele&te node");
     nodes = browser(0, 0, 510, 110, "Rules and actions");
+    key_label(*nodes, "&Rules and actions");
     properties = new Fl_Group(0, 0, 0, 0);
     properties->begin();
     rule_id = input(0, 0, 245, "Rule id");
+    key_label(*rule_id, "Rule &id");
     event = choice(0, 0, 245, "Event");
+    key_label(*event, "&Event");
     for (const auto kind : core::automation_event_kinds) append_choice(*event, event_label(kind));
     source = input(0, 0, 245, "Source filter");
+    key_label(*source, "&Source filter");
     priority = input(0, 0, 245, "Priority");
+    key_label(*priority, "Pri&ority");
     action_fields = new Fl_Group(0, 0, 0, 0);
     action_fields->begin();
     action = choice(0, 0, 245, "Action kind");
+    key_label(*action, "Action &kind");
     for (const auto &spec : core::automation_action_specs) append_choice(*action, spec.display_name);
     target = input(0, 0, 245, "Action target");
+    key_label(*target, "A&ction target");
     value = input(0, 0, 325, "Typed JSON value (expressions kept)");
-    repeating = check(0, 0, 170, "Repeating timer");
+    key_label(*value, "Typed JSON val&ue (expressions kept)");
+    repeating = check(0, 0, 170, "Repeatin&g timer");
     action_fields->end();
     properties->end();
-    apply = button(0, 0, 245, "Apply properties");
+    apply = button(0, 0, 245, "Appl&y properties");
     basic->end();
 
     advanced = new Fl_Group(0, 0, 0, 0);
     advanced->begin();
     json = new EditorField<Fl_Multiline_Input>(0, 0, 745, 185, "Advanced automation JSON");
     json->align(FL_ALIGN_TOP_LEFT);
+    key_label(*json, "Advanced automation &JSON");
     json->textfont(FL_COURIER);
     json->textsize(FL_NORMAL_SIZE);
     json->when(FL_WHEN_CHANGED);
     bind(*json);
-    json_apply = button(0, 0, 220, "Validate / Apply JSON");
-    json_validate = button(0, 0, 150, "Validate JSON");
+    json_apply = button(0, 0, 220, "Validate / Appl&y JSON");
+    json_validate = button(0, 0, 150, "Vali&date JSON");
     advanced->end();
 
     simulation = new Fl_Group(0, 0, 0, 0);
     simulation->begin();
     sim_event = choice(0, 0, 225, "Synthetic event");
+    key_label(*sim_event, "Synthetic &event");
     for (const auto kind : core::automation_event_kinds) append_choice(*sim_event, event_label(kind));
     sim_event->value(0);
     sim_source = input(0, 0, 190, "Event source", false);
+    key_label(*sim_source, "Event &source");
     sim_fields = input(0, 0, 290, "Fields: name=JSON; ...", false);
-    event_add = button(0, 0, 135, "Add event");
-    reset = button(0, 0, 100, "Reset");
-    step = button(0, 0, 100, "Step");
-    play = button(0, 0, 100, "Play");
-    speed = choice(0, 0, 110, "Speed");
+    key_label(*sim_fields, "&Fields: name=JSON; ...");
+    event_add = button(0, 0, 135, "A&dd event");
+    reset = button(0, 0, 100, "&Reset");
+    step = button(0, 0, 100, "S&tep");
+    play = button(0, 0, 100, play_label);
+    speed = choice(0, 0, 110, "Playback speed");
+    key_label(*speed, "Playbac&k speed");
     for (const auto label : simulator_speed_labels) append_choice(*speed, label);
     speed->value(1);
     breakpoint = input(0, 0, 225, "Breakpoint rule id", false);
+    key_label(*breakpoint, "Breakpoint r&ule id");
     assertions = input(0, 0, 500, "Assertions: variable=JSON; ...", false);
+    key_label(*assertions, "Assert&ions: variable=JSON; ...");
     state_scroll = new EditorScroll(0, 0, 0, 0);
     state_scroll->type(Fl_Scroll::VERTICAL);
     state_scroll->begin();
@@ -229,8 +256,8 @@ struct LinuxAutomationEditor::Impl {
     simulation->end();
     live_view = new Fl_Group(0, 0, 0, 0);
     live_view->begin();
-    trace_enabled = check(0, 0, 650, "Record authenticated LayerD trace (saved profile only)");
-    trace_replay = button(0, 0, 350, "Replay collected trace in simulator");
+    trace_enabled = check(0, 0, 650, "Record authenticated LayerD tra&ce (saved profile only)");
+    trace_replay = button(0, 0, 350, "&Replay collected trace in simulator");
     trace_state = new EditorField<Fl_Multiline_Output>(0, 0, 745, 100, "Live trace status");
     trace_state->wrap(1);
     trace_state->align(FL_ALIGN_TOP_LEFT);
@@ -250,6 +277,15 @@ struct LinuxAutomationEditor::Impl {
   ~Impl() { suspend(); }
   void bind(Fl_Widget &widget) {
     widget.callback([](Fl_Widget *w, void *data) { static_cast<Impl *>(data)->handle(w); }, this);
+  }
+  // The field keeps its plain label as its spoken name; the RowLabel shows the
+  // same words with the access key.
+  kit::RowLabel &key_label(Fl_Widget &field, const char *text) {
+    auto *label = new kit::RowLabel(text, field);
+    field.parent()->insert(*label, &field);
+    field.labeltype(FL_NO_LABEL);
+    keyed_labels.push_back({label, &field});
+    return *label;
   }
   Fl_Button *button(int x, int y, int width, const char *label) {
     auto *widget = new Fl_Button(x, y, width, kit::metric(kit::Metric::control_height), label);
@@ -291,11 +327,28 @@ struct LinuxAutomationEditor::Impl {
         views[index]->hide();
       }
     }
+    // Priority owns Alt+O in Basic, and no other letter of this label is free.
+    load_trace->copy_label(current_view == 0 ? "Load trace..." : "L&oad trace...");
     if (relayout) relayout();
     page->redraw();
   }
   std::function<void()> relayout;
   struct Extent { int width, height; };
+
+  // RowFlow reserves each field's label room, above it or in its label column.
+  void place_keyed_labels() const {
+    const int gap = kit::metric(kit::Metric::gap_dialog);
+    for (const auto &[label, field] : keyed_labels) {
+      label->labelsize(field->labelsize());
+      const int label_w = label_text_width(field);
+      if (field->align() & FL_ALIGN_TOP) {
+        const int reserve = label_reserve(field);
+        label->resize(field->x(), field->y() - reserve, std::min(label_w, field->w()), reserve);
+      } else {
+        label->resize(field->x() - gap - label_w, field->y(), label_w, field->h());
+      }
+    }
+  }
 
   // A dry pass only measures. During placement resize the selected group
   // before placing its children (a scroll group can move them on resize).
@@ -329,6 +382,7 @@ struct LinuxAutomationEditor::Impl {
     flow.place(save_trace, x + buttons_w + gap, flow.y(), buttons_w, control_h);
     flow.skip(control_h + gap);
     flow.block(validation, control_h);
+    if (commit) place_keyed_labels();
     return {std::max(extent.width, flow.required_width()), flow.y() - y};
   }
   Extent place_basic(int x, int y, int width, bool commit) const {
@@ -406,7 +460,7 @@ struct LinuxAutomationEditor::Impl {
   Extent place_simulation(int x, int y, int width, bool commit) const {
     const int gap = kit::metric(kit::Metric::gap_dialog);
     RowFlow flow(x, y, width, commit);
-    flow.label_column({sim_event, sim_source, sim_fields, breakpoint, assertions});
+    flow.label_column({sim_event, sim_source, sim_fields, speed, breakpoint, assertions});
     flow.row(sim_event);
     flow.pair(sim_source, sim_fields);
     flow.button_row({event_add, reset, step, play});
@@ -431,8 +485,11 @@ struct LinuxAutomationEditor::Impl {
   void stop() {
     playing = false;
     playback_timer.cancel();
-    play->copy_label("Play");
+    play->copy_label(play_label);
   }
+  static constexpr const char *play_label = "Pla&y";
+  // Not the u: Breakpoint rule id shows at the same time.
+  static constexpr const char *pause_label = "P&ause";
   void stop_live(const std::string &status = "Stopped. No LayerD subscription.") {
     Fl::remove_timeout(trace_tick, this);
     trace_timer.cancel();
@@ -646,9 +703,11 @@ struct LinuxAutomationEditor::Impl {
       if (rows[i].rule == selection.rule && rows[i].action == selection.action)
         nodes->value(static_cast<int>(i + 1));
     if (selection.automation < 0) {
-      name->deactivate(); enabled->deactivate(); remove->deactivate(); add->deactivate();
+      name->deactivate(); name_label->deactivate();
+      enabled->deactivate(); remove->deactivate(); add->deactivate();
     } else {
-      name->activate(); enabled->activate(); remove->activate(); add->activate();
+      name->activate(); name_label->activate();
+      enabled->activate(); remove->activate(); add->activate();
     }
     if (retry && selection.automation >= 0 && !document.path().empty()) retry->activate();
     if (selection.rule < 0) { properties->deactivate(); erase->deactivate(); }
@@ -877,7 +936,7 @@ struct LinuxAutomationEditor::Impl {
       if (!simulator.compiled() || simulator.position() >= simulator.events().size()) {
         message(StatusKind::information, "Reset the simulator or add an event before playback."); return;
       }
-      playing = true; play->copy_label("Pause");
+      playing = true; play->copy_label(pause_label);
       playback_timer.start(simulator_interval(speed->value()));
       return;
     }

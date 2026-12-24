@@ -32,6 +32,7 @@ add_library(layerc_editor_fltk_support STATIC
     src/editor/fltk/platform/win32/settings_store.cpp
     src/editor/fltk/platform/win32/contrast_palette.cpp
     src/editor/fltk/platform/win32/folder_opener.cpp
+    src/editor/fltk/platform/win32/recycle_bin.cpp
     src/editor/fltk/platform/win32/tasks.cpp
     src/editor/fltk/platform/win32/overlay_preview.cpp
     src/editor/fltk/platform/win32/trace_relay.cpp
@@ -57,6 +58,7 @@ add_library(layerc_editor_fltk STATIC
     src/editor/fltk/platform/win32/binding_events.cpp
     src/editor/fltk/platform/win32/hid_binding_capture.cpp
     src/editor/fltk/platform/win32/startup.cpp
+    src/editor/fltk/platform/win32/window_placement.cpp
     src/editor/fltk/platform/win32/window_settings.cpp
     src/editor/fltk/platform/win32/window_chrome.cpp
     src/editor/fltk/platform/win32/desktop_listener.cpp

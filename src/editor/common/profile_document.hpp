@@ -216,7 +216,7 @@ public:
   replace_visual_from_calibration(layerc::core::VisualProfile visual);
   bool undo();
   bool redo();
-  void end_text_coalescing() noexcept { history_.end_text_coalescing(); }
+  void end_text_coalescing() { history_.end_text_coalescing(); }
 
   // The document as a commit input (the caller syncs controls first).
   [[nodiscard]] ProfileBundle bundle() const {

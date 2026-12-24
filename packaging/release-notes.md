@@ -25,13 +25,9 @@ your existing profiles, so you do not need to export them. Back up
 - Automation is under Tools > Automation...
 - Imports are reviewed on one screen, where you choose Copy or Replace for each
   profile that already exists.
-- A new or duplicated cooldown starts without a key and shows **Unbound**. Set one
-  with **Capture key**. The 2.7.2 editor picked an unused key for you.
 - Capturing a key now waits for you to choose **Use chord**. It replaces only the
   bindings from the same kind of device, so a new keyboard key keeps a gamepad
   button.
-- To turn a profile on or off, use the File menu or right-click the profile.
-  Clicking its check mark no longer changes it.
 
 ## New in profiles
 
@@ -53,6 +49,8 @@ your existing profiles, so you do not need to export them. Back up
   In that mode, keyboard and gamepad capture is unavailable, and Detected Tasks,
   placement and calibration still need XWayland. With libdecor's GTK plugin the
   editor exceeds its memory ceilings. See `docs/Linux.md`.
+- As on Windows, a new or duplicated cooldown starts with an unused key, and each
+  profile in the list has a check box that turns it on or off without opening it.
 
 ## Known limitations
 

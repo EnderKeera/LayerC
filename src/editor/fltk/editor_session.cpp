@@ -1,5 +1,6 @@
 #include "editor_session.hpp"
 
+#include "platform/services.hpp"
 #include "profile_edit.hpp"
 #include "profile_mutations.hpp"
 #include "layerc/core/profile.hpp"
@@ -99,8 +100,9 @@ std::optional<std::size_t> EditorSession::current_row() const {
 }
 
 bool EditorSession::has_unsaved_changes() const {
-  if (!opened_) return false;
-  return is_draft() || document_.dirty();
+  // An untouched new profile is clean: its first edit marks the document dirty,
+  // so leaving it never asks to save it. A copy is dirty from the start.
+  return opened_ && document_.dirty();
 }
 
 std::optional<std::string> EditorSession::open(const std::size_t row) {
@@ -459,15 +461,13 @@ OperationOutcome EditorSession::set_enabled(const std::size_t row, const bool en
             commit.result == CommitResult::write_failed
                        ? "Not changed. " + write_failure_text(commit.write_error) + "."
                        : std::string("Not changed: the profile or its modules need repair.")};
-  auto outcome = reload_report(
+  const auto outcome = reload_report(
       enabled ? "Profile enabled." : "Profile disabled.",
       CommittedProfile{path, layerc::core::serialize_profile_json(candidate.profile)});
   if (is_current) {
-    if (const auto error = open_path(path)) {
-      close_document();
-      outcome.kind = most_severe(outcome.kind, StatusKind::warning);
-      outcome.text += " Could not reopen the saved profile: " + *error;
-    }
+    // One undoable step, so the open profile keeps its undo history.
+    document_.accept_commit(path, std::move(candidate), CommitRecord::record_edit);
+    mark_changed(false);
   }
   return outcome;
 }
@@ -479,29 +479,46 @@ OperationOutcome EditorSession::delete_current() {
     return {StatusKind::success, true, "Draft discarded."};
   }
   const auto path = document_.path();
+  const bool recycle = recycle_bin_supported();
+  bool recycle_failed = false;
   const auto planner = [&](std::vector<platform::ProfileFileMutation> &mutations)
       -> platform::ProfileWriteResult {
-    std::error_code error;
+    std::vector<std::filesystem::path> files;
     for (const auto &file : bundle_files(path)) {
       if (file.empty()) continue;
-      const auto status = std::filesystem::symlink_status(file, error);
-      if (error && status.type() != std::filesystem::file_type::not_found)
+      std::error_code error;
+      const auto type = std::filesystem::symlink_status(file, error).type();
+      if (type == std::filesystem::file_type::not_found) continue;
+      // The shell would recycle a whole directory; the store refuses one itself.
+      if (error || (recycle && type != std::filesystem::file_type::regular))
         return {platform::ProfileWriteError::io_failed};
-      if (status.type() != std::filesystem::file_type::not_found)
-        mutations.push_back({file, std::nullopt, false});
+      files.push_back(file);
     }
-    if (mutations.empty()) return {platform::ProfileWriteError::invalid_input};
+    if (files.empty()) return {platform::ProfileWriteError::invalid_input};
+    if (recycle) {
+      // Inside the transaction's writer lock, so no other writer meets half a
+      // profile. The empty plan then publishes nothing.
+      recycle_failed = !recycle_files(files);
+      if (recycle_failed) return {platform::ProfileWriteError::io_failed};
+      return {};
+    }
+    for (auto &file : files) mutations.push_back({std::move(file), std::nullopt, false});
     return {};
   };
   const auto result = platform::commit_profile_transaction(
       platform::ProfileTransactionScope(directory_), platform::ProfileMutationPlan(planner));
+  if (recycle_failed) {
+    // The document stays open, so Save can write back anything already moved.
+    rescan();
+    return {StatusKind::failure, false, "Could not move the profile to the Recycle Bin."};
+  }
   if (!result.ok())
     return {result.failure == platform::ProfileWriteError::durability_unconfirmed
                 ? StatusKind::warning : StatusKind::failure,
             false, std::string("Not deleted: ") +
                        platform::profile_write_error_text(*result.failure) + "."};
   close_document();
-  return reload_report("Profile deleted.");
+  return reload_report(recycle ? "Profile moved to the Recycle Bin." : "Profile deleted.");
 }
 
 OperationOutcome EditorSession::export_json(const std::filesystem::path &destination,

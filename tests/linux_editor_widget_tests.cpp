@@ -10,6 +10,7 @@
 #include <vector>
 #include "layerc/core/types.hpp"
 #include "kit/metrics.hpp"
+#include "profile_mutations.hpp"
 
 void linux_editor_accessibility_tree_rows();
 void linux_editor_accessibility_descriptions();
@@ -173,9 +174,11 @@ void cooldowns_bindings_and_panels() {
              (!editor::EditorAppTestAccess::capture_hid_button(app) ||
               !editor::EditorAppTestAccess::capture_hid_button(app)->visible()),
          "advanced cooldown outputs and HID capture stay hidden until advanced view");
-  expect(editor::EditorAppTestAccess::binding_output(app)->value() ==
-             std::string_view("Unbound"),
-         "a newly added cooldown shows Unbound in its Binding output");
+  const auto &added = app.session.document().profile().bindings.back();
+  expect(added.cooldown_id == app.session.document().profile().cooldowns.back().id &&
+             editor::EditorAppTestAccess::binding_output(app)->value() ==
+                 editor::chord_label(added.chord, app.session.document().profile()),
+         "a newly added cooldown shows its own key in its Binding output");
   tab(app, editor::EditorAppTestAccess::binding_tab(app));
   const auto binding_count = app.session.document().profile().bindings.size();
   editor::EditorAppTestAccess::key_code(app)->value("18"); app.command(editor::EditorCommand::add_keyboard);
@@ -1313,6 +1316,26 @@ int main() {
   LAYERC_TEST_CASE(dirty_cancel_discard_and_delete),
   LAYERC_TEST_CASE(capture_cancel_and_small_window),
   LAYERC_TEST_CASE(main_window_three_slots),
+  LAYERC_TEST_CASE(parity_new_cooldown_commands),
+  LAYERC_TEST_CASE(parity_charges_field_steps),
+  LAYERC_TEST_CASE(parity_untouched_new_profile_is_clean),
+  LAYERC_TEST_CASE(parity_edited_new_profile_asks),
+  LAYERC_TEST_CASE(parity_check_box_toggles_a_closed_profile),
+  LAYERC_TEST_CASE(parity_check_box_toggles_the_open_profile),
+  LAYERC_TEST_CASE(parity_profile_name_click_opens),
+  LAYERC_TEST_CASE(parity_profile_check_accessibility),
+  LAYERC_TEST_CASE(parity_preview_click_only_selects),
+  LAYERC_TEST_CASE(parity_preview_drag_steps),
+  LAYERC_TEST_CASE(parity_preview_small_bar_grab_area),
+  LAYERC_TEST_CASE(parity_preview_covered_panels),
+  LAYERC_TEST_CASE(parity_main_minimum_on_window),
+  LAYERC_TEST_CASE(parity_preview_drag_holds_autosave),
+  LAYERC_TEST_CASE(parity_preview_focus_loss_ends_drag),
+  LAYERC_TEST_CASE(parity_delete_opens_the_first_profile),
+  LAYERC_TEST_CASE(parity_failed_bin_keeps_the_profile),
+  LAYERC_TEST_CASE(parity_delete_command_on_a_draft),
+  LAYERC_TEST_CASE(parity_main_minimum_width),
+  LAYERC_TEST_CASE(parity_about_details),
   LAYERC_TEST_CASE(automation_window_measured_layout),
   LAYERC_TEST_CASE(profile_note_reason_and_wide_strip),
   LAYERC_TEST_CASE(visual_text_fits_measured_heights),

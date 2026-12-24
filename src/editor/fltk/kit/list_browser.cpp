@@ -1,10 +1,16 @@
 #include "kit/list_browser.hpp"
 
+#include "appearance_floor.hpp"
+#include "editor_color.hpp"
 #include "editor_style.hpp"
+#include "kit/check_box.hpp"
+#include "kit/layout.hpp"
 #include "kit/pointer_state.hpp"
 
 #include <FL/fl_draw.H>
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 namespace layerc::editor::kit {
 namespace {
@@ -54,6 +60,50 @@ void paint_list_row(const EditorBounds &box, const ListRowInk &ink, const RowSta
   }
   cell(label.text, right);
   if (ring) paint_focus_ring(box, state.selected ? ink.selected_focus : ink.accent);
+}
+
+void paint_check_row(const EditorBounds &box, const ListRowInk &ink, ControlInk check,
+                     const RowState state, const CheckRow &row, const Fl_Font face,
+                     const Fl_Fontsize size) {
+  if (box.width <= 0 || box.height <= 0) return;
+  paint_list_row(box, ink, state, {{}, face, size});
+  const auto ground = state.selected ? ink.selection
+                    : state.enabled && state.hot ? ink.hover_fill : ink.fill;
+  // An accent selection would swallow an accent check box.
+  if (state.selected && ground == check.accent) std::swap(check.accent, check.on_accent);
+  const int left = box.x + text_start();
+  paint_check_box({left, box.y, std::max(0, box.x + box.width - left), box.height},
+                  {.checked = row.checked, .enabled = state.enabled, .hot = state.hot}, check);
+
+  const auto text = !state.enabled ? ink.disabled : state.selected ? ink.selected_text : ink.text;
+  // Custom colors may leave the quieter ink unreadable on this row's ground.
+  const bool readable = rgb_contrast_ratio(check.secondary, ground) >=
+                        contrast_floor(ContrastPairKind::text_fill);
+  const auto quiet = state.enabled && readable ? check.secondary : text;
+  fl_font(face, size);
+  const int baseline = box.y + (box.height - fl_height()) / 2 + fl_height() - fl_descent();
+  const auto width_of = [](const std::string_view value) {
+    return static_cast<int>(std::ceil(fl_width(value.data(), static_cast<int>(value.size()))));
+  };
+  const auto run = [&](const std::string_view value, const int start, const int end,
+                       const std::uint32_t color) {
+    if (value.empty() || start >= end) return;
+    fl_push_clip(start, box.y, end - start, box.height);
+    fl_color(fl_of(color));
+    fl_draw(value.data(), static_cast<int>(value.size()), start, baseline);
+    fl_pop_clip();
+  };
+  const int gap = metric(Metric::gap_dialog);
+  const int name_left = left + check_label_offset();
+  int right = box.x + box.width - gap;
+  if (!row.tag.empty()) {
+    const int tag_left = std::max(name_left, right - width_of(row.tag));
+    run(row.tag, tag_left, right, quiet);
+    right = tag_left - gap / 2;
+  }
+  run(row.name, name_left, right, text);
+  const int name_right = name_left + width_of(row.name);
+  if (name_right + 3 * gap < right) run(row.detail, name_right + gap, right, quiet);
 }
 
 ListBrowser::ListBrowser(const int x, const int y, const int width, const int height, const char *label)
@@ -133,6 +183,11 @@ std::optional<EditorBounds> ListBrowser::row_bounds(const int row, const std::ve
   return box.height > 0 ? std::optional{box} : std::nullopt;
 }
 
+std::optional<bool> ListBrowser::row_checked(const int row) const {
+  const auto check = check_row(row);
+  return check ? std::optional{check->checked} : std::nullopt;
+}
+
 int ListBrowser::item_width(void *item) const {
   return Fl_Browser::item_width(item) + text_start();
 }
@@ -186,6 +241,16 @@ int ListBrowser::handle(const int event) {
       page(key == FL_Page_Down ? 1 : -1);
       return 1;
     }
+    if (key == ' ' && row_checked(value())) {
+      toggle_row(value());
+      return 1;
+    }
+  }
+  // The rest of a press that flipped a check box must not select a row.
+  if (event == FL_PUSH) toggling_ = false;
+  if (toggling_ && (event == FL_DRAG || event == FL_RELEASE)) {
+    toggling_ = event == FL_DRAG;
+    return 1;
   }
 
   if (event == FL_PUSH && Fl::event_button() == FL_LEFT_MOUSE) {
@@ -199,7 +264,15 @@ int ListBrowser::handle(const int event) {
         if (alive.deleted()) return 1;
         redraw();
       }
-      select_pointer_row(row_at(Fl::event_x(), previous_drag_y_));
+      const int row = row_at(Fl::event_x(), previous_drag_y_);
+      // Everything left of the name belongs to the row's check box.
+      if (Fl::event_x() < box.x + text_start() + check_label_offset() && row_checked(row)) {
+        toggling_ = true;
+        selecting_ = false;
+        toggle_row(row);
+        return 1;
+      }
+      select_pointer_row(row);
       return 1;
     }
   } else if (event == FL_DRAG && selecting_) {
@@ -241,8 +314,13 @@ void ListBrowser::paint_item(void *item, const EditorBounds &box) const {
   while (columns[count] > 0) ++count;
   const bool hot = pointer_inside_ && hot_widget() == this &&
                    viewport().contains(pointer_x_, pointer_y_) && box.contains(pointer_x_, pointer_y_);
-  paint_list_row(box, ink_,
-      {active_r() != 0, hot, item_selected(item) != 0, item == selection(), list_focused_},
+  const RowState state{active_r() != 0, hot, item_selected(item) != 0, item == selection(),
+                       list_focused_};
+  if (const auto check = check_row(lineno(item))) {
+    paint_check_row(box, ink_, check_ink_, state, *check, textfont(), textsize());
+    return;
+  }
+  paint_list_row(box, ink_, state,
       {item_text(item), textfont(), textsize(), std::span(columns, count), column_char(), hposition()});
 }
 
@@ -272,6 +350,7 @@ void ListBrowser::draw() {
           .selection = selected_fill, .selected_text = selected_text, .disabled = ink.disabled,
           .accent = ink.accent, .selected_focus = selected_fill == ink.accent ? ink.on_accent : ink.accent,
           .outline_hover = ink.state_outline};
+  check_ink_ = ink;
 
   deferred_focus_.reset();
   clear_visible_focus();

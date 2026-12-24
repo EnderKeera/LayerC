@@ -8,6 +8,8 @@
 #include <knownfolders.h>
 #include <shlobj.h>
 
+#include <cstring>
+
 namespace layerc::editor {
 
 std::uint32_t current_process_id() noexcept {
@@ -33,6 +35,23 @@ std::string profile_directory_unavailable_reason() {
 std::string_view folder_opener_name() noexcept { return "Explorer"; }
 
 std::string_view editor_product_line() noexcept { return "Windows editor"; }
+
+std::string editor_system_details() {
+  // GetVersionEx reports the version the manifest claims, not the real one.
+  using RtlGetVersion = LONG(WINAPI *)(OSVERSIONINFOEXW *);
+  const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+  const FARPROC procedure = ntdll ? GetProcAddress(ntdll, "RtlGetVersion") : nullptr;
+  if (procedure == nullptr) return {};
+  RtlGetVersion get_version{};
+  static_assert(sizeof(get_version) == sizeof(procedure));
+  std::memcpy(&get_version, &procedure, sizeof(get_version));
+  OSVERSIONINFOEXW version{};
+  version.dwOSVersionInfoSize = sizeof(version);
+  if (get_version(&version) != 0) return {};
+  return "Windows " + std::to_string(version.dwMajorVersion) + "." +
+         std::to_string(version.dwMinorVersion) + " build " +
+         std::to_string(version.dwBuildNumber);
+}
 
 const char *editor_options_text() noexcept { return nullptr; }
 

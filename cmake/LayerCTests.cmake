@@ -7,6 +7,7 @@ enable_testing()
 set(editor_widget_sources
     tests/linux_editor_widget_tests.cpp
     tests/linux_editor_widget_layout_tests.cpp
+    tests/linux_editor_parity_tests.cpp
     tests/linux_editor_widget_automation_tests.cpp
     tests/linux_editor_widget_visual_tests.cpp
     tests/linux_editor_dialog_tasks_tests.cpp
@@ -156,6 +157,9 @@ if(WIN32 AND TARGET layerc_editor_fltk)
         LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
     layerc_add_test(layerc_windows_fltk_startup_tests WIN32
         SOURCES tests/windows_fltk_startup_tests.cpp
+        LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
+    layerc_add_test(layerc_windows_fltk_parity_tests WIN32
+        SOURCES tests/windows_fltk_parity_tests.cpp
         LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
 endif()
 if(TARGET layerc_editor_fltk)

@@ -46,6 +46,7 @@
 #endif
 #include <filesystem>
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -139,10 +140,31 @@ inline Fl_Widget *find_control(Fl_Group &group, const std::string_view label) {
   }
   return nullptr;
 }
+// A label as it is drawn: without the '&' of its access key.
+inline std::string visible_text(const Fl_Widget &widget) {
+  std::string text = widget.label() ? widget.label() : "";
+  std::erase(text, '&');
+  return text;
+}
+// Finds a button by the text it shows, and a field by its spoken name. A
+// field's drawn label is a separate box with the same text.
 template <typename Widget>
-Widget &automation_control(editor::EditorApp &app, const std::string_view label) {
-  auto *widget = dynamic_cast<Widget *>(find_control(*editor::EditorAppTestAccess::automation(app)->group(), label));
-  expect(widget != nullptr, "the automation page owns the named control");
+Widget *find_automation_control(Fl_Group &group, const std::string_view text) {
+  for (int i = 0; i < group.children(); ++i) {
+    auto *child = group.child(i);
+    if (auto *widget = dynamic_cast<Widget *>(child); widget && visible_text(*widget) == text)
+      return widget;
+    if (auto *nested = child->as_group())
+      if (auto *found = find_automation_control<Widget>(*nested, text)) return found;
+  }
+  return nullptr;
+}
+template <typename Widget>
+Widget &automation_control(editor::EditorApp &app, const std::string_view text) {
+  auto *widget = find_automation_control<Widget>(
+      *editor::EditorAppTestAccess::automation(app)->group(), text);
+  if (widget == nullptr)
+    throw std::runtime_error("the automation page has no control named " + std::string(text));
   return *widget;
 }
 template <typename Widget>
@@ -161,6 +183,26 @@ void automation_window_measured_layout();
 void profile_note_reason_and_wide_strip();
 void visual_text_fits_measured_heights();
 void main_window_three_slots();
+void parity_new_cooldown_commands();
+void parity_charges_field_steps();
+void parity_untouched_new_profile_is_clean();
+void parity_edited_new_profile_asks();
+void parity_check_box_toggles_a_closed_profile();
+void parity_check_box_toggles_the_open_profile();
+void parity_profile_name_click_opens();
+void parity_profile_check_accessibility();
+void parity_preview_click_only_selects();
+void parity_preview_drag_steps();
+void parity_preview_small_bar_grab_area();
+void parity_preview_covered_panels();
+void parity_main_minimum_on_window();
+void parity_preview_drag_holds_autosave();
+void parity_preview_focus_loss_ends_drag();
+void parity_delete_opens_the_first_profile();
+void parity_failed_bin_keeps_the_profile();
+void parity_delete_command_on_a_draft();
+void parity_main_minimum_width();
+void parity_about_details();
 void automation_history_and_invalid_properties();
 void automation_empty_lists_transition();
 void automation_invalid_module_empty_copy();

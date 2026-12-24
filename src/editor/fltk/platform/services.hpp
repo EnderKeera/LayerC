@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -75,6 +76,14 @@ using StandaloneLiveDraftsResult =
 make_standalone_live_drafts(std::function<void()> ready);
 
 [[nodiscard]] std::string_view folder_opener_name() noexcept;
+
+// Where the desktop has a recycle bin the editor uses, a deleted profile's
+// files go there; elsewhere the profile store removes them for good.
+[[nodiscard]] bool recycle_bin_supported() noexcept;
+[[nodiscard]] bool recycle_files(std::span<const std::filesystem::path> files);
+using RecycleFiles = std::function<bool(std::span<const std::filesystem::path>)>;
+// Test seam: replaces recycle_files(), so a suite never fills the user's bin.
+void set_recycle_files_for_testing(RecycleFiles recycle);
 
 // A bounded, demand-opened scan. Matching excludes this editor's own process.
 [[nodiscard]] std::vector<TaskCandidate> scan_tasks(std::string &error);

@@ -340,7 +340,89 @@ bool PanelPreview::nudge(const int key) {
   return true;
 }
 
+const core::Panel *PanelPreview::panel_at(const int x, const int y) const {
+  const auto view_corner = corner();
+  if (view_corner.strip_height > 0 && y >= view_corner.strip_top) return nullptr;
+  const core::Panel *over = nullptr, *around = nullptr;
+  for (const auto &panel : app_.session.document().profile().panels) {
+    const auto view = present(panel);
+    if (!view.presentation.visible) continue;
+    const auto placed = placement(view.panel, view_corner.frame, view.presentation.items.size());
+    const double width = placed.geometry.size.width * placed.scale;
+    const double height = placed.geometry.size.height * placed.scale;
+    const auto hit = [&](const double grow_x, const double grow_y) {
+      return x >= placed.left - grow_x && x < placed.left + width + grow_x &&
+             y >= placed.top - grow_y && y < placed.top + height + grow_y;
+    };
+    // A bar drawn tiny at the target's scale stays large enough to grab.
+    const bool grabbed = hit(std::max(0.0, (kit::scaled(28) - width) / 2),
+                             std::max(0.0, (kit::scaled(14) - height) / 2));
+    // The selected panel can be dragged even where others cover it. After it
+    // comes the last one drawn under the pointer, then the last one near it.
+    if (grabbed && panel.id == app_.selected_panel()) return &panel;
+    if (hit(0, 0)) over = &panel;
+    if (grabbed) around = &panel;
+  }
+  return over != nullptr ? over : around;
+}
+
+void PanelPreview::begin_drag(std::string panel_id) {
+  dragging_ = std::move(panel_id);
+  app_.panel_id_ = dragging_;
+  app_.session.end_text_edit();
+  app_.refresh();
+  // Selecting a panel can resize the frame, so measure the grab where the
+  // panel is now. The grabbed point then stays under the pointer.
+  const auto selected = app_.panel_index();
+  if (dragging_.empty() || !selected) {
+    dragging_.clear();
+    return;
+  }
+  const auto &panel = app_.session.document().profile().panels[*selected];
+  const auto view = present(panel);
+  const auto centre =
+      placed_origin(corner().frame, view.panel.anchor_x, view.panel.anchor_y, 0, 0);
+  const int x = Fl::event_x(), y = Fl::event_y();
+  grab_ = {.start_x = x, .start_y = y, .last_x = x, .last_y = y,
+           .offset_x = x - centre.x, .offset_y = y - centre.y,
+           .anchor_x = panel.anchor_x, .anchor_y = panel.anchor_y};
+}
+
+void PanelPreview::drag_to(const int x, const int y) {
+  if (x == grab_.last_x && y == grab_.last_y) return; // a click moves nothing
+  grab_.last_x = x;
+  grab_.last_y = y;
+  grab_.moved = true;
+  // Back at the start is exactly the start, not its nearest pixel.
+  const auto anchor = x == grab_.start_x && y == grab_.start_y
+      ? Anchor{grab_.anchor_x, grab_.anchor_y}
+      : anchor_at(corner().frame, x - grab_.offset_x, y - grab_.offset_y);
+  move_anchor(dragging_, [&](core::Panel &panel) {
+    panel.anchor_x = anchor.x;
+    panel.anchor_y = anchor.y;
+  });
+}
+
+void PanelPreview::end_drag() {
+  const auto panel_id = std::exchange(dragging_, {});
+  if (!std::exchange(grab_, {}).moved) return;
+  finish_move(panel_id);
+  // A drag that ended where it began left no undo step; show that.
+  app_.report(app_.status_kind_,
+              app_.placement_active() || app_.session.has_unsaved_changes()
+                  ? app_.status_text_ : app_.edit_status(),
+              StatusVoice::silent);
+}
+
 int PanelPreview::handle(int event) {
+  // Another window took the keyboard and with it the mouse: the drag is over.
+  if (event == FL_UNFOCUS && !dragging_.empty()) end_drag();
+  if (event == FL_ENTER || event == FL_MOVE || event == FL_LEAVE) {
+    const bool over = event != FL_LEAVE && app_.session.has_document() &&
+                      panel_at(Fl::event_x(), Fl::event_y()) != nullptr;
+    if (auto *top = window()) top->cursor(over ? FL_CURSOR_MOVE : FL_CURSOR_DEFAULT);
+    return 1;
+  }
   if (event == FL_FOCUS || event == FL_UNFOCUS) {
     redraw();
     return event == FL_UNFOCUS || app_.session.has_document();
@@ -352,38 +434,21 @@ int PanelPreview::handle(int event) {
   if (event == FL_PUSH && Fl::event_button() == FL_LEFT_MOUSE) {
     take_focus();
     if (!app_.apply_fields()) return 1;
-    const auto view_corner = corner();
-    if (view_corner.strip_height > 0 && Fl::event_y() >= view_corner.strip_top) return 1;
-    const auto &frame = view_corner.frame;
-    for (const auto &panel : app_.session.document().profile().panels) {
-      const auto view = present(panel);
-      if (!view.presentation.visible) continue;
-      const auto placed = placement(view.panel, frame, view.presentation.items.size());
-      if (Fl::event_x() >= placed.left && Fl::event_y() >= placed.top &&
-          Fl::event_x() < placed.left + placed.geometry.size.width * placed.scale &&
-          Fl::event_y() < placed.top + placed.geometry.size.height * placed.scale) {
-        dragging_ = panel.id; app_.panel_id_ = panel.id; app_.session.end_text_edit();
-        app_.refresh(); return 1;
-      }
-    }
+    if (const auto *panel = panel_at(Fl::event_x(), Fl::event_y())) begin_drag(panel->id);
+    return 1;
   } else if (event == FL_DRAG && !dragging_.empty()) {
     // FLTK sends no event when another window takes the mouse, so the release
     // may never arrive. Motion with the button up ends the drag instead.
     if ((Fl::event_state() & FL_BUTTON1) == 0) {
-      finish_move(dragging_);
+      end_drag();
       Fl::pushed(nullptr);
       return 1;
     }
-    const auto frame = corner().frame;
-    move_anchor(dragging_, [&](core::Panel &panel) {
-      // The cursor is the overlay's centre, as LayerD draws it.
-      const auto anchor = anchor_at(frame, Fl::event_x(), Fl::event_y());
-      panel.anchor_x = anchor.x;
-      panel.anchor_y = anchor.y;
-    });
+    drag_to(Fl::event_x(), Fl::event_y());
     return 1;
   } else if (event == FL_RELEASE && !dragging_.empty()) {
-    finish_move(dragging_);
+    drag_to(Fl::event_x(), Fl::event_y());
+    end_drag();
     return 1;
   }
   return Fl_Widget::handle(event);

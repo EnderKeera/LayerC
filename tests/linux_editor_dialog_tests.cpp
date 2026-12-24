@@ -258,7 +258,7 @@ void linux_editor_playback_steady_deadline() {
   view->value(1);
   view->do_callback();
   auto *state = find_control<Fl_Multiline_Output>(page, "Simulator state");
-  auto *play = find_button(page, "Play");
+  auto *play = find_button(page, "Pla&y");
   if (!expect(play && state && std::string_view(state->value()).starts_with("Events: 0/1"),
               "the playback fixture starts with an unplayed root")) return;
 
@@ -272,7 +272,7 @@ void linux_editor_playback_steady_deadline() {
   queue.advance(interval - interval / 2);
   queue.take().invoke();
   expect(std::string_view(state->value()).starts_with("Events: 1/1") &&
-             std::string_view(play->label()) == "Play" && !queue.pending(),
+             std::string_view(play->label()) == "Pla&y" && !queue.pending(),
          "the due wake advances exactly one root and playback goes idle");
   app.main_window()->hide();
 }

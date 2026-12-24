@@ -55,8 +55,15 @@ public:
   // Keeps the accessible description and tooltip in step with placement:
   // drag instructions always, plus the full active target while positioning.
   void sync_position_description();
+  [[nodiscard]] bool dragging() const noexcept { return !dragging_.empty(); }
 private:
   friend struct EditorAppTestAccess;
+  // Where a drag took hold, in window pixels, and the anchor it started from.
+  struct Grab {
+    int start_x{}, start_y{}, last_x{}, last_y{}, offset_x{}, offset_y{};
+    double anchor_x{}, anchor_y{};
+    bool moved{};
+  };
   [[nodiscard]] SimulatorPanelPreview present(const core::Panel &panel,
                                              bool *simulated = nullptr) const;
   // The preview corner for the current target and selected panel: the target
@@ -67,8 +74,14 @@ private:
   void move_anchor(std::string_view panel_id, const std::function<void(core::Panel &)> &move);
   void finish_move(std::string_view panel_id);
   bool nudge(int key);
+  // The panel drawn under a window point, or null.
+  [[nodiscard]] const core::Panel *panel_at(int x, int y) const;
+  void begin_drag(std::string panel_id);
+  void drag_to(int x, int y);
+  void end_drag();
 
   std::string dragging_;
+  Grab grab_;
   core::TimePoint epoch_{core::MonotonicClock::now()};
 };
 
@@ -154,6 +167,8 @@ public:
   void query_status();
   // LayerD's visual recognition line; empty once its connection closes.
   void set_visual_status(std::string text);
+  // Runs once the user has agreed to close, while the window still exists.
+  void set_closing_handler(std::function<void()> handler) { closing_handler_ = std::move(handler); }
   void module_fields_changed(bool pending);
   void field_changed(Fl_Widget *widget);
   void selection_changed(Fl_Widget *widget);
@@ -166,6 +181,8 @@ public:
   void close_window();
   [[nodiscard]] bool command_enabled(EditorCommand action) const;
   void command(EditorCommand action);
+  // Turns a listed profile on or off on disk; one that is not open stays closed.
+  void toggle_profile(std::size_t row);
   void import_profiles();
   // Restores the saved editor appearance (Tools > Appearance) at startup.
   void load_appearance(std::optional<AppearanceLoad> startup_appearance);
@@ -198,6 +215,7 @@ private:
   const SteadyTimeout::Scheduler timer_scheduler_;
   SteadyTimeout autosave_timer_;
   std::string cooldown_id_, panel_id_, status_text_, daemon_text_, visual_text_, capability_text_, capture_exclusion_warning_;
+  std::function<void()> closing_handler_;
   StatusKind status_kind_{StatusKind::none}, daemon_kind_{StatusKind::none};
   void render_status();
   void apply_advanced_view();
@@ -229,6 +247,8 @@ private:
   void live_draft_ready();
   void end_live_draft();
   void open_profiles_folder();
+  // After a delete or a discarded draft: opens the first saved profile, if any.
+  void open_first_profile();
   void opener_tick();
   void stop_opener();
   EditorAppearance appearance_;
@@ -281,6 +301,7 @@ private:
   friend class PanelPreview;
   friend class PanelPage;
   friend int layout_main_window(EditorApp &);
+  friend struct MainMeasure;
   friend class LinuxAutomationEditor;
   friend struct EditorCommandRegistry;
   friend struct EditorAppTestAccess;

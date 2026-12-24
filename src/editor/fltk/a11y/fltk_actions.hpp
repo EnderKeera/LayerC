@@ -18,6 +18,8 @@ namespace layerc::editor::a11y {
 // queued step is dropped when its widget was deleted, is no longer active_r(),
 // or a modal window excludes it. Actions never synthesize input events.
 [[nodiscard]] bool activate(const Target &target);
+// Flips a check state. A row's own check box flips without selecting the row.
+[[nodiscard]] bool toggle(const Target &target);
 [[nodiscard]] bool grab_focus(const Target &target);
 
 // UTF-8 byte offsets: the model's unit and FLTK's. An offset past the end or

@@ -42,7 +42,7 @@ void add_choice(Fl_Choice &choice, const std::string &name);
 
 [[nodiscard]] Fl_Box *make_disabled_reason(int x, int y, int width, int height);
 
-enum class NumberStep { duration, bar_width, bar_height };
+enum class NumberStep { duration, charges, bar_width, bar_height };
 
 // Builds the main window's standard controls with EditorApp's field, selection
 // and command callbacks. Geometry and creation order belong to the callers.

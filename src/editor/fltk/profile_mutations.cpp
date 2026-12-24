@@ -65,17 +65,43 @@ std::string scan_code_label(const std::uint16_t code) {
   return buffer;
 }
 
+// The first keyboard scan code no binding uses, letters before digits and F1/F2.
+std::uint16_t unused_scan_code(const core::GameProfile &profile) {
+  constexpr std::array<std::uint16_t, 36> preferred{
+      0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1E, 0x1F, 0x20, 0x21,
+      0x22, 0x23, 0x24, 0x25, 0x26, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32,
+      0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x3B, 0x3C};
+  const auto unused = [&](const std::uint16_t code) {
+    return std::ranges::none_of(profile.bindings, [&](const core::InputBinding &binding) {
+      return std::ranges::any_of(binding.chord.tokens, [&](const core::InputToken &token) {
+        return token.device == core::InputDevice::keyboard && token.code == code;
+      });
+    });
+  };
+  if (const auto found = std::ranges::find_if(preferred, unused); found != preferred.end())
+    return *found;
+  for (std::uint16_t code = 1; code < 0x80; ++code)
+    if (unused(code)) return code;
+  return preferred.front(); // every key is taken: share E, which Capture key can change
+}
+
 } // namespace
 
 std::string add_cooldown(core::GameProfile &profile) {
-  auto id = next_unique_id("cooldown", [&](const std::string &candidate) {
-    return has_cooldown(profile, candidate);
-  });
+  // The id and the name carry the same number.
+  int number = 1;
+  while (has_cooldown(profile, "ability-" + std::to_string(number))) ++number;
+  const auto id = "ability-" + std::to_string(number);
   core::CooldownDefinition cooldown;
   cooldown.id = id;
-  cooldown.name = "Cooldown " + std::to_string(profile.cooldowns.size() + 1);
-  cooldown.duration = core::Milliseconds(10000);
+  cooldown.name = "Ability " + std::to_string(number);
+  cooldown.duration = core::Milliseconds(5000);
+  cooldown.max_charges = 1;
+  cooldown.retrigger = core::RetriggerPolicy::ignore;
   profile.cooldowns.push_back(std::move(cooldown));
+  profile.bindings.push_back(
+      {.cooldown_id = id,
+       .chord = core::InputChord{{{core::InputDevice::keyboard, unused_scan_code(profile), 0}}}});
   sync_bar_panels(profile, id);
   return id;
 }

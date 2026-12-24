@@ -130,8 +130,9 @@ void EditorApp::live_draft_ready() {
 }
 void EditorApp::autosave_tick() {
   if (!window.shown()) { stop_edit_services(); return; }
-  // Never mutate the document beneath a modal confirmation or calibration.
-  if (Fl::modal() || saving_) {
+  // Never mutate the document beneath a modal confirmation or calibration. A
+  // save also ends the open undo step, so a paused drag waits for its release.
+  if (Fl::modal() || saving_ || preview->dragging()) {
     autosave_timer_.start(100ms);
     return;
   }

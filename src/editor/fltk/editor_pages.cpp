@@ -110,6 +110,15 @@ Fl_Input *FormBuilder::input(int x, int y, int width, const char *label) {
 kit::NumberField *FormBuilder::number_input(int x, int y, int width, const char *label,
                                             NumberStep step) {
   const bool duration = step == NumberStep::duration;
+  if (step == NumberStep::charges) {
+    // The status area reports an invalid count, so the row reserves no error line.
+    auto *field = new kit::NumberField(
+        x, y, width, label,
+        {core::min_cooldown_charges, core::max_cooldown_charges, 1, core::min_cooldown_charges},
+        "Up / Down or the mouse wheel step 1 (Shift: 10)");
+    bind_input(*field);
+    return field;
+  }
   const bool bar_width = step == NumberStep::bar_width;
   const auto minimum = bar_width ? core::min_bar_width : core::min_bar_height;
   const auto maximum = bar_width ? core::max_bar_width : core::max_bar_height;
@@ -443,7 +452,7 @@ void CooldownPage::build(FormBuilder &builder) {
   std::string capture_description = std::string(capture_tip) + ". " + capture_text;
   std::ranges::replace(capture_description, '\n', ' ');
   accessibility::set_accessible_description(*capture_key_, std::move(capture_description));
-  charges_ = builder.input(545, 270, 220, "Max charges");
+  charges_ = builder.number_input(545, 270, 220, "Max charges", NumberStep::charges);
   recovery_ = builder.choice(795, 270, 220, "Recovery mode", "Single|Sequential|Parallel");
   retrigger_ = builder.choice(545, 330, 220, "Retrigger policy", "Ignore|Restart");
   cooldown_id_ = output(795, 330, 220, "Cooldown ID");

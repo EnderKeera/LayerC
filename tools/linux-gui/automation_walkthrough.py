@@ -215,7 +215,7 @@ class AutomationWalk:
         self.click(self.find("button", "Step"), "simulator-stepped")
         stepped = self.text("Simulator state")
         require("Events: 1/" in stepped, "Step did not consume exactly one event")
-        self.automation_choice("Speed", 0, "simulator-quarter-speed")
+        self.automation_choice("Playback speed", 0, "simulator-quarter-speed")
         self.click(self.find("button", "Play"), "simulator-playing")
         self.click(self.find("button", "Pause"), "simulator-paused")
         paused = self.text("Simulator state")

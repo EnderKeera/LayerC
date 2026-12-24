@@ -7,6 +7,7 @@
 #include "kit/layout.hpp"
 #include "kit/status.hpp"
 #include "editor_promise_text.hpp"
+#include "platform/editor_options.hpp"
 #include "platform/product_text.hpp"
 #include "runtime_diagnostics_view.hpp"
 #include "layerc/core/version.hpp"
@@ -631,10 +632,12 @@ void show_about_dialog(Fl_Window &owner, const std::string &daemon_summary,
       "Creates and edits cooldown overlay profiles. " + std::string(about_input_promise()) +
       "\n\n"
       "Source and releases: github.com/EnderKeera/LayerC";
+  const auto system = editor_system_details();
   const std::string details = "LayerE " + version + " (" + build + " build), FLTK " +
       std::to_string(Fl::api_version()) + ", display scale " +
-      std::to_string(static_cast<int>(Fl::screen_scale(owner.screen_num()) * 100.0F + 0.5F)) + " %\n" +
-      accessibility + "\n" + daemon_summary;
+      std::to_string(static_cast<int>(Fl::screen_scale(owner.screen_num()) * 100.0F + 0.5F)) +
+      " %, text size " + std::to_string(current_editor_text_scale()) + " %\n" +
+      (system.empty() ? "" : system + "\n") + accessibility + "\n" + daemon_summary;
   show_text_dialog(owner, "About LayerE", text, details);
 }
 

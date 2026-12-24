@@ -77,7 +77,12 @@ void apply_editor_options_live(const EditorOptions &) {}
 
 std::string_view folder_opener_name() noexcept { return "xdg-open"; }
 
+bool recycle_bin_supported() noexcept { return false; }
+bool recycle_files(std::span<const std::filesystem::path>) { return false; }
+void set_recycle_files_for_testing(RecycleFiles) {}
+
 std::string_view editor_product_line() noexcept { return "Linux editor"; }
+std::string editor_system_details() { return {}; }
 
 const char *editor_options_text() noexcept {
   return "Exclude editor windows from screen capture\n"

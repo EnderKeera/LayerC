@@ -68,11 +68,16 @@ public:
   EditorWindow &operator=(const EditorWindow &) = delete;
   int handle(int event) override;
   void resize(int x, int y, int w, int h) override;
+  // The client height the stacked rows need at the narrowest width. While it
+  // exceeds the work area, the minimum width keeps the three slots side by side.
+  void set_stacked_height(int height) noexcept { stacked_height_ = height; }
+  [[nodiscard]] int stacked_height() const noexcept { return stacked_height_; }
 private:
   EditorApp &app_;
   static void check_viewport(void *data);
   int fitted_screen_{-1};
   float fitted_scale_{};
+  int stacked_height_{}, fitted_stacked_height_{}, fitted_min_width_{};
   int alt_down_{};
   bool alt_tap_{};
   [[nodiscard]] EditorMenuBar *menu_bar() const;
@@ -89,9 +94,12 @@ public:
                  EditorApp &app, EditorMenuContext context);
   [[nodiscard]] std::string row_key(int row) const override;
   [[nodiscard]] std::span<const PaintedText> painted_text() const noexcept override;
+  // A profile row's check box turns the profile on or off without opening it.
+  void toggle_row(int row) override;
   int handle(int event) override;
 protected:
   void draw() override;
+  [[nodiscard]] std::optional<kit::CheckRow> check_row(int row) const override;
 private:
   EditorApp &app_;
   EditorMenuContext context_;

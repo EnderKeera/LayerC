@@ -546,8 +546,14 @@ void duplicate_cooldown_menu_context_and_shortcut() {
     const auto &profile = app.session.document().profile();
     if (expect(profile.id == original.id && app.session.document().path() == path &&
                    !app.session.is_draft() && profile.cooldowns.size() == original.cooldowns.size() + 1 &&
-                   profile.bindings == original.bindings && app.session.can_undo(),
-               "duplication adds a cooldown without new bindings, in the same document"))
+                   profile.bindings.size() == original.bindings.size() + 1 &&
+                   std::ranges::equal(original.bindings,
+                                      std::span(profile.bindings).first(original.bindings.size())) &&
+                   profile.bindings.back().cooldown_id == profile.cooldowns.back().id &&
+                   std::ranges::none_of(original.bindings, [&](const auto &binding) {
+                     return binding.chord == profile.bindings.back().chord;
+                   }) && app.session.can_undo(),
+               "duplication adds a cooldown with an unused key, in the same document"))
       expect(profile.cooldowns.back().id != original.cooldowns.front().id &&
                  profile.cooldowns.back().name == original.cooldowns.front().name + " copy",
              "the selected cooldown is copied under its own identity");
@@ -954,7 +960,7 @@ void linux_editor_empty_template_apply_is_not_an_edit() {
   app.command(editor::EditorCommand::automation);
   Fl::check();
   const bool undo_before = app.session.document().history().can_undo();
-  auto *apply = control(*editor::EditorAppTestAccess::automation(app)->group(), "Validate / Apply JSON");
+  auto *apply = control(*editor::EditorAppTestAccess::automation(app)->group(), "Validate / Appl&y JSON");
   expect(apply != nullptr, "the automation page owns the JSON apply button");
   if (apply) apply->do_callback();
   Fl::check();

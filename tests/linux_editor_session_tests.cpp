@@ -1,4 +1,8 @@
 #include "linux_editor_session_fixture.hpp"
+#include "platform/services.hpp"
+
+#include <algorithm>
+#include <vector>
 
 namespace {
 void drafts_and_history() {
@@ -7,10 +11,11 @@ void drafts_and_history() {
   expect(!session.has_document() && session.profiles().profiles.empty(),
          "an empty store has no accidental selection");
   session.new_profile();
-  expect(session.is_draft() && session.has_unsaved_changes(),
-         "a new draft is unsaved even before the first edit");
+  expect(session.is_draft() && !session.has_unsaved_changes(),
+         "an untouched new draft has nothing to save");
   expect(!session.edit([](auto &profile) { profile.game.executable_name = "draft.exe"; }),
          "give the draft a valid matching executable");
+  expect(session.is_draft() && session.has_unsaved_changes(), "the first edit makes the draft unsaved");
   expect(!session.edit([](auto &profile) { profile.name = "Draft"; }, true) &&
              !session.edit([](auto &profile) { profile.name = "Draft typed"; }, true),
          "successive text edits coalesce");
@@ -162,6 +167,158 @@ void save_and_delete_failures() {
                !std::filesystem::exists(paths.marker),
            "deletion removes every module file, backup and marker atomically");
   }
+}
+
+// The next test fixture installs the recording stand-in again. Until then the
+// files are only removed, so the real Recycle Bin stays out of reach.
+class BinReplacement final {
+public:
+  explicit BinReplacement(editor::RecycleFiles recycle) {
+    editor::set_recycle_files_for_testing(std::move(recycle));
+  }
+  ~BinReplacement() { editor::set_recycle_files_for_testing(remove_all); }
+  BinReplacement(const BinReplacement &) = delete;
+  BinReplacement &operator=(const BinReplacement &) = delete;
+
+  static bool remove_all(const std::span<const std::filesystem::path> files) {
+    return std::ranges::all_of(files, [](const auto &file) {
+      std::error_code error;
+      return std::filesystem::remove(file, error);
+    });
+  }
+};
+
+void delete_takes_every_profile_file() {
+  Fixture fixture;
+  fixture.store(true);
+  fixture.store(true); // the second write leaves recovery copies
+  const auto state = platform::automation_state_path(fixture.path);
+  expect(layerc::test::write_file(state, "{}") &&
+             layerc::test::write_file(platform::recovery_backup_path(state), "{}"),
+         "store automation state and its recovery copy");
+  std::vector<std::filesystem::path> candidates{fixture.path,
+                                                platform::recovery_backup_path(fixture.path), state,
+                                                platform::recovery_backup_path(state)};
+  for (const auto &module : core::ProfileModuleTable::descriptors) {
+    const auto paths = platform::sidecar_paths(fixture.path, module.kind);
+    candidates.insert(candidates.end(), {paths.primary, paths.backup, paths.marker});
+  }
+  std::vector<std::string> expected, recycled;
+  for (const auto &file : candidates)
+    if (std::filesystem::exists(file)) expected.push_back(file.filename().string());
+  expect(expected.size() >= 8, "the profile has a base, three modules and recovery copies");
+
+  editor::EditorSession session(fixture.directory);
+  if (!expect(!session.open(0), "open the profile to delete")) return;
+  const BinReplacement bin([&](const std::span<const std::filesystem::path> files) {
+    for (const auto &file : files) recycled.push_back(file.filename().string());
+    return BinReplacement::remove_all(files);
+  });
+  const auto outcome = session.delete_current();
+  expect(outcome.ok && !session.has_document() && session.profiles().profiles.empty() &&
+             std::ranges::none_of(candidates, [](const auto &file) {
+               return std::filesystem::exists(file);
+             }),
+         "a delete leaves no file of the profile behind");
+  if (editor::recycle_bin_supported()) {
+    std::ranges::sort(expected);
+    std::ranges::sort(recycled);
+    expect(recycled == expected && outcome.text.starts_with("Profile moved to the Recycle Bin."),
+           "every file of the profile goes to the Recycle Bin, once");
+  } else {
+    expect(recycled.empty() && outcome.text.starts_with("Profile deleted."),
+           "without a Recycle Bin the store removes the files");
+  }
+}
+
+void failed_recycle_keeps_the_document() {
+  if (!editor::recycle_bin_supported()) return;
+  Fixture fixture;
+  fixture.store();
+  editor::EditorSession session(fixture.directory);
+  if (!expect(!session.open(0), "open the profile to delete")) return;
+  const auto original = layerc::test::read_file(fixture.path);
+  constexpr std::string_view refusal = "Could not move the profile to the Recycle Bin.";
+  {
+    const BinReplacement bin([](std::span<const std::filesystem::path>) { return false; });
+    const auto outcome = session.delete_current();
+    expect(!outcome.ok && outcome.text == refusal && session.has_document() &&
+               layerc::test::read_file(fixture.path) == original,
+           "a refused move leaves the document and its file");
+  }
+  const BinReplacement partial([](const std::span<const std::filesystem::path> files) {
+    (void)BinReplacement::remove_all(files);
+    return false;
+  });
+  const auto outcome = session.delete_current();
+  expect(!outcome.ok && outcome.text == refusal && session.has_document() &&
+             !std::filesystem::exists(fixture.path),
+         "a move that failed half way keeps the document open");
+  expect(session.save([] { return true; }).saved() && load(fixture.path).has_value() &&
+             session.current_row().has_value(),
+         "Save writes the moved profile back");
+}
+
+void new_cooldown_defaults_and_keys() {
+  using core::InputDevice;
+  auto profile = editor::make_new_profile();
+  const auto key_uses = [&](const core::InputToken &wanted) {
+    std::ptrdiff_t uses{};
+    for (const auto &binding : profile.bindings)
+      uses += std::ranges::count(binding.chord.tokens, wanted);
+    return uses;
+  };
+  // The binding an add or a copy appended: one keyboard key of its own.
+  const auto own_key = [&](const std::string &id) -> std::optional<std::uint16_t> {
+    const auto &binding = profile.bindings.back();
+    if (binding.cooldown_id != id || binding.chord.tokens.size() != 1) return std::nullopt;
+    const auto &token = binding.chord.tokens.front();
+    if (token.device != InputDevice::keyboard || token.code == 0 || key_uses(token) != 1)
+      return std::nullopt;
+    return token.code;
+  };
+  // The starting profile uses 0x12. These take 0x13 inside a chord; the mouse
+  // binding shares the number 0x14 but not the key.
+  profile.bindings.push_back({"ability", {{{InputDevice::keyboard, 0x1D, 0},
+                                            {InputDevice::keyboard, 0x13, 0}}}});
+  profile.bindings.push_back({"ability", {{{InputDevice::mouse, 0x14, 0}}}});
+  const auto first = editor::add_cooldown(profile);
+  const auto added = profile.cooldowns.back();
+  expect(first == "ability-1" && added.id == first && added.name == "Ability 1" &&
+             added.duration == core::Milliseconds(5000) && added.max_charges == 1 &&
+             added.retrigger == core::RetriggerPolicy::ignore,
+         "a new cooldown is Ability 1 with 5 seconds and one charge");
+  expect(own_key(first) == std::uint16_t{0x14},
+         "its key skips keys used in chords and ignores mouse numbers");
+  expect(editor::add_cooldown(profile) == "ability-2" &&
+             profile.cooldowns.back().name == "Ability 2" && own_key("ability-2").has_value(),
+         "the next cooldown takes the next number and another key");
+  std::erase_if(profile.cooldowns, [&](const auto &item) { return item.id == first; });
+  std::erase_if(profile.bindings, [&](const auto &item) { return item.cooldown_id == first; });
+  expect(editor::add_cooldown(profile) == first && profile.cooldowns.back().name == "Ability 1",
+         "a freed number is used again for the id and the name");
+
+  auto &source = profile.cooldowns.front();
+  source.duration = core::Milliseconds(7250);
+  source.max_charges = 3;
+  source.recovery = core::RecoveryMode::sequential;
+  source.retrigger = core::RetriggerPolicy::restart;
+  auto wanted = source;
+  const auto copy = editor::duplicate_cooldown(profile, wanted.id);
+  wanted.id = copy;
+  wanted.name += " copy";
+  expect(!copy.empty() && copy != "ability" && profile.cooldowns.back() == wanted &&
+             own_key(copy).has_value(),
+         "a duplicate copies the timing and gets a key of its own");
+  const auto before = profile;
+  expect(editor::duplicate_cooldown(profile, "missing").empty() && profile == before,
+         "duplicating a missing cooldown changes nothing");
+
+  // Letters, digits, F1 and F2: every key the editor prefers.
+  for (std::uint16_t code = 0x02; code <= 0x3C; ++code)
+    profile.bindings.push_back({"ability", {{{InputDevice::keyboard, code, 0}}}});
+  const auto crowded = editor::add_cooldown(profile);
+  expect(own_key(crowded).has_value(), "with every usual key taken it finds another free one");
 }
 
 void enablement_and_invalid_modules() {
@@ -574,6 +731,9 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(drafts_and_history),
                  LAYERC_TEST_CASE(profile_rows_survive_rescan),
                  LAYERC_TEST_CASE(mutation_candidates_and_preservation),
                  LAYERC_TEST_CASE(save_and_delete_failures),
+                 LAYERC_TEST_CASE(delete_takes_every_profile_file),
+                 LAYERC_TEST_CASE(failed_recycle_keeps_the_document),
+                 LAYERC_TEST_CASE(new_cooldown_defaults_and_keys),
                  LAYERC_TEST_CASE(enablement_and_invalid_modules),
                  LAYERC_TEST_CASE(reviewed_import_export),
                  LAYERC_TEST_CASE(change_listener_contracts),
