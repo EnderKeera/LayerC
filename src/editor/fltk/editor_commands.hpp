@@ -53,6 +53,9 @@ struct EditorRowTarget {
   return count <= 1 ? "A profile needs at least one cooldown." : "";
 }
 
+inline constexpr const char *new_profile_status =
+    "New unsaved profile. Enter an executable name or path.";
+
 struct EditorCommandSpec {
   EditorCommand command;
   const char *menu_path;     // nullptr when not in the menu bar

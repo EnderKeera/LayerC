@@ -456,6 +456,9 @@ OperationOutcome EditorSession::set_enabled(const std::size_t row, const bool en
   auto candidate = std::get<ProfileBundle>(std::move(selected));
   if (candidate.profile.enabled == enabled) {
     rescan(); // the list still shows what the file held before
+    // So does the open profile, and it would ask for this same state again.
+    if (is_current)
+      if (auto error = open_path(path)) return {StatusKind::failure, false, std::move(*error)};
     return {StatusKind::information, true, "No change."};
   }
   candidate.profile.enabled = enabled;

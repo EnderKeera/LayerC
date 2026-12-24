@@ -810,6 +810,7 @@ void linux_editor_panel_item_menu_commands() {
     editor::EditorApp bare;
     bare.build();
     editor::EditorAppTestAccess::window(bare).show();
+    bare.session.close_document();
     bare.refresh();
     expect(!bare.session.has_document(), "the bare app has no document");
     expect(bar_index(bare, add_path) >= 0 && bar_index(bare, edit_path) >= 0 &&

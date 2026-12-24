@@ -202,6 +202,7 @@ void parity_preview_drag_holds_autosave();
 void parity_preview_focus_loss_ends_drag();
 void parity_hidden_preview_ends_drag();
 void parity_delete_opens_the_first_profile();
+void parity_start_without_profiles();
 void parity_delete_of_the_last_profile();
 void parity_failed_bin_keeps_the_profile();
 void parity_delete_command_on_a_draft();

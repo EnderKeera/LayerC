@@ -409,16 +409,19 @@ void EditorApp::toggle_profile(const std::size_t row) {
   if (row >= rows.size()) return;
   // Filling the list again scrolls it to the open profile, which would put
   // another row's check box under the pointer.
-  const int scrolled = profiles->vposition();
+  const auto keep_scroll = [this, scrolled = profiles->vposition()] {
+    profiles->bottomline(profiles->size()); // the list may have become shorter
+    profiles->vposition(std::min(scrolled, profiles->vposition()));
+  };
   if (session.current_row() == row) {
     command(EditorCommand::toggle_enabled);
-    profiles->vposition(scrolled);
+    keep_scroll();
     return;
   }
   const auto outcome = session.set_enabled(row, !rows[row].profile.enabled, confirm_profile_upgrade);
   // The open profile may hold typed text that is not in the document yet.
   if (pending_fields()) fill_lists(); else refresh();
-  profiles->vposition(scrolled);
+  keep_scroll();
   report(outcome.kind, outcome.text);
   query_status();
 }

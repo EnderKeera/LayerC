@@ -61,7 +61,7 @@ measurements.
 
 | Scenario | Approved Linux USS ceiling |
 | --- | ---: |
-| Settled idle editor, no profile selected | 20 MiB |
+| Settled idle editor, empty store (a new, unsaved profile is open) | 20 MiB |
 | Representative store: 20 profiles, 10 cooldowns each, two panels each; one selected | 32 MiB |
 | Active advanced view on a representative automation/visual fixture | 48 MiB peak |
 | After 100 repeated dialog/profile-switch cycles | Within 2 MiB of the warmed baseline, with no continuing upward trend |
@@ -516,7 +516,9 @@ its GTK plugin when both are installed. USS measured on 2026-12-22 and 2026-12-2
 | 1.4.5, peak from launch through automation JSON and simulator playback | 53 MiB | 42–43 MiB | 48 MiB |
 
 **The GTK plugin therefore misses the 20 MiB idle and 48 MiB peak ceilings above**;
-both are unchanged and are met by the default X11/XWayland editor. The native peak
+both are unchanged and are met by the default X11/XWayland editor. The rows with
+no profile selected predate the editor opening a new profile on an empty store, so
+that start has not been measured here yet. The native peak
 run samples every 5 ms and excludes capture and live trace: capture is unavailable
 there, and no LayerD was running. On 1.4.5, both plugins idled at 0.0% CPU over
 60 s and stayed within 2 MiB over 100 profile and dialog cycles.

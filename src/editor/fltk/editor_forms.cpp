@@ -149,13 +149,17 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   load_appearance(std::move(startup_appearance));
   if (!session.profiles().profiles.empty()) {
     if (const auto error = session.open(0)) report(StatusKind::failure, *error);
+  } else if (session.profiles().error.empty()) {
+    session.new_profile(); // an empty store has nothing else to show
   }
   refresh();
-  const auto initial_kind = session.has_document() ? StatusKind::success
-      : session.profiles().profiles.empty() && session.profiles().error.empty()
-          ? StatusKind::information : StatusKind::failure;
-  report(initial_kind, session.has_document() ? "Profile loaded. Explicit Save applies changes." :
-         "No readable profiles. Use New or Import to begin. " + session.profiles().error);
+  if (session.is_draft())
+    report(StatusKind::information, new_profile_status);
+  else if (session.has_document())
+    report(StatusKind::success, "Profile loaded. Explicit Save applies changes.");
+  else
+    report(StatusKind::failure,
+           "No readable profiles. Use New or Import to begin. " + session.profiles().error);
   query_status();
   if (!appearance_error_.empty()) report(StatusKind::warning, appearance_error_);
 }

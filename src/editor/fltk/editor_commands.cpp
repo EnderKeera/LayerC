@@ -184,7 +184,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          app.cooldown_id_.clear();
          app.panel_id_.clear();
          app.refresh();
-         app.report(StatusKind::information, "New unsaved profile. Enter an executable name or path.");
+         app.report(StatusKind::information, new_profile_status);
        }},
       {EditorCommand::duplicate, "&File/&Duplicate profile", "&Duplicate profile",
        windows_editor_keys ? 0 : (FL_CTRL | 'd'), 0, 0, profiles, profiles,

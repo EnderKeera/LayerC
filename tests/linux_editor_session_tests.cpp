@@ -336,6 +336,18 @@ void enablement_follows_the_file() {
              load(fixture.path)->profile.enabled,
          "the next click turns it on again");
 
+  if (!expect(!session.open(0), "open the profile")) return;
+  fixture.profile.enabled = false;
+  fixture.store();
+  const auto opened_on = [&] { return session.document().profile().enabled; };
+  expect(opened_on() && session.set_enabled(0, false, [] { return true; }).ok && !opened_on() &&
+             !listed_on() && !session.has_unsaved_changes(),
+         "the open profile follows a file turned off outside the editor");
+  expect(session.set_enabled(0, true, [] { return true; }).ok && opened_on() && listed_on() &&
+             load(fixture.path)->profile.enabled,
+         "the open profile can be turned on again");
+  session.close_document();
+
   const auto tree = core::json::parse(layerc::test::read_file(fixture.path).value_or(""));
   const auto *root = std::get_if<core::json::Value>(&tree);
   if (!expect(root && root->is_object(), "read the stored profile")) return;

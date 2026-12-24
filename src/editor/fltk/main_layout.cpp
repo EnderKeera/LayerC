@@ -638,6 +638,8 @@ int layout_main_window(EditorApp &app) {
 
 void EditorWindow::check_viewport(void *data) {
   auto &win = *static_cast<EditorWindow *>(data);
+  // A minimized window has no place on a screen; fit it once it is restored.
+  if (win.shown() && !win.visible()) return;
   if (!win.shown() || win.maximize_active() || win.fullscreen_active()) {
     win.fitted_screen_ = -1;
     return;

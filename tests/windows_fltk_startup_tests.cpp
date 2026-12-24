@@ -163,12 +163,16 @@ void editor_returns_to_its_stored_place() {
   RECT work{};
   if (!expect(SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0) != FALSE, "read the work area")) return;
 
-  // As large as the screen and partly off it. The editor never stores the
-  // minimized state here, so reading a normal one back proves that it wrote.
+  // As large as the screen and partly off it. The borders come on top, so the
+  // window is never narrower than the editor's minimum on a small screen. The
+  // editor never stores the minimized state here, so reading a normal one back
+  // proves that it wrote.
+  const int borders = 2 * (GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER));
   WINDOWPLACEMENT stored{};
   stored.length = sizeof(stored);
   stored.showCmd = SW_SHOWMINIMIZED;
-  stored.rcNormalPosition = {-40, 30, work.right - work.left - 40, work.bottom - work.top + 30};
+  stored.rcNormalPosition = {-40, 30, work.right - work.left + borders - 40,
+                             work.bottom - work.top + 30};
   constexpr std::wstring_view value = L"EditorWindowPlacement";
   if (!expect(platform::write_layerc_registry_binary(value, std::as_bytes(std::span(&stored, 1))).error == 0,
               "store a place for the editor"))

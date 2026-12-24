@@ -87,9 +87,10 @@ void empty_draft_save_and_reopen() {
   Fixture fixture;
   editor::EditorApp app;
   show(app);
-  expect(!app.session.has_document(), "an empty store has no phantom open document");
+  app.session.close_document();
+  app.refresh();
   expect(!editor::EditorAppTestAccess::name(app)->active(),
-         "an empty store deactivates the name field");
+         "no open profile deactivates the name field");
   auto &window = editor::EditorAppTestAccess::window(app);
   for (const auto &[label, text] : {std::pair{"&New", "New profile (Ctrl+N)"},
                                    std::pair{"Delete", "Delete profile"}}) {
@@ -387,12 +388,14 @@ void hidden_binding_and_last_cooldown_commands() {
 void menus_follow_document_history_and_context() {
   Fixture fixture;
   editor::EditorApp app; show(app);
+  app.session.close_document();
+  app.refresh();
   auto &bar = editor::EditorAppTestAccess::menus(app)->bar();
   expect(menu_item(bar, "&File/&New profile").active() &&
          !menu_item(bar, "&File/&Save").active() &&
          !menu_item(bar, "&File/De&lete profile...").active() &&
          !menu_item(bar, "&Edit/&Undo").active(),
-         "an empty store enables New but not document/history commands");
+         "no open profile enables New but not document/history commands");
   activate_menu(bar, "&File/&Save");
   expect(!app.session.has_document(), "even a direct disabled callback cannot create a document");
   activate_menu(bar, "&File/&New profile");
@@ -1335,6 +1338,7 @@ int main() {
   LAYERC_TEST_CASE(parity_preview_focus_loss_ends_drag),
   LAYERC_TEST_CASE(parity_hidden_preview_ends_drag),
   LAYERC_TEST_CASE(parity_delete_opens_the_first_profile),
+  LAYERC_TEST_CASE(parity_start_without_profiles),
   LAYERC_TEST_CASE(parity_delete_of_the_last_profile),
   LAYERC_TEST_CASE(parity_failed_bin_keeps_the_profile),
   LAYERC_TEST_CASE(parity_delete_command_on_a_draft),

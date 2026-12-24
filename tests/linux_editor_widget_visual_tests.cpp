@@ -122,11 +122,19 @@ void calibration_confirms_separate_window_only_when_exclusion_requested() {
 
 void visual_page_history_and_cancel() {
   Fixture fixture;
+  fixture.store();
+  // Two files with one id make the store unreadable, so nothing opens.
+  const auto copy = platform::profile_directory() / "same-id.json";
+  std::error_code error;
+  if (!expect(std::filesystem::copy_file(fixture.path, copy, error), "store the same profile twice")) return;
   editor::EditorApp bare_app;
   bare_app.build();
-  fixture.store();
+  expect(!bare_app.session.has_document() &&
+             editor::EditorAppTestAccess::status_kind(bare_app) == editor::StatusKind::failure,
+         "an unreadable store opens neither a profile nor a new one");
   expect(editor::EditorAppTestAccess::visual(bare_app)->group()->children() == 0,
          "Visual controls are created only once a document is open");
+  std::filesystem::remove(copy, error);
   editor::EditorApp app; show(app);
   expect(app.session.has_document(), "show opens the only private fixture");
   expect(editor::EditorAppTestAccess::visual(app)->group()->children() > 0,

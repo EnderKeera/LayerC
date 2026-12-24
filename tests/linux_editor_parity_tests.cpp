@@ -494,6 +494,18 @@ void parity_check_box_keeps_the_list_scroll() {
   toggle_after_scrolling("a closed profile");
   choose_profile(app, last);
   toggle_after_scrolling("the open profile");
+
+  choose_profile(app, first);
+  list->bottomline(row_of(app, last));
+  Fl::flush();
+  const auto points = row_points(*list, row_of(app, last));
+  std::error_code error;
+  for (int index = 1; index < count; ++index) (void)std::filesystem::remove(path_of(index), error);
+  if (!points) return;
+  (void)send(*list, FL_PUSH, points->check_x, points->y);
+  (void)send(*list, FL_RELEASE, points->check_x, points->y);
+  expect(list->size() == 1 && list->vposition() == 0,
+         "a list that became shorter does not stay scrolled past its end");
   Access::window(app).hide();
 }
 
@@ -789,6 +801,19 @@ void parity_delete_opens_the_first_profile() {
   expect(status_of(app).starts_with(bin ? "Profile moved to the Recycle Bin." : "Profile deleted."),
          "the status says where the profile went");
   Access::window(app).hide();
+}
+
+void parity_start_without_profiles() {
+  Fixture fixture;
+  editor::EditorApp app;
+  show(app);
+  expect(app.session.is_draft() && !app.session.has_unsaved_changes() && Access::name(app)->active() &&
+             app.session.profiles().profiles.empty() && !std::filesystem::exists(fixture.path) &&
+             status_of(app) == editor::new_profile_status &&
+             Access::status_kind(app) == editor::StatusKind::information,
+         "an empty store starts with a new profile, which is not saved yet");
+  app.close_window();
+  expect(!Access::window(app).shown(), "closing an untouched new profile asks nothing");
 }
 
 void parity_delete_of_the_last_profile() {
