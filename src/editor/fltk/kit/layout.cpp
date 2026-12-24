@@ -356,17 +356,20 @@ void DialogFrame::refit(const int requested_client_width) {
   const int action_width = buttons_.width() + 2 * margin;
   const int client_cap = area.width - area.frame_width;
   const int maximum = std::max(action_width, work_width_ > 0 ? std::min(client_cap, work_width_) : client_cap);
-  const int minimum = std::min(minimum_width(), maximum);
+  const int fixed_height = chrome_height();
+  const int available = std::max(1, area.height - area.frame_height - fixed_height);
+  const int track = Fl::scrollbar_size();
+  const int minimum_content = content_.minimum_width();
+  // Where the narrowest body is too tall for the work area, its vertical bar
+  // needs room beside the controls instead of covering their right edge.
+  const int minimum_track = content_.height_for(minimum_content) > available ? track : 0;
+  const int minimum = std::min(std::max(minimum_width(), minimum_content + minimum_track + 2 * margin), maximum);
   const int natural = std::max(scaled(preferred_logical_width_), content_.natural_width() + 2 * margin);
   const int preferred = user_width_ > 0 ? user_width_ : natural;
   const int width = std::clamp(requested_client_width > 0 ? requested_client_width : preferred, minimum, maximum);
   const int content = width - 2 * margin;
   const int gap = metric(Metric::gap_main);
   const int button_height = metric(Metric::control_height);
-  const int fixed_height = chrome_height();
-  const int available = std::max(1, area.height - area.frame_height - fixed_height);
-  const int track = Fl::scrollbar_size();
-  const int minimum_content = content_.minimum_width();
   int body_width = std::max(content, minimum_content);
   int body_height = content_.height_for(body_width);
   // A horizontal bar can force a vertical one. Once the vertical bar is

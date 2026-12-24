@@ -187,6 +187,16 @@ void growing_frame_contract() {
   expect(window.h() <= work_h - (window.decorated_h() - window.h()),
          "grown height is capped at the work area");
   expect(content.h() == content.parent()->h(), "a dialog grown past the work area shows no scroll bars");
+
+  content.height_ = work_h * 2;
+  frame.refit();
+  int narrow_w = 0, narrow_h = 0;
+  expect(window.get_size_range(&narrow_w, &narrow_h), "a dialog too tall for the work area reports its minimum size");
+  window.resize(window.x(), window.y(), narrow_w, window.h());
+  Fl::check();
+  expect(window.w() == narrow_w && content.w() == content.minimum_width() &&
+             content.w() + Fl::scrollbar_size() == content.parent()->w(),
+         "a dialog that scrolls at its minimum width keeps its content clear of the scroll bar");
   window.hide();
 
   kit::DialogWindow plain(1, 1, 400, 400, "non-growing frame");

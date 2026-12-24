@@ -913,7 +913,8 @@ margins and `win-row-pitch` rows, and one row of buttons along the bottom.
   under their control in `subtext`, indented to its label. Options measures
   labels and wrapped hints in their own font. Resizable
   dialogs derive their minimum extent from the layout that places their
-  content, including wrapped validation text. Import, Export, Automation,
+  content, including wrapped validation text and, where the content has to
+  scroll, room for the vertical scroll bar. Import, Export, Automation,
   Detected tasks, Cooldown groups and the Linux calibration window can also
   grow taller. They keep the size the user chose when their content changes.
 - **Placement:** content fitting preserves the user's position while the
