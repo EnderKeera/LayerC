@@ -5,6 +5,7 @@
 #include "profile_mutations.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/core/profile_modules.hpp"
+#include "layerc/core/utf8.hpp"
 #include "layerc/platform/profile_bundle_load.hpp"
 #include "layerc/platform/profile_transaction.hpp"
 #include "layerc/platform/text.hpp"
@@ -64,6 +65,16 @@ bool export_destination_allowed(const std::filesystem::path &destination,
   return true;
 }
 
+// The directory lists files in any order. The path settles equal labels.
+void sort_by_label(std::vector<platform::StoredProfileSummary> &rows) {
+  std::ranges::sort(rows, {}, [](const platform::StoredProfileSummary &row) {
+    auto label = profile_list_text(row.profile.name, row.profile.game.executable_name,
+                                   row.profile.enabled);
+    auto folded = core::try_casefold_utf8(label);
+    return std::pair(folded ? std::move(*folded) : std::move(label), row.path);
+  });
+}
+
 std::string pack_error_text(const char *what, const bundle::PackError &error) {
   return std::string(what) + ": " + error.message;
 }
@@ -75,11 +86,13 @@ EditorSession::EditorSession(std::filesystem::path directory)
   rescan();
 }
 
-void EditorSession::rescan() {
+void EditorSession::rescan(const RowOrder order) {
   auto next = platform::scan_profile_summaries(directory_);
-  // Atomic replacement can change directory enumeration order. Keep surviving
-  // rows in place so an autosave doesn't retire the reader's active list item.
-  if (!scan_.profiles.empty() && scan_.error.empty() && next.error.empty()) {
+  sort_by_label(next.profiles);
+  // Keep surviving rows in place so an autosave doesn't retire the reader's
+  // active list item, nor a check box move away from under the pointer.
+  if (order == RowOrder::kept && !scan_.profiles.empty() && scan_.error.empty() &&
+      next.error.empty()) {
     std::map<std::filesystem::path, std::size_t> positions;
     for (const auto &row : scan_.profiles)
       positions.emplace(row.path, positions.size());
@@ -131,7 +144,7 @@ std::optional<std::string> EditorSession::open_path(const std::filesystem::path 
 void EditorSession::new_profile() {
   owned_assets_.clear();
   companion_ = {};
-  rescan();
+  rescan(RowOrder::kept);
   auto profile = make_new_profile();
   profile.id = next_unique_id(profile.id, [&](const std::string &id) {
     return scan_.find(id) != nullptr;
@@ -413,7 +426,7 @@ SessionSaveOutcome EditorSession::save(const ConfirmUpgrade &confirm_upgrade,
     release_unreachable_assets();
     reload = request_daemon_reload(CommittedProfile{
         path, layerc::core::serialize_profile_json(document_.profile())});
-    rescan();
+    rescan(autosave ? RowOrder::kept : RowOrder::by_label);
     mark_changed(false);
   }
   std::string report = save_report_text(commit, reload, mode);
@@ -425,8 +438,9 @@ SessionSaveOutcome EditorSession::save(const ConfirmUpgrade &confirm_upgrade,
 }
 
 OperationOutcome EditorSession::reload_report(
-    const std::string &done, const std::optional<CommittedProfile> &committed) {
-  rescan();
+    const std::string &done, const std::optional<CommittedProfile> &committed,
+    const RowOrder order) {
+  rescan(order);
   const auto reload = request_daemon_reload(committed);
   if (reload.state == ReloadState::acknowledged)
     return {StatusKind::success, true,
@@ -450,12 +464,12 @@ OperationOutcome EditorSession::set_enabled(const std::size_t row, const bool en
   if (const auto *refusal = std::get_if<EnablementRefusal>(&selected)) {
     if (*refusal == EnablementRefusal::dirty_open_document)
       return {StatusKind::failure, false, "Save or undo the open profile's changes before turning it on or off."};
-    rescan(); // the file changed or went away outside the editor
+    rescan(RowOrder::kept); // the file changed or went away outside the editor
     return {StatusKind::failure, false, "Could not read that profile; it was not changed."};
   }
   auto candidate = std::get<ProfileBundle>(std::move(selected));
   if (candidate.profile.enabled == enabled) {
-    rescan(); // the list still shows what the file held before
+    rescan(RowOrder::kept); // the list still shows what the file held before
     // So does the open profile, and it would ask for this same state again.
     if (is_current)
       if (auto error = open_path(path)) return {StatusKind::failure, false, std::move(*error)};
@@ -472,7 +486,8 @@ OperationOutcome EditorSession::set_enabled(const std::size_t row, const bool en
                        : std::string("Not changed: the profile or its modules need repair.")};
   const auto outcome = reload_report(
       enabled ? "Profile enabled." : "Profile disabled.",
-      CommittedProfile{path, layerc::core::serialize_profile_json(candidate.profile)});
+      CommittedProfile{path, layerc::core::serialize_profile_json(candidate.profile)},
+      RowOrder::kept);
   if (is_current) {
     // One undoable step, so the open profile keeps its undo history.
     document_.accept_commit(path, std::move(candidate), CommitRecord::record_edit);

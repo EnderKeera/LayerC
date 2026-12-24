@@ -103,8 +103,7 @@ void selection_survives_save_rescan() {
   expect(!session.edit([](auto &profile) { profile.name = "Zulu"; }),
          "rename through the production session");
   expect(session.save([] { return true; }).saved(), "saving a rename rescans the list");
-  // Directory iteration order is deliberately unspecified. Path lookup must
-  // remain correct after Save rescans, irrespective of its new row position.
+  // Save sorts the renamed profile below the other one.
   expect(!session.open_path(intended) &&
              session.document().path() == other_path &&
              session.document().profile().id == other.id,
@@ -112,6 +111,49 @@ void selection_survives_save_rescan() {
   expect(session.open_path(fixture.directory / "missing.json").has_value() &&
              session.document().path() == other_path,
          "a missing selection leaves the current document intact");
+}
+
+void profile_rows_sort_by_label() {
+  Fixture fixture;
+  // Named against the directory order, whichever way that runs.
+  const auto store = [&](const std::string &stem, const std::string &name, const bool enabled) {
+    auto profile = layerc::editor::make_new_profile();
+    profile.id = stem;
+    profile.name = name;
+    profile.enabled = enabled;
+    profile.game.executable_name = "game.exe";
+    const auto path = fixture.directory / (stem + ".json");
+    expect(layerc::test::write_file(path, layerc::core::serialize_profile_json(profile)),
+           "store " + name);
+    return path;
+  };
+  std::error_code error;
+  std::filesystem::remove(fixture.path, error);
+  (void)store("m", "alpha", true);
+  const auto bravo = store("z", "Bravo", false);
+  const auto charlie = store("a", "charlie", true);
+  (void)store("k", "Delta", true);
+  layerc::editor::EditorSession session(fixture.directory);
+  const auto rows = [&] {
+    std::string names;
+    for (const auto &row : session.profiles().profiles) names += row.profile.name + ";";
+    return names;
+  };
+  expect(rows() == "alpha;Bravo;charlie;Delta;", "the list sorts by name, ignoring case");
+
+  expect(session.set_enabled(1, true, [] { return true; }).ok && rows() == "alpha;Bravo;charlie;Delta;",
+         "a check box leaves the rows in place");
+  expect(!session.open_path(bravo) &&
+             !session.edit([](auto &profile) { profile.name = "Zulu"; }) &&
+             session.save({}, layerc::editor::SaveMode::autosave).saved() &&
+             rows() == "alpha;Zulu;charlie;Delta;" && session.current_row() == 1U,
+         "an autosaved rename leaves the rows in place");
+  expect(!session.edit([](auto &profile) { profile.cooldowns.front().name = "Edited"; }) &&
+             session.save([] { return true; }).saved() &&
+             rows() == "alpha;charlie;Delta;Zulu;" && session.current_row() == 3U,
+         "Save sorts the renamed profile into its place");
+  expect(!session.open_path(charlie) && session.delete_current().ok && rows() == "alpha;Delta;Zulu;",
+         "the other rows stay sorted after a delete");
 }
 
 void invalid_candidates_are_atomic() {
@@ -970,6 +1012,7 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(visual_runtime_status_kind_contracts),
     LAYERC_TEST_CASE(edit_save_roundtrip_and_disconnected),
     LAYERC_TEST_CASE(selection_survives_save_rescan),
+    LAYERC_TEST_CASE(profile_rows_sort_by_label),
     LAYERC_TEST_CASE(invalid_candidates_are_atomic),
     LAYERC_TEST_CASE(write_failure_and_invalid_module_are_visible),
     LAYERC_TEST_CASE(appearance_persistence),

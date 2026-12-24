@@ -1055,7 +1055,9 @@ A row in a list on `input`: `row_hover` under the pointer, `selection` with a
   `secondary` at the right when the profile is switched off. "Off" is a state,
   so it never uses `disabled`. The executable shows only where it fits beside
   the name. Clicking the check box, or Space on the focused row, turns that
-  profile on or off without opening it; the rest of the row opens it.
+  profile on or off without opening it; the rest of the row opens it. Rows
+  sort by name and then executable, ignoring case, on start and after Save,
+  import and delete. An autosave or a check box leaves them in place.
 - **Item rows** (`win-list-row`, 27 px): cooldowns ("Dash · 6.5 s · Shift +
   C"), panel items ("Cooldown: Dash"), control roles. Text starts at
   `list-text-inset` from the rail.

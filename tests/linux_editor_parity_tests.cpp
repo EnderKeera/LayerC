@@ -932,6 +932,9 @@ void parity_main_minimum_on_window() {
   editor::EditorApp app;
   show(app);
   auto &window = Access::window(app);
+  // Large text needs the wide minimum from the start; begin without it.
+  window.set_stacked_height(1);
+  Fl::check();
   constexpr int too_tall = 100'000;
   const int narrow = editor::kit::scaled(editor::main_client_min_width);
   window.size(narrow, window.h());

@@ -54,6 +54,10 @@ struct ImportPlan {
   std::vector<layerc::bundle::ImportChoice> reviewed;
 };
 
+// How a rescan orders the profile list. An autosave and a row's check box keep
+// the rows where they are; everything else sorts them by their label.
+enum class RowOrder { by_label, kept };
+
 // Toolkit-free editor state for the Linux frontend: the profile list, the one
 // open document (a saved profile or an unsaved draft), validated edits with
 // undo/redo, durable saves, enablement, deletion and profile packs. Every
@@ -63,7 +67,7 @@ public:
   explicit EditorSession(
       std::filesystem::path directory = layerc::platform::profile_directory());
 
-  void rescan();
+  void rescan(RowOrder order = RowOrder::by_label);
   // Rows are display/identity summaries only and must never be committed.
   // Opening loads a full bundle; saves and exports use full disk/document data.
   [[nodiscard]] const layerc::platform::ProfileSummaryDirectoryScan &
@@ -182,7 +186,8 @@ private:
   // Windows hands LayerD the committed profile; Linux reloads from disk.
   [[nodiscard]] OperationOutcome
   reload_report(const std::string &done,
-                const std::optional<CommittedProfile> &committed = std::nullopt);
+                const std::optional<CommittedProfile> &committed = std::nullopt,
+                RowOrder order = RowOrder::by_label);
 
   std::filesystem::path directory_;
   layerc::platform::ProfileSummaryDirectoryScan scan_;

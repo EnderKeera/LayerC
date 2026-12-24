@@ -55,7 +55,7 @@ void profile_rows_survive_rescan() {
     const auto path = fixture.directory / (profile.id + ".json");
     expect(platform::write_profile_file(path, core::serialize_profile_json(profile)).ok(),
            "store another profile with the same display name");
-    session.rescan();
+    session.rescan(editor::RowOrder::kept);
   };
   add("z-last");
   add("a-first");
@@ -71,7 +71,7 @@ void profile_rows_survive_rescan() {
              rows[1].profile.id == "z-last" && rows[2].profile.id == "a-first",
          "refresh updates the saved name without reordering the profile list");
   std::filesystem::remove(fixture.directory / "z-last.json");
-  session.rescan();
+  session.rescan(editor::RowOrder::kept);
   expect(rows.size() == 2 && session.current_row() == 0 && rows[1].profile.id == "a-first",
          "deleted files leave the list without changing survivor order");
 }
