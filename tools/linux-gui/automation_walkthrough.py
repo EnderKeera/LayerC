@@ -9,7 +9,8 @@ import time
 from typing import Any
 
 EXPECTED = {
-    "automation-rules-json": "Create a preset and variable, rename with Unicode, cancel and "
+    "automation-rules-json": "Create a preset and variable, rename with Unicode, answer the "
+                             "question about an unapplied rule property, cancel and "
                              "confirm removal, reject malformed JSON without a write, "
                              "apply a valid rule property, undo/redo and save.",
     "automation-simulator": "Reject invalid synthetic fields, step and play/pause at a "
@@ -116,7 +117,9 @@ class AutomationWalk:
         self.click(self.find("button", "New automation"), "automation-created")
         self.type_into("entry", "Automation name", "Native λ automation", "automation-renamed")
         self.automation_choice("Node palette", 5, "automation-variable-palette")
-        # The typed name is still pending, so the next command asks about it.
+        # Leaving its field kept the name. A rule property waits for Apply, so
+        # the next command asks about it.
+        self.type_into("entry", "Priority", "3", "automation-priority-typed")
         self.click(self.find("button", "Add node"), "automation-variable-asked")
         self.press("Apply changes", "automation-variable-added")
         self.automation_choice("Starter preset", 0, "automation-blank-preset")
@@ -132,6 +135,7 @@ class AutomationWalk:
         require(original.get("variables"), "palette variable was not added")
         self.notes["automation-variable"] = original["variables"][0]["id"]
         rule = original["automations"][0]["rules"][0]
+        require(rule.get("priority") == 3, f"Apply changes lost the typed priority: {rule!r}"[:300])
         self.notes["automation-rule"] = rule["id"]
         self.notes["automation-source"] = rule.get("source", "")
         before = self.profile()[0]["sha256"]
