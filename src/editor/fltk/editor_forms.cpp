@@ -124,9 +124,9 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
     cooldown_tab->remove(fields_group);
     content->insert(*fields_group, content->find(*preview) + 1);
   }
-  if (visual && visual->group() != nullptr && panel_tab != nullptr) {
+  if (visual && visual->group() != nullptr && binding_tab != nullptr) {
     content->remove(visual->group());
-    content->insert(*visual->group(), content->find(panel_tab));
+    content->insert(*visual->group(), content->find(binding_tab));
   }
   content->end();
   // Outside the content: the strip never scrolls away.
@@ -147,7 +147,7 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
     const int want_h = kit::scaled(800);
     window.size(std::min(want_w, Fl::w()), std::min(want_h, Fl::h()));
   }
-  relayout_main();
+  fit_main();
   window.callback([](Fl_Widget *, void *data) {
     // FLTK also sends an Esc that nothing used. It must not close the editor.
     if (Fl::callback_reason() == FL_REASON_CANCELLED) return;
@@ -176,7 +176,7 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
     report(StatusKind::success, "Profile loaded. Explicit Save applies changes.");
   else
     report(StatusKind::failure,
-           "No readable profiles. Use New or Import to begin. " + session.profiles().error);
+           "No readable profiles. Press + to add one, or import a pack. " + session.profiles().error);
   query_status();
   if (!appearance_error_.empty()) report(StatusKind::warning, appearance_error_);
 }

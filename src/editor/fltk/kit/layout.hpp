@@ -48,6 +48,8 @@ protected:
 class Heading final : public Fl_Box {
 public:
   explicit Heading(const char *text = nullptr, int logical_size = 0);
+  // An authored name: a screen reader hears its '&' as well.
+  void name(const std::string &text);
 
 private:
   void draw() override;

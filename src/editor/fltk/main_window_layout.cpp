@@ -52,8 +52,12 @@ void clamp_scroll(Fl_Scroll &content) {
     laid_w = std::max(laid_w, child->x() + child->w() - content.x() + content.xposition());
     laid_h = std::max(laid_h, child->y() + child->h() - content.y() + content.yposition());
   }
-  content.scroll_to(std::clamp(content.xposition(), 0, std::max(0, laid_w - content.w())),
-                    std::clamp(content.yposition(), 0, std::max(0, laid_h - content.h())));
+  const int bar = Fl::scrollbar_size();
+  const bool across = laid_w > content.w();
+  const int view_h = content.h() - (across ? bar : 0);
+  const int view_w = content.w() - (laid_h > view_h ? bar : 0);
+  content.scroll_to(std::clamp(content.xposition(), 0, std::max(0, laid_w - view_w)),
+                    std::clamp(content.yposition(), 0, std::max(0, laid_h - view_h)));
 }
 
 } // namespace
@@ -65,10 +69,11 @@ struct MainMeasure {
   int top_h{}, timing_h{}, visual_h{}, bindings_h{}, look_h{}, settings_h{};
   int list_top{}, min_list{}, needed_h{};
 
-  [[nodiscard]] static MainMeasure at(EditorApp &app, int width);
+  // Without `messages`, the height that no passing error or warning changes.
+  [[nodiscard]] static MainMeasure at(EditorApp &app, int width, bool messages = true);
 };
 
-MainMeasure MainMeasure::at(EditorApp &app, const int width) {
+MainMeasure MainMeasure::at(EditorApp &app, const int width, const bool messages) {
   const int margin = metric(Metric::margin);
   const int gap_main = metric(Metric::gap_main);
   const int section_gap = metric(Metric::section_gap);
@@ -86,8 +91,9 @@ MainMeasure MainMeasure::at(EditorApp &app, const int width) {
   // The preview corner is slot 3's width and sits right over it.
   m.detail_w = m.wide ? slot * 2 + gap_main : m.row_w;
 
-  const auto measure = [](const int w, auto &&place_into) {
+  const auto measure = [messages](const int w, auto &&place_into) {
     RowFlow flow(0, 0, w, false);
+    if (!messages) flow.leave_out_messages();
     place_into(flow);
     return flow.y();
   };
@@ -112,7 +118,7 @@ MainMeasure MainMeasure::at(EditorApp &app, const int width) {
     m.settings_h = m.timing_h + section_gap + seen_h + section_gap + m.look_h;
 
   m.list_top = margin + m.top_h + kit::scaled(4) + metric(Metric::heading_pitch);
-  m.min_list = app.cooldown_page_->list_minimum();
+  m.min_list = app.cooldown_page_->list_minimum(messages);
   if (m.wide) {
     // The preview shows the target over the default Actual size strip, so it
     // keeps at least twice that strip's height. Only the default bar counts:
@@ -155,12 +161,13 @@ int layout_main_window(EditorApp &app) {
 
   const int narrow_w = kit::scaled(main_client_min_width);
   const int vw = std::max(content->w(), narrow_w);
-  const int vh = content->h();
+  const int vh = content->h() - (content->w() < narrow_w ? Fl::scrollbar_size() : 0);
   const auto size = MainMeasure::at(app, vw);
   if (size.row_w <= 0)
     return vh;
-  app.window.set_stacked_height(
-      bar_h + status_h + (vw == narrow_w ? size : MainMeasure::at(app, narrow_w)).needed_h);
+  // The minimum width follows this height, so no passing message may change it.
+  app.window.set_stacked_height(bar_h + metric(Metric::status_strip) +
+                                MainMeasure::at(app, narrow_w, false).needed_h);
 
   ProfilePage &profile = *app.profile_page_;
   CooldownPage &cooldown = *app.cooldown_page_;
@@ -168,11 +175,14 @@ int layout_main_window(EditorApp &app) {
   PanelPage &panel = *app.panel_page_;
   LinuxVisualEditor &visual = *app.visual;
 
-  // The sidebar's two lists share what its headings and buttons leave.
+  // The sidebar's two lists share what its headings and buttons leave of the
+  // visible height. Selecting another kind of item changes the height of taller,
+  // scrolling content, and must not move the list under the pointer.
   const int profile_min = kit::scaled(80);
   const int items_min = panel.items().minimum_height(size.sidebar_w);
   const int sidebar_needed =
       margin + heading_pitch + profile_min + gap + row_pitch + gap + items_min + margin;
+  const int sidebar_h = std::max(vh, sidebar_needed);
   const int needed_h = std::max(size.needed_h, sidebar_needed);
   const int content_h = std::max(vh, needed_h);
   const int bottom = content_h - margin;
@@ -180,15 +190,16 @@ int layout_main_window(EditorApp &app) {
       main_groups_top(size.list_top, size.min_list, gap_main, bottom, size.settings_h);
   const int list_bottom = settings_top - gap_main;
 
+  // As tall as the content, so that scrolling reaches the margin at its end.
   if (app.scroll_origin_ != nullptr)
-    app.scroll_origin_->resize(ox, oy, 1, 1);
+    app.scroll_origin_->resize(ox, oy, 1, content_h);
 
   {
     const int x = margin + ox;
     int y = margin + oy;
     app.profiles_heading_->resize(x, y, size.sidebar_w, heading_h);
     y += heading_pitch;
-    const int list_h = profile_min + (content_h - sidebar_needed) / 2;
+    const int list_h = profile_min + (sidebar_h - sidebar_needed) / 2;
     app.profiles->resize(x, y, size.sidebar_w, list_h);
     y += list_h + gap;
     const int button_w = kit::scaled(36);
@@ -199,7 +210,7 @@ int layout_main_window(EditorApp &app) {
       left += button_w + kit::scaled(4);
     }
     y += row_pitch + gap;
-    panel.items().place(x, y, size.sidebar_w, bottom + oy - y);
+    panel.items().place(x, y, size.sidebar_w, sidebar_h - margin + oy - y);
   }
 
   const int detail_x = size.detail_left + ox;
@@ -282,6 +293,7 @@ int layout_main_window(EditorApp &app) {
   }
 
   clamp_scroll(*content);
+  app.content_fits_ = needed_h <= content->h();
   return needed_h;
 }
 
@@ -333,9 +345,16 @@ void EditorWindow::check_viewport(void *data) {
     win.resize(new_x, new_y, w, h);
 }
 
-void EditorApp::relayout_main() {
+void EditorApp::relayout_main() { relayout(content_fits_); }
+
+void EditorApp::fit_main() { relayout(true); }
+
+void EditorApp::relayout(const bool grow) {
   const int needed = layout_main_window(*this);
   if (content == nullptr) return;
+  // Moving a widget repaints neither its old place nor its new one.
+  window.redraw();
+  if (!grow) return;
   EditorWindow &win = window;
   // The menu bar, the status strip and its notices stay outside the content.
   const int delta = needed - content->h();

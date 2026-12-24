@@ -176,7 +176,9 @@ void linux_editor_fixed_painters_in_real_tree() {
       contract(EditorRole::window, FixedInk::subtext, PaintedPurpose::disabled_reason);
   const auto tree_contract = [&] {
     const auto pairs = painted_text_pairs(window, profiles, preview, true);
-    std::vector<PaintedTextPair> expected{reason_pair};
+    std::vector<PaintedTextPair> expected{
+        reason_pair, contract(EditorRole::window, FixedInk::secondary, PaintedPurpose::visual_state),
+        contract(EditorRole::window, FixedInk::subtext, PaintedPurpose::visual_hint)};
     for (const auto role : {EditorRole::sidebar, EditorRole::list})
       for (const bool dimmed : {false, true}) {
         expected.push_back(contract(role, FixedInk::secondary, PaintedPurpose::empty_list_title, dimmed));
@@ -186,13 +188,19 @@ void linux_editor_fixed_painters_in_real_tree() {
     std::copy_if(pairs.begin(), pairs.end(), std::back_inserter(fixed),
                  [](const auto &pair) { return pair.fixed.has_value(); });
     expect(std::is_permutation(fixed.begin(), fixed.end(), expected.begin(), expected.end()),
-           "the real tree collects both named empty inks and both variants, plus the distinct reason");
+           "the real tree collects both named empty inks and both variants, the reason and the visual trigger's text");
     return pairs;
   };
   expect(profiles->size() > 0 && cooldowns->size() > 0 && !cooldowns->visible_r() &&
              reason->label() && *reason->label(),
          "finding painters does not depend on an empty browser or a visible tab");
   const auto painted = tree_contract();
+  const auto on_window = measured_role_contrasts({}, SystemRoleColors{}, painted,
+                                                 {EditorRole::window, &RoleOverride::fill});
+  for (const auto purpose : {PaintedPurpose::visual_state, PaintedPurpose::visual_hint})
+    expect(std::any_of(on_window.begin(), on_window.end(), [&](const auto &check) {
+             return check.purpose == purpose && check.ground == EditorRole::window;
+           }), "the visual trigger's state and hint are measured on the Window fill");
   const auto count_disabled = [&](EditorRole role, PaintedSurface ground) {
     return std::count(painted.begin(), painted.end(), PaintedTextPair{role, TextInk::disabled, ground});
   };
@@ -389,15 +397,11 @@ void linux_editor_main_window_text_and_tab_labels() {
   // Tools > Automation... hosts its outputs in its own tool window.
   if (auto *automation = editor::EditorAppTestAccess::automation(app)->group())
     visit(*automation, count_output);
-  expect(outputs >= (editor::windows_editor_keys ? 7 : 8),
-         "the main window owns its multiline outputs");
-  if constexpr (editor::windows_editor_keys) {
-    auto *id = dynamic_cast<Fl_Input *>(control(editor::EditorAppTestAccess::window(app), "Profile ID"));
-    expect(id && !id->readonly(), "Windows replaces the Profile ID output with an editable field");
-  } else {
-    expect(wrapped_labels.count("Profile ID (read-only)") == 1,
-           "Linux retains the wrapped Profile ID output");
-  }
+  expect(outputs >= 7, "the main window owns its multiline outputs");
+  const auto *id = editor::EditorAppTestAccess::profile_id(app);
+  expect(id && id->input_type() == FL_NORMAL_INPUT &&
+             (id->readonly() != 0) != editor::windows_editor_keys,
+         "the Profile ID is one line like its neighbours, and read-only on Linux");
   for (const char *label : {"Preservation / module faults", "Visual assignment",
                             "Visual availability / preservation"})
     expect(wrapped_labels.count(label) == 1, "the named multiline output is present and wrapped");

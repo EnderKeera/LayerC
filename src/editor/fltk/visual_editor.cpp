@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -58,29 +59,34 @@ decltype(CalibrationHost::wait) fltk_calibration_pump(Fl_Window &owner) {
 } // namespace detail
 
 namespace {
-// Read-only prose on the window's own surface, not a field.
-class ProseOutput final : public EditorField<Fl_Multiline_Output> {
+// Read-only prose on the window's own surface, not a field: it takes neither
+// the fill nor the text color that other outputs get from the Status role.
+class ProseOutput final : public EditorField<Fl_Multiline_Output>, public PaintedTextSource {
 public:
-  explicit ProseOutput(const FixedInk ink)
-      : EditorField<Fl_Multiline_Output>(0, 0, 0, 0), ink_(ink) {
+  ProseOutput(const FixedInk ink, const PaintedPurpose purpose)
+      : EditorField<Fl_Multiline_Output>(0, 0, 0, 0),
+        text_{ink, PaintedGround::beneath, purpose, false} {
     box(FL_FLAT_BOX);
-    color(FL_BACKGROUND_COLOR);
     wrap(1);
     textsize(FL_NORMAL_SIZE);
+  }
+  [[nodiscard]] std::span<const PaintedText> painted_text() const noexcept override {
+    return {&text_, 1};
   }
 
 private:
   void draw() override {
-    textcolor(kit::fl_of(fixed_ink(current_editor_tokens(), ink_)));
+    color(parent()->color());
+    textcolor(kit::fl_of(fixed_ink(current_editor_tokens(), text_.ink)));
     EditorField<Fl_Multiline_Output>::draw();
   }
-  FixedInk ink_;
+  PaintedText text_;
 };
 } // namespace
 
 struct LinuxVisualEditor::Impl {
   EditorApp &app;
-  Fl_Box *heading{};
+  kit::Heading *heading{};
   Fl_Check_Button *enabled{}, *isolated{};
   Fl_Button *calibrate{}, *remove{};
   Fl_Multiline_Output *summary{}, *hint{};
@@ -90,14 +96,14 @@ struct LinuxVisualEditor::Impl {
 
   Impl(EditorApp &owner, Fl_Group &page) : app(owner) {
     page.begin();
-    heading = FormBuilder::heading("Visual trigger");
-    summary = new ProseOutput(FixedInk::secondary);
+    heading = new kit::Heading("Visual trigger");
+    summary = new ProseOutput(FixedInk::secondary, PaintedPurpose::visual_state);
     accessibility::set_accessible_name(*summary, "Visual assignment");
     enabled = new kit::CheckBox(290, 265, 300, kit::metric(kit::Metric::control_height), "Enabled");
-    isolated = new kit::CheckBox(620, 265, 400, kit::metric(kit::Metric::control_height), "Isolate capture");
     calibrate = new Fl_Button(290, 310, 350, kit::metric(kit::Metric::control_height), "&Calibrate...");
     remove = new Fl_Button(660, 310, 360, kit::metric(kit::Metric::control_height), "Remove trigger");
-    hint = new ProseOutput(FixedInk::subtext);
+    isolated = new kit::CheckBox(620, 265, 400, kit::metric(kit::Metric::control_height), "Isolate capture");
+    hint = new ProseOutput(FixedInk::subtext, PaintedPurpose::visual_hint);
     accessibility::set_accessible_name(*hint, "Visual availability / preservation");
     accessibility::set_accessible_description(
         *hint, "Enabled, Remove trigger and Isolate capture are drafts until Save. Calibration's "
@@ -117,8 +123,8 @@ struct LinuxVisualEditor::Impl {
     const auto index = app.cooldown_index();
     selected_id = index ? profile.cooldowns[*index].id : "";
     // Sentence case names the cooldown it edits: "Visual trigger for Dash".
-    heading->copy_label(index ? ("Visual trigger for " + profile.cooldowns[*index].name).c_str()
-                              : "Visual trigger");
+    heading->name(index ? "Visual trigger for " + profile.cooldowns[*index].name
+                        : std::string("Visual trigger"));
     const auto *trigger = document.visual() ? find_visual_trigger(*document.visual(), selected_id) : nullptr;
     const bool invalid = document.visual_state() == platform::ModuleSidecarState::invalid;
     std::string text = "No visual trigger";
@@ -144,7 +150,8 @@ struct LinuxVisualEditor::Impl {
     else calibrate->deactivate();
     if (profile.game.global) isolated->deactivate(); else isolated->activate();
     std::string reason;
-    if (selected_id.empty()) reason = "Select or add a cooldown before calibration.";
+    if (profile.game.global) reason = "Calibration needs a profile for one application.";
+    else if (selected_id.empty()) reason = "Select or add a cooldown before calibration.";
     else if (document.path().empty()) reason = "Save the profile once before calibration.";
     else reason = "Calibrate captures what the game shows when this cooldown starts.";
     // How capture works is an advanced detail; that it cannot work, or runs

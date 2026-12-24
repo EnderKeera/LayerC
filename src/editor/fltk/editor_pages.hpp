@@ -35,12 +35,13 @@ struct Panel;
 namespace layerc::editor {
 class EditorApp;
 class EditorStatusMark;
-namespace kit { class ColorButton; class NumberField; }
+namespace kit { class ColorButton; class Heading; class NumberField; }
 
 struct FieldBufferError {
   std::string message;
   bool inline_number{};
   bool automation{}; // refused with the pending automation, not by a main field
+  bool no_application{}; // a new profile takes no edit before it has one
 };
 
 // Adds an authored name as a labelled choice item ('/' and '&' are text).
@@ -80,13 +81,14 @@ private:
 class RowFlow;
 
 // The status strip at the window's bottom, outside the scrolling content, and
-// the notices above it. A notice shows only while a module or the accessibility
-// bridge has a fault to report.
+// the notices above it. A notice shows only while there is a fault to report:
+// in a module, in the accessibility bridge, or as a standing warning.
 class StatusPane final {
 public:
   explicit StatusPane(EditorApp &app) noexcept : app_(app) {}
   void build();
-  void set_status(StatusKind kind, const std::string &text);
+  // `warnings` stand until their cause goes, so they never hide an outcome.
+  void set_status(StatusKind kind, const std::string &outcome, const std::string &warnings);
   // `kind` is the report's most severe state; `states` are its short forms.
   void set_daemon(StatusKind kind, std::vector<StripState> states, const std::string &report);
   void set_modules(StatusKind kind, const std::string &text);
@@ -105,8 +107,8 @@ private:
   EditorApp &app_;
   StripStatus *status_{}, *daemon_status_{};
   Fl_Multiline_Output *module_status_{};
-  EditorStatusMark *module_mark_{};
-  Fl_Box *accessibility_status_{};
+  EditorStatusMark *module_mark_{}, *warning_mark_{};
+  Fl_Box *warning_status_{}, *accessibility_status_{};
   int width_{}, strip_top_{};
 };
 
@@ -123,6 +125,7 @@ public:
   void show_identity(const std::string &profile_id);
   // View > Show advanced settings: Profile ID and matching fields.
   void show_advanced(bool shown);
+  void focus_advanced();
   // replace_application: the caller supplies the match (Use selected task),
   // so the Application field is not interpreted and cannot reject it.
   [[nodiscard]] std::optional<FieldBufferError> read(core::GameProfile &candidate,
@@ -154,9 +157,8 @@ private:
   Fl_Input *window_class_{};
   Fl_Input *window_title_{};
   Fl_Input *profile_id_{};
-  Fl_Output *profile_id_output_{};
   Fl_Button *browse_{};
-  Fl_Box *title_{};
+  kit::Heading *title_{};
   Fl_Button *advanced_{};
 };
 
@@ -179,7 +181,8 @@ public:
   // The heading, then the list with its buttons at the right.
   void place_list(int x, int y, int width, int height);
   // The shortest list that still leaves room for the buttons and their reason.
-  [[nodiscard]] int list_minimum() const;
+  // Without `messages`, the height that no passing message changes.
+  [[nodiscard]] int list_minimum(bool messages = true) const;
   void place_fields(RowFlow &flow);
   [[nodiscard]] Fl_Group *fields_group() const { return cooldown_fields_; }
   [[nodiscard]] Fl_Button *capture_key_button() const { return capture_key_; }
@@ -333,6 +336,7 @@ private:
   Fl_Box *contrast_line_{};
   Fl_Box *drag_hint_{};
   std::string contrast_text_;
+  [[nodiscard]] static const char *drag_hint_text(bool preview_shown);
 };
 
 } // namespace layerc::editor

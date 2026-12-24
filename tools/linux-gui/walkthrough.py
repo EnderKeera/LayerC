@@ -538,6 +538,11 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         return (window["x"] + window["width"] + right - 3,
                 window["y"] + window["height"] + bottom - 2)
 
+    def content_scrolls(self, nodes):
+        """Whether the main window's content is taller than its view."""
+        return any(n["role"] == "scroll bar" and n.get("showing") and
+                   n["extents"][3] > n["extents"][2] for n in nodes)
+
     def scroll_to_end(self, label):
         """Wheel the content down until nothing moves any more; return that tree."""
         before = None

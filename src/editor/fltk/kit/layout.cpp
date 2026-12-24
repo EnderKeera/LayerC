@@ -83,8 +83,6 @@ RowLabel::RowLabel(const char *text, Fl_Widget &buddy) : Fl_Box(0, 0, 0, 0), bud
 }
 
 void RowLabel::draw() {
-  // The main window outlives a theme change.
-  labelcolor(fl_of(current_editor_tokens().secondary));
   draw_box();
   draw_label(x(), y(), w(), h());
 }
@@ -101,6 +99,11 @@ Heading::Heading(const char *text, const int logical_size)
   copy_label(text);
   align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
   labelfont(FL_HELVETICA_BOLD);
+}
+
+void Heading::name(const std::string &text) {
+  copy_label(text.c_str());
+  accessibility::set_accessible_name(*this, text);
 }
 
 void Heading::draw() {

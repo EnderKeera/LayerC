@@ -1,12 +1,22 @@
 #include "linux_editor_widget_fixture.hpp"
 #include "../src/editor/editor_layout_rules.hpp"
+#include "a11y/fltk_semantics.hpp"
 #include "accessible_widgets.hpp"
+#include "editor_scroll.hpp"
 #include "main_layout.hpp"
+#include "platform/contrast.hpp"
+#include "platform/editor_options.hpp"
 #include "layerc/core/panel_geometry.hpp"
 
 #include "kit/layout.hpp"
+#include "kit/painters.hpp"
+
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Tooltip.H>
+#include <FL/platform.H>
 
 #include <algorithm>
+#include <iostream>
 
 namespace {
 void expect_options_fit(const Fl_Choice &choice) {
@@ -260,7 +270,8 @@ void main_window_three_slots() {
     std::vector<Entry> entries;
     bool clear = true;
     const std::function<void(Fl_Widget *)> walk = [&](Fl_Widget *widget) {
-      if (!widget->visible_r() || widget == &content->scrollbar || widget == &content->hscrollbar)
+      if (widget == nullptr || !widget->visible_r() || widget == &content->scrollbar ||
+          widget == &content->hscrollbar)
         return;
       const bool list = dynamic_cast<Fl_Browser_ *>(widget) != nullptr;
       auto *sub = list ? nullptr : widget->as_group();
@@ -329,8 +340,8 @@ void main_window_three_slots() {
   auto *code = Access::key_code(app);
   expect(code && code->visible_r() && code->w() >= editor::kit::scaled(editor::binding_field_floor),
          "advanced scan code stays readable beside or above Add key");
-  // The user's own resize is kept; the next change of content fits the window.
-  app.relayout_main();
+  // The user's own resize is kept; the next change of view fits the window.
+  app.fit_main();
   Fl::check();
   const int viewport_h = content->h();
   const int margin = editor::kit::metric(editor::kit::Metric::margin);
@@ -344,10 +355,11 @@ void main_window_three_slots() {
   expect(content->xposition() >= 0 && content->yposition() >= 0,
          "relayout leaves the scroll positions non-negative");
   {
-    // The scroll origin marker is the first child, placed at the origin on
+    // The scroll origin marker is the first child, as tall as the content on
     // every layout, and never a label or accessible element.
     const Fl_Widget *marker = content->children() > 0 ? content->child(0) : nullptr;
-    expect(marker != nullptr && marker->w() == 1 && marker->h() == 1 &&
+    expect(marker != nullptr && marker->w() == 1 &&
+               marker->h() == std::max(content->h(), editor::layout_main_window(app)) &&
                marker->box() == FL_NO_BOX && (marker->label() == nullptr || *marker->label() == '\0') &&
                marker->x() == content->x() - content->xposition() &&
                marker->y() == content->y() - content->yposition(),
@@ -526,4 +538,520 @@ void list_reason_and_wide_strip() {
   expect(position && position->visible_r(),
          "position controls stay visible in the wide layout");
   window.hide();
+}
+
+namespace {
+using Access = editor::EditorAppTestAccess;
+using editor::kit::Metric;
+using editor::kit::metric;
+using editor::kit::scaled;
+
+// The shown main window on one stored profile, starting with advanced settings
+// off. Linux keeps that choice for the whole process, so it is put back.
+struct MainWindow {
+  using Change = std::function<void(core::GameProfile &)>;
+  explicit MainWindow(const Change &change = {}) : stored(store(fixture, change)) {
+    (void)editor::save_editor_advanced_view(false);
+    show(app);
+    expect(stored && app.session.has_document() && !app.session.is_draft(),
+           "the stored profile opens");
+    content = Access::content(app);
+    (void)settle();
+  }
+  ~MainWindow() {
+    window.hide();
+    (void)editor::save_editor_advanced_view(false);
+  }
+  MainWindow(const MainWindow &) = delete;
+  MainWindow &operator=(const MainWindow &) = delete;
+
+  // Runs the event loop until nothing is left to paint.
+  bool settle() {
+    Fl::check();
+    for (int spin = 0; spin < 200 && window.damage() != 0; ++spin) Fl::wait(0.01);
+    return window.damage() == 0;
+  }
+  // What the menu bar, the status strip and its notices take.
+  [[nodiscard]] int chrome() const { return window.h() - content->h(); }
+  // The window height that shows all the content.
+  [[nodiscard]] int full_height() {
+    const int needed = editor::layout_main_window(app);
+    return chrome() + needed;
+  }
+  // The tallest client area the work area holds.
+  [[nodiscard]] int room() const {
+    int x = 0, y = 0, w = 0, h = 0;
+    Fl::screen_work_area(x, y, w, h, window.screen_num());
+    return h - std::max(0, window.decorated_h() - window.h());
+  }
+  // Makes the window too short for its content, as a user would. The simple
+  // view can fit the shortest window; the advanced view does not.
+  [[nodiscard]] bool shorten() {
+    app.set_advanced_shown(true);
+    const int least = scaled(editor::main_client_min_height);
+    window.size(window.w(), std::max(least, std::min(window.h(), full_height()) - scaled(60)));
+    (void)settle();
+    if (content->h() < editor::layout_main_window(app)) return true;
+    std::cout << "Not applicable: the shortest main window shows all its content\n";
+    return false;
+  }
+
+  // EditorApp reads the store when it is constructed.
+  static bool store(const Fixture &fixture, const Change &change) {
+    auto profile = editor::make_new_profile();
+    profile.game.executable_name = "fixture.exe";
+    if (change) change(profile);
+    return platform::write_profile_file(fixture.path, core::serialize_profile_json(profile)).ok();
+  }
+
+  Fixture fixture;
+  bool stored;
+  editor::EditorApp app;
+  editor::EditorWindow &window{Access::window(app)};
+  Fl_Scroll *content{};
+};
+
+void type(Fl_Input &field, const char *text) {
+  field.value(text);
+  field.do_callback();
+}
+
+int error_height(const Fl_Input *field) {
+  const auto *number = dynamic_cast<const editor::kit::NumberField *>(field);
+  return number ? number->error_height() : 0;
+}
+
+void press(Fl_Window &window, const char letter, const int modifiers) {
+  const int old_event = Fl::e_number, old_key = Fl::e_keysym, original = Fl::e_original_keysym,
+            state = Fl::e_state, length = Fl::e_length;
+  char *const text = Fl::e_text;
+  // FLTK swaps the letter's case in place for its second try.
+  char typed[]{letter, '\0'};
+  Fl::e_keysym = Fl::e_original_keysym = letter >= 'A' && letter <= 'Z' ? letter - 'A' + 'a' : letter;
+  Fl::e_state = modifiers;
+  Fl::e_text = typed;
+  Fl::e_length = 1;
+#ifndef _WIN32
+  fl_xevent = nullptr;
+#endif
+  (void)Fl::handle(FL_KEYBOARD, &window);
+  Fl::e_number = old_event;
+  Fl::e_keysym = old_key;
+  Fl::e_original_keysym = original;
+  Fl::e_state = state;
+  Fl::e_length = length;
+  Fl::e_text = text;
+}
+
+// Counts the paints that reach its own place. FLTK also flags full damage for
+// a clipped region, so the window's damage bits alone do not prove a repaint.
+class PaintProbe final : public Fl_Box {
+public:
+  using Fl_Box::Fl_Box;
+  int painted{};
+
+private:
+  void draw() override {
+    if (fl_not_clipped(x(), y(), w(), h())) ++painted;
+  }
+};
+} // namespace
+
+void strip_tooltip_follows_the_message() {
+  using editor::StatusKind;
+  MainWindow main;
+  auto *strip = Access::status(main.app);
+  const auto tip = [&] { return std::string(strip->tooltip() ? strip->tooltip() : ""); };
+  main.app.report(StatusKind::information, "First message");
+  Fl::belowmouse(nullptr);
+  Fl_Tooltip::current(strip);
+  if (!expect(Fl_Tooltip::current() == strip, "the strip's tooltip can be the current one")) return;
+  main.app.report(StatusKind::information, "Second message");
+  expect(Fl_Tooltip::current() == nullptr && tip() == "Second message",
+         "a new message drops the tooltip that still points at the old text");
+  Fl_Tooltip::current(strip);
+  main.app.report(StatusKind::information, "Second message");
+  expect(Fl_Tooltip::current() == strip && tip() == "Second message",
+         "the same message again leaves the tooltip and its text alone");
+  main.app.report(StatusKind::information, "C:\\Users\\me@corp");
+  expect(tip() == "C:\\Users\\me@@corp" &&
+             std::string_view(strip->value()) == "C:\\Users\\me@corp",
+         "the tooltip escapes '@' for FLTK while the value keeps the message as it is");
+  Fl_Tooltip::current(nullptr);
+}
+
+void tooltips_survive_a_new_reason() {
+  MainWindow main;
+  auto &button = *Access::advanced_button(main.app);
+  editor::accessibility::describe_with_tooltip(button, "First reason");
+  const char *const shown = button.tooltip();
+  Fl_Tooltip::current(&button);
+  if (!expect(Fl_Tooltip::current() == &button, "the button's tooltip can be the current one")) return;
+  editor::accessibility::describe_with_tooltip(button, "First reason");
+  expect(button.tooltip() == shown && Fl_Tooltip::current() == &button,
+         "the same reason again keeps the text the open tooltip points at");
+  editor::accessibility::describe_with_tooltip(button, "Second reason");
+  expect(Fl_Tooltip::current() == nullptr && std::string_view(button.tooltip()) == "Second reason",
+         "a new reason drops the tooltip that still points at the old text");
+}
+
+void saving_keeps_the_caret_in_a_position_field() {
+  MainWindow main;
+  main.app.set_advanced_shown(true);
+  auto *x = Access::anchor_x(main.app);
+  if (!expect(x->take_focus() && Fl::focus() == x, "X takes the focus")) return;
+  type(*x, "0.2");
+  x->insert_position(3);
+  main.app.command(editor::EditorCommand::save);
+  expect(std::string_view(x->value()) == "0.2" && x->insert_position() == 3,
+         "saving while typing leaves the caret behind the typed digits");
+}
+
+void standing_warning_shows_above_the_strip() {
+  MainWindow main;
+  const std::string warning = "Capture exclusion fixture warning.";
+  const std::string outcome = "Could not save the fixture.";
+  auto *strip = Access::status(main.app);
+  auto *notice = Access::standing_warning(main.app);
+  const int free_chrome = main.chrome();
+  // Without an accessibility bridge its own notice stays between the two.
+  const int free_gap = strip->y() - main.content->y() - main.content->h();
+  expect(!notice->visible(), "no notice shows without a standing warning");
+  main.app.set_capture_exclusion_warning(warning);
+  main.app.report(editor::StatusKind::failure, outcome);
+  (void)main.settle();
+  const std::string value = strip->value();
+  expect(value.find(warning) != std::string::npos && value.find(outcome) != std::string::npos &&
+             Access::status_kind(main.app) == editor::StatusKind::failure,
+         "the strip's value holds the warning and the failure, and counts as a failure");
+  expect(notice->visible_r() && notice->label() && warning == notice->label() && notice->w() > 0 &&
+             notice->h() >= editor::kit::wrapped_height(notice->label(), notice->w()),
+         "the notice shows the whole warning");
+  expect(notice->x() >= 0 && notice->x() + notice->w() <= main.window.w() &&
+             notice->y() >= main.content->y() + main.content->h() &&
+             notice->y() + notice->h() <= strip->y(),
+         "the notice lies inside the window, between the content and the strip");
+  main.app.set_capture_exclusion_warning({});
+  (void)main.settle();
+  expect(!notice->visible() && main.chrome() == free_chrome &&
+             strip->y() - main.content->y() - main.content->h() == free_gap &&
+             outcome == strip->value(),
+         "an ended warning hides its notice and gives the content its height back");
+}
+
+void relayout_repaints_the_whole_window() {
+  MainWindow main;
+  const int full = main.full_height() + scaled(100);
+  if (full > main.room()) {
+    std::cout << "Not applicable: the work area has no room for a window taller than its content\n";
+    return;
+  }
+  main.window.size(main.window.w(), full);
+  // In the empty margin at the window's left edge, which no control repaints.
+  const int size = std::max(1, metric(Metric::margin) / 4);
+  auto *probe = new PaintProbe(size, main.content->y() + main.content->h() / 2, size, size);
+  main.window.add(probe);
+  if (!expect(main.settle(), "the window finishes painting")) return;
+  probe->painted = 0;
+  main.app.relayout_main();
+  expect((main.window.damage() & FL_DAMAGE_ALL) != 0, "a relayout marks the whole window");
+  (void)main.settle();
+  expect(probe->painted > 0, "a relayout repaints even the margin that no control covers");
+
+  // Learn where the notice goes, then watch the margin beside it.
+  const std::string warning = "Capture exclusion fixture warning.";
+  main.app.set_capture_exclusion_warning(warning);
+  const auto *notice = Access::standing_warning(main.app);
+  probe->position(size, notice->y() + (notice->h() - size) / 2);
+  main.app.set_capture_exclusion_warning({});
+  if (!expect(main.settle(), "the window finishes painting without the warning")) return;
+  const int height = main.window.h();
+  probe->painted = 0;
+  main.app.set_capture_exclusion_warning(warning);
+  expect((main.window.damage() & FL_DAMAGE_ALL) != 0 && main.window.h() == height,
+         "a warning in a window with room to spare marks the whole window without growing it");
+  (void)main.settle();
+  expect(probe->painted > 0, "the space the content gave up to the warning is repainted");
+}
+
+void field_errors_keep_a_shortened_window() {
+  MainWindow main;
+  if (!main.shorten()) return;
+  const int width = main.window.w(), height = main.window.h();
+  auto *duration = Access::duration(main.app);
+  type(*duration, "");
+  (void)main.settle();
+  expect(error_height(duration) > 0, "an empty duration shows its error line");
+  expect(main.window.w() == width && main.window.h() == height,
+         "an error does not resize a window the user made too short");
+}
+
+void field_errors_never_start_scrolling() {
+  MainWindow main;
+  const int full = std::max(main.full_height(), scaled(editor::main_client_min_height));
+  if (full + scaled(60) > main.room()) {
+    std::cout << "Not applicable: the work area is too short for all the content and an error\n";
+    return;
+  }
+  main.window.size(main.window.w(), full);
+  (void)main.settle();
+  const auto shows_all = [&] {
+    return main.content->yposition() == 0 && !main.content->scrollbar.visible();
+  };
+  if (!expect(shows_all(), "a window of the content's height does not scroll")) return;
+  auto *duration = Access::duration(main.app);
+  type(*duration, "");
+  (void)main.settle();
+  expect(error_height(duration) > 0 && shows_all(),
+         "a window that showed all its content still does when an error appears");
+  expect(main.window.h() >= full && main.window.h() <= main.room(),
+         "the window grows only as far as the work area allows");
+}
+
+void show_advanced_grows_a_shortened_window() {
+  MainWindow main;
+  main.window.size(main.window.w(), scaled(editor::main_client_min_height));
+  (void)main.settle();
+  const int before = main.window.h();
+  if (before >= main.room()) {
+    std::cout << "Not applicable: the work area leaves the window no room to grow\n";
+    return;
+  }
+  main.app.set_advanced_shown(true);
+  const int grown = main.window.h();
+  expect(grown > before && grown >= std::min(main.room(), main.full_height()) &&
+             grown <= main.room(),
+         "showing advanced settings grows a shortened window, up to the work area");
+}
+
+void passing_messages_keep_the_minimum_width() {
+  MainWindow main;
+  auto &app = main.app;
+  const int stacked = main.window.stacked_height();
+  expect(stacked > 0, "the window knows how tall its stacked rows would be");
+  type(*Access::fill(app), "#606060");
+  type(*Access::background(app), "#5A5A5A");
+  type(*Access::border(app), "#646464");
+  type(*Access::text_color(app), "#707070");
+  expect(Access::contrast_line(app)->visible() && main.window.stacked_height() == stacked,
+         "a contrast warning leaves the stacked height alone");
+  type(*Access::duration(app), "");
+  expect(error_height(Access::duration(app)) > 0 && main.window.stacked_height() == stacked,
+         "a field error leaves the stacked height alone");
+  app.set_capture_exclusion_warning("Capture exclusion fixture warning.");
+  expect(Access::standing_warning(app)->visible() && main.window.stacked_height() == stacked,
+         "a standing warning leaves the stacked height alone");
+}
+
+void plain_letters_are_not_access_keys() {
+  MainWindow main;
+  const auto profile = [&]() -> const core::GameProfile & {
+    return main.app.session.document().profile();
+  };
+  for (Fl_Widget *focus : {static_cast<Fl_Widget *>(Access::status(main.app)),
+                           static_cast<Fl_Widget *>(Access::advanced_button(main.app))}) {
+    // FLTK tries an unused letter again in the other case, so both cases of a
+    // label's letter count: "Add coo&ldown" and "&Show text".
+    for (const auto &[letter, modifiers] :
+         {std::pair{'l', 0}, std::pair{'L', FL_SHIFT}, std::pair{'s', 0}, std::pair{'S', FL_SHIFT}}) {
+      if (!expect(focus->take_focus() && Fl::focus() == focus, "the control takes the focus")) return;
+      const auto before = profile();
+      press(main.window, letter, modifiers);
+      expect(profile() == before,
+             std::string("typing ") + letter + " outside a field runs no access key");
+    }
+    if (!expect(focus->take_focus() != 0, "the control takes the focus again")) return;
+    const auto count = profile().cooldowns.size();
+    press(main.window, 'l', FL_ALT);
+    expect(profile().cooldowns.size() == count + 1, "Alt+L adds a cooldown");
+  }
+}
+
+void hidden_controls_pass_the_focus_on() {
+  {
+    MainWindow main([](core::GameProfile &profile) {
+      auto second = profile.panels.front();
+      second.id = "second";
+      second.name = "Second";
+      profile.panels.push_back(std::move(second));
+    });
+    auto *remove = Access::remove_panel(main.app);
+    if (!expect(remove->visible_r() && remove->take_focus() && Fl::focus() == remove,
+                "two panels show Remove, which takes the focus"))
+      return;
+    Answer answer("Remove");
+    main.app.command(editor::EditorCommand::delete_panel);
+    Fl::check();
+    // A display without a window manager may not hand the focus back itself
+    // after the question.
+    (void)Fl::handle(FL_FOCUS, &main.window);
+    expect(answer.delivered() && main.app.session.document().profile().panels.size() == 1 &&
+               !Access::panels(main.app)->visible_r() && !remove->visible_r(),
+           "one panel left needs no panel rows");
+    expect(Fl::focus() == Access::bar_width(main.app),
+           "the focus goes from the hidden Remove button to the bar width");
+  }
+  MainWindow main;
+  main.app.set_advanced_shown(true);
+  auto *field = Access::window_class(main.app);
+  if (!expect(field->take_focus() && Fl::focus() == field, "Window class takes the focus")) return;
+  main.app.set_advanced_shown(false);
+  expect(!field->visible_r() && Fl::focus() == Access::advanced_button(main.app),
+         "the focus goes from a field that hides to Show advanced");
+}
+
+void refused_field_keeps_advanced_open() {
+  MainWindow main;
+  auto &app = main.app;
+  app.set_advanced_shown(true);
+  auto *fill = Access::fill(app);
+  const std::string valid = fill->value();
+  type(*fill, "zzz");
+  app.set_advanced_shown(false);
+  expect(app.advanced_shown() && fill->visible_r() &&
+             Access::status_kind(app) == editor::StatusKind::failure &&
+             std::string_view(Access::status(app)->value()).find("Fill") != std::string_view::npos,
+         "a refused color keeps advanced settings open and the status names Fill");
+  expect(std::string_view(Access::status(app)->value()).starts_with("Advanced settings stay open."),
+         "the status says that the view did not change");
+  type(*fill, valid.c_str());
+  app.set_advanced_shown(false);
+  expect(!app.advanced_shown() && !fill->visible_r(), "a valid color lets advanced settings close");
+}
+
+void missing_application_lets_advanced_close() {
+  // A new profile takes no edit before it has an application.
+  Fixture fixture;
+  editor::EditorApp app;
+  (void)editor::save_editor_advanced_view(false);
+  show(app);
+  app.set_advanced_shown(true);
+  type(*Access::name(app), "Draft");
+  expect(app.session.document().profile().name != "Draft",
+         "a draft without an application does not take the edit");
+  app.set_advanced_shown(false);
+  expect(!app.advanced_shown(), "the missing application, always shown, lets advanced settings close");
+  app.set_advanced_shown(true);
+  type(*Access::fill(app), "zzz");
+  app.set_advanced_shown(false);
+  expect(app.advanced_shown(), "a refused color still keeps them open");
+  if constexpr (editor::windows_editor_keys) {
+    auto *id = Access::profile_id(app);
+    type(*Access::fill(app), "#50BAC8");
+    type(*id, "");
+    app.set_advanced_shown(false);
+    expect(app.advanced_shown(), "so does an empty Profile ID, which is refused first");
+  }
+  Access::window(app).hide();
+  (void)editor::save_editor_advanced_view(false);
+}
+
+void main_captions_follow_the_labels_override() {
+  if (editor::platform_contrast_palette()) {
+    std::cout << "Not applicable: a desktop contrast theme sets the overrides aside\n";
+    return;
+  }
+  MainWindow main;
+  auto *profiles = Access::profiles(main.app);
+  auto *preview = Access::preview(main.app);
+  constexpr std::uint32_t ink = 0xE0C060;
+  editor::EditorAppearance appearance;
+  appearance.overrides[static_cast<std::size_t>(editor::EditorRole::label)].text = ink;
+  editor::apply_editor_appearance(appearance, main.window, profiles, preview);
+  const auto *caption = dynamic_cast<editor::kit::RowLabel *>(
+      editor::accessibility::accessible_label(*Access::name(main.app)));
+  expect(caption && editor::kit::rgb_of(caption->labelcolor()) == ink,
+         "a field's caption takes the Labels text override");
+  editor::apply_editor_appearance({}, main.window, profiles, preview);
+}
+
+void main_title_speaks_the_ampersand() {
+  MainWindow main([](core::GameProfile &profile) { profile.name = "Tom & Jerry"; });
+  expect(editor::a11y::name({Access::title(main.app), editor::a11y::TargetKind::widget}) ==
+             "Tom & Jerry",
+         "the title's spoken name keeps the ampersand of the profile name");
+}
+
+void sidebar_lists_stay_put_while_the_content_scrolls() {
+  MainWindow main;
+  if (!main.shorten()) return;
+  auto *profiles = Access::profiles(main.app);
+  auto *items = Access::items(main.app);
+  const auto places = [&] {
+    return std::array{profiles->y(), profiles->h(), items->y(), items->h()};
+  };
+  const auto before = places();
+  expect(items->y() + items->h() < main.content->y() + main.content->h(),
+         "both sidebar lists show without scrolling");
+  // The settings lose rows, as they do for another kind of panel item.
+  const int tall = editor::layout_main_window(main.app);
+  Access::cooldown_fields_group(main.app)->hide();
+  Access::visual_group(main.app)->hide();
+  Access::binding_tab(main.app)->hide();
+  for (Fl_Widget *field : std::initializer_list<Fl_Widget *>{
+           Access::fill(main.app), Access::layout(main.app), Access::style(main.app)})
+    field->hide();
+  const int shorter = editor::layout_main_window(main.app);
+  expect(shorter < tall && places() == before,
+         "shorter settings do not move the sidebar lists under the pointer");
+}
+
+void scrolling_to_the_end_keeps_the_margin() {
+  MainWindow main;
+  if (!main.shorten()) return;
+  auto *scroll = dynamic_cast<editor::EditorScroll *>(main.content);
+  if (!expect(scroll && scroll->scrollbar.visible(), "a too-short window scrolls")) return;
+  scroll->scroll_to(scroll->xposition(), static_cast<int>(scroll->scrollbar.maximum()));
+  (void)main.settle();
+  const auto view = scroll->viewport();
+  int lowest = 0;
+  // The first child only marks the content's extent.
+  for (int index = 1; index < scroll->children(); ++index) {
+    const Fl_Widget *child = scroll->child(index);
+    if (!child->visible() || child == &scroll->scrollbar || child == &scroll->hscrollbar) continue;
+    lowest = std::max(lowest, child->y() + child->h());
+  }
+  expect(view.y + view.height - lowest == metric(Metric::margin),
+         "the end of the content keeps the bottom margin");
+  const int end = scroll->yposition();
+  main.app.relayout_main();
+  expect(end > 0 && scroll->yposition() == end, "a relayout at the end does not scroll");
+  (void)main.settle();
+  expect(scroll->yposition() == end, "painting after that relayout does not scroll either");
+}
+
+void drag_hint_names_what_the_window_shows() {
+  MainWindow main;
+  auto *hint = Access::drag_hint(main.app);
+  auto *preview = Access::preview(main.app);
+  const auto text = [&] { return std::string(hint->label() ? hint->label() : ""); };
+  const auto says = [&](const char *words) { return text().find(words) != std::string::npos; };
+  const int wide = metric(Metric::margin) * 2 + metric(Metric::sidebar_max) +
+                   metric(Metric::gap_main) * 3 + metric(Metric::slot_min) * 3;
+  const auto widen = [&] {
+    main.window.size(std::max(wide, metric(Metric::preview_from)), main.window.h());
+    (void)main.settle();
+    return preview->visible() != 0;
+  };
+  if (!widen()) {
+    std::cout << "Not applicable: the window cannot be wide enough for the preview\n";
+    return;
+  }
+  const std::string wide_hint = text();
+  expect(says("Drag the bar in the preview"), "with a preview, the hint is about dragging in it");
+  main.window.size(metric(Metric::preview_from) - scaled(20), main.window.h());
+  (void)main.settle();
+  if (main.window.w() >= metric(Metric::preview_from)) {
+    std::cout << "Not applicable: the window cannot be too narrow for the preview\n";
+    return;
+  }
+  expect(!preview->visible() && !says("in the preview") &&
+             says("Widen the editor to show the preview"),
+         "without a preview, the hint says how to get one");
+  expect(says("Position on window") == (Access::direct_drag(main.app) != nullptr),
+         "the hint offers Position on window only where the bar is dragged there");
+  expect(hint->visible_r() && hint->h() > 0 &&
+             hint->h() >= editor::wrapped_widget_text_height(hint, hint->w()),
+         "the narrow hint fits its wrapped text");
+  if (widen()) expect(text() == wide_hint, "a wide window gets its hint back");
 }

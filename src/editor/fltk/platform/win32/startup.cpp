@@ -174,7 +174,7 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   else {
     fit_initial_window(handle);
     // The first size is only a minimum: advanced settings need more height.
-    app.relayout_main();
+    app.fit_main();
   }
   app.set_closing_handler([window] { save_window_placement(fl_xid(window)); });
   decorator.refresh();

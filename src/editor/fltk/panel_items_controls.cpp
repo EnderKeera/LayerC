@@ -273,6 +273,7 @@ void PanelItemsControls::show(const core::GameProfile &profile,
 
 void PanelItemsControls::clear() {
   items_->clear();
+  const bool had_reason = reason_->visible() != 0;
   reason_->copy_label("");
   reason_->hide();
   for (auto *button : {add_, edit_, remove_})
@@ -282,6 +283,7 @@ void PanelItemsControls::clear() {
   for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{
            group_, items_, add_, edit_, remove_, up_, down_})
     widget->deactivate();
+  if (had_reason) app_.relayout_main();
 }
 
 std::optional<std::size_t> PanelItemsControls::selected() const {

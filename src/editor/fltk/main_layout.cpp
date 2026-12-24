@@ -117,12 +117,16 @@ int text_line_height(const Fl_Widget *widget) {
 }
 
 int wrapped_widget_text_height(const Fl_Widget *widget, const int width) {
-  if (widget == nullptr || widget->label() == nullptr)
+  return widget == nullptr ? 0 : wrapped_text_height(widget, widget->label(), width);
+}
+
+int wrapped_text_height(const Fl_Widget *widget, const char *text, const int width) {
+  if (widget == nullptr || text == nullptr)
     return 0;
   fl_font(widget->labelfont(), widget->labelsize());
   int w = std::max(1, width - Fl::box_dw(widget->box()));
   int h = 0;
-  fl_measure(widget->label(), w, h, FL_ALIGN_WRAP);
+  fl_measure(text, w, h, FL_ALIGN_WRAP);
   return h + Fl::box_dh(widget->box());
 }
 
@@ -195,19 +199,16 @@ void place_field_error_line(Fl_Widget *field, const int width = 0) {
     number->place_error_line(width);
 }
 
-// Extra advance so a field's error line, painted below it, never reaches the
-// next row: the error height beyond the clearance the row already leaves.
-// Reserved whether or not an error is shown, so both passes agree.
-int error_reserve(const Fl_Widget *field, const int clearance) {
-  const auto *number = dynamic_cast<const kit::NumberField *>(field);
-  return number ? std::max(0, number->error_height() - clearance) : 0;
-}
-
 // The space a row_pitch advance leaves below a field of this height.
 int row_clearance(const int height) {
   return kit::metric(kit::Metric::row_pitch) - height;
 }
 } // namespace
+
+int RowFlow::error_reserve(const Fl_Widget *field, const int clearance) const {
+  const auto *number = messages_ ? dynamic_cast<const kit::NumberField *>(field) : nullptr;
+  return number ? std::max(0, number->error_height() - clearance) : 0;
+}
 
 void RowFlow::row(Fl_Widget *field, const int field_w) {
   if (!shown(field)) {

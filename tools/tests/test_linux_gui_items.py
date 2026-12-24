@@ -135,6 +135,17 @@ class ItemControlContractTests(unittest.TestCase):
                     call.key("Home", "field-first"),
                 ])
 
+    def test_item_buttons_are_scrolled_into_view_before_the_click(self):
+        for scrolls in (False, True):
+            with self.subTest(scrolls=scrolls):
+                walk = Mock()
+                walk.content_scrolls.return_value = scrolls
+                ItemsWalk.items_button(walk, "Move up", "up")
+                self.assertEqual(walk.scroll_to_end.called, scrolls)
+                nodes = (walk.scroll_to_end if scrolls else walk.nodes).return_value
+                walk.find.assert_called_once_with("button", "Move up", nodes, showing=True)
+                walk.click.assert_called_once_with(walk.find.return_value, "up")
+
     def test_source_selection_uses_the_native_em_dash_label(self):
         selected = []
         walk = SimpleNamespace(
@@ -160,14 +171,13 @@ class ItemControlContractTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 calls.clear()
                 walk = SimpleNamespace(
-                    find=lambda role, name: (role, name),
-                    click=lambda *args: calls.append(("click", *args)),
+                    items_button=lambda *args: calls.append(("button", *args)),
                     automation_choice=lambda *args: calls.append(("choice", *args)),
                     items_choose_source=lambda *args: calls.append(("source", *args)),
                 )
                 ItemsWalk.items_open(walk, kind, "source-id", "add")
                 self.assertEqual(calls, [
-                    ("click", ("button", "Add item..."), "add-open"),
+                    ("button", "Add item...", "add-open"),
                     ("choice", "Item type", index, "add-kind"),
                     ("source", "source-id", "add-source"),
                 ])

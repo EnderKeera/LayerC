@@ -45,6 +45,9 @@ public:
   void place(Fl_Widget *widget, int x, int y, int w, int h);
   void skip(int dy);
   void set_bottom(int bottom) { bottom_ = bottom; }
+  // Measure without the error and warning lines that come and go with an edit.
+  void leave_out_messages() noexcept { messages_ = false; }
+  [[nodiscard]] bool messages() const noexcept { return messages_; }
 
   [[nodiscard]] int x() const noexcept { return x_; }
   [[nodiscard]] int y() const noexcept { return y_; }
@@ -62,6 +65,9 @@ private:
   void put(Fl_Widget *field, int label_x, int px, int py, int pw, bool above);
   int field_height(const Fl_Widget *widget) const;
   int label_reserve(const Fl_Widget *widget) const;
+  // Extra advance so a field's error line, painted below it, never reaches the
+  // next row: the error height beyond the clearance the row already leaves.
+  int error_reserve(const Fl_Widget *field, int clearance) const;
 
   int x_{};
   int y_{};
@@ -70,12 +76,15 @@ private:
   int required_width_{};
   int bottom_{};
   bool commit_{true};
+  bool messages_{true};
 };
 
 // Height of a field's label line at its own font (0 when unlabelled).
 int label_reserve(const Fl_Widget *widget);
 int text_line_height(const Fl_Widget *widget);
 int wrapped_widget_text_height(const Fl_Widget *widget, int width);
+// The same, for a text the widget does not carry yet.
+int wrapped_text_height(const Fl_Widget *widget, const char *text, int width);
 
 // Places every main-window widget for the current EditorScroll viewport.
 [[nodiscard]] int layout_main_window(EditorApp &app);

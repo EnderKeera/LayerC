@@ -148,9 +148,9 @@ The editor's wording is plain and consistent. Keep it that way:
 - **Hints** are a fragment or one sentence in `subtext`: "0 = off", "Drag the
   bar in the preview, or nudge it with the arrow keys."
 - **One name per thing on both platforms.** The daemon is "LayerD" in
-  everything a person reads, including transport-error summaries. Linux uses
-  "LayerD status" for the button and "LayerD status and capability faults"
-  for the pane.
+  everything a person reads, including transport-error summaries. "LayerD
+  status" is the Tools command; "LayerD status and capability faults" is the
+  accessible name of the status strip's right half.
 - **Delete or remove:** "Delete" takes a file off disk (profiles); "Remove"
   takes something out of a profile (cooldowns, panel items).
 - **Buttons that close a dialog** name what they do: Add item, Save item.
@@ -451,17 +451,22 @@ page](design-system/components/MainWindowLayout/preview.html) draws them.
 The menu bar and the [status strip](#statusstrip) stay in place; what is between
 them is one scrolling client. `main_window_layout.cpp` places its regions from
 `editor_layout_rules.hpp`, and `RowFlow` (`main_layout.cpp`) places each
-group's rows. Panel layout, style and X/Y appear only under View > Show advanced
-settings. Lists scroll vertically only; Save, Turn on, Import and Export live in
+group's rows. Show advanced, in the top band and the View menu, adds the
+profile's ID and matching fields; the cooldown's ID, charges, retrigger, recovery,
+groups and HID binding; the Bindings group; Isolate capture; and the bar's layout,
+style, X/Y and hex colors. The panel list with its name field shows then too, and
+whenever a profile has several panels. Lists scroll vertically only; Save, Turn on, Import and Export live in
 the File menu, Undo and Redo in the Edit menu.
 
 - **Headings** name every region: Profiles, Panel items, Cooldowns, Preview,
   Timing and key, Visual trigger for Dash, Bindings and Overlay bar.
 - **Sidebar:** the profile list over +, − and ..., then the panel items over
   Add..., Edit..., Remove, Move up and Move down. The two lists share the
-  height their buttons leave.
-- **Notices:** a module fault or unavailable accessibility takes a line above
-  the status strip, only while there is something to say.
+  visible height their buttons leave, so both show without scrolling and stay
+  put when the settings beside them get taller or shorter.
+- **Notices:** a module fault, a capture or timer warning, or unavailable
+  accessibility takes a line above the status strip, only while there is
+  something to say.
 
 - **Top band:** the profile title and fields, the item list with its buttons,
   and the **preview corner** on the right. The list and the preview end on one
@@ -473,7 +478,9 @@ the File menu, Undo and Redo in the Edit menu.
   the list and preview take the rest; the list keeps at least 84 px. Show
   advanced adds rows: the window grows to its needed height, capped to the
   work area and moved up to stay inside it, and a smaller window scrolls
-  rather than overlap.
+  rather than overlap. An error, reason or notice that appears during an edit
+  grows only a window that showed all its content; one the user made smaller
+  scrolls, and none of them changes the minimum width.
 - **The preview corner** is as wide as slot 3 and sits right over it; it
   frames the target at its own shape (1920 × 1080 without a live game) with
   the Actual size bar under the frame. The FLTK positioning caption fits
@@ -496,7 +503,9 @@ the File menu, Undo and Redo in the Edit menu.
 - **The look slot** ends with the drag hint in `subtext` ("Drag the bar in
   the preview, or nudge it with the arrow keys.") and the overlay contrast
   line ([OverlayBar](#overlaybar)). Append "Direct drag works during
-  Position on window." only where the Direct drag control is available.
+  Position on window." only where the Direct drag control is available. While
+  the preview is hidden the hint says to widen the editor instead, after
+  Position on window where that edits on the game itself.
 - **Reasons** for disabled buttons sit under their buttons in `subtext`, such
   as "A profile needs at least one cooldown." under Remove cooldown
   ([Button](#button)).
@@ -532,7 +541,7 @@ Kit values are at a 12 px body. The kit scales every metric by
 | `win-row-pitch` | 34px | Windows: one form row (control height + 8). In code: `DialogLayout` (`dialog_layout.hpp`). |
 | `win-list-row` | 27px | Windows: one row in an item list (cooldowns, panel items, control roles). Measured from screenshots; not named in the source document. |
 | `win-profile-row` | 21px | Windows: one row in the profile list. Measured from screenshots; not named in the source document. |
-| `win-heading-pitch` | 28px | Windows: a section heading's row. In code: `DialogLayout` (`dialog_layout.hpp`). |
+| `win-heading-pitch` | 28px | A section heading's row. In code: `kit::metric(Metric::heading_pitch)` and Win32 `DialogLayout` (`dialog_layout.hpp`). |
 | `win-chevron-zone` | 26px | Windows: the drop-down's chevron zone at its right. In code: `paint_flat_combo` (`native_controls.cpp`). |
 | `win-status-strip` | 28px | Status strip height at the bottom of the main window. In code: `kit::metric(Metric::status_strip)` and Win32 `editor_layout.cpp`. |
 | `win-sidebar-min` | 200px | Windows: profile sidebar width is clamp(width / 5, 200, 280). In code: `editor_layout.cpp`. |
@@ -568,7 +577,8 @@ name, the B of Browse..., the S of Show text), and Alt+letter moves to it.
 Give each new control a letter that is unique on its surface. Access-key
 underlines follow Windows' keyboard cues: hidden until Alt is pressed, unless
 "Underline access keys" is on (`ODS_NOACCEL`, `UISF_HIDEACCEL`). On Linux the
-underlines are always shown.
+underlines are always shown. In the FLTK main window a letter without Alt runs
+nothing, whatever has the focus.
 
 In FLTK, tapping Alt or pressing F10 enters menu-bar keyboard mode on both
 platforms. Left and Right move between titles; Down, Enter, Space or the title's
@@ -1331,9 +1341,14 @@ scrolling content, so it always shows.
 - **Left:** the outcome of the last action ("Ready — connecting to LayerD.").
   A failure or a warning leads with its glyph; a result that worked is only
   text.
+- **Above it:** a notice for each standing fault, in full and wrapped: an
+  unreadable module, a capture or timer warning, or missing accessibility
+  support. It goes when its cause does and never hides the outcome.
 - **Right:** on Windows the visual recognition state, then LayerD state
-  ("Visual recognition: connecting", "LayerD: not running"). The states take
-  the width they need, up to three fifths of the strip.
+  ("Visual recognition: connecting", "LayerD: not running"). A live draft that is
+  paused, unavailable or failed comes before them. "LayerD: connected, limited"
+  means a capability is degraded. The states take the width they need, up to
+  three fifths of the strip.
 - **One line each.** Text that does not fit ends in an ellipsis. The tooltip,
   Ctrl+C and a screen reader give the full message, LayerD's capability report
   included. Tools > LayerD status asks LayerD again.

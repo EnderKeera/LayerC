@@ -72,9 +72,9 @@ void ProfilePage::place(RowFlow &flow) {
 
 // --- CooldownPage ---------------------------------------------------------
 
-int CooldownPage::list_minimum() const {
+int CooldownPage::list_minimum(const bool messages) const {
   int buttons = row_pitch() + control_h();
-  if (shown(remove_reason_))
+  if (messages && shown(remove_reason_))
     buttons += kit::scaled(4) +
                wrapped_widget_text_height(remove_reason_, std::max(button_w(add_button_, 150),
                                                                    button_w(remove_, 150)));
@@ -219,7 +219,9 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
   // height is its measured wrapped height at the slot width in both passes, so
   // measure and placement agree.
   flow.skip(kit::scaled(4));
-  const int hint_h = wrapped_widget_text_height(drag_hint_, flow.width());
+  const char *hint = drag_hint_text(!with_position);
+  if (flow.commit() && std::string_view(drag_hint_->label()) != hint) drag_hint_->copy_label(hint);
+  const int hint_h = wrapped_text_height(drag_hint_, hint, flow.width());
   flow.place(drag_hint_, flow.x(), flow.y(), flow.width(), hint_h);
   flow.skip(hint_h + kit::scaled(4));
   const int mark_w = kit::scaled(18);
@@ -227,7 +229,7 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
   const int contrast_h = wrapped_widget_text_height(contrast_line_, text_w);
   flow.place(contrast_mark_, flow.x(), flow.y(), mark_w, text_line_height(contrast_line_));
   flow.place(contrast_line_, flow.x() + mark_w + gap(), flow.y(), text_w, contrast_h);
-  if (shown(contrast_line_)) flow.skip(contrast_h + gap());
+  if (shown(contrast_line_) && flow.messages()) flow.skip(contrast_h + gap());
 }
 
 void PanelPage::host_position(Fl_Group &content, const Fl_Widget *preview) {

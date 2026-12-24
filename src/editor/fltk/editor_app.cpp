@@ -106,13 +106,24 @@ void EditorApp::sync_panel_item_cooldown_view() {
 }
 
 void EditorApp::set_advanced_shown(const bool shown) {
+  // The refused field could be one that is about to hide.
+  if (!shown && main_pending_) {
+    if (const auto error = apply_field_buffers(false); error && !error->no_application) {
+      report(StatusKind::failure, "Advanced settings stay open. " +
+             (error->inline_number ? std::string(invalid_number_status) : error->message));
+      update_menus();
+      return;
+    }
+  }
   advanced_shown_ = shown;
   if (!save_editor_advanced_view(shown))
     report(StatusKind::warning,
            "Could not save the advanced-settings view preference.");
+  const Fl_Widget *const focus = Fl::focus();
   apply_advanced_view();
-  relayout_main();
-  window.redraw();
+  // FLTK would move it on to the window's first control, the profile list.
+  if (focus && !focus->visible_r()) profile_page_->focus_advanced();
+  fit_main();
 }
 
 std::optional<std::size_t> EditorApp::cooldown_index() const {
@@ -194,23 +205,23 @@ void EditorApp::announce_steady_timer_fault(void *data) {
 
 void EditorApp::render_status() {
   std::string warnings;
-  if (!capture_exclusion_warning_.empty()) warnings = capture_exclusion_warning_ + '\n';
+  if (!capture_exclusion_warning_.empty()) warnings = capture_exclusion_warning_;
   if (steady_timers_failing()) {
+    if (!warnings.empty()) warnings += '\n';
     warnings += timer_warning;
-    warnings += '\n';
   }
-  const auto kind = !warnings.empty() && status_kind_ != StatusKind::failure
-      ? StatusKind::warning : status_kind_;
-  status_pane_->set_status(kind, warnings + status_text_);
+  status_pane_->set_status(status_kind_, status_text_, warnings);
 }
 
 bool EditorApp::query_status() {
   auto state = query_daemon_status();
   daemon_text_ = state.summary();
-  daemon_state_ = state.running          ? "LayerD: connected"
-                  : state.socket_missing ? "LayerD: not running"
-                                         : "LayerD: status unavailable";
   daemon_kind_ = state.kind();
+  const bool limited = daemon_kind_ == StatusKind::warning || daemon_kind_ == StatusKind::failure;
+  daemon_state_ = state.running && limited ? "LayerD: connected, limited"
+                  : state.running          ? "LayerD: connected"
+                  : state.socket_missing   ? "LayerD: not running"
+                                           : "LayerD: status unavailable";
   visual_text_ = std::move(state.visual_recognition);
   capability_text_.clear();
   for (const auto &capability : state.capabilities) {
@@ -231,7 +242,7 @@ void EditorApp::set_visual_status(std::string text) {
   }
   visual_text_ = std::move(text);
   if (visual_text_.empty()) {
-    daemon_text_ = "The connection to LayerD closed. Choose LayerD status to check it again.";
+    daemon_text_ = "The connection to LayerD closed. Tools > LayerD status checks it again.";
     daemon_state_ = "LayerD: disconnected";
     daemon_kind_ = StatusKind::warning;
     capability_text_.clear();
@@ -310,6 +321,10 @@ std::optional<FieldBufferError> EditorApp::apply_field_buffers(
     // A command may supply a missing field (notably the first application).
     // Validate only the final candidate, never publish one buffer at a time.
     if (change) change(candidate);
+    // An empty ID or name is refused before the application is looked at.
+    const bool no_application = !candidate.game.global && candidate.game.executable_name.empty() &&
+                                candidate.game.executable_path.empty() && !candidate.id.empty() &&
+                                !candidate.name.empty();
     const bool joint = with_automation && automation && automation->has_pending();
     auto failure = joint
         ? session.edit_items([&](auto &profile, auto &graph) {
@@ -335,7 +350,8 @@ std::optional<FieldBufferError> EditorApp::apply_field_buffers(
     }
     if (joint) automation->report_refusal(*failure);
     else if (!change) main_pending_ = true;
-    error = FieldBufferError{.message = std::move(*failure), .automation = joint};
+    error = FieldBufferError{.message = std::move(*failure), .automation = joint,
+                             .no_application = no_application};
   }
   if (error) error->message.insert(0, "Invalid input: ");
   return error;

@@ -5,6 +5,7 @@
 #include "editor_app.hpp"
 #include "editor_style.hpp"
 #include "kit/keyed_list_browser.hpp"
+#include "kit/layout.hpp"
 #include "kit/number_field.hpp"
 
 #include <FL/Fl.H>
@@ -57,6 +58,7 @@ struct EditorAppTestAccess {
   static Fl_Multiline_Output *status(EditorApp &app) {
     return app.status_pane_ ? app.status_pane_->status() : nullptr;
   }
+  static Fl_Box *standing_warning(EditorApp &app) { return app.status_pane_->warning_status_; }
   static Fl_Multiline_Output *daemon_status(EditorApp &app) {
     return app.status_pane_ ? app.status_pane_->daemon() : nullptr;
   }
@@ -80,6 +82,8 @@ struct EditorAppTestAccess {
   static Fl_Group *profile_tab(EditorApp &app) {
     return app.profile_page_ ? app.profile_page_->group() : nullptr;
   }
+  static Fl_Widget *title(EditorApp &app) { return app.profile_page_->title_; }
+  static Fl_Button *advanced_button(EditorApp &app) { return app.profile_page_->advanced_; }
   static Fl_Input *name(EditorApp &app) {
     return app.profile_page_ ? app.profile_page_->name() : nullptr;
   }
@@ -162,6 +166,7 @@ struct EditorAppTestAccess {
     return app.panel_page_ ? app.panel_page_->panels_ : nullptr;
   }
   static PanelPage &panel_page(EditorApp &app) { return *app.panel_page_; }
+  static Fl_Button *remove_panel(EditorApp &app) { return app.panel_page_->remove_button_; }
   static Fl_Group *panel_fields(EditorApp &app) {
     return app.panel_page_ ? app.panel_page_->panel_fields_ : nullptr;
   }

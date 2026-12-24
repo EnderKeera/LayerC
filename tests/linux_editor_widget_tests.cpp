@@ -1013,7 +1013,7 @@ void panel_item_legacy_rows_contract() {
 }
 
 // N10: real tab/tree reading order (profile, cooldown list, preview,
-// cooldown fields, bindings, visual, panel), the exact drag hint and
+// cooldown fields, visual, bindings, panel), the exact drag hint and
 // contrast line last in the look slot, real Tab traversal into and out
 // of the preview, and preview arrow-key nudge on both platforms (this
 // target builds and runs on Windows and Linux alike).
@@ -1045,10 +1045,10 @@ void preview_focus_nudge_and_reading_order() {
              index_of(Access::profile_tab(app)) < index_of(Access::cooldown_tab(app)) &&
              index_of(Access::cooldown_tab(app)) < index_of(preview) &&
              index_of(preview) < index_of(Access::cooldown_fields_group(app)) &&
-             index_of(Access::cooldown_fields_group(app)) < index_of(Access::binding_tab(app)) &&
-             index_of(Access::binding_tab(app)) < index_of(Access::visual_group(app)) &&
-             index_of(Access::visual_group(app)) < index_of(Access::panel_tab(app)),
-         "content order is profile, cooldowns, preview, fields, bindings, visual, panel");
+             index_of(Access::cooldown_fields_group(app)) < index_of(Access::visual_group(app)) &&
+             index_of(Access::visual_group(app)) < index_of(Access::binding_tab(app)) &&
+             index_of(Access::binding_tab(app)) < index_of(Access::panel_tab(app)),
+         "content order is profile, cooldowns, preview, fields, visual, bindings, panel");
   // The depth-first (accessibility tree / Tab) order puts the preview
   // between the cooldown list and the cooldown fields.
   std::vector<Fl_Widget *> flattened;
@@ -1134,6 +1134,8 @@ void preview_focus_nudge_and_reading_order() {
   expect(send_key(*preview, FL_Right, FL_SHIFT) &&
              app.session.document().profile().panels.front().anchor_x == 1.0,
          "nudge clamps at the target edge");
+  expect(send_key(*preview, FL_Left, 0) && anchor->size() > 6 && anchor->insert_position() == 0,
+         "a long X shows its first digits");
   window.hide();
 }
 } // namespace
@@ -1329,6 +1331,24 @@ int main() {
   LAYERC_TEST_CASE(dirty_cancel_discard_and_delete),
   LAYERC_TEST_CASE(capture_cancel_and_small_window),
   LAYERC_TEST_CASE(main_window_three_slots),
+  LAYERC_TEST_CASE(strip_tooltip_follows_the_message),
+  LAYERC_TEST_CASE(standing_warning_shows_above_the_strip),
+  LAYERC_TEST_CASE(relayout_repaints_the_whole_window),
+  LAYERC_TEST_CASE(field_errors_keep_a_shortened_window),
+  LAYERC_TEST_CASE(field_errors_never_start_scrolling),
+  LAYERC_TEST_CASE(show_advanced_grows_a_shortened_window),
+  LAYERC_TEST_CASE(passing_messages_keep_the_minimum_width),
+  LAYERC_TEST_CASE(plain_letters_are_not_access_keys),
+  LAYERC_TEST_CASE(hidden_controls_pass_the_focus_on),
+  LAYERC_TEST_CASE(refused_field_keeps_advanced_open),
+  LAYERC_TEST_CASE(missing_application_lets_advanced_close),
+  LAYERC_TEST_CASE(tooltips_survive_a_new_reason),
+  LAYERC_TEST_CASE(saving_keeps_the_caret_in_a_position_field),
+  LAYERC_TEST_CASE(sidebar_lists_stay_put_while_the_content_scrolls),
+  LAYERC_TEST_CASE(main_captions_follow_the_labels_override),
+  LAYERC_TEST_CASE(main_title_speaks_the_ampersand),
+  LAYERC_TEST_CASE(scrolling_to_the_end_keeps_the_margin),
+  LAYERC_TEST_CASE(drag_hint_names_what_the_window_shows),
   LAYERC_TEST_CASE(parity_new_cooldown_commands),
   LAYERC_TEST_CASE(parity_charges_field_steps),
   LAYERC_TEST_CASE(parity_untouched_new_profile_is_clean),

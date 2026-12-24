@@ -90,7 +90,11 @@ class EditorApp final {
 public:
   EditorApp();
   ~EditorApp();
+  // Lays the main window out again. A window that showed all its content grows
+  // to keep doing so; one the user made smaller scrolls.
   void relayout_main();
+  // The same, and grows the window to show all its content either way.
+  void fit_main();
   EditorSession session;
   // The root owns its shell widgets; each page/dialog owns its private controls.
   // Test-only access is confined to EditorAppTestAccess.
@@ -264,6 +268,8 @@ private:
   bool main_pending_{};
   bool saving_{};
   bool advanced_shown_{};
+  bool content_fits_{true}; // the last layout needed no vertical scrolling
+  void relayout(bool grow);
   bool cooldown_groups_shown_{true};
   bool cooldown_groups_driven_{};
   std::uint64_t observed_generation_{};

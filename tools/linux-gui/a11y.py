@@ -16,16 +16,18 @@ MAX_TEXT = 400
 LONG_TEXT = ("Advanced automation JSON", "Runtime diagnostics", "Simulator state", "Options — LayerE")
 
 BRIDGE_ACTIVE = "Accessibility: AT-SPI bridge active"
+FAULT_LINES = ("Accessibility:", "Accessibility unavailable:")
 
 
 def accessibility_fault(labels):
     """The first visible label that reports anything but a working bridge.
 
     LayerE shows its accessibility line only when there is something to say,
-    so no line at all is the normal case.
+    so no line at all is the normal case. This is not evidence for the bridge:
+    a broken one could not export its own fault. The exported tree is.
     """
     return next((text for text in labels
-                 if text.startswith("Accessibility") and text != BRIDGE_ACTIVE), None)
+                 if text.startswith(FAULT_LINES) and text != BRIDGE_ACTIVE), None)
 
 
 def describe_one(node):

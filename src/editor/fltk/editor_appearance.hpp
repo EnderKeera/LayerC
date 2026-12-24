@@ -103,7 +103,8 @@ enum class PaintedGround : std::uint8_t { own_fill, beneath };
 enum class PaintedPurpose : std::uint8_t {
   empty_list_title, empty_list_hint, disabled_reason, options_hint, menu_shortcut,
   shortcut_separator, shortcut_hint, diagnostics_intro, diagnostics_label,
-  diagnostics_status, diagnostics_empty_title, diagnostics_empty_hint
+  diagnostics_status, diagnostics_empty_title, diagnostics_empty_hint,
+  visual_state, visual_hint
 };
 [[nodiscard]] std::string_view painted_purpose_label(PaintedPurpose purpose) noexcept;
 struct PaintedText {

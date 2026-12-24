@@ -227,10 +227,8 @@ void ProfilePage::build(FormBuilder &builder) {
   if constexpr (windows_editor_keys) {
     profile_id_ = builder.input(660, 80, 370, "Profile ID");
   } else {
-    profile_id_output_ = new EditorField<Fl_Multiline_Output>(660, 80, 370, 30, "Profile ID (read-only)");
-    profile_id_output_->wrap(1);
-    profile_id_output_->align(FL_ALIGN_TOP_LEFT);
-    profile_id_ = profile_id_output_;
+    profile_id_ = new EditorField<Fl_Output>(660, 80, 370, kit::metric(kit::Metric::control_height),
+                                             "Profile ID (read-only)");
   }
   FormBuilder::caption(*profile_id_, "Profile &ID");
   application_ = builder.hinted_input(
@@ -259,6 +257,8 @@ void ProfilePage::build(FormBuilder &builder) {
   FormBuilder::caption(*window_title_, "Window title");
   // Last, so that Focus profile and Tab reach the name first.
   advanced_ = builder.button(910, 45, 132, "Show advanced", EditorCommand::advanced_view);
+  accessibility::describe_with_tooltip(
+      *advanced_, "Profile ID, window match, bindings and exact values (Ctrl+Shift+A)");
   profile_tab_->end();
 }
 
@@ -276,7 +276,7 @@ void ProfilePage::show(const layerc::core::GameProfile &profile) {
 
 void ProfilePage::show(const layerc::core::GameProfile *profile) {
   if (profile == nullptr) {
-    title_->copy_label("No profile");
+    title_->name("No profile");
     profile_id_->value("");
     exact_path_->value(0);
     describe_application(*application_, {});
@@ -296,6 +296,8 @@ void ProfilePage::show_advanced(const bool shown) {
     else widget->hide();
   }
 }
+
+void ProfilePage::focus_advanced() { (void)advanced_->take_focus(); }
 
 void ProfilePage::exact_path_toggled() {
   const auto text = application_text(*application_);
@@ -342,7 +344,7 @@ void ProfilePage::browse_application() {
 void ProfilePage::accepted(const core::GameMatch &game) {
   accepted_application_ = application_->value();
   accepted_exact_ = exact_path_->value() != 0;
-  title_->copy_label(name_->size() > 0 ? name_->value() : "New profile");
+  title_->name(name_->size() > 0 ? name_->value() : "New profile");
   title_->redraw();
   describe_application(*application_, game);
 }
@@ -618,6 +620,18 @@ bool BindingPage::owns(const Fl_Widget *widget) const {
           widget == key_code_ || widget == mouse_button_);
 }
 
+// Names only the surfaces the window shows: a narrow one has no preview. On
+// Linux, Position on window is dragged in the preview too.
+const char *PanelPage::drag_hint_text(const bool preview_shown) {
+  if (on_window_edit_sessions())
+    return preview_shown ? "Drag the bar in the preview, or nudge it with the arrow keys. "
+                           "Direct drag works during Position on window."
+                         : "Use Position on window to place the bar over its window. "
+                           "Widen the editor to show the preview.";
+  return preview_shown ? "Drag the bar in the preview, or nudge it with the arrow keys."
+                       : "Widen the editor to show the preview, then drag the bar there.";
+}
+
 void PanelPage::build(FormBuilder &builder) {
   panel_tab_ = new Fl_Group(270, 45, 775, 405, "Panels");
   panel_tab_->begin();
@@ -667,13 +681,11 @@ void PanelPage::build(FormBuilder &builder) {
   // PanelPage::place. The hint wraps at the slot width in place().
   drag_hint_ = make_disabled_reason(500, 300, 250, 36);
   drag_hint_->show();
-  std::string hint = "Drag the bar in the preview, or nudge it with the arrow keys.";
-  if (on_window_edit_sessions()) hint += " Direct drag works during Position on window.";
-  drag_hint_->copy_label(hint.c_str());
+  drag_hint_->copy_label(drag_hint_text(true));
   // DesignSystem.md, OverlayBar: one warning line under the colour fields
   // while a pair is below its Overlay minimum; hidden once every pair passes.
   contrast_mark_ = new EditorStatusMark(500, 237, 18, 36);
-  contrast_line_ = new Fl_Box(518, 237, 512, 36);
+  contrast_line_ = new kit::WrappedText(518, 237, 512, 36);
   contrast_line_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
   contrast_mark_->hide();
   contrast_line_->hide();
@@ -712,11 +724,16 @@ bool PanelPage::show_panel_rows() {
   const bool shown = advanced_shown_ || panel_count_ != 1;
   // Fl_Browser has its own visible(line).
   if ((panels_->Fl_Widget::visible() != 0) == shown) return false;
-  for (Fl_Widget *widget :
-       std::initializer_list<Fl_Widget *>{panels_, add_button_, remove_button_, panel_name_}) {
+  const std::array<Fl_Widget *, 4> rows{panels_, add_button_, remove_button_, panel_name_};
+  const bool had_focus = !shown && std::ranges::any_of(rows, [](const Fl_Widget *widget) {
+    return widget->contains(Fl::focus()) != 0;
+  });
+  for (Fl_Widget *widget : rows) {
     if (shown) widget->show();
     else widget->hide();
   }
+  // FLTK would give it to the window's first control, the profile list.
+  if (had_focus) (void)bar_width_->take_focus();
   return true;
 }
 
@@ -759,8 +776,7 @@ void PanelPage::show(const layerc::core::GameProfile &profile,
   panel_name_->value(item.name.c_str());
   layout_->value(static_cast<int>(item.layout));
   style_->value(static_cast<int>(item.style));
-  anchor_x_->value(format_decimal(item.anchor_x).c_str());
-  anchor_y_->value(format_decimal(item.anchor_y).c_str());
+  show_anchor(item.anchor_x, item.anchor_y);
   bar_width_->value(std::to_string(item.bar.width).c_str());
   bar_height_->value(std::to_string(item.bar.height).c_str());
   fill_->value(format_rgb(item.bar.fill_color).c_str());
@@ -950,6 +966,9 @@ void PanelPage::show_position(const bool active) {
 void PanelPage::show_anchor(const double x, const double y) {
   anchor_x_->value(format_decimal(x).c_str());
   anchor_y_->value(format_decimal(y).c_str());
+  // A dragged value can be longer than its field: show its first digits.
+  for (Fl_Input *field : {anchor_x_, anchor_y_})
+    if (field != Fl::focus()) field->insert_position(0);
 }
 
 void PanelPage::show_direct_drag(const bool available, const bool enabled) {

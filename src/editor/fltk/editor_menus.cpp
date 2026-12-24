@@ -221,6 +221,11 @@ bool history_key() {
   return (Fl::event_state() & (FL_CTRL | FL_ALT | FL_META)) == FL_CTRL &&
          (key == 'z' || key == 'y') && !kit::altgr_types_text();
 }
+bool plain_character() {
+  const auto character = static_cast<unsigned char>(Fl::event_text()[0]);
+  return character > ' ' && character != 0x7F &&
+         (Fl::event_state() & (FL_CTRL | FL_ALT | FL_META)) == 0;
+}
 }
 EditorWindow::EditorWindow(EditorApp &app, int width, int height, const char *title)
     : Fl_Double_Window(width, height, title), app_(app) {
@@ -333,6 +338,11 @@ int EditorWindow::dispatch(int event, Fl_Window *window) {
   }
   // A character that no field took is still no shortcut, in any window.
   if (event == FL_SHORTCUT && kit::altgr_types_text()) return 0;
+  // Nor is a plain letter in the main window: its access keys need Alt. Taken
+  // here, because FLTK tries an unused letter again in the other case.
+  if (event == FL_SHORTCUT && plain_character() && !Fl::modal() &&
+      std::find(owners.begin(), owners.end(), root) != owners.end())
+    return 1;
   if (event == FL_KEYBOARD && history_key()) {
     const auto owner = std::find(owners.begin(), owners.end(), window);
     if (owner != owners.end() && (*owner)->document_shortcut()) return 1;

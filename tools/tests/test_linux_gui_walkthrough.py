@@ -165,6 +165,14 @@ class StatusStripTests(unittest.TestCase):
         self.assertIsNotNone(walk.shown("check box", "Show text", end))
         self.assertEqual(walk.status_strip(end), strip)
 
+    def test_only_a_showing_vertical_bar_means_the_content_scrolls(self) -> None:
+        walk = ScrollingWindow()
+        bar = walk.nodes()[0]
+        self.assertTrue(walk.content_scrolls([bar]))
+        self.assertFalse(walk.content_scrolls([{**bar, "showing": False}]))
+        self.assertFalse(walk.content_scrolls([{**bar, "extents": [200, 516, 660, 14]}]))
+        self.assertFalse(walk.content_scrolls(walk.nodes()[1:]))
+
     def test_content_without_an_end_fails_after_bounded_scrolling(self) -> None:
         walk = ScrollingWindow(end=10 ** 6)
         with self.assertRaisesRegex(Failure, "did not reach the end"):

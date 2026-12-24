@@ -42,6 +42,8 @@ class AccessibilityFault(unittest.TestCase):
     def test_no_line_and_the_active_line_are_both_healthy(self):
         self.assertIsNone(a11y.accessibility_fault([]))
         self.assertIsNone(a11y.accessibility_fault(iter(["Profiles", a11y.BRIDGE_ACTIVE])))
+    def test_a_profile_title_is_not_a_fault(self):
+        self.assertIsNone(a11y.accessibility_fault(["Accessibility test profile"]))
     def test_a_waiting_or_unavailable_bridge_is_a_fault(self):
         for text in ("Accessibility: AT-SPI bridge waiting for a screen reader",
                      "Accessibility unavailable: no session bus"):

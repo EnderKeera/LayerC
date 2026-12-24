@@ -52,11 +52,11 @@ def main():
         rows = walk.find("list", "Profiles", nodes)
         listed = sum(1 for n in nodes if n["role"] == "list item" and n["depth"] == rows["depth"] + 1)
         check(listed == PROFILES, f"representative store lists {listed} profiles, not {PROFILES}")
-        delete = walk.find("button", "Delete profile", nodes)
 
         def cycle(index):
             walk.row(index % ROWS, f"cycle-{index:03d}-row")
-            walk.click(delete, f"cycle-{index:03d}-dialog")
+            # Looked up each time: its place depends on what the sidebar shows.
+            walk.click(walk.find("button", "Delete profile", showing=True), f"cycle-{index:03d}-dialog")
             walk.key("Escape", f"cycle-{index:03d}-closed")
 
         for index in range(WARMUP):

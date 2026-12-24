@@ -1,5 +1,7 @@
 #include "accessible_widgets.hpp"
 
+#include <FL/Fl_Tooltip.H>
+
 #include <algorithm>
 #include <memory>
 #include <vector>
@@ -73,8 +75,15 @@ void set_accessible_description(Fl_Widget &control, std::string text) {
   drop_if_empty(entry);
 }
 
-void describe_with_tooltip(Fl_Widget &control, std::string text) {
+void set_tooltip(Fl_Widget &control, const std::string &text) {
+  if (text == (control.tooltip() ? control.tooltip() : "")) return;
+  // A child without its own tooltip shows this one.
+  if (control.contains(Fl_Tooltip::current())) Fl_Tooltip::current(nullptr);
   control.copy_tooltip(text.empty() ? nullptr : text.c_str());
+}
+
+void describe_with_tooltip(Fl_Widget &control, std::string text) {
+  set_tooltip(control, text);
   set_accessible_description(control, std::move(text));
 }
 

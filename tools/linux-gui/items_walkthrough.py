@@ -110,8 +110,16 @@ class ItemsWalk:
         require(len(found) == 1, f"source {source!r} is missing/ambiguous: {choices}")
         self.automation_choice("Source", found[0], label)
 
+    def items_button(self: Any, name, label):
+        """Click one of the item buttons: the sidebar's last rows, which are
+        below the view whenever the content is taller than the window."""
+        nodes = self.nodes()
+        if self.content_scrolls(nodes):
+            nodes = self.scroll_to_end(label)
+        self.click(self.find("button", name, nodes, showing=True), label)
+
     def items_open(self: Any, kind, source, label):
-        self.click(self.find("button", "Add item..."), label + "-open")
+        self.items_button("Add item...", label + "-open")
         self.automation_choice("Item type", ITEM_KINDS[kind], label + "-kind")
         self.items_choose_source(source, label + "-source")
 
@@ -214,13 +222,13 @@ class ItemsWalk:
                 counter.get("max") == 8, f"counter fields were lost: {counter}")
         ids = [row["id"] for row in rows]
         saved = self.profile()[0]["sha256"]
-        self.click(self.find("button", "Edit item..."), "items-edit-cancel-open")
+        self.items_button("Edit item...", "items-edit-cancel-open")
         self.press("Cancel", "items-edit-cancelled")
         require(self.profile()[0]["sha256"] == saved, "cancelled item edit changed durable bytes")
-        self.click(self.find("button", "Move up"), "items-moved-up")
+        self.items_button("Move up", "items-moved-up")
         self.items_save("items-up-saved")
         require(self.items_panel()["items"][-2]["id"] == counter["id"], "Move up lost row order")
-        self.click(self.find("button", "Move down"), "items-moved-down")
+        self.items_button("Move down", "items-moved-down")
         self.items_save("items-down-saved")
         require([row["id"] for row in self.items_panel()["items"]] == ids,
                 "Move down did not restore order")

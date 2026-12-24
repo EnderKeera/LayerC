@@ -421,7 +421,8 @@ std::string_view painted_purpose_label(const PaintedPurpose purpose) noexcept {
                                   "disabled-button reason", "Options hint", "menu shortcut",
                                   "shortcut separator", "shortcut hint", "diagnostics intro",
                                   "diagnostics label", "diagnostics status",
-                                  "empty snapshot title", "empty snapshot hint"};
+                                  "empty snapshot title", "empty snapshot hint",
+                                  "visual trigger state", "visual trigger hint"};
   return purposes[static_cast<std::size_t>(purpose)];
 }
 

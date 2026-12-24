@@ -344,11 +344,9 @@ class HidBindingDialog final : public kit::DialogWindow {
       };
       listen_->label(listening_ ? "Listening..." : "Capture");
       set_active(*listen_, can_capture);
-      if (!can_capture)
-        listen_->copy_tooltip(listening_ ? "Waiting for one control; cancel to stop."
-                                         : "Capture a control first.");
-      else
-        listen_->copy_tooltip(nullptr);
+      accessibility::set_tooltip(*listen_, can_capture ? ""
+                                           : listening_ ? "Waiting for one control; cancel to stop."
+                                                        : "Capture a control first.");
       set_active(*slot_, control_.has_value());
       set_active(*threshold_, is_axis);
       set_active(*hysteresis_, is_axis);
@@ -356,10 +354,7 @@ class HidBindingDialog final : public kit::DialogWindow {
       if (apply_) {
         set_active(*apply_, control_.has_value());
         refresh_primary_button(*apply_);
-        if (!control_)
-          apply_->copy_tooltip("Capture a control first.");
-        else
-          apply_->copy_tooltip(nullptr);
+        accessibility::set_tooltip(*apply_, control_ ? "" : "Capture a control first.");
       }
       slot_->redraw();
       threshold_->redraw();

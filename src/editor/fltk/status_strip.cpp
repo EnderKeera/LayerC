@@ -9,9 +9,11 @@
 #include "kit/metrics.hpp"
 #include "kit/painters.hpp"
 #include "kit/status.hpp"
+#include "main_layout.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
+#include <FL/Fl_Tooltip.H>
 #include <FL/fl_draw.H>
 
 #include <algorithm>
@@ -56,9 +58,18 @@ void StripStatus::set(const StatusKind kind, std::vector<StripState> states,
   states_ = std::move(states);
   // The strip is one line; the message keeps its own lines.
   for (auto &state : states_) std::ranges::replace(state.text, '\n', ' ');
-  value(message.c_str());
-  copy_tooltip(message.empty() ? nullptr : message.c_str());
   redraw();
+  if (message == value()) return;
+  value(message.c_str());
+  const bool hovered = Fl_Tooltip::current() == this && Fl::belowmouse() == this;
+  std::string tip;
+  for (const char character : message) {
+    // Tooltips read '@' as symbol syntax; two draw one.
+    if (character == '@') tip += '@';
+    tip += character;
+  }
+  accessibility::set_tooltip(*this, tip);
+  if (hovered) Fl_Tooltip::enter(this);
 }
 
 int StripStatus::natural_width() const {
@@ -155,11 +166,17 @@ void StatusPane::build() {
   module_status_->box(FL_FLAT_BOX);
   module_status_->textfont(FL_COURIER);
   module_status_->textsize(FL_NORMAL_SIZE);
+  warning_mark_ = new EditorStatusMark(0, 0, 0, 0);
+  warning_mark_->kind(StatusKind::warning);
+  warning_status_ = new kit::WrappedText(0, 0, 0, 0);
   accessibility_status_ = new kit::WrappedText(0, 0, 0, 0);
-  accessibility_status_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
-  accessibility_status_->labelsize(FL_NORMAL_SIZE);
-  for (Fl_Widget *notice : std::initializer_list<Fl_Widget *>{module_mark_, module_status_,
-                                                              accessibility_status_})
+  for (Fl_Box *line : {warning_status_, accessibility_status_}) {
+    line->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
+    line->labelsize(FL_NORMAL_SIZE);
+  }
+  for (Fl_Widget *notice :
+       std::initializer_list<Fl_Widget *>{module_mark_, module_status_, warning_mark_,
+                                          warning_status_, accessibility_status_})
     notice->hide();
   status_ = new StripStatus("Save / reload outcome", StripStatus::Edge::left);
   accessibility::set_accessible_description(*status_, "The result of the last action");
@@ -173,6 +190,7 @@ int StatusPane::height_for(const int width) const {
   const int gap = metric(Metric::gap_dialog);
   int height = metric(Metric::status_strip);
   if (shown(module_status_)) height += module_height(*module_status_, width) + gap;
+  if (shown(warning_status_)) height += line_height(*warning_status_, width - mark_width()) + gap;
   if (shown(accessibility_status_)) height += line_height(*accessibility_status_, width) + gap;
   return height;
 }
@@ -185,6 +203,12 @@ void StatusPane::place(const int width, const int bottom) {
     const int height = module_height(*module_status_, width);
     module_mark_->resize(margin, top, mark_width(), height);
     module_status_->resize(margin + mark_width(), top, width - 2 * margin - mark_width(), height);
+    top += height + gap;
+  }
+  if (shown(warning_status_)) {
+    const int height = line_height(*warning_status_, width - mark_width());
+    warning_mark_->resize(margin, top, mark_width(), text_line_height(warning_status_));
+    warning_status_->resize(margin + mark_width(), top, width - 2 * margin - mark_width(), height);
     top += height + gap;
   }
   if (shown(accessibility_status_))
@@ -205,10 +229,20 @@ void StatusPane::place_strip() {
   daemon_status_->redraw();
 }
 
-void StatusPane::set_status(const StatusKind kind, const std::string &text) {
+void StatusPane::set_status(const StatusKind kind, const std::string &outcome,
+                            const std::string &warnings) {
   // A result that worked is only text; a glyph marks what needs a look.
   const bool marked = kind == StatusKind::failure || kind == StatusKind::warning;
-  status_->set(kind, {{marked ? kind : StatusKind::none, text}}, text);
+  status_->set(warnings.empty() || kind == StatusKind::failure ? kind : StatusKind::warning,
+               {{marked ? kind : StatusKind::none, outcome}},
+               warnings.empty() ? outcome : warnings + '\n' + outcome);
+  if (warnings == (warning_status_->label() ? warning_status_->label() : "")) return;
+  warning_status_->copy_label(warnings.c_str());
+  for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{warning_mark_, warning_status_}) {
+    if (warnings.empty()) widget->hide();
+    else widget->show();
+  }
+  app_.relayout_main();
 }
 
 void StatusPane::set_daemon(const StatusKind kind, std::vector<StripState> states,

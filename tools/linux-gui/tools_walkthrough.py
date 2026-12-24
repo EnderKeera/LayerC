@@ -371,6 +371,8 @@ class ToolsWalk:
                 f"window mean {before:.1f} -> {after:.1f}")
         after = found["meanX"]
         self.focus("LayerE", "placement-end-focus")
+        # Ctrl+4 may have scrolled the preview corner's button out of view.
+        self.key("ctrl+1", "placement-end-top")
         self.click(self.find("button", "End positioning"), "placement-ended")
         self.until(lambda n: "Positioning on the window ended." in self.status_text(n),
                    "End positioning reported nothing")
