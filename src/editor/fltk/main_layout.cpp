@@ -19,6 +19,7 @@
 #include <FL/fl_draw.H>
 
 #include <algorithm>
+#include <utility>
 
 namespace layerc::editor {
 namespace {
@@ -643,8 +644,9 @@ void EditorWindow::check_viewport(void *data) {
   }
   const int screen = win.screen_num();
   const float scale = Fl::screen_scale(screen);
-  const bool moved = screen != win.fitted_screen_ || scale != win.fitted_scale_;
-  if (!moved && win.stacked_height_ == win.fitted_stacked_height_) return;
+  const bool kept = std::exchange(win.keep_place_, false);
+  const bool moved = !kept && (screen != win.fitted_screen_ || scale != win.fitted_scale_);
+  if (!moved && !kept && win.stacked_height_ == win.fitted_stacked_height_) return;
   win.fitted_screen_ = screen;
   win.fitted_scale_ = scale;
   win.fitted_stacked_height_ = win.stacked_height_;
@@ -668,12 +670,12 @@ void EditorWindow::check_viewport(void *data) {
   const int min_w = main_minimum_width(kit::scaled(main_client_min_width), win.stacked_height_,
                                        wide_w, available_w, available_h);
   const int min_h = std::min(available_h, kit::scaled(main_client_min_height));
-  if (!moved && min_w == win.fitted_min_width_) return;
+  if (!moved && !kept && min_w == win.fitted_min_width_) return;
   win.fitted_min_width_ = min_w;
   win.size_range(min_w, min_h);
   // New content only widens a window that is now too narrow. One the user
   // spread over two screens stays as it is.
-  if (!moved && win.w() >= min_w) return;
+  if (!moved && win.w() >= min_w && win.h() >= min_h) return;
   const int w = std::clamp(win.w(), min_w, available_w);
   const int h = std::clamp(win.h(), min_h, available_h);
   const int new_x = std::clamp(win.x(), left, left + available_w - w);

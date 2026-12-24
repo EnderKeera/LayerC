@@ -415,8 +415,12 @@ void PanelPreview::end_drag() {
 }
 
 int PanelPreview::handle(int event) {
+  // A narrower window hides the preview, and FLTK then sends neither a leave
+  // nor a release.
+  if (event == FL_HIDE && (Fl::belowmouse() == this || !dragging_.empty()))
+    if (auto *top = window()) top->cursor(FL_CURSOR_DEFAULT);
   // Another window took the keyboard and with it the mouse: the drag is over.
-  if (event == FL_UNFOCUS && !dragging_.empty()) end_drag();
+  if ((event == FL_UNFOCUS || event == FL_HIDE) && !dragging_.empty()) end_drag();
   if (event == FL_ENTER || event == FL_MOVE || event == FL_LEAVE) {
     const bool over = event != FL_LEAVE && app_.session.has_document() &&
                       panel_at(Fl::event_x(), Fl::event_y()) != nullptr;

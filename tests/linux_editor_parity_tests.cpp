@@ -431,6 +431,72 @@ void parity_check_box_toggles_the_open_profile() {
   Access::window(app).hide();
 }
 
+void parity_check_box_refuses_an_invalid_field() {
+  Fixture fixture;
+  const auto stored = store_two();
+  editor::EditorApp app;
+  show(app);
+  choose_profile(app, stored.a);
+  auto *list = dynamic_cast<editor::ContextBrowser *>(Access::profiles(app));
+  if (!expect(list && is_open(app, stored.a), "the first profile is open")) return;
+  auto *duration = Access::duration(app);
+  duration->value("unfinished");
+  app.field_changed(duration);
+  Answer prompt("Cancel");
+  const auto points = row_points(*list, row_of(app, stored.a));
+  if (!points) return;
+  (void)send(*list, FL_PUSH, points->check_x, points->y);
+  (void)send(*list, FL_RELEASE, points->check_x, points->y);
+  const auto disk = profile_on_disk(stored.a);
+  expect(!prompt.delivered() && disk && disk->enabled &&
+             list->row_checked(row_of(app, stored.a)) == true &&
+             std::string_view(duration->value()) == "unfinished" &&
+             status_of(app) == "Finish the invalid field before turning the profile on or off.",
+         "an invalid field stops the toggle without a question and keeps the text");
+  Access::window(app).hide();
+}
+
+void parity_check_box_keeps_the_list_scroll() {
+  Fixture fixture;
+  auto profile = editor::make_new_profile();
+  const auto path_of = [](const int index) {
+    return platform::profile_directory() / ("p" + std::to_string(100 + index) + ".json");
+  };
+  constexpr int count = 60;
+  bool stored = true;
+  for (int index = 0; index < count; ++index) {
+    profile.id = "p" + std::to_string(100 + index);
+    profile.name = "Profile " + std::to_string(100 + index);
+    profile.game.executable_name = profile.id + ".exe";
+    stored = platform::write_profile_file(path_of(index), core::serialize_profile_json(profile)).ok() &&
+             stored;
+  }
+  editor::EditorApp app;
+  show(app);
+  auto *list = dynamic_cast<editor::ContextBrowser *>(Access::profiles(app));
+  const auto first = path_of(0), last = path_of(count - 1);
+  if (!expect(stored && list && list->size() == count, "the list holds every profile")) return;
+  choose_profile(app, first);
+  const auto toggle_after_scrolling = [&](const std::string_view what) {
+    list->bottomline(row_of(app, last));
+    Fl::flush();
+    const int scrolled = list->vposition();
+    const auto points = row_points(*list, row_of(app, last));
+    if (!points) return;
+    for (const bool enabled : {false, true}) {
+      (void)send(*list, FL_PUSH, points->check_x, points->y);
+      (void)send(*list, FL_RELEASE, points->check_x, points->y);
+      const auto disk = profile_on_disk(last);
+      expect(scrolled > 0 && list->vposition() == scrolled && disk && disk->enabled == enabled,
+             std::string(what) + ": a second click at the same place meets the same check box");
+    }
+  };
+  toggle_after_scrolling("a closed profile");
+  choose_profile(app, last);
+  toggle_after_scrolling("the open profile");
+  Access::window(app).hide();
+}
+
 void parity_profile_name_click_opens() {
   Fixture fixture;
   const auto stored = store_two();
@@ -674,6 +740,31 @@ void parity_preview_focus_loss_ends_drag() {
   expect(panel_of(app) == original && !app.session.can_undo(), "the ended drag is one undo step");
 }
 
+void parity_hidden_preview_ends_drag() {
+  Fixture fixture;
+  store_profile(fixture, preview_profile());
+  editor::EditorApp app;
+  app.build();
+  if (!widen(app)) return;
+  // Hiding a widget is announced only inside a visible window. A real one could
+  // be too wide for a small screen.
+  auto &window = Access::window(app);
+  window.set_visible();
+  const auto original = panel_of(app);
+  const auto start = panel_centre(app);
+  (void)drag_event(app, FL_PUSH, start.x, start.y);
+  (void)drag_event(app, FL_DRAG, start.x - 20, start.y - 10);
+  const auto moved = panel_of(app);
+  expect(Access::preview(app)->dragging() && moved != original, "the drag moves the panel");
+  window.resize(window.x(), window.y(), editor::kit::scaled(editor::main_client_min_width), window.h());
+  window.clear_visible();
+  expect(!Access::preview(app)->visible() && !Access::preview(app)->dragging() &&
+             panel_of(app) == moved,
+         "a window that hides the preview ends the drag where it was");
+  app.command(Command::undo);
+  expect(panel_of(app) == original && !app.session.can_undo(), "the ended drag is one undo step");
+}
+
 void parity_delete_opens_the_first_profile() {
   Fixture fixture;
   const auto stored = store_two();
@@ -697,6 +788,25 @@ void parity_delete_opens_the_first_profile() {
          "the first saved profile is open after a delete");
   expect(status_of(app).starts_with(bin ? "Profile moved to the Recycle Bin." : "Profile deleted."),
          "the status says where the profile went");
+  Access::window(app).hide();
+}
+
+void parity_delete_of_the_last_profile() {
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
+  {
+    Answer remove("Delete");
+    app.command(Command::delete_profile);
+    expect(remove.delivered() && !std::filesystem::exists(fixture.path) && app.session.is_draft() &&
+               !app.session.has_unsaved_changes() && Access::name(app)->active() &&
+               status_of(app).starts_with("Profile "),
+           "deleting the last profile starts a new one");
+  }
+  Answer prompt("Cancel");
+  app.command(Command::delete_profile);
+  expect(!prompt.delivered() && app.session.is_draft(), "an untouched draft gives way to another");
   Access::window(app).hide();
 }
 

@@ -393,11 +393,13 @@ bool EditorApp::save() {
   return outcome.saved();
 }
 void EditorApp::open_first_profile() {
-  if (!session.has_document() && !session.profiles().profiles.empty()) {
+  const auto &store = session.profiles();
+  if (!session.has_document() && (!store.profiles.empty() || store.error.empty())) {
     cooldown_id_.clear(); panel_id_.clear(); binding_index_ = -1;
     cooldown_groups_shown_ = true; cooldown_groups_driven_ = false;
+    if (store.profiles.empty()) session.new_profile();
     // An unreadable profile stays closed; choosing its row says why.
-    (void)session.open(0);
+    else (void)session.open(0);
   }
   refresh();
 }
@@ -405,10 +407,18 @@ void EditorApp::open_first_profile() {
 void EditorApp::toggle_profile(const std::size_t row) {
   const auto &rows = session.profiles().profiles;
   if (row >= rows.size()) return;
-  if (session.current_row() == row) { command(EditorCommand::toggle_enabled); return; }
+  // Filling the list again scrolls it to the open profile, which would put
+  // another row's check box under the pointer.
+  const int scrolled = profiles->vposition();
+  if (session.current_row() == row) {
+    command(EditorCommand::toggle_enabled);
+    profiles->vposition(scrolled);
+    return;
+  }
   const auto outcome = session.set_enabled(row, !rows[row].profile.enabled, confirm_profile_upgrade);
   // The open profile may hold typed text that is not in the document yet.
   if (pending_fields()) fill_lists(); else refresh();
+  profiles->vposition(scrolled);
   report(outcome.kind, outcome.text);
   query_status();
 }

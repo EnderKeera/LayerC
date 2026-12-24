@@ -169,7 +169,8 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   auto *const window = app.main_window();
   const HWND handle = fl_xid(window);
   if (handle == nullptr) return 1;
-  if (!restore_window_placement(handle)) fit_initial_window(handle);
+  if (restore_window_placement(handle)) app.keep_window_place();
+  else fit_initial_window(handle);
   app.set_closing_handler([window] { save_window_placement(fl_xid(window)); });
   decorator.refresh();
   if (!app.sync_accessibility()) return 1;

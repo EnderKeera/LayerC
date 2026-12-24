@@ -72,12 +72,15 @@ public:
   // exceeds the work area, the minimum width keeps the three slots side by side.
   void set_stacked_height(int height) noexcept { stacked_height_ = height; }
   [[nodiscard]] int stacked_height() const noexcept { return stacked_height_; }
+  // The next fit sets the size range but moves the window only if it is too small.
+  void keep_place() noexcept { keep_place_ = true; }
 private:
   EditorApp &app_;
   static void check_viewport(void *data);
   int fitted_screen_{-1};
   float fitted_scale_{};
   int stacked_height_{}, fitted_stacked_height_{}, fitted_min_width_{};
+  bool keep_place_{};
   int alt_down_{};
   bool alt_tap_{};
   [[nodiscard]] EditorMenuBar *menu_bar() const;

@@ -267,7 +267,7 @@ void dirty_cancel_discard_and_delete() {
     app.command(editor::EditorCommand::delete_profile);
     expect(answer.delivered() && answer.title() == "Delete profile" &&
                !std::filesystem::exists(fixture.path) &&
-           !app.session.has_document(), "confirmed deletion uses the real profile transaction");
+           app.session.is_draft(), "confirmed deletion uses the real profile transaction");
   }
   editor::EditorAppTestAccess::window(app).hide();
 }
@@ -1322,6 +1322,8 @@ int main() {
   LAYERC_TEST_CASE(parity_edited_new_profile_asks),
   LAYERC_TEST_CASE(parity_check_box_toggles_a_closed_profile),
   LAYERC_TEST_CASE(parity_check_box_toggles_the_open_profile),
+  LAYERC_TEST_CASE(parity_check_box_refuses_an_invalid_field),
+  LAYERC_TEST_CASE(parity_check_box_keeps_the_list_scroll),
   LAYERC_TEST_CASE(parity_profile_name_click_opens),
   LAYERC_TEST_CASE(parity_profile_check_accessibility),
   LAYERC_TEST_CASE(parity_preview_click_only_selects),
@@ -1331,7 +1333,9 @@ int main() {
   LAYERC_TEST_CASE(parity_main_minimum_on_window),
   LAYERC_TEST_CASE(parity_preview_drag_holds_autosave),
   LAYERC_TEST_CASE(parity_preview_focus_loss_ends_drag),
+  LAYERC_TEST_CASE(parity_hidden_preview_ends_drag),
   LAYERC_TEST_CASE(parity_delete_opens_the_first_profile),
+  LAYERC_TEST_CASE(parity_delete_of_the_last_profile),
   LAYERC_TEST_CASE(parity_failed_bin_keeps_the_profile),
   LAYERC_TEST_CASE(parity_delete_command_on_a_draft),
   LAYERC_TEST_CASE(parity_main_minimum_width),

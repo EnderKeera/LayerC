@@ -251,9 +251,9 @@ void failed_recycle_keeps_the_document() {
     return false;
   });
   const auto outcome = session.delete_current();
-  expect(!outcome.ok && outcome.text == refusal && session.has_document() &&
-             !std::filesystem::exists(fixture.path),
-         "a move that failed half way keeps the document open");
+  expect(!outcome.ok && outcome.text.starts_with("Only some of the profile's files moved") &&
+             session.has_document() && !std::filesystem::exists(fixture.path),
+         "a move that failed half way keeps the document open and says so");
   expect(session.save([] { return true; }).saved() && load(fixture.path).has_value() &&
              session.current_row().has_value(),
          "Save writes the moved profile back");
@@ -319,6 +319,38 @@ void new_cooldown_defaults_and_keys() {
     profile.bindings.push_back({"ability", {{{InputDevice::keyboard, code, 0}}}});
   const auto crowded = editor::add_cooldown(profile);
   expect(own_key(crowded).has_value(), "with every usual key taken it finds another free one");
+}
+
+void enablement_follows_the_file() {
+  Fixture fixture;
+  fixture.store();
+  editor::EditorSession session(fixture.directory);
+  session.rescan();
+  if (!expect(session.profiles().profiles.size() == 1, "list the closed profile")) return;
+  const auto listed_on = [&] { return session.profiles().profiles.front().profile.enabled; };
+  fixture.profile.enabled = false;
+  fixture.store();
+  expect(listed_on() && session.set_enabled(0, false, [] { return true; }).ok && !listed_on(),
+         "a profile turned off outside the editor is listed as off after a click");
+  expect(session.set_enabled(0, true, [] { return true; }).ok && listed_on() &&
+             load(fixture.path)->profile.enabled,
+         "the next click turns it on again");
+
+  const auto tree = core::json::parse(layerc::test::read_file(fixture.path).value_or(""));
+  const auto *root = std::get_if<core::json::Value>(&tree);
+  if (!expect(root && root->is_object(), "read the stored profile")) return;
+  auto object = root->as_object();
+  object["schemaVersion"] = core::json::Value(std::int64_t{3});
+  object.erase("cooldownGroups"); // this field is legal only from schema 4
+  std::string older;
+  core::json::append_value(older, core::json::Value(std::move(object)), 2);
+  expect(layerc::test::write_file(fixture.path, older) && load(fixture.path).has_value(),
+         "store the profile in an older, still valid format");
+  const auto declined = session.set_enabled(0, false, [] { return false; });
+  expect(!declined.ok && declined.kind == editor::StatusKind::information &&
+             declined.text == "Not changed: the profile format upgrade was declined." &&
+             layerc::test::read_file(fixture.path) == older,
+         "declining the upgrade is not reported as damage");
 }
 
 void enablement_and_invalid_modules() {
@@ -734,6 +766,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(drafts_and_history),
                  LAYERC_TEST_CASE(delete_takes_every_profile_file),
                  LAYERC_TEST_CASE(failed_recycle_keeps_the_document),
                  LAYERC_TEST_CASE(new_cooldown_defaults_and_keys),
+                 LAYERC_TEST_CASE(enablement_follows_the_file),
                  LAYERC_TEST_CASE(enablement_and_invalid_modules),
                  LAYERC_TEST_CASE(reviewed_import_export),
                  LAYERC_TEST_CASE(change_listener_contracts),

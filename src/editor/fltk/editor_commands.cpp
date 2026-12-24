@@ -205,6 +205,12 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          return app.session.has_document() && app.session.current_row().has_value();
        },
        +[](EditorApp &app) {
+         // Asking to save could not help: the field blocks that too.
+         if (app.apply_field_buffers()) {
+           app.report(StatusKind::failure,
+                      "Finish the invalid field before turning the profile on or off.");
+           return;
+         }
          if (!app.may_leave()) return;
          const auto row = app.session.current_row();
          if (!row) {

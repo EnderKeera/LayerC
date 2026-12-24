@@ -2,13 +2,18 @@
 #include "platform/win32/startup.hpp"
 #include "platform/win32/visual_status_listener.hpp"
 #include "layerc/platform/editor_instance.hpp"
+#include "layerc/platform/settings_store.hpp"
 #include "layerc/platform/win32_handle.hpp"
 #include "windows_fltk_daemon_link_fixture.hpp"
 
 #include <FL/Fl.H>
+#include <FL/platform.H>
 
+#include <cstddef>
+#include <cstring>
 #include <cwchar>
 #include <iterator>
+#include <span>
 #include <string_view>
 
 namespace {
@@ -143,6 +148,43 @@ void visual_status_reaches_the_ui_loop() {
          "a removed listener hears nothing");
   hub.shutdown();
 }
+
+// Runs the real startup and message loop on a private store and settings key.
+void editor_returns_to_its_stored_place() {
+  const layerc::test::TempDirectory directory("layerc-editor-startup");
+  struct SettingsKey {
+    const std::wstring name = L"Software\\LayerC.StartupTest." + std::to_wstring(GetCurrentProcessId());
+    ~SettingsKey() { (void)RegDeleteTreeW(HKEY_CURRENT_USER, name.c_str()); }
+  } const key;
+  const layerc::test::ScopedEnvironment profiles("LAYERC_PROFILE_DIR", directory.path());
+  const layerc::test::ScopedEnvironment settings("LAYERC_SETTINGS_KEY", std::filesystem::path(key.name));
+  if (!expect(profiles.applied() && settings.applied(), "the store and settings are private")) return;
+  fl_open_display(); // sets the DPI awareness the places below are measured in
+  RECT work{};
+  if (!expect(SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0) != FALSE, "read the work area")) return;
+
+  // As large as the screen and partly off it. The editor never stores the
+  // minimized state here, so reading a normal one back proves that it wrote.
+  WINDOWPLACEMENT stored{};
+  stored.length = sizeof(stored);
+  stored.showCmd = SW_SHOWMINIMIZED;
+  stored.rcNormalPosition = {-40, 30, work.right - work.left - 40, work.bottom - work.top + 30};
+  constexpr std::wstring_view value = L"EditorWindowPlacement";
+  if (!expect(platform::write_layerc_registry_binary(value, std::as_bytes(std::span(&stored, 1))).error == 0,
+              "store a place for the editor"))
+    return;
+  expect(editor::run_windows_editor(GetModuleHandleW(nullptr), L"--smoke") == 0,
+         "the editor opens and closes");
+  const auto after = platform::read_layerc_registry_binary(value, sizeof(WINDOWPLACEMENT));
+  WINDOWPLACEMENT closed{};
+  if (!expect(after.value && after.value->size() == sizeof(closed), "the editor stores its place")) return;
+  std::memcpy(&closed, after.value->data(), sizeof(closed));
+  const auto &place = closed.rcNormalPosition;
+  expect(closed.showCmd == SW_SHOWNORMAL && EqualRect(&place, &stored.rcNormalPosition) != FALSE,
+         "the editor opens where it was left, even partly off the screen: " + std::to_string(place.left) +
+             "," + std::to_string(place.top) + " " + std::to_string(place.right - place.left) + "x" +
+             std::to_string(place.bottom - place.top) + ", state " + std::to_string(closed.showCmd));
+}
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(shared_guard_name),
@@ -150,4 +192,5 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(shared_guard_name),
                  LAYERC_TEST_CASE(second_instance_raises_fltk_window),
                  LAYERC_TEST_CASE(second_instance_raises_replaced_win32_editor),
                  LAYERC_TEST_CASE(recovery_failure_text),
-                 LAYERC_TEST_CASE(product_text))
+                 LAYERC_TEST_CASE(product_text),
+                 LAYERC_TEST_CASE(editor_returns_to_its_stored_place))

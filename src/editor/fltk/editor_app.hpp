@@ -167,6 +167,9 @@ public:
   void query_status();
   // LayerD's visual recognition line; empty once its connection closes.
   void set_visual_status(std::string text);
+  // The window was put back where the user left it, so fitting it to the screen
+  // must not move it.
+  void keep_window_place() noexcept { window.keep_place(); }
   // Runs once the user has agreed to close, while the window still exists.
   void set_closing_handler(std::function<void()> handler) { closing_handler_ = std::move(handler); }
   void module_fields_changed(bool pending);
@@ -247,7 +250,8 @@ private:
   void live_draft_ready();
   void end_live_draft();
   void open_profiles_folder();
-  // After a delete or a discarded draft: opens the first saved profile, if any.
+  // After a delete or a discarded draft: opens the first saved profile, or a
+  // new one when none is left.
   void open_first_profile();
   void opener_tick();
   void stop_opener();

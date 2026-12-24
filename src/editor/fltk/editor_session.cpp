@@ -450,16 +450,22 @@ OperationOutcome EditorSession::set_enabled(const std::size_t row, const bool en
   if (const auto *refusal = std::get_if<EnablementRefusal>(&selected)) {
     if (*refusal == EnablementRefusal::dirty_open_document)
       return {StatusKind::failure, false, "Save or undo the open profile's changes before turning it on or off."};
+    rescan(); // the file changed or went away outside the editor
     return {StatusKind::failure, false, "Could not read that profile; it was not changed."};
   }
   auto candidate = std::get<ProfileBundle>(std::move(selected));
-  if (candidate.profile.enabled == enabled) return {StatusKind::information, true, "No change."};
+  if (candidate.profile.enabled == enabled) {
+    rescan(); // the list still shows what the file held before
+    return {StatusKind::information, true, "No change."};
+  }
   candidate.profile.enabled = enabled;
   const auto commit = commit_profile_bundle(path, candidate, {}, confirm_upgrade);
   if (!commit.ok())
     return {save_report_kind(commit, std::nullopt, SaveMode::manual), false,
             commit.result == CommitResult::write_failed
                        ? "Not changed. " + write_failure_text(commit.write_error) + "."
+            : commit.result == CommitResult::upgrade_declined
+                       ? std::string("Not changed: the profile format upgrade was declined.")
                        : std::string("Not changed: the profile or its modules need repair.")};
   const auto outcome = reload_report(
       enabled ? "Profile enabled." : "Profile disabled.",
@@ -481,9 +487,10 @@ OperationOutcome EditorSession::delete_current() {
   const auto path = document_.path();
   const bool recycle = recycle_bin_supported();
   bool recycle_failed = false;
+  std::vector<std::filesystem::path> files;
   const auto planner = [&](std::vector<platform::ProfileFileMutation> &mutations)
       -> platform::ProfileWriteResult {
-    std::vector<std::filesystem::path> files;
+    files.clear();
     for (const auto &file : bundle_files(path)) {
       if (file.empty()) continue;
       std::error_code error;
@@ -508,9 +515,17 @@ OperationOutcome EditorSession::delete_current() {
   const auto result = platform::commit_profile_transaction(
       platform::ProfileTransactionScope(directory_), platform::ProfileMutationPlan(planner));
   if (recycle_failed) {
-    // The document stays open, so Save can write back anything already moved.
+    // The document stays open, so Save can write the base profile back.
     rescan();
-    return {StatusKind::failure, false, "Could not move the profile to the Recycle Bin."};
+    if (std::ranges::all_of(files, [](const auto &file) {
+          std::error_code error;
+          return std::filesystem::exists(file, error) || error;
+        }))
+      return {StatusKind::failure, false, "Could not move the profile to the Recycle Bin."};
+    (void)request_daemon_reload();
+    return {StatusKind::failure, false,
+            "Only some of the profile's files moved to the Recycle Bin. "
+            "Restore them from there, or Save to write the profile again."};
   }
   if (!result.ok())
     return {result.failure == platform::ProfileWriteError::durability_unconfirmed
