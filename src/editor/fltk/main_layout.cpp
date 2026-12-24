@@ -44,12 +44,12 @@ int measured_label_width(const Fl_Widget *widget) {
   return width;
 }
 
-int measured_button_width(const Fl_Widget *widget) {
+int measured_button_width(const Fl_Widget &button) {
   const int padding =
-      dynamic_cast<const kit::ColorButton *>(widget) != nullptr
+      dynamic_cast<const kit::ColorButton *>(&button) != nullptr
           ? kit::color_button_label_padding(kit::metric(kit::Metric::control_height))
-          : Fl::box_dw(widget->box()) + kit::metric(kit::Metric::button_text_pad) * 2;
-  const int padded = measured_label_width(widget) + padding;
+          : Fl::box_dw(button.box()) + kit::metric(kit::Metric::button_text_pad) * 2;
+  const int padded = measured_label_width(&button) + padding;
   return std::max(padded, kit::metric(kit::Metric::button_min_width));
 }
 
@@ -217,7 +217,7 @@ void RowFlow::row_with_buttons(Fl_Widget *field,
   for (const auto &[button, button_w] : buttons) {
     if (!shown(button))
       continue;
-    buttons_w += (button_w > 0 ? button_w : measured_button_width(button)) + gap;
+    buttons_w += (button_w > 0 ? button_w : measured_button_width(*button)) + gap;
     ++count;
   }
   if (count > 0)
@@ -247,7 +247,7 @@ void RowFlow::row_with_buttons(Fl_Widget *field,
     for (const auto &[button, button_w] : buttons) {
       if (!shown(button))
         continue;
-      const int bw = button_w > 0 ? button_w : measured_button_width(button);
+      const int bw = button_w > 0 ? button_w : measured_button_width(*button);
       button->resize(bx, y_, bw, kit::metric(kit::Metric::control_height));
       bx += bw + gap;
     }
@@ -261,13 +261,13 @@ void RowFlow::button_row(const std::initializer_list<Fl_Widget *> buttons) {
   const int height = kit::metric(kit::Metric::control_height);
   int total = 0;
   for (const auto *button : buttons)
-    if (shown(button)) total += measured_button_width(button) + gap;
+    if (shown(button)) total += measured_button_width(*button) + gap;
   if (total == 0) return;
   const int indent = total - gap <= width_ - label_col_ ? label_col_ : 0;
   int offset = indent;
   for (auto *button : buttons) {
     if (!shown(button)) continue;
-    const int width = measured_button_width(button);
+    const int width = measured_button_width(*button);
     if (offset > indent && offset + width > width_) {
       y_ += height + gap;
       offset = indent;
