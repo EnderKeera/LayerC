@@ -471,6 +471,7 @@ public:
     dialog_actions(*save_, *cancel);
     reset_all->callback([](Fl_Widget *, void *self) {
       auto &dialog = *static_cast<AppearanceDialog *>(self);
+      dialog.staged.theme = EditorTheme::copper;
       dialog.staged.overrides = {}; dialog.staged.accent.reset();
       dialog.load(); dialog.preview_changes();
     }, this);

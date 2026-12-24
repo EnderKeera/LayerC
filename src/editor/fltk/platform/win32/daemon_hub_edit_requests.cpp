@@ -110,6 +110,12 @@ void DaemonHub::edit_anchor(const std::uint64_t session, std::string panel_id,
   send_edit(state_, environment_, std::move(command));
 }
 
+void DaemonHub::edit_select_panel(const std::uint64_t session, std::string panel_id) {
+  send_edit(state_, environment_,
+            {.kind = HubEditCommand::Kind::select_panel, .id = session,
+             .panel_id = std::move(panel_id)});
+}
+
 void DaemonHub::edit_direct_drag(const std::uint64_t session, const bool enabled) {
   send_edit(state_, environment_,
             {.kind = HubEditCommand::Kind::direct_drag, .id = session, .flag = enabled});

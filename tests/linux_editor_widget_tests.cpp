@@ -399,8 +399,8 @@ void menus_follow_document_history_and_context() {
   activate_menu(bar, "&File/&Save");
   expect(!app.session.has_document(), "even a direct disabled callback cannot create a document");
   activate_menu(bar, "&File/&New profile");
-  expect(app.session.is_draft() && !menu_item(bar, "&File/De&lete profile...").active(),
-         "New routes through the session model and draft deletion remains disabled");
+  expect(app.session.is_draft() && menu_item(bar, "&File/De&lete profile...").active(),
+         "New routes through the session model and its draft can be discarded");
   editor::EditorAppTestAccess::application(app)->value("menu.exe"); app.field_changed(editor::EditorAppTestAccess::application(app));
   activate_menu(bar, "&File/&Save");
   expect(!app.session.is_draft() && !app.session.has_unsaved_changes() &&
@@ -1189,6 +1189,10 @@ void windows_fltk_nested_menu_uia();
 void profile_identity_and_browse();
 void disabled_action_reasons();
 void panel_items_fit_their_fields();
+void editor_dialog_parity_tests();
+void editor_list_keys_tests();
+void editor_automation_pending_tests();
+void editor_selection_parity_tests();
 void fltk_kit_main_control_geometry();
 void fltk_kit_dialog_control_geometry();
 void fltk_kit_dialog_keyboard();
@@ -1219,6 +1223,8 @@ int main() {
   LAYERC_PLATFORM_WIDGET_CASES
   LAYERC_TEST_CASE(profile_identity_and_browse), LAYERC_TEST_CASE(disabled_action_reasons),
   LAYERC_TEST_CASE(panel_items_fit_their_fields),
+  LAYERC_TEST_CASE(editor_dialog_parity_tests), LAYERC_TEST_CASE(editor_list_keys_tests),
+  LAYERC_TEST_CASE(editor_automation_pending_tests), LAYERC_TEST_CASE(editor_selection_parity_tests),
   LAYERC_TEST_CASE(fltk_kit_main_control_geometry),
   LAYERC_TEST_CASE(fltk_kit_dialog_control_geometry),
   LAYERC_TEST_CASE(fltk_kit_dialog_keyboard),

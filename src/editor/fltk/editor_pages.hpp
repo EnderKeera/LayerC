@@ -9,6 +9,10 @@
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Multiline_Output.H>
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
@@ -29,7 +33,7 @@ struct Panel;
 namespace layerc::editor {
 class EditorApp;
 class EditorStatusMark;
-namespace kit { class NumberField; }
+namespace kit { class ColorButton; class NumberField; }
 
 struct FieldBufferError {
   std::string message;
@@ -50,6 +54,9 @@ class FormBuilder final {
 public:
   explicit FormBuilder(EditorApp &app) noexcept : app_(app) {}
   [[nodiscard]] Fl_Input *input(int x, int y, int width, const char *label);
+  // `hint` is painted while the field is empty, also beside the caret.
+  [[nodiscard]] Fl_Input *hinted_input(int x, int y, int width, const char *label,
+                                       const char *hint);
   [[nodiscard]] kit::NumberField *number_input(int x, int y, int width, const char *label,
                                                NumberStep step);
   [[nodiscard]] Fl_Choice *choice(int x, int y, int width, const char *label,
@@ -275,6 +282,20 @@ private:
   // The one colour-buffer reader shared by read() and choose_colors().
   [[nodiscard]] std::optional<FieldBufferError> read_colors(
       PanelColorValues &values) const;
+  // The panel a color dialog was opened for. The dialog must not outlive it:
+  // the panel's document, edit generation or identity may move meanwhile.
+  struct ColorTarget {
+    std::filesystem::path path;
+    std::uint64_t generation{};
+    std::string panel_id;
+    bool operator==(const ColorTarget &) const = default;
+  };
+  [[nodiscard]] std::optional<ColorTarget> color_target() const;
+  // Explains the refusal when the target moved.
+  [[nodiscard]] bool still_open(const ColorTarget &target);
+  // Opens Choose color for one bar color (OverlayColorPart order).
+  void choose_color_part(std::size_t part);
+  void show_swatches();
   void set_contrast(const std::string &line);
   EditorApp &app_;
   Fl_Group *panel_tab_{}, *panel_fields_{};
@@ -282,6 +303,7 @@ private:
   Fl_Input *panel_name_{}, *anchor_x_{}, *anchor_y_{};
   kit::NumberField *bar_width_{}, *bar_height_{};
   Fl_Input *fill_{}, *background_{}, *border_{}, *text_color_{};
+  std::array<kit::ColorButton *, 4> color_buttons_{};
   Fl_Choice *layout_{}, *style_{};
   Fl_Check_Button *show_text_{}, *hide_ready_{};
   PanelItemsControls items_;

@@ -87,6 +87,11 @@ struct PlacedPanel {
 // reference target (DesignSystem, "The preview corner").
 constexpr int reference_target_width = 1920;
 constexpr int reference_target_height = 1080;
+struct TargetSize { int width{}, height{}; };
+TargetSize target_size(const EditorApp &app) {
+  if (const auto *task = app.preview_target()) return {task->width, task->height};
+  return {reference_target_width, reference_target_height};
+}
 // The area anchors span: the target window's frame at its own shape, so bars
 // always sit by the overlay's centre rule at the game's scale.
 PlacedPanel placement(const layerc::core::Panel &panel, const PlacementFrame &frame,
@@ -100,12 +105,7 @@ PlacedPanel placement(const layerc::core::Panel &panel, const PlacementFrame &fr
 }
 }
 PreviewCorner PanelPreview::corner() const {
-  int target_width = reference_target_width;
-  int target_height = reference_target_height;
-  if (app_.placement_active()) {
-    target_width = app_.placement()->width;
-    target_height = app_.placement()->height;
-  }
+  const auto target = target_size(app_);
   // A tall panel gets a clipped 1:1 viewport, never more than half the
   // corner. Reserve the caption separately so the item cannot cover it.
   int actual_height = 0;
@@ -120,7 +120,7 @@ PreviewCorner PanelPreview::corner() const {
     }
   }
   // The kit margin insets the frame (scaled), as on the Win32 canvas.
-  return preview_corner(x(), y(), w(), h(), target_width, target_height,
+  return preview_corner(x(), y(), w(), h(), target.width, target.height,
                         kit::metric(kit::Metric::margin), actual_height);
 }
 PanelPreview::PanelPreview(int x, int y, int width, int height, EditorApp &app)
@@ -323,18 +323,17 @@ bool PanelPreview::nudge(const int key) {
   const auto &panel = app_.session.document().profile().panels[*selected];
   const auto view = present(panel);
   if (!view.presentation.visible || view.presentation.items.empty()) return true;
-  const int width = app_.placement_active() ? app_.placement()->width : reference_target_width;
-  const int height = app_.placement_active() ? app_.placement()->height : reference_target_height;
+  const auto size = target_size(app_);
   const double step = Fl::event_shift() ? 10.0 : 1.0;
   const auto panel_id = panel.id;
   app_.session.end_text_edit();
   move_anchor(panel_id, [&](core::Panel &item) {
     if (key == FL_Left || key == FL_Right)
       item.anchor_x = std::clamp(item.anchor_x +
-          (key == FL_Left ? -step : step) / std::max(width, 1), 0.0, 1.0);
+          (key == FL_Left ? -step : step) / std::max(size.width, 1), 0.0, 1.0);
     else
       item.anchor_y = std::clamp(item.anchor_y +
-          (key == FL_Up ? -step : step) / std::max(height, 1), 0.0, 1.0);
+          (key == FL_Up ? -step : step) / std::max(size.height, 1), 0.0, 1.0);
   });
   finish_move(panel_id);
   return true;
@@ -369,6 +368,7 @@ const core::Panel *PanelPreview::panel_at(const int x, const int y) const {
 void PanelPreview::begin_drag(std::string panel_id) {
   dragging_ = std::move(panel_id);
   app_.panel_id_ = dragging_;
+  app_.follow_panel();
   app_.session.end_text_edit();
   app_.refresh();
   // Selecting a panel can resize the frame, so measure the grab where the

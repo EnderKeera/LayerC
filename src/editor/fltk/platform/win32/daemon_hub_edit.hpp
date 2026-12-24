@@ -16,7 +16,9 @@ namespace layerc::editor {
 // One UI call on the hub's on-window edit session, applied by the worker in
 // order. Tagged with the session id the UI holds.
 struct HubEditCommand {
-  enum class Kind : std::uint8_t { begin, live_profile, anchor, direct_drag, end };
+  enum class Kind : std::uint8_t {
+    begin, live_profile, anchor, select_panel, direct_drag, end
+  };
   Kind kind{Kind::end};
   std::uint64_t id{};
   std::uint64_t window{};

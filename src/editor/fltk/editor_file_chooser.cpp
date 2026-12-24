@@ -1,31 +1,32 @@
 #include "editor_file_chooser.hpp"
 
+#include "editor_app.hpp"
 #include "layerc/platform/text.hpp"
 #include "platform/editor_options.hpp"
 #include "platform/services.hpp"
+#include "prompt_dialog.hpp"
 
+#include <FL/Fl.H>
 #include <FL/Fl_Native_File_Chooser.H>
 
+#include <algorithm>
+#include <array>
+#include <string_view>
 #include <utility>
 
 #ifdef _WIN32
 #include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
-#include "editor_app.hpp"
 #include "editor_style.hpp"
 #include "kit/dialog_keys.hpp"
 #include "kit/layout.hpp"
 #include "platform/window_chrome.hpp"
 
-#include <FL/Fl.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Input.H>
 #include <FL/fl_draw.H>
 
-#include <algorithm>
-#include <array>
 #include <memory>
-#include <string_view>
 #include <variant>
 #endif
 
@@ -34,6 +35,48 @@ namespace {
 
 NativeFilePresenter native_presenter;
 FilePromptObserver prompt_observer;
+
+constexpr auto name_error =
+    "Could not use that path: Windows does not allow that file name. Type a full path with a valid file name.";
+
+std::string_view trim_blanks(std::string_view text) {
+  const auto first = text.find_first_not_of(" \t");
+  if (first == text.npos) return {};
+  return text.substr(first, text.find_last_not_of(" \t") - first + 1);
+}
+
+char ascii_lower(const char value) {
+  return value >= 'A' && value <= 'Z' ? static_cast<char>(value - 'A' + 'a') : value;
+}
+
+bool ascii_matches(const std::string_view left, const std::string_view right) {
+  return std::ranges::equal(left, right, {}, ascii_lower, ascii_lower);
+}
+
+bool reserved_device(const std::string_view component) {
+  const auto name = trim_blanks(component.substr(0, component.find('.')));
+  constexpr std::array devices{"CON", "PRN", "AUX", "NUL"};
+  if (std::ranges::any_of(devices, [&](const auto *device) { return ascii_matches(name, device); }))
+    return true;
+  return name.size() == 4 && name[3] >= '1' && name[3] <= '9' &&
+         (ascii_matches(name.substr(0, 3), "COM") || ascii_matches(name.substr(0, 3), "LPT"));
+}
+
+bool forbidden_in_name(const char value) {
+  return static_cast<unsigned char>(value) < 32 ||
+         std::string_view("\\/:*?\"<>|").find(value) != std::string_view::npos;
+}
+
+// Windows drops trailing dots and blanks from a file name.
+void drop_trailing_dots(std::string &name) {
+  name.erase(name.find_last_not_of(" .") + 1);
+}
+
+// "Raid 1.2" and "Dr. Who" end in a part of the name, not in an extension.
+bool is_extension(const std::string_view text) {
+  return text.find(' ') == text.npos &&
+         std::ranges::any_of(text, [](const char c) { return c < '0' || c > '9'; });
+}
 
 std::string *remembered_directory(const EditorFileRequest::DirectoryMemory memory) {
   static std::string profiles, traces;
@@ -62,9 +105,57 @@ std::optional<std::filesystem::path> present_native_file(const EditorFileRequest
     if (multiple) filter += '}';
     chooser.filter(filter.c_str());
   }
-  if (save) chooser.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM);
+  // No SAVEAS_CONFIRM: the chooser would ask about the typed name, which may
+  // still get its extension. choose_save_path asks about the final one.
+  // FLTK passes kdialog's file name to a shell unquoted, so it gets none.
+  if (save && !request.suggested_name.empty() && !Fl::option(Fl::OPTION_FNFC_USES_KDIALOG)) {
+    auto preset = request.suggested_name;
+    // FLTK's own chooser resolves a bare name against the working directory.
+    if constexpr (!windows_editor_keys)
+      if (!directory.empty()) preset = directory + '/' + preset;
+    chooser.preset_file(preset.c_str());
+  }
   if (chooser.show() != 0 || !chooser.filename() || !*chooser.filename()) return std::nullopt;
   return platform::path_from_utf8(chooser.filename());
+}
+
+std::optional<std::filesystem::path> present_file(const EditorFileRequest &request,
+                                                  const std::string &directory) {
+  return native_presenter ? native_presenter(request, directory)
+                          : present_native_file(request, directory);
+}
+
+// Anything unreadable counts as a file to replace. A folder does not: the write
+// itself refuses it.
+bool would_replace(const std::filesystem::path &path) {
+  std::error_code error;
+  const auto type = std::filesystem::symlink_status(path, error).type();
+  return type != std::filesystem::file_type::not_found &&
+         type != std::filesystem::file_type::directory;
+}
+
+std::optional<std::filesystem::path> choose_save_path(const EditorFileRequest &request,
+                                                      std::string directory) {
+  auto attempt = request;
+  attempt.suggested_name = suggested_save_name(request.suggested_name, request.extensions);
+  while (const auto chosen = present_file(attempt, directory)) {
+    if (const auto parent = platform::path_to_utf8(chosen->parent_path()); parent && !parent->empty())
+      directory = *parent;
+    const auto typed = platform::path_to_utf8(chosen->filename());
+    const auto name = typed ? final_save_name(*typed, request.extensions) : std::nullopt;
+    const auto file = name ? platform::path_from_utf8(*name) : std::nullopt;
+    if (!file) {
+      message_prompt(request.app.main_window(), request.title, name_error, StatusKind::failure);
+      continue;
+    }
+    auto path = chosen->parent_path() / *file;
+    if (!would_replace(path) ||
+        confirm_prompt(request.app.main_window(), request.title,
+                       "'" + *name + "' already exists. Replace it?", "Replace"))
+      return path;
+    attempt.suggested_name = *name;
+  }
+  return std::nullopt;
 }
 
 #ifdef _WIN32
@@ -76,8 +167,6 @@ constexpr auto capture_refusal =
 constexpr auto replace_question = "That file already exists. Replace it?";
 constexpr auto drive_error =
     "Could not use that path: typed paths start with a drive letter, like C:\\. Use Open file dialog... for other locations.";
-constexpr auto name_error =
-    "Could not use that path: Windows does not allow that file name. Type a full path with a valid file name.";
 constexpr auto extension_error =
     "Could not use that path: the file extension is not supported. Type a file name for this file type.";
 constexpr auto file_error =
@@ -88,29 +177,6 @@ constexpr auto target_error =
     "Could not use that path: the destination is not an available file. Type a path to a file, not a folder.";
 constexpr std::array reason_texts{capture_refusal, replace_question, drive_error, name_error,
                                   extension_error, file_error, parent_error, target_error};
-
-std::string_view trim_blanks(std::string_view text) {
-  const auto first = text.find_first_not_of(" \t");
-  if (first == text.npos) return {};
-  return text.substr(first, text.find_last_not_of(" \t") - first + 1);
-}
-
-char ascii_lower(const char value) {
-  return value >= 'A' && value <= 'Z' ? static_cast<char>(value - 'A' + 'a') : value;
-}
-
-bool ascii_matches(const std::string_view left, const std::string_view right) {
-  return std::ranges::equal(left, right, {}, ascii_lower, ascii_lower);
-}
-
-bool reserved_device(const std::string_view component) {
-  const auto name = trim_blanks(component.substr(0, component.find('.')));
-  constexpr std::array devices{"CON", "PRN", "AUX", "NUL"};
-  if (std::ranges::any_of(devices, [&](const auto *device) { return ascii_matches(name, device); }))
-    return true;
-  return name.size() == 4 && name[3] >= '1' && name[3] <= '9' &&
-         (ascii_matches(name.substr(0, 3), "COM") || ascii_matches(name.substr(0, 3), "LPT"));
-}
 
 struct TypedPath {
   std::filesystem::path path;
@@ -451,6 +517,39 @@ private:
 
 } // namespace
 
+std::optional<std::string> final_save_name(const std::string_view name,
+                                           const std::vector<std::string> &extensions) {
+  std::string result(name);
+  drop_trailing_dots(result);
+  if (std::ranges::any_of(result, forbidden_in_name)) return std::nullopt;
+  if (!extensions.empty()) {
+    const auto dot = result.rfind('.');
+    const bool dotted = dot != std::string::npos && dot != 0;
+    const auto suffix = dotted ? result.substr(dot + 1) : std::string{};
+    if (!dotted || std::ranges::none_of(extensions, [&](const auto &allowed) {
+          return ascii_matches(suffix, allowed);
+        })) {
+      if (dotted && is_extension(suffix)) {
+        result.erase(dot);
+        drop_trailing_dots(result);
+      }
+      if (result.empty()) return std::nullopt;
+      result += '.' + extensions.front();
+    }
+  }
+  if (result.empty() || reserved_device(result)) return std::nullopt;
+  return result;
+}
+
+std::string suggested_save_name(const std::string_view name,
+                                const std::vector<std::string> &extensions) {
+  std::string safe(name);
+  std::ranges::replace_if(safe, forbidden_in_name, '_');
+  drop_trailing_dots(safe);
+  if (reserved_device(safe)) safe.insert(0, 1, '_');
+  return final_save_name(safe, extensions).value_or(std::string{});
+}
+
 std::optional<std::filesystem::path> choose_editor_file(const EditorFileRequest &request) {
   std::optional<std::filesystem::path> chosen;
   if (editor_capture_exclusion_requested()) {
@@ -467,7 +566,8 @@ std::optional<std::filesystem::path> choose_editor_file(const EditorFileRequest 
   if (!chosen) {
     const auto directory = !remembered ? std::string{} :
         remembered->empty() ? file_chooser_start_directory() : *remembered;
-    chosen = native_presenter ? native_presenter(request, directory) : present_native_file(request, directory);
+    chosen = request.mode == EditorFileRequest::Mode::save ? choose_save_path(request, directory)
+                                                           : present_file(request, directory);
   }
   if (chosen && remembered) *remembered = platform::path_to_utf8(chosen->parent_path()).value_or("");
   return chosen;

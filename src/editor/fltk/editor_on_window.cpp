@@ -77,9 +77,10 @@ bool EditorApp::begin_on_window(const TaskCandidate &task) {
   }
   const auto &profile = session.document().profile();
   const auto selected = panel_index();
+  on_window_panel_ = selected ? profile.panels[*selected].id : std::string{};
   on_window_->begin(task.window,
       {.profile_key = platform::canonical_profile_key(session.document().path()),
-       .panel_id = selected ? profile.panels[*selected].id : std::string{},
+       .panel_id = on_window_panel_,
        .profile_json = core::serialize_profile_json(profile)});
   forget_direct_drag();
   on_window_live_ = true;
@@ -111,6 +112,7 @@ void EditorApp::on_window_event(const OnWindowEditEvent &event) {
   case Event::Kind::started:
     on_window_started_ = true;
     if (panel_page_) panel_page_->show_direct_drag(true, false);
+    publish_panel_selection(); // it may have changed while LayerD started
     report(StatusKind::information,
            "Starting mirrored on-window editing; game overlay stays click-through.");
     return;
@@ -123,32 +125,13 @@ void EditorApp::on_window_event(const OnWindowEditEvent &event) {
     if (std::none_of(panels.begin(), panels.end(),
                      [&](const auto &panel) { return panel.id == event.panel_id; }))
       return;
-    // Pending field buffers belong to the selected panel: never move the
-    // selection under them, or the next correction writes them elsewhere.
-    if (panel_id_ != event.panel_id && !main_pending_) {
-      panel_id_ = event.panel_id;
-      refresh();
+    if (!calibrating_) {
+      remote_anchor_moved(event);
+    } else if (event.final) {
+      std::erase_if(held_anchors_,
+                    [&](const auto &held) { return held.event.panel_id == event.panel_id; });
+      held_anchors_.push_back({session.document().path(), event});
     }
-    if (!event.final) {
-      remote_anchor_ = RemoteAnchor{event.panel_id, event.x, event.y};
-      preview->redraw();
-      return;
-    }
-    remote_anchor_.reset();
-    session.end_text_edit();
-    const auto error = session.edit([&](core::GameProfile &profile) {
-      for (auto &panel : profile.panels)
-        if (panel.id == event.panel_id) {
-          panel.anchor_x = event.x;
-          panel.anchor_y = event.y;
-        }
-    });
-    session.end_text_edit();
-    changed(error);
-    // The shown buffers would otherwise replay the old anchor on the next
-    // correction; the committed drag wins over the buffered X and Y.
-    if (!error && main_pending_ && panel_page_ && panel_id_ == event.panel_id)
-      panel_page_->show_anchor(event.x, event.y);
     return;
   }
   case Event::Kind::direct_drag_ended:
@@ -193,6 +176,60 @@ void EditorApp::on_window_event(const OnWindowEditEvent &event) {
   }
 }
 
+void EditorApp::remote_anchor_moved(const OnWindowEditEvent &event) {
+  // LayerD already outlines the bar it moves; sending the selection back
+  // would rebuild its overlays in the middle of the drag.
+  on_window_panel_ = event.panel_id;
+  // Pending field buffers belong to the selected panel: never move the
+  // selection under them, or the next correction writes them elsewhere.
+  if (panel_id_ != event.panel_id && !main_pending_) {
+    panel_id_ = event.panel_id;
+    follow_panel();
+    refresh();
+  }
+  if (!event.final) {
+    remote_anchor_ = RemoteAnchor{event.panel_id, event.x, event.y};
+    preview->redraw();
+    return;
+  }
+  remote_anchor_.reset();
+  session.end_text_edit();
+  const auto error = session.edit([&](core::GameProfile &profile) {
+    for (auto &panel : profile.panels)
+      if (panel.id == event.panel_id) {
+        panel.anchor_x = event.x;
+        panel.anchor_y = event.y;
+      }
+  });
+  session.end_text_edit();
+  changed(error);
+  // The shown buffers would otherwise replay the old anchor on the next
+  // correction; the committed drag wins over the buffered X and Y.
+  if (!error && main_pending_ && panel_page_ && panel_id_ == event.panel_id)
+    panel_page_->show_anchor(event.x, event.y);
+}
+
+bool EditorApp::begin_calibration() {
+  if (calibrating_) {
+    report(StatusKind::information, "LayerC Calibration is already open.");
+    return false;
+  }
+  calibrating_ = true;
+  return true;
+}
+
+void EditorApp::end_calibration() {
+  calibrating_ = false;
+  apply_held_anchors();
+}
+
+void EditorApp::apply_held_anchors() {
+  // LayerD may have ended the edit since; the drags were finished before that.
+  for (const auto &held : std::exchange(held_anchors_, {}))
+    if (session.has_document() && session.document().path() == held.profile)
+      remote_anchor_moved(held.event);
+}
+
 void EditorApp::end_on_window(const bool notify) {
   // Pick window ends with the edit it served, before its status is replaced.
   if (on_window_live_ && tasks_window) tasks_window->cancel_active_pick();
@@ -210,6 +247,14 @@ void EditorApp::publish_on_window() {
   if (!live_publish_allowed(document) || core::validate_profile(document.profile()))
     return;
   on_window_->live_profile(core::serialize_profile_json(document.profile()));
+}
+
+void EditorApp::publish_panel_selection() {
+  if (!on_window_started_ || !on_window_ || !placement_active() || panel_id_.empty() ||
+      panel_id_ == on_window_panel_)
+    return;
+  on_window_panel_ = panel_id_;
+  on_window_->select_panel(panel_id_);
 }
 
 void EditorApp::send_on_window_anchor(const std::string_view panel_id, const bool final) {

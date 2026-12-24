@@ -211,7 +211,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
                       "Finish the invalid field before turning the profile on or off.");
            return;
          }
-         if (!app.may_leave()) return;
+         if (!app.may_leave(true)) return;
          const auto row = app.session.current_row();
          if (!row) {
            app.report(StatusKind::failure, "Save this draft before toggling it on disk.");
@@ -227,7 +227,8 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::delete_profile, "&File/De&lete profile...", "De&lete profile...", 0, 0,
        FL_MENU_DIVIDER, profiles, profiles,
        +[](const EditorApp &app) {
-         return app.session.has_document() && app.session.current_row().has_value();
+         return app.session.has_document() &&
+                (app.session.is_draft() || app.session.current_row().has_value());
        },
        +[](EditorApp &app) {
          const bool draft = app.session.is_draft();
@@ -266,10 +267,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            app.report(StatusKind::failure, "Open a profile before Save As.");
            return;
          }
-         if (!app.apply_fields()) {
-           app.report(StatusKind::failure, "Save As needs valid fields first.");
-           return;
-         }
+         if (!app.apply_fields() || !app.automation_text_accepted()) return;
          const auto current = app.session.document().profile().name;
          PromptRequest request;
          request.owner = app.main_window();
@@ -285,6 +283,8 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            return;
          }
          const std::string chosen(chosen_name);
+         // Only now: Cancel must leave the pending automation text pending.
+         if (!app.apply_fields(false, true)) return;
          if (const auto error = app.session.duplicate_current()) {
            app.report(StatusKind::failure, *error);
            app.refresh();
@@ -400,6 +400,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
              app.session.edit([&](auto &profile) { id = add_cooldown(profile); });
          if (!error) {
            app.cooldown_id_ = std::move(id);
+           app.follow_cooldown();
            app.cooldown_selection_explicit();
          }
          app.changed(error);
@@ -427,6 +428,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          }
          if (!error) {
            app.cooldown_id_ = std::move(id);
+           app.follow_cooldown();
            app.cooldown_selection_explicit();
          }
          app.changed(error);
@@ -445,8 +447,17 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
                 !*cooldown_removal_reason(app.session.document().profile().cooldowns.size());
        },
        +[](EditorApp &app) {
-         if (const auto target = confirm_removal(app, Context::cooldowns))
-           app.changed(app.session.remove_cooldown(target->id));
+         const auto target = confirm_removal(app, Context::cooldowns);
+         if (!target) return;
+         const auto row = app.cooldown_index();
+         const auto error = app.session.remove_cooldown(target->id);
+         const auto &left = app.session.document().profile().cooldowns;
+         if (!error && row && !left.empty()) {
+           // The row above the removed one, or the new first row.
+           app.cooldown_id_ = left[std::min(*row > 0 ? *row - 1 : 0, left.size() - 1)].id;
+           app.follow_cooldown();
+         }
+         app.changed(error);
        }},
       {EditorCommand::cooldown_groups, "&Edit/Edit gr&oups...",
        "Edit gr&oups...", 0, 0, FL_MENU_DIVIDER, cooldowns, 0,
@@ -523,6 +534,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            return;
          }
          app.panel_id_ = app.session.document().profile().panels[*first].id;
+         app.follow_panel();
          app.changed(std::nullopt);
          app.report(StatusKind::success, "Split grouped bars into independently positioned cooldown "
                     "bars. " +
@@ -660,7 +672,10 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
          std::string id;
          const auto error =
              app.session.edit([&](auto &profile) { id = add_panel(profile); });
-         if (!error) app.panel_id_ = std::move(id);
+         if (!error) {
+           app.panel_id_ = std::move(id);
+           app.follow_panel();
+         }
          app.changed(error);
        }},
       {EditorCommand::delete_panel, "&Edit/Pane&ls/&Remove panel...",
@@ -784,8 +799,9 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::about, "&Help/&About LayerC Editor", "&About LayerC Editor", 0, 0, 0, 0,
        0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
-         show_about_dialog(*app.main_window(), app.daemon_report(),
-                           app.status_pane_->accessibility_text());
+         if (show_about_dialog(*app.main_window(), app.daemon_report(),
+                               app.status_pane_->accessibility_text()))
+           app.report(StatusKind::information, "Version and diagnostics details copied.");
        }},
   }};
   return table;
@@ -849,8 +865,15 @@ std::vector<ShortcutHelpRow> shortcut_help() {
       {Group::list, "Arrow keys", "Move the selection in a list"},
       {Group::list, "Page Up", "Move up a page in a list"},
       {Group::list, "Page Down", "Move down a page in a list"},
+      {Group::list, "Home", "Move to the first row of a list"},
+      {Group::list, "End", "Move to the last row of a list"},
+      {Group::list, "Letters", "Move to the next row that starts with the typed text"},
+      {Group::list, "F2", "Edit the selected panel item"},
+      {Group::list, "Delete", "Remove the selected panel item"},
       {Group::field_or_preview, "Up / Down", "Step the focused number (hold Shift for a larger step)"},
       {Group::field_or_preview, "Arrow keys", "Nudge the selected bar one target pixel (Shift: ten)"},
+      {Group::field_or_preview, "F4", "Open the focused drop-down"},
+      {Group::field_or_preview, "Alt+Down", "Open the focused drop-down"},
       {Group::field_or_preview, "Tab", "Move to the next field"},
       {Group::field_or_preview, "Shift+Tab", "Move to the previous field"},
       {Group::field_or_preview, "Alt+letter", "Jump to the underlined control or open its menu"},

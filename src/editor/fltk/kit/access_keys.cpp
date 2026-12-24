@@ -7,6 +7,7 @@
 #include "platform/win32/window_chrome.hpp"
 
 #include <optional>
+#include <windows.h>
 #endif
 
 namespace layerc::editor::kit {
@@ -64,6 +65,17 @@ bool text_composition_active([[maybe_unused]] const Fl_Window &window) noexcept 
   if (windows_text_composition_active(window)) return true;
 #endif
   return Fl::compose_state != 0;
+}
+
+bool altgr_types_text() noexcept {
+#ifdef _WIN32
+  if (!Fl::event_state(FL_CTRL) || Fl::event_length() <= 0) return false;
+  const auto first = static_cast<unsigned char>(Fl::event_text()[0]);
+  // FLTK also gives Ctrl with the plus key a text, but there Alt is up.
+  return first > 0x20 && first != 0x7f && GetKeyState(VK_MENU) < 0;
+#else
+  return false;
+#endif
 }
 
 void set_access_key_cue_query_for_test([[maybe_unused]] AccessKeyCueQuery query) noexcept {

@@ -12,9 +12,11 @@
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
+#include <FL/Fl_Input.H>
 #include <FL/Fl_Input_.H>
 
 #include <cstdint>
+#include <functional>
 #include <string_view>
 #include <type_traits>
 
@@ -104,6 +106,22 @@ private:
     this->drawtext(this->x() + Fl::box_dx(box), this->y() + Fl::box_dy(box),
                    this->w() - Fl::box_dw(box), this->h() - Fl::box_dh(box), false);
   }
+};
+
+// A text field that paints a hint while it is empty, as Windows cue banners do.
+// The hint is never the field's value; its tooltip or description repeats it.
+class HintedInput final : public EditorField<Fl_Input> {
+public:
+  using EditorField<Fl_Input>::EditorField;
+  // `text` must outlive the field. `while_focused` keeps it beside the caret.
+  void hint(const char *text, bool while_focused = false);
+  std::function<void()> on_leave; // runs once the field has lost the focus
+  int handle(int event) override;
+protected:
+  void draw() override;
+private:
+  const char *hint_{};
+  bool while_focused_{}, painted_{};
 };
 
 class EditorChoice final : public Fl_Choice {

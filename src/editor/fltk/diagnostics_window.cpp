@@ -190,9 +190,12 @@ public:
     if (!copy_text.empty()) {
       auto &copy = *new Fl_Button(0, 0, 0, control, "&Copy details");
       buttons_->leading(copy);
-      copy.callback([](Fl_Widget *, void *data) {
-        const auto &details = static_cast<const TextDialog *>(data)->copy_text_;
+      copy.callback([](Fl_Widget *widget, void *data) {
+        auto &self = *static_cast<TextDialog *>(data);
+        const auto &details = self.copy_text_;
         Fl::copy(details.c_str(), static_cast<int>(details.size()), 1);
+        self.copied_ = true;
+        widget->window()->hide();
       }, this);
     }
     auto &close = *new Fl_Button(0, 0, 0, control, "Close");
@@ -229,6 +232,8 @@ public:
       Fl_Double_Window::resize(x, y, width, height);
     else fit(work_area(*this), x, y, width, height);
   }
+
+  [[nodiscard]] bool copied() const noexcept { return copied_; }
 
 private:
   static void check_work_area(void *data) {
@@ -279,6 +284,7 @@ private:
   }
 
   const std::string &copy_text_;
+  bool copied_{};
   Fl_Multiline_Output *output_{};
   kit::ButtonRow *buttons_{};
   WorkArea fitted_area_{};
@@ -613,13 +619,14 @@ void DiagnosticsWindow::retry_visual() {
   refresh();
 }
 
-void show_text_dialog(Fl_Window &owner, const char *title, const std::string &text,
+bool show_text_dialog(Fl_Window &owner, const char *title, const std::string &text,
                       const std::string &copy_text) {
   TextDialog dialog(owner, title, text, copy_text);
   while (dialog.shown()) Fl::wait();
+  return dialog.copied();
 }
 
-void show_about_dialog(Fl_Window &owner, const std::string &daemon_summary,
+bool show_about_dialog(Fl_Window &owner, const std::string &daemon_summary,
                        const std::string &accessibility) {
 #ifdef NDEBUG
   constexpr const char *build = "release";
@@ -638,7 +645,7 @@ void show_about_dialog(Fl_Window &owner, const std::string &daemon_summary,
       std::to_string(static_cast<int>(Fl::screen_scale(owner.screen_num()) * 100.0F + 0.5F)) +
       " %, text size " + std::to_string(current_editor_text_scale()) + " %\n" +
       (system.empty() ? "" : system + "\n") + accessibility + "\n" + daemon_summary;
-  show_text_dialog(owner, "About LayerE", text, details);
+  return show_text_dialog(owner, "About LayerE", text, details);
 }
 
 } // namespace layerc::editor

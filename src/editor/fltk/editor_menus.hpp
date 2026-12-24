@@ -95,6 +95,9 @@ class ContextBrowser final : public kit::ListBrowser, public PaintedTextSource {
 public:
   ContextBrowser(int x, int y, int width, int height, const char *label,
                  EditorApp &app, EditorMenuContext context);
+  // The hint on how to fill the list is its tooltip only while it is empty.
+  void clear();
+  void add(const char *text);
   [[nodiscard]] std::string row_key(int row) const override;
   [[nodiscard]] std::span<const PaintedText> painted_text() const noexcept override;
   // A profile row's check box turns the profile on or off without opening it.

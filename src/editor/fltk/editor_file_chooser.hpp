@@ -4,6 +4,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class Fl_Box;
@@ -25,8 +26,23 @@ struct EditorFileRequest {
   std::string filter_name;
   std::vector<std::string> extensions;
   DirectoryMemory memory = DirectoryMemory::none;
+  // File name a save starts from; may come from a profile, so it is made valid
+  // first. Empty suggests none.
+  std::string suggested_name{};
 };
 
+// The name a save really writes: trailing dots and blanks dropped and the first
+// extension added, in place of another one if there is one. Nullopt when
+// Windows does not allow the name; Linux follows the same rule because exported
+// files move between both.
+[[nodiscard]] std::optional<std::string>
+final_save_name(std::string_view name, const std::vector<std::string> &extensions);
+// The same for a suggestion, with characters no file name may hold replaced.
+[[nodiscard]] std::string suggested_save_name(std::string_view name,
+                                              const std::vector<std::string> &extensions);
+
+// A save returns the final path. Replacing a file has been confirmed for exactly
+// that path.
 [[nodiscard]] std::optional<std::filesystem::path>
 choose_editor_file(const EditorFileRequest &request);
 

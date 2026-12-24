@@ -526,6 +526,9 @@ void task_at_screen_point_maps_fixture_window() {
 
 void tasks_picker_restores_capture() {
   Fixture fixture;
+  // The left release below picks whatever window is under the real pointer. In
+  // an unsaved new profile that edit would make closing wait for an answer.
+  fixture.store();
   constexpr int width = 200, height = 120;
   RECT work{};
   const bool fits = SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0) != FALSE &&

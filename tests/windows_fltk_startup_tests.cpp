@@ -1,4 +1,5 @@
 #include "platform/product_text.hpp"
+#include "platform/win32/daemon_startup.hpp"
 #include "platform/win32/startup.hpp"
 #include "platform/win32/visual_status_listener.hpp"
 #include "layerc/platform/editor_instance.hpp"
@@ -15,6 +16,7 @@
 #include <iterator>
 #include <span>
 #include <string_view>
+#include <utility>
 
 namespace {
 using layerc::test::expect;
@@ -101,10 +103,125 @@ void recovery_failure_text() {
 void product_text() {
   expect(editor::editor_product_line() == "Windows editor", "Windows product line");
   expect(editor::editor_window_title() == "LayerE — Windows editor", "empty editor title");
-  expect(editor::editor_window_title("Sample", false) ==
-             "LayerE — Windows editor — Sample", "loaded profile title");
-  expect(editor::editor_window_title("Sample", true) ==
-             "LayerE — Windows editor — Sample *", "dirty profile title");
+  // The name comes first: a narrow taskbar button cuts the end off.
+  const auto loaded = editor::editor_window_title("Sample", false);
+  const auto dirty = editor::editor_window_title("Sample", true);
+  const auto draft = editor::editor_window_title("Sample", false, true);
+  expect(loaded.starts_with("Sample") && loaded.find("LayerE") != std::string::npos &&
+             loaded.find('*') == std::string::npos,
+         "loaded profile title: " + loaded);
+  expect(dirty.find("Sample") <= 2 && dirty.find('*') != std::string::npos,
+         "dirty profile title: " + dirty);
+  expect(draft.starts_with("Sample (unsaved)"), "new profile title: " + draft);
+}
+
+// A clock and scheduler that move only when stepped.
+struct SteppedTimer {
+  using Clock = editor::SteadyTimeout::Clock;
+  static Clock::time_point now() { return now_; }
+  static void pass(const Clock::duration time) { now_ += time; }
+  static bool add(double, const Fl_Timeout_Handler handler, void *data) {
+    handler_ = handler;
+    data_ = data;
+    return true;
+  }
+  static void remove(Fl_Timeout_Handler, void *) { handler_ = nullptr; }
+  static bool step(const Clock::duration time) {
+    pass(time);
+    const auto due = std::exchange(handler_, nullptr);
+    if (due != nullptr) due(data_);
+    return due != nullptr;
+  }
+
+private:
+  static inline Clock::time_point now_{};
+  static inline Fl_Timeout_Handler handler_{};
+  static inline void *data_{};
+};
+
+// Stands in for LayerD: counts what the editor asks of it at startup.
+struct StartedDaemon {
+  bool can_start{true};
+  SteppedTimer::Clock::duration question_cost{}; // on the stepped clock
+  unsigned answers_at{}; // the question that gets the first answer; 0 for none
+  unsigned starts{}, questions{};
+
+  editor::DaemonStartup startup(
+      const editor::SteadyTimeout::Now now = &editor::SteadyTimeout::Clock::now,
+      const editor::SteadyTimeout::Scheduler scheduler = {editor::steady_wake_add,
+                                                          editor::steady_wake_remove}) {
+    return editor::DaemonStartup(
+        [this] {
+          ++starts;
+          return can_start;
+        },
+        [this] {
+          ++questions;
+          SteppedTimer::pass(question_cost);
+          return answers_at != 0 && questions >= answers_at;
+        },
+        now, scheduler);
+  }
+};
+
+bool watch_ends(const editor::DaemonStartup &startup, const std::chrono::seconds limit) {
+  const auto deadline = std::chrono::steady_clock::now() + limit;
+  while (startup.waiting() && std::chrono::steady_clock::now() < deadline) (void)Fl::wait(0.02);
+  return !startup.waiting();
+}
+
+void opening_the_editor_starts_layerd() {
+  {
+    StartedDaemon daemon{.answers_at = 1};
+    auto startup = daemon.startup();
+    startup.begin();
+    expect(daemon.starts == 0 && daemon.questions == 1 && !startup.waiting(),
+           "a LayerD that already answers is not started again");
+  }
+  {
+    StartedDaemon daemon{.can_start = false};
+    auto startup = daemon.startup();
+    startup.begin();
+    expect(daemon.starts == 1 && daemon.questions == 1 && !startup.waiting(),
+           "a refused start is not watched");
+  }
+  {
+    StartedDaemon daemon{.answers_at = 3};
+    auto startup = daemon.startup();
+    startup.begin();
+    expect(daemon.starts == 1 && daemon.questions == 1 && startup.waiting(),
+           "a started LayerD is watched for its first answer");
+    expect(watch_ends(startup, 5s) && daemon.starts == 1 && daemon.questions == 3,
+           "the first answer ends the watch, and LayerD was started once");
+  }
+}
+
+void startup_watch_is_bounded() {
+  using Startup = editor::DaemonStartup;
+  constexpr auto most = static_cast<unsigned>(Startup::limit / Startup::interval);
+  static_assert(most == 40, "ten seconds in steps of 250 ms");
+  const auto steps_until_quiet = [](StartedDaemon &daemon) {
+    auto startup = daemon.startup(&SteppedTimer::now, {SteppedTimer::add, SteppedTimer::remove});
+    startup.begin();
+    unsigned steps{};
+    while (steps <= most && SteppedTimer::step(Startup::interval)) ++steps;
+    expect(!startup.waiting() && daemon.starts == 1, "the watch ends, and LayerD was started once");
+    return steps;
+  };
+  {
+    StartedDaemon daemon;
+    const auto steps = steps_until_quiet(daemon);
+    expect(steps == most && daemon.questions == most + 1,
+           "a LayerD that never answers is asked for ten seconds: " + std::to_string(daemon.questions));
+  }
+  {
+    // Accepts the connection and never replies: each question runs into its own
+    // timeout. 5 x 2.25 s is the first check past the limit.
+    StartedDaemon daemon{.question_cost = 2s};
+    const auto steps = steps_until_quiet(daemon);
+    expect(steps == 5 && daemon.questions == 6,
+           "time spent in a question counts against the limit: " + std::to_string(daemon.questions));
+  }
 }
 
 void visual_status_reaches_the_ui_loop() {
@@ -197,4 +314,6 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(shared_guard_name),
                  LAYERC_TEST_CASE(second_instance_raises_replaced_win32_editor),
                  LAYERC_TEST_CASE(recovery_failure_text),
                  LAYERC_TEST_CASE(product_text),
+                 LAYERC_TEST_CASE(opening_the_editor_starts_layerd),
+                 LAYERC_TEST_CASE(startup_watch_is_bounded),
                  LAYERC_TEST_CASE(editor_returns_to_its_stored_place))

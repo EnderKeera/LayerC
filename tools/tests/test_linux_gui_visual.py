@@ -166,6 +166,18 @@ class CaptureFixtureTests(unittest.TestCase):
                         capture(fixture)
                 self.assertEqual(fixture.owner, original)
 
+    def test_an_editor_that_cannot_shrink_is_reported(self):
+        fixture = CaptureFixture()
+        fixture.owner["width"] = 1400
+        move = fixture.act
+        fixture.act = lambda op, label, **args: move(
+            op, label, **{**args, "width": max(args["width"], 1321)})
+        ran = []
+        with self.assertRaisesRegex(AssertionError, "minimum width beside"):
+            visual.capture_layout(ran.append)(fixture)
+        self.assertEqual(ran, [])
+        self.assertEqual(fixture.owner["width"], 1400)
+
     def test_owner_frame_must_not_cover_the_pattern(self):
         fixture = CaptureFixture()
         fixture.owner["width"] = 1156  # Client ends at 1176, frame extends one pixel farther.

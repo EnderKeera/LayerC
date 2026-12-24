@@ -81,6 +81,8 @@ public:
   virtual void live_profile(std::string profile_json) = 0;
   // A preview drag; final marks its release.
   virtual void anchor(std::string panel_id, double x, double y, bool final) = 0;
+  // The bar LayerD outlines as selected.
+  virtual void select_panel(std::string panel_id) = 0;
   virtual void direct_drag(bool enabled) = 0;
   // Ends the session, telling LayerD when notify is set.
   virtual void end(bool notify) = 0;

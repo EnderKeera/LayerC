@@ -9,6 +9,7 @@
 #ifdef _WIN32
 #include "platform/editor_options.hpp"
 #endif
+#include "platform/services.hpp"
 #include "profile_edit.hpp"
 
 #include <FL/Fl_Box.H>
@@ -31,6 +32,18 @@
 namespace layerc::editor {
 namespace core = layerc::core;
 namespace platform = layerc::platform;
+
+namespace {
+// The worker and its cost exist only on Windows; Linux keeps the setting.
+constexpr auto isolate_question =
+    windows_editor_keys
+        ? "Isolated capture starts one bounded layerw.exe for this game window while visual "
+          "recognition is active. It improves crash containment but uses additional process "
+          "memory. Continue?"
+        : "On Windows, isolated capture starts one bounded layerw.exe for this game window while "
+          "visual recognition is active. It improves crash containment but uses additional process "
+          "memory. Continue?";
+} // namespace
 
 namespace detail {
 
@@ -154,12 +167,30 @@ struct LinuxVisualEditor::Impl {
   void handle(Fl_Widget *widget) {
     auto &session = app.session;
     if (!session.has_document()) return;
+    // A refresh during the question resets the box, so keep the request.
+    const bool isolate = isolated->value() != 0;
+    // Ask before apply_fields: declining must not commit other edits either.
+    if (widget == isolated && isolate) {
+      const auto path = session.document().path();
+      const auto id = session.document().profile().id;
+      if (!confirm_prompt(app.main_window(), "Isolate visual capture", isolate_question,
+                          "Isolate capture")) {
+        refresh();
+        return;
+      }
+      if (!session.has_document() || session.document().path() != path ||
+          session.document().profile().id != id) {
+        refresh();
+        app.report(StatusKind::failure, "Not changed: the active document changed during confirmation.");
+        return;
+      }
+    }
     if ((widget == isolated || widget == enabled || widget == remove) && !app.apply_fields()) {
       refresh();
       return;
     }
     if (widget == isolated) {
-      changed(session.set_visual_runtime(isolated->value() ? core::VisualRuntime::isolated : core::VisualRuntime::inline_process));
+      changed(session.set_visual_runtime(isolate ? core::VisualRuntime::isolated : core::VisualRuntime::inline_process));
       return;
     }
     if (widget == enabled) {
@@ -191,6 +222,12 @@ struct LinuxVisualEditor::Impl {
   }
 
   void start_calibration(const TaskCandidate *task = nullptr) {
+    if (!app.begin_calibration()) return;
+    calibrate_cooldown(task);
+    app.end_calibration();
+  }
+
+  void calibrate_cooldown(const TaskCandidate *task) {
     auto &session = app.session;
     if (!session.has_document() || !app.apply_fields()) return;
     session.end_text_edit();
@@ -207,6 +244,9 @@ struct LinuxVisualEditor::Impl {
       app.report_task_mismatch();
       return;
     }
+    // An autosave owed now would change the document while calibration runs and
+    // so refuse its result.
+    if (!app.flush_autosave()) return;
     const auto cooldown = selected_id;
     const auto unchanged = unchanged_guard();
     auto seed = CalibrationModel::open(session.document().profile(), cooldown,
@@ -239,14 +279,18 @@ struct LinuxVisualEditor::Impl {
       return accepted;
     };
     auto &owner = *app.main_window();
+    bool tasks_hidden = false;
     const CalibrationHost host{
         .report = [&](const StatusKind kind, const std::string &text) { app.report(kind, text); },
         .resolve_target = [&]() -> std::optional<TaskCandidate> {
-          if (task) return *task;
-          if (app.placement_active() &&
-              task_matches(*app.placement(), session.document().profile().game))
-            return app.placement();
-          return app.window_target(TaskRequest::calibrate);
+          const bool placed = !task && app.placement_active() &&
+                              task_matches(*app.placement(), session.document().profile().game);
+          auto target = task     ? std::optional(*task)
+                        : placed ? app.placement()
+                                 : app.window_target(TaskRequest::calibrate);
+          // Detected tasks may lie over the window that is about to be captured.
+          if (target) tasks_hidden = app.hide_tasks();
+          return target;
         },
         .owner_window = owner.shown() ? std::bit_cast<std::uintptr_t>(fl_xid(&owner)) : 0,
         .wait = detail::fltk_calibration_pump(owner),
@@ -260,6 +304,8 @@ struct LinuxVisualEditor::Impl {
     if (const auto *end = std::get_if<CalibrationEnd>(&result)) {
       if (*end == CalibrationEnd::cancelled)
         app.report(StatusKind::information, "Calibration cancelled. No calibration data or assets were written.");
+      // It did not take place, so the user can choose again.
+      if (tasks_hidden && *end != CalibrationEnd::closed) app.restore_tasks();
       return;
     }
     if (!unchanged()) { app.report(StatusKind::failure, "Not applied: the active document changed during calibration."); return; }
@@ -270,7 +316,8 @@ struct LinuxVisualEditor::Impl {
     }
     // A refused durable Save keeps the complete calibration in the document
     // for retry; it never claims reload acknowledgement or publishes assets.
-    app.refresh(); (void)app.save();
+    // Pending automation text still waits for its own Apply or Save.
+    app.refresh(); (void)app.save(false);
   }
 };
 LinuxVisualEditor::LinuxVisualEditor(EditorApp &app)

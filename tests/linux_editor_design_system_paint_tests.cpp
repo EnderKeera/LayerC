@@ -40,6 +40,7 @@ public:
   void begin(std::uint64_t, editor::OnWindowEditBegin) override {}
   void live_profile(std::string) override {}
   void anchor(std::string, double, double, bool) override {}
+  void select_panel(std::string) override {}
   void direct_drag(bool) override {}
   void end(bool) override {}
   std::vector<editor::OnWindowEditEvent> take_events() override { return {}; }

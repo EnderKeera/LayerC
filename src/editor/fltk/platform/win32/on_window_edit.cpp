@@ -37,6 +37,9 @@ public:
               const bool final) override {
     hub_.edit_anchor(session_, std::move(panel_id), x, y, final);
   }
+  void select_panel(std::string panel_id) override {
+    hub_.edit_select_panel(session_, std::move(panel_id));
+  }
   void direct_drag(const bool enabled) override { hub_.edit_direct_drag(session_, enabled); }
   void end(const bool notify) override {
     if (session_ == 0) return;

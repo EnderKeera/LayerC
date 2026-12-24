@@ -88,6 +88,7 @@ public:
   void edit_live_profile(std::uint64_t session, std::string profile_json);
   void edit_anchor(std::uint64_t session, std::string panel_id, double x, double y,
                    bool final);
+  void edit_select_panel(std::uint64_t session, std::string panel_id);
   void edit_direct_drag(std::uint64_t session, bool enabled);
   [[nodiscard]] bool direct_drag_released() const;
   void end_edit(std::uint64_t session, bool notify) noexcept;

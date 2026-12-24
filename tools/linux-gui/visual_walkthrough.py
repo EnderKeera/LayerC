@@ -41,6 +41,9 @@ def capture_layout(case):
         try:
             self.act("set_geometry", "capture-owner-left",
                      **{**original, "x": 0, "width": min(width, owner["width"])})
+            moved = self.window("LayerE")
+            require(moved["x"] + moved["width"] <= left + width,
+                    f"display cannot fit the editor's minimum width beside the capture fixture: {moved}")
             return case(self)
         finally:
             self.act("set_geometry", "capture-owner-restored", **original)
@@ -310,6 +313,7 @@ class VisualWalk:
     def case_visual_lifecycle(self: Any):
         self.key("ctrl+6", "visual-lifecycle-page")
         self.click(self.find("check box", "Isolate capture"), "visual-isolated")
+        self.press("Isolate capture", "visual-isolated-confirmed")
         require("Windows-only" in self.text("Visual availability / preservation"),
                 "isolated runtime did not retain its unavailable reason")
         self.save("visual-isolated-saved")

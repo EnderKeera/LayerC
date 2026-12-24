@@ -3,6 +3,7 @@
 #include "a11y/window_geometry.hpp"
 #include "editor_style.hpp"
 #include "kit/access_keys.hpp"
+#include "kit/list_browser.hpp"
 #include "kit/menus.hpp"
 #include "kit/metrics.hpp"
 #include <FL/Fl.H>
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace layerc::editor {
@@ -758,12 +760,89 @@ void EditorMenuBar::draw() {
       kit::paint_menu_title(*bounds, ink, menu_label(*this, menu()[index]),
                             active_r() && menu()[index].active(), index == hot);
 }
+namespace {
+// Only the focused drop-down is typed into, so they share one search. The owner
+// is compared, never dereferenced.
+struct ChoiceSearch {
+  const Fl_Widget *owner{};
+  kit::TypeSearch keys;
+};
+ChoiceSearch &choice_search() {
+  static ChoiceSearch search;
+  return search;
+}
+// An entry's name as the list shows it: without FLTK's label syntax or the
+// ordinal that add_choice() puts before authored names.
+std::string choice_name(const Fl_Menu_Item &item) {
+  std::string name;
+  for (const char *at = item.label(); *at; ++at) {
+    if ((*at == '&' || (*at == '@' && at[1] == '@')) && at[1]) ++at;
+    name += *at;
+  }
+  if (name.starts_with('[')) {
+    const auto digits = name.find_first_not_of("0123456789", 1);
+    if (digits != std::string::npos && digits > 1 && name.compare(digits, 2, "] ") == 0)
+      name.erase(0, digits + 2);
+  }
+  return name;
+}
+// The entry a key moves a closed drop-down to: the present one where the key
+// leads nowhere, or nothing where the key means something else.
+std::optional<int> closed_choice_target(const Fl_Choice &owner) {
+  auto &search = choice_search();
+  if (std::exchange(search.owner, &owner) != &owner) search.keys.reset();
+  auto entries = level_items(owner, 0);
+  std::erase_if(entries, [&](const int index) {
+    return !owner.menu()[index].active() || owner.menu()[index].submenu();
+  });
+  const int current = owner.value();
+  if (search.keys.type_key()) {
+    // A disabled present entry is not in the list; start before the next one.
+    const auto after = std::upper_bound(entries.begin(), entries.end(), current);
+    const int found = search.keys.find(static_cast<int>(after - entries.begin()) - 1,
+        static_cast<int>(entries.size()), [&](const int entry) {
+          return choice_name(owner.menu()[entries[static_cast<std::size_t>(entry)]]);
+        });
+    return found < 0 ? current : entries[static_cast<std::size_t>(found)];
+  }
+  const int key = Fl::event_key();
+  if ((key != FL_Up && key != FL_Down && key != FL_Home && key != FL_End) ||
+      Fl::event_state(FL_SHIFT | FL_CTRL | FL_ALT | FL_META))
+    return {};
+  search.keys.reset();
+  if (entries.empty()) return current;
+  if (key == FL_Home) return entries.front();
+  if (key == FL_End) return entries.back();
+  if (key == FL_Down) {
+    const auto next = std::upper_bound(entries.begin(), entries.end(), current);
+    return next == entries.end() ? current : *next;
+  }
+  const auto next = std::lower_bound(entries.begin(), entries.end(), current);
+  return next == entries.begin() ? current : *(next - 1);
+}
+bool opens_choice() {
+  const int modifiers = Fl::event_state() & (FL_CTRL | FL_SHIFT | FL_ALT | FL_META);
+  const int key = Fl::event_key();
+  return modifiers ? modifiers == FL_ALT && key == FL_Down : key == ' ' || key == FL_F + 4;
+}
+} // namespace
 int EditorChoice::handle(int event) {
-  if (menu() && menu()->label() &&
-      (event == FL_PUSH || (event == FL_KEYBOARD && Fl::event_key() == ' ' &&
-       !(Fl::event_state() & (FL_CTRL | FL_SHIFT | FL_ALT | FL_META))) ||
-       (event == FL_SHORTCUT && Fl_Widget::test_shortcut()))) {
-    take_focus(); track_editor_popup(*this); return 1;
+  if (event == FL_UNFOCUS) choice_search().keys.reset();
+  if (menu() && menu()->label()) {
+    // Typing comes first: a Space inside a name must not open the list.
+    if (event == FL_KEYBOARD && active_r())
+      if (const auto target = closed_choice_target(*this)) {
+        if (*target != value()) {
+          redraw();
+          (void)picked(menu() + *target); // may delete this drop-down
+        }
+        return 1;
+      }
+    if (event == FL_PUSH || (event == FL_KEYBOARD && opens_choice()) ||
+        (event == FL_SHORTCUT && Fl_Widget::test_shortcut())) {
+      choice_search().keys.reset();
+      take_focus(); track_editor_popup(*this); return 1;
+    }
   }
   return Fl_Choice::handle(event);
 }

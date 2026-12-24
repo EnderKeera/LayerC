@@ -280,7 +280,9 @@ void TasksWindow::show(const std::string &reason, const TaskRequest request) {
   const bool was_shown = shown();
   if (!was_shown) opener_focus_ = std::make_unique<Fl_Widget_Tracker>(Fl::focus());
   refresh();
-  if (!reason.empty()) set_message(reason);
+  follow_exact_path(!was_shown);
+  // An empty requested list already says why it is empty.
+  if (!reason.empty() && (request == TaskRequest::none || !tasks_.empty())) set_message(reason);
   apply_editor_window_appearance(*window_);
   if (!was_shown) {
     // Centre and clamp before the first map: some window managers ignore a
@@ -346,6 +348,14 @@ void TasksWindow::refresh() {
   const auto previous = selected() ? selected()->window : 0;
   std::string error;
   auto scanned = actions_.scan ? actions_.scan(error) : scan_tasks(error);
+  if (actions_.scanned && (error.empty() || !scanned.empty())) actions_.scanned(scanned);
+  // A request can only use a window of this profile, so list no others.
+  const auto game = request_ != TaskRequest::none && actions_.game_match ? actions_.game_match()
+                                                                        : std::nullopt;
+  const bool matching_only = game && !game->global;
+  if (matching_only)
+    std::erase_if(scanned, [&](const TaskCandidate &task) { return !task_matches(task, *game); });
+  const bool none_match = matching_only && scanned.empty();
   tasks_ = visible_tasks(std::move(scanned), current_process_id(), content_->show_all_->value() != 0);
   std::vector<std::string> cells;
   cells.reserve(tasks_.size());
@@ -378,6 +388,9 @@ void TasksWindow::refresh() {
   if (!error.empty()) {
     message = "Window discovery: " + error;
     failed = true;
+  } else if (none_match) {
+    message = "No running window matches this profile. Start the game, or check the profile's "
+              "Application, then press Refresh.";
   } else if (tasks_.empty()) {
     message = content_->show_all_->value() ? "No windows detected."
                                            : "No eligible windows detected. Show all windows includes "
@@ -404,7 +417,15 @@ const TaskCandidate *TasksWindow::selected() const {
              : nullptr;
 }
 
+void TasksWindow::follow_exact_path(const bool opening) {
+  const auto game = actions_.game_match ? actions_.game_match() : std::nullopt;
+  const bool exact = game && !game->executable_path.empty();
+  if (opening || exact != profile_exact_path_) content_->exact_path_->value(exact ? 1 : 0);
+  profile_exact_path_ = exact;
+}
+
 void TasksWindow::update_detail() {
+  follow_exact_path(false);
   const auto *task = selected();
   if (selection_error_row_ && task && list_->value() != *selection_error_row_)
     clear_selection_error();
@@ -452,7 +473,9 @@ void TasksWindow::run_action(const TaskRequest action, const TaskCandidate &task
   if (request_ == action) request_ = TaskRequest::none;
   switch (action) {
   case TaskRequest::none:
+    follow_exact_path(false);
     if (actions_.use) actions_.use(task, content_->exact_path_->value() != 0);
+    follow_exact_path(false);
     break;
   case TaskRequest::position:
     if (actions_.position) actions_.position(task);

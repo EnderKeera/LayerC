@@ -4,6 +4,7 @@
 #include "../editor_layout_rules.hpp"
 #include "editor_pages.hpp"
 #include "editor_scroll.hpp"
+#include "kit/color_button.hpp"
 #include "kit/layout.hpp"
 #include "kit/metrics.hpp"
 #include "kit/number_field.hpp"
@@ -44,8 +45,11 @@ int measured_label_width(const Fl_Widget *widget) {
 }
 
 int measured_button_width(const Fl_Widget *widget) {
-  const int padded = measured_label_width(widget) + Fl::box_dw(widget->box()) +
-                     kit::metric(kit::Metric::button_text_pad) * 2;
+  const int padding =
+      dynamic_cast<const kit::ColorButton *>(widget) != nullptr
+          ? kit::color_button_label_padding(kit::metric(kit::Metric::control_height))
+          : Fl::box_dw(widget->box()) + kit::metric(kit::Metric::button_text_pad) * 2;
+  const int padded = measured_label_width(widget) + padding;
   return std::max(padded, kit::metric(kit::Metric::button_min_width));
 }
 

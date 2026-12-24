@@ -352,6 +352,11 @@ void platform_service_accepts_and_reports() {
     const auto *end = std::get_if<editor::CalibrationEnd>(&result);
     return end && *end == editor::CalibrationEnd::reported;
   };
+  // The user left the open calibration, which is no failure to start.
+  const auto closed = [](const editor::CalibrationRunResult &result) {
+    const auto *end = std::get_if<editor::CalibrationEnd>(&result);
+    return end && *end == editor::CalibrationEnd::closed;
+  };
 
   const auto check_owner_refusal = [&](const editor::CalibrationHost &bad_host) {
     const auto result = run(bad_host, L"applied");
@@ -465,7 +470,7 @@ void platform_service_accepts_and_reports() {
     const auto result = run(host, L"cancelled");
     Fl::remove_timeout(NoticeResponder::tick, &responder);
     expect(responder.delivered && responder.caption_ok && responder.top_level_ok &&
-               reported(result) && report &&
+               closed(result) && report &&
                report->first == editor::StatusKind::information &&
                report->second == "Visual calibration cancelled; no changes were made." &&
                notice_is(true) && accept_calls == 0 &&
@@ -478,7 +483,7 @@ void platform_service_accepts_and_reports() {
     Fl::add_timeout(.01, NoticeResponder::tick, &responder);
     const auto result = run(host, L"cancelled");
     Fl::remove_timeout(NoticeResponder::tick, &responder);
-    expect(!responder.delivered && reported(result) && report &&
+    expect(!responder.delivered && closed(result) && report &&
                report->first == editor::StatusKind::information && notice_is(true),
            "the persisted acknowledgement prompts no second notice");
   }
@@ -493,7 +498,7 @@ void platform_service_accepts_and_reports() {
          "the editor session accepts and installs the requested cooldown assignment");
 
   auto cancelled = run(host, L"cancelled");
-  expect(reported(cancelled) && report && report->first == editor::StatusKind::information &&
+  expect(closed(cancelled) && report && report->first == editor::StatusKind::information &&
              report->second == "Visual calibration cancelled; no changes were made.",
          "the helper's unapplied result is reported as cancellation information");
   auto invalid = run(host, L"invalid");
@@ -505,7 +510,88 @@ void platform_service_accepts_and_reports() {
   auto no_target = run(host, L"applied");
   expect(reported(no_target) && !report && WaitForSingleObject(launched.get(), 0) == WAIT_TIMEOUT,
          "a resolver that already reported no match does not start the fake helper");
+  resolved = candidate;
+  Fl::add_timeout(0.01, hide_owner, &owner);
+  const auto left = run(host, L"hang");
+  Fl::remove_timeout(hide_owner, &owner);
+  expect(closed(left) && !report && !owner.shown(),
+         "closing the editor over an open calibration ends it without a failure");
   expect(accept_calls == 1, "only the applied valid result reaches acceptance");
+}
+
+struct ToolProbe {
+  HWND tool{}, owner{};
+  HANDLE ready{};
+  bool ran{}, tool_disabled{}, owner_disabled{};
+};
+
+void probe_tool(void *value) {
+  auto &probe = *static_cast<ToolProbe *>(value);
+  probe.ran = true;
+  probe.tool_disabled = IsWindowEnabled(probe.tool) == FALSE;
+  probe.owner_disabled = IsWindowEnabled(probe.owner) == FALSE;
+  (void)SetEvent(probe.ready);
+}
+
+// An edit in Automation or another tool window would refuse the helper's result.
+void tool_windows_wait_for_the_helper() {
+  const SettingsFixture settings;
+  const TempDirectory temp("windows-fltk-calibration");
+  const ScopedEnvironment store("LAYERC_PROFILE_DIR", temp.path());
+  const ScopedEnvironment mode(fake_mode_key, std::filesystem::path(L"applied"));
+  const ScopedEnvironment no_launch_probe(launch_event_key, std::nullopt);
+  const ChildEvent ready(L".tools", timer_event_key);
+  if (!expect(settings.isolated() && store.applied() && mode.applied() && no_launch_probe.applied() &&
+                  ready.valid(),
+              "set up the private stores and the fake helper")) return;
+  if (!expect(static_cast<bool>(platform::write_bool_setting(
+                  platform::BoolSetting::visual_capture_notice, true)),
+              "acknowledge capture in the disposable settings key")) return;
+  const auto profile = fixture_profile();
+  const auto path = temp.path() / (profile.id + ".json");
+  if (!expect(platform::write_profile_file(path, core::serialize_profile_json(profile)).ok(),
+              "write the disposable profile")) return;
+  editor::EditorSession session(temp.path());
+  if (!expect(!session.open_path(path), "open the disposable profile")) return;
+  const auto &cooldown = profile.cooldowns.front().id;
+
+  Fl_Window target(240, 100), tool(240, 100), locked(240, 100), owner(240, 100);
+  for (auto *window : {&target, &tool, &locked, &owner}) {
+    window->end();
+    window->show();
+  }
+  Fl_Group::current(nullptr);
+  const HWND tool_handle = fl_xid(&tool), locked_handle = fl_xid(&locked), owner_handle = fl_xid(&owner);
+  if (!expect(fl_xid(&target) && tool_handle && locked_handle && owner_handle,
+              "show the editor's windows")) return;
+  EnableWindow(locked_handle, FALSE);
+
+  editor::TaskCandidate candidate;
+  candidate.window = reinterpret_cast<std::uintptr_t>(fl_xid(&target));
+  std::string report;
+  const editor::CalibrationHost host{
+      .report = [&](editor::StatusKind, const std::string &text) { report = text; },
+      .resolve_target = [&] { return std::optional{candidate}; },
+      .owner_window = reinterpret_cast<std::uintptr_t>(owner_handle),
+      .wait = editor::detail::fltk_calibration_pump(owner),
+  };
+  const editor::CalibrationAccept accept = [&](const editor::CalibrationDraft &draft) {
+    return session.prepare_calibration(cooldown, draft.visual, draft.images,
+                                       [] { return editor::SharedObservationChoice::cancel; });
+  };
+  ToolProbe probe{.tool = tool_handle, .owner = owner_handle, .ready = ready.get()};
+  Fl::add_timeout(0.01, probe_tool, &probe);
+  const auto result = editor::detail::run_platform_calibration_with_image(
+      host, session.document(), cooldown, accept, fake_image());
+  Fl::remove_timeout(probe_tool, &probe);
+  expect(std::holds_alternative<editor::AcceptedCalibration>(result),
+         "the fake helper's result is accepted: " + report);
+  expect(probe.ran && probe.tool_disabled && probe.owner_disabled,
+         "tool windows take no input while the helper runs");
+  expect(IsWindowEnabled(tool_handle) != FALSE && IsWindowEnabled(owner_handle) != FALSE,
+         "tool windows take input again afterwards");
+  expect(IsWindowEnabled(locked_handle) == FALSE,
+         "a window that was already disabled stays disabled");
 }
 
 } // namespace
@@ -523,5 +609,6 @@ int main(int argc, char **argv) {
       LAYERC_TEST_CASE(hiding_owner_terminates_helper_without_quit),
       LAYERC_TEST_CASE(failure_text_matches_win32),
       LAYERC_TEST_CASE(platform_service_accepts_and_reports),
+      LAYERC_TEST_CASE(tool_windows_wait_for_the_helper),
   });
 }

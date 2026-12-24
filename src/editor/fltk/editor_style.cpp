@@ -5,9 +5,11 @@
 #include "layerc/platform/native_theme.hpp"
 #endif
 #include "editor_appearance.hpp"
+#include "editor_color.hpp"
 #include "editor_popup.hpp"
 #include "kit/color_button.hpp"
 #include "kit/disabled_ink.hpp"
+#include "kit/list_browser.hpp"
 #include "kit/menus.hpp"
 #include "kit/pointer_state.hpp"
 #include "kit/scrollbar.hpp"
@@ -365,6 +367,39 @@ void primary_button(Fl_Button &button) {
   button.box(primary_box);
   button.down_box(primary_box);
   refresh_primary_button(button);
+}
+
+void HintedInput::hint(const char *text, const bool while_focused) {
+  hint_ = text;
+  while_focused_ = while_focused;
+  redraw();
+}
+
+int HintedInput::handle(const int event) {
+  const int result = EditorField<Fl_Input>::handle(event);
+  if (event == FL_UNFOCUS && on_leave) on_leave();
+  return result;
+}
+
+void HintedInput::draw() {
+  const bool shown = hint_ != nullptr && size() == 0 && active_r() &&
+                     (while_focused_ || Fl::focus() != this);
+  // FLTK repaints only the changed part of the text, which would leave pieces
+  // of the hint behind or paint it twice.
+  if (shown || painted_) clear_damage(FL_DAMAGE_ALL);
+  EditorField<Fl_Input>::draw();
+  painted_ = shown;
+  if (!shown) return;
+  const int left = x() + Fl::box_dx(box()) + 1;
+  const int width = w() - Fl::box_dw(box()) - 2;
+  // A custom fill can make subtext unreadable; the field's own text never is.
+  const auto subtext = current_editor_tokens().subtext;
+  const bool readable = rgb_contrast_ratio(subtext, rgb_of(color())) >= 4.5;
+  fl_push_clip(left, y(), width, h());
+  fl_font(textfont(), textsize());
+  fl_color(readable ? fl_of(subtext) : textcolor());
+  fl_draw(kit::elided_text(hint_, width).c_str(), left, y(), width, h(), FL_ALIGN_LEFT, nullptr, 0);
+  fl_pop_clip();
 }
 
 void EditorChoice::draw() {

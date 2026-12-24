@@ -575,6 +575,9 @@ shortcuts for the running editor.
 | Ctrl+Plus / Ctrl+Minus / Ctrl+0 | Increase / decrease / reset text size (both FLTK platforms) |
 | F2 | Rename the selected profile or cooldown |
 | Del | Delete the selected profile, or remove the selected cooldown (Windows only) |
+| F2 / Del in the panel items list | Edit / remove the selected item (Windows and Linux) |
+| Home / End, or typing a name, in a list or closed drop-down | Move to the first or last row, or the next one that starts with the typed text (FLTK) |
+| F4 / Alt+Down / Space | Open the focused drop-down (FLTK) |
 | Shift+F10 / Menu | Open the focused list's context menu (Windows and Linux) |
 | Up / Down, mouse wheel | Step the focused number: Duration 0.1 s (Shift: 1 s), bar width and height 1 px (Shift: 10 px); Windows and Linux |
 | Arrow keys | Nudge the selected bar in the preview 1 px (Shift: 10 px) |
@@ -928,6 +931,9 @@ margins and `win-row-pitch` rows, and one row of buttons along the bottom.
   Cancel; an editing dialog names its primary for what it does (Add item, Save
   item) before Cancel.
 - Enter presses the primary button and Esc presses Cancel or Close.
+- **Automation:** Close, Esc and the title-bar button ask "These automation
+  changes are not applied yet." (Apply changes · Discard · Cancel) while typed
+  text is unapplied. The caption ends in "live trace on" while it records.
 
 The consumer supplies the caption, the content and which kind of dialog it is.
 The preview is the real Options dialog laid out by these rules.
@@ -981,6 +987,9 @@ px) zone at its right.
 - **FLTK:** hover and an open list tint the field `row_hover`; focus and an
   open list draw the same ring. In System and [contrast themes](#contrast-themes),
   the fill stays and hover uses an `accent` outline.
+- **Closed list in FLTK:** Up, Down, Home, End and typing a name change the
+  value without opening the list and skip disabled entries. Space, F4 and
+  Alt+Down open it. Tab leaves the field.
 
 The consumer supplies the options, the current value, a label and the enabled
 state. Painted by `paint_flat_combo` (Win32 editor) and `kit::paint_dropdown`
@@ -1004,6 +1013,12 @@ A single-line text field: `input` fill in a 1 px `border` outline, text inset
   Read-only edits keep the same fill.
 - **Long values** such as an application path show their end, so the file name
   stays visible; the tooltip carries the full value.
+- **Hint in an empty field** (FLTK `HintedInput`): one line in `subtext` where
+  the text would start, cut with "…" when it does not fit. Application keeps it
+  beside the caret; the Automation fields and Hex hide it on focus. On a custom
+  fill where `subtext` falls below 4.5:1 it uses the field's own text color.
+  Disabled fields show none. It is never the value, and the tooltip says the
+  same or more.
 - **Size:** scaled `win-control-height` on both platforms; on Win32, at most
   `win-field-cap` wide.
 - **Label:** in the Win32 editor, FLTK Options, and the Add/Edit overlay
@@ -1061,6 +1076,10 @@ A row in a list on `input`: `row_hover` under the pointer, `selection` with a
 - **Item rows** (`win-list-row`, 27 px): cooldowns ("Dash · 6.5 s · Shift +
   C"), panel items ("Cooldown: Dash"), control roles. Text starts at
   `list-text-inset` from the rail.
+- **Cut text** ends in "…" in both FLTK editors, and the pointer over a cut
+  row shows the whole row as its [Tooltip](#tooltip).
+- **Panel items:** a double-click or F2 opens the item, and Del removes it.
+  While the matching button is disabled, the key does nothing.
 - The list is inset 1 px inside its `border` outline.
 - `text` reads at 9.7:1 or more on `selection` in every preset.
 
@@ -1255,7 +1274,7 @@ thumb, a `COLOR_WINDOW` outline inside the thumb marks hover instead.
 - Lists scroll rather than overlap when the window is small, as the Linux main
   window already does.
 - Keyboard: arrow keys move the selection and the list follows it; Page Up and
-  Page Down move a page.
+  Page Down move a page, and Home and End go to the first and last row.
 
 The consumer supplies the scroll range and position.
 
@@ -1368,6 +1387,7 @@ preview approximates the toolkit's drawing.
   1 s)"), Capture key, HID binding, Position on window, the preview ("Drag the
   selected bar. Arrow keys nudge it 1 px (Shift: 10 px).") and bar width and
   height.
+- **Cut list rows** show their whole text while the pointer is over them.
 - **Disabled buttons** carry their reason as the tooltip ("A profile needs at
   least one cooldown."), with the same sentence shown under the button
   ([Button](#button)).
@@ -1387,6 +1407,11 @@ Preview:
 On Windows, DWM draws the frame. LayerE requests a dark caption with menu
 role colors, a `divider` border and square corners (`DWMWCP_DONOTROUND`).
 On Linux, the window manager draws the frame. Neither has a kit preview.
+
+The main window's caption on Windows starts with the profile, so a narrow
+taskbar button still shows it: "* Raid (unsaved) — LayerE — Windows editor".
+On Linux it ends with it: "LayerE — Linux editor — Raid (unsaved) *". The star
+marks unsaved changes; "(unsaved)" marks a profile that has no file yet.
 
 ## Overlay
 
@@ -1461,7 +1486,7 @@ takes the renderer's edit-mode outline, 2 px #E0A15A.
 - Stock input text does not use kit disabled ink. The editor uses the kit's
   editor fields when it deactivates a field.
 - Kit color-button labels fall back to the Labels role's Disabled color.
-  The editor does not deactivate its color buttons.
+  The main window's are inactive only while no panel is selected.
 
 Until v2.1 lands, the shipped editor differs from these rules here; don't copy
 any of it:

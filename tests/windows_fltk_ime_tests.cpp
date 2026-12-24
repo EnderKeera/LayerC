@@ -179,7 +179,7 @@ void committed_text_reaches_field_model_and_uia() {
   if (!expect(pump_until([&] { return std::string_view(field->value()) == utf8; }),
               "IME delivers Japanese, Chinese, Korean and the surrogate pair as exact UTF-8")) return;
   expect(fixture.app.session.document().profile().name == utf8 &&
-             std::string_view(window.label()).ends_with(std::string(utf8) + " *"),
+             std::string_view(window.label()).starts_with("* " + std::string(utf8)),
          "native text callbacks update the profile model and dirty title");
   if (!expect(fixture.app.sync_accessibility(), "publish the editor's native UIA provider")) return;
   if (!expect(Fl::lock() == 0, "initialize FLTK for the UIA client thread")) return;

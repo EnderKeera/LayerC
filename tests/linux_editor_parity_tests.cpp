@@ -317,7 +317,7 @@ void parity_untouched_new_profile_is_clean() {
   Answer prompt("Cancel");
   app.command(Command::new_profile);
   const std::string title = Access::window(app).label();
-  expect(app.session.is_draft() && !title.ends_with(" *"), "a new profile starts unmarked");
+  expect(app.session.is_draft() && title.find('*') == std::string::npos, "a new profile starts unmarked");
   choose_profile(app, stored.b);
   expect(is_open(app, stored.b), "another profile opens over an untouched new one");
   app.command(Command::new_profile);

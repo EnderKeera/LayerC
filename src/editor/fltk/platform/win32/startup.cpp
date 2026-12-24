@@ -1,5 +1,6 @@
 #include "startup.hpp"
 
+#include "daemon_startup.hpp"
 #include "desktop_listener.hpp"
 #include "editor_app.hpp"
 #include "editor_style.hpp"
@@ -176,6 +177,10 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   if (!app.sync_accessibility()) return 1;
   if (settings.capture_exclusion_read_failed)
     app.report(StatusKind::warning, "Could not read the editor capture-exclusion setting.");
+
+  DaemonStartup layerd(product_daemon_hub_environment().start_daemon,
+                       [&app] { return app.query_status(); });
+  if (!smoke) layerd.begin();
 
   SteadyTimeout smoke_close([window] { window->do_callback(); });
   if (smoke) {

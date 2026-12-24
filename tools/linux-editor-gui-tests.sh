@@ -412,7 +412,11 @@ else
   export LAYERC_DISPLAY_BACKEND=x11
 fi
 
-python3 - "$out" "$build" <<'PY'
+# Wide enough for the editor at its minimum width beside the capture fixture.
+xvfb_screen=1920x1000x24
+screen=$xvfb_screen
+[[ $mode != wayland ]] || screen=1600x1000
+python3 - "$out" "$build" "$screen" <<'PY'
 import hashlib, json, os, pathlib, platform, subprocess, sys
 out, build = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 def first(command):
@@ -432,7 +436,7 @@ names = ("layere", "layerd", "layerctl", "layerc_linux_x11_smoke_fixture")
     "xvfb": first(["Xvfb", "-version"]), "openbox": first(["openbox", "--version"]),
     "sway": first(["sway", "--version"]), "foot": first(["foot", "--version"]),
     "xdotool": first(["xdotool", "version"]), "imagemagick": first(["convert", "-version"]),
-    "screen": "1600x1000x24"}, indent=2) + "\n")
+    "screen": sys.argv[3]}, indent=2) + "\n")
 PY
 
 # Private authenticated display. Explicit numbers use abstract sockets, which
@@ -482,7 +486,7 @@ for attempt in $(seq 10); do
   xauth -f "$XAUTHORITY" add "$DISPLAY" MIT-MAGIC-COOKIE-1 "$cookie" 2>/dev/null
   xvfb_name="xvfb-attempt-$attempt"
   owned_start "$xvfb_name" "$out/$xvfb_name.log" -- Xvfb "$DISPLAY" -auth "$XAUTHORITY" \
-    -screen 0 1600x1000x24 -nolisten tcp || { owned_release "$xvfb_name" || true; continue; }
+    -screen 0 "$xvfb_screen" -nolisten tcp || { owned_release "$xvfb_name" || true; continue; }
   xvfb_pid=$(owned_pid "$xvfb_name")
   attempt_numbers+=("$display_number")
   attempt_pids+=("$xvfb_pid")

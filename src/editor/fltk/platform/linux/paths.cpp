@@ -16,6 +16,9 @@ std::uint32_t current_process_id() noexcept {
   return static_cast<std::uint32_t>(::getpid());
 }
 
+// Naming a key needs the display server; the editor uses its own names.
+std::string keyboard_key_name(std::uint16_t) { return {}; }
+
 std::string file_chooser_start_directory() {
   // FLTK's Linux choosers take the native path bytes.
   const char *home = std::getenv("HOME");

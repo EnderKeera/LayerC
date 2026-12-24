@@ -135,6 +135,8 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   }
   relayout_main();
   window.callback([](Fl_Widget *, void *data) {
+    // FLTK also sends an Esc that nothing used. It must not close the editor.
+    if (Fl::callback_reason() == FL_REASON_CANCELLED) return;
     auto &app = *static_cast<EditorApp *>(data);
     app.close_window();
   }, this);
@@ -176,7 +178,13 @@ void EditorApp::fill_lists() {
                                     row.profile.game.executable_name,
                                     row.profile.enabled)
                       .c_str());
-  profiles->value(current ? static_cast<int>(*current + 1) : 0);
+  // The open draft comes last, so row numbers still match the stored profiles.
+  const bool draft = session.has_document() && session.is_draft();
+  if (draft) {
+    const auto &name = session.document().profile().name;
+    profiles->add(((name.empty() ? "New profile" : name) + " (unsaved)").c_str());
+  }
+  profiles->value(current ? static_cast<int>(*current + 1) : draft ? profiles->size() : 0);
   panel_page_->clear_list();
   binding_page_->clear_list();
   if (!session.has_document()) {
@@ -187,7 +195,10 @@ void EditorApp::fill_lists() {
   }
   const auto &profile = session.document().profile();
   if (!cooldown_index()) cooldown_id_ = profile.cooldowns.empty() ? "" : profile.cooldowns.front().id;
-  if (!panel_index()) panel_id_ = profile.panels.empty() ? "" : profile.panels.front().id;
+  if (!panel_index()) {
+    panel_id_ = profile.panels.empty() ? "" : profile.panels.front().id;
+    follow_cooldown();
+  }
   cooldown_page_->fill_list(profile, cooldown_index());
   panel_page_->fill_list(profile, panel_index());
   if (binding_index_ >= static_cast<int>(profile.bindings.size())) binding_index_ = -1;

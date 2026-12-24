@@ -37,12 +37,13 @@ private:
 };
 
 // Modal read-only text with Close and, when copy_text is not empty, a
-// "Copy details" button that places copy_text on the clipboard.
-void show_text_dialog(Fl_Window &owner, const char *title, const std::string &text,
+// "Copy details" button that places copy_text on the clipboard and closes.
+// True when the text was copied.
+bool show_text_dialog(Fl_Window &owner, const char *title, const std::string &text,
                       const std::string &copy_text = {});
 
 // About LayerE, with a "Copy details" button for version and runtime state.
-void show_about_dialog(Fl_Window &owner, const std::string &daemon_summary,
+bool show_about_dialog(Fl_Window &owner, const std::string &daemon_summary,
                        const std::string &accessibility);
 
 } // namespace layerc::editor

@@ -361,7 +361,9 @@ transaction. It has undo/redo, menus and context menus, and JSON/`.layercprofile
 import with collision review. Pack export has individual profile checkboxes,
 Select all and Select none; an empty selection is refused and Cancel writes
 nothing. Its preview is illustrative, not a complete renderer. Tools > Automation... opens a tool window that edits rules and presets, runs the
-deterministic simulator and records an authenticated live trace. The Visual
+deterministic simulator and records an authenticated live trace. Recording
+continues across the window's views until it is switched off, the window closes
+or another profile opens. The Visual
 trigger group assigns, updates, clones and removes the selected cooldown's visual
 trigger and calibrates it against an X11 window in a modal dialog: after an
 explicit capture notice it previews the window through the bounded X11
@@ -405,11 +407,14 @@ Edits to a stored profile autosave: text fields after a 400 ms pause, other
 edits immediately, through the same durable transaction, keeping focus and
 undo/redo. A new profile needs one explicit Save; a legacy-format profile
 pauses autosave until an explicit Save confirms the upgrade. Invalid field
-text is never written. While an edit is pending (and no upgrade confirmation
-is outstanding), the editor publishes the
-accepted base profile to the daemon as an in-memory live draft (a typed,
-versioned `draft` request on the authenticated control socket). The draft is
-held by one editor under a 2.5 s monotonic lease that the editor renews; ending
+text is never written. In the Automation window, **Automation enabled** takes
+effect at once and **Automation name** when its field loses the focus. Other
+text typed there is not autosaved: Apply or Save commits it, and until then
+only the simulator uses it. If Save refuses that text, the main window's own
+edits are still saved. While an edit is pending (and no upgrade confirmation
+is outstanding), the editor publishes the accepted base profile to the daemon
+as an in-memory live draft (a typed, versioned `draft` request on the
+authenticated control socket). The draft is held by one editor under a 2.5 s monotonic lease that the editor renews; ending
 it, or letting the lease lapse, restores the committed profile. Drafts never
 reach the store, and module sidecars change only through the durable save.
 Tools > Runtime diagnostics shows connection and snapshot status, plus the
@@ -458,8 +463,10 @@ each drag is published through the live draft, so the overlay follows. Without a
 reachable X11 display it opens Detected tasks with the reason instead. Direct
 Drag is not offered because X11 overlays never accept input.
 Closing or selecting another profile flushes autosave first. It prompts to
-save, discard or cancel only when edits remain unsaved: invalid field text, a
-new profile, a failed save, or a declined upgrade. LayerD capabilities/faults are
+save, discard or cancel only when edits remain unsaved: invalid field text,
+unapplied Automation text, a new profile, a failed save, or a declined upgrade.
+Closing the Automation window with unapplied text asks to apply, discard or
+cancel. LayerD capabilities/faults are
 visible, with an explicit refresh button. Status panes pair drawn status glyphs
 with text; accessible names, descriptions and explicit save/reload announcements
 remain available through AT-SPI. Help > Keyboard shortcuts uses measured key
@@ -531,7 +538,7 @@ This is not a Wayland support claim.
 ### GUI walkthrough runner and agent bridge
 
 `tools/linux-editor-gui-tests.sh` runs the editor in a disposable session: a
-private authenticated Xvfb display (1600x1000), Openbox, a private D-Bus
+private authenticated Xvfb display (1920x1000), Openbox, a private D-Bus
 session, private HOME/XDG roots, the X11 smoke fixture as the game, `layerd`
 and `layere`. It never addresses the user's display, bus, daemon, control
 socket or profiles. Its clicks and keys are synthesized with `xdotool` only

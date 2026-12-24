@@ -161,18 +161,18 @@ void visual_page_history_and_cancel() {
   auto &json = automation_control<Fl_Multiline_Input>(app, "Advanced automation JSON");
   json.value("{unfinished");
   json.do_callback();
-  const auto generation = app.session.edit_generation();
-  const auto disk = layerc::test::read_file(fixture.path);
-  const bool undo = app.session.can_undo(), redo = app.session.can_redo();
   enabled.value(0);
   enabled.do_callback();
-  expect(enabled.value() && editor::EditorAppTestAccess::pending(app) &&
-             std::string_view(json.value()) == "{unfinished" &&
-             generation == app.session.edit_generation() && undo == app.session.can_undo() &&
-             redo == app.session.can_redo() && layerc::test::read_file(fixture.path) == disk &&
-             editor::find_visual_trigger(*app.session.document().visual(), id)->enabled,
-         "a refused visual button restores its check without consuming pending JSON or history");
+  expect(!enabled.value() && std::string_view(json.value()) == "{unfinished" &&
+             editor::EditorAppTestAccess::automation(app)->has_pending() &&
+             !editor::find_visual_trigger(*app.session.document().visual(), id)->enabled,
+         "unfinished automation JSON neither blocks a visual edit nor is consumed by it");
   app.command(editor::EditorCommand::undo);
+  expect(std::string_view(json.value()) == "{unfinished" &&
+             editor::find_visual_trigger(*app.session.document().visual(), id)->enabled,
+         "Undo reverses the visual edit and keeps the pending JSON");
+  editor::EditorAppTestAccess::automation(app)->discard_pending();
+  app.refresh();
   editor::EditorAppTestAccess::automation(app)->hide();
   enabled.value(0); enabled.do_callback();
   expect(!editor::find_visual_trigger(*app.session.document().visual(), id)->enabled,
@@ -222,7 +222,11 @@ void visual_page_history_and_cancel() {
 #endif
   app.set_advanced_shown(true);
   auto &isolated = visual_control<Fl_Check_Button>(app, "Isolate capture");
-  isolated.value(1); isolated.do_callback();
+  {
+    Answer accept("Isolate capture");
+    isolated.value(1); isolated.do_callback();
+    expect(accept.delivered(), "isolated capture is asked about first");
+  }
   if constexpr (editor::windows_editor_keys) {
     expect(app.session.document().profile().visual_runtime == core::VisualRuntime::isolated &&
                std::string_view(visual_control<Fl_Multiline_Output>(app,
@@ -621,6 +625,33 @@ void calibration_unavailable_and_owned_capture() {
     expect(probe.delivered && !result, "identity loss never returns an accepted calibration");
   }
   expect(open_fds() == with_fixture, "identity failure joins and releases its private connections");
+  {
+    // The whole path from Calibrate to its Save, with automation text waiting.
+    expect(!app.session.edit([&](core::GameProfile &stored) { stored.game = profile.game; }),
+           "point the open profile at the private target");
+    app.refresh();
+    app.command(editor::EditorCommand::automation);
+    automation_control<Fl_Choice>(app, "Starter preset").value(1);
+    automation_control<Fl_Button>(app, "New automation").do_callback();
+    expect(app.save(), "save the profile and its automation");
+    auto &priority = automation_control<Fl_Input>(app, "Priority");
+    priority.value("7");
+    priority.do_callback();
+    CalibrationProbe probe; probe.capture = true;
+    probe.display = target.display; probe.window = target.window;
+    Fl::add_timeout(.01, exercise_calibration, &probe);
+    visual_control<Fl_Button>(app, "Calibrate...").do_callback();
+    Fl::remove_timeout(exercise_calibration, &probe);
+    const auto &document = app.session.document();
+    expect(probe.delivered && document.visual() && document.visual()->triggers.size() == 1 &&
+               !app.session.has_unsaved_changes(),
+           "the accepted calibration is applied and saved");
+    expect(document.automation() && document.automation()->automations.at(0).rules.at(0).priority == 0 &&
+               editor::EditorAppTestAccess::automation(app)->has_pending() &&
+               std::string_view(priority.value()) == "7",
+           "saving the calibration leaves the automation text waiting");
+    editor::EditorAppTestAccess::automation(app)->discard_pending();
+  }
   editor::EditorAppTestAccess::window(app).hide();
 }
 #endif
@@ -702,6 +733,7 @@ void visual_text_fits_measured_heights() {
   auto *isolated = &visual_control<Fl_Check_Button>(app, "Isolate capture");
   {
     const std::string hint_before = hint.value() ? hint.value() : "";
+    Answer accept("Isolate capture");
     isolated->value(1);
     isolated->do_callback();
     Fl::check();

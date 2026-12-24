@@ -3,14 +3,18 @@
 #include "appearance_floor.hpp"
 #include "editor_color.hpp"
 #include "editor_style.hpp"
+#include "kit/access_keys.hpp"
 #include "kit/check_box.hpp"
 #include "kit/layout.hpp"
 #include "kit/pointer_state.hpp"
 
+#include <FL/Fl_Tooltip.H>
 #include <FL/fl_draw.H>
+#include <FL/fl_utf8.h>
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include <vector>
 
 namespace layerc::editor::kit {
 namespace {
@@ -19,7 +23,146 @@ int text_start() {
   return metric(Metric::accent_rail) + metric(Metric::list_text_inset);
 }
 
+// In the current font.
+int width_of(const std::string_view text) {
+  return text.empty() ? 0
+      : static_cast<int>(std::ceil(fl_width(text.data(), static_cast<int>(text.size()))));
+}
+
+// One piece of row text and the room it has.
+struct TextRun {
+  std::string_view text;
+  int start{}, end{};
+};
+
+bool is_cut(const TextRun &run) { return width_of(run.text) > run.end - run.start; }
+
+// Row text is authored: never an FLTK format string or an access key.
+void draw_run(const TextRun &run, const int clip_left, const EditorBounds &box, const int baseline) {
+  if (run.text.empty() || clip_left >= run.end) return;
+  fl_push_clip(clip_left, box.y, run.end - clip_left, box.height);
+  if (is_cut(run)) {
+    // Keep the ellipsis clear of a focus ring at the row's edge.
+    const auto text = elided_text(run.text, run.end - run.start - metric(Metric::focus_width));
+    fl_draw(text.data(), static_cast<int>(text.size()), run.start, baseline);
+  } else {
+    fl_draw(run.text.data(), static_cast<int>(run.text.size()), run.start, baseline);
+  }
+  fl_pop_clip();
+}
+
+// The cells of a list row, in the current font.
+std::vector<TextRun> cell_runs(const EditorBounds &box, ListRowLabel label) {
+  std::vector<TextRun> runs;
+  const int right = box.x + box.width;
+  int left = box.x - label.horizontal_offset;
+  const auto cell = [&](const std::string_view value, const int end) {
+    runs.push_back({value, left + text_start(), std::min(end, right)});
+  };
+  for (const int width : label.columns) {
+    const auto split = label.text.find(label.separator);
+    if (split == std::string_view::npos) break;
+    cell(label.text.substr(0, split), left + width);
+    label.text.remove_prefix(split + 1);
+    left += width;
+  }
+  cell(label.text, right);
+  return runs;
+}
+
+struct CheckRuns {
+  TextRun name, detail, tag;
+};
+
+CheckRuns check_runs(const EditorBounds &box, const CheckRow &row) {
+  CheckRuns runs;
+  const int gap = metric(Metric::gap_dialog);
+  const int name_left = box.x + text_start() + check_label_offset();
+  int right = box.x + box.width - gap;
+  if (!row.tag.empty()) {
+    const int tag_left = std::max(name_left, right - width_of(row.tag));
+    runs.tag = {row.tag, tag_left, right};
+    right = tag_left - gap / 2;
+  }
+  runs.name = {row.name, name_left, right};
+  const int name_right = name_left + width_of(row.name);
+  if (name_right + 3 * gap < right) runs.detail = {row.detail, name_right + gap, right};
+  return runs;
+}
+
+std::u32string folded(const std::string_view text) {
+  std::u32string result;
+  const char *at = text.data();
+  const char *const end = at + text.size();
+  while (at < end) {
+    int length = 0;
+    const auto character = fl_utf8decode(at, end, &length);
+    at += std::max(1, length);
+    result += static_cast<char32_t>(fl_tolower(character));
+  }
+  return result;
+}
+
 } // namespace
+
+std::string elided_text(const std::string_view text, const int width) {
+  if (width_of(text) <= width) return std::string(text);
+  constexpr std::string_view ellipsis = "\xE2\x80\xA6";
+  // Every place where the text may be cut.
+  std::vector<std::size_t> cuts;
+  for (std::size_t at = 0; at < text.size();) {
+    cuts.push_back(at);
+    int length = 0;
+    static_cast<void>(fl_utf8decode(text.data() + at, text.data() + text.size(), &length));
+    at += static_cast<std::size_t>(std::max(1, length));
+  }
+  const auto shown = [&](const std::size_t cut) {
+    return std::string(text.substr(0, cut)) += ellipsis;
+  };
+  const auto first_too_wide = std::partition_point(cuts.begin(), cuts.end(),
+      [&](const std::size_t cut) { return width_of(shown(cut)) <= width; });
+  return shown(first_too_wide == cuts.begin() ? 0 : *(first_too_wide - 1));
+}
+
+bool TypeSearch::type_key() {
+  const int key = Fl::event_key();
+  // Function and cursor keys lie here; so do the keypad's digits.
+  const bool special = key >= 0xff00 && key <= 0xffff && !(key > FL_KP && key <= FL_KP_Last);
+  const bool shortcut = Fl::event_state(FL_CTRL | FL_ALT | FL_META) && !altgr_types_text();
+  if (special || shortcut || !Fl::event_text() || Fl::event_length() <= 0) return false;
+  return type({Fl::event_text(), static_cast<std::size_t>(Fl::event_length())}, Clock::now());
+}
+
+bool TypeSearch::type(const std::string_view text, const Clock::time_point now) {
+  const auto typed = folded(text);
+  if (typed.empty() || std::ranges::any_of(typed, [](const char32_t character) {
+        return character < U' ' || character == 0x7f;
+      }))
+    return false;
+  if (now - last_ >= pause) prefix_.clear();
+  // Space opens a drop-down and flips a check box until a name is being typed.
+  if (prefix_.empty() && typed.front() == U' ') return false;
+  prefix_ += typed;
+  last_ = now;
+  return true;
+}
+
+int TypeSearch::find(const int current, const int count,
+                     const std::function<std::string(int)> &name) const {
+  if (prefix_.empty()) return -1;
+  const bool stepping = prefix_.find_first_not_of(prefix_.front()) == std::u32string::npos;
+  const auto wanted = stepping ? prefix_.substr(0, 1) : prefix_;
+  // The current entry may still match a prefix that has grown.
+  const int start = std::max(0, stepping ? current + 1 : current);
+  for (int step = 0; step < count; ++step) {
+    const int entry = (start + step) % count;
+    const auto text = folded(name(entry));
+    // Some rows are indented under others.
+    const auto begin = text.find_first_not_of(U' ');
+    if (begin != std::u32string::npos && text.compare(begin, wanted.size(), wanted) == 0) return entry;
+  }
+  return -1;
+}
 
 void paint_list_row(const EditorBounds &box, const ListRowInk &ink, const RowState state,
                     ListRowLabel label) {
@@ -39,26 +182,8 @@ void paint_list_row(const EditorBounds &box, const ListRowInk &ink, const RowSta
   fl_font(label.face, label.size);
   fl_color(fl_of(text));
   const int baseline = box.y + (box.height - fl_height()) / 2 + fl_height() - fl_descent();
-  const int right = box.x + box.width;
-  int left = box.x - label.horizontal_offset;
-  const auto cell = [&](const std::string_view value, const int end) {
-    const int start = left + text_start();
-    const int clip_left = std::max(start, box.x + rail_width);
-    const int clip_right = std::min(end, right);
-    if (value.empty() || clip_left >= clip_right) return;
-    fl_push_clip(clip_left, box.y, clip_right - clip_left, box.height);
-    // This is authored list text, never an FLTK format string or an access key.
-    fl_draw(value.data(), static_cast<int>(value.size()), start, baseline);
-    fl_pop_clip();
-  };
-  for (const int width : label.columns) {
-    const auto split = label.text.find(label.separator);
-    if (split == std::string_view::npos) break;
-    cell(label.text.substr(0, split), left + width);
-    label.text.remove_prefix(split + 1);
-    left += width;
-  }
-  cell(label.text, right);
+  for (const auto &run : cell_runs(box, label))
+    draw_run(run, std::max(run.start, box.x + rail_width), box, baseline);
   if (ring) paint_focus_ring(box, state.selected ? ink.selected_focus : ink.accent);
 }
 
@@ -82,28 +207,12 @@ void paint_check_row(const EditorBounds &box, const ListRowInk &ink, ControlInk 
   const auto quiet = state.enabled && readable ? check.secondary : text;
   fl_font(face, size);
   const int baseline = box.y + (box.height - fl_height()) / 2 + fl_height() - fl_descent();
-  const auto width_of = [](const std::string_view value) {
-    return static_cast<int>(std::ceil(fl_width(value.data(), static_cast<int>(value.size()))));
-  };
-  const auto run = [&](const std::string_view value, const int start, const int end,
-                       const std::uint32_t color) {
-    if (value.empty() || start >= end) return;
-    fl_push_clip(start, box.y, end - start, box.height);
-    fl_color(fl_of(color));
-    fl_draw(value.data(), static_cast<int>(value.size()), start, baseline);
-    fl_pop_clip();
-  };
-  const int gap = metric(Metric::gap_dialog);
-  const int name_left = left + check_label_offset();
-  int right = box.x + box.width - gap;
-  if (!row.tag.empty()) {
-    const int tag_left = std::max(name_left, right - width_of(row.tag));
-    run(row.tag, tag_left, right, quiet);
-    right = tag_left - gap / 2;
-  }
-  run(row.name, name_left, right, text);
-  const int name_right = name_left + width_of(row.name);
-  if (name_right + 3 * gap < right) run(row.detail, name_right + gap, right, quiet);
+  const auto runs = check_runs(box, row);
+  fl_color(fl_of(quiet));
+  draw_run(runs.tag, runs.tag.start, box, baseline);
+  draw_run(runs.detail, runs.detail.start, box, baseline);
+  fl_color(fl_of(text));
+  draw_run(runs.name, runs.name.start, box, baseline);
 }
 
 ListBrowser::ListBrowser(const int x, const int y, const int width, const int height, const char *label)
@@ -118,7 +227,11 @@ ListBrowser::ListBrowser(const int x, const int y, const int width, const int he
   textsize(body());
 }
 
-ListBrowser::~ListBrowser() { unsubscribe_metrics_changed(metrics_changed_); }
+ListBrowser::~ListBrowser() {
+  // The toolkit's tooltip points at row_tip_.
+  if (Fl_Tooltip::current() == this) Fl_Tooltip::current(nullptr);
+  unsubscribe_metrics_changed(metrics_changed_);
+}
 
 Metric ListBrowser::row_metric() const noexcept {
   return role_ == EditorRole::sidebar ? Metric::profile_row : Metric::list_row;
@@ -213,9 +326,108 @@ void ListBrowser::page(const int direction) {
   const int y = std::clamp(row ? tops[static_cast<std::size_t>(row - 1)] + direction * distance : box.y,
                            tops.front(), tops.back() - 1);
   const int next = static_cast<int>(std::upper_bound(tops.begin(), tops.end(), y) - tops.begin());
+  select_key_row(next);
+}
+
+void ListBrowser::select_key_row(const int row) {
+  auto *const item = item_at(row);
+  if (row == value()) {
+    Fl_Browser_::display(item);
+    return;
+  }
   // A Hold Browser has one selection. Unlike select_only with callbacks,
   // select displays the item before the callback can veto or rebuild the rows.
-  Fl_Browser_::select(item_at(next), 1, when());
+  Fl_Browser_::select(item, 1, when());
+}
+
+void ListBrowser::select_edge(const bool at_end) {
+  for (int step = 0, count = size(); step < count; ++step) {
+    const int row = at_end ? count - step : step + 1;
+    if (item_height(item_at(row)) <= 0) continue;
+    select_key_row(row);
+    return;
+  }
+}
+
+// Selecting a row can run a callback that rebuilds or deletes the list, so it
+// comes last on every path.
+bool ListBrowser::handle_key() {
+  if (search_.type_key()) {
+    const int found = search_.find(value() - 1, size(), [this](const int entry) -> std::string {
+      auto *const item = item_at(entry + 1);
+      if (item_height(item) <= 0) return {};
+      if (const auto check = check_row(entry + 1)) return std::string(check->name);
+      return item_text(item);
+    });
+    if (found >= 0) select_key_row(found + 1);
+    return true;
+  }
+  const int key = Fl::event_key();
+  const bool moves = key == FL_Up || key == FL_Down || key == FL_Page_Up || key == FL_Page_Down ||
+                     key == FL_Home || key == FL_End;
+  if (moves) search_.reset();
+  if (Fl::event_state(FL_SHIFT | FL_CTRL | FL_ALT | FL_META)) return false;
+  if (key == FL_Page_Up || key == FL_Page_Down) {
+    page(key == FL_Page_Down ? 1 : -1);
+    return true;
+  }
+  if (key == FL_Home || key == FL_End) {
+    select_edge(key == FL_End);
+    return true;
+  }
+  if (key == ' ' && row_checked(value())) {
+    toggle_row(value());
+    return true;
+  }
+  return false;
+}
+
+ListRowLabel ListBrowser::row_label(void *item) const {
+  const auto *columns = column_widths();
+  std::size_t count = 0;
+  while (columns[count] > 0) ++count;
+  return {item_text(item), textfont(), textsize(), std::span(columns, count), column_char(), hposition()};
+}
+
+// The full text of a row that is painted with an ellipsis, or nothing.
+std::string ListBrowser::cut_row_text(const int row) const {
+  const auto box = row_bounds(row);
+  if (!box) return {};
+  const auto label = row_label(item_at(row));
+  fl_font(label.face, label.size);
+  if (const auto check = check_row(row)) {
+    const auto runs = check_runs(*box, *check);
+    if (!is_cut(runs.name) && !is_cut(runs.detail)) return {};
+  } else if (std::ranges::none_of(cell_runs(*box, label), is_cut)) {
+    return {};
+  }
+  std::string text;
+  for (const char character : label.text) {
+    if (!label.columns.empty() && character == label.separator) {
+      text += " \xC2\xB7 ";
+      continue;
+    }
+    // Tooltips read '@' as symbol syntax; two draw one.
+    if (character == '@') text += '@';
+    text += character;
+  }
+  return text;
+}
+
+// The row's text goes to the toolkit directly: tooltip() keeps the list's own
+// words, which assistive technology reads as its description.
+void ListBrowser::update_row_tip(const bool inside) {
+  const int row = inside ? row_at(pointer_x_, pointer_y_) : 0;
+  auto text = row ? cut_row_text(row) : std::string{};
+  if (text == row_tip_) return;
+  if (Fl_Tooltip::current() == this) Fl_Tooltip::current(nullptr);
+  row_tip_ = std::move(text);
+  if (row_tip_.empty()) {
+    if (inside) Fl_Tooltip::enter(this);
+    return;
+  }
+  if (const auto box = row_bounds(row))
+    Fl_Tooltip::enter_area(this, box->x - x(), box->y - y(), box->width, box->height, row_tip_.c_str());
 }
 
 int ListBrowser::handle(const int event) {
@@ -228,24 +440,16 @@ int ListBrowser::handle(const int event) {
     pointer_inside_ = true;
     pointer_x_ = x;
     pointer_y_ = y;
+    if (event != FL_MOUSEWHEEL) update_row_tip(true);
   } else if (event == FL_LEAVE || event == FL_HIDE || event == FL_DEACTIVATE) {
     if (pointer_inside_) redraw_lines();
     pointer_inside_ = false;
+    update_row_tip(false);
     if (event != FL_LEAVE) selecting_ = false;
   }
+  if (event == FL_UNFOCUS || event == FL_PUSH) search_.reset();
   if (!active_r()) return Fl_Hold_Browser::handle(event);
-  if (event == FL_KEYDOWN && Fl::focus() == this &&
-      !Fl::event_state(FL_SHIFT | FL_CTRL | FL_ALT | FL_META)) {
-    const int key = Fl::event_key();
-    if (key == FL_Page_Up || key == FL_Page_Down) {
-      page(key == FL_Page_Down ? 1 : -1);
-      return 1;
-    }
-    if (key == ' ' && row_checked(value())) {
-      toggle_row(value());
-      return 1;
-    }
-  }
+  if (event == FL_KEYDOWN && Fl::focus() == this && handle_key()) return 1;
   // The rest of a press that flipped a check box must not select a row.
   if (event == FL_PUSH) toggling_ = false;
   if (toggling_ && (event == FL_DRAG || event == FL_RELEASE)) {
@@ -305,13 +509,13 @@ int ListBrowser::handle(const int event) {
     }
     return 1;
   }
-  return Fl_Hold_Browser::handle(event);
+  const int handled = Fl_Hold_Browser::handle(event);
+  // The wheel moves another row under a still pointer.
+  if (event == FL_MOUSEWHEEL) update_row_tip(true);
+  return handled;
 }
 
 void ListBrowser::paint_item(void *item, const EditorBounds &box) const {
-  const auto *columns = column_widths();
-  std::size_t count = 0;
-  while (columns[count] > 0) ++count;
   const bool hot = pointer_inside_ && hot_widget() == this &&
                    viewport().contains(pointer_x_, pointer_y_) && box.contains(pointer_x_, pointer_y_);
   const RowState state{active_r() != 0, hot, item_selected(item) != 0, item == selection(),
@@ -320,8 +524,7 @@ void ListBrowser::paint_item(void *item, const EditorBounds &box) const {
     paint_check_row(box, ink_, check_ink_, state, *check, textfont(), textsize());
     return;
   }
-  paint_list_row(box, ink_, state,
-      {item_text(item), textfont(), textsize(), std::span(columns, count), column_char(), hposition()});
+  paint_list_row(box, ink_, state, row_label(item));
 }
 
 void ListBrowser::item_draw(void *item, const int left, const int top,

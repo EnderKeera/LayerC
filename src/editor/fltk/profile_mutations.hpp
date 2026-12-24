@@ -63,5 +63,17 @@ duplicate_profile(const layerc::core::GameProfile &profile,
                                       const layerc::core::GameProfile &profile);
 [[nodiscard]] std::string chord_label(const layerc::core::InputChord &chord,
                                       const layerc::core::GameProfile &profile);
+// "Shift + C or Mouse button 4" for every binding of the cooldown.
+[[nodiscard]] std::string bindings_label(const layerc::core::GameProfile &profile,
+                                         std::string_view cooldown_id);
+// One "C: scan code 0x002E" line for each bound key.
+[[nodiscard]] std::string binding_codes_text(const layerc::core::GameProfile &profile,
+                                             std::string_view cooldown_id);
+// List rows: the cooldown with its duration and keys, and the panel with the
+// cooldowns it shows.
+[[nodiscard]] std::string cooldown_row_text(const layerc::core::CooldownDefinition &cooldown,
+                                            const layerc::core::GameProfile &profile);
+[[nodiscard]] std::string panel_row_text(const layerc::core::Panel &panel,
+                                         const layerc::core::GameProfile &profile);
 
 } // namespace layerc::editor

@@ -106,6 +106,12 @@ void HubEditDriver::apply(HubEditCommand command, LiveEditSession *session,
     if (editing_ && session != nullptr)
       (void)session->send_anchor(command.panel_id, command.x, command.y, command.flag);
     return;
+  case HubEditCommand::Kind::select_panel:
+    // Only LayerD's outline depends on it, so an unsent one ends nothing.
+    if (editing_ && session != nullptr)
+      (void)session->send_in_session({.type = core::LiveMessageType::select_panel,
+                                      .panel_id = std::move(command.panel_id)});
+    return;
   case HubEditCommand::Kind::direct_drag:
     // A request that cannot be sent stops the session, never a silent loss.
     if (editing_ && session != nullptr && !session->send_direct_drag(command.flag))

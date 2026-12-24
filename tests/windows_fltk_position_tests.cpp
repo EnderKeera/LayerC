@@ -17,6 +17,7 @@
 #include <FL/platform.H>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -63,6 +64,7 @@ struct EditCalls {
   editor::OnWindowEditBegin begin;
   std::vector<std::string> profiles;
   std::vector<AnchorSend> anchors;
+  std::vector<std::string> selected;
   std::vector<bool> direct_drag;
   std::vector<bool> end;
   std::vector<Event> events;
@@ -84,6 +86,7 @@ public:
   void anchor(std::string panel, double x, double y, bool final) override {
     calls_.anchors.push_back({std::move(panel), x, y, final});
   }
+  void select_panel(std::string panel) override { calls_.selected.push_back(std::move(panel)); }
   void direct_drag(bool value) override { calls_.direct_drag.push_back(value); }
   void end(bool notify) override { calls_.end.push_back(notify); }
   std::vector<Event> take_events() override { return std::exchange(calls_.events, {}); }
@@ -1068,6 +1071,211 @@ void escape_and_edit_end_reach_both_modes() {
   tasks->hide();
 }
 
+// LayerD outlines the selected bar, so every selection made here reaches it once.
+void panel_selection_reaches_layerd() {
+  Fixture fixture;
+  if (!fixture.build()) return;
+  auto &app = fixture.app();
+  const auto pair = make_two_panel_fixture(fixture);
+  if (!expect(!pair.b_id.empty(), "fixture has two independent panels")) return;
+  const auto &sent = fixture.edit.selected;
+  using Sent = std::vector<std::string>;
+  select_panel_row(app, 1);
+  expect(sent.empty(), "nothing is sent before positioning");
+  fixture.start();
+  expect(fixture.edit.begin.panel_id == pair.a_id, "the edit begins with the selected panel");
+  select_panel_row(app, 2);
+  expect(sent.empty(), "a selection waits until LayerD has started the edit");
+  fixture.started();
+  expect(sent == Sent{pair.b_id}, "a selection made while LayerD started is sent then");
+  select_panel_row(app, 2);
+  app.refresh();
+  expect(sent == Sent{pair.b_id}, "the same selection is not sent again");
+  auto *const cooldowns = Access::cooldowns(app);
+  cooldowns->value(1);
+  app.selection_changed(cooldowns);
+  expect(app.selected_panel() == pair.a_id && sent == Sent{pair.b_id, pair.a_id},
+         "a panel selected through its cooldown is sent too");
+  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = pair.b_id,
+                            .x = .25, .y = .35, .final = true, .text = {}});
+  expect(app.selected_panel() == pair.b_id && sent.size() == 2,
+         "a selection that came from LayerD is not sent back");
+  expect(Access::selected_cooldown_id(app) == pair.b_cooldown,
+         "a bar dragged in the game brings a cooldown it shows");
+  select_panel_row(app, 1);
+  expect(sent == Sent{pair.b_id, pair.a_id, pair.a_id},
+         "selecting another panel after LayerD's own selection is sent");
+  Access::end_placement(app);
+  select_panel_row(app, 2);
+  expect(sent.size() == 3, "nothing is sent after positioning ends");
+}
+
+// An arrow key moves the bar by one pixel of the window the preview stands for.
+void ended_positioning_keeps_the_window_shape() {
+  Fixture fixture;
+  if (!fixture.build()) return;
+  auto &app = fixture.app();
+  const auto step_is = [&](const int width) {
+    auto &preview = *Access::preview(app);
+    const auto before = fixture.panel().anchor_x;
+    const int previous_key = Fl::e_keysym, previous_state = Fl::e_state;
+    Fl::focus(&preview);
+    Fl::e_keysym = FL_Right;
+    Fl::e_state = 0;
+    (void)preview.handle(FL_KEYDOWN);
+    Fl::e_keysym = previous_key;
+    Fl::e_state = previous_state;
+    return std::abs(fixture.panel().anchor_x - before - 1.0 / width) < 1e-9;
+  };
+  expect(!app.preview_target() && step_is(1920), "the preview starts with the reference size");
+  fixture.start();
+  fixture.started();
+  expect(app.preview_target() && *app.preview_target() == fixture.task && step_is(fixture.task.width),
+         "positioning gives the preview the window's shape");
+  Access::end_placement(app);
+  expect(!app.placement_active() && app.preview_target() && step_is(fixture.task.width),
+         "the preview keeps that shape after positioning ends");
+}
+
+// What LayerD and the user do while calibration waits for the capture notice.
+struct CalibrationStep {
+  Fixture &fixture;
+  const PanelPair &pair;
+  editor::TaskCandidate target;
+  core::GameProfile before;
+  std::uint64_t generation{};
+  int attempts{};
+  bool ran{}, held{}, refused{};
+
+  static void run(void *data) {
+    auto &step = *static_cast<CalibrationStep *>(data);
+    auto *modal = Fl::modal();
+    auto *cancel = modal ? find_labeled_button(*modal, "Cancel") : nullptr;
+    if (!cancel) {
+      if (++step.attempts < 100) Fl::add_timeout(.02, run, data);
+      return;
+    }
+    step.ran = true;
+    auto &app = step.fixture.app();
+    const auto drag = [&](const std::string &panel, const double x, const double y, const bool final) {
+      step.fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = panel,
+                                      .x = x, .y = y, .final = final, .text = {}});
+    };
+    drag(step.pair.b_id, .1, .1, false);
+    drag(step.pair.b_id, .15, .2, true);
+    drag(step.pair.a_id, .6, .65, true);
+    drag(step.pair.b_id, .25, .35, true);
+    step.held = app.session.document().profile() == step.before &&
+                app.session.edit_generation() == step.generation &&
+                app.selected_panel() == step.pair.a_id;
+    Access::visual(app)->calibrate_task(step.target);
+    step.refused = Fl::modal() == modal && std::string_view(Access::status(app)->value()) ==
+                                               "LayerC Calibration is already open.";
+    cancel->do_callback();
+  }
+};
+
+// A finished Direct drag would change the document and refuse the result.
+void calibration_holds_direct_drag_anchors() {
+  Fixture fixture;
+  if (!fixture.build()) return;
+  auto &app = fixture.app();
+  app.show();
+  Fl::check();
+  const auto pair = make_two_panel_fixture(fixture);
+  if (!expect(!pair.b_id.empty(), "fixture has two independent panels")) return;
+  select_panel_row(app, 1);
+  fixture.start();
+  fixture.started();
+  Fl_Window game(240, 100, "Calibration target");
+  game.end();
+  game.show();
+  auto target = fixture.task;
+  target.window = reinterpret_cast<std::uintptr_t>(fl_xid(&game));
+  CalibrationStep step{.fixture = fixture, .pair = pair, .target = target,
+                       .before = app.session.document().profile(),
+                       .generation = app.session.edit_generation()};
+  Fl::add_timeout(.02, CalibrationStep::run, &step);
+  Fl::add_timeout(5.0, end_stuck_loop, nullptr);
+  Access::visual(app)->calibrate_task(target);
+  Fl::remove_timeout(end_stuck_loop, nullptr);
+  Fl::remove_timeout(CalibrationStep::run, &step);
+  expect(step.ran && step.held, "Direct drag changes nothing while calibration is open");
+  expect(step.refused, "a second calibration is refused while one is open");
+  auto expected = step.before;
+  anchor_panel(expected, pair.a_id, .6, .65);
+  anchor_panel(expected, pair.b_id, .25, .35);
+  expect(app.session.document().profile() == expected,
+         "afterwards each bar is where its last finished drag left it");
+  app.command(editor::EditorCommand::undo);
+  app.command(editor::EditorCommand::undo);
+  expect(app.session.document().profile() == step.before, "each held drag is one undo step");
+}
+
+// Runs once while calibration waits for the capture notice, then declines it.
+struct WhileCalibrating {
+  std::function<void()> act;
+  int attempts{};
+  bool ran{};
+
+  static void run(void *data) {
+    auto &step = *static_cast<WhileCalibrating *>(data);
+    auto *modal = Fl::modal();
+    auto *cancel = modal ? find_labeled_button(*modal, "Cancel") : nullptr;
+    if (!cancel) {
+      if (++step.attempts < 100) Fl::add_timeout(.02, run, data);
+      return;
+    }
+    step.ran = true;
+    step.act();
+    cancel->do_callback();
+  }
+};
+
+void held_drags_stay_with_their_profile() {
+  for (const bool leaves : {true, false}) {
+    Fixture fixture;
+    if (!fixture.build()) return;
+    auto &app = fixture.app();
+    app.show();
+    Fl::check();
+    fixture.start();
+    fixture.started();
+    Fl_Window game(240, 100, "Calibration target");
+    game.end();
+    game.show();
+    auto target = fixture.task;
+    target.window = reinterpret_cast<std::uintptr_t>(fl_xid(&game));
+    const auto before = fixture.panel();
+    const auto anchor_is = [&](const double x, const double y) {
+      return fixture.panel().anchor_x == x && fixture.panel().anchor_y == y;
+    };
+    bool held = false, done = false;
+    WhileCalibrating step{.act = [&] {
+      fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = before.id,
+                                 .x = .6, .y = .65, .final = true, .text = {}});
+      held = anchor_is(before.anchor_x, before.anchor_y);
+      if (leaves)
+        done = app.may_leave() && anchor_is(.6, .65) && !app.session.has_unsaved_changes();
+      else
+        done = !app.session.open_path(fixture.first().parent_path() / "next.json");
+    }};
+    Fl::add_timeout(.02, WhileCalibrating::run, &step);
+    Fl::add_timeout(5.0, end_stuck_loop, nullptr);
+    Access::visual(app)->calibrate_task(target);
+    Fl::remove_timeout(end_stuck_loop, nullptr);
+    Fl::remove_timeout(WhileCalibrating::run, &step);
+    if (!expect(step.ran && held, "the finished drag waits for calibration")) return;
+    if (leaves)
+      expect(done && app.session.document().path() == fixture.first() && anchor_is(.6, .65),
+             "leaving the profile applies and saves the drag first");
+    else
+      expect(done && app.session.document().path() != fixture.first() &&
+                 fixture.panel().id == before.id && anchor_is(before.anchor_x, before.anchor_y),
+             "a drag of one profile never moves the same bar of another");
+  }
+}
+
 void closing_main_window_closes_tool_windows_and_edit() {
   Fixture fixture;
   if (!fixture.build()) return;
@@ -1142,4 +1350,8 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(switching_or_closing_profile_ends_edit),
     LAYERC_TEST_CASE(remove_prompts_keep_pinned_target_during_remote_drag),
     LAYERC_TEST_CASE(targeted_popups_reject_stale_remote_drag),
+    LAYERC_TEST_CASE(panel_selection_reaches_layerd),
+    LAYERC_TEST_CASE(ended_positioning_keeps_the_window_shape),
+    LAYERC_TEST_CASE(calibration_holds_direct_drag_anchors),
+    LAYERC_TEST_CASE(held_drags_stay_with_their_profile),
     LAYERC_TEST_CASE(preview_corner_frame_and_strip))

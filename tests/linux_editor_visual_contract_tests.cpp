@@ -278,7 +278,10 @@ void linux_editor_fixed_ink_appearance_dialog() {
   window.show();
   Fl::check();
   EditorAppearance copper;
-  expect(profiles->size() == 0, "the private Copper Profiles list starts empty");
+  // An empty store opens a draft, which has a row; the hint needs no rows.
+  app.session.close_document();
+  app.refresh();
+  expect(profiles->size() == 0, "the private Copper Profiles list is empty without a draft");
   constexpr auto sidebar = static_cast<int>(EditorRole::sidebar);
   copper.overrides[sidebar].disabled = 0xABABAB;
   const std::string refusal = "Profile list: empty-list hint contrast is " +

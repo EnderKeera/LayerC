@@ -1,5 +1,7 @@
 #include "profile_mutations.hpp"
 
+#include "panel_items.hpp"
+#include "platform/services.hpp"
 #include "profile_document.hpp"
 #include "profile_edit.hpp"
 #include "layerc/core/hid.hpp"
@@ -47,9 +49,15 @@ constexpr std::array key_names{
     KeyName{0xE04D, "Right"},   KeyName{0xE047, "Home"},    KeyName{0xE04F, "End"},
     KeyName{0xE049, "Page Up"}, KeyName{0xE051, "Page Down"},
     KeyName{0xE052, "Insert"},  KeyName{0xE053, "Delete"},  KeyName{0xE01C, "Keypad Enter"},
+    KeyName{0x47, "Keypad 7"},  KeyName{0x48, "Keypad 8"},  KeyName{0x49, "Keypad 9"},
+    KeyName{0x4B, "Keypad 4"},  KeyName{0x4C, "Keypad 5"},  KeyName{0x4D, "Keypad 6"},
+    KeyName{0x4F, "Keypad 1"},  KeyName{0x50, "Keypad 2"},  KeyName{0x51, "Keypad 3"},
+    KeyName{0x52, "Keypad 0"},  KeyName{0x53, "Keypad ."},  KeyName{0x4E, "Keypad +"},
+    KeyName{0x4A, "Keypad -"},  KeyName{0x37, "Keypad *"},  KeyName{0xE035, "Keypad /"},
 };
 
 std::string scan_code_label(const std::uint16_t code) {
+  if (auto name = keyboard_key_name(code); !name.empty()) return name;
   for (const auto &entry : key_names)
     if (entry.code == code) return entry.name;
   // Letter and digit rows of the scan-code set 1 layout.
@@ -276,6 +284,51 @@ std::string chord_label(const core::InputChord &chord, const core::GameProfile &
     label += token_label(token, profile);
   }
   return label.empty() ? "(empty)" : label;
+}
+
+std::string bindings_label(const core::GameProfile &profile, const std::string_view cooldown_id) {
+  std::string label;
+  for (const auto &binding : profile.bindings) {
+    if (binding.cooldown_id != cooldown_id) continue;
+    if (!label.empty()) label += " or ";
+    label += chord_label(binding.chord, profile);
+  }
+  return label;
+}
+
+std::string binding_codes_text(const core::GameProfile &profile,
+                               const std::string_view cooldown_id) {
+  std::string text;
+  for (const auto &binding : profile.bindings) {
+    if (binding.cooldown_id != cooldown_id) continue;
+    for (const auto &token : binding.chord.tokens) {
+      if (token.device != core::InputDevice::keyboard) continue;
+      char code[16];
+      std::snprintf(code, sizeof code, "0x%04X", static_cast<unsigned>(token.code));
+      if (!text.empty()) text += '\n';
+      text += token_label(token, profile) + ": scan code " + code;
+    }
+  }
+  return text.empty() ? "Capture key records the key or chord." : text;
+}
+
+std::string cooldown_row_text(const core::CooldownDefinition &cooldown,
+                              const core::GameProfile &profile) {
+  auto text = cooldown.name + " \u00B7 " + format_seconds(cooldown.duration) + " s";
+  if (const auto keys = bindings_label(profile, cooldown.id); !keys.empty())
+    text += " \u00B7 " + keys;
+  return text;
+}
+
+std::string panel_row_text(const core::Panel &panel, const core::GameProfile &profile) {
+  std::string shown;
+  for (const auto &id : panel_cooldown_members(panel)) {
+    const auto cooldown = std::ranges::find(profile.cooldowns, id, &core::CooldownDefinition::id);
+    if (cooldown == profile.cooldowns.end()) continue;
+    if (!shown.empty()) shown += ", ";
+    shown += cooldown->name;
+  }
+  return shown.empty() || shown == panel.name ? panel.name : panel.name + " \u00B7 " + shown;
 }
 
 } // namespace layerc::editor

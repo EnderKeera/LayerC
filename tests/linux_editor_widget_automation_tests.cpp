@@ -287,20 +287,31 @@ void automation_history_and_invalid_properties() {
   expect(editor::automation_graph_json(app.session.document().automation()) == graph_before &&
          std::string(priority.value()) == "bad" && !app.save(),
          "invalid properties stay local and Save cannot publish them");
-  editor::EditorAppTestAccess::automation(app)->close();
-  expect(editor::EditorAppTestAccess::automation(app)->shown() && std::string(priority.value()) == "bad",
-         "invalid automation fields keep the Automation window open on Close without discarding text");
-  tab(app, editor::EditorAppTestAccess::cooldown_tab(app));
-  expect(editor::EditorAppTestAccess::automation(app)->shown(),
-         "invalid automation fields block main-window navigation");
+  {
+    Answer cancel("Cancel");
+    editor::EditorAppTestAccess::automation(app)->close();
+    expect(cancel.delivered() && cancel.title() == "Unapplied changes" &&
+               editor::EditorAppTestAccess::automation(app)->shown() &&
+               std::string(priority.value()) == "bad",
+           "Cancel keeps the Automation window open with its invalid text");
+  }
   app.command(editor::EditorCommand::undo);
-  expect(editor::automation_graph_json(app.session.document().automation()) == graph_before && std::string(priority.value()) != "bad",
-         "Undo explicitly discards the invalid property buffer without undoing the graph");
-  app.command(editor::EditorCommand::undo);
-  expect(app.session.document().automation()->automations.front().rules.empty(),
-         "the next Undo reverses the accepted palette edit");
+  expect(app.session.document().automation()->automations.front().rules.empty() &&
+             std::string(priority.value()) == "bad",
+         "Undo reverses the accepted palette edit and keeps the invalid property text");
   app.command(editor::EditorCommand::redo);
-  expect(editor::automation_graph_json(app.session.document().automation()) == graph_before, "Redo restores the accepted graph");
+  expect(editor::automation_graph_json(app.session.document().automation()) == graph_before &&
+             std::string(priority.value()) == "bad",
+         "Redo restores the accepted graph under the same text");
+  {
+    Answer discard("Discard");
+    editor::EditorAppTestAccess::automation(app)->close();
+    expect(discard.delivered() && !editor::EditorAppTestAccess::automation(app)->shown() &&
+               std::string(priority.value()) != "bad" &&
+               editor::automation_graph_json(app.session.document().automation()) == graph_before,
+           "Discard closes with invalid text and changes nothing");
+  }
+  app.command(editor::EditorCommand::automation);
   auto &name = automation_control<Fl_Input>(app, "Automation name");
   name.value("A/B & Unicode Δ"); name.do_callback();
   automation_control<Fl_Button>(app, "Apply properties").do_callback();
@@ -340,8 +351,13 @@ void automation_json_and_simulator_lifetime() {
   editor::EditorApp app; show(app);
   app.command(editor::EditorCommand::automation);
   automation_control<Fl_Button>(app, "New automation").do_callback();
+  // A refused Save still writes accepted edits, so none may be waiting here.
+  expect(app.save(), "the new automation is saved before the refusal");
   const auto accepted = editor::automation_graph_json(app.session.document().automation());
+  const auto sidecar = platform::automation_sidecar_path(fixture.path);
   const auto disk_before = layerc::test::read_file(fixture.path);
+  const auto sidecar_before = layerc::test::read_file(sidecar);
+  expect(disk_before && sidecar_before, "the profile and its automation are on disk");
   auto &view = automation_control<Fl_Choice>(app, "Automation view");
   view.value(2); view.do_callback();
   auto &json = automation_control<Fl_Multiline_Input>(app, "Advanced automation JSON");
@@ -352,15 +368,22 @@ void automation_json_and_simulator_lifetime() {
   automation_control<Fl_Button>(app, "Validate / Apply JSON").do_callback();
   expect(editor::automation_graph_json(app.session.document().automation()) == accepted && !app.save() &&
          layerc::test::read_file(fixture.path) == disk_before &&
+         layerc::test::read_file(sidecar) == sidecar_before &&
          std::string(editor::EditorAppTestAccess::status(app)->value()).find("Invalid automation JSON") != std::string::npos,
          "JSON parser refusal preserves the accepted graph and every durable byte");
   view.value(1); view.do_callback();
-  expect(view.value() == 2 && std::string(json.value()) == "{invalid",
-         "a failed view change preserves invalid JSON");
-  app.command(editor::EditorCommand::undo);
+  expect(view.value() == 1 && std::string(json.value()) == "{invalid",
+         "a view change keeps invalid JSON pending");
+  view.value(2); view.do_callback();
+  {
+    Answer discard("Discard");
+    editor::EditorAppTestAccess::automation(app)->close();
+    expect(discard.delivered(), "Close asks about the invalid JSON");
+  }
+  app.command(editor::EditorCommand::automation);
   auto replacement = app.session.document().automation();
   if (!replacement || replacement->automations.empty()) {
-    expect(false, "undo leaves the accepted automation available for JSON editing");
+    expect(false, "Discard leaves the accepted automation available for JSON editing");
     return;
   }
   replacement->automations.front().name = "Applied JSON";
@@ -452,19 +475,19 @@ void automation_autosave_keeps_the_typed_text() {
     json.value(text.c_str());
     json.insert_position(caret);
     json.do_callback();
-    drain_autosave(app);
+    expect(!editor::EditorAppTestAccess::autosave_pending(app), "typed JSON starts no autosave");
   };
   const std::string stored = json.value();
   const auto graph = editor::automation_graph_json(app.session.document().automation());
-  // Half-typed JSON: autosave reports it and leaves focus, caret and text.
+  // Half-typed JSON: the window reports it and leaves focus, caret and text.
   const auto half = stored + "\"note";
   type_json(half, static_cast<int>(half.size()));
   expect(Fl::focus() == &json && json.insert_position() == static_cast<int>(half.size()) &&
              json.mark() == json.insert_position() && half == json.value(),
-         "autosave leaves the caret in half-typed JSON");
+         "checking half-typed JSON leaves the caret");
   auto &validation = automation_control<Fl_Output>(app, "Automation validation");
   expect(std::string_view(validation.value()).find("not applied") != std::string_view::npos,
-         "autosave still reports the invalid JSON");
+         "the window reports the invalid JSON");
   auto &other = automation_control<Fl_Button>(app, "Validate / Apply JSON");
   other.take_focus();
   (void)app.apply_fields();
@@ -485,9 +508,9 @@ void automation_autosave_keeps_the_typed_text() {
   // Valid JSON with extra spaces is saved, and stays as typed.
   const auto spaced = stored + "  ";
   type_json(spaced, 1);
-  expect(!app.session.has_unsaved_changes() && spaced == json.value() &&
+  expect(app.save() && !app.session.has_unsaved_changes() && spaced == json.value() &&
              json.insert_position() == 1,
-         "autosave keeps accepted JSON and its caret as typed");
+         "Save keeps accepted JSON and its caret as typed");
   expect(editor::automation_graph_json(app.session.document().automation()) == graph,
          "spaces alone do not change the automation");
 
@@ -511,13 +534,14 @@ void automation_autosave_keeps_the_typed_text() {
     value.value(text);
     value.insert_position(value.size());
     value.do_callback();
-    drain_autosave(app);
+    expect(!editor::EditorAppTestAccess::autosave_pending(app), "a typed value starts no autosave");
   };
   for (const char *text : {"0.1", "1.0"}) {
+    const auto generation = app.session.edit_generation();
     type_value(text);
-    expect(!app.session.has_unsaved_changes() && std::string(value.value()) == text &&
+    expect(generation == app.session.edit_generation() && std::string(value.value()) == text &&
                value.insert_position() == value.size(),
-           std::string("autosave keeps the typed value ") + text);
+           std::string("the document waits for Save after typing ") + text);
     expect(app.save() && std::string(value.value()) == text,
            std::string("Save keeps the typed value ") + text);
   }
@@ -525,7 +549,8 @@ void automation_autosave_keeps_the_typed_text() {
   nodes.do_callback();
   expect(std::string(value.value()) == "1", "a field without focus shows the stored value");
   type_value("0.15");
-  expect(std::string(value.value()) == "0.15", "the continued value is the one typed");
+  automation_control<Fl_Button>(app, "Apply properties").do_callback();
+  expect(std::string(value.value()) == "0.15", "the applied value stays as typed");
   app.command(editor::EditorCommand::undo);
   expect(std::string(value.value()) != "0.15", "Undo still updates the focused field");
   editor::EditorAppTestAccess::window(app).hide();
@@ -552,10 +577,19 @@ void automation_trace_disconnect() {
   expect(editor::automation_graph_json(app.session.document().automation()) == before &&
              layerc::test::read_file(fixture.path) == disk && !app.session.has_unsaved_changes(),
          "trace failure changes neither the document nor its durable profile");
+  // No event runs between these callbacks, so the missing daemon cannot answer yet.
+  const auto &window = *editor::EditorAppTestAccess::automation_window(app);
   record.value(1); record.do_callback();
-  view.value(0); view.do_callback();
-  expect(!record.value() && std::string(status.value()).find("Stopped.") == 0,
-         "leaving trace view joins its owned worker and cancels the UI timer");
+  for (int index = 0; index < 4; ++index) {
+    view.value(index); view.do_callback();
+    expect(record.value() && std::string(status.value()).find("Connecting") == 0 &&
+               std::string_view(window.label()).ends_with("live trace on"),
+           "a recording goes on in every view, and the caption says so");
+  }
+  editor::EditorAppTestAccess::automation(app)->close();
+  expect(!record.value() && std::string(status.value()).find("Stopped.") == 0 &&
+             std::string(window.label()) == "Automation \u2014 LayerE",
+         "closing joins the owned trace worker, cancels the UI timer and restores the caption");
   Fl::wait(.05);
   expect(std::string(status.value()).find("Stopped.") == 0, "no orphaned callback changes hidden status");
   editor::EditorAppTestAccess::window(app).hide();

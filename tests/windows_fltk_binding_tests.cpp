@@ -16,7 +16,10 @@
 #include <FL/platform.H>
 #include <windowsx.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -231,10 +234,21 @@ public:
   std::vector<std::string> scan(const bool include_system) override {
     stop();
     included_system = include_system;
-    if (!names.empty()) return names;
-    if (include_system) return {"Fixture joystick", "Fixture keyboard"};
-    return {"Fixture joystick"};
+    return listed = connected();
   }
+  // Names stand for the devices, so they must differ in the tests that rescan.
+  editor::HidDeviceRows rescan(const bool include_system,
+                               const std::optional<std::size_t> selected) override {
+    ++rescans;
+    included_system = include_system;
+    const auto name = selected && *selected < listed.size() ? listed[*selected] : std::string{};
+    listed = connected();
+    editor::HidDeviceRows rows{listed, std::nullopt};
+    const auto found = std::ranges::find(listed, name);
+    if (found != listed.end()) rows.selected = static_cast<std::size_t>(found - listed.begin());
+    return rows;
+  }
+  void watch(std::function<void()> next) override { changed = std::move(next); }
   std::optional<std::string> start(const std::size_t row, Update next) override {
     if (row != 0) return "The device was disconnected.";
     ++starts;
@@ -260,12 +274,21 @@ public:
     }
   }
 
+  std::vector<std::string> connected() const {
+    if (!names.empty()) return names;
+    if (included_system) return {"Fixture joystick", "Fixture keyboard"};
+    return {"Fixture joystick"};
+  }
+
   unsigned starts{};
+  unsigned rescans{};
   unsigned slot_attempts{};
   std::uint16_t assigned_slot{};
   bool included_system{};
   Update update;
+  std::function<void()> changed;
   std::vector<std::string> names;
+  std::vector<std::string> listed;
 };
 
 core::HidControlBinding fixture_axis() {
@@ -450,6 +473,57 @@ void hid_literal_device_name_is_literal() {
   expect(!result, "cancelling the literal-name dialog assigns nothing");
 }
 
+// The dialog waits a moment, because Windows reports one device several times.
+void report_devices(HidFixture &fixture, std::vector<std::string> names) {
+  fixture.names = std::move(names);
+  if (!expect(static_cast<bool>(fixture.changed), "the open dialog watches for devices")) return;
+  fixture.changed();
+  fixture.changed();
+  const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(400);
+  while (std::chrono::steady_clock::now() < until) Fl::wait(0.02);
+}
+
+void hid_devices_come_and_go() {
+  HidFixture fixture;
+  fixture.names = {"Fixture joystick"};
+  std::string announcement;
+  const auto result = with_hid_dialog(
+      fixture, [](const auto &, bool) { return std::nullopt; }, [&](Fl_Window &window) {
+        auto *devices = dynamic_cast<editor::kit::ListBrowser *>(child(window, "Connected devices"));
+        auto *capture = child(window, "Capture");
+        auto *save = child(window, "Use binding");
+        if (!expect(devices && capture && save, "HID capture has a device list")) return;
+        capture->do_callback();
+        fixture.end_capture(fixture_axis());
+        expect(save->active() != 0, "the capture is ready to use");
+        const auto selected = [devices] {
+          const char *name = devices->value() ? devices->text(devices->value()) : nullptr;
+          return std::string(name ? name : "");
+        };
+
+        report_devices(fixture, {"Fixture wheel", "Fixture joystick"});
+        expect(devices->size() == 2 && fixture.rescans == 1,
+               "a device plugged in while the dialog is open is listed after one rescan");
+        expect(selected() == "Fixture joystick" && save->active() != 0,
+               "the selected device and its finished capture stay");
+
+        report_devices(fixture, {"Fixture wheel"});
+        expect(devices->size() == 1 && selected() == "Fixture wheel" && !save->active() &&
+                   announcement == "The captured device was disconnected. Capture again.",
+               "unplugging the captured device takes back its capture and says so");
+
+        capture->do_callback();
+        report_devices(fixture, {"Fixture wheel", "Fixture joystick"});
+        expect(fixture.update && devices->size() == 1 && fixture.rescans == 2,
+               "a change does not interrupt a capture that is listening");
+        fixture.end_capture(fixture_axis());
+        report_devices(fixture, fixture.names);
+        expect(devices->size() == 2 && save->active() != 0,
+               "the device that arrived meanwhile is listed after the capture");
+      }, [&](Fl_Widget *, const std::string &message) { announcement = message; });
+  expect(!result && !fixture.changed, "closing the dialog ends the watch");
+}
+
 // Optional rendered-evidence fixture: uses the real dialog, but never reads a
 // device, opens a profile, or writes a stable slot.
 int show_hid_fixture() {
@@ -479,5 +553,6 @@ int main(const int argc, char *argv[]) {
                           LAYERC_TEST_CASE(xinput_held_and_reconnected_baselines),
                           LAYERC_TEST_CASE(hid_abort_does_not_assign),
                           LAYERC_TEST_CASE(hid_accept_validates_and_records_once),
-                          LAYERC_TEST_CASE(hid_literal_device_name_is_literal)});
+                          LAYERC_TEST_CASE(hid_literal_device_name_is_literal),
+                          LAYERC_TEST_CASE(hid_devices_come_and_go)});
 }

@@ -9,11 +9,39 @@
 
 #include "prompt_dialog.hpp"
 
+#include <FL/Fl.H>
+#include <FL/Fl_Window.H>
+#include <FL/platform.H>
+
 #include <cstdint>
 #include <utility>
+#include <vector>
 
 namespace layerc::editor {
 namespace {
+
+// An edit made while the helper runs would refuse its result. The session
+// disables the owner; Automation and the other tool windows are held here.
+class ToolWindowsHeld final {
+public:
+  explicit ToolWindowsHeld(const HWND owner) {
+    for (auto *window = Fl::first_window(); window != nullptr; window = Fl::next_window(window)) {
+      const HWND handle = fl_xid(window);
+      if (handle == nullptr || handle == owner || IsWindowEnabled(handle) == FALSE) continue;
+      EnableWindow(handle, FALSE);
+      held_.push_back(handle);
+    }
+  }
+  ~ToolWindowsHeld() {
+    for (const HWND handle : held_)
+      if (IsWindow(handle) != FALSE) EnableWindow(handle, TRUE);
+  }
+  ToolWindowsHeld(const ToolWindowsHeld &) = delete;
+  ToolWindowsHeld &operator=(const ToolWindowsHeld &) = delete;
+
+private:
+  std::vector<HWND> held_;
+};
 
 CalibrationRunResult run_calibration(
     const CalibrationHost &host, const ProfileDocument &document,
@@ -62,18 +90,22 @@ CalibrationRunResult run_calibration(
   const CalibrationPump pump = [&](HANDLE, const DWORD milliseconds) -> CalibrationWait {
     return {.cancel = host.wait(std::chrono::milliseconds{milliseconds}), .quit_code = std::nullopt};
   };
-  auto session = image ? detail::run_calibration_session_with_image(owner, request, *image, pump)
-                       : run_calibration_session(owner, request, pump);
+  auto session = [&] {
+    const ToolWindowsHeld held(owner);
+    return image ? detail::run_calibration_session_with_image(owner, request, *image, pump)
+                 : run_calibration_session(owner, request, pump);
+  }();
   if (const auto *failure = std::get_if<CalibrationFailure>(&session)) {
     if (const auto text = calibration_failure_text(*failure))
       host.report(StatusKind::failure, text->title + ": " + text->message);
-    return CalibrationEnd::reported;
+    return failure->kind == CalibrationFailureKind::cancelled ? CalibrationEnd::closed
+                                                              : CalibrationEnd::reported;
   }
   const auto &response = std::get<core::CalibrationResponse>(session);
   if (!response.applied) {
     host.report(StatusKind::information,
                 "Visual calibration cancelled; no changes were made.");
-    return CalibrationEnd::reported;
+    return CalibrationEnd::closed;
   }
   auto parsed = core::parse_visual_profile_json(response.visual_json, document.profile());
   auto *visual = std::get_if<core::VisualProfile>(&parsed);

@@ -67,7 +67,8 @@ int wrapped_label_height(const Fl_Widget &widget, const std::string &text,
 } // namespace
 
 // The panel items list: right-click and Shift+F10/Menu open the shared
-// item commands for the clicked or focused row (see EditorMenus).
+// item commands for the clicked or focused row (see EditorMenus). F2 and a
+// double-click edit the row, and Del removes it.
 class PanelItemsControls::ItemBrowser final : public kit::KeyedListBrowser {
 public:
   ItemBrowser(const int x, const int y, const int width, const int height,
@@ -76,6 +77,8 @@ public:
   int handle(const int event) override {
     const bool keyboard = event == FL_KEYDOWN && Fl::focus() == this && active_r();
     const bool pointer = event == FL_PUSH && Fl::event_button() == FL_RIGHT_MOUSE && active_r();
+    if ((event == FL_PUSH || event == FL_RELEASE) && Fl::event_button() == FL_LEFT_MOUSE && active_r())
+      return left_button(event);
     // The list can outlive its page while the window closes and still gets
     // focus and leave events then, so the owner is read only past this point.
     if (!keyboard && !pointer) return kit::KeyedListBrowser::handle(event);
@@ -86,8 +89,16 @@ public:
           if (value() > 0 && value() <= size()) run_command(app, *item->command);
           return 1;
         }
-      } else
-        return kit::KeyedListBrowser::handle(event);
+      } else {
+        const int key = Fl::event_key();
+        const bool plain = !Fl::event_state(FL_SHIFT | FL_CTRL | FL_ALT | FL_META);
+        if (!plain || (key != FL_F + 2 && key != FL_Delete))
+          return kit::KeyedListBrowser::handle(event);
+        // Taken even when the button is disabled: F2 would otherwise go on to
+        // the window and rename the cooldown.
+        run_command(app, key == FL_Delete ? EditorCommand::remove_item : EditorCommand::edit_item);
+        return 1;
+      }
     }
     // One pin/select/refusal path for both entry points: pin the target
     // row's full key and the panel before selecting; a refused or
@@ -114,7 +125,21 @@ public:
   }
 
 private:
+  // The dialog opens on the release, when no press is left to finish.
+  int left_button(const int event) {
+    const int row = row_at(Fl::event_x(), Fl::event_y());
+    const int pressed = std::exchange(
+        double_clicked_, event == FL_PUSH && Fl::event_clicks() == 1 ? row : 0);
+    Fl_Widget_Tracker alive(this);
+    const int handled = kit::KeyedListBrowser::handle(event);
+    // A refused selection has put the former row back.
+    if (alive.exists() && event == FL_RELEASE && pressed > 0 && row == pressed && value() == row)
+      run_command(owner_.app_, EditorCommand::edit_item);
+    return handled;
+  }
+
   PanelItemsControls &owner_;
+  int double_clicked_{};
 };
 
 void PanelItemsControls::build(const int top, const int bottom) {

@@ -89,7 +89,8 @@ void editor_tooltips_keys_and_menu() {
   const std::array tips{
       std::pair{"&New", "New profile (Ctrl+N)"},
       std::pair{"Delete", "Delete profile"},
-      std::pair{"&Application", "No application chosen yet"},
+      std::pair{"&Application", "No application chosen yet. Type app.exe, Browse, or choose a "
+                                "running app."},
       std::pair{"Capture &key", "Press the key or chord that starts this cooldown"},
       std::pair{"&HID...", "Bind a control on a generic HID device"},
       std::pair{"Position on window...", "Place the bars directly on the running game window"},

@@ -51,6 +51,9 @@ void set_preview_motion_override_for_testing(std::optional<bool> value) noexcept
 // Where a file chooser starts before the user has picked a folder: the home
 // directory in the encoding FLTK's choosers take, or empty when unknown.
 [[nodiscard]] std::string file_chooser_start_directory();
+// The key's name in the user's keyboard layout, or empty where the platform
+// offers none.
+[[nodiscard]] std::string keyboard_key_name(std::uint16_t scan_code);
 [[nodiscard]] std::string profile_directory_unavailable_reason();
 
 struct StandaloneLiveDraftsUnavailable {

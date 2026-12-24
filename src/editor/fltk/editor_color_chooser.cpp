@@ -272,7 +272,8 @@ public:
     field_group_ = fields;
     for (std::size_t i = 0; i < channels_.size(); ++i)
       channels_[i] = new kit::NumberField(0, 0, 0, nullptr, {0, 255, 1, 0}, custom_hint);
-    hex_ = new EditorField<Fl_Input>(0, 0, 0, metric(Metric::control_height));
+    hex_ = new HintedInput(0, 0, 0, metric(Metric::control_height));
+    hex_->hint("#RRGGBB");
     hex_->textfont(FL_COURIER);
     for (std::size_t i = 0; i < labels_.size(); ++i) {
       auto &field = input(i);
@@ -464,7 +465,7 @@ private:
   Fl_Group *field_group_{}, *messages_{};
   std::array<kit::RowLabel *, 4> labels_{};
   std::array<kit::NumberField *, 3> channels_{};
-  EditorField<Fl_Input> *hex_{};
+  HintedInput *hex_{};
   Sample *current_{}, *next_{};
   std::vector<ContrastLine *> status_;
 };

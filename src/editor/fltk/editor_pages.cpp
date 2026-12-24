@@ -9,11 +9,13 @@
 #include "profile_mutations.hpp"
 #include "layerc/platform/text.hpp"
 
+#include "editor_color_chooser.hpp"
 #include "editor_file_chooser.hpp"
 #include "editor_tools.hpp"
 #include "editor_popup.hpp"
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
+#include "kit/color_button.hpp"
 #include "kit/number_field.hpp"
 
 #include <FL/Fl_Box.H>
@@ -30,6 +32,9 @@
 
 namespace layerc::editor {
 namespace {
+
+// In OverlayColorPart order.
+constexpr std::array color_part_names{"Fill", "Background", "Border", "Text"};
 
 // A button that issues its command through EditorApp, keeping the button's own
 // guard messages for an unavailable action.
@@ -60,7 +65,9 @@ std::string application_text(const Fl_Input &field) {
 void describe_application(Fl_Input &field, const core::GameMatch &game) {
   const auto tip = !game.executable_path.empty() ? "Matches exactly " + game.executable_path
       : !game.executable_name.empty() ? "Matches any " + game.executable_name + " regardless of folder"
-      : "No application chosen yet";
+      : std::string("No application chosen yet. ") +
+            (windows_editor_keys ? "Type app.exe, Browse, or choose a running app."
+                                 : "Type its file name or choose a running app.");
   if (!field.tooltip() || tip != field.tooltip())
     accessibility::describe_with_tooltip(field, tip);
 }
@@ -103,6 +110,14 @@ void add_choice(Fl_Choice &choice, const std::string &name) {
 
 Fl_Input *FormBuilder::input(int x, int y, int width, const char *label) {
   auto *field = new EditorField<Fl_Input>(x, y, width, kit::metric(kit::Metric::control_height), label);
+  bind_input(*field);
+  return field;
+}
+
+Fl_Input *FormBuilder::hinted_input(int x, int y, int width, const char *label,
+                                    const char *hint) {
+  auto *field = new HintedInput(x, y, width, kit::metric(kit::Metric::control_height), label);
+  field->hint(hint, true);
   bind_input(*field);
   return field;
 }
@@ -263,7 +278,10 @@ void ProfilePage::build(FormBuilder &builder) {
     profile_id_output_->align(FL_ALIGN_TOP_LEFT);
     profile_id_ = profile_id_output_;
   }
-  application_ = builder.input(285, 145, windows_editor_keys ? 485 : 610, "&Application");
+  application_ = builder.hinted_input(
+      285, 145, windows_editor_keys ? 485 : 610, "&Application",
+      windows_editor_keys ? "Type app.exe, Browse, or choose a running app"
+                          : "Type its file name or choose a running app");
   if constexpr (windows_editor_keys) {
     browse_ = new Fl_Button(785, 145, 115, kit::metric(kit::Metric::control_height), "&Browse...");
     browse_->labelsize(FL_NORMAL_SIZE);
@@ -472,7 +490,8 @@ void CooldownPage::clear_list() {
 void CooldownPage::fill_list(const layerc::core::GameProfile &profile,
                              const std::optional<std::size_t> selected) {
   cooldowns_->clear();
-  for (const auto &item : profile.cooldowns) cooldowns_->add(item.name.c_str());
+  for (const auto &item : profile.cooldowns)
+    cooldowns_->add(cooldown_row_text(item, profile).c_str());
   if (selected) cooldowns_->value(static_cast<int>(*selected + 1));
   const char *reason = selected ? cooldown_removal_reason(profile.cooldowns.size()) : "";
   const bool last = *reason != '\0';
@@ -489,6 +508,7 @@ void CooldownPage::show(const layerc::core::GameProfile &profile,
   duration_->error({});
   if (!index) {
     binding_->value("Select a cooldown");
+    accessibility::describe_with_tooltip(*binding_, "");
     cooldown_id_->value("");
     groups_->value("");
     cooldown_fields_->deactivate();
@@ -502,13 +522,10 @@ void CooldownPage::show(const layerc::core::GameProfile &profile,
   charges_->value(std::to_string(item.max_charges).c_str());
   recovery_->value(static_cast<int>(item.recovery));
   retrigger_->value(static_cast<int>(item.retrigger));
-  std::string bindings;
-  for (const auto &binding : profile.bindings) {
-    if (binding.cooldown_id != item.id) continue;
-    if (!bindings.empty()) bindings += " or ";
-    bindings += chord_label(binding.chord, profile);
-  }
+  const auto bindings = bindings_label(profile, item.id);
   binding_->value(bindings.empty() ? "Unbound" : bindings.c_str());
+  // The field names the keys; its tooltip carries their scan codes.
+  accessibility::describe_with_tooltip(*binding_, binding_codes_text(profile, item.id));
   cooldown_id_->value(item.id.c_str());
   std::string groups;
   for (const auto &group : profile.cooldown_groups) {
@@ -665,6 +682,18 @@ void PanelPage::build(FormBuilder &builder) {
   background_ = builder.input(635, 205, 125, "Background");
   border_ = builder.input(780, 205, 120, "Border");
   text_color_ = builder.input(915, 205, 115, "Text color");
+  for (std::size_t part = 0; part < color_buttons_.size(); ++part) {
+    auto *button = new kit::ColorButton(500 + static_cast<int>(part) * 90, 240, 86,
+                                        kit::metric(kit::Metric::control_height),
+                                        color_part_names[part]);
+    button->callback([](Fl_Widget *widget, void *data) {
+      auto &page = *static_cast<PanelPage *>(data);
+      const auto found = std::ranges::find(page.color_buttons_, widget);
+      page.choose_color_part(static_cast<std::size_t>(found - page.color_buttons_.begin()));
+    }, this);
+    color_buttons_[part] = button;
+  }
+  show_swatches();
   show_text_ = builder.check(500, 280, 180, "Show bar text");
   colours_button_ = builder.button(685, 275, 90, "Colors...", EditorCommand::panel_colors);
   hide_ready_ = builder.check(780, 280, 250, "Hide bars when ready");
@@ -710,7 +739,8 @@ void PanelPage::clear_items() {
 void PanelPage::fill_list(const layerc::core::GameProfile &profile,
                           const std::optional<std::size_t> selected) {
   panels_->clear();
-  for (const auto &item : profile.panels) panels_->add(item.name.c_str());
+  for (const auto &item : profile.panels)
+    panels_->add(panel_row_text(item, profile).c_str());
   if (selected) panels_->value(static_cast<int>(*selected + 1));
   // A list-only refresh (typing, autosave) recomputes the item rows and
   // their reasons; it never touches the field buffers.
@@ -750,6 +780,7 @@ void PanelPage::show(const layerc::core::GameProfile &profile,
 // accepted; while any colour field is unparsable the last line stays.
 void PanelPage::update_contrast() {
   if (!panel_fields_->active()) return;
+  show_swatches();
   const auto fill = parse_rgb(fill_->value());
   const auto background = parse_rgb(background_->value());
   const auto border = parse_rgb(border_->value());
@@ -833,36 +864,63 @@ std::optional<FieldBufferError> PanelPage::read_colors(
   return std::nullopt;
 }
 
-void PanelPage::choose_colors() {
+std::optional<PanelPage::ColorTarget> PanelPage::color_target() const {
+  if (!app_.session.has_document()) return std::nullopt;
   const auto index = app_.panel_index();
-  if (!index) return;
+  if (!index) return std::nullopt;
   const auto &document = app_.session.document();
-  const auto path = document.path();
-  const auto generation = app_.session.edit_generation();
-  const auto panel_id = document.profile().panels[*index].id;
+  return ColorTarget{document.path(), app_.session.edit_generation(),
+                     document.profile().panels[*index].id};
+}
+
+bool PanelPage::still_open(const ColorTarget &target) {
+  if (color_target() == target) return true;
+  app_.report(StatusKind::failure,
+              "Panel colors not applied: the document or panel changed "
+              "while the chooser was open.");
+  return false;
+}
+
+// A color still being typed shows the disabled ink, as in Panel colors.
+void PanelPage::show_swatches() {
+  const std::array<Fl_Input *, 4> fields{fill_, background_, border_, text_color_};
+  for (std::size_t part = 0; part < fields.size(); ++part)
+    kit::set_color_button(*color_buttons_[part], color_part_names[part],
+                          parse_rgb(fields[part]->value())
+                              .value_or(current_editor_tokens().disabled));
+}
+
+void PanelPage::choose_color_part(const std::size_t part) {
+  const auto target = color_target();
+  if (!target || part >= color_buttons_.size()) return;
+  const auto &bar = app_.session.document().profile().panels[*app_.panel_index()].bar;
+  const std::array<Fl_Input *, 4> fields{fill_, background_, border_, text_color_};
+  std::array<std::uint32_t, 4> colors{bar.fill_color, bar.background_color, bar.border_color,
+                                      bar.text_color};
+  for (std::size_t i = 0; i < fields.size(); ++i)
+    colors[i] = parse_rgb(fields[i]->value()).value_or(colors[i]);
+  const auto chosen = choose_color(
+      *color_buttons_[part],
+      overlay_color_choice({colors[0], colors[1], colors[2], colors[3], show_text_->value() != 0},
+                           static_cast<OverlayColorPart>(part), "panel " + target->panel_id));
+  if (!chosen || chosen == parse_rgb(fields[part]->value()) || !still_open(*target)) return;
+  fields[part]->value(format_rgb(*chosen).c_str());
+  app_.field_changed(color_buttons_[part]);
+}
+
+void PanelPage::choose_colors() {
+  const auto target = color_target();
+  if (!target) return;
   PanelColorValues current{};
   if (const auto color_error = read_colors(current)) {
     app_.report(StatusKind::failure, color_error->message);
     return;
   }
   const auto chosen = edit_panel_colors(
-      app_.window, current, "panel " + panel_id, show_text_->value() != 0);
+      app_.window, current, "panel " + target->panel_id, show_text_->value() != 0);
   // Cancel and an unchanged OK are true no-ops: they must not replace a
   // pending field-error status with an information message.
-  if (!chosen || chosen->values == current.values) return;
-  // The modal must not outlive its document or panel: if the path, edit
-  // generation or panel identity moved, explain the refusal instead of
-  // applying the stale values.
-  const auto current_index = app_.panel_index();
-  if (!app_.session.has_document() ||
-      app_.session.document().path() != path ||
-      app_.session.edit_generation() != generation || !current_index ||
-      app_.session.document().profile().panels[*current_index].id != panel_id) {
-    app_.report(StatusKind::failure,
-                "Panel colors not applied: the document or panel changed "
-                "while the chooser was open.");
-    return;
-  }
+  if (!chosen || chosen->values == current.values || !still_open(*target)) return;
   fill_->value(format_rgb(chosen->values[0]).c_str());
   background_->value(format_rgb(chosen->values[1]).c_str());
   border_->value(format_rgb(chosen->values[2]).c_str());
@@ -880,6 +938,7 @@ bool PanelPage::owns(const Fl_Widget *widget) const {
           widget == panel_name_ || widget == anchor_x_ || widget == anchor_y_ ||
           widget == bar_width_ || widget == bar_height_ || widget == fill_ ||
           widget == background_ || widget == border_ || widget == text_color_ ||
+          std::ranges::find(color_buttons_, widget) != color_buttons_.end() ||
           widget == layout_ || widget == style_ || items_.owns(widget) ||
           widget == show_text_ || widget == hide_ready_ || widget == position_button_ ||
           widget == contrast_mark_ || widget == contrast_line_ || widget == drag_hint_ ||

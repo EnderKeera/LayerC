@@ -7,6 +7,7 @@
 #include "editor_scroll.hpp"
 #include "editor_style.hpp"
 #include "export_selection_window.hpp"
+#include "layerc/platform/text.hpp"
 #include "literal_text.hpp"
 #include "kit/check_box.hpp"
 #include "kit/dialog_keys.hpp"
@@ -353,7 +354,7 @@ void EditorApp::import_profiles() {
   }
   // The reviewed transaction itself rejects replacement of an unsaved open
   // document; do not discard it implicitly or commit a silently rebound plan.
-  const auto outcome = session.import_pack(*plan, pending_fields());
+  const auto outcome = session.import_pack(*plan, unsaved_fields());
   if (outcome.ok) {
     if (!session.has_document() && !session.profiles().profiles.empty()) {
       if (const auto error = session.open(0)) { report(StatusKind::warning, *error); refresh(); return; }
@@ -364,7 +365,7 @@ void EditorApp::import_profiles() {
   report(outcome.kind, outcome.text); query_status();
 }
 void EditorApp::export_profile(const bool pack) {
-  if (!may_leave()) return;
+  if (!may_leave(true)) return;
   const auto selected = session.current_row();
   if (!selected) { report(StatusKind::failure, "Select a saved profile before exporting."); return; }
   std::vector<std::size_t> rows{*selected};
@@ -383,11 +384,15 @@ void EditorApp::export_profile(const bool pack) {
     if (!chosen) { report(StatusKind::information, "Export canceled. No files changed."); return; }
     rows = std::move(*chosen);
   }
+  const auto stored_name =
+      platform::path_to_utf8(session.profiles().profiles[*selected].path.filename());
   const auto destination = pack
       ? choose_editor_file({*this, EditorFileRequest::Mode::save, "Export complete profile pack",
-          "Export", "LayerC profile pack", {"layercprofile"}, EditorFileRequest::DirectoryMemory::profiles})
+          "Export", "LayerC profile pack", {"layercprofile"}, EditorFileRequest::DirectoryMemory::profiles,
+          "LayerC profiles.layercprofile"})
       : choose_editor_file({*this, EditorFileRequest::Mode::save, "Export base JSON only",
-          "Export", "JSON", {"json"}, EditorFileRequest::DirectoryMemory::profiles});
+          "Export", "JSON", {"json"}, EditorFileRequest::DirectoryMemory::profiles,
+          stored_name.value_or(std::string{})});
   if (!destination) return;
   const auto outcome = pack ? session.export_pack(*destination, rows)
                             : session.export_json(*destination, *selected);

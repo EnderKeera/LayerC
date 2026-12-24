@@ -1,5 +1,7 @@
 #include "automation_editor.hpp"
 #include "accessible_widgets.hpp"
+#include "automation_controls.hpp"
+#include "automation_pending.hpp"
 #include "automation_trace_client.hpp"
 #include <exception>
 #include "editor_app.hpp"
@@ -11,9 +13,7 @@
 #include "kit/check_box.hpp"
 #include "kit/dialog_keys.hpp"
 #include "kit/layout.hpp"
-#include "kit/keyed_list_browser.hpp"
 #include "appearance_window.hpp"
-#include "main_layout.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
@@ -48,49 +48,23 @@ void append_choice(Fl_Choice &choice, const std::string_view label) {
   const auto index = choice.add(("__item_" + std::to_string(choice.size())).c_str());
   choice.replace(index, std::string(label).c_str());
 }
-class ValidationOutput final : public EditorField<Fl_Output> {
-public:
-  using EditorField<Fl_Output>::EditorField;
-  std::function<bool()> jump;
+constexpr const char *window_caption = "Automation — LayerE";
+// Every view shows the caption, so a recording is never out of sight.
+constexpr const char *recording_caption = "Automation — LayerE — live trace on";
 
-  int handle(const int event) override {
-    const bool click = event == FL_RELEASE && Fl::event_button() == FL_LEFT_MOUSE &&
-                       Fl::event_inside(this);
-    const bool enter = event == FL_KEYDOWN && Fl::focus() == this &&
-                       (Fl::event_key() == FL_Enter || Fl::event_key() == FL_KP_Enter);
-    if ((click || enter) && jump && jump()) return 1;
-    return EditorField<Fl_Output>::handle(event);
-  }
-};
-
-// An automation list with the shared empty-state painting: rows stay real
-// (no fake rows), and the empty copy only shows while the list is empty.
-// The copy pointers name static literals owned by the refresh code.
-class AutomationList final : public kit::KeyedListBrowser, public PaintedTextSource {
-public:
-  using kit::KeyedListBrowser::KeyedListBrowser;
-  [[nodiscard]] std::span<const PaintedText> painted_text() const noexcept override {
-    return editor_empty_list_text();
-  }
-  // Sets (or clears, with nullptr) the empty copy and its accessible
-  // description together, and repaints even between two empty copies.
-  void set_empty_state(const EditorEmptyState *copy) {
-    empty_copy_ = copy;
-    accessibility::set_accessible_description(
-        *this, copy != nullptr && copy->hint ? copy->hint : "");
-    redraw();
-  }
-
-protected:
-  void draw() override {
-    kit::ListBrowser::draw();
-    if (empty_copy_ != nullptr && size() == 0)
-      draw_editor_empty_state(viewport(), *empty_copy_, textfont(), textsize());
-  }
-
-private:
-  const EditorEmptyState *empty_copy_{};
-};
+void enable(Fl_Widget &widget, const bool on) {
+  if (on) widget.activate(); else widget.deactivate();
+}
+// Disables the button for the reason, shown under it and spoken with it.
+// Returns whether the line changed, so the caller lays the window out again.
+bool explain(Fl_Button &button, Fl_Box &line, const std::string &reason) {
+  enable(button, reason.empty());
+  accessibility::describe_with_tooltip(button, reason);
+  if (reason == (line.label() ? line.label() : "")) return false;
+  line.copy_label(reason.c_str());
+  if (reason.empty()) line.hide(); else line.show();
+  return true;
+}
 } // namespace
 
 std::pair<StatusKind, std::string>
@@ -100,23 +74,15 @@ automation_retry_report(const DaemonCommandResult &result) {
   return {StatusKind::failure, "Automation retry failed: " + result.text};
 }
 
-struct LinuxAutomationEditor::Impl {
+struct LinuxAutomationEditor::Impl : AutomationControls {
   enum class Pending { none, basic, json };
+  // What the simulator compiles, or why the pending text gives it nothing.
+  struct SimulatorSource {
+    std::string graph, refusal;
+    bool operator==(const SimulatorSource &) const = default;
+  };
   EditorApp &app;
-  Fl_Group *page{}, *basic{}, *advanced{}, *simulation{}, *live_view{}, *properties{}, *action_fields{};
-  AutomationList *automations{}, *nodes{};
-  Fl_Choice *view{}, *preset{}, *palette{}, *event{}, *action{}, *sim_event{}, *speed{};
-  Fl_Input *name{}, *rule_id{}, *source{}, *priority{}, *target{}, *value{};
-  Fl_Input *sim_source{}, *sim_fields{}, *breakpoint{}, *assertions{};
-  Fl_Check_Button *enabled{}, *repeating{}, *trace_enabled{};
-  Fl_Multiline_Input *json{};
-  ValidationOutput *validation{};
   JsonErrorLocation last_json_error;
-  Fl_Multiline_Output *state{}, *trace_state{};
-  Fl_Scroll *state_scroll{};
-  Fl_Button *create{}, *remove{}, *add{}, *erase{}, *apply{}, *json_apply{};
-  Fl_Button *json_validate{}, *retry{};
-  Fl_Button *reset{}, *step{}, *play{}, *event_add{}, *load_trace{}, *save_trace{}, *trace_replay{};
   AutomationSelection selection;
   std::vector<AutomationNodeRow> rows;
   AutomationSimulator simulator;
@@ -124,9 +90,12 @@ struct LinuxAutomationEditor::Impl {
   std::unique_ptr<AutomationTraceClient> trace_client;
   bool trace_gap{};
   std::string profile_id;
-  std::string simulated_graph; // graph JSON the simulator was last reset with
+  std::optional<SimulatorSource> simulated_source; // of the last simulator reset
   std::optional<core::GameProfile> simulated_profile;
+  std::string simulator_fault; // why nothing is compiled, if so
+  // At most one view holds unapplied text; the other is read-only meanwhile.
   Pending pending{Pending::none};
+  AutomationPendingBase pending_base;
   // The focused field as typed when its edit was accepted, and the text the
   // document gives for it. While that text stays the same, a refresh leaves the
   // field alone: refilling it would move the cursor and change what the next
@@ -136,20 +105,15 @@ struct LinuxAutomationEditor::Impl {
     std::string typed;
     std::optional<std::string> stored;
   } accepted;
-  struct KeyedLabel {
-    kit::RowLabel *label;
-    Fl_Widget *field;
-  };
-  std::vector<KeyedLabel> keyed_labels;
-  kit::RowLabel *name_label{};
-  int current_view{};
+  bool asking{}; // about the pending text, which must stay as it is meanwhile
   bool playing{};
   SteadyTimeout playback_timer;
   SteadyTimeout trace_timer{[this] { trace_tick(this); }};
 
   Impl(EditorApp &owner, Fl_Group &group)
-      : app(owner), page(&group),
+      : app(owner),
         playback_timer([this] { tick(); }, app.timer_now_, app.timer_scheduler_) {
+    page = &group;
     page->begin();
     // Access keys are unique among the controls each view shows.
     view = choice(0, 0, 170, "Automation view");
@@ -163,6 +127,7 @@ struct LinuxAutomationEditor::Impl {
     preset->value(0);
     create = button(0, 0, 120, "Ne&w automation");
     remove = button(0, 0, 150, "Re&move automation");
+    create_reason = make_disabled_reason(0, 0, 0, 0);
 
     basic = new EditorScroll(0, 0, 0, 0);
     basic->begin();
@@ -173,7 +138,7 @@ struct LinuxAutomationEditor::Impl {
       accessibility::describe_with_tooltip(*retry, "Ask LayerD to retry this automation after a runtime fault.");
     }
     name = input(0, 0, 325, "Automation name");
-    name_label = &key_label(*name, "Automation &name");
+    key_label(*name, "Automation &name");
     enabled = check(0, 0, 170, "Automation ena&bled");
     palette = choice(0, 0, 325, "Node palette");
     key_label(*palette, "Node pa&lette");
@@ -181,6 +146,7 @@ struct LinuxAutomationEditor::Impl {
     palette->value(0);
     add = button(0, 0, 75, "A&dd node");
     erase = button(0, 0, 85, "Dele&te node");
+    add_reason = make_disabled_reason(0, 0, 0, 0);
     nodes = browser(0, 0, 510, 110, "Rules and actions");
     key_label(*nodes, "&Rules and actions");
     properties = new Fl_Group(0, 0, 0, 0);
@@ -220,6 +186,7 @@ struct LinuxAutomationEditor::Impl {
     bind(*json);
     json_apply = button(0, 0, 220, "Validate / Appl&y JSON");
     json_validate = button(0, 0, 150, "Vali&date JSON");
+    json_reason = make_disabled_reason(0, 0, 0, 0);
     advanced->end();
 
     simulation = new Fl_Group(0, 0, 0, 0);
@@ -272,20 +239,37 @@ struct LinuxAutomationEditor::Impl {
     validation->align(FL_ALIGN_TOP_LEFT);
     validation->jump = [this] { return select_json_error(); };
     page->end();
+    for (const auto &[field, hint] : std::initializer_list<std::pair<Fl_Input *, const char *>>{
+             {rule_id, "Unique name, e.g. dash-start"},
+             {source, "Any source, or a device or cooldown id"},
+             {target, "Cooldown or bar id the action changes"},
+             {value, "Number, text, true or false"},
+             {priority, "Whole number, e.g. 0"},
+             {sim_source, "Any source"},
+             {sim_fields, "name=JSON; name:type=JSON; ..."},
+             {breakpoint, "Rule id to pause at"},
+             {assertions, "id=JSON; ..."}})
+    {
+      static_cast<HintedInput *>(field)->hint(hint); // input() made each of them
+      accessibility::describe_with_tooltip(*field, hint);
+    }
+    static_cast<HintedInput *>(name)->on_leave = [this] { commit_automation_fields(); };
     show_view();
   }
-  ~Impl() { suspend(); }
+  ~Impl() {
+    static_cast<HintedInput *>(name)->on_leave = {}; // the window outlives this
+    suspend();
+  }
   void bind(Fl_Widget &widget) {
     widget.callback([](Fl_Widget *w, void *data) { static_cast<Impl *>(data)->handle(w); }, this);
   }
   // The field keeps its plain label as its spoken name; the RowLabel shows the
   // same words with the access key.
-  kit::RowLabel &key_label(Fl_Widget &field, const char *text) {
+  void key_label(Fl_Widget &field, const char *text) {
     auto *label = new kit::RowLabel(text, field);
     field.parent()->insert(*label, &field);
     field.labeltype(FL_NO_LABEL);
     keyed_labels.push_back({label, &field});
-    return *label;
   }
   Fl_Button *button(int x, int y, int width, const char *label) {
     auto *widget = new Fl_Button(x, y, width, kit::metric(kit::Metric::control_height), label);
@@ -293,7 +277,7 @@ struct LinuxAutomationEditor::Impl {
     return widget;
   }
   Fl_Input *input(int x, int y, int width, const char *label, bool edit = true) {
-    auto *widget = new EditorField<Fl_Input>(x, y, width, kit::metric(kit::Metric::control_height), label);
+    auto *widget = new HintedInput(x, y, width, kit::metric(kit::Metric::control_height), label);
     widget->align(FL_ALIGN_TOP_LEFT);
     if (edit) { widget->when(FL_WHEN_CHANGED); bind(*widget); }
     return widget;
@@ -333,155 +317,6 @@ struct LinuxAutomationEditor::Impl {
     page->redraw();
   }
   std::function<void()> relayout;
-  struct Extent { int width, height; };
-
-  // RowFlow reserves each field's label room, above it or in its label column.
-  void place_keyed_labels() const {
-    const int gap = kit::metric(kit::Metric::gap_dialog);
-    for (const auto &[label, field] : keyed_labels) {
-      label->labelsize(field->labelsize());
-      const int label_w = label_text_width(field);
-      if (field->align() & FL_ALIGN_TOP) {
-        const int reserve = label_reserve(field);
-        label->resize(field->x(), field->y() - reserve, std::min(label_w, field->w()), reserve);
-      } else {
-        label->resize(field->x() - gap - label_w, field->y(), label_w, field->h());
-      }
-    }
-  }
-
-  // A dry pass only measures. During placement resize the selected group
-  // before placing its children (a scroll group can move them on resize).
-  Extent place(int x, int y, int width, bool commit) const {
-    const int gap = kit::metric(kit::Metric::gap_dialog);
-    const int control_h = kit::metric(kit::Metric::control_height);
-    RowFlow flow(x, y, width, commit);
-    flow.label_column({view, preset});
-    flow.row_with_buttons(view, {});
-    flow.row_with_buttons(preset, {{create, 0}, {remove, 0}});
-    flow.skip(gap);
-    const int top = flow.y();
-    const auto view_layout = [&](bool apply_layout) {
-      switch (current_view) {
-      case 1: return place_simulation(x, top, width, apply_layout);
-      case 2: return place_advanced(x, top, width, apply_layout);
-      case 3: return place_live(x, top, width, apply_layout);
-      default: return place_basic(x, top, width, apply_layout);
-      }
-    };
-    const auto extent = view_layout(false);
-    if (commit) {
-      Fl_Group *const groups[] = {basic, simulation, advanced, live_view};
-      groups[current_view]->resize(x, top, width, extent.height);
-      view_layout(true);
-    }
-    flow.skip(extent.height);
-    flow.skip(gap);
-    const int buttons_w = kit::scaled(160);
-    flow.place(load_trace, x, flow.y(), buttons_w, control_h);
-    flow.place(save_trace, x + buttons_w + gap, flow.y(), buttons_w, control_h);
-    flow.skip(control_h + gap);
-    flow.block(validation, control_h);
-    if (commit) place_keyed_labels();
-    return {std::max(extent.width, flow.required_width()), flow.y() - y};
-  }
-  Extent place_basic(int x, int y, int width, bool commit) const {
-    const int gap_main = kit::metric(kit::Metric::gap_main);
-    const int gap = kit::metric(kit::Metric::gap_dialog);
-    const int left_w = kit::metric(kit::Metric::slot_min);
-    // Only split when the properties column can accommodate its fixed controls.
-    RowFlow probe(0, 0, left_w, false);
-    place_basic_fields(probe, 0, false);
-    if (width >= left_w + gap_main + std::max(left_w, probe.required_width())) {
-      const int right_x = x + left_w + gap_main;
-      const int right_w = width - left_w - gap_main;
-      RowFlow left(x, y, left_w, commit);
-      left.label_column({automations});
-      left.block(automations, kit::scaled(150));
-      if (retry) left.plain(retry, kit::scaled(110));
-      RowFlow right(right_x, y, right_w, commit);
-      place_basic_fields(right, right_x, commit);
-      return {right_x - x + right.required_width(), std::max(left.y(), right.y()) - y + gap};
-    }
-    RowFlow flow(x, y, width, commit);
-    flow.label_column({automations, name, enabled, palette, nodes});
-    flow.block(automations, kit::scaled(150));
-    if (retry) flow.plain(retry, kit::scaled(110));
-    place_basic_fields(flow, x, commit);
-    return {flow.required_width(), flow.y() - y + gap};
-  }
-  void place_basic_fields(RowFlow &flow, int x, bool commit) const {
-    flow.label_column({name, enabled, palette, nodes});
-    flow.pair(name, enabled);
-    flow.row_with_buttons(palette, {{add, 0}, {erase, 0}});
-    flow.block(nodes, kit::scaled(110));
-    const int props_y = flow.y();
-    const int props_w = flow.width();
-    // Measure the nested groups first: resizing a group after its children
-    // are placed moves them, so each group is sized once, before placement.
-    RowFlow measure(x, props_y, props_w, false);
-    measure.label_column({rule_id, event, source, priority, action, target, value});
-    measure.pair(rule_id, event);
-    measure.pair(source, priority);
-    const int fields_y = measure.y();
-    RowFlow measure_fields(x, fields_y, props_w, false);
-    measure_fields.label_column({action, target, value, repeating});
-    measure_fields.pair(action, target);
-    measure_fields.pair(value, repeating);
-    const int fields_h = measure_fields.y() - fields_y;
-    measure.skip(fields_h);
-    if (commit) {
-      properties->resize(x, props_y, props_w, measure.y() - props_y);
-      action_fields->resize(x, fields_y, props_w, fields_h);
-    }
-    RowFlow props(x, props_y, props_w, commit);
-    props.label_column({rule_id, event, source, priority, action, target, value});
-    props.pair(rule_id, event);
-    props.pair(source, priority);
-    RowFlow fields(x, fields_y, props_w, commit);
-    fields.label_column({action, target, value, repeating});
-    fields.pair(action, target);
-    fields.pair(value, repeating);
-    flow.skip(measure.y() - props_y);
-    flow.plain(apply, kit::scaled(245));
-  }
-  Extent place_advanced(int x, int y, int width, bool commit) const {
-    const int gap = kit::metric(kit::Metric::gap_dialog);
-    const int control_h = kit::metric(kit::Metric::control_height);
-    RowFlow flow(x, y, width, commit);
-    flow.label_column({json});
-    flow.block(json, kit::scaled(185));
-    const int buttons_w = kit::scaled(220);
-    flow.place(json_apply, x, flow.y(), buttons_w, control_h);
-    flow.place(json_validate, x + buttons_w + gap, flow.y(), kit::scaled(150), control_h);
-    flow.skip(control_h + gap);
-    return {flow.required_width(), flow.y() - y};
-  }
-  Extent place_simulation(int x, int y, int width, bool commit) const {
-    const int gap = kit::metric(kit::Metric::gap_dialog);
-    RowFlow flow(x, y, width, commit);
-    flow.label_column({sim_event, sim_source, sim_fields, speed, breakpoint, assertions});
-    flow.row(sim_event);
-    flow.pair(sim_source, sim_fields);
-    flow.button_row({event_add, reset, step, play});
-    flow.row(speed);
-    flow.pair(breakpoint, assertions);
-    flow.block(state_scroll, kit::scaled(92));
-    if (commit)
-      state->resize(state_scroll->x() + gap,
-                    state_scroll->y() + label_reserve(state), state_scroll->w() - 2 * gap,
-                    kit::scaled(65));
-    return {flow.required_width(), flow.y() - y + gap};
-  }
-  Extent place_live(int x, int y, int width, bool commit) const {
-    const int gap = kit::metric(kit::Metric::gap_dialog);
-    RowFlow flow(x, y, width, commit);
-    // Both controls draw their own labels, so neither needs a label column.
-    flow.plain(trace_enabled, 0);
-    flow.plain(trace_replay, kit::scaled(350));
-    flow.block(trace_state, kit::scaled(100));
-    return {flow.required_width(), flow.y() - y + gap};
-  }
   void stop() {
     playing = false;
     playback_timer.cancel();
@@ -495,8 +330,17 @@ struct LinuxAutomationEditor::Impl {
     trace_timer.cancel();
     trace_enabled->value(0);
     trace_client.reset(); // owned, joined worker; unsubscribes or lease expires
+    show_recording();
     trace_state->value(status.c_str());
     trace_state->redraw();
+  }
+  void show_recording() {
+    if (auto *window = page->window())
+      window->copy_label(trace_client ? recording_caption : window_caption);
+  }
+  // A recording's log holds LayerD's events only, never simulator roots.
+  void record_root(const core::AutomationEvent &root) {
+    if (!trace_client) trace.record(root);
   }
   void suspend() { stop(); stop_live(); }
   static void trace_tick(void *data) {
@@ -529,42 +373,161 @@ struct LinuxAutomationEditor::Impl {
     self.trace_client->request_poll();
     self.trace_timer.start(std::chrono::milliseconds{200});
   }
-  void set_pending(Pending next) {
+  void set_pending(const Pending next) {
     stop();
+    if (pending == Pending::none)
+      pending_base = {app.session.document().automation(), selection};
     pending = next;
-    app.module_fields_changed(next != Pending::none);
-    if (next != Pending::none) show_pending_validation();
+    app.module_fields_changed(true);
+    show_pending_validation();
+    if (update_availability() && relayout) relayout();
+  }
+  void drop_pending() {
+    pending = Pending::none;
+    pending_base = {};
+    accepted = {};
+  }
+  // Brings the pending text into a copy of the accepted graph and checks it.
+  // Changes neither the document nor a control.
+  [[nodiscard]] std::optional<std::string>
+  compose_pending(const core::GameProfile &profile, std::optional<core::AutomationProfile> &graph,
+                  JsonErrorLocation &json_error) const {
+    if (pending == Pending::none) return std::nullopt;
+    if (pending == Pending::json)
+      return replace_with_pending_json(graph, pending_base, profile, json->value(), json_error);
+    if (auto refusal = merge_pending_fields(graph, pending_base, typed_fields())) return refusal;
+    if (auto error = validate_automation_graph(*graph, profile); !error.empty()) return error;
+    return std::nullopt;
+  }
+  [[nodiscard]] AutomationPendingFields typed_fields() const {
+    return {.name = name->value(), .enabled = enabled->value() != 0,
+            .node = {.rule_id = rule_id->value(), .event_index = event->value(),
+                     .source_filter = source->value(), .priority = priority->value(),
+                     .action_kind_index = action->value(), .target = target->value(),
+                     .value = value->value(), .repeating = repeating->value() != 0,
+                     .advanced_value = std::string_view(value->value()) == advanced_expression_text}};
+  }
+  // The name and Automation enabled need no Apply, as in the Win32 editor: the
+  // check box counts at once, the name when its field loses the focus. The rows
+  // stay in place, because the click that took the focus may be on one of them.
+  void commit_automation_fields() {
+    if (pending != Pending::basic || asking || !app.session.has_document()) return;
+    const auto typed = typed_fields();
+    const bool node_pending = node_fields_pending(pending_base, typed);
+    if (automation_fields_pending(pending_base, typed)) {
+      if (const auto error = app.session.edit_automation([&](auto &graph) {
+            return merge_automation_fields(graph, pending_base, typed);
+          })) {
+        message(StatusKind::failure, "Not changed: " + *error);
+        return;
+      }
+      accept_automation_fields(pending_base, typed);
+    } else if (node_pending) {
+      return;
+    }
+    const auto &document = app.session.document();
+    const auto &graph = document.automation();
+    const auto now = locate_pending(pending_base, graph);
+    if (now.automation >= 0)
+      automations->text(
+          now.automation + 1,
+          automation_label(graph->automations[static_cast<std::size_t>(now.automation)]).c_str());
+    if (!node_pending) {
+      drop_pending();
+      // An Undo meanwhile may have changed what these fields show.
+      if (node_fields_pending({graph, now}, typed)) fill_node(automation_node_fields(*graph, now));
+    }
+    fill(*json, display_lines(current_graph_json()));
+    app.module_fields_changed(node_pending);
+    if (node_pending) {
+      show_pending_validation();
+    } else {
+      validation->value(automation_validation_summary(graph, document.profile()).c_str());
+      sync_simulator();
+    }
+    if (update_availability() && relayout) relayout();
   }
   // The validation box describes the pending buffer while one exists; refresh()
   // restores the committed summary when the buffer is applied or discarded.
   void show_pending_validation() {
     last_json_error = {};
-    if (pending == Pending::json) {
-      const auto text = std::string(json->value());
-      auto parsed = core::parse_automation_profile_json(text, app.session.document().profile());
-      if (const auto *failure = std::get_if<core::AutomationError>(&parsed)) {
-        show_json_error(text, *failure);
-        return;
-      }
-      validation
-          ->value(("Pending JSON: " +
-                   automation_validation_summary(
-                       std::optional<core::AutomationProfile>(
-                           std::get<core::AutomationProfile>(parsed)),
-                       app.session.document().profile()))
-                      .c_str());
+    const auto &document = app.session.document();
+    auto graph = document.automation();
+    JsonErrorLocation where;
+    const auto refusal = compose_pending(document.profile(), graph, where);
+    if (!where.message.empty()) {
+      show_json_error(std::move(where));
       return;
     }
-    validation->value("Pending changes are not applied yet.");
+    const std::string text =
+        refusal ? "Pending changes are not applied: " + *refusal
+        : pending == Pending::json
+            ? "Pending JSON: " + automation_validation_summary(graph, document.profile())
+            : "Pending changes are not applied yet.";
+    validation->value(text.c_str());
   }
-  void show_json_error(const std::string_view text, const core::AutomationError &failure) {
-    last_json_error = locate_json_error(text, failure);
+  // One pending buffer at a time: typing in both views would leave two texts
+  // that each replace the other, so the view without it is read-only.
+  // Returns whether a reason line changed and the window needs a new layout.
+  bool update_availability() {
+    const auto &document = app.session.document();
+    const std::string blocked =
+        document.automation_state() == platform::ModuleSidecarState::invalid
+            ? "The unreadable automation module is preserved; editing is blocked." : "";
+    const std::string basic_lock =
+        pending == Pending::json
+            ? "The JSON has unapplied changes; apply them, or close and discard them, to edit here."
+            : blocked;
+    const std::string json_lock =
+        pending == Pending::basic
+            ? "The Basic view has unapplied changes; apply them, or close and discard them, to edit here."
+            : blocked;
+    const bool edit = basic_lock.empty();
+    // Pending fields stay readable when their automation or rule has gone.
+    const auto edited = pending == Pending::basic ? pending_base.selection : selection;
+    for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{automations, nodes, palette, apply})
+      enable(*widget, edit);
+    enable(*name, edit && edited.automation >= 0);
+    enable(*enabled, edit && edited.automation >= 0);
+    enable(*properties, edit && edited.rule >= 0);
+    enable(*action_fields, edited.action >= 0);
+    enable(*remove, edit && selection.automation >= 0);
+    enable(*erase, edit && selection.rule >= 0);
+    if (retry) enable(*retry, selection.automation >= 0 && !document.path().empty());
+    enable(*json, json_lock.empty());
+    enable(*json_validate, json_lock.empty());
+    for (auto *locked : {apply, remove, erase}) accessibility::describe_with_tooltip(*locked, basic_lock);
+    accessibility::describe_with_tooltip(*json_validate, json_lock);
+    for (const auto &[label, field] : keyed_labels) enable(*label, field->active() != 0);
+
+    auto create_refusal = blocked;
+    if (create_refusal.empty())
+      create_refusal = preset_unavailable(document.profile(),
+                                          static_cast<AutomationPreset>(std::max(0, preset->value())))
+                           .value_or("");
+    auto add_refusal = basic_lock;
+    if (add_refusal.empty() && selection.automation < 0)
+      add_refusal = "Create an automation before adding to it.";
+    if (const auto *entry = automation_palette_entry(palette->value()); entry && add_refusal.empty())
+      add_refusal = palette_unavailable(document.profile(), document.automation(), selection, *entry)
+                        .value_or("");
+    bool changed = explain(*create, *create_reason, create_refusal);
+    changed = explain(*add, *add_reason, add_refusal) || changed;
+    return explain(*json_apply, *json_reason, json_lock) || changed;
+  }
+  void show_json_error(JsonErrorLocation location) {
+    last_json_error = std::move(location);
     validation->value(((pending != Pending::none ? "Pending JSON is invalid and not applied: "
                                                  : "Invalid automation JSON: ") +
                        last_json_error.message).c_str());
   }
   bool select_json_error() {
     if (!last_json_error.begin || !last_json_error.end) return false;
+    // Save can refuse the JSON while another view shows.
+    if (current_view != 2) {
+      view->value(2);
+      switch_view();
+    }
     const auto bound = static_cast<std::size_t>(json->size());
     json->take_focus();
     json->insert_position(static_cast<int>(std::min(*last_json_error.end, bound)),
@@ -574,9 +537,34 @@ struct LinuxAutomationEditor::Impl {
   // For something the user asked for. Autosave and typing elsewhere only report
   // the error; taking the focus then would redirect the next key.
   [[nodiscard]] bool apply_requested() { return app.apply_fields(false, true); }
+  void discard() {
+    drop_pending();
+    refresh();
+    app.module_fields_changed(false);
+  }
+  // Asked before anything here that would lose the pending text: closing,
+  // another row, or a command that changes the graph. False keeps editing.
+  [[nodiscard]] bool settle_pending() {
+    if (pending == Pending::none) return true;
+    PromptRequest request;
+    request.owner = page->window();
+    request.title = "Unapplied changes";
+    request.text = "These automation changes are not applied yet.";
+    request.buttons = {"Apply changes", "Discard", "Cancel"};
+    asking = true;
+    const auto decision = run_prompt(request).button;
+    asking = false;
+    if (decision == 0) {
+      if (!apply_requested()) return false;
+      app.module_fields_changed(false); // the text may equal the stored one
+      return true;
+    }
+    if (decision != 1) return false;
+    discard();
+    return true;
+  }
   void accept_pending() {
-    pending = Pending::none;
-    accepted = {};
+    drop_pending();
     for (auto *field : {name, rule_id, source, priority, target, value,
                         static_cast<Fl_Input *>(json)})
       if (Fl::focus() == field) accepted = {field, field->value(), std::nullopt};
@@ -589,11 +577,17 @@ struct LinuxAutomationEditor::Impl {
     }
     field.value(text.c_str());
   }
+  void fill_node(const AutomationNodeFields &fields) {
+    fill(*rule_id, fields.rule_id); event->value(fields.event_index);
+    fill(*source, fields.source_filter); fill(*priority, fields.priority);
+    action->value(fields.action_kind_index); fill(*target, fields.target);
+    fill(*value, fields.value); repeating->value(fields.repeating);
+  }
   void validate_json() {
     const std::string_view text(json->value());
     const auto parsed = core::parse_automation_profile_json(text, app.session.document().profile());
     if (const auto *failure = std::get_if<core::AutomationError>(&parsed)) {
-      show_json_error(text, *failure);
+      show_json_error(locate_json_error(text, *failure));
       (void)select_json_error();
     } else {
       last_json_error = {};
@@ -606,7 +600,8 @@ struct LinuxAutomationEditor::Impl {
   }
   void describe() {
     app.redraw_preview();
-    const auto text = simulator.describe(assertions->value());
+    const auto text = simulator_fault.empty() ? simulator.describe(assertions->value())
+                                              : simulator_fault;
     state->value(text.c_str());
     fl_font(state->textfont(), state->textsize());
     int width = 725 - 12;  // fl_measure wraps to a non-zero preset width
@@ -629,12 +624,68 @@ struct LinuxAutomationEditor::Impl {
     empty.profile_id = document.profile().id;
     return automation_graph_json(std::optional<core::AutomationProfile>(std::move(empty)));
   }
-  void rewind() {
+  // The simulator runs the pending text, so a graph can be tried before Apply.
+  [[nodiscard]] SimulatorSource simulator_source() const {
+    if (pending == Pending::none) return {current_graph_json(), {}};
+    const auto &document = app.session.document();
+    if (pending == Pending::json) {
+      const std::string_view text(json->value());
+      auto parsed = core::parse_automation_profile_json(text, document.profile());
+      if (std::holds_alternative<core::AutomationError>(parsed)) return {std::string(text), {}};
+      // As the document would write it: applying the same graph keeps the progress.
+      return {automation_graph_json(std::optional<core::AutomationProfile>(
+                  std::get<core::AutomationProfile>(std::move(parsed)))), {}};
+    }
+    auto graph = document.automation();
+    JsonErrorLocation unused;
+    if (auto refusal = compose_pending(document.profile(), graph, unused))
+      return {{}, std::move(*refusal)};
+    return {automation_graph_json(graph), {}};
+  }
+  void rewind(const StatusVoice voice = StatusVoice::announced) {
     stop();
-    const auto result = simulator.reset(current_graph_json(), app.session.document().profile());
-    if (result.error) message(StatusKind::failure, "Simulator unavailable: " + *result.error);
-    else if (result.seeded) trace.record(*result.seeded);
+    simulated_source = simulator_source();
+    simulated_profile = app.session.document().profile();
+    // Without a graph the reset fails, which clears the last run and keeps the events.
+    const auto result = simulator.reset(simulated_source->graph, *simulated_profile);
+    simulator_fault = !simulated_source->refusal.empty() ? simulated_source->refusal
+                                                         : result.error.value_or("");
+    if (!simulator_fault.empty()) {
+      if (pending != Pending::none)
+        simulator_fault = "The pending changes are invalid, so nothing runs. " + simulator_fault;
+      message(StatusKind::failure, "Simulator unavailable: " + simulator_fault, voice);
+    } else if (result.seeded) {
+      record_root(*result.seeded);
+    }
     describe();
+  }
+  // Unchanged data keeps the progress; another graph or base profile rewinds.
+  void sync_simulator() {
+    if (simulated_source != simulator_source() || !simulated_profile ||
+        *simulated_profile != app.session.document().profile())
+      rewind(StatusVoice::changed); // follows typing in the main window too
+  }
+  // Pending text stays in its own view's controls, and a recording goes on.
+  void switch_view() {
+    stop();
+    current_view = view->value();
+    if (current_view == 1) sync_simulator();
+    app.redraw_preview();
+    show_view();
+  }
+  void clear_simulator() {
+    trace.clear();
+    simulator.clear();
+    simulator_fault.clear();
+    simulated_source.reset();
+    simulated_profile.reset();
+  }
+  // Another base profile can make pending text valid or invalid.
+  void profile_changed() {
+    if (pending == Pending::none) return;
+    show_pending_validation();
+    if (update_availability() && relayout) relayout();
+    if (current_view == 1) sync_simulator();
   }
   // Empty copy plus its accessible description apply only while the list
   // is empty; any other state clears both so nothing stale survives.
@@ -642,17 +693,13 @@ struct LinuxAutomationEditor::Impl {
     list.set_empty_state(copy != nullptr && list.size() == 0 ? copy : nullptr);
   }
   void refresh() {
-    if (pending != Pending::none) return;
     stop();
-    if (retry) retry->deactivate();
     last_json_error = {};
     if (!app.session.has_document()) {
       stop_live();
       profile_id.clear();
-      simulated_graph.clear();
-      simulated_profile.reset();
-      trace.clear();
-      simulator.clear();
+      drop_pending();
+      clear_simulator();
       json->value(""); state->value(""); validation->value("");
       automations->clear(); nodes->clear(); rows.clear();
       apply_empty_state(*automations, nullptr);
@@ -666,24 +713,23 @@ struct LinuxAutomationEditor::Impl {
       stop_live();
       profile_id = document.profile().id;
       selection = {};
-      trace.clear();
-      simulator.clear();
-      simulated_graph.clear();
-      simulated_profile.reset();
+      clear_simulator();
     }
     const auto &graph = document.automation();
-    selection = clamp_selection(graph, selection);
-    if (selection.automation < 0 && graph && !graph->automations.empty())
+    // Pending fields belong to one rule, wherever a newer change moved it.
+    selection = pending == Pending::basic ? locate_pending(pending_base, graph)
+                                          : clamp_selection(graph, selection);
+    if (pending != Pending::basic && selection.automation < 0 && graph && !graph->automations.empty())
       selection = {0, -1, -1};
     automations->clear(); nodes->clear(); rows.clear();
     std::string name_text;
-    enabled->value(0);
+    bool enabled_value = false;
     if (graph) {
       for (const auto &item : graph->automations)
         automations->add_row(automation_label(item), profile_id + '\0' + item.id);
       if (selection.automation >= 0) {
         const auto &item = graph->automations[static_cast<std::size_t>(selection.automation)];
-        name_text = item.name; enabled->value(item.enabled);
+        name_text = item.name; enabled_value = item.enabled;
         if (!item.rules.empty()) rows = automation_node_rows(item);
         // Actions have no stable ID. Retire their positional keys on an
         // accepted edit, not when this projection is merely repainted.
@@ -702,33 +748,23 @@ struct LinuxAutomationEditor::Impl {
     for (std::size_t i = 0; i < rows.size(); ++i)
       if (rows[i].rule == selection.rule && rows[i].action == selection.action)
         nodes->value(static_cast<int>(i + 1));
-    if (selection.automation < 0) {
-      name->deactivate(); name_label->deactivate();
-      enabled->deactivate(); remove->deactivate(); add->deactivate();
-    } else {
-      name->activate(); name_label->activate();
-      enabled->activate(); remove->activate(); add->activate();
-    }
-    if (retry && selection.automation >= 0 && !document.path().empty()) retry->activate();
-    if (selection.rule < 0) { properties->deactivate(); erase->deactivate(); }
-    else { properties->activate(); erase->activate(); }
-    if (selection.action < 0) action_fields->deactivate();
-    else action_fields->activate();
-    const auto fields = graph ? automation_node_fields(*graph, selection) : AutomationNodeFields{};
-    fill(*name, name_text);
-    fill(*rule_id, fields.rule_id); event->value(fields.event_index);
-    fill(*source, fields.source_filter); fill(*priority, fields.priority);
-    action->value(fields.action_kind_index); fill(*target, fields.target);
-    fill(*value, fields.value); repeating->value(fields.repeating);
-    auto graph_json = current_graph_json();
-    fill(*json, display_lines(graph_json));
-    validation->value(automation_validation_summary(graph, document.profile()).c_str());
-    if (document.automation_state() == platform::ModuleSidecarState::invalid) {
-      basic->deactivate(); advanced->deactivate(); create->deactivate(); remove->deactivate();
-      validation->value("Unreadable automation module preserved; editing blocked.");
-    } else { basic->activate(); advanced->activate(); create->activate(); }
     const bool blocked =
         document.automation_state() == platform::ModuleSidecarState::invalid;
+    if (pending != Pending::basic) {
+      fill(*name, name_text); enabled->value(enabled_value);
+      fill_node(graph ? automation_node_fields(*graph, selection) : AutomationNodeFields{});
+    } else {
+      // These two need no Apply, so they must show what counts now.
+      auto typed = typed_fields();
+      follow_automation_fields(pending_base, typed, graph);
+      if (typed.name != name->value()) fill(*name, typed.name);
+      enabled->value(typed.enabled);
+    }
+    if (pending != Pending::json) fill(*json, display_lines(current_graph_json()));
+    if (pending != Pending::none) show_pending_validation();
+    else if (blocked) validation->value("Unreadable automation module preserved; editing blocked.");
+    else validation->value(automation_validation_summary(graph, document.profile()).c_str());
+    (void)update_availability(); // show_view() below lays the window out
     static constexpr EditorEmptyState unavailable{
         "Automation unavailable", "Editing is blocked; the unreadable module is preserved."};
     static constexpr EditorEmptyState no_automations{
@@ -740,48 +776,21 @@ struct LinuxAutomationEditor::Impl {
     apply_empty_state(*automations, blocked ? &unavailable : &no_automations);
     apply_empty_state(*nodes, blocked ? &unavailable
                                       : selection.automation < 0 ? &no_selection : &no_rules);
-    // Refreshing unchanged data preserves progress; graph or base edits rewind.
-    if (graph_json != simulated_graph || !simulated_profile ||
-        *simulated_profile != document.profile()) {
-      simulated_graph = std::move(graph_json);
-      simulated_profile = document.profile();
-      rewind();
-    }
+    // Unfinished text is no simulator failure until the simulator is shown.
+    if (pending == Pending::none || current_view == 1) sync_simulator();
     show_view();
   }
   std::optional<std::string> read_pending(const core::GameProfile &profile,
                                          std::optional<core::AutomationProfile> &graph) {
-    if (pending == Pending::none) return std::nullopt;
-    if (pending == Pending::json) {
-      const auto source_text = std::string(json->value());
-      auto parsed = core::parse_automation_profile_json(source_text, profile);
-      if (const auto *failure = std::get_if<core::AutomationError>(&parsed)) {
-        show_json_error(source_text, *failure);
-        return "Invalid automation JSON: " + last_json_error.message;
-      }
-      last_json_error = {};
-      graph = std::move(std::get<core::AutomationProfile>(parsed));
-      return std::nullopt;
-    }
-    const AutomationNodeFields fields{
-        .rule_id = rule_id->value(), .event_index = event->value(),
-        .source_filter = source->value(), .priority = priority->value(),
-        .action_kind_index = action->value(), .target = target->value(),
-        .value = value->value(), .repeating = repeating->value() != 0,
-        .advanced_value = std::string_view(value->value()) == advanced_expression_text};
-    if (!graph || selection.automation < 0 ||
-        static_cast<std::size_t>(selection.automation) >= graph->automations.size())
-      return "Select an automation first.";
-    auto &item = graph->automations[static_cast<std::size_t>(selection.automation)];
-    item.name = name->value();
-    item.enabled = enabled->value() != 0;
-    if (selection.rule >= 0)
-      return apply_automation_node_fields(*graph, selection, fields, fields.advanced_value);
-    return std::nullopt;
+    last_json_error = {};
+    JsonErrorLocation where;
+    auto refusal = compose_pending(profile, graph, where);
+    if (!where.message.empty()) show_json_error(std::move(where));
+    return refusal;
   }
   bool edit_graph(const std::function<AutomationEditResult(std::optional<core::AutomationProfile> &)> &edit,
                   const bool repair = false) {
-    if (!apply_requested()) return false;
+    if (!settle_pending() || !app.apply_fields()) return false;
     auto next = selection;
     const auto error = app.session.edit_automation([&](auto &graph) -> std::optional<std::string> {
       const auto result = edit(graph);
@@ -803,7 +812,7 @@ struct LinuxAutomationEditor::Impl {
     playback_timer.start(simulator_interval(speed->value()));
   }
   void trace_file(bool save) {
-    suspend();
+    stop();
     if (save && trace.empty()) { message(StatusKind::failure, "No trace to save."); return; }
     if (save && !confirm_prompt(nullptr, "Save simulator trace",
                                 "Trace files may contain user-authored strings or maps. Save?",
@@ -825,18 +834,13 @@ struct LinuxAutomationEditor::Impl {
     }
     auto &record = std::get<LoadedTrace>(loaded);
     simulator.load(record.events);
-    trace.assign(std::move(record.events), std::move(record.text));
+    if (!trace_client) trace.assign(std::move(record.events), std::move(record.text));
     rewind();
-    message(StatusKind::success, "Trace loaded as simulator roots.");
+    if (simulator.compiled()) message(StatusKind::success, "Trace loaded as simulator roots.");
   }
   void handle(Fl_Widget *widget) {
     if (!app.session.has_document()) return;
-    if (widget == view) {
-      const auto next = view->value();
-      if (!apply_requested()) { view->value(current_view); return; }
-      stop(); if (next != 3) stop_live();
-      current_view = next; show_view(); return;
-    }
+    if (widget == view) { switch_view(); return; }
     if (widget == trace_enabled) {
       if (!trace_enabled->value()) { stop_live(); return; }
       try {
@@ -845,6 +849,7 @@ struct LinuxAutomationEditor::Impl {
         trace.clear();
         trace_client = std::make_unique<AutomationTraceClient>(profile_id);
         trace_gap = false;
+        show_recording();
         trace_state->value("Connecting to authenticated local LayerD...");
         Fl::add_timeout(0.0, trace_tick, this);
       } catch (const std::exception &error) {
@@ -854,13 +859,16 @@ struct LinuxAutomationEditor::Impl {
     }
     if (widget == trace_replay) {
       if (trace.empty()) { message(StatusKind::failure, "No LayerD trace roots to replay."); return; }
-      stop_live();
       simulator.load(trace.events());
       current_view = 1; view->value(1); show_view(); rewind();
-      message(StatusKind::success, "LayerD trace copied to simulator. Local replay does not modify LayerD.");
+      if (simulator.compiled()) message(StatusKind::success, "LayerD trace copied to simulator. Local replay does not modify LayerD.");
       return;
     }
-    if (widget == preset || widget == palette || widget == sim_event) return;
+    if (widget == preset || widget == palette) {
+      if (update_availability() && relayout) relayout();
+      return;
+    }
+    if (widget == sim_event) return;
     if (widget == speed) { if (playing) { stop(); play->do_callback(); } return; }
     if (widget == create) {
       (void)edit_graph([&](auto &graph) {
@@ -870,6 +878,7 @@ struct LinuxAutomationEditor::Impl {
       return;
     }
     if (widget == remove || widget == erase) {
+      if (!settle_pending()) return;
       if (!confirm_prompt(nullptr, "Remove automation",
                           widget == remove ? "Remove this automation?" : "Remove this rule or action?",
                           "Remove")) return;
@@ -889,8 +898,17 @@ struct LinuxAutomationEditor::Impl {
     if (widget == automations || widget == nodes) {
       const int chosen = static_cast<Fl_Hold_Browser *>(widget)->value() - 1;
       const auto previous = selection;
-      if (!apply_requested()) {
+      const bool same =
+          chosen < 0 ||
+          (widget == automations
+               ? chosen == previous.automation
+               : static_cast<std::size_t>(chosen) < rows.size() &&
+                     rows[static_cast<std::size_t>(chosen)].rule == previous.rule &&
+                     rows[static_cast<std::size_t>(chosen)].action == previous.action);
+      // The row that holds the pending fields needs no question.
+      if (pending != Pending::none && (same || !settle_pending())) {
         automations->value(previous.automation + 1);
+        nodes->value(0);
         for (std::size_t i = 0; i < rows.size(); ++i)
           if (rows[i].rule == previous.rule && rows[i].action == previous.action)
             nodes->value(static_cast<int>(i + 1));
@@ -921,19 +939,26 @@ struct LinuxAutomationEditor::Impl {
     }
     if (widget == load_trace || widget == save_trace) { trace_file(widget == save_trace); return; }
     if (widget == reset) { rewind(); return; }
-    if (widget == step) { stop(); (void)simulator.step(breakpoint->value()); describe(); return; }
+    if (widget == step) {
+      stop();
+      if (!simulator.compiled()) rewind();
+      if (!simulator.compiled()) return; // rewind() said why
+      (void)simulator.step(breakpoint->value()); describe(); return;
+    }
     if (widget == event_add) {
       const int index = sim_event->value();
       if (index < 0 || static_cast<std::size_t>(index) >= core::automation_event_kinds.size()) return;
       const auto result = simulator.add_event(core::automation_event_kinds[static_cast<std::size_t>(index)],
                                                sim_source->value(), sim_fields->value());
       if (const auto *error = std::get_if<std::string>(&result)) message(StatusKind::failure, *error);
-      else { trace.record(std::get<core::AutomationEvent>(result)); message(StatusKind::success, "Synthetic event added."); }
+      else { record_root(std::get<core::AutomationEvent>(result)); message(StatusKind::success, "Synthetic event added."); }
       describe(); return;
     }
     if (widget == play) {
       if (playing) { stop(); return; }
-      if (!simulator.compiled() || simulator.position() >= simulator.events().size()) {
+      if (!simulator.compiled()) rewind();
+      if (!simulator.compiled()) return;
+      if (simulator.position() >= simulator.events().size()) {
         message(StatusKind::information, "Reset the simulator or add an event before playback."); return;
       }
       playing = true; play->copy_label(pause_label);
@@ -941,6 +966,7 @@ struct LinuxAutomationEditor::Impl {
       return;
     }
     set_pending(widget == json ? Pending::json : Pending::basic);
+    if (widget == enabled) commit_automation_fields();
   }
 };
 
@@ -984,7 +1010,7 @@ private:
 class AutomationWindow final : public kit::DialogWindow {
 public:
   explicit AutomationWindow(LinuxAutomationEditor &editor)
-      : DialogWindow(1, 1, "Automation — LayerE") {
+      : DialogWindow(1, 1, window_caption) {
     content_ = new AutomationContent;
     end();
     callback(close, &editor);
@@ -1062,12 +1088,13 @@ void LinuxAutomationEditor::show() {
   if (!Fl::focus() || Fl::focus()->window() != window_.get()) window_->close_button().take_focus();
 }
 void LinuxAutomationEditor::close() {
-  if (has_pending() && !impl_->apply_requested()) return;
+  if (impl_ && !impl_->settle_pending()) return;
   hide();
 }
 void LinuxAutomationEditor::hide() {
   if (impl_) impl_->suspend();
   if (window_) window_->hide();
+  app_.redraw_preview(); // it shows the simulator only while this window does
 }
 bool LinuxAutomationEditor::shown() const { return window_ && window_->shown() != 0; }
 Fl_Window *LinuxAutomationEditor::window() const { return window_.get(); }
@@ -1076,11 +1103,14 @@ void LinuxAutomationEditor::refresh() {
   if (!app_.session.has_document()) { hide(); return; }
   impl_->refresh();
 }
+void LinuxAutomationEditor::profile_changed() {
+  if (impl_) impl_->profile_changed();
+}
 bool LinuxAutomationEditor::has_pending() const {
   return impl_ && impl_->pending != Impl::Pending::none;
 }
 void LinuxAutomationEditor::discard_pending() {
-  if (impl_) impl_->pending = Impl::Pending::none;
+  if (impl_) impl_->drop_pending();
 }
 void LinuxAutomationEditor::accept_pending() {
   if (impl_) impl_->accept_pending();
@@ -1100,7 +1130,7 @@ std::optional<std::string> LinuxAutomationEditor::read_pending(
 void LinuxAutomationEditor::stop() { if (impl_) impl_->suspend(); }
 std::optional<SimulatorPanelPreview>
 LinuxAutomationEditor::panel_preview(const std::string_view panel_id) const {
-  if (!impl_ || impl_->current_view != 1 || !app_.session.has_document() ||
+  if (!shown() || !impl_ || impl_->current_view != 1 || !app_.session.has_document() ||
       !impl_->simulated_profile ||
       *impl_->simulated_profile != app_.session.document().profile()) return std::nullopt;
   return impl_->simulator.panel_preview(panel_id);

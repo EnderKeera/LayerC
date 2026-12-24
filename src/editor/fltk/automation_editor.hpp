@@ -26,14 +26,17 @@ public:
   [[nodiscard]] Fl_Group *group() const;
   // Builds the controls on first use, then shows and raises the tool window.
   void show();
-  // Close, Esc and the window's close box: applies pending fields first and
-  // keeps the window open, reporting the failure, when they are invalid.
+  // Close, Esc and the window's close box: asks what to do with pending text.
+  // Discard always closes, however invalid the text is.
   void close();
-  // Stops playback and the live trace, then hides without applying.
+  // Stops playback and the live trace, then hides; pending text stays pending.
   void hide();
   [[nodiscard]] bool shown() const;
   [[nodiscard]] Fl_Window *window() const;
   void refresh();
+  // The main window accepted a profile edit: pending text is checked against it.
+  void profile_changed();
+  // Typed here, but in the document only after Apply or Save.
   [[nodiscard]] bool has_pending() const;
   void discard_pending();
   // The pending buffer is now in the document. The focused field keeps its text.

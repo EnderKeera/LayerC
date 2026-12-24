@@ -466,9 +466,11 @@ void linux_editor_pending_automation_status_contracts() {
              std::string(validation.value()) == pending_text,
          "a refused apply keeps the pending-buffer text visible");
   app.refresh();
-  expect(std::string_view(json.value()) == "{" && app.command_enabled(editor::EditorCommand::undo) &&
-         app.session.edit_generation() == generation, "repaint does not discard unfinished JSON");
-  app.command(editor::EditorCommand::undo);
+  expect(std::string_view(json.value()) == "{" && !app.command_enabled(editor::EditorCommand::undo) &&
+         app.session.edit_generation() == generation,
+         "repaint does not discard unfinished JSON, which is no undo step");
+  editor::EditorAppTestAccess::automation(app)->discard_pending();
+  app.refresh();
   const auto &document = app.session.document();
   expect(std::string(validation.value()) ==
              editor::automation_validation_summary(document.automation(),
@@ -782,8 +784,9 @@ void automation_validate_json_is_a_dry_run() {
          json.value() == text && std::string_view(width->value()) == "bad",
          "invalid panel width cannot partially accept automation");
   width->value("333");
-  app.field_changed(width);
-  expect(app.session.document().automation() == edited, "correcting width accepts both buffers");
+  automation_control<Fl_Button>(app, "Validate / Appl&y JSON").do_callback();
+  expect(app.session.document().automation() == edited && !Access::pending(app),
+         "Apply with the corrected width accepts both buffers");
   app.command(editor::EditorCommand::undo);
   expect(app.session.document().automation() == original && previous == width->value(),
          "one undo restores both buffers");

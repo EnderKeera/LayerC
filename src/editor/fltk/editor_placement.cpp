@@ -11,6 +11,9 @@
 
 #include <FL/Fl_Button.H>
 
+#include <algorithm>
+#include <utility>
+
 namespace layerc::editor {
 
 void EditorApp::show_tasks(const std::string &reason, const TaskRequest request) {
@@ -27,6 +30,7 @@ void EditorApp::show_tasks(const std::string &reason, const TaskRequest request)
           return session.document().profile().game;
         },
         .scan = {},
+        .scanned = [this](const std::vector<TaskCandidate> &tasks) { remember_scan(tasks); },
         .pick_starting = [this]() -> std::optional<std::string> {
           (void)cancel_direct_drag();
           if (direct_drag_settled()) return std::nullopt;
@@ -39,6 +43,14 @@ void EditorApp::show_tasks(const std::string &reason, const TaskRequest request)
   tasks_window->show(reason, request);
 }
 
+bool EditorApp::hide_tasks() {
+  if (!tasks_window || !tasks_window->shown()) return false;
+  tasks_window->hide();
+  return true;
+}
+
+void EditorApp::restore_tasks() { show_tasks(); }
+
 void EditorApp::use_task(const TaskCandidate &task, const bool exact_path) {
   if (!session.has_document()) { report(StatusKind::failure, "Open or create a profile first."); return; }
   TaskApplied applied;
@@ -50,6 +62,7 @@ void EditorApp::use_task(const TaskCandidate &task, const bool exact_path) {
     }, true);
     changed(error);
     if (error) return;
+    remember_tasks({task});
   } else {
     applied = {StatusKind::failure, false,
                "Could not read the requested executable. Choose another application or browse to it."};
@@ -61,6 +74,29 @@ void EditorApp::use_task(const TaskCandidate &task, const bool exact_path) {
 bool EditorApp::placement_active() const {
   return placement_ && session.has_document() &&
          session.document().profile().id == placement_profile_;
+}
+
+void EditorApp::remember_tasks(std::vector<TaskCandidate> tasks) {
+  known_tasks_ = std::move(tasks);
+  preview->redraw();
+}
+
+void EditorApp::remember_scan(std::vector<TaskCandidate> tasks) {
+  // A game may also own helper windows, hidden or without a title. Only the
+  // user's own choice may give the preview the shape of one of those.
+  std::erase_if(tasks, [](const TaskCandidate &task) { return task.hidden || task.title.empty(); });
+  remember_tasks(std::move(tasks));
+}
+
+const TaskCandidate *EditorApp::preview_target() const {
+  if (placement_active()) return &*placement_;
+  if (!session.has_document()) return nullptr;
+  const auto &game = session.document().profile().game;
+  if (game.global) return nullptr;
+  const auto found = std::ranges::find_if(known_tasks_, [&](const TaskCandidate &task) {
+    return task.width > 0 && task.height > 0 && task_matches(task, game);
+  });
+  return found == known_tasks_.end() ? nullptr : &*found;
 }
 
 void EditorApp::position_command() {
@@ -88,6 +124,7 @@ std::optional<TaskCandidate> EditorApp::window_target(const TaskRequest request)
     show_tasks({}, request);
     return std::nullopt;
   }
+  remember_scan(tasks);
   auto game = session.document().profile().game;
   std::size_t matches = 0;
   for (const auto &task : tasks)
@@ -131,6 +168,7 @@ void EditorApp::position_on(const TaskCandidate &task) {
   if (on_window_edit_sessions() && !begin_on_window(task)) return;
   placement_ = task;
   placement_profile_ = session.document().profile().id;
+  remember_tasks({task});
   if (tasks_window) tasks_window->hide();
   update_position_button();
   preview->redraw();

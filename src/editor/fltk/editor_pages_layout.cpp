@@ -4,6 +4,7 @@
 
 #include "editor_style.hpp"
 #include "main_layout.hpp"
+#include "kit/color_button.hpp"
 #include "kit/number_field.hpp"
 
 #include <FL/Fl_Box.H>
@@ -214,6 +215,7 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
   fields.pair(bar_width_, bar_height_);
   fields.pair(fill_, background_);
   fields.pair(border_, text_color_);
+  fields.button_row({color_buttons_[0], color_buttons_[1], color_buttons_[2], color_buttons_[3]});
   const int gap_d = gap();
   // A check button draws its box, a gap, then the label inside the widget;
   // the widget must be at least box + gap + measured label wide or the

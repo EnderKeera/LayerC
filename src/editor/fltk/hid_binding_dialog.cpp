@@ -8,6 +8,7 @@
 #include "kit/layout.hpp"
 #include "kit/keyed_list_browser.hpp"
 #include "profile_mutations.hpp"
+#include "steady_timeout.hpp"
 #include "layerc/core/hid.hpp"
 
 #include <FL/Fl.H>
@@ -18,12 +19,16 @@
 #include <FL/Fl_Input.H>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <string_view>
 
 namespace layerc::editor {
 namespace {
+
+// Windows reports one plugged device several times.
+constexpr auto device_refresh_delay = std::chrono::milliseconds(250);
 
 constexpr char system_warning[] =
     "Keyboard and mouse devices require the advanced "
@@ -155,21 +160,15 @@ class HidBindingDialog final : public kit::DialogWindow {
     }
 
     void scan(const bool speak) {
+      refresh_timer_.cancel();
+      devices_stale_ = false;
       forget_control();
-      // Device names need not be unique. Only a rescan replaces this snapshot.
-      devices_->clear();
-      const auto scan_key = std::to_string(++scan_revision_) + ':';
-      for (const auto &name : capture_.scan(include_system_->value() != 0))
-        devices_->add_row(name, scan_key + std::to_string(devices_->size()));
-      if (devices_->size() != 0) devices_->value(1);
+      list(capture_.scan(include_system_->value() != 0), 0);
       update_controls();
-      if (devices_->size() == 0) {
-        status(StatusKind::information,
-               "No matching devices. Connect a device and press Refresh devices.", speak);
-      } else {
-        status(StatusKind::information, "Choose a device and press Capture.", speak);
-      }
+      prompt("Choose a device and press Capture.", speak);
     }
+
+    void devices_changed() { refresh_timer_.start(device_refresh_delay); }
 
     void forget_control() {
       capture_.stop();
@@ -250,8 +249,48 @@ class HidBindingDialog final : public kit::DialogWindow {
     Fl_Button *apply_{};
 
   private:
+    void list(std::vector<std::string> names, const std::size_t selected) {
+      // Device names need not be unique. Only a rescan replaces this snapshot.
+      devices_->clear();
+      const auto scan_key = std::to_string(++scan_revision_) + ':';
+      for (const auto &name : names)
+        devices_->add_row(name, scan_key + std::to_string(devices_->size()));
+      if (devices_->size() != 0) devices_->value(static_cast<int>(selected) + 1);
+      names_ = std::move(names);
+    }
+
+    void prompt(const char *text, const bool speak) {
+      status(StatusKind::information,
+             devices_->size() == 0
+                 ? "No matching devices. Connect a device and press Refresh devices."
+                 : text,
+             speak);
+    }
+
+    // A device came or went. The selection and a finished capture stay while
+    // their device does.
+    void refresh_devices() {
+      devices_stale_ = listening_;
+      if (listening_) return;
+      const auto selected = devices_->value() > 0
+                                ? std::optional(static_cast<std::size_t>(devices_->value() - 1))
+                                : std::nullopt;
+      auto rows = capture_.rescan(include_system_->value() != 0, selected);
+      if (rows.selected == selected && rows.names == names_) return;
+      list(std::move(rows.names), rows.selected.value_or(0));
+      const bool captured = control_.has_value();
+      if (selected && !rows.selected) forget_control();
+      update_controls();
+      if (selected && rows.selected) return;
+      prompt(!selected ? "Choose a device and press Capture."
+             : captured ? "The captured device was disconnected. Capture again."
+                        : "The selected device was disconnected. Choose a device and press Capture.",
+             true);
+    }
+
     void select_device() {
       forget_control();
+      if (devices_stale_) devices_changed();
       update_controls();
       status(StatusKind::information, "Press Capture for the selected device.", false);
     }
@@ -269,6 +308,7 @@ class HidBindingDialog final : public kit::DialogWindow {
         if (starting_) updated_during_start_ = true;
         listening_ = update.listening;
         control_ = update.control;
+        if (!listening_ && devices_stale_) devices_changed();
         if (axis()) {
           threshold_->value(
               std::to_string(static_cast<int>(std::lround(control_->threshold * 100.0)))
@@ -387,6 +427,9 @@ class HidBindingDialog final : public kit::DialogWindow {
     Fl_Box *system_note_{};
     kit::KeyedListBrowser *devices_{};
     std::size_t scan_revision_{};
+    std::vector<std::string> names_;
+    SteadyTimeout refresh_timer_{[this] { refresh_devices(); }};
+    bool devices_stale_{};
     Fl_Button *refresh_{};
     Fl_Button *listen_{};
     EditorStatusMark *status_mark_{};
@@ -448,7 +491,14 @@ public:
     content_->scan(false);
   }
 
-  ~HidBindingDialog() override { capture_.stop(); }
+  ~HidBindingDialog() override {
+    capture_.stop();
+    capture_.watch({});
+  }
+
+  void watch_devices() {
+    capture_.watch([this] { content_->devices_changed(); });
+  }
 
   void hide() override {
     content_->stop_capture();
@@ -479,6 +529,7 @@ bool capture_hid_binding(HidBindingCapture &capture, const EditorAppearance &app
   apply_editor_appearance(appearance, dialog);
   dialog.show();
   dialog.refit();
+  dialog.watch_devices();
   while (dialog.shown()) Fl::wait();
   return dialog.accepted();
 }

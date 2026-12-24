@@ -1,6 +1,7 @@
 #include "editor_app.hpp"
 #include "diagnostics_window.hpp"
 #include "tasks_window.hpp"
+#include "panel_items.hpp"
 #include "profile_edit.hpp"
 #include "profile_mutations.hpp"
 #include "binding_capture.hpp"
@@ -129,15 +130,23 @@ std::optional<std::size_t> EditorApp::panel_index() const {
   return std::nullopt;
 }
 std::string editor_window_title(const std::optional<std::string_view> profile_name,
-                                const bool dirty) {
+                                const bool dirty, const bool draft) {
   std::string title = "LayerE — ";
   title += editor_product_line();
-  if (profile_name) {
+  if (!profile_name) return title;
+  if constexpr (windows_editor_keys) {
+    // The name first, as in the Win32 editor: a taskbar button cuts the end off.
+    std::string named = dirty ? "* " : "";
+    named += profile_name->empty() ? std::string_view("Untitled profile") : *profile_name;
+    if (draft) named += " (unsaved)";
+    return named + " — " + title;
+  } else {
     title += " — ";
     title += *profile_name;
+    if (draft) title += " (unsaved)";
     if (dirty) title += " *";
+    return title;
   }
-  return title;
 }
 
 void EditorApp::report(const StatusKind kind, std::string text, const StatusVoice voice) {
@@ -146,7 +155,8 @@ void EditorApp::report(const StatusKind kind, std::string text, const StatusVoic
   render_status();
   const auto title = session.has_document()
       ? editor_window_title(session.document().profile().name,
-                            pending_fields() || session.has_unsaved_changes())
+                            unsaved_fields() || session.has_unsaved_changes(),
+                            session.is_draft())
       : editor_window_title();
   window.copy_label(title.c_str());
   status_pane_->set_history(session.can_undo() || pending_fields(),
@@ -196,7 +206,7 @@ void EditorApp::render_status() {
   status_pane_->set_status(kind, warnings + status_text_);
 }
 
-void EditorApp::query_status() {
+bool EditorApp::query_status() {
   auto state = query_daemon_status();
   daemon_text_ = state.summary();
   daemon_kind_ = state.kind();
@@ -208,6 +218,7 @@ void EditorApp::query_status() {
     if (!capability.reasons.empty()) capability_text_ += " (" + capability.reasons + ")";
   }
   update_daemon_status();
+  return state.running;
 }
 
 void EditorApp::set_visual_status(std::string text) {
@@ -226,13 +237,14 @@ void EditorApp::set_visual_status(std::string text) {
   update_daemon_status();
 }
 
-bool EditorApp::pending_fields() const {
+bool EditorApp::pending_fields() const { return main_pending_; }
+
+bool EditorApp::unsaved_fields() const {
   return main_pending_ || (automation && automation->has_pending());
 }
 
 void EditorApp::discard_fields() {
   main_pending_ = false;
-  if (automation) automation->discard_pending();
   refresh();
 }
 
@@ -241,12 +253,13 @@ void EditorApp::refresh() {
   fill_lists();
   refresh_forms();
   update_position_button();
+  publish_panel_selection();
   preview->redraw();
   update_menus();
 }
 
 bool EditorApp::apply_fields(const bool text_change, const bool automation_request) {
-  if (const auto error = apply_field_buffers(text_change)) {
+  if (const auto error = apply_field_buffers(text_change, {}, false, automation_request)) {
     // Repeated on every keystroke while the field stays invalid.
     report(StatusKind::failure, error->inline_number ? invalid_number_status : error->message,
            StatusVoice::changed);
@@ -254,6 +267,20 @@ bool EditorApp::apply_fields(const bool text_change, const bool automation_reque
     return false;
   }
   return true;
+}
+
+bool EditorApp::automation_text_accepted() {
+  if (!automation || !automation->has_pending()) return true;
+  const auto &document = session.document();
+  auto graph = document.automation();
+  auto refusal = automation->read_pending(document.profile(), graph);
+  if (!refusal)
+    refusal = item_variable_removal_error(document.profile(), document.automation(), graph);
+  if (!refusal) return true;
+  automation->report_refusal(*refusal);
+  report(StatusKind::failure, *refusal);
+  automation->select_json_error();
+  return false;
 }
 
 std::optional<std::string> EditorApp::edit_fields(const ProfileChange &change,
@@ -264,7 +291,8 @@ std::optional<std::string> EditorApp::edit_fields(const ProfileChange &change,
 }
 
 std::optional<FieldBufferError> EditorApp::apply_field_buffers(
-    const bool text_change, const ProfileChange &change, const bool replace_application) {
+    const bool text_change, const ProfileChange &change, const bool replace_application,
+    const bool with_automation) {
   if (!session.has_document()) return std::nullopt;
   auto candidate = session.document().profile();
   auto error = profile_page_->read(candidate, replace_application);
@@ -280,7 +308,7 @@ std::optional<FieldBufferError> EditorApp::apply_field_buffers(
     // A command may supply a missing field (notably the first application).
     // Validate only the final candidate, never publish one buffer at a time.
     if (change) change(candidate);
-    const bool joint = automation && automation->has_pending();
+    const bool joint = with_automation && automation && automation->has_pending();
     auto failure = joint
         ? session.edit_items([&](auto &profile, auto &graph) {
             profile = std::move(candidate);
@@ -298,6 +326,8 @@ std::optional<FieldBufferError> EditorApp::apply_field_buffers(
       if (joint) {
         automation->accept_pending();
         automation->refresh();
+      } else if (automation) {
+        automation->profile_changed();
       }
       return std::nullopt;
     }
@@ -312,9 +342,9 @@ std::optional<FieldBufferError> EditorApp::apply_field_buffers(
 void EditorApp::module_fields_changed(const bool pending) {
   // The Automation editor owns its pending state independently of the form.
   last_field_ = nullptr;
-  report(StatusKind::information, pending ? "Pending automation fields. Autosave validates them." : edit_status(),
+  report(StatusKind::information,
+         pending ? "Automation changes pending — Apply or Save keeps them." : edit_status(),
          StatusVoice::silent);
-  if (pending) schedule_autosave(true);
 }
 void EditorApp::field_changed(Fl_Widget *widget) {
   main_pending_ = true;
@@ -328,6 +358,34 @@ void EditorApp::field_changed(Fl_Widget *widget) {
   // Follows the typed colours even while another field is still invalid.
   panel_page_->update_contrast();
 }
+// Width, colors and the arrow keys act on the selected panel, so it has to be
+// one that shows the selected cooldown whenever there is one.
+void EditorApp::follow_cooldown() {
+  if (!session.has_document()) return;
+  const auto &panels = session.document().profile().panels;
+  const auto shows = [&](const layerc::core::Panel &panel) {
+    return panel_has_cooldown(panel, cooldown_id_);
+  };
+  if (const auto index = panel_index(); index && shows(panels[*index])) return;
+  if (const auto found = std::ranges::find_if(panels, shows); found != panels.end())
+    panel_id_ = found->id;
+}
+
+void EditorApp::follow_panel() {
+  const auto index = panel_index();
+  if (!index) return;
+  const auto &profile = session.document().profile();
+  const auto &panel = profile.panels[*index];
+  if (panel_has_cooldown(panel, cooldown_id_)) return;
+  for (const auto &id : panel_cooldown_members(panel)) {
+    if (std::ranges::find(profile.cooldowns, id, &layerc::core::CooldownDefinition::id) ==
+        profile.cooldowns.end())
+      continue;
+    cooldown_id_ = id;
+    return;
+  }
+}
+
 void EditorApp::selection_changed(Fl_Widget *widget) {
   const auto target = static_cast<Fl_Hold_Browser *>(widget)->value();
   if (target <= 0) return;
@@ -355,9 +413,12 @@ void EditorApp::selection_changed(Fl_Widget *widget) {
     cooldown_groups_shown_ = true;
     cooldown_groups_driven_ = false;
     cooldown_list = true;
+    follow_cooldown();
   }
-  if (panel_page_->owns_list(widget) && index < profile.panels.size())
+  if (panel_page_->owns_list(widget) && index < profile.panels.size()) {
     panel_id_ = profile.panels[index].id;
+    follow_panel();
+  }
   if (binding_page_->owns_list(widget) && index < profile.bindings.size())
     binding_index_ = target - 1;
   refresh_forms();
@@ -365,17 +426,21 @@ void EditorApp::selection_changed(Fl_Widget *widget) {
     apply_cooldown_group_visibility();
     relayout_main();
   }
+  publish_panel_selection();
   preview->redraw();
   menus->update();
 }
-bool EditorApp::save() {
+bool EditorApp::save(const bool with_automation) {
   if (!session.has_document()) { report(StatusKind::failure, "No profile is open."); return false; }
   if (saving_) return false;
   autosave_timer_.cancel();
   saving_ = true;
-  if (const auto error = apply_field_buffers()) {
+  if (const auto error = apply_field_buffers(false, {}, false, with_automation)) {
     saving_ = false;
     observed_generation_ = session.edit_generation();
+    // Only the automation text is refused, so the main window's own edits still
+    // get the autosave that was cancelled above.
+    if (error->automation && session.has_unsaved_changes()) (void)flush_autosave();
     report(StatusKind::failure, "Not saved. " + error->message);
     if (error->automation) automation->select_json_error();
     return false;
@@ -437,9 +502,12 @@ void EditorApp::close_window() {
   window.hide();
 }
 
-bool EditorApp::may_leave() {
-  if (!pending_fields() && !session.has_unsaved_changes()) return true;
-  if (!session.is_draft() && flush_autosave()) return true;
+bool EditorApp::may_leave(const bool keeps_automation) {
+  apply_held_anchors(); // they belong to the profile that is being left
+  // Autosave never writes pending automation text, so only the user can decide.
+  const bool ask_automation = !keeps_automation && automation && automation->has_pending();
+  if (!pending_fields() && !ask_automation && !session.has_unsaved_changes()) return true;
+  if (!session.is_draft() && flush_autosave() && !ask_automation) return true;
   autosave_timer_.cancel();
   PromptRequest request;
   request.owner = &window;
@@ -449,10 +517,14 @@ bool EditorApp::may_leave() {
   const auto decision = run_prompt(request).button;
   if (decision == 0) return save();
   if (decision != 1) return false;
-  if (session.is_draft()) session.close_document();
-  else if (const auto error = session.open_path(session.document().path())) {
-    report(StatusKind::failure, "Could not discard safely: " + *error); return false;
+  if (session.is_draft()) {
+    session.close_document();
+  } else if (pending_fields() || session.has_unsaved_changes()) {
+    if (const auto error = session.open_path(session.document().path())) {
+      report(StatusKind::failure, "Could not discard safely: " + *error); return false;
+    }
   }
+  if (automation) automation->discard_pending();
   discard_fields();
   return true;
 }

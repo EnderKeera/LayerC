@@ -8,6 +8,11 @@ struct GalleryHidCapture final : editor::HidBindingCapture {
   [[nodiscard]] std::vector<std::string> scan(const bool) override {
     return {"Fixture HID device"};
   }
+  [[nodiscard]] editor::HidDeviceRows rescan(const bool include_system,
+                                             std::optional<std::size_t> selected) override {
+    return {scan(include_system), selected};
+  }
+  void watch(std::function<void()>) override {}
   [[nodiscard]] std::optional<std::string> start(const std::size_t, Update next) override {
     layerc::core::HidControlBinding binding;
     binding.device.vendor_id = 1;

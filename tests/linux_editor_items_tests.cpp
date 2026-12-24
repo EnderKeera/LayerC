@@ -470,6 +470,9 @@ void disabled_action_reasons() {
   expect(reason(*remove, last) && shows(*line, last),
          "last panel item cannot be removed");
   const auto populate = [&](const std::size_t count) { populate_opaque_rows(app, count); };
+  // Adding the cooldown selected its own panel; the rows go to the first one.
+  Access::panels(app)->value(1);
+  Access::panels(app)->do_callback();
   populate(1);
   expect(reason(*edit, opaque) && reason(*remove, last) &&
              shows(*line, opaque + " " + std::string(last)),

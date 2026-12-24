@@ -23,7 +23,10 @@ class ProfileDocument;
 // Visual calibration is a platform service. Linux runs the in-process X11
 // dialog; Windows runs the bounded external layercal.exe against one
 // matching game window. Both accept through the same typed callback.
-enum class CalibrationEnd { cancelled, reported };
+// cancelled: declined before it opened; nothing is reported yet.
+// closed: the user left the open calibration without a result.
+// reported: refused or failed, and the reason is reported.
+enum class CalibrationEnd { cancelled, closed, reported };
 using CalibrationRunResult = std::variant<AcceptedCalibration, CalibrationEnd>;
 
 struct CalibrationHost {

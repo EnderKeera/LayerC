@@ -79,10 +79,11 @@ void linux_editor_black_accent_dialog_contracts() {
     apply->do_callback();
   });
   const auto reset_appearance = editor::edit_editor_appearance(*black, root, nullptr, nullptr);
-  expect(reset.delivered() && reset_appearance && !reset_appearance->accent && reset_empty,
-         "Reset all returns the preset accent as an absent choice");
-  expect(selection_rgb(*list) == Fl::get_color(fl_rgb_color(0x2C, 0x42, 0x3F)),
-         "the reset appearance previews the preset palette");
+  expect(reset.delivered() && reset_appearance && !reset_appearance->accent && reset_empty &&
+             reset_appearance->theme == editor::EditorTheme::copper,
+         "Reset all returns the default preset with its accent as an absent choice");
+  expect(selection_rgb(*list) == Fl::get_color(fl_rgb_color(0x4A, 0x39, 0x29)),
+         "the reset appearance previews the Copper palette");
 
   // Apply saves and keeps the dialog open; Cancel afterwards keeps what
   // Apply saved and drops only the later, unsaved edits.

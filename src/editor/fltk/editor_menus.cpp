@@ -219,7 +219,7 @@ std::vector<EditorWindow *> &keyboard_owners() {
 bool history_key() {
   const int key = Fl::event_key();
   return (Fl::event_state() & (FL_CTRL | FL_ALT | FL_META)) == FL_CTRL &&
-         (key == 'z' || key == 'y');
+         (key == 'z' || key == 'y') && !kit::altgr_types_text();
 }
 }
 EditorWindow::EditorWindow(EditorApp &app, int width, int height, const char *title)
@@ -331,6 +331,8 @@ int EditorWindow::dispatch(int event, Fl_Window *window) {
       if (ended_direct_drag && !Fl::grab() && !Fl::modal()) return 1;
     }
   }
+  // A character that no field took is still no shortcut, in any window.
+  if (event == FL_SHORTCUT && kit::altgr_types_text()) return 0;
   if (event == FL_KEYBOARD && history_key()) {
     const auto owner = std::find(owners.begin(), owners.end(), window);
     if (owner != owners.end() && (*owner)->document_shortcut()) return 1;
@@ -486,13 +488,24 @@ ContextBrowser::ContextBrowser(int x, int y, int width, int height, const char *
   tooltip(editor_empty_state(context_).hint);
 }
 
+void ContextBrowser::clear() {
+  kit::ListBrowser::clear();
+  tooltip(editor_empty_state(context_).hint);
+}
+
+void ContextBrowser::add(const char *text) {
+  kit::ListBrowser::add(text);
+  tooltip(nullptr);
+}
+
 std::string ContextBrowser::row_key(const int row) const {
   if (row < 1) return {};
   const auto index = static_cast<std::size_t>(row - 1);
   const auto &session = app_.session;
   if (context_ == EditorMenuContext::profiles) {
     const auto &profiles = session.profiles().profiles;
-    if (index >= profiles.size()) return {};
+    if (index >= profiles.size())
+      return session.is_draft() ? std::string("unsaved profile") : std::string{};
     return platform::path_to_utf8(profiles[index].path).value_or(profiles[index].profile.id);
   }
   if (!session.has_document()) return {};
@@ -551,7 +564,10 @@ int ContextBrowser::handle(int event) {
   if (row > 0) {
     if (context_ == EditorMenuContext::profiles) {
       const auto index = static_cast<std::size_t>(row - 1);
-      if (index >= app_.session.profiles().profiles.size()) return 1;
+      if (index >= app_.session.profiles().profiles.size()) {
+        app_.show_context_menu(context_, true); // the draft's row: already open
+        return 1;
+      }
       // A dirty-save prompt may resort the profile list. Pin the pathname,
       // rather than treating the old numeric row as authority afterward.
       const auto path = app_.session.profiles().profiles[index].path;

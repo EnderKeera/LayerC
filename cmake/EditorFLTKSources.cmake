@@ -40,6 +40,8 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
     src/editor/fltk/editor_on_window.cpp
     src/editor/fltk/tasks_window.cpp
     src/editor/fltk/automation_editor.cpp
+    src/editor/fltk/automation_layout.cpp
+    src/editor/fltk/automation_pending.cpp
     src/editor/fltk/visual_editor.cpp
     src/editor/fltk/editor_forms.cpp
     src/editor/fltk/editor_geometry.cpp

@@ -16,8 +16,9 @@ EXPECTED = {
                             "selected speed, stop at a rule breakpoint, and check a "
                             "variable assertion without changing the saved profile.",
     "automation-live-trace": "Record real fixture input through authenticated LayerD, "
-                             "save/load the collected trace, replay locally, stop on "
-                             "view departure, and report a disconnected daemon.",
+                             "keep recording in another view until switched off, "
+                             "save/load the collected trace, replay locally, and "
+                             "report a disconnected daemon.",
 }
 
 AUTOMATION = "Automation — LayerE"
@@ -115,7 +116,9 @@ class AutomationWalk:
         self.click(self.find("button", "New automation"), "automation-created")
         self.type_into("entry", "Automation name", "Native λ automation", "automation-renamed")
         self.automation_choice("Node palette", 5, "automation-variable-palette")
-        self.click(self.find("button", "Add node"), "automation-variable-added")
+        # The typed name is still pending, so the next command asks about it.
+        self.click(self.find("button", "Add node"), "automation-variable-asked")
+        self.press("Apply changes", "automation-variable-added")
         self.automation_choice("Starter preset", 0, "automation-blank-preset")
         self.click(self.find("button", "New automation"), "automation-temporary")
         self.click(self.find("button", "Remove automation"), "automation-remove-cancel-open")
@@ -252,13 +255,26 @@ class AutomationWalk:
         if counted is None:
             raise AssertionError(f"trace status reports no root count: {recorded!r}")
         roots = int(counted.group(1))
-        # Leaving the view while recording must end the daemon subscription.
-        self.automation_choice("Automation view", 1, "trace-departed")
+        # Recording goes on in another view, and the caption says so there.
+        self.automation_choice("Automation view", 1, "trace-other-view")
+        self.until(lambda n: self.window_open(AUTOMATION + " — live trace on", n),
+                   "the caption does not show the recording")
+        self.focus("LayerC Automation Fixture", "trace-game-other-view")
+        self.key("e", "trace-input-other-view")
+        self.focus(AUTOMATION, "trace-editor-other-view")
         self.automation_choice("Automation view", 3, "trace-returned")
+
+        def more_roots(nodes):
+            found = re.search(r"Roots: (\d+)",
+                              self.find("text", "Live trace status", nodes).get("text", ""))
+            return int(found.group(1)) if found and int(found.group(1)) > roots else None
+        roots = self.until(more_roots, "recording stopped in another view")
+        # active_walkthrough.py ends its recording bracket at this label.
+        self.click(self.find("check box", RECORD), "trace-departed")
         stopped = self.text("Live trace status")
         require(not self.find("check box", RECORD).get("checked", False)
                 and stopped == "Stopped. No LayerD subscription.",
-                f"leaving the view left live recording active: {stopped!r}")
+                f"switching recording off left it active: {stopped!r}")
         self.focus("LayerC Automation Fixture", "trace-game-after")
         self.key("e", "trace-input-after-stop")
         self.focus(AUTOMATION, "trace-editor-after")

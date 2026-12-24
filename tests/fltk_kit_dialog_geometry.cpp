@@ -4,6 +4,10 @@ namespace {
 class HidFixture final : public editor::HidBindingCapture {
 public:
   std::vector<std::string> scan(bool) override { return {"Fixture HID controller"}; }
+  editor::HidDeviceRows rescan(bool, const std::optional<std::size_t> selected) override {
+    return {scan(false), selected};
+  }
+  void watch(std::function<void()>) override {}
   Update update;
   std::optional<std::string> start(std::size_t, Update next) override {
     update = std::move(next); return std::nullopt;

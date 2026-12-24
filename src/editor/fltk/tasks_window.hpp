@@ -51,6 +51,8 @@ public:
     std::function<void(StatusKind, const std::string &)> report;
     std::function<std::optional<core::GameMatch>()> game_match;
     std::function<std::vector<TaskCandidate>(std::string &)> scan;
+    // Every window a scan found, before the list leaves any out.
+    std::function<void(const std::vector<TaskCandidate> &)> scanned;
     // Runs once the capture watch exists, before any grab (it ends Direct
     // drag). A reason means Pick does not start: the watch is dropped and no
     // grab is taken.
@@ -90,6 +92,10 @@ private:
   static void on_close(Fl_Widget *, void *);
   void activate_selected(TaskRequest action);
   void run_action(TaskRequest action, const TaskCandidate &task);
+  // Sets the exact path box from the open profile when the chooser opens, and
+  // when that profile's own setting changed since; otherwise the user's choice
+  // in the box stays.
+  void follow_exact_path(bool opening);
   void update_detail();
   void refit_frame();
   // Window-own status: failures raise the mark and announce; the public
@@ -118,6 +124,7 @@ private:
   Fl_Window *previous_grab_{};
   std::unique_ptr<PickCaptureWatch> capture_watch_;
   bool pick_was_shown_{};
+  bool profile_exact_path_{};
   std::optional<int> selection_error_row_;
   std::string scan_message_;
   bool scan_failed_{};

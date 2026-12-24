@@ -19,6 +19,12 @@ struct HidCaptureUpdate {
   std::string text;
 };
 
+struct HidDeviceRows {
+  std::vector<std::string> names;
+  // Where the device that was selected is now; empty once it has left.
+  std::optional<std::size_t> selected;
+};
+
 class HidBindingCapture {
 public:
   using Update = std::function<void(HidCaptureUpdate)>;
@@ -27,6 +33,13 @@ public:
   // Returns display names, in index order. Native handles and device paths
   // never leave the adapter. Refresh stops capture and forgets its result.
   [[nodiscard]] virtual std::vector<std::string> scan(bool include_system) = 0;
+  // Lists the devices again after one came or went. Unlike scan(), it keeps a
+  // finished capture. Not for use while listening.
+  [[nodiscard]] virtual HidDeviceRows rescan(bool include_system,
+                                             std::optional<std::size_t> selected) = 0;
+  // Reports connected and removed devices on the editor thread while the modal
+  // dialog is shown, several times for one change. An empty function ends it.
+  virtual void watch(std::function<void()> changed) = 0;
   // A successful start begins delivering updates after it returns.
   [[nodiscard]] virtual std::optional<std::string>
   start(std::size_t index, Update update) = 0;

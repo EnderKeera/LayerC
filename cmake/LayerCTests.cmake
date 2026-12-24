@@ -11,6 +11,10 @@ set(editor_widget_sources
     tests/linux_editor_widget_automation_tests.cpp
     tests/linux_editor_widget_visual_tests.cpp
     tests/linux_editor_dialog_tasks_tests.cpp
+    tests/linux_editor_dialog_parity_tests.cpp
+    tests/linux_editor_list_keys_tests.cpp
+    tests/linux_editor_automation_pending_tests.cpp
+    tests/linux_editor_selection_parity_tests.cpp
     tests/linux_editor_visual_contract_appearance_tests.cpp
     tests/fltk_kit_control_geometry.cpp
     tests/fltk_kit_dialog_geometry.cpp

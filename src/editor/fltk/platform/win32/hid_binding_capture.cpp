@@ -9,6 +9,7 @@
 #include <FL/Fl_Window.H>
 #include <FL/platform.H>
 #include <commctrl.h>
+#include <dbt.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -22,6 +23,7 @@ namespace layerc::editor {
 namespace {
 
 constexpr UINT_PTR hid_capture_subclass_id = 1;
+constexpr UINT_PTR hid_watch_subclass_id = 2;
 constexpr UINT max_raw_input_bytes = 1024U * 1024U;
 constexpr auto raw_header_bytes = static_cast<UINT>(sizeof(RAWINPUTHEADER));
 
@@ -52,21 +54,41 @@ bool collection_is_free(const USHORT page, const USHORT usage) {
 
 class WinHidBindingCapture final : public HidBindingCapture {
 public:
-  ~WinHidBindingCapture() override { stop(); }
+  ~WinHidBindingCapture() override {
+    stop();
+    unwatch();
+  }
 
   std::vector<std::string> scan(const bool include_system) override {
     stop();
     captured_.reset();
-    devices_ = platform::enumerate_raw_hid_devices();
-    if (!include_system) std::erase_if(devices_, system_class);
-    std::vector<std::string> names;
-    names.reserve(devices_.size());
-    for (const auto &device : devices_) {
-      auto label = platform::wide_to_utf8(device.product_name);
-      if (system_class(device)) label += " (system class)";
-      names.push_back(std::move(label));
-    }
-    return names;
+    return list(include_system);
+  }
+
+  HidDeviceRows rescan(const bool include_system,
+                       const std::optional<std::size_t> selected) override {
+    const auto path = selected && *selected < devices_.size() ? devices_[*selected].path
+                                                              : std::wstring{};
+    HidDeviceRows rows{.names = list(include_system), .selected = std::nullopt};
+    if (path.empty()) return rows;
+    const auto found = std::ranges::find_if(
+        devices_, [&](const auto &device) { return same_path(device.path, path); });
+    if (found != devices_.end())
+      rows.selected = static_cast<std::size_t>(found - devices_.begin());
+    return rows;
+  }
+
+  void watch(std::function<void()> changed) override {
+    unwatch();
+    auto *modal = Fl::modal();
+    const HWND window = modal && modal->shown() ? fl_xid(modal) : nullptr;
+    // Without it, Refresh devices still lists them.
+    if (!changed || window == nullptr ||
+        !SetWindowSubclass(window, watch_procedure, hid_watch_subclass_id,
+                           reinterpret_cast<DWORD_PTR>(this)))
+      return;
+    watched_ = window;
+    changed_ = std::move(changed);
   }
 
   std::optional<std::string> start(const std::size_t index, Update update) override {
@@ -149,6 +171,38 @@ public:
   }
 
 private:
+  std::vector<std::string> list(const bool include_system) {
+    devices_ = platform::enumerate_raw_hid_devices();
+    if (!include_system) std::erase_if(devices_, system_class);
+    std::vector<std::string> names;
+    names.reserve(devices_.size());
+    for (const auto &device : devices_) {
+      auto label = platform::wide_to_utf8(device.product_name);
+      if (system_class(device)) label += " (system class)";
+      names.push_back(std::move(label));
+    }
+    return names;
+  }
+
+  void unwatch() noexcept {
+    if (const auto window = std::exchange(watched_, nullptr))
+      (void)RemoveWindowSubclass(window, watch_procedure, hid_watch_subclass_id);
+    changed_ = {};
+  }
+
+  // Windows broadcasts this to every top-level window, so nothing has to be
+  // registered while no capture runs.
+  static LRESULT CALLBACK watch_procedure(const HWND window, const UINT message,
+                                          const WPARAM wparam, const LPARAM lparam,
+                                          UINT_PTR, const DWORD_PTR data) {
+    auto &self = *reinterpret_cast<WinHidBindingCapture *>(data);
+    if (message == WM_NCDESTROY)
+      self.unwatch();
+    else if (message == WM_DEVICECHANGE && wparam == DBT_DEVNODES_CHANGED && self.changed_)
+      self.changed_();
+    return DefSubclassProc(window, message, wparam, lparam);
+  }
+
   static bool focused(const HWND window) {
     auto *modal = Fl::modal();
     return modal && modal->shown() && fl_xid(modal) == window && owns_native_focus(window);
@@ -272,6 +326,8 @@ private:
   };
 
   HWND hwnd_{};
+  HWND watched_{};
+  std::function<void()> changed_;
   std::vector<platform::HidRawDevice> devices_;
   std::optional<platform::HidRawDevice> device_;
   std::map<std::uint8_t, std::vector<std::byte>> baselines_;

@@ -31,7 +31,6 @@ class Fl_Button;
 class Fl_Check_Button;
 class Fl_Choice;
 class Fl_Group;
-class Fl_Hold_Browser;
 class Fl_Input;
 class Fl_Multiline_Output;
 class Fl_Scroll;
@@ -98,7 +97,7 @@ public:
 private:
   EditorWindow window{*this, 1080, 790, nullptr};
   Fl_Scroll *content{};
-  Fl_Hold_Browser *profiles{};
+  ContextBrowser *profiles{};
   // 1x1 FL_NO_BOX first child of `content`, placed at the scroll origin on
   // every layout so Fl_Scroll never derives a negative position.
   Fl_Box *scroll_origin_{};
@@ -154,6 +153,11 @@ public:
   void panel_item_cooldown_selected(const std::string &cooldown_id);
   void panel_item_noncooldown_selected();
   void cooldown_selection_explicit();
+  // Moves the panel selection to one showing the selected cooldown, and back.
+  void follow_cooldown();
+  void follow_panel();
+  // Tells LayerD which bar to outline while it edits on the game window.
+  void publish_panel_selection();
   void sync_panel_item_cooldown_view();
   void redraw_preview();
   void fill_lists();
@@ -164,7 +168,8 @@ public:
   void report(StatusKind kind, std::string text,
               StatusVoice voice = StatusVoice::announced);
   void set_capture_exclusion_warning(std::string_view warning);
-  void query_status();
+  // Shows LayerD's current state; false while it does not answer.
+  bool query_status();
   // LayerD's visual recognition line; empty once its connection closes.
   void set_visual_status(std::string text);
   // The window was put back where the user left it, so fitting it to the screen
@@ -172,15 +177,28 @@ public:
   void keep_window_place() noexcept { window.keep_place(); }
   // Runs once the user has agreed to close, while the window still exists.
   void set_closing_handler(std::function<void()> handler) { closing_handler_ = std::move(handler); }
+  // Pending automation text only marks the profile unsaved; it never autosaves.
   void module_fields_changed(bool pending);
   void field_changed(Fl_Widget *widget);
   void selection_changed(Fl_Widget *widget);
-  // automation_request: the user asked for this in the Automation editor, so a
-  // refusal caused by its JSON may move the cursor to the error.
+  // automation_request: the user asked for this in the Automation editor, so it
+  // includes the pending automation text, and a refusal caused by its JSON may
+  // move the cursor to the error.
   [[nodiscard]] bool apply_fields(bool text_change = false, bool automation_request = false);
-  [[nodiscard]] bool save();
+  // Whether Save would take the pending automation text; reports why not.
+  [[nodiscard]] bool automation_text_accepted();
+  // Save includes the pending automation text, except where the user asked for
+  // something else to be kept.
+  [[nodiscard]] bool save(bool with_automation = true);
   [[nodiscard]] bool flush_autosave();
-  [[nodiscard]] bool may_leave();
+  // Calibration works on a copy, and its result is refused once the document
+  // has changed. Autosave and finished Direct drags wait until it ends. False,
+  // with the reason reported, while another calibration is open.
+  [[nodiscard]] bool begin_calibration();
+  void end_calibration();
+  // keeps_automation: the operation leaves this profile open, so pending
+  // automation text survives it and needs no question.
+  [[nodiscard]] bool may_leave(bool keeps_automation = false);
   void close_window();
   [[nodiscard]] bool command_enabled(EditorCommand action) const;
   void command(EditorCommand action);
@@ -197,21 +215,32 @@ public:
   // The game window the preview stands for while positioning on it.
   [[nodiscard]] bool placement_active() const;
   [[nodiscard]] const std::optional<TaskCandidate> &placement() const noexcept { return placement_; }
+  // The window whose shape the preview takes: the one being positioned on, else
+  // the last one found that matches this profile. Null without either.
+  [[nodiscard]] const TaskCandidate *preview_target() const;
   [[nodiscard]] std::optional<TaskCandidate> window_target(TaskRequest request);
   // One mismatch failure for the main status and, while shown, the
   // Detected Tasks window's transient selection error.
   void report_task_mismatch();
+  // Whether Detected tasks was shown.
+  bool hide_tasks();
+  // Shows Detected tasks again after what it was hidden for did not happen.
+  void restore_tasks();
 
 private:
   static constexpr auto invalid_number_status = "Not autosaved — finish the invalid field.";
   using ProfileChange = std::function<void(core::GameProfile &)>;
   [[nodiscard]] std::optional<FieldBufferError> apply_field_buffers(
       bool text_change = false, const ProfileChange &change = {},
-      bool replace_application = false);
+      bool replace_application = false, bool with_automation = false);
   [[nodiscard]] std::optional<std::string> edit_fields(const ProfileChange &change,
                                                        bool replace_application = false);
   void accept_capture(const std::string &id, const core::InputChord &chord);
+  // The main window's own unaccepted text. Pending automation text is separate:
+  // it blocks no edit, undo or command here.
   [[nodiscard]] bool pending_fields() const;
+  // Any typed text that is not in the document yet, automation included.
+  [[nodiscard]] bool unsaved_fields() const;
   void discard_fields();
   EditorApp(SteadyTimeout::Now now, SteadyTimeout::Scheduler scheduler);
   const SteadyTimeout::Now timer_now_;
@@ -271,6 +300,10 @@ private:
   void update_position_button();
   std::optional<TaskCandidate> placement_;
   std::string placement_profile_;
+  // From the last scan or the window last chosen, for preview_target().
+  std::vector<TaskCandidate> known_tasks_;
+  void remember_tasks(std::vector<TaskCandidate> tasks);
+  void remember_scan(std::vector<TaskCandidate> tasks);
   // The on-window edit session where LayerD draws the bars on the game
   // window (on_window_edit_sessions()); demand-created, one at a time.
   struct RemoteAnchor {
@@ -280,6 +313,7 @@ private:
   std::unique_ptr<OnWindowEdit> on_window_;
   bool on_window_live_{};    // begun, not yet ended
   bool on_window_started_{}; // LayerD has the session: Direct Drag is offered
+  std::string on_window_panel_; // the bar LayerD outlines
   bool direct_drag_notice_shown_{};
   // An off request awaits LayerD's confirmation; it may not be turned on again
   // until then, so the next confirmation always answers this request.
@@ -289,6 +323,15 @@ private:
   std::function<int()> confirm_direct_drag_for_test_;
   // A Direct Drag LayerD reports before its release, shown in the preview only.
   std::optional<RemoteAnchor> remote_anchor_;
+  bool calibrating_{};
+  // The last finished Direct drag of each panel while calibration is open.
+  struct HeldAnchor {
+    std::filesystem::path profile;
+    OnWindowEditEvent event;
+  };
+  std::vector<HeldAnchor> held_anchors_;
+  void apply_held_anchors();
+  void remote_anchor_moved(const OnWindowEditEvent &event);
   [[nodiscard]] bool begin_on_window(const TaskCandidate &task);
   void on_window_ready();
   void on_window_event(const OnWindowEditEvent &event);
