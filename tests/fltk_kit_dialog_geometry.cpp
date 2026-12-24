@@ -1,4 +1,6 @@
 #include "fltk_kit_geometry_fixture.hpp"
+#include "import_review.hpp"
+#include "kit/check_box.hpp"
 
 namespace {
 class HidFixture final : public editor::HidBindingCapture {
@@ -117,6 +119,76 @@ void export_dialog_resizes() {
          "refusing an empty export keeps the size the user chose");
   dialog.hide();
 }
+
+void import_profile_scrolling(editor::EditorApp &app) {
+  constexpr std::size_t count = 64;
+  editor::ImportPlan plan;
+  for (std::size_t i{}; i < count; ++i) {
+    layerc::bundle::PackProfile item;
+    item.profile = app.session.document().profile();
+    item.profile.id = "import-" + std::to_string(i);
+    item.profile.name = "Profile " + std::to_string(i);
+    item.suggested_filename = item.profile.id + ".json";
+    item.base_json = core::serialize_profile_json(item.profile);
+    plan.rows.push_back({item.profile.name, item.suggested_filename, false,
+                         layerc::bundle::ImportAction::copy});
+    layerc::bundle::ImportChoice choice;
+    choice.profile_index = i;
+    plan.reviewed.push_back(std::move(choice));
+    plan.pack.profiles.push_back(std::move(item));
+  }
+  ModalProbe probe("Import profiles — LayerE", [&plan](Fl_Window &window) {
+    inspect_surface(window, "Import profiles — LayerE");
+    auto *review = control<Fl_Button>(window, "&Review");
+    auto *import = control<Fl_Button>(window, "&Import");
+    auto *cancel = control<Fl_Button>(window, "&Cancel");
+    auto *scroll = control<editor::EditorScroll>(window);
+    auto *first = control<kit::CheckBox>(window, "Profile 0");
+    auto *last = control<kit::CheckBox>(window, "Profile 63");
+    if (!expect(review && import && cancel && scroll && first && last,
+                "the 64-row import dialog exposes its rows and actions")) return;
+    const auto inspect_frame = [&](const std::string &stage) {
+      int work_x{}, work_y{}, work_w{}, work_h{};
+      Fl::screen_work_area(work_x, work_y, work_w, work_h, window.screen_num());
+      expect(window.decorated_w() <= work_w && window.decorated_h() <= work_h,
+             "the 64-row import dialog fits its work area " + stage);
+      const auto view = scroll->viewport();
+      expect(view.width * 5 >= window.w() * 4 && view.height > 0 &&
+                 view.y + view.height <= review->y(),
+             "the import list uses the available width without covering the actions " + stage);
+      expect(review->visible_r() && import->visible_r() && cancel->visible_r() &&
+                 review->y() == import->y() && import->y() == cancel->y() && review->x() >= 0 &&
+                 review->x() + review->w() <= import->x() &&
+                 import->x() + import->w() <= cancel->x() &&
+                 cancel->x() + cancel->w() <= window.w() &&
+                 cancel->y() + cancel->h() <= window.h(),
+             "Review, Import and Cancel stay in one visible action row " + stage);
+    };
+    const auto reach_last = [&](const std::string &stage) {
+      first->take_focus(); Fl::check();
+      last->take_focus(); Fl::check();
+      const auto view = scroll->viewport();
+      expect(Fl::focus() == last && last->y() >= view.y &&
+                 last->y() + last->h() <= view.y + view.height,
+             "focusing the last of 64 import rows scrolls it into view " + stage);
+    };
+    inspect_frame("before review");
+    reach_last("before review");
+    // Every reviewed row also shows its destination, so the list grows.
+    review->do_callback();
+    const auto view = scroll->viewport();
+    expect(import->active() &&
+               control<Fl_Box>(window, (plan.rows.back().filename + " — copy").c_str()),
+           "reviewing 64 rows shows the last destination and enables Import");
+    expect(last->y() >= view.y + view.height,
+           "the reviewed list returns to its status with the last row below the viewport");
+    Fl::check();
+    inspect_frame("after review");
+    reach_last("after review");
+  });
+  expect(!editor::review_profile_import(*app.main_window(), app.session, plan, nullptr),
+         "closing the 64-row import dialog accepts nothing");
+}
 } // namespace
 
 void fltk_kit_dialog_control_geometry() {
@@ -138,6 +210,7 @@ void fltk_kit_dialog_control_geometry() {
     show_and_inspect(selection);
     export_profile_scrolling();
     export_dialog_resizes();
+    import_profile_scrolling(app);
   }
   inspect_modal("Appearance — LayerE", [&] { app.command(editor::EditorCommand::appearance); });
   {

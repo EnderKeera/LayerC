@@ -1,4 +1,5 @@
 #include "linux_editor_dialog_fixture.hpp"
+#include "kit/layout.hpp"
 
 #include "platform/editor_options.hpp"
 #include "kit/text_scale.hpp"
@@ -84,6 +85,56 @@ void double_click_task(Fl_Hold_Browser &rows) {
   expect(rows.handle(FL_PUSH) == 1, "the task list receives the second click");
   Fl::e_number = FL_RELEASE;
   expect(rows.handle(FL_RELEASE) == 1, "the task list receives its release");
+}
+
+void resizing_keeps_every_task_action() {
+  namespace kit = editor::kit;
+  const auto task = task_fixture();
+  editor::TasksWindow::Actions actions;
+  actions.scan = [&task](std::string &) { return std::vector{task}; };
+  editor::TasksWindow tasks(std::move(actions));
+  tasks.show();
+  Fl::check();
+  auto *window = detected_tasks_window();
+  auto *rows = window ? task_rows(*window) : nullptr;
+  if (!expect(window && rows, "the resizable chooser is shown with its list")) return;
+  std::vector<const char *> labels{"&Refresh"};
+  if (editor::window_picking_supported()) labels.push_back("Pick &window");
+  labels.insert(labels.end(), {"&Use selected task", "&Position on window", "&Calibrate...", "Close"});
+  const auto actions_visible = [&](const std::string &stage) {
+    int left = 0;
+    for (const char *label : labels) {
+      const auto *button = find_button(*window, label);
+      if (!expect(button != nullptr, std::string(label) + " stays visible " + stage)) continue;
+      expect(button->x() >= left && button->x() + button->w() <= window->w() &&
+                 button->w() >= kit::button_width(label) &&
+                 button->y() >= rows->y() + rows->h() &&
+                 button->y() + button->h() <= window->h(),
+             std::string(label) + " keeps its full size below the list, inside the window " + stage);
+      left = button->x() + button->w();
+    }
+  };
+  const int fitted_w = window->w(), fitted_h = window->h();
+  int min_w = 0, min_h = 0, max_w = 0, max_h = 0;
+  if (!expect(window->resizable() && window->get_size_range(&min_w, &min_h, &max_w, &max_h) &&
+                  max_w == 0 && max_h == 0 && min_w > 0 && min_h > 0,
+              "Detected tasks is resizable, with a minimum size and no maximum")) return;
+  expect(min_w <= fitted_w && min_h <= fitted_h,
+         "the smallest Detected tasks window is no larger than its fitted size: " +
+             std::to_string(min_w) + "x" + std::to_string(min_h) + " against " +
+             std::to_string(fitted_w) + "x" + std::to_string(fitted_h));
+  actions_visible("at the fitted size");
+  window->size(fitted_w + kit::scaled(60), fitted_h + kit::scaled(60));
+  Fl::check();
+  expect(window->w() == fitted_w + kit::scaled(60) && window->h() == fitted_h + kit::scaled(60),
+         "Detected tasks takes a larger size");
+  actions_visible("after growing");
+  window->size(min_w, min_h);
+  Fl::check();
+  expect(window->w() == min_w && window->h() < fitted_h + kit::scaled(60),
+         "Detected tasks shrinks again to its minimum width and its content height");
+  actions_visible("at the minimum size");
+  tasks.hide();
 }
 
 } // namespace
@@ -282,6 +333,7 @@ void open_dialog_repaints_whole_after_text_scale() {
 
 void detected_tasks_refreshes_and_closes() {
   Fixture fixture;
+  resizing_keeps_every_task_action();
   auto task = task_fixture();
   int scans = 0;
   editor::TasksWindow::Actions actions;

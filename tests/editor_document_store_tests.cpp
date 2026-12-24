@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -385,6 +386,30 @@ void refused_commit_preserves_storage_contracts() {
   refused_write_failures(store);
 }
 
+// The upgrade warning protects files that older readers can still parse.
+void source_schema_contracts() {
+  const auto legacy_base = [](const std::string_view source) {
+    // The V2.2 upgrade warning boundary is schema 4; schema 5 adds items
+    // without migrating anything older readers could parse.
+    return layerc::platform::source_schema_before(source, legacy_profile_schema_version);
+  };
+  const auto legacy_visual = [](const std::string_view source) {
+    return layerc::platform::source_schema_before(source, visual_schema_version);
+  };
+  expect(legacy_base(R"({"schemaVersion":1,"name":"legacy"})") &&
+             legacy_base(R"({"schemaVersion":2,"name":"legacy"})") &&
+             legacy_base(R"({"schemaVersion":3,"name":"legacy"})"),
+         "base schemas 1 to 3 predate the upgrade boundary");
+  expect(!legacy_base(R"({"schemaVersion":4,"name":"current"})") &&
+             !legacy_base(R"({"schemaVersion":5,"name":"items"})"),
+         "base schemas 4 and 5 need no upgrade warning");
+  expect(legacy_visual(R"({"schemaVersion":1})") &&
+             !legacy_visual(R"({"schemaVersion":2})"),
+         "only visual schema 1 predates the current visual schema");
+  expect(!legacy_base("{broken") && !legacy_visual("{broken"),
+         "a source that does not parse is never reported as legacy");
+}
+
 void profile_edit_contracts() {
   using layerc::editor::parse_duration_seconds;
   expect(parse_duration_seconds("1.5") == Milliseconds(1500) &&
@@ -395,6 +420,13 @@ void profile_edit_contracts() {
              parse_duration_seconds("2s") == std::nullopt &&
              parse_duration_seconds("1e9") == std::nullopt,
          "durations parse as positive bounded seconds");
+  expect(parse_duration_seconds("7.25") == Milliseconds(7'250) &&
+             parse_duration_seconds("+5") == std::nullopt &&
+             parse_duration_seconds(" 5") == std::nullopt &&
+             parse_duration_seconds("5 ") == std::nullopt &&
+             parse_duration_seconds("86400") == max_cooldown_duration &&
+             parse_duration_seconds("86400.5") == std::nullopt,
+         "durations reject signs, whitespace and anything above the shared core limit");
   {
     auto grouped = layerc::editor::make_new_profile();
     expect(!layerc::editor::split_grouped_bars(grouped, 1000) &&
@@ -847,6 +879,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(editor_panel_item_contracts),
                  LAYERC_TEST_CASE(recovery_contracts),
                  LAYERC_TEST_CASE(rejected_commit_contracts),
                  LAYERC_TEST_CASE(refused_commit_preserves_storage_contracts),
+                 LAYERC_TEST_CASE(source_schema_contracts),
                  LAYERC_TEST_CASE(profile_edit_contracts),
                  LAYERC_TEST_CASE(create_only_contracts),
                  LAYERC_TEST_CASE(module_identity_commit_contracts),

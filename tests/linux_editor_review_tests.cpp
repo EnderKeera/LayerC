@@ -2,16 +2,22 @@
 // disposable X11 display; these checks are not physical/Orca speech evidence.
 #include "a11y/fltk_actions.hpp"
 #include "accessible_widgets.hpp"
+#include "appearance_floor.hpp"
 #include "appearance_window.hpp"
 #include "diagnostics_window.hpp"
+#include "editor_color.hpp"
 #include "editor_color_chooser.hpp"
+#include "editor_commands.hpp"
+#include "editor_palette.hpp"
 #include "shortcuts_window.hpp"
 #include "editor_popup.hpp"
 #include "editor_scroll.hpp"
 #include "editor_style.hpp"
 #include "fltk_a11y_snapshot_support.hpp"
+#include "fltk_pixel_capture.hpp"
 #include "kit/check_box.hpp"
 #include "kit/layout.hpp"
+#include "kit/metrics.hpp"
 #include "import_review.hpp"
 #include "editor_session.hpp"
 #include "profile_edit.hpp"
@@ -27,6 +33,7 @@
 #include <FL/Fl_Scrollbar.H>
 #include <FL/Fl_Value_Input.H>
 #include <FL/Fl_Window.H>
+#include <FL/fl_draw.H>
 #include <FL/platform.H>
 #ifndef _WIN32
 #include <X11/Xutil.h>
@@ -36,7 +43,10 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <set>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 namespace editor = layerc::editor;
@@ -298,6 +308,57 @@ void popup_owner_changes_during_dispatch() {
   }
   window.hide();
 }
+// The first column with ink at or after `from`, or the width when there is none.
+int ink_column(const layerc::test::fltk_pixels::Pixels &pixels, const int from) {
+  const auto ground = pixels.at(0, 0);
+  for (int x = from; x < pixels.width(); ++x)
+    for (int y = 0; y < pixels.height(); ++y)
+      if (pixels.at(x, y) != ground) return x;
+  return pixels.width();
+}
+// Every row's keys start at the left edge and every action starts at one
+// column to the right of the widest keys, measured on the drawn pixels.
+void shortcut_columns(Fl_Window &modal) {
+  using editor::kit::Metric;
+  using layerc::test::fltk_pixels::Pixels;
+  // Wider than the gaps between key chips; the columns are a full margin apart.
+  const int column_gap = editor::kit::metric(Metric::margin) - 2;
+  const auto background = modal.color();
+  std::set<int> lefts, columns;
+  for (const auto &row : editor::shortcut_help()) {
+    const auto name = row.keys + ", " + row.action;
+    auto *line = control<Fl_Box>(modal, name);
+    if (!expect(line && line->w() > 0 && line->h() > 0, "the dialog draws the row " + name)) return;
+    // One pixel of plain ground on the left, for ink_column's reference.
+    const Pixels drawn(line->w() + 1, line->h(), [&](Fl_Image_Surface &surface) {
+      fl_rectf(0, 0, line->w() + 1, line->h(), background);
+      surface.draw(line, 1, 0);
+    });
+    const int keys = ink_column(drawn, 0);
+    lefts.insert(line->x() + keys);
+    int action = keys, last_ink = keys;
+    for (int x = keys; x < drawn.width(); ++x) {
+      if (ink_column(drawn, x) != x) continue;
+      if (x - last_ink > column_gap) { action = x; break; }
+      last_ink = x;
+    }
+    if (!expect(action > keys, "a clear gap separates keys and action in " + name)) return;
+    // Letters do not all start at their origin: compare the text origins,
+    // clipping an overhang on the left as the dialog does.
+    constexpr int origin = 8;
+    const int text_width = drawn.width() - action;
+    const Pixels reference(origin + text_width, line->h(), [&](Fl_Image_Surface &) {
+      fl_rectf(0, 0, origin + text_width, line->h(), background);
+      fl_font(FL_HELVETICA, editor::kit::body());
+      fl_color(line->labelcolor());
+      fl_draw(row.action.c_str(), origin, 0, text_width, line->h(),
+              FL_ALIGN_LEFT | FL_ALIGN_WRAP | FL_ALIGN_CLIP, nullptr, 0);
+    });
+    columns.insert(line->x() + action - (ink_column(reference, 1) - origin));
+  }
+  expect(lefts.size() == 1, "every shortcut's keys start at the same column");
+  expect(columns.size() == 1, "every shortcut's action starts at the same column");
+}
 void text_dialog_layouts() {
   const auto inspect = [](Fl_Window &modal) {
     using editor::kit::metric;
@@ -375,6 +436,7 @@ void text_dialog_layouts() {
         Fl::e_keysym = keys;
         Fl::e_state = state;
       }
+      shortcut_columns(modal);
       inspect(modal);
     });
     editor::show_shortcuts_dialog(owner);
@@ -439,6 +501,35 @@ void named_color_chooser_and_roles() {
       }
       expect(hex->textfont() == FL_COURIER, "Hex uses the native mono face");
 
+      // Each swatch speaks its own contrast with the bar's text, so moving the
+      // selection cannot change what any of them says.
+      auto *graphite = control<Fl_Button>(modal, "Graphite #1F1F1F, 1 of 24");
+      auto *charcoal = control<Fl_Button>(modal, "Charcoal #2D2D2D, 2 of 24");
+      if (!expect(graphite && charcoal, "the picker offers Graphite and Charcoal")) return;
+      const auto descriptions = [&] {
+        std::vector<std::string> spoken;
+        for (int i = 0; i < palette->children(); ++i)
+          spoken.push_back(editor::accessibility::accessible_description(*palette->child(i)));
+        return spoken;
+      };
+      const auto before = descriptions();
+      bool each_own = before.size() == editor::color_palette.size();
+      for (std::size_t i = 0; each_own && i < before.size(); ++i)
+        each_own = before[i].starts_with("Text " +
+            editor::contrast_ratio_label(editor::rgb_contrast_ratio(editor::color_palette[i].value, 0xF1F5F7)) +
+            " needs ");
+      expect(each_own, "each swatch describes the contrast of its own color");
+      graphite->do_callback();
+      expect(graphite->value() && before.size() > 1 && before[0] == "Text 15.0:1 needs 4.5:1" &&
+                 before[1] == "Text 12.5:1 needs 4.5:1" && descriptions() == before,
+             "Graphite and Charcoal describe different contrasts while Graphite is selected");
+      charcoal->do_callback();
+      expect(charcoal->value() && !graphite->value() && descriptions() == before,
+             "selecting Charcoal changes no swatch's description");
+      teal->do_callback();
+      expect(teal->value() && std::string_view(hex->value()) == "#50BAC8",
+             "selecting Teal again restores the initial color");
+
       const auto send = [&](int symbol, int mods = 0) {
         const int key = Fl::e_keysym, state = Fl::e_state, len = Fl::e_length;
         Fl::e_keysym = symbol; Fl::e_state = mods; Fl::e_length = 0;
@@ -474,6 +565,22 @@ void named_color_chooser_and_roles() {
     });
     expect(!editor::choose_color(opener, choice) && Fl::focus() == &opener,
            "LNX-04 cancel returns no color and restores the opener");
+  }
+  {
+    const auto textless = editor::overlay_color_choice(
+        {0x50BAC8, 0x202A31, 0x80D8E8, 0xF1F5F7, false}, editor::OverlayColorPart::fill,
+        "panel fixture");
+    DuringModal probe([](Fl_Window &modal) {
+      struct Close { Fl_Window &window; ~Close() { window.hide(); } } guard{modal};
+      auto *palette = control<Fl_Group>(modal, "Palette");
+      if (!expect(palette && palette->children() == 24, "the picker shows its palette")) return;
+      bool silent = true;
+      for (int i = 0; i < palette->children(); ++i)
+        silent = silent &&
+                 editor::accessibility::accessible_description(*palette->child(i)).empty();
+      expect(silent, "swatches without contrast targets have no description");
+    });
+    expect(!editor::choose_color(opener, textless), "closing the picker returns no color");
   }
   {
     DuringModal probe([](Fl_Window &modal) {

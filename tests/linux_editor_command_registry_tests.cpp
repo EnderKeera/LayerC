@@ -1,17 +1,28 @@
 // The Linux editor command table: completeness, order, the menu/context truth
 // tables and the derived help text.
 #include "editor_commands.hpp"
+#include "editor_menus.hpp"
+#include "editor_test_environment.hpp"
+#include "layerc/core/profile.hpp"
+#include "layerc/platform/profile_store.hpp"
+#include "linux_editor_test_access.hpp"
 #include "platform/hid_binding_capture.hpp"
 #include "platform/services.hpp"
+#include "profile_edit.hpp"
 #include "test_support.hpp"
 
 #include <FL/Fl.H>
+#include <FL/Fl_Group.H>
+#include <FL/Fl_Menu_Bar.H>
+#include <FL/Fl_Menu_Button.H>
 #include <FL/Fl_Menu_Item.H>
 #include <FL/fl_draw.H>
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdlib>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -68,6 +79,71 @@ constexpr std::array<std::pair<unsigned, unsigned>, 48> context_baseline{{
     {0, 0},                 {0, 0},                 {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
 }};
+
+// Checks one popup and those nested in it, and returns how many there were.
+int check_access_keys(const Fl_Menu_Item *item, const std::string &popup) {
+  std::string keys;
+  int popups = 1;
+  for (; item && item->label(); item = item->next()) {
+    const std::string_view label = item->label();
+    const auto mark = label.find('&');
+    if (mark != std::string_view::npos && mark + 1 < label.size())
+      keys.push_back(static_cast<char>(
+          std::tolower(static_cast<unsigned char>(label[mark + 1]))));
+    if (item->submenu())
+      popups += check_access_keys(item + 1, popup + " > " + std::string(label));
+  }
+  std::ranges::sort(keys);
+  expect(!keys.empty() && std::ranges::adjacent_find(keys) == keys.end(),
+         "access keys are unique within " + popup + ": " + keys);
+  return popups;
+}
+
+// Reads the live menus: Turn on / Turn off and the context menus relabel
+// commands, and Text size never appears in the command table.
+void access_keys_are_unique_in_every_popup() {
+  namespace editor = layerc::editor;
+  for (const bool enabled : {true, false}) {
+    const layerc::test::EditorTestEnvironment environment(
+        "layerc-access-keys", layerc::test::EditorTestScope::widget);
+    auto profile = editor::make_new_profile();
+    profile.game.executable_name = "fixture.exe";
+    profile.enabled = enabled;
+    if (!expect(layerc::platform::write_profile_file(
+                    layerc::platform::profile_directory() / "fixture.json",
+                    layerc::core::serialize_profile_json(profile)).ok(),
+                "store the private access-key fixture")) return;
+    editor::EditorApp app;
+    app.build();
+    auto *menus = editor::EditorAppTestAccess::menus(app);
+    if (!expect(menus && app.session.has_document() &&
+                    app.session.document().profile().enabled == enabled,
+                "the editor opened the access-key fixture")) return;
+    menus->update();
+    auto &bar = menus->bar();
+    expect((bar.find_item("&File/Turn &off profile") != nullptr) == enabled &&
+               (bar.find_item("&File/Turn &on profile") != nullptr) == !enabled,
+           "the File menu offers the opposite of the saved state");
+    const std::string state = enabled ? " (profile on)" : " (profile off)";
+    // The bar, its five menus, and Bindings, Panels and Text size inside them.
+    expect(check_access_keys(bar.menu(), "the menu bar" + state) == 9,
+           "every menu bar popup was checked");
+    Fl_Group::current(nullptr);
+    Fl_Menu_Button menu(0, 0, 0, 0);
+    for (const auto &[context, title] : {
+             std::pair{EditorMenuContext::profiles, "Profiles"},
+             std::pair{EditorMenuContext::cooldowns, "Cooldowns"},
+             std::pair{EditorMenuContext::bindings, "Bindings"},
+             std::pair{EditorMenuContext::panels, "Panels"},
+             std::pair{EditorMenuContext::panel_items, "Panel items"}})
+      for (const bool has_target : {true, false}) {
+        menus->configure_context(menu, context, has_target);
+        (void)check_access_keys(menu.menu(), std::string(title) + " context menu" +
+                                                 (has_target ? " on a row" : " on empty space") +
+                                                 state);
+      }
+  }
+}
 
 } // namespace
 
@@ -292,5 +368,5 @@ void linux_editor_command_registry_contracts() {
   expect(advanced.shortcut == (FL_CTRL | FL_SHIFT | 'a') &&
              (advanced.menu_flags & FL_MENU_TOGGLE) != 0,
          "View advanced settings is the Ctrl+Shift+A toggle command");
-
+  access_keys_are_unique_in_every_popup();
 }

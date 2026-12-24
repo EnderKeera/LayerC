@@ -430,6 +430,95 @@ void hid_accept_validates_and_records_once() {
          "removal compacts the unreferenced descriptor and retains the other bindings");
 }
 
+// Routes one plain key through FLTK as the native loop does: to the focused
+// control, then its parents, then as a shortcut.
+void press_key(Fl_Window &window, const int key) {
+  const int number = Fl::e_number, keysym = Fl::e_keysym, original = Fl::e_original_keysym,
+            state = Fl::e_state, length = Fl::e_length;
+  auto *text = Fl::e_text;
+  char input[]{'\r', '\0'};
+  Fl::e_keysym = Fl::e_original_keysym = key;
+  Fl::e_state = 0;
+  Fl::e_text = input;
+  Fl::e_length = 1;
+  (void)Fl::handle(FL_KEYDOWN, &window);
+  Fl::e_number = number;
+  Fl::e_keysym = keysym;
+  Fl::e_original_keysym = original;
+  Fl::e_state = state;
+  Fl::e_text = text;
+  Fl::e_length = length;
+}
+
+void hid_threshold_is_bounded_and_focused() {
+  HidFixture fixture;
+  std::vector<core::HidControlBinding> accepted;
+  std::string announcement;
+  const auto result = with_hid_dialog(fixture, [&](const auto &binding, bool) {
+    accepted.push_back(binding);
+    return std::nullopt;
+  }, [&](Fl_Window &window) {
+    auto *capture = child(window, "Capture");
+    auto *save = child(window, "Use binding");
+    auto *threshold = dynamic_cast<Fl_Input *>(child(window, "Axis threshold (%)"));
+    auto *hysteresis = dynamic_cast<Fl_Input *>(child(window, "Axis hysteresis (%)"));
+    if (!expect(capture && save && threshold && hysteresis, "HID axis fields are labelled")) return;
+    expect(!threshold->active(), "the threshold waits for a captured axis");
+    capture->do_callback();
+    fixture.end_capture(fixture_axis());
+    expect(threshold->active() && std::string_view(threshold->value()) == "55",
+           "a captured axis offers its threshold as a percentage");
+    hysteresis->value("0");
+    for (const char *refused : {"101", "-1", "55.5", ""}) {
+      announcement.clear();
+      threshold->value(refused);
+      if (!expect(save->take_focus() != 0, "focus leaves the threshold field")) return;
+      save->do_callback();
+      expect(window.shown() && accepted.empty() &&
+                 announcement == "Axis threshold must be a whole percent from 0 to 100.",
+             "a threshold outside whole 0-100 percent is refused with its reason");
+      expect(Fl::focus() == static_cast<Fl_Widget *>(threshold) &&
+                 std::string_view(threshold->value()) == refused,
+             "threshold refusal focuses the field and keeps the typed text");
+    }
+    threshold->value("100");
+    save->do_callback();
+  }, [&](Fl_Widget *, const std::string &message) { announcement = message; });
+  expect(result && accepted.size() == 1 && accepted.front().threshold == 1.0,
+         "the upper threshold bound is accepted");
+}
+
+void hid_enter_needs_a_capture() {
+  for (const int key : {FL_Enter, FL_KP_Enter}) {
+    HidFixture fixture;
+    unsigned accepted{};
+    const auto result = with_hid_dialog(fixture, [&](const auto &, bool) {
+      ++accepted;
+      return std::nullopt;
+    }, [&](Fl_Window &window) {
+      auto *include = child(window, "Include keyboard and mouse devices (advanced)");
+      auto *capture = child(window, "Capture");
+      auto *slot = child(window, "Stable slot (1–32)");
+      if (!expect(include && capture && slot, "HID capture controls exist")) return;
+      if (!expect(include->take_focus() != 0, "a control that is not a push button has focus")) return;
+      press_key(window, key);
+      expect(window.shown() && accepted == 0 && fixture.starts == 0,
+             "Enter without a capture neither accepts nor closes the dialog");
+      capture->do_callback();
+      fixture.baseline();
+      if (!expect(include->take_focus() != 0, "focus stays off the push buttons while listening")) return;
+      press_key(window, key);
+      expect(window.shown() && accepted == 0 && fixture.update,
+             "Enter while listening neither accepts nor stops the capture");
+      fixture.end_capture(fixture_axis());
+      if (!expect(slot->take_focus() != 0, "the captured control enables the slot field")) return;
+      press_key(window, key);
+      expect(!window.shown() && accepted == 1, "Enter runs Use binding once a control is captured");
+    });
+    expect(result && accepted == 1, "Enter returns one accepted binding");
+  }
+}
+
 void xinput_held_and_reconnected_baselines() {
   editor::FocusedControllerEdges edges;
   XINPUT_GAMEPAD gamepad{};
@@ -553,6 +642,8 @@ int main(const int argc, char *argv[]) {
                           LAYERC_TEST_CASE(xinput_held_and_reconnected_baselines),
                           LAYERC_TEST_CASE(hid_abort_does_not_assign),
                           LAYERC_TEST_CASE(hid_accept_validates_and_records_once),
+                          LAYERC_TEST_CASE(hid_threshold_is_bounded_and_focused),
+                          LAYERC_TEST_CASE(hid_enter_needs_a_capture),
                           LAYERC_TEST_CASE(hid_literal_device_name_is_literal),
                           LAYERC_TEST_CASE(hid_devices_come_and_go)});
 }

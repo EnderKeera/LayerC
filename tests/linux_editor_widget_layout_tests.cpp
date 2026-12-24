@@ -16,6 +16,7 @@
 #include <FL/platform.H>
 
 #include <algorithm>
+#include <cstdlib>
 #include <iostream>
 
 namespace {
@@ -1110,4 +1111,85 @@ void drag_hint_names_what_the_window_shows() {
              hint->h() >= editor::wrapped_widget_text_height(hint, hint->w()),
          "the narrow hint fits its wrapped text");
   if (widen()) expect(text() == wide_hint, "a wide window gets its hint back");
+}
+
+// Larger text or a denser screen raises the smallest usable window. A window
+// left below it grows back, but never past the work area.
+void scale_change_restores_minimum_window() {
+  using Access = editor::EditorAppTestAccess;
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
+  auto &window = Access::window(app);
+  struct ScaleRestore {
+    int screen;
+    float scale;
+    ~ScaleRestore() { Fl::screen_scale(screen, scale); }
+  } restore{window.screen_num(), Fl::screen_scale(window.screen_num())};
+  const int floor_w = editor::kit::scaled(editor::main_client_min_width);
+  const int floor_h = editor::kit::scaled(editor::main_client_min_height);
+  struct Area { int x{}, y{}, w{}, h{}; };
+  const auto work_area = [&] {
+    Area area;
+    Fl::screen_work_area(area.x, area.y, area.w, area.h, restore.screen);
+    return area;
+  };
+  // The window system reports a new size later, so take events until it settles.
+  const auto settles = [](const auto &reached) {
+    for (int spin = 0; spin < 200 && !reached(); ++spin) Fl::wait(0.01);
+    return reached();
+  };
+  const auto regrows_at = [&](const float scale, const char *what) {
+    // Drop the published floor first, or the window system may enforce it here.
+    window.size_range(1, 1);
+    window.size(floor_w / 2, floor_h / 2);
+    Fl::check();
+    if (!expect(settles([&] { return window.w() < floor_w && window.h() < floor_h; }),
+                std::string(what) + ": the window starts below its minimum"))
+      return Area{};
+    Fl::screen_scale(restore.screen, scale);
+    Fl::check();
+    const auto area = work_area();
+    const int available_w = area.w - (window.decorated_w() - window.w());
+    const int available_h = area.h - (window.decorated_h() - window.h());
+    const Area minimum{0, 0, std::min(floor_w, available_w), std::min(floor_h, available_h)};
+    // One pixel of slack: the frame is measured in device pixels.
+    int range_w{}, range_h{};
+    const bool grown = settles([&] {
+      (void)window.get_size_range(&range_w, &range_h);
+      return range_w >= minimum.w - 1 && range_h >= minimum.h - 1 && window.w() >= range_w - 1 &&
+             window.h() >= range_h - 1;
+    });
+    // Stacked rows too tall for the screen need a wider floor instead
+    // (parity_main_minimum_width).
+    const bool stacks = window.stacked_height() <= available_h;
+    expect(grown && std::abs(range_h - minimum.h) <= 1 &&
+               (stacks ? std::abs(range_w - minimum.w) <= 1 : range_w <= available_w + 1),
+           std::string(what) + ": the window grows back to its minimum size (" +
+               std::to_string(window.w()) + "x" + std::to_string(window.h()) + ", floor " +
+               std::to_string(range_w) + "x" + std::to_string(range_h) + ", stacked rows " +
+               std::to_string(window.stacked_height()) + " of " + std::to_string(available_h) + ")");
+    expect(window.w() <= available_w + 1 && window.h() <= available_h + 1,
+           std::string(what) + ": the window stays within the work area");
+    return area;
+  };
+
+  // Leave the 880 x 560 floor room, then leave it less than its width.
+  const auto start = work_area();
+  const float roomy = restore.scale * std::min(static_cast<float>(start.w) / (1.25F * static_cast<float>(floor_w)),
+                                               static_cast<float>(start.h) / (1.35F * static_cast<float>(floor_h)));
+  const auto roomy_area = regrows_at(roomy == restore.scale ? roomy * 0.9F : roomy, "roomy screen");
+  if (!expect(roomy_area.w > floor_w && roomy_area.h > floor_h && window.w() >= floor_w &&
+                  window.h() >= floor_h,
+              "with room, the window has at least the full 880 x 560 scaled minimum")) {
+    window.hide();
+    return;
+  }
+  const float tight = Fl::screen_scale(restore.screen) * static_cast<float>(roomy_area.w) /
+                      (0.75F * static_cast<float>(floor_w));
+  const auto tight_area = regrows_at(tight, "tight screen");
+  expect(tight_area.w > 0 && tight_area.w < floor_w && window.w() < floor_w,
+         "without room, the work area caps the minimum width");
+  window.hide();
 }

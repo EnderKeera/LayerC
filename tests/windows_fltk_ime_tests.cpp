@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -74,6 +75,40 @@ bool focus(Fl_Input &field) {
   Fl::check();
   return expect(GetFocus() == hwnd && Fl::focus() == &field,
                 "keyboard focus stays in the test's own FLTK field");
+}
+
+void ime_desktop_identity_contracts() {
+  using layerc::test::DesktopIdentityProbe;
+  using layerc::test::decide_ime_for_desktop;
+  const DesktopIdentityProbe mismatch{
+      .input_opened = true, .station = "wINsTA0", .input_name = "Default", .thread_name = "Private"};
+  const auto disabled = decide_ime_for_desktop(mismatch);
+  expect(disabled.disable && disabled.reason == "Private vs Default",
+         "only distinct known desktops on the interactive station disable IME");
+
+  const auto must_keep_enabled = [](const DesktopIdentityProbe &probe, std::string_view reason) {
+    const auto decision = decide_ime_for_desktop(probe);
+    expect(!decision.disable && std::string_view(decision.reason).find(reason) != std::string_view::npos,
+           reason);
+  };
+  auto probe = mismatch;
+  probe.thread_name = probe.input_name;
+  must_keep_enabled(probe, "thread is on the input desktop");
+  probe = mismatch;
+  probe.input_opened = false;
+  probe.open_error = 5;
+  must_keep_enabled(probe, "OpenInputDesktop failed, error 5");
+  probe = mismatch;
+  probe.input_name.reset();
+  must_keep_enabled(probe, "could not read the input desktop name");
+  probe = mismatch;
+  probe.thread_name.reset();
+  must_keep_enabled(probe, "could not read the thread desktop name");
+  probe = mismatch;
+  probe.station.reset();
+  must_keep_enabled(probe, "could not read the window station name");
+  probe.station = "Service-0x0-3e7$";
+  must_keep_enabled(probe, "window station is not WinSta0");
 }
 
 void input_contexts_on_main_and_dialog() {
@@ -254,7 +289,8 @@ void installed_system_ime_result() {
 }
 } // namespace
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(input_contexts_on_main_and_dialog),
+LAYERC_TEST_MAIN(LAYERC_TEST_CASE(ime_desktop_identity_contracts),
+                 LAYERC_TEST_CASE(input_contexts_on_main_and_dialog),
                  LAYERC_TEST_CASE(candidate_window_follows_both_carets),
                  LAYERC_TEST_CASE(committed_text_reaches_field_model_and_uia),
                  LAYERC_TEST_CASE(installed_system_ime_result))

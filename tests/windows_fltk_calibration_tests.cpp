@@ -250,6 +250,153 @@ void hiding_owner_terminates_helper_without_quit() {
          "the helper has exited with the cancellation code before return");
 }
 
+// Counts what the session does to its owner: being enabled again, and being
+// activated.
+class OwnerMessages {
+public:
+  explicit OwnerMessages(const HWND window) : window_(window) {
+    current_ = this;
+    previous_ = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&proc)));
+  }
+  ~OwnerMessages() {
+    if (IsWindow(window_) != FALSE)
+      SetWindowLongPtrW(window_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(previous_));
+    current_ = nullptr;
+  }
+  OwnerMessages(const OwnerMessages &) = delete;
+  OwnerMessages &operator=(const OwnerMessages &) = delete;
+
+  [[nodiscard]] bool installed() const { return previous_ != nullptr; }
+  unsigned enabled{};
+  unsigned activated{};
+
+private:
+  static LRESULT CALLBACK proc(const HWND window, const UINT message, const WPARAM wparam,
+                               const LPARAM lparam) {
+    if (message == WM_ENABLE && wparam != FALSE) ++current_->enabled;
+    if (message == WM_ACTIVATE && LOWORD(wparam) != WA_INACTIVE) ++current_->activated;
+    return CallWindowProcW(current_->previous_, window, message, wparam, lparam);
+  }
+
+  inline static OwnerMessages *current_{};
+  HWND window_;
+  WNDPROC previous_{};
+};
+
+// Larger than the request pipe's buffer, so its write stays blocked for as
+// long as the helper does not read. Padding must be real cooldown data:
+// nested documents are canonicalized.
+core::GameProfile oversized_profile() {
+  auto profile = fixture_profile();
+  const auto seed = profile.cooldowns.front();
+  for (unsigned index{}; index < 100U; ++index) {
+    auto definition = seed;
+    definition.id = "pipe-padding-" + std::to_string(index);
+    definition.name = std::string(48U, 'p');
+    profile.cooldowns.push_back(std::move(definition));
+  }
+  return profile;
+}
+
+enum class CancelBy { pump, hiding_owner };
+
+void cancel_blocked_request(const bool owner_enabled, const CancelBy method) {
+  const ScopedEnvironment mode(fake_mode_key, std::filesystem::path(L"hang"));
+  const ChildEvent launched(L".blocked", launch_event_key);
+  if (!expect(mode.applied() && launched.valid(), "set up the helper that never reads")) return;
+  Fl_Window owner(240, 100);
+  owner.end();
+  owner.show();
+  Fl_Window other(240, 100);
+  other.end();
+  other.show();
+  const HWND window = fl_xid(&owner);
+  const HWND active = fl_xid(&other);
+  if (!expect(window != nullptr && active != nullptr, "show the owner and another window")) return;
+  if (!owner_enabled) EnableWindow(window, FALSE);
+  // Reactivating the owner is visible only while something else is active.
+  (void)SetActiveWindow(active);
+  if (!expect(GetActiveWindow() == active, "another window is active before the session")) return;
+
+  const auto request = request_for(window, oversized_profile());
+  const auto encoded = core::encode_calibration_request(request);
+  const auto decoded = core::decode_calibration_request(encoded);
+  if (!expect(std::holds_alternative<core::CalibrationRequest>(decoded) && encoded.size() > 8'192U,
+              "the request is valid and larger than the pipe buffer")) return;
+
+  OwnerMessages messages(window);
+  if (!expect(messages.installed(), "observe the owner's messages")) return;
+  platform::OwnedHandle child;
+  std::optional<std::chrono::steady_clock::time_point> cancelled_at;
+  const auto pump = fltk_session_pump(owner);
+  const auto result = editor::detail::run_calibration_session_with_image(
+      window, request, fake_image(),
+      [&](HANDLE process, DWORD milliseconds) -> editor::CalibrationWait {
+        if (!child.valid()) {
+          const HANDLE self = GetCurrentProcess();
+          HANDLE duplicate{};
+          if (DuplicateHandle(self, process, self, &duplicate, 0, FALSE, DUPLICATE_SAME_ACCESS))
+            child.reset(duplicate);
+        }
+        // The helper is running and has not read: cancel the blocked write.
+        if (WaitForSingleObject(launched.get(), 0) == WAIT_OBJECT_0) {
+          cancelled_at = std::chrono::steady_clock::now();
+          if (method == CancelBy::pump) return {.cancel = true, .quit_code = std::nullopt};
+          owner.hide();
+        }
+        return pump(process, milliseconds);
+      });
+  const auto returned_at = std::chrono::steady_clock::now();
+  if (!expect(cancelled_at.has_value(), "the helper started before the request timed out")) return;
+  expect(returned_at - *cancelled_at < std::chrono::seconds(4),
+         "cancellation promptly unblocks and joins the request write");
+  const auto *failure = std::get_if<editor::CalibrationFailure>(&result);
+  expect(failure && failure->kind == editor::CalibrationFailureKind::cancelled,
+         "cancelling a blocked request is an explicit cancellation");
+  DWORD exit_code{};
+  expect(child.valid() && WaitForSingleObject(child.get(), 0) == WAIT_OBJECT_0 &&
+             GetExitCodeProcess(child.get(), &exit_code) != FALSE && exit_code == ERROR_CANCELLED,
+         "the helper that never read has exited before return");
+  expect(messages.activated == 0 && GetActiveWindow() == active,
+         "a cancelled session never reactivates its owner");
+  if (method == CancelBy::hiding_owner) {
+    expect(IsWindow(window) == FALSE && messages.enabled == 0,
+           "a destroyed owner is never re-enabled");
+  } else {
+    expect((IsWindowEnabled(window) != FALSE) == owner_enabled &&
+               messages.enabled == (owner_enabled ? 1U : 0U),
+           "the surviving owner keeps its original enabled state");
+  }
+}
+
+void cancelling_unblocks_a_request_that_is_never_read() {
+  cancel_blocked_request(true, CancelBy::pump);
+  cancel_blocked_request(false, CancelBy::pump);
+  cancel_blocked_request(true, CancelBy::hiding_owner);
+}
+
+void disabled_owner_stays_disabled_after_a_reply() {
+  const ScopedEnvironment mode(fake_mode_key, std::filesystem::path(L"cancelled"));
+  const ScopedEnvironment no_launch_probe(launch_event_key, std::nullopt);
+  if (!expect(mode.applied() && no_launch_probe.applied(), "set up the replying fake helper")) return;
+  Fl_Window owner(240, 100);
+  owner.end();
+  owner.show();
+  const HWND window = fl_xid(&owner);
+  if (!expect(window != nullptr, "the disposable owner exists")) return;
+  EnableWindow(window, FALSE);
+  OwnerMessages messages(window);
+  if (!expect(messages.installed(), "observe the owner's messages")) return;
+  const auto result = editor::detail::run_calibration_session_with_image(
+      window, request_for(window, fixture_profile()), fake_image(), fltk_session_pump(owner));
+  const auto *response = std::get_if<core::CalibrationResponse>(&result);
+  expect(response && !response->applied && response->error.empty(),
+         "the session completes with the helper's reply");
+  expect(IsWindowEnabled(window) == FALSE && messages.enabled == 0,
+         "an owner that was already disabled is not enabled by a completed session");
+}
+
 void failure_text_matches_win32() {
   using Kind = editor::CalibrationFailureKind;
   constexpr std::string_view detail = "The original detail.";
@@ -607,6 +754,8 @@ int main(int argc, char **argv) {
   return layerc::test::run({
       LAYERC_TEST_CASE(fltk_pump_runs_timeouts_and_restores_owner),
       LAYERC_TEST_CASE(hiding_owner_terminates_helper_without_quit),
+      LAYERC_TEST_CASE(cancelling_unblocks_a_request_that_is_never_read),
+      LAYERC_TEST_CASE(disabled_owner_stays_disabled_after_a_reply),
       LAYERC_TEST_CASE(failure_text_matches_win32),
       LAYERC_TEST_CASE(platform_service_accepts_and_reports),
       LAYERC_TEST_CASE(tool_windows_wait_for_the_helper),

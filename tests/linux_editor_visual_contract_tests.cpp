@@ -539,12 +539,25 @@ void save_as_shortcut_saves_separate_named_profile() {
 
 void duplicate_cooldown_menu_context_and_shortcut() {
   PrivateStore store;
+  auto fixture = editor::make_new_profile();
+  fixture.game.executable_name = "fixture.exe";
+  // Every timing field differs from the defaults of a new cooldown.
+  auto &timing = fixture.cooldowns.front();
+  timing.duration = core::Milliseconds(7'250);
+  timing.active_duration = core::Milliseconds(1'500);
+  timing.max_charges = 3;
+  timing.retrigger = core::RetriggerPolicy::restart;
+  timing.recovery = core::RecoveryMode::parallel;
+  if (!expect(platform::write_profile_file(platform::profile_directory() / "fixture.json",
+                                           core::serialize_profile_json(fixture)).ok(),
+              "store a cooldown with distinct timing fields")) return;
   editor::EditorApp app;
   app.build();
   app.main_window()->show();
   if (!expect(app.session.has_document(), "the starting profile is open")) return;
   app.command(editor::EditorCommand::cooldown_page);
   const auto original = app.session.document().profile();
+  if (!expect(original.cooldowns == fixture.cooldowns, "the distinct timing fields load")) return;
   const auto path = app.session.document().path();
   auto *menus = editor::EditorAppTestAccess::menus(app);
   auto &bar = menus->bar();
@@ -571,10 +584,16 @@ void duplicate_cooldown_menu_context_and_shortcut() {
                    std::ranges::none_of(original.bindings, [&](const auto &binding) {
                      return binding.chord == profile.bindings.back().chord;
                    }) && app.session.can_undo(),
-               "duplication adds a cooldown with an unused key, in the same document"))
-      expect(profile.cooldowns.back().id != original.cooldowns.front().id &&
-                 profile.cooldowns.back().name == original.cooldowns.front().name + " copy",
+               "duplication adds a cooldown with an unused key, in the same document")) {
+      const auto &copy = profile.cooldowns.back();
+      const auto &source = original.cooldowns.front();
+      expect(copy.id != source.id && copy.name == source.name + " copy",
              "the selected cooldown is copied under its own identity");
+      expect(copy.duration == source.duration && copy.active_duration == source.active_duration &&
+                 copy.max_charges == source.max_charges && copy.retrigger == source.retrigger &&
+                 copy.recovery == source.recovery,
+             "the copy keeps the duration, active duration, charges, retrigger and recovery");
+    }
     app.command(editor::EditorCommand::undo);
     expect(app.session.document().profile() == original && !app.session.can_undo(),
            "one Undo removes the copy with no extra edit");

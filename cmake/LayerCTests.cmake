@@ -9,6 +9,7 @@ set(editor_widget_sources
     tests/linux_editor_widget_layout_tests.cpp
     tests/linux_editor_parity_tests.cpp
     tests/linux_editor_widget_automation_tests.cpp
+    tests/linux_editor_draft_prompt_tests.cpp
     tests/linux_editor_widget_visual_tests.cpp
     tests/linux_editor_dialog_tasks_tests.cpp
     tests/linux_editor_dialog_parity_tests.cpp
@@ -152,7 +153,7 @@ if(WIN32 AND TARGET layerc_editor_fltk)
         SOURCES tests/windows_fltk_calibration_tests.cpp
         LINK layerc_editor_fltk TIMEOUT 60 LABELS required editor)
     layerc_add_test(layerc_windows_fltk_position_tests WIN32
-        SOURCES tests/windows_fltk_position_tests.cpp
+        SOURCES tests/windows_fltk_position_tests.cpp tests/windows_fltk_position_drag_tests.cpp
         LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
     layerc_add_test(layerc_windows_fltk_settings_tests WIN32
         SOURCES tests/windows_fltk_settings_tests.cpp tests/windows_fltk_interface_controls.cpp
@@ -273,6 +274,9 @@ layerc_add_test(layerc_editor_visual_tests
 # Platform-neutral color math shared by both editors.
 layerc_add_test(layerc_editor_color_tests
     SOURCES tests/editor_color_tests.cpp
+    LINK layerc_editor_color TIMEOUT 30)
+layerc_add_test(layerc_editor_layout_rules_tests
+    SOURCES tests/editor_layout_rules_tests.cpp
     LINK layerc_editor_color TIMEOUT 30)
 if(WIN32)
     layerc_add_test(layerc_launcher_win_tests
@@ -720,12 +724,25 @@ if(WIN32)
             tests/editor_hid_dialog_tests.cpp
             tests/editor_diagnostics_dialog_tests.cpp
             tests/editor_calibration_tests.cpp
-            tests/editor_asset_tests.cpp tests/editor_component_tests.cpp
+            tests/editor_component_tests.cpp
             tests/editor_theme_tests.cpp tests/editor_layout_tests.cpp
             tests/editor_accessibility_tests.cpp
             src/editor/editor_resources.rc
         LINK layerc_editor_ui WIN32 TIMEOUT 30)
     target_include_directories(layerc_editor_tests PRIVATE src/editor)
+
+    layerc_add_test(layerc_editor_asset_tests
+        SOURCES tests/editor_asset_tests.cpp
+        LINK layerc_editor_core layerc_windows WIN32 TIMEOUT 30)
+
+    # The native theme LayerC Calibration draws with, and the shared contrast
+    # refusals.
+    layerc_add_test(layerc_native_theme_tests
+        SOURCES tests/native_theme_tests.cpp
+        LINK layerc_windows layerc_editor_color WIN32 TIMEOUT 30)
+    layerc_add_test(layerc_appearance_contrast_tests
+        SOURCES tests/appearance_contrast_tests.cpp
+        LINK layerc_editor_contrast WIN32 TIMEOUT 30)
 
     # F01: the live-edit controller against a scripted transport and clock.
     layerc_add_test(layerc_editor_live_edit_tests

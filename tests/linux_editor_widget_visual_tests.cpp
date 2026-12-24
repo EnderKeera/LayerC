@@ -7,8 +7,11 @@
 #endif
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
+#include <vector>
 
 void editor_file_chooser_routing() {
   Fixture fixture; fixture.store();
@@ -89,6 +92,17 @@ void editor_file_chooser_routing() {
 }
 
 #ifdef _WIN32
+namespace layerc::editor {
+// Token-identical to the struct in linux_editor_dialog_tasks_tests.cpp, which
+// links into the same suite.
+struct TasksWindowTestAccess {
+  static void provide(TasksWindow &window, const TaskCandidate &task) {
+    window.actions_.scan = [&task](std::string &) { return std::vector{task}; };
+    window.refresh();
+  }
+};
+} // namespace layerc::editor
+
 void calibration_confirms_separate_window_only_when_exclusion_requested() {
   Fixture fixture; fixture.store();
   editor::EditorApp app;
@@ -112,10 +126,49 @@ void calibration_confirms_separate_window_only_when_exclusion_requested() {
   editor::set_editor_capture_exclusion(false);
   {
     Answer unexpected("Cancel");
+    const auto before = app.session.document().profile();
+    const auto generation = app.session.edit_generation();
+    const auto unedited = [&] {
+      return app.session.document().profile() == before && !app.session.document().visual() &&
+             app.session.edit_generation() == generation && !app.session.can_undo() &&
+             !app.session.has_unsaved_changes();
+    };
     calibrate.do_callback();
-    const auto *window = editor::EditorAppTestAccess::tasks_window(app);
-    expect(!unexpected.delivered() && window && window->shown(),
-           "exclusion off proceeds into the ordinary calibration target selection without asking");
+    auto *tasks = editor::EditorAppTestAccess::tasks_window(app);
+    if (!expect(!unexpected.delivered() && tasks && tasks->shown(),
+                "exclusion off proceeds into the ordinary calibration target selection without asking"))
+      return;
+    expect(unedited(), "asking for a calibration target edits nothing");
+
+    // Choosing a window now resumes the calibration. This one has closed, so
+    // the calibration stops at its own check, before any capture or helper.
+    editor::TaskCandidate closed;
+    {
+      Fl_Window gone(120, 80);
+      gone.end();
+      gone.show();
+      closed.window = reinterpret_cast<std::uintptr_t>(fl_xid(&gone));
+      gone.hide();
+    }
+    if (!expect(closed.window != 0 &&
+                    IsWindow(reinterpret_cast<HWND>(static_cast<std::uintptr_t>(closed.window))) == FALSE,
+                "the candidate's window has closed")) return;
+    closed.title = "Fixture game";
+    closed.executable_name = "fixture.exe";
+    editor::TasksWindowTestAccess::provide(*tasks, closed);
+    Fl_Hold_Browser *rows = nullptr;
+    for (auto *window = Fl::first_window(); window && !rows; window = Fl::next_window(window))
+      rows = dynamic_cast<Fl_Hold_Browser *>(find_control(*window, "Detected tasks"));
+    if (!expect(rows && rows->size() == 1, "Detected tasks lists the candidate")) return;
+    rows->value(1);
+    const int prior_key = Fl::e_keysym;
+    Fl::e_keysym = FL_Enter;
+    expect(rows->handle(FL_KEYDOWN) == 1, "Enter activates the selected task");
+    Fl::e_keysym = prior_key;
+    expect(std::string_view(editor::EditorAppTestAccess::status(app)->value())
+                   .find("That window has closed.") != std::string_view::npos,
+           "Enter in Detected tasks resumes the pending calibration, not Use selected");
+    expect(unedited(), "a calibration without a live target edits nothing");
   }
 }
 #endif

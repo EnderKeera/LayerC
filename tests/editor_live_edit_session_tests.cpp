@@ -5,9 +5,11 @@
 #include "live_edit_session.hpp"
 #include "test_support.hpp"
 
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -228,6 +230,64 @@ void anchor_ordering() {
   expect(both.anchors.size() == 2 && both.anchors[0].final &&
              !both.anchors[1].final && fixture.session.peer_revision() == 8,
          "a final followed by a new drag in one poll keeps both, in order");
+}
+
+// An anchor that cannot be applied is dropped whole: it is not reported and
+// its revision, however high, does not shut out the next valid one.
+void unusable_anchors_are_dropped() {
+  Fixture fixture;
+  (void)fixture.session.poll({});
+  fixture.authenticate();
+  const auto known = [](std::string_view panel) { return panel == "p"; };
+  const auto at = [](const core::ProfileRevision revision, const core::EditSessionId session,
+                     const double x, const double y, std::string panel = "p") {
+    auto message = anchor(revision, session, std::move(panel));
+    message.anchor_x = x;
+    message.anchor_y = y;
+    return message;
+  };
+
+  fixture.receive(at(1, 0, 0.8, 0.2));
+  expect(fixture.session.poll(known).anchors.empty() && fixture.session.peer_revision() == 0,
+         "without an edit session no anchor is accepted, not even for session zero");
+
+  (void)fixture.session.request_begin(target, {}, 2000);
+  const auto session = fixture.session.session_id();
+  fixture.receive(at(1, session, 0.8, 0.2));
+  const auto first = fixture.session.poll(known);
+  if (!expect(first.anchors.size() == 1 && first.anchors[0].x == 0.8 &&
+                  first.anchors[0].y == 0.2 && fixture.session.peer_revision() == 1,
+              "the session's own anchor is accepted"))
+    return;
+
+  constexpr double not_a_number = std::numeric_limits<double>::quiet_NaN();
+  constexpr double infinite = std::numeric_limits<double>::infinity();
+  const std::vector<std::pair<std::string_view, core::LiveMessage>> unusable{
+      {"a foreign session", at(2, session + 1, 0.5, 0.5)},
+      {"session zero", at(2, 0, 0.5, 0.5)},
+      {"a repeated revision", at(1, session, 0.5, 0.5)},
+      {"a NaN x", at(100, session, not_a_number, 0.5)},
+      {"a NaN y", at(100, session, 0.5, not_a_number)},
+      {"an infinite x", at(100, session, -infinite, 0.5)},
+      {"an infinite y", at(100, session, 0.5, infinite)},
+      {"x below the target", at(100, session, -0.1, 0.5)},
+      {"x beyond the target", at(100, session, 1.1, 0.5)},
+      {"y below the target", at(100, session, 0.5, -0.1)},
+      {"y beyond the target", at(100, session, 0.5, 1.1)},
+      {"an unknown panel", at(100, session, 0.5, 0.5, "missing")}};
+  for (const auto &[what, message] : unusable) {
+    fixture.receive(message);
+    const auto step = fixture.session.poll(known);
+    expect(step.anchors.empty() && step.forwarded.empty() && !step.ended &&
+               fixture.session.editing() && fixture.session.peer_revision() == 1,
+           "an anchor with " + std::string(what) + " is dropped without a trace");
+  }
+
+  fixture.receive(at(2, session, 0.0, 1.0));
+  const auto next = fixture.session.poll(known);
+  expect(next.anchors.size() == 1 && next.anchors[0].x == 0.0 && next.anchors[0].y == 1.0 &&
+             fixture.session.peer_revision() == 2,
+         "the next valid lower revision is accepted, up to the target's edges");
 }
 
 // LayerD ends Direct drag itself after losing the pointer capture; the edit
@@ -708,6 +768,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(handshake_and_authentication),
                  LAYERC_TEST_CASE(pending_target_and_disconnect),
                  LAYERC_TEST_CASE(session_lifecycle_and_reconnect),
                  LAYERC_TEST_CASE(anchor_ordering),
+                 LAYERC_TEST_CASE(unusable_anchors_are_dropped),
                  LAYERC_TEST_CASE(daemon_ends_direct_drag),
                  LAYERC_TEST_CASE(direct_drag_off_needs_confirmation),
                  LAYERC_TEST_CASE(release_requires_matching_proof),

@@ -14,6 +14,7 @@
 #endif
 
 #include <chrono>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -130,6 +131,18 @@ void fltk_kit_number_field_contracts() {
   if (!expect(width->take_focus() && Fl::focus() == width, "focus Bar width")) return;
   expect(dispatch(*width, FL_KEYDOWN, FL_Up, FL_SHIFT) && bar().width == original.width + 10,
          "Shift Up adds ten pixels to Bar width");
+  const auto steps_to = [&](const std::uint32_t from, const int key, const int modifiers,
+                            const std::uint32_t to) {
+    width->value(std::to_string(from).c_str());
+    width->do_callback();
+    return expect(bar().width == from, "the typed Bar width is accepted") &&
+           dispatch(*width, FL_KEYDOWN, key, modifiers) && bar().width == to &&
+           std::string_view(width->value()) == std::to_string(to);
+  };
+  static_assert(core::min_bar_width == 40 && core::max_bar_width == 1200);
+  expect(steps_to(1200U, FL_Up, 0, 1200U) && steps_to(1199U, FL_Up, FL_SHIFT, 1200U) &&
+             steps_to(40U, FL_Down, 0, 40U),
+         "Bar width steps inside 40-1200");
   if (!expect(height->take_focus() && Fl::focus() == height, "focus Bar height")) return;
   expect(dispatch(*height, FL_MOUSEWHEEL, 0, 0, 1) && bar().height == original.height - 1,
          "a wheel notch steps Bar height by one pixel");

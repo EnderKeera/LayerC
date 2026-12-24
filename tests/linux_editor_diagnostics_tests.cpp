@@ -232,6 +232,38 @@ void linux_editor_page_lists_clear_without_document() {
 
 using Access = editor::EditorAppTestAccess;
 
+// Recapturing the only chord is not an edit: no history entry, no lost redo
+// and nothing to save.
+static void recapturing_the_only_chord(Fixture &fixture, const layerc::core::InputChord &key) {
+  fixture.store();
+  editor::EditorApp same;
+  show(same);
+  const auto saved = same.session.document().profile();
+  if (!expect(saved.bindings.size() == 1 && saved.bindings.front().chord != key,
+              "the fixture cooldown has one chord")) return;
+  const auto only = saved.bindings.front().chord;
+  auto generation = same.session.edit_generation();
+  Access::capture(same, only);
+  expect(same.session.document().profile() == saved && !same.session.can_undo() &&
+             same.session.edit_generation() == generation &&
+             !same.session.has_unsaved_changes() && !Access::autosave_pending(same),
+         "recapturing the only chord adds no edit and schedules no save");
+  Access::capture(same, key);
+  const auto changed = same.session.document().profile();
+  expect(changed != saved && same.session.can_undo(), "a different chord is one edit");
+  same.command(editor::EditorCommand::undo);
+  if (!expect(same.session.document().profile() == saved && same.session.can_redo(),
+              "undo restores the only chord")) return;
+  generation = same.session.edit_generation();
+  Access::capture(same, only);
+  expect(same.session.edit_generation() == generation && !same.session.can_undo() &&
+             same.session.can_redo(),
+         "recapturing the restored chord keeps the redo step");
+  same.command(editor::EditorCommand::redo);
+  expect(same.session.document().profile() == changed, "redo still applies the other chord");
+  Access::window(same).hide();
+}
+
 void binding_transactions() {
   namespace core = layerc::core;
   Fixture fixture;
@@ -333,6 +365,7 @@ void binding_transactions() {
            "the status names the replaced device kind and the kept bindings");
     Access::window(scoped).hide();
   }
+  recapturing_the_only_chord(fixture, key);
 }
 
 void keyed_row_replacement() {

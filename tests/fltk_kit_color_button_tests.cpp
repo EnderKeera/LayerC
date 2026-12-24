@@ -395,6 +395,16 @@ void appearance_contract(const editor::EditorTheme theme, const char *name, cons
     if (!expect(role && role->size() == static_cast<int>(editor::editor_role_count) &&
                     role->value() == 1 && role->w() == kit::scaled(168),
                 "Control role starts on Window and lists every role")) return;
+    // FLTK hides a list's unneeded scroll bars when it first draws the list.
+    Pixels{window};
+    const auto tops = role->row_tops();
+    bool all_shown = tops.size() == editor::editor_role_count + 1 && role->vposition() == 0;
+    for (std::size_t row = 0; all_shown && row < editor::editor_role_count; ++row) {
+      const auto bounds = role->row_bounds(static_cast<int>(row) + 1);
+      all_shown = bounds && bounds->y == tops[row] && tops[row + 1] > tops[row] &&
+                  bounds->height == tops[row + 1] - tops[row];
+    }
+    expect(all_shown, "every control role shows in full without scrolling its list");
     auto *first = appearance_child(window, appearance_fields[1]);
     expect(first && role->x() + role->w() < first->x() && first->y() >= role->y() &&
                first->y() < role->y() + role->h(), "Control role sits beside the part rows");
@@ -649,9 +659,23 @@ void dialog_contract(Fl_Window &root, const int body) {
          "only successful acceptance returns the corrected color and preserves the other values");
 }
 
+// What a screen reader says, spelled out: the checks above build their
+// expectation with the function under test.
+void spoken_color_names() {
+  const auto name = [](const std::string_view label, const std::string_view color) {
+    return editor::accessibility::color_button_name(label, color);
+  };
+  expect(name("&Fill", "#DDBC17") == "Fill, color #DDBC17" &&
+             name("&Fill...", "#DDBC17") == "Fill, color #DDBC17",
+         "a color button drops its access key and ellipsis, then adds its color");
+  expect(name("Text && &more", "#010203") == "Text & more, color #010203",
+         "a doubled ampersand stays one literal ampersand");
+}
+
 } // namespace
 
 void fltk_kit_color_button_contracts() {
+  spoken_color_names();
   const layerc::test::EditorTestEnvironment store("layerc-kit-color-button", layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
   const auto existing = editor::current_editor_style_appearance();

@@ -5,6 +5,7 @@
 #include "linux_editor_widget_fixture.hpp"
 #include "a11y/fltk_semantics.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <vector>
@@ -14,6 +15,8 @@
 #include "profile_mutations.hpp"
 
 void linux_editor_accessibility_tree_rows();
+void scale_change_restores_minimum_window();
+void drafts_ask_before_every_way_out();
 void linux_editor_accessibility_descriptions();
 void linux_editor_accessibility_hint_and_names();
 void linux_editor_accessibility_color_names();
@@ -1384,6 +1387,7 @@ int main() {
   LAYERC_TEST_CASE(cooldowns_bindings_and_panels),
   LAYERC_TEST_CASE(invalid_selection_and_close),
   LAYERC_TEST_CASE(dirty_cancel_discard_and_delete),
+  LAYERC_TEST_CASE(drafts_ask_before_every_way_out),
   LAYERC_TEST_CASE(capture_cancel_and_small_window),
   LAYERC_TEST_CASE(main_window_three_slots),
   LAYERC_TEST_CASE(strip_tooltip_follows_the_message),
@@ -1431,6 +1435,7 @@ int main() {
   LAYERC_TEST_CASE(parity_delete_command_on_a_draft),
   LAYERC_TEST_CASE(parity_main_minimum_width),
   LAYERC_TEST_CASE(parity_about_details),
+  LAYERC_TEST_CASE(scale_change_restores_minimum_window),
   LAYERC_TEST_CASE(automation_window_measured_layout),
   LAYERC_TEST_CASE(list_reason_and_wide_strip),
   LAYERC_TEST_CASE(visual_text_fits_measured_heights),

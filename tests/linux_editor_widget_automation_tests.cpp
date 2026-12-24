@@ -12,12 +12,63 @@
 #include <fstream>
 #include <vector>
 
+namespace layerc::test { void press_dialog_key(Fl_Window &, int); }
+
 namespace {
 void select_automation_view(editor::EditorApp &app, const int index) {
   auto &view = automation_control<Fl_Choice>(app, "Automation view");
   view.value(index);
   view.do_callback();
   Fl::check();
+}
+
+// Enter and Esc in a field both run Close, which asks before it drops text that
+// was never applied.
+void automation_closes_from_the_keyboard(editor::EditorApp &app) {
+  auto &automation = *editor::EditorAppTestAccess::automation(app);
+  automation_control<Fl_Button>(app, "New automation").do_callback();
+  for (const int key : {FL_Enter, FL_KP_Enter, FL_Escape}) {
+    app.command(editor::EditorCommand::automation);
+    auto &window = *editor::EditorAppTestAccess::automation_window(app);
+    if (!expect(automation.shown(), "the Automation window reopens")) return;
+    auto &name = automation_control<Fl_Input>(app, "Automation name");
+    if (!expect(name.active_r() && name.visible_r(), "the automation name can take focus")) return;
+    Fl::focus(&name);
+    layerc::test::press_dialog_key(window, key);
+    expect(!automation.shown(), "Enter and Esc in a field close the Automation window");
+  }
+  app.command(editor::EditorCommand::automation);
+  automation_control<Fl_Choice>(app, "Node palette").value(0);
+  automation_control<Fl_Button>(app, "Add node").do_callback();
+  const auto accepted = editor::automation_graph_json(app.session.document().automation());
+  const auto asks = [&](Fl_Input &field, const char *text) {
+    auto &window = *editor::EditorAppTestAccess::automation_window(app);
+    field.value(text);
+    field.do_callback();
+    for (const int key : {FL_Enter, FL_Escape}) {
+      // Enter in the multiline JSON box is a line break, not Close.
+      if (key == FL_Enter && dynamic_cast<Fl_Multiline_Input *>(&field)) continue;
+      Fl::focus(&field);
+      Answer cancel("Cancel");
+      layerc::test::press_dialog_key(window, key);
+      expect(cancel.delivered() && automation.shown() && std::string_view(field.value()) == text &&
+                 editor::automation_graph_json(app.session.document().automation()) == accepted,
+             "Enter and Esc ask first, and Cancel keeps the window and its unapplied text");
+    }
+    Fl::focus(&field);
+    {
+      Answer discard("Discard");
+      layerc::test::press_dialog_key(window, FL_Escape);
+      expect(discard.delivered() && !automation.shown() &&
+                 editor::automation_graph_json(app.session.document().automation()) == accepted,
+             "Discard closes the window, and the invalid text never becomes an edit");
+    }
+    app.command(editor::EditorCommand::automation);
+  };
+  asks(automation_control<Fl_Input>(app, "Priority"), "bad");
+  select_automation_view(app, 2);
+  asks(automation_control<Fl_Multiline_Input>(app, "Advanced automation JSON"), "{invalid");
+  select_automation_view(app, 0);
 }
 
 // At the narrowest size the window reports, each view's controls stay inside
@@ -391,6 +442,7 @@ void automation_tool_window_lifecycle() {
   expect(!automation.shown(), "Close hides the tool window when nothing is pending");
   app.command(editor::EditorCommand::automation);
   expect(automation.shown() && automation.group() == page, "reopening reuses the built controls");
+  automation_closes_from_the_keyboard(app);
   automation_views_fit_the_minimum_width(app);
   automation_fields_line_up(app);
   automation_access_keys_are_unique(app);

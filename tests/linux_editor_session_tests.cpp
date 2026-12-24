@@ -567,6 +567,18 @@ void field_parser_contracts() {
   expect(editor::parse_count("8", 1, 8) == 8U && !editor::parse_count("9", 1, 8) &&
              !editor::parse_count("1x", 1, 8),
          "integer fields honor the parser-derived limits");
+  for (const auto *text : {"", "+5", "-1", "-5", " 5", "5 "})
+    expect(!editor::parse_count(text, 0, 255),
+           "integer fields refuse signed, padded or empty text: '" + std::string(text) + "'");
+  expect(editor::parse_count("0", 0, 255) == 0U && editor::parse_count("255", 0, 255) == 255U &&
+             !editor::parse_count("256", 0, 255) && !editor::parse_count("4294967296", 0, 255),
+         "integer fields refuse out-of-range input instead of wrapping it");
+  expect(editor::parse_rgb("FFFFFF") == 0xFFFFFFU && editor::parse_rgb("#FFFFFF") == 0xFFFFFFU,
+         "RGB values reach their maximum with or without the leading #");
+  for (const auto *text : {"", "#", "-FFFFF", "+FFFFF", " FFFFF", "FFFFF ", "#-FFFFF",
+                           "#+FFFFF", "# FFFFF", "#FFFFF "})
+    expect(!editor::parse_rgb(text),
+           "RGB fields refuse signed, padded or empty text: '" + std::string(text) + "'");
   const auto profile = editor::make_new_profile();
   expect(editor::chord_label(profile.bindings.front().chord, profile) == "E" &&
              editor::format_seconds(core::Milliseconds(1234)) == "1.234" &&
