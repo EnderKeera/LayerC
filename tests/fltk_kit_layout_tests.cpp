@@ -158,6 +158,14 @@ void growing_frame_contract() {
   frame.refit();
   expect(window.w() == natural_w + 60 && content.w() == natural_w + 60 - 2 * kit::metric(Metric::margin),
          "a refit keeps the user's width and lays the content out in it");
+  content.height_ = 260;
+  frame.refit();
+  window.resize(window.x(), window.y(), natural_w + 80, window.h());
+  Fl::check();
+  content.height_ = 200;
+  frame.refit();
+  expect(window.w() == natural_w + 80 && window.h() == fitted_h,
+         "a resize that only changes the width leaves the height to the content");
   window.resize(window.x(), window.y(), window.w(), fitted_h + 120);
   Fl::check();
   expect(minimum_height() == fitted_h, "growing the dialog does not raise its minimum height");
@@ -178,6 +186,7 @@ void growing_frame_contract() {
   Fl::check();
   expect(window.h() <= work_h - (window.decorated_h() - window.h()),
          "grown height is capped at the work area");
+  expect(content.h() == content.parent()->h(), "a dialog grown past the work area shows no scroll bars");
   window.hide();
 
   kit::DialogWindow plain(1, 1, 400, 400, "non-growing frame");

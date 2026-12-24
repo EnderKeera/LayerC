@@ -65,6 +65,16 @@ void automation_views_fit_the_minimum_width(editor::EditorApp &app) {
     };
     fits(*content);
   }
+  select_automation_view(app, 1);
+  const int wide = window.w() + editor::kit::scaled(80), tall = window.h() + editor::kit::scaled(20);
+  window.size(wide, tall);
+  Fl::check();
+  select_automation_view(app, 2);
+  select_automation_view(app, 1);
+  expect(window.w() == wide && window.h() == tall && viewport->x() + viewport->w() <= wide &&
+             close->x() + close->w() == wide - editor::kit::metric(editor::kit::Metric::margin) &&
+             close->y() + close->h() == tall - editor::kit::metric(editor::kit::Metric::margin),
+         "a grown Automation window keeps its size between views, with Close at its bottom right");
   select_automation_view(app, 0);
 }
 } // namespace

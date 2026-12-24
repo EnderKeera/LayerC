@@ -379,7 +379,8 @@ void DialogFrame::refit(const int requested_client_width) {
   const int horizontal_track = body_width > content - (vertical ? track : 0) ? track : 0;
   const int fitted_viewport_height = std::min(body_height + horizontal_track, available);
   if (sizing_ == DialogSizing::resizable && content_.grows_vertically() && grown_viewport_height_ > 0)
-    body_height = std::max(body_height, grown_viewport_height_ - horizontal_track);
+    // Capped like the viewport, or a height past the work area would scroll empty space.
+    body_height = std::max(body_height, std::min(grown_viewport_height_, available) - horizontal_track);
   const int viewport_height = std::min(body_height + horizontal_track, available);
   const int height = fixed_height + viewport_height;
 
@@ -423,7 +424,7 @@ void DialogFrame::user_resized(const int width, const int height) {
   // Moving the window arrives here too, with the size of the last fit.
   if (width == fitted_width_ && height == fitted_height_) return;
   if (width != fitted_width_) user_width_ = width;
-  grown_viewport_height_ = std::max(0, height - chrome_height());
+  if (height != fitted_height_) grown_viewport_height_ = std::max(0, height - chrome_height());
   refit(width);
 }
 
