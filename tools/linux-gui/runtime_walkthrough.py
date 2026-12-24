@@ -12,7 +12,8 @@ EXPECTED = {
                            "Refresh snapshot reports a stopped LayerD and its recovery; the open view stays idle.",
     "help-and-commands": "F1 lists the menu shortcuts, About names the version, F2 focuses the "
                          "cooldown name for a saved, undoable rename, and Duplicate cooldown "
-                         "adds one unbound copy that autosaves and undoes exactly.",
+                         "adds one copy with an unused key of its own that autosaves "
+                         "and undoes exactly.",
 }
 
 
@@ -136,11 +137,17 @@ class RuntimeWalk:
         saved = self.profile()[0]["json"]
         copy = saved["cooldowns"][-1]
         timing = ("durationMs", "maxCharges", "retrigger", "recovery")
+        used = {token["code"] for binding in snapshot["bindings"] for token in binding["chord"]
+                if token["device"] == "keyboard"}
+        added = saved["bindings"][len(snapshot["bindings"]):]
+        chord = added[0]["chord"] if len(added) == 1 else []
         require(len(saved["cooldowns"]) == len(before) + 1 and saved["cooldowns"][:-1] == before and
                 copy["id"] not in {c["id"] for c in before} and
                 all(copy.get(key) == before[0].get(key) for key in timing) and
-                saved["bindings"] == snapshot["bindings"],
-                f"the duplicate is not one fresh, unbound timing copy: {copy!r}")
+                saved["bindings"][:len(snapshot["bindings"])] == snapshot["bindings"] and
+                len(chord) == 1 and added[0]["cooldownId"] == copy["id"] and
+                chord[0]["device"] == "keyboard" and chord[0]["code"] not in used,
+                f"the duplicate is not one fresh timing copy with an unused key: {copy!r} {added!r}")
         # Edit > Undo, so no focused text field can take the keystroke.
         self.key("alt+e", "cooldown-edit-menu")
         self.key("Down", "cooldown-edit-undo")
