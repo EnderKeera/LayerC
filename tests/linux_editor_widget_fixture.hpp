@@ -1,5 +1,6 @@
 #pragma once
 
+#include "accessible_widgets.hpp"
 #include "editor_app.hpp"
 #include "editor_file_chooser.hpp"
 #include "editor_style.hpp"
@@ -152,7 +153,9 @@ template <typename Widget>
 Widget *find_automation_control(Fl_Group &group, const std::string_view text) {
   for (int i = 0; i < group.children(); ++i) {
     auto *child = group.child(i);
-    if (auto *widget = dynamic_cast<Widget *>(child); widget && visible_text(*widget) == text)
+    if (auto *widget = dynamic_cast<Widget *>(child);
+        widget && (visible_text(*widget) == text ||
+                   editor::accessibility::accessible_name(*widget) == std::string(text)))
       return widget;
     if (auto *nested = child->as_group())
       if (auto *found = find_automation_control<Widget>(*nested, text)) return found;
@@ -169,7 +172,7 @@ Widget &automation_control(editor::EditorApp &app, const std::string_view text) 
 }
 template <typename Widget>
 Widget &visual_control(editor::EditorApp &app, const std::string_view label) {
-  auto *widget = dynamic_cast<Widget *>(find_control(*editor::EditorAppTestAccess::visual(app)->group(), label));
+  auto *widget = find_automation_control<Widget>(*editor::EditorAppTestAccess::visual(app)->group(), label);
   expect(widget != nullptr, "the visual page owns the named control");
   if (widget == nullptr) {
     static Widget fallback(0, 0, 1, 1, "");
@@ -180,7 +183,7 @@ Widget &visual_control(editor::EditorApp &app, const std::string_view label) {
 } // namespace
 
 void automation_window_measured_layout();
-void profile_note_reason_and_wide_strip();
+void list_reason_and_wide_strip();
 void visual_text_fits_measured_heights();
 void main_window_three_slots();
 void parity_new_cooldown_commands();

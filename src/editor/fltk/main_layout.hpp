@@ -8,8 +8,8 @@ class Fl_Widget;
 namespace layerc::editor {
 class EditorApp;
 
-// A row cursor for one slot of the tab-free main window: field labels sit
-// left of their boxes sharing the row height, and the label column fits the
+// A row cursor for one slot of the tab-free main window: field labels start at
+// the slot's left edge and share the row height, and the label column fits the
 // widest visible label in the flow. A dry run (commit=false) advances the
 // cursor exactly as placement does without touching any widget, so one code
 // path both measures and places. Hidden widgets take no room.
@@ -17,8 +17,11 @@ class RowFlow final {
 public:
   RowFlow(int x, int y, int width, bool commit);
 
-  // Sets the label column from the widest visible label among `fields`.
-  void label_column(std::initializer_list<Fl_Widget *> fields);
+  // Sets the label column from the widest visible label among `fields`, at
+  // least `minimum` wide so slots keep one column at the usual text.
+  void label_column(std::initializer_list<Fl_Widget *> fields, int minimum = 0);
+  // A section heading on a row of its own.
+  void heading(Fl_Widget *widget);
 
   // One labelled field; width 0 fills to the right edge, capped at field_cap.
   void row(Fl_Widget *field, int field_w = 0);
@@ -29,8 +32,9 @@ public:
   // Buttons only, at their measured widths from the label column. They use the
   // full width, then more rows, when they do not fit.
   void button_row(std::initializer_list<Fl_Widget *> buttons);
-  // Two labelled fields sharing one row, each with its own label column.
-  void pair(Fl_Widget *left, Fl_Widget *right);
+  // Two labelled fields sharing one row, `field_w` wide at most. The left one
+  // keeps the shared label column; both take rows of their own when too narrow.
+  void pair(Fl_Widget *left, Fl_Widget *right, int field_w = 0);
   // An unlabelled widget (check or button row) at the label column.
   void plain(Fl_Widget *widget, int width = 0);
   // A full-width multi-line output or list; its label sits above the box.
@@ -53,6 +57,9 @@ public:
   [[nodiscard]] bool commit() const noexcept { return commit_; }
 
 private:
+  // Places a field at (px, py) with its caption: from `label_x` beside it, or
+  // on the reserved line above it. Does nothing in a dry run.
+  void put(Fl_Widget *field, int label_x, int px, int py, int pw, bool above);
   int field_height(const Fl_Widget *widget) const;
   int label_reserve(const Fl_Widget *widget) const;
 
@@ -67,7 +74,6 @@ private:
 
 // Height of a field's label line at its own font (0 when unlabelled).
 int label_reserve(const Fl_Widget *widget);
-int label_text_width(const Fl_Widget *widget);
 int text_line_height(const Fl_Widget *widget);
 int wrapped_widget_text_height(const Fl_Widget *widget, int width);
 

@@ -15,21 +15,6 @@ void place_reason(RowFlow &flow, Fl_Box *reason) {
 }
 } // namespace
 
-// RowFlow reserves each field's label room, above it or in its label column.
-void AutomationControls::place_keyed_labels() const {
-  const int gap = kit::metric(kit::Metric::gap_dialog);
-  for (const auto &[label, field] : keyed_labels) {
-    label->labelsize(field->labelsize());
-    const int label_w = label_text_width(field);
-    if (field->align() & FL_ALIGN_TOP) {
-      const int reserve = label_reserve(field);
-      label->resize(field->x(), field->y() - reserve, std::min(label_w, field->w()), reserve);
-    } else {
-      label->resize(field->x() - gap - label_w, field->y(), label_w, field->h());
-    }
-  }
-}
-
 // During placement resize the selected group before placing its children (a
 // scroll group can move them on resize).
 AutomationControls::Extent AutomationControls::place(const int x, const int y, const int width,
@@ -64,7 +49,6 @@ AutomationControls::Extent AutomationControls::place(const int x, const int y, c
   flow.place(save_trace, x + buttons_w + gap, flow.y(), buttons_w, control_h);
   flow.skip(control_h + gap);
   flow.block(validation, control_h);
-  if (commit) place_keyed_labels();
   return {std::max(extent.width, flow.required_width()), flow.y() - y};
 }
 

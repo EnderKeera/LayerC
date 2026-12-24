@@ -15,6 +15,18 @@ MAX_TEXT = 400
 # Multi-line views whose full text the walkthrough verifies.
 LONG_TEXT = ("Advanced automation JSON", "Runtime diagnostics", "Simulator state", "Options — LayerE")
 
+BRIDGE_ACTIVE = "Accessibility: AT-SPI bridge active"
+
+
+def accessibility_fault(labels):
+    """The first visible label that reports anything but a working bridge.
+
+    LayerE shows its accessibility line only when there is something to say,
+    so no line at all is the normal case.
+    """
+    return next((text for text in labels
+                 if text.startswith("Accessibility") and text != BRIDGE_ACTIVE), None)
+
 
 def describe_one(node):
     import pyatspi  # noqa: PLC0415 -- imported only after the bus check

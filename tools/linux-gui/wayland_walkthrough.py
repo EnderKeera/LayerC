@@ -25,7 +25,8 @@ PROVIDERS = ("windows", "monitors", "input", "overlay", "capture")
 
 EXPECTED = {
     "wayland-startup": "LayerE and the game fixture run as XWayland clients of headless sway; "
-                       "the native foot window is not an X11 window; the AT-SPI bridge is active.",
+                       "the native foot window is not an X11 window; the AT-SPI tree is exported "
+                       "and LayerE shows no accessibility fault.",
     "wayland-status": "LayerD reports a Wayland session on wlroots with XWayland window "
                       "tracking degraded; Daemon status names Wayland, the compositor and the "
                       "XWayland connection.",
@@ -66,7 +67,7 @@ class WaylandWalk(Walk):
               "the native foot window is listed as an X11 window")
         width, height = self.editor_size()
         check(width >= MINIMUM[0] and height >= MINIMUM[1], f"editor below minimum: {width}x{height}")
-        self.find("label", "Accessibility: AT-SPI bridge active")
+        self.no_accessibility_fault(self.nodes())
         return f"editor {width}x{height} on XWayland; native window absent from X11"
 
     def case_wayland_status(self):
@@ -79,7 +80,7 @@ class WaylandWalk(Walk):
               "xwayland_windows_only" in windows["reasons"],
               f"XWayland window tracking is not reported degraded: {windows}")
         self.focus("LayerE", "wayland-status-focused")
-        self.click(self.scroll_to_status("wayland-status"), "wayland-status-refresh")
+        self.refresh_daemon("wayland-status-refresh")
         text = self.until(lambda n: (t := self.find("text", DAEMON, n).get("text", "")) and
                           "Wayland (wlroots), XWayland connected" in t and t,
                           "Daemon status does not name the Wayland session")

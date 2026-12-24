@@ -235,12 +235,9 @@ void main_window_three_slots() {
   no_cross_group_overlap("toggling advanced on keeps page groups overlap-free");
   auto *bindings = Access::bindings(app);
   auto *outcome = Access::status(app);
-  int label_w = 0, label_h = 0;
-  outcome->measure_label(label_w, label_h);
-  expect(bindings->visible_r() && label_h > 0 &&
-             bindings->y() + bindings->h() + editor::kit::metric(editor::kit::Metric::section_gap)
-                 <= outcome->y() - label_h,
-         "advanced bindings leave the section gap above the outcome label");
+  expect(bindings->visible_r() && outcome->y() >= content->y() + content->h() &&
+             outcome->y() + outcome->h() == window.h(),
+         "the status strip stays under the scrolling content, at the window's bottom");
   const auto lists_show_three_rows = [&](const char *message) {
     const auto three_rows = [](Fl_Widget *list) {
       if (list == nullptr)
@@ -252,35 +249,48 @@ void main_window_three_slots() {
     expect(three_rows(Access::cooldowns(app)) && three_rows(Access::items(app)), message);
   };
   lists_show_three_rows("cooldown and panel lists each show at least three rows at wide size");
+  // Every drawn label: a field's caption box, or the label FLTK draws outside
+  // the widget. None may be cut off or touch another control or label.
   const auto label_rects_clear = [&](const char *message) {
     struct Entry {
       Fl_Widget *widget;
-      Rect label;
+      std::optional<Rect> label;
       Rect rect;
     };
     std::vector<Entry> entries;
+    bool clear = true;
     const std::function<void(Fl_Widget *)> walk = [&](Fl_Widget *widget) {
-      if (auto *sub = widget->as_group())
+      if (!widget->visible_r() || widget == &content->scrollbar || widget == &content->hscrollbar)
+        return;
+      const bool list = dynamic_cast<Fl_Browser_ *>(widget) != nullptr;
+      auto *sub = list ? nullptr : widget->as_group();
+      if (sub != nullptr)
         for (int i = 0; i < sub->children(); ++i)
           walk(sub->child(i));
-      if (!widget->visible_r() || widget->label() == nullptr || widget->label()[0] == '\0')
+      const Rect rect{widget->x(), widget->y(), widget->w(), widget->h()};
+      std::optional<Rect> drawn;
+      if (const auto *caption = dynamic_cast<editor::kit::RowLabel *>(widget)) {
+        const int text = editor::kit::text_width(caption->label());
+        if (text > rect.w) {
+          clear = false;
+          std::fprintf(stderr, "caption cut off: \"%s\" needs %d, has %d\n", caption->label(), text,
+                       rect.w);
+        }
+        entries.push_back(Entry{widget, rect, rect});
         return;
-      int lw = (widget->align() & FL_ALIGN_WRAP) ? widget->w() : 0, lh = 0;
-      widget->measure_label(lw, lh);
-      if (lw <= 0 || lh <= 0)
-        return;
-      Rect lr{};
+      }
       const int align = widget->align();
-      if ((align & FL_ALIGN_INSIDE) != 0)
-        return;
-      if ((align & FL_ALIGN_TOP) != 0 && (align & FL_ALIGN_LEFT) != 0)
-        lr = Rect{widget->x(), widget->y() - lh, lw, lh};
-      else if ((align & FL_ALIGN_LEFT) != 0)
-        lr = Rect{widget->x() - lw - Fl::box_dw(widget->box()),
-                  widget->y() + std::max(0, (widget->h() - lh) / 2), lw, lh};
-      else
-        return;
-      entries.push_back(Entry{widget, lr, Rect{widget->x(), widget->y(), widget->w(), widget->h()}});
+      if (widget->label() != nullptr && *widget->label() != '\0' &&
+          widget->labeltype() != FL_NO_LABEL && (align & FL_ALIGN_INSIDE) == 0) {
+        int lw = (align & FL_ALIGN_WRAP) ? widget->w() : 0, lh = 0;
+        widget->measure_label(lw, lh);
+        if ((align & FL_ALIGN_TOP) != 0 && (align & FL_ALIGN_LEFT) != 0)
+          drawn = Rect{widget->x(), widget->y() - lh, lw, lh};
+        else if ((align & FL_ALIGN_LEFT) != 0)
+          drawn = Rect{widget->x() - lw - Fl::box_dw(widget->box()),
+                       widget->y() + std::max(0, (widget->h() - lh) / 2), lw, lh};
+      }
+      if (sub == nullptr || drawn) entries.push_back(Entry{widget, drawn, rect});
     };
     for (int i = 0; i < content->children(); ++i)
       walk(content->child(i));
@@ -293,18 +303,20 @@ void main_window_three_slots() {
           return true;
       return false;
     };
-    bool clear = true;
     for (const auto &entry : entries) {
       if (!clear)
         break;
+      if (!entry.label)
+        continue;
       for (const auto &other : entries) {
         if (&other == &entry || related(entry.widget, other.widget))
           continue;
-        if (rects_overlap(entry.label, other.rect) || rects_overlap(entry.label, other.label)) {
+        if (rects_overlap(*entry.label, other.rect) ||
+            (other.label && rects_overlap(*entry.label, *other.label))) {
           clear = false;
           std::fprintf(stderr, "label overlap: \"%s\" label rect %d,%d %dx%d vs \"%s\"\n",
-                       entry.widget->label(), entry.label.x, entry.label.y, entry.label.w,
-                       entry.label.h, other.widget->label() ? other.widget->label() : "");
+                       entry.widget->label(), entry.label->x, entry.label->y, entry.label->w,
+                       entry.label->h, other.widget->label() ? other.widget->label() : "");
           break;
         }
       }
@@ -317,27 +329,15 @@ void main_window_three_slots() {
   auto *code = Access::key_code(app);
   expect(code && code->visible_r() && code->w() >= editor::kit::scaled(editor::binding_field_floor),
          "advanced scan code stays readable beside or above Add key");
-  editor::EditorAppTestAccess::show_page(app, Access::cooldown_tab(app));
+  // The user's own resize is kept; the next change of content fits the window.
+  app.relayout_main();
   Fl::check();
-  Fl_Widget *save_button = nullptr;
-  const std::function<void(Fl_Widget *)> find_save = [&](Fl_Widget *widget) {
-    if (save_button == nullptr && widget->label() != nullptr &&
-        (std::string(widget->label()) == "&Save" || std::string(widget->label()) == "Save"))
-      save_button = widget;
-    if (auto *sub = widget->as_group())
-      for (int i = 0; i < sub->children(); ++i)
-        find_save(sub->child(i));
-  };
-  find_save(content);
-  const int save_rel_bottom =
-      save_button ? save_button->y() + save_button->h() -
-                        (content->y() - content->yposition())
-                  : -1;
   const int viewport_h = content->h();
   const int margin = editor::kit::metric(editor::kit::Metric::margin);
   int laid_bottom = 0;
   for (int index = 0; index < content->children(); ++index) {
     const Fl_Widget *child = content->child(index);
+    if (!child->visible() || child == &content->scrollbar || child == &content->hscrollbar) continue;
     laid_bottom = std::max(laid_bottom, child->y() + child->h() -
                                             (content->y() - content->yposition()));
   }
@@ -356,66 +356,46 @@ void main_window_three_slots() {
       expect(list != nullptr && list->has_scrollbar() == Fl_Browser_::VERTICAL,
              "sidebar lists never show a horizontal scrollbar");
   }
-  if (content->yposition() == 0) {
-    Fl_Widget *first_sidebar_button = nullptr;
-    const std::function<void(Fl_Widget *)> find_first = [&](Fl_Widget *widget) {
-      if (first_sidebar_button != nullptr) return;
-      if (widget->label() != nullptr && widget->visible_r() &&
-          (std::string(widget->label()) == "&New" ||
-           std::string(widget->label()) == "New"))
-        first_sidebar_button = widget;
-      if (auto *sub = widget->as_group())
-        for (int i = 0; i < sub->children(); ++i) find_first(sub->child(i));
-    };
-    find_first(content);
-    expect(first_sidebar_button != nullptr &&
-               first_sidebar_button->y() == content->y() + margin,
-           "with no scroll offset the first sidebar button sits at the top margin");
-  }
+  if (content->yposition() == 0)
+    expect(Access::profiles(app)->y() ==
+               content->y() + margin + editor::kit::metric(editor::kit::Metric::heading_pitch),
+           "with no scroll offset the profile list starts one heading under the top margin");
   {
     // N11: the scrolling fallback is allowed only when the work area itself
     // cannot hold the laid content; otherwise the window must have grown.
     int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
     Fl::screen_work_area(work_x, work_y, work_w, work_h, window.screen_num());
     const int decorations = std::max(0, window.decorated_h() - window.h());
-    const int room = work_h - decorations - editor::EditorMenus::bar_height();
-    expect(laid_bottom <= viewport_h || laid_bottom > room,
-           "the editor scrolls only when the work area cannot fit its content");
+    // The menu bar, the status strip and its notices stay outside the content.
+    const int room = work_h - decorations - (window.h() - content->h());
+    if (!expect(laid_bottom <= viewport_h || laid_bottom > room,
+                "the editor scrolls only when the work area cannot fit its content"))
+      std::fprintf(stderr, "content %d, viewport %d, room %d\n", laid_bottom, viewport_h, room);
   }
-  if (laid_bottom <= viewport_h) {
-    content->position(0, 0);
+  {
+    auto *last = Access::show_text(app);
+    const int strip_y = outcome->y();
+    if (laid_bottom > viewport_h)
+      content->scroll_to(content->xposition(), laid_bottom + margin - viewport_h);
+    else
+      content->position(0, 0);
     Fl::check();
-    expect(save_button != nullptr && save_rel_bottom <= viewport_h &&
-               save_button->visible_r(),
-           "at 1200x800 the grown window shows all content without scrolling and "
-           "Save is inside the viewport");
-  } else {
-    const int target = std::max(0, laid_bottom + margin - viewport_h);
-    content->scroll_to(content->xposition(), target);
-    Fl::check();
-    const int inner_bottom =
-        content->y() + content->h() -
-        (content->hscrollbar.visible() ? content->hscrollbar.h() : 0);
-    expect(save_button != nullptr && save_button->y() >= content->y() &&
-               save_button->y() + save_button->h() <= inner_bottom,
-           "when the needed height exceeds the work area, scrolling to the end "
-           "brings Save inside the viewport");
+    const int inner_bottom = content->y() + content->h() -
+                             (content->hscrollbar.visible() ? content->hscrollbar.h() : 0);
+    expect(last->visible_r() && last->y() >= content->y() &&
+               last->y() + last->h() <= inner_bottom,
+           "Show bar text is in view at 1200x800, after scrolling when the screen is short");
+    expect(outcome->y() == strip_y, "scrolling never moves the status strip");
   }
   window.size(editor::kit::metric(editor::kit::Metric::preview_from) - editor::kit::scaled(50), editor::kit::scaled(800));
   Fl::check();
   expect(Access::preview(app) == nullptr || !Access::preview(app)->visible_r(),
          "the preview hides at 900 px wide");
   editor::EditorAppTestAccess::show_page(app, Access::panel_tab(app));
-  Fl_Widget *position_button = nullptr;
-  const std::function<void(Fl_Widget *)> find_button = [&](Fl_Widget *widget) {
-    if (widget->label() != nullptr && std::string(widget->label()).starts_with("Position on window"))
-      position_button = widget;
-    if (auto *sub = widget->as_group())
-      for (int i = 0; i < sub->children(); ++i) find_button(sub->child(i));
-  };
-  find_button(Access::panel_tab(app));
+  Fl_Widget *position_button = Access::position_button(app);
   auto *panel_group = Access::panel_tab(app);
   expect(position_button != nullptr && position_button->visible_r() &&
+             panel_group->contains(position_button) &&
              abs_x(position_button) >= abs_x(panel_group) && abs_y(position_button) >= abs_y(panel_group) &&
              abs_x(position_button) + position_button->w() <= abs_x(panel_group) + panel_group->w() &&
              abs_y(position_button) + position_button->h() <= abs_y(panel_group) + panel_group->h(),
@@ -427,24 +407,39 @@ void main_window_three_slots() {
     Fl::check();
     expect_options_fit(*Access::recovery(app));
     expect_options_fit(*Access::retrigger(app));
-    auto *modules = Access::module_status(app);
     auto *daemon = Access::daemon_status(app);
-    for (auto *output : {modules, daemon}) {
-      int w = (output->align() & FL_ALIGN_WRAP) ? output->w() : 0, h = 0;
-      output->measure_label(w, h);
-      expect(w <= output->w(), "the status heading fits inside the sidebar");
-      if (output == daemon)
-        expect(daemon->y() - h >= modules->y() + modules->h() && daemon->h() >= h,
-               "the wrapped LayerD heading clears module faults and leaves room for status");
-    }
+    expect(outcome->x() == 0 && outcome->x() + outcome->w() == daemon->x() &&
+               daemon->x() + daemon->w() == window.w() && daemon->y() == outcome->y() &&
+               daemon->h() == outcome->h(),
+           "the two halves of the status strip share one row across the window");
+  }
+  {
+    // A module fault is a notice over the strip. It takes its height from the
+    // content while it lasts and gives it back when it ends.
+    auto *modules = Access::module_status(app);
+    auto &pane = Access::status_pane(app);
+    const auto chrome = [&] { return window.h() - content->h(); };
+    pane.set_modules(editor::StatusKind::none, "");
+    Fl::check();
+    const int free_chrome = chrome();
+    expect(!modules->visible(), "healthy modules show no notice");
+    pane.set_modules(editor::StatusKind::failure, "Visual capture stopped.\nAudio is unavailable.");
+    Fl::check();
+    expect(modules->visible_r() && modules->y() >= content->y() + content->h() &&
+               modules->y() + modules->h() <= outcome->y() && chrome() > free_chrome,
+           "a module fault shows between the content and the status strip");
+    pane.set_modules(editor::StatusKind::none, "");
+    Fl::check();
+    expect(!modules->visible() && chrome() == free_chrome,
+           "an ended module fault gives its room back to the content");
   }
   window.hide();
 }
 
-// F3: the profile note is one measured line with platform guidance kept in
-// its accessible description; hiding the Remove reason reclaims its row for
-// the cooldown list; the wide preview holds twice the Actual size strip.
-void profile_note_reason_and_wide_strip() {
+// F3: the cooldown list ends on the preview's bottom line with its buttons
+// and the Remove reason beside it; the wide preview holds twice the Actual
+// size strip.
+void list_reason_and_wide_strip() {
   Fixture fixture;
   fixture.store();
   editor::EditorApp app;
@@ -455,7 +450,7 @@ void profile_note_reason_and_wide_strip() {
     int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
     Fl::screen_work_area(work_x, work_y, work_w, work_h, window.screen_num());
     const int want_h = std::max(editor::kit::scaled(800),
-                                layout_main_window(app) + editor::EditorMenus::bar_height());
+                                layout_main_window(app) + window.h() - Access::content(app)->h());
     const int frame_h = std::max(0, window.decorated_h() - window.h());
     const int lo = std::min(want_h, work_h - frame_h);
     const int hi = std::min(want_h, work_h);
@@ -489,44 +484,29 @@ void profile_note_reason_and_wide_strip() {
   // against a later automatic work-area refit during the confirmation.
   app.relayout_main();
   Fl::check();
-  auto *note = Access::profile_note(app);
-  expect(note && std::string_view(note->label()) ==
-                     "Edit offline. Save to publish changes and ask LayerD to reload.",
-         "the profile note is the short measured line");
-  if (note) {
-    const auto help = editor::accessibility::accessible_description(*note);
-    expect(help.find("Game Bar companion data are preserved") != std::string::npos,
-           "note help keeps the companion assurance");
-    expect(note->h() > 0 && note->h() < editor::kit::scaled(36),
-           "note height is measured with no 36px floor");
-  }
   auto *reason = Access::remove_cooldown_reason(app);
   auto *list = Access::cooldowns(app);
   auto *remove = Access::remove_cooldown(app);
   auto *preview = Access::preview(app);
-  const auto region_bottom = [&] {
-    return preview->y() + preview->h() +
-           editor::kit::metric(editor::kit::Metric::section_gap) +
-           editor::kit::metric(editor::kit::Metric::row_pitch) +
-           editor::kit::metric(editor::kit::Metric::control_height);
+  const auto list_meets_preview = [&] {
+    return list->y() + list->h() == preview->y() + preview->h();
   };
-  const int gap_d = editor::kit::metric(editor::kit::Metric::gap_dialog);
+  const auto reason_beside_list = [&] {
+    return reason->visible() && reason->x() == remove->x() &&
+           reason->x() >= list->x() + list->w() && reason->y() >= remove->y() + remove->h() &&
+           reason->y() + reason->h() <= list->y() + list->h();
+  };
   if (!expect(reason && list && remove && preview && reason->visible(),
               "one cooldown shows the Remove reason"))
     return;
-  const int one_h = list->h();
   expect(Access::preview_strip_height(app) == strip_h,
          "the Actual size strip matches the default one-bar geometry");
-  expect(reason->y() + reason->h() == region_bottom() &&
-             remove->y() - (list->y() + list->h()) == gap_d &&
-             reason->y() - (remove->y() + remove->h()) == gap_d,
-         "shown reason stacks to the region bottom with exact inner gaps");
+  expect(list_meets_preview() && reason_beside_list(),
+         "the cooldown list ends with the preview and the reason sits under Remove");
   app.command(editor::EditorCommand::add_cooldown);
   Fl::check();
-  expect(!reason->visible() && list->h() > one_h &&
-             remove->y() + remove->h() == region_bottom() &&
-             remove->y() - (list->y() + list->h()) == gap_d,
-         "hiding the reason reclaims its row; buttons end at the region bottom");
+  expect(!reason->visible() && list_meets_preview(),
+         "two cooldowns need no reason and leave the list on the preview's line");
   // A successful autosave advances the generation pinned by Remove. Settle
   // the add before confirming so this geometry test has an unchanged target.
   expect(app.flush_autosave(), "the added cooldown is saved before removal");
@@ -538,9 +518,8 @@ void profile_note_reason_and_wide_strip() {
            "removing the added cooldown asks for confirmation");
   }
   expect(app.session.document().profile().cooldowns.size() == 1 &&
-             reason->visible() && list->h() == one_h &&
-             reason->y() + reason->h() == region_bottom(),
-         "the reason row returns to the region bottom at one cooldown");
+             list_meets_preview() && reason_beside_list(),
+         "the reason returns under Remove at one cooldown");
   expect(preview && preview->visible_r() && preview->h() >= 2 * strip_h,
          "the wide preview holds twice the Actual size strip");
   auto *position = Access::position_button(app);

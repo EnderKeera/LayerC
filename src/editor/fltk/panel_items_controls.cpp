@@ -9,6 +9,7 @@
 #include "prompt_dialog.hpp"
 #include "layerc/core/panel_presentation.hpp"
 #include "kit/keyed_list_browser.hpp"
+#include "kit/layout.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
@@ -142,25 +143,28 @@ private:
   int double_clicked_{};
 };
 
-void PanelItemsControls::build(const int top, const int bottom) {
-  group_ = new Fl_Group(495, top, 540, bottom - top);
+void PanelItemsControls::build() {
+  group_ = new Fl_Group(0, 0, 0, 0);
   group_->begin();
-  // Created in focus order, then laid out from their measured text.
-  items_ = new ItemBrowser(500, top, 355, 0, "Panel items (ordered)", *this);
-  items_->align(FL_ALIGN_TOP_LEFT);
+  // Created in focus order.
+  heading_ = FormBuilder::heading("Panel items");
+  items_ = new ItemBrowser(0, 0, 0, 0, "Panel items (ordered)", *this);
+  items_->labeltype(FL_NO_LABEL);
   items_->has_scrollbar(Fl_Browser_::VERTICAL);
-  reason_ = make_disabled_reason(500, top, 355, 0);
+  reason_ = make_disabled_reason(0, 0, 0, 0);
   items_->callback([](Fl_Widget *, void *data) {
     static_cast<PanelItemsControls *>(data)->select();
   }, this);
-  const auto button = [&](const char *label) {
-    auto *value = new Fl_Button(500, top, 80, kit::metric(kit::Metric::control_height), label);
+  // The heading says what the short captions act on; a screen reader hears it.
+  const auto button = [](const char *label, const char *name = nullptr) {
+    auto *value = new Fl_Button(0, 0, 0, kit::metric(kit::Metric::control_height), label);
     value->labelsize(FL_NORMAL_SIZE);
+    if (name != nullptr) accessibility::set_accessible_name(*value, name);
     return value;
   };
-  add_ = button("Add item...");
-  edit_ = button("Edit item...");
-  remove_ = button("Remove item...");
+  add_ = button("Add...", "Add item...");
+  edit_ = button("Edit...", "Edit item...");
+  remove_ = button("Remove", "Remove item...");
   up_ = button("Move up");
   down_ = button("Move down");
   add_->callback([](Fl_Widget *, void *data) {
@@ -179,44 +183,6 @@ void PanelItemsControls::build(const int top, const int bottom) {
     static_cast<PanelItemsControls *>(data)->move(1);
   }, this);
   group_->end();
-
-  // FLTK draws a top label at the bottom of the space between the group's top
-  // and the list, so that space is one group gap plus the label's own height
-  // at the current text size (DesignSystem.md, Spacing).
-  int label_width = 0, line_height = 0;
-  items_->measure_label(label_width, line_height);
-  const int band = top + kit::metric(kit::Metric::gap_dialog);
-  // Two action columns at the group's right edge, each as wide as the widest
-  // caption inside its box (80 px as authored, never narrower).
-  int column = 80;
-  for (const auto *action : {add_, edit_, remove_, up_, down_}) {
-    int width = 0, height = 0;
-    action->measure_label(width, height);
-    column = std::max(column, width + Fl::box_dw(action->box()) + 6);
-  }
-  const int second = group_->x() + group_->w() - 5 - column;
-  const int first = second - 5 - column;
-  const int pitch = kit::metric(kit::Metric::control_height) + kit::metric(kit::Metric::gap_dialog);
-  const auto place = [&](Fl_Button *action, const int x, const int y) {
-    action->resize(x, y, column, kit::metric(kit::Metric::control_height));
-  };
-  place(add_, first, band);
-  place(edit_, second, band);
-  place(remove_, first, band + pitch);
-  place(up_, second, band + pitch);
-  place(down_, second, band + 2 * pitch);
-  // The list and its reason line fill the rest; the line keeps room for the
-  // longest reason it can show, wrapped. A full panel has more than one item,
-  // so the "full" and "last item" reasons never show together.
-  const int list_width = first - kit::metric(kit::Metric::gap_dialog) - items_->x();
-  reason_->resize(items_->x(), bottom, list_width, 0);
-  int reason_height = line_height;
-  for (const auto &line : {reason_line(true, true, false), reason_line(false, true, true)})
-    reason_height = std::max(reason_height, wrapped_label_height(*reason_, line, list_width));
-  const int reason_y = bottom - reason_height;
-  const int list_y = band + line_height;
-  reason_->resize(items_->x(), reason_y, list_width, reason_height);
-  items_->resize(items_->x(), list_y, list_width, reason_y - list_y);
 }
 
 namespace {
@@ -226,33 +192,28 @@ bool thirds_fit(const int width, Fl_Button *const (&actions)[3]) {
   for (Fl_Button *action : actions) {
     if (action == nullptr)
       return false;
-    int w = 0, h = 0;
-    action->measure_label(w, h);
-    const int caption = w + Fl::box_dw(action->box()) +
-                        2 * kit::metric(kit::Metric::button_text_pad);
-    if (caption > third)
+    if (kit::text_width(action->label()) + kit::scaled(12) > third)
       return false;
   }
   return true;
+}
+
+// The reason under the buttons takes room only while it shows.
+int reason_height(const Fl_Box &reason, const int width) {
+  return reason.visible() && reason.label()
+             ? kit::scaled(4) + wrapped_label_height(reason, reason.label(), width)
+             : 0;
 }
 } // namespace
 
 int PanelItemsControls::minimum_height(const int width) const {
   if (items_ == nullptr)
     return kit::scaled(84);
-  const int gap = kit::metric(kit::Metric::gap_dialog);
-  int label_width = 0, line_height = 0;
-  items_->measure_label(label_width, line_height);
-  int reason_height = line_height;
-  if (reason_ != nullptr)
-    for (const auto &line : {reason_line(true, true, false), reason_line(false, true, true)})
-      reason_height = std::max(reason_height, wrapped_label_height(*reason_, line, width));
-  const int list_min = kit::scaled(84);
   Fl_Button *const top_row[3] = {add_, edit_, remove_};
   const int rows = thirds_fit(width, top_row) ? 2 : 3;
-  const int pitch = kit::metric(kit::Metric::row_pitch);
-  const int ch = kit::metric(kit::Metric::control_height);
-  return gap + line_height + list_min + gap + (rows - 1) * pitch + ch + gap + reason_height;
+  return kit::metric(kit::Metric::heading_pitch) + kit::scaled(84) +
+         kit::metric(kit::Metric::gap_dialog) + (rows - 1) * kit::metric(kit::Metric::row_pitch) +
+         kit::metric(kit::Metric::control_height) + reason_height(*reason_, width);
 }
 
 void PanelItemsControls::place(const int x, const int y, const int width, const int height) {
@@ -261,18 +222,13 @@ void PanelItemsControls::place(const int x, const int y, const int width, const 
   group_->resize(x, y, width, height);
   const int gap = kit::metric(kit::Metric::gap_dialog);
   const int bottom = y + height;
-  int label_width = 0, line_height = 0;
-  items_->measure_label(label_width, line_height);
   const int pitch = kit::metric(kit::Metric::row_pitch);
   const int ch = kit::metric(kit::Metric::control_height);
-  int reason_height = line_height;
-  for (const auto &line : {reason_line(true, true, false), reason_line(false, true, true)})
-    reason_height = std::max(reason_height, wrapped_label_height(*reason_, line, width));
-  const int reason_y = bottom - reason_height;
+  const int reason_h = reason_height(*reason_, width);
   Fl_Button *const top_row[3] = {add_, edit_, remove_};
   const bool thirds = thirds_fit(width, top_row);
   const int rows = thirds ? 2 : 3;
-  const int buttons_bottom = reason_y - gap;
+  const int buttons_bottom = bottom - reason_h;
   const int first_row_y = buttons_bottom - ch - (rows - 1) * pitch;
   const int half = (width - gap) / 2;
   if (thirds) {
@@ -288,8 +244,10 @@ void PanelItemsControls::place(const int x, const int y, const int width, const 
   const int move_y = first_row_y + (rows - 1) * pitch;
   up_->resize(x, move_y, half, ch);
   down_->resize(x + half + gap, move_y, width - half - gap, ch);
-  reason_->resize(x, reason_y, width, reason_height);
-  const int list_y = y + gap + line_height;
+  const int reason_y = std::min(bottom, buttons_bottom + kit::scaled(4));
+  reason_->resize(x, reason_y, width, bottom - reason_y);
+  heading_->resize(x, y, width, kit::scaled(20));
+  const int list_y = y + kit::metric(kit::Metric::heading_pitch);
   items_->resize(x, list_y, width, std::max(0, first_row_y - gap - list_y));
 }
 
@@ -388,9 +346,11 @@ void PanelItemsControls::update_reasons() {
   active(up_, has_row && *row > 0);
   active(down_, has_row && *row + 1 < count);
   const auto line = reason_line(full, opaque, last);
+  const bool changed = line != (reason_->label() ? reason_->label() : "");
   reason_->copy_label(line.c_str());
   if (line.empty()) reason_->hide(); else reason_->show();
   selection_ = selected();
+  if (changed) app_.relayout_main();
 }
 
 void PanelItemsControls::edit(const bool adding) {

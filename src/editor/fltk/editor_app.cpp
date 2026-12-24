@@ -159,8 +159,6 @@ void EditorApp::report(const StatusKind kind, std::string text, const StatusVoic
                             session.is_draft())
       : editor_window_title();
   window.copy_label(title.c_str());
-  status_pane_->set_history(session.can_undo() || pending_fields(),
-                            session.can_redo() && !pending_fields());
   if (menus) menus->update();
   // The outcome of an explicit action and every failure are spoken; an edit's
   // own status line is not (DesignSystem.md, Screen readers).
@@ -209,6 +207,9 @@ void EditorApp::render_status() {
 bool EditorApp::query_status() {
   auto state = query_daemon_status();
   daemon_text_ = state.summary();
+  daemon_state_ = state.running          ? "LayerD: connected"
+                  : state.socket_missing ? "LayerD: not running"
+                                         : "LayerD: status unavailable";
   daemon_kind_ = state.kind();
   visual_text_ = std::move(state.visual_recognition);
   capability_text_.clear();
@@ -231,6 +232,7 @@ void EditorApp::set_visual_status(std::string text) {
   visual_text_ = std::move(text);
   if (visual_text_.empty()) {
     daemon_text_ = "The connection to LayerD closed. Choose LayerD status to check it again.";
+    daemon_state_ = "LayerD: disconnected";
     daemon_kind_ = StatusKind::warning;
     capability_text_.clear();
   }

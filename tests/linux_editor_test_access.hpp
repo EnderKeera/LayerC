@@ -52,7 +52,8 @@ struct EditorAppTestAccess {
   static std::uint64_t live_sequence(const EditorApp &app) {
     return app.live_draft_sequence_;
   }
-  // The status column and footer.
+  // The status strip and the notices above it.
+  static StatusPane &status_pane(EditorApp &app) { return *app.status_pane_; }
   static Fl_Multiline_Output *status(EditorApp &app) {
     return app.status_pane_ ? app.status_pane_->status() : nullptr;
   }
@@ -67,24 +68,13 @@ struct EditorAppTestAccess {
     app.update_daemon_status();
   }
   static StatusKind daemon_kind(EditorApp &app) {
-    return app.status_pane_ && app.status_pane_->daemon_mark_
-        ? app.status_pane_->daemon_mark_->kind() : StatusKind::none;
+    return app.status_pane_ ? app.status_pane_->daemon()->kind() : StatusKind::none;
   }
   static Fl_Multiline_Output *module_status(EditorApp &app) {
     return app.status_pane_ ? app.status_pane_->modules() : nullptr;
   }
-  static Fl_Box *accessibility_status(EditorApp &app) {
-    return app.status_pane_ ? app.status_pane_->accessibility() : nullptr;
-  }
-  static Fl_Button *undo_button(EditorApp &app) {
-    return app.status_pane_ ? app.status_pane_->undo() : nullptr;
-  }
-  static Fl_Button *redo_button(EditorApp &app) {
-    return app.status_pane_ ? app.status_pane_->redo() : nullptr;
-  }
   static StatusKind status_kind(EditorApp &app) {
-    return app.status_pane_ && app.status_pane_->status_mark_
-        ? app.status_pane_->status_mark_->kind() : StatusKind::none;
+    return app.status_pane_ ? app.status_pane_->status()->kind() : StatusKind::none;
   }
   // The Profile tab.
   static Fl_Group *profile_tab(EditorApp &app) {
@@ -119,7 +109,6 @@ struct EditorAppTestAccess {
   // The Cooldowns tab.
   static Fl_Button *remove_cooldown(EditorApp &app) { return app.cooldown_page_->remove_; }
   static Fl_Box *remove_cooldown_reason(EditorApp &app) { return app.cooldown_page_->remove_reason_; }
-  static Fl_Box *profile_note(EditorApp &app) { return app.profile_page_ ? app.profile_page_->note_ : nullptr; }
   static ContextBrowser *cooldowns(EditorApp &app) {
     return app.cooldown_page_ ? app.cooldown_page_->list() : nullptr;
   }

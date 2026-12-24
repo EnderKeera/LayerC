@@ -42,6 +42,18 @@ protected:
   }
 };
 
+// A section heading, or a title at `logical_size`: the window's own text in
+// semibold (DesignSystem.md, Typography). It never dims with the group it
+// names, and an authored name is literal text that shortens when too long.
+class Heading final : public Fl_Box {
+public:
+  explicit Heading(const char *text = nullptr, int logical_size = 0);
+
+private:
+  void draw() override;
+  int logical_size_;
+};
+
 class RowLabel final : public Fl_Box {
 public:
   RowLabel(const char *text, Fl_Widget &buddy);

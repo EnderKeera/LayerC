@@ -99,7 +99,6 @@ struct AutomationControls {
   Extent place(int x, int y, int width, bool commit) const;
 
 private:
-  void place_keyed_labels() const;
   Extent place_basic(int x, int y, int width, bool commit) const;
   void place_basic_fields(RowFlow &flow, int x, bool commit) const;
   Extent place_advanced(int x, int y, int width, bool commit) const;

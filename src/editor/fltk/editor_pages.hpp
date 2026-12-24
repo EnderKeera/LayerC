@@ -5,6 +5,7 @@
 #include "editor_tools.hpp"
 #include "panel_items_controls.hpp"
 #include "status_kind.hpp"
+#include "status_strip.hpp"
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Multiline_Output.H>
@@ -16,6 +17,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 class Fl_Button;
 class Fl_Check_Button;
@@ -66,6 +68,10 @@ public:
                                         const char *label, EditorMenuContext context);
   [[nodiscard]] Fl_Button *button(int x, int y, int width, const char *label,
                                   EditorCommand action);
+  // The words beside a field, placed by RowFlow. The field keeps its own label,
+  // which names it in full for screen readers.
+  static void caption(Fl_Widget &field, const char *text);
+  [[nodiscard]] static Fl_Box *heading(const char *text);
 private:
   void bind_input(Fl_Input &field);
   EditorApp &app_;
@@ -73,40 +79,35 @@ private:
 
 class RowFlow;
 
-// The status column and footer: the outcome panes, the module-fault pane, the
-// accessibility label and the history/save buttons.
+// The status strip at the window's bottom, outside the scrolling content, and
+// the notices above it. A notice shows only while a module or the accessibility
+// bridge has a fault to report.
 class StatusPane final {
 public:
   explicit StatusPane(EditorApp &app) noexcept : app_(app) {}
-  void build_modules(FormBuilder &builder, int x, int y, int width, int height);
-  void build_footer(FormBuilder &builder);
+  void build();
   void set_status(StatusKind kind, const std::string &text);
-  void set_daemon(StatusKind kind, const std::string &text);
+  // `kind` is the report's most severe state; `states` are its short forms.
+  void set_daemon(StatusKind kind, std::vector<StripState> states, const std::string &report);
   void set_modules(StatusKind kind, const std::string &text);
-  void set_accessibility(const std::string &text);
-  void set_history(bool undo_active, bool redo_active);
-  [[nodiscard]] int footer_height() const;
-  void place_sidebar(int x, int y, int width, int height);
-  void place_footer(int x, int y, int width);
+  void set_accessibility(const std::string &text, bool unavailable);
+  // The strip and the notices now showing, at a window width.
+  [[nodiscard]] int height_for(int width) const;
+  void place(int width, int bottom);
   [[nodiscard]] std::string accessibility_text() const;
 private:
   friend struct EditorAppTestAccess;
-  [[nodiscard]] Fl_Multiline_Output *status() const { return status_; }
-  [[nodiscard]] Fl_Multiline_Output *daemon() const { return daemon_status_; }
+  [[nodiscard]] StripStatus *status() const { return status_; }
+  [[nodiscard]] StripStatus *daemon() const { return daemon_status_; }
   [[nodiscard]] Fl_Multiline_Output *modules() const { return module_status_; }
   [[nodiscard]] Fl_Box *accessibility() const { return accessibility_status_; }
-  [[nodiscard]] Fl_Button *undo() const { return undo_button_; }
-  [[nodiscard]] Fl_Button *redo() const { return redo_button_; }
+  void place_strip();
   EditorApp &app_;
-  Fl_Multiline_Output *status_{};
-  Fl_Multiline_Output *daemon_status_{};
+  StripStatus *status_{}, *daemon_status_{};
   Fl_Multiline_Output *module_status_{};
-  EditorStatusMark *status_mark_{}, *daemon_mark_{}, *module_mark_{};
+  EditorStatusMark *module_mark_{};
   Fl_Box *accessibility_status_{};
-  Fl_Button *undo_button_{};
-  Fl_Button *redo_button_{};
-  Fl_Button *save_button_{};
-  Fl_Button *daemon_button_{};
+  int width_{}, strip_top_{};
 };
 
 // The Profile tab: identity, executable and window matching fields.
@@ -155,7 +156,8 @@ private:
   Fl_Input *profile_id_{};
   Fl_Output *profile_id_output_{};
   Fl_Button *browse_{};
-  Fl_Box *note_{};
+  Fl_Box *title_{};
+  Fl_Button *advanced_{};
 };
 
 // The Cooldowns tab: the list, its buttons and the selected-item fields,
@@ -174,8 +176,10 @@ public:
   void focus_name();
   // View > Show advanced settings: charges and binding policies.
   void show_advanced(bool shown);
+  // The heading, then the list with its buttons at the right.
   void place_list(int x, int y, int width, int height);
-  [[nodiscard]] int list_region_minimum() const;
+  // The shortest list that still leaves room for the buttons and their reason.
+  [[nodiscard]] int list_minimum() const;
   void place_fields(RowFlow &flow);
   [[nodiscard]] Fl_Group *fields_group() const { return cooldown_fields_; }
   [[nodiscard]] Fl_Button *capture_key_button() const { return capture_key_; }
@@ -213,6 +217,7 @@ private:
   Fl_Output *cooldown_id_{};
   Fl_Output *groups_{};
   Fl_Button *add_button_{};
+  Fl_Box *heading_{}, *timing_heading_{};
 };
 
 // The Bindings tab: the list and the key/mouse inputs. Binding a chord to a
@@ -242,6 +247,7 @@ private:
   Fl_Button *remove_button_{};
   Fl_Button *add_key_button_{};
   Fl_Button *add_mouse_button_{};
+  Fl_Box *heading_{};
 };
 
 // The Panels tab: the list, its buttons and the placement fields.
@@ -276,7 +282,11 @@ public:
   // Recomputes the overlay contrast line from the colour fields' text.
   void update_contrast();
   void place(RowFlow &flow, bool with_position);
+  // Position on window sits in the preview corner, just before `preview` in
+  // `content`. Without a preview it joins the look slot.
+  void host_position(Fl_Group &content, const Fl_Widget *preview);
   void place_position(int x, int y, int width);
+  [[nodiscard]] Fl_Widget *position_control() const;
 private:
   friend struct EditorAppTestAccess;
   // The one colour-buffer reader shared by read() and choose_colors().
@@ -297,8 +307,14 @@ private:
   void choose_color_part(std::size_t part);
   void show_swatches();
   void set_contrast(const std::string &line);
+  // The panel list and name show for more than one panel, or with advanced
+  // settings: one panel needs no choosing. False when nothing changed.
+  bool show_panel_rows();
   EditorApp &app_;
   Fl_Group *panel_tab_{}, *panel_fields_{};
+  Fl_Box *heading_{};
+  std::size_t panel_count_{1};
+  bool advanced_shown_{};
   ContextBrowser *panels_{};
   Fl_Input *panel_name_{}, *anchor_x_{}, *anchor_y_{};
   kit::NumberField *bar_width_{}, *bar_height_{};
@@ -309,7 +325,6 @@ private:
   PanelItemsControls items_;
   Fl_Button *add_button_{};
   Fl_Button *remove_button_{};
-  Fl_Button *colours_button_{};
   Fl_Button *position_button_{};
   Fl_Check_Button *direct_drag_{}; // on_window_edit_sessions() only
   bool direct_drag_available_{};

@@ -25,14 +25,16 @@ public:
   NumberField(int x, int y, int width, const char *label, NumberFieldDomain domain,
               const char *step_description);
   int handle(int event) override;
-  // Move the error line directly below the field after layout places it.
-  void place_error_line();
+  // Move the error line directly below the field after layout places it. A
+  // narrow field passes the `width` its message may use.
+  void place_error_line(int width = 0);
   // Create the optional error line as a sibling in the field's owning group.
   void add_error_line();
   // Height layout must reserve below the field for its error line, measured
-  // at the current body size (0 without an error line).
+  // at the current body size (0 while no error shows).
   [[nodiscard]] int error_height() const;
-  void error(std::string_view message);
+  // True when the line appeared or went away, which moves the rows below.
+  bool error(std::string_view message);
 
 private:
   [[nodiscard]] std::optional<a11y::Range> number_range() const override;

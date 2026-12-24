@@ -7,7 +7,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).parents[1] / "linux-gui"))
 from parity_walkthrough import IMPORT, reviewed_destinations  # noqa: E402
 from tools_walkthrough import TASKS, placement_frame  # noqa: E402
-from walkthrough import Failure, Walk  # noqa: E402
+from walkthrough import DAEMON, STATUS, Failure, Walk  # noqa: E402
 
 
 class ProfileRows(Walk):
@@ -123,6 +123,83 @@ class PlacementFrameTests(unittest.TestCase):
             placement_frame(lambda **_: {"runs": [[233, 392, "ffffff"]]}, self.bounds, self.game)
         with self.assertRaisesRegex(AssertionError, "aspect"):
             placement_frame(self.inspect, self.bounds, {"width": 400, "height": 300})
+
+
+class ScrollingWindow(Walk):
+    """A 500 px view of taller content above a strip that must not scroll."""
+
+    def __init__(self, end: int = 300, strip_scrolls: bool = False) -> None:
+        self.offset, self.end, self.strip_scrolls = 0, end, strip_scrolls
+        self.strip_y, self.strip_showing = 530, True
+        self.actions: list[tuple[str, str, dict[str, Any]]] = []
+        self.menu: list[str] = []
+
+    def nodes(self) -> list[dict[str, Any]]:
+        def content(role: str, name: str, y: int) -> dict[str, Any]:
+            top = 30 + y - self.offset
+            return {"role": role, "name": name, "showing": 30 <= top < 530,
+                    "extents": [200, top, 100, 28]}
+
+        strip = self.strip_y - (self.offset if self.strip_scrolls else 0)
+        return [{"role": "scroll bar", "name": "", "showing": True, "extents": [860, 30, 14, 500]},
+                content("entry", "Profile name", 40), content("check box", "Show text", 700),
+                *({"role": "text", "name": name, "showing": self.strip_showing, "text": name,
+                   "extents": [x, strip, 400, 28]} for x, name in ((10, STATUS), (420, DAEMON)))]
+
+    def act(self, op: str, label: str, **args: Any) -> None:
+        self.actions.append((op, label, args))
+        self.offset = min(self.end, self.offset + 20 * args["steps"])
+
+    def menu_command(self, *args: str) -> None:
+        self.menu.extend(args)
+
+
+class StatusStripTests(unittest.TestCase):
+    def test_the_content_reaches_its_end_while_the_strip_stays(self) -> None:
+        walk = ScrollingWindow()
+        strip = walk.status_strip(walk.nodes())
+        end = walk.scroll_to_end("layout")
+        self.assertEqual(walk.offset, walk.end)
+        self.assertEqual(walk.actions[0], ("scroll", "layout-scroll-0", {"x": 867, "y": 280, "steps": 10}))
+        self.assertIsNone(walk.shown("entry", "Profile name", end))
+        self.assertIsNotNone(walk.shown("check box", "Show text", end))
+        self.assertEqual(walk.status_strip(end), strip)
+
+    def test_content_without_an_end_fails_after_bounded_scrolling(self) -> None:
+        walk = ScrollingWindow(end=10 ** 6)
+        with self.assertRaisesRegex(Failure, "did not reach the end"):
+            walk.scroll_to_end("layout")
+        self.assertEqual(len(walk.actions), 9)
+
+    def test_a_strip_that_scrolls_overlaps_or_hides_is_refused(self) -> None:
+        scrolling = ScrollingWindow(strip_scrolls=True)
+        scrolling.scroll_to_end("layout")
+        overlapping = ScrollingWindow()
+        overlapping.strip_y = 529
+        for walk in (scrolling, overlapping):
+            with self.assertRaisesRegex(Failure, "inside the scrolling content"):
+                walk.status_strip(walk.nodes())
+        hidden = ScrollingWindow()
+        hidden.strip_showing = False
+        with self.assertRaisesRegex(Failure, "not visible"):
+            hidden.status_strip(hidden.nodes())
+
+    def test_a_control_missing_from_the_snapshot_is_not_shown(self) -> None:
+        self.assertIsNone(ScrollingWindow().shown("entry", "Profile name", []))
+
+    def test_daemon_status_is_refreshed_from_the_tools_menu(self) -> None:
+        walk = ScrollingWindow()
+        self.assertEqual(walk.refresh_daemon("refresh"), DAEMON)
+        self.assertEqual(walk.menu, ["alt+t", "LayerD status", "s", "refresh"])
+        self.assertEqual(walk.actions, [])
+
+    def test_only_a_visible_accessibility_fault_fails_startup(self) -> None:
+        walk = ScrollingWindow()
+        walk.no_accessibility_fault(walk.nodes())
+        label = {"role": "label", "name": "Accessibility unavailable: no bus", "showing": False}
+        walk.no_accessibility_fault([label])
+        with self.assertRaisesRegex(Failure, "no bus"):
+            walk.no_accessibility_fault([{**label, "showing": True}])
 
 
 class ExportSummaryTests(unittest.TestCase):

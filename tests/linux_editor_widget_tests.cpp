@@ -92,12 +92,14 @@ void empty_draft_save_and_reopen() {
   expect(!editor::EditorAppTestAccess::name(app)->active(),
          "no open profile deactivates the name field");
   auto &window = editor::EditorAppTestAccess::window(app);
-  for (const auto &[label, text] : {std::pair{"&New", "New profile (Ctrl+N)"},
-                                   std::pair{"Delete", "Delete profile"}}) {
+  for (const auto &[label, name, text] : {std::tuple{"+", "New profile", "New profile (Ctrl+N)"},
+                                         std::tuple{"−", "Delete profile", "Delete profile"}}) {
     auto *button = find_button(window, label);
     expect(button && button->tooltip() && std::string_view(button->tooltip()) == text &&
-               editor::a11y::description({button, editor::a11y::TargetKind::widget}) == text,
-           "portable profile tooltip also supplies the accessible description");
+               editor::accessibility::accessible_name(*button) == std::string(name) &&
+               editor::a11y::description({button, editor::a11y::TargetKind::widget}) ==
+                   (std::string_view(name) == text ? "" : text),
+           "a symbol button has a spoken name, and a tooltip that says more is its description");
   }
   auto *duration = editor::EditorAppTestAccess::duration(app);
   constexpr std::string_view hint = "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)";
@@ -525,15 +527,19 @@ void context_rows_and_fixed_menu_geometry() {
                field->y() + field->h() <= content->y() + content->h(),
            "repeating View Profile reveals the already-focused field");
   }
+  const auto content_meets_strip = [&] {
+    const auto *strip = editor::EditorAppTestAccess::status(app);
+    return content->y() + content->h() <= strip->y() && strip->y() + strip->h() == window.h() &&
+           strip->h() == editor::kit::metric(editor::kit::Metric::status_strip);
+  };
   const int bar_y = bar.y();
   expect(bar_y == 0 && bar.y() == 0 && bar.h() == editor::EditorMenus::bar_height() &&
              bar.h() == editor::kit::metric(editor::kit::Metric::status_strip) &&
          bar.w() == editor::EditorAppTestAccess::window(app).w() &&
          editor::EditorAppTestAccess::content(app)->y() == bar.h() &&
          editor::EditorAppTestAccess::content(app)->h() > 0 &&
-         editor::EditorAppTestAccess::content(app)->y() + editor::EditorAppTestAccess::content(app)->h() ==
-             editor::EditorAppTestAccess::window(app).h(),
-         "the top-level menu remains fixed above the small scrolling viewport");
+         content_meets_strip(),
+         "the menu and the status strip stay fixed around the small scrolling viewport");
   {
     const int original_body = editor::kit::body();
     const auto bar_at_body = [&](const int body) {
@@ -543,9 +549,7 @@ void context_rows_and_fixed_menu_geometry() {
       return bar.h() == editor::kit::metric_at(editor::kit::Metric::status_strip, body) &&
              bar.h() == editor::EditorMenus::bar_height() &&
              editor::EditorAppTestAccess::content(app)->y() == bar.h() &&
-             editor::EditorAppTestAccess::content(app)->y() +
-                     editor::EditorAppTestAccess::content(app)->h() ==
-                 window.h();
+             content_meets_strip();
     };
     expect(bar_at_body(12), "menu bar height is the status strip at body 12");
     expect(bar_at_body(14), "menu bar height is the status strip at body 14");
@@ -1351,7 +1355,7 @@ int main() {
   LAYERC_TEST_CASE(parity_main_minimum_width),
   LAYERC_TEST_CASE(parity_about_details),
   LAYERC_TEST_CASE(automation_window_measured_layout),
-  LAYERC_TEST_CASE(profile_note_reason_and_wide_strip),
+  LAYERC_TEST_CASE(list_reason_and_wide_strip),
   LAYERC_TEST_CASE(visual_text_fits_measured_heights),
   LAYERC_TEST_CASE(hidden_binding_and_last_cooldown_commands),
   LAYERC_TEST_CASE(menus_follow_document_history_and_context),

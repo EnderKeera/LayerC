@@ -1,5 +1,6 @@
 #include "layout.hpp"
 #include "dialog_keys.hpp"
+#include "list_browser.hpp"
 
 #include "../accessible_widgets.hpp"
 #include "../editor_scroll.hpp"
@@ -77,13 +78,13 @@ RowLabel::RowLabel(const char *text, Fl_Widget &buddy) : Fl_Box(0, 0, 0, 0), bud
   copy_label(text);
   align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
   shortcut_label(1);
-  const auto ink = current_editor_tokens().secondary;
-  labelcolor(fl_rgb_color(static_cast<uchar>(ink >> 16), static_cast<uchar>(ink >> 8),
-                          static_cast<uchar>(ink)));
+  labelcolor(fl_of(current_editor_tokens().secondary));
   accessibility::label_with(buddy, *this);
 }
 
 void RowLabel::draw() {
+  // The main window outlives a theme change.
+  labelcolor(fl_of(current_editor_tokens().secondary));
   draw_box();
   draw_label(x(), y(), w(), h());
 }
@@ -93,6 +94,21 @@ int RowLabel::handle(const int event) {
     if (auto *buddy = buddy_.widget(); buddy && buddy->visible_r() && buddy->active_r())
       return buddy->take_focus();
   return Fl_Box::handle(event);
+}
+
+Heading::Heading(const char *text, const int logical_size)
+    : Fl_Box(0, 0, 0, 0), logical_size_(logical_size) {
+  copy_label(text);
+  align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+  labelfont(FL_HELVETICA_BOLD);
+}
+
+void Heading::draw() {
+  draw_box();
+  if (label() == nullptr) return;
+  fl_font(labelfont(), logical_size_ > 0 ? scaled(logical_size_) : FL_NORMAL_SIZE);
+  fl_color(FL_FOREGROUND_COLOR);
+  fl_draw(elided_text(label(), w()).c_str(), x(), y(), w(), h(), FL_ALIGN_LEFT, nullptr, 0);
 }
 
 Form::Form() : Fl_Grid(0, 0, 0, 0) {}

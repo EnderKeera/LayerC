@@ -101,9 +101,10 @@ private:
   // 1x1 FL_NO_BOX first child of `content`, placed at the scroll origin on
   // every layout so Fl_Scroll never derives a negative position.
   Fl_Box *scroll_origin_{};
+  Fl_Box *profiles_heading_{}, *preview_heading_{};
   Fl_Button *new_profile_button_{};
-  Fl_Button *duplicate_profile_button_{};
   Fl_Button *delete_profile_button_{};
+  Fl_Button *more_profile_button_{};
   Fl_Group *profile_tab{}, *cooldown_tab{}, *binding_tab{}, *panel_tab{};
 
   PanelPreview *preview{};
@@ -246,7 +247,7 @@ private:
   const SteadyTimeout::Now timer_now_;
   const SteadyTimeout::Scheduler timer_scheduler_;
   SteadyTimeout autosave_timer_;
-  std::string cooldown_id_, panel_id_, status_text_, daemon_text_, visual_text_, capability_text_, capture_exclusion_warning_;
+  std::string cooldown_id_, panel_id_, status_text_, daemon_text_, daemon_state_{"LayerD: connecting"}, visual_text_, capability_text_, capture_exclusion_warning_;
   std::function<void()> closing_handler_;
   StatusKind status_kind_{StatusKind::none}, daemon_kind_{StatusKind::none};
   void render_status();

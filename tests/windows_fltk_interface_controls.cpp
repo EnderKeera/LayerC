@@ -70,10 +70,9 @@ int handle_event(Fl_Widget &widget, const int event, const int key = 0,
   return handled;
 }
 
-bool switch_to(editor::EditorApp &app, const std::string_view label) {
-  auto *page = find_widget(*app.main_window(), label);
-  if (!expect(page && page->as_group(), "editor page")) return false;
-  editor::EditorAppTestAccess::show_page(app, page->as_group());
+bool switch_to(editor::EditorApp &app, Fl_Group *const page) {
+  if (!expect(page, "editor page")) return false;
+  editor::EditorAppTestAccess::show_page(app, page);
   return true;
 }
 
@@ -87,13 +86,13 @@ void editor_tooltips_keys_and_menu() {
   app.build();
   auto &window = *app.main_window();
   const std::array tips{
-      std::pair{"&New", "New profile (Ctrl+N)"},
-      std::pair{"Delete", "Delete profile"},
+      std::pair{"+", "New profile (Ctrl+N)"},
+      std::pair{"−", "Delete profile"},
       std::pair{"&Application", "No application chosen yet. Type app.exe, Browse, or choose a "
                                 "running app."},
       std::pair{"Capture &key", "Press the key or chord that starts this cooldown"},
       std::pair{"&HID...", "Bind a control on a generic HID device"},
-      std::pair{"Position on window...", "Place the bars directly on the running game window"},
+      std::pair{"&Position on window...", "Place the bars directly on the running game window"},
       std::pair{"Duration (seconds)", "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)"},
       std::pair{"Bar width", "Up / Down or the mouse wheel step 1 px (Shift: 10 px)"},
       std::pair{"Bar height", "Up / Down or the mouse wheel step 1 px (Shift: 10 px)"},
@@ -101,10 +100,11 @@ void editor_tooltips_keys_and_menu() {
   };
   for (const auto &[label, tip] : tips) {
     auto *widget = find_widget(window, label);
-    // The capture note under the button joins its tooltip in the description.
+    // The capture note under the button joins its tooltip in the description,
+    // and a tooltip that only repeats the spoken name is not read twice.
     const auto described = std::string_view(label) == "Capture &key"
         ? std::string(tip) + ". Capture reads only events in its focused editor dialog."
-        : std::string(tip);
+        : std::string_view(label) == "−" ? std::string() : std::string(tip);
     expect(widget && widget->tooltip() && std::string_view(widget->tooltip()) == tip &&
                editor::a11y::description({widget, editor::a11y::TargetKind::widget}) == described,
            label);
@@ -130,7 +130,7 @@ void editor_tooltips_keys_and_menu() {
   default_size->do_callback(bar);
   app.show();
   app.command(editor::EditorCommand::new_profile);
-  auto *profiles = dynamic_cast<editor::ContextBrowser *>(find_widget(window, "Profiles"));
+  auto *profiles = dynamic_cast<editor::ContextBrowser *>(editor::EditorAppTestAccess::profiles(app));
   auto *name = dynamic_cast<Fl_Input *>(find_widget(window, "Profile name"));
   if (!expect(profiles && name, "profile list and name edit")) return;
   name->take_focus();
@@ -167,7 +167,7 @@ void stepped_fields_and_preview_nudge() {
   auto *height = dynamic_cast<Fl_Input *>(find_widget(window, "Bar height"));
   auto *preview = find_widget(window, "Local panel preview");
   if (!expect(field && width && height && preview, "Windows editor has all four controls")) return;
-  if (!switch_to(app, "Cooldowns") || !expect(field->visible_r(), "valid draft can switch to Cooldowns")) return;
+  if (!switch_to(app, editor::EditorAppTestAccess::cooldown_tab(app)) || !expect(field->visible_r(), "valid draft can switch to Cooldowns")) return;
   using namespace std::chrono_literals;
   const auto duration = [&] { return app.session.document().profile().cooldowns.front().duration; };
   const auto bar = [&] { return app.session.document().profile().panels.front(); };
@@ -183,7 +183,7 @@ void stepped_fields_and_preview_nudge() {
   field->value("0.1");
   field->do_callback();
   expect(handle_event(*field, FL_KEYDOWN, FL_Down) && duration() == 100ms, "Duration clamps at the lower bound");
-  if (!switch_to(app, "Panels") || !expect(width->visible_r(), "valid draft can switch to Panels")) return;
+  if (!switch_to(app, editor::EditorAppTestAccess::panel_tab(app)) || !expect(width->visible_r(), "valid draft can switch to Panels")) return;
   const auto prior = bar();
   width->take_focus();
   (void)handle_event(*width, FL_KEYDOWN, FL_Right);
@@ -239,6 +239,6 @@ void stepped_fields_and_preview_nudge() {
 
 void show_evidence_tooltip(void *) {
   if (auto *window = Fl::first_window())
-    if (auto *widget = find_widget(*window, "&New"))
+    if (auto *widget = find_widget(*window, "+"))
       Fl_Tooltip::enter_area(widget, 0, 0, widget->w(), widget->h(), widget->tooltip());
 }

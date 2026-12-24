@@ -39,6 +39,10 @@ void install_editor_style();
 // The menu bar's box once the style is installed, else FL_UP_BOX.
 [[nodiscard]] Fl_Boxtype editor_menu_bar_box() noexcept;
 
+// A text field's box: the same flat outline, with the text starting 6 px
+// inside it (DesignSystem.md, Edit). FL_DOWN_BOX until the style is installed.
+[[nodiscard]] Fl_Boxtype editor_field_box() noexcept;
+
 // The appearance the authored drawing resolves its tokens from.
 void set_editor_style_appearance(const EditorAppearance &appearance);
 [[nodiscard]] const EditorAppearance &current_editor_style_appearance() noexcept;
@@ -59,6 +63,10 @@ void refresh_primary_button(Fl_Button &button);
 template <class Base> class EditorField : public Base {
 public:
   using Base::Base;
+  EditorField(int x, int y, int width, int height, const char *label = nullptr)
+      : Base(x, y, width, height, label) {
+    if constexpr (std::is_base_of_v<Fl_Input_, Base>) this->box(editor_field_box());
+  }
   int handle(int event) override {
     const int result = Base::handle(event);
     if (event == FL_FOCUS || event == FL_UNFOCUS) this->redraw();
@@ -82,7 +90,9 @@ private:
   void draw_disabled() {
     const auto ink = kit::control_ink(EditorRole::edit, kit::rgb_of(this->color()));
     const auto box = this->box();
-    if (box != FL_NO_BOX)
+    if (box == FL_FLAT_BOX) // read-only prose keeps its plain surface
+      this->draw_box();
+    else if (box != FL_NO_BOX)
       kit::paint_field({this->x(), this->y(), this->w(), this->h()}, {.enabled = false}, ink);
     kit::note_disabled_label_role(this, EditorRole::edit);
 

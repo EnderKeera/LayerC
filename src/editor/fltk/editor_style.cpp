@@ -47,6 +47,7 @@ namespace {
 // FLTK's first free slot; registered only by install_editor_style.
 constexpr Fl_Boxtype menu_bar_box = FL_FREE_BOXTYPE;
 constexpr auto primary_box = static_cast<Fl_Boxtype>(FL_FREE_BOXTYPE + 2);
+constexpr auto field_box = static_cast<Fl_Boxtype>(FL_FREE_BOXTYPE + 4);
 bool installed = false;
 
 using kit::fl_of;
@@ -223,6 +224,14 @@ void bar_box(const int x, const int y, const int w, const int h, Fl_Color) {
   kit::paint_menu_strip({x, y, w, h}, kit::menu_ink(EditorRole::toolbar));
 }
 
+// The inset follows the body size, so a Text size change registers it again.
+// FLTK starts the text 1 px inside the box's own inset.
+void register_field_box() {
+  const int inset = kit::scaled(6) - 1;
+  Fl::set_boxtype(field_box, flat_box, static_cast<uchar>(inset), 1,
+                  static_cast<uchar>(inset * 2), 2, focus_box);
+}
+
 void apply_desktop_font() {
   const auto font = desktop_font();
   if (!font) {
@@ -287,6 +296,9 @@ void install_editor_style() {
   Fl::set_boxtype(primary_box, primary_button_box, 1, 1, 2, 2, focus_box);
   Fl::set_boxtype(menu_bar_box, bar_box, 0, 0, 0, 1, focus_box);
   apply_desktop_font();
+  register_field_box();
+  [[maybe_unused]] static const auto field_box_metrics =
+      kit::subscribe_metrics_changed(register_field_box);
 #ifdef _WIN32
   // FLTK's GDI font table stores this pointer and expects a style prefix.
   static const std::string mono = " " +
@@ -297,6 +309,8 @@ void install_editor_style() {
 }
 
 Fl_Boxtype editor_menu_bar_box() noexcept { return installed ? menu_bar_box : FL_UP_BOX; }
+
+Fl_Boxtype editor_field_box() noexcept { return installed ? field_box : FL_DOWN_BOX; }
 
 void set_editor_style_appearance(const EditorAppearance &appearance) {
   style_appearance = appearance;

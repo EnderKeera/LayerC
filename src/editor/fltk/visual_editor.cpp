@@ -28,6 +28,7 @@
 
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
+#include "kit/layout.hpp"
 
 namespace layerc::editor {
 namespace core = layerc::core;
@@ -56,6 +57,27 @@ decltype(CalibrationHost::wait) fltk_calibration_pump(Fl_Window &owner) {
 
 } // namespace detail
 
+namespace {
+// Read-only prose on the window's own surface, not a field.
+class ProseOutput final : public EditorField<Fl_Multiline_Output> {
+public:
+  explicit ProseOutput(const FixedInk ink)
+      : EditorField<Fl_Multiline_Output>(0, 0, 0, 0), ink_(ink) {
+    box(FL_FLAT_BOX);
+    color(FL_BACKGROUND_COLOR);
+    wrap(1);
+    textsize(FL_NORMAL_SIZE);
+  }
+
+private:
+  void draw() override {
+    textcolor(kit::fl_of(fixed_ink(current_editor_tokens(), ink_)));
+    EditorField<Fl_Multiline_Output>::draw();
+  }
+  FixedInk ink_;
+};
+} // namespace
+
 struct LinuxVisualEditor::Impl {
   EditorApp &app;
   Fl_Box *heading{};
@@ -68,22 +90,19 @@ struct LinuxVisualEditor::Impl {
 
   Impl(EditorApp &owner, Fl_Group &page) : app(owner) {
     page.begin();
-    heading = new Fl_Box(290, 85, 730, kit::metric(kit::Metric::control_height), "Visual trigger");
-    heading->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
-    heading->labelfont(FL_HELVETICA_BOLD);
-    summary = new EditorField<Fl_Multiline_Output>(290, 165, 730, 90, "Assignment");
+    heading = FormBuilder::heading("Visual trigger");
+    summary = new ProseOutput(FixedInk::secondary);
     accessibility::set_accessible_name(*summary, "Visual assignment");
-    summary->wrap(1);
-    summary->align(FL_ALIGN_LEFT);
     enabled = new kit::CheckBox(290, 265, 300, kit::metric(kit::Metric::control_height), "Enabled");
     isolated = new kit::CheckBox(620, 265, 400, kit::metric(kit::Metric::control_height), "Isolate capture");
-    calibrate = new Fl_Button(290, 310, 350, kit::metric(kit::Metric::control_height), "Calibrate...");
+    calibrate = new Fl_Button(290, 310, 350, kit::metric(kit::Metric::control_height), "&Calibrate...");
     remove = new Fl_Button(660, 310, 360, kit::metric(kit::Metric::control_height), "Remove trigger");
-    hint = new EditorField<Fl_Multiline_Output>(290, 370, 730, 75, "Details");
+    hint = new ProseOutput(FixedInk::subtext);
     accessibility::set_accessible_name(*hint, "Visual availability / preservation");
-    hint->wrap(1);
-    hint->align(FL_ALIGN_LEFT);
-    hint->textsize(FL_NORMAL_SIZE);
+    accessibility::set_accessible_description(
+        *hint, "Enabled, Remove trigger and Isolate capture are drafts until Save. Calibration's "
+               "Apply validates and commits. Imported modules, shared observations and "
+               "unsupported data are preserved.");
     for (Fl_Widget *w : std::array<Fl_Widget *, 4>{enabled, isolated, calibrate, remove})
       w->callback([](Fl_Widget *widget, void *data) {
         static_cast<Impl *>(data)->handle(widget);
@@ -102,7 +121,7 @@ struct LinuxVisualEditor::Impl {
                               : "Visual trigger");
     const auto *trigger = document.visual() ? find_visual_trigger(*document.visual(), selected_id) : nullptr;
     const bool invalid = document.visual_state() == platform::ModuleSidecarState::invalid;
-    std::string text = "No visual trigger.";
+    std::string text = "No visual trigger";
     if (invalid) text = "Invalid visual settings — preserved; explicit calibration can repair them.\n" + document.visual_error();
     else if (profile.game.global) text = "Unavailable: visual capture is not supported for global profiles.";
     else if (trigger) {
@@ -125,13 +144,16 @@ struct LinuxVisualEditor::Impl {
     else calibrate->deactivate();
     if (profile.game.global) isolated->deactivate(); else isolated->activate();
     std::string reason;
-    if (selected_id.empty()) reason = "Select or add a cooldown before calibration.\n";
-    else if (document.path().empty()) reason = "Save the profile once before calibration.\n";
-    if (profile.visual_runtime == core::VisualRuntime::isolated)
-      reason += isolated_runtime_note();
-    else reason += visual_capture_note();
-    reason += "Enabled, Remove and runtime edits are drafts until Save. Calibration Apply validates and commits.\n"
-              "Imported modules, shared observations and unsupported data are preserved.";
+    if (selected_id.empty()) reason = "Select or add a cooldown before calibration.";
+    else if (document.path().empty()) reason = "Save the profile once before calibration.";
+    else reason = "Calibrate captures what the game shows when this cooldown starts.";
+    // How capture works is an advanced detail; that it cannot work, or runs
+    // isolated, always shows.
+    const bool isolated_runtime = profile.visual_runtime == core::VisualRuntime::isolated;
+    auto note = isolated_runtime ? isolated_runtime_note() : visual_capture_note();
+    while (note.ends_with('\n')) note.remove_suffix(1);
+    if (isolated_runtime || app.advanced_shown() || note.starts_with("Unavailable"))
+      reason.append("\n").append(note);
     const bool hint_changed =
         std::string_view(hint->value() ? hint->value() : "") != reason;
     if (hint_changed) hint->value(reason.c_str());
@@ -348,6 +370,7 @@ void LinuxVisualEditor::show_advanced(const bool shown) {
   if (impl_) {
     if (shown) impl_->isolated->show();
     else impl_->isolated->hide();
+    impl_->refresh();
   }
 }
 int wrapped_text_height(const Fl_Multiline_Output *widget, const int width) {
@@ -375,24 +398,37 @@ void LinuxVisualEditor::place(RowFlow &flow) {
   const int gap = kit::metric(kit::Metric::gap_dialog);
   const int ch = kit::metric(kit::Metric::control_height);
   const int pitch = kit::metric(kit::Metric::row_pitch);
-  flow.place(im.heading, flow.x(), flow.y(), flow.width(), ch);
-  flow.skip(pitch);
-  flow.label_column({im.summary, im.hint});
-  const auto output = [&](Fl_Multiline_Output *field) {
-    const int width = flow.width() - flow.label_width();
-    const int height = std::max(ch, wrapped_text_height(field, width));
-    flow.place(field, flow.x() + flow.label_width(), flow.y(), width, height);
-    flow.skip(height + gap);
+  const auto check_width = [&](const Fl_Check_Button *check) {
+    return std::min(flow.width(), kit::check_label_offset() + kit::text_width(check->label()) +
+                                      kit::check_ring_margin());
   };
-  output(im.summary);
-  const int half = std::max(0, (flow.width() - gap) / 2);
-  flow.place(im.enabled, flow.x(), flow.y(), half, ch);
-  flow.place(im.isolated, flow.x() + half + gap, flow.y(), flow.width() - half - gap, ch);
+  const auto button_width = [](const Fl_Button *button, const int logical) {
+    return std::max(kit::scaled(logical), kit::text_width(button->label()) +
+                                              kit::metric(kit::Metric::button_text_pad));
+  };
+  flow.heading(im.heading);
+  // The state at the left, Enabled at the slot's right edge on its first line.
+  const int enabled_w = std::max(kit::scaled(96), check_width(im.enabled));
+  const int summary_w = std::max(1, flow.width() - enabled_w - gap);
+  const int summary_h = wrapped_text_height(im.summary, summary_w);
+  const int inset = std::max(0, (ch - text_line_height(im.summary)) / 2);
+  flow.place(im.summary, flow.x(), flow.y() + inset, summary_w, summary_h);
+  flow.place(im.enabled, flow.x() + flow.width() - enabled_w, flow.y(), enabled_w, ch);
+  flow.skip(std::max(pitch, inset + summary_h + gap));
+  const int calibrate_w = button_width(im.calibrate, 104);
+  const int remove_w = button_width(im.remove, 124);
+  const bool one_row = calibrate_w + gap + remove_w <= flow.width();
+  flow.place(im.calibrate, flow.x(), flow.y(), calibrate_w, ch);
+  if (!one_row) flow.skip(pitch);
+  flow.place(im.remove, one_row ? flow.x() + calibrate_w + gap : flow.x(), flow.y(), remove_w, ch);
   flow.skip(pitch);
-  flow.place(im.calibrate, flow.x(), flow.y(), half, ch);
-  flow.place(im.remove, flow.x() + half + gap, flow.y(), flow.width() - half - gap, ch);
-  flow.skip(pitch);
-  output(im.hint);
+  if (im.isolated->visible()) {
+    flow.place(im.isolated, flow.x(), flow.y(), check_width(im.isolated), ch);
+    flow.skip(pitch);
+  }
+  const int hint_h = wrapped_text_height(im.hint, flow.width());
+  flow.place(im.hint, flow.x(), flow.y(), flow.width(), hint_h);
+  flow.skip(hint_h + gap);
 }
 
 void LinuxVisualEditor::refresh() {

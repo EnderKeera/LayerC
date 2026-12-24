@@ -230,12 +230,12 @@ void visual_page_history_and_cancel() {
   if constexpr (editor::windows_editor_keys) {
     expect(app.session.document().profile().visual_runtime == core::VisualRuntime::isolated &&
                std::string_view(visual_control<Fl_Multiline_Output>(app,
-                   "Details").value()).find("Job-bounded worker") != std::string_view::npos,
+                   "Visual availability / preservation").value()).find("Job-bounded worker") != std::string_view::npos,
            "Windows isolated runtime is retained and explains the worker");
   } else {
     expect(app.session.document().profile().visual_runtime == core::VisualRuntime::isolated &&
             std::string(visual_control<Fl_Multiline_Output>(app,
-                "Details").value()).find("Unavailable:") != std::string::npos,
+                "Visual availability / preservation").value()).find("Unavailable:") != std::string::npos,
             "unsupported isolated runtime is retained with an explicit reason");
   }
   app.command(editor::EditorCommand::undo);
@@ -665,29 +665,32 @@ void visual_text_fits_measured_heights() {
   editor::EditorApp app;
   show(app);
   using Access = editor::EditorAppTestAccess;
-  auto &summary = visual_control<Fl_Multiline_Output>(app, "Assignment");
-  auto &hint = visual_control<Fl_Multiline_Output>(app, "Details");
-  expect(editor::accessibility::accessible_name(summary) ==
-                 std::optional<std::string>("Visual assignment") &&
-             editor::accessibility::accessible_name(hint) ==
-                 std::optional<std::string>("Visual availability / preservation"),
-         "side outputs keep their accessible names under the short labels");
+  auto &summary = visual_control<Fl_Multiline_Output>(app, "Visual assignment");
+  auto &hint = visual_control<Fl_Multiline_Output>(app, "Visual availability / preservation");
+  expect(!summary.label() && !hint.label() && summary.box() == FL_FLAT_BOX &&
+             hint.box() == FL_FLAT_BOX,
+         "the summary and the hint are plain text under the section heading, with spoken names");
 #ifdef _WIN32
   constexpr std::string_view capture_route = "capture uses Windows Graphics Capture";
 #else
   constexpr std::string_view capture_route = "X11 capture uses Composite/Damage";
 #endif
+  app.set_advanced_shown(false);
+  expect(std::string_view(hint.value()).find(capture_route) == std::string_view::npos,
+         "how capture works stays out of the basic view");
+  app.set_advanced_shown(true);
+  Fl::check();
   expect(std::string_view(hint.value()).find(capture_route) != std::string_view::npos,
-         "the Visual page names this platform's capture route while a display is connected");
-  expect(summary.align() == FL_ALIGN_LEFT && hint.align() == FL_ALIGN_LEFT,
-         "both side outputs carry left-aligned labels");
+         "the advanced view names this platform's capture route while a display is connected");
   auto *duration = Access::active_duration(app);
   const auto duration_name = duration ? editor::accessibility::accessible_name(*duration)
                                       : std::optional<std::string>{};
-  expect(duration && duration->align() == FL_ALIGN_LEFT && duration->label() &&
-             std::string_view(duration->label()) == "Active duration" &&
+  const auto *duration_caption =
+      duration ? editor::accessibility::accessible_label(*duration) : nullptr;
+  expect(duration_caption && duration_caption->visible_r() &&
+             std::string_view(duration_caption->label()) == "Active (s)" &&
              duration_name && *duration_name == "Active duration (seconds; 0 = off)",
-         "Active duration keeps its label and preserved accessible name");
+         "Active duration has a short caption and keeps its full spoken name");
   const std::vector<Fl_Multiline_Output *> texts{&summary, &hint};
   struct LineProbe final : Fl_Multiline_Output {
     using Fl_Multiline_Output::Fl_Multiline_Output;

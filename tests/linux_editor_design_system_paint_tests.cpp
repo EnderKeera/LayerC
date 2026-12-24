@@ -235,8 +235,8 @@ void linux_editor_empty_state_contracts() {
   const auto inactive = capture(window);
   expect(inactive.at(empty.x() + 12, empty.y() + 12) == editor::fltk_inactive_rgb(fill, partner),
          "the real inactive list paints the modeled dimmed fill");
-  expect(std::string(editor::editor_empty_state(editor::EditorMenuContext::profiles).hint).find("New") != std::string::npos,
-         "the profiles hint names its visible New action");
+  expect(std::string(editor::editor_empty_state(editor::EditorMenuContext::profiles).hint).find("Press +") != std::string::npos,
+         "the profiles hint names its visible + button");
   expect(std::string(editor::editor_empty_state(editor::EditorMenuContext::cooldowns).hint).find("Add cooldown") != std::string::npos &&
          std::string(editor::editor_empty_state(editor::EditorMenuContext::bindings).hint).find("Add key") != std::string::npos &&
          std::string(editor::editor_empty_state(editor::EditorMenuContext::panels).hint).find("Add panel") != std::string::npos,

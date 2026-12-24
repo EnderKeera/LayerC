@@ -31,7 +31,7 @@ EXPECTED = merge_cases(
         "bridge-guards": "Bad token, out-of-screen input, stale screenshot and unknown "
                          "operations are rejected and logged without acting.",
         "startup": "Editor and game fixture are visible; the profile is a file; LayerD "
-                   "answers; LayerE exports an AT-SPI tree with its bridge status.",
+                   "answers; LayerE exports an AT-SPI tree and shows no accessibility fault.",
         "accessibility-semantics": "Through AT-SPI alone: names, roles, focus, keyboard Tab, "
                                    "Unicode text, slot focus, combo selection, menu Save and a "
                                    "cancelled modal Delete, with the matching events.",
@@ -62,7 +62,8 @@ EXPECTED = merge_cases(
     {
         "layout": "View exposes three text sizes and keeps the window on screen at 115 %; "
                   "corner drags grow the window and clamp it at the scaled minimum; "
-                  "scroll to LayerD status and return to the profile; "
+                  "the content scrolls to its end and back to the profile while the "
+                  "status strip below it stays in place; "
                   "title-bar double-clicks maximize and restore; Ctrl+Plus/Ctrl+0 scale "
                   "and restore the window.",
         "daemon-reconnect": "With LayerD stopped the status says so and Save commits offline; "

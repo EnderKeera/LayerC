@@ -131,8 +131,8 @@ class ItemsWalk:
         self.items_save(label + "-saved")
 
     def items_duration(self: Any, value, label):
-        # Save can leave the viewport at the footer. Ctrl+2 focuses the name
-        # field, which can be visible while the list above it is clipped.
+        # Earlier steps can leave the content scrolled down. Ctrl+2 focuses the
+        # name field, which can be visible while the list above it is clipped.
         self.key("ctrl+1", label + "-top")
         self.key("ctrl+2", label + "-cooldowns")
         self.click(self.find("list", "Cooldowns", showing=True), label + "-list")

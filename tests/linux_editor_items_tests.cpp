@@ -1,5 +1,6 @@
 // Actual FLTK item controls in private fixtures, not physical-input evidence.
 #include "linux_editor_test_access.hpp"
+#include "accessible_widgets.hpp"
 #include "editor_popup.hpp"
 #include "a11y/fltk_semantics.hpp"
 #include "layerc/platform/profile_store.hpp"
@@ -278,11 +279,11 @@ void profile_identity_and_browse() {
          "Undo restores global matching even if the displayed path did not change");
 }
 
-// layer56 L56-02: the item list's outside label has its own band, one group
-// gap under the checkbox row, and the list, its wrapped disabled reason and the
-// action captions fit the Panels fields without overlapping. Measured on an
-// unmapped window, as production applies desktop text: FLTK's size is capped
-// at 14 px and larger text scales the screens (desktop_text_metrics).
+// layer56 L56-02: the section heading, the list, the action captions and the
+// wrapped disabled reason fit the sidebar's item group without overlapping,
+// whichever reason shows. Measured on an unmapped window, as production applies
+// desktop text: FLTK's size is capped at 14 px and larger text scales the
+// screens (desktop_text_metrics).
 void panel_items_fit_their_fields() {
   using Access = editor::EditorAppTestAccess;
   editor::install_editor_style();
@@ -316,7 +317,7 @@ void panel_items_fit_their_fields() {
       expect(matches(1.0F), "the original scale is restored on every screen");
     }
   };
-  constexpr std::array action_labels{"Add item...", "Edit item...", "Remove item...", "Move up", "Move down"};
+  constexpr std::array action_labels{"Add...", "Edit...", "Remove", "Move up", "Move down"};
   for (const auto &metrics : passes) {
     const std::string at = " at text size " + std::to_string(metrics.normal_size) +
                            " and scale " + std::to_string(metrics.scale);
@@ -336,16 +337,25 @@ void panel_items_fit_their_fields() {
     if (!expect(list && list->parent() && list->parent()->parent(),
                 "the item list sits in its group" + at)) return;
     Fl_Group &group = *list->parent();
-    int label_width = 0, label_height = 0;
-    list->measure_label(label_width, label_height);
-    const int label_top = list->y() - label_height;
     auto *profiles = Access::profiles(app);
-    expect(label_height > 0 &&
-               label_top >= group.y() + editor::kit::metric(editor::kit::Metric::gap_dialog) &&
+    const auto *heading = group.child(0);
+    int heading_width = 0, heading_height = 0;
+    heading->measure_label(heading_width, heading_height);
+    expect(heading->label() && std::string_view(heading->label()) == "Panel items" &&
+               heading_width <= heading->w() && heading_height <= heading->h() &&
+               heading->y() == group.y() &&
+               list->y() == group.y() + editor::kit::metric(editor::kit::Metric::heading_pitch) &&
                profiles != nullptr && group.x() == profiles->x() && group.w() == profiles->w() &&
                group.y() >= profiles->y() + profiles->h() +
                                 editor::kit::metric(editor::kit::Metric::section_gap),
-           "the label starts one group gap under the group top, in the sidebar under Profiles" + at);
+           "the item list sits under its heading, in the sidebar under Profiles" + at);
+    const auto spoken = [](const Fl_Button *button) {
+      return button ? editor::accessibility::accessible_name(*button).value_or("") : std::string();
+    };
+    expect(spoken(Access::add_item(app)) == "Add item..." &&
+               spoken(Access::edit_item(app)) == "Edit item..." &&
+               spoken(Access::remove_item(app)) == "Remove item...",
+           "the short action captions keep their full spoken names" + at);
     const auto inside = [](const Fl_Widget &outer, const Fl_Widget &inner) {
       return inner.x() >= outer.x() && inner.y() >= outer.y() &&
              inner.x() + inner.w() <= outer.x() + outer.w() &&
@@ -379,16 +389,30 @@ void panel_items_fit_their_fields() {
                      "inside the viewport) when the content scrolls" + at
                    : "the item group stays in the window" + at);
     struct Box { int x, y, w, h; };
-    std::vector<Box> boxes{{list->x(), label_top, label_width, label_height}};
-    bool contained = true;
-    const Fl_Widget *reason = nullptr;
-    for (int index = 0; index < group.children(); ++index) {
-      const Fl_Widget &child = *group.child(index);
-      contained = contained && inside(group, child);
-      boxes.push_back({child.x(), child.y(), child.w(), child.h()});
-      if (&child != list && !dynamic_cast<const Fl_Button *>(&child)) reason = &child;
-    }
-    expect(contained, "every item control stays in its group" + at);
+    const auto arranged = [&](const std::string &when) {
+      std::vector<Box> boxes;
+      bool contained = true;
+      for (int index = 0; index < group.children(); ++index) {
+        const Fl_Widget &child = *group.child(index);
+        if (!child.visible()) continue;
+        contained = contained && inside(group, child);
+        boxes.push_back({child.x(), child.y(), child.w(), child.h()});
+      }
+      expect(contained, "every item control stays in its group" + when);
+      bool apart = true;
+      for (std::size_t first = 0; first < boxes.size(); ++first)
+        for (std::size_t second = first + 1; second < boxes.size(); ++second) {
+          const auto &a = boxes[first];
+          const auto &b = boxes[second];
+          const bool clear = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+          apart = apart && clear;
+          if (!clear)
+            std::fprintf(stderr, "items overlap: %d,%d %dx%d vs %d,%d %dx%d\n", a.x, a.y, a.w, a.h,
+                         b.x, b.y, b.w, b.h);
+        }
+      expect(apart, "the heading, list, actions and reason line never overlap" + when);
+    };
+    arranged(at);
     std::size_t actions = 0;
     bool captions_fit = true;
     for (const auto *label : action_labels) {
@@ -402,30 +426,25 @@ void panel_items_fit_their_fields() {
     }
     expect(actions == action_labels.size(), "all five item actions exist" + at);
     expect(captions_fit, "every action caption fits inside its button" + at);
-    bool apart = true;
-    for (std::size_t first = 0; first < boxes.size(); ++first)
-      for (std::size_t second = first + 1; second < boxes.size(); ++second) {
-        const auto &a = boxes[first];
-        const auto &b = boxes[second];
-        apart = apart && (a.x + a.w <= b.x || b.x + b.w <= a.x ||
-                          a.y + a.h <= b.y || b.y + b.h <= a.y);
-        if (a.x + a.w > b.x && b.x + b.w > a.x && a.y + a.h > b.y && b.y + b.h > a.y)
-          std::fprintf(stderr, "items overlap: %d,%d %dx%d vs %d,%d %dx%d\n", a.x, a.y, a.w, a.h,
-                       b.x, b.y, b.w, b.h);
-      }
-    expect(apart, "the label band, list, reason line and actions never overlap" + at);
+    Fl_Box *reason = Access::item_reason(app);
     if (!expect(reason != nullptr, "the disabled reason line exists" + at)) return;
-    // Fl_Widget::draw_label insets a left-aligned inside label by 3 px a side.
-    int text_width = reason->w() - Fl::box_dw(reason->box());
-    if (text_width > 11) text_width -= 6;
-    bool reasons_fit = true;
-    fl_font(reason->labelfont(), reason->labelsize());
+    const std::string shown_reason = reason->label() ? reason->label() : "";
     for (const auto &line : reasons) {
-      int width = text_width, height = 0;
+      reason->copy_label(line.c_str());
+      reason->show();
+      app.relayout_main();
+      arranged(" while a reason shows" + at);
+      // Fl_Widget::draw_label insets a left-aligned inside label by 3 px a side.
+      int width = reason->w() - Fl::box_dw(reason->box()), height = 0;
+      if (width > 11) width -= 6;
+      fl_font(reason->labelfont(), reason->labelsize());
       fl_measure(line.c_str(), width, height, 0);
-      reasons_fit = reasons_fit && height <= reason->h() - Fl::box_dh(reason->box());
+      expect(height <= reason->h() - Fl::box_dh(reason->box()),
+             "the longest disabled reasons fit their line, wrapped" + at);
     }
-    expect(reasons_fit, "the longest disabled reasons fit their line, wrapped" + at);
+    reason->copy_label(shown_reason.c_str());
+    if (shown_reason.empty()) reason->hide();
+    app.relayout_main();
     // A long authored item shows the horizontal scrollbar, so a full row must
     // fit inside the browser's frame with it shown (Fl_Browser_::bbox).
     const Fl_Boxtype frame = list->box() ? list->box() : FL_DOWN_BOX;

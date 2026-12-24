@@ -6,7 +6,8 @@ no longer packaged. This document owns the editor look; source
 owns exact behavior. Behavior, support claims and evidence stay in
 [`README.md`](../README.md) and [`Linux.md`](Linux.md).
 
-**Version:** v2.3.2 (2026-12-19), the shared three-slot main window and dialogs.
+**Version:** v2.3.3 (2026-12-25), the shared main window's sidebar, headings and
+status strip.
 v2 is in the code at `design-v2-accessible`; see
 [Not yet in the code](#not-yet-in-the-code) for remaining screen changes.
 **Previous look:** v1, tagged `design-v1-square-native`; before it
@@ -28,7 +29,9 @@ widgets.
 
 - **Main window:** both FLTK editors use the same scrolling, three-slot
   [layout](#main-window). View commands move focus to a group and bring it
-  into view. Neither the main window nor Appearance uses tabs.
+  into view. Neither the main window nor Appearance uses tabs. Every region has
+  a heading, field captions share a column, and the [status
+  strip](#statusstrip) stays at the bottom while the content scrolls.
 
 ## Changes from v2.1
 
@@ -371,7 +374,7 @@ Roboto or any other bundled face.
   settings manager), else fontconfig `sans`, at the desktop size. Forms are
   authored at 14 px: `linux-body`, `linux-heading` (FLTK bold of the same
   face), `linux-mono` (`FL_COURIER`, fontconfig `mono`); every label uses
-  them, the LayerD status pane included. A desktop size of 11 to 14 px sets
+  them, the status strip included. A desktop size of 11 to 14 px sets
   the text size directly, and anything smaller stays 11 px. Above 14 px the
   text stays 14 px and FLTK's screen scale grows by size / 14, so the fixed
   layout grows with the text instead of clipping it. FLTK's own screen
@@ -387,7 +390,7 @@ for geometry. DPI and app-local screen scaling still apply on top.
 | `win-body` | 12px | 400 | All other text: 9 pt at 96 DPI. |
 | `win-mono` | 12px | 400 | Monospace at body size: Cascadia Mono, else Consolas. |
 | `linux-heading` | 14px | 700 | Headings: FLTK bold of the same face. |
-| `linux-body` | 14px | 400 | Body text at the authored size, the LayerD status pane included. A desktop size of 11–13 px brings it down; above 14 px the screen scale grows instead. |
+| `linux-body` | 14px | 400 | Body text at the authored size, the status strip included. A desktop size of 11–13 px brings it down; above 14 px the screen scale grows instead. |
 | `linux-mono` | 14px | 400 | FL_COURIER (fontconfig mono) at body size. |
 
 ## Iconography
@@ -445,11 +448,20 @@ Windows values are 96-DPI logical pixels, scaled by DPI and text size
 The profile sidebar is clamp(width / 5, `win-sidebar-min`, `win-sidebar-max`).
 Right of it are two bands; the [Layout
 page](design-system/components/MainWindowLayout/preview.html) draws them.
-FLTK places the same regions with `editor_layout_rules.hpp` and
-`main_layout.cpp` (`RowFlow`, a measured label column) in one scrolling
-client. Panel layout, style and X/Y appear only under View > Show advanced
-settings. Lists scroll vertically only; Toggle saved, Import and Export live
-in the File menu.
+The menu bar and the [status strip](#statusstrip) stay in place; what is between
+them is one scrolling client. `main_window_layout.cpp` places its regions from
+`editor_layout_rules.hpp`, and `RowFlow` (`main_layout.cpp`) places each
+group's rows. Panel layout, style and X/Y appear only under View > Show advanced
+settings. Lists scroll vertically only; Save, Turn on, Import and Export live in
+the File menu, Undo and Redo in the Edit menu.
+
+- **Headings** name every region: Profiles, Panel items, Cooldowns, Preview,
+  Timing and key, Visual trigger for Dash, Bindings and Overlay bar.
+- **Sidebar:** the profile list over +, − and ..., then the panel items over
+  Add..., Edit..., Remove, Move up and Move down. The two lists share the
+  height their buttons leave.
+- **Notices:** a module fault or unavailable accessibility takes a line above
+  the status strip, only while there is something to say.
 
 - **Top band:** the profile title and fields, the item list with its buttons,
   and the **preview corner** on the right. The list and the preview end on one
@@ -492,7 +504,8 @@ in the File menu.
 Fields stop at `win-field-cap` (480); the timing label is `win-timing-label`
 (84); the status strip is `win-status-strip` (28) at the bottom. Single-line
 edits center their text vertically, and row labels share the row height
-(`DialogLayout::row_label`, `SS_CENTERIMAGE`).
+(`kit::RowLabel`; Win32 `DialogLayout::row_label`, `SS_CENTERIMAGE`). A
+number field's error line takes room only while it shows.
 
 ### Size and spacing tokens
 
@@ -521,7 +534,7 @@ Kit values are at a 12 px body. The kit scales every metric by
 | `win-profile-row` | 21px | Windows: one row in the profile list. Measured from screenshots; not named in the source document. |
 | `win-heading-pitch` | 28px | Windows: a section heading's row. In code: `DialogLayout` (`dialog_layout.hpp`). |
 | `win-chevron-zone` | 26px | Windows: the drop-down's chevron zone at its right. In code: `paint_flat_combo` (`native_controls.cpp`). |
-| `win-status-strip` | 28px | Windows: status strip height at the bottom of the main window. In code: `editor_layout.cpp`. |
+| `win-status-strip` | 28px | Status strip height at the bottom of the main window. In code: `kit::metric(Metric::status_strip)` and Win32 `editor_layout.cpp`. |
 | `win-sidebar-min` | 200px | Windows: profile sidebar width is clamp(width / 5, 200, 280). In code: `editor_layout.cpp`. |
 | `win-sidebar-max` | 280px | Windows: the sidebar's widest. In code: `editor_layout.cpp`. |
 | `win-preview-from` | 1100px | Windows: the preview corner shows from this window width, as wide as slot 3; below it the settings slots stack. In code: `editor_layout.cpp`. |
@@ -1311,24 +1324,30 @@ Preview:
 
 ### StatusStrip
 
-The Windows main window's bottom strip: `background` fill, a 1 px `divider`
-line along its top, `secondary` text, `win-status-strip` (28 px) tall.
+The main window's bottom strip: `background` fill, a 1 px `divider` line along
+its top, `secondary` text, `win-status-strip` (28 px) tall. It is outside the
+scrolling content, so it always shows.
 
 - **Left:** the outcome of the last action ("Ready — connecting to LayerD.").
-- **Right:** visual recognition state, then LayerD state ("Visual recognition:
-  connecting", "LayerD: not running").
+  A failure or a warning leads with its glyph; a result that worked is only
+  text.
+- **Right:** on Windows the visual recognition state, then LayerD state
+  ("Visual recognition: connecting", "LayerD: not running"). The states take
+  the width they need, up to three fifths of the strip.
+- **One line each.** Text that does not fit ends in an ellipsis. The tooltip,
+  Ctrl+C and a screen reader give the full message, LayerD's capability report
+  included. Tools > LayerD status asks LayerD again.
 
 - **With the status colors:** each state leads with its glyph and status word:
   ✕ LayerD: not running in `no`, ✓ LayerD: connected in `yes`, … Visual
   recognition: connecting in `accent_2`. The action outcome on the left stays
   `secondary`. StatusText shows it.
 
-The consumer supplies the three messages and each state's `StatusKind` (see
-StatusText). The FLTK editors show the same information in fixed regions instead
-(Save / reload outcome; LayerD status, in the body size). On Windows, LayerD
-status includes LayerD's visual recognition state and follows it while the
-editor is connected. One mark shows the most severe state, and a change LayerD
-sends by itself is not announced. Explicit outcomes and failures are announced ([Screen readers](#screen-readers)).
+The consumer supplies the messages and each state's `StatusKind` (see
+StatusText). On Windows the strip follows LayerD's visual recognition state while
+the editor is connected; a change LayerD sends by itself is not announced.
+Explicit outcomes and failures are announced ([Screen readers](#screen-readers)).
+`status_strip.cpp` paints the strip in both FLTK editors.
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.
@@ -1511,6 +1530,7 @@ editor takes fixes only until its source is removed.
 | --- | --- |
 | Tokens, roles and themes | `editor_appearance.cpp` resolves tokens and role parts; `appearance_window.cpp` applies them. `platform/win32/window_chrome.cpp` applies DWM colors; Linux keeps its window manager's frame. |
 | Fonts, metrics and layout | `editor_style.cpp` applies the desktop font. `kit/metrics.cpp` scales the Windows metrics from that body size, and `kit/text_scale.cpp` owns text-size choices. `kit/layout.cpp` supplies the grid and button row. |
+| Main window | `main_window_layout.cpp` places the regions and sizes the window, `editor_pages_layout.cpp` places each group's rows, and `status_strip.cpp` owns the status strip and the notices above it. |
 | Control painting | `kit/painters.cpp`, `kit/check_box.cpp`, `kit/color_button.cpp`, `kit/list_browser.cpp`, `kit/number_field.cpp`, `kit/scrollbar.cpp` and `kit/tooltip.cpp`; the widget adapters use the painters through `editor_style.cpp`. |
 | Menus and keyboard | `kit/menus.cpp` paints and `editor_popup.cpp` tracks menus. `editor_commands.cpp` owns the commands and shortcut rows. `kit/access_keys.cpp` and `kit/dialog_keys.cpp` own cue visibility and dialog keys. |
 | Contrast checks | `editor_appearance.cpp` checks role parts and painted pairs; `appearance_window.cpp` applies refusal and focus. `editor_color_chooser.cpp` previews a candidate without committing it and shows the consumer's contrast pairs. Windows contrast-theme colors come from the platform; Linux retains the System preset. |

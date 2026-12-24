@@ -16,6 +16,7 @@
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
 #include "kit/color_button.hpp"
+#include "kit/layout.hpp"
 #include "kit/number_field.hpp"
 
 #include <FL/Fl_Box.H>
@@ -35,6 +36,10 @@ namespace {
 
 // In OverlayColorPart order.
 constexpr std::array color_part_names{"Fill", "Background", "Border", "Text"};
+constexpr std::array color_field_names{"Fill #RRGGBB", "Background", "Border", "Text color"};
+
+// win-title (DesignSystem.md, Typography).
+constexpr int title_size = 16;
 
 // A button that issues its command through EditorApp, keeping the button's own
 // guard messages for an unavailable action.
@@ -72,6 +77,10 @@ void describe_application(Fl_Input &field, const core::GameMatch &game) {
     accessibility::describe_with_tooltip(field, tip);
 }
 
+void show_error(EditorApp &app, kit::NumberField &field, const std::string_view message) {
+  if (field.error(message)) app.relayout_main();
+}
+
 class DisabledReason final : public Fl_Box, public PaintedTextSource {
 public:
   using Fl_Box::Fl_Box;
@@ -86,7 +95,9 @@ private:
     const auto ink = fixed_ink(current_editor_tokens(), painted_text().front().ink);
     labelcolor(fl_rgb_color(static_cast<uchar>(ink >> 16U),
                             static_cast<uchar>(ink >> 8U), static_cast<uchar>(ink)));
-    Fl_Box::draw();
+    // At the box's own edge, in line with the captions above it.
+    draw_box();
+    draw_label(x(), y(), w(), h());
   }
 };
 
@@ -182,6 +193,8 @@ Fl_Check_Button *FormBuilder::check(int x, int y, int width, const char *label) 
 ContextBrowser *FormBuilder::browser(int x, int y, int width, int height,
                                      const char *label, EditorMenuContext context) {
   auto *field = new ContextBrowser(x, y, width, height, label, app_, context);
+  // A section heading names the list on screen.
+  field->labeltype(FL_NO_LABEL);
   field->align(FL_ALIGN_TOP_LEFT);
   field->format_char(0);
   field->callback([](Fl_Widget *w, void *data) {
@@ -195,81 +208,22 @@ Fl_Button *FormBuilder::button(int x, int y, int width, const char *label,
   return new CommandButton(x, y, width, label, app_, action);
 }
 
-void StatusPane::build_modules(FormBuilder &builder, const int x, const int y,
-                               const int width, const int height) {
-  (void)builder;
-  module_mark_ = new EditorStatusMark(x, y, 18, height);
-  module_status_ = new EditorField<Fl_Multiline_Output>(x + 18, y, width - 18, height,
-                                                       "Preservation / module faults");
-  module_status_->wrap(1);
-  module_status_->align(FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
-  module_status_->textfont(FL_COURIER);
-  module_status_->textsize(FL_NORMAL_SIZE);
+void FormBuilder::caption(Fl_Widget &field, const char *text) {
+  field.labeltype(FL_NO_LABEL);
+  new kit::RowLabel(text, field);
 }
 
-void StatusPane::build_footer(FormBuilder &builder) {
-  save_button_ = builder.button(15, 722, 100, "&Save", EditorCommand::save);
-  save_button_->shortcut(FL_CTRL | 's');
-  undo_button_ = builder.button(125, 722, 80, "&Undo", EditorCommand::undo);
-  undo_button_->shortcut(FL_CTRL | 'z');
-  redo_button_ = builder.button(215, 722, 80, "&Redo", EditorCommand::redo);
-  redo_button_->shortcut(FL_CTRL | FL_SHIFT | 'z');
-  daemon_button_ = builder.button(305, 722, 130, "LayerD status", EditorCommand::refresh);
-  status_mark_ = new EditorStatusMark(270, 676, 18, 38);
-  status_ = new EditorField<Fl_Multiline_Output>(288, 676, 757, 38, "Save / reload outcome");
-  status_->wrap(1);
-  status_->align(FL_ALIGN_TOP_LEFT);
-  status_->textsize(FL_NORMAL_SIZE);
-  daemon_mark_ = new EditorStatusMark(15, 572, 18, 142);
-  daemon_status_ = new EditorField<Fl_Multiline_Output>(
-      33, 572, 222, 142, "LayerD status and capability faults");
-  daemon_status_->wrap(1);
-  daemon_status_->align(FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
-  daemon_status_->textsize(FL_NORMAL_SIZE);
-  accessibility_status_ = new Fl_Box(450, 723, 595, 28);
-  accessibility_status_->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_WRAP);
-  accessibility_status_->labelsize(FL_NORMAL_SIZE);
-}
-
-void StatusPane::set_status(const StatusKind kind, const std::string &text) {
-  status_->value(text.c_str());
-  status_mark_->kind(kind);
-  status_->redraw();
-}
-
-void StatusPane::set_daemon(const StatusKind kind, const std::string &text) {
-  daemon_status_->value(text.c_str());
-  daemon_mark_->kind(kind);
-}
-
-void StatusPane::set_modules(const StatusKind kind, const std::string &text) {
-  module_status_->value(text.c_str());
-  module_mark_->kind(kind);
-}
-
-void StatusPane::set_accessibility(const std::string &text) {
-  accessibility_status_->copy_label(text.c_str());
-}
-
-void StatusPane::set_history(const bool undo_active, const bool redo_active) {
-  if (undo_active)
-    undo_button_->activate();
-  else
-    undo_button_->deactivate();
-  if (redo_active)
-    redo_button_->activate();
-  else
-    redo_button_->deactivate();
-}
-
-std::string StatusPane::accessibility_text() const {
-  return accessibility_status_->label() ? accessibility_status_->label() : "";
-}
+Fl_Box *FormBuilder::heading(const char *text) { return new kit::Heading(text); }
 
 void ProfilePage::build(FormBuilder &builder) {
   profile_tab_ = new Fl_Group(270, 45, 775, 405, "Profile");
   profile_tab_->begin();
+  title_ = new kit::Heading(nullptr, title_size);
   name_ = builder.input(285, 80, 340, "Profile name");
+  FormBuilder::caption(*name_, "Profile &name");
+  accessibility::set_accessible_description(
+      *name_, std::string("Edit offline. Save to publish changes and ask LayerD to reload. ") +
+                  visual_tab_note());
   if constexpr (windows_editor_keys) {
     profile_id_ = builder.input(660, 80, 370, "Profile ID");
   } else {
@@ -278,10 +232,12 @@ void ProfilePage::build(FormBuilder &builder) {
     profile_id_output_->align(FL_ALIGN_TOP_LEFT);
     profile_id_ = profile_id_output_;
   }
+  FormBuilder::caption(*profile_id_, "Profile &ID");
   application_ = builder.hinted_input(
       285, 145, windows_editor_keys ? 485 : 610, "&Application",
       windows_editor_keys ? "Type app.exe, Browse, or choose a running app"
                           : "Type its file name or choose a running app");
+  FormBuilder::caption(*application_, "&Application");
   if constexpr (windows_editor_keys) {
     browse_ = new Fl_Button(785, 145, 115, kit::metric(kit::Metric::control_height), "&Browse...");
     browse_->labelsize(FL_NORMAL_SIZE);
@@ -298,15 +254,11 @@ void ProfilePage::build(FormBuilder &builder) {
     static_cast<ProfilePage *>(data)->exact_path_toggled();
   }, this);
   window_class_ = builder.input(285, 245, 340, "Window class (optional)");
+  FormBuilder::caption(*window_class_, "Window class");
   window_title_ = builder.input(660, 245, 370, "Window title (optional)");
-  auto *note = new Fl_Box(285, 370, 745, 65);
-  note_ = note;
-  note->copy_label("Edit offline. Save to publish changes and ask LayerD to reload.");
-  // Platform guidance and the companion assurance stay available to assistive
-  // technology without taking three lines in the top band.
-  accessibility::set_accessible_description(
-      *note, std::string(note->label()) + "\n" + visual_tab_note());
-  note->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
+  FormBuilder::caption(*window_title_, "Window title");
+  // Last, so that Focus profile and Tab reach the name first.
+  advanced_ = builder.button(910, 45, 132, "Show advanced", EditorCommand::advanced_view);
   profile_tab_->end();
 }
 
@@ -324,6 +276,7 @@ void ProfilePage::show(const layerc::core::GameProfile &profile) {
 
 void ProfilePage::show(const layerc::core::GameProfile *profile) {
   if (profile == nullptr) {
+    title_->copy_label("No profile");
     profile_id_->value("");
     exact_path_->value(0);
     describe_application(*application_, {});
@@ -337,6 +290,7 @@ void ProfilePage::show_identity(const std::string &id) {
 }
 
 void ProfilePage::show_advanced(const bool shown) {
+  advanced_->copy_label(shown ? "Hide advanced" : "Show advanced");
   for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{profile_id_, exact_path_, window_class_, window_title_}) {
     if (shown) widget->show();
     else widget->hide();
@@ -388,6 +342,8 @@ void ProfilePage::browse_application() {
 void ProfilePage::accepted(const core::GameMatch &game) {
   accepted_application_ = application_->value();
   accepted_exact_ = exact_path_->value() != 0;
+  title_->copy_label(name_->size() > 0 ? name_->value() : "New profile");
+  title_->redraw();
   describe_application(*application_, game);
 }
 
@@ -433,20 +389,26 @@ bool ProfilePage::owns(const Fl_Widget *widget) const {
 void CooldownPage::build(FormBuilder &builder) {
   cooldown_tab_ = new Fl_Group(270, 45, 775, 405, "Cooldowns");
   cooldown_tab_->begin();
+  heading_ = FormBuilder::heading("Cooldowns");
   cooldowns_ = builder.browser(285, 80, 230, 290, "Cooldowns", EditorMenuContext::cooldowns);
-  add_button_ = builder.button(285, 390, 110, "Add cooldown", EditorCommand::add_cooldown);
-  remove_ = builder.button(405, 390, 110, "Remove", EditorCommand::delete_cooldown);
+  add_button_ = builder.button(285, 390, 150, "Add coo&ldown", EditorCommand::add_cooldown);
+  remove_ = builder.button(405, 390, 150, "Remove cooldo&wn", EditorCommand::delete_cooldown);
   remove_->deactivate();
   remove_reason_ = make_disabled_reason(cooldowns_->x(), remove_->y() + remove_->h(),
                                         cooldowns_->w(), kit::metric(kit::Metric::control_height));
   cooldown_fields_ = new Fl_Group(535, 65, 495, 380);
   cooldown_fields_->begin();
+  timing_heading_ = FormBuilder::heading("Timing and key");
   cooldown_name_ = builder.input(545, 90, 470, "Cooldown name");
+  FormBuilder::caption(*cooldown_name_, "Na&me");
   duration_ = builder.number_input(545, 150, 220, "Duration (seconds)", NumberStep::duration);
+  FormBuilder::caption(*duration_, "D&uration (s)");
   active_duration_ = builder.input(795, 150, 220, "Active duration");
   accessibility::set_accessible_name(*active_duration_, "Active duration (seconds; 0 = off)");
+  FormBuilder::caption(*active_duration_, "Active (s)");
   active_hint_ = make_disabled_reason(545, 180, 470, 0);
-  active_hint_->copy_label("Active duration is in seconds. Set it to 0 to turn it off.");
+  active_hint_->copy_label("0 = off");
+  active_hint_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
   active_hint_->show();
   const auto output = [](const int x, const int y, const int width, const char *label) {
     auto *field = new EditorField<Fl_Output>(x, y, width,
@@ -455,6 +417,7 @@ void CooldownPage::build(FormBuilder &builder) {
     return field;
   };
   binding_ = output(545, 210, 240, "Bindin&g");
+  FormBuilder::caption(*binding_, "Bindin&g");
   capture_key_ = builder.button(795, 210, 105, "Capture &key", EditorCommand::capture_binding);
   const bool hid = hid_binding_capture_available();
   if (hid)
@@ -470,11 +433,16 @@ void CooldownPage::build(FormBuilder &builder) {
   std::string capture_description = std::string(capture_tip) + ". " + capture_text;
   std::ranges::replace(capture_description, '\n', ' ');
   accessibility::set_accessible_description(*capture_key_, std::move(capture_description));
-  charges_ = builder.number_input(545, 270, 220, "Max charges", NumberStep::charges);
-  recovery_ = builder.choice(795, 270, 220, "Recovery mode", "Single|Sequential|Parallel");
+  cooldown_id_ = output(545, 270, 220, "Cooldown ID");
+  FormBuilder::caption(*cooldown_id_, "ID");
+  charges_ = builder.number_input(795, 270, 220, "Max charges", NumberStep::charges);
+  FormBuilder::caption(*charges_, "Charges");
   retrigger_ = builder.choice(545, 330, 220, "Retrigger policy", "Ignore|Restart");
-  cooldown_id_ = output(795, 330, 220, "Cooldown ID");
+  FormBuilder::caption(*retrigger_, "Retrigger");
+  recovery_ = builder.choice(795, 330, 220, "Recovery mode", "Single|Sequential|Parallel");
+  FormBuilder::caption(*recovery_, "Recovery");
   groups_ = output(545, 390, 470, "Groups");
+  FormBuilder::caption(*groups_, "Groups");
   cooldown_fields_->end();
   cooldown_tab_->end();
 }
@@ -505,7 +473,7 @@ void CooldownPage::fill_list(const layerc::core::GameProfile &profile,
 
 void CooldownPage::show(const layerc::core::GameProfile &profile,
                         const std::optional<std::size_t> index) {
-  duration_->error({});
+  show_error(app_, *duration_, {});
   if (!index) {
     binding_->value("Select a cooldown");
     accessibility::describe_with_tooltip(*binding_, "");
@@ -561,10 +529,10 @@ std::optional<FieldBufferError> CooldownPage::read(layerc::core::CooldownDefinit
                                  layerc::core::max_cooldown_charges);
   if (!seconds) {
     const auto maximum = std::to_string(layerc::core::max_cooldown_duration.count() / 1000);
-    duration_->error("Use 0.001–" + maximum + " s.");
+    show_error(app_, *duration_, "Use 0.001–" + maximum + " s.");
     return FieldBufferError{"Duration must be a positive number of seconds up to " + maximum + ".", true};
   }
-  duration_->error({});
+  show_error(app_, *duration_, {});
   if (!count)
     return FieldBufferError{"Max charges must be between " +
            std::to_string(layerc::core::min_cooldown_charges) + " and " +
@@ -606,15 +574,18 @@ bool CooldownPage::owns(const Fl_Widget *widget) const {
 void BindingPage::build(FormBuilder &builder) {
   binding_tab_ = new Fl_Group(270, 45, 775, 405, "Bindings");
   binding_tab_->begin();
+  heading_ = FormBuilder::heading("Bindings");
   bindings_ = builder.browser(285, 80, 400, 240,
                               "Bindings (unsupported device tokens are retained)",
                               EditorMenuContext::bindings);
   remove_button_ = builder.button(285, 350, 160, "Remove selected", EditorCommand::delete_binding);
   key_code_ = builder.input(710, 145, 155, "Physical scan code");
+  FormBuilder::caption(*key_code_, "Scan code");
   key_code_->value("18");
   add_key_button_ = builder.button(880, 145, 150, "Add key", EditorCommand::add_keyboard);
   mouse_button_ = builder.choice(710, 210, 155, "Mouse input",
                                  "Left|Right|Middle|Back|Forward|Wheel up|Wheel down");
+  FormBuilder::caption(*mouse_button_, "Mouse");
   add_mouse_button_ = builder.button(880, 210, 150, "Add mouse", EditorCommand::add_mouse);
   binding_tab_->end();
 }
@@ -650,13 +621,64 @@ bool BindingPage::owns(const Fl_Widget *widget) const {
 void PanelPage::build(FormBuilder &builder) {
   panel_tab_ = new Fl_Group(270, 45, 775, 405, "Panels");
   panel_tab_->begin();
+  heading_ = FormBuilder::heading("Overlay bar");
   panels_ = builder.browser(285, 80, 190, 230, "Panels", EditorMenuContext::panels);
+  // Under the slot's heading, so the list draws its own name.
+  panels_->labeltype(FL_NORMAL_LABEL);
   add_button_ = builder.button(285, 325, 90, "Add panel", EditorCommand::add_panel);
   remove_button_ = builder.button(385, 325, 90, "Remove", EditorCommand::delete_panel);
-  position_button_ =
-      builder.button(285, 365, 190, "Position on window...", EditorCommand::position);
-  accessibility::describe_with_tooltip(*position_button_,
-      "Place the bars directly on the running game window");
+  panel_fields_ = new Fl_Group(490, 60, 550, 380);
+  panel_fields_->begin();
+  panel_name_ = builder.input(500, 85, 260, "Panel name");
+  FormBuilder::caption(*panel_name_, "Name");
+  layout_ = builder.choice(780, 85, 120, "Layout", "Row|Column|Grid");
+  FormBuilder::caption(*layout_, "Layout");
+  style_ = builder.choice(915, 85, 115, "Style", "Card|Bar");
+  FormBuilder::caption(*style_, "Style");
+  anchor_x_ = builder.input(500, 145, 120, "X (0–1)");
+  FormBuilder::caption(*anchor_x_, "X");
+  anchor_y_ = builder.input(635, 145, 125, "Y (0–1)");
+  FormBuilder::caption(*anchor_y_, "Y");
+  bar_width_ = builder.number_input(780, 145, 120, "Bar width", NumberStep::bar_width);
+  FormBuilder::caption(*bar_width_, "Width");
+  bar_height_ = builder.number_input(915, 145, 115, "Bar height", NumberStep::bar_height);
+  FormBuilder::caption(*bar_height_, "Height");
+  // Each color button, then the field with its value.
+  const std::array<Fl_Input **, 4> color_fields{&fill_, &background_, &border_, &text_color_};
+  for (std::size_t part = 0; part < color_buttons_.size(); ++part) {
+    auto *button = new kit::ColorButton(500 + static_cast<int>(part) * 90, 240, 86,
+                                        kit::metric(kit::Metric::control_height),
+                                        color_part_names[part]);
+    button->callback([](Fl_Widget *widget, void *data) {
+      auto &page = *static_cast<PanelPage *>(data);
+      const auto found = std::ranges::find(page.color_buttons_, widget);
+      page.choose_color_part(static_cast<std::size_t>(found - page.color_buttons_.begin()));
+    }, this);
+    color_buttons_[part] = button;
+    auto *field = builder.input(500, 205, 120, color_field_names[part]);
+    field->labeltype(FL_NO_LABEL);
+    *color_fields[part] = field;
+  }
+  show_swatches();
+  show_text_ = builder.check(500, 280, 180, "&Show text");
+  hide_ready_ = builder.check(780, 280, 250, "Hide when read&y");
+  // DesignSystem.md, OverlayBar: the drag hint and the contrast line come
+  // last in the look slot, after the checks row; creation order mirrors
+  // PanelPage::place. The hint wraps at the slot width in place().
+  drag_hint_ = make_disabled_reason(500, 300, 250, 36);
+  drag_hint_->show();
+  std::string hint = "Drag the bar in the preview, or nudge it with the arrow keys.";
+  if (on_window_edit_sessions()) hint += " Direct drag works during Position on window.";
+  drag_hint_->copy_label(hint.c_str());
+  // DesignSystem.md, OverlayBar: one warning line under the colour fields
+  // while a pair is below its Overlay minimum; hidden once every pair passes.
+  contrast_mark_ = new EditorStatusMark(500, 237, 18, 36);
+  contrast_line_ = new Fl_Box(518, 237, 512, 36);
+  contrast_line_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
+  contrast_mark_->hide();
+  contrast_line_->hide();
+  items_.build();
+  panel_fields_->end();
   if (on_window_edit_sessions()) {
     // Its own callback: the choice is session state, not a profile field.
     direct_drag_ = new kit::CheckBox(285, 400, 190, kit::metric(kit::Metric::control_height),
@@ -669,63 +691,33 @@ void PanelPage::build(FormBuilder &builder) {
         "While positioning, drag the bars on the game window itself");
     direct_drag_->deactivate();
   }
-  panel_fields_ = new Fl_Group(490, 60, 550, 380);
-  panel_fields_->begin();
-  panel_name_ = builder.input(500, 85, 260, "Panel name");
-  layout_ = builder.choice(780, 85, 120, "Layout", "Row|Column|Grid");
-  style_ = builder.choice(915, 85, 115, "Style", "Card|Bar");
-  anchor_x_ = builder.input(500, 145, 120, "X (0–1)");
-  anchor_y_ = builder.input(635, 145, 125, "Y (0–1)");
-  bar_width_ = builder.number_input(780, 145, 120, "Bar width", NumberStep::bar_width);
-  bar_height_ = builder.number_input(915, 145, 115, "Bar height", NumberStep::bar_height);
-  fill_ = builder.input(500, 205, 120, "Fill #RRGGBB");
-  background_ = builder.input(635, 205, 125, "Background");
-  border_ = builder.input(780, 205, 120, "Border");
-  text_color_ = builder.input(915, 205, 115, "Text color");
-  for (std::size_t part = 0; part < color_buttons_.size(); ++part) {
-    auto *button = new kit::ColorButton(500 + static_cast<int>(part) * 90, 240, 86,
-                                        kit::metric(kit::Metric::control_height),
-                                        color_part_names[part]);
-    button->callback([](Fl_Widget *widget, void *data) {
-      auto &page = *static_cast<PanelPage *>(data);
-      const auto found = std::ranges::find(page.color_buttons_, widget);
-      page.choose_color_part(static_cast<std::size_t>(found - page.color_buttons_.begin()));
-    }, this);
-    color_buttons_[part] = button;
-  }
-  show_swatches();
-  show_text_ = builder.check(500, 280, 180, "Show bar text");
-  colours_button_ = builder.button(685, 275, 90, "Colors...", EditorCommand::panel_colors);
-  hide_ready_ = builder.check(780, 280, 250, "Hide bars when ready");
-  // DesignSystem.md, OverlayBar: the drag hint and the contrast line come
-  // last in the look slot, after the checks row; creation order mirrors
-  // PanelPage::place. The hint wraps at the slot width in place().
-  drag_hint_ = make_disabled_reason(500, 300, 250, 36);
-  drag_hint_->show();
-  std::string hint = "Drag the bar in the preview, or nudge it with the arrow keys.";
-  if (direct_drag_) hint += " Direct drag works during Position on window.";
-  drag_hint_->copy_label(hint.c_str());
-  // DesignSystem.md, OverlayBar: one warning line under the colour fields
-  // while a pair is below its Overlay minimum; hidden once every pair passes.
-  contrast_mark_ = new EditorStatusMark(500, 237, 18, 36);
-  contrast_line_ = new Fl_Box(518, 237, 512, 36);
-  contrast_line_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
-  contrast_mark_->hide();
-  contrast_line_->hide();
-  // The item list's label starts one group gap below this row, never inside it.
-  const int row_bottom = std::max({show_text_->y() + show_text_->h(),
-                                   colours_button_->y() + colours_button_->h(),
-                                   hide_ready_->y() + hide_ready_->h()});
-  items_.build(row_bottom, panel_fields_->y() + panel_fields_->h());
-  panel_fields_->end();
+  position_button_ =
+      builder.button(285, 365, 190, "&Position on window...", EditorCommand::position);
+  accessibility::describe_with_tooltip(*position_button_,
+      "Place the bars directly on the running game window");
   panel_tab_->end();
 }
 
 void PanelPage::show_advanced(const bool shown) {
-  for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{layout_, style_, anchor_x_, anchor_y_}) {
+  for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{
+           layout_, style_, anchor_x_, anchor_y_, fill_, background_, border_, text_color_}) {
     if (shown) widget->show();
     else widget->hide();
   }
+  advanced_shown_ = shown;
+  (void)show_panel_rows();
+}
+
+bool PanelPage::show_panel_rows() {
+  const bool shown = advanced_shown_ || panel_count_ != 1;
+  // Fl_Browser has its own visible(line).
+  if ((panels_->Fl_Widget::visible() != 0) == shown) return false;
+  for (Fl_Widget *widget :
+       std::initializer_list<Fl_Widget *>{panels_, add_button_, remove_button_, panel_name_}) {
+    if (shown) widget->show();
+    else widget->hide();
+  }
+  return true;
 }
 
 void PanelPage::clear_list() {
@@ -734,6 +726,8 @@ void PanelPage::clear_list() {
 
 void PanelPage::clear_items() {
   items_.clear();
+  panel_count_ = 1;
+  if (show_panel_rows()) app_.relayout_main();
 }
 
 void PanelPage::fill_list(const layerc::core::GameProfile &profile,
@@ -742,6 +736,8 @@ void PanelPage::fill_list(const layerc::core::GameProfile &profile,
   for (const auto &item : profile.panels)
     panels_->add(panel_row_text(item, profile).c_str());
   if (selected) panels_->value(static_cast<int>(*selected + 1));
+  panel_count_ = profile.panels.size();
+  if (show_panel_rows()) app_.relayout_main();
   // A list-only refresh (typing, autosave) recomputes the item rows and
   // their reasons; it never touches the field buffers.
   items_.show(profile, selected);
@@ -750,8 +746,8 @@ void PanelPage::fill_list(const layerc::core::GameProfile &profile,
 void PanelPage::show(const layerc::core::GameProfile &profile,
                      const std::optional<std::size_t> selected) {
   items_.show(profile, selected);
-  bar_width_->error({});
-  bar_height_->error({});
+  show_error(app_, *bar_width_, {});
+  show_error(app_, *bar_height_, {});
   show_direct_drag(direct_drag_available_, direct_drag_enabled_);
   if (!selected) {
     set_contrast({});
@@ -816,12 +812,12 @@ std::optional<FieldBufferError> PanelPage::read(layerc::core::Panel &item) const
                                  layerc::core::max_bar_width);
   const auto height = parse_count(bar_height_->value(), layerc::core::min_bar_height,
                                   layerc::core::max_bar_height);
-  const auto size_error = [](kit::NumberField &field, const char *name, bool valid,
+  const auto size_error = [this](kit::NumberField &field, const char *name, bool valid,
                              std::uint32_t minimum, std::uint32_t maximum)
       -> std::optional<FieldBufferError> {
-    if (valid) { field.error({}); return std::nullopt; }
+    if (valid) { show_error(app_, field, {}); return std::nullopt; }
     const auto low = std::to_string(minimum), high = std::to_string(maximum);
-    field.error(low + "–" + high + " px.");
+    show_error(app_, field, low + "–" + high + " px.");
     return FieldBufferError{std::string(name) + " must be between " + low + " and " + high + ".", true};
   };
   auto width_error = size_error(*bar_width_, "Bar width", width.has_value(),
@@ -925,7 +921,7 @@ void PanelPage::choose_colors() {
   background_->value(format_rgb(chosen->values[1]).c_str());
   border_->value(format_rgb(chosen->values[2]).c_str());
   text_color_->value(format_rgb(chosen->values[3]).c_str());
-  app_.field_changed(colours_button_);
+  app_.field_changed(color_buttons_.front());
 }
 
 bool PanelPage::owns_list(const Fl_Widget *widget) const {
@@ -947,7 +943,7 @@ bool PanelPage::owns(const Fl_Widget *widget) const {
 
 void PanelPage::show_position(const bool active) {
   if (!position_button_) return;
-  position_button_->copy_label(active ? "End positioning" : "Position on window...");
+  position_button_->copy_label(active ? "End &positioning" : "&Position on window...");
   position_button_->redraw();
 }
 

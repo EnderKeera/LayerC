@@ -1,0 +1,363 @@
+#include "main_layout.hpp"
+
+#include "../editor_layout_rules.hpp"
+#include "editor_app.hpp"
+#include "editor_pages.hpp"
+#include "editor_scroll.hpp"
+#include "kit/metrics.hpp"
+#include "visual_editor.hpp"
+
+#include <FL/Fl.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Group.H>
+#include <FL/Fl_Menu_Bar.H>
+#include <FL/Fl_Scroll.H>
+#include <FL/Fl_Widget.H>
+
+#include <algorithm>
+#include <initializer_list>
+#include <utility>
+
+namespace layerc::editor {
+
+using kit::Metric;
+using kit::metric;
+
+namespace {
+
+bool shown(const Fl_Widget *widget) noexcept {
+  return widget != nullptr && widget->visible() != 0;
+}
+
+void resize_group(Fl_Group *group, const int x, const int y, const int w, const int h) {
+  if (group == nullptr) return;
+  group->resize(x, y, w, h);
+  group->copy_label("");
+}
+
+// Where the preview frame starts: under its heading and Position on window.
+int preview_top() {
+  return metric(Metric::margin) + metric(Metric::control_height) + kit::scaled(10);
+}
+
+// FLTK keeps a stale (possibly negative) scroll offset when the window grows
+// after scrolling; clamp it to the laid-out range so no blank band appears
+// above the content.
+void clamp_scroll(Fl_Scroll &content) {
+  int laid_w = 0, laid_h = 0;
+  for (int i = 0; i < content.children(); ++i) {
+    const Fl_Widget *child = content.child(i);
+    if (child == &content.scrollbar || child == &content.hscrollbar || !child->visible()) continue;
+    laid_w = std::max(laid_w, child->x() + child->w() - content.x() + content.xposition());
+    laid_h = std::max(laid_h, child->y() + child->h() - content.y() + content.yposition());
+  }
+  content.scroll_to(std::clamp(content.xposition(), 0, std::max(0, laid_w - content.w())),
+                    std::clamp(content.yposition(), 0, std::max(0, laid_h - content.h())));
+}
+
+} // namespace
+
+// The main window's rows measured at one client width, moving nothing.
+struct MainMeasure {
+  int sidebar_w{}, detail_left{}, row_w{}, detail_w{}, column_w{};
+  bool wide{}, two_columns{};
+  int top_h{}, timing_h{}, visual_h{}, bindings_h{}, look_h{}, settings_h{};
+  int list_top{}, min_list{}, needed_h{};
+
+  [[nodiscard]] static MainMeasure at(EditorApp &app, int width);
+};
+
+MainMeasure MainMeasure::at(EditorApp &app, const int width) {
+  const int margin = metric(Metric::margin);
+  const int gap_main = metric(Metric::gap_main);
+  const int section_gap = metric(Metric::section_gap);
+  MainMeasure m;
+  m.sidebar_w =
+      std::clamp(width / 5, metric(Metric::sidebar_min), metric(Metric::sidebar_max));
+  m.detail_left = margin + m.sidebar_w + gap_main;
+  m.row_w = width - m.detail_left - margin;
+  if (m.row_w <= 0) return m;
+
+  const int slot = main_slot_width(width, margin, m.detail_left, gap_main);
+  m.wide = main_layout_wide(width, slot, metric(Metric::preview_from), metric(Metric::slot_min));
+  m.two_columns = !m.wide && m.row_w - gap_main >= kit::scaled(480);
+  m.column_w = m.wide ? slot : m.two_columns ? (m.row_w - gap_main) / 2 : m.row_w;
+  // The preview corner is slot 3's width and sits right over it.
+  m.detail_w = m.wide ? slot * 2 + gap_main : m.row_w;
+
+  const auto measure = [](const int w, auto &&place_into) {
+    RowFlow flow(0, 0, w, false);
+    place_into(flow);
+    return flow.y();
+  };
+  m.top_h = measure(m.detail_w, [&](RowFlow &f) { app.profile_page_->place(f); });
+  // A hidden slot group (a non-cooldown panel item is selected) takes no
+  // room in either pass; its widgets keep their values untouched.
+  if (shown(app.cooldown_page_->fields_group()))
+    m.timing_h = measure(m.column_w, [&](RowFlow &f) { app.cooldown_page_->place_fields(f); });
+  if (shown(app.visual->group()))
+    m.visual_h = measure(m.column_w, [&](RowFlow &f) { app.visual->place(f); });
+  if (shown(app.binding_page_->group()))
+    m.bindings_h = section_gap +
+                   measure(m.column_w, [&](RowFlow &f) { app.binding_page_->place(f); });
+  m.look_h = measure(m.column_w, [&](RowFlow &f) { app.panel_page_->place(f, !m.wide); });
+
+  const int seen_h = m.visual_h + m.bindings_h;
+  if (m.wide)
+    m.settings_h = std::max({m.timing_h, seen_h, m.look_h});
+  else if (m.two_columns)
+    m.settings_h = std::max(m.timing_h + section_gap + seen_h, m.look_h);
+  else
+    m.settings_h = m.timing_h + section_gap + seen_h + section_gap + m.look_h;
+
+  m.list_top = margin + m.top_h + kit::scaled(4) + metric(Metric::heading_pitch);
+  m.min_list = app.cooldown_page_->list_minimum();
+  if (m.wide) {
+    // The preview shows the target over the default Actual size strip, so it
+    // keeps at least twice that strip's height. Only the default bar counts:
+    // an enlarged one shortens the target instead. Both overlay paddings
+    // belong to the strip (panel_geometry adds them; spelled out here to avoid
+    // allocation).
+    const int strip_h = static_cast<int>(core::BarAppearance{}.height) +
+                        2 * core::overlay_metrics.padding + metric(Metric::profile_row) +
+                        metric(Metric::gap_dialog);
+    m.min_list = std::max(m.min_list, preview_top() + 2 * strip_h - m.list_top);
+  }
+  m.needed_h = m.list_top + m.min_list + gap_main + m.settings_h + margin;
+  return m;
+}
+
+int layout_main_window(EditorApp &app) {
+  Fl_Scroll *content = app.content;
+  if (content == nullptr || !app.status_pane_)
+    return 0;
+  // The menu strip and the scroll viewport share one body-scaled height, so
+  // a body or Text size change keeps the strip and viewport consistent.
+  const int window_w = app.window.w();
+  const int bar_h = EditorMenus::bar_height();
+  if (app.menus != nullptr)
+    app.menus->bar().resize(0, 0, window_w, bar_h);
+  StatusPane &status = *app.status_pane_;
+  const int status_h = status.height_for(window_w);
+  status.place(window_w, app.window.h());
+  content->resize(0, bar_h, window_w, std::max(0, app.window.h() - bar_h - status_h));
+  const int ox = content->x() - content->xposition();
+  const int oy = content->y() - content->yposition();
+  const int margin = metric(Metric::margin);
+  const int gap = metric(Metric::gap_dialog);
+  const int gap_main = metric(Metric::gap_main);
+  const int section_gap = metric(Metric::section_gap);
+  const int control_h = metric(Metric::control_height);
+  const int row_pitch = metric(Metric::row_pitch);
+  const int heading_h = kit::scaled(20);
+  const int heading_pitch = metric(Metric::heading_pitch);
+
+  const int narrow_w = kit::scaled(main_client_min_width);
+  const int vw = std::max(content->w(), narrow_w);
+  const int vh = content->h();
+  const auto size = MainMeasure::at(app, vw);
+  if (size.row_w <= 0)
+    return vh;
+  app.window.set_stacked_height(
+      bar_h + status_h + (vw == narrow_w ? size : MainMeasure::at(app, narrow_w)).needed_h);
+
+  ProfilePage &profile = *app.profile_page_;
+  CooldownPage &cooldown = *app.cooldown_page_;
+  BindingPage &binding = *app.binding_page_;
+  PanelPage &panel = *app.panel_page_;
+  LinuxVisualEditor &visual = *app.visual;
+
+  // The sidebar's two lists share what its headings and buttons leave.
+  const int profile_min = kit::scaled(80);
+  const int items_min = panel.items().minimum_height(size.sidebar_w);
+  const int sidebar_needed =
+      margin + heading_pitch + profile_min + gap + row_pitch + gap + items_min + margin;
+  const int needed_h = std::max(size.needed_h, sidebar_needed);
+  const int content_h = std::max(vh, needed_h);
+  const int bottom = content_h - margin;
+  const int settings_top =
+      main_groups_top(size.list_top, size.min_list, gap_main, bottom, size.settings_h);
+  const int list_bottom = settings_top - gap_main;
+
+  if (app.scroll_origin_ != nullptr)
+    app.scroll_origin_->resize(ox, oy, 1, 1);
+
+  {
+    const int x = margin + ox;
+    int y = margin + oy;
+    app.profiles_heading_->resize(x, y, size.sidebar_w, heading_h);
+    y += heading_pitch;
+    const int list_h = profile_min + (content_h - sidebar_needed) / 2;
+    app.profiles->resize(x, y, size.sidebar_w, list_h);
+    y += list_h + gap;
+    const int button_w = kit::scaled(36);
+    int left = x;
+    for (Fl_Button *button :
+         {app.new_profile_button_, app.delete_profile_button_, app.more_profile_button_}) {
+      button->resize(left, y, button_w, control_h);
+      left += button_w + kit::scaled(4);
+    }
+    y += row_pitch + gap;
+    panel.items().place(x, y, size.sidebar_w, bottom + oy - y);
+  }
+
+  const int detail_x = size.detail_left + ox;
+  resize_group(profile.group(), detail_x, margin + oy, size.detail_w, size.top_h);
+  {
+    RowFlow flow(detail_x, margin + oy, size.detail_w, true);
+    profile.place(flow);
+  }
+
+  const int list_heading = size.list_top - heading_pitch;
+  resize_group(cooldown.group(), detail_x, list_heading + oy, size.detail_w,
+               list_bottom - list_heading);
+  cooldown.place_list(detail_x, list_heading + oy, size.detail_w, list_bottom - list_heading);
+
+  // The preview corner, over slot 3 and down to the list's bottom line.
+  const int third_x = detail_x + (size.column_w + gap_main) * 2;
+  const int third_w = detail_x + size.row_w - third_x;
+  if (app.preview != nullptr) {
+    panel.host_position(*content, size.wide ? app.preview : nullptr);
+    for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{app.preview_heading_, app.preview}) {
+      if (size.wide) widget->show();
+      else widget->hide();
+    }
+    if (size.wide) {
+      const int half = third_w / 2;
+      app.preview_heading_->resize(third_x, margin + oy, third_w - half - gap, heading_h);
+      panel.place_position(third_x + third_w - half, margin + oy, half);
+      app.preview->resize(third_x, preview_top() + oy, third_w,
+                          std::max(1, list_bottom - preview_top()));
+    }
+  }
+
+  // The settings row: what drives the item, how LayerC sees it start, its look.
+  int seen_x = detail_x, seen_top = settings_top;
+  int look_x = detail_x, look_top = settings_top, look_w = size.column_w;
+  int seen_bottom = settings_top + size.settings_h;
+  if (size.wide) {
+    seen_x = detail_x + size.column_w + gap_main;
+    look_x = third_x;
+    look_w = third_w;
+  } else {
+    seen_top = settings_top + size.timing_h + section_gap;
+    if (size.two_columns) {
+      look_x = detail_x + size.column_w + gap_main;
+      look_w = detail_x + size.row_w - look_x;
+    } else {
+      seen_bottom = seen_top + size.visual_h + size.bindings_h;
+      look_top = seen_bottom + section_gap;
+    }
+  }
+
+  resize_group(cooldown.fields_group(), detail_x, settings_top + oy, size.column_w, size.timing_h);
+  if (shown(cooldown.fields_group())) {
+    RowFlow flow(detail_x, settings_top + oy, size.column_w, true);
+    cooldown.place_fields(flow);
+  }
+
+  resize_group(visual.group(), seen_x, seen_top + oy, size.column_w, size.visual_h);
+  if (shown(visual.group())) {
+    RowFlow flow(seen_x, seen_top + oy, size.column_w, true);
+    visual.place(flow);
+  }
+
+  const int bindings_top = seen_top + size.visual_h + section_gap;
+  const bool bindings_shown = shown(binding.group());
+  resize_group(binding.group(), seen_x, bindings_top + oy, size.column_w,
+               bindings_shown ? seen_bottom - bindings_top : 0);
+  if (bindings_shown) {
+    RowFlow flow(seen_x, bindings_top + oy, size.column_w, true);
+    flow.set_bottom(seen_bottom + oy);
+    binding.place(flow);
+  }
+
+  const int look_bottom = settings_top + size.settings_h;
+  resize_group(panel.group(), look_x, look_top + oy, look_w, look_bottom - look_top);
+  {
+    RowFlow flow(look_x, look_top + oy, look_w, true);
+    flow.set_bottom(look_bottom + oy);
+    panel.place(flow, !size.wide);
+  }
+
+  clamp_scroll(*content);
+  return needed_h;
+}
+
+void EditorWindow::check_viewport(void *data) {
+  auto &win = *static_cast<EditorWindow *>(data);
+  // A minimized window has no place on a screen; fit it once it is restored.
+  if (win.shown() && !win.visible()) return;
+  if (!win.shown() || win.maximize_active() || win.fullscreen_active()) {
+    win.fitted_screen_ = -1;
+    return;
+  }
+  const int screen = win.screen_num();
+  const float scale = Fl::screen_scale(screen);
+  const bool kept = std::exchange(win.keep_place_, false);
+  const bool moved = !kept && (screen != win.fitted_screen_ || scale != win.fitted_scale_);
+  if (!moved && !kept && win.stacked_height_ == win.fitted_stacked_height_) return;
+  win.fitted_screen_ = screen;
+  win.fitted_scale_ = scale;
+  win.fitted_stacked_height_ = win.stacked_height_;
+
+  // FLTK keeps the logical client size on zoom, even if the frame no longer
+  // fits. Measure decorations after mapping, outside the resize callback.
+  int x{}, y{}, width{}, height{};
+  Fl::screen_work_area(x, y, width, height, screen);
+  const int frame_w = std::max(0, win.decorated_w() - win.w());
+  const int frame_h = std::max(0, win.decorated_h() - win.h());
+  const int left = x + frame_w / 2;
+  const int top = y + std::max(0, frame_h - frame_w / 2);
+  const int available_w = std::max(1, width - frame_w);
+  const int available_h = std::max(1, height - frame_h);
+  // Room for three slots even beside the widest sidebar.
+  const int wide_w = std::max(metric(Metric::preview_from),
+                              metric(Metric::margin) * 2 + metric(Metric::sidebar_max) +
+                                  metric(Metric::gap_main) * 3 + metric(Metric::slot_min) * 3);
+  const int min_w = main_minimum_width(kit::scaled(main_client_min_width), win.stacked_height_,
+                                       wide_w, available_w, available_h);
+  const int min_h = std::min(available_h, kit::scaled(main_client_min_height));
+  if (!moved && !kept && min_w == win.fitted_min_width_) return;
+  win.fitted_min_width_ = min_w;
+  win.size_range(min_w, min_h);
+  // New content only widens a window that is now too narrow. One the user
+  // spread over two screens stays as it is.
+  if (!moved && win.w() >= min_w && win.h() >= min_h) return;
+  const int w = std::clamp(win.w(), min_w, available_w);
+  const int h = std::clamp(win.h(), min_h, available_h);
+  const int new_x = std::clamp(win.x(), left, left + available_w - w);
+  const int new_y = std::clamp(win.y(), top, top + available_h - h);
+  if (w != win.w() || h != win.h() || new_x != win.x() || new_y != win.y())
+    win.resize(new_x, new_y, w, h);
+}
+
+void EditorApp::relayout_main() {
+  const int needed = layout_main_window(*this);
+  if (content == nullptr) return;
+  EditorWindow &win = window;
+  // The menu bar, the status strip and its notices stay outside the content.
+  const int delta = needed - content->h();
+  if (delta <= 0)
+    return;
+  int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
+  Fl::screen_work_area(work_x, work_y, work_w, work_h, win.screen_num());
+  const int decorations = win.decorated_h() - win.h();
+  const int max_h = std::max(win.h(), work_h - decorations);
+  const int want_h = std::min(win.h() + delta, max_h);
+  if (want_h > win.h()) {
+    // Keep the grown frame inside the work area: move the window up when its
+    // bottom edge would leave the screen, never above the work-area top.
+    const int frame_side = std::max(0, (win.decorated_w() - win.w()) / 2);
+    const int frame_top = std::max(0, decorations - frame_side);
+    const int lowest_y = work_y + work_h - frame_side - want_h;
+    const int new_y = std::max(work_y + frame_top, std::min(win.y(), lowest_y));
+    win.resize(win.x(), new_y, win.w(), want_h);
+    // Growing the window resizes the Fl_Scroll, and FLTK's resize handling
+    // can leave a negative scroll offset; clamp again to the laid extent.
+    clamp_scroll(*content);
+  }
+}
+
+} // namespace layerc::editor

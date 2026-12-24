@@ -22,8 +22,8 @@ class PanelItemsControls final {
 public:
   explicit PanelItemsControls(EditorApp &app) noexcept : app_(app) {}
   [[nodiscard]] Fl_Group *group() const { return group_; }
-  // Lays the list out between the row above (`top`) and the parent's `bottom`.
-  void build(int top, int bottom);
+  // Creates the controls; place() gives them their size.
+  void build();
   void show(const core::GameProfile &profile, std::optional<std::size_t> panel);
   // No open document: no rows, no reasons, and the sidebar list inactive.
   void clear();
@@ -52,7 +52,7 @@ private:
   std::optional<std::size_t> selection_;
   Fl_Group *group_{};
   kit::KeyedListBrowser *items_{};
-  Fl_Box *reason_{};
+  Fl_Box *heading_{}, *reason_{};
   Fl_Button *add_{}, *edit_{}, *remove_{}, *up_{}, *down_{};
 };
 

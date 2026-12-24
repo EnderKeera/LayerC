@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from a11y import accessibility_fault  # noqa: E402
 from automation_walkthrough import AutomationWalk  # noqa: E402
 from autosave_walkthrough import AutosaveWalk  # noqa: E402
 from bridge import call  # noqa: E402
@@ -124,6 +125,15 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
                     all(node.get(k) == v for k, v in match.items()):
                 return node
         raise Failure(f"{role} {name!r} is not exported")
+
+    def shown(self, role, name, nodes):
+        """The control if any of it is on screen. A snapshot omits what a
+        scrolled-out group contains, so a missing node also means not shown."""
+        return next((n for n in nodes if n["role"] == role and n["name"] == name and n.get("showing")), None)
+
+    def no_accessibility_fault(self, nodes):
+        fault = accessibility_fault(n["name"] for n in nodes if n["role"] == "label" and n.get("showing"))
+        check(fault is None, f"LayerE reports an accessibility fault: {fault!r}")
 
     def until(self, predicate, description, seconds=5.0):
         deadline = time.monotonic() + seconds
@@ -274,9 +284,9 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         check(entry["kind"] == "file" and daemon["reachable"], "store or daemon not ready")
         self.base_hash = entry["sha256"]
         nodes = self.nodes()
-        self.find("label", "Accessibility: AT-SPI bridge active", nodes)
+        self.no_accessibility_fault(nodes)
         self.find("menu bar", "Main menu", nodes)
-        return f"editor {width}x{height}; {len(nodes)} accessible nodes; bridge active"
+        return f"editor {width}x{height}; {len(nodes)} accessible nodes; no accessibility fault shown"
 
     def case_accessibility_semantics(self):
         # The semantic check reports through its response, not a screenshot.
@@ -528,16 +538,30 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         return (window["x"] + window["width"] + right - 3,
                 window["y"] + window["height"] + bottom - 2)
 
-    def scroll_to_status(self, label):
+    def scroll_to_end(self, label):
+        """Wheel the content down until nothing moves any more; return that tree."""
+        before = None
         for attempt in range(9):
             nodes = self.nodes()
-            button = self.find("button", "LayerD status", nodes)
-            if button.get("showing"):
-                return button
-            bar = self.find("scroll bar", nodes=nodes, showing=True)
-            x, y = center(bar)
+            places = [n.get("extents") for n in nodes]
+            if places == before:
+                return nodes
+            before = places
+            x, y = center(self.find("scroll bar", nodes=nodes, showing=True))
             self.act("scroll", f"{label}-scroll-{attempt}", x=x, y=y, steps=10)
-        raise Failure("vertical scrolling did not reveal LayerD status")
+        raise Failure("vertical scrolling did not reach the end of the content")
+
+    def status_strip(self, nodes):
+        """Where the two status texts are: on screen, below the scrolling content."""
+        _, y, _, height = self.find("scroll bar", nodes=nodes, showing=True)["extents"]
+        places = []
+        for name in (STATUS, DAEMON):
+            node = self.shown("text", name, nodes)
+            if node is None:
+                raise Failure(f"{name!r} is not visible in the status strip")
+            check(node["extents"][1] >= y + height, f"{name!r} is inside the scrolling content")
+            places.append(node["extents"])
+        return places
 
     def case_layout(self):
         self.focus(EDITOR, "layout-start")
@@ -581,13 +605,20 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         bars = [n["extents"] for n in nodes if n["role"] == "scroll bar" and n.get("showing")]
         check(len(bars) == 1 and bars[0][3] > bars[0][2],
               f"expected vertical scrolling without horizontal overflow: {bars}")
-        check(not self.find("button", "LayerD status", nodes).get("showing"),
-              "expected status below the minimum viewport")
-        self.scroll_to_status("layout")
+        # Profile name is near the top of the content and Show text near its end.
+        strip = self.status_strip(nodes)
+        check(self.shown("entry", "Profile name", nodes) and
+              not self.shown("check box", "Show text", nodes),
+              "expected the content to start at the profile and end below the minimum viewport")
+        end = self.scroll_to_end("layout")
+        check(self.shown("check box", "Show text", end) and not self.shown("entry", "Profile name", end),
+              "scrolling did not move the content from the profile to the overlay bar")
+        check(self.status_strip(end) == strip, "the status strip moved with the content")
         self.key("ctrl+1", "layout-return")
         self.until(lambda n: any(item["role"] == "entry" and item["name"] == "Profile name"
                                  and item.get("showing") and item.get("focused") for item in n),
                    "Ctrl+1 did not reveal the profile after scrolling")
+        check(self.status_strip(self.nodes()) == strip, "the status strip moved on the way back")
         x, y = self.corner(self.window(EDITOR))
         self.act("drag", "layout-restored", x=x, y=y, to_x=x + start["width"] - shrunk[0],
                  to_y=y + start["height"] - shrunk[1])
@@ -609,11 +640,11 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         check(all(abs(a - b) <= 2 for a, b in zip(unscaled, restored, strict=True)),
               f"Ctrl+0 did not restore the scale: {unscaled}")
         return (f"{start['width']}x{start['height']} -> {grown['width']}x{grown['height']} -> "
-                f"{shrunk[0]}x{shrunk[1]} with vertical scrolling; maximized {maximized[0]}x{maximized[1]}; "
-                f"scaled {scaled[0]}x{scaled[1]} and back")
+                f"{shrunk[0]}x{shrunk[1]}, scrolled above a fixed status strip; "
+                f"maximized {maximized[0]}x{maximized[1]}; scaled {scaled[0]}x{scaled[1]} and back")
 
     def refresh_daemon(self, label):
-        self.click(self.scroll_to_status(label), label)
+        self.menu_command("alt+t", "LayerD status", "s", label)
         return self.text(DAEMON)
 
     def case_daemon_reconnect(self):

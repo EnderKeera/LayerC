@@ -432,7 +432,7 @@ void EditorMenus::popup(EditorMenuContext context, bool has_target,
 
 EditorEmptyState editor_empty_state(EditorMenuContext context) noexcept {
   switch (context) {
-  case EditorMenuContext::profiles: return {"No profiles", "Press New to create a profile."};
+  case EditorMenuContext::profiles: return {"No profiles", "Press + to create a profile."};
   case EditorMenuContext::cooldowns: return {"No cooldowns", "Press Add cooldown to create one."};
   case EditorMenuContext::bindings: return {"No bindings", "Press Add key or Add mouse to add one."};
   case EditorMenuContext::panels: return {"No panels", "Press Add panel to create one."};

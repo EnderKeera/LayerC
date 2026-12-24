@@ -436,7 +436,7 @@ The main window and Appearance are tab-free. The editor uses the desktop interfa
 the XSETTINGS `Gtk/FontName` family when a settings manager runs, else
 fontconfig's sans. Sizes from 11 to 14 px set the text directly; smaller sizes
 stay at 11 px. Above 14 px, app-local FLTK screen scaling grows the authored
-layout with the text. The LayerD status pane uses the body size. Tools >
+layout with the text. The status strip uses the body size. Tools >
 Appearance previews the Windows presets (Graphite / Copper by default; System
 keeps FLTK's palette), an accent and the per-role Fill, Text, Border, Hover,
 Selection and Disabled colors in a small editor preview, where clicking a part
@@ -466,8 +466,9 @@ Closing or selecting another profile flushes autosave first. It prompts to
 save, discard or cancel only when edits remain unsaved: invalid field text,
 unapplied Automation text, a new profile, a failed save, or a declined upgrade.
 Closing the Automation window with unapplied text asks to apply, discard or
-cancel. LayerD capabilities/faults are
-visible, with an explicit refresh button. Status panes pair drawn status glyphs
+cancel. The status strip always shows the
+last outcome and LayerD's state. Its tooltip lists every capability and fault,
+and Tools > LayerD status checks again. Status marks pair drawn status glyphs
 with text; accessible names, descriptions and explicit save/reload announcements
 remain available through AT-SPI. Help > Keyboard shortcuts uses measured key
 and action columns, including F1, from the command registry. Keyboard shortcuts,

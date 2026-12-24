@@ -60,19 +60,29 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
                      EditorMenuContext context) {
     return builder.browser(x, y, width, height, label, context);
   };
-  // The sidebar stays beside the form and preview; the footer spans both.
-  auto *new_profile = button(15, 15, 70, "&New", EditorCommand::new_profile);
-  new_profile->shortcut(FL_CTRL | 'n');
-  new_profile_button_ = new_profile;
-  accessibility::describe_with_tooltip(*new_profile, "New profile (Ctrl+N)");
-  duplicate_profile_button_ = button(90, 15, 85, "Duplicate", EditorCommand::duplicate);
-  delete_profile_button_ = button(180, 15, 75, "Delete", EditorCommand::delete_profile);
-  accessibility::describe_with_tooltip(*delete_profile_button_, "Delete profile");
+  profiles_heading_ = FormBuilder::heading("Profiles");
   profiles = browser(15, 70, 240, 300, "Profiles", EditorMenuContext::profiles);
   // Long rows clip at the list edge; a horizontal scrollbar never shows.
   profiles->has_scrollbar(Fl_Browser_::VERTICAL);
-  status_pane_ = std::make_unique<StatusPane>(*this);
-  status_pane_->build_modules(builder, 15, 474, 240, 72);
+  // Buttons without a word say their tooltip's (DesignSystem.md, Screen readers).
+  const auto name_symbol = [](Fl_Button &symbol, const char *name, const char *tip) {
+    accessibility::set_accessible_name(symbol, name);
+    accessibility::describe_with_tooltip(symbol, tip);
+  };
+  new_profile_button_ = button(15, 15, 36, "+", EditorCommand::new_profile);
+  new_profile_button_->shortcut(FL_CTRL | 'n');
+  name_symbol(*new_profile_button_, "New profile", "New profile (Ctrl+N)");
+  delete_profile_button_ = button(55, 15, 36, "−", EditorCommand::delete_profile);
+  name_symbol(*delete_profile_button_, "Delete profile", "Delete profile");
+  more_profile_button_ =
+      new Fl_Button(95, 15, 36, kit::metric(kit::Metric::control_height), "...");
+  more_profile_button_->labelsize(FL_NORMAL_SIZE);
+  more_profile_button_->callback([](Fl_Widget *widget, void *data) {
+    auto &app = *static_cast<EditorApp *>(data);
+    app.show_context_menu(EditorMenuContext::profiles, app.profiles->value() > 0,
+                          EditorBounds{widget->x(), widget->y(), widget->w(), widget->h()});
+  }, this);
+  name_symbol(*more_profile_button_, "More profile actions", "More profile actions");
 
   profile_page_ = std::make_unique<ProfilePage>(*this);
   profile_page_->build(builder);
@@ -95,7 +105,7 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
       profiles->parent() != nullptr) {
     items_group->parent()->remove(items_group);
     auto *sidebar_parent = profiles->parent();
-    sidebar_parent->insert(*items_group, sidebar_parent->find(profiles) + 1);
+    sidebar_parent->insert(*items_group, sidebar_parent->find(more_profile_button_) + 1);
   }
   automation = std::make_unique<LinuxAutomationEditor>(*this);
   visual = std::make_unique<LinuxVisualEditor>(*this);
@@ -105,6 +115,8 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   if (preview != nullptr && cooldown_tab != nullptr) {
     content->remove(preview);
     content->insert(*preview, content->find(cooldown_tab) + 1);
+    preview_heading_ = FormBuilder::heading("Preview");
+    content->insert(*preview_heading_, content->find(preview));
   }
   if (cooldown_page_ && cooldown_page_->fields_group() != nullptr &&
       cooldown_tab != nullptr && preview != nullptr) {
@@ -116,8 +128,10 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
     content->remove(visual->group());
     content->insert(*visual->group(), content->find(panel_tab));
   }
-  status_pane_->build_footer(builder);
   content->end();
+  // Outside the content: the strip never scrolls away.
+  status_pane_ = std::make_unique<StatusPane>(*this);
+  status_pane_->build();
   content->position(0, EditorMenus::bar_height());
   window.end();
   window.resizable(content);
@@ -144,7 +158,8 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   // The visible line follows every change, including the one that happens
   // while the editor is already open.
   accessibility->set_status_handler([this](const AccessibilityStatus &status) {
-    status_pane_->set_accessibility(accessibility_status_line(status));
+    status_pane_->set_accessibility(accessibility_status_line(status),
+                                    status.state == AccessibilityStatusState::unavailable);
   });
   set_steady_timer_fault_handler(on_steady_timer_fault, this);
   on_steady_timer_fault(this);
@@ -240,6 +255,8 @@ void EditorApp::refresh_forms() {
     for (auto *page : {profile_tab, cooldown_tab, binding_tab, panel_tab,
                        cooldown_page_ ? cooldown_page_->fields_group() : nullptr})
       set_active_recursive(page, false);
+    // The preview corner can hold it, outside its page.
+    set_active_recursive(panel_page_->position_control(), false);
     profile_page_->show(nullptr);
     status_pane_->set_modules(StatusKind::information, "No open profile.");
     return;
@@ -247,6 +264,7 @@ void EditorApp::refresh_forms() {
   for (auto *page : {profile_tab, cooldown_tab, binding_tab, panel_tab,
                      cooldown_page_ ? cooldown_page_->fields_group() : nullptr})
     set_active_recursive(page, true);
+  set_active_recursive(panel_page_->position_control(), true);
   const auto &profile = session.document().profile();
   // Cascade activation must not undo fill_list's per-page deactivation
   // (for example the last-item Remove button and its reason).

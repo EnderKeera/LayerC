@@ -14,6 +14,8 @@ import time
 import traceback
 from pathlib import Path
 
+from a11y import accessibility_fault
+
 REPLACEMENT = "Bridge Café Ω"
 EVENTS = ("object:state-changed", "object:text-changed",
           "object:property-change:accessible-name", "object:children-changed",
@@ -115,8 +117,9 @@ def main():
         app = until(application, "application exported as LayerE")
         frame = until(lambda: first(children(app), lambda c: c.getRoleName() == "frame"),
                       "main window exported")
-        until(lambda: lookup("Accessibility: AT-SPI bridge active", "label"),
-              "visible bridge status exported")
+        until(lambda: accessibility_fault(
+            [n.name for n in walk(frame) if n.getRoleName() == "label" and
+             state(n, pyatspi.STATE_SHOWING)]) is None, "no accessibility fault shown")
         menus = children(find("Main menu", "menu bar"))
         assert [m.name for m in menus] == ["File", "Edit", "View", "Tools", "Help"]
         file_menu, edit_menu, view_menu, tools_menu, _ = menus
@@ -160,7 +163,7 @@ def main():
         assert name.queryComponent().grabFocus()
         until(lambda: state(name, pyatspi.STATE_FOCUSED), "accessible focus reflected")
         subprocess.run(["xdotool", "key", "--clearmodifiers", "Tab"], check=True, timeout=5)
-        # Walk.show_advanced() exposes the selectable ID beside the name.
+        # Walk.show_advanced() exposes the selectable ID after the name.
         profile_id = find("Profile ID (read-only)", "text")
         until(lambda: state(profile_id, pyatspi.STATE_FOCUSED), "Tab reached Profile ID")
         assert not state(profile_id, pyatspi.STATE_EDITABLE)
@@ -202,7 +205,7 @@ def main():
             assert not copied, "the editor must not expose clipboard copying through AT-SPI"
         checks.append("libatspi observes refusal of accessible clipboard copying")
         until(lambda: frame.name.endswith("*"), "unsaved title exported")
-        undo = find("Undo", "button")
+        undo = find("Undo", "menu item", edit_menu)
         until(lambda: state(undo, pyatspi.STATE_ENABLED), "Undo enablement exported")
 
         # The list actions and the selected cooldown's fields are separate

@@ -46,8 +46,14 @@ void EditorApp::update_daemon_status() {
       (live_draft_text_.empty() ? "" : "\nLive draft: " + live_draft_text_);
   const auto visual_kind =
       visual_text_.empty() ? StatusKind::none : visual_runtime_status_kind(visual_text_);
+  // The strip names each state; a live draft joins them only when it failed.
+  std::vector<StripState> states;
+  if (live_draft_kind_ == StatusKind::failure || live_draft_kind_ == StatusKind::warning)
+    states.push_back({live_draft_kind_, "Live draft: " + live_draft_text_});
+  if (!visual_text_.empty()) states.push_back({visual_kind, visual_text_});
+  states.push_back({daemon_kind_, daemon_state_});
   status_pane_->set_daemon(most_severe(most_severe(daemon_kind_, visual_kind), live_draft_kind_),
-                           text);
+                           std::move(states), text);
 }
 void EditorApp::end_live_draft() {
   // Queued, never joined here: the worker ends any lease off the UI thread.

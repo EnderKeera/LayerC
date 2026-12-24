@@ -210,11 +210,14 @@ void linux_editor_fixed_painters_in_real_tree() {
   expect(painted_text_pairs(*reason, nullptr, nullptr, true) == std::vector{reason_pair},
          "a labelled reason contributes its fixed ink only, not a generic Labels pair");
   const PaintedTextPair caption{EditorRole::label, TextInk::role_text, {EditorRole::window}};
-  for (Fl_Widget *browser : {static_cast<Fl_Widget *>(profiles), static_cast<Fl_Widget *>(cooldowns)}) {
+  auto *panels = EditorAppTestAccess::panels(app);
+  for (const auto &[browser, captioned] : {std::pair<Fl_Widget *, bool>{panels, true},
+                                           std::pair<Fl_Widget *, bool>{profiles, false},
+                                           std::pair<Fl_Widget *, bool>{cooldowns, false}}) {
     const auto own = painted_text_pairs(*browser, profiles, preview, true);
     expect(browser->label() && *browser->label() &&
-               std::find(own.begin(), own.end(), caption) != own.end(),
-           "a painting browser keeps its caption's Labels text on the ground beneath it");
+               (std::find(own.begin(), own.end(), caption) != own.end()) == captioned,
+           "only a browser without a section heading paints its own caption, on the ground beneath it");
   }
 
   app.session.close_document();
@@ -369,13 +372,18 @@ void linux_editor_main_window_text_and_tab_labels() {
     Fl::check();
   }
   int outputs = 0;
-  std::set<std::string> wrapped_labels;
+  std::set<std::string> wrapped_labels, strip_labels;
   const auto count_output = [&](Fl_Widget &widget) {
     auto *output = dynamic_cast<Fl_Multiline_Output *>(&widget);
     if (!output) return;
     ++outputs;
-    if (expect(output->wrap() != 0, "every multiline output wraps its text") && output->label())
-      wrapped_labels.insert(output->label());
+    if (dynamic_cast<editor::StripStatus *>(output)) {
+      strip_labels.insert(output->label());
+      return;
+    }
+    if (!expect(output->wrap() != 0, "every multiline output wraps its text")) return;
+    if (const auto name = editor::accessibility::accessible_name(*output)) wrapped_labels.insert(*name);
+    else if (output->label()) wrapped_labels.insert(output->label());
   };
   visit(editor::EditorAppTestAccess::window(app), count_output);
   // Tools > Automation... hosts its outputs in its own tool window.
@@ -390,9 +398,12 @@ void linux_editor_main_window_text_and_tab_labels() {
     expect(wrapped_labels.count("Profile ID (read-only)") == 1,
            "Linux retains the wrapped Profile ID output");
   }
-  for (const char *label : {"Preservation / module faults", "Save / reload outcome",
-                            "LayerD status and capability faults", "Assignment"})
-    expect(wrapped_labels.count(label) == 1, "the labelled multiline output is present and wrapped");
+  for (const char *label : {"Preservation / module faults", "Visual assignment",
+                            "Visual availability / preservation"})
+    expect(wrapped_labels.count(label) == 1, "the named multiline output is present and wrapped");
+  expect(strip_labels == std::set<std::string>{"Save / reload outcome",
+                                               "LayerD status and capability faults"},
+         "the status strip holds its two one-line reports");
   for (int index = 0; index < content->children(); ++index) {
     auto *page = content->child(index)->as_group();
     if (!page) continue;
@@ -588,8 +599,9 @@ void hide_when_ready_updates_panel_and_keeps_edit_preview_visible() {
   app.command(editor::EditorCommand::panel_page);
   if (!expect(app.session.has_document(), "the starting profile is open")) return;
   const auto original = app.session.document().profile().panels.front();
-  auto *check = dynamic_cast<Fl_Check_Button *>(control(*app.main_window(), "Hide bars when ready"));
-  if (!expect(check && check->active_r(), "the selected panel offers the Hide bars when ready control"))
+  auto *check = editor::EditorAppTestAccess::hide_ready(app);
+  if (!expect(check && check->active_r() && std::string_view(check->label()) == "Hide when read&y",
+              "the selected panel offers the Hide when ready control"))
     return;
   check->value(1);
   check->do_callback();
