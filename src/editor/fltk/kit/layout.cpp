@@ -358,7 +358,8 @@ void DialogFrame::refit(const int requested_client_width) {
   const int maximum = std::max(action_width, work_width_ > 0 ? std::min(client_cap, work_width_) : client_cap);
   const int minimum = std::min(minimum_width(), maximum);
   const int natural = std::max(scaled(preferred_logical_width_), content_.natural_width() + 2 * margin);
-  const int width = std::clamp(requested_client_width > 0 ? requested_client_width : natural, minimum, maximum);
+  const int preferred = user_width_ > 0 ? user_width_ : natural;
+  const int width = std::clamp(requested_client_width > 0 ? requested_client_width : preferred, minimum, maximum);
   const int content = width - 2 * margin;
   const int gap = metric(Metric::gap_main);
   const int button_height = metric(Metric::control_height);
@@ -376,6 +377,7 @@ void DialogFrame::refit(const int requested_client_width) {
     body_height = content_.height_for(body_width);
   }
   const int horizontal_track = body_width > content - (vertical ? track : 0) ? track : 0;
+  const int fitted_viewport_height = std::min(body_height + horizontal_track, available);
   if (sizing_ == DialogSizing::resizable && content_.grows_vertically() && grown_viewport_height_ > 0)
     body_height = std::max(body_height, grown_viewport_height_ - horizontal_track);
   const int viewport_height = std::min(body_height + horizontal_track, available);
@@ -384,10 +386,12 @@ void DialogFrame::refit(const int requested_client_width) {
   if (sizing_ == DialogSizing::fixed)
     window_.size_range(width, height, width, height);
   else if (content_.grows_vertically())
-    window_.size_range(minimum, fixed_height + available);
+    window_.size_range(minimum, fixed_height + fitted_viewport_height);
   else
     window_.size_range(minimum, fixed_height + std::min(available, content_.height_for(maximum - 2 * margin)));
   window_.size(width, height);
+  fitted_width_ = width;
+  fitted_height_ = height;
 
   const int scroll_x = viewport_.xposition(), scroll_y = viewport_.yposition();
   viewport_.scroll_to(0, 0);
@@ -416,6 +420,9 @@ void DialogFrame::user_resized(const int width, const int height) {
   // The refit's own window_.size() re-enters here; fitting_ already guards
   // that pass, and only a user resize of a growing resizable dialog counts.
   if (fitting_ || sizing_ != DialogSizing::resizable || !content_.grows_vertically()) return;
+  // Moving the window arrives here too, with the size of the last fit.
+  if (width == fitted_width_ && height == fitted_height_) return;
+  if (width != fitted_width_) user_width_ = width;
   grown_viewport_height_ = std::max(0, height - chrome_height());
   refit(width);
 }

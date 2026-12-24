@@ -109,13 +109,14 @@ public:
   }
   [[nodiscard]] Fl_Group &group() override { return *this; }
   [[nodiscard]] int minimum_width() const override { return 300; }
-  [[nodiscard]] int height_for(int) const override { return 200; }
+  [[nodiscard]] int height_for(int) const override { return height_; }
   [[nodiscard]] bool grows_vertically() const override { return grows_; }
   void resize(const int x, const int y, const int w, const int h) override {
     Fl_Group::resize(x, y, w, h);
     box_->resize(x, y, w, h);
   }
   Fl_Box *box_{};
+  int height_{200};
 
 private:
   bool grows_{};
@@ -135,8 +136,31 @@ void growing_frame_contract() {
   Fl::check();
   const int fitted_h = window.h();
   const int fitted_box = content.box_->h();
+  const auto minimum_height = [&window] {
+    int min_w = 0, min_h = 0, max_w = 0, max_h = 0;
+    return window.get_size_range(&min_w, &min_h, &max_w, &max_h) && !max_w && !max_h ? min_h : -1;
+  };
+  expect(minimum_height() == fitted_h, "a growing dialog can be as short as its content");
+  window.position(window.x() + 10, window.y() + 10);
+  Fl::check();
+  content.height_ = 260;
+  frame.refit();
+  expect(window.h() == fitted_h + 60, "a refit follows taller content");
+  content.height_ = 200;
+  frame.refit();
+  expect(window.h() == fitted_h, "moving the dialog does not count as growing it");
+  const int natural_w = window.w();
+  frame.refit(natural_w + 40);
+  frame.refit();
+  expect(window.w() == natural_w, "a wider fit does not count as the user's width");
+  window.resize(window.x(), window.y(), natural_w + 60, window.h());
+  Fl::check();
+  frame.refit();
+  expect(window.w() == natural_w + 60 && content.w() == natural_w + 60 - 2 * kit::metric(Metric::margin),
+         "a refit keeps the user's width and lays the content out in it");
   window.resize(window.x(), window.y(), window.w(), fitted_h + 120);
   Fl::check();
+  expect(minimum_height() == fitted_h, "growing the dialog does not raise its minimum height");
   expect(window.h() == fitted_h + 120 && content.box_->h() == fitted_box + 120,
          "a user resize gives a growing content the extra height");
   frame.refit();

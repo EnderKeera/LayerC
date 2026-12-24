@@ -2,8 +2,72 @@
 #include "accessible_widgets.hpp"
 #include "automation_graph.hpp"
 
+#include <FL/Fl_Scrollbar.H>
+
+#include <algorithm>
 #include <chrono>
 #include <fstream>
+#include <vector>
+
+namespace {
+void select_automation_view(editor::EditorApp &app, const int index) {
+  auto &view = automation_control<Fl_Choice>(app, "Automation view");
+  view.value(index);
+  view.do_callback();
+  Fl::check();
+}
+
+// At the narrowest size the window reports, each view's controls stay inside
+// it without a sideways scroll and without overlapping.
+void automation_views_fit_the_minimum_width(editor::EditorApp &app) {
+  app.command(editor::EditorCommand::automation);
+  auto &window = *editor::EditorAppTestAccess::automation_window(app);
+  auto *content = editor::EditorAppTestAccess::automation(app)->group();
+  auto *viewport = content->parent();
+  auto *close = find_control(window, "Close");
+  auto &speed = automation_control<Fl_Choice>(app, "Speed");
+  if (!expect(viewport && viewport != &window && close, "the content scrolls above the action row"))
+    return;
+  constexpr const char *names[]{"Basic", "Simulator", "Advanced JSON", "Live trace"};
+  for (int index = 0; index < 4; ++index) {
+    const std::string name = names[index];
+    select_automation_view(app, index);
+    expect((speed.visible_r() != 0) == (index == 1), name + ": Speed shows only in the Simulator view");
+    int minimum_width = 0, minimum_height = 0;
+    expect(window.get_size_range(&minimum_width, &minimum_height) && minimum_width > 0 &&
+               minimum_width <= window.w(),
+           name + ": the window reports its minimum width");
+    window.size(minimum_width, std::max(window.h(), minimum_height));
+    Fl::check();
+    expect(window.w() == minimum_width, name + ": the window takes its minimum width");
+    expect(viewport->x() >= 0 && viewport->x() + viewport->w() <= window.w() && close->x() >= 0 &&
+               close->x() + close->w() <= window.w(),
+           name + ": the content area and Close stay inside the minimum width");
+    const std::function<void(const Fl_Group &)> fits = [&](const Fl_Group &group) {
+      std::vector<const Fl_Widget *> shown;
+      for (int i = 0; i < group.children(); ++i) {
+        const auto *child = group.child(i);
+        if (!child->visible_r() || child->w() <= 0 || child->h() <= 0 ||
+            dynamic_cast<const Fl_Scrollbar *>(child))
+          continue;
+        const std::string control = name + ": " + (child->label() ? child->label() : "a control");
+        expect(child->x() >= viewport->x() &&
+                   child->x() + child->w() <= viewport->x() + viewport->w() &&
+                   child->x() + child->w() <= window.w(),
+               control + " fits the minimum width");
+        for (const auto *other : shown)
+          expect(child->x() >= other->x() + other->w() || other->x() >= child->x() + child->w() ||
+                     child->y() >= other->y() + other->h() || other->y() >= child->y() + child->h(),
+                 control + " overlaps no other control at the minimum width");
+        shown.push_back(child);
+        if (const auto *nested = dynamic_cast<const Fl_Group *>(child)) fits(*nested);
+      }
+    };
+    fits(*content);
+  }
+  select_automation_view(app, 0);
+}
+} // namespace
 
 void automation_empty_lists_transition() {
   Fixture fixture; fixture.store();
@@ -179,6 +243,7 @@ void automation_tool_window_lifecycle() {
   expect(!automation.shown(), "Close hides the tool window when nothing is pending");
   app.command(editor::EditorCommand::automation);
   expect(automation.shown() && automation.group() == page, "reopening reuses the built controls");
+  automation_views_fit_the_minimum_width(app);
   editor::EditorAppTestAccess::window(app).hide();
   automation.hide();
 }

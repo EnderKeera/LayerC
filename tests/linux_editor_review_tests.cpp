@@ -530,6 +530,9 @@ void import_review_checks_destinations() {
                  row->name == profile.name && row->description == "Existing profile collision." &&
                  Fl::focus() == check && action->value() == 0 && !import->active_r(),
              "included row has its literal name, collision description, focus and safe Copy default");
+      const int wide = modal.w() + editor::kit::scaled(80), tall = modal.h() + editor::kit::scaled(120);
+      modal.size(wide, tall);
+      expect(modal.w() == wide && modal.h() == tall, "the import review can be resized");
 
       none->do_callback();
       expect(!check->value() && !action->active_r() && !review->active_r() && !import->active_r(),
@@ -553,6 +556,7 @@ void import_review_checks_destinations() {
                  control<Fl_Box>(modal, destination) &&
                  editor::accessibility::accessible_description(*check) == destination,
              "review twice shows the exact copy destination without accepting");
+      expect(modal.w() == wide && modal.h() == tall, "reviewing keeps the size the user chose");
       check->value(0); check->do_callback();
       expect(!import->active_r() && !control<Fl_Box>(modal, destination),
              "changing a reviewed choice disables Import and removes the stale destination");

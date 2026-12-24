@@ -97,6 +97,7 @@ public:
     return width;
   }
   [[nodiscard]] int height_for(int width) const override { return place(0, 0, width, false); }
+  [[nodiscard]] bool grows_vertically() const override { return true; }
   void resize(int x, int y, int w, int h) override {
     Fl_Widget::resize(x, y, w, h);
     (void)place(x, y, w, true);
@@ -262,7 +263,7 @@ public:
     set_modal();
     screen_num(owner.screen_num());
     position(owner.x(), owner.y());
-    frame_.emplace(*this, *rows_, buttons, preferred_width, 0, kit::DialogSizing::fixed);
+    frame_.emplace(*this, *rows_, buttons, preferred_width, 0, kit::DialogSizing::resizable);
     invalidate();
     position(owner.x() + (owner.w() - w()) / 2, owner.y() + (owner.h() - h()) / 2);
     frame_->place();

@@ -62,8 +62,8 @@ public:
   [[nodiscard]] virtual int minimum_width() const = 0;
   [[nodiscard]] virtual int natural_width() const { return minimum_width(); }
   [[nodiscard]] virtual int height_for(int width) const = 0;
-  // Opt-in vertical growth: with DialogSizing::resizable the frame keeps a
-  // user-grown height (capped at the work area) and resize() receives the
+  // Opt-in vertical growth: with DialogSizing::resizable the frame keeps the
+  // user's width and grown height (capped at the work area) and resize() receives the
   // extra body height to distribute. Requires a kit::DialogWindow host so
   // the frame sees window resizes.
   [[nodiscard]] virtual bool grows_vertically() const { return false; }
@@ -157,7 +157,9 @@ private:
   std::optional<WorkArea> fitted_area_;
   MetricsSubscription subscription_{};
   bool fitting_{};
+  int user_width_{}; // Client width the user chose; 0 = natural width.
   int grown_viewport_height_{}; // User-grown viewport height; 0 = fitted height.
+  int fitted_width_{}, fitted_height_{}; // Client size set by the last refit.
 };
 
 } // namespace layerc::editor::kit

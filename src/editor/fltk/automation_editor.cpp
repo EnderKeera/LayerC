@@ -909,6 +909,7 @@ public:
   [[nodiscard]] int height_for(const int width) const override {
     return place_ ? place_(0, 0, width, false) : kit::scaled(400);
   }
+  [[nodiscard]] bool grows_vertically() const override { return true; }
   void resize(const int x, const int y, const int w, const int h) override {
     Fl_Group::resize(x, y, w, h);
     if (place_) place_(x, y, w, true);

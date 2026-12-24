@@ -80,6 +80,39 @@ void export_profile_scrolling() {
          "the last of 64 export check boxes is keyboard reachable");
   dialog.hide();
 }
+
+void export_dialog_resizes() {
+  std::vector<platform::StoredProfile> few(3);
+  for (std::size_t i{}; i < few.size(); ++i) {
+    few[i].profile.name = "Profile " + std::to_string(i);
+    few[i].profile.id = "profile-" + std::to_string(i);
+  }
+  editor::ExportSelectionDialog dialog(few, 0);
+  dialog.show(); Fl::check();
+  auto *export_button = control<Fl_Button>(dialog, "&Export");
+  auto *cancel_button = control<Fl_Button>(dialog, "&Cancel");
+  if (!expect(export_button && cancel_button, "the export dialog has its action row")) return;
+  int min_w{}, min_h{}, max_w{}, max_h{};
+  expect(dialog.get_size_range(&min_w, &min_h, &max_w, &max_h) && min_w <= dialog.w() &&
+             min_h == dialog.h() && !max_w && !max_h,
+         "the export dialog can grow from the size it opens at");
+  const int row_w = dialog.profiles.front()->w();
+  const int wide = dialog.w() + kit::scaled(80), tall = dialog.h() + kit::scaled(80);
+  const auto keeps_size = [&] {
+    const int margin = kit::metric(kit::Metric::margin);
+    return dialog.w() == wide && dialog.h() == tall &&
+           cancel_button->x() + cancel_button->w() == wide - margin &&
+           cancel_button->y() + cancel_button->h() == tall - margin;
+  };
+  dialog.size(wide, tall); Fl::check();
+  expect(keeps_size() && dialog.profiles.front()->w() == row_w + kit::scaled(80),
+         "a resized export dialog widens its rows and keeps its actions at the bottom right");
+  for (auto *profile : dialog.profiles) profile->value(0);
+  export_button->do_callback(); Fl::check();
+  expect(dialog.shown() && !dialog.selection && keeps_size(),
+         "refusing an empty export keeps the size the user chose");
+  dialog.hide();
+}
 } // namespace
 
 void fltk_kit_dialog_control_geometry() {
@@ -100,6 +133,7 @@ void fltk_kit_dialog_control_geometry() {
     editor::ExportSelectionDialog selection(app.session.profiles().profiles, 0);
     show_and_inspect(selection);
     export_profile_scrolling();
+    export_dialog_resizes();
   }
   inspect_modal("Appearance — LayerE", [&] { app.command(editor::EditorCommand::appearance); });
   {

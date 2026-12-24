@@ -913,7 +913,9 @@ margins and `win-row-pitch` rows, and one row of buttons along the bottom.
   under their control in `subtext`, indented to its label. Options measures
   labels and wrapped hints in their own font. Resizable
   dialogs derive their minimum extent from the layout that places their
-  content, including wrapped validation text.
+  content, including wrapped validation text. Import, Export and the other
+  dialogs that hold a list or a preview can also grow taller. They keep the
+  size the user chose when their content changes.
 - **Placement:** content fitting preserves the user's position while the
   visible frame fits its monitor's work area; otherwise it moves only as far
   as needed to keep the frame on that work area. Expanding Appearance must
