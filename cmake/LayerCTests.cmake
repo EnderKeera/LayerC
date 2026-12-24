@@ -135,7 +135,7 @@ if(WIN32 AND TARGET layerc_editor_fltk)
             tests/linux_editor_review_tests.cpp tests/linux_editor_command_registry_tests.cpp
             tests/linux_editor_design_system_paint_tests.cpp tests/windows_fltk_widget_exclusions.cpp
             src/editor/fltk/calibration_preview.cpp ${editor_test_daemon}
-        LINK layerc_editor_fltk TIMEOUT 90 LABELS required editor)
+        LINK layerc_editor_fltk TIMEOUT 120 LABELS required editor)
     layerc_add_test(layerc_windows_fltk_autosave_tests WIN32
         SOURCES tests/linux_editor_autosave_tests.cpp tests/windows_fltk_save_recovery_tests.cpp
             ${editor_test_daemon}

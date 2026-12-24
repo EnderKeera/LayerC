@@ -551,7 +551,11 @@ void parity_profile_check_accessibility() {
                                  static_cast<Fl_Hold_Browser *>(Access::bindings(app))}) {
     const editor::a11y::Target row{other, TargetKind::row, 1};
     const auto *rows = dynamic_cast<const editor::a11y::RowGeometry *>(other);
-    expect(other->size() > 0 && rows && !rows->row_checked(1) &&
+    if (!other || !rows) {
+      expect(false, "the other lists report their rows");
+      continue;
+    }
+    expect(other->size() > 0 && !rows->row_checked(1) &&
                !editor::a11y::states(row).checkable && !editor::a11y::toggle(row) &&
                editor::a11y::action_names(row) == std::vector<std::string>{"select"},
            "rows of the other lists have no check box");

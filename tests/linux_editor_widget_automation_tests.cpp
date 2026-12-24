@@ -49,7 +49,7 @@ void automation_views_fit_the_minimum_width(editor::EditorApp &app) {
       std::vector<const Fl_Widget *> shown;
       for (int i = 0; i < group.children(); ++i) {
         const auto *child = group.child(i);
-        if (!child->visible_r() || child->w() <= 0 || child->h() <= 0 ||
+        if (!child || !child->visible_r() || child->w() <= 0 || child->h() <= 0 ||
             dynamic_cast<const Fl_Scrollbar *>(child))
           continue;
         const std::string control = name + ": " + (child->label() ? child->label() : "a control");
