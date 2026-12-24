@@ -100,6 +100,27 @@ recover_startup_profiles(const std::filesystem::path &directory) {
          "). Resolve the _transactions directory before editing profiles.";
 }
 
+std::optional<int> single_instance_exit(platform::SingleInstanceGuard &guard, const bool smoke,
+                                        const JoinRunningEditor &join, const StartupAlert &alert) {
+  using State = platform::SingleInstanceGuard::State;
+  if (guard.state() == State::failed) {
+    alert("LayerE could not create its single-instance guard.");
+    return 1;
+  }
+  if (guard.state() != State::already_running) return std::nullopt;
+  if (smoke) {
+    std::fputs("Smoke requires the editor single-instance guard.\n", stderr);
+    return 1;
+  }
+  switch (join(guard)) {
+  case platform::RunningEditor::raised: return 0;
+  case platform::RunningEditor::ended: return std::nullopt;
+  case platform::RunningEditor::not_found: break;
+  }
+  alert(editor_already_open_elsewhere);
+  return 1;
+}
+
 int run_windows_editor(const HINSTANCE instance, const std::wstring_view command_line) {
   if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)))
     return 1;
@@ -111,24 +132,13 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
 
   const bool smoke = command_line == L"--smoke";
   platform::SingleInstanceGuard guard(platform::editor_single_instance_name().c_str());
-  if (guard.state() == platform::SingleInstanceGuard::State::failed) {
-    fl_message_title(editor_name);
-    fl_alert("%s could not create its single-instance guard.", editor_name);
-    return 1;
-  }
-  if (guard.state() == platform::SingleInstanceGuard::State::already_running) {
-    if (smoke) {
-      std::fputs("Smoke requires the editor single-instance guard.\n", stderr);
-      return 1;
-    }
-    const auto running = platform::join_running_editor(guard);
-    if (running == platform::RunningEditor::raised) return 0;
-    if (running == platform::RunningEditor::not_found) {
-      fl_message_title(editor_name);
-      fl_alert("%s", editor_already_open_elsewhere);
-      return 1;
-    }
-  }
+  const auto refused = single_instance_exit(
+      guard, smoke, [](platform::SingleInstanceGuard &taken) { return platform::join_running_editor(taken); },
+      [](const char *text) {
+        fl_message_title(editor_name);
+        fl_alert("%s", text);
+      });
+  if (refused) return *refused;
 
   if (smoke && !smoke_store_overridden()) {
     std::fputs("Smoke requires LAYERC_PROFILE_DIR and LAYERC_SETTINGS_KEY overrides.\n", stderr);

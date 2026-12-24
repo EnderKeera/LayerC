@@ -21,6 +21,7 @@
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace {
 using layerc::test::expect;
@@ -152,6 +153,36 @@ void second_instance_takes_over_from_a_closing_editor() {
              platform::join_running_editor(after_crash, no_window, std::chrono::seconds(3)) ==
                  platform::RunningEditor::ended,
          "the next editor starts after one that ended without releasing the guard");
+}
+
+void taken_guard_decides_the_start() {
+  using platform::RunningEditor;
+  const auto name = L"Local\\LayerC.LayerE.StartDecisionTest." + std::to_wstring(GetCurrentProcessId());
+  unsigned joins = 0;
+  std::vector<std::string> alerts;
+  auto outcome = RunningEditor::raised;
+  const auto start = [&](platform::SingleInstanceGuard &guard, const bool smoke) {
+    joins = 0;
+    alerts.clear();
+    return editor::single_instance_exit(
+        guard, smoke, [&](platform::SingleInstanceGuard &) { ++joins; return outcome; },
+        [&](const char *text) { alerts.emplace_back(text); });
+  };
+  platform::SingleInstanceGuard first(name.c_str());
+  expect(!start(first, false) && !start(first, true) && joins == 0 && alerts.empty(),
+         "an editor that holds the guard starts without looking for another");
+  platform::SingleInstanceGuard second(name.c_str());
+  expect(start(second, false) == 0 && joins == 1 && alerts.empty(),
+         "a start that raised the open editor ends quietly");
+  outcome = RunningEditor::ended;
+  expect(!start(second, false) && joins == 1 && alerts.empty(),
+         "a start goes on after the closing editor has ended");
+  outcome = RunningEditor::not_found;
+  expect(start(second, false) == 1 && joins == 1 && alerts.size() == 1 &&
+             alerts.front().find("not from this folder") != std::string::npos,
+         "a start that finds no window to raise says why and ends");
+  expect(start(second, true) == 1 && joins == 0 && alerts.empty(),
+         "a smoke start never waits for or raises another editor");
 }
 
 void second_instance_raises_replaced_win32_editor() {
@@ -389,6 +420,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(shared_guard_name),
                  LAYERC_TEST_CASE(visual_status_reaches_the_ui_loop),
                  LAYERC_TEST_CASE(second_instance_raises_fltk_window),
                  LAYERC_TEST_CASE(second_instance_takes_over_from_a_closing_editor),
+                 LAYERC_TEST_CASE(taken_guard_decides_the_start),
                  LAYERC_TEST_CASE(second_instance_raises_replaced_win32_editor),
                  LAYERC_TEST_CASE(recovery_failure_text),
                  LAYERC_TEST_CASE(product_text),

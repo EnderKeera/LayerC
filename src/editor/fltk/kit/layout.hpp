@@ -154,6 +154,8 @@ public:
 
   void refit(int requested_client_width = 0);
   void place();
+  // Without the vertical scroll bar: the window's own minimum is wider when the
+  // narrowest content is too tall for the work area.
   [[nodiscard]] int minimum_width() const;
 
 private:
