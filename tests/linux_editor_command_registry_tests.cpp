@@ -88,6 +88,7 @@ void linux_editor_shortcuts_columns() {
              has(windows_editor_keys ? Group::edit : Group::file, "Ctrl+D",
                  windows_editor_keys ? "Duplicate cooldown" : "Duplicate profile") &&
              has(Group::field_or_preview, "Up / Down", "Step the focused number (hold Shift for a larger step)") &&
+             has(Group::field_or_preview, "Esc", "Put a bar back while dragging it in the preview") &&
              has(Group::view_tools_help, "Ctrl+Shift+A", "Show advanced settings") &&
              has(Group::view_tools_help, "F1", "Keyboard shortcuts"),
          "command, alternate and focused-field shortcuts land in the correct groups");

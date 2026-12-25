@@ -1376,6 +1376,7 @@ int main() {
   LAYERC_TEST_CASE(field_errors_never_start_scrolling),
   LAYERC_TEST_CASE(show_advanced_grows_a_shortened_window),
   LAYERC_TEST_CASE(passing_messages_keep_the_minimum_width),
+  LAYERC_TEST_CASE(hiding_the_bar_text_keeps_the_settings_row),
   LAYERC_TEST_CASE(plain_letters_are_not_access_keys),
   LAYERC_TEST_CASE(hidden_controls_pass_the_focus_on),
   LAYERC_TEST_CASE(refused_field_keeps_advanced_open),

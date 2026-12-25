@@ -1029,6 +1029,10 @@ void panel_item_context_menu_contracts() {
                  rows[3] == std::pair<std::string, bool>{"Move &down", false} &&
                  rows[4] == std::pair<std::string, bool>{"Remo&ve...", true},
              "right-click on the third row offers the five item commands for that row");
+      expect(rows.size() == 5 && owner.menu()[0].shortcut() == 0 &&
+                 owner.menu()[1].shortcut() == FL_F + 2 &&
+                 owner.menu()[4].shortcut() == FL_Delete,
+             "the item menu shows the keys the item list takes");
       pick(owner, 2);
     };
     probe.track([&] { push_at(browser->x() + 10, third_bounds->y + 2); });

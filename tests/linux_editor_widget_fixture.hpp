@@ -193,6 +193,7 @@ void field_errors_keep_a_shortened_window();
 void field_errors_never_start_scrolling();
 void show_advanced_grows_a_shortened_window();
 void passing_messages_keep_the_minimum_width();
+void hiding_the_bar_text_keeps_the_settings_row();
 void plain_letters_are_not_access_keys();
 void hidden_controls_pass_the_focus_on();
 void refused_field_keeps_advanced_open();

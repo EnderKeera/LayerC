@@ -496,7 +496,7 @@ void visual_status_shows_with_layerd_status() {
          "LayerD status shows the visual state and marks its failure");
   app.set_visual_status({});
   expect(std::string_view(output->value()) ==
-                 "The connection to LayerD closed. Tools > LayerD status checks it again." &&
+                 "The connection to LayerD closed. LayerE connects again once LayerD runs." &&
              editor::EditorAppTestAccess::daemon_kind(app) == editor::StatusKind::warning,
          "a closed connection never leaves an earlier LayerD summary marked healthy");
   app.set_visual_status("Visual recognition: WGC active");

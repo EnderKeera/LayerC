@@ -623,7 +623,7 @@ void PopupSession::start(int initial_title, const std::optional<EditorBounds> an
   const int y = anchor ? window->y_root() + anchor->y
       : choice ? window->y_root() + owner.y() : Fl::event_y_root();
   add_window(-1, x, y, choice ? owner.w() : 0);
-  if (choice && owner.mvalue()) select(0, owner.find_index(owner.mvalue()));
+  if (!done && choice && owner.mvalue()) select(0, owner.find_index(owner.mvalue()));
 }
 
 bool tracks(const Fl_Menu_ &owner) {

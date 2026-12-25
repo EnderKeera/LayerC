@@ -1081,7 +1081,6 @@ Paths are relative to this directory.
     a1e915c97d52855b5094891dbab166b6461fa24579e1842f2aec4a19c80db035  src/Fl_Image_Surface.cxx
     518855f07845e7497fce06245e3fd025f59b978a0fd6bacc7befb9726fd83eef  src/fl_images_core.cxx
     2854ca10d65c2d929705d1b74a1f8d6ce34c152e13f1a7553bdab1d442667396  src/Fl_Input.cxx
-    c80fa3e9473a65bb6e992877305a9c19284d18a95343ecc22d63c9d3eda70702  src/Fl_Input_.cxx
     963790028abc0076c42c14c3464277ec558015b1b0da81f7cb4714b0b13a8abc  src/Fl_Input_Choice.cxx
     cb98952fc8fc77cccbfe857130c9bb0362ab283b4e6c01f8679416f976738e77  src/Fl_Int_Vector.cxx
     535ff5356ef4e4e0de527dfa79a4877a89949a69a0707ddf387f0e1bffdd6c38  src/Fl_Int_Vector.H
@@ -1562,6 +1561,16 @@ the redefinition of its `copysign` intrinsic (error C2169).
 Upstream SHA-256: `55142fba696da25fe7cafe23c83fcf2245b227bddbc73ea5220db5381bc04665`
 
     51cbb964d698cd87016a4a4932ba6cc007ce919ca746a3efdd2cc768e5f23381  FL/math.h
+
+`src/Fl_Input_.cxx` backports the word-wrap measurement of upstream commits
+`de5eed98473d63fb0522aadfa3d6d6c5c1b3fe7e` and
+`f1b81f8a55b6b92ff23b2bc5dcc878c6ded5f413` (issue #1414). Version 1.4.5 cuts
+each word's width down to a whole number, so at a fractional screen scale a
+wrapped line can end past the field's right edge. The cursor gap of those
+commits is not included.
+Upstream SHA-256: `c80fa3e9473a65bb6e992877305a9c19284d18a95343ecc22d63c9d3eda70702`
+
+    78e946bd9a036f47294f1b06496ecdbfc29d9c1700db4f123aa45c20302b98e6  src/Fl_Input_.cxx
 
 ## Local files
 

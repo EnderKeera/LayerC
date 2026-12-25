@@ -659,7 +659,7 @@ void dpi_changes_keep_text_scale() {
   if (!expect(fixture.ready(), "isolate registry and profile store")) return;
   editor::WindowsWindowDecorator decorator;
   constexpr float desktop = 1.15F, stored = 1.30F;
-  editor::set_windows_desktop_text_scale(desktop);
+  editor::kit::set_desktop_text_scale(desktop);
   expect(static_cast<bool>(platform::write_editor_text_scale(130)), "seed editor text size");
   editor::load_startup_text_scale();
   Fl_Double_Window window(220, 100, "DPI fixture");
@@ -703,7 +703,7 @@ void dpi_changes_keep_text_scale() {
   SendMessageW(native, WM_DPICHANGED, MAKEWPARAM(original, original), reinterpret_cast<LPARAM>(&position));
   InvalidateRect(native, nullptr, FALSE);
   Fl::check();
-  editor::set_windows_desktop_text_scale(1.0F);
+  editor::kit::set_desktop_text_scale(1.0F);
   expect(static_cast<bool>(platform::write_editor_text_scale(100)), "reset test text size");
   editor::load_startup_text_scale();
 }

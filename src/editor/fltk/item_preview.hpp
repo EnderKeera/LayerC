@@ -12,14 +12,19 @@
 
 namespace layerc::editor {
 
-// Offset the 1:1 panel inside a viewport, centring a selected item on
-// overflowing axes without exposing space beyond either edge.
+// The painter's scale for a panel at the size LayerD draws it: the editor's
+// text zoom enlarges the preview's units, but never the overlay.
+[[nodiscard]] double actual_size_scale();
+
+// Offset the actual-size panel inside a viewport, centring a selected item on
+// overflowing axes without exposing space beyond either edge. The panel and
+// the focus are in overlay units; `scale` brings them to the viewport's.
 [[nodiscard]] std::pair<int, int> preview_offset(int width, int height,
-    int panel_width, int panel_height, double anchor_x, double anchor_y,
+    int panel_width, int panel_height, double scale, double anchor_x, double anchor_y,
     std::optional<core::PanelRect> focus);
 
 // One static image of the edited panel, painted by the shared overlay
-// painter at 1:1 and clipped to the widget. The dialog owns the paint
+// painter at actual size and clipped to the widget. The dialog owns the paint
 // list and refreshes it when fields or its Show/Backdrop choices change
 // (see panel_item_dialog.cpp). A panel larger than the well is framed on
 // the focus rectangle (the item being edited) instead of its anchor.

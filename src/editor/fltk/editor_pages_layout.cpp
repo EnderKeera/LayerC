@@ -230,7 +230,10 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
   const int contrast_h = wrapped_widget_text_height(contrast_line_, text_w);
   flow.place(contrast_mark_, flow.x(), flow.y(), mark_w, text_line_height(contrast_line_));
   flow.place(contrast_line_, flow.x() + mark_w + gap(), flow.y(), text_w, contrast_h);
-  if (shown(contrast_line_) && flow.messages()) flow.skip(contrast_h + gap());
+  // Hiding the bar's text ends its warning, and must not move the row under the
+  // pointer that did it: the room stays while the text would bring it back.
+  if (!contrast_room_.empty() && flow.messages())
+    flow.skip(wrapped_text_height(contrast_line_, contrast_room_.c_str(), text_w) + gap());
 }
 
 void PanelPage::host_position(Fl_Group &content, const Fl_Widget *preview) {

@@ -67,8 +67,9 @@ layerc::core::PixelRepeatPolicy repeat_policy_from_combobox(
 
 } // namespace
 
-CalibrationWindow::CalibrationWindow(layerc::core::CalibrationRequest request)
-    : request_(std::move(request)) {}
+CalibrationWindow::CalibrationWindow(layerc::core::CalibrationRequest request,
+                                     const DWORD editor_process)
+    : request_(std::move(request)), editor_process_(editor_process) {}
 
 int CalibrationWindow::run(const HINSTANCE instance, const int show_command) {
   (void)show_command;
@@ -122,6 +123,14 @@ LRESULT CALLBACK CalibrationWindow::preview_proc(const HWND window,
       return result;
   }
   return DefSubclassProc(window, message, wparam, lparam);
+}
+
+void CalibrationWindow::close_dialog(const INT_PTR result) {
+  // LayerE asks for the foreground once this process has ended. By then the
+  // game is in front and Windows would refuse, so allow it while this window
+  // still has the user's input. The next input ends the permission.
+  if (editor_process_ != 0) (void)AllowSetForegroundWindow(editor_process_);
+  EndDialog(dialog_, result);
 }
 
 bool CalibrationWindow::initialize(const HWND window) {
@@ -440,11 +449,11 @@ bool CalibrationWindow::handle_command(const WPARAM wparam) {
   }
   if (id == IDC_CAL_APPLY && notification == BN_CLICKED) {
     if (apply())
-      EndDialog(dialog_, IDOK);
+      close_dialog(IDOK);
     return true;
   }
   if (id == IDCANCEL) {
-    EndDialog(dialog_, IDCANCEL);
+    close_dialog(IDCANCEL);
     return true;
   }
   if (notification == EN_CHANGE || notification == CBN_SELCHANGE ||
@@ -533,7 +542,7 @@ INT_PTR CalibrationWindow::handle_message(const HWND window, const UINT message,
     return TRUE;
   }
   case WM_CLOSE:
-    EndDialog(window, IDCANCEL);
+    close_dialog(IDCANCEL);
     return TRUE;
   case WM_DESTROY:
     KillTimer(window, capture_timer);

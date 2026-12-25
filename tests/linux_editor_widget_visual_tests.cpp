@@ -188,6 +188,8 @@ void visual_page_history_and_cancel() {
            "Remove has an explicit titled confirmation");
   }
   expect(!app.session.document().visual(), "Remove erases the unreferenced observation and trigger");
+  expect(Fl::focus() == &visual_control<Fl_Button>(app, "Calibrate..."),
+         "with nothing left to remove, the focus moves on to Calibrate");
   app.command(editor::EditorCommand::undo);
   expect(app.session.document().visual().has_value(), "Undo restores the removed visual module");
   const auto before = *app.session.document().visual();

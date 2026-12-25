@@ -309,7 +309,8 @@ private:
   // Opens Choose color for one bar color (OverlayColorPart order).
   void choose_color_part(std::size_t part);
   void show_swatches();
-  void set_contrast(const std::string &line);
+  // `room` is the line as it would be with the bar's text shown.
+  void set_contrast(const std::string &line, const std::string &room);
   // The panel list and name show for more than one panel, or with advanced
   // settings: one panel needs no choosing. False when nothing changed.
   bool show_panel_rows();
@@ -335,7 +336,7 @@ private:
   EditorStatusMark *contrast_mark_{};
   Fl_Box *contrast_line_{};
   Fl_Box *drag_hint_{};
-  std::string contrast_text_;
+  std::string contrast_text_, contrast_room_;
   [[nodiscard]] static const char *drag_hint_text(bool preview_shown);
 };
 

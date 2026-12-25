@@ -301,6 +301,7 @@ using layerc::test::daemon_link::hub_unsent_off_keeps_idle_session_until_capable
 using layerc::test::daemon_link::hub_discarded_drag_release_uses_reconnect_or_peer_exit;
 using layerc::test::daemon_link::hub_end_survives_wake_failure;
 using layerc::test::daemon_link::hub_edit_expires_without_server;
+using layerc::test::daemon_link::hub_follows_a_layerd_that_was_away;
 using layerc::test::daemon_link::hub_edit_disconnect_and_shutdown;
 using layerc::test::daemon_link::editor_image_allowlist_is_exact;
 using layerc::test::daemon_link::hub_retry_visual_and_automation_replies;
@@ -337,5 +338,6 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(hub_discarded_drag_release_uses_reconnect_or_peer_exit),
     LAYERC_TEST_CASE(hub_end_survives_wake_failure),
     LAYERC_TEST_CASE(hub_edit_expires_without_server),
+    LAYERC_TEST_CASE(hub_follows_a_layerd_that_was_away),
     LAYERC_TEST_CASE(hub_edit_disconnect_and_shutdown),
     LAYERC_TEST_CASE(editor_image_allowlist_is_exact))

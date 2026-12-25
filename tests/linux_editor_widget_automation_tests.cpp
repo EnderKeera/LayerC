@@ -415,6 +415,7 @@ void automation_json_and_simulator_lifetime() {
   expect(std::string_view(json.value()).find('\r') == std::string_view::npos &&
              std::string_view(json.value()).find('\n') != std::string_view::npos,
          "Advanced JSON shows plain lines, never CR glyphs");
+  expect(json.insert_position() == 0, "Advanced JSON opens at its first line");
   json.value("{invalid"); json.do_callback();
   automation_control<Fl_Button>(app, "Validate / Apply JSON").do_callback();
   expect(editor::automation_graph_json(app.session.document().automation()) == accepted && !app.save() &&

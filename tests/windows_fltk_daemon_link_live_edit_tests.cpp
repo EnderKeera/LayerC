@@ -268,6 +268,35 @@ void hub_edit_expires_without_server() {
          "an absent private pipe requests one launch and expires without authenticating");
 }
 
+void hub_follows_a_layerd_that_was_away() {
+  using layerc::test::expect;
+  FakeLayerD server(ReplyMode::acknowledge);
+  std::atomic<unsigned> starts{}, signals{};
+  auto environment = make_environment(server.pipe_name(), starts, signals);
+  environment.watch_interval = 50ms;
+  editor::DaemonHub hub(std::move(environment));
+  std::atomic<unsigned> changes{};
+  hub.set_visual_listener([&] { ++changes; });
+  const auto becomes = [&](const std::string_view text) {
+    return until([&] { return hub.visual_status() == text; }, 3s);
+  };
+  constexpr std::string_view greeting = FakeLayerD::greeting_visual_status;
+  expect(hub.status().socket_missing, "LayerD is away at first");
+  expect(server.start() && becomes(greeting) && changes == 1,
+         "the listener hears of a LayerD that starts later, without a request");
+  server.stop();
+  expect(becomes(""), "the end of LayerD leaves its state unknown");
+  expect(server.start() && becomes(greeting) && server.handshakes() == 2,
+         "the listener hears of the next LayerD as well");
+  hub.set_visual_listener({});
+  server.stop();
+  expect(becomes(""), "LayerD ends again");
+  if (!expect(server.start(), "LayerD returns while nothing listens")) return;
+  std::this_thread::sleep_for(400ms);
+  expect(server.handshakes() == 2 && starts == 0 && signals == 0,
+         "without a listener the link waits for a request, and it never launches LayerD");
+}
+
 void hub_edit_disconnect_and_shutdown() {
   using Event = editor::OnWindowEditEvent;
   using layerc::test::expect;

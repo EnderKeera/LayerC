@@ -270,12 +270,7 @@ void apply_desktop_font() {
   const auto metrics = desktop_text_metrics(font->pixels);
   FL_NORMAL_SIZE = metrics.normal_size;
   kit::set_body(FL_NORMAL_SIZE);
-#ifdef _WIN32
-  set_windows_desktop_text_scale(metrics.scale);
-#else
-  for (int screen = 0; screen < Fl::screen_count(); ++screen)
-    Fl::screen_scale(screen, Fl::screen_scale(screen) * metrics.scale);
-#endif
+  kit::set_desktop_text_scale(metrics.scale);
 }
 
 } // namespace

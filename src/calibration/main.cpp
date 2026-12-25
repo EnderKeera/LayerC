@@ -43,6 +43,10 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE,
   if (!request_pipe.has_value() || !response_pipe.has_value()) return 2;
   layerc::platform::OwnedHandle request(*request_pipe);
   const layerc::platform::OwnedHandle response_handle(*response_pipe);
+  // LayerE created the pipe, so Windows names it without a further argument.
+  ULONG editor_process{};
+  if (GetNamedPipeServerProcessId(request.get(), &editor_process) == FALSE)
+    editor_process = 0;
 
   const auto framed = layerc::platform::read_framed_pipe(
       request.get(), layerc::core::max_calibration_packet_bytes);
@@ -60,7 +64,8 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE,
       exit_code = 2;
     } else {
       layerc::calibration::CalibrationWindow window(
-          std::get<layerc::core::CalibrationRequest>(std::move(decoded)));
+          std::get<layerc::core::CalibrationRequest>(std::move(decoded)),
+          editor_process);
       exit_code = window.run(instance, show_command);
       response = window.response();
     }

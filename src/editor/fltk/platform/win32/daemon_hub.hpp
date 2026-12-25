@@ -26,6 +26,9 @@ struct DaemonHubEnvironment {
   std::function<bool()> signal_reload;
   // Bounds one request, from connecting through LayerD's reply.
   std::chrono::milliseconds reply_timeout{std::chrono::seconds(2)};
+  // How often the link looks for a LayerD that is away while a visual listener
+  // follows it. Once connected, the link only waits.
+  std::chrono::milliseconds watch_interval{std::chrono::seconds(2)};
   bool product{};
 };
 
@@ -40,7 +43,9 @@ class DaemonHub;
 // The Windows editor's link to LayerD. One owned worker holds the
 // authenticated live-edit pipe and answers status and reload requests; it
 // starts and connects only when a request needs it, then blocks on its wake
-// event and the pipe's I/O events. Callers block for at most reply_timeout.
+// event and the pipe's I/O events. While a visual listener is set it also
+// connects again after LayerD was away; it never launches LayerD for that.
+// Callers block for at most reply_timeout.
 // shutdown() fails pending requests and joins the worker. Toolkit-free.
 class DaemonHub final {
 public:

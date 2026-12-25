@@ -508,7 +508,8 @@ the File menu, Undo and Redo in the Edit menu.
   line ([OverlayBar](#overlaybar)). Append "Direct drag works during
   Position on window." only where the Direct drag control is available. While
   the preview is hidden the hint says to widen the editor instead, after
-  Position on window where that edits on the game itself.
+  Position on window where that edits on the game itself. Esc during a drag in
+  the preview puts the bar back where it was.
 - **Reasons** for disabled buttons sit under their buttons in `subtext`, such
   as "A profile needs at least one cooldown." under Remove cooldown
   ([Button](#button)).
@@ -789,7 +790,7 @@ The consumer supplies the label with its access key, whether it is the
 surface's default action, its enabled state and, for a color button, the
 color. Real labels: Show advanced, Browse..., Choose running..., Add cooldown,
 Remove cooldown, Capture key, Calibrate..., Add..., Edit..., Remove, Move up,
-Move down, Position on window, Validate, Close.
+Move down, Position on window..., Validate, Close.
 
 Painted by `paint_native_button` (Win32 editor) and `kit::paint_button`
 (FLTK on Windows and Linux; [`painters.hpp`](../src/editor/fltk/kit/painters.hpp)).
@@ -876,7 +877,8 @@ and each item's shortcut right-aligned in `secondary`.
 - Offer the menu bar's group for the row, in the same order, with the same
   verbs and shortcuts but without the noun, because the row is the object:
   Rename (F2), Duplicate and Remove.... Show Ctrl+D on the cooldown row on
-  Windows and on the profile row on Linux. Show Del only on Windows.
+  Windows and on the profile row on Linux. Show Del only on Windows, except
+  on the panel item row, whose list takes it on both.
 - F2 and Del act on the focused list, so they appear here rather than in the
   menu bar.
 - Every item has a shortcut or access key, and the menu closes with Esc.
@@ -1229,7 +1231,8 @@ text 4.5:1 on fill and background, marks 3:1 on the background.
   target: "! Low contrast. Text is 1.7:1 on Fill and 1.9:1 on Background;
   aim for 4.5:1." A Border below 3:1 on Background adds "Border is 1.4:1 on
   Background; aim for 3:1." The line goes once every pair passes; it never
-  changes the profile or blocks a save.
+  changes the profile or blocks a save. Turning Show text off ends the text
+  warning but keeps its room, so the settings row stays under the pointer.
 - **Choose color** opened from those buttons shows the lowest ratio the color
   makes against its partners: Text against Fill and Background, Fill and
   Background against Text, Border against Background. "! Contrast with Fill:

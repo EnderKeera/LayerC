@@ -580,6 +580,8 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
       return;
     }
     field.value(text.c_str());
+    // FLTK puts the caret at the end, which scrolls a long text there.
+    if (&field == json) field.insert_position(0);
   }
   void fill_node(const AutomationNodeFields &fields) {
     fill(*rule_id, fields.rule_id); event->value(fields.event_index);
@@ -805,7 +807,7 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
     if (error) { message(StatusKind::failure, "Not changed: " + *error); return false; }
     selection = next;
     refresh();
-    message(StatusKind::information, "Unsaved automation changes. Save applies them.", StatusVoice::silent);
+    message(StatusKind::information, "Automation changed. " + app.edit_status(), StatusVoice::silent);
     return true;
   }
   void tick() {
@@ -938,7 +940,7 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
     }
     if (widget == apply || widget == json_apply) {
       if (apply_requested())
-        message(StatusKind::success, "Automation applied to the document. Save publishes it.");
+        message(StatusKind::success, "Automation applied. " + app.edit_status());
       return;
     }
     if (widget == load_trace || widget == save_trace) { trace_file(widget == save_trace); return; }

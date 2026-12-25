@@ -194,7 +194,7 @@ The monitor scale comes from RandR physical size (clamped to 72–288 dpi, 96
 when a server reports nothing usable), matching the Windows `MulDiv`-style
 scaling so one profile looks the same on both platforms.
 
-The Linux editor's Panels page uses an ordered item list with add, edit,
+The Linux editor uses an ordered panel item list with add, edit,
 reorder, and remove. It exposes cooldown active duration, automation-timer
 presets, numeric/pip counters, and indicators with flashing off or 0.5–3 Hz
 (stored rates above 3 up to 4 Hz remain in the profile and flash at 3 Hz).

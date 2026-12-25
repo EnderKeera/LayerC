@@ -1,7 +1,9 @@
 #include "fltk_kit_geometry_fixture.hpp"
 #include "fltk_pixel_capture.hpp"
+#include "kit/text_scale.hpp"
 
 #include <cmath>
+#include <cstdlib>
 
 using layerc::test::fltk_pixels::Pixels;
 
@@ -145,6 +147,30 @@ void preview_text_stays_on_its_bar() {
   }
 }
 
+// LayerD's bars do not follow the editor's text size, so the preview draws them
+// smaller by the same zoom that enlarges its own units.
+void actual_size_ignores_the_text_zoom() {
+  constexpr int well = 400, panel = 260, bar_height = 26;
+  editor::OverlayPreviewPaint paint;
+  paint.ops.push_back({.kind = editor::OverlayPreviewOp::Kind::fill, .width = panel,
+                       .height = bar_height, .rgb = 0xff00ff});
+  const int previous = editor::current_editor_text_scale();
+  for (const int percent : {100, 130}) {
+    editor::kit::apply_text_scale(percent);
+    editor::ItemPreview preview(0, 0, well, 60);
+    preview.set_paint(paint, panel, bar_height, 1.0, 0.0);
+    const Pixels pixels(well, 60, [&](Fl_Image_Surface &) { preview.draw(); });
+    int columns = 0;
+    for (int x = 0; x < pixels.width(); ++x) columns += pixels.at(x, 5) == 0xff00ffU;
+    const int expected = panel * 100 / percent;
+    expect(std::abs(columns - expected) <= 1 &&
+               std::abs(preview.paint_origin().first - (well - expected)) <= 1,
+           "a bar keeps its size on the screen at " + std::to_string(percent) +
+               " percent text: " + std::to_string(columns) + " of " + std::to_string(expected));
+  }
+  editor::kit::apply_text_scale(previous);
+}
+
 // N8: the item being edited is framed in the well and its readability
 // lines come from its own paint, never a same-labelled neighbour, with
 // mark checks even when no label is drawn.
@@ -241,6 +267,22 @@ void item_preview_framing(const core::GameProfile &profile) {
     expect(text.find("Mark #2A3038 is only") != std::string::npos,
            "a low-contrast mark warns with the label turned off");
   }
+}
+
+void item_dialog_opens_centred(const core::GameProfile &profile) {
+  int area_x{}, area_y{}, area_w{}, area_h{};
+  Fl::screen_work_area(area_x, area_y, area_w, area_h, 0);
+  Fl_Window owner(area_x + area_w / 2 - 200, area_y + area_h / 2 - 150, 400, 300);
+  owner.end();
+  editor::PanelItemDialog dialog(profile, std::nullopt, std::nullopt,
+                                 [](const auto &) { return std::nullopt; }, &owner);
+  // A screen too small for the dialog keeps it on screen instead of centred.
+  constexpr int frame_room = 80;
+  expect((dialog.w() + frame_room > area_w ||
+          std::abs((2 * dialog.x() + dialog.w()) - (2 * owner.x() + owner.w())) <= 1) &&
+             (dialog.h() + frame_room > area_h ||
+              std::abs((2 * dialog.y() + dialog.h()) - (2 * owner.y() + owner.h())) <= 1),
+         "the overlay item dialog opens centred on its owner");
 }
 
 void add_item_field_layout(const core::GameProfile &profile) {
@@ -569,7 +611,9 @@ void fltk_kit_item_geometry() {
   item_preview_layout(item);
   item_preview_description(profile);
   preview_text_stays_on_its_bar();
+  actual_size_ignores_the_text_zoom();
   item_preview_framing(profile);
+  item_dialog_opens_centred(profile);
   add_item_field_layout(profile);
   edit_item_refusal(profile);
   preserved_color_edit_refusal(profile);

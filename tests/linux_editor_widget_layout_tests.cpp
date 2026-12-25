@@ -843,6 +843,30 @@ void passing_messages_keep_the_minimum_width() {
          "a standing warning leaves the stacked height alone");
 }
 
+void hiding_the_bar_text_keeps_the_settings_row() {
+  MainWindow main;
+  auto &app = main.app;
+  auto *show = Access::show_text(app);
+  const auto set = [&](const int on) {
+    show->value(on);
+    app.field_changed(show);
+    (void)main.settle();
+  };
+  type(*Access::fill(app), "#606060");
+  type(*Access::background(app), "#5A5A5A");
+  type(*Access::border(app), "#FFFFFF");
+  type(*Access::text_color(app), "#707070");
+  set(1);
+  const int top = show->y(), height = main.window.h();
+  expect(Access::contrast_line(app)->visible(), "faint text shows the contrast line");
+  set(0);
+  expect(!Access::contrast_line(app)->visible() && show->y() == top && main.window.h() == height,
+         "hiding the text ends the warning and leaves Show text under the pointer");
+  set(1);
+  expect(Access::contrast_line(app)->visible() && show->y() == top && main.window.h() == height,
+         "showing the text again leaves it there too");
+}
+
 void plain_letters_are_not_access_keys() {
   MainWindow main;
   const auto profile = [&]() -> const core::GameProfile & {
@@ -1031,7 +1055,9 @@ void scrolling_to_the_end_keeps_the_margin() {
   }
   expect(view.y + view.height - lowest == metric(Metric::margin),
          "the end of the content keeps the bottom margin");
-  if (!scroll->hscrollbar.visible())
+  if (scroll->hscrollbar.visible())
+    std::cout << "Not applicable: a window this narrow scrolls sideways\n";
+  else
     expect(scroll->scrollbar.x() - rightmost == metric(Metric::margin),
            "the content keeps its right margin beside the scroll bar: " +
                std::to_string(scroll->scrollbar.x() - rightmost));

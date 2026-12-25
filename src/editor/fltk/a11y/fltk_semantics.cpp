@@ -356,9 +356,12 @@ bool focused(const Target &target) {
     const auto *menu = menu_owner(target);
     return menu && popup_current(*menu, target.index);
   }
-  // A focused list reports its current row, as native toolkits do.
-  if (target.kind == TargetKind::row) return static_cast<Fl_Browser *>(w)->value() == target.index;
-  return !dynamic_cast<Fl_Browser *>(w) && !dynamic_cast<Fl_Menu_Bar *>(w);
+  // A focused list reports its current row, as native toolkits do, and itself
+  // while no row is current.
+  auto *list = dynamic_cast<Fl_Browser *>(w);
+  if (target.kind == TargetKind::row) return list != nullptr && list->value() == target.index;
+  if (list != nullptr) return list->value() == 0;
+  return !dynamic_cast<Fl_Menu_Bar *>(w);
 }
 
 bool selected(const Target &target) {

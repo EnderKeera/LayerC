@@ -901,6 +901,42 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
   }};
   dropdown.track([&] { editor::track_editor_popup(choice); });
 }
+
+#ifdef _WIN32
+// Opens a menu, gives its pane the window focus, then gives it to another window.
+struct MenuFocusLoss {
+  HWND other{};
+  bool focused{}, stuck{};
+
+  static void enter(void *data) {
+    auto &loss = *static_cast<MenuFocusLoss *>(data);
+    if (const auto *pane = Fl::grab()) {
+      (void)::SetFocus(fl_xid(pane));
+      loss.focused = ::GetFocus() == fl_xid(pane);
+    }
+    Fl::add_timeout(.1, leave, data);
+  }
+  static void leave(void *data) { (void)::SetFocus(static_cast<MenuFocusLoss *>(data)->other); }
+  static void give_up(void *data) {
+    static_cast<MenuFocusLoss *>(data)->stuck = true;
+    const int key = Fl::e_keysym;
+    Fl::e_keysym = FL_Escape;
+    if (auto *pane = Fl::grab()) (void)pane->handle(FL_KEYBOARD);
+    Fl::e_keysym = key;
+  }
+
+  void track(const std::string &name, const std::function<void()> &open) {
+    focused = stuck = false;
+    Fl::add_timeout(0.0, enter, this);
+    Fl::add_timeout(3.0, give_up, this);
+    open();
+    for (const auto step : {enter, leave, give_up}) Fl::remove_timeout(step, this);
+    expect(focused, name + " takes the window focus");
+    expect(!stuck && !Fl::grab() && !editor::popup_owner(),
+           name + " closes when another window takes the focus from it");
+  }
+};
+#endif
 } // namespace
 
 #ifdef _WIN32
@@ -1072,6 +1108,22 @@ void windows_fltk_nested_menu_uia() {
   client.join();
   Fl::check();
   Fl::unlock();
+  {
+    MenuFocusLoss loss{other};
+    (void)::SetFocus(hwnd);
+    Fl::check();
+    loss.track("a context menu", [&] {
+      app.show_context_menu(editor::EditorMenuContext::profiles, false, EditorBounds{70, 72, 0, 0});
+    });
+    Fl_Group::current(&window);
+    editor::EditorChoice choice(72, 95, 180, kit::metric(Metric::combo_height));
+    Fl_Group::current(nullptr);
+    choice.add("Nearest|Automatic|Manual");
+    choice.value(1);
+    (void)::SetFocus(hwnd);
+    Fl::check();
+    loss.track("a drop-down", [&] { editor::track_editor_popup(choice); });
+  }
   DestroyWindow(other);
   expect(!Fl::grab() && !editor::popup_owner() && editor::current_editor_text_scale() == original_scale,
          "menu navigation releases tracking without changing text size");

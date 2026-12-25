@@ -106,7 +106,7 @@ PlacedPanel placement(const layerc::core::Panel &panel, const PlacementFrame &fr
 }
 PreviewCorner PanelPreview::corner() const {
   const auto target = target_size(app_);
-  // A tall panel gets a clipped 1:1 viewport, never more than half the
+  // A tall panel gets a clipped actual-size viewport, never more than half the
   // corner. Reserve the caption separately so the item cannot cover it.
   int actual_height = 0;
   if (const auto index = app_.panel_index()) {
@@ -116,7 +116,8 @@ PreviewCorner PanelPreview::corner() const {
       const auto geometry = core::panel_geometry(view.panel, view.presentation.items.size());
       const int label = kit::metric(kit::Metric::profile_row) + kit::metric(kit::Metric::gap_dialog);
       if (h() / 2 > label)
-        actual_height = std::min(geometry.size.height + label, h() / 2);
+        actual_height = std::min(
+            static_cast<int>(geometry.size.height * actual_size_scale()) + label, h() / 2);
     }
   }
   // The kit margin insets the frame (scaled), as on the Win32 canvas.
@@ -270,10 +271,11 @@ void PanelPreview::draw() {
         const int label = kit::metric(kit::Metric::profile_row) + kit::metric(kit::Metric::gap_dialog);
         const int width = std::max(w() - inset * 2, 0);
         const int height = view_corner.strip_height - label;
+        const double scale = actual_size_scale();
         const auto [dx, dy] = preview_offset(width, height, geometry.size.width, geometry.size.height,
-                                              0.0, 0.0, focus);
+                                              scale, 0.0, 0.0, focus);
         fl_push_clip(x() + inset, view_corner.strip_top + label, width, height);
-        draw_overlay_paint(paint, x() + inset + dx, view_corner.strip_top + label + dy, 1.0);
+        draw_overlay_paint(paint, x() + inset + dx, view_corner.strip_top + label + dy, scale);
         fl_pop_clip();
       }
     }
@@ -430,6 +432,12 @@ int PanelPreview::handle(int event) {
   if (event == FL_FOCUS || event == FL_UNFOCUS) {
     redraw();
     return event == FL_UNFOCUS || app_.session.has_document();
+  }
+  // Esc takes a drag back; the release that follows then moves nothing.
+  if (event == FL_KEYDOWN && Fl::event_key() == FL_Escape && !dragging_.empty()) {
+    drag_to(grab_.start_x, grab_.start_y);
+    end_drag();
+    return 1;
   }
   if (event == FL_KEYDOWN && Fl::focus() == this && app_.session.has_document() &&
       nudge(Fl::event_key()))

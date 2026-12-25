@@ -27,7 +27,8 @@ namespace layerc::calibration {
 
 class CalibrationWindow {
 public:
-  explicit CalibrationWindow(layerc::core::CalibrationRequest request);
+  explicit CalibrationWindow(layerc::core::CalibrationRequest request,
+                             DWORD editor_process = 0);
   int run(HINSTANCE instance, int show_command);
   [[nodiscard]] const layerc::core::CalibrationResponse &response() const {
     return response_;
@@ -56,6 +57,8 @@ private:
   LRESULT handle_preview(HWND, UINT, WPARAM, LPARAM);
 
   bool initialize(HWND);
+  // Closes the dialog for the user and lets LayerE come to the front.
+  void close_dialog(INT_PTR result);
   void apply_palette(
       const layerc::platform::EditorAppearanceSettings &appearance);
   void initialize_controls();
@@ -112,6 +115,8 @@ private:
   [[nodiscard]] CalibrationMode mode() const;
 
   layerc::core::CalibrationRequest request_;
+  // The LayerE that started this window; 0 when it is not known.
+  DWORD editor_process_{};
   layerc::core::CalibrationResponse response_;
   layerc::core::GameProfile profile_;
   std::optional<layerc::core::VisualProfile> existing_visual_;

@@ -106,8 +106,8 @@ struct LinuxVisualEditor::Impl {
     hint = new ProseOutput(FixedInk::subtext, PaintedPurpose::visual_hint);
     accessibility::set_accessible_name(*hint, "Visual availability / preservation");
     accessibility::set_accessible_description(
-        *hint, "Enabled, Remove trigger and Isolate capture are drafts until Save. Calibration's "
-               "Apply validates and commits. Imported modules, shared observations and "
+        *hint, "Enabled, Remove trigger and Isolate capture autosave; a new profile needs Save "
+               "once. Calibration's Apply validates and commits. Imported modules, shared observations and "
                "unsupported data are preserved.");
     for (Fl_Widget *w : std::array<Fl_Widget *, 4>{enabled, isolated, calibrate, remove})
       w->callback([](Fl_Widget *widget, void *data) {
@@ -176,7 +176,7 @@ struct LinuxVisualEditor::Impl {
     // A draft toggle follows every click; a refusal repeats while its cause
     // stays.
     app.report(error ? StatusKind::failure : StatusKind::information,
-               error ? "Not changed: " + *error : "Unsaved visual changes. Save applies them.",
+               error ? "Not changed: " + *error : "Visual trigger changed. " + app.edit_status(),
                error ? StatusVoice::changed : StatusVoice::silent);
   }
   auto unchanged_guard() const {
@@ -245,7 +245,12 @@ struct LinuxVisualEditor::Impl {
         erase_visual_assignment(*visual, cooldown);
         if (visual->triggers.empty() && visual->observations.empty()) visual.reset();
         return std::nullopt;
-      })); return;
+      }));
+      // The button has nothing left to remove; the next step is a new trigger.
+      // A profile without a file cannot calibrate yet, so the cooldown is next.
+      if (!remove->active() && !calibrate->take_focus())
+        app.command(EditorCommand::cooldown_page);
+      return;
     }
     if (widget == calibrate) start_calibration();
   }

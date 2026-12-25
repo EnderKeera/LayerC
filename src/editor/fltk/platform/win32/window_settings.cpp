@@ -9,24 +9,15 @@
 #include <cmath>
 
 namespace layerc::editor {
-namespace {
-float desktop_text_scale = 1.0F;
-} // namespace
-
-void set_windows_desktop_text_scale(const float ratio) {
-  kit::multiply_screen_scales(ratio / desktop_text_scale);
-  desktop_text_scale = ratio;
-}
 
 void restore_windows_screen_text_scale(const int screen) {
   float dpi{}, dpi_y{};
   Fl::screen_dpi(dpi, dpi_y, screen);
   const float raw = dpi / static_cast<float>(USER_DEFAULT_SCREEN_DPI);
-  const float ratio = desktop_text_scale * static_cast<float>(current_editor_text_scale()) / 100.0F;
   // FLTK writes DPI/96 on a same-screen change; a cross-screen move keeps
   // the destination scale. Only restore a DPI-only scale, never compound it.
-  if (dpi > 0 && ratio != 1.0F && std::abs(Fl::screen_scale(screen) - raw) < 1e-4F)
-    Fl::screen_scale(screen, Fl::screen_scale(screen) * ratio);
+  if (dpi > 0 && kit::text_zoom() != 1.0F && std::abs(Fl::screen_scale(screen) - raw) < 1e-4F)
+    kit::zoom_reset_screen(screen);
 }
 
 void load_startup_text_scale() { kit::apply_text_scale(load_editor_text_scale()); }

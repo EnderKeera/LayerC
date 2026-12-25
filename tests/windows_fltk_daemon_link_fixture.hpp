@@ -511,6 +511,7 @@ void hub_unsent_off_keeps_idle_session_until_capable_reconnect();
 void hub_discarded_drag_release_uses_reconnect_or_peer_exit();
 void hub_end_survives_wake_failure();
 void hub_edit_expires_without_server();
+void hub_follows_a_layerd_that_was_away();
 void hub_edit_disconnect_and_shutdown();
 void editor_image_allowlist_is_exact();
 void hub_retry_visual_and_automation_replies();

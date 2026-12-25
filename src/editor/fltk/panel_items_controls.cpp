@@ -396,7 +396,7 @@ void PanelItemsControls::edit(const bool adding) {
           app_.refresh();
           if (adding) items_->value(items_->size());
           select();
-          app_.report(StatusKind::success, "Overlay item applied. Save publishes the profile and modules together.");
+          app_.report(StatusKind::success, "Overlay item applied. " + app_.edit_status());
         }
         return error;
       },

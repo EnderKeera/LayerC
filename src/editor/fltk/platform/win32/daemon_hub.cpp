@@ -439,6 +439,26 @@ HubEditDriver make_edit_driver(const std::shared_ptr<DaemonHub::State> &state) {
   });
 }
 
+bool follows_layerd(const std::shared_ptr<DaemonHub::State> &state,
+                    const DaemonHubEnvironment &environment) {
+  std::lock_guard lock(state->mutex);
+  return state->visual_listener != nullptr && !environment.pipe_name.empty();
+}
+
+// LayerD is away while a listener follows its state. Once its pipe exists, a
+// status request that nobody waits for connects again, and LayerD's greeting
+// reaches the listener. Returns the next interval: a LayerD that is there but
+// does not answer is asked less and less often.
+DWORD look_for_layerd(const std::shared_ptr<DaemonHub::State> &state,
+                      const DaemonHubEnvironment &environment, const DWORD interval) {
+  const DWORD first = win32_timeout(environment.watch_interval);
+  if (WaitNamedPipeW(environment.pipe_name.c_str(), 1) == FALSE) return first;
+  const auto timeout = std::max(environment.reply_timeout, std::chrono::milliseconds::zero());
+  std::lock_guard lock(state->mutex);
+  state->queue.push_back(std::make_shared<Request>(Request::Status{}, Clock::now() + timeout));
+  return std::min(interval * 2U, first * 16U);
+}
+
 void process_worker(const std::shared_ptr<DaemonHub::State> &state,
                     const DaemonHubEnvironment &environment) {
   std::unique_ptr<LiveEditSession> session;
@@ -476,6 +496,7 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
     return session.get();
   };
   bool poll_now{};
+  DWORD watch_ms = win32_timeout(environment.watch_interval);
 
   for (;;) {
     std::deque<HubEditCommand> commands;
@@ -544,12 +565,18 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
       }
       poll_now = false;
       if (session) discard();
-      if (wait_for_work(state, nullptr, carried ? HubEditDriver::reconnect_ms : INFINITE).kind ==
-          WaitResult::Kind::failed) {
+      const bool watching = !carried && follows_layerd(state, environment);
+      const auto waited = wait_for_work(state, nullptr,
+                                        carried    ? HubEditDriver::reconnect_ms
+                                        : watching ? watch_ms
+                                                   : INFINITE);
+      if (waited.kind == WaitResult::Kind::failed) {
         std::lock_guard lock(state->mutex);
         fail_worker_locked(*state, "The LayerD link worker could not wait for requests.");
         return;
       }
+      if (watching && waited.kind == WaitResult::Kind::timeout)
+        watch_ms = look_for_layerd(state, environment, watch_ms);
       continue;
     }
 
@@ -665,6 +692,7 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
       continue;
     }
 
+    watch_ms = win32_timeout(environment.watch_interval); // LayerD answers again
     const auto reply = route_forwarded(state, step, &*active);
     if (!request->request_sent.load()) {
       bool sent{};
@@ -859,6 +887,8 @@ std::string DaemonHub::visual_status() const {
 void DaemonHub::set_visual_listener(std::function<void()> listener) {
   std::lock_guard lock(state_->mutex);
   state_->visual_listener = std::move(listener);
+  // An idle worker decides again whether it looks for LayerD.
+  if (state_->wake_event != nullptr) (void)SetEvent(state_->wake_event);
 }
 
 ReloadResult DaemonHub::reload(

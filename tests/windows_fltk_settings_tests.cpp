@@ -1,5 +1,10 @@
 #include "windows_fltk_settings_fixture.hpp"
 
+#include <FL/Fl_Multiline_Output.H>
+#include <FL/fl_draw.H>
+
+#include <algorithm>
+
 namespace layerc::editor {
 DaemonHub &product_daemon_hub() {
   static DaemonHub hub(DaemonHubEnvironment{
@@ -287,6 +292,47 @@ void text_scale_startup_and_keys() {
   editor::load_startup_text_scale();
   expect(editor::current_editor_text_scale() == 100 && matches_scale(1.0F),
          "an unsupported stored text size normalizes to 100 percent");
+  for (const int percent : {115, 130, 115, 100, 130, 100}) editor::kit::apply_text_scale(percent);
+  bool exact = true;
+  for (int i = 0; i < Fl::screen_count(); ++i)
+    exact = exact && Fl::screen_scale(i) == baseline[static_cast<std::size_t>(i)];
+  expect(exact, "100 percent is the screen's own scale again, without a rounding error");
+}
+
+// The vendored Fl_Input_ measures whole words at a fractional scale.
+void wrapped_text_stays_inside_its_field() {
+  struct Output final : Fl_Multiline_Output {
+    using Fl_Multiline_Output::Fl_Multiline_Output;
+    [[nodiscard]] int end_of_line(const int at) const { return line_end(at); }
+  };
+  const int previous = editor::current_editor_text_scale();
+  std::string text;
+  for (int i = 0; i < 60; ++i) text += "LayerE sends it on to a game. ";
+  for (const int percent : {100, 115, 130}) {
+    editor::kit::apply_text_scale(percent);
+    Fl_Double_Window window(700, 300, "Wrapped text fixture");
+    Output output(0, 0, 600, 300);
+    output.wrap(1);
+    output.value(text.c_str());
+    window.end();
+    window.show();
+    Fl::check();
+    window.make_current();
+    fl_font(output.textfont(), output.textsize());
+    const int room = output.w() - Fl::box_dw(output.box()) - 2;
+    double widest{};
+    int lines{};
+    for (int from = 0; from < output.size(); ++lines) {
+      const int to = output.end_of_line(from);
+      if (!expect(to > from, "every wrapped line holds a word")) break;
+      widest = std::max(widest, fl_width(output.value() + from, to - from));
+      from = to + 1;
+    }
+    expect(lines > 5 && widest <= room,
+           "wrapped lines fit their field at " + std::to_string(percent) + " percent: " +
+               std::to_string(widest) + " of " + std::to_string(room));
+  }
+  editor::kit::apply_text_scale(previous);
 }
 
 void options_preserves_view_text_scale() {
@@ -399,6 +445,7 @@ int main(const int argc, char **argv) {
       LAYERC_TEST_CASE(capture_exclusion_on_existing_and_new_windows),
       LAYERC_TEST_CASE(capture_exclusion_failure_and_recovery),
       LAYERC_TEST_CASE(text_scale_startup_and_keys),
+      LAYERC_TEST_CASE(wrapped_text_stays_inside_its_field),
       LAYERC_TEST_CASE(options_preserves_view_text_scale),
       LAYERC_TEST_CASE(contrast_mapping_and_desktop_listener),
       LAYERC_TEST_CASE(appearance_contrast_theme_sets_floors_aside),

@@ -140,6 +140,8 @@ public:
   // Turns Direct drag off (Esc in the editor, or Pick window starting);
   // false when it was not on.
   bool cancel_direct_drag();
+  // Whether the pointer is moving a bar in the local preview.
+  [[nodiscard]] bool preview_dragging() const noexcept { return preview && preview->dragging(); }
   // No bar can still take clicks for Direct drag: it is off, LayerD confirmed
   // the last off request, and the hub has proof that any session stopped
   // without that confirmation released it. Pick window starts only then.
@@ -172,6 +174,8 @@ public:
   void set_advanced_shown(bool shown);
   void report(StatusKind kind, std::string text,
               StatusVoice voice = StatusVoice::announced);
+  // Whether the open profile's changes autosave or still need Save.
+  [[nodiscard]] std::string edit_status() const;
   void set_capture_exclusion_warning(std::string_view warning);
   // Shows LayerD's current state; false while it does not answer.
   bool query_status();
@@ -349,7 +353,6 @@ private:
   // Clears the editor's own Direct drag state when its session ends.
   void forget_direct_drag();
   [[nodiscard]] const RemoteAnchor *remote_anchor(std::string_view panel_id) const;
-  [[nodiscard]] std::string edit_status() const;
   void changed(const std::optional<std::string> &error);
   friend class ProfilePage;
   friend class PanelPreview;

@@ -1035,6 +1035,30 @@ void escape_and_edit_end_reach_both_modes() {
   }
   confirm_off();
 
+  // The preview needs a wide window, which a small CI desktop does not allow.
+  if (GetSystemMetrics(SM_CXSCREEN) >= 1600 && GetSystemMetrics(SM_CYSCREEN) >= 1000) {
+    expect(enable(), "Direct drag turns on before a drag in the preview");
+    if (const auto path = drag_path(fixture)) {
+      auto &preview = *Access::preview(app);
+      const auto original = fixture.panel();
+      expect(preview.take_focus() && Fl::focus() == &preview, "the preview takes the keyboard");
+      expect(preview_event(preview, FL_PUSH, path->from_x, path->from_y) && preview.dragging(),
+             "a press on a bar starts a drag while Direct drag is on");
+      expect(preview_event(preview, FL_DRAG, path->x, path->y) && preview.dragging(),
+             "the drag goes on while the pointer moves");
+      expect(fixture.panel().anchor_x == path->moved.x && fixture.panel().anchor_y == path->moved.y &&
+                 fixture.panel() != original,
+             "the dragged bar follows the pointer");
+      const int previous_key = Fl::e_keysym;
+      Fl::e_keysym = FL_Escape;
+      expect(Fl::handle(FL_KEYDOWN, app.main_window()) == 1 && app.main_window()->shown() &&
+                 off() && !preview.dragging() && fixture.panel() == original,
+             "one Esc ends Direct drag and puts the dragged bar back");
+      Fl::e_keysym = previous_key;
+    }
+    confirm_off();
+  }
+
   app.command(editor::EditorCommand::tasks);
   auto *const tasks = Access::tasks_window(app);
   Fl_Window *chooser{};

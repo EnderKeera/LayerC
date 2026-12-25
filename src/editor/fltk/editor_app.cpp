@@ -242,7 +242,7 @@ void EditorApp::set_visual_status(std::string text) {
   }
   visual_text_ = std::move(text);
   if (visual_text_.empty()) {
-    daemon_text_ = "The connection to LayerD closed. Tools > LayerD status checks it again.";
+    daemon_text_ = "The connection to LayerD closed. LayerE connects again once LayerD runs.";
     daemon_state_ = "LayerD: disconnected";
     daemon_kind_ = StatusKind::warning;
     capability_text_.clear();

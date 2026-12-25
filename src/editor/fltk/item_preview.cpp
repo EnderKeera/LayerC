@@ -1,6 +1,7 @@
 #include "item_preview.hpp"
 
 #include "accessible_widgets.hpp"
+#include "kit/text_scale.hpp"
 #include "overlay_preview_draw.hpp"
 
 #include <FL/fl_draw.H>
@@ -46,17 +47,22 @@ namespace {
 }
 } // namespace
 
+double actual_size_scale() { return 1.0 / static_cast<double>(kit::text_zoom()); }
+
 std::pair<int, int> preview_offset(int width, int height, int panel_width,
-                                   int panel_height, double anchor_x, double anchor_y,
-                                   std::optional<core::PanelRect> focus) {
+                                   int panel_height, double scale, double anchor_x,
+                                   double anchor_y, std::optional<core::PanelRect> focus) {
   const auto rect = focus.value_or(core::PanelRect{});
-  return {axis_offset(width, panel_width, anchor_x, rect.left, rect.right, focus.has_value()),
-          axis_offset(height, panel_height, anchor_y, rect.top, rect.bottom, focus.has_value())};
+  const auto scaled = [scale](const int value) { return static_cast<int>(value * scale); };
+  return {axis_offset(width, scaled(panel_width), anchor_x, scaled(rect.left),
+                      scaled(rect.right), focus.has_value()),
+          axis_offset(height, scaled(panel_height), anchor_y, scaled(rect.top),
+                      scaled(rect.bottom), focus.has_value())};
 }
 
 std::pair<int, int> ItemPreview::paint_origin() const {
   const auto [dx, dy] = preview_offset(w(), h(), geometry_width_, geometry_height_,
-                                       anchor_x_, anchor_y_, focus_);
+                                       actual_size_scale(), anchor_x_, anchor_y_, focus_);
   return {x() + dx, y() + dy};
 }
 
@@ -66,7 +72,7 @@ void ItemPreview::draw() {
   // through the one shared drawing.
   draw_preview_backdrop(backdrop_, x(), y(), w(), h());
   const auto [left, top] = paint_origin();
-  draw_overlay_paint(paint_, left, top, 1.0);
+  draw_overlay_paint(paint_, left, top, actual_size_scale());
   fl_pop_clip();
 }
 

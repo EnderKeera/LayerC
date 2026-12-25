@@ -333,7 +333,9 @@ int EditorWindow::dispatch(int event, Fl_Window *window) {
     if (owner != owners.end()) {
       if ((*owner)->menu_key(event)) return 1;
       // The main window would close on Esc, so there the key ends only the mode.
-      if (ended_direct_drag && !Fl::grab() && !Fl::modal()) return 1;
+      // A bar being dragged in the preview still takes the key and goes back.
+      if (ended_direct_drag && !Fl::grab() && !Fl::modal() && !(*owner)->app_.preview_dragging())
+        return 1;
     }
   }
   // A character that no field took is still no shortcut, in any window.
@@ -398,6 +400,9 @@ void EditorMenus::configure_context(Fl_Menu_Button &menu, EditorMenuContext cont
     if (spec.command == EditorCommand::rename_profile ||
         spec.command == EditorCommand::rename_cooldown)
       return command_spec(EditorCommand::rename).shortcut;
+    // The item list takes these two itself, on every platform (panel_items_controls.cpp).
+    if (spec.command == EditorCommand::edit_item) return FL_F + 2;
+    if (spec.command == EditorCommand::remove_item) return FL_Delete;
     for (const auto &binding : editor_list_shortcuts())
       if (binding.command == spec.command && (binding.contexts & bit) != 0)
         return binding.shortcut;

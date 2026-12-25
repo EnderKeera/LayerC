@@ -877,6 +877,7 @@ std::vector<ShortcutHelpRow> shortcut_help() {
       {Group::list, "Delete", "Remove the selected panel item"},
       {Group::field_or_preview, "Up / Down", "Step the focused number (hold Shift for a larger step)"},
       {Group::field_or_preview, "Arrow keys", "Nudge the selected bar one target pixel (Shift: ten)"},
+      {Group::field_or_preview, "Esc", "Put a bar back while dragging it in the preview"},
       {Group::field_or_preview, "F4", "Open the focused drop-down"},
       {Group::field_or_preview, "Alt+Down", "Open the focused drop-down"},
       {Group::field_or_preview, "Tab", "Move to the next field"},

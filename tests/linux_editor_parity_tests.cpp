@@ -610,6 +610,17 @@ void parity_preview_drag_steps() {
              !app.session.can_undo() && !app.session.has_unsaved_changes(),
          "a drag back to its start restores the exact anchor and leaves no undo step");
 
+  (void)drag_event(app, FL_PUSH, start.x + 6, start.y + 2);
+  (void)drag_event(app, FL_DRAG, x + 6, y + 2);
+  expect(panel_of(app).anchor_x != original.anchor_x, "the drag to cancel has moved the panel");
+  expect(send(*Access::preview(app), FL_KEYDOWN, x + 6, y + 2, FL_Escape, FL_BUTTON1) == 1 &&
+             !Access::preview(app)->dragging(),
+         "Esc ends a preview drag");
+  (void)drag_event(app, FL_DRAG, x + 20, y + 5);
+  (void)drag_event(app, FL_RELEASE, x + 20, y + 5);
+  expect(panel_of(app) == original && !app.session.can_undo() && !app.session.has_unsaved_changes(),
+         "a drag cancelled by Esc puts the panel back, and the release leaves it there");
+
   (void)drag_event(app, FL_PUSH, start.x, start.y);
   (void)drag_event(app, FL_DRAG, x + 20, y + 5);
   (void)drag_event(app, FL_RELEASE, x, y);

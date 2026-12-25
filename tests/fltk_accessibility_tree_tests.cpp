@@ -495,6 +495,14 @@ void fltk_accessibility_actions() {
   turn();
   expect(!list.refill && list_calls == 1 && list.value() == 2,
          "selection rechecks the row after focus handlers");
+  (void)list.take_focus();
+  const a11y::Target whole{&list, a11y::TargetKind::widget, 0};
+  const a11y::Target current{&list, a11y::TargetKind::row, 2};
+  expect(a11y::focused(current) && !a11y::focused(whole),
+         "a focused list reports its current row");
+  list.deselect();
+  expect(list.value() == 0 && a11y::focused(whole) && !a11y::focused(current),
+         "a focused list without a current row reports itself");
 
   // A modal window stops steps aimed at another window.
   Fl_Window modal_window(600, 0, 200, 120, "Modal probe");

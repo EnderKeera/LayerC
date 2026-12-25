@@ -551,6 +551,8 @@ PanelItemDialog::PanelItemDialog(
   fill_sources(source);
   rebuild_show_items();
   update_fields();
+  if (owner_)
+    position(owner_->x() + (owner_->w() - w()) / 2, owner_->y() + (owner_->h() - h()) / 2);
   frame_->place();
   apply_editor_window_appearance(*this);
 }

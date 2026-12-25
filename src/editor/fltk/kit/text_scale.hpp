@@ -14,8 +14,14 @@ namespace layerc::editor {
 
 namespace kit {
 
-void multiply_screen_scales(float ratio);
+// The desktop's text size over the forms' own, and the editor's text size
+// choice. Both zoom every screen over its own scale.
+void set_desktop_text_scale(float ratio);
 void apply_text_scale(int percent);
+// Both together: how much larger than its screen's own scale the editor draws.
+[[nodiscard]] float text_zoom() noexcept;
+// Zooms one screen again after FLTK put its own scale back.
+void zoom_reset_screen(int screen);
 
 // Keep View zoom shortcuts inactive while Options or its alerts are modal.
 class TextScaleShortcutPause final {

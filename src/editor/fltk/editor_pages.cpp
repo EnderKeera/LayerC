@@ -222,7 +222,7 @@ void ProfilePage::build(FormBuilder &builder) {
   name_ = builder.input(285, 80, 340, "Profile name");
   FormBuilder::caption(*name_, "Profile &name");
   accessibility::set_accessible_description(
-      *name_, std::string("Edit offline. Save to publish changes and ask LayerD to reload. ") +
+      *name_, std::string("Changes autosave and ask LayerD to reload; a new profile needs Save once. ") +
                   visual_tab_note());
   if constexpr (windows_editor_keys) {
     profile_id_ = builder.input(660, 80, 370, "Profile ID");
@@ -767,7 +767,7 @@ void PanelPage::show(const layerc::core::GameProfile &profile,
   show_error(app_, *bar_height_, {});
   show_direct_drag(direct_drag_available_, direct_drag_enabled_);
   if (!selected) {
-    set_contrast({});
+    set_contrast({}, {});
     panel_fields_->deactivate();
     return;
   }
@@ -798,13 +798,16 @@ void PanelPage::update_contrast() {
   const auto border = parse_rgb(border_->value());
   const auto text = parse_rgb(text_color_->value());
   if (!fill || !background || !border || !text) return;
-  set_contrast(overlay_contrast_line(*fill, *background, *border, *text,
-                                     show_text_->value() != 0));
+  const auto line = [&](const bool show_text) {
+    return overlay_contrast_line(*fill, *background, *border, *text, show_text);
+  };
+  set_contrast(line(show_text_->value() != 0), line(true));
 }
 
-void PanelPage::set_contrast(const std::string &line) {
-  if (line == contrast_text_) return;
+void PanelPage::set_contrast(const std::string &line, const std::string &room) {
+  if (line == contrast_text_ && room == contrast_room_) return;
   contrast_text_ = line;
+  contrast_room_ = room;
   contrast_line_->copy_label(line.c_str());
   contrast_mark_->kind(line.empty() ? StatusKind::none : StatusKind::warning);
   if (line.empty()) {
