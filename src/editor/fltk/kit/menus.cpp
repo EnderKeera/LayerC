@@ -2,6 +2,7 @@
 
 #include "kit/access_keys.hpp"
 #include "kit/check_box.hpp"
+#include "kit/layout.hpp"
 #include "kit/metrics.hpp"
 #include "kit/painters.hpp"
 
@@ -17,6 +18,8 @@ namespace {
 int lead_inset() { return metric(Metric::margin); }
 int trail_inset() { return metric(Metric::gap_dialog); }
 int mark_width() { return metric(Metric::checkbox); }
+// The mark, then the space a check box leaves before its label.
+int mark_slot_width() { return check_label_offset(); }
 
 void set_font(const MenuLabel label) { fl_font(label.font, label.size); }
 
@@ -95,7 +98,7 @@ int menu_title_width(const MenuLabel label) {
 
 int menu_row_width(const MenuLabel label, const MenuRow &row, int &label_height) {
   const int width = measure_label(label, label_height) + lead_inset() + trail_inset() +
-                    (row.mark_slot ? mark_width() : 0);
+                    (row.mark_slot ? mark_slot_width() : 0);
   if (row.submenu) return width + mark_width();
   if (const auto *trailing = trailing_text(row))
     return width + trail_inset() + trailing_width(trailing);
@@ -126,7 +129,7 @@ void paint_menu_row(const EditorBounds &box, const MenuInk &ink, const MenuLabel
   int left = box.x + lead_inset(), right = box.x + box.width - trail_inset();
   if (row.mark_slot) {
     paint_mark(left, middle, row.mark, text, ink.accent);
-    left += mark_width();
+    left += mark_slot_width();
   }
   set_font(label);
   if (row.submenu) {

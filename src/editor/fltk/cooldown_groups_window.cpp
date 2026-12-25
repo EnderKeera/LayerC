@@ -4,6 +4,7 @@
 #include "profile_mutations.hpp"
 
 #include "appearance_window.hpp"
+#include "accessible_widgets.hpp"
 #include "editor_accessibility.hpp"
 #include "editor_scroll.hpp"
 #include "editor_style.hpp"
@@ -189,7 +190,7 @@ private:
     int members_view = labels_.empty()
         ? 0 : members_height(inner_w, std::min(visible_member_rows, labels_.size()));
     fl_font(FL_HELVETICA, kit::body());
-    const int caption = fl_height();
+    const int caption = kit::caption_height();
     int right_h = form_h + gap + caption + members_view;
     int browser_h = std::max(4 * metric(Metric::list_row), right_h - caption - gap - control);
     int left_h = browser_h + caption + gap + control;
@@ -210,6 +211,8 @@ private:
     }
     if (layout) {
       groups_->labelsize(kit::body());
+      kit::caption_above(*groups_);
+      kit::caption_above(*members_scroll_);
       groups_->resize(x, y + caption, left_w, browser_h);
       add_->labelsize(kit::body());
       remove_->labelsize(kit::body());
@@ -385,6 +388,14 @@ void CooldownGroupsDialog::load() {
        charges, recovery, retrigger}) {
     if (selected) field->activate(); else field->deactivate();
   }
+  auto &remove_group = *content_->remove_;
+  if (selected) remove_group.activate();
+  else {
+    // Removing the last group disables the button that has the focus.
+    if (Fl::focus() == &remove_group) content_->add_->take_focus();
+    remove_group.deactivate();
+  }
+  accessibility::describe_with_tooltip(remove_group, selected ? "" : "Add a group first.");
   for (auto *member : members) {
     member->value(0);
     if (selected) member->activate(); else member->deactivate();

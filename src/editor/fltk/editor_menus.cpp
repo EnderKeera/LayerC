@@ -387,6 +387,9 @@ void EditorMenus::configure_context(Fl_Menu_Button &menu, EditorMenuContext cont
     case EditorCommand::rename_cooldown: return "Re&name";
     case EditorCommand::delete_cooldown: return "Re&move...";
     case EditorCommand::cooldown_groups: return "Edit gr&oups...";
+    case EditorCommand::delete_binding: return "&Remove";
+    case EditorCommand::add_panel: return "&Add";
+    case EditorCommand::delete_panel: return "&Remove...";
     default: return spec.label;
     }
   };

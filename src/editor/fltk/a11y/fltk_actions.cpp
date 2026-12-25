@@ -176,9 +176,15 @@ bool toggle(const Target &target) {
 
 bool grab_focus(const Target &target) {
   auto *widget = target.widget;
-  if (widget == nullptr || !showing(target) || !enabled(target) ||
-      target.kind == TargetKind::menu_item)
-    return false;
+  if (widget == nullptr || !showing(target) || !enabled(target)) return false;
+  if (target.kind == TargetKind::menu_item) {
+    // An open menu's focus is its highlighted row; no callback runs for it.
+    if (popup_owner() != widget ||
+        !popup_highlight(static_cast<Fl_Menu_ &>(*widget), target.index))
+      return false;
+    notify_changed();
+    return true;
+  }
   // take_focus() runs unfocus/focus handlers that may open a modal; like every
   // action, it runs from FLTK's loop rather than inside this call.
   const bool accepted = target.kind == TargetKind::row || widget->visible_focus();

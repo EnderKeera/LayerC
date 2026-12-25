@@ -465,6 +465,8 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
   const int margin = kit::metric(Metric::margin);
   const int mark = kit::metric(Metric::checkbox);
   const int trail = kit::metric(Metric::gap_dialog);
+  // The mark, then the space a check box leaves before its label.
+  const int slot = mark + kit::metric(Metric::gap_dialog);
   Fl_Group::current(&document);
   editor::EditorChoice marked(120, 95, 100, kit::metric(Metric::combo_height));
   editor::EditorChoice plain(120, 130, 100, kit::metric(Metric::combo_height));
@@ -548,6 +550,7 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
             marked_label_x = label->first;
           }
           expect(label->first == *common, name + " plain/toggle/radio labels share one start");
+          expect(label->first >= row.x + margin + slot, name + " a mark does not touch the text");
         }
         const EditorBounds square{row.x + margin, row.y, mark, row.height};
         if (index == 2)
@@ -571,7 +574,7 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
                                   static_cast<Fl_Fontsize>(body)};
       const int with_slot = kit::menu_row_width(widest, {.mark_slot = true}, height);
       const int without_slot = kit::menu_row_width(widest, {}, height);
-      expect(popup.w() - 2 * edge >= with_slot && with_slot - without_slot == mark,
+      expect(popup.w() - 2 * edge >= with_slot && with_slot - without_slot == slot,
              name + " popup width measures the level gutter on the widest plain row");
     }};
     probe.track([&] { editor::track_editor_popup(marked); });
@@ -589,10 +592,10 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
         const auto row = local_row(popup, *bounds);
         const auto label = glyph_span(pixels, row, 0, row.x + row.width);
         expect(label.has_value() && marked_label_x.has_value() &&
-                   label->first == *marked_label_x - mark,
-               name + " unmarked level has no gutter (labels start one mark width earlier)");
+                   label->first == *marked_label_x - slot,
+               name + " unmarked level has no gutter (labels start one gutter earlier)");
       }
-      expect(marked_width > 0 && popup.w() == marked_width - mark,
+      expect(marked_width > 0 && popup.w() == marked_width - slot,
              name + " unmarked popup is exactly one gutter narrower");
     }};
     probe.track([&] { editor::track_editor_popup(plain); });
@@ -948,7 +951,8 @@ void windows_fltk_nested_menu_uia() {
     const auto size = uia::find(*api.automation, *root, L"Text size");
     const auto first = uia::find(*api.automation, *root, L"100 %");
     const auto prior = uia::find(*api.automation, *root, L"Profile name");
-    if (!view || !size || !first || !prior) return;
+    const auto toggle = uia::find(*api.automation, *root, L"Show advanced settings");
+    if (!view || !size || !first || !prior || !toggle) return;
     const auto pattern = [](IUIAutomationElement &element) {
       uia::Ref<IUIAutomationExpandCollapsePattern> expansion;
       uia::ok(element.GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
@@ -987,6 +991,19 @@ void windows_fltk_nested_menu_uia() {
         !expect(uia::wait_for([&] {
           return parent_open() && expanded(*size_pattern, false) && offscreen(*first, true);
         }), "View opens without exposing the Text size rows")) return;
+    // UI Automation focuses an element before it expands it, so a row that is
+    // not highlighted yet takes another path than one the keyboard reached.
+    if (!uia::ok(size_pattern->Expand(), "UIA opens Text size before any row is highlighted") ||
+        !expect(uia::wait_for(child_open), "the first Expand opens Text size and keeps View open")) return;
+    if (!uia::ok(size_pattern->Collapse(), "UIA collapses Text size again")) return;
+    expect(uia::wait_for(child_closed), "View stays open after the first Collapse");
+    if (!uia::ok(toggle->SetFocus(), "UIA focuses another row of the open menu")) return;
+    expect(uia::wait_for([&] { return parent_open() && has_focus(*toggle); }),
+           "UIA SetFocus highlights the row and keeps View open");
+    // FLTK gives the focus back to the menu, and reports the loss as a press far
+    // off the screen.
+    const auto refocus = +[](void *data) { (void)::SetFocus(static_cast<HWND>(data)); };
+    expect(Fl::awake(refocus, hwnd) == 0, "queue the focus change to the editor window");
     popup_key(end);
     expect(uia::wait_for(child_closed), "End selects the last View item without opening it");
     if (!uia::ok(size_pattern->Expand(), "UIA opens the visible Text size submenu") ||

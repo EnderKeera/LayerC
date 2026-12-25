@@ -480,13 +480,16 @@ the File menu, Undo and Redo in the Edit menu.
   work area and moved up to stay inside it, and a smaller window scrolls
   rather than overlap. An error, reason or notice that appears during an edit
   grows only a window that showed all its content; one the user made smaller
-  scrolls, and none of them changes the minimum width.
+  scrolls, and none of them changes the minimum width. While it scrolls, the
+  content keeps its right margin beside the scroll bar.
 - **The preview corner** is as wide as slot 3 and sits right over it; it
   frames the target at its own shape (1920 × 1080 without a live game) with
   the Actual size bar under the frame. The FLTK positioning caption fits
   inside the target frame: it shortens the title before dropping to the
   dimensions alone, is omitted when even that cannot fit, and the full
-  target stays in the tooltip and accessible description.
+  target stays in the tooltip and accessible description. A bar's text
+  shrinks with the bar in the frame; below 5 px it is left out, and the
+  Actual size bar shows it whole.
 - **Slots keep their place.** A kind with no group for a slot leaves it empty,
   so the look stays under the preview. Each overlay kind fills the same slots:
   [Overlay](#overlay) has the kinds, the [Layout
@@ -514,7 +517,8 @@ Fields stop at `win-field-cap` (480); the timing label is `win-timing-label`
 (84); the status strip is `win-status-strip` (28) at the bottom. Single-line
 edits center their text vertically, and row labels share the row height
 (`kit::RowLabel`; Win32 `DialogLayout::row_label`, `SS_CENTERIMAGE`). A
-number field's error line takes room only while it shows.
+number field's error line takes room only while it shows. A caption above a
+control keeps 4 px (half of `win-gap-dialog`) between its text and the control.
 
 ### Size and spacing tokens
 
@@ -1129,7 +1133,9 @@ View, Tools, Help. Items take `button_hover` under the pointer.
 - **Shortcuts** sit right-aligned in each item, in `secondary`.
 - **System and contrast themes:** hover draws an `accent` outline and
   keeps the fill unless System has an authored Hover.
-- **Drop-down menus:** LayerE draws outlined flat boxes on both platforms.
+- **Drop-down menus:** LayerE draws outlined flat boxes on both platforms. A
+  check mark or radio dot keeps 8 px (`win-gap-dialog`) before the text, as a
+  check box does.
 - **Text:** `text`, in the body style.
 
 The consumer supplies the menu titles and their commands.

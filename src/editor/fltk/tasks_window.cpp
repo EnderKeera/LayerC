@@ -181,7 +181,7 @@ private:
   int place(int x, int y, int w, int h, bool layout) const {
     const int gap = metric(Metric::gap_dialog), control = metric(Metric::control_height);
     fl_font(FL_HELVETICA, kit::body());
-    const int caption = fl_height();
+    const int caption = kit::caption_height();
     const int visible = static_cast<int>(std::clamp(task_count_, minimum_rows, maximum_rows));
     const int list_natural = visible * metric(Metric::list_row);
     const int detail_inset = Fl::box_dw(detail_->box());
@@ -194,6 +194,7 @@ private:
     const int extra = layout ? std::max(0, h - natural) : 0;
     if (layout) {
       list_->labelsize(kit::body());
+      kit::caption_above(*list_);
       list_->column_widths(columns_.data());
       list_->resize(x, y + caption, w, list_natural + extra);
       detail_->labelsize(kit::body());
@@ -396,7 +397,8 @@ void TasksWindow::refresh() {
                                            : "No eligible windows detected. Show all windows includes "
                                              "hidden and untitled windows.";
   } else {
-    message = std::to_string(tasks_.size()) + " windows detected.";
+    message = tasks_.size() == 1 ? "1 window detected."
+                                 : std::to_string(tasks_.size()) + " windows detected.";
   }
   // On Wayland the scan sees XWayland clients only; say so, never imply all.
   if (!actions_.scan) {

@@ -168,7 +168,8 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
     target = input(0, 0, 245, "Action target");
     key_label(*target, "A&ction target");
     value = input(0, 0, 325, "Typed JSON value (expressions kept)");
-    key_label(*value, "Typed JSON val&ue (expressions kept)");
+    // Short, so that it does not set the label column; the spoken name says more.
+    key_label(*value, "JSON val&ue");
     repeating = check(0, 0, 170, "Repeatin&g timer");
     action_fields->end();
     properties->end();
@@ -485,8 +486,9 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
     const bool edit = basic_lock.empty();
     // Pending fields stay readable when their automation or rule has gone.
     const auto edited = pending == Pending::basic ? pending_base.selection : selection;
-    for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{automations, nodes, palette, apply})
+    for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{automations, nodes, palette})
       enable(*widget, edit);
+    enable(*apply, edit && edited.automation >= 0);
     enable(*name, edit && edited.automation >= 0);
     enable(*enabled, edit && edited.automation >= 0);
     enable(*properties, edit && edited.rule >= 0);
@@ -496,7 +498,9 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
     if (retry) enable(*retry, selection.automation >= 0 && !document.path().empty());
     enable(*json, json_lock.empty());
     enable(*json_validate, json_lock.empty());
-    for (auto *locked : {apply, remove, erase}) accessibility::describe_with_tooltip(*locked, basic_lock);
+    for (auto *locked : {remove, erase}) accessibility::describe_with_tooltip(*locked, basic_lock);
+    accessibility::describe_with_tooltip(
+        *apply, edit && edited.automation < 0 ? "Create an automation first." : basic_lock);
     accessibility::describe_with_tooltip(*json_validate, json_lock);
     for (const auto &[label, field] : keyed_labels) enable(*label, field->active() != 0);
 

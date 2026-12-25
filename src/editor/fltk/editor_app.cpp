@@ -417,7 +417,7 @@ void EditorApp::selection_changed(Fl_Widget *widget) {
     cooldown_id_.clear(); panel_id_.clear(); binding_index_ = -1;
     cooldown_groups_shown_ = true; cooldown_groups_driven_ = false;
     refresh();
-    report(StatusKind::success, "Profile loaded. Changes autosave; new profiles need Save once.");
+    report(StatusKind::success, profile_loaded_status);
     return;
   }
   if (!apply_fields()) { fill_lists(); return; }

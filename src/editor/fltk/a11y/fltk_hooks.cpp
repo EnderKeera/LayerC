@@ -43,6 +43,10 @@ bool popup_expanded(const Fl_Menu_ &owner, int index) {
   return installed.expanded && installed.expanded(owner, index);
 }
 
+bool popup_highlight(Fl_Menu_ &owner, int index) {
+  return installed.highlight && installed.highlight(owner, index);
+}
+
 std::uint64_t popup_revision(const Fl_Menu_ &owner) {
   return installed.revision ? installed.revision(owner) : 0;
 }

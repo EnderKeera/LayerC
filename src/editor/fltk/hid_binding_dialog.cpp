@@ -373,7 +373,10 @@ class HidBindingDialog final : public kit::DialogWindow {
 
     [[nodiscard]] int place(const int x, const int y, const int w, const bool apply) const {
       fl_font(FL_HELVETICA, kit::body());
-      const int caption = fl_height();
+      const int line = fl_height(), caption = kit::caption_height();
+      if (apply)
+        for (Fl_Widget *field : std::initializer_list<Fl_Widget *>{devices_, slot_, threshold_, hysteresis_})
+          kit::caption_above(*field);
       const int gap = kit::metric(kit::Metric::gap_dialog);
       const int control = kit::metric(kit::Metric::control_height);
       const int glyph = kit::metric(kit::Metric::status_glyph);
@@ -397,7 +400,7 @@ class HidBindingDialog final : public kit::DialogWindow {
       put(listen_, x + refresh_w + gap, cy, kit::button_width(listen_label), control);
       cy += control + gap;
       const int status_w = w - indent;
-      const int status_h = std::max(glyph, std::max(2 * caption,
+      const int status_h = std::max(glyph, std::max(2 * line,
                                        kit::wrapped_height(status_probe, status_w)));
       put(status_mark_, x, cy, glyph, status_h);
       put(status_, x + indent, cy, status_w, status_h);

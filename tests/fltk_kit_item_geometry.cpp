@@ -1,4 +1,9 @@
 #include "fltk_kit_geometry_fixture.hpp"
+#include "fltk_pixel_capture.hpp"
+
+#include <cmath>
+
+using layerc::test::fltk_pixels::Pixels;
 
 namespace {
 void item_preview_layout(editor::PanelItemDialog &item) {
@@ -106,6 +111,38 @@ void item_preview_description(const core::GameProfile &profile) {
   preview.draw();
   expect(editor::overlay_paint_draw_call_count() > before,
          "the item preview draws through the shared overlay painter");
+}
+
+// The preview shows a whole target in a small frame. A bar's text shrinks with the
+// bar, and is left out where it could only smear over it.
+void preview_text_stays_on_its_bar() {
+  constexpr std::uint32_t backdrop = 0x202020;
+  constexpr int left = 20, top = 40, bar_width = 360, bar_height = 30;
+  editor::OverlayPreviewPaint paint;
+  paint.ops.push_back({.kind = editor::OverlayPreviewOp::Kind::text, .width = bar_width,
+                       .height = bar_height, .rgb = 0xffffff, .text = "Ready gyp", .font_px = 19});
+  const auto ink_rows = [&](const double scale) {
+    const Pixels pixels(400, 120, [&](Fl_Image_Surface &) {
+      fl_color(fl_rgb_color(backdrop >> 16U, (backdrop >> 8U) & 0xffU, backdrop & 0xffU));
+      fl_rectf(0, 0, 400, 120);
+      editor::draw_overlay_paint(paint, left, top, scale);
+    });
+    std::pair<int, int> rows{120, -1};
+    for (int y = 0; y < pixels.height(); ++y)
+      for (int x = 0; x < pixels.width(); ++x)
+        if (pixels.at(x, y) != pixels.at(0, 0))
+          rows = {std::min(rows.first, y), std::max(rows.second, y)};
+    return rows;
+  };
+  // A 1920 px target in a frame 260 px wide leaves this bar 4 px high.
+  expect(ink_rows(260.0 / 1920.0).second < 0, "text too small to read is not drawn over its bar");
+  for (const double scale : {.4, .6, 1.0}) {
+    const auto rows = ink_rows(scale);
+    expect(rows.second >= 0 && rows.first >= top &&
+               rows.second < top + static_cast<int>(std::ceil(bar_height * scale)),
+           "text stays inside its bar at scale " + std::to_string(scale) + ": rows " +
+               std::to_string(rows.first) + " to " + std::to_string(rows.second));
+  }
 }
 
 // N8: the item being edited is framed in the well and its readability
@@ -531,6 +568,7 @@ void fltk_kit_item_geometry() {
   show_and_inspect(item);
   item_preview_layout(item);
   item_preview_description(profile);
+  preview_text_stays_on_its_bar();
   item_preview_framing(profile);
   add_item_field_layout(profile);
   edit_item_refusal(profile);

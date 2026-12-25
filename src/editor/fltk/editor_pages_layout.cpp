@@ -173,6 +173,7 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
     const int list_h = std::max(3 * text_line_height(panels_), kit::scaled(84));
     const int left = flow.x() + flow.width() - button_width;
     const int top = flow.y() + reserve;
+    if (flow.commit()) kit::caption_above(*panels_);
     flow.place(panels_, flow.x(), top, flow.width() - button_width - gap(), list_h);
     flow.place(add_button_, left, top, button_width, control_h());
     flow.place(remove_button_, left, top + row_pitch(), button_width, control_h());

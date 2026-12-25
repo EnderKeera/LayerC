@@ -74,6 +74,13 @@ int button_width(const char *label) {
 int check_label_offset() noexcept { return metric(Metric::checkbox) + metric(Metric::gap_dialog); }
 int check_ring_margin() noexcept { return 2 * metric(Metric::focus_width); }
 
+int caption_gap() noexcept { return metric(Metric::gap_dialog) / 2; }
+int caption_height() { return fl_height() + caption_gap(); }
+void caption_above(Fl_Widget &control) {
+  control.align(FL_ALIGN_TOP_LEFT);
+  control.vertical_label_margin(caption_gap());
+}
+
 RowLabel::RowLabel(const char *text, Fl_Widget &buddy) : Fl_Box(0, 0, 0, 0), buddy_(&buddy) {
   copy_label(text);
   align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);

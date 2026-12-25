@@ -16,6 +16,8 @@ bool window_is_local_only(Fl_Window &window) {
 #endif
 }
 
+bool window_has_system_focus(Fl_Window &) { return false; }
+
 std::optional<std::pair<int, int>> window_screen_origin(Fl_Window &window) {
   if (!window.shown()) return std::nullopt;
   auto *display = fl_x11_display();

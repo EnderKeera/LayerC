@@ -415,6 +415,12 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
     HRESULT status = S_OK;
     switch (action.kind) {
     case ActionKind::focus: {
+      // A menu row is highlighted inside its open menu. Moving the window focus
+      // for it would end that menu.
+      if (target->kind == TargetKind::menu_item) {
+        if (!grab_focus(*target)) status = UIA_E_INVALIDOPERATION;
+        break;
+      }
       const auto found = hosts.find(context->window);
       const HWND handle = found != hosts.end() ? found->second.handle : nullptr;
       if (handle != nullptr) {

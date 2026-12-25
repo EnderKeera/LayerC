@@ -19,6 +19,8 @@ Fl_Color rgb(const std::uint32_t value) {
 
 std::size_t draw_calls = 0;
 
+constexpr int smallest_preview_text = 5;
+
 std::array<std::uint32_t, 3> backdrop_stops(const PreviewBackdropKind kind) {
   return kind == PreviewBackdropKind::bright ? preview_backdrop_bright
                                              : preview_backdrop_dark;
@@ -88,7 +90,7 @@ bool preview_text_is_cut(const OverlayPreviewPaint &paint,
   const Fl_Font face = paint.face == OverlayPreviewFace::monospace
                            ? FL_COURIER
                            : FL_HELVETICA_BOLD;
-  fl_font(face, std::max(8, static_cast<int>(op.font_px * scale)));
+  fl_font(face, std::max(smallest_preview_text, static_cast<int>(op.font_px * scale)));
   return preview_text_plan(paint.text_bound, op.text,
                            std::max(op.width, 1))
       .cut;
@@ -120,7 +122,11 @@ void draw_overlay_paint(const OverlayPreviewPaint &paint, const int left,
       else fl_rect(op_left, op_top, width, height);
       break;
     case OverlayPreviewOp::Kind::text: {
-      fl_font(face, std::max(8, static_cast<int>(op.font_px * scale)));
+      // Text shrinks with its bar. Below a readable size it would only smear
+      // over the bar; the Actual size strip shows it whole.
+      const int size = static_cast<int>(op.font_px * scale);
+      if (size < smallest_preview_text) break;
+      fl_font(face, size);
       // Both overlays bound text at the full text rectangle (DrawTextW's
       // RECT, the X11/Wayland clip). Centring in it matches the previous
       // inset box, so text that fits draws unchanged.

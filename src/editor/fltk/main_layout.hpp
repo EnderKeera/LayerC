@@ -20,6 +20,8 @@ public:
   // Sets the label column from the widest visible label among `fields`, at
   // least `minimum` wide so slots keep one column at the usual text.
   void label_column(std::initializer_list<Fl_Widget *> fields, int minimum = 0);
+  // The widest label right of a pair's middle, so the right fields line up too.
+  void right_labels(std::initializer_list<Fl_Widget *> fields);
   // A section heading on a row of its own.
   void heading(Fl_Widget *widget);
 
@@ -73,6 +75,7 @@ private:
   int y_{};
   int width_{};
   int label_col_{};
+  int right_label_col_{};
   int required_width_{};
   int bottom_{};
   bool commit_{true};

@@ -173,7 +173,7 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   if (session.is_draft())
     report(StatusKind::information, new_profile_status);
   else if (session.has_document())
-    report(StatusKind::success, "Profile loaded. Explicit Save applies changes.");
+    report(StatusKind::success, profile_loaded_status);
   else
     report(StatusKind::failure,
            "No readable profiles. Press + to add one, or import a pack. " + session.profiles().error);

@@ -100,7 +100,9 @@ struct AutomationControls {
 
 private:
   Extent place_basic(int x, int y, int width, bool commit) const;
-  void place_basic_fields(RowFlow &flow, int x, bool commit) const;
+  void place_basic_fields(RowFlow &flow, int x, bool with_view, bool commit) const;
+  void basic_columns(RowFlow &flow, bool with_view) const;
+  [[nodiscard]] bool basic_splits(int width) const;
   Extent place_advanced(int x, int y, int width, bool commit) const;
   Extent place_simulation(int x, int y, int width, bool commit) const;
   Extent place_live(int x, int y, int width, bool commit) const;

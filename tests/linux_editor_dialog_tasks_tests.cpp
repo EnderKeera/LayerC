@@ -334,12 +334,12 @@ void tasks_selection_error_lifecycle() {
   second.window = 202;
   second.title = "Second game";
   second.executable_name = "second.exe";
-  bool fail_scan = false;
+  bool fail_scan = false, one_window = false;
   unsigned used = 0;
   editor::TasksWindow::Actions actions;
   actions.scan = [&](std::string &error) {
     if (fail_scan) error = "scan boom";
-    return std::vector{first, second};
+    return one_window ? std::vector{first} : std::vector{first, second};
   };
   actions.use = [&](const editor::TaskCandidate &, bool) { ++used; };
   editor::TasksWindow tasks(std::move(actions));
@@ -421,6 +421,9 @@ void tasks_selection_error_lifecycle() {
   use->do_callback();
   expect(used == 3 && status_is("2 windows detected."),
          "programmatic activation of a row clears the no-row failure before Use runs");
+  one_window = true;
+  tasks.refresh();
+  expect(status_is("1 window detected."), "one window is counted in the singular");
   tasks.hide();
 }
 

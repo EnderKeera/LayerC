@@ -183,7 +183,7 @@ private:
     const int combo = metric(Metric::combo_height), section = metric(Metric::section_gap);
     const int row_gap = metric(Metric::row_pitch) - control;
     fl_font(FL_HELVETICA, kit::body());
-    const int caption = fl_height();
+    const int caption = kit::caption_height();
     const int left_w = std::max(1, (w - section) * 550 / 970);
     const int right_x = x + left_w + section;
     const int right_w = std::max(1, w - left_w - section);
@@ -197,6 +197,10 @@ private:
     const int status_h = std::max(metric(Metric::status_glyph),
                                   Fl::box_dh(outcome_->box()) + kit::wrapped_height(status_text_.c_str(), status_w));
     if (layout) {
+      for (int i = 0; i < children(); ++i)
+        if (auto &control_above = *child(i); (control_above.align() & FL_ALIGN_TOP) &&
+                                             !(control_above.align() & FL_ALIGN_INSIDE))
+          kit::caption_above(control_above);
       int ly = y;
       const int rescan_w = kit::button_width("Rescan windows");
       target_->resize(x, ly + caption, std::max(1, left_w - rescan_w - gap), combo);

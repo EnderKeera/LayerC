@@ -299,7 +299,20 @@ void linux_editor_cooldown_group_dialog_transactions() {
     expect(save_button && cancel_button && save_button->x() < cancel_button->x() &&
                save_button->y() == cancel_button->y(),
            "the groups footer orders Save groups before Cancel on one row");
-    find_button(dialog, "&Add group")->do_callback();
+    auto *add_group = find_button(dialog, "&Add group");
+    auto *remove_group = find_button(dialog, "&Remove group");
+    expect(!remove_group->active() &&
+               editor::accessibility::accessible_description(*remove_group) == "Add a group first.",
+           "without a group, Remove group is off and says why");
+    add_group->do_callback();
+    expect(remove_group->active() &&
+               editor::accessibility::accessible_description(*remove_group).empty(),
+           "a group turns Remove group on");
+    remove_group->take_focus();
+    remove_group->do_callback();
+    expect(!remove_group->active() && Fl::focus() == add_group,
+           "removing the last group turns Remove group off and moves the focus to Add group");
+    add_group->do_callback();
     dialog.mode->value(1); dialog.mode->do_callback();
     dialog.duration->value("nan");
     save_button->do_callback();

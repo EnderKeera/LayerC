@@ -56,6 +56,9 @@ struct EditorRowTarget {
 inline constexpr const char *new_profile_status =
     "New unsaved profile. Enter an executable name or path.";
 
+inline constexpr const char *profile_loaded_status =
+    "Profile loaded. Changes autosave; new profiles need Save once.";
+
 struct EditorCommandSpec {
   EditorCommand command;
   const char *menu_path;     // nullptr when not in the menu bar

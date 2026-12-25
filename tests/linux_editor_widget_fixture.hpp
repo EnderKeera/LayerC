@@ -203,6 +203,7 @@ void sidebar_lists_stay_put_while_the_content_scrolls();
 void main_captions_follow_the_labels_override();
 void main_title_speaks_the_ampersand();
 void scrolling_to_the_end_keeps_the_margin();
+void a_stored_profile_opens_with_the_autosave_status();
 void drag_hint_names_what_the_window_shows();
 void parity_new_cooldown_commands();
 void parity_charges_field_steps();

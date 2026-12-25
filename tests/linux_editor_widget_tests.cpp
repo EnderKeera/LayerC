@@ -10,6 +10,7 @@
 #include <vector>
 #include "layerc/core/types.hpp"
 #include "kit/metrics.hpp"
+#include "platform/hid_binding_capture.hpp"
 #include "profile_mutations.hpp"
 
 void linux_editor_accessibility_tree_rows();
@@ -442,6 +443,32 @@ void menus_follow_document_history_and_context() {
   expect((menu_item(context, "De&lete...").flags & FL_MENU_DIVIDER) &&
              (menu_item(context, "&Save").flags & FL_MENU_DIVIDER),
          "profile context separates row actions, Save and transfers");
+  // The row is the object, so its commands drop the noun, and they are the bar's
+  // whole group in the bar's order.
+  const auto rows_of = [&](const editor::EditorMenuContext list) {
+    editor::EditorAppTestAccess::menus(app)->configure_context(context, list, true);
+    std::vector<std::string> rows;
+    std::string keys;
+    for (int i = 0; i + 1 < context.size(); ++i) {
+      const std::string label = context.menu()[i].label() ? context.menu()[i].label() : "";
+      const auto key = Fl_Widget::label_shortcut(label.c_str());
+      expect(key != 0 && keys.find(static_cast<char>(key)) == std::string::npos,
+             "a context menu row has its own access key: " + label);
+      keys += static_cast<char>(key);
+      rows.push_back(label);
+      std::erase(rows.back(), '&');
+    }
+    return rows;
+  };
+  expect(rows_of(editor::EditorMenuContext::panels) ==
+             std::vector<std::string>{"Add", "Remove...", "Choose colors...", "Position on window"},
+         "a panel offers every command of Edit > Panels, without the noun");
+  std::vector<std::string> binding_rows{"Add key", "Add mouse", "Capture key...", "Remove"};
+  if (editor::hid_binding_capture_available())
+    binding_rows.insert(binding_rows.end() - 1, "HID binding...");
+  expect(rows_of(editor::EditorMenuContext::bindings) == binding_rows,
+         "a binding offers every command of Edit > Bindings, without the noun");
+  editor::EditorAppTestAccess::menus(app)->configure_context(context, editor::EditorMenuContext::profiles, true);
   Fl::focus(editor::EditorAppTestAccess::cooldown_name(app));
   activate_menu(context, "R&ename");
   {
@@ -1359,6 +1386,7 @@ int main() {
   LAYERC_TEST_CASE(main_captions_follow_the_labels_override),
   LAYERC_TEST_CASE(main_title_speaks_the_ampersand),
   LAYERC_TEST_CASE(scrolling_to_the_end_keeps_the_margin),
+  LAYERC_TEST_CASE(a_stored_profile_opens_with_the_autosave_status),
   LAYERC_TEST_CASE(drag_hint_names_what_the_window_shows),
   LAYERC_TEST_CASE(parity_new_cooldown_commands),
   LAYERC_TEST_CASE(parity_charges_field_steps),

@@ -691,7 +691,7 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        +[](const EditorApp &app) { return app.panel_index().has_value(); },
        +[](EditorApp &app) { app.panel_page_->choose_colors(); }},
       {EditorCommand::position, "&Edit/Pane&ls/&Position on window",
-       "&Position on window", 0, 0, 0, 0, 0,
+       "&Position on window", 0, 0, 0, panels, 0,
        +[](const EditorApp &app) { return app.session.has_document(); },
        +[](EditorApp &app) {
          if (!app.session.has_document()) {

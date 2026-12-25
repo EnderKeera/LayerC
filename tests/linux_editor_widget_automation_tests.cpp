@@ -2,6 +2,7 @@
 #include "accessible_widgets.hpp"
 #include "automation_graph.hpp"
 #include "kit/access_keys.hpp"
+#include "kit/layout.hpp"
 
 #include <FL/Fl_Scrollbar.H>
 
@@ -78,6 +79,46 @@ void automation_views_fit_the_minimum_width(editor::EditorApp &app) {
              close->y() + close->h() == tall - editor::kit::metric(editor::kit::Metric::margin),
          "a grown Automation window keeps its size between views, with Close at its bottom right");
   select_automation_view(app, 0);
+}
+
+// A field's caption is a box with the same name, so it must not stand in for it.
+Fl_Widget *automation_field(Fl_Group &group, const std::string_view name) {
+  for (int i = 0; i < group.children(); ++i) {
+    auto *child = group.child(i);
+    if (!dynamic_cast<editor::kit::RowLabel *>(child) &&
+        (visible_text(*child) == name ||
+         editor::accessibility::accessible_name(*child) == std::string(name)))
+      return child;
+    if (auto *nested = child->as_group())
+      if (auto *found = automation_field(*nested, name)) return found;
+  }
+  return nullptr;
+}
+
+// The Basic view's fields start in one column, and so do the right fields of its
+// pairs, whether the lists stand beside the properties or above them.
+void automation_fields_line_up(editor::EditorApp &app) {
+  auto &window = *editor::EditorAppTestAccess::automation_window(app);
+  const int minimum = window.w(), height = window.h();
+  const auto left_of = [&](const char *label) {
+    const auto *field = automation_field(window, label);
+    return expect(field && field->visible_r(), label + std::string(" is on the Basic view")) ? field->x() : -1;
+  };
+  for (const int width : {minimum, std::max(minimum, editor::kit::scaled(1200))}) {
+    window.size(width, height);
+    Fl::check();
+    const std::string here = " at " + std::to_string(window.w());
+    const int left = left_of("Rule id"), right = left_of("Event");
+    for (const char *label : {"Automation name", "Node palette", "Source filter", "Action kind",
+                              "Typed JSON value (expressions kept)"})
+      expect(left_of(label) == left, label + (" starts in the left field column" + here) + ": " +
+                                         std::to_string(left_of(label)) + ", " + std::to_string(left));
+    for (const char *label : {"Priority", "Action target"})
+      expect(left_of(label) == right, label + (" starts in the right field column" + here) + ": " +
+                                          std::to_string(left_of(label)) + ", " + std::to_string(right));
+  }
+  window.size(minimum, height);
+  Fl::check();
 }
 
 // The access keys of the visible, active controls in alphabetical order, one
@@ -175,8 +216,15 @@ void automation_empty_lists_transition() {
   expect(painted && painted->painted_text().data() == editor::editor_empty_list_text().data() &&
              painted->painted_text().size() == editor::editor_empty_list_text().size(),
          "the Automations list shares the empty-state painted text");
+  auto &apply = automation_control<Fl_Button>(app, "Apply properties");
+  const auto apply_says = [&](const std::string_view reason) {
+    return editor::accessibility::accessible_description(apply) == reason;
+  };
+  expect(!apply.active() && apply_says("Create an automation first."),
+         "without an automation, Apply properties is off and says why");
   automation_control<Fl_Button>(app, "New automation").do_callback();
   Fl::check();
+  expect(apply.active() && apply_says(""), "an automation turns Apply properties on");
   expect(automations.size() == 1 &&
              editor::accessibility::accessible_description(automations).empty(),
          "creating an automation clears the Automations empty state");
@@ -218,6 +266,8 @@ void automation_empty_lists_transition() {
              editor::accessibility::accessible_description(nodes)
                      .find("Create an automation first") != std::string::npos,
          "confirmed Remove empties both lists again with truthful descriptions");
+  expect(!apply.active() && apply_says("Create an automation first."),
+         "removing the last automation turns Apply properties off again");
   editor::EditorAppTestAccess::automation(app)->hide();
   editor::EditorAppTestAccess::window(app).hide();
 }
@@ -342,6 +392,7 @@ void automation_tool_window_lifecycle() {
   app.command(editor::EditorCommand::automation);
   expect(automation.shown() && automation.group() == page, "reopening reuses the built controls");
   automation_views_fit_the_minimum_width(app);
+  automation_fields_line_up(app);
   automation_access_keys_are_unique(app);
   editor::EditorAppTestAccess::window(app).hide();
   automation.hide();

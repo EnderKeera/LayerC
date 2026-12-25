@@ -102,7 +102,7 @@ int label_reserve(const Fl_Widget *widget) {
   if (const auto *caption = caption_of(widget)) widget = caption;
   if (!draws_label(widget)) return 0;
   fl_font(widget->labelfont(), widget->labelsize());
-  return fl_height() + 2;
+  return kit::caption_height();
 }
 
 int text_line_height(const Fl_Widget *widget) {
@@ -143,6 +143,14 @@ void RowFlow::label_column(const std::initializer_list<Fl_Widget *> fields, cons
                           : 0;
 }
 
+void RowFlow::right_labels(const std::initializer_list<Fl_Widget *> fields) {
+  right_label_col_ = 0;
+  for (const Fl_Widget *field : fields)
+    if (shown(field))
+      right_label_col_ = std::max(right_label_col_, measured_label_width(field) +
+                                                        kit::metric(kit::Metric::gap_dialog));
+}
+
 void RowFlow::heading(Fl_Widget *widget) {
   if (!shown(widget)) return;
   place(widget, x_, y_, width_, kit::scaled(20));
@@ -158,12 +166,16 @@ void RowFlow::put(Fl_Widget *field, const int label_x, const int px, const int p
   } else if (auto *caption = caption_of(field)) {
     const int reserve = label_reserve(field);
     if (above)
-      place_caption(*caption, *field, px, py - reserve, width_ - (px - x_), reserve);
+      place_caption(*caption, *field, px, py - reserve, width_ - (px - x_),
+                    reserve - kit::caption_gap());
     else
       place_caption(*caption, *field, label_x, py,
                     px - label_x - kit::metric(kit::Metric::gap_dialog), height);
+  } else if (above) {
+    kit::caption_above(*field);
   } else {
-    field->align(above ? FL_ALIGN_TOP_LEFT : FL_ALIGN_LEFT);
+    field->align(FL_ALIGN_LEFT);
+    field->vertical_label_margin(0);
   }
   field->resize(px, py, pw, height);
 }
@@ -361,7 +373,7 @@ void RowFlow::pair(Fl_Widget *left, Fl_Widget *right, const int field_w) {
     place_field_error_line(field, room);
   };
   place_half(left, x_, half, column(left, label_col_, half));
-  place_half(right, x_ + half + gap, rest, column(right, kit::scaled(pair_label_width), rest));
+  place_half(right, x_ + half + gap, rest, column(right, std::max(kit::scaled(pair_label_width), right_label_col_), rest));
   const auto pair_reserve = [&](const Fl_Widget *field) {
     return shown(field) ? error_reserve(field, row_clearance(field_height(field))) : 0;
   };
@@ -388,7 +400,10 @@ void RowFlow::block(Fl_Widget *widget, const int height) {
     return;
   const int reserve = label_reserve(widget);
   if (commit_) {
-    if (auto *caption = caption_of(widget)) place_caption(*caption, *widget, x_, y_, width_, reserve);
+    if (auto *caption = caption_of(widget))
+      place_caption(*caption, *widget, x_, y_, width_, reserve - kit::caption_gap());
+    else if (draws_label(widget))
+      kit::caption_above(*widget);
     place(widget, x_, y_ + reserve, width_, height);
   }
   if (shown(widget))

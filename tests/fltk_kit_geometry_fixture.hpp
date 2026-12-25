@@ -114,6 +114,15 @@ inline int inspect(Fl_Group &parent, const std::string &surface) {
     const auto &child = *parent.child(i);
     if (!child.visible_r()) continue;
     const auto metric = control_metric(child);
+    if (const auto *caption = dynamic_cast<const kit::RowLabel *>(
+            editor::accessibility::accessible_label(child));
+        caption && caption->visible_r() && caption->y() + caption->h() <= child.y())
+      expect(child.y() - (caption->y() + caption->h()) == kit::metric(Metric::gap_dialog) / 2,
+             surface + ": " + name(child) + ": the caption box above does not touch the control");
+    if (child.labeltype() != FL_NO_LABEL && child.label() && *child.label() &&
+        (child.align() & FL_ALIGN_TOP) && !(child.align() & FL_ALIGN_INSIDE))
+      expect(parent.child(i)->vertical_label_margin() == kit::metric(Metric::gap_dialog) / 2,
+             surface + ": " + name(child) + ": the caption above does not touch the control");
     if (is_control(child)) {
       const auto here = surface + ": " + name(child);
       if (metric) {

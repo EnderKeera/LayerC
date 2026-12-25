@@ -22,7 +22,8 @@ AutomationControls::Extent AutomationControls::place(const int x, const int y, c
   const int gap = kit::metric(kit::Metric::gap_dialog);
   const int control_h = kit::metric(kit::Metric::control_height);
   RowFlow flow(x, y, width, commit);
-  flow.label_column({view, preset});
+  if (current_view == 0 && !basic_splits(width)) basic_columns(flow, true);
+  else flow.label_column({view, preset});
   flow.row_with_buttons(view, {});
   flow.row_with_buttons(preset, {{create, 0}, {remove, 0}});
   place_reason(flow, create_reason);
@@ -58,10 +59,7 @@ AutomationControls::Extent AutomationControls::place_basic(const int x, const in
   const int gap_main = kit::metric(kit::Metric::gap_main);
   const int gap = kit::metric(kit::Metric::gap_dialog);
   const int left_w = kit::metric(kit::Metric::slot_min);
-  // Only split when the properties column can accommodate its fixed controls.
-  RowFlow probe(0, 0, left_w, false);
-  place_basic_fields(probe, 0, false);
-  if (width >= left_w + gap_main + std::max(left_w, probe.required_width())) {
+  if (basic_splits(width)) {
     const int right_x = x + left_w + gap_main;
     const int right_w = width - left_w - gap_main;
     RowFlow left(x, y, left_w, commit);
@@ -69,19 +67,37 @@ AutomationControls::Extent AutomationControls::place_basic(const int x, const in
     left.block(automations, kit::scaled(150));
     if (retry) left.plain(retry, kit::scaled(110));
     RowFlow right(right_x, y, right_w, commit);
-    place_basic_fields(right, right_x, commit);
+    place_basic_fields(right, right_x, false, commit);
     return {right_x - x + right.required_width(), std::max(left.y(), right.y()) - y + gap};
   }
   RowFlow flow(x, y, width, commit);
-  flow.label_column({automations, name, enabled, palette, nodes});
+  basic_columns(flow, true);
   flow.block(automations, kit::scaled(150));
   if (retry) flow.plain(retry, kit::scaled(110));
-  place_basic_fields(flow, x, commit);
+  place_basic_fields(flow, x, true, commit);
   return {flow.required_width(), flow.y() - y + gap};
 }
 
-void AutomationControls::place_basic_fields(RowFlow &flow, const int x, const bool commit) const {
-  flow.label_column({name, enabled, palette, nodes});
+// Only split when the properties column can accommodate its fixed controls.
+bool AutomationControls::basic_splits(const int width) const {
+  const int left_w = kit::metric(kit::Metric::slot_min);
+  RowFlow probe(0, 0, left_w, false);
+  place_basic_fields(probe, 0, false, false);
+  return width >= left_w + kit::metric(kit::Metric::gap_main) +
+                      std::max(left_w, probe.required_width());
+}
+
+// Every row of one column shares its label widths, so the fields line up. The
+// view's own two rows join them where nothing stands between.
+void AutomationControls::basic_columns(RowFlow &flow, const bool with_view) const {
+  if (with_view) flow.label_column({view, preset, name, palette, rule_id, source, action, value});
+  else flow.label_column({name, palette, rule_id, source, action, value});
+  flow.right_labels({event, priority, target});
+}
+
+void AutomationControls::place_basic_fields(RowFlow &flow, const int x, const bool with_view,
+                                            const bool commit) const {
+  basic_columns(flow, with_view);
   flow.pair(name, enabled);
   flow.row_with_buttons(palette, {{add, 0}, {erase, 0}});
   place_reason(flow, add_reason);
@@ -91,12 +107,12 @@ void AutomationControls::place_basic_fields(RowFlow &flow, const int x, const bo
   // Measure the nested groups first: resizing a group after its children
   // are placed moves them, so each group is sized once, before placement.
   RowFlow measure(x, props_y, props_w, false);
-  measure.label_column({rule_id, event, source, priority, action, target, value});
+  basic_columns(measure, with_view);
   measure.pair(rule_id, event);
   measure.pair(source, priority);
   const int fields_y = measure.y();
   RowFlow measure_fields(x, fields_y, props_w, false);
-  measure_fields.label_column({action, target, value, repeating});
+  basic_columns(measure_fields, with_view);
   measure_fields.pair(action, target);
   measure_fields.pair(value, repeating);
   const int fields_h = measure_fields.y() - fields_y;
@@ -106,11 +122,11 @@ void AutomationControls::place_basic_fields(RowFlow &flow, const int x, const bo
     action_fields->resize(x, fields_y, props_w, fields_h);
   }
   RowFlow props(x, props_y, props_w, commit);
-  props.label_column({rule_id, event, source, priority, action, target, value});
+  basic_columns(props, with_view);
   props.pair(rule_id, event);
   props.pair(source, priority);
   RowFlow fields(x, fields_y, props_w, commit);
-  fields.label_column({action, target, value, repeating});
+  basic_columns(fields, with_view);
   fields.pair(action, target);
   fields.pair(value, repeating);
   flow.skip(measure.y() - props_y);
@@ -145,6 +161,7 @@ AutomationControls::Extent AutomationControls::place_simulation(const int x, con
   flow.row(speed);
   flow.pair(breakpoint, assertions);
   flow.block(state_scroll, kit::scaled(92));
+  if (commit) kit::caption_above(*state);
   if (commit)
     state->resize(state_scroll->x() + gap,
                   state_scroll->y() + label_reserve(state), state_scroll->w() - 2 * gap,

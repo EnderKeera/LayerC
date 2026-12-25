@@ -71,10 +71,13 @@ struct MainMeasure {
   int list_top{}, min_list{}, needed_h{};
 
   // Without `messages`, the height that no passing error or warning changes.
-  [[nodiscard]] static MainMeasure at(EditorApp &app, int width, bool messages = true);
+  // `bar` is the width a vertical scroll bar takes off the right side.
+  [[nodiscard]] static MainMeasure at(EditorApp &app, int width, int bar = 0,
+                                      bool messages = true);
 };
 
-MainMeasure MainMeasure::at(EditorApp &app, const int width, const bool messages) {
+MainMeasure MainMeasure::at(EditorApp &app, const int width, const int bar,
+                            const bool messages) {
   const int margin = metric(Metric::margin);
   const int gap_main = metric(Metric::gap_main);
   const int section_gap = metric(Metric::section_gap);
@@ -82,10 +85,10 @@ MainMeasure MainMeasure::at(EditorApp &app, const int width, const bool messages
   m.sidebar_w =
       std::clamp(width / 5, metric(Metric::sidebar_min), metric(Metric::sidebar_max));
   m.detail_left = margin + m.sidebar_w + gap_main;
-  m.row_w = width - m.detail_left - margin;
+  m.row_w = width - bar - m.detail_left - margin;
   if (m.row_w <= 0) return m;
 
-  const int slot = main_slot_width(width, margin, m.detail_left, gap_main);
+  const int slot = main_slot_width(width - bar, margin, m.detail_left, gap_main);
   m.wide = main_layout_wide(width, slot, metric(Metric::preview_from), metric(Metric::slot_min));
   m.two_columns = !m.wide && m.row_w - gap_main >= kit::scaled(480);
   m.column_w = m.wide ? slot : m.two_columns ? (m.row_w - gap_main) / 2 : m.row_w;
@@ -163,12 +166,13 @@ int layout_main_window(EditorApp &app) {
   const int narrow_w = kit::scaled(main_client_min_width);
   const int vw = std::max(content->w(), narrow_w);
   const int vh = content->h() - (content->w() < narrow_w ? Fl::scrollbar_size() : 0);
-  const auto size = MainMeasure::at(app, vw);
+  const int track = Fl::scrollbar_size();
+  auto size = MainMeasure::at(app, vw);
   if (size.row_w <= 0)
     return vh;
   // The minimum width follows this height, so no passing message may change it.
   app.window.set_stacked_height(bar_h + metric(Metric::status_strip) +
-                                MainMeasure::at(app, narrow_w, false).needed_h);
+                                MainMeasure::at(app, narrow_w, 0, false).needed_h);
 
   ProfilePage &profile = *app.profile_page_;
   CooldownPage &cooldown = *app.cooldown_page_;
@@ -183,6 +187,12 @@ int layout_main_window(EditorApp &app) {
   const int items_min = panel.items().minimum_height(size.sidebar_w);
   const int sidebar_needed =
       margin + heading_pitch + profile_min + gap + row_pitch + gap + items_min + margin;
+  // A vertical scroll bar covers the right side of the view. Keep the margin
+  // beside it, as beside the window's edge, unless the content no longer fits.
+  if (std::max(size.needed_h, sidebar_needed) > vh)
+    if (const auto beside = MainMeasure::at(app, vw, track);
+        beside.wide == size.wide && beside.two_columns == size.two_columns)
+      size = beside;
   const int sidebar_h = std::max(vh, sidebar_needed);
   // A reason under the buttons takes its room from the items list alone, unless
   // that would leave the list too short.

@@ -357,8 +357,11 @@ class AppearanceDialog final : public kit::DialogWindow {
       if (layout) note_->resize(x, cy, w, note_h);
       cy += note_h + gap;
       const int preview_h = AppearancePreview::preferred_height();
-      if (layout) preview_->resize(x, cy + caption, w, preview_h);
-      cy += caption + preview_h + gap;
+      if (layout) {
+        kit::caption_above(*preview_);
+        preview_->resize(x, cy + caption + kit::caption_gap(), w, preview_h);
+      }
+      cy += caption + kit::caption_gap() + preview_h + gap;
       if (advanced_shown_) {
         const int start = role_width() + gap;
         if (layout) {

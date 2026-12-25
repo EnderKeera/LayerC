@@ -62,7 +62,7 @@ constexpr std::array<std::pair<unsigned, unsigned>, 48> context_baseline{{
     {panel_items, panel_items}, {0, 0},             {bindings, 0},
     {bindings, 0},          {bindings, 0},          {bindings, bindings},
     {panels, 0},            {panels, panels},       {panels, panels},
-    {0, 0},                 {0, 0},                 {0, 0},
+    {panels, 0},            {0, 0},                 {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},

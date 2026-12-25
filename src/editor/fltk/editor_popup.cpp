@@ -175,10 +175,12 @@ public:
   void move(int direction, bool edge = false);
   void switch_title(int direction);
   [[nodiscard]] bool choose(int index);
+  [[nodiscard]] bool highlight(int index);
   void cancel() { picked = -1; finish(); }
   int handle(int event);
   void start(int initial_title, std::optional<EditorBounds> anchor);
 private:
+  [[nodiscard]] bool focus_came_back(int x, int y) const;
   void finish(int index = -1);
   void retire_from(std::size_t first);
   void add_window(int opener, int x, int y, int minimum_width = 0);
@@ -472,12 +474,34 @@ void PopupSession::switch_title(int direction) {
     (void)open(index);
 }
 
+bool PopupSession::highlight(int index) {
+  if (done || !unchanged() || !enabled(index)) return false;
+  const auto level = level_of(index);
+  if (!level) return false;
+  select(*level, index);
+  return true;
+}
+
 bool PopupSession::choose(int index) {
   if (done || !unchanged() || !enabled(index)) return false;
   if (items[index].submenu()) return open(index, true);
   if (!level_of(index)) return false;
   finish(index);
   return true;
+}
+
+// On Windows, FLTK reports a document window's lost focus as a press far off
+// every screen, to close the menu when another window takes over. The focus also
+// leaves the document when something, such as UI Automation, focuses it and FLTK
+// passes the focus back to the open menu. That menu must stay.
+bool PopupSession::focus_came_back(const int x, const int y) const {
+  for (int screen = 0; screen < Fl::screen_count(); ++screen) {
+    int left{}, top{}, width{}, height{};
+    Fl::screen_xywh(left, top, width, height, screen);
+    if (x >= left && x < left + width && y >= top && y < top + height) return false;
+  }
+  return std::any_of(windows.begin(), windows.end(),
+                     [](const auto &pane) { return a11y::window_has_system_focus(*pane); });
 }
 
 int PopupSession::handle(int event) {
@@ -524,6 +548,10 @@ int PopupSession::handle(int event) {
     return 1;
   case FL_ENTER: case FL_MOVE: case FL_DRAG: case FL_PUSH: {
     const int x = Fl::event_x_root(), y = Fl::event_y_root();
+    if (event == FL_PUSH && focus_came_back(x, y)) {
+      Fl::pushed(nullptr); // no release follows
+      return 1;
+    }
     const auto *window = owner.top_window();
     if (bar && (!local || source == window)) {
       const int index = title_at(owner, x - window->x_root(), y - window->y_root());
@@ -862,6 +890,9 @@ bool open_session(Fl_Menu_ &owner, int index) {
 bool dismiss_session(Fl_Menu_ &owner, int index) {
   return tracks(owner) && tracking->close(index);
 }
+bool highlight_in_session(Fl_Menu_ &owner, int index) {
+  return tracks(owner) && tracking->highlight(index);
+}
 bool session_expanded(const Fl_Menu_ &owner, int index) {
   return popup_owner() == &owner && tracking->opened_by(index).has_value();
 }
@@ -889,7 +920,7 @@ std::optional<EditorBounds> session_context_bounds(const Fl_Menu_ &owner) {
                          &layerc::editor::popup_document_window,
                          &layerc::editor::popup_pick,
                          &open_session, &dismiss_session, &session_expanded, &session_revision,
-                         &session_context_bounds});
+                         &session_context_bounds, &highlight_in_session});
   return true;
 }();
 } // namespace

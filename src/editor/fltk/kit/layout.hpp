@@ -27,6 +27,12 @@ namespace layerc::editor::kit {
 [[nodiscard]] int button_width(const char *label);
 [[nodiscard]] int check_label_offset() noexcept;
 [[nodiscard]] int check_ring_margin() noexcept;
+// One caption line above a control in the current font, with the space under it.
+[[nodiscard]] int caption_gap() noexcept;
+[[nodiscard]] int caption_height();
+// Draws the control's own label on that line. Call it from the layout pass: the
+// space follows the text size.
+void caption_above(Fl_Widget &control);
 
 // Wrapped text drawn at exactly the width the layout measured. A plain
 // Fl_Box insets a left/right-aligned label by 3 px per side, so text

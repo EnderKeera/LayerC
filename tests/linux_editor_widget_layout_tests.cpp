@@ -1021,20 +1021,33 @@ void scrolling_to_the_end_keeps_the_margin() {
   scroll->scroll_to(scroll->xposition(), static_cast<int>(scroll->scrollbar.maximum()));
   (void)main.settle();
   const auto view = scroll->viewport();
-  int lowest = 0;
+  int lowest = 0, rightmost = 0;
   // The first child only marks the content's extent.
   for (int index = 1; index < scroll->children(); ++index) {
     const Fl_Widget *child = scroll->child(index);
     if (!child->visible() || child == &scroll->scrollbar || child == &scroll->hscrollbar) continue;
     lowest = std::max(lowest, child->y() + child->h());
+    rightmost = std::max(rightmost, child->x() + child->w());
   }
   expect(view.y + view.height - lowest == metric(Metric::margin),
          "the end of the content keeps the bottom margin");
+  if (!scroll->hscrollbar.visible())
+    expect(scroll->scrollbar.x() - rightmost == metric(Metric::margin),
+           "the content keeps its right margin beside the scroll bar: " +
+               std::to_string(scroll->scrollbar.x() - rightmost));
   const int end = scroll->yposition();
   main.app.relayout_main();
   expect(end > 0 && scroll->yposition() == end, "a relayout at the end does not scroll");
   (void)main.settle();
   expect(scroll->yposition() == end, "painting after that relayout does not scroll either");
+}
+
+void a_stored_profile_opens_with_the_autosave_status() {
+  MainWindow main;
+  const auto *status = Access::status(main.app);
+  expect(status && std::string_view(status->value()) ==
+                       "Profile loaded. Changes autosave; new profiles need Save once.",
+         "the first status says that changes save themselves");
 }
 
 void drag_hint_names_what_the_window_shows() {
