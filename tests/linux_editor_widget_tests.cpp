@@ -526,6 +526,10 @@ void context_rows_and_fixed_menu_geometry() {
     expect(Fl::focus() == field && field->y() >= content->y() &&
                field->y() + field->h() <= content->y() + content->h(),
            "repeating View Profile reveals the already-focused field");
+    expect(content->yposition() == 0,
+           "View Profile returns to the top, with the headings and preview button above the field");
+    Fl::check();
+    expect(content->yposition() == 0, "following the focus keeps the form at the top");
   }
   const auto content_meets_strip = [&] {
     const auto *strip = editor::EditorAppTestAccess::status(app);

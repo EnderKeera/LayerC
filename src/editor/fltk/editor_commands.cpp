@@ -702,7 +702,12 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        }},
       {EditorCommand::profile_page, nullptr, "Focus profile", FL_CTRL | '1',
        0, 0, 0, 0, +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) { focus_first_input(app.profile_tab); }},
+       +[](EditorApp &app) {
+         // The profile starts the form: show the headings and the preview's
+         // button above it too, not just the field.
+         app.content->scroll_to(app.content->xposition(), 0);
+         focus_first_input(app.profile_tab);
+       }},
       {EditorCommand::cooldown_page, nullptr, "Focus cooldowns",
        FL_CTRL | '2', 0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {

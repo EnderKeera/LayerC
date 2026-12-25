@@ -592,7 +592,7 @@ shortcuts for the running editor.
 | Ctrl+S / Ctrl+Shift+S | Save / Save as |
 | Ctrl+Z / Ctrl+Y | Undo / Redo |
 | Ctrl+D | Duplicate the selected cooldown on Windows or the selected profile on Linux |
-| Ctrl+1 / 2 / 3 / 4 / 6 | Focus Profile / Cooldowns / Bindings / Panels / Visual (FLTK) |
+| Ctrl+1 / 2 / 3 / 4 / 6 | Focus Profile / Cooldowns / Bindings / Panels / Visual (FLTK); Ctrl+1 also returns to the top of the form |
 | Ctrl+Shift+A | Show or hide advanced settings |
 | Ctrl+, | Options |
 | Ctrl+Plus / Ctrl+Minus / Ctrl+0 | Increase / decrease / reset text size (both FLTK platforms) |
