@@ -84,12 +84,12 @@ void automation_views_fit_the_minimum_width(editor::EditorApp &app) {
 // A field's caption is a box with the same name, so it must not stand in for it.
 Fl_Widget *automation_field(Fl_Group &group, const std::string_view name) {
   for (int i = 0; i < group.children(); ++i) {
-    auto *child = group.child(i);
-    if (!dynamic_cast<editor::kit::RowLabel *>(child) &&
-        (visible_text(*child) == name ||
-         editor::accessibility::accessible_name(*child) == std::string(name)))
-      return child;
-    if (auto *nested = child->as_group())
+    auto &child = *group.child(i);
+    if (!dynamic_cast<editor::kit::RowLabel *>(&child) &&
+        (visible_text(child) == name ||
+         editor::accessibility::accessible_name(child) == std::string(name)))
+      return &child;
+    if (auto *nested = child.as_group())
       if (auto *found = automation_field(*nested, name)) return found;
   }
   return nullptr;
