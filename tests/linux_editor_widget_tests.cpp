@@ -528,8 +528,15 @@ void context_rows_and_fixed_menu_geometry() {
            "repeating View Profile reveals the already-focused field");
     expect(content->yposition() == 0,
            "View Profile returns to the top, with the headings and preview button above the field");
+    app.command(editor::EditorCommand::panel_page);
     Fl::check();
-    expect(content->yposition() == 0, "following the focus keeps the form at the top");
+    content->scroll_to(0, editor::kit::scaled(200));
+    Fl::check();
+    expect(content->yposition() > 0 && Fl::focus() != field, "the focus is in the panels, below the top");
+    app.command(editor::EditorCommand::profile_page);
+    Fl::check();
+    expect(content->yposition() == 0 && Fl::focus() == field,
+           "View Profile returns to the top from another group, and following the focus keeps it there");
   }
   const auto content_meets_strip = [&] {
     const auto *strip = editor::EditorAppTestAccess::status(app);

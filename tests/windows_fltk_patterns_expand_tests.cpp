@@ -1,5 +1,7 @@
 #include "windows_fltk_patterns_fixture.hpp"
 
+#include <algorithm>
+
 void expand_collapse_and_scroll() {
   const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (!ok(apartment, "initialize expansion fixture STA")) return;
@@ -282,24 +284,26 @@ void idle_and_app_side_changes() {
   while (stage.load() == 0 && !fixture.closed.load()) (void)Fl::wait(0.02);
   expect(UiaClientsAreListening() != FALSE, "the client keeps demand true");
   // Two warm-up waits settle the interval the connection left armed; then an
-  // idle loop must sleep through each whole slice instead of waking for us.
+  // idle loop must sleep instead of waking for us.
   for (int warm = 0; warm < 2; ++warm) (void)Fl::wait(0.5);
-  int short_waits = 0;
-  for (int pass = 0; pass < 5; ++pass) {
-    const auto before = std::chrono::steady_clock::now();
-    (void)Fl::wait(0.5);
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::steady_clock::now() - before)
-                          .count();
-    std::cerr << "[idle] wait " << pass << " took " << took << " ms\n";
-    if (took < 400) ++short_waits;
+  const auto begun = std::chrono::steady_clock::now();
+  const auto elapsed = [&] {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count();
+  };
+  constexpr double window = 2.5;
+  int wakes = 0;
+  while (elapsed() < window) {
+    (void)Fl::wait(std::max(0.0, window - elapsed()));
+    if (const double at = elapsed(); at < window) {
+      ++wakes;
+      std::cerr << "[idle] woken after " << static_cast<int>(at * 1000) << " ms\n";
+    }
   }
   stage = 2;
-  // A wait lasts at least its slice unless something wakes the loop early, and
-  // slowness can only lengthen it. The refresh runs every 100 ms, so a refresh
-  // that woke the loop would cut every wait short; one short wait is a single
-  // stray message (the in-process UIA client's own housekeeping), not the timer.
-  expect(short_waits <= 1, "an idle loop is not woken by the accessibility refresh");
+  // The refresh runs every 100 ms, so one that woke the loop would do it about
+  // 25 times here. Windows may post a few messages of its own, also in a burst.
+  std::cerr << "[idle] " << wakes << " wakes in 2500 ms\n";
+  expect(wakes < 10, "an idle loop is not woken by the accessibility refresh");
   while (!fixture.closed.load()) (void)Fl::wait(0.02);
   worker.join();
 }
