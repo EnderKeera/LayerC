@@ -140,6 +140,7 @@ public:
   const bool local;
   // Where the current event arrived; compared only, never dereferenced.
   const Fl_Window *source{};
+  bool pressing{}; // a press is being dispatched
   const std::uint64_t revision = ++next_revision;
   const bool bar;
   // Present only the owned copy; picked() always receives the live item.
@@ -396,6 +397,10 @@ void PopupSession::add_window(int opener, int x, int y, int minimum_width) {
   windows.push_back(std::make_unique<PopupWindow>(*this, opener, x, y, minimum_width));
   Fl_Group::current(group);
   if (windows.size() == 1) Fl::grab(windows.front().get());
+  if (done) { // the focus moved and ended the session, before FLTK kept the grab
+    Fl::grab(nullptr);
+    return;
+  }
   windows.back()->map(windows.size() > 1 ? windows[windows.size() - 2].get() : nullptr);
 }
 
@@ -422,6 +427,7 @@ bool PopupSession::open(int index, bool focus_first) {
   if (const auto bounds = title_bounds(owner, index)) {
     if (title() != index) {
       retire_from(0);
+      if (done) return false;
       current = index;
       const auto *document = owner.top_window();
       add_window(index, document->x_root() + bounds->x, document->y_root() + owner.y() + owner.h());
@@ -430,6 +436,7 @@ bool PopupSession::open(int index, bool focus_first) {
   } else if (const auto level = level_of(index)) {
     child_level = *level + 1;
     select(*level, index);
+    if (done) return false;
     auto &pane = *windows[*level];
     if (!opened_by(index)) {
       const auto row = pane.bounds(index);
@@ -439,11 +446,11 @@ bool PopupSession::open(int index, bool focus_first) {
   } else {
     return false;
   }
-  if (focus_first) {
+  if (focus_first && !done) {
     retire_from(child_level + 1);
-    move(1, true);
+    if (!done) move(1, true);
   }
-  return true;
+  return !done;
 }
 
 bool PopupSession::close(int index) {
@@ -453,7 +460,7 @@ bool PopupSession::close(int index) {
   if (*level == 0) finish();
   else {
     retire_from(*level);
-    select(*level - 1, index);
+    if (!done) select(*level - 1, index);
   }
   return true;
 }
@@ -516,7 +523,10 @@ bool PopupSession::lost_focus(const int event) {
 // to close the menu when another window takes over. It skips the first pane, which
 // lost_focus() covers. The focus also moves when something, such as UI Automation,
 // focuses the document and FLTK passes the focus on to the menu. That menu stays.
+// A press sent straight to the menu, without a dispatch, closes it: FLTK does that
+// when the window moves to a screen with another scale.
 bool PopupSession::focus_stayed(const int x, const int y) const {
+  if (!pressing) return false;
   for (int screen = 0; screen < Fl::screen_count(); ++screen) {
     int left{}, top{}, width{}, height{};
     Fl::screen_xywh(left, top, width, height, screen);
@@ -624,9 +634,12 @@ Fl_Event_Dispatch previous_dispatch{};
 int dispatch_tracked(const int event, Fl_Window *window) {
   if (tracking) {
     tracking->source = window;
+    tracking->pressing = event == FL_PUSH;
     if ((event == FL_FOCUS || event == FL_UNFOCUS) && tracking->lost_focus(event)) tracking->cancel();
   }
-  return previous_dispatch ? previous_dispatch(event, window) : Fl::handle_(event, window);
+  const int handled = previous_dispatch ? previous_dispatch(event, window) : Fl::handle_(event, window);
+  if (tracking) tracking->pressing = false;
+  return handled;
 }
 
 // Fl::wait() runs timers and then sleeps in the same call. A timer that ends

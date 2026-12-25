@@ -57,9 +57,10 @@ HWND raise_existing_editor(const EditorImageMatch matches_image) {
       },
       reinterpret_cast<LPARAM>(&search));
   if (search.found != nullptr) {
+    // Posted, not sent: an editor that hangs must not block this start too.
     if (IsIconic(search.found))
-      ShowWindow(search.found, SW_RESTORE);
-    ShowWindow(search.found, SW_SHOW);
+      ShowWindowAsync(search.found, SW_RESTORE);
+    ShowWindowAsync(search.found, SW_SHOW);
     SetForegroundWindow(search.found);
   }
   return search.found;

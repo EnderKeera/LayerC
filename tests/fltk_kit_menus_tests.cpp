@@ -937,7 +937,7 @@ void windows_fltk_nested_menu_uia() {
   const auto popup_key = [&](int &symbol) {
     expect(Fl::awake(key, &symbol) == 0, "queue a key to the fixture popup");
   };
-  std::atomic<bool> done{};
+  std::atomic<bool> done{}, menu_focused{};
   std::jthread client([&] {
     struct Finish {
       Fl_Awake_Handler key;
@@ -1027,18 +1027,24 @@ void windows_fltk_nested_menu_uia() {
 
     // FLTK hands a focus given to the editor on to the newest pane, so the menu
     // itself can hold the window focus.
-    const auto focus_menu = +[](void *) {
-      if (auto *pane = Fl::modal()) (void)::SetFocus(fl_xid(pane));
+    const auto focus_menu = +[](void *focused) {
+      auto *pane = Fl::modal();
+      if (!pane) return;
+      (void)::SetFocus(fl_xid(pane));
+      static_cast<std::atomic<bool> *>(focused)->store(::GetFocus() == fl_xid(pane));
     };
     const auto view_closed = [&] { return expanded(*view_pattern, false) && offscreen(*size, true); };
     if (!uia::ok(view_pattern->Expand(), "UIA opens View again") ||
         !expect(uia::wait_for(parent_open), "View is open again") ||
         !uia::ok(size_pattern->Expand(), "UIA opens Text size again") ||
         !expect(uia::wait_for(child_open), "Text size is open again")) return;
-    expect(Fl::awake(focus_menu) == 0, "queue the focus change to the submenu");
-    if (!uia::ok(size_pattern->Collapse(), "UIA collapses the submenu that has the focus")) return;
+    // UI Automation's calls overtake queued handlers, so wait for this one.
+    if (!expect(Fl::awake(focus_menu, &menu_focused) == 0 &&
+                    uia::wait_for([&] { return menu_focused.load(); }),
+                "the submenu takes the window focus") ||
+        !uia::ok(size_pattern->Collapse(), "UIA collapses the submenu that has the focus")) return;
     expect(uia::wait_for(child_closed), "View stays open when a submenu with the focus closes");
-    expect(Fl::awake(focus_menu) == 0 && Fl::awake(refocus, other) == 0,
+    expect(Fl::awake(focus_menu, &menu_focused) == 0 && Fl::awake(refocus, other) == 0,
            "queue the focus change to View, then to another window");
     expect(uia::wait_for(view_closed), "View closes when another window takes the focus from it");
 
@@ -1048,6 +1054,16 @@ void windows_fltk_nested_menu_uia() {
         !uia::ok(elsewhere->SetFocus(), "UIA focuses a field behind the open menu")) return;
     expect(uia::wait_for([&] { return view_closed() && has_focus(*elsewhere); }),
            "focusing a field ends the menu and reaches the field");
+
+    // What FLTK does when the editor jumps to a screen with another scale.
+    const auto distant_press = +[](void *) {
+      Fl::e_x_root = 1000000;
+      if (auto *pane = Fl::modal()) (void)pane->handle(FL_PUSH);
+    };
+    if (!uia::ok(view_pattern->Expand(), "UIA opens View a fourth time") ||
+        !expect(uia::wait_for(parent_open), "View is open a fourth time")) return;
+    expect(Fl::awake(distant_press) == 0, "queue the press that closes menus");
+    expect(uia::wait_for(view_closed), "View closes when its window changes scale");
   });
   // Bound a broken popup without relying on delivery from the client thread.
   Fl::add_timeout(25.0, key, &escape);

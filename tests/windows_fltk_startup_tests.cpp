@@ -70,10 +70,39 @@ void second_instance_raises_fltk_window() {
         [](const DWORD process, const wchar_t *image) {
           return process == GetCurrentProcessId() && std::wstring_view(image) == L"layere.exe";
         });
+    const auto restore_by = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (IsIconic(window) != FALSE && std::chrono::steady_clock::now() < restore_by) {
+      MSG message{};
+      while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE) DispatchMessageW(&message);
+      Sleep(5);
+    }
     expect(found == window && IsIconic(window) == FALSE,
            "the shared raiser finds and restores a matching FLTK window");
     DestroyWindow(window);
   }
+
+  // Its thread never handles a message until it is told to end.
+  std::promise<HWND> opened;
+  std::promise<void> close;
+  std::thread hung([&] {
+    const HWND stuck = CreateWindowExW(
+        0, window_class.lpszClassName, L"Hung fixture", WS_OVERLAPPEDWINDOW,
+        0, 0, 320, 160, nullptr, nullptr, window_class.hInstance, nullptr);
+    if (stuck != nullptr) ShowWindow(stuck, SW_SHOWMINNOACTIVE);
+    opened.set_value(stuck);
+    close.get_future().wait();
+    if (stuck != nullptr) DestroyWindow(stuck);
+  });
+  const HWND stuck = opened.get_future().get();
+  auto raised = std::async(std::launch::async, [] {
+    return platform::raise_existing_editor(
+        [](const DWORD process, const wchar_t *) { return process == GetCurrentProcessId(); });
+  });
+  const bool returned = raised.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+  close.set_value();
+  hung.join();
+  expect(stuck != nullptr && returned && raised.get() == stuck,
+         "a minimized editor that hangs does not block the start that raises it");
   UnregisterClassW(window_class.lpszClassName, window_class.hInstance);
 }
 
