@@ -468,11 +468,13 @@ void automation_json_and_simulator_lifetime() {
   fields.value("");
   automation_control<Fl_Button>(app, "Add event").do_callback();
   expect(std::string(state.value()).find("Events: 1/2") == 0, "a valid event appends at virtual time");
-  auto &around = *state.parent();
+  auto &around = dynamic_cast<Fl_Scroll &>(*state.parent());
+  // The area places its scroll bar only while it draws.
+  view.top_window()->wait_for_expose();
   const auto shows_its_text = [&](const std::string &when) {
     Fl::check();
-    const auto *bar = &dynamic_cast<Fl_Scroll &>(around).scrollbar;
-    const int right = bar->visible() ? bar->x() : around.x() + around.w();
+    const auto &bar = around.scrollbar;
+    const int right = bar.visible() ? bar.x() : around.x() + around.w();
     expect(state.h() >= editor::kit::field_text_height(state, state.value(), state.w()) &&
                state.x() > around.x() && state.x() + state.w() < right,
            "the simulator's text is whole and beside its scroll bar " + when);
@@ -486,10 +488,18 @@ void automation_json_and_simulator_lifetime() {
   window.size(old_width + 80, window.h());
   shows_its_text("in a wider window");
   expect(state.h() > around.h(), "a long report is taller than the area it scrolls in");
+  // A new size moves the area itself, so its text is measured from it.
+  const auto offset = [&] { return state.y() - around.y(); };
+  const int top = offset();
+  around.scroll_to(0, around.yposition() + 30);
   window.size(old_width, window.h());
   shows_its_text("in the window's old size");
+  expect(offset() == top - 30,
+         "a new window size keeps the reader's place in the report");
   automation_control<Fl_Button>(app, "Reset").do_callback();
   shows_its_text("after Reset");
+  expect(offset() == top - std::clamp(top + state.h() - around.h(), 0, 30),
+         "a new state keeps the place too, as far as its text reaches");
   automation_control<Fl_Button>(app, "Step").do_callback();
   expect(std::string(state.value()).find("Events: 1/2") == 0, "Reset keeps the added event");
   auto &play = automation_control<Fl_Button>(app, "Play");

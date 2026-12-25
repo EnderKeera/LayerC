@@ -70,7 +70,8 @@ struct AutomationControls {
   struct Extent { int width, height; };
   // A dry pass (commit=false) only measures.
   Extent place(int x, int y, int width, bool commit) const;
-  // Sizes the simulator's text to show all of it; the area around it scrolls.
+  // Sizes the simulator's text to show all of it. The area around it scrolls,
+  // and keeps its place from one step to the next.
   void place_state() const;
 
 private:

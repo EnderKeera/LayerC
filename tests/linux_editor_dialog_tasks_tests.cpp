@@ -1,6 +1,13 @@
 #include "linux_editor_dialog_fixture.hpp"
 
+#include "platform/editor_options.hpp"
+#include "kit/text_scale.hpp"
+
+#include <FL/fl_draw.H>
+
+#include <cstdlib>
 #include <fstream>
+#include <iostream>
 
 namespace layerc::editor {
 struct TasksWindowTestAccess {
@@ -175,6 +182,66 @@ void application_transactions() {
   owner.hide();
 }
 
+// FLTK rescales the windows in turn and waits for the paint of each. A dialog
+// may fit itself to the new size while FLTK still waits for its owner, so it
+// already has its size when its own turn comes. It must be painted all the
+// same, to its far corner, and the wait must end.
+void open_dialog_repaints_whole_after_text_scale() {
+  struct RestoreScale {
+    int percent{editor::current_editor_text_scale()};
+    ~RestoreScale() { editor::kit::apply_text_scale(percent); }
+  } restore;
+  // The wait has no end of its own, so a paint that never comes ends the test.
+  struct Guard {
+    static void expired(void *) {
+      std::cerr << "a text size change waits for a paint that never comes\n";
+      std::_Exit(1);
+    }
+    Guard() { Fl::add_timeout(20.0, expired); }
+    ~Guard() { Fl::remove_timeout(expired); }
+  } guard;
+  // Fits itself before the event loop blocks, as kit::DialogFrame does.
+  struct Fitted final : Fl_Double_Window {
+    Fitted() : Fl_Double_Window(120, 120, 420, 240, "Dialog"), scale(Fl::screen_scale(screen_num())) {
+      end();
+      color(fl_rgb_color(20, 120, 60));
+      Fl::add_check(fit, this);
+    }
+    ~Fitted() override { Fl::remove_check(fit, this); }
+    static void fit(void *data) {
+      auto &self = *static_cast<Fitted *>(data);
+      const float now = Fl::screen_scale(self.screen_num());
+      if (!self.shown() || now == self.scale) return;
+      self.scale = now;
+      ++self.fits;
+      self.size(self.w(), self.h() - 4);
+    }
+    float scale;
+    int fits{};
+  };
+  editor::kit::apply_text_scale(100);
+  Fl_Double_Window owner(40, 40, 700, 480, "Owner");
+  owner.end();
+  owner.show();
+  Fitted dialog;
+  dialog.show();
+  const auto settle = [] { for (int pass = 0; pass < 10; ++pass) Fl::wait(0.02); };
+  settle();
+  for (const int percent : {115, 130, 115, 100}) {
+    const int before = dialog.fits;
+    editor::kit::apply_text_scale(percent);
+    settle();
+    expect(dialog.fits == before + 1, "the dialog fits itself once for each text size");
+    const std::unique_ptr<Fl_RGB_Image> seen(
+        fl_capture_window(&dialog, dialog.w() - 4, dialog.h() - 4, 2, 2));
+    if (!expect(seen && seen->array && seen->d() >= 3, "the dialog's corner is captured")) return;
+    const auto *pixel = seen->array;
+    if (!expect(pixel[0] == 20 && pixel[1] == 120 && pixel[2] == 60,
+                "an open dialog is painted to its corner after a text size change"))
+      std::cerr << percent << " %: " << int{pixel[0]} << ',' << int{pixel[1]} << ',' << int{pixel[2]} << '\n';
+  }
+}
+
 void detected_tasks_refreshes_and_closes() {
   Fixture fixture;
   auto task = task_fixture();
@@ -198,6 +265,9 @@ void detected_tasks_refreshes_and_closes() {
   if (!expect(scans == 1 && rows->size() == 1, "opening scans for the initial row")) return;
   expect(std::string_view(rows->text(1)).find(task.title) != std::string_view::npos,
          "the original task appears");
+  const auto *path = find_control<Fl_Box>(*window, "Select a task to see its executable path.");
+  expect(path && path->h() >= editor::kit::metric(editor::kit::Metric::control_height) - 1,
+         "the path line keeps its text clear of its border");
   rows->value(1);
   refresh->do_callback();
   expect(scans == 2 && rows->size() == 1 && rows->value() == 0 && rows->format_char() == 0,

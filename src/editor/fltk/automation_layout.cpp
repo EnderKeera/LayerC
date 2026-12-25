@@ -181,8 +181,13 @@ void AutomationControls::place_state() const {
     width = std::max(1, width - (bar ? bar : Fl::scrollbar_size()));
     tall = height();
   }
-  state_scroll->scroll_to(0, 0);
-  state->resize(state_scroll->x() + gap, state_scroll->y() + top, width, tall);
+  // Fl_Scroll counts from the text once it has drawn, not from the caption above
+  // it, so the place comes from where the text is, and goes back the same way.
+  const int first = state_scroll->y() + top;
+  const int seen =
+      std::clamp(first - state->y(), 0, std::max(0, top + tall - state_scroll->h()));
+  state_scroll->scroll_to(0, seen - top);
+  state->resize(state_scroll->x() + gap, first - seen, width, tall);
   state_scroll->redraw();
 }
 

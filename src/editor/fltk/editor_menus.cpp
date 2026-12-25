@@ -209,17 +209,19 @@ EditorBounds context_anchor(kit::ListBrowser &browser, const int row) {
 
 namespace {
 
-// Live editor windows; each pre-empts history keys sent to itself.
+// Live editor windows; each takes the document keys sent to itself first.
 std::vector<EditorWindow *> &keyboard_owners() {
   static std::vector<EditorWindow *> owners;
   return owners;
 }
-// Only document history keys pre-empt a focused field; every other shortcut
-// is offered to the field first, then reaches the window as FL_SHORTCUT.
-bool history_key() {
+// The keys a focused field would take for itself: document history, and
+// Ctrl+Shift+A, which it reads as Select all. Every other shortcut is offered
+// to the field first, then reaches the window as FL_SHORTCUT.
+bool document_key() {
   const int key = Fl::event_key();
   return (Fl::event_state() & (FL_CTRL | FL_ALT | FL_META)) == FL_CTRL &&
-         (key == 'z' || key == 'y') && !kit::altgr_types_text();
+         (key == 'z' || key == 'y' || (key == 'a' && (Fl::event_state() & FL_SHIFT) != 0)) &&
+         !kit::altgr_types_text();
 }
 bool plain_character() {
   const auto character = static_cast<unsigned char>(Fl::event_text()[0]);
@@ -345,7 +347,7 @@ int EditorWindow::dispatch(int event, Fl_Window *window) {
   if (event == FL_SHORTCUT && plain_character() && !Fl::modal() &&
       std::find(owners.begin(), owners.end(), root) != owners.end())
     return 1;
-  if (event == FL_KEYBOARD && history_key()) {
+  if (event == FL_KEYBOARD && document_key()) {
     const auto owner = std::find(owners.begin(), owners.end(), window);
     if (owner != owners.end() && (*owner)->document_shortcut()) return 1;
   }

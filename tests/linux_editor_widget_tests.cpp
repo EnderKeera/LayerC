@@ -709,6 +709,19 @@ void routed_ctrl_z_precedes_field_undo() {
   expect(Fl::handle(FL_KEYBOARD, &editor::EditorAppTestAccess::window(app)) != 0 &&
          app.session.document().profile().game.executable_name == original,
          "a dispatched Ctrl+Z undoes the document edit, not only the field's text");
+  // The field would read Ctrl+Shift+A as Select all.
+  const bool advanced = app.advanced_shown();
+  Fl::e_keysym = 'a';
+  Fl::e_state = FL_CTRL | FL_SHIFT;
+  Fl::e_text = const_cast<char *>("\x01");
+  for (const bool shown : {!advanced, advanced})
+    expect(Fl::handle(FL_KEYBOARD, &editor::EditorAppTestAccess::window(app)) != 0 &&
+               app.advanced_shown() == shown,
+           "Ctrl+Shift+A shows or hides advanced settings from a text field");
+  Fl::e_state = FL_CTRL;
+  expect(Fl::handle(FL_KEYBOARD, &editor::EditorAppTestAccess::window(app)) != 0 &&
+             app.advanced_shown() == advanced,
+         "Ctrl+A stays the field's own");
   Fl::e_state = 0;
   editor::EditorAppTestAccess::window(app).hide();
 }
@@ -1181,6 +1194,7 @@ void preview_focus_nudge_and_reading_order() {
 void save_as_shortcut_saves_separate_named_profile();
 void open_profiles_folder_passes_private_store_to_launcher();
 void choose_running_opens_detected_tasks();
+void open_dialog_repaints_whole_after_text_scale();
 void detected_tasks_refreshes_and_closes();
 void tasks_selection_error_lifecycle();
 void task_mismatch_reports_both_surfaces();
@@ -1310,6 +1324,7 @@ int main() {
   LAYERC_TEST_CASE(save_as_shortcut_saves_separate_named_profile),
   LAYERC_TEST_CASE(open_profiles_folder_passes_private_store_to_launcher),
   LAYERC_TEST_CASE(choose_running_opens_detected_tasks),
+  LAYERC_TEST_CASE(open_dialog_repaints_whole_after_text_scale),
   LAYERC_TEST_CASE(detected_tasks_refreshes_and_closes),
   LAYERC_TEST_CASE(tasks_selection_error_lifecycle),
   LAYERC_TEST_CASE(task_mismatch_reports_both_surfaces),

@@ -1183,7 +1183,6 @@ Paths are relative to this directory.
     14857a64ab7a8fbd73511e07e0a9142438d5598d8d37d45e9bb81c3bda96e08d  src/Fl_visual.cxx
     df2a261226d07be0ba7b6de755e557113ce846634499c09b8b418d66a40a5dd2  src/Fl_Widget.cxx
     aee3bb324debaa04df6e79b5e88ed59f9201566bee38001346a2efabf1d18c6a  src/Fl_Widget_Surface.cxx
-    69ef2cda4cba4f20520356e00b7347f7f9f09f125dd95db00a4e705f7cf0d0af  src/Fl_win32.cxx
     8f9d09fdb35ab650e6284ac1eb83a506ee0abed8c44f4b343604e18279b94eac  src/Fl_Window.cxx
     a2f080472992bc152b5a73e905266f8f2bceb76ba78f67930e462efa6a1455ee  src/Fl_Window_Driver.cxx
     336bb15916867f0cc6db8104b8756091c580e762d184db5941ee87a8df4e0070  src/Fl_Window_Driver.H
@@ -1571,6 +1570,17 @@ commits is not included.
 Upstream SHA-256: `c80fa3e9473a65bb6e992877305a9c19284d18a95343ecc22d63c9d3eda70702`
 
     78e946bd9a036f47294f1b06496ecdbfc29d9c1700db4f123aa45c20302b98e6  src/Fl_Input_.cxx
+
+`src/Fl_win32.cxx` asks Windows to paint a window after a resize that FLTK
+waits for. A change of the screen scale resizes the windows in turn and waits
+for the paint of each in an event loop. A window that fits itself to the new
+scale in that loop already has its size when its turn comes, so Windows sends
+no `WM_PAINT` and the wait never ends: the window stays partly black, and the
+process keeps running after its last window closes. This is a LayerC change;
+upstream has the same code in 1.4 and in its development branch.
+Upstream SHA-256: `69ef2cda4cba4f20520356e00b7347f7f9f09f125dd95db00a4e705f7cf0d0af`
+
+    3c38a7988d5088c9b97a3a396c512faa624c5d7924c031d328bf0ce89b264591  src/Fl_win32.cxx
 
 ## Local files
 

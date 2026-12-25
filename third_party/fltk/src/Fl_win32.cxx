@@ -2077,6 +2077,10 @@ void Fl_WinAPI_Window_Driver::resize(int X, int Y, int W, int H) {
     if (scaledH <= 0)
       scaledH = 1;
     SetWindowPos(fl_xid(pWindow), 0, scaledX, scaledY, scaledW, scaledH, flags);
+    // Windows repaints nothing when the window already has this size in pixels
+    // (LayerC patch, see UPSTREAM.md): ask for the WM_PAINT that is waited for.
+    if (is_a_resize && wait_for_expose_value)
+      InvalidateRect(fl_xid(pWindow), NULL, FALSE);
   }
 }
 

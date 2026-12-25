@@ -108,13 +108,36 @@ private:
   TasksWindow &owner_;
 };
 
+namespace {
+
+// The selected task's path: set in from its border like the text of the list
+// above it, and on one line as tall as a control.
+class PathText : public kit::WrappedText {
+public:
+  using kit::WrappedText::WrappedText;
+  static int inset_x() { return text_start(); }
+  static int inset_y() {
+    fl_font(FL_HELVETICA, kit::body());
+    return std::max(1, (metric(Metric::control_height) - fl_height()) / 2);
+  }
+
+protected:
+  void draw() override {
+    const int left = inset_x(), top = inset_y();
+    draw_box();
+    draw_label(x() + left, y() + top, w() - 2 * left, h() - 2 * top);
+  }
+};
+
+} // namespace
+
 struct TasksWindow::Content final : Fl_Group, kit::DialogContent {
   explicit Content(TasksWindow &owner) : Fl_Group(0, 0, 0, 0), owner_(owner) {
     const int control = metric(Metric::control_height);
     list_ = new Browser(owner_);
     list_->align(FL_ALIGN_TOP_LEFT);
     list_->format_char(0);
-    detail_ = new EditorField<kit::WrappedText>(0, 0, 0, 0);
+    detail_ = new EditorField<PathText>(0, 0, 0, 0);
     detail_->box(FL_THIN_DOWN_BOX);
     detail_->align(wrapped);
     show_all_ = new kit::CheckBox(0, 0, 0, control, "Show all windows");
@@ -132,7 +155,7 @@ struct TasksWindow::Content final : Fl_Group, kit::DialogContent {
     const int checks = check_width("Show all windows") + metric(Metric::gap_dialog) +
                        check_width("Match the exact path");
     int width = std::max(columns_total_, checks);
-    width = std::max(width, Fl::box_dw(detail_->box()) + longest_word(detail_text_));
+    width = std::max(width, 2 * PathText::inset_x() + longest_word(detail_text_));
     if (!message_text_.empty())
       width = std::max(width, metric(Metric::status_glyph) + metric(Metric::gap_dialog) +
                                   longest_word(message_text_));
@@ -184,9 +207,9 @@ private:
     const int caption = kit::caption_height();
     const int visible = static_cast<int>(std::clamp(task_count_, minimum_rows, maximum_rows));
     const int list_natural = visible * metric(Metric::list_row);
-    const int detail_inset = Fl::box_dw(detail_->box());
-    const int detail_h = Fl::box_dh(detail_->box()) +
-                         kit::wrapped_height(detail_text_.c_str(), std::max(1, w - detail_inset));
+    const int detail_h =
+        2 * PathText::inset_y() +
+        kit::wrapped_height(detail_text_.c_str(), std::max(1, w - 2 * PathText::inset_x()));
     const int status_left = metric(Metric::status_glyph) + gap;
     const int status_h = std::max(metric(Metric::status_glyph),
                                   kit::wrapped_height(message_text_.c_str(), std::max(1, w - status_left)));
