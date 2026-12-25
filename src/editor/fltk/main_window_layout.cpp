@@ -53,7 +53,8 @@ void clamp_scroll(Fl_Scroll &content) {
     laid_h = std::max(laid_h, child->y() + child->h() - content.y() + content.yposition());
   }
   const int bar = Fl::scrollbar_size();
-  const bool across = laid_w > content.w();
+  // As FLTK decides: the vertical bar takes its width first.
+  const bool across = laid_w > content.w() - (laid_h > content.h() ? bar : 0);
   const int view_h = content.h() - (across ? bar : 0);
   const int view_w = content.w() - (laid_h > view_h ? bar : 0);
   content.scroll_to(std::clamp(content.xposition(), 0, std::max(0, laid_w - view_w)),
@@ -183,6 +184,11 @@ int layout_main_window(EditorApp &app) {
   const int sidebar_needed =
       margin + heading_pitch + profile_min + gap + row_pitch + gap + items_min + margin;
   const int sidebar_h = std::max(vh, sidebar_needed);
+  // A reason under the buttons takes its room from the items list alone, unless
+  // that would leave the list too short.
+  const int reason_h = items_min - panel.items().minimum_height(size.sidebar_w, false);
+  const int spare = sidebar_h - sidebar_needed;
+  const int profiles_h = profile_min + std::min((spare + reason_h) / 2, spare);
   const int needed_h = std::max(size.needed_h, sidebar_needed);
   const int content_h = std::max(vh, needed_h);
   const int bottom = content_h - margin;
@@ -199,9 +205,8 @@ int layout_main_window(EditorApp &app) {
     int y = margin + oy;
     app.profiles_heading_->resize(x, y, size.sidebar_w, heading_h);
     y += heading_pitch;
-    const int list_h = profile_min + (sidebar_h - sidebar_needed) / 2;
-    app.profiles->resize(x, y, size.sidebar_w, list_h);
-    y += list_h + gap;
+    app.profiles->resize(x, y, size.sidebar_w, profiles_h);
+    y += profiles_h + gap;
     const int button_w = kit::scaled(36);
     int left = x;
     for (Fl_Button *button :
@@ -354,7 +359,12 @@ void EditorApp::relayout(const bool grow) {
   if (content == nullptr) return;
   // Moving a widget repaints neither its old place nor its new one.
   window.redraw();
-  if (!grow) return;
+  if (!grow) {
+    // Content that fits again for a moment, as between two kinds of panel item,
+    // does not let the next change grow a window the user made shorter.
+    content_fits_ = false;
+    return;
+  }
   EditorWindow &win = window;
   // The menu bar, the status strip and its notices stay outside the content.
   const int delta = needed - content->h();

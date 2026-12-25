@@ -33,7 +33,7 @@ public:
   // row selects its cooldown, any other kind hides the cooldown groups.
   // False when no row is selected (callers restore the groups then).
   bool sync_cooldown_view();
-  [[nodiscard]] int minimum_height(int width) const;
+  [[nodiscard]] int minimum_height(int width, bool with_reason = true) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
 private:
   friend struct EditorAppTestAccess;

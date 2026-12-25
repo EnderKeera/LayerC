@@ -206,14 +206,15 @@ int reason_height(const Fl_Box &reason, const int width) {
 }
 } // namespace
 
-int PanelItemsControls::minimum_height(const int width) const {
+int PanelItemsControls::minimum_height(const int width, const bool with_reason) const {
   if (items_ == nullptr)
     return kit::scaled(84);
   Fl_Button *const top_row[3] = {add_, edit_, remove_};
   const int rows = thirds_fit(width, top_row) ? 2 : 3;
   return kit::metric(kit::Metric::heading_pitch) + kit::scaled(84) +
          kit::metric(kit::Metric::gap_dialog) + (rows - 1) * kit::metric(kit::Metric::row_pitch) +
-         kit::metric(kit::Metric::control_height) + reason_height(*reason_, width);
+         kit::metric(kit::Metric::control_height) +
+         (with_reason ? reason_height(*reason_, width) : 0);
 }
 
 void PanelItemsControls::place(const int x, const int y, const int width, const int height) {

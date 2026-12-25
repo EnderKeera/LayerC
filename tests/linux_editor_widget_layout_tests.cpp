@@ -980,6 +980,12 @@ void sidebar_lists_stay_put_while_the_content_scrolls() {
   const auto places = [&] {
     return std::array{profiles->y(), profiles->h(), items->y(), items->h()};
   };
+  auto *reason = Access::item_reason(main.app);
+  if (!expect(reason->visible(), "a panel with one item says why Remove is off")) return;
+  const int items_y = items->y();
+  reason->hide();
+  (void)editor::layout_main_window(main.app);
+  expect(items->y() == items_y, "a reason under the buttons does not move the items list");
   const auto before = places();
   expect(items->y() + items->h() < main.content->y() + main.content->h(),
          "both sidebar lists show without scrolling");
@@ -994,6 +1000,17 @@ void sidebar_lists_stay_put_while_the_content_scrolls() {
   const int shorter = editor::layout_main_window(main.app);
   expect(shorter < tall && places() == before,
          "shorter settings do not move the sidebar lists under the pointer");
+  const int height = main.window.h();
+  if (shorter > main.content->h()) {
+    std::cout << "Not applicable: the shorter settings still need more than the window\n";
+    return;
+  }
+  main.app.relayout_main();
+  Access::cooldown_fields_group(main.app)->show();
+  Access::binding_tab(main.app)->show();
+  main.app.relayout_main();
+  expect(main.window.h() == height && places() == before,
+         "content that fitted for a moment does not let a shortened window grow");
 }
 
 void scrolling_to_the_end_keeps_the_margin() {
