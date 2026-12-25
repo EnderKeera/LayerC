@@ -8,7 +8,7 @@ namespace layerc::editor {
 
 // The pairs Appearance measures inside one role and refuses below their
 // floors (DesignSystem.md, Roles): Text / Fill 4.5:1, Disabled / Fill 3:1,
-// Text / Hover 4.5:1, Text / Selection 4.5:1. One wording for both editors.
+// Text / Hover 4.5:1, Text / Selection 4.5:1. One wording for every refusal.
 enum class ContrastPairKind : std::uint8_t { text_fill, disabled_fill, text_hover, text_selection };
 
 // 3.0 for Disabled / Fill, else 4.5.

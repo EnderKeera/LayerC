@@ -25,7 +25,7 @@ class TokenSection(TypedDict):
 
 
 class SourceRules(unittest.TestCase):
-    def visual(self, text, path="src/editor/dialog.cpp"):
+    def visual(self, text, path="src/editor/fltk/dialog.cpp"):
         return rules.visual_violations(text, path)
 
     def test_colors_reject_literals_and_toolkit_colors(self):
@@ -57,11 +57,8 @@ class SourceRules(unittest.TestCase):
 
     def test_only_actual_overlay_preview_can_round(self):
         self.assertEqual([], self.visual("RoundRect();", "src/editor/fltk/editor_preview.cpp"))
-        text = "void draw_bar_preview() { RoundRect(); }\nvoid draw_dialog() { RoundRect(); }"
-        found = self.visual(text, "src/editor/editor_draw.cpp")
-        self.assertEqual(1, len(found))
-        self.assertEqual(2, found[0][0])
-        self.assertEqual(2, len(self.visual(text)))
+        # The exception is the preview's file, not a function's name.
+        self.assertEqual(2, len(self.visual("void draw_bar_preview() { RoundRect(); }\nvoid draw_dialog() { RoundRect(); }")))
         self.assertTrue(self.visual("auto fill = 0x123456;", "src/editor/fltk/editor_preview.cpp"))
 
     def test_control_heights_reject_literals_in_single_line_controls(self):

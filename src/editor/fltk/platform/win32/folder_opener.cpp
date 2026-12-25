@@ -1,8 +1,8 @@
-// Opens the profiles folder through the shell, as the Win32 editor does. The
-// shell usually hands the folder to an Explorer process that is already
-// running, so a successful request may have no child to reap; that outcome is
-// reported without inventing a process exit code. Launched children are reaped
-// without waiting. Nothing is elevated.
+// Opens the profiles folder through the shell. The shell usually hands the
+// folder to an Explorer process that is already running, so a successful request
+// may have no child to reap; that outcome is reported without inventing a
+// process exit code. Launched children are reaped without waiting. Nothing is
+// elevated.
 #include "platform/services.hpp"
 
 #include <windows.h>

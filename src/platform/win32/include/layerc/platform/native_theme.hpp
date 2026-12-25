@@ -137,18 +137,13 @@ void set_native_text_scale(int percent) noexcept;
 // GetDpiForWindow, or the 96-DPI baseline when the window reports none.
 [[nodiscard]] UINT native_window_dpi(HWND window);
 
-enum class NativeFontKind { body, heading, title, monospace };
-// Shared face selection for native controls and the FLTK font table.
+// The FLTK font table's monospace face: Cascadia Mono, else Consolas.
 [[nodiscard]] const wchar_t *native_monospace_face();
-// Body text is the native 12 px (9 pt) at 96 DPI and 100 %, adjusted by the
-// Windows text-size setting (the message font's size relative to its 12 px
-// default) and by native_text_scale(). Face: the system message font (Segoe
-// UI); headings are the same face semibold, titles semibold 16 px, monospace
-// Cascadia Mono, else Consolas, at the body size.
-[[nodiscard]] HFONT create_native_font(NativeFontKind kind, UINT dpi);
-// The shared native dialog (body) font at `dpi` (0 means 96).
+// The dialog font at `dpi` (0 means 96): the system message font's face (Segoe
+// UI), 12 px (9 pt) at 96 DPI and 100 %, adjusted by the Windows text-size
+// setting (the message font's size relative to its 12 px default) and by
+// native_text_scale().
 [[nodiscard]] HFONT create_native_dialog_font(UINT dpi);
-[[nodiscard]] HFONT create_native_monospace_font(UINT dpi);
 
 // Fill or frame a rectangle through a temporary solid brush, or outline it
 // with a temporary pen, restoring the DC's selected objects.
@@ -157,19 +152,6 @@ void frame_solid_rect(HDC dc, const RECT &rect, COLORREF color);
 void outline_rect(HDC dc, const RECT &rect, int pen_width, COLORREF color);
 // The single keyboard-focus indicator: a 2 px accent ring (scaled by DPI).
 void paint_focus_ring(HDC dc, const RECT &rect, COLORREF accent, UINT dpi);
-
-// The drawn status glyphs (never font characters): yes ✓, no ✕, warning
-// !, accent_2 … (neutral information). Each pairs with its status word.
-enum class StatusGlyph { yes, no, warning, accent_2 };
-[[nodiscard]] COLORREF status_color(const NativeThemeColors &colors,
-                                    StatusGlyph glyph);
-// Side of the square glyph: 12 px at 96 DPI and 100 %, scaled like body text.
-[[nodiscard]] int status_glyph_size(UINT dpi);
-// Paints `glyph` in `color`, vertically centered at the left of `bounds`, on
-// the 12 px grid of the design system's Glyphs SVGs (2 px square strokes);
-// returns the glyph's square.
-RECT paint_status_glyph(HDC dc, const RECT &bounds, StatusGlyph glyph,
-                        COLORREF color, UINT dpi);
 
 void enable_native_dark_mode();
 void set_dark_title_bar(HWND window);
@@ -183,41 +165,19 @@ void set_window_app_icon(HWND window);
 void set_window_frame_colors(HWND window, COLORREF caption, COLORREF border,
                              COLORREF text);
 
-// Colors read by the control subclasses installed below, which paint outside
-// WM_DRAWITEM/WM_CTLCOLOR* and so cannot ask their dialog. `frame` is the
-// edit role (border, input fill, accent); `menu` the toolbar role (menu bar).
-struct NativeChromePalette {
-  NativeThemeColors frame;
-  NativeThemeColors menu;
-  // Button role, for surfaces painted without their owner's help (prompts).
-  NativeThemeColors button;
-};
-void set_native_chrome_palette(const NativeChromePalette &palette);
-[[nodiscard]] NativeChromePalette native_chrome_palette();
-
-// Converts push buttons to owner draw (with hover tracking), gives edits,
-// list boxes, list views and bordered statics a flat 1 px frame
-// (install_flat_frame), and applies dark themes. Checkboxes and radio buttons keep their native
-// type and are painted through NM_CUSTOMDRAW (native_button_custom_draw).
-void style_native_dialog_children(HWND dialog, HFONT font,
-                                  bool owner_draw_list_boxes = false);
+// Converts push buttons to owner draw (with hover tracking), gives edits and
+// bordered statics a flat 1 px frame (install_flat_frame), paints drop-down
+// lists to match, and applies dark themes. Checkboxes and radio buttons keep
+// their native type and are painted through NM_CUSTOMDRAW
+// (native_button_custom_draw).
+void style_native_dialog_children(HWND dialog, HFONT font);
 // Pointer-hover tracking for owner-drawn buttons: `native_button_hot` is true
 // between the first WM_MOUSEMOVE and WM_MOUSELEAVE.
 void track_native_button_hover(HWND button);
 [[nodiscard]] bool native_button_hot(HWND button);
-// Hovered row of a list box or list view (-1 when none).
-void track_native_list_hover(HWND list);
-[[nodiscard]] int native_list_hot_item(HWND list);
-// Flat 1 px border drawn over the classic client edge. While focused, an
-// edit's border becomes the 2 px accent ring; a list keeps its border and
-// takes a 2 px accent bottom edge (its focused row carries the ring).
+// Flat 1 px border drawn over the classic client edge. While an edit has the
+// focus, its border becomes the 2 px accent ring.
 void install_flat_frame(HWND control);
-// Paints a list view's column headers in the list's own text color, which
-// the dark header theme does not apply on its own.
-void install_list_header_text(HWND list);
-// Dark menu bar (WM_UAHDRAWMENU / WM_UAHDRAWMENUITEM) and the 1 px line
-// Windows draws under it.
-void install_dark_menu_bar(HWND window);
 
 struct NativeCheckState {
   bool checked{};
@@ -244,7 +204,6 @@ RECT paint_native_check_box(HDC dc, const RECT &bounds,
 native_button_custom_draw(const NMHDR &header, const NativeThemeColors &colors,
                           HFONT font);
 void paint_native_button(const DRAWITEMSTRUCT &draw,
-                         const NativeThemeColors &colors, HFONT font,
-                         std::optional<COLORREF> explicit_fill = std::nullopt);
+                         const NativeThemeColors &colors, HFONT font);
 
 } // namespace layerc::platform

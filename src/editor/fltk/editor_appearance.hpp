@@ -53,7 +53,7 @@ struct RoleColors {
 
 // Every colour the Linux editor draws with, in one place (DesignSystem.md,
 // "Where each color may go"). The neutral values are the Windows neutral
-// theme, so a preset renders alike on both editors; System keeps FLTK's own
+// theme, so a preset renders alike on both platforms; System keeps FLTK's own
 // palette and resolves from it instead.
 struct EditorTokens {
   std::uint32_t background{}, panel{}, input{}, border{}, divider{}, text{};

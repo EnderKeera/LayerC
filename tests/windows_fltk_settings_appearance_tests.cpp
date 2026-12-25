@@ -328,7 +328,7 @@ void appearance_shared_record_floors() {
   auto white_text = editor::load_platform_appearance().appearance;
   white_text.overrides[buttons].text = 0xFFFFFFU;
   expect(!editor::shared_appearance_failure(white_text),
-         "white text reads on the loaded dark hover the Win32 editor paints");
+         "white text reads on the loaded dark hover of the shared record");
   if (!expect(seed(0xFFFFFFU), "seed a white Buttons hover")) return;
   const auto initial = editor::load_platform_appearance().appearance;
   white_text = initial;
@@ -339,7 +339,7 @@ void appearance_shared_record_floors() {
   expect(failure && failure->role == editor::EditorRole::button &&
              failure->pair == editor::ContrastPairKind::text_hover && !failure->ground &&
              editor::role_contrast_failure_text(*failure) == refusal,
-         "white text on the loaded white hover refuses in the Win32 editor's words");
+         "white text on the loaded white hover refuses in the shared words");
   expect(!editor::shared_appearance_failure({}),
          "an unset FLTK hover is not reintroduced from the shared record");
 
@@ -544,8 +544,9 @@ void appearance_primary_button_and_system_floors() {
   }, delivered);
   expect(delivered && fixed == editor::EditorAppearance{}, "reset accent allows Apply");
 
-  // Every published preset passes the primary floors in both editors. System
-  // follows the Windows accent, which this fixture does not control.
+  // Every published preset passes the primary floors in the editor and in the
+  // shared record. System follows the Windows accent, which this fixture does
+  // not control.
   bool presets_readable{};
   (void)drive_appearance(root, [&](Fl_Window &modal) {
     auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "&Preset"));

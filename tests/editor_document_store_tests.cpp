@@ -1,5 +1,4 @@
 #include "automation_presets.hpp"
-#include "binding_capture.hpp"
 #include "document_commit.hpp"
 #include "editor_document_store_fixture.hpp"
 #include "editor_color.hpp"
@@ -514,19 +513,6 @@ void profile_edit_contracts() {
                  "$.name: is empty" &&
              layerc::editor::profile_error_line({"", "whole"}) == "whole",
          "profile errors render as one line");
-
-  layerc::editor::BindingCapture capture;
-  capture.begin_binding_capture();
-  capture.record_binding_key(0x11);
-  capture.record_binding_key(0x41);
-  capture.record_binding_key(0x11);
-  expect(capture.capturing_binding() &&
-             capture.pending_binding_codes() ==
-                 std::vector<std::uint16_t>{0x11, 0x41},
-         "binding capture keeps the ordered unique chord");
-  capture.finish_binding_capture();
-  expect(!capture.capturing_binding() && capture.pending_binding_codes().empty(),
-         "finishing capture clears it");
 }
 
 // Snapshots are whole bundle copies; building and comparing them in this

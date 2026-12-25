@@ -1,4 +1,4 @@
-// The shared Runtime Diagnostics text both editors show.
+// The Runtime Diagnostics text, the same on both platforms.
 #include "runtime_diagnostics_view.hpp"
 #include "test_support.hpp"
 
@@ -21,7 +21,7 @@ bool has_line(const layerc::editor::RuntimeDiagnosticsView &view, const std::str
 void summary_states() {
   using layerc::editor::runtime_diagnostics_view;
   using enum layerc::editor::StatusKind;
-  const auto offline = runtime_diagnostics_view("", false, false, true);
+  const auto offline = runtime_diagnostics_view("", false, false);
   expect(offline.lines.size() == 4 && offline.lines[0] == "Connection: LayerD disconnected" &&
              offline.lines[3] == "Last error: LayerD is unavailable",
          "no snapshot keeps the four-line summary and names the unavailable daemon");
@@ -29,16 +29,16 @@ void summary_states() {
              offline.summary[1].unavailable && offline.summary[2].unavailable &&
              offline.summary[3].text == "LayerD is unavailable",
          "offline rows carry a failure kind, a status word and explicit unavailable values");
-  const auto pending = runtime_diagnostics_view("", true, false, false);
+  const auto pending = runtime_diagnostics_view("", true, false);
   expect(pending.lines[0] == "Connection: LayerD connected; authentication pending" &&
              pending.lines[1] == "Active profile: Unavailable" && pending.summary[0].kind == information,
          "an unauthenticated connection reports pending authentication");
-  const auto waiting = runtime_diagnostics_view("", true, true, false);
+  const auto waiting = runtime_diagnostics_view("", true, true);
   expect(waiting.lines[1] == "Active profile: Waiting for snapshot" &&
              waiting.lines[3] == "Last error: No diagnostics snapshot received" &&
              waiting.summary[0].kind == success && waiting.summary[1].unavailable,
          "an authenticated connection without a snapshot waits for one");
-  const auto invalid = runtime_diagnostics_view("{}", true, true, true);
+  const auto invalid = runtime_diagnostics_view("{}", true, true);
   expect(invalid.lines.size() == 4 && invalid.lines[3].starts_with("Last error: Invalid diagnostics snapshot (") &&
              invalid.summary[3].text.starts_with("Invalid diagnostics snapshot ("),
          "an invalid snapshot is reported, never detailed");
@@ -69,24 +69,23 @@ void windows_summary_and_linux_details() {
   linux_status.sessions = diagnostics.sessions;
   const auto json = runtime::serialize_linux_status_json(diagnostics, linux_status);
 
-  const auto summary = layerc::editor::runtime_diagnostics_view(json, true, true, false);
-  expect(summary.lines.size() == 4 && summary.lines[1] == "Active profile: fixture" &&
+  const auto summary = layerc::editor::runtime_diagnostics_view(json, true, true);
+  expect(summary.lines.size() > 4 && summary.lines[1] == "Active profile: fixture" &&
              summary.lines[2] == "Isolated visual worker: Not active" &&
              summary.lines[3] == "Last error: overlay lost" && !summary.retry_visual &&
              summary.summary[1].text == "fixture" && summary.summary[3].text == "overlay lost",
          "the summary picks the foreground session and the first reported error");
-  const auto detailed = layerc::editor::runtime_diagnostics_view(json, true, true, true);
-  expect(detailed.lines.size() > 4 && has_line(detailed, "process 42") &&
-             has_line(detailed, "resident 12.0 MiB") && has_line(detailed, "X11: connected") &&
-             has_line(detailed, "XI2 2.4") &&
-             has_line(detailed, "visual: degraded (profile_invalid; bad region)") &&
-             has_line(detailed, "overlay: active, 1 consumer, 0 faults; last error: overlay lost") &&
-             has_line(detailed, "fixture on window 0x2a, foreground, 1 overlay window; last input: dash") &&
-             has_line(detailed, "checkpoint failed") &&
-             has_line(detailed, "Overlay item diagnostics:") &&
-             has_line(detailed, "  profile typed, panel main, item future: unsupported item kind"),
+  expect(has_line(summary, "process 42") &&
+             has_line(summary, "resident 12.0 MiB") && has_line(summary, "X11: connected") &&
+             has_line(summary, "XI2 2.4") &&
+             has_line(summary, "visual: degraded (profile_invalid; bad region)") &&
+             has_line(summary, "overlay: active, 1 consumer, 0 faults; last error: overlay lost") &&
+             has_line(summary, "fixture on window 0x2a, foreground, 1 overlay window; last input: dash") &&
+             has_line(summary, "checkpoint failed") &&
+             has_line(summary, "Overlay item diagnostics:") &&
+             has_line(summary, "  profile typed, panel main, item future: unsupported item kind"),
          "details list process, X11, capability, service, session and automation state");
-  expect(!has_line(detailed, "Display:"), "a V2.6 snapshot without display rows adds none");
+  expect(!has_line(summary, "Display:"), "a V2.6 snapshot without display rows adds none");
 
   runtime::DisplayStatusSnapshot display;
   display.session = runtime::DisplaySession::wayland;
@@ -99,7 +98,7 @@ void windows_summary_and_linux_details() {
                                {"pipewire_not_built"}};
   linux_status.display = display;
   const auto wayland = layerc::editor::runtime_diagnostics_view(
-      runtime::serialize_linux_status_json(diagnostics, linux_status), true, true, true);
+      runtime::serialize_linux_status_json(diagnostics, linux_status), true, true);
   expect(has_line(wayland, "Display: wayland session, compositor wlroots, desktop sway") &&
              has_line(wayland, "  windows: x11_ewmh: degraded (xwayland_windows_only)") &&
              has_line(wayland, "  monitors: wayland_output: active") &&
@@ -111,7 +110,7 @@ void worker_states_and_error_precedence() {
   using layerc::editor::StatusKind;
   using enum StatusKind;
   const auto view = [](const runtime::RuntimeDiagnostics &value) {
-    return runtime_diagnostics_view(runtime::serialize_runtime_diagnostics_json(value), true, true, false);
+    return runtime_diagnostics_view(runtime::serialize_runtime_diagnostics_json(value), true, true);
   };
   runtime::RuntimeDiagnostics diagnostics;
   diagnostics.settings.last_error = "settings";

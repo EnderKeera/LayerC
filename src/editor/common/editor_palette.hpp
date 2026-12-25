@@ -17,7 +17,7 @@ inline constexpr PaletteColor palette_gray{0x6E6E6E, "Gray"};
 inline constexpr PaletteColor palette_ice_white{0xF1F5F7, "Ice white"};
 
 // Choose color's samples are authored colors, not the live chrome palette.
-// Keep their order and names stable across both frontends.
+// Keep their order and names stable.
 inline constexpr std::array<PaletteColor, 24> color_palette{{
     {0x1F1F1F, "Graphite"}, {0x2D2D2D, "Charcoal"}, palette_gray, {0xB8B8B8, "Silver"},
     {0xE9E4DD, "Warm white"}, palette_ice_white, {0xD88E4B, "Copper"}, {0xE0A15A, "Amber"},

@@ -90,8 +90,7 @@ struct LinuxVisualEditor::Impl {
   Fl_Check_Button *enabled{}, *isolated{};
   Fl_Button *calibrate{}, *remove{};
   Fl_Multiline_Output *summary{}, *hint{};
-  // The group edits the cooldown selected in the cooldown list, like the
-  // Win32 Visual trigger group (DesignSystem.md, Windows main window slot 2).
+  // The group edits the cooldown selected in the cooldown list.
   std::string selected_id;
 
   Impl(EditorApp &owner, Fl_Group &page) : app(owner) {

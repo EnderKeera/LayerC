@@ -1,5 +1,5 @@
-// Detected Tasks on Windows: the attachable top-level windows the Win32
-// editor lists, read through the shared window query. Reads only.
+// Detected Tasks on Windows: the attachable top-level windows, read through
+// the shared window query. Reads only.
 #include "platform/services.hpp"
 
 #include "layerc/core/game_match.hpp"

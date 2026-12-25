@@ -72,9 +72,6 @@ struct CommitOptions {
   // Prompt before a one-way legacy schema upgrade. When false, a required
   // upgrade fails the commit (autosave without explicit approval).
   bool prompt_upgrade = true;
-  // After a document commit, reload the profile list instead of syncing the
-  // current row only.
-  bool refresh_list = false;
   // New drafts must not overwrite a file created after the list scan.
   // Checked inside the recovered transaction's writer ownership.
   bool create_only = false;

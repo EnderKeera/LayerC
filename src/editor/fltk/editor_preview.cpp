@@ -120,7 +120,7 @@ PreviewCorner PanelPreview::corner() const {
             static_cast<int>(geometry.size.height * actual_size_scale()) + label, h() / 2);
     }
   }
-  // The kit margin insets the frame (scaled), as on the Win32 canvas.
+  // The kit margin insets the frame (scaled).
   return preview_corner(x(), y(), w(), h(), target.width, target.height,
                         kit::metric(kit::Metric::margin), actual_height);
 }

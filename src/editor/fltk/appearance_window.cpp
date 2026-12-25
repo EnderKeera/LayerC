@@ -639,7 +639,7 @@ private:
   // aside; reading the fields measures the shared record once more first.
   // It selects the failing role and focuses the part to adjust: the pair's
   // foreground if the role overrides it, else its background if overridden,
-  // else the part Win32 focuses. Text painted on another role's surface
+  // else the pair's own default part. Text painted on another role's surface
   // focuses the failing role's foreground if overridden, else the ground
   // role's overridden fill or selection, else the foreground. Accent, primary
   // and fixed-ink pairs focus the corresponding color field instead.
@@ -797,7 +797,7 @@ private:
         surface = std::string(role_label(*check.ground)) + " " + surface;
         if (check.dimmed) surface += " (dimmed)";
       }
-      if (native) surface += " (Win32 editor)";
+      if (native) surface += " (LayerC Calibration)";
       std::string name;
       if (check.primary_button)
         name = "Text on " + std::string(primary_button_surface(check.pair));
@@ -813,7 +813,7 @@ private:
       } else if (!check.primary_button && (!target.part || check.role != target.role)) {
         name = std::string(role_label(check.role)) + ": " + name;
       }
-      if (native) name += " (Win32 editor)";
+      if (native) name += " (LayerC Calibration)";
       result.checks.push_back(
           {std::move(name), check.ratio, contrast_floor(check.pair), true, std::move(surface)});
     };

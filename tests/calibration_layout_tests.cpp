@@ -3,6 +3,8 @@
 #include "calibration_resource.h"
 #include "test_support.hpp"
 
+#include <commctrl.h>
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -213,6 +215,68 @@ void save_dialog_bmp(const HWND dialog, const std::string_view name) {
   out.write(reinterpret_cast<const char *>(pixels.data()), image_size);
 }
 
+LRESULT CALLBACK count_apply(const HWND window, const UINT message, const WPARAM wparam,
+                             const LPARAM lparam, UINT_PTR, const DWORD_PTR count) {
+  if (message == WM_COMMAND && LOWORD(wparam) == IDC_CAL_APPLY) {
+    ++*reinterpret_cast<int *>(count);
+    return 0;
+  }
+  return DefSubclassProc(window, message, wparam, lparam);
+}
+
+// What the shared painters may change on a control, and what they must keep.
+void expect_styled_controls(const HWND dialog, const HWND inner) {
+  const auto button_type = [](const HWND button) {
+    return GetWindowLongPtrW(button, GWL_STYLE) & static_cast<LONG_PTR>(BS_TYPEMASK);
+  };
+  const HWND apply = GetDlgItem(dialog, IDC_CAL_APPLY);
+  const HWND keep = GetDlgItem(inner, IDC_CAL_KEEP_INPUT);
+  bool owner_drawn = button_type(apply) == BS_OWNERDRAW &&
+                     button_type(GetDlgItem(dialog, IDCANCEL)) == BS_OWNERDRAW;
+  for (const int id : {IDC_CAL_SAMPLE_COLOR, IDC_CAL_CAPTURE_TEMPLATE, IDC_CAL_IMPORT_TEMPLATE,
+                       IDC_CAL_EDIT_TEMPLATE_MASK, IDC_CAL_CLEAR_TEMPLATES})
+    owner_drawn &= button_type(GetDlgItem(inner, id)) == BS_OWNERDRAW;
+  expect(owner_drawn, "every push button is painted by the shared painter");
+
+  int three_d_edges = 0, statics = 0;
+  for (const HWND parent : {dialog, inner})
+    for (HWND child = GetWindow(parent, GW_CHILD); child != nullptr;
+         child = GetWindow(child, GW_HWNDNEXT)) {
+      wchar_t name[32]{};
+      GetClassNameW(child, name, 32);
+      if (std::wstring_view(name) != L"Static") continue;
+      ++statics;
+      if ((GetWindowLongPtrW(child, GWL_EXSTYLE) & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE)) != 0)
+        ++three_d_edges;
+    }
+  expect(statics > 0 && three_d_edges == 0, "no static keeps a 3D edge");
+
+  const BOOL keep_was_disabled = EnableWindow(keep, TRUE);
+  const LRESULT checked = SendMessageW(keep, BM_GETCHECK, 0, 0);
+  SendMessageW(keep, BM_CLICK, 0, 0);
+  const LRESULT clicked = SendMessageW(keep, BM_GETCHECK, 0, 0);
+  expect(button_type(keep) == BS_AUTOCHECKBOX && clicked != checked,
+         "the check box keeps its own toggle");
+  if (clicked != checked) SendMessageW(keep, BM_CLICK, 0, 0);
+  if (keep_was_disabled != FALSE) EnableWindow(keep, FALSE);
+
+  const LRESULT default_id = SendMessageW(dialog, DM_GETDEFID, 0, 0);
+  expect(HIWORD(default_id) == DC_HASDEFID && LOWORD(default_id) == IDC_CAL_APPLY,
+         "Apply stays the dialog's default button");
+  int applied = 0;
+  const BOOL apply_was_disabled = EnableWindow(apply, TRUE); // disabled until sampled
+  SetWindowSubclass(dialog, &count_apply, 1, reinterpret_cast<DWORD_PTR>(&applied));
+  MSG enter{};
+  enter.hwnd = GetDlgItem(inner, IDC_CAL_TOLERANCE);
+  enter.message = WM_KEYDOWN;
+  enter.wParam = VK_RETURN;
+  enter.lParam = 1;
+  (void)IsDialogMessageW(dialog, &enter);
+  RemoveWindowSubclass(dialog, &count_apply, 1);
+  if (apply_was_disabled != FALSE) EnableWindow(apply, FALSE);
+  expect(applied == 1, "Enter in a field presses Apply");
+}
+
 } // namespace
 
 void calibration_layout_viewport_contracts() {
@@ -263,6 +327,7 @@ void calibration_layout_viewport_contracts() {
              GetParent(apply) == dialog.handle &&
              GetParent(cancel) == dialog.handle,
          "Apply and Cancel stay fixed on the dialog's bottom row");
+  expect_styled_controls(dialog.handle, inner);
   const auto visible_siblings = [&] {
     std::vector<HWND> siblings;
     for (HWND child = GetWindow(inner, GW_CHILD); child != nullptr;

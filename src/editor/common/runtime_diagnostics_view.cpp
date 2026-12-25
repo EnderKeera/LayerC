@@ -120,8 +120,7 @@ void append_details(std::vector<std::string> &lines, const runtime::RuntimeDiagn
 
 RuntimeDiagnosticsView runtime_diagnostics_view(const std::string_view source,
                                                 const bool connected,
-                                                const bool authenticated,
-                                                const bool detailed) {
+                                                const bool authenticated) {
   RuntimeDiagnosticsView view{};
   auto &[connection, profile, visual, error] = view.summary;
   connection = !connected
@@ -207,7 +206,7 @@ RuntimeDiagnosticsView runtime_diagnostics_view(const std::string_view source,
     last_error = diagnostics->overlay_faults.front();
   error.text = last_error.empty() ? "None reported" : std::move(last_error);
   view.lines.push_back("Last error: " + error.text);
-  if (detailed) append_details(view.lines, *diagnostics);
+  append_details(view.lines, *diagnostics);
   return view;
 }
 

@@ -75,7 +75,6 @@ struct LiveEditSessionTestAccess {
     session.target_ = target;
     session.session_id_ = session_id == 0 ? 1 : session_id;
     session.peer_revision_ = 0;
-    session.direct_drag_notice_shown_ = false;
   }
   static void clear_session(LiveEditSession &session) {
     session.retire_session(false);

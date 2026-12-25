@@ -5,8 +5,8 @@
 #include <cmath>
 #include <cstdint>
 
-// The shared color math both editors paint with (DesignSystem.md, Tokens and
-// roles): WCAG contrast, hue, the second accent mark and ink on an accent.
+// The shared color math the editor and LayerC Calibration paint with
+// (DesignSystem.md, Tokens and roles): WCAG contrast, hue, the second accent mark and ink on an accent.
 namespace {
 
 using layerc::editor::accent_2_blue;
@@ -90,7 +90,7 @@ void editor_color_contracts() {
          "ink on an accent follows the light/dark threshold");
 }
 
-// The OverlayBar contrast line both editors show under a bar's colours.
+// The OverlayBar contrast line the editor shows under a bar's colours.
 void overlay_contrast_line_contracts() {
   expect(overlay_contrast_line(0x141414, 0x141414, 0xFFFFFF, 0xFFFFFF, true).empty(),
          "a bar whose every pair passes has no contrast line");

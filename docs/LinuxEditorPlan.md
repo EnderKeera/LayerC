@@ -26,7 +26,7 @@ The ordinary editor window and the daemon's game overlays are separate surfaces.
 
 | Surface | Observed position |
 | --- | --- |
-| Windows LayerE | C++20, Win32/Common Controls, and GDI custom painting; no Qt dependency. See [CMake](../CMakeLists.txt) and [editor drawing](../src/editor/editor_draw.cpp). |
+| Windows LayerE | C++20, Win32/Common Controls, and GDI custom painting; no Qt dependency. See [CMake](../CMakeLists.txt) and the editor drawing in `src/editor/editor_draw.cpp` (since removed). |
 | Shared editor behavior | Document, history, validation, and core simulation are reuse candidates. Some implementation helpers and the commit/live-edit orchestration still depend on the Windows frontend; they need focused extraction. |
 | Linux V2.6 | `layerd`, `layerctl`, and X11 `layercal` exist. Linux LayerE and graphical calibration were deferred when this plan started (the v2.6c editor status is recorded below). [Linux.md](Linux.md) owns current support claims. |
 | Automated Linux checks | [run-linux-tests.sh](../tools/run-linux-tests.sh) covered headless, five required X11 suites under Xvfb, installed-program smokes, and optional/required Flatpak stages; Change 6 adds the editor and package stages. |
@@ -70,7 +70,7 @@ Maintain a matrix with `implemented`, `preserved but not editable`, `unavailable
 
 ### Feature matrix (first release, 2026-10-09)
 
-Status against the Windows editor (`src/editor/*.cpp`, `editor_resources.rc`). *Implemented* entries are covered by widget/session tests, the AT-SPI check or the scripted walkthrough. Change 5 shipped the first-release subset; Changes 8a–8d and the 2026-10-15 audit repairs completed the remaining rows. No row is deferred or preserved-but-not-editable: each Windows feature is implemented on X11 or is unavailable on this platform because Linux lacks the underlying service, and that data is preserved.
+Status against the Win32 editor of that time (`src/editor/*.cpp`, `editor_resources.rc`; since removed). *Implemented* entries are covered by widget/session tests, the AT-SPI check or the scripted walkthrough. Change 5 shipped the first-release subset; Changes 8a–8d and the 2026-10-15 audit repairs completed the remaining rows. No row is deferred or preserved-but-not-editable: each Windows feature is implemented on X11 or is unavailable on this platform because Linux lacks the underlying service, and that data is preserved.
 
 | Area | Windows feature | Linux `layere` | Notes |
 | --- | --- | --- | --- |
@@ -529,7 +529,7 @@ The production editor is split into `src/editor/linux/editor_{app,forms,menus,im
 
 ### Diagnostics, device capture, appearance and placement evidence (Change 8d, 2026-10-13)
 
-- **Diagnostics and help:** `src/editor/common/runtime_diagnostics_view.*` formats the daemon status for both editors (Windows `editor_diagnostics.cpp` and the Linux window); View > Runtime diagnostics refreshes on request and copies the raw JSON. F1 lists shortcuts generated from the menu definitions; About has Copy details; F2 focuses the cooldown or profile name; Duplicate cooldown copies timing without bindings.
+- **Diagnostics and help:** `src/editor/common/runtime_diagnostics_view.*` formats the daemon status for both editors (Windows `editor_diagnostics.cpp`, since removed, and the Linux window); View > Runtime diagnostics refreshes on request and copies the raw JSON. F1 lists shortcuts generated from the menu definitions; About has Copy details; F2 focuses the cooldown or profile name; Duplicate cooldown copies timing without bindings.
 - **Device capture:** the focused capture dialog records keys, mouse buttons and wheel, and XI2 gamepad-class buttons selected only while the dialog is open. Generic HID capture is stated as unavailable.
 - **Tools:** Options states the X11 capture-exclusion and isolation limits. Save As writes the open profile and its modules under a new name. Open profiles folder starts `xdg-open` in its own session with default signals and only stdio inherited, or names the path. Split grouped bars uses the shared `split_grouped_bars` (also used by Windows). Appearance previews presets, an accent and per-role colours, and Save appearance stores them durably in `<config>/layerc/editor-appearance.json` (empty overrides are omitted).
 - **Detected Tasks and placement:** a short-lived X11 connection scans EWMH top-level windows on open and Refresh only, never listing LayerE; tabs and line breaks in window text cannot add columns. Use selected task goes through the normal edit path (undo, autosave, live draft). Position on window maps the preview to the game window with the overlay's centred-anchor rule, and each drag publishes through the live draft.

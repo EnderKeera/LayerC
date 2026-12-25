@@ -146,7 +146,7 @@ std::string editor_window_title(const std::optional<std::string_view> profile_na
   title += editor_product_line();
   if (!profile_name) return title;
   if constexpr (windows_editor_keys) {
-    // The name first, as in the Win32 editor: a taskbar button cuts the end off.
+    // The name first: a taskbar button cuts the end off.
     std::string named = dirty ? "* " : "";
     named += profile_name->empty() ? std::string_view("Untitled profile") : *profile_name;
     if (draft) named += " (unsaved)";

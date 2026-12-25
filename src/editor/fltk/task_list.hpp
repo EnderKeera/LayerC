@@ -80,8 +80,7 @@ struct Anchor {
 // Actual size strip is reserved under it. `actual_h` is the height the
 // selected panel needs at actual size including its label, or 0 when no
 // strip is needed; the strip is reserved only when twice that height fits
-// the corner, matching the Win32 preview. `strip_top` is the absolute y the
-// strip starts at. `inset` frames the target area inside the corner.
+// the corner. `strip_top` is the absolute y the strip starts at. `inset` frames the target area inside the corner.
 struct PreviewCorner {
   PlacementFrame frame;
   int strip_top{};

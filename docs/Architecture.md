@@ -68,7 +68,6 @@ flowchart TB
     iso[layerc_isolated]
     gbar[layerc_gamebar]
     dwin[layerc_daemon_windows]
-    edw[layerc_editor_ui<br/>retired Win32 editor, not packaged]
     fltkw[layerc_editor_fltk<br/>+ _support, _uia, _a11y]
   end
 
@@ -104,18 +103,17 @@ flowchart TB
   dlin -.optional.-> x11 & wl & bus
   edc --> runtime
   edc -.platform.-> win & lin
-  edw --> edc & win & bundle
   fltkw --> edc & win & bundle & capc
   edl --> edc & lin & bundle
   fltkl --> edl & x11
 ```
 
 - Executables: `layerd` links `layerc_daemon_windows` or `layerc_daemon_linux`;
-  `layere` links its platform's `layerc_editor_fltk`; `layere_win32`, the
-  retired Windows editor, links `layerc_editor_ui` and is never installed;
-  `layerctl` links `layerc_bundle` and `layerc_runtime`; Linux `layercal`
-  links `layerc_x11` and Windows `layercal` links `layerc_calibration_ui`;
-  `layerw` links `layerc_isolated`; `layerc.exe` is the `layerc_launcher` target.
+  `layere` links its platform's `layerc_editor_fltk`; `layerctl` links
+  `layerc_bundle` and `layerc_runtime`; Linux `layercal` links `layerc_x11`;
+  Windows `layercal` links `layerc_calibration_ui` and paints with the native
+  controls in `layerc_windows`; `layerw` links `layerc_isolated`;
+  `layerc.exe` is the `layerc_launcher` target.
   `layerc_manifest` is a build-time tool that never ships.
 - Additional editor and calibration static libraries in `CMakeLists.txt` include
   shared `layerc_editor_color`, `layerc_calibration_model` and

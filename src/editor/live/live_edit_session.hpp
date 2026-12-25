@@ -169,9 +169,6 @@ public:
   [[nodiscard]] bool awaiting_target() const noexcept {
     return pending_target_ != nullptr;
   }
-  [[nodiscard]] bool direct_drag_notice_needed() const noexcept {
-    return !direct_drag_notice_shown_;
-  }
   // An off request is waiting for LayerD's confirmation.
   [[nodiscard]] bool direct_drag_disarming() const noexcept {
     return disarm_revision_ != 0;
@@ -212,7 +209,6 @@ public:
   // An off request awaits LayerD's confirmation. A send that fails stops the
   // session (no heartbeat keeps LayerD's lease alive) and returns false.
   [[nodiscard]] bool send_direct_drag(bool enabled);
-  void note_direct_drag_notice() noexcept { direct_drag_notice_shown_ = true; }
   // Always advances the revision; sends only over an authenticated connection.
   [[nodiscard]] bool publish_committed(std::string profile_key,
                                        std::string profile_json);
@@ -271,7 +267,6 @@ private:
   bool armed_{};
   UINT timer_interval_{100};
   bool authenticated_{};
-  bool direct_drag_notice_shown_{};
   bool pending_live_profile_{};
 };
 

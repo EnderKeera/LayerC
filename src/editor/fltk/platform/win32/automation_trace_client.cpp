@@ -8,9 +8,9 @@ namespace layerc::editor {
 
 // The Windows editor's trace rides the hub's authenticated LayerD pipe
 // instead of a control socket. LayerD holds one subscription per pipe and
-// pushes the trace of every session it runs, which the Win32 editor shows
-// as well, so the profile id selects nothing here. The hub's worker does
-// the I/O; these calls only touch its relay under the hub's lock.
+// pushes the trace of every session it runs, so the profile id selects
+// nothing here. The hub's worker does the I/O; these calls only touch its
+// relay under the hub's lock.
 struct AutomationTraceClient::Impl {
   explicit Impl(DaemonHub &owner)
       : hub(owner), subscription(owner.subscribe_trace()) {}

@@ -408,9 +408,9 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
                      .value = value->value(), .repeating = repeating->value() != 0,
                      .advanced_value = std::string_view(value->value()) == advanced_expression_text}};
   }
-  // The name and Automation enabled need no Apply, as in the Win32 editor: the
-  // check box counts at once, the name when its field loses the focus. The rows
-  // stay in place, because the click that took the focus may be on one of them.
+  // The name and Automation enabled need no Apply: the check box counts at once,
+  // the name when its field loses the focus. The rows stay in place, because the
+  // click that took the focus may be on one of them.
   void commit_automation_fields() {
     if (pending != Pending::basic || asking || !app.session.has_document()) return;
     const auto typed = typed_fields();

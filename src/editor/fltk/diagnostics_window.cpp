@@ -289,8 +289,7 @@ private:
 
 std::string join_details(const RuntimeDiagnosticsView &view) {
   std::string text;
-  // The window has separate label/value rows. Win32 still consumes the
-  // original four-line prefix followed by these same detailed sections.
+  // The window shows the summary in its own rows, so only the lines after it.
   for (std::size_t i = view.summary.size(); i < view.lines.size(); ++i) {
     if (view.lines[i].empty() && text.empty()) continue;
     if (!text.empty()) text += '\n';
@@ -589,7 +588,7 @@ void DiagnosticsWindow::refresh() {
   if (!window_) return;
   auto status = status_();
   raw_json_ = std::move(status.payload_json);
-  auto view = runtime_diagnostics_view(raw_json_, status.running, status.running, true);
+  auto view = runtime_diagnostics_view(raw_json_, status.running, status.running);
   auto &last_error = view.summary.back().text;
   if (!status.running) {
     if (raw_json_.empty()) last_error = status.summary();

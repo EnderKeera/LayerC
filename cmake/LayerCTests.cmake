@@ -263,7 +263,7 @@ layerc_add_test(layerc_editor_document_tests
 layerc_add_test(layerc_editor_automation_tests
     SOURCES tests/editor_automation_graph_tests.cpp
     LINK layerc_editor_core TIMEOUT 30)
-# Shared Runtime Diagnostics text for both editors.
+# Runtime Diagnostics text, the same on both platforms.
 layerc_add_test(layerc_editor_diagnostics_view_tests
     SOURCES tests/editor_diagnostics_view_tests.cpp
     LINK layerc_editor_core TIMEOUT 30)
@@ -271,7 +271,7 @@ layerc_add_test(layerc_editor_diagnostics_view_tests
 layerc_add_test(layerc_editor_visual_tests
     SOURCES tests/editor_visual_assignment_tests.cpp
     LINK layerc_editor_core TIMEOUT 30)
-# Platform-neutral color math shared by both editors.
+# Platform-neutral color math of the editor and the native theme.
 layerc_add_test(layerc_editor_color_tests
     SOURCES tests/editor_color_tests.cpp
     LINK layerc_editor_color TIMEOUT 30)
@@ -713,23 +713,6 @@ if(WIN32)
         LINK layerc_gamebar
         WIN32 TIMEOUT 30)
     target_include_directories(layerc_companion_tests PRIVATE src/gamebar)
-
-    layerc_add_test(layerc_editor_tests
-        SOURCES tests/editor_dialog_tests.cpp tests/editor_regression_tests.cpp
-            tests/editor_main_dialog_tests.cpp
-            tests/editor_appearance_dialog_tests.cpp
-            tests/editor_tasks_dialog_tests.cpp
-            tests/editor_pack_dialog_tests.cpp
-            tests/editor_automation_dialog_tests.cpp
-            tests/editor_hid_dialog_tests.cpp
-            tests/editor_diagnostics_dialog_tests.cpp
-            tests/editor_calibration_tests.cpp
-            tests/editor_component_tests.cpp
-            tests/editor_theme_tests.cpp tests/editor_layout_tests.cpp
-            tests/editor_accessibility_tests.cpp
-            src/editor/editor_resources.rc
-        LINK layerc_editor_ui WIN32 TIMEOUT 30)
-    target_include_directories(layerc_editor_tests PRIVATE src/editor)
 
     layerc_add_test(layerc_editor_asset_tests
         SOURCES tests/editor_asset_tests.cpp

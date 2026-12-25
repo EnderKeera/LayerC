@@ -6,7 +6,6 @@
 #include <climits>
 #include <initializer_list>
 #include <string>
-#include <vector>
 
 #include <windows.h>
 
@@ -25,8 +24,6 @@ inline void apply_suggested_dpi_rect(const HWND window, const LPARAM lparam) {
                suggested->bottom - suggested->top,
                SWP_NOZORDER | SWP_NOACTIVATE);
 }
-
-void style_native_dialog_children(HWND dialog, HFONT font);
 
 // Window placement: a dialog that changes size keeps its whole visible frame
 // on the work area of its monitor. The user's position stays while the frame
@@ -109,45 +106,9 @@ inline void resize_window_in_work_area(const HWND window, const int width,
                            (frame.cy - insets.top - insets.bottom))};
 }
 
-// Grows a resizable dialog whose client area is smaller than `minimum`, a
-// size its layout measured from its own content, under the placement rule.
-// Minimized and maximized windows keep the size Windows gave them.
-inline void grow_client_to(const HWND dialog, const SIZE minimum) {
-  RECT client{};
-  if (IsIconic(dialog) != FALSE || IsZoomed(dialog) != FALSE ||
-      GetClientRect(dialog, &client) == FALSE ||
-      (client.right >= minimum.cx && client.bottom >= minimum.cy))
-    return;
-  const SIZE frame =
-      window_size_for_client(dialog, std::max(client.right, minimum.cx),
-                             std::max(client.bottom, minimum.cy));
-  resize_window_in_work_area(dialog, frame.cx, frame.cy);
-}
-
-[[nodiscard]] inline bool replace_dialog_font(const HWND dialog, const UINT dpi,
-                                              HFONT &font) {
-  const HFONT replacement = layerc::platform::create_native_dialog_font(dpi);
-  if (replacement == nullptr)
-    return false;
-  const HFONT previous = font;
-  font = replacement;
-  style_native_dialog_children(dialog, font);
-  if (previous != nullptr)
-    DeleteObject(previous);
-  return true;
-}
-
-inline void destroy_dialog_font(HFONT &font) noexcept {
-  if (font != nullptr) {
-    DeleteObject(font);
-    font = nullptr;
-  }
-}
-
-// Shared DPI-scaled dialog plumbing: every resizable editor dialog computes
-// the same 96-DPI baseline, logical scaling, and clamped MoveWindow. The
-// baseline includes the text size (Windows setting and Options > Text size)
-// so code layouts grow with their text. Fonts take the raw window DPI.
+// The 96-DPI baseline of a code layout. It includes the text size (Windows
+// setting and Options > Text size), so layouts grow with their text. Fonts take
+// the raw window DPI.
 [[nodiscard]] inline int window_base_dpi(const HWND window) {
   const UINT dpi = layerc::platform::native_window_dpi(window);
   return MulDiv(static_cast<int>(dpi),
@@ -230,12 +191,6 @@ public:
     move(control_id, x + column_width, y,
          std::max(1, total_width - column_width), control_height);
   }
-  void next_button(const int id, int &x, const int y,
-                   const int logical_width, const int height,
-                   const int gap) const {
-    move(id, x, y, scaled(logical_width), height);
-    x += scaled(logical_width) + gap;
-  }
 
   [[nodiscard]] HWND control(const int id) const noexcept {
     return GetDlgItem(dialog_, id);
@@ -260,13 +215,6 @@ public:
         closed.bottom - closed.top < row_height)
       move(id, x, y + (row_height - (closed.bottom - closed.top)) / 2, width,
            list);
-  }
-  // The width button_row() takes for `ids`.
-  [[nodiscard]] int button_row_width(const std::initializer_list<int> ids) const {
-    int width = 0;
-    for (const int id : ids)
-      width += button_width(id) + scaled(8);
-    return std::max(0, width - scaled(8));
   }
   // A dialog's button row: the buttons in order, ending at `right`, 8 px
   // apart (OK, Cancel, Apply). Returns the left edge of the first.
@@ -294,115 +242,6 @@ public:
 private:
   HWND dialog_{};
   int dpi_{};
-};
-
-// A resizable dialog's opening size: no larger than its work area, and placed
-// on it. The dialog's minimum track size still applies.
-inline void resize_to_logical_size(const HWND dialog, const int logical_width,
-                                   const int logical_height) {
-  const int dpi = window_base_dpi(dialog);
-  int width = dpi_scaled(logical_width, dpi);
-  int height = dpi_scaled(logical_height, dpi);
-  if (const RECT work = window_work_area(dialog);
-      work.right > work.left && work.bottom > work.top) {
-    width = std::min(width, static_cast<int>(work.right - work.left));
-    height = std::min(height, static_cast<int>(work.bottom - work.top));
-  }
-  resize_window_in_work_area(dialog, width, height);
-}
-
-inline void apply_minimum_track_size(const HWND dialog, const LPARAM lparam,
-                                     const int logical_width,
-                                     const int logical_height) {
-  const int dpi = window_base_dpi(dialog);
-  auto *const limits = reinterpret_cast<MINMAXINFO *>(lparam);
-  limits->ptMinTrackSize = {dpi_scaled(logical_width, dpi),
-                            dpi_scaled(logical_height, dpi)};
-}
-
-// Raises a WM_GETMINMAXINFO minimum so the client area never becomes smaller
-// than `client`, a size the dialog's layout measured from its content.
-inline void apply_minimum_client_size(const HWND dialog, const LPARAM lparam,
-                                      const SIZE client) {
-  if (client.cx <= 0 || client.cy <= 0)
-    return;
-  const SIZE frame = window_size_for_client(dialog, client.cx, client.cy);
-  auto *const limits = reinterpret_cast<MINMAXINFO *>(lparam);
-  limits->ptMinTrackSize.x = std::max(limits->ptMinTrackSize.x, frame.cx);
-  limits->ptMinTrackSize.y = std::max(limits->ptMinTrackSize.y, frame.cy);
-}
-
-// Owns the shared font and DPI lifecycle for a native editor dialog.
-class DialogChrome final {
-public:
-  DialogChrome() = default;
-  ~DialogChrome() { on_destroy(); }
-  DialogChrome(const DialogChrome &) = delete;
-  DialogChrome &operator=(const DialogChrome &) = delete;
-
-  [[nodiscard]] bool attach(const HWND dialog, UINT dpi = 0) {
-    dialog_ = dialog;
-    if (dpi == 0 && dialog_ != nullptr)
-      dpi = GetDpiForWindow(dialog_);
-    const bool styled =
-        dialog_ != nullptr && replace_dialog_font(dialog_, dpi, font_);
-    apply_monospace(dpi);
-    return styled;
-  }
-
-  [[nodiscard]] bool on_dpi_changed(const UINT dpi, const LPARAM lparam) {
-    if (dialog_ == nullptr)
-      return false;
-    apply_suggested_dpi_rect(dialog_, lparam);
-    const bool styled = replace_dialog_font(dialog_, dpi, font_);
-    apply_monospace(dpi);
-    return styled;
-  }
-
-  // JSON, traces and other machine text use the monospace font (Cascadia
-  // Mono, else Consolas); restyling gives children the body font, so it is
-  // re-applied after every font change.
-  void set_monospace(const std::initializer_list<int> ids) {
-    monospace_ids_.assign(ids.begin(), ids.end());
-    if (dialog_ != nullptr)
-      apply_monospace(GetDpiForWindow(dialog_));
-  }
-
-  void on_minimum_size(const LPARAM lparam, const int logical_width,
-                       const int logical_height) const {
-    if (dialog_ != nullptr)
-      apply_minimum_track_size(dialog_, lparam, logical_width, logical_height);
-  }
-
-  void on_destroy() noexcept {
-    destroy_dialog_font(font_);
-    destroy_dialog_font(monospace_);
-    dialog_ = nullptr;
-  }
-
-  [[nodiscard]] HWND window() const noexcept { return dialog_; }
-  [[nodiscard]] HFONT font() const noexcept { return font_; }
-
-private:
-  void apply_monospace(const UINT dpi) {
-    if (dialog_ == nullptr || monospace_ids_.empty())
-      return;
-    const HFONT replacement = layerc::platform::create_native_monospace_font(dpi);
-    if (replacement == nullptr)
-      return;
-    for (const int id : monospace_ids_) {
-      if (const HWND control = GetDlgItem(dialog_, id); control != nullptr)
-        SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(replacement),
-                     TRUE);
-    }
-    destroy_dialog_font(monospace_);
-    monospace_ = replacement;
-  }
-
-  HWND dialog_{};
-  HFONT font_{};
-  HFONT monospace_{};
-  std::vector<int> monospace_ids_;
 };
 
 } // namespace layerc::editor

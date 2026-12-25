@@ -101,7 +101,7 @@ save_platform_appearance(const EditorAppearance &appearance, const bool replace_
   if (!platform::native_high_contrast())
     if (const auto failure = first_contrast_failure(merged))
       return AppearanceSaveFailure{
-          "Appearance not saved: " + platform::wide_to_utf8(contrast_failure_text(*failure))};
+          "Appearance not saved: " + contrast_failure_text(*failure)};
   if (!platform::write_editor_appearance(merged))
     return AppearanceSaveFailure{"Appearance not saved: Windows refused the setting."};
   return std::nullopt;
@@ -116,7 +116,7 @@ std::optional<RoleContrastFailure> shared_appearance_failure(const EditorAppeara
   if (read.failed()) return std::nullopt;
   const auto merged = merge_editor_appearance(
       appearance, read.value.value_or(platform::EditorAppearanceSettings{}));
-  // The Win32 editor's own check over the record it paints.
+  // The colors LayerC Calibration paints from the record.
   const auto failure = first_contrast_failure(merged);
   if (!failure) return std::nullopt;
   return role_measurement(*failure);

@@ -139,7 +139,6 @@ void LiveEditSession::retire_session(const bool proven) {
   target_ = nullptr;
   pending_target_ = nullptr;
   pending_deadline_ = 0;
-  direct_drag_notice_shown_ = false;
   pending_live_profile_ = false;
   live_profile_due_ = 0;
 }
@@ -331,7 +330,6 @@ LiveEditBegin LiveEditSession::request_begin(const HWND target,
     target_ = target;
     session_id_ = next_session_id();
     peer_revision_ = 0;
-    direct_drag_notice_shown_ = false;
     advance_revision();
     (void)send({.type = LiveMessageType::begin_edit,
                 .revision = revision_,

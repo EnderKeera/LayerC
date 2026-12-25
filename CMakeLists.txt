@@ -406,7 +406,7 @@ if(WIN32 AND (LAYERC_BUILD_DAEMON OR LAYERC_BUILD_TESTS))
     endif()
 endif()
 
-# Platform-neutral color math shared by both editors: packed 0xRRGGBB only,
+# Platform-neutral color math of the editor and the native theme: packed 0xRRGGBB,
 # so the renderers agree on contrast, hue, the accent mark and the overlay
 # contrast line. layerc_windows always links it for the native theme.
 if(WIN32 OR LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
@@ -428,8 +428,8 @@ if(LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
 endif()
 
 if(WIN32 AND (LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS))
-    # The LayerD link both Windows editors share until the switch retires the
-    # Win32 frontend: the live-edit session and the sibling daemon launch.
+    # The editor's Windows link to LayerD: the live-edit session, the sibling
+    # daemon launch and the calibration run.
     add_library(layerc_editor_live STATIC
         src/editor/live/live_edit_session.cpp
         src/editor/live/daemon_process.cpp
@@ -438,52 +438,13 @@ if(WIN32 AND (LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS))
     target_link_libraries(layerc_editor_live PUBLIC layerc_core layerc_windows)
     layerc_win32(layerc_editor_live)
 
-    # The Win32 editor's Appearance floors, free of its dialogs: the FLTK
-    # editor measures the shared registry record with the same check.
+    # The contrast floors of the shared Windows appearance record, which the
+    # editor saves and LayerC Calibration paints with.
     add_library(layerc_editor_contrast STATIC
         src/editor/contrast/appearance_contrast.cpp)
     target_include_directories(layerc_editor_contrast PUBLIC src/editor/contrast)
     target_link_libraries(layerc_editor_contrast PUBLIC layerc_windows layerc_editor_color)
     layerc_win32(layerc_editor_contrast)
-
-    add_library(layerc_editor_ui STATIC
-        src/editor/editor_dialog.cpp
-        src/editor/editor_layout.cpp
-        src/editor/editor_shell.cpp
-        src/editor/editor_prompt.cpp
-        src/editor/editor_profiles.cpp
-        src/editor/editor_profile_fields.cpp
-        src/editor/editor_util.cpp
-        src/editor/editor_cooldowns.cpp
-        src/editor/editor_bars.cpp
-        src/editor/editor_preview_render.cpp
-        src/editor/editor_items.cpp
-        src/editor/editor_item_dialog.cpp
-        src/editor/editor_tasks.cpp
-        src/editor/editor_theme.cpp
-        src/editor/editor_draw.cpp
-        src/editor/editor_appearance.cpp
-        src/editor/accessible_text.cpp
-        src/editor/editor_color_picker.cpp
-        src/editor/editor_dialog_layouts.cpp
-        src/calibration/dialog_frame.cpp
-        src/editor/editor_shortcuts.cpp
-        src/editor/editor_live_edit.cpp
-        src/editor/editor_visual.cpp
-        src/editor/calibration_session.cpp
-        src/editor/editor_automation.cpp
-        src/editor/editor_automation_layout.cpp
-        src/editor/editor_automation_nodes.cpp
-        src/editor/editor_automation_simulator.cpp
-        src/editor/editor_packs.cpp
-        src/editor/editor_diagnostics.cpp
-        src/editor/editor_hid.cpp)
-    target_include_directories(layerc_editor_ui PUBLIC src/editor src/calibration)
-    target_link_libraries(layerc_editor_ui PUBLIC
-        layerc_editor_live layerc_editor_core layerc_editor_contrast layerc_core
-        layerc_runtime layerc_windows layerc_bundle
-        comctl32 comdlg32 dwmapi oleacc oleaut32 ole32 shell32 uxtheme user32 gdi32)
-    layerc_win32(layerc_editor_ui)
 
     add_library(layerc_calibration_ui STATIC
         src/calibration/calibration_mode.cpp
@@ -749,16 +710,6 @@ if(WIN32 AND MSVC AND LAYERC_BUILD_GAMEBAR_HOST)
 endif()
 
 if(WIN32 AND LAYERC_BUILD_EDITOR)
-    # The retired Win32 frontend. It stays compiled until phase 6 of
-    # docs/EditorUnificationPlan.md removes it, is never installed, and LayerD
-    # does not trust its image name.
-    add_executable(layere_win32 WIN32
-        src/editor/main.cpp
-        src/editor/editor_resources.rc)
-    target_include_directories(layere_win32 PRIVATE src/editor)
-    target_link_libraries(layere_win32 PRIVATE layerc_editor_ui)
-    layerc_win32_exe(layere_win32)
-
     add_executable(layercal WIN32
         src/calibration/main.cpp
         src/calibration/calibration_resources.rc)

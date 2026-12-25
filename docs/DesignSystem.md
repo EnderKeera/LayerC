@@ -1,10 +1,10 @@
 # LayerE Design System
 
 The visual language of LayerE. Windows `layere.exe` and Linux `layere` share
-one FLTK kit. The retired Win32 editor is still built from source but is
-no longer packaged. This document owns the editor look; source
-owns exact behavior. Behavior, support claims and evidence stay in
-[`README.md`](../README.md) and [`Linux.md`](Linux.md).
+one FLTK kit. LayerC Calibration on Windows (`layercal.exe`) is a native Win32
+program that follows the same rules with its own painters. This document owns
+the look of both; source owns exact behavior. Behavior, support claims and
+evidence stay in [`README.md`](../README.md) and [`Linux.md`](Linux.md).
 
 **Version:** v2.3.3 (2026-12-25), the shared main window's sidebar, headings and
 status strip.
@@ -119,8 +119,9 @@ widgets.
 2. **Native type.** Set text in the platform's own interface font at its own
    size. Never bundle or load a face.
 3. **Flat.** Solid fills inside a 1 px `outline`; no bevels, gradients or
-   shadows, and no Win32 client edge: every frame is a flat 1 px `border`
-   (`paint_flat_frame`). Depth comes from the neutral ramp, not effects.
+   shadows, and no Win32 client edge: every frame is a flat 1 px outline
+   (`kit::paint_control_outline`; `paint_flat_frame` in LayerC Calibration).
+   Depth comes from the neutral ramp, not effects.
 4. **One accent.** `accent` marks state — the primary action, selection, focus
    and checked state — and nothing decorative. The status colors and
    `accent_2` carry meaning in text and glyphs only; they never take over the
@@ -195,7 +196,8 @@ Pick text by role, brightest first: `text` for primary text; `secondary` for
 labels, status text, "Off" tags and executable names; `subtext` for hints
 beside or under a field; `verbose` for diagnostics and trace lines, always in
 the mono face; `disabled` only for disabled text and glyphs. Use `on_accent`
-on any `accent` fill. Outline enabled Windows controls in `border`; use
+on any `accent` fill. LayerC Calibration outlines enabled controls in
+`border`; the editor uses `control_border` of the fill (below). Use
 `divider` for disabled outlines and the menu-bar and status-strip lines.
 In FLTK, hooked disabled labels and menu items draw their role's Disabled
 color in every preset and use the palette's `disabled` under a contrast theme.
@@ -215,11 +217,11 @@ anywhere else:
   blend(`accent`, its fill, 60) while pressed.
 - blend(a, b, t) = a + (b − a) × t / 255 per channel, truncated toward zero
   (`blend_color`).
-- Linux outlines: `control_border(fill)` blends the fill 91/255 toward white
-  when its luma is below 128, else toward black, so every outline clears 3:1
-  against its fill — `linux-outline-background` on `background` (the same
-  #6e6e6e as Windows' `border`), `linux-outline-panel` on `panel`. A disabled
-  control's outline is `divider`.
+- Editor outlines, on both platforms: `control_border(fill)` blends the fill
+  91/255 toward white when its luma is below 128, else toward black, so every
+  outline clears 3:1 against its fill — `linux-outline-background` on
+  `background` (the same #6e6e6e as `border`), `linux-outline-panel` on
+  `panel`. A disabled control's outline is `divider`.
 
 ### Status and information
 
@@ -247,8 +249,9 @@ Copper's accent, so the shape is what carries the meaning.
 
 #### Where each color may go
 
-What the contrast test asserts, in every preset (`layerc_editor_tests`, and
-`layerc_linux_editor_model_tests` for the Linux outlines):
+What the contrast tests assert, in every preset (`layerc_native_theme_tests`
+for the native theme; `layerc_windows_fltk_model_tests` and
+`layerc_linux_editor_model_tests` for the editor and its outlines):
 
 | Color | Needs | `background` | `input` | `panel` | `selection` |
 | --- | --- | --- | --- | --- | --- |
@@ -257,7 +260,7 @@ What the contrast test asserts, in every preset (`layerc_editor_tests`, and
 | `yes`, `warning`, `accent_2` | 4.5:1 | ✓ | ✓ | ✓ | ✓ |
 | `no` | 4.5:1 | ✓ | ✓ | ✓ | glyph only, 3:1 |
 | `accent` as a mark (rail, ring, edge, tick fill) | 3:1 | ✓ | ✓ | ✓ | ✓ |
-| `border`, Linux outlines | 3:1 against their own fill | ✓ | ✓ | edge against `background` | not used |
+| `border`, editor outlines | 3:1 against their own fill | ✓ | ✓ | edge against `background` | not used |
 | `on_accent` on `accent`, `on_status` on a status fill | 4.5:1 | | | | |
 | `disabled` | 3:1 against its role's fill (Appearance's floor) | ✓ | ✓ | ✓ | |
 
@@ -269,16 +272,18 @@ disabled colors in Tools > Appearance. The roles: `window`,
 `button`, `edit`, `list`, `checkbox`, `preview`, `status`. Check boxes
 and radios keep their `accent` and `on_accent` inks for checked indicators.
 A `selection` override does not recolor them. Read role fill and text through
-the role, so the overrides reach every control. Win32 Appearance checks every
-role's overrides when you press Apply or OK and refuses to save below these
-minimums, naming the role, the pair and the ratio: Text / Fill 4.5:1,
-Disabled / Fill 3:1, Text / Hover 4.5:1 (buttons and check boxes), Text /
-Selection 4.5:1 (buttons, check boxes, lists and the profile list).
+the role, so the overrides reach every control.
 
-FLTK checks Text / Fill at 4.5:1 and Disabled / Fill at 3:1 on each role's
-own colors and on the surfaces it measures for painted text. A label or
-check box can draw on the fill beneath it; a disabled drop-down draws on the
-Window fill, not its Text fields fill. Text / Selection uses 4.5:1.
+On Windows, Appearance shares its saved record with LayerC Calibration. When
+you press Apply or OK it checks every role in that record and refuses to save
+below these minimums, naming the role, the pair and the ratio: Text / Fill
+4.5:1, Disabled / Fill 3:1, Text / Hover 4.5:1 (buttons and check boxes),
+Text / Selection 4.5:1 (buttons, check boxes, lists and the profile list).
+
+On both platforms, FLTK checks Text / Fill at 4.5:1 and Disabled / Fill at 3:1
+on each role's own colors and on the surfaces it measures for painted text. A
+label or check box can draw on the fill beneath it; a disabled drop-down draws
+on the Window fill, not its Text fields fill. Text / Selection uses 4.5:1.
 A refusal names another role's surface when
 it fails there: "Labels: Text / Fill contrast is 1.3:1 on the Window fill; at
 least 4.5:1 is required." FLTK checks Text / Hover at 4.5:1 for Buttons,
@@ -288,8 +293,8 @@ hover fills independently of the role's Text. In System, these controls keep
 their rest fill on hover unless Hover is overridden, and only then is the
 separate hover pair checked. System checks a pair only when an override
 affects it. The check box label does not sit on its hover fill. On Windows,
-FLTK also checks the record it shares with Win32, then checks the merged
-record again before writing. Border contrast remains advisory.
+the merged shared record is checked again before it is written. Border
+contrast remains advisory.
 
 Primary actions must also clear 4.5:1 on the accent and their painted hover
 and pressed fills, including the FLTK primary label on the primary hover
@@ -308,8 +313,8 @@ refusal never comes as a surprise:
 
 - **While picking,** the FLTK Choose color dialog shows each pair that uses
   the color, nearest its minimum first (lowest ratio divided by minimum).
-  The legacy Win32 picker names only that first pair. A Border color is
-  measured against its role's fill and warns below 3:1, without a refusal.
+  A Border color is measured against its role's fill and warns below 3:1,
+  without a refusal.
 - **In Appearance,** while any role is below a minimum, a `warning` line
   above the buttons (under the role list while advanced colors show) names
   the first failing role, pair and ratio, the same words the refusal uses.
@@ -329,7 +334,7 @@ Every value, from the design system's `tokens.json` (also in
 | `background` | #1f1f1f | Window, menu bar, status strip and the fill behind labels. The ground for `text`, `secondary` and `accent`. |
 | `panel` | #2d2d2d | Neutral button fill. `text` and `secondary` read on it. |
 | `input` | #171717 | Edits, lists, the profile sidebar and the overlay preview's ground. |
-| `border` | #6e6e6e | 1 px outline of enabled Windows controls: 3.2:1 on `background`, 3.5:1 on `input`. On a `panel` button it reads 2.7:1 against its own fill; the button's edge against `background` carries the 3:1. |
+| `border` | #6e6e6e | 1 px outline of enabled controls in LayerC Calibration, and the editor's scrollbar thumb and key chip outlines: 3.2:1 on `background`, 3.5:1 on `input`. On a `panel` button it reads 2.7:1 against its own fill; the button's edge against `background` carries the 3:1. |
 | `divider` | #333333 | Disabled control outlines and the menu-bar and status-strip lines. Decorative only (1.3:1 on `background`): never the only edge of something that can be clicked. |
 | `text` | #f3f3f3 | Primary text on `background`, `panel`, `input`, `button_hover`, `row_hover`, `pressed` and `selection` (at least 9.7:1 on each). |
 | `secondary` | #b8b8b8 | Labels, status text, "Off" tags and executable names, on `background`, `input`, `panel` and `selection` (at least 5.4:1). Above `subtext` and `verbose` in the text ladder. |
@@ -411,8 +416,9 @@ never redraw the mark.
 
 ## Geometry
 
-Windows values are 96-DPI logical pixels, scaled by DPI and text size
-(`window_base_dpi`).
+Windows values are 96-DPI logical pixels, scaled by DPI and text size: by the
+[kit metrics](#size-and-spacing-tokens) in the editor, by `window_base_dpi` in
+LayerC Calibration.
 
 - **Controls.** Buttons, check boxes, radio buttons, edits and number fields
   share the scaled `win-control-height` (26 px at a 12 px body) on both
@@ -424,7 +430,8 @@ Windows values are 96-DPI logical pixels, scaled by DPI and text size
   left of its field.
 - **Spacing.** Main window: `win-margin` (12), `win-gap-main` (16)
   between columns, `win-section-gap` (12) between groups in the profile
-  column. Win32 dialogs use `win-margin` (12) and `win-gap-dialog` (8).
+  column. Dialogs and LayerC Calibration use `win-margin` (12) and
+  `win-gap-dialog` (8).
 - **Focus.** One signal on both platforms: a 2 px ring (`focus-width`) inside
   the focused control's edge, `accent` everywhere except on the primary
   button, where it is `text`. On an edit or drop-down the ring replaces the
@@ -517,7 +524,7 @@ the File menu, Undo and Redo in the Edit menu.
 Fields stop at `win-field-cap` (480); the timing label is `win-timing-label`
 (84); the status strip is `win-status-strip` (28) at the bottom. Single-line
 edits center their text vertically, and row labels share the row height
-(`kit::RowLabel`; Win32 `DialogLayout::row_label`, `SS_CENTERIMAGE`). A
+(`kit::RowLabel`; `DialogLayout::row_label` in LayerC Calibration). A
 number field's error line takes room only while it shows. A caption above a
 control keeps 4 px (half of `win-gap-dialog`) between its text and the control.
 
@@ -534,27 +541,27 @@ Kit values are at a 12 px body. The kit scales every metric by
 | `accent-rail` | 3px | The `accent` rail on a selected list row. |
 | `list-text-inset` | 10px | The distance from the rail to the label in an item list row. |
 | `checkbox` | 16px | Check box and radio size in `native_check_box_size` and `kit::paint_check_box`; the label starts 8 px after it, and the whole width is the click area. |
-| `swatch` | 16px | Square color chip in `paint_native_button` and `kit::paint_color_swatch`. |
+| `swatch` | 16px | Square color chip in `kit::paint_color_swatch`. |
 | `palette-swatch-width` | 44px | Width of a Choose color palette swatch. |
 | `palette-swatch-height` | 26px | Height of a Choose color palette swatch. |
 | `color-sample-width` | 200px | Width of a Current or New color sample. |
 | `color-sample-height` | 44px | Height of a Current or New color sample. |
 | `color-channel-width` | 48px | Width of an RGB NumberField in Choose color. |
 | `color-hex-width` | 80px | Width of the Hex field in Choose color. |
-| `win-control-height` | 26px | Base height for all single-line controls except drop-downs. In code: `kit::metric(Metric::control_height)` and Win32 `native_control_height`. |
-| `win-combo-height` | 23px | Base drop-down height. FLTK uses `kit::metric(Metric::combo_height)`; Win32 sets it from the font. |
-| `win-row-pitch` | 34px | Windows: one form row (control height + 8). In code: `DialogLayout` (`dialog_layout.hpp`). |
+| `win-control-height` | 26px | Base height for all single-line controls except drop-downs. In code: `kit::metric(Metric::control_height)`, and `native_control_height` (`src/calibration/dialog_layout.hpp`) in LayerC Calibration. |
+| `win-combo-height` | 23px | Base drop-down height. In code: `kit::metric(Metric::combo_height)`. In LayerC Calibration, Windows sets it from the font. |
+| `win-row-pitch` | 34px | One form row (control height + 8). In code: `kit::metric(Metric::row_pitch)`. LayerC Calibration adds the same 8 px gap to `native_control_height`. |
 | `win-list-row` | 27px | Windows: one row in an item list (cooldowns, panel items, control roles). Measured from screenshots; not named in the source document. |
 | `win-profile-row` | 21px | Windows: one row in the profile list. Measured from screenshots; not named in the source document. |
-| `win-heading-pitch` | 28px | A section heading's row. In code: `kit::metric(Metric::heading_pitch)` and Win32 `DialogLayout` (`dialog_layout.hpp`). |
-| `win-chevron-zone` | 26px | Windows: the drop-down's chevron zone at its right. In code: `paint_flat_combo` (`native_controls.cpp`). |
-| `win-status-strip` | 28px | Status strip height at the bottom of the main window. In code: `kit::metric(Metric::status_strip)` and Win32 `editor_layout.cpp`. |
-| `win-sidebar-min` | 200px | Windows: profile sidebar width is clamp(width / 5, 200, 280). In code: `editor_layout.cpp`. |
-| `win-sidebar-max` | 280px | Windows: the sidebar's widest. In code: `editor_layout.cpp`. |
-| `win-preview-from` | 1100px | Windows: the preview corner shows from this window width, as wide as slot 3; below it the settings slots stack. In code: `editor_layout.cpp`. |
+| `win-heading-pitch` | 28px | A section heading's row. In code: `kit::metric(Metric::heading_pitch)`. |
+| `win-chevron-zone` | 26px | The drop-down's chevron zone at its right. In code: `kit::metric(Metric::chevron_zone)`, and `paint_flat_combo` (`native_controls.cpp`) in LayerC Calibration. |
+| `win-status-strip` | 28px | Status strip height at the bottom of the main window. In code: `kit::metric(Metric::status_strip)`. |
+| `win-sidebar-min` | 200px | Main window: profile sidebar width is clamp(width / 5, 200, 280). In code: `kit::metric(Metric::sidebar_min)`. |
+| `win-sidebar-max` | 280px | Main window: the sidebar's widest. In code: `kit::metric(Metric::sidebar_max)`. |
+| `win-preview-from` | 1100px | Main window: the preview corner shows from this window width, as wide as slot 3; below it the settings slots stack. In code: `kit::metric(Metric::preview_from)`. |
 | `win-slot-min` | 260px | Main window: the narrowest a settings slot gets; below it slots 1 and 2 stack in one column. See the Layout page. |
-| `win-field-cap` | 480px | Windows: the widest a field grows. In code: `editor_layout.cpp`. |
-| `win-timing-label` | 84px | Windows: the timing label's width. In code: `editor_layout.cpp`. |
+| `win-field-cap` | 480px | The widest a field grows. In code: `kit::metric(Metric::field_cap)`. |
+| `win-timing-label` | 84px | Main window: the timing label's width. In code: `kit::metric(Metric::timing_label)`. |
 | `menu-item` | 24px | Menu and context menu item height. |
 | `scrollbar-track` | 12px | Scrollbar track width. |
 | `scrollbar-thumb` | 6px | Scrollbar thumb width. |
@@ -564,11 +571,11 @@ Kit values are at a 12 px body. The kit scales every metric by
 | `status-glyph` | 12px | Size of a status glyph. |
 | `win-diagnostics-label` | 120px | Label column in Runtime diagnostics. |
 | `win-diagnostics-details` | 120px | Minimum detail box height in Runtime diagnostics. |
-| `win-gap-dialog` | 8px | Windows: between controls in dialogs, and the gap that makes the row pitch (control + 8). In code: `DialogLayout` and `editor_layout.cpp`. |
-| `win-margin` | 12px | Windows: main window and dialog margin. In code: `DialogLayout` and `editor_layout.cpp`. |
-| `win-gap-main` | 16px | Windows: between groups in the main window. In code: `DialogLayout` and `editor_layout.cpp`. |
-| `win-section-gap` | 12px | Windows: between groups in the profile column (Timing and key, Overlay bar, Visual trigger). In code: `section_gap` (`editor_layout.cpp`). |
-| `swatch-inset` | 8px | Left inset and label gap for the swatch in `paint_native_button` and `kit::ColorButton`. |
+| `win-gap-dialog` | 8px | Between controls in dialogs, and the gap that makes the row pitch (control + 8). In code: `kit::metric(Metric::gap_dialog)`. LayerC Calibration's layout uses the same value. |
+| `win-margin` | 12px | Main window and dialog margin. In code: `kit::metric(Metric::margin)`. LayerC Calibration's layout uses the same value. |
+| `win-gap-main` | 16px | Between groups in the main window. In code: `kit::metric(Metric::gap_main)`. LayerC Calibration's layout uses the same value between its columns. |
+| `win-section-gap` | 12px | Between groups in the profile column (Timing and key, Overlay bar, Visual trigger). In code: `kit::metric(Metric::section_gap)`. |
+| `swatch-inset` | 8px | Left inset and label gap for the swatch in `kit::ColorButton`. |
 | `palette-swatch-gap` | 6px | Gap between Choose color palette swatches. |
 | `key-chip-padding` | 6px | Horizontal padding in a keyboard shortcut chip. |
 | `button-text-pad` | 24px | Total horizontal padding to add to a dialog button’s text width. |
@@ -581,7 +588,7 @@ On Windows, field labels and buttons carry an access key (the n of Profile
 name, the B of Browse..., the S of Show text), and Alt+letter moves to it.
 Give each new control a letter that is unique on its surface. Access-key
 underlines follow Windows' keyboard cues: hidden until Alt is pressed, unless
-"Underline access keys" is on (`ODS_NOACCEL`, `UISF_HIDEACCEL`). On Linux the
+"Underline access keys" is on (`SPI_GETKEYBOARDCUES`). On Linux the
 underlines are always shown. In the FLTK main window a letter without Alt runs
 nothing, whatever has the focus.
 
@@ -690,7 +697,8 @@ ContextMenu, Tooltip, StatusStrip, StatusText, Dialog and WindowFrame (Windows
 [Menus](#menus). One primary button per surface; Dialog has the button order
 for each kind of dialog: OK · Cancel · Apply, the Windows order Options
 already uses. New controls reuse the existing painters. New FLTK surfaces
-use kit metrics; the Win32 editor uses `native_control_height` and `DialogLayout`.
+use kit metrics; LayerC Calibration uses `native_control_height` and
+`DialogLayout`.
 
 The **Screens** pages in [`design-system/`](design-system/index.html) rebuild
 four pre-refit Windows surfaces from 96 DPI screenshots, pixel for pixel, out
@@ -756,10 +764,10 @@ surface.
 
 - **Neutral:** `panel` fill, `border` outline, `text` label; `button_hover`
   under the pointer, `pressed` while pressed.
-- **Primary:** the dialog's default button (`DM_GETDEFID`), one per surface
-  (OK, Close). `accent` fill and outline, `on_accent` label; `primary_hover`
-  under the pointer, `primary_pressed` while pressed (see the blends in
-  [Color](#color)).
+- **Primary:** the dialog's default button (`DM_GETDEFID` in LayerC
+  Calibration), one per surface (OK, Close). `accent` fill and outline,
+  `on_accent` label; `primary_hover` under the pointer, `primary_pressed`
+  while pressed (see the blends in [Color](#color)).
 - **Pressed in FLTK:** the pressed fill shows while the pointer is held
   down over the button or briefly after Space, Enter or an access key.
   Dragging off a held button shows its rest or hover fill. In System, hover
@@ -776,8 +784,7 @@ surface.
   16 px before scaling. A 1 px `border` frames it; disabled, the frame is
   `disabled`. The swatch starts `swatch-inset` from the left edge. The
   single-line, left-aligned label starts another `swatch-inset` after it.
-  Win32 uses `paint_native_button` with the swatch color. On Windows and
-  Linux, `kit::ColorButton` uses `kit::paint_button` and
+  `kit::ColorButton` uses `kit::paint_button` and
   `kit::paint_color_swatch`. Its accessible name reports the swatch color.
 - **Focus:** a 2 px ring inside the edge (`paint_focus_ring`): `accent` on
   neutral buttons, `text` on the primary one.
@@ -792,10 +799,11 @@ color. Real labels: Show advanced, Browse..., Choose running..., Add cooldown,
 Remove cooldown, Capture key, Calibrate..., Add..., Edit..., Remove, Move up,
 Move down, Position on window..., Validate, Close.
 
-Painted by `paint_native_button` (Win32 editor) and `kit::paint_button`
-(FLTK on Windows and Linux; [`painters.hpp`](../src/editor/fltk/kit/painters.hpp)).
-At rest, neutral buttons use `border` in Win32 and `control_border` of the
-rest fill in FLTK on both platforms.
+Painted by `kit::paint_button` (FLTK on Windows and Linux;
+[`painters.hpp`](../src/editor/fltk/kit/painters.hpp)) and
+`paint_native_button` (LayerC Calibration). At rest, neutral buttons use
+`control_border` of the rest fill in FLTK on both platforms and `border` in
+LayerC Calibration.
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.
@@ -813,8 +821,9 @@ metrics stay unchanged.
 - **Unchecked:** `input` fill, `border` outline. Under the pointer the fill
   turns `button_hover` and the outline `text`; pressed, the fill is `pressed`.
   In FLTK, System and contrast keep the `input` fill and outline in
-  `accent` on hover and press. Win32 System uses the hover fill and
-  `text` outline on hover. This is a known difference between the editors.
+  `accent` on hover and press. In System, LayerC Calibration uses the hover
+  fill and `text` outline on hover. This is a known difference between the two
+  programs.
 - **Checked:** `accent` fill and outline with an `on_accent` tick: a 2 px
   mitred line through (4, 9), (7, 12) and (12, 5) in the 16 px box. Under the
   pointer, `accent` blended 40/255 toward the check box role's `text`;
@@ -829,9 +838,9 @@ metrics stay unchanged.
   ([DiagnosticsDialog](#diagnosticsdialog)).
 
 The consumer supplies the label with its access key (&Show text), the checked
-state and the enabled state. Win32 uses `paint_native_check_box` through
-`NM_CUSTOMDRAW`. On Windows and Linux, `kit::CheckBox` and
-`kit::RadioButton` use `kit::paint_check_box`. The indicator sits beside
+state and the enabled state. On Windows and Linux, `kit::CheckBox` and
+`kit::RadioButton` use `kit::paint_check_box`. LayerC Calibration uses
+`paint_native_check_box` through `NM_CUSTOMDRAW`. The indicator sits beside
 the first line of a wrapped label.
 
 The preview is a static HTML rendition of these rules; the painters named
@@ -933,14 +942,13 @@ margins and `win-row-pitch` rows, and one row of buttons along the bottom.
   longer).
 - **Layout:** new and migrated FLTK dialogs use the
   [kit layout](../src/editor/fltk/kit/layout.hpp), starting with Options.
-  Win32 keeps `DialogLayout` until that editor retires; it lays out the
-  controls after the resource template loads and refits on text-size and DPI
-  changes. The Win32 calibration dialog implements these Dialog rules with
-  the same shared layout: measured side labels, native control heights, a
-  work-area cap, and a scrollable content viewport with the action row
-  fixed below it when the form cannot fit. FLTK refits when the body font,
-  effective screen scale or monitor
-  work area changes. If the form cannot fit, it scrolls to keep the focused
+  LayerC Calibration implements these Dialog rules with the native
+  `DialogLayout`, which lays out the controls after the resource template
+  loads and refits on text-size and DPI changes: measured side labels, native
+  control heights, a work-area cap, and a scrollable content viewport with
+  the action row fixed below it when the form cannot fit. FLTK refits when
+  the body font, effective screen scale or monitor work area changes.
+  If the form cannot fit, it scrolls to keep the focused
   control visible while the action row stays in place below it. Hints sit
   under their control in `subtext`, indented to its label. Options measures
   labels and wrapped hints in their own font. Resizable
@@ -1007,22 +1015,23 @@ px) zone at its right.
 
 - **Height:** scaled `win-combo-height` (23 px at a 12 px body), not
   `win-control-height`.
-- **Win32 hover and open:** `row_hover` fill.
-- **Win32 focused or open:** a 2 px `accent` ring (`focus-width`) in place
+- **Hover and open:** `row_hover` fill.
+- **Focused or open:** a 2 px `accent` ring (`focus-width`) in place
   of the 1 px outline, as on an [Edit](#edit).
 - **Disabled:** the window's fill (`background`), `divider` outline,
   `disabled` text and chevron.
 - **The list itself** keeps the dark theme.
-- **FLTK:** hover and an open list tint the field `row_hover`; focus and an
-  open list draw the same ring. In System and [contrast themes](#contrast-themes),
-  the fill stays and hover uses an `accent` outline.
+- **System and contrast in FLTK:** in System and
+  [contrast themes](#contrast-themes), the fill stays and hover uses an
+  `accent` outline.
 - **Closed list in FLTK:** Up, Down, Home, End and typing a name change the
   value without opening the list and skip disabled entries. Space, F4 and
   Alt+Down open it. Tab leaves the field.
 
 The consumer supplies the options, the current value, a label and the enabled
-state. Painted by `paint_flat_combo` (Win32 editor) and `kit::paint_dropdown`
-(FLTK on Windows and Linux; [`painters.hpp`](../src/editor/fltk/kit/painters.hpp)).
+state. Painted by `kit::paint_dropdown` (FLTK on Windows and Linux;
+[`painters.hpp`](../src/editor/fltk/kit/painters.hpp)) and `paint_flat_combo`
+(LayerC Calibration).
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.
@@ -1037,9 +1046,8 @@ A single-line text field: `input` fill in a 1 px `border` outline, text inset
 
 - **Focus:** a 2 px `accent` ring (`focus-width`) in place of the 1 px
   outline, on every surface and both platforms.
-- **Disabled:** `input` fill kept, so it still reads as a field (the code's
-  stated intent, `editor_draw.cpp`); `divider` outline, `disabled` text.
-  Read-only edits keep the same fill.
+- **Disabled:** `input` fill kept, so it still reads as a field; `divider`
+  outline, `disabled` text. Read-only edits keep the same fill.
 - **Long values** such as an application path show their end, so the file name
   stays visible; the tooltip carries the full value.
 - **Hint in an empty field** (FLTK `HintedInput`): one line in `subtext` where
@@ -1048,21 +1056,22 @@ A single-line text field: `input` fill in a 1 px `border` outline, text inset
   fill where `subtext` falls below 4.5:1 it uses the field's own text color.
   Disabled fields show none. It is never the value, and the tooltip says the
   same or more.
-- **Size:** scaled `win-control-height` on both platforms; on Win32, at most
-  `win-field-cap` wide.
-- **Label:** in the Win32 editor, FLTK Options, and the Add/Edit overlay
-  item dialogs, the row label sits to the left in `secondary`, shares the row
-  height and carries the field's access key (such as Profile &name). The FLTK
-  side label also names its field for screen readers. The remaining Linux
-  dialogs keep their labels above the fields (`FL_ALIGN_TOP_LEFT`); the main
-  window uses label-left rows.
+- **Size:** scaled `win-control-height` on both platforms; in the main window,
+  at most `win-field-cap` wide.
+- **Label:** in FLTK Options and the Add/Edit overlay item dialogs, the row
+  label sits to the left in `secondary`, shares the row height and carries the
+  field's access key (such as Profile &name). The FLTK side label also names
+  its field for screen readers. The remaining Linux dialogs keep their labels
+  above the fields (`FL_ALIGN_TOP_LEFT`); the main window uses label-left
+  rows. LayerC Calibration also puts its labels to the left, sharing the row
+  height.
 
 The consumer supplies the value, the label and the enabled state. Never round
 the corners or change the fill on focus: the ring is the whole focus signal.
-Painted by `paint_flat_frame` (Win32 editor frame) and `kit::paint_field`
-(FLTK on Windows and Linux; [`painters.hpp`](../src/editor/fltk/kit/painters.hpp)).
-At rest, Win32 uses `border`; FLTK uses `control_border` of the rest fill
-on both platforms.
+Painted by `kit::paint_field` (FLTK on Windows and Linux;
+[`painters.hpp`](../src/editor/fltk/kit/painters.hpp)) and `paint_flat_frame`
+(the frame in LayerC Calibration). At rest, FLTK uses `control_border` of the
+rest fill on both platforms; LayerC Calibration uses `border`.
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.
@@ -1208,8 +1217,8 @@ spin arrows.
 The consumer supplies the value, its step, range and unit. Both FLTK editors
 use [`kit::NumberField`](../src/editor/fltk/kit/number_field.hpp) and expose the
 valid edited value and its range to UI Automation or AT-SPI.
-Painted by `paint_flat_frame` (Win32 editor frame) and `kit::paint_field`
-(FLTK on Windows and Linux; [`painters.hpp`](../src/editor/fltk/kit/painters.hpp)).
+Painted by `kit::paint_field` (FLTK on Windows and Linux;
+[`painters.hpp`](../src/editor/fltk/kit/painters.hpp)).
 
 The preview is a static HTML rendition of these rules; the painters named
 above are the source of truth. The Screens pages show it in place.
@@ -1329,9 +1338,8 @@ Help > Keyboard shortcuts (F1): a message Dialog with a primary OK.
   chips in `secondary`.
 - A `subtext` line under the list for input that isn't a key: "The mouse wheel
   steps a focused number like Up and Down."
-- **Source:** both FLTK editors use `shortcut_help` in `editor_commands.cpp`;
-  legacy Win32 uses `editor_shortcuts.cpp`. Menu commands are grouped by
-  their home menu.
+- **Source:** both FLTK editors use `shortcut_help` in `editor_commands.cpp`.
+  Menu commands are grouped by their home menu.
 - **Keyboard and screen readers:** the arrow keys, Page Up / Page Down and
   Home / End scroll the read-only reference. Each row reads as one item,
   "Ctrl+Shift+S, Save as..."; chips are drawn, not separate controls.
@@ -1406,10 +1414,9 @@ renderers never read it back from the text. LayerD sends its visual
 recognition state as text only, so the Windows editor reads that one known
 vocabulary in `visual_runtime_status_kind`, and anything it does not know is
 `information`. In both the Windows and Linux FLTK editors, `EditorStatusMark`
-draws the kind with `kit::paint_status_glyph`. The native Win32 editor uses
-`paint_status_glyph` through `set_status_line` and `set_strip_status`. The
-adjacent text carries the accessible message; the decorative glyph is not a
-second tab stop or announcement.
+draws the kind with `kit::paint_status_glyph`. The adjacent text carries the
+accessible message; the decorative glyph is not a second tab stop or
+announcement.
 
 The preview is a static HTML rendition of these rules.
 
@@ -1530,25 +1537,18 @@ takes the renderer's edit-mode outline, 2 px #E0A15A.
   editor fields when it deactivates a field.
 - Kit color-button labels fall back to the Labels role's Disabled color.
   The main window's are inactive only while no panel is selected.
+- A lit indicator card keeps #E4E8EC text: 1.9:1 on #60B0FF. Don't copy it;
+  the rule is under [Overlay](#overlay).
 
-Until v2.1 lands, the shipped editor differs from these rules here; don't copy
-any of it:
-
-- The legacy Win32 editor still repeats View > Text size in Options.
-- In legacy Win32, Undo and Duplicate cooldown share the access key U.
-  Rename profile and Turn on are only in the profile's context menu; panel
-  items have no menu; Split grouped bars sits under Tools.
-- The Win32 editor's Add overlay item and Edit overlay item have no Color;
-  they keep an item's stored color unchanged. The FLTK dialogs have it.
-- A lit indicator card keeps #E4E8EC text: 1.9:1 on #60B0FF.
-
-The v2 changes are all in the code. Platform and physical evidence limits are
+The other v2 changes are in the code. Platform and physical evidence limits are
 listed under [Verification](#verification).
 
 ## Implementation map
 
-The paths below are under `src/editor/fltk/`. The retired Win32
-editor takes fixes only until its source is removed.
+The paths below are under `src/editor/fltk/`. LayerC Calibration on Windows
+paints with the shared native painters in
+`src/platform/win32/native_controls.cpp` and `native_theme.cpp`, and lays out
+its window with `src/calibration/dialog_layout.hpp`.
 
 | Concern | Shared FLTK editor |
 | --- | --- |
@@ -1556,10 +1556,10 @@ editor takes fixes only until its source is removed.
 | Fonts, metrics and layout | `editor_style.cpp` applies the desktop font. `kit/metrics.cpp` scales the Windows metrics from that body size, and `kit/text_scale.cpp` owns text-size choices. `kit/layout.cpp` supplies the grid and button row. |
 | Main window | `main_window_layout.cpp` places the regions and sizes the window, `editor_pages_layout.cpp` places each group's rows, and `status_strip.cpp` owns the status strip and the notices above it. |
 | Control painting | `kit/painters.cpp`, `kit/check_box.cpp`, `kit/color_button.cpp`, `kit/list_browser.cpp`, `kit/number_field.cpp`, `kit/scrollbar.cpp` and `kit/tooltip.cpp`; the widget adapters use the painters through `editor_style.cpp`. |
-| Menus and keyboard | `kit/menus.cpp` paints and `editor_popup.cpp` tracks menus. `editor_commands.cpp` owns the commands and shortcut rows. `kit/access_keys.cpp` and `kit/dialog_keys.cpp` own cue visibility and dialog keys. |
+| Menus and keyboard | `editor_menus.cpp` builds the five menus, `kit/menus.cpp` paints them and `editor_popup.cpp` tracks them. `editor_commands.cpp` owns the commands and shortcut rows. `kit/access_keys.cpp` and `kit/dialog_keys.cpp` own cue visibility and dialog keys. |
 | Contrast checks | `editor_appearance.cpp` checks role parts and painted pairs; `appearance_window.cpp` applies refusal and focus. `editor_color_chooser.cpp` previews a candidate without committing it and shows the consumer's contrast pairs. Windows contrast-theme colors come from the platform; Linux retains the System preset. |
 | Status and shortcuts | `kit/status.cpp` draws status marks. `diagnostics_window.cpp` presents typed status rows and snapshot details. `shortcuts_window.cpp` groups the registry’s shortcut rows and draws their keys with `kit/key_chip.cpp`. |
-| Overlay preview | `editor_preview.cpp` draws the profile using shared overlay geometry, not editor chrome colors. |
+| Overlay preview | `editor_preview.cpp` draws the profile using shared overlay geometry, not editor chrome colors. `panel_item_dialog.cpp` holds the item preview with its Show, Backdrop and Color choices and its readability lines. |
 | Startup | `main.cpp` calls `install_editor_style()` before any widget. |
 
 Both platforms use `src/editor/common/editor_color.hpp` for color calculations
@@ -1568,24 +1568,11 @@ color conversion and resources stay in their platform adapters.
 
 ## Not yet in the code
 
-The v2 changes are in the code. The remaining screen work includes:
+The v2 changes are in the code except this one:
 
-- **Overlay preview ([OverlayPreview](#overlaypreview)):**
-  `editor_item_dialog.cpp` lays the dialog out in two columns, adds Show,
-  Backdrop and Color, renames the primary to Add item / Save item, and draws
-  the preview with the painter `paint_preview` uses, fed by `panel_geometry`,
-  `bar_geometry` and `item_pip_layout`. Readability lines come from
-  `appearance_contrast.cpp`'s overlay checks. The FLTK editor's
-  `panel_item_dialog.cpp` already has the two columns, the reserved well,
-  Add item / Save item, the painted preview and its Show and Backdrop
-  choices. Color can override the panel fill or inherit it.
 - **Lit cards ([Overlay](#overlay)):** `overlay_render.cpp`, the X11 overlay
   and the editor preview pick #141414 for a lit card's text when the item
   color's luma is at least 140000, through one core helper.
-- **Legacy Win32 menus ([Menus](#menus)):** `editor_resources.rc` still
-  defines the legacy menus and the duplicate text size control in
-  `IDD_OPTIONS`. Both FLTK editors use `editor_commands.cpp` and
-  `editor_menus.cpp` for the five menus and View > Text size.
 
 The implementation map identifies the production helpers; the tests and
 rendered checks below cover each change.
@@ -1596,7 +1583,7 @@ rendered checks below cover each change.
   radius or control height in a dialog.
 - New controls reuse the painters. New FLTK surfaces use
   [kit metrics](../src/editor/fltk/kit/metrics.hpp) and
-  [kit layout](../src/editor/fltk/kit/layout.hpp). In the Win32 editor, use
+  [kit layout](../src/editor/fltk/kit/layout.hpp). In LayerC Calibration, use
   `native_control_height` and `DialogLayout`; never a local control height.
 - No `RoundRect`, rounded regions or rounded FLTK box types in editor chrome.
   The overlay preview is the only rounded editor drawing, and it follows the
@@ -1612,15 +1599,18 @@ rendered checks below cover each change.
   message text: a message can mention "saved" or "active" while reporting a
   failure.
 - Check contrast by test, not by eye: the floors in [Where each color may
-  go](#where-each-color-may-go) belong in `layerc_editor_tests`, the Linux
-  outlines in `layerc_linux_editor_model_tests`.
+  go](#where-each-color-may-go) belong in `layerc_native_theme_tests` for the
+  native theme and in the editor model tests for the editor and its outlines
+  (`layerc_windows_fltk_model_tests`, `layerc_linux_editor_model_tests`).
 
 ## Verification
 
 1. Build: `cmake --build build/vs2026 --config Release --target layere
-   layerc_editor_tests layerc_calibration_tests`; Linux through
+   layercal layerc_native_theme_tests layerc_appearance_contrast_tests
+   layerc_calibration_tests layerc_windows_fltk_model_tests
+   layerc_windows_fltk_widget_tests`; Linux through
    `tools/linux-gui/build.sh` (see [`Linux.md`](Linux.md)).
-2. Tests: `layerc_editor_tests`, `layerc_calibration_tests`,
+2. Tests: the Windows suites above,
    `layerc_linux_editor_model_tests` (tokens, outlines, font parsing) and
    `layerc_linux_editor_widget_tests` under an X display (layout, System theme
    restore, small-window scrolling, offscreen focus/tab/glyph painting).
@@ -1629,9 +1619,6 @@ rendered checks below cover each change.
    main window and Appearance under WSLg or a real X11 desktop. Compare
    against the rules above and the previews in
    [`design-system/`](design-system/index.html), not against memory.
-   - Windows menus may not open through synthetic clicks; posting the menu
-     command (`WM_COMMAND`, ids in `src/editor/editor_resource.h`) to the
-     editor window opens dialogs reliably for review.
    - If WSLg host input is unavailable or a verified no-op, drive keyboard
      input from inside the distribution (`xdotool windowactivate <id>;
      xdotool key <keys>`). `windowfocus` alone is not sufficient. Inspect

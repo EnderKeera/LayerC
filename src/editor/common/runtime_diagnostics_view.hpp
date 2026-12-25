@@ -18,9 +18,9 @@ struct RuntimeDiagnosticsRow {
   bool unavailable{};
 };
 
-// One interpretation of a daemon snapshot for both views. The first four
-// lines keep the legacy Win32 summary spelling; the detailed form follows
-// them with process, display, service, session and automation-fault sections.
+// One interpretation of a daemon snapshot. The first four lines repeat the
+// summary rows as text; a valid snapshot follows them with process, display,
+// service, session and automation-fault sections.
 struct RuntimeDiagnosticsView {
   std::array<RuntimeDiagnosticsRow, 4> summary;
   std::vector<std::string> lines;
@@ -30,7 +30,7 @@ struct RuntimeDiagnosticsView {
 
 [[nodiscard]] RuntimeDiagnosticsView
 runtime_diagnostics_view(std::string_view source, bool connected,
-                         bool authenticated, bool detailed);
+                         bool authenticated);
 
 // "wayland session, compositor wlroots, desktop sway": which display server
 // and compositor LayerD detected, and any LAYERC_DISPLAY_BACKEND override.

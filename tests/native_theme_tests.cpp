@@ -119,6 +119,54 @@ void native_theme_contrast_contracts() {
   layerc::platform::set_native_high_contrast_override(std::nullopt);
 }
 
+void native_theme_high_contrast_contracts() {
+  // The seam stands in for SPI_GETHIGHCONTRAST; the system setting is never
+  // changed.
+  layerc::platform::EditorAppearanceOverrides overrides{};
+  overrides.fields = layerc::platform::editor_fill;
+  overrides.fill = 0x123456;
+  layerc::platform::set_native_high_contrast_override(true);
+  expect(layerc::platform::native_high_contrast(), "the seam forces it on");
+  const auto window = layerc::platform::native_theme_colors(
+      EditorTheme::copper, 0, EditorControlRole::window, overrides);
+  const auto button = layerc::platform::native_theme_colors(
+      EditorTheme::copper, 0, EditorControlRole::button, {});
+  expect(window.high_contrast && button.high_contrast,
+         "contrast-theme colors are marked");
+  expect(window.fill == GetSysColor(COLOR_WINDOW),
+         "a contrast theme sets the overrides aside");
+  expect(window.text == GetSysColor(COLOR_WINDOWTEXT) &&
+             window.secondary == window.text && window.subtext == window.text &&
+             window.yes == window.text && window.no == window.text &&
+             window.border == window.text,
+         "text, hints, status and borders take COLOR_WINDOWTEXT");
+  expect(button.fill == GetSysColor(COLOR_BTNFACE) &&
+             button.text == GetSysColor(COLOR_BTNTEXT),
+         "buttons take COLOR_BTNFACE and COLOR_BTNTEXT");
+  expect(window.accent == GetSysColor(COLOR_HIGHLIGHT) &&
+             window.selection == window.accent &&
+             window.on_accent == GetSysColor(COLOR_HIGHLIGHTTEXT),
+         "accent and selection take COLOR_HIGHLIGHT");
+  expect(window.disabled == GetSysColor(COLOR_GRAYTEXT) &&
+             window.divider == window.disabled,
+         "disabled text and outlines take COLOR_GRAYTEXT");
+  expect(window.hover == window.fill && window.pressed == window.fill,
+         "hover and pressed keep the fill");
+  const auto preset = layerc::platform::preset_theme_colors(
+      EditorTheme::copper, 0, EditorControlRole::window, overrides);
+  expect(!preset.high_contrast &&
+             preset.fill == layerc::platform::native_color_ref(0x123456),
+         "the saved overrides stay intact");
+  layerc::platform::set_native_high_contrast_override(false);
+  expect(!layerc::platform::native_high_contrast() &&
+             !layerc::platform::native_theme_colors(
+                  EditorTheme::copper, 0, EditorControlRole::window, {})
+                  .high_contrast,
+         "the seam forces it off");
+  layerc::platform::set_native_high_contrast_override(std::nullopt);
+}
+
 } // namespace
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(native_theme_contrast_contracts))
+LAYERC_TEST_MAIN(LAYERC_TEST_CASE(native_theme_contrast_contracts),
+                 LAYERC_TEST_CASE(native_theme_high_contrast_contracts))

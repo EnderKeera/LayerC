@@ -11,7 +11,7 @@ from pathlib import Path
 
 NATIVE_THEME = "src/platform/win32/include/layerc/platform/native_theme.hpp"
 LINUX_THEME = "src/editor/fltk/editor_appearance.cpp"
-# The color math both editors share, with the two `accent_2` values.
+# The color math of the editor and the native theme, with the two `accent_2` values.
 COLOR_MATH = "src/editor/common/editor_color.hpp"
 PICKER_PALETTE = "src/editor/common/editor_palette.hpp"
 TOKEN_SOURCES = frozenset({NATIVE_THEME, LINUX_THEME, "src/platform/win32/native_theme.cpp",
@@ -33,7 +33,7 @@ KIT_SHARED_TOKENS = frozenset({
 })
 # These modules render a profile's overlay, not editor chrome. Only rounding
 # (not arbitrary colors/metrics) is exempt here.
-OVERLAY_PREVIEWS = frozenset({"src/editor/fltk/editor_preview.cpp", "src/editor/editor_preview_render.cpp"})
+OVERLAY_PREVIEWS = frozenset({"src/editor/fltk/editor_preview.cpp"})
 NONCODE = re.compile(
     r'//[^\n]*|/\*.*?\*/|(?:u8|u|U|L)?R"(?P<delim>[^ ()\\\t\r\n]{0,16})\(.*?\)(?P=delim)"'
     r'|(?:u8|u|U|L)?"(?:\\.|[^"\\])*"|(?:u|U|L)?\'(?:\\.|[^\'\\\n])\'', re.DOTALL)
@@ -59,21 +59,6 @@ def arguments(code: str, opening: int) -> list[str]:
             result.append(code[start:pos].strip())
             start = pos + 1
     return []
-
-
-def preview_spans(code: str) -> list[tuple[int, int]]:
-    """Windows preview functions can share a TU with normal dialog painters."""
-    result = []
-    for match in re.finditer(r"\b(?:draw_bar_preview|draw_preview|draw_actual_preview|paint_overlay_preview)\s*\(", code):
-        body = code.find("{", match.end())
-        if body < 0 or ";" in code[match.end():body]:
-            continue
-        depth, end = 1, body + 1
-        while end < len(code) and depth:
-            depth += (code[end] == "{") - (code[end] == "}")
-            end += 1
-        result.append((match.start(), end))
-    return result
 
 
 def visual_violations(text: str, relative: str) -> list[tuple[int, str, str]]:
@@ -102,11 +87,9 @@ def visual_violations(text: str, relative: str) -> list[tuple[int, str, str]]:
             add(match.start(), "token-color", "fixed FLTK color outside the token source; use a theme/role token")
 
     if relative not in OVERLAY_PREVIEWS:
-        spans = preview_spans(code) if relative == "src/editor/editor_draw.cpp" else []
         rounded = r"\b(?:RoundRect|CreateRoundRectRgn|FL_(?:ROUNDED|RSHADOW|RFLAT|ROUND_UP|ROUND_DOWN|OVAL|OSHADOW|OFLAT)_BOX|FL_(?:ROUNDED|ROUND|OVAL)_FRAME)\b"
         for match in re.finditer(rounded, code):
-            if not any(start <= match.start() < end for start, end in spans):
-                add(match.start(), "square-chrome", "rounded editor chrome; only overlay previews follow corner_radius")
+            add(match.start(), "square-chrome", "rounded editor chrome; only overlay previews follow corner_radius")
 
     widget = (r"\b(?:make_unique\s*<\s*)?(?:(?:EditorField|FocusedWidget)\s*<\s*)?"
               r"(?:Fl_(?:Input|Int_Input|Float_Input|Secret_Input|Value_Input|Output|Choice|Button|"
