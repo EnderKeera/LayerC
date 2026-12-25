@@ -17,6 +17,7 @@
 #include <FL/Fl_Window.H>
 
 #include <cmath>
+#include <vector>
 
 namespace {
 using namespace layerc;
@@ -134,6 +135,25 @@ void linux_scale_contracts() {
     test::expect(shortcut(window, '+') && shortcut(window, '+') && shortcut(window, '0') && at(100),
                  "Ctrl+0 resets directly from 130 percent");
     test::expect(shortcut(window, '+') && at(115), "leave a saved non-default choice");
+    // A held key repeats while the windows still take on the size before it.
+    struct Repeating final : Fl_Window {
+      Repeating() : Fl_Window(120, 60, "Key repeat fixture") { end(); }
+      void resize(int x, int y, int w, int h) override {
+        Fl_Window::resize(x, y, w, h);
+        if (std::exchange(armed, false)) sizes.push_back(shortcut(*this, '+') ? editor::current_editor_text_scale() : 0);
+      }
+      bool armed{};
+      std::vector<int> sizes;
+    } repeating;
+    repeating.show();
+    test::expect(shortcut(window, '0') && at(100), "start the held key at 100 percent");
+    repeating.armed = true;
+    test::expect(shortcut(window, '+') && repeating.sizes == std::vector{115} && at(130) &&
+                     message == "Text size 130 %." &&
+                     test::read_file(path) == "{\"textScale\":130}\n",
+                 "a step that arrives during another one follows it and is reported last");
+    repeating.hide();
+    test::expect(shortcut(window, '-') && at(115), "leave the saved choice as it was");
   }
   // The kit consumes recognized keys, which could mask a lower-priority FLTK
   // handler. With the owner gone, another Ctrl+Plus must NOT zoom or show its overlay.

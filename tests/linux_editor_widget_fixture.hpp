@@ -235,6 +235,7 @@ void automation_history_and_invalid_properties();
 void automation_empty_lists_transition();
 void automation_invalid_module_empty_copy();
 void automation_tool_window_lifecycle();
+void automation_long_report_opens_at_its_caption();
 void automation_json_and_simulator_lifetime();
 void automation_autosave_keeps_the_typed_text();
 void automation_trace_disconnect();

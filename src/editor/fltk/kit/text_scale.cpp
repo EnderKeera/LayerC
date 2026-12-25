@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -41,6 +42,8 @@ void zoom_screens(const float previous_zoom) {
 
 const kit::TextScaleShortcuts::Reporter *reporter{};
 unsigned shortcut_pauses{};
+bool selecting_text_scale{};
+std::optional<int> next_text_scale;
 
 int text_scale_shortcut(const int event) {
   if (event != FL_SHORTCUT || !Fl::event_command() || Fl::grab()) return 0;
@@ -116,12 +119,22 @@ TextScaleShortcuts::TextScaleShortcuts(Reporter report, const std::optional<int>
 int current_editor_text_scale() noexcept { return applied_text_scale; }
 
 void select_editor_text_scale(const int percent) {
-  if (percent == applied_text_scale || !std::ranges::binary_search(text_scale_choices, percent)) return;
-  const bool saved = save_platform_text_scale(percent);
-  kit::apply_text_scale(percent);
-  if (reporter) {
-    if (saved) (*reporter)(StatusKind::success, "Text size " + std::to_string(percent) + " %.");
+  if (!std::ranges::binary_search(text_scale_choices, percent)) return;
+  next_text_scale = percent;
+  // FLTK resizes the windows in turn and waits for the paint of each in an
+  // event loop, so another choice can arrive in the middle of this one. It
+  // follows once every window has this size, and reports last.
+  if (selecting_text_scale) return;
+  selecting_text_scale = true;
+  while (next_text_scale) {
+    const int choice = *std::exchange(next_text_scale, std::nullopt);
+    if (choice == applied_text_scale) continue;
+    const bool saved = save_platform_text_scale(choice);
+    kit::apply_text_scale(choice);
+    if (!reporter) continue;
+    if (saved) (*reporter)(StatusKind::success, "Text size " + std::to_string(choice) + " %.");
     else (*reporter)(StatusKind::warning, "Could not save the text size.");
   }
+  selecting_text_scale = false;
 }
 } // namespace layerc::editor

@@ -182,24 +182,62 @@ void application_transactions() {
   owner.hide();
 }
 
+// Puts the text size back. FLTK's wait for a paint has no end of its own, so a
+// paint that never comes ends the test.
+struct TextScaleChange {
+  static void expired(void *) {
+    std::cerr << "a text size change waits for a paint that never comes\n";
+    std::_Exit(1);
+  }
+  TextScaleChange() { Fl::add_timeout(20.0, expired); }
+  ~TextScaleChange() {
+    editor::kit::apply_text_scale(percent);
+    Fl::remove_timeout(expired);
+  }
+  TextScaleChange(const TextScaleChange &) = delete;
+  TextScaleChange &operator=(const TextScaleChange &) = delete;
+  int percent{editor::current_editor_text_scale()};
+};
+
+// Windows delivers a key before a paint, so Esc can close a dialog after FLTK
+// resized it and before it is painted. The wait must end with the window.
+void dialog_closed_during_text_scale_ends_the_wait() {
+  const TextScaleChange change;
+  struct Closing final : Fl_Double_Window {
+    Closing() : Fl_Double_Window(120, 120, 420, 240, "Dialog") {
+      end();
+      Fl::add_check(close, this);
+    }
+    ~Closing() override { Fl::remove_check(close, this); }
+    void resize(int x, int y, int w, int h) override {
+      Fl_Double_Window::resize(x, y, w, h);
+      resized = armed;
+    }
+    static void close(void *data) {
+      auto &self = *static_cast<Closing *>(data);
+      if (self.resized) self.hide();
+    }
+    bool armed{}, resized{};
+  };
+  editor::kit::apply_text_scale(100);
+  Fl_Double_Window owner(40, 40, 700, 480, "Owner");
+  owner.end();
+  owner.show();
+  Closing dialog;
+  dialog.show();
+  for (int pass = 0; pass < 10; ++pass) Fl::wait(0.02);
+  dialog.armed = true;
+  editor::kit::apply_text_scale(115);
+  for (int pass = 0; pass < 10; ++pass) Fl::wait(0.02);
+  expect(!dialog.shown() && owner.shown(), "a dialog can close while its text size changes");
+}
+
 // FLTK rescales the windows in turn and waits for the paint of each. A dialog
 // may fit itself to the new size while FLTK still waits for its owner, so it
 // already has its size when its own turn comes. It must be painted all the
 // same, to its far corner, and the wait must end.
 void open_dialog_repaints_whole_after_text_scale() {
-  struct RestoreScale {
-    int percent{editor::current_editor_text_scale()};
-    ~RestoreScale() { editor::kit::apply_text_scale(percent); }
-  } restore;
-  // The wait has no end of its own, so a paint that never comes ends the test.
-  struct Guard {
-    static void expired(void *) {
-      std::cerr << "a text size change waits for a paint that never comes\n";
-      std::_Exit(1);
-    }
-    Guard() { Fl::add_timeout(20.0, expired); }
-    ~Guard() { Fl::remove_timeout(expired); }
-  } guard;
+  const TextScaleChange change;
   // Fits itself before the event loop blocks, as kit::DialogFrame does.
   struct Fitted final : Fl_Double_Window {
     Fitted() : Fl_Double_Window(120, 120, 420, 240, "Dialog"), scale(Fl::screen_scale(screen_num())) {

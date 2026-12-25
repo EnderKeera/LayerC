@@ -1195,6 +1195,7 @@ void save_as_shortcut_saves_separate_named_profile();
 void open_profiles_folder_passes_private_store_to_launcher();
 void choose_running_opens_detected_tasks();
 void open_dialog_repaints_whole_after_text_scale();
+void dialog_closed_during_text_scale_ends_the_wait();
 void detected_tasks_refreshes_and_closes();
 void tasks_selection_error_lifecycle();
 void task_mismatch_reports_both_surfaces();
@@ -1325,6 +1326,7 @@ int main() {
   LAYERC_TEST_CASE(open_profiles_folder_passes_private_store_to_launcher),
   LAYERC_TEST_CASE(choose_running_opens_detected_tasks),
   LAYERC_TEST_CASE(open_dialog_repaints_whole_after_text_scale),
+  LAYERC_TEST_CASE(dialog_closed_during_text_scale_ends_the_wait),
   LAYERC_TEST_CASE(detected_tasks_refreshes_and_closes),
   LAYERC_TEST_CASE(tasks_selection_error_lifecycle),
   LAYERC_TEST_CASE(task_mismatch_reports_both_surfaces),
@@ -1442,6 +1444,7 @@ int main() {
   LAYERC_TEST_CASE(automation_empty_lists_transition),
   LAYERC_TEST_CASE(automation_invalid_module_empty_copy),
   LAYERC_TEST_CASE(automation_tool_window_lifecycle),
+  LAYERC_TEST_CASE(automation_long_report_opens_at_its_caption),
   LAYERC_TEST_CASE(automation_json_and_simulator_lifetime),
   LAYERC_TEST_CASE(automation_autosave_keeps_the_typed_text),
   LAYERC_TEST_CASE(automation_trace_disconnect),

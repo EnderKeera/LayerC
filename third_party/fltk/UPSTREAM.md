@@ -1184,7 +1184,6 @@ Paths are relative to this directory.
     df2a261226d07be0ba7b6de755e557113ce846634499c09b8b418d66a40a5dd2  src/Fl_Widget.cxx
     aee3bb324debaa04df6e79b5e88ed59f9201566bee38001346a2efabf1d18c6a  src/Fl_Widget_Surface.cxx
     8f9d09fdb35ab650e6284ac1eb83a506ee0abed8c44f4b343604e18279b94eac  src/Fl_Window.cxx
-    a2f080472992bc152b5a73e905266f8f2bceb76ba78f67930e462efa6a1455ee  src/Fl_Window_Driver.cxx
     336bb15916867f0cc6db8104b8756091c580e762d184db5941ee87a8df4e0070  src/Fl_Window_Driver.H
     aa5c7969144ac8212bb95c12b0295e41699a14642807ce55d075b1d39b737e1a  src/Fl_Window_fullscreen.cxx
     a4cd16d0e7a4cb0e5f7fe57149aef2e24cd178c47dda300c7cb66ea46f5579da  src/Fl_Window_hotspot.cxx
@@ -1581,6 +1580,14 @@ upstream has the same code in 1.4 and in its development branch.
 Upstream SHA-256: `69ef2cda4cba4f20520356e00b7347f7f9f09f125dd95db00a4e705f7cf0d0af`
 
     3c38a7988d5088c9b97a3a396c512faa624c5d7924c031d328bf0ce89b264591  src/Fl_win32.cxx
+
+`src/Fl_Window_Driver.cxx` ends the same wait when the window is hidden.
+Windows delivers a key before a paint, so Esc can close a dialog after the
+resize and before its `WM_PAINT`, which then never comes. This is a LayerC
+change; upstream has the same loop in 1.4 and in its development branch.
+Upstream SHA-256: `a2f080472992bc152b5a73e905266f8f2bceb76ba78f67930e462efa6a1455ee`
+
+    668dbda81a809e761da599c3625ec23826c55fca12732c024bccf55f661e1463  src/Fl_Window_Driver.cxx
 
 ## Local files
 

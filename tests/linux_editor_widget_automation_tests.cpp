@@ -397,6 +397,42 @@ void automation_tool_window_lifecycle() {
   editor::EditorAppTestAccess::window(app).hide();
   automation.hide();
 }
+// The report is written before the window has its first size.
+void automation_long_report_opens_at_its_caption() {
+  Fixture fixture;
+  auto profile = editor::make_new_profile();
+  profile.game.executable_name = "fixture.exe";
+  std::vector<core::OverlayItem> rows;
+  for (int i = 0; i < 12; ++i) {
+    core::OverlayItem row;
+    row.id = "row-" + std::to_string(i);
+    row.content = core::CooldownItem{profile.cooldowns.front().id};
+    rows.push_back(std::move(row));
+  }
+  profile.panels.front().items = std::move(rows);
+  if (!expect(platform::write_profile_file(fixture.path, core::serialize_profile_json(profile)).ok(),
+              "store a profile with many overlay items")) return;
+  {
+    editor::EditorApp app; show(app);
+    app.command(editor::EditorCommand::automation);
+    automation_control<Fl_Button>(app, "New automation").do_callback();
+    expect(app.save(), "its automation is saved");
+    editor::EditorAppTestAccess::automation(app)->hide();
+    editor::EditorAppTestAccess::window(app).hide();
+  }
+  editor::EditorApp app; show(app);
+  app.command(editor::EditorCommand::automation);
+  select_automation_view(app, 1);
+  auto &state = automation_control<Fl_Multiline_Output>(app, "Simulator state");
+  auto &around = dynamic_cast<Fl_Scroll &>(*state.parent());
+  state.top_window()->wait_for_expose();
+  Fl::check();
+  expect(state.h() > around.h(), "the first report is taller than the area it scrolls in");
+  expect(state.y() - around.y() >= editor::kit::body(),
+         "a long first report opens with its caption in view");
+  editor::EditorAppTestAccess::automation(app)->hide();
+  editor::EditorAppTestAccess::window(app).hide();
+}
 void automation_json_and_simulator_lifetime() {
   Fixture fixture; fixture.store();
   editor::EditorApp app; show(app);

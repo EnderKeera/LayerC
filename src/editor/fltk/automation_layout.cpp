@@ -183,9 +183,11 @@ void AutomationControls::place_state() const {
   }
   // Fl_Scroll counts from the text once it has drawn, not from the caption above
   // it, so the place comes from where the text is, and goes back the same way.
+  // Before the first layout the area has no size, so there is no place to keep.
   const int first = state_scroll->y() + top;
-  const int seen =
-      std::clamp(first - state->y(), 0, std::max(0, top + tall - state_scroll->h()));
+  const int seen = state_scroll->h() <= 0
+      ? 0
+      : std::clamp(first - state->y(), 0, std::max(0, top + tall - state_scroll->h()));
   state_scroll->scroll_to(0, seen - top);
   state->resize(state_scroll->x() + gap, first - seen, width, tall);
   state_scroll->redraw();
