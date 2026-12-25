@@ -456,7 +456,7 @@ DWORD look_for_layerd(const std::shared_ptr<DaemonHub::State> &state,
   const auto timeout = std::max(environment.reply_timeout, std::chrono::milliseconds::zero());
   std::lock_guard lock(state->mutex);
   state->queue.push_back(std::make_shared<Request>(Request::Status{}, Clock::now() + timeout));
-  return std::min(interval * 2U, first * 16U);
+  return std::min(interval * 2U, first * 4U);
 }
 
 void process_worker(const std::shared_ptr<DaemonHub::State> &state,

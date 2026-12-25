@@ -15,6 +15,7 @@
 
 class Fl_Button;
 class Fl_Check_Button;
+class Fl_Input_;
 class Fl_Window;
 
 namespace layerc::editor { class EditorScroll; }
@@ -24,6 +25,8 @@ namespace layerc::editor::kit {
 // Layout and the FLTK measurements it uses belong to the UI thread.
 [[nodiscard]] int text_width(const char *label);
 [[nodiscard]] int wrapped_height(const char *text, int width);
+// The height at which a wrapping text field of this width shows all of `text`.
+[[nodiscard]] int field_text_height(const Fl_Input_ &field, const char *text, int width);
 [[nodiscard]] int button_width(const char *label);
 [[nodiscard]] int check_label_offset() noexcept;
 [[nodiscard]] int check_ring_margin() noexcept;

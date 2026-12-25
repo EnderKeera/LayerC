@@ -274,15 +274,16 @@ void hub_follows_a_layerd_that_was_away() {
   std::atomic<unsigned> starts{}, signals{};
   auto environment = make_environment(server.pipe_name(), starts, signals);
   environment.watch_interval = 50ms;
-  editor::DaemonHub hub(std::move(environment));
   std::atomic<unsigned> changes{};
+  editor::DaemonHub hub(std::move(environment));
   hub.set_visual_listener([&] { ++changes; });
   const auto becomes = [&](const std::string_view text) {
     return until([&] { return hub.visual_status() == text; }, 3s);
   };
   constexpr std::string_view greeting = FakeLayerD::greeting_visual_status;
   expect(hub.status().socket_missing, "LayerD is away at first");
-  expect(server.start() && becomes(greeting) && changes == 1,
+  // The hub stores the state first and calls its listener after that.
+  expect(server.start() && becomes(greeting) && until([&] { return changes == 1; }, 3s),
          "the listener hears of a LayerD that starts later, without a request");
   server.stop();
   expect(becomes(""), "the end of LayerD leaves its state unknown");

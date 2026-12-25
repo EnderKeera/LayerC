@@ -152,8 +152,10 @@ void preview_text_stays_on_its_bar() {
 void actual_size_ignores_the_text_zoom() {
   constexpr int well = 400, panel = 260, bar_height = 26;
   editor::OverlayPreviewPaint paint;
-  paint.ops.push_back({.kind = editor::OverlayPreviewOp::Kind::fill, .width = panel,
-                       .height = bar_height, .rgb = 0xff00ff});
+  auto &bar = paint.ops.emplace_back();
+  bar.width = panel;
+  bar.height = bar_height;
+  bar.rgb = 0xff00ff;
   const int previous = editor::current_editor_text_scale();
   for (const int percent : {100, 130}) {
     editor::kit::apply_text_scale(percent);

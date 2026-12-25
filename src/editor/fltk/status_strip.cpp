@@ -145,9 +145,8 @@ namespace {
 int mark_width() { return kit::scaled(18); }
 
 int module_height(const Fl_Multiline_Output &output, const int width) {
-  fl_font(output.textfont(), output.textsize());
-  int text_w = std::max(1, width - 2 * metric(Metric::margin) - mark_width() - 2), text_h = 0;
-  fl_measure(output.value(), text_w, text_h, 0);
+  const int text_h = kit::field_text_height(output, output.value(),
+                                            width - 2 * metric(Metric::margin) - mark_width());
   // A long report scrolls inside its own field rather than taking the window.
   return std::clamp(text_h + 2, metric(Metric::control_height), kit::scaled(72));
 }

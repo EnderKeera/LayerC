@@ -14,6 +14,7 @@
 #include "kit/pointer_state.hpp"
 #include "kit/scrollbar.hpp"
 #include "kit/status.hpp"
+#include "kit/text_scale.hpp"
 #include "platform/services.hpp"
 
 #include <FL/Fl.H>

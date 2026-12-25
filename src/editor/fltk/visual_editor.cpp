@@ -385,18 +385,6 @@ void LinuxVisualEditor::show_advanced(const bool shown) {
     impl_->refresh();
   }
 }
-int wrapped_text_height(const Fl_Multiline_Output *widget, const int width) {
-  if (widget == nullptr)
-    return 0;
-  fl_font(widget->textfont(), widget->textsize());
-  // Literal multiline text at the real inner width (box + 2px padding,
-  // matching Fl_Input_ wrapping); draw_symbols stays 0 so @ is text.
-  int w = std::max(1, width - Fl::box_dw(widget->box()) - 2);
-  int h = 0;
-  fl_measure(widget->value(), w, h, 0);
-  return h + Fl::box_dh(widget->box());
-}
-
 void LinuxVisualEditor::place(RowFlow &flow) {
   // Build the lazy controls on first layout with a document open
   // (including the measure pass) so visual_h is real instead of zero;
@@ -422,7 +410,7 @@ void LinuxVisualEditor::place(RowFlow &flow) {
   // The state at the left, Enabled at the slot's right edge on its first line.
   const int enabled_w = std::max(kit::scaled(96), check_width(im.enabled));
   const int summary_w = std::max(1, flow.width() - enabled_w - gap);
-  const int summary_h = wrapped_text_height(im.summary, summary_w);
+  const int summary_h = kit::field_text_height(*im.summary, im.summary->value(), summary_w);
   const int inset = std::max(0, (ch - text_line_height(im.summary)) / 2);
   flow.place(im.summary, flow.x(), flow.y() + inset, summary_w, summary_h);
   flow.place(im.enabled, flow.x() + flow.width() - enabled_w, flow.y(), enabled_w, ch);
@@ -438,7 +426,7 @@ void LinuxVisualEditor::place(RowFlow &flow) {
     flow.place(im.isolated, flow.x(), flow.y(), check_width(im.isolated), ch);
     flow.skip(pitch);
   }
-  const int hint_h = wrapped_text_height(im.hint, flow.width());
+  const int hint_h = kit::field_text_height(*im.hint, im.hint->value(), flow.width());
   flow.place(im.hint, flow.x(), flow.y(), flow.width(), hint_h);
   flow.skip(hint_h + gap);
 }

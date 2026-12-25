@@ -243,13 +243,8 @@ private:
 
   void refit() { fit(work_area(*this), x(), y(), w(), h()); }
 
-  [[nodiscard]] int text_height(int width) const {
-    fl_font(output_->textfont(), output_->textsize());
-    // Account for the field frame and FLTK's native input text insets.
-    width = std::max(1, width - Fl::box_dw(output_->box()) - 2 * metric(Metric::outline));
-    int height = 0;
-    fl_measure(output_->value(), width, height, 0);
-    return height + Fl::box_dh(output_->box()) + metric(Metric::outline);
+  [[nodiscard]] int text_height(const int width) const {
+    return kit::field_text_height(*output_, output_->value(), width) + metric(Metric::outline);
   }
 
   void fit(WorkArea work, int x, int y, int requested_width, int requested_height) {

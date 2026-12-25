@@ -67,6 +67,15 @@ int wrapped_height(const char *text, int width) {
   return measure(text, width, 0);
 }
 
+int field_text_height(const Fl_Input_ &field, const char *text, const int width) {
+  // Beside its box the field keeps 2 px free. It wraps a line whose width rounds
+  // up past the rest, but fl_measure rounds down, so measure a pixel narrower.
+  int room = std::max(1, width - Fl::box_dw(field.box()) - 3), height = 0;
+  fl_font(field.textfont(), field.textsize());
+  fl_measure(text, room, height, 0);
+  return height + Fl::box_dh(field.box());
+}
+
 int button_width(const char *label) {
   return std::max(metric(Metric::button_min_width), text_width(label) + metric(Metric::button_text_pad));
 }

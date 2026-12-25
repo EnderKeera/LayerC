@@ -195,7 +195,7 @@ private:
     const int status_left = metric(Metric::status_glyph) + gap;
     const int status_w = std::max(1, left_w - status_left);
     const int status_h = std::max(metric(Metric::status_glyph),
-                                  Fl::box_dh(outcome_->box()) + kit::wrapped_height(status_text_.c_str(), status_w));
+                                  kit::field_text_height(*outcome_, status_text_.c_str(), status_w));
     if (layout) {
       for (int i = 0; i < children(); ++i)
         if (auto &control_above = *child(i); (control_above.align() & FL_ALIGN_TOP) &&
@@ -229,8 +229,7 @@ private:
       keep_->resize(right_x, ry, right_w, control);
       ry += control + row_gap;
       pair(timeout_, unavailable_, control, combo);
-      const int note_h = std::max(2 * control, Fl::box_dh(note_->box()) +
-          kit::wrapped_height(note_->value(), std::max(1, right_w - Fl::box_dw(note_->box()))));
+      const int note_h = std::max(2 * control, kit::field_text_height(*note_, note_->value(), right_w));
       note_->resize(right_x, ry + caption, right_w, note_h);
       ry += caption + note_h;
       const int right_natural = ry - y;
@@ -267,8 +266,7 @@ private:
     int ry = y + caption + combo + row_gap + 3 * (caption + control + row_gap) +
              3 * (caption + combo + row_gap) + control + row_gap +
              (caption + control + row_gap);
-    const int note_h = std::max(2 * control, Fl::box_dh(note_->box()) +
-        kit::wrapped_height(note_->value(), std::max(1, right_w - Fl::box_dw(note_->box()))));
+    const int note_h = std::max(2 * control, kit::field_text_height(*note_, note_->value(), right_w));
     ry += caption + note_h;
     return std::max(ly, ry) - y;
   }

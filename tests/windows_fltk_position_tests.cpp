@@ -1057,6 +1057,8 @@ void escape_and_edit_end_reach_both_modes() {
       Fl::e_keysym = previous_key;
     }
     confirm_off();
+  } else {
+    std::puts("Not applicable: the desktop is too small to show the preview");
   }
 
   app.command(editor::EditorCommand::tasks);
