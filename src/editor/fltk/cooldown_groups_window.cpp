@@ -8,6 +8,7 @@
 #include "editor_accessibility.hpp"
 #include "editor_scroll.hpp"
 #include "editor_style.hpp"
+#include "empty_state_list.hpp"
 #include "literal_text.hpp"
 #include "kit/check_box.hpp"
 #include "kit/layout.hpp"
@@ -35,6 +36,7 @@ using kit::metric;
 using kit::Metric;
 constexpr auto wrapped = FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP | FL_ALIGN_CLIP;
 constexpr auto shared_hint = "Shared pools own timing and charges. Propagation groups use each member's settings.";
+constexpr EditorEmptyState no_groups{"No groups", "Press Add group to create one."};
 constexpr int preferred_width = 640;
 constexpr std::size_t visible_member_rows = 4;
 
@@ -44,7 +46,7 @@ struct CooldownGroupsDialog::GroupsContent final : Fl_Group, kit::DialogContent 
   explicit GroupsContent(const std::vector<core::CooldownDefinition> &cooldowns)
       : Fl_Group(0, 0, 0, 0) {
     const int control = metric(Metric::control_height), combo = metric(Metric::combo_height);
-    groups_ = new kit::ListBrowser(0, 0, 0, 0, "Groups");
+    groups_ = new EmptyStateList<kit::ListBrowser>(0, 0, 0, 0, "Groups");
     groups_->align(FL_ALIGN_TOP_LEFT);
     groups_->format_char(0);
     add_ = new Fl_Button(0, 0, 0, control, "&Add group");
@@ -128,7 +130,7 @@ struct CooldownGroupsDialog::GroupsContent final : Fl_Group, kit::DialogContent 
   }
   void reveal_member(Fl_Widget &widget) { members_scroll_->reveal(widget); }
 
-  kit::ListBrowser *groups_{};
+  EmptyStateList<kit::ListBrowser> *groups_{};
   Fl_Button *add_{}, *remove_{};
   kit::Form *form_{};
   EditorField<Fl_Input> *id_{}, *name_{}, *duration_{}, *charges_{};
@@ -380,6 +382,7 @@ void CooldownGroupsDialog::fill_list() {
     groups->add(text.c_str());
   }
   groups->value(selected_ + 1);
+  content_->groups_->set_empty_state(staged_.empty() ? &no_groups : nullptr);
 }
 void CooldownGroupsDialog::load() {
   const bool selected = selected_ >= 0 &&

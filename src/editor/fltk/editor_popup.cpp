@@ -177,10 +177,14 @@ public:
   [[nodiscard]] bool choose(int index);
   [[nodiscard]] bool highlight(int index);
   void cancel() { picked = -1; finish(); }
+  // Call for every focus event: whether another window took the focus.
+  [[nodiscard]] bool lost_focus(int event);
   int handle(int event);
   void start(int initial_title, std::optional<EditorBounds> anchor);
 private:
-  [[nodiscard]] bool focus_came_back(int x, int y) const;
+  bool had_focus_{};
+  [[nodiscard]] bool holds_focus() const;
+  [[nodiscard]] bool focus_stayed(int x, int y) const;
   void finish(int index = -1);
   void retire_from(std::size_t first);
   void add_window(int opener, int x, int y, int minimum_width = 0);
@@ -490,18 +494,35 @@ bool PopupSession::choose(int index) {
   return true;
 }
 
-// On Windows, FLTK reports a document window's lost focus as a press far off
-// every screen, to close the menu when another window takes over. The focus also
-// leaves the document when something, such as UI Automation, focuses it and FLTK
-// passes the focus back to the open menu. That menu must stay.
-bool PopupSession::focus_came_back(const int x, const int y) const {
+// Whether the system's keyboard focus is in the menu or the window behind it.
+// Always false where the platform does not say.
+bool PopupSession::holds_focus() const {
+  auto *document = owner.top_window();
+  return (document && a11y::window_has_system_focus(*document)) ||
+         std::any_of(windows.begin(), windows.end(),
+                     [](const auto &pane) { return a11y::window_has_system_focus(*pane); });
+}
+
+bool PopupSession::lost_focus(const int event) {
+  if (done || !live()) return false;
+  // Clicks in other clients never arrive without a pointer grab, so any loss
+  // ends the menu there.
+  if (local) return event == FL_UNFOCUS;
+  const bool had = std::exchange(had_focus_, holds_focus());
+  return had && !had_focus_;
+}
+
+// On Windows, FLTK reports a window's lost focus as a press far off every screen,
+// to close the menu when another window takes over. It skips the first pane, which
+// lost_focus() covers. The focus also moves when something, such as UI Automation,
+// focuses the document and FLTK passes the focus on to the menu. That menu stays.
+bool PopupSession::focus_stayed(const int x, const int y) const {
   for (int screen = 0; screen < Fl::screen_count(); ++screen) {
     int left{}, top{}, width{}, height{};
     Fl::screen_xywh(left, top, width, height, screen);
     if (x >= left && x < left + width && y >= top && y < top + height) return false;
   }
-  return std::any_of(windows.begin(), windows.end(),
-                     [](const auto &pane) { return a11y::window_has_system_focus(*pane); });
+  return holds_focus();
 }
 
 int PopupSession::handle(int event) {
@@ -548,7 +569,7 @@ int PopupSession::handle(int event) {
     return 1;
   case FL_ENTER: case FL_MOVE: case FL_DRAG: case FL_PUSH: {
     const int x = Fl::event_x_root(), y = Fl::event_y_root();
-    if (event == FL_PUSH && focus_came_back(x, y)) {
+    if (event == FL_PUSH && focus_stayed(x, y)) {
       Fl::pushed(nullptr); // no release follows
       return 1;
     }
@@ -600,9 +621,11 @@ bool tracks(const Fl_Menu_ &owner) {
 }
 
 Fl_Event_Dispatch previous_dispatch{};
-int dispatch_local(const int event, Fl_Window *window) {
-  if (tracking) tracking->source = window;
-  if (event == FL_UNFOCUS && tracking && !tracking->done) tracking->cancel();
+int dispatch_tracked(const int event, Fl_Window *window) {
+  if (tracking) {
+    tracking->source = window;
+    if ((event == FL_FOCUS || event == FL_UNFOCUS) && tracking->lost_focus(event)) tracking->cancel();
+  }
   return previous_dispatch ? previous_dispatch(event, window) : Fl::handle_(event, window);
 }
 
@@ -629,13 +652,10 @@ void track_editor_popup(Fl_Menu_ &owner, int title, const std::optional<EditorBo
                                                 ? EditorRole::edit : EditorRole::toolbar));
   Fl_Widget_Tracker focus(Fl::focus());
   tracking = &session;
-  // Clicks in other clients never arrive without a pointer grab, so losing the
-  // keyboard focus ends the menu there.
-  if (session.local) {
-    previous_dispatch = Fl::event_dispatch();
-    Fl::event_dispatch(dispatch_local);
-  }
+  previous_dispatch = Fl::event_dispatch();
+  Fl::event_dispatch(dispatch_tracked);
   session.start(title, anchor);
+  (void)session.lost_focus(FL_FOCUS); // where the focus is now
   Fl::add_check(wake_when_over);
   while (!session.over()) {
     Fl::wait();
@@ -643,8 +663,7 @@ void track_editor_popup(Fl_Menu_ &owner, int title, const std::optional<EditorBo
   }
   Fl::remove_check(wake_when_over);
   if (!session.done) session.cancel();
-  if (session.local && Fl::event_dispatch() == dispatch_local)
-    Fl::event_dispatch(previous_dispatch);
+  if (Fl::event_dispatch() == dispatch_tracked) Fl::event_dispatch(previous_dispatch);
   if (auto *previous = focus.widget(); previous && previous->visible_r() && previous->active_r() &&
       (!Fl::modal() || previous->top_window() == Fl::modal())) previous->take_focus();
   tracking = nullptr;
@@ -893,6 +912,9 @@ bool dismiss_session(Fl_Menu_ &owner, int index) {
 bool highlight_in_session(Fl_Menu_ &owner, int index) {
   return tracks(owner) && tracking->highlight(index);
 }
+void cancel_session() {
+  if (tracking) tracking->cancel();
+}
 bool session_expanded(const Fl_Menu_ &owner, int index) {
   return popup_owner() == &owner && tracking->opened_by(index).has_value();
 }
@@ -920,7 +942,7 @@ std::optional<EditorBounds> session_context_bounds(const Fl_Menu_ &owner) {
                          &layerc::editor::popup_document_window,
                          &layerc::editor::popup_pick,
                          &open_session, &dismiss_session, &session_expanded, &session_revision,
-                         &session_context_bounds, &highlight_in_session});
+                         &session_context_bounds, &highlight_in_session, &cancel_session});
   return true;
 }();
 } // namespace

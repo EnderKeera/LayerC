@@ -3,11 +3,13 @@
 #include "adaptor.hpp"
 
 #include "a11y/fltk_actions.hpp"
+#include "a11y/fltk_hooks.hpp"
 #include "a11y/fltk_tree.hpp"
 #include "context.hpp"
 #include "steady_timeout.hpp"
 
 #include <FL/Fl.H>
+#include <FL/Fl_Menu_.H>
 #include <FL/Fl_Window.H>
 #include <FL/platform.H>
 #include <commctrl.h>
@@ -415,19 +417,18 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
     HRESULT status = S_OK;
     switch (action.kind) {
     case ActionKind::focus: {
-      // A menu row is highlighted inside its open menu. Moving the window focus
-      // for it would end that menu.
-      if (target->kind == TargetKind::menu_item) {
-        if (!grab_focus(*target)) status = UIA_E_INVALIDOPERATION;
-        break;
-      }
+      // A row of an open menu is highlighted there. Moving the window focus for
+      // it would end that menu.
+      const bool in_open_menu =
+          target->kind == TargetKind::menu_item && popup_owner() == target->widget;
+      if (!grab_focus(*target)) status = UIA_E_INVALIDOPERATION;
+      if (in_open_menu) break;
       const auto found = hosts.find(context->window);
       const HWND handle = found != hosts.end() ? found->second.handle : nullptr;
       if (handle != nullptr) {
         (void)SetForegroundWindow(handle);
         (void)::SetFocus(handle);
       }
-      if (!grab_focus(*target)) status = UIA_E_INVALIDOPERATION;
       break;
     }
     case ActionKind::invoke:

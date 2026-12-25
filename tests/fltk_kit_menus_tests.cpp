@@ -929,6 +929,11 @@ void windows_fltk_nested_menu_uia() {
     Fl::e_keysym = old_key;
   };
   int end = FL_End, left = FL_Left, right = FL_Right, escape = FL_Escape;
+  // Stands in for another application's window.
+  const HWND other = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"other", WS_POPUP, 0, 0, 40, 30,
+                                     nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+  if (!expect(other != nullptr, "create a window that can take the focus")) return;
+  ShowWindow(other, SW_SHOWNOACTIVATE);
   const auto popup_key = [&](int &symbol) {
     expect(Fl::awake(key, &symbol) == 0, "queue a key to the fixture popup");
   };
@@ -952,7 +957,8 @@ void windows_fltk_nested_menu_uia() {
     const auto first = uia::find(*api.automation, *root, L"100 %");
     const auto prior = uia::find(*api.automation, *root, L"Profile name");
     const auto toggle = uia::find(*api.automation, *root, L"Show advanced settings");
-    if (!view || !size || !first || !prior || !toggle) return;
+    const auto elsewhere = uia::find(*api.automation, *root, L"Application");
+    if (!view || !size || !first || !prior || !toggle || !elsewhere) return;
     const auto pattern = [](IUIAutomationElement &element) {
       uia::Ref<IUIAutomationExpandCollapsePattern> expansion;
       uia::ok(element.GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
@@ -1018,6 +1024,30 @@ void windows_fltk_nested_menu_uia() {
     expect(uia::wait_for([&] {
       return expanded(*view_pattern, false) && offscreen(*first, true) && has_focus(*prior);
     }), "Escape closes View and restores Profile name focus");
+
+    // FLTK hands a focus given to the editor on to the newest pane, so the menu
+    // itself can hold the window focus.
+    const auto focus_menu = +[](void *) {
+      if (auto *pane = Fl::modal()) (void)::SetFocus(fl_xid(pane));
+    };
+    const auto view_closed = [&] { return expanded(*view_pattern, false) && offscreen(*size, true); };
+    if (!uia::ok(view_pattern->Expand(), "UIA opens View again") ||
+        !expect(uia::wait_for(parent_open), "View is open again") ||
+        !uia::ok(size_pattern->Expand(), "UIA opens Text size again") ||
+        !expect(uia::wait_for(child_open), "Text size is open again")) return;
+    expect(Fl::awake(focus_menu) == 0, "queue the focus change to the submenu");
+    if (!uia::ok(size_pattern->Collapse(), "UIA collapses the submenu that has the focus")) return;
+    expect(uia::wait_for(child_closed), "View stays open when a submenu with the focus closes");
+    expect(Fl::awake(focus_menu) == 0 && Fl::awake(refocus, other) == 0,
+           "queue the focus change to View, then to another window");
+    expect(uia::wait_for(view_closed), "View closes when another window takes the focus from it");
+
+    expect(Fl::awake(refocus, hwnd) == 0, "queue the focus change back to the editor");
+    if (!uia::ok(view_pattern->Expand(), "UIA opens View a third time") ||
+        !expect(uia::wait_for(parent_open), "View is open a third time") ||
+        !uia::ok(elsewhere->SetFocus(), "UIA focuses a field behind the open menu")) return;
+    expect(uia::wait_for([&] { return view_closed() && has_focus(*elsewhere); }),
+           "focusing a field ends the menu and reaches the field");
   });
   // Bound a broken popup without relying on delivery from the client thread.
   Fl::add_timeout(25.0, key, &escape);
@@ -1026,6 +1056,7 @@ void windows_fltk_nested_menu_uia() {
   client.join();
   Fl::check();
   Fl::unlock();
+  DestroyWindow(other);
   expect(!Fl::grab() && !editor::popup_owner() && editor::current_editor_text_scale() == original_scale,
          "menu navigation releases tracking without changing text size");
   window.hide();

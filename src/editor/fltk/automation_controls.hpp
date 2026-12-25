@@ -1,8 +1,8 @@
 #pragma once
 
 #include "accessible_widgets.hpp"
-#include "editor_menus.hpp"
 #include "editor_style.hpp"
+#include "empty_state_list.hpp"
 #include "kit/keyed_list_browser.hpp"
 #include "kit/layout.hpp"
 
@@ -40,34 +40,7 @@ public:
   }
 };
 
-// An automation list with the shared empty-state painting: rows stay real
-// (no fake rows), and the empty copy only shows while the list is empty.
-// The copy pointers name static literals owned by the refresh code.
-class AutomationList final : public kit::KeyedListBrowser, public PaintedTextSource {
-public:
-  using kit::KeyedListBrowser::KeyedListBrowser;
-  [[nodiscard]] std::span<const PaintedText> painted_text() const noexcept override {
-    return editor_empty_list_text();
-  }
-  // Sets (or clears, with nullptr) the empty copy and its accessible
-  // description together, and repaints even between two empty copies.
-  void set_empty_state(const EditorEmptyState *copy) {
-    empty_copy_ = copy;
-    accessibility::set_accessible_description(
-        *this, copy != nullptr && copy->hint ? copy->hint : "");
-    redraw();
-  }
-
-protected:
-  void draw() override {
-    kit::ListBrowser::draw();
-    if (empty_copy_ != nullptr && size() == 0)
-      draw_editor_empty_state(viewport(), *empty_copy_, textfont(), textsize());
-  }
-
-private:
-  const EditorEmptyState *empty_copy_{};
-};
+using AutomationList = EmptyStateList<kit::KeyedListBrowser>;
 
 // The Automation window's controls, which FLTK owns, and where each view puts
 // them (automation_layout.cpp).

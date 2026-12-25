@@ -189,6 +189,8 @@ bool grab_focus(const Target &target) {
   // action, it runs from FLTK's loop rather than inside this call.
   const bool accepted = target.kind == TargetKind::row || widget->visible_focus();
   if (!accepted) return false;
+  // An open menu takes the keys, and restores the earlier focus when it ends.
+  popup_cancel();
   const auto key = row_identity(target);
   defer(widget, [target, key](Fl_Widget &chosen) {
     if (target.kind != TargetKind::row || (key && key == row_identity(target)))

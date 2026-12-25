@@ -1,5 +1,7 @@
 #include "linux_editor_dialog_fixture.hpp"
 #include <FL/fl_draw.H>
+#include "empty_state_list.hpp"
+#include "kit/list_browser.hpp"
 #include "kit/metrics.hpp"
 #include "main_layout.hpp"
 #include "kit/text_scale.hpp"
@@ -304,7 +306,14 @@ void linux_editor_cooldown_group_dialog_transactions() {
     expect(!remove_group->active() &&
                editor::accessibility::accessible_description(*remove_group) == "Add a group first.",
            "without a group, Remove group is off and says why");
+    const auto *empty_list = dynamic_cast<editor::EmptyStateList<editor::kit::ListBrowser> *>(dialog.groups);
+    const auto list_says = [&] { return editor::accessibility::accessible_description(*dialog.groups); };
+    expect(empty_list && empty_list->empty_state() &&
+               std::string_view(empty_list->empty_state()->title) == "No groups" &&
+               list_says() == "Press Add group to create one.",
+           "an empty group list says so in its own place");
     add_group->do_callback();
+    expect(!empty_list->empty_state() && list_says().empty(), "a group replaces the empty text");
     expect(remove_group->active() &&
                editor::accessibility::accessible_description(*remove_group).empty(),
            "a group turns Remove group on");
@@ -312,6 +321,7 @@ void linux_editor_cooldown_group_dialog_transactions() {
     remove_group->do_callback();
     expect(!remove_group->active() && Fl::focus() == add_group,
            "removing the last group turns Remove group off and moves the focus to Add group");
+    expect(empty_list->empty_state() != nullptr, "removing the last group brings the empty text back");
     add_group->do_callback();
     dialog.mode->value(1); dialog.mode->do_callback();
     dialog.duration->value("nan");

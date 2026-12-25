@@ -47,6 +47,10 @@ bool popup_highlight(Fl_Menu_ &owner, int index) {
   return installed.highlight && installed.highlight(owner, index);
 }
 
+void popup_cancel() {
+  if (installed.cancel) installed.cancel();
+}
+
 std::uint64_t popup_revision(const Fl_Menu_ &owner) {
   return installed.revision ? installed.revision(owner) : 0;
 }
