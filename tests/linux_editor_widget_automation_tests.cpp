@@ -468,6 +468,30 @@ void automation_json_and_simulator_lifetime() {
   fields.value("");
   automation_control<Fl_Button>(app, "Add event").do_callback();
   expect(std::string(state.value()).find("Events: 1/2") == 0, "a valid event appends at virtual time");
+  auto &around = *state.parent();
+  const auto shows_its_text = [&](const std::string &when) {
+    Fl::check();
+    const auto *bar = &dynamic_cast<Fl_Scroll &>(around).scrollbar;
+    const int right = bar->visible() ? bar->x() : around.x() + around.w();
+    expect(state.h() >= editor::kit::field_text_height(state, state.value(), state.w()) &&
+               state.x() > around.x() && state.x() + state.w() < right,
+           "the simulator's text is whole and beside its scroll bar " + when);
+  };
+  shows_its_text("after an event");
+  std::string report;
+  for (int i = 0; i < 40; ++i) report += "variable level = 2.5 after event " + std::to_string(i) + "; ";
+  state.value(report.c_str());
+  auto &window = *view.top_window();
+  const int old_width = window.w();
+  window.size(old_width + 80, window.h());
+  shows_its_text("in a wider window");
+  expect(state.h() > around.h(), "a long report is taller than the area it scrolls in");
+  window.size(old_width, window.h());
+  shows_its_text("in the window's old size");
+  automation_control<Fl_Button>(app, "Reset").do_callback();
+  shows_its_text("after Reset");
+  automation_control<Fl_Button>(app, "Step").do_callback();
+  expect(std::string(state.value()).find("Events: 1/2") == 0, "Reset keeps the added event");
   auto &play = automation_control<Fl_Button>(app, "Play");
   play.do_callback();
   expect(visible_text(play) == "Pause", "Play owns its scheduled timeout");

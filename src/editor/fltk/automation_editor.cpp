@@ -609,14 +609,7 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
     const auto text = simulator_fault.empty() ? simulator.describe(assertions->value())
                                               : simulator_fault;
     state->value(text.c_str());
-    fl_font(state->textfont(), state->textsize());
-    int width = 725 - 12;  // fl_measure wraps to a non-zero preset width
-    int height{};
-    fl_measure(text.c_str(), width, height, 0);
-    state_scroll->scroll_to(0, 0);
-    state->resize(state_scroll->x() + 6, state_scroll->y() + 21, 725,
-                  std::max(65, height + 12));
-    state_scroll->redraw();
+    place_state();
   }
   // An absent module edits and simulates as an empty graph for this profile,
   // so the template carries the base profile ID the parser requires.

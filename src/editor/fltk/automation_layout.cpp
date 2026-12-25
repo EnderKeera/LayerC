@@ -1,4 +1,5 @@
 #include "automation_controls.hpp"
+#include "kit/layout.hpp"
 #include "kit/metrics.hpp"
 #include "main_layout.hpp"
 
@@ -161,12 +162,28 @@ AutomationControls::Extent AutomationControls::place_simulation(const int x, con
   flow.row(speed);
   flow.pair(breakpoint, assertions);
   flow.block(state_scroll, kit::scaled(92));
-  if (commit) kit::caption_above(*state);
-  if (commit)
-    state->resize(state_scroll->x() + gap,
-                  state_scroll->y() + label_reserve(state), state_scroll->w() - 2 * gap,
-                  kit::scaled(65));
+  if (commit) {
+    kit::caption_above(*state);
+    place_state();
+  }
   return {flow.required_width(), flow.y() - y + gap};
+}
+
+void AutomationControls::place_state() const {
+  const int gap = kit::metric(kit::Metric::gap_dialog), top = label_reserve(state);
+  int width = std::max(1, state_scroll->w() - 2 * gap);
+  const auto height = [&] {
+    return std::max(kit::scaled(65), kit::field_text_height(*state, state->value(), width));
+  };
+  int tall = height();
+  if (top + tall > state_scroll->h()) {
+    const int bar = state_scroll->scrollbar_size();
+    width = std::max(1, width - (bar ? bar : Fl::scrollbar_size()));
+    tall = height();
+  }
+  state_scroll->scroll_to(0, 0);
+  state->resize(state_scroll->x() + gap, state_scroll->y() + top, width, tall);
+  state_scroll->redraw();
 }
 
 AutomationControls::Extent AutomationControls::place_live(const int x, const int y,
