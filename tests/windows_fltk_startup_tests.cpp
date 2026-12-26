@@ -44,17 +44,39 @@ void shared_guard_name() {
                 static_cast<unsigned long>(statistics.AuthenticationId.HighPart),
                 static_cast<unsigned long>(statistics.AuthenticationId.LowPart));
   expect(platform::editor_single_instance_name() == native_guard,
-         "the shared name matches the existing Win32 editor's logon mutex");
+         "the shared name matches the logon mutex of earlier releases' editor");
 }
+
+// Holds the guard as another process does: a mutex lets its owning thread wait again.
+class OtherOwner {
+public:
+  explicit OtherOwner(std::wstring name) : thread_([this, name = std::move(name)] {
+    const platform::SingleInstanceGuard owner(name.c_str());
+    held_.set_value(owner.state() == platform::SingleInstanceGuard::State::acquired);
+    close_.get_future().wait();
+  }) {}
+  ~OtherOwner() {
+    close_.set_value();
+    thread_.join();
+  }
+  OtherOwner(const OtherOwner &) = delete;
+  OtherOwner &operator=(const OtherOwner &) = delete;
+  [[nodiscard]] bool holds() { return held_.get_future().get(); }
+
+private:
+  std::promise<bool> held_;
+  std::promise<void> close_;
+  std::thread thread_; // last: it uses the promises
+};
 
 void second_instance_raises_fltk_window() {
   const auto name = L"Local\\LayerC.LayerE.StartupTest." +
                     std::to_wstring(GetCurrentProcessId());
   using State = platform::SingleInstanceGuard::State;
-  const platform::SingleInstanceGuard first(name.c_str());
+  OtherOwner first(name);
+  const bool held = first.holds();
   platform::SingleInstanceGuard second(name.c_str());
-  if (!expect(first.state() == State::acquired &&
-              second.state() == State::already_running,
+  if (!expect(held && second.state() == State::already_running,
               "a second editor sees the held guard"))
     return;
 
@@ -91,6 +113,34 @@ void second_instance_raises_fltk_window() {
            "an open editor is raised and keeps its guard");
     DestroyWindow(window);
   }
+
+  // It still shows its window when the second start finds it, and then ends.
+  const auto closing_name = name + L".Closing";
+  std::promise<HWND> shown;
+  std::thread closing([&] {
+    const platform::SingleInstanceGuard owner(closing_name.c_str());
+    const HWND last = CreateWindowExW(
+        0, window_class.lpszClassName, L"Closing fixture", WS_OVERLAPPEDWINDOW,
+        0, 0, 320, 160, nullptr, nullptr, window_class.hInstance, nullptr);
+    if (last != nullptr) ShowWindow(last, SW_SHOWNOACTIVATE);
+    shown.set_value(last);
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+    while (std::chrono::steady_clock::now() < end) {
+      MSG message{};
+      while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE) DispatchMessageW(&message);
+      Sleep(5);
+    }
+    if (last != nullptr) DestroyWindow(last);
+  });
+  const bool closing_shown = shown.get_future().get() != nullptr;
+  platform::SingleInstanceGuard next(closing_name.c_str());
+  expect(closing_shown && next.state() == State::already_running &&
+             platform::join_running_editor(
+                 next, [](const DWORD process, const wchar_t *) { return process == GetCurrentProcessId(); },
+                 std::chrono::seconds(3)) == platform::RunningEditor::ended &&
+             next.state() == State::acquired,
+         "a start that raised an editor in the last moment of its close opens its own");
+  closing.join();
 
   // Its thread never handles a message until it is told to end.
   std::promise<HWND> opened;

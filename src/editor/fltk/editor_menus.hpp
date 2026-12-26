@@ -73,14 +73,45 @@ public:
   void set_stacked_height(int height) noexcept { stacked_height_ = height; }
   [[nodiscard]] int stacked_height() const noexcept { return stacked_height_; }
   // The next fit sets the size range but moves the window only if it is too small.
-  void keep_place() noexcept { keep_place_ = true; }
+  // The place already counts for what the editor shows now, not for later changes.
+  void keep_place() noexcept {
+    keep_place_ = true;
+    fit_restored_ = false;
+  }
+  // Resizes the window to show all its content, as far as the screen allows.
+  // `afresh` starts again from the size and place the user or the opening chose,
+  // so the window can shrink; otherwise it only grows.
+  void fit_content(bool afresh);
 private:
   EditorApp &app_;
+  struct Bounds { int x{}, y{}, w{}, h{}; };
+  // The client areas the work area allows, and the smallest usable one.
+  struct Room { int x{}, y{}, w{}, h{}, min_w{}, min_h{}; };
   static void check_viewport(void *data);
+  // Shows its own bounds: not minimized, maximized or full screen.
+  [[nodiscard]] bool in_place();
+  // Takes over what the user changed since the editor last placed the window.
+  void remember();
+  void record_placed();
+  [[nodiscard]] Room measure_room();
+  void place(const Room &room, int wanted_w, bool on_screen);
+  // What the user or the opening chose, and the height that also shows all the
+  // content. The place is in screen pixels, which a text size change keeps; the
+  // size is in FLTK's units, which it scales.
+  Bounds chosen_;
+  int wanted_h_{};
+  // Where the editor last put the window, in FLTK's units at that scale.
+  Bounds placed_;
+  float placed_scale_{1.0F};
+  // What x() and y() count in: FLTK converts its windows one after the other.
+  int unit_screen_{-1};
+  float unit_scale_{1.0F};
   int fitted_screen_{-1};
   float fitted_scale_{};
   int stacked_height_{}, fitted_stacked_height_{}, fitted_min_width_{};
   bool keep_place_{};
+  // Content changed while the window had no bounds of its own.
+  bool fit_restored_{};
   int alt_down_{};
   bool alt_tap_{};
   [[nodiscard]] EditorMenuBar *menu_bar() const;

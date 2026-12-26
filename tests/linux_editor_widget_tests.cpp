@@ -1119,6 +1119,18 @@ void preview_focus_nudge_and_reading_order() {
              order_of(preview) < order_of(Access::cooldown_name(app)) &&
              order_of(Access::cooldown_name(app)) < order_of(Access::bindings(app)),
          "flattened order is cooldown list, preview, cooldown fields, bindings");
+  const auto labelled = [&](const std::string_view label) {
+    return std::ranges::find_if(flattened, [&](const Fl_Widget *widget) {
+      return widget->label() && label == widget->label();
+    }) - flattened.begin();
+  };
+  expect(labelled("&Calibrate...") < labelled("Remove trigger") &&
+             labelled("Remove trigger") < labelled("Isolate capture") &&
+             labelled("Isolate capture") < static_cast<std::ptrdiff_t>(flattened.size()),
+         "Isolate capture follows the buttons it is drawn under");
+  expect(editor::a11y::description({Access::name(app), editor::a11y::TargetKind::widget})
+                 .find("Game Bar companion data are preserved.") != std::string::npos,
+         "Profile name says that companion data this editor cannot show are kept");
   // The drag hint and contrast line come last in the look slot, after the
   // Show text / Colours / Hide-ready row; the hint height is its measured
   // wrapped height, and creation/tree order mirrors the layout order.
@@ -1199,6 +1211,7 @@ void open_profiles_folder_passes_private_store_to_launcher();
 void choose_running_opens_detected_tasks();
 void open_dialog_repaints_whole_after_text_scale();
 void dialog_closed_during_text_scale_ends_the_wait();
+void dialog_minimized_during_text_scale_ends_the_wait();
 void detected_tasks_refreshes_and_closes();
 void tasks_selection_error_lifecycle();
 void task_mismatch_reports_both_surfaces();
@@ -1330,6 +1343,7 @@ int main() {
   LAYERC_TEST_CASE(choose_running_opens_detected_tasks),
   LAYERC_TEST_CASE(open_dialog_repaints_whole_after_text_scale),
   LAYERC_TEST_CASE(dialog_closed_during_text_scale_ends_the_wait),
+  LAYERC_TEST_CASE(dialog_minimized_during_text_scale_ends_the_wait),
   LAYERC_TEST_CASE(detected_tasks_refreshes_and_closes),
   LAYERC_TEST_CASE(tasks_selection_error_lifecycle),
   LAYERC_TEST_CASE(task_mismatch_reports_both_surfaces),
@@ -1396,6 +1410,13 @@ int main() {
   LAYERC_TEST_CASE(field_errors_keep_a_shortened_window),
   LAYERC_TEST_CASE(field_errors_never_start_scrolling),
   LAYERC_TEST_CASE(show_advanced_grows_a_shortened_window),
+  LAYERC_TEST_CASE(hiding_advanced_gives_the_height_back),
+  LAYERC_TEST_CASE(hiding_advanced_keeps_what_the_user_changed),
+  LAYERC_TEST_CASE(restored_window_fits_what_changed_while_maximized),
+  LAYERC_TEST_CASE(stored_short_window_stays_short_after_a_minimized_start),
+  LAYERC_TEST_CASE(saved_advanced_view_opens_over_the_first_height),
+  LAYERC_TEST_CASE(text_size_cycles_return_the_window),
+  LAYERC_TEST_CASE(text_size_cycle_returns_the_shortcuts_window),
   LAYERC_TEST_CASE(passing_messages_keep_the_minimum_width),
   LAYERC_TEST_CASE(hiding_the_bar_text_keeps_the_settings_row),
   LAYERC_TEST_CASE(plain_letters_are_not_access_keys),

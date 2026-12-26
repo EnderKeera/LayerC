@@ -485,7 +485,9 @@ the File menu, Undo and Redo in the Edit menu.
   the list and preview take the rest; the list keeps at least 84 px. Show
   advanced adds rows: the window grows to its needed height, capped to the
   work area and moved up to stay inside it, and a smaller window scrolls
-  rather than overlap. An error, reason or notice that appears during an edit
+  rather than overlap. Hide advanced, or a smaller text size, gives back the
+  height and place the window had before, except what the user changed
+  meanwhile. An error, reason or notice that appears during an edit
   grows only a window that showed all its content; one the user made smaller
   scrolls, and none of them changes the minimum width. While it scrolls, the
   content keeps its right margin beside the scroll bar.
@@ -613,7 +615,7 @@ shortcuts for the running editor.
 | F2 / Del in the panel items list | Edit / remove the selected item (Windows and Linux) |
 | Home / End, or typing a name, in a list or closed drop-down | Move to the first or last row, or the next one that starts with the typed text (FLTK) |
 | F4 / Alt+Down / Space | Open the focused drop-down (FLTK) |
-| Shift+F10 / Menu | Open the focused list's context menu (Windows and Linux) |
+| Shift+F10 / Menu | Open the focused list's context menu (Windows and Linux); nothing elsewhere |
 | Up / Down, mouse wheel | Step the focused number: Duration 0.1 s (Shift: 1 s), bar width and height 1 px (Shift: 10 px); Windows and Linux |
 | Arrow keys | Nudge the selected bar in the preview 1 px (Shift: 10 px) |
 | Alt+letter | Jump to the underlined field |
@@ -797,7 +799,7 @@ The consumer supplies the label with its access key, whether it is the
 surface's default action, its enabled state and, for a color button, the
 color. Real labels: Show advanced, Browse..., Choose running..., Add cooldown,
 Remove cooldown, Capture key, Calibrate..., Add..., Edit..., Remove, Move up,
-Move down, Position on window..., Validate, Close.
+Move down, Position on window, Validate, Close.
 
 Painted by `kit::paint_button` (FLTK on Windows and Linux;
 [`painters.hpp`](../src/editor/fltk/kit/painters.hpp)) and
@@ -881,8 +883,10 @@ The menu opened by right-click or Shift+F10 on a list row: a flat box drawn
 by LayerE on both platforms, with a 1 px `border` outline on `background`
 and each item's shortcut right-aligned in `secondary`.
 
-- Items are 24 px tall, `button_hover` under the pointer, `disabled` when
-  unavailable; a 1 px `divider` separates groups.
+- Items are 24 px tall and `disabled` when unavailable; a 1 px `divider`
+  separates groups.
+- The current item takes `button_hover` inside a 1 px `accent` outline, as in
+  [MenuBar](#menubar).
 - Offer the menu bar's group for the row, in the same order, with the same
   verbs and shortcuts but without the noun, because the row is the object:
   Rename (F2), Duplicate and Remove.... Show Ctrl+D on the cooldown row on
@@ -1137,16 +1141,29 @@ Preview:
 ### MenuBar
 
 A `background` strip with a 1 px `divider` line along its bottom: File, Edit,
-View, Tools, Help. Items take `button_hover` under the pointer.
+View, Tools, Help. A title under the pointer takes `button_hover`.
 
 - **The menus:** File, Edit, View, Tools, Help, each command in one of them;
   Menus lists their contents and the context menus. Sentence case throughout.
 - **Shortcuts** sit right-aligned in each item, in `secondary`.
+- **What the keyboard acts on** also takes a 1 px `accent` outline, in every
+  theme: the open menu's title, a title in keyboard mode, and the current item
+  of an open menu, which the pointer and the arrow keys share. `button_hover`
+  is 1.4:1 on `background`, too little to follow by keyboard; the outline is at
+  least 3:1 on both fills in every preset. A check mark says that a setting is
+  on, never that its row is current.
 - **System and contrast themes:** hover draws an `accent` outline and
   keeps the fill unless System has an authored Hover.
 - **Drop-down menus:** LayerE draws outlined flat boxes on both platforms. A
   check mark or radio dot keeps 8 px (`win-gap-dialog`) before the text, as a
-  check box does.
+  check box does. A menu with a check or radio item keeps that column in every
+  row, checked or not, so no label moves when a setting changes; menus without
+  one don't have it.
+- **Titles** keep 8 px (`win-gap-dialog`) on each side of the text, room for the
+  fill and the outline. They sit wider apart than on a native Win32 bar.
+- **Reasons:** where a disabled command's button gives a reason, its menu item
+  gives the same one in its accessible description. The menu also shows it at the
+  right where the item has no shortcut there.
 - **Text:** `text`, in the body style.
 
 The consumer supplies the menu titles and their commands.
@@ -1328,8 +1345,9 @@ Preview:
 
 Help > Keyboard shortcuts (F1): a message Dialog with a primary OK.
 
-- **Groups** in menu order, each under a semibold heading: File, Edit, In a
-  list, In a field or the preview, View, tools and help.
+- **Groups**, each under a semibold heading: Menus first, since they lead to
+  every command, then in menu order File, Edit, In a list, In a field or the
+  preview, View, tools and help.
 - **One shortcut per row:** the keys in one column as wide as its longest
   entry, the action in `text` beside them. "Ctrl+S / Ctrl+Shift+S" becomes two
   rows.

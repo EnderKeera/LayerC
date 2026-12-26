@@ -158,6 +158,9 @@ void linux_editor_shortcuts_columns() {
   };
   expect(std::ranges::is_sorted(rows, {}, &ShortcutHelpRow::group),
          "shortcut groups follow dialog reading order");
+  expect(!rows.empty() && rows.front().group == Group::menus && has(Group::menus, "Alt", "Go to the menu bar") &&
+             has(Group::menus, "F10", "Go to the menu bar") && has(Group::menus, "Esc", "Close the menu"),
+         "the keys that lead to every command come first");
   expect(has(Group::file, "Ctrl+S", "Save") && has(Group::file, "Ctrl+Shift+S", "Save as...") &&
              has(Group::edit, "Ctrl+Shift+Z", "Redo") && has(Group::edit, "Ctrl+Y", "Redo") &&
              has(Group::edit, "F2", "Rename") &&

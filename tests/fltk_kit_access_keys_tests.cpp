@@ -316,8 +316,8 @@ void keyboard_mode(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Widget &lis
     const auto pixels = capture(bar, window);
     const auto ink = kit::menu_ink(editor::EditorRole::toolbar);
     const int x = bounds->x - bar.x() + 2, y = bounds->y - bar.y() + 2;
-    expect(pixels.valid() && pixels.at(x, y) == ink.hover_fill,
-           "the keyboard title paints the toolbar role highlight");
+    expect(pixels.valid() && pixels.at(x, y) == ink.hover_fill && pixels.at(x, y - 2) == ink.accent,
+           "the keyboard title paints the toolbar role highlight inside an accent outline");
   }
   key(window, FL_Left);
   expect(bar.keyboard_title() == last && focused(last), "Left wraps to Help and transfers model focus");
@@ -364,6 +364,18 @@ void keyboard_mode(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Widget &lis
     expect(context.seen && bar.keyboard_title() < 0 && Fl::focus() == &list,
            symbol == FL_Menu ? "Menu key opens the focused list context" : "Shift+F10 opens the focused list context");
   }
+  // Left unused, Windows would answer these keys with a menu mode of its own.
+  Fl::focus(nullptr);
+  for (const auto &[symbol, mods] : {std::pair{FL_F + 10, FL_SHIFT}, std::pair{FL_Menu, 0}})
+    for (const int event : {FL_KEYBOARD, FL_KEYUP}) {
+      const auto old_key = std::exchange(Fl::e_keysym, symbol);
+      const auto old_state = std::exchange(Fl::e_state, mods);
+      expect(Fl::handle(event, &window) != 0 && bar.keyboard_title() < 0 && !Fl::grab(),
+             "a context menu key that nothing uses goes no further");
+      Fl::e_keysym = old_key;
+      Fl::e_state = old_state;
+    }
+  Fl::focus(&list);
   menu_keybindings(window, bar, tree, first, nested);
 }
 

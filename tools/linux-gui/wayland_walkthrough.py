@@ -135,7 +135,7 @@ class WaylandWalk(Walk):
         self.act("click", "wayland-tasks-first-row", x=x + w // 2, y=y + 10)
         for step in range(index):
             self.key("Down", f"wayland-tasks-row-down-{step}")
-        self.click(self.find("button", "Position on window"), "wayland-position")
+        self.click(self.find("button", "Position on window", self.in_window(TASKS)), "wayland-position")
         status = self.until(lambda n: (t := self.status_text(n)).startswith(f'Positioning on "{GAME}"')
                             and t, "positioning did not start on the XWayland game")
         check(SCOPE in status and self.notes.get("windowsProvider", "") in status,

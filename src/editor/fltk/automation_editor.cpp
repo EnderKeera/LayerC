@@ -99,7 +99,7 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
   // The focused field as typed when its edit was accepted, and the text the
   // document gives for it. While that text stays the same, a refresh leaves the
   // field alone: refilling it would move the cursor and change what the next
-  // key does ("0.1" is stored as 0.10000000000000001).
+  // key does ("1.0" is stored as 1).
   struct AcceptedText {
     Fl_Input *field{};
     std::string typed;

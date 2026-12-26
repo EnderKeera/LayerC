@@ -96,6 +96,19 @@ class TaskWindowTests(unittest.TestCase):
         ]))
 
 
+class SameNameTests(unittest.TestCase):
+    def test_a_control_is_looked_up_in_its_own_window(self) -> None:
+        walk = ProfileRows([])
+        main = {"role": "button", "name": "Position on window", "depth": 3}
+        dialog = {"role": "button", "name": "Position on window", "depth": 2}
+        nodes = [{"role": "frame", "name": "Fixture — LayerE", "depth": 1}, main,
+                 {"role": "frame", "name": TASKS, "depth": 1}, dialog]
+        found = Walk.find(walk, "button", "Position on window", walk.in_window(TASKS, nodes))
+        self.assertIs(found, dialog)
+        with self.assertRaises(Failure):
+            walk.in_window("Options", nodes)
+
+
 class PlacementFrameTests(unittest.TestCase):
     # The Actual size bar below the frame is not a drag target.
     bounds = [1058, 233, 345, 160]

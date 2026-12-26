@@ -140,20 +140,27 @@ void linux_scale_contracts() {
       Repeating() : Fl_Window(120, 60, "Key repeat fixture") { end(); }
       void resize(int x, int y, int w, int h) override {
         Fl_Window::resize(x, y, w, h);
-        if (std::exchange(armed, false)) sizes.push_back(shortcut(*this, '+') ? editor::current_editor_text_scale() : 0);
+        for (const char key : std::exchange(keys, {}))
+          sizes.push_back(shortcut(*this, key) ? editor::current_editor_text_scale() : 0);
       }
-      bool armed{};
+      std::string keys;
       std::vector<int> sizes;
     } repeating;
     repeating.show();
     test::expect(shortcut(window, '0') && at(100), "start the held key at 100 percent");
-    repeating.armed = true;
+    repeating.keys = "+";
     test::expect(shortcut(window, '+') && repeating.sizes == std::vector{115} && at(130) &&
                      message == "Text size 130 %." &&
                      test::read_file(path) == "{\"textScale\":130}\n",
                  "a step that arrives during another one follows it and is reported last");
+    repeating.sizes.clear();
+    test::expect(shortcut(window, '0') && at(100), "start the keys again at 100 percent");
+    repeating.keys = "+-";
+    test::expect(shortcut(window, '+') && repeating.sizes == std::vector{115, 115} && at(115) &&
+                     test::read_file(path) == "{\"textScale\":115}\n",
+                 "a step back counts from the step that still waits");
     repeating.hide();
-    test::expect(shortcut(window, '-') && at(115), "leave the saved choice as it was");
+    test::expect(at(115), "leave the saved choice as it was");
   }
   // The kit consumes recognized keys, which could mask a lower-priority FLTK
   // handler. With the owner gone, another Ctrl+Plus must NOT zoom or show its overlay.

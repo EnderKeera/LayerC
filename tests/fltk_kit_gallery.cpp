@@ -234,7 +234,8 @@ void menus(const Gallery &gallery, Fl_Window &owner) {
       int left = margin;
       for (auto title : {"&File", "&Edit", "&View", "&Tools", "&Help"}) {
         const int w = kit::menu_title_width(label(title));
-        kit::paint_menu_title({left, margin, w, pitch}, ink, label(title), true, left == margin);
+        kit::paint_menu_title({left, margin, w, pitch}, ink, label(title), true,
+                              left == margin ? kit::MenuHighlight::current : kit::MenuHighlight::none);
         left += w;
       }
     });

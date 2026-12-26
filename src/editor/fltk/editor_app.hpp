@@ -95,6 +95,8 @@ public:
   void relayout_main();
   // The same, and grows the window to show all its content either way.
   void fit_main();
+  // The same, but gives back height that only the content before needed.
+  void refit_main();
   EditorSession session;
   // The root owns its shell widgets; each page/dialog owns its private controls.
   // Test-only access is confined to EditorAppTestAccess.
@@ -221,6 +223,8 @@ public:
   [[nodiscard]] std::optional<std::size_t> cooldown_index() const;
   [[nodiscard]] std::optional<std::size_t> panel_index() const;
   [[nodiscard]] const std::string &selected_panel() const { return panel_id_; }
+  // Why a panel item command is disabled, as its button says it, or nothing.
+  [[nodiscard]] std::string item_action_reason(EditorCommand command) const;
   // The game window the preview stands for while positioning on it.
   [[nodiscard]] bool placement_active() const;
   [[nodiscard]] const std::optional<TaskCandidate> &placement() const noexcept { return placement_; }

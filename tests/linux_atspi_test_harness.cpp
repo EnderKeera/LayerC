@@ -330,8 +330,6 @@ bool wait_event(Harness &harness, const std::size_t mark, const EventQuery &quer
       [&] { return find_event(harness, mark, query).has_value(); }, limit);
 }
 
-// --- shared lookups -------------------------------------------------------
-
 std::optional<std::string> node_path_named(Harness &harness,
                                            const std::string_view name) {
   std::vector<std::string> queue{std::string{atspi::kRootPath}};

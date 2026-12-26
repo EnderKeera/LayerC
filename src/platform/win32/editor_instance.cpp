@@ -72,11 +72,17 @@ bool raise_existing_editor() {
 RunningEditor join_running_editor(SingleInstanceGuard &guard,
                                   const EditorImageMatch matches_image,
                                   const std::chrono::milliseconds patience) {
+  // How long a raised editor must stay before this start may end: one in the
+  // last moment of its close still shows its window.
+  constexpr DWORD settle_milliseconds = 500;
   const auto deadline = std::chrono::steady_clock::now() + patience;
   for (;;) {
-    if (raise_existing_editor(matches_image) != nullptr)
-      return RunningEditor::raised;
-    if (guard.take_over(50))
+    if (const HWND raised = raise_existing_editor(matches_image)) {
+      if (guard.take_over(settle_milliseconds))
+        return RunningEditor::ended;
+      if (IsWindowVisible(raised) != FALSE)
+        return RunningEditor::raised;
+    } else if (guard.take_over(50))
       return RunningEditor::ended;
     if (std::chrono::steady_clock::now() >= deadline)
       return RunningEditor::not_found;

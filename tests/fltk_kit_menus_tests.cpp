@@ -75,6 +75,36 @@ bool matches_disabled_reason(const Pixels &actual, const EditorBounds slot,
   return visible;
 }
 
+// Only what the keyboard acts on takes the outline in every theme.
+void menu_title_contract(const int body, const kit::MenuInk &ink, const std::string &name) {
+  using Highlight = kit::MenuHighlight;
+  const kit::MenuLabel label{"&Hamburg", FL_HELVETICA, static_cast<Fl_Fontsize>(body)};
+  const int width = kit::menu_title_width(label), height = kit::metric(Metric::menu_item);
+  Fl_Image_Surface surface(4 * width, height);
+  Fl_Surface_Device::push_current(&surface);
+  const auto title = [&](const int index, const bool enabled, const Highlight highlight) {
+    kit::paint_menu_title({index * width, 0, width, height}, ink, label, enabled, highlight);
+  };
+  title(0, true, Highlight::none);
+  title(1, true, Highlight::hover);
+  title(2, true, Highlight::current);
+  title(3, false, Highlight::current);
+  Fl_Surface_Device::pop_current();
+  const Pixels pixels(surface);
+  const auto shows = [&](const int index, const std::uint32_t edge, const std::uint32_t fill) {
+    const int left = index * width;
+    return pixels.at(left + 2, 0) == edge && pixels.at(left, 2) == edge &&
+           pixels.at(left + width - 1, 2) == edge && pixels.at(left + 2, height - 1) == edge &&
+           pixels.at(left + 2, 2) == fill;
+  };
+  expect(shows(0, ink.fill, ink.fill) && shows(3, ink.fill, ink.fill),
+         name + " resting and disabled titles stay plain");
+  expect(shows(1, ink.state_outline ? ink.accent : ink.hover_fill, ink.hover_fill),
+         name + " a title under the pointer takes the hover fill");
+  expect(shows(2, ink.accent, ink.hover_fill),
+         name + " the title the keyboard acts on is outlined in the accent");
+}
+
 void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::string &name) {
   const kit::MenuLabel label{"&Hamburg", FL_HELVETICA_BOLD, static_cast<Fl_Fontsize>(body)};
   const kit::MenuRow enabled{.shortcut = "Ctrl+H", .highlighted = true};
@@ -105,9 +135,12 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
   expect(pixels.at(0, 0) == ink.border && pixels.at(0, height / 2) == ink.border &&
              pixels.at(width - 1, height - 1) == ink.border && pixels.at(2, height - 2) == ink.fill,
          name + " frame is one role-border pixel");
-  expect(pixels.at(2, edge + 2) == hot_fill &&
-             pixels.at(2, edge) == (ink.state_outline ? ink.accent : hot_fill),
-         name + " menu row paints the role hover or accent outline");
+  expect(pixels.at(2, edge + 2) == hot_fill && pixels.at(2, edge) == ink.accent &&
+             pixels.at(2, divided - 1) == ink.accent && pixels.at(edge, edge + 2) == ink.accent &&
+             pixels.at(width - edge - 1, edge + 2) == ink.accent,
+         name + " current menu row paints the role hover inside an accent outline");
+  expect(pixels.at(2, second + 2 * pitch) == ink.fill && pixels.at(2, second + 2 * pitch + 2) == ink.fill,
+         name + " a checked row that is not current has neither");
   expect(pixels.at(2, divided) == ink.divider && pixels.at(2, second) == ink.fill &&
              pixels.at(width - 2, second + pitch / 2) == ink.fill,
          name + " divider is one pixel and disabled fill does not highlight");
@@ -353,13 +386,13 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
   const int hot_x = left + x, hot_y = top + y;
   const auto hot = expected.hover;
   expect(pixels.at(left, top) == expected.border && pixels.at(hot_x, hot_y + 2) == hot &&
-             pixels.at(hot_x, hot_y) == (ink.state_outline ? ink.accent : hot),
+             pixels.at(hot_x, hot_y) == ink.accent,
          name + " tracked popup paints its role highlight and frame");
   if (bar) {
     const auto title = editor::popup_item_bounds(owner, open_title);
     if (expect(title.has_value(), name + " File title has bounds")) {
       expect(pixels.at(title->x + 2, title->y + 2) == hot &&
-                 pixels.at(title->x + 2, title->y) == (ink.state_outline ? ink.accent : hot) &&
+                 pixels.at(title->x + 2, title->y) == ink.accent &&
                  pixels.at(2, bar->h() / 2) == expected.fill && pixels.at(2, bar->h() - 1) == ink.divider &&
                  pixels.at(2, bar->h() - 2) == expected.fill,
              name + " open title highlight and one-pixel strip line");
@@ -438,8 +471,7 @@ void popup_geometry(Fl_Window &document, const int body) {
             surface.draw(&popup);
             const Pixels pixels(surface);
             expect(pixels.at(3, top + 1) == hot && pixels.at(3, bottom - 2) == hot &&
-                       pixels.at(3, top) == (ink.state_outline ? ink.accent : hot) &&
-                       pixels.at(3, bottom - 1) == (ink.state_outline ? ink.accent : hot),
+                       pixels.at(3, top) == ink.accent && pixels.at(3, bottom - 1) == ink.accent,
                    "menu paint has the same first and last pixels as the hit rectangle");
           }
         } else expect(!bounds, "scrolled-out menu rows have no a11y rectangle");
@@ -702,6 +734,7 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
          name + " menu ink is resolved by role and theme");
   const auto id = name + "-body-" + std::to_string(body);
   menu_painter_contract(body, tool_ink, name);
+  menu_title_contract(body, tool_ink, name);
   const int title = bar.find_index("&File");
   if (expect(title >= 0, "File menu is present")) {
     MenuProbe file{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
@@ -1100,6 +1133,22 @@ void windows_fltk_nested_menu_uia() {
         !expect(uia::wait_for(parent_open), "View is open a fourth time")) return;
     expect(Fl::awake(distant_press) == 0, "queue the press that closes menus");
     expect(uia::wait_for(view_closed), "View closes when its window changes scale");
+
+    const auto to_front = +[](void *data) { (void)SetForegroundWindow(static_cast<HWND>(data)); };
+    const bool in_front = Fl::awake(to_front, other) == 0 &&
+                          uia::wait_for([&] { return GetForegroundWindow() == other; });
+    // A desktop that is not on the screen has no foreground window at all. A
+    // hosted runner's desktop is, so there this step always has to run.
+    wchar_t hosted[8]{};
+    if (!in_front && GetForegroundWindow() == nullptr &&
+        GetEnvironmentVariableW(L"GITHUB_ACTIONS", hosted, 8) == 0) {
+      std::cout << "Not applicable: this desktop has no foreground window\n";
+      return;
+    }
+    if (!expect(in_front, "another application's window is in front")) return;
+    if (!uia::ok(view_pattern->Expand(), "UIA opens View from the background")) return;
+    expect(uia::wait_for([&] { return parent_open() && GetForegroundWindow() == hwnd; }),
+           "opening a closed menu brings the editor to the front");
   });
   // Bound a broken popup without relying on delivery from the client thread.
   Fl::add_timeout(25.0, key, &escape);

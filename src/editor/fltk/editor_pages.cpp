@@ -704,7 +704,7 @@ void PanelPage::build(FormBuilder &builder) {
     direct_drag_->deactivate();
   }
   position_button_ =
-      builder.button(285, 365, 190, "&Position on window...", EditorCommand::position);
+      builder.button(285, 365, 190, "&Position on window", EditorCommand::position);
   accessibility::describe_with_tooltip(*position_button_,
       "Place the bars directly on the running game window");
   panel_tab_->end();
@@ -962,7 +962,7 @@ bool PanelPage::owns(const Fl_Widget *widget) const {
 
 void PanelPage::show_position(const bool active) {
   if (!position_button_) return;
-  position_button_->copy_label(active ? "End &positioning" : "&Position on window...");
+  position_button_->copy_label(active ? "End &positioning" : "&Position on window");
   position_button_->redraw();
 }
 

@@ -11,6 +11,7 @@
 
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Tooltip.H>
+#include <FL/platform.H>
 #include <windows.h>
 
 #include <algorithm>
@@ -70,6 +71,53 @@ int handle_event(Fl_Widget &widget, const int event, const int key = 0,
   return handled;
 }
 
+// Sends a key as Windows does, and says whether Windows answered it with its own
+// menu mode or context menu. The mode would wait for input, so a timer ends it.
+// `within` is a letter pressed and released while `key` is down, as in Alt+A.
+bool native_menu_answers(const HWND window, const bool system_key, const WPARAM key, const bool shift,
+                         const WPARAM within = 0) {
+  static bool answered;
+  answered = false;
+  const HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, [](const int code, const WPARAM wparam, const LPARAM lparam) {
+    const auto &sent = *reinterpret_cast<const CWPSTRUCT *>(lparam);
+    if (code >= 0 && (sent.message == WM_ENTERMENULOOP || sent.message == WM_CONTEXTMENU ||
+                      (sent.message == WM_SYSCOMMAND && (sent.wParam & 0xFFF0) == SC_KEYMENU)))
+      answered = true;
+    return CallNextHookEx(nullptr, code, wparam, lparam);
+  }, nullptr, GetCurrentThreadId());
+  if (!expect(hook != nullptr, "watch the messages Windows sends")) return true;
+  const UINT_PTR timer = SetTimer(nullptr, 0, 50, [](HWND, UINT, UINT_PTR, DWORD) { EndMenu(); });
+  BYTE before[256]{}, keys[256]{};
+  (void)GetKeyboardState(before);
+  std::ranges::copy(before, keys);
+  keys[VK_SHIFT] = shift ? 0x80 : 0;
+  (void)SetKeyboardState(keys);
+  // Windows and FLTK both read from this bit that Alt is down.
+  constexpr LPARAM alt_down = 0x20000000;
+  const LPARAM scan = static_cast<LPARAM>(MapVirtualKeyW(static_cast<UINT>(key), MAPVK_VK_TO_VSC)) << 16 | 1;
+  SendMessageW(window, system_key ? WM_SYSKEYDOWN : WM_KEYDOWN, key,
+               key == VK_MENU ? scan | alt_down : scan);
+  if (within != 0) {
+    const LPARAM inner =
+        static_cast<LPARAM>(MapVirtualKeyW(static_cast<UINT>(within), MAPVK_VK_TO_VSC)) << 16 | alt_down | 1;
+    keys[key] = keys[within] = 0x80;
+    (void)SetKeyboardState(keys);
+    // TranslateMessage() has queued the character when the key arrives.
+    PostMessageW(window, WM_SYSCHAR, within - 'A' + 'a', inner);
+    SendMessageW(window, WM_SYSKEYDOWN, within, inner);
+    keys[within] = 0;
+    (void)SetKeyboardState(keys);
+    SendMessageW(window, WM_SYSKEYUP, within, inner | static_cast<LPARAM>(0xC0000000));
+    keys[key] = 0;
+    (void)SetKeyboardState(keys);
+  }
+  SendMessageW(window, system_key ? WM_SYSKEYUP : WM_KEYUP, key, scan | static_cast<LPARAM>(0xC0000000));
+  (void)SetKeyboardState(before);
+  KillTimer(nullptr, timer);
+  UnhookWindowsHookEx(hook);
+  return answered;
+}
+
 bool switch_to(editor::EditorApp &app, Fl_Group *const page) {
   if (!expect(page, "editor page")) return false;
   editor::EditorAppTestAccess::show_page(app, page);
@@ -92,7 +140,7 @@ void editor_tooltips_keys_and_menu() {
                                 "running app."},
       std::pair{"Capture &key", "Press the key or chord that starts this cooldown"},
       std::pair{"&HID...", "Bind a control on a generic HID device"},
-      std::pair{"&Position on window...", "Place the bars directly on the running game window"},
+      std::pair{"&Position on window", "Place the bars directly on the running game window"},
       std::pair{"Duration (seconds)", "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)"},
       std::pair{"Bar width", "Up / Down or the mouse wheel step 1 px (Shift: 10 px)"},
       std::pair{"Bar height", "Up / Down or the mouse wheel step 1 px (Shift: 10 px)"},
@@ -146,6 +194,37 @@ void editor_tooltips_keys_and_menu() {
     const int handled = handle_event(*profiles, FL_KEYDOWN, key, mods);
     Fl::remove_timeout(close_popup, &opened);
     expect(handled && opened, "focused list opens its existing context popup from the keyboard");
+  }
+  name->take_focus();
+  Fl::check();
+  expect(!native_menu_answers(fl_xid(&window), true, VK_F10, true) && Fl::focus() == name && !Fl::grab(),
+         "Shift+F10 in a text field starts no menu mode that would swallow the next keys");
+  expect(!native_menu_answers(fl_xid(&window), false, VK_APPS, false) && Fl::focus() == name && !Fl::grab(),
+         "neither does the Menu key");
+  // Proof that these messages do start the menu mode where nothing takes them.
+  if (const HWND plain = CreateWindowExW(0, L"STATIC", L"plain", WS_OVERLAPPEDWINDOW, 0, 0, 200, 80,
+                                         nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+      expect(plain != nullptr, "create a window without key handling")) {
+    ShowWindow(plain, SW_SHOWNOACTIVATE);
+    expect(native_menu_answers(plain, true, VK_MENU, false), "Windows answers Alt alone with its menu mode");
+    expect(native_menu_answers(plain, true, VK_F10, false), "Windows answers F10 with its menu mode");
+    DestroyWindow(plain);
+  }
+  // A guard only: this also held before the editor took the release of Alt.
+  expect(!native_menu_answers(fl_xid(&window), true, VK_MENU, false, 'A'),
+         "Alt with an access key starts no menu mode when Alt is released");
+  expect(Fl::focus() == find_widget(window, "&Application"), "Alt+A moves to Application");
+  {
+    Fl_Window dialog(240, 80, "Dialog");
+    Fl_Input field(10, 10, 200, 30);
+    dialog.end();
+    dialog.set_modal();
+    dialog.show();
+    for (int pass = 0; pass < 10; ++pass) Fl::wait(0.01);
+    field.take_focus();
+    expect(!native_menu_answers(fl_xid(&dialog), true, VK_MENU, false) && Fl::focus() == &field,
+           "Alt alone in a dialog starts no menu mode that would swallow the next key");
+    dialog.hide();
   }
   window.hide();
 }

@@ -86,7 +86,7 @@ struct EditorListShortcut {
 [[nodiscard]] bool command_enabled(const EditorApp &app, EditorCommand command);
 // Runs the command when it is enabled; a disabled command is a no-op.
 void run_command(EditorApp &app, EditorCommand command);
-enum class ShortcutGroup { file, edit, list, field_or_preview, view_tools_help };
+enum class ShortcutGroup { menus, file, edit, list, field_or_preview, view_tools_help };
 
 struct ShortcutHelpRow {
   ShortcutGroup group;

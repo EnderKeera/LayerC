@@ -939,6 +939,47 @@ void linux_editor_panel_item_menu_commands() {
   editor::EditorAppTestAccess::window(app).hide();
 }
 
+// The disabled command says so in both menus, as its button does. The context
+// menu keeps the Delete hint in the place the reason would take.
+void removing_the_last_item_says_why(editor::EditorApp &app, editor::kit::ListBrowser *const browser) {
+  namespace a11y = editor::a11y;
+  constexpr std::string_view reason = "A panel needs at least one item.";
+  if (!expect(browser && browser->size() == 1 && browser->value() == 1, "a new profile has one panel item"))
+    return;
+  const auto described = [&](Fl_Menu_ &menu, const int index) {
+    return index >= 0 && !menu.menu()[index].active() &&
+           a11y::description({&menu, a11y::TargetKind::menu_item, index}) == reason;
+  };
+  auto &bar = editor::EditorAppTestAccess::menus(app)->bar();
+  expect(described(bar, bar.find_index("&Edit/Remo&ve item...")), "Edit says why the last item stays");
+  struct Probe {
+    std::function<void(Fl_Menu_ &)> inspect;
+    bool ran{};
+  } probe{[&](Fl_Menu_ &menu) {
+    const int remove = menu.size() - 2; // before the end marker
+    expect(described(menu, remove) && menu.menu()[remove].shortcut() == FL_Delete,
+           "the row's Remove... says why and keeps its Delete hint");
+  }};
+  const auto look = +[](void *data) {
+    auto &self = *static_cast<Probe *>(data);
+    auto *owner = editor::popup_owner();
+    auto *popup = Fl::grab();
+    if (!owner || !popup) return;
+    self.ran = true;
+    self.inspect(*owner);
+    const int key = std::exchange(Fl::e_keysym, FL_Escape);
+    popup->handle(FL_KEYBOARD);
+    Fl::e_keysym = key;
+  };
+  browser->take_focus();
+  Fl::add_timeout(0.0, look, &probe);
+  const int key = std::exchange(Fl::e_keysym, FL_Menu);
+  browser->handle(FL_KEYDOWN);
+  Fl::e_keysym = key;
+  Fl::remove_timeout(look, &probe);
+  expect(probe.ran, "the item's context menu opened");
+}
+
 // The panel items list opens the shared item commands in a real popup:
 // right-click targets the clicked row, Shift+F10/Menu the focused row,
 // blank space stays targetless, and a selection changed inside the open
@@ -947,13 +988,14 @@ void panel_item_context_menu_contracts() {
   Fixture fixture;
   editor::EditorApp app;
   setup(app);
+  auto *browser = dynamic_cast<editor::kit::ListBrowser *>(
+      editor::EditorAppTestAccess::items(app));
+  removing_the_last_item_says_why(app, browser);
   add(app, 1);
   add(app, 2);
   if (!expect(panel(app).items && panel(app).items->size() == 3,
               "context fixture produced three panel items before opening menus"))
     return;
-  auto *browser = dynamic_cast<editor::kit::ListBrowser *>(
-      editor::EditorAppTestAccess::items(app));
   const auto third_bounds = browser ? browser->row_bounds(3) : std::nullopt;
   if (!expect(browser && third_bounds, "the item list exposes its third row")) return;
   auto &window = editor::EditorAppTestAccess::window(app);

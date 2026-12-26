@@ -173,12 +173,17 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   auto *const window = app.main_window();
   const HWND handle = fl_xid(window);
   if (handle == nullptr) return 1;
-  if (restore_window_placement(handle)) app.keep_window_place();
-  else {
+  const auto open_at_first_size = [&] {
     fit_initial_window(handle);
     // The first size is only a minimum: advanced settings need more height.
     app.fit_main();
-  }
+  };
+  // Also before a stored place. A stored height that only shows the advanced
+  // settings then still gives way to the first one when they hide.
+  const bool minimized = IsIconic(handle) != FALSE;
+  if (!minimized) open_at_first_size();
+  if (restore_window_placement(handle)) app.keep_window_place();
+  else if (minimized) open_at_first_size();
   app.set_closing_handler([window] { save_window_placement(fl_xid(window)); });
   decorator.refresh();
   if (!app.sync_accessibility()) return 1;

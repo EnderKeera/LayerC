@@ -26,7 +26,7 @@ using kit::metric;
 
 constexpr auto title = "Keyboard shortcuts — LayerE";
 constexpr auto wheel_hint = "The mouse wheel steps a focused number like Up and Down.";
-constexpr std::array headings{"File", "Edit", "In a list", "In a field or the preview",
+constexpr std::array headings{"Menus", "File", "Edit", "In a list", "In a field or the preview",
                               "View, tools and help"};
 
 std::vector<kit::KeyChip> chips(std::string_view keys) {
@@ -157,7 +157,8 @@ public:
       Fl_Double_Window::resize(x, y, w, h);
       return;
     }
-    fit(work_area(), {x, y, w, h});
+    // Dragging one edge keeps what the other direction still wants.
+    fit(work_area(), {x, y, w == this->w() ? wanted_width_ : w, h == this->h() ? wanted_height_ : h});
   }
 
   int handle(int event) override {
@@ -202,7 +203,7 @@ private:
     if (self.shown() && self.fitted_area_ != self.work_area()) self.refit();
   }
 
-  void refit() { fit(work_area(), {x(), y(), w(), h()}); }
+  void refit() { fit(work_area(), {x(), y(), wanted_width_, wanted_height_}); }
 
   [[nodiscard]] int layout_rows(int width, int keys_width, bool place) {
     int y = rows_->y();
@@ -250,8 +251,10 @@ private:
     const int min_height = std::min(max_height, chrome + 2 * metric(Metric::row_pitch));
     int row_height = layout_rows(row_width, keys_width, false);
     const int natural = chrome + row_height + (row_width > content ? track : 0);
-    const int height = std::clamp(center ? std::min(target.height, natural) : target.height,
-                                  min_height, max_height);
+    // What the screen cuts off now comes back with a text size it fits at.
+    wanted_width_ = target.width;
+    wanted_height_ = center ? natural : target.height;
+    const int height = std::clamp(wanted_height_, min_height, max_height);
     const int view_height = height - chrome;
     const bool vertical = row_height + (row_width > content ? track : 0) > view_height;
     if (vertical) {
@@ -286,6 +289,7 @@ private:
   WorkArea fitted_area_{};
   kit::MetricsSubscription subscription_{};
   bool fitting_{};
+  int wanted_width_{}, wanted_height_{};
 };
 
 } // namespace

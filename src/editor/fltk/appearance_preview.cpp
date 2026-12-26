@@ -187,7 +187,7 @@ void AppearancePreview::draw() {
     const kit::MenuLabel label{title, FL_HELVETICA, FL_NORMAL_SIZE, window()};
     const int title_width = kit::menu_title_width(label);
     kit::paint_menu_title({title_left, layout.menu.y, title_width, layout.menu.height}, menu, label,
-                          true, false);
+                          true, kit::MenuHighlight::none);
     title_left += title_width;
   }
 

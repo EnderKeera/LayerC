@@ -47,8 +47,11 @@ int trailing_width(const char *text) {
   return text ? static_cast<int>(std::ceil(fl_width(text))) : 0;
 }
 
-void paint_highlight(const EditorBounds &box, const bool hot, const MenuInk &ink) {
-  if (hot && ink.state_outline) {
+// The hover fill alone is 1.4:1 on the menu, too little to follow by keyboard,
+// so what the keyboard acts on also takes the focus outline.
+void paint_highlight(const EditorBounds &box, const MenuHighlight highlight, const MenuInk &ink) {
+  const bool hot = highlight != MenuHighlight::none;
+  if (highlight == MenuHighlight::current || (hot && ink.state_outline)) {
     paint_control_box(box, ink.hover_fill, ink.accent);
   } else {
     fl_rectf(box.x, box.y, box.width, box.height, fl_of(hot ? ink.hover_fill : ink.fill));
@@ -112,8 +115,8 @@ void paint_menu_strip(const EditorBounds &box, const MenuInk &ink) {
 }
 
 void paint_menu_title(const EditorBounds &box, const MenuInk &ink, const MenuLabel label,
-                      const bool enabled, const bool highlighted) {
-  paint_highlight(box, enabled && highlighted, ink);
+                      const bool enabled, const MenuHighlight highlight) {
+  paint_highlight(box, enabled ? highlight : MenuHighlight::none, ink);
   paint_label(box, label, enabled ? ink.text : ink.disabled, FL_ALIGN_CENTER);
 }
 
@@ -123,7 +126,9 @@ void paint_menu_frame(const EditorBounds &box, const MenuInk &ink) {
 
 void paint_menu_row(const EditorBounds &box, const MenuInk &ink, const MenuLabel label,
                     const MenuRow &row) {
-  paint_highlight(box, row.enabled && row.highlighted, ink);
+  // An open menu has one row for the pointer and the arrow keys alike.
+  paint_highlight(box, row.enabled && row.highlighted ? MenuHighlight::current : MenuHighlight::none,
+                  ink);
   const auto text = row.enabled ? ink.text : ink.disabled;
   const int middle = box.y + box.height / 2;
   int left = box.x + lead_inset(), right = box.x + box.width - trail_inset();

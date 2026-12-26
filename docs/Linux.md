@@ -526,7 +526,9 @@ its GTK plugin when both are installed. USS measured on 2026-12-22 and 2026-12-2
 **The GTK plugin therefore misses the 20 MiB idle and 48 MiB peak ceilings above**;
 both are unchanged and are met by the default X11/XWayland editor. The rows with
 no profile selected predate the editor opening a new profile on an empty store, so
-that start has not been measured here yet. The native peak
+that start has not been measured here yet. All rows predate the main window
+rebuilt on 2026-12-25; only the X11/XWayland editor was measured again after it.
+The native peak
 run samples every 5 ms and excludes capture and live trace: capture is unavailable
 there, and no LayerD was running. On 1.4.5, both plugins idled at 0.0% CPU over
 60 s and stayed within 2 MiB over 100 profile and dialog cycles.

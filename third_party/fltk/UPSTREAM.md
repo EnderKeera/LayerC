@@ -1575,11 +1575,14 @@ waits for. A change of the screen scale resizes the windows in turn and waits
 for the paint of each in an event loop. A window that fits itself to the new
 scale in that loop already has its size when its turn comes, so Windows sends
 no `WM_PAINT` and the wait never ends: the window stays partly black, and the
-process keeps running after its last window closes. This is a LayerC change;
-upstream has the same code in 1.4 and in its development branch.
+process keeps running after its last window closes. It also ends that wait when
+Windows hides the window, as it does with a dialog whose owner is minimized: a
+hidden window gets no `WM_PAINT` before the restore, which then repaints all of
+it. These are LayerC changes; upstream has the same code in 1.4 and in its
+development branch.
 Upstream SHA-256: `69ef2cda4cba4f20520356e00b7347f7f9f09f125dd95db00a4e705f7cf0d0af`
 
-    3c38a7988d5088c9b97a3a396c512faa624c5d7924c031d328bf0ce89b264591  src/Fl_win32.cxx
+    4d6491f4e3fbb8953fe37200f943be395190f1baff779d33c38bc262fb18323f  src/Fl_win32.cxx
 
 `src/Fl_Window_Driver.cxx` ends the same wait when the window is hidden.
 Windows delivers a key before a paint, so Esc can close a dialog after the

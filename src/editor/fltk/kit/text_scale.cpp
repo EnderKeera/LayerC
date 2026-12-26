@@ -47,7 +47,9 @@ std::optional<int> next_text_scale;
 
 int text_scale_shortcut(const int event) {
   if (event != FL_SHORTCUT || !Fl::event_command() || Fl::grab()) return 0;
-  const auto current = std::ranges::find(text_scale_choices, applied_text_scale);
+  // A key can arrive in the middle of a change; it counts from the step before it.
+  const auto current =
+      std::ranges::find(text_scale_choices, next_text_scale.value_or(applied_text_scale));
   const bool simple_plus = Fl::option(Fl::OPTION_SIMPLE_ZOOM_SHORTCUT) &&
       (Fl::event_state() & (FL_META | FL_ALT | FL_CTRL | FL_SHIFT)) == FL_COMMAND &&
       Fl::event_key() == '=';

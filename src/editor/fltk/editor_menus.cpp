@@ -79,7 +79,7 @@ private:
   std::optional<EditorRowTarget> target_;
 };
 
-std::string_view disabled_reason(const EditorApp &app, EditorCommand command) {
+std::string disabled_reason(const EditorApp &app, EditorCommand command) {
   switch (command) {
   case EditorCommand::split_bars:
     return app.session.has_document() ? "Needs a bar with multiple cooldowns only."
@@ -95,11 +95,15 @@ std::string_view disabled_reason(const EditorApp &app, EditorCommand command) {
     if (!app.advanced_shown()) return "Show advanced settings first.";
     return command == EditorCommand::delete_binding ? "Select a binding first."
                                                      : "Select a cooldown first.";
+  case EditorCommand::add_item:
+  case EditorCommand::edit_item:
+  case EditorCommand::remove_item:
+    return app.item_action_reason(command);
   default: return {};
   }
 }
 
-class PanelItemMenuButton final : public Fl_Menu_Button {
+class PanelItemMenuButton final : public Fl_Menu_Button, public EditorMenuReasons {
 public:
   PanelItemMenuButton(const EditorApp &app, kit::ListBrowser &list, bool targeted)
       : Fl_Menu_Button(Fl::event_x(), Fl::event_y(), 0, 0), source(&list),
@@ -162,7 +166,7 @@ void EditorMenus::update() {
         (spec.command == EditorCommand::advanced_view && app_.advanced_shown()
              ? FL_MENU_VALUE : 0));
     bar_->set_item_description(&actions_[static_cast<std::size_t>(spec.command)],
-                               enabled ? std::string_view{} : disabled_reason(app_, spec.command));
+                               enabled ? std::string{} : disabled_reason(app_, spec.command));
   }
   for (std::size_t i = 0; i < text_scale_choices.size(); ++i) {
     const auto index = bar_->find_index(text_size_paths[i]);
@@ -192,6 +196,12 @@ namespace {
 constexpr int key_modifiers = FL_SHIFT | FL_CTRL | FL_ALT | FL_META;
 
 bool alt_key(int key) { return key == FL_Alt_L || key == FL_Alt_R; }
+// The keys that open a context menu or enter the menu bar. Alt does so when it
+// is released.
+bool native_menu_key(int event) {
+  const int key = Fl::event_key();
+  return key == FL_F + 10 || key == FL_Menu || (event == FL_KEYUP && alt_key(key));
+}
 
 } // namespace
 
@@ -234,12 +244,6 @@ EditorWindow::EditorWindow(EditorApp &app, int width, int height, const char *ti
   keyboard_owners().push_back(this);
   Fl::event_dispatch(dispatch);
   Fl::add_check(check_viewport, this);
-}
-void EditorWindow::resize(const int x, const int y, const int w, const int h) {
-  Fl_Double_Window::resize(x, y, w, h);
-  // A window-manager resize sets the viewport. Only explicit changes such as
-  // showing advanced settings should grow the window to fit its contents.
-  (void)layout_main_window(app_);
 }
 
 EditorWindow::~EditorWindow() {
@@ -363,6 +367,9 @@ int EditorWindow::dispatch(int event, Fl_Window *window) {
     break;
   default: break;
   }
+  // Windows answers one of these keys, left unused, with a menu mode of its own.
+  // Without a native menu nothing shows, and the mode swallows the next keys.
+  if (keyboard && !result && native_menu_key(event)) return 1;
   return result;
 }
 int EditorWindow::handle(int event) {

@@ -4,18 +4,21 @@
 #include "accessible_widgets.hpp"
 #include "editor_scroll.hpp"
 #include "main_layout.hpp"
+#include "shortcuts_window.hpp"
 #include "platform/contrast.hpp"
 #include "platform/editor_options.hpp"
 #include "layerc/core/panel_geometry.hpp"
 
 #include "kit/layout.hpp"
 #include "kit/painters.hpp"
+#include "kit/text_scale.hpp"
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Tooltip.H>
 #include <FL/platform.H>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 
@@ -547,12 +550,21 @@ using editor::kit::Metric;
 using editor::kit::metric;
 using editor::kit::scaled;
 
+struct Bounds {
+  int x{}, y{}, w{}, h{};
+  bool operator==(const Bounds &) const = default;
+};
+std::ostream &operator<<(std::ostream &out, const Bounds &bounds) {
+  return out << bounds.x << ',' << bounds.y << ' ' << bounds.w << 'x' << bounds.h;
+}
+
 // The shown main window on one stored profile, starting with advanced settings
-// off. Linux keeps that choice for the whole process, so it is put back.
+// off unless a test asks for them. Linux keeps that choice for the whole process, so it is put back.
 struct MainWindow {
   using Change = std::function<void(core::GameProfile &)>;
-  explicit MainWindow(const Change &change = {}) : stored(store(fixture, change)) {
-    (void)editor::save_editor_advanced_view(false);
+  explicit MainWindow(const Change &change = {}, const bool advanced = false)
+      : stored(store(fixture, change)) {
+    (void)editor::save_editor_advanced_view(advanced);
     show(app);
     expect(stored && app.session.has_document() && !app.session.is_draft(),
            "the stored profile opens");
@@ -584,6 +596,22 @@ struct MainWindow {
     int x = 0, y = 0, w = 0, h = 0;
     Fl::screen_work_area(x, y, w, h, window.screen_num());
     return h - std::max(0, window.decorated_h() - window.h());
+  }
+  // The bounds once the window system has answered.
+  [[nodiscard]] Bounds bounds() {
+    for (int pass = 0; pass < 5; ++pass) Fl::wait(0.01);
+    (void)settle();
+    return {window.x(), window.y(), window.w(), window.h()};
+  }
+  // Leaves no spare height and puts the window into the corner of the work area
+  // where growing must move it, as a user would.
+  Bounds to_corner() {
+    int x = 0, y = 0, w = 0, h = 0;
+    Fl::screen_work_area(x, y, w, h, window.screen_num());
+    const int side = std::max(0, window.decorated_w() - window.w()) / 2;
+    const int height = std::min(room(), std::max(full_height(), scaled(editor::main_client_min_height)));
+    window.resize(x + w - side - window.w(), y + h - side - height, window.w(), height);
+    return bounds();
   }
   // Makes the window too short for its content, as a user would. The simple
   // view can fit the shortest window; the advanced view does not.
@@ -823,6 +851,218 @@ void show_advanced_grows_a_shortened_window() {
   expect(grown > before && grown >= std::min(main.room(), main.full_height()) &&
              grown <= main.room(),
          "showing advanced settings grows a shortened window, up to the work area");
+}
+
+void hiding_advanced_gives_the_height_back() {
+  MainWindow main;
+  const Bounds first = main.to_corner();
+  for (int round = 1; round <= 2; ++round) {
+    main.app.set_advanced_shown(true);
+    const Bounds grown = main.bounds();
+    if (grown.h <= first.h) {
+      std::cout << "Not applicable: the work area leaves advanced settings no more height\n";
+      return;
+    }
+    expect(grown.y < first.y, "a window that grows at the bottom of the screen moves up");
+    main.app.set_advanced_shown(false);
+    const Bounds after = main.bounds();
+    if (!expect(after == first, "hiding advanced settings puts the window back"))
+      std::cerr << "round " << round << ": " << first << " became " << after << '\n';
+  }
+}
+
+void hiding_advanced_keeps_what_the_user_changed() {
+  {
+    MainWindow main;
+    const Bounds first = main.to_corner();
+    main.app.set_advanced_shown(true);
+    const Bounds grown = main.bounds();
+    if (grown.h <= first.h) {
+      std::cout << "Not applicable: the work area leaves advanced settings no more height\n";
+      return;
+    }
+    main.window.position(grown.x - scaled(30), grown.y);
+    const Bounds moved = main.bounds();
+    main.app.set_advanced_shown(false);
+    const Bounds after = main.bounds();
+    if (!expect(after == Bounds{moved.x, moved.y, first.w, first.h},
+                "a window the user only moved shrinks where it is"))
+      std::cerr << moved << " became " << after << '\n';
+  }
+  MainWindow main;
+  const Bounds first = main.to_corner();
+  main.app.set_advanced_shown(true);
+  const Bounds grown = main.bounds();
+  // Taller where the screen has room for it, else a little shorter.
+  const int change = grown.h + scaled(20) <= main.room() ? scaled(20) : -scaled(10);
+  if (grown.h + change <= first.h) {
+    std::cout << "Not applicable: advanced settings add too little height to change\n";
+    return;
+  }
+  main.window.size(grown.w, grown.h + change);
+  const Bounds sized = main.bounds();
+  main.app.set_advanced_shown(false);
+  const Bounds after = main.bounds();
+  if (!expect(after == sized, "a height the user chose stays when advanced settings hide"))
+    std::cerr << sized << " became " << after << '\n';
+}
+
+void restored_window_fits_what_changed_while_maximized() {
+  for (const bool opened_maximized : {false, true}) {
+    MainWindow main;
+    const Bounds first = main.bounds();
+    main.window.size(first.w, first.h + scaled(20));
+    const Bounds chosen = main.bounds();
+    // As the start does with a stored place.
+    if (opened_maximized) main.app.keep_window_place();
+    main.window.maximize();
+    (void)main.bounds();
+    if (!main.window.maximize_active()) {
+      std::cout << "Not applicable: nothing here maximizes windows\n";
+      return;
+    }
+    main.app.set_advanced_shown(true);
+    main.window.un_maximize();
+    const Bounds restored = main.bounds();
+    const int needed = std::min(main.room(), main.full_height());
+    if (needed <= chosen.h) {
+      std::cout << "Not applicable: the work area leaves advanced settings no more height\n";
+      return;
+    }
+    if (!expect(restored.h >= needed, "a restored window shows what was added while it was maximized"))
+      std::cerr << (opened_maximized ? "opened maximized: " : "maximized later: ") << chosen
+                << " became " << restored << ", needs " << needed << '\n';
+    main.app.set_advanced_shown(false);
+    const Bounds after = main.bounds();
+    if (!expect(after.h == chosen.h, "the height chosen before maximizing comes back"))
+      std::cerr << (opened_maximized ? "opened maximized: " : "maximized later: ") << chosen
+                << " became " << after << '\n';
+  }
+}
+
+// A minimized start lays the content out before the stored place is known. That
+// is no change to it: a height the user stored shorter must not grow.
+void stored_short_window_stays_short_after_a_minimized_start() {
+  MainWindow main;
+  if (!main.shorten()) return;
+  const Bounds stored = main.bounds();
+  main.window.iconize();
+  if (main.window.visible()) {
+    std::cout << "Not applicable: nothing here minimizes windows\n";
+    return;
+  }
+  main.app.fit_main();
+  main.app.keep_window_place();
+  main.window.show();
+  const Bounds restored = main.bounds();
+  if (!expect(main.window.visible() && restored.h == stored.h,
+              "a stored short window stays short after a minimized start"))
+    std::cerr << stored << " became " << restored << '\n';
+}
+
+void saved_advanced_view_opens_over_the_first_height() {
+  Bounds basic;
+  {
+    MainWindow main;
+    basic = main.bounds();
+  }
+  MainWindow main({}, true);
+  if (!expect(main.app.advanced_shown(), "the window opens with advanced settings")) return;
+  const Bounds advanced = main.bounds();
+  if (advanced.h <= basic.h) {
+    std::cout << "Not applicable: both views open at the same height on this screen\n";
+    return;
+  }
+  main.app.set_advanced_shown(false);
+  const Bounds after = main.bounds();
+  if (!expect(after.w == basic.w && after.h == basic.h,
+              "hiding saved advanced settings gives the size the basic view opens at"))
+    std::cerr << basic << " expected, not " << after << '\n';
+}
+
+namespace {
+struct TextSizeRestore {
+  ~TextSizeRestore() { editor::kit::apply_text_scale(percent); }
+  int percent{editor::current_editor_text_scale()};
+};
+} // namespace
+
+void text_size_cycles_return_the_window() {
+  MainWindow main;
+  const TextSizeRestore restore;
+  const auto at = [&](const int percent) {
+    editor::kit::apply_text_scale(percent);
+    return main.bounds();
+  };
+  const auto pixels = [&](const int units) {
+    return static_cast<float>(units) * Fl::screen_scale(main.window.screen_num());
+  };
+  (void)at(100);
+  const Bounds first = main.to_corner();
+  const float first_left = pixels(first.x);
+  int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
+  Fl::screen_work_area(work_x, work_y, work_w, work_h, main.window.screen_num());
+  // A window as wide as the screen has no other place to be.
+  const bool roomy = first.x >= work_x + scaled(60);
+  const auto returned = [&](const char *what) {
+    const Bounds after = main.bounds();
+    if (!expect(after == first, what)) std::cerr << first << " became " << after << '\n';
+  };
+  for (int round = 1; round <= 2; ++round) {
+    (void)at(115);
+    const Bounds large = at(130);
+    expect(!roomy || pixels(large.x) < first_left, "larger text moves the window back onto the screen");
+    (void)at(100);
+    returned("the first text size puts the window back");
+  }
+  main.app.set_advanced_shown(true);
+  (void)at(130);
+  main.app.set_advanced_shown(false);
+  (void)at(100);
+  returned("so does it when advanced settings were shown meanwhile");
+
+  // The window limited by larger text stays on the screen when settings show.
+  (void)at(130);
+  main.app.set_advanced_shown(true);
+  const Bounds limited = main.bounds();
+  expect(limited.h <= main.room(), "advanced settings at larger text keep to the work area");
+  main.app.set_advanced_shown(false);
+  (void)at(100);
+  returned("hiding them at larger text changes nothing either");
+
+  if (!roomy) {
+    std::cout << "Not applicable: the window is too wide for this screen to be moved\n";
+    return;
+  }
+  const Bounds large = at(130);
+  main.window.position(large.x + scaled(20), large.y);
+  const Bounds moved = main.bounds();
+  const float left = pixels(moved.x), top = pixels(moved.y);
+  (void)at(100);
+  expect(std::abs(pixels(main.window.x()) - left) <= 2.0F &&
+             std::abs(pixels(main.window.y()) - top) <= 2.0F,
+         "a window the user moved at the larger text size stays there");
+}
+
+void text_size_cycle_returns_the_shortcuts_window() {
+  MainWindow main;
+  const TextSizeRestore restore;
+  editor::kit::apply_text_scale(100);
+  (void)main.bounds();
+  Answer ok("OK", [&] {
+    auto *dialog = Fl::modal();
+    const auto height_at = [&](const int percent) {
+      editor::kit::apply_text_scale(percent);
+      (void)main.bounds();
+      return dialog->h();
+    };
+    const int first = dialog->h();
+    if (height_at(130) >= first)
+      std::cout << "Not applicable: the shortcuts fit this screen at 130 %\n";
+    expect(height_at(100) == first, "the shortcuts window gets back the height larger text cost it");
+  });
+  editor::show_shortcuts_dialog(main.window);
+  expect(ok.delivered(), "OK closes the shortcuts window");
 }
 
 void passing_messages_keep_the_minimum_width() {

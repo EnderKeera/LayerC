@@ -52,6 +52,12 @@ struct DaemonStatus {
   // "LayerD 2.7.0 — Wayland (wlroots), XWayland connected, 1 session".
   [[nodiscard]] std::string summary() const;
   [[nodiscard]] StatusKind kind() const noexcept;
+  // The status strip's short form. A connected LayerD with a fault says so.
+  [[nodiscard]] std::string_view short_state() const noexcept {
+    if (running)
+      return kind() == StatusKind::success ? "LayerD: connected" : "LayerD: connected, limited";
+    return socket_missing ? "LayerD: not running" : "LayerD: status unavailable";
+  }
   [[nodiscard]] bool wayland_session() const noexcept;
 };
 

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 
 class Fl_Box;
 class Fl_Button;
@@ -14,6 +15,7 @@ class Fl_Widget;
 namespace layerc::editor {
 class EditorApp;
 struct EditorCommandRegistry;
+enum class EditorCommand;
 namespace kit { class KeyedListBrowser; }
 
 // Ordered per-panel rows. FLTK owns these widgets; this object owns callbacks.
@@ -35,6 +37,8 @@ public:
   bool sync_cooldown_view();
   [[nodiscard]] int minimum_height(int width, bool with_reason = true) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
+  // Why Add, Edit or Remove is disabled, or nothing.
+  [[nodiscard]] std::string action_reason(EditorCommand command) const;
 private:
   friend struct EditorAppTestAccess;
   // The Edit menu group dispatches through this class's own handlers.
@@ -46,6 +50,10 @@ private:
   // row is restored); the context menu must not open then, even for the
   // same row.
   bool select();
+  struct Limits {
+    bool full{}, opaque{}, last{};
+  };
+  [[nodiscard]] Limits limits() const;
   void update_reasons();
   class ItemBrowser;
   EditorApp &app_;

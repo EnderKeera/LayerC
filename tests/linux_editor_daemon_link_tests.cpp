@@ -596,10 +596,24 @@ void display_name_contracts() {
   expect(status.summary().find("the LayerD returned an invalid status") != std::string::npos,
          "running summaries also use the product name");
 }
+void short_state_contracts() {
+  layerc::editor::DaemonStatus status;
+  expect(status.short_state() == "LayerD: status unavailable", "a failed query is not 'not running'");
+  status.socket_missing = true;
+  expect(status.short_state() == "LayerD: not running", "an absent socket says so");
+  status = {};
+  status.running = status.x11_connected = true;
+  expect(status.short_state() == "LayerD: connected", "a healthy LayerD is connected");
+  layerc::editor::CapabilityLine fault;
+  fault.availability = layerc::runtime::CapabilityAvailability::unavailable;
+  status.capabilities.push_back(fault);
+  expect(status.short_state() == "LayerD: connected, limited", "a missing capability shows in the short state");
+}
 
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(display_name_contracts),
+                 LAYERC_TEST_CASE(short_state_contracts),
   LAYERC_TEST_CASE(offline_contracts),
                  LAYERC_TEST_CASE(running_contracts),
                  LAYERC_TEST_CASE(wayland_status_and_scope_notes),

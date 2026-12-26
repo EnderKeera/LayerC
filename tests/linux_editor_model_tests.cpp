@@ -463,6 +463,8 @@ void editor_token_contracts() {
       text_floors = text_floors && floor(mark, fill, 4.5);
     text_floors = text_floors && floor(tokens.accent, fill, 3.0);
   }
+  expect(floor(tokens.accent, tokens.button_hover, 3.0) && !floor(tokens.button_hover, tokens.background, 3.0),
+         "the current menu item is told by its accent outline, which its hover fill alone is too faint for");
   for (const auto fill : {tokens.background, tokens.input, tokens.panel}) {
     secondary_floors = secondary_floors && floor(tokens.subtext, fill, 4.5) &&
                        floor(tokens.verbose, fill, 4.5) &&

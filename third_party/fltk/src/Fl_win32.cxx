@@ -1445,6 +1445,9 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPar
 
       case WM_SHOWWINDOW:
         if (!window->parent()) {
+          // LayerC: hidden with its owner, it gets no WM_PAINT, see UPSTREAM.md
+          if (!wParam)
+            Fl_Window_Driver::driver(window)->wait_for_expose_value = 0;
           Fl::handle(wParam ? FL_SHOW : FL_HIDE, window);
         }
         break;

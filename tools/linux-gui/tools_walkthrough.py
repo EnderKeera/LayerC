@@ -332,7 +332,7 @@ class ToolsWalk:
                        .get("executablePath", "").endswith("/lctest.exe"))
         require(self.profile()[0]["json"]["game"]["executableName"] == "lctest.exe",
                 "Use selected task changed the executable name")
-        self.click(self.find("button", "Position on window"), "tasks-position")
+        self.click(self.find("button", "Position on window", self.in_window(TASKS)), "tasks-position")
         self.until(lambda n: not self.window_open(TASKS, n), f"Position on window kept {TASKS} open")
         status = self.until(lambda n: (t := self.status_text(n)).startswith(f'Positioning on "{GAME}"') and t,
                             "positioning did not start on the game window")

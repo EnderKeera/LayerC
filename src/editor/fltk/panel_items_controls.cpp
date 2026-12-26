@@ -327,15 +327,35 @@ bool PanelItemsControls::select() {
   return true;
 }
 
+PanelItemsControls::Limits PanelItemsControls::limits() const {
+  const auto index = app_.panel_index();
+  if (!index) return {};
+  const auto &panel = app_.session.document().profile().panels[*index];
+  const auto row = selected();
+  const auto count = row_count(panel);
+  const bool has_row = row && *row < count;
+  return {.full = count >= core::max_overlay_items_per_panel,
+          .opaque = has_row && !core::overlay_item_kind(row_item(panel, *row)),
+          .last = has_row && count == 1};
+}
+
+std::string PanelItemsControls::action_reason(const EditorCommand command) const {
+  const auto [full, opaque, last] = limits();
+  switch (command) {
+  case EditorCommand::add_item: return reason_line(full, false, false);
+  case EditorCommand::edit_item: return reason_line(false, opaque, false);
+  case EditorCommand::remove_item: return reason_line(false, false, last);
+  default: return {};
+  }
+}
+
 void PanelItemsControls::update_reasons() {
   const auto index = app_.panel_index();
   const auto *panel = index ? &app_.session.document().profile().panels[*index] : nullptr;
   const auto row = selected();
   const auto count = panel ? row_count(*panel) : 0;
   const bool has_row = panel && row && *row < count;
-  const bool opaque = has_row && !core::overlay_item_kind(row_item(*panel, *row));
-  const bool last = has_row && count == 1;
-  const bool full = count >= core::max_overlay_items_per_panel;
+  const auto [full, opaque, last] = limits();
   const auto active = [](Fl_Widget *widget, const bool enabled) {
     if (enabled) widget->activate(); else widget->deactivate();
   };
@@ -343,9 +363,9 @@ void PanelItemsControls::update_reasons() {
     active(button, enabled);
     accessibility::describe_with_tooltip(*button, reason);
   };
-  action(add_, panel && !full, reason_line(full, false, false));
-  action(edit_, has_row && !opaque, reason_line(false, opaque, false));
-  action(remove_, has_row && !last, reason_line(false, false, last));
+  action(add_, panel && !full, action_reason(EditorCommand::add_item));
+  action(edit_, has_row && !opaque, action_reason(EditorCommand::edit_item));
+  action(remove_, has_row && !last, action_reason(EditorCommand::remove_item));
   active(up_, has_row && *row > 0);
   active(down_, has_row && *row + 1 < count);
   const auto line = reason_line(full, opaque, last);

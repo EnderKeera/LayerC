@@ -480,6 +480,9 @@ This is not a V2.7 support claim.
   window-relative accessibility geometry, popup menus, submenu placement beside
   the opening row (from the client's protocol trace), and the reasons given by
   task scan, calibration and binding capture without an X display.
+- Not in a tracked test: the native editor beside a live XWayland, without a
+  `DISPLAY`, and with a stale one. A local script checked all three once on
+  2026-12-23 under headless sway; the main window was rebuilt after that.
 
 ## Tests
 
@@ -527,7 +530,7 @@ product needed `33ee040` to accept the portal's string `session_handle`.
 The integration review found no High; its missing-protocol-fixture Medium
 was fixed and independently confirmed. Workflow lint passed with the same
 checksum-verified actionlint 1.7.12 version pinned by CI (not a CI run).
-The latest editor GUI bundles are
+The editor GUI bundles of that milestone are
 `out/linux-gui/c7g-wayland-20261015T065435Z` (5/5) and
 `out/linux-gui/c7b-20261015T065624Z` (30/30). CI was not run (nothing pushed).
 No VM or physical-compositor evidence, release, signing or publication is claimed.

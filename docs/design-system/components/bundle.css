@@ -131,7 +131,7 @@ body { margin: 0; background: var(--background); color: var(--text); font-family
 /* Context menu */
 .le-menu-pop { box-sizing: border-box; width: 200px; padding: 1px; background: var(--background); border: var(--outline) solid var(--border); }
 .le-menu-item { display: flex; align-items: center; height: 24px; padding: 0 var(--win-gap-dialog) 0 var(--win-margin); color: var(--text); }
-.le-menu-item.is-hover { background: var(--button_hover); }
+.le-menu-item.is-hover { background: var(--button_hover); box-shadow: inset 0 0 0 1px var(--accent); }
 .le-menu-item.is-disabled { color: var(--disabled); }
 .le-menu-item .le-key { margin-left: auto; color: var(--secondary); }
 .le-menu-item.is-disabled .le-key { color: var(--disabled); }

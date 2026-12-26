@@ -264,7 +264,7 @@ void profile_id_edit_ends_live_session() {
   expect(app.session.document().profile().id == "position-renamed" &&
              !app.placement_active() && fixture.edit.end == std::vector<bool>{true} &&
              !drag->active() && !drag->value() &&
-             std::string_view(Access::position_button(app)->label()) == "&Position on window...",
+             std::string_view(Access::position_button(app)->label()) == "&Position on window",
          "an accepted Profile ID edit ends the session, notifies LayerD and turns Direct drag off");
   fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = original.id,
                             .x = .9, .y = .9, .final = true, .text = {}});

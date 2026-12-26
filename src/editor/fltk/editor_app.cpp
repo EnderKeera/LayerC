@@ -123,7 +123,7 @@ void EditorApp::set_advanced_shown(const bool shown) {
   apply_advanced_view();
   // FLTK would move it on to the window's first control, the profile list.
   if (focus && !focus->visible_r()) profile_page_->focus_advanced();
-  fit_main();
+  refit_main();
 }
 
 std::optional<std::size_t> EditorApp::cooldown_index() const {
@@ -133,6 +133,10 @@ std::optional<std::size_t> EditorApp::cooldown_index() const {
     if (items[i].id == cooldown_id_) return i;
   return std::nullopt;
 }
+std::string EditorApp::item_action_reason(const EditorCommand command) const {
+  return panel_page_ ? panel_page_->items().action_reason(command) : std::string{};
+}
+
 std::optional<std::size_t> EditorApp::panel_index() const {
   if (!session.has_document()) return std::nullopt;
   const auto &items = session.document().profile().panels;
@@ -217,11 +221,7 @@ bool EditorApp::query_status() {
   auto state = query_daemon_status();
   daemon_text_ = state.summary();
   daemon_kind_ = state.kind();
-  const bool limited = daemon_kind_ == StatusKind::warning || daemon_kind_ == StatusKind::failure;
-  daemon_state_ = state.running && limited ? "LayerD: connected, limited"
-                  : state.running          ? "LayerD: connected"
-                  : state.socket_missing   ? "LayerD: not running"
-                                           : "LayerD: status unavailable";
+  daemon_state_ = state.short_state();
   visual_text_ = std::move(state.visual_recognition);
   capability_text_.clear();
   for (const auto &capability : state.capabilities) {
@@ -513,11 +513,13 @@ void EditorApp::close_window() {
   if (!may_leave()) return;
   end_on_window(true);
   if (closing_handler_) closing_handler_();
-  stop_edit_services();
   if (diagnostics) diagnostics->hide();
   if (tasks_window) tasks_window->hide();
   if (automation) automation->hide();
+  // Before the services end: a second start must not raise a window that is
+  // about to go.
   window.hide();
+  stop_edit_services();
 }
 
 bool EditorApp::may_leave(const bool keeps_automation) {

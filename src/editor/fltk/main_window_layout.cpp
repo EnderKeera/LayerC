@@ -16,6 +16,8 @@
 #include <FL/Fl_Widget.H>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <initializer_list>
 #include <utility>
 
@@ -39,6 +41,15 @@ void resize_group(Fl_Group *group, const int x, const int y, const int w, const 
 // Where the preview frame starts: under its heading and Position on window.
 int preview_top() {
   return metric(Metric::margin) + metric(Metric::control_height) + kit::scaled(10);
+}
+
+int shortest_profile_list() { return kit::scaled(80); }
+
+// The height the sidebar's lists, headings and buttons need, given its items list's.
+int sidebar_height(const int items_min) {
+  const int gap = metric(Metric::gap_dialog);
+  return metric(Metric::margin) * 2 + metric(Metric::heading_pitch) + shortest_profile_list() +
+         gap * 2 + metric(Metric::row_pitch) + items_min;
 }
 
 // FLTK keeps a stale (possibly negative) scroll offset when the window grows
@@ -74,6 +85,8 @@ struct MainMeasure {
   // `bar` is the width a vertical scroll bar takes off the right side.
   [[nodiscard]] static MainMeasure at(EditorApp &app, int width, int bar = 0,
                                       bool messages = true);
+  // The client height that shows all the content at one client width.
+  [[nodiscard]] static int window_height(EditorApp &app, int width);
 };
 
 MainMeasure MainMeasure::at(EditorApp &app, const int width, const int bar,
@@ -138,6 +151,16 @@ MainMeasure MainMeasure::at(EditorApp &app, const int width, const int bar,
   return m;
 }
 
+int MainMeasure::window_height(EditorApp &app, const int width) {
+  if (!app.status_pane_) return 0;
+  const int narrow_w = kit::scaled(main_client_min_width);
+  const auto size = at(app, std::max(width, narrow_w));
+  const int sidebar_h =
+      sidebar_height(app.panel_page_->items().minimum_height(size.sidebar_w));
+  return EditorMenus::bar_height() + app.status_pane_->height_for(width) +
+         (width < narrow_w ? Fl::scrollbar_size() : 0) + std::max(size.needed_h, sidebar_h);
+}
+
 int layout_main_window(EditorApp &app) {
   Fl_Scroll *content = app.content;
   if (content == nullptr || !app.status_pane_)
@@ -183,10 +206,9 @@ int layout_main_window(EditorApp &app) {
   // The sidebar's two lists share what its headings and buttons leave of the
   // visible height. Selecting another kind of item changes the height of taller,
   // scrolling content, and must not move the list under the pointer.
-  const int profile_min = kit::scaled(80);
+  const int profile_min = shortest_profile_list();
   const int items_min = panel.items().minimum_height(size.sidebar_w);
-  const int sidebar_needed =
-      margin + heading_pitch + profile_min + gap + row_pitch + gap + items_min + margin;
+  const int sidebar_needed = sidebar_height(items_min);
   // A vertical scroll bar covers the right side of the view. Keep the margin
   // beside it, as beside the window's edge, unless the content no longer fits.
   if (std::max(size.needed_h, sidebar_needed) > vh)
@@ -312,57 +334,187 @@ int layout_main_window(EditorApp &app) {
   return needed_h;
 }
 
+void EditorWindow::resize(int x, int y, const int w, const int h) {
+  bool converted = false;
+  if (Fl_Window::is_a_rescale()) {
+    const int screen = screen_num();
+    const float scale = Fl::screen_scale(screen);
+    if (unit_screen_ == screen && unit_scale_ == scale) {
+      // Placed at the new scale while FLTK still waited for another window, so
+      // converting the place again would move it.
+      x = this->x();
+      y = this->y();
+    } else {
+      converted = in_place();
+      if (converted) remember();
+      unit_screen_ = screen;
+      unit_scale_ = scale;
+    }
+  }
+  Fl_Double_Window::resize(x, y, w, h);
+  if (converted) record_placed();
+  // A window-manager resize sets the viewport. Only explicit changes such as
+  // showing advanced settings should grow the window to fit its contents.
+  (void)layout_main_window(app_);
+}
+
+bool EditorWindow::in_place() {
+  return !shown() || (visible() && !maximize_active() && !fullscreen_active());
+}
+
+void EditorWindow::record_placed() {
+  placed_ = {x(), y(), w(), h()};
+  placed_scale_ = unit_scale_;
+}
+
+void EditorWindow::remember() {
+  const auto pixels = [](const int units, const float scale) {
+    return static_cast<int>(std::lround(static_cast<float>(units) * scale));
+  };
+  // Window systems round to whole pixels and FLTK to whole units.
+  const int slack = static_cast<int>(std::ceil(unit_scale_));
+  const auto moved = [&](const int now, const int placed) {
+    return std::abs(pixels(now, unit_scale_) - pixels(placed, placed_scale_)) > slack;
+  };
+  // A text size change keeps the units. A window that was maximized or
+  // minimized meanwhile comes back with its old pixels.
+  const auto resized = [&](const int now, const int placed) {
+    return std::abs(now - placed) > 1 && moved(now, placed);
+  };
+  const bool wider = resized(w(), placed_.w);
+  const bool taller = resized(h(), placed_.h);
+  if (!wider && !taller && !moved(x(), placed_.x) && !moved(y(), placed_.y)) return;
+  if (wider) chosen_.w = w();
+  if (taller) chosen_.h = wanted_h_ = h();
+  // Who drags one edge has accepted where the others are.
+  chosen_.x = pixels(x(), unit_scale_);
+  chosen_.y = pixels(y(), unit_scale_);
+  record_placed();
+}
+
+EditorWindow::Room EditorWindow::measure_room() {
+  // Measure decorations after mapping, outside the resize callback.
+  int left{}, top{}, width{}, height{};
+  Fl::screen_work_area(left, top, width, height, screen_num());
+  const int frame_w = std::max(0, decorated_w() - w());
+  const int frame_h = std::max(0, decorated_h() - h());
+  Room room;
+  room.x = left + frame_w / 2;
+  room.y = top + std::max(0, frame_h - frame_w / 2);
+  room.w = std::max(1, width - frame_w);
+  room.h = std::max(1, height - frame_h);
+  // Room for three slots even beside the widest sidebar.
+  const int wide_w = std::max(metric(Metric::preview_from),
+                              metric(Metric::margin) * 2 + metric(Metric::sidebar_max) +
+                                  metric(Metric::gap_main) * 3 + metric(Metric::slot_min) * 3);
+  room.min_w = main_minimum_width(kit::scaled(main_client_min_width), stacked_height_, wide_w,
+                                  room.w, room.h);
+  room.min_h = std::min(room.h, kit::scaled(main_client_min_height));
+  fitted_stacked_height_ = stacked_height_;
+  fitted_min_width_ = room.min_w;
+  size_range(room.min_w, room.min_h);
+  return room;
+}
+
+void EditorWindow::place(const Room &room, const int wanted_w, bool on_screen) {
+  const int screen = screen_num();
+  const float scale = Fl::screen_scale(screen);
+  // A place still in the units of another scale has to be converted anyway.
+  on_screen = on_screen || scale != unit_scale_;
+  // The user may have spread the window over two screens. Only a new screen or
+  // text size brings such a window back.
+  const int most_w = on_screen ? room.w : std::max(room.w, w());
+  const int most_h = on_screen ? room.h : std::max(room.h, h());
+  const int new_w = std::clamp(wanted_w, room.min_w, most_w);
+  const int new_h = std::clamp(wanted_h_, room.min_h, most_h);
+  const auto units = [scale](const int pixels) {
+    return static_cast<int>(std::lround(static_cast<float>(pixels) / scale));
+  };
+  int new_x = x(), new_y = y();
+  if (on_screen || new_w != w())
+    new_x = std::clamp(units(chosen_.x), room.x, std::max(room.x, room.x + room.w - new_w));
+  if (on_screen || new_h != h())
+    new_y = std::clamp(units(chosen_.y), room.y, std::max(room.y, room.y + room.h - new_h));
+  unit_screen_ = screen;
+  unit_scale_ = scale;
+  if (new_w != w() || new_h != h() || new_x != x() || new_y != y())
+    resize(new_x, new_y, new_w, new_h);
+  record_placed();
+}
+
+void EditorWindow::fit_content(const bool afresh) {
+  if (!in_place()) {
+    // Used once the window has its own bounds again. A maximized one that is
+    // too short says nothing about them.
+    const int needed = MainMeasure::window_height(app_, chosen_.w);
+    if (afresh) wanted_h_ = std::max(chosen_.h, needed);
+    else if (!visible()) wanted_h_ = std::max(wanted_h_, needed);
+    fit_restored_ = fit_restored_ || afresh || !visible();
+    fitted_screen_ = -1;
+    return;
+  }
+  if (const int screen = screen_num(); screen != unit_screen_) {
+    unit_screen_ = screen;
+    unit_scale_ = Fl::screen_scale(screen);
+  }
+  remember();
+  const Room room = measure_room();
+  if (!afresh && h() >= room.h && w() >= room.min_w) return;
+  const int wanted_w = std::max(afresh ? chosen_.w : w(), room.min_w);
+  wanted_h_ = std::max(afresh ? chosen_.h : wanted_h_, MainMeasure::window_height(app_, wanted_w));
+  place(room, wanted_w, false);
+}
+
 void EditorWindow::check_viewport(void *data) {
   auto &win = *static_cast<EditorWindow *>(data);
   // A minimized window has no place on a screen; fit it once it is restored.
   if (win.shown() && !win.visible()) return;
-  if (!win.shown() || win.maximize_active() || win.fullscreen_active()) {
+  if (!win.shown() || !win.in_place()) {
     win.fitted_screen_ = -1;
     return;
   }
   const int screen = win.screen_num();
   const float scale = Fl::screen_scale(screen);
+  if (screen != win.unit_screen_) {
+    win.unit_screen_ = screen;
+    win.unit_scale_ = scale;
+  }
   const bool kept = std::exchange(win.keep_place_, false);
   const bool moved = !kept && (screen != win.fitted_screen_ || scale != win.fitted_scale_);
   if (!moved && !kept && win.stacked_height_ == win.fitted_stacked_height_) return;
   win.fitted_screen_ = screen;
   win.fitted_scale_ = scale;
-  win.fitted_stacked_height_ = win.stacked_height_;
-
-  // FLTK keeps the logical client size on zoom, even if the frame no longer
-  // fits. Measure decorations after mapping, outside the resize callback.
-  int x{}, y{}, width{}, height{};
-  Fl::screen_work_area(x, y, width, height, screen);
-  const int frame_w = std::max(0, win.decorated_w() - win.w());
-  const int frame_h = std::max(0, win.decorated_h() - win.h());
-  const int left = x + frame_w / 2;
-  const int top = y + std::max(0, frame_h - frame_w / 2);
-  const int available_w = std::max(1, width - frame_w);
-  const int available_h = std::max(1, height - frame_h);
-  // Room for three slots even beside the widest sidebar.
-  const int wide_w = std::max(metric(Metric::preview_from),
-                              metric(Metric::margin) * 2 + metric(Metric::sidebar_max) +
-                                  metric(Metric::gap_main) * 3 + metric(Metric::slot_min) * 3);
-  const int min_w = main_minimum_width(kit::scaled(main_client_min_width), win.stacked_height_,
-                                       wide_w, available_w, available_h);
-  const int min_h = std::min(available_h, kit::scaled(main_client_min_height));
-  if (!moved && !kept && min_w == win.fitted_min_width_) return;
-  win.fitted_min_width_ = min_w;
-  win.size_range(min_w, min_h);
+  win.remember();
+  const int fitted_min_w = win.fitted_min_width_;
+  const Room room = win.measure_room();
+  // remember() may just have taken over a height the user chose before the
+  // window was maximized or minimized. The content still has to fit.
+  const bool changed = std::exchange(win.fit_restored_, false);
+  if (changed)
+    win.wanted_h_ = std::max(
+        win.wanted_h_,
+        MainMeasure::window_height(win.app_, std::max(win.chosen_.w, room.min_w)));
+  if (!moved && !kept && room.min_w == fitted_min_w) return;
   // New content only widens a window that is now too narrow. One the user
   // spread over two screens stays as it is.
-  if (!moved && win.w() >= min_w && win.h() >= min_h) return;
-  const int w = std::clamp(win.w(), min_w, available_w);
-  const int h = std::clamp(win.h(), min_h, available_h);
-  const int new_x = std::clamp(win.x(), left, left + available_w - w);
-  const int new_y = std::clamp(win.y(), top, top + available_h - h);
-  if (w != win.w() || h != win.h() || new_x != win.x() || new_y != win.y())
-    win.resize(new_x, new_y, w, h);
+  const bool usable = win.w() >= room.min_w && win.h() >= room.min_h;
+  if (!moved && !changed && usable) return;
+  // FLTK keeps the logical client size on zoom, even if the frame no longer
+  // fits. What did not fit comes back with a size it fits in.
+  win.place(room, win.chosen_.w, moved || (kept && !usable));
 }
 
 void EditorApp::relayout_main() { relayout(content_fits_); }
 
 void EditorApp::fit_main() { relayout(true); }
+
+void EditorApp::refit_main() {
+  (void)layout_main_window(*this);
+  if (content == nullptr) return;
+  window.redraw();
+  window.fit_content(true);
+  clamp_scroll(*content);
+}
 
 void EditorApp::relayout(const bool grow) {
   const int needed = layout_main_window(*this);
@@ -375,28 +527,11 @@ void EditorApp::relayout(const bool grow) {
     content_fits_ = false;
     return;
   }
-  EditorWindow &win = window;
-  // The menu bar, the status strip and its notices stay outside the content.
-  const int delta = needed - content->h();
-  if (delta <= 0)
-    return;
-  int work_x = 0, work_y = 0, work_w = 0, work_h = 0;
-  Fl::screen_work_area(work_x, work_y, work_w, work_h, win.screen_num());
-  const int decorations = win.decorated_h() - win.h();
-  const int max_h = std::max(win.h(), work_h - decorations);
-  const int want_h = std::min(win.h() + delta, max_h);
-  if (want_h > win.h()) {
-    // Keep the grown frame inside the work area: move the window up when its
-    // bottom edge would leave the screen, never above the work-area top.
-    const int frame_side = std::max(0, (win.decorated_w() - win.w()) / 2);
-    const int frame_top = std::max(0, decorations - frame_side);
-    const int lowest_y = work_y + work_h - frame_side - want_h;
-    const int new_y = std::max(work_y + frame_top, std::min(win.y(), lowest_y));
-    win.resize(win.x(), new_y, win.w(), want_h);
-    // Growing the window resizes the Fl_Scroll, and FLTK's resize handling
-    // can leave a negative scroll offset; clamp again to the laid extent.
-    clamp_scroll(*content);
-  }
+  if (needed <= content->h()) return;
+  window.fit_content(false);
+  // Growing the window resizes the Fl_Scroll, and FLTK's resize handling
+  // can leave a negative scroll offset; clamp again to the laid extent.
+  clamp_scroll(*content);
 }
 
 } // namespace layerc::editor

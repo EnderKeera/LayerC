@@ -2,6 +2,7 @@
 #include "kit/layout.hpp"
 
 #include "platform/editor_options.hpp"
+#include "fltk_pixel_capture.hpp"
 #include "kit/text_scale.hpp"
 
 #include <FL/fl_draw.H>
@@ -283,6 +284,86 @@ void dialog_closed_during_text_scale_ends_the_wait() {
   expect(!dialog.shown() && owner.shown(), "a dialog can close while its text size changes");
 }
 
+// The same gap, with the dialog minimized in it, or hidden because its owner is.
+// Windows still paints a minimized window, but never a hidden one. Either way the
+// wait must end, and the restore must show the dialog whole at its new size.
+void dialog_minimized_during_text_scale_ends_the_wait() {
+#ifndef _WIN32
+  std::cout << "Not applicable: only Windows waits for a paint after a resize\n";
+#else
+  const TextScaleChange change;
+  struct Minimizing final : Fl_Double_Window {
+    explicit Minimizing(Fl_Window *owner)
+        : Fl_Double_Window(120, 120, 420, 240, "Dialog"), minimized(owner ? owner : this) {
+      end();
+      color(fl_rgb_color(20, 120, 60));
+      if (owner) set_non_modal();  // Windows hides it with the window below it.
+      Fl::add_check(minimize, this);
+      Fl::add_timeout(0.01, tick);
+    }
+    ~Minimizing() override {
+      Fl::remove_timeout(tick);
+      Fl::remove_check(minimize, this);
+    }
+    void resize(int x, int y, int w, int h) override {
+      Fl_Double_Window::resize(x, y, w, h);
+      resized = armed;
+    }
+    void draw() override {
+      ++draws;
+      Fl_Double_Window::draw();
+    }
+    static void minimize(void *data) {
+      auto &self = *static_cast<Minimizing *>(data);
+      if (!self.resized) return;
+      self.armed = self.resized = false;
+      self.draws = 0;
+      self.minimized->iconize();
+    }
+    // Keeps the event loop turning, as further input would.
+    static void tick(void *) { Fl::repeat_timeout(0.01, tick); }
+    Fl_Window *minimized;
+    bool armed{}, resized{};
+    int draws{};
+  };
+  const auto settle = [] { for (int pass = 0; pass < 20; ++pass) Fl::wait(0.02); };
+  for (const bool with_owner : {false, true}) {
+    std::cerr << (with_owner ? "the owner is minimized\n" : "the dialog is minimized\n");
+    editor::kit::apply_text_scale(100);
+    Fl_Double_Window owner(40, 40, 700, 480, "Owner");
+    owner.end();
+    owner.show();
+    Minimizing dialog(with_owner ? &owner : nullptr);
+    dialog.show();
+    settle();
+    dialog.armed = true;
+    editor::kit::apply_text_scale(115);
+    settle();
+    expect(!dialog.armed, "the window is minimized while the dialog's text size changes");
+    expect(dialog.shown() && !dialog.visible() && owner.visible() == !with_owner,
+           "the dialog stays out of view, with its owner if that is minimized");
+    if (!expect(Fl::damage() == 0,
+                "a dialog out of view does not hold the text size change"))
+      std::cerr << "damage: application " << int(Fl::damage()) << ", dialog "
+                << int(dialog.damage()) << ", owner " << int(owner.damage()) << '\n';
+    dialog.draws = 0;
+    dialog.minimized->show();
+    settle();
+    if (!expect(dialog.visible() && dialog.draws > 0 && std::abs(dialog.w() - 420) <= 1 &&
+                    std::abs(dialog.h() - 240) <= 1,
+                "the restored dialog is painted at its size"))
+      std::cerr << dialog.w() << 'x' << dialog.h() << ", " << dialog.draws << " draws\n";
+    const std::unique_ptr<Fl_RGB_Image> seen(
+        fl_capture_window(&dialog, dialog.w() - 4, dialog.h() - 4, 2, 2));
+    if (!expect(seen && seen->array && seen->d() >= 3, "the restored dialog's corner is captured"))
+      return;
+    const auto *pixel = seen->array;
+    expect(pixel[0] == 20 && pixel[1] == 120 && pixel[2] == 60,
+           "the restored dialog is painted to its corner");
+  }
+#endif
+}
+
 // FLTK rescales the windows in turn and waits for the paint of each. A dialog
 // may fit itself to the new size while FLTK still waits for its owner, so it
 // already has its size when its own turn comes. It must be painted all the
@@ -331,9 +412,51 @@ void open_dialog_repaints_whole_after_text_scale() {
   }
 }
 
+// A path without a space cannot wrap, so one wider than the window reaches both
+// ends of its line, and the window grows for it.
+void a_long_path_stays_clear_of_its_border() {
+  using editor::kit::metric;
+  using Metric = editor::kit::Metric;
+  auto task = task_fixture();
+  editor::TasksWindow::Actions actions;
+  actions.scan = [&](std::string &) { return std::vector{task}; };
+  editor::TasksWindow tasks(std::move(actions));
+  tasks.show();
+  auto *window = detected_tasks_window();
+  auto *empty = window ? find_control<Fl_Box>(*window, "Select a task to see its executable path.") : nullptr;
+  if (!expect(empty != nullptr, "the chooser shows its path line")) return;
+  fl_font(FL_HELVETICA, editor::kit::body());
+  task.executable_path = "C:/";
+  while (fl_width(task.executable_path.c_str()) < empty->w() + 20) task.executable_path += 'W';
+  tasks.hide();
+  tasks.show();
+  window = detected_tasks_window();
+  auto *rows = window ? task_rows(*window) : nullptr;
+  if (!expect(rows && rows->size() == 1, "the task with the long path is listed")) return;
+  rows->value(1);
+  rows->do_callback();
+  Fl::check();
+  auto *line = find_control<Fl_Box>(*window, task.executable_path);
+  if (!expect(line != nullptr, "the path line shows the selected task's path")) return;
+  const layerc::test::fltk_pixels::Pixels pixels(*line);
+  const int inset = metric(Metric::accent_rail) + metric(Metric::list_text_inset);
+  const int edge = metric(Metric::outline);
+  const auto fill = pixels.at(edge, edge);
+  bool clear = true, drawn = false;
+  for (int y = edge; y < line->h() - edge; ++y) {
+    // Smooth glyph edges may reach one pixel into the inset.
+    for (int x = edge; x < inset - 1; ++x)
+      clear = clear && pixels.at(x, y) == fill && pixels.at(line->w() - 1 - x, y) == fill;
+    for (int x = inset; x < line->w() - inset; ++x) drawn = drawn || pixels.at(x, y) != fill;
+  }
+  expect(drawn && clear, "the longest path stays as clear of its border as the list's text");
+  tasks.hide();
+}
+
 void detected_tasks_refreshes_and_closes() {
   Fixture fixture;
   resizing_keeps_every_task_action();
+  a_long_path_stays_clear_of_its_border();
   auto task = task_fixture();
   int scans = 0;
   editor::TasksWindow::Actions actions;
@@ -357,7 +480,7 @@ void detected_tasks_refreshes_and_closes() {
          "the original task appears");
   const auto *path = find_control<Fl_Box>(*window, "Select a task to see its executable path.");
   expect(path && path->h() >= editor::kit::metric(editor::kit::Metric::control_height) - 1,
-         "the path line keeps its text clear of its border");
+         "the path line is as tall as a control");
   rows->value(1);
   refresh->do_callback();
   expect(scans == 2 && rows->size() == 1 && rows->value() == 0 && rows->format_char() == 0,

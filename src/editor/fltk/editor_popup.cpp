@@ -813,12 +813,15 @@ int EditorMenuBar::handle(int event) {
 void EditorMenuBar::draw() {
   draw_box();
   const auto ink = kit::menu_ink(EditorRole::toolbar);
-  const int hot = popup_owner() == this ? tracking->title()
-      : keyboard_title_ >= 0 ? keyboard_title_ : hot_title_;
+  const int current = popup_owner() == this ? tracking->title() : keyboard_title_;
+  const auto highlight = [&](const int index) {
+    if (index == current) return kit::MenuHighlight::current;
+    return current < 0 && index == hot_title_ ? kit::MenuHighlight::hover : kit::MenuHighlight::none;
+  };
   for (const int index : level_items(*this, 0))
     if (const auto bounds = title_bounds(*this, index))
       kit::paint_menu_title(*bounds, ink, menu_label(*this, menu()[index]),
-                            active_r() && menu()[index].active(), index == hot);
+                            active_r() && menu()[index].active(), highlight(index));
 }
 namespace {
 // Only the focused drop-down is typed into, so they share one search. The owner

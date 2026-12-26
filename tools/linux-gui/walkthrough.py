@@ -126,6 +126,15 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
                 return node
         raise Failure(f"{role} {name!r} is not exported")
 
+    def in_window(self, prefix, nodes=None):
+        """The nodes of one window. Two windows may name a control alike."""
+        nodes = nodes if nodes is not None else self.nodes()
+        frames = [i for i, node in enumerate(nodes) if node["depth"] == 1] + [len(nodes)]
+        for start, end in zip(frames, frames[1:]):
+            if nodes[start]["name"].startswith(prefix):
+                return nodes[start:end]
+        raise Failure(f"no window {prefix!r} is exported")
+
     def shown(self, role, name, nodes):
         """The control if any of it is on screen. A snapshot omits what a
         scrolled-out group contains, so a missing node also means not shown."""
