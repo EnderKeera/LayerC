@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(LayerC VERSION 2.8.0 LANGUAGES C CXX)
-# Empty for a final release, or "preview.<n>". Package names and About carry it;
+# Empty for a final release, or "preview.<n>". Package names, About and LayerD's
+# diagnostics carry it;
 # release.yml publishes only the tag v<version>[-<prerelease>]
 # (tools/release_identity.py).
 set(LAYERC_PRERELEASE "preview.1")

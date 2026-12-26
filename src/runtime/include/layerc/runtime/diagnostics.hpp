@@ -116,7 +116,9 @@ struct LinuxDiagnostics {
 // of the service host and native process/window APIs.
 struct RuntimeDiagnostics {
   std::uint32_t schema_version{runtime_diagnostics_schema};
-  std::string package_version{layerc::core::product_version};
+  // Shown to people and never compared, so it tells a preview from its final
+  // release; readers accept any non-empty text.
+  std::string package_version{layerc::core::release_name};
   std::uint32_t protocol_version{core::live_protocol_version};
   ProcessDiagnostics process;
   std::vector<RuntimeServiceStats> services;
