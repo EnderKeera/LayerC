@@ -340,7 +340,7 @@ void dialog_minimized_during_text_scale_ends_the_wait() {
     editor::kit::apply_text_scale(115);
     settle();
     expect(!dialog.armed, "the window is minimized while the dialog's text size changes");
-    expect(dialog.shown() && !dialog.visible() && owner.visible() == !with_owner,
+    expect(dialog.shown() && !dialog.visible() && (owner.visible() != 0) == !with_owner,
            "the dialog stays out of view, with its owner if that is minimized");
     if (!expect(Fl::damage() == 0,
                 "a dialog out of view does not hold the text size change"))
