@@ -61,8 +61,8 @@ your existing profiles, so you do not need to export them. Back up
 - Key, mouse and controller capture for bindings, and placing panels with Position
   on window, were tested automatically, not with physical devices or a running
   game.
-- If you start the editor again while it is still closing, it can say "Another
-  LayerC editor is already open, but not from this folder." Start it once more.
+- If you start the editor again in the last moment before it closes, no window may
+  stay open. Start it once more.
 - With "Hide the editor from screen capture" on, the Windows file dialog,
   calibration window and input-method candidate windows can still be captured.
 - Native Wayland is not a supported platform; it was tested only on headless sway.
