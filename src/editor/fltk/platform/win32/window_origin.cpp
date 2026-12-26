@@ -1,4 +1,5 @@
 #include "a11y/window_geometry.hpp"
+#include "platform/window_frame.hpp"
 
 #include <FL/Fl_Window.H>
 #include <FL/platform.H>
@@ -20,3 +21,9 @@ std::optional<std::pair<int, int>> window_screen_origin(Fl_Window &window) {
 }
 
 } // namespace layerc::editor::a11y
+
+namespace layerc::editor {
+
+WindowFrame window_frame(Fl_Window &window) { return decorated_frame(window); }
+
+} // namespace layerc::editor

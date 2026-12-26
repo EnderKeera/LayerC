@@ -223,6 +223,69 @@ class StatusStripTests(unittest.TestCase):
             walk.no_accessibility_fault([{**label, "showing": True}])
 
 
+class PlacedEditor(Walk):
+    """An editor that Ctrl+Shift+A moves between two places on a 1920x1000 screen."""
+
+    def __init__(self, basic: dict[str, Any], advanced: dict[str, Any]) -> None:
+        self.basic_editor = self.place(20, 20, 1400, 937)
+        self.places, self.advanced = {False: basic, True: advanced}, True
+        self.capture("start")
+
+    @staticmethod
+    def place(x: int, y: int, width: int, height: int) -> dict[str, Any]:
+        return {"name": "LayerE", "x": x, "y": y, "width": width, "height": height,
+                "frame": [1, 1, 20, 5]}
+
+    def capture(self, name: str) -> dict[str, Any]:
+        self.shot = {"screen": [1920, 1000], "windows": [self.places[self.advanced]]}
+        return self.shot
+
+    def key(self, combo: str, label: str) -> dict[str, Any]:
+        self.advanced = not self.advanced
+        return self.capture(label)
+
+    def editor_settles(self, wanted: Any, description: str, label: str,
+                       attempts: int = 1) -> dict[str, Any]:
+        return super().editor_settles(wanted, description, label, attempts)
+
+
+class AdvancedRoundTripTests(unittest.TestCase):
+    basic, advanced = PlacedEditor.place(20, 20, 1400, 937), PlacedEditor.place(20, 20, 1400, 975)
+
+    def test_a_window_that_grows_and_comes_back_passes(self) -> None:
+        PlacedEditor(self.basic, self.advanced).advanced_round_trip("trip")
+
+    def test_old_geometry_can_arrive_before_each_resize(self) -> None:
+        class SlowEditor(PlacedEditor):
+            def editor_settles(self, wanted: Any, description: str, label: str,
+                               attempts: int = 2) -> dict[str, Any]:
+                self.stale = True
+                return super().editor_settles(wanted, description, label, attempts)
+
+            def capture(self, name: str) -> dict[str, Any]:
+                shot = super().capture(name)
+                if getattr(self, "stale", False):
+                    shot["windows"] = [self.places[not self.advanced]]
+                    self.stale = False
+                return shot
+
+        SlowEditor(self.basic, self.advanced).advanced_round_trip("slow")
+
+    def test_a_title_bar_above_the_screen_fails(self) -> None:
+        # The client area alone fits the screen exactly.
+        with self.assertRaisesRegex(Failure, "title bar"):
+            PlacedEditor(self.basic, PlacedEditor.place(20, 0, 1400, 1000)).advanced_round_trip("trip")
+
+    def test_a_window_that_stays_tall_or_moves_fails(self) -> None:
+        for left in (self.advanced, PlacedEditor.place(20, 45, 1400, 937)):
+            with self.subTest(left=left), self.assertRaisesRegex(Failure, "did not give back"):
+                PlacedEditor(left, self.advanced).advanced_round_trip("trip")
+
+    def test_a_missing_frame_is_not_taken_for_a_visible_title_bar(self) -> None:
+        with self.assertRaisesRegex(Failure, "no frame"):
+            PlacedEditor(self.basic, {**self.advanced, "frame": None}).advanced_round_trip("trip")
+
+
 class ExportSummaryTests(unittest.TestCase):
     def test_import_review_rows_are_destination_labels(self) -> None:
         dialog = ({"role": "dialog", "name": IMPORT}, [

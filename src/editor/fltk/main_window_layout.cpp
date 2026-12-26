@@ -5,6 +5,7 @@
 #include "editor_pages.hpp"
 #include "editor_scroll.hpp"
 #include "kit/metrics.hpp"
+#include "platform/window_frame.hpp"
 #include "visual_editor.hpp"
 
 #include <FL/Fl.H>
@@ -396,13 +397,13 @@ EditorWindow::Room EditorWindow::measure_room() {
   // Measure decorations after mapping, outside the resize callback.
   int left{}, top{}, width{}, height{};
   Fl::screen_work_area(left, top, width, height, screen_num());
-  const int frame_w = std::max(0, decorated_w() - w());
-  const int frame_h = std::max(0, decorated_h() - h());
+  // One action can fit the window twice before the desktop has answered.
+  const WindowFrame frame = window_frame(*this);
   Room room;
-  room.x = left + frame_w / 2;
-  room.y = top + std::max(0, frame_h - frame_w / 2);
-  room.w = std::max(1, width - frame_w);
-  room.h = std::max(1, height - frame_h);
+  room.x = left + frame.left;
+  room.y = top + frame.top;
+  room.w = std::max(1, width - frame.left - frame.right);
+  room.h = std::max(1, height - frame.top - frame.bottom);
   // Room for three slots even beside the widest sidebar.
   const int wide_w = std::max(metric(Metric::preview_from),
                               metric(Metric::margin) * 2 + metric(Metric::sidebar_max) +

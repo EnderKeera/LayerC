@@ -110,8 +110,48 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
     def show_advanced(self, label="advanced"):
         """Show advanced-only fields once (View > Show advanced settings)."""
         self.capture(label + "-start")
+        self.basic_editor = self.window(EDITOR)
         self.focus(EDITOR, label + "-focus")
         self.key("ctrl+shift+a", label + "-on")
+
+    def editor_settles(self, wanted, description, label, attempts=10):
+        """Capture until the window manager has given the editor the wanted place."""
+        for attempt in range(attempts):
+            self.capture(f"{label}-{attempt}")
+            editor = self.window(EDITOR)
+            if wanted(editor):
+                return editor
+            time.sleep(0.2)
+        raise Failure(f"{description}: {editor}")
+
+    def framed_on_screen(self, editor):
+        """The window with its title bar and borders, not only its client area."""
+        check(editor.get("frame"), f"the window manager reports no frame: {editor}")
+        left, right, top, bottom = editor["frame"]
+        width, height = self.shot["screen"]
+        return (top > 0 and editor["x"] >= left and editor["y"] >= top and
+                editor["x"] + editor["width"] + right <= width and
+                editor["y"] + editor["height"] + bottom <= height)
+
+    def advanced_round_trip(self, label):
+        """Advanced settings are shown: hide them and show them again."""
+        def same_place(editor, target):
+            return all(abs(editor[key] - target[key]) <= 1
+                       for key in ("x", "y", "width", "height"))
+
+        def grown(editor):
+            return editor["height"] > self.basic_editor["height"] and self.framed_on_screen(editor)
+
+        shown = self.editor_settles(grown, "advanced settings did not grow the window with its "
+                                    "title bar and borders on screen", label + "-advanced")
+        self.key("ctrl+shift+a", label + "-hide")
+        self.editor_settles(lambda editor: same_place(editor, self.basic_editor),
+                            f"hiding the advanced settings did not give back {self.basic_editor}",
+                            label + "-basic")
+        self.key("ctrl+shift+a", label + "-show")
+        self.editor_settles(lambda editor: grown(editor) and same_place(editor, shown),
+                            f"showing the advanced settings did not restore {shown} on screen",
+                            label + "-again")
 
     # Accessibility tree ---------------------------------------------------
     def nodes(self):
@@ -287,6 +327,7 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
     def case_startup(self):
         self.capture("startup")
         self.window(GAME)
+        self.advanced_round_trip("startup")
         width, height = self.editor_size()
         check(width >= MINIMUM[0] and height >= MINIMUM[1], f"editor below minimum: {width}x{height}")
         entry, daemon = self.profile()

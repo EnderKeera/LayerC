@@ -30,8 +30,10 @@ EXPECTED = merge_cases(
     {
         "bridge-guards": "Bad token, out-of-screen input, stale screenshot and unknown "
                          "operations are rejected and logged without acting.",
-        "startup": "Editor and game fixture are visible; the profile is a file; LayerD "
-                   "answers; LayerE exports an AT-SPI tree and shows no accessibility fault.",
+        "startup": "Editor and game fixture are visible; showing the advanced settings keeps "
+                   "the title bar and borders on screen, and hiding them gives the window its "
+                   "old place and size back; the profile is a file; LayerD answers; LayerE "
+                   "exports an AT-SPI tree and shows no accessibility fault.",
         "accessibility-semantics": "Through AT-SPI alone: names, roles, focus, keyboard Tab, "
                                    "Unicode text, slot focus, combo selection, menu Save and a "
                                    "cancelled modal Delete, with the matching events.",
