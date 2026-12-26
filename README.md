@@ -153,9 +153,12 @@ is: CMake reads the committed release key from
 either way.
 
 `layerc.exe` installs its launcher per user under
-`%LOCALAPPDATA%\Programs\LayerC`, registers Apps & Features and a Start menu
-shortcut, starts the already-installed `layerd`, and exits. Autostart is a
-separate opt-in (`--autostart=on|off`).
+`%LOCALAPPDATA%\Programs\LayerC`, with the runtime files that lie beside it,
+registers Apps & Features and a Start menu shortcut, starts the
+already-installed `layerd`, and exits. When an update brings a new launcher or
+runtime, they are replaced together. If the PC loses power in that moment,
+`layerc.exe` can be missing from the folder; running it from a new download puts
+it back. Autostart is a separate opt-in (`--autostart=on|off`).
 
 **Self-updates are OFF by default.** An unset, unreadable, or non-DWORD update
 preference stays OFF.
@@ -335,7 +338,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 
 | Target | Coverage |
 | --- | --- |
-| `layerc_launcher_win_tests` | Windows launcher: CNG signature verification, default-OFF update preference and opt-in/out, per-user registration/autostart in disposable HKCU keys, and the Start menu shortcut (v2.6b) |
+| `layerc_launcher_win_tests` | Windows launcher: CNG signature verification, default-OFF update preference and opt-in/out, per-user registration/autostart in disposable HKCU keys, the Start menu shortcut, and copying the launcher together with its runtime files: in use, failed and interrupted (v2.6b) |
 | `layerc_capture_integration_tests` | Interactive WGC/DD integration; registered only with `LAYERC_ENABLE_INTERACTIVE_CAPTURE_TESTS=ON` |
 | `layerc_overlay_tests` | HWND attachment, GDI rendering, capture exclusion, `lctest` matching, and Direct drag: mouse-up completes one drag, capture loss ends the mode, and only the active mode makes the overlay a pointer target |
 | `layerc_platform_tests` | Profile store, transaction recovery, named-pipe IPC and peer authentication, with live-channel tests for dropping frames from a retired connection, refusing sends while disconnected, resetting the connection, and detecting the peer process exiting |

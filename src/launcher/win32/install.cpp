@@ -1,5 +1,7 @@
 #include "install.hpp"
 
+#include "layerc/durable/durable_file.hpp"
+
 #include <windows.h>
 
 #include <objbase.h>
@@ -7,7 +9,10 @@
 #include <shobjidl.h>
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace layerc::launcher::win32 {
@@ -62,6 +67,56 @@ private:
   return L"\"" + path.wstring() + L"\"";
 }
 
+struct LauncherFile {
+  fs::path source;
+  fs::path target;
+  bool parked{};
+  bool published{};
+};
+
+[[nodiscard]] fs::path parked_path(fs::path target) { return target += L".old"; }
+[[nodiscard]] fs::path staged_path(fs::path target) { return target += L".new"; }
+
+[[nodiscard]] std::optional<std::string> read_bytes(const fs::path &path) {
+  std::ifstream input(path, std::ios::binary);
+  if (!input) return std::nullopt;
+  std::string bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+  if (input.bad()) return std::nullopt;
+  return bytes;
+}
+
+[[nodiscard]] bool same_contents(const fs::path &left, const fs::path &right) {
+  const auto bytes = read_bytes(left);
+  return bytes && bytes == read_bytes(right);
+}
+
+[[nodiscard]] bool stage_file(const LauncherFile &file) {
+  const auto stage = staged_path(file.target);
+  std::error_code error;
+  fs::copy_file(file.source, stage, fs::copy_options::overwrite_existing, error);
+  // The copy keeps a read-only attribute, which would refuse the flush here and
+  // the next replacement.
+  return !error && SetFileAttributesW(stage.c_str(), FILE_ATTRIBUTE_NORMAL) != FALSE &&
+         platform::flush_durable_file(stage);
+}
+
+void discard_stages(const std::vector<LauncherFile> &files) {
+  std::error_code ignored;
+  for (const auto &file : files) fs::remove(staged_path(file.target), ignored);
+}
+
+// Puts the parked files back, the launcher last and only beside its runtime.
+[[nodiscard]] bool restore_files(const std::vector<LauncherFile> &files) {
+  for (const auto &file : files) {
+    std::error_code error;
+    if (file.parked) fs::rename(parked_path(file.target), file.target, error);
+    else if (file.published) fs::remove(file.target, error);
+    std::error_code exists_error;
+    if (file.parked && error && !fs::exists(file.target, exists_error)) return false;
+  }
+  return true;
+}
+
 } // namespace
 
 std::optional<InstallPaths> default_install_paths() {
@@ -78,6 +133,68 @@ std::optional<InstallPaths> default_install_paths() {
   paths.shortcut = *start_menu / L"LayerC.lnk";
   paths.data_root = *local / L"LayerC";
   return paths;
+}
+
+LauncherCopyResult copy_launcher(const fs::path &source, const fs::path &launcher,
+                                 const LauncherCopyCheckpoint &checkpoint) {
+  const auto failed = [](std::string message) {
+    return LauncherCopyResult{LauncherCopy::failed, std::move(message)};
+  };
+  std::error_code error;
+  std::vector<LauncherFile> files;
+  for (const auto name : launcher_runtime_files) {
+    LauncherFile file{source.parent_path() / name, launcher.parent_path() / name};
+    if (fs::status(file.source, error).type() != fs::file_type::not_found &&
+        !same_contents(file.source, file.target))
+      files.push_back(std::move(file));
+  }
+  if (files.empty() && same_contents(source, launcher))
+    return {LauncherCopy::unchanged, {}};
+  files.push_back({source, launcher});
+
+  fs::create_directories(launcher.parent_path(), error);
+  if (error) return failed("cannot create the folder: " + error.message());
+  for (const auto &file : files) {
+    if (stage_file(file)) continue;
+    discard_stages(files);
+    return failed("cannot copy " + file.source.filename().string());
+  }
+
+  const auto undo = [&](const LauncherFile &file) {
+    const bool restored = restore_files(files);
+    discard_stages(files);
+    return failed("cannot replace " + file.target.filename().string() +
+                  (restored ? "; kept the earlier files"
+                            : "; the earlier files could not be put back"));
+  };
+  for (auto file = files.rbegin(); file != files.rend(); ++file) {
+    if (fs::status(file->target, error).type() == fs::file_type::not_found) continue;
+    if (checkpoint && !checkpoint()) return failed("interrupted");
+    fs::rename(file->target, parked_path(file->target), error);
+    if (error) return undo(*file);
+    file->parked = true;
+  }
+  for (auto &file : files) {
+    if (checkpoint && !checkpoint()) return failed("interrupted");
+    fs::rename(staged_path(file.target), file.target, error);
+    if (error) return undo(file);
+    file.published = true;
+  }
+  remove_launcher_leftovers(launcher);
+  return {LauncherCopy::copied, {}};
+}
+
+void remove_launcher_leftovers(const fs::path &launcher) {
+  std::vector<fs::path> targets{launcher};
+  for (const auto name : launcher_runtime_files)
+    targets.push_back(launcher.parent_path() / name);
+  std::error_code ignored;
+  // Without a launcher the parked files are the only installed copy.
+  const bool installed = fs::exists(launcher, ignored);
+  for (const auto &target : targets) {
+    fs::remove(staged_path(target), ignored);
+    if (installed) fs::remove(parked_path(target), ignored);
+  }
 }
 
 bool write_uninstall_entry(const RegistryKeys &keys, const InstallPaths &paths,
