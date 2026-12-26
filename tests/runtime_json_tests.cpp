@@ -372,6 +372,23 @@ void test_json_unicode_and_errors() {
                                    quoted_special.size()),
          "shared JSON formatting should escape strings and preserve UTF-8");
 
+  const auto written = [](const double value) {
+    std::string output;
+    append_number(output, value);
+    return output;
+  };
+  expect(written(0.1) == "0.1" && written(0.15) == "0.15" && written(1.0) == "1" &&
+             written(-2.5) == "-2.5" && written(100000.0) == "100000",
+         "a number is written as short as a person writes it");
+  for (const double value : {0.1 + 0.2, 1.0 / 3.0, 0.12345678901234566, 5e-324,
+                             std::numeric_limits<double>::max(), 9007199254740993.0, -1e-7}) {
+    const auto text = written(value);
+    const auto reread = parse(text);
+    const auto *number = std::get_if<Value>(&reread);
+    expect(number != nullptr && number->is_number() && number->as_number() == value,
+           "a written number reads back as the same value: " + text);
+  }
+
   const auto rejects_number = [](const double value) {
     std::string output = "prefix";
     try {

@@ -117,13 +117,21 @@ void append_unsigned(std::string &output, std::uint64_t value) {
 void append_number(std::string &output, const double value) {
     if (!std::isfinite(value))
         throw std::invalid_argument("JSON numbers must be finite");
+    using Limits = std::numeric_limits<double>;
     std::array<char, 64> buffer;
-    const auto converted = std::to_chars(
-        buffer.data(), buffer.data() + buffer.size(), value,
-        std::chars_format::general, std::numeric_limits<double>::max_digits10);
-    if (converted.ec == std::errc{}) {
-        output.append(buffer.data(), converted.ptr);
-        return;
+    // The fewest digits that read back as the same value: 0.1, not
+    // 0.10000000000000001. The last precision always does.
+    for (int digits = Limits::digits10; digits <= Limits::max_digits10; ++digits) {
+        const auto converted =
+            std::to_chars(buffer.data(), buffer.data() + buffer.size(), value,
+                          std::chars_format::general, digits);
+        if (converted.ec != std::errc{}) break;
+        double read{};
+        const auto parsed = std::from_chars(buffer.data(), converted.ptr, read);
+        if (digits == Limits::max_digits10 || (parsed.ec == std::errc{} && read == value)) {
+            output.append(buffer.data(), converted.ptr);
+            return;
+        }
     }
     assert(false && "the fixed double JSON buffer is too small");
     throw std::runtime_error("failed to format JSON number");
