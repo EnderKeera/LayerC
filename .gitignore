@@ -74,6 +74,7 @@ Testing/
 .idea/
 .pytest_cache/
 .ruff_cache/
+/.ccache/
 .clangd
 /build-*.lock
 *.pem

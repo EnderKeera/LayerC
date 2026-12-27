@@ -169,10 +169,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # Each run saves its own entry and starts from the newest one.
+      - name: Restore the compiler cache (${{ matrix.name }})
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: linux-ccache-${{ matrix.artifact }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: linux-ccache-${{ matrix.artifact }}-
+
       # Required wayland (headless sway), dbus (private bus) and gjs fixtures.
       # Logic lives in tools/ci-linux.sh so the same gate runs locally.
       - name: Build and test (${{ matrix.name }})
         shell: bash
+        env:
+          LAYERC_CCACHE_DIR: .ccache
         run: >-
           bash tools/ci-linux.sh "${{ matrix.image }}"
           "out/linux-ci/${{ matrix.artifact }}" ${{ matrix.gates }}

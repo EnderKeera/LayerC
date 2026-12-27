@@ -789,7 +789,8 @@ container is the disposable root: `tools/linux-gate-in-root.sh` installs
 `tools/linux-deps.txt` and, unless `--editor off`, the editor packages, then
 runs the gate with package installation allowed; it refuses to run outside a
 container. Its build is container-local while the evidence mount survives
-container teardown. An `off` Flatpak policy is recorded as `not-run`,
+container teardown. Set `LAYERC_CCACHE_DIR` to a directory to keep compiler
+results between runs; CI does, release builds do not. An `off` Flatpak policy is recorded as `not-run`,
 never as a pass; the dedicated Ubuntu Flatpak CI job supplies required coverage.
 That job passes `--flatpak-only` (valid only with `--flatpak required`,
 `--package off`, no `--wayland required` and no release evidence): it builds just the smoke fixture natively, records

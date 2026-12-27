@@ -45,6 +45,9 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 mapfile -t packages < <(read_list "$source_dir/tools/linux-deps.txt")
 apt-get install -y --no-install-recommends "${packages[@]}"
+if [[ -n ${CCACHE_DIR:-} ]]; then
+  apt-get install -y --no-install-recommends ccache
+fi
 
 if [[ $wayland != off ]]; then
   mapfile -t packages < <(read_list "$source_dir/tools/linux-wayland-deps.txt")
