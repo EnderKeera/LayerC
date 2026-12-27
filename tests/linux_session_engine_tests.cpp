@@ -2,6 +2,7 @@
 #include "session_engine.hpp"
 #include "daemon_host.hpp"
 #include "overlay_service.hpp"
+#include "storable_profile.hpp"
 #include "test_support.hpp"
 #include "layerc/core/automation.hpp"
 #include "layerc/platform/profile_store_linux.hpp"
@@ -265,8 +266,9 @@ void provider_loss_case(const std::string_view mode,
   const auto automation = provider_loss_automation(profile.id);
   const platform::StoredProfile stored{
       roots.config_profiles / "provider-loss.json", profile};
-  if (!expect(platform::write_profile_bundle(stored.path, profile, std::nullopt,
-                                             automation).ok(),
+  if (!expect(platform::write_profile_bundle(
+                  stored.path, layerc::test::storable_profile(profile),
+                  std::nullopt, automation).ok(),
               "provider-loss profile and automation sidecar are stored"))
     return;
 

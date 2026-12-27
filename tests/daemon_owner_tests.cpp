@@ -2,6 +2,7 @@
 
 #include "daemon_state.hpp"
 #include "session_coordinator.hpp"
+#include "storable_profile.hpp"
 #include "test_support.hpp"
 
 #include "layerc/core/live_edit.hpp"
@@ -926,7 +927,7 @@ void retired_profiles_take_their_state_along() {
     profile.id = id;
     profile.name = id;
     profile.game.global = true;
-    return profile;
+    return layerc::test::storable_profile(std::move(profile));
   };
   // Persists 10 when its session stops.
   const auto stopping_automation = [](const std::string &id) {

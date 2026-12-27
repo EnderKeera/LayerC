@@ -9,6 +9,7 @@
 #include "layerc/platform/profile_store_linux.hpp"
 #include "layerc/runtime/daemon_kernel.hpp"
 
+#include "storable_profile.hpp"
 #include "test_support.hpp"
 
 #include <chrono>
@@ -132,7 +133,8 @@ void test_registry_automation_only_and_health() {
   const StoredProfile timer_source{roots.config_profiles / "timer.json",
                                    timer_base};
   if (!expect(layerc::platform::write_profile_bundle(
-                  timer_source.path, timer_base, std::nullopt, timer_profile).ok(),
+                  timer_source.path, layerc::test::storable_profile(timer_base),
+                  std::nullopt, timer_profile).ok(),
               "timer-only sidecar is stored"))
     return;
   layerc::daemon::SessionRegistry timer_registry;
@@ -177,7 +179,8 @@ void test_registry_automation_only_and_health() {
   const StoredProfile input_source{roots.config_profiles / "input.json",
                                    input_base};
   if (!expect(layerc::platform::write_profile_bundle(
-                  input_source.path, input_base, std::nullopt, input_profile).ok(),
+                  input_source.path, layerc::test::storable_profile(input_base),
+                  std::nullopt, input_profile).ok(),
               "input-rule sidecar is stored"))
     return;
   layerc::daemon::SessionRegistry input_registry;
@@ -416,7 +419,8 @@ void test_registry_automation_only_and_health() {
   const StoredProfile fault_source{roots.config_profiles / "fault.json",
                                    fault_base};
   if (!expect(layerc::platform::write_profile_bundle(
-                  fault_source.path, fault_base, std::nullopt, fault_profile).ok(),
+                  fault_source.path, layerc::test::storable_profile(fault_base),
+                  std::nullopt, fault_profile).ok(),
               "fault-isolation sidecar is stored"))
     return;
   layerc::daemon::SessionRegistry fault_registry;
@@ -451,7 +455,8 @@ void test_registry_automation_only_and_health() {
   // A new configuration drops identities from the old automation runtime.
   fault_profile.automations.pop_back();
   if (!expect(layerc::platform::write_profile_bundle(
-                  fault_source.path, fault_base, std::nullopt, fault_profile).ok(),
+                  fault_source.path, layerc::test::storable_profile(fault_base),
+                  std::nullopt, fault_profile).ok(),
               "faulted automation is removed from the sidecar"))
     return;
   fault_registry.configure(std::span{&fault_source, 1});
@@ -488,7 +493,8 @@ void test_registry_fresh_admission_state() {
   automation.automations.front().rules.push_back(std::move(stopping));
   const StoredProfile source{roots.config_profiles / "readmission.json", base};
   if (!expect(layerc::platform::write_profile_bundle(
-                  source.path, base, std::nullopt, automation).ok(),
+                  source.path, layerc::test::storable_profile(base), std::nullopt,
+                  automation).ok(),
               "readmission profile and stopping rule are stored"))
     return;
   layerc::daemon::SessionRegistry registry;
@@ -599,7 +605,8 @@ void test_registry_deleted_profile_leaves_no_state() {
   };
   const auto store = [&](const GameProfile &base) {
     return expect(layerc::platform::write_profile_bundle(
-                      path, base, std::nullopt, with_stopping_rule(base)).ok(),
+                      path, layerc::test::storable_profile(base), std::nullopt,
+                      with_stopping_rule(base)).ok(),
                   "the profile and its stopping rule are stored");
   };
   const auto remove = [&] {
@@ -705,7 +712,8 @@ void test_registry_trace_lifetime() {
   auto automation = automation_profile(base, AutomationEventKind::input_pressed);
   const StoredProfile source{roots.config_profiles / "trace.json", base};
   if (!expect(layerc::platform::write_profile_bundle(
-          source.path, base, std::nullopt, automation).ok(), "trace-only bundle is stored")) return;
+          source.path, layerc::test::storable_profile(base), std::nullopt,
+          automation).ok(), "trace-only bundle is stored")) return;
   layerc::daemon::SessionRegistry registry;
   layerc::daemon::TraceLeaseHost host;
   registry.configure(std::span{&source, 1});
@@ -806,7 +814,8 @@ void test_registry_trace_lifetime() {
   automation.automations.front().rules.front().actions.front().value =
       literal(AutomationValue(std::int64_t{2}));
   if (!expect(layerc::platform::write_profile_bundle(
-          source.path, base, std::nullopt, automation).ok(), "changed graph is durably stored")) return;
+          source.path, layerc::test::storable_profile(base), std::nullopt,
+          automation).ok(), "changed graph is durably stored")) return;
   registry.configure(std::span{&source, 1}); registry.refresh(scan);
   runtime = registry.sessions().front().automation.runtime();
   host.reconcile(registry.sessions());

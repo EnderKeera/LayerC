@@ -1,6 +1,7 @@
 #include "layerc/bundle/profile_pack.hpp"
 #include "../src/bundle/pack_detail.hpp"
 
+#include "layerc/core/hash.hpp"
 #include "layerc/core/json.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/profile_store.hpp"
@@ -15,7 +16,9 @@
 #include <filesystem>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -93,6 +96,19 @@ bool write_traversal_zip(const std::filesystem::path &path) {
       path, std::string_view(static_cast<const char *>(data), size));
   mz_free(data);
   return written;
+}
+
+std::string zip_entry(const std::filesystem::path &source, const char *name) {
+  mz_zip_archive reader{};
+  std::string contents;
+  if (!mz_zip_reader_init_file(&reader, source.string().c_str(), 0))
+    return contents;
+  size_t size{};
+  void *data = mz_zip_reader_extract_file_to_heap(&reader, name, &size, 0);
+  if (data != nullptr) contents.assign(static_cast<const char *>(data), size);
+  mz_free(data);
+  mz_zip_reader_end(&reader);
+  return contents;
 }
 
 struct ZipRewrite {
@@ -283,17 +299,47 @@ void legacy_visual_schema_validation() {
          "matching schema-1 module metadata should validate against the packed "
          "source schema before in-memory migration");
 
+  const auto matching_json = layerc::core::serialize_profile_json(legacy_base);
   legacy_base.modules.front().schema_version = 2;
-  if (!expect(write_file(legacy_path,
-                         layerc::core::serialize_profile_json(legacy_base)),
+  const auto mismatched_json = layerc::core::serialize_profile_json(legacy_base);
+  if (!expect(write_file(legacy_path, mismatched_json),
               "mismatched visual module metadata fixture should be staged"))
     return;
   const auto mismatched_schema_pack = root / "mismatched-schema.layercprofile";
-  expect(std::holds_alternative<std::monostate>(
-             layerc::bundle::export_profile_pack(mismatched_schema_pack,
-                                                 legacy_selection)) &&
-             std::holds_alternative<layerc::bundle::PackError>(
-                 layerc::bundle::validate_profile_pack(mismatched_schema_pack)),
+  constexpr std::string_view disagreement = "metadata disagrees with pack modules";
+  const auto refused = layerc::bundle::export_profile_pack(mismatched_schema_pack,
+                                                           legacy_selection);
+  const auto *export_error = std::get_if<layerc::bundle::PackError>(&refused);
+  expect(export_error != nullptr &&
+             export_error->message.find(disagreement) != std::string::npos &&
+             !std::filesystem::exists(mismatched_schema_pack),
+         "a base that misstates its visual schema is not exported");
+
+  // The same mismatch inside an otherwise intact archive.
+  const auto digest = [](const std::string_view text) {
+    return layerc::core::sha256(std::as_bytes(std::span(text)));
+  };
+  auto manifest = zip_entry(legacy_pack, "manifest.json");
+  const auto recorded = manifest.find(digest(matching_json));
+  if (!expect(recorded != std::string::npos &&
+                  matching_json.size() == mismatched_json.size(),
+              "the manifest records the packed base"))
+    return;
+  manifest.replace(recorded, 64, digest(mismatched_json));
+  const auto manifest_changed = root / "manifest-changed.layercprofile";
+  if (!expect(rewrite_zip(legacy_pack, manifest_changed,
+                          {.replace_path = "manifest.json",
+                           .replacement = manifest}) &&
+                  rewrite_zip(manifest_changed, mismatched_schema_pack,
+                              {.replace_path = "profiles/000.json",
+                               .replacement = mismatched_json}),
+              "a pack with mismatched module metadata should be written"))
+    return;
+  const auto validated =
+      layerc::bundle::validate_profile_pack(mismatched_schema_pack);
+  const auto *import_error = std::get_if<layerc::bundle::PackError>(&validated);
+  expect(import_error != nullptr &&
+             import_error->message.find(disagreement) != std::string::npos,
          "base module metadata must match the actual packed visual schema");
 }
 
@@ -645,17 +691,7 @@ void malformed_packs_rejected() {
                  layerc::bundle::validate_profile_pack(undeclared)),
          "undeclared archive entries should be rejected");
 
-  mz_zip_archive manifest_reader{};
-  std::string original_manifest;
-  if (mz_zip_reader_init_file(&manifest_reader, pack_one.string().c_str(), 0)) {
-    size_t size{};
-    void *data = mz_zip_reader_extract_file_to_heap(&manifest_reader,
-                                                    "manifest.json", &size, 0);
-    if (data != nullptr)
-      original_manifest.assign(static_cast<const char *>(data), size);
-    mz_free(data);
-    mz_zip_reader_end(&manifest_reader);
-  }
+  const auto original_manifest = zip_entry(pack_one, "manifest.json");
   auto unsupported_manifest = original_manifest;
   const auto schema = unsupported_manifest.find("\"schemaVersion\": 1");
   if (schema != std::string::npos)

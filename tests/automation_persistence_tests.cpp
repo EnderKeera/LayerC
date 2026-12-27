@@ -7,6 +7,7 @@
 #include "layerc/platform/profile_deletion.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "layerc/platform/profile_transaction.hpp"
+#include "storable_profile.hpp"
 #include "test_support.hpp"
 
 #include <chrono>
@@ -14,6 +15,7 @@
 #include <filesystem>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -45,7 +47,7 @@ layerc::core::GameProfile base_profile(const std::string &id = "game") {
   profile.id = id;
   profile.name = "Counter " + id;
   profile.game.global = true;
-  return profile;
+  return layerc::test::storable_profile(std::move(profile));
 }
 
 AutomationPersistentValues count(const std::int64_t value) {

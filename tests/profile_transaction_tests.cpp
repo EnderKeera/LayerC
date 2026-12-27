@@ -202,9 +202,13 @@ void recovery_cleanup_is_final() {
         TransactionFault interrupted;
         interrupted.cut =
             committed ? TransactionCut::commit_marked : TransactionCut::published;
-        interrupted.step = 3;
-        (void)commit_profile_transaction_with_fault(store.roots, store.plan(),
-                                                    interrupted);
+        // The marker is written once; the rollback starts after three files.
+        if (!committed) interrupted.step = 3;
+        if (!expect(!commit_profile_transaction_with_fault(
+                         store.roots, store.plan(), interrupted)
+                         .ok(),
+                    label + ": the writer stops before its cleanup"))
+          return;
         TransactionFault fault;
         fault.cut = cut;
         fault.refuse_retire = refuse_retire;
