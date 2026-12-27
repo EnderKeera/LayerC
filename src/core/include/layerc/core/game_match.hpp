@@ -9,6 +9,12 @@
 // - executable_name: folded equality.
 // - executable_path: byte-exact when `exact_path` is true (case-sensitive
 //   filesystems), shared fold otherwise (case-insensitive filesystems).
+// - executable_path_contains: the fragment's folder names must appear, whole
+//   and consecutive, among the folders above the executable; the file name
+//   does not count. Folded like executable_path. It never matches without
+//   executable_name.
+// - A candidate with a program_path has a second executable identity (see
+//   MatchCandidate). Name, path and fragment must all hold for the same one.
 // - window_class / window_title: folded substring.
 // - Every specified matcher field must hold; an empty field is vacuous and
 //   a matcher with no identity field never matches.
@@ -25,6 +31,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace layerc::core {
@@ -32,6 +39,9 @@ namespace layerc::core {
 struct MatchCandidate {
   std::string executable_name;
   std::string executable_path;
+  // The Windows program a compatibility layer such as Proton runs in this
+  // process, as the layer spells it (Z:\Games\Foo\Foo.exe); empty otherwise.
+  std::string program_path;
   std::string class_name;
   std::string title;
   bool active{};
@@ -52,6 +62,15 @@ struct GameMatchSelection {
   std::optional<std::size_t> preferred;
   GlobalMatchPolicy global{GlobalMatchPolicy::follow_active};
 };
+
+// The stored form of an executable_path_contains fragment: `/` separators,
+// no surrounding spaces or separators, no empty folder names. Nullopt when
+// nothing is left or the text is not UTF-8, holds a control character, or
+// names a `.` or `..` folder.
+[[nodiscard]] std::optional<std::string> normalize_path_fragment(std::string_view text);
+
+// The file name of a path that may use either separator.
+[[nodiscard]] std::string_view program_file_name(std::string_view path) noexcept;
 
 // The GameMatch matcher. Only candidates for which every specified field
 // holds are eligible; among them the active window wins, then the

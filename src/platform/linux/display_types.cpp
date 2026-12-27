@@ -3,11 +3,14 @@
 #include "layerc/core/game_match.hpp"
 #include "layerc/core/json.hpp"
 #include "layerc/core/panel_geometry.hpp"
+#include "layerc/core/utf8.hpp"
 
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -26,6 +29,7 @@ const WindowSnapshot *match_window(const WindowScan &scan, const layerc::core::G
     const auto &snapshot = scan.windows[index];
     candidates.push_back({.executable_name = snapshot.executable_name,
                           .executable_path = snapshot.executable_path,
+                          .program_path = snapshot.program_path,
                           .class_name = snapshot.class_name,
                           .title = snapshot.title,
                           .active = scan.active.has_value() && snapshot.window == *scan.active});
@@ -36,16 +40,24 @@ const WindowSnapshot *match_window(const WindowScan &scan, const layerc::core::G
   return resolved.has_value() ? &scan.windows[*resolved] : nullptr;
 }
 
-std::string process_executable_path(std::uint32_t pid) {
-  if (pid == 0) return {};
+namespace {
+
+// Only same-UID PIDs (root may resolve any); everything else degrades to
+// title/class matching instead of leaking another user's executable path.
+[[nodiscard]] bool readable_process(const std::uint32_t pid) {
+  if (pid == 0) return false;
   char directory[64];
   std::snprintf(directory, sizeof(directory), "/proc/%u", pid);
   struct stat info{};
-  if (::lstat(directory, &info) != 0) return {};
-  // Only same-UID PIDs (root may resolve any); everything else degrades to
-  // title/class matching instead of leaking another user's executable path.
+  if (::lstat(directory, &info) != 0) return false;
   const auto self = ::geteuid();
-  if (info.st_uid != self && self != 0) return {};
+  return info.st_uid == self || self == 0;
+}
+
+} // namespace
+
+std::string process_executable_path(std::uint32_t pid) {
+  if (!readable_process(pid)) return {};
   char link[64 + 5];
   std::snprintf(link, sizeof(link), "/proc/%u/exe", pid);
   char target[4096];
@@ -53,6 +65,46 @@ std::string process_executable_path(std::uint32_t pid) {
   if (length <= 0) return {};
   target[length] = '\0';
   return std::string{target, static_cast<std::size_t>(length)};
+}
+
+std::string windows_program_argument(const std::string_view executable_path,
+                                     std::string_view command_line) {
+  // wine, wine64, wine-preloader, wine64-preloader. Any other program may take
+  // an .exe as an ordinary argument, which says nothing about what it runs.
+  if (!path_basename(executable_path).starts_with("wine")) return {};
+  // The loader and its preloader come first, the program after them; anything
+  // later is an argument of the program itself.
+  constexpr int leading_arguments = 3;
+  for (int index = 0; index < leading_arguments && !command_line.empty(); ++index) {
+    const auto end = std::min(command_line.find('\0'), command_line.size());
+    const auto argument = command_line.substr(0, end);
+    command_line.remove_prefix(std::min(end + 1, command_line.size()));
+    if (argument.size() <= 4 || !layerc::core::is_valid_utf8(argument)) continue;
+    const auto extension = argument.substr(argument.size() - 4);
+    if (extension[0] == '.' && (extension[1] | 0x20) == 'e' && (extension[2] | 0x20) == 'x' &&
+        (extension[3] | 0x20) == 'e')
+      return std::string{argument};
+  }
+  return {};
+}
+
+std::string process_windows_program(const std::uint32_t pid,
+                                    const std::string_view executable_path) {
+  if (!path_basename(executable_path).starts_with("wine") || !readable_process(pid)) return {};
+  char name[64];
+  std::snprintf(name, sizeof(name), "/proc/%u/cmdline", pid);
+  const int file = ::open(name, O_RDONLY | O_CLOEXEC);
+  if (file < 0) return {};
+  char text[16384];
+  std::size_t size{};
+  while (size < sizeof(text)) {
+    const ssize_t count = ::read(file, text + size, sizeof(text) - size);
+    if (count < 0 && errno == EINTR) continue;
+    if (count <= 0) break;
+    size += static_cast<std::size_t>(count);
+  }
+  ::close(file);
+  return windows_program_argument(executable_path, {text, size});
 }
 
 std::string path_basename(const std::string_view path) {

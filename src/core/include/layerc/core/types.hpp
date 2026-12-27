@@ -342,6 +342,9 @@ struct GameMatch {
   // an executable and remains active while any other application is focused.
   bool global{};
   std::string executable_path;
+  // Consecutive folder names the executable must sit under, in the form
+  // normalize_path_fragment returns. Always paired with executable_name.
+  std::string executable_path_contains;
   std::string executable_name;
   std::string window_class;
   std::string window_title;

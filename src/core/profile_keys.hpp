@@ -59,6 +59,7 @@ consteval FilteredFieldNames<N> filtered_field_names(const std::array<FieldDescr
 #define LAYERC_PROFILE_GAME_FIELDS(X)                                                              \
   X(global, "global", false, 1)                                                                    \
   X(executable_path, "executablePath", false, 1)                                                   \
+  X(executable_path_contains, "executablePathContains", false, 1)                                  \
   X(executable_name, "executableName", false, 1)                                                   \
   X(window_class, "windowClass", false, 1)                                                         \
   X(window_title, "windowTitle", false, 1)

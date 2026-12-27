@@ -201,6 +201,7 @@ X11WindowScan X11WindowTracker::scan(const std::uint32_t limit) const {
     if (snapshot.pid.has_value()) {
       snapshot.executable_path = process_executable_path(*snapshot.pid);
       snapshot.executable_name = path_basename(snapshot.executable_path);
+      snapshot.program_path = process_windows_program(*snapshot.pid, snapshot.executable_path);
     }
 
     snapshot.width = attributes.width;

@@ -36,6 +36,9 @@ struct WindowSnapshot {
   std::optional<std::uint32_t> pid;
   std::string executable_name;
   std::string executable_path;
+  // The Windows program Wine or Proton runs in this process; see
+  // process_windows_program.
+  std::string program_path;
   int x{};
   int y{};
   int width{};
@@ -77,6 +80,15 @@ struct WindowScan {
 // any). Empty for every other case — the caller degrades to title/class.
 [[nodiscard]] std::string process_executable_path(std::uint32_t pid);
 [[nodiscard]] std::string path_basename(std::string_view path);
+
+// The .exe a Wine or Proton process was started with, exactly as its command
+// line spells it. /proc/<pid>/exe names only the shared Wine loader. Empty for
+// every other program and, like the path above, for other users' processes.
+[[nodiscard]] std::string process_windows_program(std::uint32_t pid,
+                                                  std::string_view executable_path);
+// The rule behind it: `command_line` is the NUL-separated argument list.
+[[nodiscard]] std::string windows_program_argument(std::string_view executable_path,
+                                                   std::string_view command_line);
 
 // Upper bound every provider applies before a scan reaches the registry.
 inline constexpr std::uint32_t window_scan_limit = 64;

@@ -1,3 +1,4 @@
+#include "layerc/core/game_match.hpp"
 #include "layerc/core/hash.hpp"
 #include "layerc/core/hid.hpp"
 #include "layerc/core/profile.hpp"
@@ -226,6 +227,13 @@ std::optional<ProfileError> validate_profile(const GameProfile &profile) {
   if (!profile.game.global && profile.game.executable_path.empty() &&
       profile.game.executable_name.empty())
     return error("$.game", "executablePath or executableName is required");
+  if (const auto &fragment = profile.game.executable_path_contains; !fragment.empty()) {
+    if (normalize_path_fragment(fragment) != fragment)
+      return error("$.game.executablePathContains",
+                   "must be folder names separated by /, without . or ..");
+    if (!profile.game.global && profile.game.executable_name.empty())
+      return error("$.game.executablePathContains", "requires executableName");
+  }
   if (auto failure = validate_modules(profile)) return failure;
   if (auto failure = validate_hid_bindings(profile)) return failure;
   IdSet cooldowns;

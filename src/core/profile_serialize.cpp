@@ -33,15 +33,17 @@ Value text_list(const std::vector<std::string> &values) {
 using json::color_text;
 
 Value game_section(const GameMatch &game) {
-  return with_profile_extensions(
-      Value::Object{
-          member(keys::game::global, Value(game.global)),
-          member(keys::game::executable_path, text(game.executable_path)),
-          member(keys::game::executable_name, text(game.executable_name)),
-          member(keys::game::window_class, text(game.window_class)),
-          member(keys::game::window_title, text(game.window_title)),
-      },
-      game.extra_fields, ProfileObject::game);
+  Value::Object fields{
+      member(keys::game::global, Value(game.global)),
+      member(keys::game::executable_path, text(game.executable_path)),
+      member(keys::game::executable_name, text(game.executable_name)),
+      member(keys::game::window_class, text(game.window_class)),
+      member(keys::game::window_title, text(game.window_title)),
+  };
+  // Written only when set, so a profile without one keeps its exact bytes.
+  if (!game.executable_path_contains.empty())
+    fields.emplace(keys::game::executable_path_contains, text(game.executable_path_contains));
+  return with_profile_extensions(std::move(fields), game.extra_fields, ProfileObject::game);
 }
 Value modules_section(const std::vector<ProfileModule> &modules) {
   Value::Array result;

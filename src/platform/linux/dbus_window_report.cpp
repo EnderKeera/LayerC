@@ -120,6 +120,7 @@ std::variant<WindowScan, WindowReportError> parse_window_report(const std::strin
       window.pid = static_cast<std::uint32_t>(*pid_value);
       window.executable_path = process_executable_path(*window.pid);
       window.executable_name = path_basename(window.executable_path);
+      window.program_path = process_windows_program(*window.pid, window.executable_path);
     }
     if (xid && xid_value && *xid_value != 0) window.x11_window = *xid_value;
     if (window.active && !scan.active) scan.active = window.window;

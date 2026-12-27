@@ -144,6 +144,45 @@ void test_profile_game_matcher_utf8_validation() {
   expect(std::holds_alternative<GameProfile>(result), "valid UTF-8 game matcher should parse");
 }
 
+void test_path_fragment_profile() {
+  using namespace layerc::core;
+  auto parsed = parse_profile_json(valid_profile);
+  auto *profile = std::get_if<GameProfile>(&parsed);
+  expect(profile != nullptr, "the fragment fixture parses");
+  if (profile == nullptr) return;
+  const auto before = serialize_profile_json(*profile);
+  expect(before.find("executablePathContains") == std::string::npos,
+         "a profile without a folder fragment keeps its bytes");
+
+  profile->game.executable_name = "Foo.exe";
+  profile->game.executable_path_contains = "common/Foo";
+  const auto written = serialize_profile_json(*profile);
+  const auto again = parse_profile_json(written);
+  const auto *restored = std::get_if<GameProfile>(&again);
+  expect(restored != nullptr && *restored == *profile &&
+             serialize_profile_json(*restored) == written,
+         "a folder fragment round-trips");
+
+  auto typed = written;
+  const std::string stored = "common/Foo";
+  typed.replace(typed.find(stored), stored.size(), R"(\\common\\Foo\\)");
+  const auto normalized = parse_profile_json(typed);
+  expect(std::holds_alternative<GameProfile>(normalized) &&
+             std::get<GameProfile>(normalized).game.executable_path_contains == stored,
+         "a hand-written fragment may use backslashes");
+
+  typed = written;
+  typed.replace(typed.find(stored), stored.size(), "common/../Foo");
+  const auto invalid = parse_profile_json(typed);
+  const auto *failure = std::get_if<ProfileError>(&invalid);
+  expect(failure != nullptr && failure->path == "$.game.executablePathContains",
+         "a fragment with a parent folder is rejected");
+
+  profile->game.executable_path = "C:/Foo.exe";
+  profile->game.executable_name.clear();
+  expect(validate_profile(*profile).has_value(), "a fragment requires an executable name");
+}
+
 std::string insert_invalid_utf8(const std::string_view source,
                                 const std::string_view value_prefix) {
   std::string malformed(source);

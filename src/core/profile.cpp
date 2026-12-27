@@ -1,4 +1,5 @@
 #include "layerc/core/profile.hpp"
+#include "layerc/core/game_match.hpp"
 #include "layerc/core/hash.hpp"
 #include "layerc/core/hid.hpp"
 #include "layerc/core/profile_modules.hpp"
@@ -52,6 +53,12 @@ ProfileResult ProfileReader::read() {
   }
   fields_.string(*game, keys::game::executable_path, "$.game", profile.game.executable_path,
                  json::Required::no, json::EmptyString::allow);
+  std::string fragment;
+  fields_.string(*game, keys::game::executable_path_contains, "$.game", fragment,
+                 json::Required::no, json::EmptyString::allow);
+  // A hand-written fragment may use either separator. One that cannot be
+  // normalized is kept as written so validation reports it.
+  profile.game.executable_path_contains = normalize_path_fragment(fragment).value_or(fragment);
   fields_.string(*game, keys::game::executable_name, "$.game", profile.game.executable_name,
                  json::Required::no, json::EmptyString::allow);
   fields_.string(*game, keys::game::window_class, "$.game", profile.game.window_class,

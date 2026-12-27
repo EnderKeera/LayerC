@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -303,6 +304,30 @@ void proc_resolution() {
          "another user's pid resolves to nothing or an absolute path");
 }
 
+void windows_program_resolution() {
+  using layerc::test::expect;
+  using namespace std::string_view_literals;
+  const auto is = [](std::string_view executable, std::string_view command_line,
+                     std::string_view expected, const char *what) {
+    expect(layerc::platform::windows_program_argument(executable, command_line) == expected, what);
+  };
+  constexpr auto loader = "/proton/files/bin/wine64-preloader"sv;
+  is(loader, "Z:\\games\\Foo\\Foo.exe\0-windowed\0"sv, "Z:\\games\\Foo\\Foo.exe",
+     "a Proton process names its program first");
+  is(loader, "/proton/wine64-preloader\0/proton/wine64\0Z:\\Foo.EXE\0"sv, "Z:\\Foo.EXE",
+     "the loader and preloader are skipped");
+  is(loader, "wine64\0explorer\0/desktop\0Z:\\Foo.exe\0"sv, "",
+     "a later argument is not the program");
+  is(loader, "Z:\\Foo.exe"sv, "Z:\\Foo.exe", "the final terminator may be missing");
+  is(loader, "\xFF.exe\0"sv, "", "an undecodable program is not reported");
+  is(loader, ""sv, "", "an empty command line has no program");
+  is("/usr/bin/python3"sv, "python3\0Foo.exe\0"sv, "", "only a Wine loader runs a Windows program");
+  expect(layerc::platform::process_windows_program(static_cast<std::uint32_t>(::getpid()),
+                                                   self_executable())
+             .empty(),
+         "a native process has no Windows program");
+}
+
 void window_matching() {
   using layerc::test::expect;
   // --- matching (pure: needs no server) -----------------------------------
@@ -361,4 +386,4 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(probe_extensions), LAYERC_TEST_CASE(error_trap
                  LAYERC_TEST_CASE(ewmh_scan_and_fallback),
                  LAYERC_TEST_CASE(window_change_notifications),
                  LAYERC_TEST_CASE(ignored_overlay_notifications), LAYERC_TEST_CASE(proc_resolution),
-                 LAYERC_TEST_CASE(window_matching))
+                 LAYERC_TEST_CASE(windows_program_resolution), LAYERC_TEST_CASE(window_matching))

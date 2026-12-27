@@ -48,6 +48,8 @@ int main() {
       {"test_update_manifest_plan", test_update_manifest_plan},
       {"test_game_match_policy_table", test_game_match_policy_table},
       {"test_game_match_selection", test_game_match_selection},
+      {"test_path_fragment_normalization", test_path_fragment_normalization},
+      {"test_path_fragment_profile", test_path_fragment_profile},
       {"test_cooldown_group_engine_runtime_parity", test_cooldown_group_engine_runtime_parity},
       {"test_cooldown_owner_resolution_is_pure", test_cooldown_owner_resolution_is_pure},
       {"test_panel_presentation_rule", test_panel_presentation_rule},
