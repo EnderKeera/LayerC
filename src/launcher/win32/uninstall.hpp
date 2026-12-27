@@ -19,10 +19,11 @@ namespace layerc::launcher::win32 {
 // removed. Until then the Apps & Features entry and the program stay, so the
 // user can run the uninstall again.
 
-enum class StepOutcome { done, already_absent, failed };
+// link_removed: the item was a link; what it points to is kept.
+enum class StepOutcome { done, already_absent, link_removed, failed };
 
 struct UninstallStep {
-  std::wstring what; // shown to the user when the step failed
+  std::wstring what; // shown to the user when something is left
   StepOutcome outcome{StepOutcome::failed};
 };
 
@@ -40,8 +41,9 @@ struct RetryPolicy {
 remove_user_entries(const RegistryKeys &keys, const InstallPaths &paths, bool purge,
                     const RetryPolicy &retry = {3, 200, {}});
 
-// The failed steps, one per line; empty when none failed.
-[[nodiscard]] std::wstring remaining_items(const std::vector<UninstallStep> &steps);
+// The steps with `outcome`, one per line; empty when there are none.
+[[nodiscard]] std::wstring items_with(const std::vector<UninstallStep> &steps,
+                                      StepOutcome outcome);
 
 struct ProgramRemoval {
   bool owner_confirmed{true}; // false: the uninstalling launcher may still run

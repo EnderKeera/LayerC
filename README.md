@@ -169,7 +169,8 @@ Autostart is a separate opt-in (`--autostart=on|off`).
 Uninstalling from Windows Settings, or with `--uninstall`, asks whether to
 delete your profiles and settings too. If the shortcut, autostart or anything
 you chose to delete cannot be removed, it names what is left and keeps the
-program installed so that you can try again. Otherwise it renames the program
+program installed so that you can try again. A data folder that is a link to
+another location loses only the link, and it says so. Otherwise it renames the program
 folder to `LayerC.removed-<id>` before deleting it, so a new installation can
 start at once and is never touched. A folder still in use at that point is
 named and deleted when an installed launcher next starts.

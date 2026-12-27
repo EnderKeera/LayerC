@@ -55,8 +55,8 @@ public:
   [[nodiscard]] bool apply_requests(std::vector<VisualEvaluationRequest> requests,
                                     layerc::core::CaptureQuality quality);
   [[nodiscard]] bool apply_exclusions(std::span<const RECT> rectangles);
-  // Sends the configuration again; the helper retries a lost capture then.
-  void resend_configuration();
+  // Sends the configuration again and has the helper retry a lost capture.
+  void request_capture_retry();
   void clear_snapshot();
   [[nodiscard]] VisualCaptureSnapshot snapshot() const;
   // Runs until stop, pipe failure, or protocol error. Publishes only
@@ -76,6 +76,7 @@ private:
 
   mutable std::mutex mutex_;
   std::uint64_t configuration_revision_{};
+  bool retry_requested_{};
   std::vector<VisualEvaluationRequest> requests_;
   std::vector<RECT> exclusions_;
   layerc::core::CaptureQuality capture_quality_{

@@ -14,7 +14,7 @@
 
 namespace layerc::daemon {
 
-inline constexpr std::uint32_t isolated_visual_protocol_version = 2;
+inline constexpr std::uint32_t isolated_visual_protocol_version = 3;
 inline constexpr std::size_t isolated_visual_max_message_bytes =
     1024U * 1024U;
 inline constexpr std::uint32_t isolated_visual_heartbeat_ms = 1'000;
@@ -47,6 +47,9 @@ struct IsolatedConfiguration {
       layerc::core::CaptureQuality::balanced};
   std::vector<VisualEvaluationRequest> requests;
   std::vector<RECT> exclusions;
+  // The user asked to try a lost capture again now. Other changes keep its
+  // retry delay.
+  bool retry{};
 };
 
 struct IsolatedPoll {

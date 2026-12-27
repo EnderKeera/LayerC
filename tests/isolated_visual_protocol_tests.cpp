@@ -107,6 +107,7 @@ void configuration_and_packet_sequences_round_trip() {
   configuration.sequence = 9'007'199'254'740'993ULL;
   configuration.capture_quality = layerc::core::CaptureQuality::low;
   configuration.exclusions.push_back({1, 2, 30, 40});
+  configuration.retry = true;
   VisualEvaluationRequest request;
   request.source_key = "profile.json";
   layerc::core::TemplateState state{.id = "ready",
@@ -131,12 +132,17 @@ void configuration_and_packet_sequences_round_trip() {
   expect(
       value != nullptr && value->sequence == configuration.sequence &&
           value->capture_quality == configuration.capture_quality &&
-          value->exclusions.size() == 1 && value->requests.size() == 1 &&
+          value->retry && value->exclusions.size() == 1 && value->requests.size() == 1 &&
           value->requests.front().templates.size() == 1 &&
           value->requests.front().templates.front().asset_signatures ==
               configuration.requests.front().templates.front().asset_signatures,
       "bounded helper configuration and asset revisions should round-trip "
       "exactly");
+  configuration.retry = false;
+  const auto update = decode_isolated_message(encode_isolated_configuration(configuration));
+  const auto *updated = std::get_if<IsolatedConfiguration>(&update);
+  expect(updated != nullptr && !updated->retry,
+         "a changed configuration does not ask for a capture retry");
 
   const auto poll = decode_isolated_message(encode_isolated_poll(42));
   const auto *polled = std::get_if<IsolatedPoll>(&poll);

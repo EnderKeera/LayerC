@@ -141,11 +141,12 @@ int worker_main(const std::wstring &pipe_name, const std::string &nonce,
         worker = std::make_unique<layerc::daemon::VisualCaptureWorker>(
             target_window, capture_event);
         snapshot_rebaser.begin_worker_epoch();
+      } else if (configuration->retry) {
+        worker->retry();
       }
       worker->configure(configuration->requests,
                         configuration->capture_quality);
       worker->set_excluded_screen_rects(configuration->exclusions);
-      worker->retry();
       worker->start();
     }
     last_configuration_sequence = configuration->sequence;

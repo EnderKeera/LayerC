@@ -297,6 +297,21 @@ void prune(const InstallLayout &layout, const std::string &current,
   }
 }
 
+// Removes the files an earlier repair replaced, once the directories that name
+// the replacement are durable. Its files were flushed before it was published;
+// they are not opened for writing again, because its launcher may be running.
+[[nodiscard]] bool retire_parked_build(const InstallLayout &layout, const std::string &id,
+                                       UpdateDurability &durability) {
+  const auto parked = parked_build_directory(layout, id);
+  std::error_code error;
+  if (!fs::exists(parked, error)) return !error;
+  if (!durability.flush_directory(layout.build_directory(id)) ||
+      !durability.flush_directory(layout.app_directory()))
+    return false;
+  fs::remove_all(parked, error);
+  return !error && durability.flush_directory(layout.app_directory());
+}
+
 // Checks the source and staged copy so a damaged local file is downloaded
 // instead of counted as reused or carried forward.
 [[nodiscard]] bool reuse_file(const fs::path &from, const fs::path &to,
@@ -440,10 +455,13 @@ apply_update_impl(const InstallLayout &layout, const std::string_view channel,
         return fail(UpdateStage::check_sequence,
                     "the release changes an installed build's manifest");
       if (!first_damaged_file(layout.build_directory(installed->id),
-                              installed->manifest))
+                              installed->manifest)) {
+        // Left by the repair that this launcher's predecessor made.
+        (void)retire_parked_build(layout, installed->id, durability);
         return UpdateReport{.result = UpdateResult::up_to_date,
                             .build_id = installed->id,
                             .reused_files = target.files.size()};
+      }
       // A damaged same-version install is repaired through staging.
       [[fallthrough]];
     case core::UpdateOrder::newer:
@@ -502,16 +520,12 @@ apply_update_impl(const InstallLayout &layout, const std::string_view channel,
   // essential when repairing the directory the activation record names;
   // read_activation restores it after an interruption between the two moves.
   if (fs::exists(destination, error)) {
-    const auto parked = parked_build_directory(layout, id);
-    if (fs::exists(parked, error)) {
-      // A prior attempt reached the destination but not activation. Retire its
-      // older parking evidence only after the destination is itself durable.
-      if (auto failure = flush_build(destination, target, durability)) return *failure;
-      fs::remove_all(parked, error);
-      if (error || !durability.flush_directory(layout.app_directory()))
-        return fail(UpdateStage::activate, "cannot retire the old parked build");
-    }
-    if (error || durability.publish_directory(destination, parked) !=
+    // Left by an earlier repair, or by an attempt that reached the destination
+    // but not activation. The destination may be damaged; it is parked next.
+    if (!retire_parked_build(layout, id, durability))
+      return fail(UpdateStage::activate, "cannot retire the old parked build");
+    if (error || durability.publish_directory(destination,
+                                              parked_build_directory(layout, id)) !=
                      platform::DurablePublishOutcome::published_durable)
       return fail(UpdateStage::activate, "cannot durably park the replaced build");
   }

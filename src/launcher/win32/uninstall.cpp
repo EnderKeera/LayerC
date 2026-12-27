@@ -61,8 +61,11 @@ template <typename Action>
 
 [[nodiscard]] StepOutcome remove_path(const fs::path &path, const RetryPolicy &retry) {
   if (path_absent(path)) return StepOutcome::already_absent;
-  return with_retry(retry, [&] { return remove_tree(path); }) ? StepOutcome::done
-                                                              : StepOutcome::failed;
+  const DWORD attributes = GetFileAttributesW(path.c_str());
+  const bool link = attributes != INVALID_FILE_ATTRIBUTES &&
+                    (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+  if (!with_retry(retry, [&] { return remove_tree(path); })) return StepOutcome::failed;
+  return link ? StepOutcome::link_removed : StepOutcome::done;
 }
 
 [[nodiscard]] StepOutcome remove_registry_tree(const std::wstring &path) {
@@ -198,10 +201,10 @@ std::vector<UninstallStep> remove_user_entries(const RegistryKeys &keys,
   return steps;
 }
 
-std::wstring remaining_items(const std::vector<UninstallStep> &steps) {
+std::wstring items_with(const std::vector<UninstallStep> &steps, const StepOutcome outcome) {
   std::wstring text;
   for (const auto &step : steps) {
-    if (step.outcome != StepOutcome::failed) continue;
+    if (step.outcome != outcome) continue;
     if (!text.empty()) text += L"\n";
     text += step.what;
   }

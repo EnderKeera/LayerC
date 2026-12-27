@@ -792,6 +792,50 @@ void the_running_launchers_build_is_kept() {
          "a repair keeps the replaced files its launcher runs from");
 }
 
+// The launcher that made the first repair ran from the files it parked, so they
+// are still there when the next launcher starts from the repaired build.
+void a_build_can_be_repaired_again() {
+  const auto parked = [](const Fixture &fixture) {
+    return fs::exists(fixture.layout.build_directory(build_a_id).concat(".old"));
+  };
+  const auto repaired_once = [&](Fixture &fixture) {
+    fixture.release.publish(10, 'a', build_one);
+    (void)fixture.update();
+    const auto build = fixture.layout.build_directory(build_a_id);
+    fixture.layout.running_launcher = build / "layerc.exe";
+    fs::remove(build / "layerd.exe");
+    expect(report(fixture.update()) != nullptr && parked(fixture),
+           "the first repair keeps the replaced files");
+    return build;
+  };
+  const auto repairs = [](Fixture &fixture, const std::string_view reason) {
+    RecordingDurability durability(fixture.layout, std::string(build_a_id), build_one);
+    // A running program cannot be opened for writing.
+    durability.failed_file = fixture.layout.build_directory(build_a_id) / "layerd.exe";
+    const auto result = fixture.update(durability);
+    const auto *fixed = report(result);
+    expect(fixed && fixed->result == launcher::UpdateResult::installed &&
+               fixture.active("layerd.exe") == "daemon v1" &&
+               activation_is(fixture.layout, build_a_id),
+           reason);
+  };
+  Fixture missing;
+  fs::remove(repaired_once(missing) / "layerd.exe");
+  repairs(missing, "a file that goes missing again is repaired again");
+
+  Fixture unreadable;
+  test::write_file(repaired_once(unreadable) / std::string(launcher::installed_manifest_name),
+                   "damaged");
+  repairs(unreadable, "a build whose files are in use is repaired again");
+
+  Fixture healthy;
+  (void)repaired_once(healthy);
+  const auto result = healthy.update();
+  const auto *current = report(result);
+  expect(current && current->result == launcher::UpdateResult::up_to_date && !parked(healthy),
+         "a launch that finds the build whole deletes the replaced files");
+}
+
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(der_signatures_convert_strictly),
@@ -802,6 +846,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(der_signatures_convert_strictly),
                  LAYERC_TEST_CASE(rollback_switches_to_the_kept_build),
                  LAYERC_TEST_CASE(same_version_damage_is_repaired),
                  LAYERC_TEST_CASE(the_running_launchers_build_is_kept),
+                 LAYERC_TEST_CASE(a_build_can_be_repaired_again),
                  LAYERC_TEST_CASE(rollback_rejects_a_damaged_candidate),
                  LAYERC_TEST_CASE(activation_publication_boundary_for_updates),
                  LAYERC_TEST_CASE(activation_publication_boundary_for_rollback),

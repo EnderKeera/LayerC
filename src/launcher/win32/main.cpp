@@ -269,8 +269,14 @@ int uninstall(const win32::RegistryKeys &keys, const win32::InstallPaths &paths,
                   title, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
 
   // Nothing may be logged from here on: the log lies in the purged folder.
-  const auto remaining =
-      win32::remaining_items(win32::remove_user_entries(keys, paths, purge));
+  const auto steps = win32::remove_user_entries(keys, paths, purge);
+  // Said even if another step failed: a retry finds the link already gone.
+  if (const auto links = win32::items_with(steps, win32::StepOutcome::link_removed);
+      !links.empty())
+    show_error(L"These were links to another location. Only the links were removed; the files "
+               L"they point to are still there:\n\n" +
+               links);
+  const auto remaining = win32::items_with(steps, win32::StepOutcome::failed);
   if (!remaining.empty()) {
     show_error(L"LayerC was not uninstalled, because these items could not be removed:\n\n" +
                remaining +

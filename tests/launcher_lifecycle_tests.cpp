@@ -315,7 +315,30 @@ struct Uninstall {
 constexpr auto done = StepOutcome::done;
 constexpr auto absent = StepOutcome::already_absent;
 constexpr auto failed = StepOutcome::failed;
+constexpr auto link_removed = StepOutcome::link_removed;
 using Outcomes = std::vector<StepOutcome>;
+
+bool make_junction(const fs::path &link, const fs::path &target) {
+  return win32::run_delegated(system_file(L"cmd.exe"),
+                              L"/d /c mklink /J " + win32::quoted(link) + L" " +
+                                  win32::quoted(target) + L" >nul") == DWORD{0};
+}
+
+void linked_data_is_kept_and_reported() {
+  Uninstall fixture;
+  const auto &data = fixture.paths.data_root;
+  const auto outside = fixture.directory.path() / L"moved data";
+  fs::rename(data, outside);
+  if (!expect(make_junction(data, outside), "the data folder is a junction")) return;
+  const auto steps =
+      win32::remove_user_entries(fixture.keys.keys, fixture.paths, true, fixture.quick);
+  expect(steps.size() == 4 && steps[2].outcome == link_removed && !fs::exists(data) &&
+             test::read_file(outside / L"profiles" / L"a.json") == "{}",
+         "a purge removes only the link to moved data");
+  expect(win32::items_with(steps, link_removed).find(data.wstring()) != std::wstring::npos &&
+             win32::items_with(steps, failed).empty(),
+         "the kept data is named and does not stop the uninstall");
+}
 
 void a_locked_data_file_is_reported() {
   Uninstall fixture;
@@ -327,7 +350,7 @@ void a_locked_data_file_is_reported() {
              std::count_if(steps.begin(), steps.end(),
                            [](const auto &step) { return step.outcome == done; }) == 3,
          "a purge that leaves a file behind fails, and the other steps still run");
-  const auto remaining = win32::remaining_items(steps);
+  const auto remaining = win32::items_with(steps, failed);
   expect(remaining.find(fixture.paths.data_root.wstring()) != std::wstring::npos &&
              remaining.find(L'\n') == std::wstring::npos,
          "only the data folder is named as left over");
@@ -460,10 +483,7 @@ void undeleted_folders_are_reaped_later() {
   const auto outside = fixture.directory.path() / L"outside";
   const auto link = programs / L"LayerC.removed-0123456789abcdef";
   test::write_file(outside / L"keep.txt", "keep");
-  expect(win32::run_delegated(system_file(L"cmd.exe"),
-                              L"/d /c mklink /J " + win32::quoted(link) + L" " +
-                                  win32::quoted(outside) + L" >nul") == DWORD{0},
-         "a junction with a matching name is made");
+  expect(make_junction(link, outside), "a junction with a matching name is made");
   for (const auto *name :
        {L"LayerC", L"LayerC.removed-", L"LayerC.removed-0123456789ABCDEF",
         L"LayerC.removed-0123456789abcdef0", L"Other.removed-0123456789abcdef"})
@@ -629,6 +649,7 @@ int main() {
                     LAYERC_TEST_CASE(delegated_launches_report_or_fall_back),
                     LAYERC_TEST_CASE(interrupted_updates_keep_a_working_entry_point),
                     LAYERC_TEST_CASE(a_locked_data_file_is_reported),
+                    LAYERC_TEST_CASE(linked_data_is_kept_and_reported),
                     LAYERC_TEST_CASE(settings_that_cannot_be_deleted_are_reported),
                     LAYERC_TEST_CASE(kept_data_is_not_touched),
                     LAYERC_TEST_CASE(a_new_install_survives_the_old_cleanup),

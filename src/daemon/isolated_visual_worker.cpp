@@ -248,8 +248,9 @@ bool IsolatedProtocolClient::apply_exclusions(
   return true;
 }
 
-void IsolatedProtocolClient::resend_configuration() {
+void IsolatedProtocolClient::request_capture_retry() {
   const std::scoped_lock lock(mutex_);
+  retry_requested_ = true;
   ++configuration_revision_;
 }
 
@@ -275,6 +276,8 @@ bool IsolatedProtocolClient::exchange_configuration(
     configuration.capture_quality = capture_quality_;
     configuration.requests = requests_;
     configuration.exclusions = exclusions_;
+    // If this exchange fails, a new helper starts its capture anyway.
+    configuration.retry = std::exchange(retry_requested_, false);
   }
   std::string write_error;
   if (!layerc::platform::write_framed_pipe(
@@ -435,7 +438,7 @@ void IsolatedVisualWorker::maintain() {
 
 void IsolatedVisualWorker::retry() {
   if (!quarantined_.load(std::memory_order_acquire)) {
-    client_.resend_configuration();
+    client_.request_capture_retry();
     wake_.notify_all();
     return;
   }

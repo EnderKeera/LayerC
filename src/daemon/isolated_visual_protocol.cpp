@@ -235,7 +235,8 @@ IsolatedInboundMessage decode_configure_message(const Value &root) {
       root, "captureQuality", "$", 0, layerc::core::capture_quality_max,
       Required::yes);
   const auto *requests = reader.array(root, "requests", "$", Required::yes);
-  if (!sequence || !quality || requests == nullptr)
+  if (!sequence || !quality || requests == nullptr ||
+      !reader.boolean(root, "retry", "$", result.retry, Required::yes))
     return reader_error(reader);
   result.sequence = *sequence;
   result.capture_quality = static_cast<layerc::core::CaptureQuality>(*quality);
@@ -534,6 +535,7 @@ encode_isolated_configuration(const IsolatedConfiguration &configuration) {
         Value(static_cast<double>(rect.bottom))});
   }
   packet.emplace("exclusions", Value(std::move(exclusions)));
+  packet.emplace("retry", Value(configuration.retry));
   return encode_packet(std::move(packet));
 }
 
