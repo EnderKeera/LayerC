@@ -99,6 +99,7 @@ int main() {
       {"test_automation_parse_validate_parity", test_automation_parse_validate_parity},
       {"test_automation_trace_root_provenance", test_automation_trace_root_provenance},
       {"test_automation_validated_profile_boundary", test_automation_validated_profile_boundary},
+      {"test_automation_session_counts_a_press_once", test_automation_session_counts_a_press_once},
       {"test_automation_session_current_health", test_automation_session_current_health},
   });
 }

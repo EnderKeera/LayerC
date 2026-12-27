@@ -224,6 +224,73 @@ void test_automation_input_source_ids() {
          "a source filter should name a device only by its '<label>:' prefix");
 }
 
+// Windows repeats key-down while a key is held, and a global profile gets a
+// bound key from both Raw Input and polling. Each is one press for the rules.
+void test_automation_session_counts_a_press_once() {
+  auto base = session_base();
+  base.cooldowns.front().max_charges = 3;
+  base.cooldowns.front().recovery = RecoveryMode::sequential;
+  const InputToken bound{InputDevice::keyboard, 18, 0};
+  const InputToken unbound{InputDevice::keyboard, 48, 0};
+  auto graph = counting_profile();
+  auto &rule = graph.automations.front().rules.front();
+  rule.event = AutomationEventKind::input_pressed;
+  rule.source_filter.clear();
+  auto released = rule;
+  released.id = "count-release";
+  released.event = AutomationEventKind::input_released;
+  released.actions.front().value = expr::literal(AutomationValue(std::int64_t{100}));
+  graph.automations.front().rules.push_back(released);
+  const auto started = [&](AutomationSession &session, const TimePoint now) {
+    auto validated = ValidatedAutomationProfile::validate(graph, base);
+    auto *valid = std::get_if<ValidatedAutomationProfile>(&validated);
+    if (valid != nullptr) (void)session.start(std::move(*valid), {}, now);
+    return session.runtime() != nullptr;
+  };
+
+  auto now = TimePoint{} + 1s;
+  AutomationSession session(base);
+  auto matcher = dash_matcher(bound);
+  if (!started(session, now)) {
+    expect(false, "an input-counting automation should start");
+    return;
+  }
+  std::size_t triggered{};
+  const auto feed = [&](const InputToken token, const bool pressed) {
+    now += 20ms;
+    triggered += session.feed_input(matcher, {token, pressed}, now).triggered.size();
+  };
+  const auto counted = [&](const std::int64_t expected) {
+    return session.runtime()->snapshot().variables.at("count") == AutomationValue(expected);
+  };
+
+  for (const auto token : {bound, unbound})
+    for (int repeat{}; repeat < 4; ++repeat) feed(token, true);
+  expect(counted(2) && triggered == 1, "a held key is one press for rules and bindings");
+  feed(bound, false);
+  feed(bound, false);
+  expect(counted(102), "a release reported twice is one release");
+  feed(bound, true);
+  expect(counted(103) && triggered == 2, "a new press counts again");
+
+  // The release happened while the session wasn't listening.
+  matcher.clear();
+  feed(bound, true);
+  expect(counted(104), "the first press after input was cleared counts");
+  matcher.clear();
+  feed(bound, false);
+  expect(counted(204), "a release without a known press still reaches the rules");
+
+  feed(unbound, false);
+  feed(unbound, true);
+  expect(counted(305), "an unbound key counts once per press and release");
+  (void)session.stop(now);
+  feed(unbound, false);
+  expect(started(session, now), "the automation should start again");
+  feed(unbound, true);
+  expect(counted(1), "a release missed while automation was off doesn't hide the next press");
+}
+
 // F04: the session reports the runtime's current faults, so retry,
 // reconfiguration, stop/start and a replacement runtime cannot leave a stale
 // fault line behind.

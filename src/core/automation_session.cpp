@@ -318,7 +318,9 @@ AutomationSession::trigger_requests(const std::span<const VisualTriggerRequest> 
 SessionFeedResult AutomationSession::feed_input(InputMatcher &matcher, const InputEvent &input,
                                                 const TimePoint now, AutomationSessionSink *sink) {
   SessionFeedResult result;
-  if (automation_runtime_) {
+  if (!automation_runtime_) {
+    matcher.forget_states();
+  } else if (matcher.changes_state(input)) {
     result.changed = process(event(input.pressed ? AutomationEventKind::input_pressed
                                                  : AutomationEventKind::input_released,
                                    input_source_id(input.token), now),

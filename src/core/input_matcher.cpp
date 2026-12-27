@@ -23,7 +23,17 @@ std::vector<std::string> InputMatcher::process(const InputEvent &event) {
   return triggered;
 }
 
-void InputMatcher::clear() { pressed_.assign(pressed_.size(), false); }
+bool InputMatcher::changes_state(const InputEvent &event) {
+  const auto [known, added] = reported_.try_emplace(event.token, event.pressed);
+  if (!added && known->second == event.pressed) return false;
+  known->second = event.pressed;
+  return true;
+}
+
+void InputMatcher::clear() {
+  pressed_.assign(pressed_.size(), false);
+  reported_.clear();
+}
 
 void InputMatcher::replace_bindings(const std::span<const InputBinding> bindings) {
   tokens_.clear();
