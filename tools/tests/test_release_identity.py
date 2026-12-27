@@ -159,6 +159,22 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual(text.count("gh release upload"),
                          job_text("publish-update").count("gh release upload"))
 
+    def test_only_the_signing_job_uses_the_approval_environment(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertEqual(text.count("environment: release-signing\n"), 1)
+        self.assertIn("\n    environment: release-signing\n", job_text("sign-update"))
+
+    def test_every_package_is_attested_before_the_release(self):
+        publish = job_text("publish")
+        attest = publish.index("uses: actions/attest-build-provenance@")
+        self.assertIn("subject-checksums: release-input/SHA256SUMS", publish)
+        self.assertLess(publish.index("> SHA256SUMS"), attest)
+        self.assertLess(attest, publish.index("uses: softprops/action-gh-release@"))
+        text = WORKFLOW.read_text(encoding="utf-8")
+        for permission in ("id-token: write", "attestations: write"):
+            self.assertEqual(text.count(permission), 1)
+            self.assertIn(permission, publish)
+
     def test_disposable_key_signing_runs_before_any_tag(self):
         command = "python tests/update_release_tests.py"
         action = BUILD_ACTION.read_text(encoding="utf-8")

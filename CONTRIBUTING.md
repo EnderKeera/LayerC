@@ -181,7 +181,10 @@ never touches the launcher feed. Both carry the Windows ZIP, the Debian 13 `.deb
 `debian:stable` gate (`--editor required --package required --wayland
 required`, the same image digest as `ci.yml`) built, installed and removed,
 the `layerc-<version>-x86_64.flatpak` bundle that its required Flatpak smoke
-installed, and `SHA256SUMS`. Its `version` job runs
+installed, and `SHA256SUMS`. Before publishing, the `publish` job attests the
+build provenance of all three packages with GitHub artifact attestations (SLSA
+Build L2); `gh attestation verify <package> -R EnderKeera/LayerC` checks a
+download. Its `version` job runs
 [`tools/release_identity.py`](tools/release_identity.py): the tag must be
 `v<version>`, plus `-<prerelease>` when `LAYERC_PRERELEASE` in
 `CMakeLists.txt` is not empty; both AppStream `<release>` entries must name the
@@ -206,6 +209,13 @@ the tag, the noted commit, and the ZIP's SHA-256 agree, so an interrupted
 publication is refused rather than half-used, and rerunning the job converges.
 `tools/tests/test_publish_rolling.py` injects a failure at every mutation
 against a fake `gh`.
+
+Dependabot proposes action updates in one grouped pull request a month. It does
+not cover container images, so before each final release, and at least every
+three months, compare the pinned digests with their registries and update them
+by hand: `debian:stable` in both `ci.yml` and `release.yml`, `ubuntu:24.04` and
+`rhysd/actionlint` in `ci.yml`. `docker buildx imagetools inspect <image>:<tag>`
+prints the current digest.
 
 Artifacts: `layerc-windows-x64` is the full bundle (install layout, benchmark
 JSON, ZIP); `layerc-windows-x64-tools` feeds
@@ -315,8 +325,9 @@ those exact bytes, in OpenSSL's DER format, before parsing. The public key in
 `cmake/release_key.hpp.in` comes from the CMake cache variable
 `LAYERC_UPDATE_PUBLIC_KEY`; its default is the contents of the committed
 `packaging/windows/update-signing-key.hex`, or empty if that file is absent.
-The matching PEM private key is the repository Actions secret
-**`LAYERC_UPDATE_SIGNING_KEY`**; the release owner keeps its only other copy
+The matching PEM private key is the Actions secret
+**`LAYERC_UPDATE_SIGNING_KEY`**, which belongs in the `release-signing`
+environment described below; the release owner keeps its only other copy
 outside any checkout. Shipped launchers trust only their compiled-in key, so
 replacing it strands every install built with the old one.
 
@@ -377,15 +388,26 @@ repeated only for a fork or a deliberate rotation, the release owner must:
    file automatically. Keep the matching private key securely backed up;
    shipped launchers trust only their compiled-in key.
 
-3. Store the PEM private key in a repository Actions secret named
+3. In the repository settings, create the environment **`release-signing`**
+   with the release owner as required reviewer, self-review allowed, and
+   deployment limited to `v*` tags. Do this before pushing a final tag: GitHub
+   creates a missing environment itself, without any protection.
+
+4. Store the PEM private key as that environment's secret
    **`LAYERC_UPDATE_SIGNING_KEY`**, which only `sign-update` reads. Supply it
    on standard input without echoing it or placing its value in command
    arguments:
 
    ```powershell
    Get-Content -LiteralPath "$keyDir\update-signing.pem" -Raw |
-     gh secret set LAYERC_UPDATE_SIGNING_KEY -R EnderKeera/LayerC
+     gh secret set LAYERC_UPDATE_SIGNING_KEY -R EnderKeera/LayerC --env release-signing
    ```
+
+   Then delete any repository-level secret of the same name. A workflow job
+   outside the environment could still read that one without approval.
+
+For each final tag, the versioned release publishes on its own; `sign-update`
+then waits for the reviewer, and the update feed moves only after approval.
 
 Publish feeds only through `release.yml`. To prepare and verify one locally
 without publishing, use the offline helper in

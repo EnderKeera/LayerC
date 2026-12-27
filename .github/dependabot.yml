@@ -1,7 +1,15 @@
+# One grouped pull request a month. Container image digests are not covered;
+# CONTRIBUTING.md describes checking them by hand before a release.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     open-pull-requests-limit: 5

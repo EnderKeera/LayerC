@@ -896,7 +896,9 @@ flatpak run io.github.EnderKeera.LayerC          # layere
 ```
 
 The bundle is unsigned (it is not served from a GPG-signed repository), so
-`SHA256SUMS` from the release page is its integrity check.
+`SHA256SUMS` from the release page is its integrity check. Releases after
+2.8.0-preview.2 also carry signed build provenance:
+`gh attestation verify <package> -R EnderKeera/LayerC`.
 
 ### Debian package
 

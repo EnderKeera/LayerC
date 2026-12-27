@@ -81,6 +81,9 @@ jobs:
   sign-update:
     needs: [version, build]
     if: needs.version.outputs.prerelease == 'false'
+    # Its required reviewer approves each use of the key. The versioned release
+    # does not wait for that; only the update feed does.
+    environment: release-signing
     runs-on: windows-2022
     timeout-minutes: 15
     env:
@@ -228,6 +231,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       # The release notes are versioned with the tree they describe.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -257,7 +262,12 @@ jobs:
           fi
           sha256sum "${assets[@]}" > SHA256SUMS
           cat SHA256SUMS
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+      # Signed build provenance for each package, previews included. It comes
+      # before the release, so nothing is published without it.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: release-input/SHA256SUMS
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: |
             release-input/*.zip
