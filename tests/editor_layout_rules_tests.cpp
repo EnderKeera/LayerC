@@ -50,10 +50,10 @@ void settings_slots_and_cooldown_list() {
   constexpr int opening = main_three_slot_width(margin, sidebar_max, gap, main_opening_slot_width);
   constexpr int left = margin + sidebar_max + gap;
   static_assert(main_slot_width(opening, margin, left, gap) == main_opening_slot_width);
-  expect(opening <= 1536 && main_opening_slot_width > slot_min &&
-             main_slot_width(main_three_slot_width(margin, sidebar_max, gap, slot_min),
-                             margin, left, gap) == slot_min,
-         "the opening grid fits a 125% 1080p desktop without raising the resize floor");
+  static_assert(opening <= 1536 && main_opening_slot_width > slot_min &&
+                    main_slot_width(main_three_slot_width(margin, sidebar_max, gap, slot_min),
+                                    margin, left, gap) == slot_min,
+                "the opening grid fits a 125% 1080p desktop without raising the resize floor");
   constexpr int slot = main_slot_width(1280, margin, detail_left, gap);
   static_assert(slot == 322 &&
                     detail_left + slot * 3 + gap * 2 <= 1280 - margin &&
