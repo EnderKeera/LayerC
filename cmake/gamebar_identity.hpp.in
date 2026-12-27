@@ -1,0 +1,11 @@
+#pragma once
+
+#include <string_view>
+
+// The Game Bar package identity this build declares and accepts. CMake writes
+// the same two values into Package.appxmanifest.
+namespace layerc::gamebar {
+inline constexpr std::wstring_view configured_package_name = L"@LAYERC_GAMEBAR_PACKAGE_NAME@";
+inline constexpr std::wstring_view configured_package_publisher =
+    L"@LAYERC_GAMEBAR_PUBLISHER_CPP@";
+} // namespace layerc::gamebar

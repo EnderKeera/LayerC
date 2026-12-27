@@ -15,6 +15,7 @@ set(LAYERC_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/include"
 file(MAKE_DIRECTORY "${LAYERC_GENERATED_INCLUDE_DIR}/layerc/core")
 configure_file(cmake/version.hpp.in
     "${LAYERC_GENERATED_INCLUDE_DIR}/layerc/core/version.hpp" @ONLY)
+include(cmake/GameBarIdentity.cmake)
 
 option(LAYERC_BUILD_DAEMON "Build the native layerd daemon" ON)
 option(LAYERC_BUILD_EDITOR "Build the native LayerE editor" ON)

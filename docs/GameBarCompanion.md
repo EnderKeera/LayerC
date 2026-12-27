@@ -77,6 +77,8 @@ an optional full MSIX package, not part of the portable ZIP.
 
 CMake configures this manifest from `project(LayerC VERSION ...)` into the build tree (including the four-part MSIX identity version). The widget MSBuild project and package staging both consume that generated manifest, and the generated `layerc/core/version.hpp` supplies the matching runtime identity.
 
+`cmake/GameBarIdentity.cmake` owns the package identity. `LAYERC_GAMEBAR_PUBLISHER` (default `CN=LayerC`) and `LAYERC_GAMEBAR_PACKAGE_NAME` (default `LayerC.GameBar.v1`) go into both the manifest and the daemon. The daemon asks Windows for the package family name of that pair instead of storing it, and the widget compares its caller with its own family. A different publisher therefore needs no source change, but it gives a different family: Windows treats it as another app, with its own settings and no upgrade from the earlier package.
+
 The package manifest registers:
 
 - 8 $\times$ standard panel widget extensions + 1 $\times$ settings widget extension.

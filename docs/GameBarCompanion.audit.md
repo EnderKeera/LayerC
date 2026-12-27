@@ -102,6 +102,11 @@ needed. No speculative adapter-policy, quality, or pooling change is justified
 by this evidence. Integrated-GPU, isolated-worker, template, and fullscreen
 qualification remain separate; this investigation does not pass them.
 
+**Missing raw evidence (checked 2026-12-28):** `out/benchmarks/` no longer
+exists in the main checkout and `out/release-readiness/` is empty. The raw files
+this record cites under both can't be rechecked there; the numbers and hashes
+written here are what remains.
+
 ## Local signing and interactive widget checks — 2026-11-04
 
 These are **local advisory observations, not release qualification**. Base HEAD

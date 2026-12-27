@@ -5,7 +5,7 @@
          xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
          IgnorableNamespaces="uap uap3 desktop rescap">
-  <Identity Name="LayerC.GameBar.v1" Publisher="CN=LayerC"
+  <Identity Name="@LAYERC_GAMEBAR_PACKAGE_NAME@" Publisher="@LAYERC_GAMEBAR_PUBLISHER_XML@"
             Version="@PROJECT_VERSION@.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>LayerC Game Bar Companion</DisplayName>

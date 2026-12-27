@@ -2,6 +2,7 @@
 
 #include "layerc/core/companion.hpp"
 #include "layerc/core/version.hpp"
+#include "layerc/gamebar/package_identity.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -42,20 +43,22 @@ public:
   void complete_preference_update(std::uint64_t request_id, bool accepted) noexcept;
 
   inline static constexpr std::wstring_view app_service_name = L"LayerC.GameBar.v1";
-  inline static constexpr std::wstring_view package_name = L"LayerC.GameBar.v1";
-  // Keep in sync with Package.appxmanifest Identity (Name, Publisher) and
-  // the family derived by Windows from that identity.
-  inline static constexpr std::wstring_view package_publisher = L"CN=LayerC";
-  inline static constexpr std::wstring_view package_family_name =
-      L"LayerC.GameBar.v1_bs8jpev27s1ay";
+  inline static constexpr std::wstring_view package_name = configured_package_name;
+  inline static constexpr std::wstring_view package_publisher = configured_package_publisher;
   inline static constexpr std::uint16_t package_major_version = core::product_version_major;
   inline static constexpr std::uint16_t package_minor_version = core::product_version_minor;
+
+  // The family Windows derives from a package name and publisher, or an empty
+  // string when it rejects them.
+  [[nodiscard]] static std::wstring family_name_for(std::wstring_view name,
+                                                    std::wstring_view publisher);
+  // The family of the configured identity.
+  [[nodiscard]] static const std::wstring &package_family_name();
 
   [[nodiscard]] static bool is_expected_package_identity(std::wstring_view name,
                                                          std::wstring_view publisher,
                                                          std::wstring_view family_name,
-                                                         std::uint16_t major,
-                                                         std::uint16_t minor) noexcept;
+                                                         std::uint16_t major, std::uint16_t minor);
   [[nodiscard]] static bool current_process_is_expected_package() noexcept;
 
 private:

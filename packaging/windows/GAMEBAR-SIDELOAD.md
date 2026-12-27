@@ -11,7 +11,7 @@ cmake --preset vs2026
 cmake --build build/vs2026 --config Release --target layerc_gamebar_msix -j 4
 ```
 
-The package publisher in `src/gamebar/Package.appxmanifest` is `CN=LayerC`. A signer certificate must have that exact subject, a private key, current validity, and an explicit Code Signing EKU (`1.3.6.1.5.5.7.3.3`). The helper resolves it only from `Cert:\CurrentUser\My\<thumbprint>`. SignTool verification also needs the certificate to be trusted independently; the helper never changes trust.
+The package publisher is `CN=LayerC` unless the build is configured with another `-DLAYERC_GAMEBAR_PUBLISHER="<certificate subject>"`. A signer certificate must have that exact subject, a private key, current validity, and an explicit Code Signing EKU (`1.3.6.1.5.5.7.3.3`). The helper resolves it only from `Cert:\CurrentUser\My\<thumbprint>`. SignTool verification also needs the certificate to be trusted independently; the helper never changes trust.
 
 After an approved external provisioning process has placed the signing certificate in the current user's Personal store and its public certificate in an approved trust store, configure the public thumbprint and build the opt-in target:
 

@@ -21,18 +21,39 @@ GameBarTransport::GameBarTransport() : state_(std::make_shared<GameBarTransportS
 
 GameBarTransport::~GameBarTransport() { stop(); }
 
+std::wstring GameBarTransport::family_name_for(const std::wstring_view name,
+                                               const std::wstring_view publisher) {
+  std::wstring id_name(name);
+  std::wstring id_publisher(publisher);
+  PACKAGE_ID id{};
+  id.processorArchitecture = PROCESSOR_ARCHITECTURE_AMD64;
+  id.name = id_name.data();
+  id.publisher = id_publisher.data();
+  UINT32 length{};
+  if (PackageFamilyNameFromId(&id, &length, nullptr) != ERROR_INSUFFICIENT_BUFFER) return {};
+  std::wstring family(length, L'\0');
+  if (PackageFamilyNameFromId(&id, &length, family.data()) != ERROR_SUCCESS) return {};
+  family.resize(length - 1); // the length counts the terminator
+  return family;
+}
+
+const std::wstring &GameBarTransport::package_family_name() {
+  static const std::wstring family = family_name_for(package_name, package_publisher);
+  return family;
+}
+
 bool GameBarTransport::is_expected_package_identity(const std::wstring_view name,
                                                     const std::wstring_view publisher,
                                                     const std::wstring_view family_name,
                                                     const std::uint16_t major,
-                                                    const std::uint16_t minor) noexcept {
-  return name == package_name && publisher == package_publisher &&
-         family_name == package_family_name && major == package_major_version &&
+                                                    const std::uint16_t minor) {
+  return !family_name.empty() && name == package_name && publisher == package_publisher &&
+         family_name == package_family_name() && major == package_major_version &&
          minor == package_minor_version;
 }
 
 bool GameBarTransport::current_process_is_expected_package() noexcept {
-  static const bool expected = [] {
+  static const bool expected = []() noexcept {
     UINT32 id_length{};
     if (GetCurrentPackageId(&id_length, nullptr) != ERROR_INSUFFICIENT_BUFFER) return false;
     std::vector<std::byte> id_storage(id_length);

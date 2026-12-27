@@ -221,7 +221,7 @@ void begin_open(const std::shared_ptr<GameBarTransportState> &state) {
       connection_epoch = ++state->connection_epoch;
       connection = AppServiceConnection();
       connection.AppServiceName(winrt::hstring(GameBarTransport::app_service_name));
-      connection.PackageFamilyName(winrt::hstring(GameBarTransport::package_family_name));
+      connection.PackageFamilyName(winrt::hstring(GameBarTransport::package_family_name()));
       state->request_token =
           connection.RequestReceived([weak_state = std::weak_ptr(state), generation,
                                       connection_epoch](const auto &, const auto &args) {

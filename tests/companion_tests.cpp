@@ -388,21 +388,34 @@ static void test_companion_transport_transitions() {
 }
 
 static void test_companion_package_identity() {
+  // Windows derives the family from the name and publisher. The first is what
+  // sideloaded LayerC packages have always used.
+  layerc::test::expect(GameBarTransport::family_name_for(L"LayerC.GameBar.v1", L"CN=LayerC") ==
+                           L"LayerC.GameBar.v1_bs8jpev27s1ay",
+                       "the default identity keeps the sideload package family");
+  layerc::test::expect(
+      GameBarTransport::family_name_for(
+          L"Microsoft.VCLibs.140.00",
+          L"CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US") ==
+          L"Microsoft.VCLibs.140.00_8wekyb3d8bbwe",
+      "a publisher with several name parts gives the family Windows uses");
+  layerc::test::expect(GameBarTransport::family_name_for(L"", L"").empty(),
+                       "an unusable identity has no family");
   layerc::test::expect(GameBarTransport::is_expected_package_identity(
                            GameBarTransport::package_name, GameBarTransport::package_publisher,
-                           GameBarTransport::package_family_name,
+                           GameBarTransport::package_family_name(),
                            GameBarTransport::package_major_version,
                            GameBarTransport::package_minor_version),
                        "the declared Game Bar package identity is accepted");
   layerc::test::expect(!GameBarTransport::is_expected_package_identity(
                            GameBarTransport::package_name, L"CN=Foreign Publisher",
-                           GameBarTransport::package_family_name,
+                           GameBarTransport::package_family_name(),
                            GameBarTransport::package_major_version,
                            GameBarTransport::package_minor_version),
                        "a same-name package from another publisher is rejected");
   layerc::test::expect(!GameBarTransport::is_expected_package_identity(
                            GameBarTransport::package_name, GameBarTransport::package_publisher,
-                           GameBarTransport::package_family_name, 3, 0),
+                           GameBarTransport::package_family_name(), 3, 0),
                        "an incompatible Game Bar package version is rejected");
   layerc::test::expect(!GameBarTransport::is_expected_package_identity(
                            GameBarTransport::package_name, GameBarTransport::package_publisher,
