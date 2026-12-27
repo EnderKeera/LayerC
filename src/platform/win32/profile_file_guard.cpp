@@ -25,12 +25,18 @@ constexpr wchar_t lock_file_name[] = L"_transactions.lock";
 // Opens the store's lock file, or nothing when the name is a directory, link or
 // other special file. Sharing excludes DELETE, so a holder's file stays put.
 OwnedHandle open_lock_file(const std::filesystem::path &path) {
-  OwnedHandle file(CreateFileW(
-      path.c_str(), GENERIC_READ | GENERIC_WRITE,
-      FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
-      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT |
-          FILE_FLAG_OVERLAPPED,
-      nullptr));
+  const auto open = [&](const DWORD access, const DWORD disposition) {
+    return OwnedHandle(CreateFileW(
+        path.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+        disposition,
+        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT |
+            FILE_FLAG_OVERLAPPED,
+        nullptr));
+  };
+  auto file = open(GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS);
+  // A store that this process may only read: locking needs no write access.
+  if (!file.valid() && GetLastError() == ERROR_ACCESS_DENIED)
+    file = open(GENERIC_READ, OPEN_EXISTING);
   if (!file.valid()) return file;
   FILE_ATTRIBUTE_TAG_INFO attributes{};
   if (GetFileType(file.get()) != FILE_TYPE_DISK ||
@@ -177,7 +183,17 @@ TransactionFileLock::TransactionFileLock(const ProfileStoreRoots &roots,
     Sleep(std::min<DWORD>(20, remaining()));
     impl_->file = open_lock_file(path);
   }
-  if (!impl_->file.valid()) return;
+  if (!impl_->file.valid()) {
+    // This process may not create files here, and no writer has yet: there is
+    // nothing to wait for or to recover. Reading works; a commit fails later.
+    std::error_code error;
+    impl_->locked =
+        GetLastError() == ERROR_FILE_NOT_FOUND &&
+        !std::filesystem::exists(roots.store / transaction_directory_name(),
+                                 error) &&
+        !error;
+    return;
+  }
   // Timed wait: a layerE save racing a brief layerD commit (automation
   // state write, import) waits the holder out instead of failing the save.
   // Split stores keep LOCK_NB — flock has no timed wait — so a contended
@@ -188,7 +204,7 @@ TransactionFileLock::TransactionFileLock(const ProfileStoreRoots &roots,
 }
 
 TransactionFileLock::~TransactionFileLock() {
-  if (impl_ == nullptr || !impl_->locked) return;
+  if (impl_ == nullptr || !impl_->locked || !impl_->file.valid()) return;
   // Closing the handle would release the range too, but not at once.
   OVERLAPPED range{};
   (void)UnlockFileEx(impl_->file.get(), 0, 1, 0, &range);

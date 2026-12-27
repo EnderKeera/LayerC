@@ -233,7 +233,7 @@ void test_deleted_profile_leaves_no_state() {
   owner.publish(store.path, "game", count(4), start + 1s);
   if (!store.remove()) return;
   expect(owner.checkpoint(start + 1s, true, &store.path).empty() &&
-             owner.find(store.path) == nullptr && owner.pending_count() == 0 &&
+             owner.pending_count() == 0 &&
              !owner.next_deadline() && owner.diagnostics().empty() &&
              !store.has_state(),
          "unsaved values end with their profile, without a fault or a retry");
@@ -245,6 +245,43 @@ void test_deleted_profile_leaves_no_state() {
   expect(restarted.attach(store.path, counter_profile(), start + 20s)
              .values.empty(),
          "a new profile with the same id starts without the deleted values");
+}
+
+// The unsaved values were never written, because the store was busy.
+void test_recreated_profile_does_not_inherit() {
+  const Store store;
+  if (!store.save()) return;
+  const TimePoint start = TimePoint{} + 10s;
+  AutomationPersistence owner;
+  (void)owner.attach(store.path, counter_profile(), start);
+  owner.publish(store.path, "game", count(4), start);
+  if (!store.remove()) return;
+  owner.retain({});
+  expect(owner.pending_count() == 0, "a deleted profile leaves nothing to write");
+  if (!store.save()) return;
+  expect(owner.attach(store.path, counter_profile(), start + 1s).values.empty() &&
+             owner.checkpoint(start + 5s, true).empty() && !store.has_state(),
+         "a new profile with the same id does not get the deleted values");
+}
+
+void test_replaced_profile_file_keeps_its_session() {
+  const Store store;
+  if (!store.save()) return;
+  const TimePoint start = TimePoint{} + 10s;
+  AutomationPersistence owner;
+  (void)owner.attach(store.path, counter_profile(), start);
+  owner.publish(store.path, "game", count(1), start);
+  const auto aside = store.directory / "game.moved";
+  std::error_code error;
+  std::filesystem::rename(store.path, aside, error);
+  expect(!error && owner.checkpoint(start + 2s).empty() &&
+             owner.pending_count() == 0 && owner.diagnostics().empty(),
+         "a write while the profile file is away is dropped");
+  std::filesystem::rename(aside, store.path, error);
+  owner.publish(store.path, "game", count(1), start + 3s);
+  expect(!error && owner.checkpoint(start + 5s).size() == 1 &&
+             store.stored("game") == count(1),
+         "the running session saves again once the file is back");
 }
 
 void test_state_writes_need_their_owner() {
@@ -292,6 +329,10 @@ int main() {
        test_reused_path_belongs_to_the_new_profile},
       {"test_deleted_profile_leaves_no_state",
        test_deleted_profile_leaves_no_state},
+      {"test_recreated_profile_does_not_inherit",
+       test_recreated_profile_does_not_inherit},
+      {"test_replaced_profile_file_keeps_its_session",
+       test_replaced_profile_file_keeps_its_session},
       {"test_state_writes_need_their_owner", test_state_writes_need_their_owner},
   });
 }

@@ -4,6 +4,8 @@
 #include "layerc/platform/profile_store.hpp"
 
 #include <algorithm>
+#include <filesystem>
+#include <system_error>
 #include <utility>
 #include <variant>
 
@@ -20,6 +22,7 @@ void load_entry(AutomationPersistence::Entry &entry,
   entry.due.reset();
   entry.checkpoint_error.reset();
   entry.state_load_error.reset();
+  entry.retired = false;
   if (state.error.has_value()) {
     entry.state_load_error = path.string() + ": " + state.error->message;
     // The next successful checkpoint rewrites the unreadable store.
@@ -54,7 +57,9 @@ AutomationPersistence::attach(const std::filesystem::path &path,
   auto &entry = found->second;
   // Another profile took over the path. The former owner's unsaved values have
   // no store left, and must neither reach this profile nor be written as its.
-  if (inserted || entry.profile.profile_id != profile.profile_id) {
+  // A profile that was gone in between starts from the store as well.
+  if (inserted || entry.retired ||
+      entry.profile.profile_id != profile.profile_id) {
     load_entry(entry, path, profile, now);
   } else if (entry.profile != profile) {
     if (entry.pending()) {
@@ -76,7 +81,7 @@ void AutomationPersistence::publish(
   const auto found = entries_.find(path);
   if (found == entries_.end() ||
       found->second.profile.profile_id != profile_id ||
-      found->second.values == values)
+      (found->second.values == values && !found->second.retired))
     return;
   found->second.values = values;
   // Shared debounce: the first mutation in a burst arms the deadline and
@@ -89,17 +94,17 @@ AutomationPersistence::checkpoint(const layerc::core::TimePoint now,
                                   const bool force,
                                   const std::filesystem::path *only) {
   std::vector<std::filesystem::path> saved;
-  for (auto next = entries_.begin(); next != entries_.end();) {
-    const auto current = next++;
-    const auto &path = current->first;
-    auto &entry = current->second;
+  for (auto &[path, entry] : entries_) {
     if (only != nullptr && path != *only) continue;
     const auto written = checkpoint_automation_state(
         path, entry.profile, entry.values, entry.due, now, force);
     if (const auto *error = std::get_if<ProfileWriteError>(&written)) {
       // Deleting the profile or its automation deletes these values too.
       if (*error == ProfileWriteError::owner_retired) {
-        entries_.erase(current);
+        entry.due.reset();
+        entry.checkpoint_error.reset();
+        entry.state_load_error.reset();
+        entry.retired = true;
         continue;
       }
       entry.checkpoint_error = std::string("automation checkpoint failed (") +
@@ -108,6 +113,7 @@ AutomationPersistence::checkpoint(const layerc::core::TimePoint now,
     } else if (std::holds_alternative<CheckpointSaved>(written)) {
       entry.checkpoint_error.reset();
       entry.state_load_error.reset();
+      entry.retired = false;
       saved.push_back(path);
     }
   }
@@ -117,8 +123,12 @@ AutomationPersistence::checkpoint(const layerc::core::TimePoint now,
 void AutomationPersistence::retain(
     const std::span<const std::filesystem::path> live) {
   std::erase_if(entries_, [&](const auto &item) {
-    return !item.second.pending() &&
-           std::ranges::find(live, item.first) == live.end();
+    if (std::ranges::find(live, item.first) != live.end()) return false;
+    // The unsaved values of a deleted profile must not wait for another one
+    // with the same id.
+    std::error_code error;
+    return !item.second.pending() ||
+           (!std::filesystem::exists(item.first, error) && !error);
   });
 }
 

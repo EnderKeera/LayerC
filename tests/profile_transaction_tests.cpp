@@ -22,6 +22,12 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#include "layerc/platform/win32_handle.hpp"
+
+#include <windows.h>
+#endif
+
 namespace {
 
 namespace platform = layerc::platform;
@@ -361,6 +367,106 @@ constexpr bool keeps_copy = true;
 constexpr bool keeps_copy = false; // a split store deletes without a copy
 #endif
 
+// Its paths lead out of the store, so it must not name a file to delete.
+void hostile_inventories_delete_nothing() {
+  TransactionFault fault;
+  fault.cut = TransactionCut::stage_written;
+  const Store store;
+  if (!store.ready) return;
+  (void)commit_profile_transaction_with_fault(store.roots, store.plan(), fault);
+  const auto transaction = store.only_transaction();
+  auto inventory = read_file(transaction / "staging.json").value_or("");
+  const auto name = inventory.find("created.bin");
+  if (!expect(name != std::string::npos, "the inventory names a created file")) return;
+  inventory.insert(name, "../");
+  std::vector<std::filesystem::path> outside;
+  for (int index = 0; index < 4; ++index)
+    outside.push_back(store.roots.data_profiles.parent_path() /
+                      (".layerc-" + transaction.filename().string() + "-" +
+                       std::to_string(index) + ".stage"));
+  expect(write_file(transaction / "staging.json", inventory) &&
+             std::ranges::all_of(outside, [](const auto &file) {
+               return write_file(file, "outside");
+             }),
+         "the inventory points out of the store");
+  expect(platform::recover_profile_transactions(store.roots).ok() && store.is_old() &&
+             std::ranges::all_of(outside, [](const auto &file) {
+               return read_file(file) == "outside";
+             }),
+         "recovery deletes nothing outside the store");
+  std::error_code error;
+  for (const auto &file : outside) std::filesystem::remove(file, error);
+}
+
+#ifdef _WIN32
+// What a scanner does: reading without letting others delete.
+platform::OwnedHandle hold(const std::filesystem::path &file) {
+  return platform::OwnedHandle(CreateFileW(file.c_str(), GENERIC_READ,
+                                           FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                           FILE_ATTRIBUTE_NORMAL, nullptr));
+}
+
+void held_stages_are_deleted_later() {
+  const Store store;
+  if (!store.ready) return;
+  TransactionFault fault;
+  fault.cut = TransactionCut::published;
+  (void)commit_profile_transaction_with_fault(store.roots, store.plan(), fault);
+  std::filesystem::path stage;
+  for (const auto &entry :
+       std::filesystem::directory_iterator(store.roots.data_profiles))
+    if (entry.path().extension() == ".stage") stage = entry.path();
+  auto held = hold(stage);
+  if (!expect(held.valid(), "a stage file is held open")) return;
+  expect(platform::recover_profile_transactions(store.roots).ok() &&
+             store.is_old() && std::filesystem::exists(stage) &&
+             !std::filesystem::exists(store.only_transaction() / "journal.json"),
+         "the rollback is final although a stage file stays");
+  held.reset();
+  store.settles(false, "released stage");
+}
+
+void a_held_target_undoes_the_rest() {
+  const Store store;
+  if (!store.ready) return;
+  auto held = hold(store.removed);
+  expect(held.valid() &&
+             platform::commit_profile_transaction(store.roots, store.plan())
+                     .failure == ProfileWriteError::io_failed &&
+             store.is_old(),
+         "a deletion that is refused rolls back the operations before it");
+  held.reset();
+  store.settles(false, "released target");
+}
+
+void a_deep_store_still_gets_its_copy() {
+  const layerc::test::TempDirectory temp{"layerc-deep"};
+  constexpr std::size_t depth = 150;
+  const auto used = temp.path().native().size() + 1U;
+  if (!expect(used < depth, "the temporary directory is short enough")) return;
+  const auto directory = temp.path() / std::string(depth - used, 'd');
+  const auto path = directory / "game.json";
+  const auto module =
+      platform::sidecar_paths(path, layerc::core::ProfileModuleKind::visual).primary;
+  if (!expect(platform::recover_profile_transactions(directory).ok() &&
+                  write_file(path, "base") && write_file(module, "module"),
+              "a profile deep in the file system is stored"))
+    return;
+  platform::DeletedProfileCopy copy{.name = std::string(60, 'n'), .directory = {}};
+  expect(platform::commit_profile_transaction(
+             directory,
+             [&](std::vector<ProfileFileMutation> &mutations) {
+               return platform::plan_profile_deletion(path, mutations, &copy);
+             })
+                 .ok() &&
+             !std::filesystem::exists(path) &&
+             read_file(copy.directory / "game.json") == "base" &&
+             read_file(copy.directory / module.lexically_relative(directory)) ==
+                 "module",
+         "its copy gets a shorter folder name instead of failing");
+}
+#endif
+
 void interrupted_deletion_is_all_or_nothing() {
   const auto visual = layerc::core::ProfileModuleKind::visual;
   // Six files: base, its backup, a module with its marker, and state.
@@ -443,12 +549,22 @@ void deletion_refuses_what_it_cannot_restore() {
 
 } // namespace
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(committed_transactions_are_never_replayed),
-                 LAYERC_TEST_CASE(retired_transactions_are_only_deleted),
-                 LAYERC_TEST_CASE(recovery_cleanup_is_final),
-                 LAYERC_TEST_CASE(in_process_rollback_cleanup_is_final),
-                 LAYERC_TEST_CASE(unretired_transactions_stay_complete),
-                 LAYERC_TEST_CASE(interrupted_staging_leaves_nothing),
-                 LAYERC_TEST_CASE(unreadable_and_damaged_inventories),
-                 LAYERC_TEST_CASE(interrupted_deletion_is_all_or_nothing),
-                 LAYERC_TEST_CASE(deletion_refuses_what_it_cannot_restore))
+int main() {
+  return layerc::test::run({
+      LAYERC_TEST_CASE(committed_transactions_are_never_replayed),
+      LAYERC_TEST_CASE(retired_transactions_are_only_deleted),
+      LAYERC_TEST_CASE(recovery_cleanup_is_final),
+      LAYERC_TEST_CASE(in_process_rollback_cleanup_is_final),
+      LAYERC_TEST_CASE(unretired_transactions_stay_complete),
+      LAYERC_TEST_CASE(interrupted_staging_leaves_nothing),
+      LAYERC_TEST_CASE(unreadable_and_damaged_inventories),
+      LAYERC_TEST_CASE(hostile_inventories_delete_nothing),
+#ifdef _WIN32
+      LAYERC_TEST_CASE(held_stages_are_deleted_later),
+      LAYERC_TEST_CASE(a_held_target_undoes_the_rest),
+      LAYERC_TEST_CASE(a_deep_store_still_gets_its_copy),
+#endif
+      LAYERC_TEST_CASE(interrupted_deletion_is_all_or_nothing),
+      LAYERC_TEST_CASE(deletion_refuses_what_it_cannot_restore),
+  });
+}

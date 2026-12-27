@@ -195,6 +195,8 @@ flowchart TB
 - The writer lock is an OS lock on a file inside the store, so it covers every
   process and logon session that shares the store, and ends with its holder. It
   is not recursive: nothing starts a transaction inside a transaction plan.
+  Windows builds that still used a session mutex do not honour it, so close an
+  older editor before running a newer one on the same store.
 - A finished transaction directory is renamed to `<name>.retired` before it is
   removed. Recovery only cleans up a retired directory and never replays it.
   Stage files are listed in `staging.json` before the first one is written, so

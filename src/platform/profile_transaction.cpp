@@ -384,6 +384,17 @@ bool retire_transaction(const std::filesystem::path &transaction,
   return true;
 }
 
+// Cleans up a finished transaction; true means what it does above. A stage file
+// that something still holds keeps the directory: without its journal nothing
+// is replayed, and the inventory lets the next recovery delete the file.
+bool finish_transaction(const std::filesystem::path &transaction,
+                        const std::vector<JournalOperation> &operations,
+                        const TransactionFault *const fault) {
+  if (!remove_stages(operations)) return remove_journal(transaction, fault);
+  reach(fault, TransactionCut::stages_removed);
+  return retire_transaction(transaction, fault);
+}
+
 bool flush_target_directories(const std::vector<JournalOperation> &operations) {
   for (const auto &operation : operations)
     if (!flush_directory_hierarchy(operation.target.parent_path())) return false;
@@ -486,11 +497,10 @@ bool recover_locked(const ProfileStoreRoots &roots,
     // its directory flush. Never reap evidence while durability is uncertain.
     if (!flush_target_directories(*operations) ||
         !flush_directory_hierarchy(transaction)) return false;
-    (void)remove_stages(*operations);
-    reach(fault, TransactionCut::stages_removed);
     // A committed transaction is never rolled back, so its leftovers can wait.
     // A rolled-back one that is still live would undo the next write.
-    if (!retire_transaction(transaction, fault) && !*committed) return false;
+    if (!finish_transaction(transaction, *operations, fault) && !*committed)
+      return false;
   }
   // Best-effort: quarantined evidence and files that could not be deleted yet
   // keep the directory non-empty.
@@ -600,11 +610,7 @@ prepare_ops(const ProfileStoreRoots &roots,
     std::vector<JournalOperation> &operations, ProfileWriteError &failure,
     const TransactionFault *const fault) {
   const auto abandon = [&] {
-    // Without a journal the inventory is the only record of a stage file that
-    // could not be deleted now; recovery then tries again.
-    if (remove_stages(operations) ||
-        file_guard_regular_file_exists(transaction / journal_name) != false)
-      (void)retire_transaction(transaction, fault);
+    (void)finish_transaction(transaction, operations, fault);
     return false;
   };
   if (!file_guard_ensure_directory(transaction) ||
@@ -719,9 +725,7 @@ publish_ops(const std::filesystem::path &transaction,
   // Leaving a rolled-back transaction behind is safe: the next writer cannot
   // start before recovery has retired it.
   const auto clean_up = [&] {
-    (void)remove_stages(operations);
-    reach(fault, TransactionCut::stages_removed);
-    (void)retire_transaction(transaction, fault);
+    (void)finish_transaction(transaction, operations, fault);
     std::error_code error;
     std::filesystem::remove(transactions, error);
   };

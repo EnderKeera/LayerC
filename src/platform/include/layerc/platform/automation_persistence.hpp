@@ -31,6 +31,9 @@ public:
     std::optional<layerc::core::TimePoint> due;
     std::optional<std::string> state_load_error;
     std::optional<std::string> checkpoint_error;
+    // The last write found no owner in the store. A session that still runs
+    // tries again with its next change: a replaced file is absent for a moment.
+    bool retired{};
 
     [[nodiscard]] bool pending() const noexcept { return due.has_value(); }
   };
@@ -52,13 +55,13 @@ public:
 
   // Writes every due entry (`force`: every pending one), or only `only`.
   // Returns the paths whose values are now durable. Entries whose profile or
-  // automation is gone from the store are dropped: no retry and no fault.
+  // automation is gone from the store are settled: no retry and no fault.
   std::vector<std::filesystem::path>
   checkpoint(layerc::core::TimePoint now, bool force = false,
              const std::filesystem::path *only = nullptr);
 
   // Forgets settled entries whose path is not live; pending ones stay until
-  // their write succeeds or their owner is gone.
+  // their write succeeds or their profile file is gone.
   void retain(std::span<const std::filesystem::path> live);
 
   [[nodiscard]] const Entry *find(const std::filesystem::path &path) const;

@@ -13,6 +13,7 @@
 #include "test_support.hpp"
 
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <future>
 #include <iostream>
@@ -247,6 +248,40 @@ void the_lock_file_is_reserved_and_checked() {
          "a link in its place is refused, not followed");
 }
 
+bool run_icacls(const std::filesystem::path &directory, const std::wstring &change) {
+  return _wsystem((L"icacls \"" + directory.wstring() + L"\" " + change + L" >nul")
+                      .c_str()) == 0;
+}
+
+void a_read_only_store_still_opens() {
+  const Fixture fixture;
+  if (!fixture.ready) return;
+  const auto lock_file = fixture.store / "_transactions.lock";
+  expect(platform::recover_profile_transactions(fixture.store).ok() &&
+             SetFileAttributesW(lock_file.c_str(), FILE_ATTRIBUTE_READONLY) != FALSE,
+         "the lock file is made read-only");
+  expect(platform::recover_profile_transactions(fixture.store).ok(),
+         "a read-only lock file can still be locked");
+  {
+    const Holder holder(fixture.store, fixture.signals, L"--hold");
+    const auto roots = platform::profile_transaction_scope(fixture.store);
+    expect(holder.holding() && !TransactionFileLock(*roots, 100ms).locked(),
+           "it still excludes another process");
+  }
+  SetFileAttributesW(lock_file.c_str(), FILE_ATTRIBUTE_NORMAL);
+
+  if (!expect(run_icacls(fixture.other, L"/deny *S-1-1-0:(WD,AD)"),
+              "creating files in the other store is denied"))
+    return;
+  expect(platform::recover_profile_transactions(fixture.other).ok(),
+         "a store that may only be read opens without a lock file");
+  expect(platform::commit_profile_transaction(
+             fixture.other, writes(fixture.other / "game.json", "no"))
+                 .failure == ProfileWriteError::io_failed,
+         "a write there fails, and not because the store is busy");
+  (void)run_icacls(fixture.other, L"/remove:d *S-1-1-0");
+}
+
 } // namespace
 
 int main(const int argc, char *argv[]) {
@@ -265,5 +300,6 @@ int main(const int argc, char *argv[]) {
       LAYERC_TEST_CASE(a_killed_owner_is_recovered),
       LAYERC_TEST_CASE(session_local_names_are_not_involved),
       LAYERC_TEST_CASE(the_lock_file_is_reserved_and_checked),
+      LAYERC_TEST_CASE(a_read_only_store_still_opens),
   });
 }
