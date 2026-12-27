@@ -272,6 +272,36 @@ void options_dialog_actions_and_descriptions() {
          "Cancel closes without writing the edited row");
 }
 
+void winget_copy_keeps_the_update_choice() {
+  const SettingsFixture fixture;
+  if (!expect(fixture.ready(), "isolate registry and profile store")) return;
+  expect(!editor::editor_updated_by_winget(), "a build folder is not a winget package");
+  std::optional<editor::EditorOptions> committed;
+  editor::OptionsWindow dialog(
+      {.launcher_updates = true}, {}, 640,
+      [&](const editor::EditorOptions &options) -> std::optional<std::string_view> {
+        committed = options;
+        return std::nullopt;
+      },
+      {}, {}, true, nullptr, true);
+  auto *updates =
+      dynamic_cast<Fl_Check_Button *>(child(dialog, "Install &updates when LayerC starts"));
+  auto *visual = dynamic_cast<Fl_Check_Button *>(child(dialog, "Enable &visual recognition"));
+  auto *apply = child(dialog, "&Apply");
+  if (!expect(updates && visual && apply, "a winget copy still lists every option")) return;
+  expect(!updates->active() && updates->value() == 0,
+         "a winget copy shows its own updates as off and unavailable");
+  expect(editor::accessibility::accessible_description(*updates) ==
+             "winget manages this copy; run winget upgrade to update it.",
+         "the disabled check box says why");
+  expect(!apply->active(), "the stored update choice is not an unsaved change");
+  visual->value(0);
+  visual->do_callback();
+  apply->do_callback();
+  expect(committed && !committed->visual_recognition && committed->launcher_updates,
+         "saving another option keeps the stored update choice");
+}
+
 void text_scale_startup_and_keys() {
   const SettingsFixture fixture;
   if (!expect(fixture.ready(), "isolate registry and profile store")) return;
@@ -507,6 +537,7 @@ int main(const int argc, char **argv) {
       LAYERC_TEST_CASE(startup_migrates_legacy_appearance),
       LAYERC_TEST_CASE(options_store),
       LAYERC_TEST_CASE(options_dialog_actions_and_descriptions),
+      LAYERC_TEST_CASE(winget_copy_keeps_the_update_choice),
       LAYERC_TEST_CASE(capture_exclusion_on_existing_and_new_windows),
       LAYERC_TEST_CASE(capture_exclusion_failure_and_recovery),
       LAYERC_TEST_CASE(text_scale_startup_and_keys),

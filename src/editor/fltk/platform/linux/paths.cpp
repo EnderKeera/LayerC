@@ -64,6 +64,8 @@ bool verify_editor_window_capture(Fl_Window &) { return false; }
 
 bool editor_options_supported() noexcept { return false; }
 
+bool editor_updated_by_winget() { return false; }
+
 EditorOptionsLoad load_editor_options(bool) { return {}; }
 
 void notify_editor_options_reload() {}

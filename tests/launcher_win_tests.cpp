@@ -5,6 +5,8 @@
 #include "launcher_win_support.hpp"
 #include "test_support.hpp"
 
+#include "layerc/platform/winget_package.hpp"
+
 #include <windows.h>
 
 #include <algorithm>
@@ -121,7 +123,7 @@ void updates_require_explicit_opt_in() {
 }
 
 void winget_package_folders_are_recognized() {
-  using launcher::win32::managed_by_winget;
+  using platform::managed_by_winget;
   test::TempDirectory directory("layerc-launcher-winget");
   const auto package = directory.path() / L"WinGet" / L"Packages" / L"LayerC_source";
   test::write_file(package / L"layerc.exe", "stub");

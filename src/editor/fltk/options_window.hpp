@@ -24,7 +24,8 @@ public:
   // The explicit capability lets kit fixtures exercise the Windows group on Linux.
   OptionsWindow(const EditorOptions &initial, const EditorAppearance &appearance, int work_width,
                 Commit commit, Applied applied, Failed failed,
-                bool behavior = editor_options_supported(), EditorApp *app = nullptr);
+                bool behavior = editor_options_supported(), EditorApp *app = nullptr,
+                bool winget_copy = editor_updated_by_winget());
   void show() override;
   void hide() override;
   void refresh_capture_warning();

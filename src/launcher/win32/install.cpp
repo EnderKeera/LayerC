@@ -109,20 +109,6 @@ void discard_stages(const std::vector<LauncherFile> &files) {
 
 } // namespace
 
-bool managed_by_winget(const fs::path &program) {
-  std::error_code error;
-  const auto resolved = fs::canonical(program, error);
-  const auto folder = (error ? program : resolved).parent_path();
-  const std::vector<fs::path> parts(folder.begin(), folder.end());
-  const auto named = [](const fs::path &part, const wchar_t *name) {
-    return CompareStringOrdinal(part.c_str(), -1, name, -1, TRUE) == CSTR_EQUAL;
-  };
-  // The package's own folder must follow, so index + 2 has to exist.
-  for (std::size_t index = 0; index + 2 < parts.size(); ++index)
-    if (named(parts[index], L"WinGet") && named(parts[index + 1], L"Packages")) return true;
-  return false;
-}
-
 std::wstring quoted(const fs::path &path) { return L"\"" + path.wstring() + L"\""; }
 
 bool same_contents(const fs::path &left, const fs::path &right) {

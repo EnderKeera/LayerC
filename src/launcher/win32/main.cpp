@@ -24,6 +24,7 @@
 
 #include "layerc/launcher/release_key.hpp"
 #include "layerc/launcher/update_engine.hpp"
+#include "layerc/platform/winget_package.hpp"
 
 #include <windows.h>
 
@@ -342,7 +343,7 @@ int finish_uninstall(Options &options, const win32::RegistryKeys &keys,
 int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPWSTR tail, _In_ int) {
   SetErrorMode(0); // a delegating launcher passes on its own mode
   leave_install_folder();
-  if (const auto self = module_path(); win32::managed_by_winget(self))
+  if (const auto self = module_path(); layerc::platform::managed_by_winget(self))
     return launch_winget_copy(self);
   const auto paths = win32::default_install_paths();
 

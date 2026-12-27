@@ -22,6 +22,8 @@ struct EditorOptionsLoad {
 
 // Availability of the Behavior & capture group, not the Interface settings.
 [[nodiscard]] bool editor_options_supported() noexcept;
+// Whether winget installed this copy, which then never updates itself.
+[[nodiscard]] bool editor_updated_by_winget();
 void select_editor_text_scale(int percent);
 [[nodiscard]] EditorOptionsLoad load_editor_options(bool editor_capture_exclusion);
 void notify_editor_options_reload();

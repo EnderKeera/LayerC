@@ -36,6 +36,7 @@ constexpr auto capture_hint =
     "or input-method candidate windows.";
 constexpr auto updates_hint =
     "The launcher checks GitHub for a signed release before it starts LayerD.";
+constexpr auto winget_updates_hint = "winget manages this copy; run winget upgrade to update it.";
 
 std::string capture_hint_with_warning(const std::string_view warning) {
   if (warning.empty()) return capture_hint;
@@ -52,7 +53,8 @@ static_assert(themes.size() == static_cast<std::size_t>(EditorTheme::count));
 
 class OptionsWindow::Content final : public Fl_Group, public kit::DialogContent {
 public:
-  Content(OptionsWindow &owner, const bool behavior) : Fl_Group(0, 0, 0, 0) {
+  Content(OptionsWindow &owner, const bool behavior, const bool winget_copy)
+      : Fl_Group(0, 0, 0, 0) {
     const int height = metric(Metric::control_height);
     const auto changed =
         +[](Fl_Widget *, void *data) { static_cast<OptionsWindow *>(data)->changed_option(); };
@@ -96,7 +98,8 @@ public:
                            {capture_hint_with_warning(capture_exclusion_incomplete),
                             capture_hint_with_warning(capture_exclusion_not_cleared)});
       updates = check(*behavior_, updates_label);
-      behavior_->hint(*updates, updates_hint);
+      behavior_->hint(*updates, winget_copy ? winget_updates_hint : updates_hint);
+      if (winget_copy) updates->deactivate();
       behavior_->end();
     }
     end();
@@ -156,9 +159,11 @@ public:
   [[nodiscard]] int percent() const {
     return text_scale_choices[static_cast<std::size_t>(scale->value())];
   }
-  [[nodiscard]] EditorOptions options() const {
+  // A winget copy shows updates as off but keeps the stored choice, which an
+  // installed copy of the same user shares.
+  [[nodiscard]] EditorOptions options(const EditorOptions &saved) const {
     return {visual->value() != 0, overlays->value() != 0, editor->value() != 0,
-            updates->value() != 0};
+            updates->active() ? updates->value() != 0 : saved.launcher_updates};
   }
 
   EditorChoice *scale{}, *theme{};
@@ -187,11 +192,11 @@ private:
 
 OptionsWindow::OptionsWindow(const EditorOptions &initial, const EditorAppearance &appearance,
                              const int work_width, Commit commit, Applied applied, Failed failed,
-                             const bool behavior, EditorApp *app)
+                             const bool behavior, EditorApp *app, const bool winget_copy)
     : DialogWindow(1, 1, title), app_(app), saved_options_(initial), saved_appearance_(appearance),
       saved_scale_(current_editor_text_scale()), saved_advanced_(app && app->advanced_shown()),
       commit_(std::move(commit)), applied_(std::move(applied)), failed_(std::move(failed)) {
-  content_ = new Content(*this, behavior);
+  content_ = new Content(*this, behavior, winget_copy);
   refresh_capture_warning();
   auto &buttons = *new kit::ButtonRow;
   const auto action = [&](const char *label, Fl_Callback *callback) {
@@ -248,7 +253,7 @@ void OptionsWindow::reset_draft() {
     content_->visual->value(saved_options_.visual_recognition);
     content_->overlays->value(saved_options_.overlay_capture_exclusion);
     content_->editor->value(saved_options_.editor_capture_exclusion);
-    content_->updates->value(saved_options_.launcher_updates);
+    content_->updates->value(content_->updates->active() && saved_options_.launcher_updates);
   }
   apply_->deactivate();
 }
@@ -257,7 +262,7 @@ void OptionsWindow::changed_option() {
   draft_.theme = themes[static_cast<std::size_t>(content_->theme->value())];
   if (draft_ != saved_appearance_ || saved_scale_ != content_->percent() ||
       saved_advanced_ != (content_->advanced->value() != 0) ||
-      (content_->visual && saved_options_ != content_->options()))
+      (content_->visual && saved_options_ != content_->options(saved_options_)))
     apply_->activate();
   else
     apply_->deactivate();
@@ -278,7 +283,7 @@ bool OptionsWindow::apply() {
   if (!apply_->active()) return true;
   const bool advanced = content_->advanced->value() != 0;
   const int scale = content_->percent();
-  const auto options = content_->visual ? content_->options() : saved_options_;
+  const auto options = content_->visual ? content_->options(saved_options_) : saved_options_;
   const bool colors = draft_ != saved_appearance_;
   const bool replace = colors && app_ && !app_->appearance_error_.empty();
   if (replace &&

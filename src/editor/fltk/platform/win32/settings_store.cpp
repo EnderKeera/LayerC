@@ -5,6 +5,8 @@
 #include "layerc/platform/platform_events.hpp"
 #include "layerc/platform/native_theme.hpp"
 #include "layerc/platform/text.hpp"
+#include "layerc/platform/window_query.hpp"
+#include "layerc/platform/winget_package.hpp"
 
 namespace layerc::editor {
 namespace {
@@ -157,6 +159,10 @@ int load_editor_text_scale() {
 }
 
 bool editor_options_supported() noexcept { return true; }
+
+bool editor_updated_by_winget() {
+  return platform::managed_by_winget(platform::sibling_image_path(L"layere.exe"));
+}
 
 EditorOptionsLoad load_editor_options(const bool capture_exclusion) {
   using platform::BoolSetting;

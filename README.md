@@ -191,7 +191,8 @@ a first build.
 The preference is `HKCU\Software\LayerC\Updates` (REG_DWORD); a nonzero value
 opts in, zero or deleting the value opts out. The Windows editor sets it from
 Tools > Options > **Install updates when LayerC starts**, which reads an unset
-or unreadable value as off. In PowerShell:
+or unreadable value as off. In a winget copy that box is disabled and the stored
+value is kept. In PowerShell:
 
 ```powershell
 # Opt in for subsequent launches

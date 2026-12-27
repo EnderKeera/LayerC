@@ -240,7 +240,7 @@ if(WIN32)
         src/launcher/win32/install.cpp
         src/launcher/win32/bootstrap.cpp
         src/launcher/win32/uninstall.cpp)
-    # Only the header-only handle owner comes from the platform layer.
+    # Only header-only helpers come from the platform layer.
     target_include_directories(layerc_launcher_win PUBLIC
         src/launcher/win32 src/platform/win32/include)
     target_link_libraries(layerc_launcher_win PUBLIC
