@@ -20,6 +20,12 @@ struct InstallPaths {
 
 [[nodiscard]] std::optional<InstallPaths> default_install_paths();
 
+// Whether `program` lies in a package folder of winget, which then owns its
+// updates and removal: <root>\WinGet\Packages\<package>\..., the per-user and
+// the all-users default. Links are followed first. A package root the user
+// moved elsewhere in winget's settings is not recognized.
+[[nodiscard]] bool managed_by_winget(const std::filesystem::path &program);
+
 // `path` in double quotes, for a command line.
 [[nodiscard]] std::wstring quoted(const std::filesystem::path &path);
 

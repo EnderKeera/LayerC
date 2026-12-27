@@ -166,6 +166,12 @@ starts the old or the new build. If the build's launcher cannot run or comes
 from a version before this handover, the installed one does the work itself.
 Autostart is a separate opt-in (`--autostart=on|off`).
 
+A `layerc.exe` in a winget package folder (`WinGet\Packages\<package>`) only
+starts the `layerd.exe` beside it. winget owns that folder, so this copy never
+checks for updates and refuses `--install`, `--uninstall`, `--rollback` and
+`--autostart`. A package folder moved elsewhere in winget's settings is not
+recognized.
+
 Uninstalling from Windows Settings, or with `--uninstall`, asks whether to
 delete your profiles and settings too. If the shortcut, autostart or anything
 you chose to delete cannot be removed, it names what is left and keeps the

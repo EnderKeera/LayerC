@@ -120,6 +120,29 @@ void updates_require_explicit_opt_in() {
   RegCloseKey(settings);
 }
 
+void winget_package_folders_are_recognized() {
+  using launcher::win32::managed_by_winget;
+  test::TempDirectory directory("layerc-launcher-winget");
+  const auto package = directory.path() / L"WinGet" / L"Packages" / L"LayerC_source";
+  test::write_file(package / L"layerc.exe", "stub");
+  test::write_file(package / L"bin" / L"layerc.exe", "stub");
+  expect(managed_by_winget(package / L"layerc.exe"), "a winget package is recognized");
+  expect(managed_by_winget(package / L"bin" / L"layerc.exe"),
+         "a folder inside a winget package is recognized");
+  expect(managed_by_winget(L"C:\\Program Files\\winget\\PACKAGES\\LayerC\\layerc.exe"),
+         "folder names compare without case, also for a missing file");
+
+  expect(!managed_by_winget(L"C:\\Users\\a\\AppData\\Local\\Programs\\LayerC\\layerc.exe"),
+         "the per-user install is not a winget package");
+  expect(!managed_by_winget(L"C:\\WinGet\\Packages\\layerc.exe"),
+         "a program directly in the package root belongs to no package");
+  expect(!managed_by_winget(L"C:\\WinGet\\Other\\Packages\\LayerC\\layerc.exe"),
+         "the two folders must follow each other");
+  expect(!managed_by_winget(L"C:\\MyWinGet\\Packages\\LayerC\\layerc.exe"),
+         "folder names must match completely");
+  expect(!managed_by_winget({}), "an unknown program path is not a winget package");
+}
+
 void shortcut_points_at_the_launcher() {
   test::TempDirectory directory("layerc-launcher-lnk");
   const auto target = directory.path() / L"layerc.exe";
@@ -332,6 +355,7 @@ void cleaning_up_removes_only_launcher_leftovers() {
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(bcrypt_verifies_openssl_signatures),
                  LAYERC_TEST_CASE(registration_round_trips),
                  LAYERC_TEST_CASE(updates_require_explicit_opt_in),
+                 LAYERC_TEST_CASE(winget_package_folders_are_recognized),
                  LAYERC_TEST_CASE(shortcut_points_at_the_launcher),
                  LAYERC_TEST_CASE(launcher_copies_carry_their_runtime),
                  LAYERC_TEST_CASE(an_installed_launcher_is_never_replaced),

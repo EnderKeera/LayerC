@@ -13,6 +13,9 @@
 // The installed copy is what the shortcut, autostart and uninstall entry start.
 // It is never replaced: it hands each launch to the launcher of the active
 // build and does the work itself only when that one cannot run.
+//
+// A copy in a winget package folder only starts the layerd beside it: winget
+// owns that folder, so the launcher never installs, updates or removes there.
 
 #include "bootstrap.hpp"
 #include "install.hpp"
@@ -139,6 +142,12 @@ void show_error(const std::wstring &message) {
   MessageBoxW(nullptr, message.c_str(), title, MB_OK | MB_ICONERROR);
 }
 
+int show_usage() {
+  show_error(L"Usage: layerc.exe [--offline] [--install] [--uninstall] [--rollback] "
+             L"[--autostart=on|off]");
+  return 64;
+}
+
 bool instance_running(const wchar_t *name) {
   const HANDLE mutex = OpenMutexW(SYNCHRONIZE, FALSE, name);
   if (mutex == nullptr) return false;
@@ -254,6 +263,23 @@ int launch(const Options &options, const win32::RegistryKeys &keys,
   return 0;
 }
 
+// Touches neither the network nor the per-user install, which may exist beside
+// the winget package and is not this copy's to change.
+int launch_winget_copy(const fs::path &self) {
+  const auto options = parse_options();
+  if (!options) return show_usage();
+  if (options->install || options->uninstall || options->rollback || options->autostart) {
+    show_error(L"winget manages this copy of LayerC, so this option is not available.\n\n"
+               L"To update or remove LayerC, use winget upgrade or winget uninstall.");
+    return 1;
+  }
+  if (instance_running(daemon_mutex)) return 0;
+  const auto daemon = self.parent_path() / L"layerd.exe";
+  if (start_process(daemon)) return 0;
+  show_error(L"LayerC could not be started from " + daemon.wstring());
+  return 1;
+}
+
 int uninstall(const win32::RegistryKeys &keys, const win32::InstallPaths &paths,
               layerc::platform::OwnedHandle &guard) {
   if (instance_running(daemon_mutex)) {
@@ -316,6 +342,8 @@ int finish_uninstall(Options &options, const win32::RegistryKeys &keys,
 int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPWSTR tail, _In_ int) {
   SetErrorMode(0); // a delegating launcher passes on its own mode
   leave_install_folder();
+  if (const auto self = module_path(); win32::managed_by_winget(self))
+    return launch_winget_copy(self);
   const auto paths = win32::default_install_paths();
 
   // Before anything else, options included: the active build's launcher may be
@@ -331,11 +359,7 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPWSTR tail, _In_ i
   }
 
   auto options = parse_options();
-  if (!options) {
-    show_error(L"Usage: layerc.exe [--offline] [--install] [--uninstall] [--rollback] "
-               L"[--autostart=on|off]");
-    return 64;
-  }
+  if (!options) return show_usage();
   if (!paths) {
     show_error(L"The per-user program folders could not be found.");
     return 1;
