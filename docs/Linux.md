@@ -999,9 +999,10 @@ The sandbox keeps private XDG roots under `~/.var/app/io.github.EnderKeera.Layer
 and its socket under the per-app `XDG_RUNTIME_DIR` — intentionally separate
 from the native store/socket. Host shell redirection is the file bridge in
 and out of the sandbox. Flatpak PID isolation can hide host executable paths;
-a profile that specifies `executableName` or `executablePath` then does not
-match (fields are conjunctive and never fall back), so Flatpak-only profiles
-should identify the game by `windowClass`/`windowTitle`.
+a profile that specifies `executableName`, `executablePath` or
+`executablePathContains` then does not match (fields are conjunctive and never
+fall back), so Flatpak-only profiles should identify the game by
+`windowClass`/`windowTitle`.
 
 CI builds the manifest and runs daemon/control/X11 and editor smokes under
 Xvfb. A physical

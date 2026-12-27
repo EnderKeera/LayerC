@@ -529,6 +529,30 @@ on Linux and case-folded on Windows, `windowClass` and `windowTitle` as
 case-folded substrings), so the sample above needs both `game.exe` and a title
 containing "Game Window". A profile with no identity field never matches.
 
+`executablePathContains` narrows `executableName` to a folder, so a profile
+keeps matching when the game moves to another drive or PC:
+
+```json
+"game": {
+  "executableName": "game.exe",
+  "executablePathContains": "steamapps/common/Sample Game"
+}
+```
+
+The folder names must appear whole and next to each other above the
+executable: `Sample Game` does not match `Sample Game 2`, and the file name
+does not count. Case is ignored on Windows and must match on Linux. LayerC
+stores `/` between folders, and matches either separator in a Windows path. The
+field needs `executableName`; if `executablePath` is also set, both must hold.
+Versions before 2.8.0 load such a profile but ignore this field, so there the
+other fields alone decide.
+
+A game that runs through Wine or Proton on Linux has two identities: the Wine
+loader and the Windows program it was started with. Either one can match, but
+every executable field must hold for the same one, so a profile made on Windows
+with a name and a folder also works there when the folder names have the same
+case. LayerC reads the program from `/proc/<pid>/cmdline`.
+
 Keyboard `code` values are Win32 virtual-key codes on both platforms
 (`16` is Shift, `69` is E), so this binding fires on Shift+E. The schema-4
 example requires the empty `modules`, `cooldownGroups`, and `hidBindings`
