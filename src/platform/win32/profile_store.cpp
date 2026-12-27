@@ -3,6 +3,8 @@
 #include "layerc/platform/win32_handle.hpp"
 #include "../profile_store_layout.hpp"
 
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include <shlobj.h>
@@ -51,7 +53,19 @@ std::filesystem::path profile_layout_final_path(
       file.get(), buffer.data(), static_cast<DWORD>(buffer.size()),
       FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
   if (length == 0 || length >= buffer.size()) return {};
-  return std::filesystem::path(std::wstring(buffer.data(), length));
+  const std::wstring_view text(buffer.data(), length);
+  // The ordinary spelling where one can be opened: libstdc++ does not know the
+  // \\?\ prefix and would normalize it into a path that names nothing.
+  constexpr std::wstring_view prefix = L"\\\\?\\";
+  constexpr std::wstring_view unc_prefix = L"\\\\?\\UNC\\";
+  if (text.size() < MAX_PATH) {
+    if (text.starts_with(unc_prefix))
+      return std::filesystem::path(
+          L"\\\\" + std::wstring(text.substr(unc_prefix.size())));
+    if (text.starts_with(prefix))
+      return std::filesystem::path(text.substr(prefix.size()));
+  }
+  return std::filesystem::path(text);
 }
 
 bool signal_profile_reload() {

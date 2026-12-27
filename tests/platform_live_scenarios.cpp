@@ -18,6 +18,7 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <type_traits>
 #include <variant>
 #include <vector>
@@ -515,6 +516,11 @@ void platform_profile_writes() {
   expect(canonical ==
              layerc::platform::canonical_profile_key(differently_cased),
          "canonical profile keys should ignore Windows path casing");
+  const auto named = layerc::platform::path_from_utf8(canonical);
+  std::error_code key_error;
+  expect(named.has_value() &&
+             std::filesystem::equivalent(*named, path, key_error) && !key_error,
+         "a canonical profile key is a path to its profile");
 
   const HANDLE locked_backup =
       CreateFileW(backup.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
