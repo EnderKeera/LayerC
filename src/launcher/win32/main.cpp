@@ -365,7 +365,11 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPWSTR tail, _In_ i
     if (options->offline) arguments += L"--offline ";
     if (options->rollback) arguments += L"--rollback ";
     guard.reset();
-    return start_process(paths->launcher, arguments) ? 0 : 1;
+    if (start_process(paths->launcher, arguments)) return 0;
+    show_error(L"The installed LayerC could not be started:\n" + paths->launcher.wstring() +
+               L"\n\nTo replace it, run this download with --uninstall, choose No to keep "
+               L"your profiles, and then start the download again.");
+    return 1;
   }
   if (!installed && !install_self(*paths)) {
     show_error(L"LayerC could not be copied to " + paths->root.wstring());

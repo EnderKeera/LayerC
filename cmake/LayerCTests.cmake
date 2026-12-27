@@ -711,6 +711,7 @@ if(WIN32)
     layerc_add_test(layerc_daemon_runtime_tests
         SOURCES tests/daemon_runtime_services_tests.cpp
             tests/daemon_owner_tests.cpp
+            tests/daemon_owner_lifecycle_tests.cpp
         LINK layerc_daemon_windows WIN32 TIMEOUT 30)
     target_include_directories(layerc_daemon_runtime_tests PRIVATE src/daemon)
 

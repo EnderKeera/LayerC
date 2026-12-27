@@ -101,4 +101,14 @@ private:
   UINT_PTR id_;
 };
 
+// Shows a popup menu and returns once it closes; `open` is set meanwhile.
+inline void track_menu(const HMENU menu, const UINT flags, const POINT at,
+                       const HWND owner, const UINT_PTR maintenance_timer,
+                       bool &open) noexcept {
+  const ModalMaintenance maintenance(owner, maintenance_timer);
+  open = true;
+  TrackPopupMenu(menu, flags, at.x, at.y, 0, owner, nullptr);
+  open = false;
+}
+
 } // namespace layerc::daemon

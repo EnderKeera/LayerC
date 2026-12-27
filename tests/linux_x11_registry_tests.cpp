@@ -670,6 +670,71 @@ void test_registry_deleted_profile_leaves_no_state() {
   registry.stop_sessions(MonotonicClock::now());
 }
 
+// The profile is deleted and stored again before the daemon reloads, so the
+// reload finds the same id at the same path.
+void test_registry_recreated_profile_starts_over() {
+  using layerc::test::expect;
+  const InputEvent press{{InputDevice::keyboard, 18, 0}, true};
+  const auto scan = active_scan();
+  const auto count_is = [](const layerc::daemon::SessionRegistry &registry,
+                           const std::int64_t value) {
+    return registry.automation_count() == 1 &&
+           registry.sessions().front().automation.runtime()->snapshot()
+                   .variables.at("count") == AutomationValue(value);
+  };
+  for (const bool dirty : {false, true})
+    for (const bool edited : {false, true}) {
+      layerc::test::TempDirectory temp{"layerc-registry-recreation"};
+      layerc::test::ScopedEnvironment config{"XDG_CONFIG_HOME", temp.path() / "config"};
+      layerc::test::ScopedEnvironment data{"XDG_DATA_HOME", temp.path() / "data"};
+      const auto roots = layerc::platform::profile_store_roots();
+      if (!expect(config.applied() && data.applied() &&
+                      layerc::platform::ensure_profile_store_roots(roots),
+                  "recreation store is available"))
+        return;
+      const auto path = roots.config_profiles / "recreated.json";
+      const auto base = base_profile("recreated");
+      auto automation = automation_profile(base, AutomationEventKind::input_pressed);
+      auto stopping = automation.automations.front().rules.front();
+      stopping.id = "stopping";
+      stopping.event = AutomationEventKind::session_stopping;
+      stopping.source_filter.clear();
+      automation.automations.front().rules.push_back(std::move(stopping));
+      const auto store = [&] {
+        return expect(layerc::platform::write_profile_bundle(
+                          path, layerc::test::storable_profile(base), std::nullopt,
+                          automation).ok(),
+                      "the profile is stored");
+      };
+      if (!store() ||
+          !expect(layerc::platform::write_automation_state(
+                      path, automation, {{"count", AutomationValue(std::int64_t{40})}}).ok(),
+                  "the profile has stored state"))
+        return;
+      StoredProfile source{path, base};
+      layerc::daemon::SessionRegistry registry;
+      registry.configure(std::span{&source, 1});
+      registry.refresh(scan);
+      if (!expect(count_is(registry, 40), "the session starts from the stored state")) return;
+      if (dirty) (void)registry.sessions().front().feed(press, MonotonicClock::now());
+      if (!expect(layerc::platform::commit_profile_transaction(
+                      roots,
+                      [&](std::vector<layerc::platform::ProfileFileMutation> &mutations) {
+                        return layerc::platform::plan_profile_deletion(path, mutations);
+                      }).ok(),
+                  "the profile is deleted") ||
+          !store())
+        return;
+      if (edited) source.profile.name = "Edited";
+      registry.configure(std::span{&source, 1});
+      registry.refresh(scan);
+      expect(count_is(registry, 0) && registry.pending_checkpoint_count() == 0 &&
+                 !std::filesystem::exists(layerc::platform::automation_state_path(path)),
+             "the new profile does not get the deleted values");
+      registry.stop_sessions(MonotonicClock::now());
+    }
+}
+
 void test_status_diagnostic_bound() {
   using layerc::test::expect;
   std::vector<std::string> faults(1024, std::string(1024, 'x'));
@@ -862,5 +927,6 @@ void test_registry_trace_lifetime() {
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(test_registry_automation_only_and_health),
                  LAYERC_TEST_CASE(test_registry_fresh_admission_state),
                  LAYERC_TEST_CASE(test_registry_deleted_profile_leaves_no_state),
+                 LAYERC_TEST_CASE(test_registry_recreated_profile_starts_over),
                  LAYERC_TEST_CASE(test_status_diagnostic_bound),
                  LAYERC_TEST_CASE(test_registry_trace_lifetime))

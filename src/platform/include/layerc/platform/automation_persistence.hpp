@@ -34,6 +34,8 @@ public:
     // The last write found no owner in the store. A session that still runs
     // tries again with its next change: a replaced file is absent for a moment.
     bool retired{};
+    // The store held this entry's state when it was last read or written.
+    bool stored{};
 
     [[nodiscard]] bool pending() const noexcept { return due.has_value(); }
   };
@@ -59,6 +61,13 @@ public:
   std::vector<std::filesystem::path>
   checkpoint(layerc::core::TimePoint now, bool force = false,
              const std::filesystem::path *only = nullptr);
+
+  // Call at an explicit reload, before any session is kept or stopped. State
+  // that was stored and is gone was deleted with its profile, so a profile now
+  // at that path is a new one, even with the same id. Forgets such entries and
+  // returns their paths: their sessions must end, and what those still publish
+  // is ignored.
+  [[nodiscard]] std::vector<std::filesystem::path> forget_replaced();
 
   // Forgets settled entries whose path is not live; pending ones stay until
   // their write succeeds or their profile file is gone.

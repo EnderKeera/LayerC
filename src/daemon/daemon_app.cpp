@@ -260,13 +260,8 @@ void DaemonApp::show_tray_menu() {
   POINT cursor{};
   GetCursorPos(&cursor);
   SetForegroundWindow(window_);
-  {
-    const ModalMaintenance maintenance(window_, modal_maintenance_timer);
-    menu_open_ = true;
-    TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_LEFTALIGN,
-                   cursor.x, cursor.y, 0, window_, nullptr);
-    menu_open_ = false;
-  }
+  track_menu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_LEFTALIGN, cursor,
+             window_, modal_maintenance_timer, menu_open_);
   DestroyMenu(menu);
 }
 

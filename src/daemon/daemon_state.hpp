@@ -377,6 +377,7 @@ public:
 
 private:
   friend class IsolatedVisualCaptureService;
+  friend struct VisualCaptureRuntimeTestAccess;
   [[nodiscard]] layerc::runtime::ServiceReconcileResult
   reconcile_runtime(const layerc::runtime::CapabilityDemand &demand,
                     layerc::core::VisualRuntime runtime);

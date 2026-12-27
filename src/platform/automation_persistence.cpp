@@ -12,6 +12,17 @@
 namespace layerc::platform {
 namespace {
 
+// Whether the store holds state for `path`, a recoverable copy included. A
+// file that cannot be examined counts as held: it does not prove a deletion.
+bool state_stored(const std::filesystem::path &path) {
+  const auto state = automation_state_path(path);
+  const auto held = [](const std::filesystem::path &file) {
+    std::error_code error;
+    return std::filesystem::exists(file, error) || error;
+  };
+  return held(state) || held(recovery_backup_path(state));
+}
+
 void load_entry(AutomationPersistence::Entry &entry,
                 const std::filesystem::path &path,
                 const layerc::core::AutomationProfile &profile,
@@ -23,6 +34,7 @@ void load_entry(AutomationPersistence::Entry &entry,
   entry.checkpoint_error.reset();
   entry.state_load_error.reset();
   entry.retired = false;
+  entry.stored = state_stored(path);
   if (state.error.has_value()) {
     entry.state_load_error = path.string() + ": " + state.error->message;
     // The next successful checkpoint rewrites the unreadable store.
@@ -114,10 +126,21 @@ AutomationPersistence::checkpoint(const layerc::core::TimePoint now,
       entry.checkpoint_error.reset();
       entry.state_load_error.reset();
       entry.retired = false;
+      entry.stored = true;
       saved.push_back(path);
     }
   }
   return saved;
+}
+
+std::vector<std::filesystem::path> AutomationPersistence::forget_replaced() {
+  std::vector<std::filesystem::path> replaced;
+  for (const auto &[path, entry] : entries_) {
+    if ((entry.stored || entry.retired) && !state_stored(path))
+      replaced.push_back(path);
+  }
+  for (const auto &path : replaced) entries_.erase(path);
+  return replaced;
 }
 
 void AutomationPersistence::retain(

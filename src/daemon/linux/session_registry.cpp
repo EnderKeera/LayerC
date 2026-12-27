@@ -210,6 +210,9 @@ void SessionRegistry::refresh(const layerc::platform::WindowScan &scan,
   std::vector<InputSession> next;
   visual_diagnostics_.clear();
   matched_automation_diagnostics_.clear();
+  const auto replaced = configuration_changed_
+                            ? persistence_.forget_replaced()
+                            : std::vector<std::filesystem::path>{};
   for (const auto &bundle : configured_) {
     const auto &source = bundle.source;
     const auto &profile = source.profile;
@@ -244,6 +247,7 @@ void SessionRegistry::refresh(const layerc::platform::WindowScan &scan,
           const bool same_target =
               profile.game.global || session.window == window->window;
           return same_target && session.source_path == source.path &&
+                 std::ranges::find(replaced, source.path) == replaced.end() &&
                  session.automation.profile() == profile &&
                  same_visual(session, bundle.visual_profile()) &&
                  same_automation(session, bundle.automation_profile());

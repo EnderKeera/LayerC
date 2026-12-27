@@ -266,6 +266,37 @@ void test_recreated_profile_does_not_inherit() {
          "a new profile with the same id does not get the deleted values");
 }
 
+// The profile was deleted and stored again before the owner reloaded.
+void test_missed_deletion_starts_over() {
+  const TimePoint start = TimePoint{} + 10s;
+  for (const bool unsaved : {false, true}) {
+    const Store store;
+    if (!store.save()) return;
+    AutomationPersistence owner;
+    (void)owner.attach(store.path, counter_profile(), start);
+    owner.publish(store.path, "game", count(3), start);
+    expect(owner.forget_replaced().empty() && owner.pending_count() == 1,
+           "values that were never stored are not taken for deleted ones");
+    if (!expect(owner.checkpoint(start, true).size() == 1 && store.has_state(),
+                "the first profile has stored state"))
+      return;
+    if (unsaved) owner.publish(store.path, "game", count(4), start + 1s);
+    expect(owner.forget_replaced().empty() && owner.find(store.path) != nullptr,
+           "a reload keeps the values of a profile that is still stored");
+    if (!store.remove() || !store.save()) return;
+    expect(owner.forget_replaced() ==
+                   std::vector<std::filesystem::path>{store.path} &&
+               owner.find(store.path) == nullptr && owner.pending_count() == 0,
+           "the deleted profile is told apart from the new one");
+    owner.publish(store.path, "game", count(5), start + 2s);
+    expect(owner.checkpoint(start + 9s, true).empty() && !store.has_state(),
+           "the ended session cannot write into the new profile");
+    expect(owner.attach(store.path, counter_profile(), start + 10s, true)
+               .values.empty(),
+           "the new profile starts without the deleted values");
+  }
+}
+
 void test_replaced_profile_file_keeps_its_session() {
   const Store store;
   if (!store.save()) return;
@@ -333,6 +364,7 @@ int main() {
        test_deleted_profile_leaves_no_state},
       {"test_recreated_profile_does_not_inherit",
        test_recreated_profile_does_not_inherit},
+      {"test_missed_deletion_starts_over", test_missed_deletion_starts_over},
       {"test_replaced_profile_file_keeps_its_session",
        test_replaced_profile_file_keeps_its_session},
       {"test_state_writes_need_their_owner", test_state_writes_need_their_owner},

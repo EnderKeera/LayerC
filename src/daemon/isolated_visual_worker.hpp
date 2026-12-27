@@ -108,6 +108,7 @@ public:
   }
 
 private:
+  friend struct IsolatedVisualWorkerTestAccess;
   bool run_helper(std::string &error);
   void run();
 

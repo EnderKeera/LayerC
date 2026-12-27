@@ -158,7 +158,10 @@ void SessionCoordinator::apply_profile_update(
 void SessionCoordinator::reconcile_profile_sources(std::vector<ProfileSource> loaded) {
   loaded = dedupe_sources(std::move(loaded));
   advance_source_revisions(loaded, session_registry_.sources);
-  const auto recreate_keys = compute_recreate_keys(loaded, session_registry_.sources);
+  auto recreate_keys = compute_recreate_keys(loaded, session_registry_.sources);
+  for (const auto &path : automation_runtime_host_.persistence().forget_replaced())
+    for (const auto &source : loaded)
+      if (source.path == path) recreate_keys.push_back(source.key);
 
   const auto should_recreate = [&](const std::string &key) {
     return std::ranges::find(recreate_keys, key) != recreate_keys.end();
