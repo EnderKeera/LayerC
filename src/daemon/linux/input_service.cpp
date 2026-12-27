@@ -54,7 +54,7 @@ std::vector<std::string> InputService::unavailable() const {
   // A matched timer/visual/overlay session does not require a passive source
   // unless a direct binding or automation input rule can consume an event.
   if (!needed.keyboard && !needed.mouse && !needed.gamepad) return {};
-  // A permission or keymap fault stays visible even when no source attaches.
+  // A permission fault stays visible even when no source attaches.
   for (auto *source : sources_)
     if (!source->input_fault().empty()) return source->input_unavailable(needed);
   return {sources_.empty()

@@ -101,8 +101,7 @@
         "layerc_linux_native_visual_tests",
         "layerc_linux_bus_model_tests",
         "layerc_linux_evdev_input_tests",
-        "layerc_linux_evdev_keymap_tests",
-        "layerc_linux_evdev_us_keymap_tests",
+        "layerc_linux_evdev_codes_tests",
         "layerc_linux_evdev_boundary",
         "layerc_linux_evdev_daemon_tests",
         "layerc_linux_profile_store_tests",
@@ -118,8 +117,7 @@
         "layerc_benchmark_result_tests": "registered only where pwsh is installed; PowerShell is not a Linux build dependency",
         "layerc_linux_wayland_connection_tests": "registered only with the optional wayland-client transport; private failure fixtures, no desktop required",
         "layerc_linux_wayland_registry_tests": "registered only with wayland-client and test-only wayland-server; private protocol server, no desktop required",
-        "layerc_linux_wayland_paint_tests": "registered only with the native Wayland lane (scanner, protocols, cairo, xkbcommon); pure painter, no compositor required",
-        "layerc_linux_wayland_keymap_tests": "registered only with the native Wayland lane and test-only wayland-server; private seat server, no desktop required"
+        "layerc_linux_wayland_paint_tests": "registered only with the native Wayland lane (scanner, protocols, cairo); pure painter, no compositor required"
       }
     },
     "linux-x11": {

@@ -230,7 +230,6 @@ struct DisplayAdapters::Impl {
 #ifdef LAYERC_HAVE_WAYLAND_PROVIDERS
     if (native) {
       if (changed) native->sync();
-      if (native->take_keymap_changed()) evdev.set_keymap(native->keymap());
       // Evaluate every flag so none survives to cause a spurious refresh.
       const bool dirty = std::exchange(native_dirty, false);
       changed = native->take_changed() || dirty || changed;
@@ -435,12 +434,6 @@ void DisplayAdapters::start(layerc::platform::EventLoop &loop, LinuxStatusSnapsh
 #endif
   if (impl_->input.selection == InputSelection::invalid)
     display.reasons.emplace_back("invalid_input_backend");
-#ifdef LAYERC_HAVE_WAYLAND_PROVIDERS
-  if (impl_->native && impl_->selected() == runtime::DisplaySession::wayland) {
-    (void)impl_->native->take_keymap_changed();
-    impl_->evdev.set_keymap(impl_->native->keymap());
-  }
-#endif
   impl_->publish(status);
 }
 void DisplayAdapters::configure_input(const InputOptions &options) {

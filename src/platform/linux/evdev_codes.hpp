@@ -5,17 +5,14 @@
 
 namespace layerc::platform {
 
-// Numeric XKB/X11 keysyms -> profile Win32 VKs. Exact copy of the XI2 table:
-// ASCII letters (uppercased), digits, F1-F24, navigation/keypad, modifiers,
-// locks, and unshifted OEM punctuation. No X11 headers or connection required.
-[[nodiscard]] std::optional<std::uint16_t> keysym_to_vk(std::uint32_t keysym) noexcept;
+// Linux key code to the profile's physical scan code (MakeCode | 0xE000), the
+// result xkb_key_name_to_scan_code gives for the same key on X11. The keyboard
+// layout plays no part. Keys that X11 leaves unmapped have no code here either.
+[[nodiscard]] std::optional<std::uint16_t> evdev_key_to_scan_code(std::uint16_t key) noexcept;
 
-// Exact current XI2 button_to_mouse_code results, NOT a new mouse numbering:
-// LEFT -> X1 -> 1; MIDDLE -> X2 -> 2; RIGHT -> X3 -> 3;
-// SIDE/BACK -> X8 -> 8; EXTRA/FORWARD -> X9 -> 9.
-// REL_WHEEL positive -> X4 -> 6; negative -> X5 -> 7 (handled by input source).
-// Note: current profile validation only accepts mouse codes 1..7. The
-// integrator must reconcile XI2's 8/9 with portable side-button bindings.
+// Profile mouse codes as button_to_mouse_code gives them on X11: left 1, right
+// 2, middle 3, side (back) 4, extra (forward) 5. The input source turns
+// REL_WHEEL into 6 (up) and 7 (down).
 [[nodiscard]] std::optional<std::uint16_t>
 evdev_button_to_mouse_code(std::uint16_t button) noexcept;
 

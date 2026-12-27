@@ -1,5 +1,5 @@
+#include "evdev_codes.hpp"
 #include "evdev_input.hpp"
-#include "keysym_vk.hpp"
 #include "layerc/core/input_matcher.hpp"
 #include "layerc/core/profile.hpp"
 #include "test_support.hpp"
@@ -10,10 +10,6 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-
-#ifdef LAYERC_HAVE_XKBCOMMON
-#include <xkbcommon/xkbcommon.h>
-#endif
 
 #include <algorithm>
 #include <array>
@@ -34,11 +30,12 @@ using layerc::test::expect;
 EvdevDeviceBits keyboard_bits() {
   EvdevDeviceBits bits;
   bits.name = "Synthetic keyboard";
-  constexpr unsigned keys[] = {KEY_A, KEY_B, KEY_C,     KEY_D,     KEY_E,         KEY_F,
-                               KEY_G, KEY_H, KEY_I,     KEY_J,     KEY_K,         KEY_L,
-                               KEY_M, KEY_N, KEY_O,     KEY_P,     KEY_Q,         KEY_R,
-                               KEY_S, KEY_T, KEY_U,     KEY_V,     KEY_W,         KEY_X,
-                               KEY_Y, KEY_Z, KEY_SPACE, KEY_ENTER, KEY_LEFTSHIFT, KEY_RIGHTSHIFT};
+  constexpr unsigned keys[] = {
+      KEY_A,         KEY_B,          KEY_C,       KEY_D,     KEY_E,   KEY_F,     KEY_G,
+      KEY_H,         KEY_I,          KEY_J,       KEY_K,     KEY_L,   KEY_M,     KEY_N,
+      KEY_O,         KEY_P,          KEY_Q,       KEY_R,     KEY_S,   KEY_T,     KEY_U,
+      KEY_V,         KEY_W,          KEY_X,       KEY_Y,     KEY_Z,   KEY_SPACE, KEY_ENTER,
+      KEY_LEFTSHIFT, KEY_RIGHTSHIFT, KEY_NUMLOCK, KEY_PAUSE, KEY_MUTE};
   for (const auto key : keys) bits.keys.set(key);
   return bits;
 }
@@ -125,9 +122,9 @@ struct Fixture {
     backend->entries[name].bits = std::move(bits);
     expect(::mkfifo((temp.path() / name).c_str(), 0600) == 0, "create event FIFO");
   }
-  void create(const std::optional<std::string> &text = std::nullopt) {
+  void create() {
     std::string error;
-    source = EvdevInputSource::create({temp.path(), text}, error, backend);
+    source = EvdevInputSource::create({temp.path()}, error, backend);
     expect(source.has_value() && error.empty(), "create synthetic evdev source");
   }
   void connect(const std::string &name) {
@@ -222,20 +219,36 @@ void test_keyboard_repeat_partial_and_aliases() {
   fixture.send("event0", EV_KEY, KEY_E, 0);
   fixture.send("event0", EV_KEY, KEY_E, 0);
   fixture.send("event0", EV_KEY, KEY_RESERVED, 1);
+  fixture.send("event0", EV_KEY, KEY_MUTE, 1);
   auto result = fixture.poll();
   if (expect(result.events.size() == 2,
              "autorepeat, duplicate transitions, unknown keys ignored")) {
-    expect(event_is(result.events[0], InputDevice::keyboard, 0x45, true), "E press VK");
-    expect(event_is(result.events[1], InputDevice::keyboard, 0x45, false), "E release VK");
+    expect(event_is(result.events[0], InputDevice::keyboard, 0x12, true), "E press");
+    expect(event_is(result.events[1], InputDevice::keyboard, 0x12, false), "E release");
   }
   fixture.send("event0", EV_KEY, KEY_LEFTSHIFT, 1);
   fixture.send("event0", EV_KEY, KEY_RIGHTSHIFT, 1);
   fixture.send("event0", EV_KEY, KEY_LEFTSHIFT, 0);
   fixture.send("event0", EV_KEY, KEY_RIGHTSHIFT, 0);
   result = fixture.poll();
-  if (expect(result.events.size() == 2, "modifier aliases held until both released"))
-    expect(event_is(result.events.back(), InputDevice::keyboard, 0x10, false),
-           "final shift release");
+  if (expect(result.events.size() == 4, "the two Shift keys are separate keys")) {
+    expect(event_is(result.events[0], InputDevice::keyboard, 0x2A, true) &&
+               event_is(result.events[1], InputDevice::keyboard, 0x36, true),
+           "each Shift presses its own scan code");
+    expect(event_is(result.events[2], InputDevice::keyboard, 0x2A, false) &&
+               event_is(result.events[3], InputDevice::keyboard, 0x36, false),
+           "each Shift releases its own scan code");
+  }
+  // Num Lock and Pause share one profile code.
+  fixture.send("event0", EV_KEY, KEY_NUMLOCK, 1);
+  fixture.send("event0", EV_KEY, KEY_PAUSE, 1);
+  fixture.send("event0", EV_KEY, KEY_NUMLOCK, 0);
+  fixture.send("event0", EV_KEY, KEY_PAUSE, 0);
+  result = fixture.poll();
+  if (expect(result.events.size() == 2, "keys with one code are held until both are released"))
+    expect(event_is(result.events.front(), InputDevice::keyboard, 0x45, true) &&
+               event_is(result.events.back(), InputDevice::keyboard, 0x45, false),
+           "one press and the final release");
   input_event input{};
   input.type = EV_KEY;
   input.code = KEY_A;
@@ -247,7 +260,7 @@ void test_keyboard_repeat_partial_and_aliases() {
          "partial event suffix");
   result = fixture.poll();
   expect(result.events.size() == 1 &&
-             event_is(result.events.front(), InputDevice::keyboard, 0x41, true),
+             event_is(result.events.front(), InputDevice::keyboard, 0x1E, true),
          "partial record completed on next readiness");
   expect(fixture.source->poll({}).events.empty(), "only ready descriptors drained");
 }
@@ -259,10 +272,10 @@ void test_mouse_buttons_and_wheel() {
   if (!fixture.source) return;
   fixture.connect("event0");
   constexpr std::pair<std::uint16_t, std::uint16_t> buttons[] = {
-      {BTN_LEFT, 1}, {BTN_MIDDLE, 2}, {BTN_RIGHT, 3},  {BTN_SIDE, 8},
-      {BTN_BACK, 8}, {BTN_EXTRA, 9},  {BTN_FORWARD, 9}};
+      {BTN_LEFT, 1}, {BTN_RIGHT, 2}, {BTN_MIDDLE, 3}, {BTN_SIDE, 4},
+      {BTN_BACK, 4}, {BTN_EXTRA, 5}, {BTN_FORWARD, 5}};
   for (const auto &[raw, code] : buttons) {
-    expect(evdev_button_to_mouse_code(raw) == code, "exact current X button mapping");
+    expect(evdev_button_to_mouse_code(raw) == code, "profile mouse code");
     fixture.send("event0", EV_KEY, raw, 1);
     fixture.send("event0", EV_KEY, raw, 0);
   }
@@ -387,7 +400,7 @@ void test_syn_dropped_resync() {
   fixture.send("event0", EV_SYN, SYN_REPORT, 0);
   auto result = fixture.poll();
   expect(result.events.size() == 1 &&
-             event_is(result.events.front(), InputDevice::keyboard, 0x45, false),
+             event_is(result.events.front(), InputDevice::keyboard, 0x12, false),
          "EVIOCGKEY releases lost E, retains A, never synthesizes unobserved Y press");
   fixture.send("event0", EV_KEY, KEY_A, 0);
   expect(fixture.poll().events.size() == 1, "still-held A remains tracked");
@@ -495,8 +508,7 @@ void test_permission_denied_and_needed_filter() {
   if (child == 0) {
     if (::geteuid() == 0 && (::setgid(65534) != 0 || ::setuid(65534) != 0)) ::_exit(2);
     std::string error;
-    auto source =
-        EvdevInputSource::create({fixture.temp.path(), std::nullopt}, error, fixture.backend);
+    auto source = EvdevInputSource::create({fixture.temp.path()}, error, fixture.backend);
     if (!source) ::_exit(3);
     const auto reasons = source->unavailable({.keyboard = true});
     const bool permission = std::ranges::any_of(reasons, [](const auto &reason) {
@@ -566,47 +578,16 @@ void test_enodev_eof_and_ownership() {
 void test_creation_failures_and_real_backend() {
   layerc::test::TempDirectory temp{"layerc-evdev-create"};
   std::string error;
-  expect(!EvdevInputSource::create({temp.path() / "missing", std::nullopt}, error) &&
-             !error.empty(),
+  expect(!EvdevInputSource::create({temp.path() / "missing"}, error) && !error.empty(),
          "missing device directory gives visible creation error");
-  expect(!EvdevInputSource::create({temp.path(), std::nullopt}, error, nullptr) && !error.empty(),
+  expect(!EvdevInputSource::create({temp.path()}, error, nullptr) && !error.empty(),
          "null backend rejected");
   expect(layerc::test::write_file(temp.path() / "event0", "not evdev"), "non-device regular file");
-  auto source = EvdevInputSource::create({temp.path(), std::nullopt}, error);
+  auto source = EvdevInputSource::create({temp.path()}, error);
   expect(source.has_value() && error.empty() && source->devices().empty(),
          "production ioctl backend ignores ENOTTY nondevices");
 }
 
-void test_german_keyboard_stream() {
-#ifdef LAYERC_HAVE_XKBCOMMON
-  auto *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-  if (!expect(context != nullptr, "XKB context for German stream")) return;
-  xkb_rule_names names{};
-  names.layout = "de";
-  auto *map = xkb_keymap_new_from_names(context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
-  xkb_context_unref(context);
-  if (!expect(map != nullptr, "German keymap names")) return;
-  char *text = xkb_keymap_get_as_string(map, XKB_KEYMAP_FORMAT_TEXT_V1);
-  if (!expect(text != nullptr, "German v1 keymap text")) {
-    xkb_keymap_unref(map);
-    return;
-  }
-  Fixture fixture;
-  fixture.add("event0", keyboard_bits());
-  fixture.create(std::string(text));
-  std::free(text);
-  xkb_keymap_unref(map);
-  if (!fixture.source) return;
-  fixture.connect("event0");
-  fixture.send("event0", EV_KEY, KEY_Y, 1);
-  fixture.send("event0", EV_KEY, KEY_Y, 0);
-  const auto result = fixture.poll();
-  expect(result.events.size() == 2 &&
-             event_is(result.events[0], InputDevice::keyboard, 0x5A, true) &&
-             event_is(result.events[1], InputDevice::keyboard, 0x5A, false),
-         "German KEY_Y delivers VK_Z press/release");
-#endif
-}
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(test_classification_and_flags),
@@ -619,5 +600,4 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(test_classification_and_flags),
                  LAYERC_TEST_CASE(test_inotify_move_and_attrib),
                  LAYERC_TEST_CASE(test_permission_denied_and_needed_filter),
                  LAYERC_TEST_CASE(test_enodev_eof_and_ownership),
-                 LAYERC_TEST_CASE(test_creation_failures_and_real_backend),
-                 LAYERC_TEST_CASE(test_german_keyboard_stream))
+                 LAYERC_TEST_CASE(test_creation_failures_and_real_backend))

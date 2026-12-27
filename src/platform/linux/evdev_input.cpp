@@ -1,7 +1,6 @@
 #include "evdev_input.hpp"
 
-#include "evdev_keymap.hpp"
-#include "keysym_vk.hpp"
+#include "evdev_codes.hpp"
 
 #include <linux/input.h>
 #include <sys/inotify.h>
@@ -102,7 +101,6 @@ EvdevInputCapabilities classify_evdev_device(const EvdevDeviceBits &bits) noexce
 
 struct EvdevInputSource::Impl {
   EvdevOptions options;
-  EvdevKeymap keymap;
   std::shared_ptr<EvdevDeviceBackend> backend;
   int notify{-1};
   int watch{-1};
@@ -112,9 +110,8 @@ struct EvdevInputSource::Impl {
   std::map<std::filesystem::path, std::uint8_t> slots;
   std::vector<std::string> faults;
 
-  Impl(const EvdevOptions &opts, EvdevKeymap map,
-       std::shared_ptr<EvdevDeviceBackend> device_backend)
-      : options(opts), keymap(std::move(map)), backend(std::move(device_backend)) {}
+  Impl(const EvdevOptions &opts, std::shared_ptr<EvdevDeviceBackend> device_backend)
+      : options(opts), backend(std::move(device_backend)) {}
   ~Impl() {
     if (notify >= 0) ::close(notify);
   }
@@ -243,8 +240,8 @@ struct EvdevInputSource::Impl {
         return core::InputToken{core::InputDevice::controller, *controller,
                                 *device.info.controller_index};
     if (device.info.classes.keyboard && code < BTN_MISC)
-      if (const auto vk = keymap.virtual_key(code))
-        return core::InputToken{core::InputDevice::keyboard, *vk, 0};
+      if (const auto scan_code = evdev_key_to_scan_code(code))
+        return core::InputToken{core::InputDevice::keyboard, *scan_code, 0};
     return std::nullopt;
   }
 
@@ -399,9 +396,7 @@ EvdevInputSource::create(const EvdevOptions &options, std::string &error,
     error = "evdev: no device backend";
     return std::nullopt;
   }
-  auto map = EvdevKeymap::create(options.xkb_keymap_text, error);
-  if (!map) return std::nullopt;
-  auto impl = std::make_unique<Impl>(options, std::move(*map), std::move(backend));
+  auto impl = std::make_unique<Impl>(options, std::move(backend));
   impl->notify = ::inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   if (impl->notify < 0) {
     error = "evdev: inotify_init1: " + std::string(std::strerror(errno));
@@ -422,19 +417,6 @@ EvdevInputSource::create(const EvdevOptions &options, std::string &error,
 }
 
 bool EvdevInputSource::valid() const noexcept { return impl_ != nullptr; }
-bool EvdevInputSource::set_keymap(const std::optional<std::string> &text, std::string &error) {
-  error.clear();
-  if (!impl_) {
-    error = "evdev: no source";
-    return false;
-  }
-  auto map = EvdevKeymap::create(text, error);
-  if (!map) return false;
-  // Held keys keep the tokens they were pressed with, so releases match.
-  impl_->keymap = std::move(*map);
-  impl_->options.xkb_keymap_text = text;
-  return true;
-}
 std::vector<int> EvdevInputSource::fds() const {
   std::vector<int> result;
   if (impl_) {

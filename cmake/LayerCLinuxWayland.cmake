@@ -1,7 +1,7 @@
 # Wayland lane. The transport (layerc_wayland_connection) needs only
 # wayland-client; the native providers (outputs, foreign toplevels, layer-shell
-# overlay) additionally need the scanner, protocols, cairo and xkbcommon and
-# are advertised only when all of them are found (LAYERC_HAVE_WAYLAND).
+# overlay) additionally need the scanner, protocols and cairo and are advertised
+# only when all of them are found (LAYERC_HAVE_WAYLAND).
 option(LAYERC_ENABLE_WAYLAND "Build the optional Wayland connection" ON)
 if(NOT LAYERC_ENABLE_WAYLAND)
     return()
@@ -21,7 +21,7 @@ target_link_libraries(layerc_wayland_connection PUBLIC
     layerc_runtime PkgConfig::LAYERC_WAYLAND_CLIENT)
 layerc_enable_warnings(layerc_wayland_connection)
 
-pkg_check_modules(LAYERC_WAYLAND_NATIVE QUIET IMPORTED_TARGET cairo xkbcommon)
+pkg_check_modules(LAYERC_WAYLAND_NATIVE QUIET IMPORTED_TARGET cairo)
 pkg_check_modules(LAYERC_WAYLAND_PROTOCOLS QUIET wayland-protocols)
 pkg_check_modules(LAYERC_WAYLAND_SCANNER QUIET wayland-scanner)
 if(NOT LAYERC_WAYLAND_NATIVE_FOUND OR NOT LAYERC_WAYLAND_PROTOCOLS_FOUND
@@ -74,7 +74,6 @@ target_include_directories(layerc_wayland_protocols SYSTEM PUBLIC
 target_link_libraries(layerc_wayland_protocols PUBLIC PkgConfig::LAYERC_WAYLAND_CLIENT)
 
 add_library(layerc_wayland STATIC
-    src/platform/linux/wayland_keymap.cpp
     src/platform/linux/wayland_monitors.cpp
     src/platform/linux/wayland_toplevels.cpp
     src/platform/linux/wayland_overlay.cpp)

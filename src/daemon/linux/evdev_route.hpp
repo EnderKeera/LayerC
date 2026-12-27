@@ -40,19 +40,16 @@ public:
   [[nodiscard]] bool attached() const noexcept { return source_.has_value(); }
 
   // False with a reason when the source cannot be created or every device is
-  // denied (the caller may fall back to XI2). An invalid compositor keymap
-  // falls back to the XKB defaults and is reported, not fatal.
+  // denied (the caller may fall back to XI2).
   [[nodiscard]] bool open(std::string &error);
   void close() noexcept;
   // Drains ready device descriptors and hotplug notices, then replaces the
   // loop registrations when the device set changed.
   [[nodiscard]] layerc::platform::EvdevPoll poll(std::span<const int> ready);
 
-  // Applied now when open and kept for later opens; nullopt is the default.
-  void set_keymap(const std::optional<std::string> &text);
   [[nodiscard]] std::vector<std::string>
   unavailable(layerc::platform::EvdevInputCapabilities needed) const;
-  // The last open or keymap failure; empty after a clean open.
+  // The last open failure; empty after a clean open.
   [[nodiscard]] const std::string &fault() const noexcept { return fault_; }
   [[nodiscard]] std::span<const int> registered() const noexcept { return registered_; }
   [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept;
@@ -88,7 +85,6 @@ private:
   layerc::platform::EventLoop *loop_{};
   std::optional<layerc::platform::EvdevInputSource> source_;
   std::vector<int> registered_;
-  std::optional<std::string> keymap_;
   std::string fault_;
 };
 

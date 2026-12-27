@@ -1,17 +1,19 @@
 // The daemon's opted-in evdev route: demand-driven open/close on the shared
 // EventLoop, synthetic FIFO streams feeding the session registry, hotplug
-// re-registration, the permission fallback reason and keymap replacement.
+// re-registration and the permission fallback reason.
 // No display is needed. The FIFO writers are test-only; product sources never
 // write a device (tools/tests/test_evdev_boundary.cmake).
 #include "display_selection.hpp"
 #include "display_route.hpp"
 #include "evdev_route.hpp"
 #include "input_service.hpp"
+#include "daemon_host.hpp"
 
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/profile_store_linux.hpp"
 #include "layerc/runtime/daemon_kernel.hpp"
 
+#include "storable_profile.hpp"
 #include "test_support.hpp"
 
 #include <linux/input.h>
@@ -42,16 +44,17 @@ EvdevDeviceBits keyboard_bits() {
   EvdevDeviceBits bits;
   bits.name = "Synthetic keyboard";
   for (const unsigned key :
-       {KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G,     KEY_H,    KEY_I, KEY_J,
-        KEY_K, KEY_L, KEY_M, KEY_N, KEY_O, KEY_P, KEY_Q,     KEY_R,    KEY_S, KEY_T,
-        KEY_U, KEY_V, KEY_W, KEY_X, KEY_Y, KEY_Z, KEY_SPACE, KEY_ENTER})
+       {KEY_A, KEY_B, KEY_C,     KEY_D,     KEY_E, KEY_F,         KEY_G,         KEY_H,
+        KEY_I, KEY_J, KEY_K,     KEY_L,     KEY_M, KEY_N,         KEY_O,         KEY_P,
+        KEY_Q, KEY_R, KEY_S,     KEY_T,     KEY_U, KEY_V,         KEY_W,         KEY_X,
+        KEY_Y, KEY_Z, KEY_SPACE, KEY_ENTER, KEY_0, KEY_LEFTSHIFT, KEY_RIGHTSHIFT})
     bits.keys.set(key);
   return bits;
 }
 EvdevDeviceBits mouse_bits() {
   EvdevDeviceBits bits;
   bits.name = "Synthetic mouse";
-  bits.keys.set(BTN_LEFT).set(BTN_RIGHT);
+  bits.keys.set(BTN_LEFT).set(BTN_RIGHT).set(BTN_MIDDLE).set(BTN_SIDE).set(BTN_EXTRA);
   bits.relative_axes.set(REL_X).set(REL_Y).set(REL_WHEEL);
   return bits;
 }
@@ -88,12 +91,12 @@ bool ok(const layerc::runtime::ServiceReconcileResult &result) {
 }
 
 std::optional<layerc::core::GameProfile> fixture_profile() {
-  // KEY_Q is keysym q under the default (or built-in US) map: VK 'Q' = 81.
+  // Q's physical scan code is 16.
   const std::string json =
       R"json({"schemaVersion":1,"id":"evdev-fixture","name":"Fixture","game":{"global":true},)json"
       R"json("cooldowns":[{"id":"dash","name":"Dash","durationMs":60000}],)json"
       R"json("panels":[{"id":"main","name":"Main","cooldowns":["dash"]}],)json"
-      R"json("bindings":[{"cooldownId":"dash","chord":[{"device":"keyboard","code":81}]}]})json";
+      R"json("bindings":[{"cooldownId":"dash","chord":[{"device":"keyboard","code":16}]}]})json";
   auto parsed = layerc::core::parse_profile_json(json);
   if (auto *profile = std::get_if<layerc::core::GameProfile>(&parsed)) return std::move(*profile);
   std::fprintf(stderr, "profile parse failed: %s\n",
@@ -168,13 +171,19 @@ struct Engine {
   layerc::runtime::CapabilityDemand demand;
   std::vector<layerc::daemon::PassiveInputSource *> sources;
 
-  [[nodiscard]] bool start(Fixture &fixture, const InputOptions &options) {
+  // The fixture profile, or one that a test stored itself.
+  [[nodiscard]] bool start(Fixture &fixture, const InputOptions &options,
+                           std::optional<layerc::platform::StoredProfile> saved = std::nullopt) {
     const auto roots = layerc::platform::profile_store_roots();
     if (!expect(layerc::platform::ensure_profile_store_roots(roots), "isolated store"))
       return false;
-    auto profile = fixture_profile();
-    if (!expect(profile.has_value(), "fixture profile parses")) return false;
-    stored = {roots.config_profiles / "evdev.json", std::move(*profile)};
+    if (saved) {
+      stored = std::move(*saved);
+    } else {
+      auto profile = fixture_profile();
+      if (!expect(profile.has_value(), "fixture profile parses")) return false;
+      stored = {roots.config_profiles / "evdev.json", std::move(*profile)};
+    }
     registry.configure(std::span{&stored, 1});
     registry.refresh(active_scan());
     demand = layerc::runtime::calculate_capability_demand(registry.session_requests(), false);
@@ -236,7 +245,7 @@ void test_opted_in_stream_and_hotplug() {
   fixture.key("event0", KEY_Q, false);
   dispatch = engine.service.poll(fixture.wake());
   expect(dispatch.events == 1 && dispatch.triggered.empty(), "the release triggers nothing");
-  expect(engine.registry.sessions().front().last_input_match.starts_with("keyboard:81"),
+  expect(engine.registry.sessions().front().last_input_match.starts_with("keyboard:16:"),
          "the session records the evdev match like XI2");
 
   // Hotplug: a new device is registered on the loop, a removed one leaves.
@@ -286,33 +295,81 @@ void test_missing_class_reasons() {
   engine.service.quiesce();
 }
 
-void test_keymap_replacement() {
+// Saved with the store calls LayerE uses and read back as LayerD reads it.
+void test_saved_profile_fires_on_its_physical_inputs() {
+  namespace core = layerc::core;
+  using core::InputDevice;
   Fixture fixture;
+  const auto roots = layerc::platform::profile_store_roots();
+  if (!expect(layerc::platform::ensure_profile_store_roots(roots), "isolated store")) return;
+  core::GameProfile profile;
+  profile.id = "saved";
+  profile.name = "Saved";
+  profile.game.global = true;
+  const auto bind = [&](const std::string &id, core::InputChord chord) {
+    profile.cooldowns.push_back({.id = id, .name = id, .duration = core::Milliseconds{60000}});
+    profile.bindings.push_back({.cooldown_id = id, .chord = std::move(chord)});
+  };
+  bind("b", {{{InputDevice::keyboard, 0x30, 0}}});
+  bind("shift-e", {{{InputDevice::keyboard, 0x2A, 0}, {InputDevice::keyboard, 0x12, 0}}});
+  bind("right", {{{InputDevice::mouse, 2, 0}}});
+  bind("middle", {{{InputDevice::mouse, 3, 0}}});
+  bind("back", {{{InputDevice::mouse, 4, 0}}});
+  bind("forward", {{{InputDevice::mouse, 5, 0}}});
+  profile = layerc::test::storable_profile(std::move(profile));
+  std::string warning;
+  if (!expect(layerc::platform::write_profile_bundle(roots.config_profiles / "saved.json", profile,
+                                                     std::nullopt, std::nullopt)
+                  .ok(),
+              "the profile is saved"))
+    return;
+  auto store = layerc::daemon::load_profiles(warning);
+  if (!expect(store.profiles.size() == 1 &&
+                  store.profiles.front().profile.bindings == profile.bindings && warning.empty(),
+              "the saved bindings read back unchanged"))
+    return;
+
   fixture.add("event0", keyboard_bits());
-  layerc::daemon::EvdevInputRoute route;
-  route.attach(fixture.loop);
-  route.configure(fixture.options());
-  route.set_keymap(std::string{"not an xkb keymap"});
-  std::string error;
-  if (!expect(route.open(error), "an invalid compositor keymap does not cost the input")) return;
-#ifdef LAYERC_HAVE_XKBCOMMON
-  expect(route.fault().starts_with("evdev_keymap"), "the rejected keymap is reported");
-#endif
-  route.set_keymap(std::nullopt);
-  expect(route.fault().empty(), "the default keymap clears the fault");
-  route.set_keymap(std::string{"still not a keymap"});
-#ifdef LAYERC_HAVE_XKBCOMMON
-  expect(route.fault().starts_with("evdev_keymap"), "a live replacement failure is reported");
-#endif
+  fixture.add("event1", mouse_bits());
+  Engine engine;
+  if (!engine.start(fixture, fixture.options(), std::move(store.profiles.front()))) return;
+  if (!expect(ok(engine.service.reconcile(engine.demand)), "evdev serves the demand")) return;
   fixture.connect("event0");
-  fixture.key("event0", KEY_Q, true);
-  const auto poll = route.poll(fixture.wake());
-  expect(poll.events.size() == 1 && poll.events.front().pressed &&
-             poll.events.front().token.code == 81,
-         "the previous keymap keeps translating after a failed replacement");
-  route.close();
-  expect(route.registered().empty() && !fixture.loop.poll_once(0).fd,
-         "close unregisters before closing");
+  fixture.connect("event1");
+  using Triggered = std::vector<std::string>;
+  const auto press = [&](const std::string &device, const unsigned short code,
+                         const Triggered &expected, const std::string &what) {
+    fixture.key(device, code, true);
+    const auto dispatch = engine.service.poll(fixture.wake());
+    expect(dispatch.events == 1 && dispatch.triggered == expected, what);
+  };
+  const auto release = [&](const std::string &device, const unsigned short code) {
+    fixture.key(device, code, false);
+    expect(engine.service.poll(fixture.wake()).events == 1, "the release is read");
+  };
+  press("event0", KEY_0, {}, "0 is read but does not fire the B binding");
+  release("event0", KEY_0);
+  press("event0", KEY_B, {"b"}, "B fires the B binding");
+  release("event0", KEY_B);
+  press("event0", KEY_RIGHTSHIFT, {}, "right Shift alone fires nothing");
+  press("event0", KEY_E, {}, "right Shift+E is not the saved left Shift+E");
+  release("event0", KEY_E);
+  release("event0", KEY_RIGHTSHIFT);
+  press("event0", KEY_LEFTSHIFT, {}, "left Shift alone fires nothing");
+  press("event0", KEY_E, {"shift-e"}, "left Shift+E fires its chord");
+  release("event0", KEY_E);
+  release("event0", KEY_LEFTSHIFT);
+  press("event1", BTN_LEFT, {}, "the unbound left button fires nothing");
+  release("event1", BTN_LEFT);
+  press("event1", BTN_RIGHT, {"right"}, "the right button fires the right-button binding");
+  release("event1", BTN_RIGHT);
+  press("event1", BTN_MIDDLE, {"middle"}, "the middle button fires the middle-button binding");
+  release("event1", BTN_MIDDLE);
+  press("event1", BTN_SIDE, {"back"}, "the back side button fires X1");
+  release("event1", BTN_SIDE);
+  press("event1", BTN_EXTRA, {"forward"}, "the forward side button fires X2");
+  release("event1", BTN_EXTRA);
+  engine.service.quiesce();
 }
 
 void test_reason_tokens() {
@@ -330,4 +387,5 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(test_opt_out_never_opens),
                  LAYERC_TEST_CASE(test_opted_in_stream_and_hotplug),
                  LAYERC_TEST_CASE(test_permission_denied_reason),
                  LAYERC_TEST_CASE(test_missing_class_reasons),
-                 LAYERC_TEST_CASE(test_keymap_replacement), LAYERC_TEST_CASE(test_reason_tokens))
+                 LAYERC_TEST_CASE(test_saved_profile_fires_on_its_physical_inputs),
+                 LAYERC_TEST_CASE(test_reason_tokens))

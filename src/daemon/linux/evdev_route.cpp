@@ -38,19 +38,10 @@ bool EvdevInputRoute::open(std::string &error) {
     fault_ = error;
     return false;
   }
-  const auto create = [&](const std::optional<std::string> &keymap, std::string &failure) {
-    const layerc::platform::EvdevOptions evdev{options_.device_dir, keymap};
-    return options_.backend
-               ? layerc::platform::EvdevInputSource::create(evdev, failure, options_.backend)
-               : layerc::platform::EvdevInputSource::create(evdev, failure);
-  };
-  std::string keymap_error;
-  auto source = create(keymap_, error);
-  if (!source && keymap_) {
-    // A compositor keymap that fails to compile must not cost the input.
-    keymap_error = error;
-    source = create(std::nullopt, error);
-  }
+  const layerc::platform::EvdevOptions evdev{options_.device_dir};
+  auto source = options_.backend
+                    ? layerc::platform::EvdevInputSource::create(evdev, error, options_.backend)
+                    : layerc::platform::EvdevInputSource::create(evdev, error);
   if (!source) {
     if (error.empty()) error = "evdev_unavailable: source could not be created";
     fault_ = error;
@@ -67,7 +58,7 @@ bool EvdevInputRoute::open(std::string &error) {
       }
   }
   source_ = std::move(source);
-  fault_ = keymap_error;
+  fault_.clear();
   sync_registrations();
   return true;
 }
@@ -89,27 +80,13 @@ layerc::platform::EvdevPoll EvdevInputRoute::poll(const std::span<const int> rea
   return result;
 }
 
-void EvdevInputRoute::set_keymap(const std::optional<std::string> &text) {
-  if (keymap_ == text) return;
-  keymap_ = text;
-  if (!source_) return;
-  std::string error;
-  if (source_->set_keymap(text, error)) {
-    fault_.clear();
-  } else {
-    fault_ = error;
-  }
-}
-
 std::vector<std::string>
 EvdevInputRoute::unavailable(const layerc::platform::EvdevInputCapabilities needed) const {
   if (!source_) {
     if (!needed.keyboard && !needed.mouse && !needed.gamepad) return {};
     return {fault_.empty() ? std::string{"evdev_unavailable: source is not open"} : fault_};
   }
-  auto reasons = source_->unavailable(needed);
-  if (!fault_.empty()) reasons.push_back(fault_);
-  return reasons;
+  return source_->unavailable(needed);
 }
 
 layerc::runtime::RuntimeResourceStats EvdevInputRoute::resources() const noexcept {

@@ -239,20 +239,21 @@ position and size. `dpi = 96`, `buffer_scale = wl_output.scale`.
 - Classification by `EVIOCGBIT`: keyboard (letter, space, and enter keys),
   mouse (`REL_X`/`REL_Y` plus `BTN_LEFT`), gamepad (`BTN_GAMEPAD` or
   `BTN_JOYSTICK` plus `ABS_X`/`ABS_Y`); everything else is ignored.
-- Keys: `keycode + 8` → xkbcommon keysym at layout 0, level 0 →
-  `keysym_to_vk`, the same table the X11 adapter uses. The keymap comes from
-  the Wayland `wl_keyboard` keymap when available, else
-  `xkb_keymap_new_from_names` defaults, else a built-in US table. Autorepeat
-  (`value == 2`) is ignored; `SYN_DROPPED` resynchronizes with `EVIOCGKEY` and
-  releases keys that are no longer down.
-- Mouse buttons use the X11 path's profile codes; vertical wheel steps become
-  press+release pairs on the wheel codes.
+- Keys: `evdev_key_to_scan_code` maps the Linux key code straight to the
+  physical scan code that profiles store (`MakeCode`, plus `0xE000` for extended
+  keys), with the same result as the X11 adapter's XKB key names. The keyboard
+  layout plays no part, and keys the X11 table leaves out stay unmapped.
+  Autorepeat (`value == 2`) is ignored; `SYN_DROPPED` resynchronizes with
+  `EVIOCGKEY` and releases keys that are no longer down.
+- Mouse buttons use the same profile codes as Windows and X11: 1 left, 2 right,
+  3 middle, 4 and 5 the side buttons. Vertical wheel steps become press+release
+  pairs on codes 6 and 7.
 - Gamepad buttons use the controller code space the Windows daemon publishes,
   so profiles stay portable.
 - Reasons: `evdev_not_enabled`, `evdev_permission_denied` (with the `input`
   group hint), `evdev_no_keyboard`, `evdev_no_mouse`, `evdev_no_gamepad`
   (limited to the classes a profile needs), `evdev_device_unavailable`,
-  `evdev_unavailable`, and `evdev_keymap`. Provider rows carry only the token;
+  and `evdev_unavailable`. Provider rows carry only the token;
   device paths and errno text stay in the capability diagnostics.
 - Flatpak grants no device access; evdev there needs the user's own
   `flatpak override --user --device=all`.
@@ -318,8 +319,7 @@ Each dependency group is detected through pkg-config and degrades to
 
 | Define | Packages | Enables |
 | --- | --- | --- |
-| `LAYERC_HAVE_WAYLAND` | `wayland-client`, `wayland-scanner`, `wayland-protocols`, `xkbcommon`, `cairo` | wayland connection, layer-shell, foreign toplevel, outputs |
-| `LAYERC_HAVE_XKBCOMMON` | `xkbcommon` | evdev keymaps (evdev itself is always built on Linux) |
+| `LAYERC_HAVE_WAYLAND` | `wayland-client`, `wayland-scanner`, `wayland-protocols`, `cairo` | wayland connection, layer-shell, foreign toplevel, outputs |
 | `LAYERC_HAVE_SDBUS` | `libsystemd` or `libelogind` | session bus, KWin script, GNOME bridge, portal |
 | `LAYERC_HAVE_PIPEWIRE` | `libpipewire-0.3` | portal capture |
 
@@ -406,15 +406,11 @@ This is not a V2.7 support claim.
   `xwayland_focus_only` plus the evdev token). Without the opt-in the XWayland
   row also carries `evdev_not_enabled`; without an X11 connection the row is
   `evdev` (`unavailable`, `evdev_not_enabled`).
-- The keymap is the first `wl_seat` keyboard's XKB v1 keymap (at most 1 MiB,
-  mapped read-only, descriptor always closed), applied live when it changes.
-  The daemon has no keyboard focus, so no key event reaches it. A keymap that
-  does not compile falls back to the XKB defaults and reports `evdev_keymap`.
 - Automated evdev evidence: FIFO-backed synthetic devices through the daemon
   route (opt-out opens nothing; press to cooldown trigger; hotplug add and
-  remove; quiesce; permission and missing-class tokens), an in-process
-  `wl_seat` server for keymap delivery and bounds, CLI opt-in status rows, and
-  the lexical passive-boundary check over `src/platform/linux/evdev_*` and
+  remove; quiesce; permission and missing-class tokens), a key and button code
+  table checked against X11's, CLI opt-in status rows, and the lexical
+  passive-boundary check over `src/platform/linux/evdev_*` and
   `src/daemon/linux/evdev_*`. No physical input device was used.
 - Bus lane (`src/platform/linux/{dbus_connection,dbus_shell_service,kwin_script,gnome_bridge,portal_screencast,pipewire_capture}.*`,
   `pipewire_transport.c`, `src/daemon/linux/bus_providers.*`): one sd-bus
@@ -512,7 +508,7 @@ Root containers drop only the sway fixture to their existing unprivileged
 | KWin | Private-bus script load/run/unload/authentication and GJS script fixtures | Real Plasma/KWin 5/6, fullscreen stacking, native portal consent |
 | GNOME | GJS pure modules and unmodified glue with fake Shell/Mutter objects on a private bus; real GNOME Shell 48 (headless, owned private session) for portal consent | Host GNOME 45–50 desktops, host extension enablement, fullscreen stacking, accessibility user study |
 | ScreenCast/PipeWire | Fake portal sequencing/denial/owner loss and private local PipeWire stream lifecycle; real xdg-desktop-portal-gnome source picker deny/cancel/revoke against the product client (`tools/linux-portal-consent-tests.sh`) | KDE portal consent, decoded frames from a real portal stream, physical capture/GPU performance |
-| evdev | Synthetic event/capability/keymap, idle/recovery and boundary tests | Physical devices, permissions/hotplug and real game input; sandbox device access |
+| evdev | Synthetic event/capability/code-table, idle/recovery and boundary tests | Physical devices, permissions/hotplug and real game input; sandbox device access |
 
 Local complete gate `out/linux-automation/c7h-20261015T100347Z` passed on
 `8183a7b` plus the recorded uncommitted c7h integration changes
@@ -640,7 +636,7 @@ support remains X11/headless: Wayland is a preview and Gamescope is unsupported.
 | --- | --- | --- |
 | S – seam | `v27/wl-seam` | `src/daemon/linux/**`, `src/platform/linux/x11_*`, `src/platform/linux/display_types.*`, `src/runtime/**` status, `src/ctl/layerctl.cpp`, existing Linux tests |
 | A – wayland | `v27/wl-wayland` | `src/platform/linux/wayland_*`, `third_party/wayland-protocols/`, `cmake/LayerCLinuxWayland.cmake`, `tests/linux_wayland_*`, `tools/wayland-test-session.sh`, Wayland fixtures |
-| B – evdev | `v27/wl-evdev` | `src/platform/linux/evdev_*`, `src/platform/linux/keysym_vk.*`, `cmake/LayerCLinuxEvdev.cmake`, `tests/linux_evdev_*` |
+| B – evdev | `v27/wl-evdev` | `src/platform/linux/evdev_*`, `cmake/LayerCLinuxEvdev.cmake`, `tests/linux_evdev_*` |
 | C – bus | `v27/wl-bus` | `src/platform/linux/{dbus,kwin,gnome_bridge,portal,pipewire}_*`, `cmake/LayerCLinuxBus.cmake`, `tests/linux_{dbus,kwin,gnome_bridge,portal,pipewire}_*`, D-Bus fakes |
 | D – gnome | `v27/wl-gnome` | `packaging/gnome-shell/**`, `cmake/LayerCGnomeShell.cmake`, `tests/gjs/**` |
 | I – integration | `v27/wayland` | provider wiring in `DisplayAdapters`, CI, `docs/Linux.md`, `README.md`, `tools/linux-deps.txt`, Flatpak |

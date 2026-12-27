@@ -1,21 +1,15 @@
 layerc_add_test(layerc_linux_evdev_input_tests
     SOURCES tests/linux_evdev_input_tests.cpp
     LINK layerc_evdev TIMEOUT 30 LABELS required headless evdev)
-layerc_add_test(layerc_linux_evdev_keymap_tests
-    SOURCES tests/linux_evdev_keymap_tests.cpp
+layerc_add_test(layerc_linux_evdev_codes_tests
+    SOURCES tests/linux_evdev_codes_tests.cpp
     LINK layerc_evdev TIMEOUT 30 LABELS required headless evdev)
-if(LAYERC_HAVE_XKBCOMMON)
-    target_link_libraries(layerc_linux_evdev_input_tests PRIVATE PkgConfig::LAYERC_XKBCOMMON)
-    target_link_libraries(layerc_linux_evdev_keymap_tests PRIVATE PkgConfig::LAYERC_XKBCOMMON)
+# With X11 built, the same expectations also check its key and button tables.
+# Those are pure functions; the test opens no display.
+if(TARGET layerc_x11)
+    target_link_libraries(layerc_linux_evdev_codes_tests PRIVATE layerc_x11)
+    target_compile_definitions(layerc_linux_evdev_codes_tests PRIVATE LAYERC_TEST_X11_CODES=1)
 endif()
-
-# Compile the same mapper tests without xkbcommon, even on fully equipped CI.
-# No product source or target is altered to simulate a missing dependency.
-layerc_add_test(layerc_linux_evdev_us_keymap_tests
-    SOURCES tests/linux_evdev_keymap_tests.cpp
-        src/platform/linux/evdev_keymap.cpp src/platform/linux/keysym_vk.cpp
-    TIMEOUT 30 LABELS required headless evdev)
-target_include_directories(layerc_linux_evdev_us_keymap_tests PRIVATE src/platform/linux)
 
 # The daemon route needs no display server.
 if(TARGET layerc_daemon_linux)
