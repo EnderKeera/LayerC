@@ -4,7 +4,7 @@
 The control fields must carry the configured version and, when the package
 ships the editor, the sd-bus runtime of its own AT-SPI bridge, no ATK or
 libatspi, and a recommendation of the accessibility bus; the payload must hold
-every program, the third-party notices and, for the editor, a valid desktop
+every program, the license and third-party notices and, for the editor, a valid desktop
 entry, icon set and AppStream component. Writes a JSON report and exits non-zero on failure.
 """
 
@@ -19,6 +19,8 @@ from pathlib import Path
 
 PROGRAMS = ("layerd", "layerctl", "layercal")
 NOTICES = (
+    "usr/share/licenses/LayerC/LICENSE",
+    "usr/share/licenses/LayerC/LICENSE-EXCEPTION.txt",
     "usr/share/licenses/LayerC/THIRD_PARTY_NOTICES.md",
     "usr/share/licenses/LayerC/miniz/LICENSE",
     "usr/share/licenses/LayerC/miniz/UPSTREAM.md",

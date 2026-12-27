@@ -4,7 +4,7 @@
   <name>LayerC</name>
   <summary>Passive X11 overlay and command-line tools</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>LicenseRef-proprietary</project_license>
+  <project_license>GPL-3.0-or-later</project_license>
   <developer id="io.github.enderkeera">
     <name>EnderKeera</name>
   </developer>

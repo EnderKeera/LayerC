@@ -807,6 +807,7 @@ if(TARGET layerc_gamebar_host)
                 -Asset "${LAYERC_GAMEBAR_WIDGET_ASSET}"
                 -GameBarPrivateWinmd "${LAYERC_GAMEBAR_NUGET_PACKAGES}/Microsoft.Gaming.XboxGameBar.7.3.2607010/private/Microsoft.Gaming.XboxGameBar.Private.winmd"
                 -DesktopRuntimeDirectory "${LAYERC_MSVC_REDIST_DIR}"
+                -SourceRoot "${CMAKE_CURRENT_SOURCE_DIR}"
                 -LayerD "$<TARGET_FILE:layerd>"
                 -LayerE "$<TARGET_FILE:layere>"
                 -LayerCal "$<TARGET_FILE:layercal>"
@@ -917,9 +918,10 @@ else()
     set(layerc_miniz_notice_dir ${layerc_notice_dir}/miniz)
     set(layerc_fltk_notice_dir ${layerc_notice_dir}/fltk)
 endif()
-# Every installed program statically links miniz (through layerc_bundle or the
-# Linux template decoder), so every install carries its MIT notice.
-install(FILES THIRD_PARTY_NOTICES.md
+# Every install carries LayerC's license and, because every installed program
+# statically links miniz (through layerc_bundle or the Linux template decoder),
+# its MIT notice.
+install(FILES LICENSE LICENSE-EXCEPTION.txt THIRD_PARTY_NOTICES.md
     DESTINATION ${layerc_notice_dir} COMPONENT Runtime)
 install(FILES third_party/miniz/LICENSE third_party/miniz/UPSTREAM.md
     DESTINATION ${layerc_miniz_notice_dir} COMPONENT Runtime)

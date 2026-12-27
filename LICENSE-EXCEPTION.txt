@@ -1,0 +1,24 @@
+LayerC: additional permission under GNU GPL version 3 section 7
+
+LayerC is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. The license text is in the file LICENSE.
+
+As an additional permission under section 7 of the GNU General Public License,
+version 3, the copyright holders of LayerC give you permission to link or
+combine LayerC, or a work based on it, with the Microsoft.Gaming.XboxGameBar
+library (the Xbox Game Bar SDK that Microsoft distributes as the NuGet package
+of that name, including its Microsoft.Gaming.XboxGameBar.Private metadata), or
+with a modified version of that library, and to convey the resulting work. The
+GNU General Public License continues to apply to every part of the resulting
+work other than that library. The Corresponding Source for a non-source form of
+such a combination need not include the source code of that library.
+
+This permission covers only material whose copyright holders have given it. It
+does not change the terms of the Microsoft library itself, or of the
+third-party components listed in THIRD_PARTY_NOTICES.md.
+
+If you modify LayerC, you may extend this permission to your version, but you
+are not obliged to do so. If you do not wish to do so, remove this permission
+from your version.

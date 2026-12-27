@@ -260,18 +260,19 @@ run_editor_smoke() {
     bash "$source_dir/tools/linux-editor-smoke.sh" "$@"
 }
 
-# Statically linked miniz must ship its MIT notice in every Linux install tree,
-# and FLTK its licence (the Flatpak links FLTK statically).
+# Every Linux install tree must ship LayerC's own licence, the MIT notice of the
+# statically linked miniz, and FLTK's licence (the Flatpak links FLTK statically).
 assert_notices() {
   local root=$1 notice
-  for notice in THIRD_PARTY_NOTICES.md miniz/LICENSE miniz/UPSTREAM.md \
+  for notice in LICENSE LICENSE-EXCEPTION.txt THIRD_PARTY_NOTICES.md \
+      miniz/LICENSE miniz/UPSTREAM.md \
       fltk/COPYING fltk/UPSTREAM.md fltk/libdecor/LICENSE; do
     if [[ ! -s $root/share/licenses/LayerC/$notice ]]; then
       echo "error: $root lacks share/licenses/LayerC/$notice" >&2
       return 1
     fi
   done
-  echo "third-party notices present under $root/share/licenses/LayerC"
+  echo "license and third-party notices present under $root/share/licenses/LayerC"
 }
 
 run_logged report-helper-tests \

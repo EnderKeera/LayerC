@@ -1,0 +1,109 @@
+version = 1
+
+# Licensing of every tracked file (https://reuse.software). The last matching
+# table wins. LayerC's own files carry no per-file header. The additional
+# permission in LICENSE-EXCEPTION.txt applies to them as well.
+
+[[annotations]]
+path = "**"
+SPDX-FileCopyrightText = "2026 EnderKeera and LayerC contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# AppStream asks for a permissive license on the metadata itself.
+[[annotations]]
+path = [
+    "packaging/flatpak/*.metainfo.xml",
+    "packaging/linux/*.metainfo.xml",
+]
+SPDX-FileCopyrightText = "2026 EnderKeera and LayerC contributors"
+SPDX-License-Identifier = "CC0-1.0"
+
+# Vendored code. "override" keeps the upstream files unmodified while their own
+# notices stay in place; UPSTREAM.md and THIRD_PARTY_NOTICES.md hold details.
+
+[[annotations]]
+path = "third_party/miniz/**"
+precedence = "override"
+SPDX-FileCopyrightText = [
+    "2013-2014 RAD Game Tools and Valve Software",
+    "2010-2014 Rich Geldreich and Tenacious Software LLC",
+]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "third_party/fltk/**"
+precedence = "override"
+SPDX-FileCopyrightText = "1998-2026 Bill Spitzak and others"
+SPDX-License-Identifier = "LGPL-2.0-only WITH FLTK-exception"
+
+[[annotations]]
+path = ["third_party/fltk/config.guess", "third_party/fltk/config.sub"]
+precedence = "override"
+SPDX-FileCopyrightText = "1992-2013 Free Software Foundation, Inc."
+SPDX-License-Identifier = "GPL-3.0-or-later WITH Autoconf-exception-generic"
+
+[[annotations]]
+path = "third_party/fltk/src/freeglut_*"
+precedence = "override"
+SPDX-FileCopyrightText = "1999-2010 Pawel W. Olszta"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "third_party/fltk/jpeg/**"
+precedence = "override"
+SPDX-FileCopyrightText = "1991-2024 Thomas G. Lane, Guido Vollbeding"
+SPDX-License-Identifier = "IJG"
+
+[[annotations]]
+path = "third_party/fltk/png/**"
+precedence = "override"
+SPDX-FileCopyrightText = "1995-2024 The PNG Reference Library Authors"
+SPDX-License-Identifier = "libpng-2.0"
+
+[[annotations]]
+path = "third_party/fltk/zlib/**"
+precedence = "override"
+SPDX-FileCopyrightText = "1995-2024 Jean-loup Gailly and Mark Adler"
+SPDX-License-Identifier = "Zlib"
+
+[[annotations]]
+path = "third_party/fltk/nanosvg/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2013-2014 Mikko Mononen"
+SPDX-License-Identifier = "Zlib"
+
+[[annotations]]
+path = "third_party/fltk/libdecor/**"
+precedence = "override"
+SPDX-FileCopyrightText = [
+    "2012 Collabora, Ltd.",
+    "2017-2018 Red Hat Inc.",
+    "2018 Jonas Ådahl",
+    "2019, 2021 Christian Rauch",
+    "2024 Colin Kinloch",
+]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "third_party/wayland-protocols/wlr-layer-shell-unstable-v1.xml"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 Drew DeVault"
+SPDX-License-Identifier = "HPND-sell-variant"
+
+[[annotations]]
+path = "third_party/wayland-protocols/wlr-foreign-toplevel-management-unstable-v1.xml"
+precedence = "override"
+SPDX-FileCopyrightText = "2018 Ilia Bozhinov"
+SPDX-License-Identifier = "HPND-sell-variant"
+
+[[annotations]]
+path = "tests/wayland-protocols/wlr-screencopy-unstable-v1.xml"
+precedence = "override"
+SPDX-FileCopyrightText = ["2018 Simon Ser", "2019 Andri Yngvason"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tests/wayland-protocols/wlr-virtual-pointer-unstable-v1.xml"
+precedence = "override"
+SPDX-FileCopyrightText = "2019 Josef Gajdusek"
+SPDX-License-Identifier = "MIT"

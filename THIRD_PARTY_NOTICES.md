@@ -98,6 +98,14 @@ For `text-input-unstable-v3.xml`:
     ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
     THIS SOFTWARE.
 
+## Microsoft Xbox Game Bar SDK
+
+Only the optional Game Bar MSIX contains files from the
+`Microsoft.Gaming.XboxGameBar` NuGet package. Microsoft owns them and licenses
+them under the terms included in that package; LayerC's license does not apply
+to them. `LICENSE-EXCEPTION.txt` permits combining LayerC with them. The
+portable ZIP and the Linux packages contain none of them.
+
 ## Microsoft Visual C++ runtime
 
 Windows packages built with MSVC carry unmodified copies of `msvcp140.dll`,

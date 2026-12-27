@@ -289,6 +289,19 @@ A contribution is ready when:
 - compatibility or migration effects are documented; and
 - user-facing and specialized documentation remains accurate.
 
+### License of contributions
+
+LayerC is licensed under GPL-3.0-or-later with the additional permission in
+[`LICENSE-EXCEPTION.txt`](LICENSE-EXCEPTION.txt). By submitting a contribution
+you agree to license it under those same terms, and confirm that you may do so.
+You keep your copyright; no sign-off line or contributor agreement is needed.
+
+New files need no license header: [`REUSE.toml`](REUSE.toml) covers them. Code
+or assets from elsewhere must have a GPL-compatible license; add their entry to
+`REUSE.toml`, their license text to `LICENSES/`, and a notice to
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), then check with
+`reuse lint`.
+
 ## Release signing (Windows updates)
 
 The launcher's self-update preference defaults to OFF; users opt in. The
@@ -381,6 +394,9 @@ Never upload an unsigned manifest or edit one after signing. Don't publish a
 feed by hand either: a higher sequence would block every later tag.
 
 ## Reporting issues
+
+Report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md),
+never in a public issue.
 
 Use the bug or feature template. Include only relevant environment details,
 minimal reproduction steps, expected and actual behavior, and useful diagnostics.

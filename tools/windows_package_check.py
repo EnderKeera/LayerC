@@ -3,7 +3,7 @@
 
 The package must hold exactly the shipped programs, so a retired or missing
 editor fails the build, exactly the Visual C++ runtime they load, and the
-third-party notices, all under one folder named after the ZIP. The import
+license and third-party notices, all under one folder named after the ZIP. The import
 tables decide which runtime the programs load: every library they name must be
 packaged or part of Windows, and every packaged one must be used. Libraries
 loaded by name at run time are not visible here. Exits non-zero on failure.
@@ -21,6 +21,8 @@ from pathlib import Path
 PROGRAMS = ("layerc.exe", "layercal.exe", "layerd.exe", "layere.exe", "layerw.exe")
 RUNTIME = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 NOTICES = (
+    "LICENSE",
+    "LICENSE-EXCEPTION.txt",
     "THIRD_PARTY_NOTICES.md",
     "licenses/fltk/COPYING",
     "licenses/fltk/UPSTREAM.md",
