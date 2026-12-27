@@ -621,7 +621,10 @@ if(LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
     add_library(layerc_editor_core STATIC
         src/editor/common/automation_graph.cpp
         src/editor/common/automation_presets.cpp
+        src/editor/common/automation_simple.cpp
         src/editor/common/automation_simulator.cpp
+        src/editor/common/automation_try.cpp
+        src/editor/common/automation_wiring.cpp
         src/editor/common/document_commit.cpp
         src/editor/common/diagnostic_text.cpp
         src/editor/common/profile_document.cpp

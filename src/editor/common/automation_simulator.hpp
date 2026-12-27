@@ -83,6 +83,11 @@ public:
   [[nodiscard]] const layerc::core::AutomationRuntime *runtime() const noexcept {
     return runtime_.get();
   }
+  // Every cooldown at the last replay timestamp, in profile order; empty when
+  // nothing is compiled.
+  [[nodiscard]] std::span<const layerc::core::CooldownState> cooldowns() const noexcept {
+    return cooldown_states_;
+  }
   // The report of the last step(), cleared by reset/load/clear.
   [[nodiscard]] const std::optional<SimulatorStepReport> &last_step() const noexcept {
     return last_step_;

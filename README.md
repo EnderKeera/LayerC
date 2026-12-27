@@ -349,6 +349,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_visual_asset_gc_contract_tests` | No automatic collection from production edit/calibration paths; recovered store ownership for offline maintenance |
 | `layerc_editor_document_tests` | Shared editor document: cooldown-removal dependencies, undo/redo, the commit pipeline, store round trip, sidecar recovery, and upgrade consent |
 | `layerc_editor_automation_tests` | Shared automation editor: presets and graph edits, JSON error locations, trace files and control messages, simulator replay, and panel item previews |
+| `layerc_editor_simple_automation_tests` | One-sentence automation rules: byte-identical round trip of every rule structure in the automation tests, building and editing, wiring warnings checked against real session presses, and Try it results |
 | `layerc_editor_diagnostics_view_tests` | Runtime diagnostics text: connection and snapshot states, foreground session summary, Linux provider details, visual worker states, and error precedence |
 | `layerc_editor_visual_tests` | Visual assignment: calibration defaults and bounds, template cropping and masks, reference validation, shared observation updates and clones, invalid sidecar replacement, and observation limits |
 | `layerc_editor_color_tests` | Editor color math: contrast ratios, hue and accent selection, and overlay contrast warning text |

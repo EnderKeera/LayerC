@@ -273,6 +273,10 @@ layerc_add_test(layerc_editor_document_tests
 layerc_add_test(layerc_editor_automation_tests
     SOURCES tests/editor_automation_graph_tests.cpp
     LINK layerc_editor_core TIMEOUT 30)
+# Sentence form of a rule, wiring warnings and Try it.
+layerc_add_test(layerc_editor_simple_automation_tests
+    SOURCES tests/editor_automation_simple_tests.cpp
+    LINK layerc_editor_core TIMEOUT 30)
 # Runtime Diagnostics text, the same on both platforms.
 layerc_add_test(layerc_editor_diagnostics_view_tests
     SOURCES tests/editor_diagnostics_view_tests.cpp
@@ -309,6 +313,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(layerc_editor_document_tests PRIVATE -Wno-missing-field-initializers)
     target_compile_options(layerc_editor_diagnostics_view_tests PRIVATE -Wno-missing-field-initializers)
     target_compile_options(layerc_editor_automation_tests PRIVATE -Wno-missing-field-initializers)
+    target_compile_options(layerc_editor_simple_automation_tests PRIVATE -Wno-missing-field-initializers)
     target_compile_options(layerc_editor_visual_tests PRIVATE -Wno-missing-field-initializers)
 endif()
 
