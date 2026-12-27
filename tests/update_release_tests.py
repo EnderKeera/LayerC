@@ -29,6 +29,28 @@ SPKI_PREFIX = bytes.fromhex(
 )
 
 
+def git(*arguments: str) -> str:
+    result = run_quiet(["git", "-C", str(REPO_ROOT), *arguments])
+    if result.returncode != 0:
+        raise RuntimeError("git could not name the tested commit")
+    return result.stdout.decode("utf-8").strip()
+
+
+def print_receipt(args: argparse.Namespace) -> None:
+    """Name exactly which native tools ran, so a log is evidence for one build."""
+    dirty = " (with local changes)" if git("status", "--porcelain", "-uno") else ""
+    print("Update signing test receipt")
+    print(f"  commit: {git('rev-parse', 'HEAD')}{dirty}")
+    for label, tool in (("manifest tool", args.manifest_tool), ("verifier", args.verifier)):
+        path = tool.resolve(strict=True)
+        print(f"  {label}: {path}")
+        print(f"    sha256: {hashlib.sha256(path.read_bytes()).hexdigest()}")
+    version = run_quiet([args.openssl, "version"])
+    if version.returncode != 0:
+        raise RuntimeError("OpenSSL did not report its version")
+    print(f"  openssl: {args.openssl} ({version.stdout.decode('utf-8').strip()})", flush=True)
+
+
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest-tool", type=Path, required=True)
@@ -386,10 +408,17 @@ class UpdateReleaseTests(unittest.TestCase):
 
 
 def main() -> int:
-    parse_arguments()
+    print_receipt(parse_arguments())
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(UpdateReleaseTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    return 0 if result.wasSuccessful() else 1
+    warning = "::warning::" if os.environ.get("GITHUB_ACTIONS") else ""
+    for test, reason in result.skipped:
+        print(f"{warning}update signing test not run: {test.id()}: {reason}")
+    print(f"  result: {result.testsRun} run, {len(result.skipped)} skipped, "
+          f"{len(result.failures) + len(result.errors)} failed")
+    # An empty run proves nothing.
+    ran = result.testsRun > len(result.skipped)
+    return 0 if ran and result.wasSuccessful() else 1
 
 
 if __name__ == "__main__":

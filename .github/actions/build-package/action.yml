@@ -49,6 +49,22 @@ runs:
           --report build/ci/test-result-summary.json
         if ($LASTEXITCODE -ne 0) { throw 'CTest result validation failed.' }
 
+    # The release tools that sign and check the update feed, with throwaway
+    # keys: no secret is read and nothing is published. release.yml repeats
+    # this on the tools it signs with.
+    - name: Test update signing with disposable keys
+      shell: pwsh
+      run: |
+        $openssl = 'C:\Program Files\Git\mingw64\bin\openssl.exe'
+        if (-not (Test-Path -LiteralPath $openssl)) {
+          $openssl = (Get-Command openssl.exe -ErrorAction Stop).Source
+        }
+        python tests/update_release_tests.py `
+          --manifest-tool build/ci/layerc_manifest.exe `
+          --verifier build/ci/layerc_verify_update.exe `
+          --openssl $openssl
+        if ($LASTEXITCODE -ne 0) { throw 'Update signing self-test failed.' }
+
     - name: Automated Benchmarks (Idle Plateau)
       shell: pwsh
       run: pwsh -File tools/benchmark_v22.ps1 -BuildDirectory build/ci

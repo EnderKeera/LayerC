@@ -113,7 +113,10 @@ flowchart TB
   `layerc_bundle` and `layerc_runtime`; Linux `layercal` links `layerc_x11`;
   Windows `layercal` links `layerc_calibration_ui` and paints with the native
   controls in `layerc_windows`; `layerw` links `layerc_isolated`;
-  `layerc.exe` is the `layerc_launcher` target.
+  `layerc.exe` is the `layerc_launcher` target. The installed copy is never
+  replaced: it starts the active build's launcher when that one differs and
+  carries the delegation marker (`resources/windows/layerc.rc`), else does the
+  work itself.
   `layerc_manifest` is a build-time tool that never ships.
 - Additional editor and calibration static libraries in `CMakeLists.txt` include
   shared `layerc_editor_color`, `layerc_calibration_model` and

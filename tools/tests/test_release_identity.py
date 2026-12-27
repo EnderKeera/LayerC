@@ -15,6 +15,7 @@ sys.modules[SPEC.name] = subject
 SPEC.loader.exec_module(subject)
 
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
+BUILD_ACTION = ROOT / ".github" / "actions" / "build-package" / "action.yml"
 
 
 def job_text(name: str) -> str:
@@ -157,6 +158,16 @@ class ReleaseWorkflowTests(unittest.TestCase):
                          job_text("sign-update").count("secrets.LAYERC_UPDATE_SIGNING_KEY"))
         self.assertEqual(text.count("gh release upload"),
                          job_text("publish-update").count("gh release upload"))
+
+    def test_disposable_key_signing_runs_before_any_tag(self):
+        command = "python tests/update_release_tests.py"
+        action = BUILD_ACTION.read_text(encoding="utf-8")
+        self.assertEqual(action.count(command), 1)
+        self.assertNotIn("secrets.", action)
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("uses: ./.github/actions/build-package", ci)
+        sign = job_text("sign-update")
+        self.assertLess(sign.index(command), sign.index("secrets.LAYERC_UPDATE_SIGNING_KEY"))
 
     def test_the_release_is_marked_from_the_checked_identity(self):
         self.assertIn("tools/release_identity.py", job_text("version"))

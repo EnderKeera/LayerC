@@ -282,6 +282,13 @@ if(WIN32)
     layerc_add_test(layerc_launcher_win_tests
         SOURCES tests/launcher_win_tests.cpp
         LINK layerc_launcher_win TIMEOUT 30)
+    layerc_add_test(layerc_launcher_lifecycle_tests
+        SOURCES tests/launcher_lifecycle_tests.cpp
+        LINK layerc_launcher_win TIMEOUT 120)
+    # Read for its delegation marker and used as test payload, never started.
+    add_dependencies(layerc_launcher_lifecycle_tests layerc_launcher)
+    target_compile_definitions(layerc_launcher_lifecycle_tests PRIVATE
+        LAYERC_TEST_LAUNCHER_PATH="$<TARGET_FILE:layerc_launcher>")
 endif()
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")

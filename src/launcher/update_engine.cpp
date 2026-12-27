@@ -278,17 +278,20 @@ flush_build(const fs::path &directory, const UpdateManifest &manifest,
   return std::nullopt;
 }
 
-// Keeps the active and rollback builds; everything else under app/ and all of
-// staging/ is scratch. Removal failures (a file still open) are left for the
-// next launch.
+// Keeps the active and rollback builds and the one whose launcher is running
+// (parked as *.old if this update repaired it); everything else under app/ and
+// all of staging/ is scratch. Removal failures (a file still open) are left for
+// the next launch.
 void prune(const InstallLayout &layout, const std::string &current,
            const std::optional<std::string> &previous) {
+  const auto running = layout.running_launcher.parent_path().filename().string();
   std::error_code error;
   fs::remove_all(layout.staging_directory(), error);
   for (fs::directory_iterator it(layout.app_directory(), error), end;
        !error && it != end; it.increment(error)) {
     const auto name = it->path().filename().string();
     if (name == current || (previous && name == *previous)) continue;
+    if (!running.empty() && (name == running || name == running + ".old")) continue;
     std::error_code ignored;
     fs::remove_all(it->path(), ignored);
   }

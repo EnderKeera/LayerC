@@ -109,6 +109,7 @@ key material.
 A passing local test establishes only that the local helper and native CNG
 verifier interoperate for disposable keys and test payloads. It is not evidence
 that a production release was signed, the release assets were published, or the
-update feed was tested. The `sign-update` job runs this same suite before it
-signs with the production key; publication happens only in `publish-update`.
+update feed was tested. Every `windows-msvc` CI run and
+release build runs this same suite on the tools it built, and the `sign-update`
+job repeats it before it signs with the production key; publication happens only in `publish-update`.
 Do not upload assets prepared locally to the `rolling` release.

@@ -63,10 +63,6 @@ private:
                         sizeof(value)) == ERROR_SUCCESS;
 }
 
-[[nodiscard]] std::wstring quoted(const fs::path &path) {
-  return L"\"" + path.wstring() + L"\"";
-}
-
 struct LauncherFile {
   fs::path source;
   fs::path target;
@@ -85,17 +81,11 @@ struct LauncherFile {
   return bytes;
 }
 
-[[nodiscard]] bool same_contents(const fs::path &left, const fs::path &right) {
-  const auto bytes = read_bytes(left);
-  return bytes && bytes == read_bytes(right);
-}
-
 [[nodiscard]] bool stage_file(const LauncherFile &file) {
   const auto stage = staged_path(file.target);
   std::error_code error;
   fs::copy_file(file.source, stage, fs::copy_options::overwrite_existing, error);
-  // The copy keeps a read-only attribute, which would refuse the flush here and
-  // the next replacement.
+  // The copy keeps a read-only attribute, which would refuse the flush here.
   return !error && SetFileAttributesW(stage.c_str(), FILE_ATTRIBUTE_NORMAL) != FALSE &&
          platform::flush_durable_file(stage);
 }
@@ -105,7 +95,7 @@ void discard_stages(const std::vector<LauncherFile> &files) {
   for (const auto &file : files) fs::remove(staged_path(file.target), ignored);
 }
 
-// Puts the parked files back, the launcher last and only beside its runtime.
+// Puts the parked files back and removes the published ones.
 [[nodiscard]] bool restore_files(const std::vector<LauncherFile> &files) {
   for (const auto &file : files) {
     std::error_code error;
@@ -118,6 +108,13 @@ void discard_stages(const std::vector<LauncherFile> &files) {
 }
 
 } // namespace
+
+std::wstring quoted(const fs::path &path) { return L"\"" + path.wstring() + L"\""; }
+
+bool same_contents(const fs::path &left, const fs::path &right) {
+  const auto bytes = read_bytes(left);
+  return bytes && bytes == read_bytes(right);
+}
 
 std::optional<InstallPaths> default_install_paths() {
   const auto start_menu = known_folder(FOLDERID_Programs);
@@ -141,6 +138,10 @@ LauncherCopyResult copy_launcher(const fs::path &source, const fs::path &launche
     return LauncherCopyResult{LauncherCopy::failed, std::move(message)};
   };
   std::error_code error;
+  if (fs::status(launcher, error).type() != fs::file_type::not_found) {
+    if (same_contents(source, launcher)) return {LauncherCopy::unchanged, {}};
+    return failed("a launcher is already installed");
+  }
   std::vector<LauncherFile> files;
   for (const auto name : launcher_runtime_files) {
     LauncherFile file{source.parent_path() / name, launcher.parent_path() / name};
@@ -148,8 +149,6 @@ LauncherCopyResult copy_launcher(const fs::path &source, const fs::path &launche
         !same_contents(file.source, file.target))
       files.push_back(std::move(file));
   }
-  if (files.empty() && same_contents(source, launcher))
-    return {LauncherCopy::unchanged, {}};
   files.push_back({source, launcher});
 
   fs::create_directories(launcher.parent_path(), error);

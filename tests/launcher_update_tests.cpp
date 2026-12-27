@@ -1,7 +1,7 @@
-#include "layerc/core/hash.hpp"
 #include "layerc/core/json.hpp"
 #include "layerc/launcher/signature.hpp"
 #include "layerc/launcher/update_engine.hpp"
+#include "launcher_fake_release.hpp"
 #include "launcher_signature_vectors.hpp"
 #include "test_support.hpp"
 #include "../src/launcher/update_engine_internal.hpp"
@@ -9,7 +9,6 @@
 #include <filesystem>
 #include <algorithm>
 #include <map>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -19,60 +18,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-std::string sha(const std::string_view bytes) {
-  return core::sha256(std::as_bytes(std::span(bytes.data(), bytes.size())));
-}
-
-// An in-memory release: named assets plus a per-asset fetch counter.
-class FakeRelease final : public launcher::ReleaseSource {
-public:
-  std::map<std::string, std::string, std::less<>> assets;
-  std::map<std::string, int, std::less<>> fetches;
-
-  std::optional<std::string> fetch(const std::string_view name,
-                                   const std::size_t max_bytes) override {
-    ++fetches[std::string(name)];
-    const auto found = assets.find(name);
-    if (found == assets.end() || found->second.size() > max_bytes)
-      return std::nullopt;
-    return found->second;
-  }
-
-  // Publishes files (path -> contents) as one build and signs it with `key`.
-  void publish(const std::uint64_t sequence, const char commit_digit,
-               const std::map<std::string, std::string> &files,
-               const std::string &channel = "rolling") {
-    core::UpdateManifest manifest;
-    manifest.channel = channel;
-    manifest.sequence = sequence;
-    manifest.commit = std::string(40, commit_digit);
-    for (const auto &[path, contents] : files) {
-      manifest.files.push_back({.path = path,
-                                .module = "app",
-                                .size = contents.size(),
-                                .sha256 = sha(contents)});
-      assets[sha(contents)] = contents;
-    }
-    assets[std::string(launcher::manifest_asset_name)] =
-        core::serialize_update_manifest_json(manifest);
-    assets[std::string(launcher::signature_asset_name)] =
-        "sig:" + sha(assets[std::string(launcher::manifest_asset_name)]);
-  }
-
-  int downloads(const std::string_view contents) const {
-    const auto found = fetches.find(sha(contents));
-    return found == fetches.end() ? 0 : found->second;
-  }
-};
-
-// Accepts exactly the signature FakeRelease::publish writes.
-class FakeVerifier final : public launcher::SignatureVerifier {
-public:
-  bool verify(const std::string_view manifest,
-              const std::string_view signature) override {
-    return signature == "sig:" + sha(manifest);
-  }
-};
+using test::sha;
 
 struct SimulatedCrash {};
 
@@ -162,8 +108,8 @@ public:
 struct Fixture {
   test::TempDirectory directory{"layerc-launcher"};
   launcher::InstallLayout layout{directory.path(), {}};
-  FakeRelease release;
-  FakeVerifier verifier;
+  test::FakeRelease release;
+  test::FakeVerifier verifier;
 
   std::variant<launcher::UpdateReport, launcher::UpdateError> update() {
     return launcher::apply_update(layout, "rolling", release, verifier);
@@ -817,6 +763,35 @@ void parked_current_build_is_recovered() {
          "an interrupted same-ID replacement restores the parked current build");
 }
 
+void the_running_launchers_build_is_kept() {
+  // A damaged manifest makes the update forget the active build, so it is not
+  // kept as the rollback build.
+  const auto update_from_damaged_build = [](Fixture &fixture, const bool running) {
+    fixture.release.publish(10, 'a', build_one);
+    (void)fixture.update();
+    const auto build = fixture.layout.build_directory(build_a_id);
+    test::write_file(build / std::string(launcher::installed_manifest_name), "damaged");
+    if (running) fixture.layout.running_launcher = build / "layerc.exe";
+  };
+  for (const bool running : {false, true}) {
+    Fixture fixture;
+    update_from_damaged_build(fixture, running);
+    fixture.release.publish(11, 'b', build_two);
+    expect(report(fixture.update()) != nullptr &&
+               activation_is(fixture.layout, build_b_id) &&
+               fs::exists(fixture.layout.build_directory(build_a_id) / "layerd.exe") == running,
+           running ? "an update keeps the build its launcher runs from"
+                   : "an update deletes an unusable build that nothing runs from");
+  }
+  Fixture repaired;
+  update_from_damaged_build(repaired, true);
+  expect(report(repaired.update()) != nullptr &&
+             fs::exists(repaired.layout.build_directory(build_a_id).concat(".old") /
+                        "layerd.exe") &&
+             repaired.active("layerd.exe") == "daemon v1",
+         "a repair keeps the replaced files its launcher runs from");
+}
+
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(der_signatures_convert_strictly),
@@ -826,6 +801,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(der_signatures_convert_strictly),
                  LAYERC_TEST_CASE(damaged_installs_are_repaired),
                  LAYERC_TEST_CASE(rollback_switches_to_the_kept_build),
                  LAYERC_TEST_CASE(same_version_damage_is_repaired),
+                 LAYERC_TEST_CASE(the_running_launchers_build_is_kept),
                  LAYERC_TEST_CASE(rollback_rejects_a_damaged_candidate),
                  LAYERC_TEST_CASE(activation_publication_boundary_for_updates),
                  LAYERC_TEST_CASE(activation_publication_boundary_for_rollback),

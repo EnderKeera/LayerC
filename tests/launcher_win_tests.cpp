@@ -2,6 +2,7 @@
 #include "release_client.hpp"
 
 #include "launcher_signature_vectors.hpp"
+#include "launcher_win_support.hpp"
 #include "test_support.hpp"
 
 #include <windows.h>
@@ -10,7 +11,6 @@
 #include <array>
 #include <filesystem>
 #include <iterator>
-#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,14 +46,7 @@ void bcrypt_verifies_openssl_signatures() {
   expect(!wrong.verify(vectors::message, signature), "another key rejects the signature");
 }
 
-// Every registry write goes to a per-process key under HKCU\Software that is
-// deleted afterwards; the real Uninstall and Run keys are never touched.
-struct TestKeys {
-  std::wstring base = L"Software\\LayerC.LauncherTests\\" + std::to_wstring(GetCurrentProcessId());
-  launcher::win32::RegistryKeys keys{base + L"\\Uninstall\\LayerC", base + L"\\Run", L"LayerC",
-                                     base + L"\\Settings"};
-  ~TestKeys() { RegDeleteTreeW(HKEY_CURRENT_USER, base.c_str()); }
-};
+using test::TestKeys;
 
 void registration_round_trips() {
   const TestKeys test_keys;
@@ -170,16 +163,7 @@ struct CopyFixture {
   }
 };
 
-struct HandleCloser {
-  void operator()(void *handle) const { CloseHandle(handle); }
-};
-using OwnedHandle = std::unique_ptr<void, HandleCloser>;
-
-OwnedHandle open_for_reading(const fs::path &path, const DWORD share) {
-  const HANDLE handle = CreateFileW(path.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING,
-                                    FILE_ATTRIBUTE_NORMAL, nullptr);
-  return OwnedHandle(handle == INVALID_HANDLE_VALUE ? nullptr : handle);
-}
+using test::open_for_reading;
 
 void launcher_copies_carry_their_runtime() {
   CopyFixture fixture;
@@ -193,20 +177,26 @@ void launcher_copies_carry_their_runtime() {
              LauncherCopy::unchanged,
          "an up-to-date launcher is not copied again");
 
-  // What an earlier version installed: the launcher without its runtime.
-  fs::remove(fixture.root / L"vcruntime140_1.dll");
-  expect(launcher::win32::copy_launcher(fixture.source, fixture.installed).outcome ==
-                 LauncherCopy::copied &&
-             fixture.holds(fixture.root, "v1"),
-         "a missing runtime file is added beside an unchanged launcher");
-
-  fixture.fill(fixture.shipped, "v2");
   SetFileAttributesW((fixture.shipped / L"msvcp140.dll").c_str(), FILE_ATTRIBUTE_READONLY);
-  expect(launcher::win32::copy_launcher(fixture.source, fixture.installed).outcome ==
+  const auto other = fixture.directory.path() / L"other";
+  expect(launcher::win32::copy_launcher(fixture.source, other / L"layerc.exe").outcome ==
                  LauncherCopy::copied &&
-             fixture.holds(fixture.root, "v2") && fixture.root_entries() == 4,
-         "an update replaces the launcher together with its runtime");
+             fixture.holds(other, "v1"),
+         "a read-only runtime file is copied too");
   SetFileAttributesW((fixture.shipped / L"msvcp140.dll").c_str(), FILE_ATTRIBUTE_NORMAL);
+  SetFileAttributesW((other / L"msvcp140.dll").c_str(), FILE_ATTRIBUTE_NORMAL);
+}
+
+void an_installed_launcher_is_never_replaced() {
+  CopyFixture fixture;
+  fixture.fill(fixture.root, "v1");
+  fixture.fill(fixture.shipped, "v2");
+  int renames = 0;
+  const auto result = launcher::win32::copy_launcher(fixture.source, fixture.installed,
+                                                     [&] { return ++renames != 0; });
+  expect(result.outcome == LauncherCopy::failed && !result.message.empty() && renames == 0 &&
+             fixture.holds(fixture.root, "v1") && fixture.root_entries() == 4,
+         "the launcher the shortcut starts is never moved, not even for a newer one");
 }
 
 void builds_without_the_runtime_keep_the_installed_one() {
@@ -218,6 +208,7 @@ void builds_without_the_runtime_keep_the_installed_one() {
          "a developer build without runtime files installs its launcher");
 
   fixture.fill(fixture.root, "v1");
+  fs::remove(fixture.installed);
   expect(launcher::win32::copy_launcher(fixture.source, fixture.installed).outcome ==
                  LauncherCopy::copied &&
              test::read_file(fixture.installed) == "layerc.exe dev" &&
@@ -226,7 +217,7 @@ void builds_without_the_runtime_keep_the_installed_one() {
          "a build without runtime files does not remove the installed ones");
 }
 
-void running_launcher_files_are_replaced() {
+void runtime_files_in_use_are_replaced() {
   CopyFixture fixture;
   fixture.fill(fixture.shipped, "v2");
   std::array<wchar_t, MAX_PATH + 1> system{};
@@ -235,7 +226,7 @@ void running_launcher_files_are_replaced() {
   // Mapped as images, these files refuse writes like those of a running program.
   fs::create_directories(fixture.root);
   std::vector<HMODULE> images;
-  for (const auto &name : fixture.names()) {
+  for (const auto name : launcher::win32::launcher_runtime_files) {
     fs::copy_file(fs::path(system.data()) / L"version.dll", fixture.root / name);
     images.push_back(LoadLibraryExW((fixture.root / name).c_str(), nullptr,
                                     LOAD_LIBRARY_AS_IMAGE_RESOURCE));
@@ -247,7 +238,7 @@ void running_launcher_files_are_replaced() {
   expect(launcher::win32::copy_launcher(fixture.source, fixture.installed).outcome ==
                  LauncherCopy::copied &&
              fixture.holds(fixture.root, "v2"),
-         "files of the running launcher are replaced");
+         "runtime files without a launcher are replaced while in use");
   for (const auto image : images)
     if (image != nullptr) FreeLibrary(image);
   launcher::win32::remove_launcher_leftovers(fixture.installed);
@@ -257,23 +248,32 @@ void running_launcher_files_are_replaced() {
 void failed_copies_keep_the_earlier_files() {
   for (const auto &name : CopyFixture::names()) {
     CopyFixture fixture;
-    fixture.fill(fixture.root, "v1");
+    fixture.fill(fixture.root, "v1"); // a runtime without its launcher
+    fs::remove(fixture.installed);
     fixture.fill(fixture.shipped, "v2");
-    {
+    const auto kept = [&] {
+      return fixture.root_entries() == 3 &&
+             std::all_of(launcher::win32::launcher_runtime_files.begin(),
+                         launcher::win32::launcher_runtime_files.end(), [&](const auto file) {
+                           return test::read_file(fixture.root / file) ==
+                                  fs::path(file).string() + " v1";
+                         });
+    };
+    if (name != fixture.installed.filename()) {
       // No FILE_SHARE_DELETE: the file can be read but not renamed.
       const auto held = open_for_reading(fixture.root / name, FILE_SHARE_READ);
       const auto result = launcher::win32::copy_launcher(fixture.source, fixture.installed);
-      expect(held && result.outcome == LauncherCopy::failed && !result.message.empty() &&
-                 fixture.holds(fixture.root, "v1") && fixture.root_entries() == 4,
-             "a held " + name.string() + " keeps the whole earlier launcher");
+      expect(held.valid() && result.outcome == LauncherCopy::failed &&
+                 !result.message.empty() && kept(),
+             "a held " + name.string() + " keeps the earlier files");
     }
     {
       const auto held = open_for_reading(fixture.source.parent_path() / name, 0);
       const auto fresh = fixture.directory.path() / L"fresh";
-      expect(held &&
+      expect(held.valid() &&
                  launcher::win32::copy_launcher(fixture.source, fixture.installed).outcome ==
                      LauncherCopy::failed &&
-                 fixture.holds(fixture.root, "v1") && fixture.root_entries() == 4 &&
+                 kept() &&
                  launcher::win32::copy_launcher(fixture.source, fresh / L"layerc.exe").outcome ==
                      LauncherCopy::failed &&
                  fs::is_empty(fresh),
@@ -282,33 +282,38 @@ void failed_copies_keep_the_earlier_files() {
     expect(launcher::win32::copy_launcher(fixture.source, fixture.installed).outcome ==
                    LauncherCopy::copied &&
                fixture.holds(fixture.root, "v2"),
-           "a retry completes the update");
+           "a retry completes the installation");
   }
 }
 
 void interrupted_copies_never_leave_a_launcher_without_its_runtime() {
-  int renames = 0;
-  for (int stop = 0;; ++stop) {
-    CopyFixture fixture;
-    fixture.fill(fixture.root, "v1");
-    fixture.fill(fixture.shipped, "v2");
-    renames = 0;
-    const auto result = launcher::win32::copy_launcher(
-        fixture.source, fixture.installed, [&] { return renames++ != stop; });
-    if (result.outcome == LauncherCopy::copied) break;
-    expect(!fs::exists(fixture.installed) || fixture.holds(fixture.root, "v1"),
-           "an interrupted launcher is absent or complete, at rename " + std::to_string(stop));
+  for (const bool earlier_runtime : {false, true}) {
+    int renames = 0;
+    for (int stop = 0;; ++stop) {
+      CopyFixture fixture;
+      if (earlier_runtime) {
+        fixture.fill(fixture.root, "v1");
+        fs::remove(fixture.installed);
+      }
+      fixture.fill(fixture.shipped, "v2");
+      renames = 0;
+      const auto result = launcher::win32::copy_launcher(
+          fixture.source, fixture.installed, [&] { return renames++ != stop; });
+      if (result.outcome == LauncherCopy::copied) break;
+      expect(!fs::exists(fixture.installed),
+             "an interrupted first install has no launcher yet, at rename " +
+                 std::to_string(stop));
 
-    launcher::win32::remove_launcher_leftovers(fixture.installed);
-    expect(fs::exists(fixture.installed) || fs::exists(fixture.root / L"layerc.exe.old"),
-           "cleaning up keeps the only copy of an interrupted launcher");
-    expect(launcher::win32::copy_launcher(fixture.source, fixture.installed).outcome ==
-                   LauncherCopy::copied &&
-               fixture.holds(fixture.root, "v2") && fixture.root_entries() == 4,
-           "installing again completes an interrupted copy and leaves no scratch files");
-    if (stop > 16) break;
+      launcher::win32::remove_launcher_leftovers(fixture.installed);
+      expect(launcher::win32::copy_launcher(fixture.source, fixture.installed).outcome ==
+                     LauncherCopy::copied &&
+                 fixture.holds(fixture.root, "v2") && fixture.root_entries() == 4,
+             "installing again completes an interrupted copy and leaves no scratch files");
+      if (stop > 16) break;
+    }
+    expect(renames == (earlier_runtime ? 7 : 4),
+           "earlier runtime files are moved away and all four files put in place");
   }
-  expect(renames == 8, "all four files are moved away and put in place");
 }
 
 void cleaning_up_removes_only_launcher_leftovers() {
@@ -331,8 +336,9 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(bcrypt_verifies_openssl_signatures),
                  LAYERC_TEST_CASE(updates_require_explicit_opt_in),
                  LAYERC_TEST_CASE(shortcut_points_at_the_launcher),
                  LAYERC_TEST_CASE(launcher_copies_carry_their_runtime),
+                 LAYERC_TEST_CASE(an_installed_launcher_is_never_replaced),
                  LAYERC_TEST_CASE(builds_without_the_runtime_keep_the_installed_one),
-                 LAYERC_TEST_CASE(running_launcher_files_are_replaced),
+                 LAYERC_TEST_CASE(runtime_files_in_use_are_replaced),
                  LAYERC_TEST_CASE(failed_copies_keep_the_earlier_files),
                  LAYERC_TEST_CASE(interrupted_copies_never_leave_a_launcher_without_its_runtime),
                  LAYERC_TEST_CASE(cleaning_up_removes_only_launcher_leftovers))

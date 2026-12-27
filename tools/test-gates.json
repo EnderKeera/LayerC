@@ -28,6 +28,7 @@
         "layerc_fltk_accessibility_tree_tests",
         "layerc_fltk_kit_gallery_tests",
         "layerc_isolated_visual_tests",
+        "layerc_launcher_lifecycle_tests",
         "layerc_launcher_tests",
         "layerc_launcher_win_tests",
         "layerc_native_theme_tests",

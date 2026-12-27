@@ -158,10 +158,21 @@ either way.
 `layerc.exe` installs its launcher per user under
 `%LOCALAPPDATA%\Programs\LayerC`, with the runtime files that lie beside it,
 registers Apps & Features and a Start menu shortcut, starts the
-already-installed `layerd`, and exits. When an update brings a new launcher or
-runtime, they are replaced together. If the PC loses power in that moment,
-`layerc.exe` can be missing from the folder; running it from a new download puts
-it back. Autostart is a separate opt-in (`--autostart=on|off`).
+already-installed `layerd`, and exits. That installed `layerc.exe`, which the
+shortcut, autostart and uninstall entry start, and its runtime files are never
+replaced. Each launch hands over to the launcher inside the active build when it
+is a different one, so an interrupted update always leaves a launcher that
+starts the old or the new build. If the build's launcher cannot run or comes
+from a version before this handover, the installed one does the work itself.
+Autostart is a separate opt-in (`--autostart=on|off`).
+
+Uninstalling from Windows Settings, or with `--uninstall`, asks whether to
+delete your profiles and settings too. If the shortcut, autostart or anything
+you chose to delete cannot be removed, it names what is left and keeps the
+program installed so that you can try again. Otherwise it renames the program
+folder to `LayerC.removed-<id>` before deleting it, so a new installation can
+start at once and is never touched. A folder still in use at that point is
+named and deleted when an installed launcher next starts.
 
 **Self-updates are OFF by default.** An unset, unreadable, or non-DWORD update
 preference stays OFF.
@@ -191,7 +202,7 @@ back with `--rollback`.
 
 Activation is ordered after durable payload publication: all downloaded and
 reused files, the installed manifest, and their directories cross the platform
-durability barriers before `current` is durably replaced. A failed or unconfirmed
+durability barriers before `activation.json` is durably replaced. A failed or unconfirmed
 barrier stops activation and retains recovery evidence. For a new build ID, an
 interruption before activation keeps the previous build selected. Same-build-ID
 repairs park the old directory until the replacement is committed and recover
@@ -317,7 +328,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 | Target | Coverage |
 | --- | --- |
 | `layerc_core_tests` | Profiles, UTF-8, cooldowns, automation, live edit, visual-profile logic, and update manifests |
-| `layerc_launcher_tests` | Launcher update engine: signed manifest checks, delta downloads, atomic build switch, repair, and rollback (v2.6b) |
+| `layerc_launcher_tests` | Launcher update engine: signed manifest checks, delta downloads, atomic build switch, repair, keeping the build its launcher runs from, and rollback (v2.6b) |
 | `layerc_runtime_tests` | Capability demand, lazy lifecycle, reconciliation, rollback, and stress |
 | `layerc_capture_tests` | Capture math, normalization, and Low/Balanced/Exact bounds; on Windows, a WGC start refused after item-factory acquisition releases its WinRT objects before runtime teardown, and a zero-size target is refused at the size check with a complete diagnostic. A case prints a `[skip]` note if its stage cannot be reached because a prerequisite is unavailable or, for the size check, item creation is refused. A capture whose start or restart failed recovers on the same window with growing, bounded retry delays |
 | `layerc_template_png_tests` | Shared template PNG codec (every color type, depth, and Adam7), deterministic canonical encoding, and bundle-import asset canonicalization |
@@ -341,7 +352,8 @@ tests skip with code 77 when a display or required extension is unavailable.
 
 | Target | Coverage |
 | --- | --- |
-| `layerc_launcher_win_tests` | Windows launcher: CNG signature verification, default-OFF update preference and opt-in/out, per-user registration/autostart in disposable HKCU keys, the Start menu shortcut, and copying the launcher together with its runtime files: in use, failed and interrupted (v2.6b) |
+| `layerc_launcher_win_tests` | Windows launcher: CNG signature verification, default-OFF update preference and opt-in/out, per-user registration/autostart in disposable HKCU keys, the Start menu shortcut, and first installation of the launcher together with its runtime files: in use, failed, interrupted, and never over an installed launcher (v2.6b) |
+| `layerc_launcher_lifecycle_tests` | Installed launcher and uninstall, in disposable folders and registry keys: which build launchers may take over, exit codes and fallback, every interruption point of an update and a repair with a working installed launcher, per-step uninstall results with a locked file, a protected settings key and kept data, detaching the program folder before deleting it while a new installation starts, the handoff to the temporary helper between real processes, and removal of the helper's own folder. The built `layerc.exe` is only read, never started |
 | `layerc_capture_integration_tests` | Interactive WGC/DD integration; registered only with `LAYERC_ENABLE_INTERACTIVE_CAPTURE_TESTS=ON` |
 | `layerc_overlay_tests` | HWND attachment, GDI rendering, capture exclusion, `lctest` matching, and Direct drag: mouse-up completes one drag, capture loss ends the mode, and only the active mode makes the overlay a pointer target |
 | `layerc_platform_tests` | Profile store, transaction recovery, named-pipe IPC and peer authentication, with live-channel tests for dropping frames from a retired connection, refusing sends while disconnected, resetting the connection, and detecting the peer process exiting |

@@ -33,6 +33,10 @@ struct InstallLayout {
   // Optional interruption seam for deterministic publication tests. Production
   // layouts leave this empty; false stops after the selected checkpoint.
   std::function<bool(ActivationCheckpoint)> activation_checkpoint;
+  // The launcher that performs the update when it runs from a build of this
+  // layout, else empty. That build outlives the update even when its damaged
+  // manifest keeps it from becoming the rollback build.
+  std::filesystem::path running_launcher{};
 
   [[nodiscard]] std::filesystem::path app_directory() const { return root / "app"; }
   [[nodiscard]] std::filesystem::path staging_directory() const {

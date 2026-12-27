@@ -236,8 +236,12 @@ configure_file(cmake/release_key.hpp.in
 if(WIN32)
     add_library(layerc_launcher_win STATIC
         src/launcher/win32/release_client.cpp
-        src/launcher/win32/install.cpp)
-    target_include_directories(layerc_launcher_win PUBLIC src/launcher/win32)
+        src/launcher/win32/install.cpp
+        src/launcher/win32/bootstrap.cpp
+        src/launcher/win32/uninstall.cpp)
+    # Only the header-only handle owner comes from the platform layer.
+    target_include_directories(layerc_launcher_win PUBLIC
+        src/launcher/win32 src/platform/win32/include)
     target_link_libraries(layerc_launcher_win PUBLIC
         layerc_launcher_core bcrypt winhttp advapi32 ole32 shell32 uuid)
     # BCryptHash is declared only for Windows 10 targets (mingw-w64 headers).
@@ -248,7 +252,8 @@ if(WIN32)
     layerc_win32(layerc_launcher_win)
 
     # Built as layerc.exe. Only this program links an HTTP client.
-    add_executable(layerc_launcher WIN32 src/launcher/win32/main.cpp)
+    add_executable(layerc_launcher WIN32 src/launcher/win32/main.cpp
+        resources/windows/layerc.rc)
     set_target_properties(layerc_launcher PROPERTIES OUTPUT_NAME layerc)
     target_link_libraries(layerc_launcher PRIVATE layerc_launcher_win user32)
     layerc_win32_exe(layerc_launcher)

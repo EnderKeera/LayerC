@@ -20,6 +20,13 @@ struct InstallPaths {
 
 [[nodiscard]] std::optional<InstallPaths> default_install_paths();
 
+// `path` in double quotes, for a command line.
+[[nodiscard]] std::wstring quoted(const std::filesystem::path &path);
+
+// Whether both files can be read and hold the same bytes.
+[[nodiscard]] bool same_contents(const std::filesystem::path &left,
+                                 const std::filesystem::path &right);
+
 // The Visual C++ runtime that packages carry. Windows looks for it beside the
 // program, so every copy of layerc.exe needs its own. The same files as
 // LAYERC_MSVC_RUNTIME_DLLS in CMakeLists.txt, which
@@ -38,17 +45,20 @@ struct LauncherCopyResult {
 // without cleaning up, as a crash would. Production passes none.
 using LauncherCopyCheckpoint = std::function<bool()>;
 
-// Makes `launcher` and the runtime files beside it equal to `source` and the
-// runtime files beside that. A runtime file `source` lacks (a developer build)
-// is left as it is. Files in use are renamed to *.old. The launcher is moved
-// away first and put in place last, so it never stands beside a missing or
-// half-replaced runtime; a failure puts the earlier files back.
+// Installs `source` and the runtime files beside it where no `launcher` stands
+// yet. An existing launcher is what the shortcut, autostart and uninstall entry
+// start, so it and its runtime files are never replaced: `unchanged` if it is
+// the same program, else `failed`. Runtime files without a launcher come from
+// an interrupted copy and are replaced, renamed to *.old while in use. One that
+// `source` lacks (a developer build) is left as it is. The launcher is put in
+// place last, so it never stands beside an incomplete runtime; a failure puts
+// the earlier files back.
 [[nodiscard]] LauncherCopyResult
 copy_launcher(const std::filesystem::path &source, const std::filesystem::path &launcher,
               const LauncherCopyCheckpoint &checkpoint = {});
 
-// Deletes what copy_launcher left behind: files that were still in use, or a
-// copy that was interrupted.
+// Deletes what copy_launcher, or an earlier version replacing the launcher, left
+// behind: files that were still in use, or a copy that was interrupted.
 void remove_launcher_leftovers(const std::filesystem::path &launcher);
 
 // Registry locations under HKEY_CURRENT_USER. Tests pass their own

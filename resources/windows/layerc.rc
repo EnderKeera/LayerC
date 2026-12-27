@@ -1,0 +1,7 @@
+// Tells an installed layerc.exe that this one can take over its launch.
+// src/launcher/win32/bootstrap.cpp reads it; launchers without it hand a
+// launch back to the installed copy, so they must never be delegated to.
+LAYERC_DELEGATED_LAUNCHER RCDATA
+BEGIN
+    "LayerC delegated launcher 1"
+END
