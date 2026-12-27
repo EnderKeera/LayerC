@@ -625,9 +625,12 @@ void helper_folders_are_retired_strictly() {
   const auto temp = fixture.directory.path() / L"temp";
   fs::create_directories(temp);
   const auto guard = fixture.instance();
+  // The launcher's own mode, in which Windows would show a dialog and wait.
+  const UINT mode = SetErrorMode(0);
   expect(!win32::start_uninstall_helper(fixture.paths.launcher, temp, guard.get()) &&
              fs::is_empty(temp),
-         "a helper that cannot start leaves no folder");
+         "a helper that cannot start leaves no folder and asks nothing");
+  SetErrorMode(mode);
 
   const auto foreign = temp / L"layerc-uninstall-123";
   const auto elsewhere = fixture.directory.path() / L"layerc-uninstall-0123456789abcdef";

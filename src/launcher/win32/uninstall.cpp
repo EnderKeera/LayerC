@@ -167,14 +167,18 @@ template <typename Action>
       return false;
   }
   PROCESS_INFORMATION process{};
+  // Without this mode a program that cannot start opens a dialog and waits. The
+  // new process gets the default mode, not this one.
+  const UINT mode = SetErrorMode(SEM_FAILCRITICALERRORS);
   const bool started =
       (handles.empty() ||
        UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                                  handles.data(), handles.size() * sizeof(HANDLE), nullptr,
                                  nullptr) != FALSE) &&
       CreateProcessW(image.c_str(), command.data(), nullptr, nullptr, !handles.empty(),
-                     flags | EXTENDED_STARTUPINFO_PRESENT, nullptr, folder.c_str(),
-                     &startup.StartupInfo, &process) != FALSE;
+                     flags | EXTENDED_STARTUPINFO_PRESENT | CREATE_DEFAULT_ERROR_MODE, nullptr,
+                     folder.c_str(), &startup.StartupInfo, &process) != FALSE;
+  SetErrorMode(mode);
   if (startup.lpAttributeList != nullptr) DeleteProcThreadAttributeList(startup.lpAttributeList);
   if (!started) return false;
   CloseHandle(process.hThread);

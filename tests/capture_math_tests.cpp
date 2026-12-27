@@ -441,7 +441,8 @@ public:
     auto frame = std::make_shared<layerc::capture::CaptureFrame>();
     frame->width = frame->height = 1;
     frame->captured_at = now;
-    frame->pixels.resize(1);
+    // Not black: the health check reports a long run of black frames.
+    frame->pixels.push_back({.red = 255, .green = 255, .blue = 255});
     slot_.publish(std::move(frame));
     return slot_.current();
   }
