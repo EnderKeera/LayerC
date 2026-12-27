@@ -13,6 +13,7 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
     src/editor/fltk/kit/access_keys.cpp
     src/editor/fltk/kit/dialog_keys.cpp
     src/editor/fltk/kit/disabled_ink.cpp
+    src/editor/fltk/kit/field_error.cpp
     src/editor/fltk/kit/key_chip.cpp
     src/editor/fltk/kit/layout.cpp
     src/editor/fltk/kit/list_browser.cpp
@@ -60,6 +61,7 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
     src/editor/fltk/editor_commands.cpp
     src/editor/fltk/editor_pages.cpp
     src/editor/fltk/editor_pages_layout.cpp
+    src/editor/fltk/editor_profile_page.cpp
     src/editor/fltk/main_layout.cpp
     src/editor/fltk/main_window_layout.cpp
     src/editor/fltk/status_strip.cpp

@@ -8,9 +8,17 @@ namespace {
 constexpr std::uint32_t scan_limit = 64;
 
 TaskCandidate candidate(const platform::X11WindowSnapshot &window) {
-  return {window.window,          window.title, window.class_name, window.executable_name,
-          window.executable_path, window.pid,   window.width,      window.height,
-          window.active,          window.hidden};
+  return {.window = window.window,
+          .title = window.title,
+          .class_name = window.class_name,
+          .executable_name = window.executable_name,
+          .executable_path = window.executable_path,
+          .program_path = window.program_path,
+          .pid = window.pid,
+          .width = window.width,
+          .height = window.height,
+          .active = window.active,
+          .hidden = window.hidden};
 }
 
 platform::X11WindowSnapshot snapshot(const TaskCandidate &task) {
@@ -20,6 +28,7 @@ platform::X11WindowSnapshot snapshot(const TaskCandidate &task) {
   window.class_name = task.class_name;
   window.executable_name = task.executable_name;
   window.executable_path = task.executable_path;
+  window.program_path = task.program_path;
   window.pid = task.pid;
   window.width = task.width;
   window.height = task.height;

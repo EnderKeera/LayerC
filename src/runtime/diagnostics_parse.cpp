@@ -121,6 +121,14 @@ bool session(json::Reader &r, const json::Value &root, const std::string &path,
          r.string(root, "lastInputMatch", path, value.last_input_match, Required::yes,
                   EmptyString::allow);
 }
+bool attachment(json::Reader &r, const json::Value &root, const std::string &path,
+                AttachmentDiagnostics &value) {
+  return r.exact_fields(root, {"profileId", "sourceKey", "window", "pid"}, path) &&
+         r.string(root, "profileId", path, value.profile_id, Required::yes, EmptyString::allow) &&
+         r.string(root, "sourceKey", path, value.source_key, Required::yes, EmptyString::allow) &&
+         counter(r, root, "window", path, value.window, json::IntegerEncoding::decimal_string) &&
+         counter(r, root, "pid", path, value.pid);
+}
 bool helper(json::Reader &r, const json::Value &root, const std::string &path,
             HelperDiagnostics &value) {
   return r.exact_fields(
@@ -352,8 +360,8 @@ RuntimeDiagnosticsResult parse_runtime_diagnostics_json(const std::string_view s
   if (!r.exact_fields(*root,
                       {"schemaVersion", "packageVersion", "protocolVersion", "process", "services",
                        "gameBarTransport", "settings", "aggregateOwnedResources", "sessions",
-                       "isolatedHelpers", "captures", "automationFaults", "overlayFaults", "x11",
-                       "capabilities", "display"},
+                       "isolatedHelpers", "captures", "automationFaults", "overlayFaults",
+                       "attachments", "x11", "capabilities", "display"},
                       "$") ||
       !r.integer(*root, "schemaVersion", "$", runtime_diagnostics_schema,
                  runtime_diagnostics_schema, Required::yes) ||
@@ -394,6 +402,10 @@ RuntimeDiagnosticsResult parse_runtime_diagnostics_json(const std::string_view s
     return r.error();
   // Older producers predate the shared overlay item diagnostic list.
   if (!strings(r, *root, "overlayFaults", "$", result.overlay_faults, Required::no))
+    return r.error();
+  // Older producers cannot attach a profile.
+  if (r.field(*root, "attachments", "$", Required::no) &&
+      !array(r, *root, "attachments", result.attachments, attachment))
     return r.error();
   std::array<bool, capability_count> seen{};
   for (std::size_t index{}; index < result.services.size(); ++index) {

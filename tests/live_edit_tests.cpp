@@ -366,16 +366,27 @@ void test_live_protocol_framing() {
 
   // Exercise every descriptor. Its emitted fields are all required, and
   // unrelated fields are rejected rather than silently ignored.
-  for (const auto type :
-       {LiveMessageType::handshake, LiveMessageType::committed_profile, LiveMessageType::begin_edit,
-        LiveMessageType::live_profile, LiveMessageType::select_panel,
-        LiveMessageType::anchor_changed, LiveMessageType::set_direct_drag,
-        LiveMessageType::end_edit, LiveMessageType::heartbeat, LiveMessageType::runtime_status,
-        LiveMessageType::diagnostics_request, LiveMessageType::diagnostics_reply,
-        LiveMessageType::retry_visual, LiveMessageType::automation_trace_subscribe,
-        LiveMessageType::automation_trace_unsubscribe, LiveMessageType::automation_trace_event,
-        LiveMessageType::retry_automation, LiveMessageType::acknowledgement,
-        LiveMessageType::error}) {
+  for (const auto type : {LiveMessageType::handshake,
+                          LiveMessageType::committed_profile,
+                          LiveMessageType::begin_edit,
+                          LiveMessageType::live_profile,
+                          LiveMessageType::select_panel,
+                          LiveMessageType::anchor_changed,
+                          LiveMessageType::set_direct_drag,
+                          LiveMessageType::end_edit,
+                          LiveMessageType::heartbeat,
+                          LiveMessageType::runtime_status,
+                          LiveMessageType::diagnostics_request,
+                          LiveMessageType::diagnostics_reply,
+                          LiveMessageType::retry_visual,
+                          LiveMessageType::automation_trace_subscribe,
+                          LiveMessageType::automation_trace_unsubscribe,
+                          LiveMessageType::automation_trace_event,
+                          LiveMessageType::retry_automation,
+                          LiveMessageType::attach_session,
+                          LiveMessageType::detach_session,
+                          LiveMessageType::acknowledgement,
+                          LiveMessageType::error}) {
     auto example = source;
     example.type = type;
     example.text = "payload";

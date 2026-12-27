@@ -132,7 +132,7 @@ public:
 
 // A text field that paints a hint while it is empty, as Windows cue banners do.
 // The hint is never the field's value; its tooltip or description repeats it.
-class HintedInput final : public EditorField<Fl_Input> {
+class HintedInput : public EditorField<Fl_Input> {
 public:
   using EditorField<Fl_Input>::EditorField;
   // `text` must outlive the field. `while_focused` keeps it beside the caret.

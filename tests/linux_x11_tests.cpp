@@ -164,6 +164,18 @@ void ewmh_scan_and_fallback() {
   expect(scan.active.has_value() && *scan.active == static_cast<std::uint64_t>(fixture.client),
          "_NET_ACTIVE_WINDOW published");
 
+  // A minimized window is unmapped but stays in the client list.
+  XUnmapWindow(fixture.raw, fixture.client);
+  XSync(fixture.raw, False);
+  const X11WindowScan minimized = tracker.scan();
+  expect(minimized.authoritative && minimized.windows.empty() &&
+             minimized.unmapped ==
+                 std::vector<std::uint64_t>{static_cast<std::uint64_t>(fixture.client)},
+         "a listed window that is unmapped is reported apart from the candidates");
+  XMapWindow(fixture.raw, fixture.client);
+  XSync(fixture.raw, False);
+  expect(tracker.scan().unmapped.empty(), "a restored window is an ordinary candidate again");
+
   // --- bounded fallback: drop the client list, keep the root children ------
   XDeleteProperty(fixture.raw, fixture.root, XInternAtom(fixture.raw, "_NET_CLIENT_LIST", False));
   XFlush(fixture.raw);
@@ -174,6 +186,29 @@ void ewmh_scan_and_fallback() {
   for (const auto &snapshot : fallback.windows)
     if (snapshot.window == static_cast<std::uint64_t>(fixture.client)) fallback_found = true;
   expect(fallback_found, "root-child fallback still finds the mapped window");
+}
+
+void one_window_can_be_asked_about() {
+  using layerc::test::expect;
+  auto publisher = open_display();
+  auto *raw = reinterpret_cast<Display *>(publisher.raw());
+  auto display = open_display();
+  const X11WindowTracker tracker(display);
+  const ::Window window = XCreateSimpleWindow(raw, DefaultRootWindow(raw), 0, 0, 40, 40, 0, 0, 0);
+  const auto id = static_cast<std::uint64_t>(window);
+  XMapWindow(raw, window);
+  XSync(raw, False);
+  expect(!tracker.closed(id), "an open window is not closed");
+  XUnmapWindow(raw, window);
+  XSync(raw, False);
+  expect(!tracker.closed(id), "neither is an unmapped one");
+  XDestroyWindow(raw, window);
+  XSync(raw, False);
+  // This server has no client list, so a scan alone cannot settle it.
+  expect(!tracker.scan().authoritative && tracker.closed(id),
+         "a destroyed window is closed although no authoritative list says so");
+  expect(!tracker.closed(0) && !tracker.closed(id | (std::uint64_t{1} << 40U)),
+         "an id that is no XID is never asked about");
 }
 
 void window_change_notifications() {
@@ -384,6 +419,7 @@ void window_matching() {
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(probe_extensions), LAYERC_TEST_CASE(error_traps),
                  LAYERC_TEST_CASE(ewmh_scan_and_fallback),
+                 LAYERC_TEST_CASE(one_window_can_be_asked_about),
                  LAYERC_TEST_CASE(window_change_notifications),
                  LAYERC_TEST_CASE(ignored_overlay_notifications), LAYERC_TEST_CASE(proc_resolution),
                  LAYERC_TEST_CASE(windows_program_resolution), LAYERC_TEST_CASE(window_matching))

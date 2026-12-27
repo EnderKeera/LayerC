@@ -95,7 +95,14 @@ inline std::string test_diagnostics_json() {
   return runtime::serialize_runtime_diagnostics_json(diagnostics);
 }
 
-enum class ReplyMode { acknowledge, error, silent, silent_trace_unsubscribe };
+enum class ReplyMode {
+  acknowledge,
+  error,
+  silent,
+  silent_trace_unsubscribe,
+  // A LayerD of this release that was built before session-only attach.
+  predates_attach,
+};
 
 class FakeLayerD final {
 public:
@@ -220,6 +227,10 @@ public:
     std::lock_guard lock(mutex_);
     return retry_packets_;
   }
+  [[nodiscard]] std::vector<core::LiveMessage> attach_packets() {
+    std::lock_guard lock(mutex_);
+    return attach_packets_;
+  }
   [[nodiscard]] bool wait_for_edit_packets(core::LiveMessageType type, std::size_t count,
                                            std::chrono::milliseconds timeout) {
     std::unique_lock lock(mutex_);
@@ -311,6 +322,22 @@ private:
         reply(channel, message, core::LiveMessageType::acknowledgement,
               message.type == core::LiveMessageType::retry_visual ? "visual runtime retry requested"
                                                                   : "automation retry requested");
+      return;
+    }
+    if (message.type == core::LiveMessageType::attach_session ||
+        message.type == core::LiveMessageType::detach_session) {
+      {
+        std::lock_guard lock(mutex_);
+        attach_packets_.push_back(message);
+      }
+      if (mode_ == ReplyMode::predates_attach)
+        // It could not read the request, so it cannot echo the revision.
+        (void)channel.send({.type = core::LiveMessageType::error,
+                            .text = std::string(core::live_unknown_message_type)});
+      else if (mode_ == ReplyMode::error)
+        reply(channel, message, core::LiveMessageType::error, "test attach refused");
+      else if (mode_ != ReplyMode::silent)
+        reply(channel, message, core::LiveMessageType::acknowledgement, "test attach done");
       return;
     }
     if (message.edit_session != 0) {
@@ -415,6 +442,7 @@ private:
 
   std::wstring pipe_name_;
   std::vector<core::LiveMessage> retry_packets_;
+  std::vector<core::LiveMessage> attach_packets_;
   ReplyMode mode_;
   DWORD expected_client_pid_{};
   HANDLE stop_event_{};
@@ -501,4 +529,5 @@ void hub_follows_a_layerd_that_was_away();
 void hub_edit_disconnect_and_shutdown();
 void editor_image_allowlist_is_exact();
 void hub_retry_visual_and_automation_replies();
+void hub_attach_replies_and_older_layerd();
 } // namespace layerc::test::daemon_link

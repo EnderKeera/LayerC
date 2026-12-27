@@ -113,6 +113,11 @@ std::string DaemonApp::runtime_diagnostics_json() const {
                                       std::make_move_iterator(lines.begin()),
                                       std::make_move_iterator(lines.end()));
   }
+  for (const auto &attachment : session_registry_.attachments.all())
+    diagnostics.attachments.push_back({.profile_id = attachment.profile_id,
+                                       .source_key = attachment.profile_key,
+                                       .window = attachment.target.window,
+                                       .pid = attachment.target.pid});
   diagnostics.automation_faults = automation_runtime_host_.persistence().diagnostics();
   for (const auto &entry : session_registry_.sessions) {
     const auto source =

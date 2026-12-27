@@ -554,8 +554,25 @@ std::size_t DisplayAdapters::session_count() const noexcept {
 std::vector<layerc::runtime::SessionDiagnostics> DisplayAdapters::session_diagnostics() const {
   return impl_->engine.session_diagnostics();
 }
+std::vector<layerc::runtime::AttachmentDiagnostics>
+DisplayAdapters::attachment_diagnostics() const {
+  return impl_->engine.attachment_diagnostics();
+}
 TraceControlResult
 DisplayAdapters::trace_request(const layerc::core::TraceControlRequest &request) {
   return impl_->engine.trace_request(request);
+}
+std::optional<layerc::core::AttachError>
+DisplayAdapters::attach_request(const layerc::core::AttachRequest &request,
+                                const std::span<const layerc::platform::StoredProfile> stored,
+                                const LinuxStatusSnapshot &status) {
+  const auto facts = impl_->route_facts(status);
+  const auto route = facts.session == runtime::DisplaySession::none
+                         ? DisplayRoute{}
+                         : bind_display_route(resolve_display_route(facts), impl_->providers());
+  return impl_->engine.attach_request(request, stored, route.windows);
+}
+void DisplayAdapters::retain_attachments(const layerc::platform::ProfileDirectoryScan &store) {
+  impl_->engine.retain_attachments(store);
 }
 } // namespace layerc::daemon

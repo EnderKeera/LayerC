@@ -17,6 +17,8 @@ public:
   ~X11ErrorTrap();
 
   [[nodiscard]] bool ok() noexcept;
+  // The first X error code since the trap began, 0 when there was none.
+  [[nodiscard]] int error() noexcept { return ok() ? 0 : error_; }
   static void record(_XDisplay *display, unsigned long serial, int error) noexcept;
 
 private:

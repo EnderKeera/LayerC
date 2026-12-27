@@ -6,6 +6,7 @@
 #include "layerc/core/profile.hpp"
 #include "layerc/core/automation_trace_control.hpp"
 #include "layerc/core/live_draft_control.hpp"
+#include "layerc/core/session_attach.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "layerc/runtime/daemon_kernel.hpp"
 #include "layerc/runtime/diagnostics.hpp"
@@ -65,7 +66,8 @@ void derive_capability_status(LinuxStatusSnapshot &linux,
 
 // Every profile in the XDG store that parses. Unparseable files are skipped
 // and reported in `warning` so the daemon keeps serving the rest.
-[[nodiscard]] std::vector<layerc::platform::StoredProfile> load_profiles(std::string &warning);
+// The scan has no profiles when the store itself could not be read.
+[[nodiscard]] layerc::platform::ProfileDirectoryScan load_profiles(std::string &warning);
 
 struct ControlReply {
   std::string response;
@@ -82,13 +84,18 @@ using DraftControlResult =
 using DraftControlHandler =
     std::function<DraftControlResult(const layerc::core::LiveDraftRequest &)>;
 
-// LayerC.Control v1 dispatch; trace and draft payloads carry their own typed
-// versions.
+// Attaches or detaches one saved profile; empty when it is done.
+using AttachControlHandler =
+    std::function<std::optional<layerc::core::AttachError>(const layerc::core::AttachRequest &)>;
+
+// LayerC.Control v1 dispatch; trace, draft and attach payloads carry their own
+// typed versions.
 [[nodiscard]] ControlReply handle_control_request(std::string_view request_json,
                                                   const layerc::runtime::DaemonKernel &kernel,
                                                   const LinuxStatusSnapshot &linux = {},
                                                   const TraceControlHandler &trace = {},
-                                                  const DraftControlHandler &draft = {});
+                                                  const DraftControlHandler &draft = {},
+                                                  const AttachControlHandler &attach = {});
 
 struct ControlOutcome {
   std::string diagnostic;
@@ -112,7 +119,8 @@ public:
                                        const layerc::runtime::DaemonKernel &kernel,
                                        const LinuxStatusSnapshot &linux = {},
                                        const TraceControlHandler &trace = {},
-                                       const DraftControlHandler &draft = {});
+                                       const DraftControlHandler &draft = {},
+                                       const AttachControlHandler &attach = {});
 
   void expire_clients(layerc::platform::EventLoop &loop,
                       layerc::core::TimePoint now = layerc::core::MonotonicClock::now()) noexcept;

@@ -117,7 +117,7 @@ bool EditorApp::can_set_advanced_shown(const bool shown) {
     if (const auto error = apply_field_buffers(false); error && !error->no_application) {
       report(StatusKind::failure,
              "Advanced settings stay open. " +
-                 (error->inline_number ? std::string(invalid_number_status) : error->message));
+                 (error->inline_error ? std::string(invalid_field_status) : error->message));
       update_menus();
       return false;
     }
@@ -190,6 +190,7 @@ void EditorApp::report(const StatusKind kind, std::string text, const StatusVoic
                          : editor_window_title();
   window.copy_label(title.c_str());
   if (menus) menus->update();
+  if (tasks_window) tasks_window->profile_changed();
   // The outcome of an explicit action and every failure are spoken; an edit's
   // own status line is not (DesignSystem.md, Screen readers).
   if (accessibility && status_announcer_.announces(kind, status_text_, voice)) {
@@ -293,7 +294,7 @@ bool EditorApp::apply_fields(const bool text_change, const bool automation_reque
   if (const auto error = apply_field_buffers(text_change, {}, false, automation_request)) {
     // Repeated on every keystroke while the field stays invalid.
     fields_refused_ = true;
-    report(StatusKind::failure, error->inline_number ? invalid_number_status : error->message,
+    report(StatusKind::failure, error->inline_error ? invalid_field_status : error->message,
            StatusVoice::changed);
     if (automation_request && error->automation) automation->select_json_error();
     return false;

@@ -23,6 +23,9 @@ namespace layerc::platform {
 // control_buffer_limit}; oversized frames or buffers fault stickily.
 inline constexpr std::string_view control_protocol_name = "LayerC.Control";
 inline constexpr std::uint32_t control_protocol_version = 1;
+// LayerD's answer, without a code, to a request it cannot read. A LayerD that
+// predates a command answers that command with it.
+inline constexpr std::string_view control_invalid_request = "invalid LayerC.Control request";
 inline constexpr std::uint32_t control_frame_limit = 512U * 1024U;
 inline constexpr std::size_t control_buffer_limit = 4U * 1024U * 1024U;
 
@@ -33,6 +36,7 @@ enum class ControlCommand : std::uint8_t {
   stop,
   trace,
   draft,
+  attach,
 };
 
 inline constexpr std::array control_command_wire{
@@ -42,6 +46,7 @@ inline constexpr std::array control_command_wire{
     layerc::core::EnumWireEntry{ControlCommand::stop, "stop"},
     layerc::core::EnumWireEntry{ControlCommand::trace, "trace"},
     layerc::core::EnumWireEntry{ControlCommand::draft, "draft"},
+    layerc::core::EnumWireEntry{ControlCommand::attach, "attach"},
 };
 
 [[nodiscard]] constexpr std::string_view

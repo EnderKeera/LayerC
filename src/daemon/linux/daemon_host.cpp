@@ -200,6 +200,7 @@ std::string status_payload_json(const layerc::runtime::DaemonKernel &kernel,
   layerc::runtime::RuntimeDiagnostics diagnostics;
   diagnostics.process = process_diagnostics();
   diagnostics.sessions = linux.sessions;
+  diagnostics.attachments = linux.attachments;
   const auto stats = kernel.services().all_stats();
   diagnostics.services.assign(stats.begin(), stats.end());
   diagnostics.aggregate_resources = kernel.services().aggregate_resources();
@@ -210,27 +211,27 @@ std::string status_payload_json(const layerc::runtime::DaemonKernel &kernel,
   return layerc::runtime::serialize_linux_status_json(diagnostics, linux);
 }
 
-std::vector<layerc::platform::StoredProfile> load_profiles(std::string &warning) {
+layerc::platform::ProfileDirectoryScan load_profiles(std::string &warning) {
   auto scan = layerc::platform::scan_profile_directory(layerc::platform::profile_directory());
   warning = scan.warning_text();
   if (!scan.error.empty()) {
     if (!warning.empty()) warning += "; ";
     warning += scan.error;
-    return {};
+    scan.profiles.clear();
   }
-
-  return std::move(scan.profiles);
+  return scan;
 }
 
 ControlReply handle_control_request(const std::string_view request_json,
                                     const layerc::runtime::DaemonKernel &kernel,
                                     const LinuxStatusSnapshot &linux,
                                     const TraceControlHandler &trace,
-                                    const DraftControlHandler &draft) {
+                                    const DraftControlHandler &draft,
+                                    const AttachControlHandler &attach) {
   const auto command = layerc::platform::parse_control_request_envelope(request_json);
   if (!command.has_value())
     return {.response = layerc::platform::encode_control_response(
-                false, "invalid LayerC.Control request", {})};
+                false, layerc::platform::control_invalid_request, {})};
   switch (command->command) {
   case layerc::platform::ControlCommand::status:
     return {.response = layerc::platform::encode_control_response(
@@ -291,6 +292,20 @@ ControlReply handle_control_request(const std::string_view request_json,
                 layerc::core::serialize_live_draft_reply(
                     std::get<layerc::core::LiveDraftReply>(result)))};
   }
+  case layerc::platform::ControlCommand::attach: {
+    using layerc::core::AttachError;
+    const auto request =
+        command->payload ? layerc::core::parse_attach_request(*command->payload) : std::nullopt;
+    const auto refused = !request  ? std::optional{AttachError::invalid_request}
+                         : !attach ? std::optional{AttachError::unavailable}
+                                   : attach(*request);
+    if (!refused) return {.response = layerc::platform::encode_control_response(true, {}, {})};
+    // Every refusal has a code, which tells it from an unknown command.
+    return {
+        .response = layerc::platform::encode_control_response(
+            false, layerc::core::attach_error_text(*refused), {},
+            layerc::core::enum_wire_name(layerc::core::attach_error_wire, *refused).value_or(""))};
+  }
   }
   return {.response =
               layerc::platform::encode_control_response(false, "invalid control command", {})};
@@ -311,7 +326,8 @@ ControlOutcome ControlService::service(layerc::platform::EventLoop &loop, std::v
                                        const layerc::runtime::DaemonKernel &kernel,
                                        const LinuxStatusSnapshot &linux,
                                        const TraceControlHandler &trace,
-                                       const DraftControlHandler &draft) {
+                                       const DraftControlHandler &draft,
+                                       const AttachControlHandler &attach) {
   ControlOutcome outcome;
   const auto now = layerc::core::MonotonicClock::now();
   expire_clients(loop, now);
@@ -355,7 +371,7 @@ ControlOutcome ControlService::service(layerc::platform::EventLoop &loop, std::v
       if (client.framer.fault() != layerc::core::FrameDecoder::Fault::none) drop(loop, fd);
       continue; // partial frame
     }
-    const auto reply = handle_control_request(*request, kernel, linux, trace, draft);
+    const auto reply = handle_control_request(*request, kernel, linux, trace, draft, attach);
     if (reply.response.size() > layerc::platform::control_frame_limit) {
       outcome.diagnostic = "control response exceeds the frame limit";
       drop(loop, fd);

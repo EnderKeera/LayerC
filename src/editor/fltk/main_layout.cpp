@@ -6,9 +6,9 @@
 #include "editor_pages.hpp"
 #include "editor_scroll.hpp"
 #include "kit/color_button.hpp"
+#include "kit/field_error.hpp"
 #include "kit/layout.hpp"
 #include "kit/metrics.hpp"
-#include "kit/number_field.hpp"
 #include "visual_editor.hpp"
 
 #include <FL/Fl.H>
@@ -205,7 +205,7 @@ void RowFlow::skip(const int dy) { y_ += dy; }
 
 namespace {
 void place_field_error_line(Fl_Widget *field, const int width = 0) {
-  if (auto *number = dynamic_cast<kit::NumberField *>(field)) number->place_error_line(width);
+  if (auto *checked = dynamic_cast<kit::FieldError *>(field)) checked->place_error_line(width);
 }
 
 // The space a row_pitch advance leaves below a field of this height.
@@ -213,8 +213,8 @@ int row_clearance(const int height) { return kit::metric(kit::Metric::row_pitch)
 } // namespace
 
 int RowFlow::error_reserve(const Fl_Widget *field, const int clearance) const {
-  const auto *number = messages_ ? dynamic_cast<const kit::NumberField *>(field) : nullptr;
-  return number ? std::max(0, number->error_height() - clearance) : 0;
+  const auto *checked = messages_ ? dynamic_cast<const kit::FieldError *>(field) : nullptr;
+  return checked ? std::max(0, checked->error_height() - clearance) : 0;
 }
 
 void RowFlow::row(Fl_Widget *field, const int field_w) {
@@ -283,7 +283,8 @@ void RowFlow::row_with_buttons(Fl_Widget *field,
   if (above) y_ += label_reserve(field);
   put(field, x_, x_ + indent, y_, wrap || above ? width_ - indent : field_w, above);
   if (commit_) place_field_error_line(field);
-  if (wrap) y_ += height + gap;
+  // The buttons under a wrapped field start below its error line.
+  if (wrap) y_ += height + gap + error_reserve(field, gap);
   if (commit_) {
     int bx = wrap ? x_ + (buttons_w <= width_ - indent ? indent : 0) : x_ + indent + field_w + gap;
     for (const auto &[button, button_w] : buttons) {

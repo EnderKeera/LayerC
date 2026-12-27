@@ -113,6 +113,12 @@ void append_details(std::vector<std::string> &lines,
     if (!session.last_input_match.empty()) line += "; last input: " + session.last_input_match;
     lines.push_back(std::move(line));
   }
+  if (!diagnostics.attachments.empty()) {
+    lines.push_back("Attached for this session:");
+    for (const auto &attachment : diagnostics.attachments)
+      lines.push_back("  " + attachment.profile_id + " on window " + hex(attachment.window) +
+                      ", process " + std::to_string(attachment.pid));
+  }
   lines.push_back("Automation faults:");
   if (diagnostics.automation_faults.empty()) lines.push_back("  None");
   for (const auto &fault : diagnostics.automation_faults) lines.push_back("  " + fault);

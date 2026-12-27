@@ -12,4 +12,10 @@ void refused_timers_fall_back_to_the_daemon_loop();
 void open_menu_keeps_maintenance_running();
 void retired_profiles_take_their_state_along();
 void recreated_profiles_start_over();
+void attach_overrides_matching_and_the_store();
+void attachment_lifetime_follows_its_window();
+void attachment_ends_with_its_profile();
+void unreadable_store_keeps_the_attachment();
+void attach_refusals_name_their_reason();
+void live_owner_answers_attach_requests();
 } // namespace layerc::test::daemon_owner

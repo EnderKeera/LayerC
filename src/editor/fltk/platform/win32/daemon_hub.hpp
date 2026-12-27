@@ -64,6 +64,10 @@ public:
   [[nodiscard]] DaemonCommandResult retry_automation(const std::filesystem::path &profile,
                                                      std::string_view automation_id);
 
+  // Without a target, detaches the profile.
+  [[nodiscard]] DaemonCommandResult attach(const std::filesystem::path &profile,
+                                           std::optional<AttachTarget> target);
+
   // LayerD's visual recognition state as it last sent it; empty while no
   // connection is held. The listener runs on the worker after each change;
   // it must only post to the UI loop.

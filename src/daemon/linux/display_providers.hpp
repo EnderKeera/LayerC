@@ -6,6 +6,7 @@
 #include "display_types.hpp"
 #include "native_capture.hpp"
 
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -69,6 +70,15 @@ public:
   [[nodiscard]] virtual CaptureFactory *capture() { return nullptr; }
   [[nodiscard]] virtual PassiveInputSource *input() { return nullptr; }
   [[nodiscard]] virtual layerc::platform::WindowScan windows() const = 0;
+  // Its windows carry their XIDs wherever they have one. LayerE names windows by
+  // XID, so a source without them needs another way to find one.
+  [[nodiscard]] virtual bool supplies_x11_ids() const { return true; }
+  // False for an id that only another source can give; this source's scans then
+  // say nothing about that window.
+  [[nodiscard]] virtual bool knows_window_id(std::uint64_t) const noexcept { return true; }
+  // Asks about one window that a scan did not settle. True only when the display
+  // server answered that it does not exist.
+  [[nodiscard]] virtual bool window_closed(std::uint64_t) const { return false; }
   [[nodiscard]] virtual bool has_monitors() const = 0;
   [[nodiscard]] virtual layerc::platform::MonitorScan monitors() const = 0;
   // Null when this source cannot show panels.

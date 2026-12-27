@@ -271,17 +271,29 @@ void profile_identity_and_browse() {
          "Browse without exact matching sets only the executable name and reports it");
   app.command(editor::EditorCommand::undo);
   expect(accepted().game == profile.game, "one Undo restores the original executable");
-  path_field->value(1);
-  application_field->value("C:\\Games\\fixture.exe");
-  path_field->do_callback();
+  if (!expect(!app.session.edit([](auto &value) {
+        value.game.executable_name = "fixture.exe";
+        value.game.executable_path = "C:\\Games\\fixture.exe";
+      }),
+              "seed a stored exact path"))
+    return;
+  app.refresh();
+  expect(path_field->visible() && std::string_view(application_field->value()) == "fixture.exe" &&
+             application_field->tooltip() &&
+             std::string_view(application_field->tooltip()) ==
+                 "Matches exactly C:\\Games\\fixture.exe",
+         "a stored exact path shows beside the application's name");
   const auto before_browse = accepted().game;
   browse->do_callback();
   expect(accepted().game.executable_name == "another.exe" &&
-             accepted().game.executable_path == *chosen &&
-             std::string_view(application_field->value()) == std::string_view(*chosen) &&
+             accepted().game.executable_path.empty() && !path_field->visible() &&
+             std::string_view(application_field->value()) == "another.exe" &&
              application_field->tooltip() &&
-             std::string_view(application_field->tooltip()) == "Matches exactly " + *chosen,
-         "Browse replaces the exact match and refreshes its description");
+             std::string_view(application_field->tooltip()) ==
+                 "Matches any another.exe regardless of folder" &&
+             std::string_view(status->value()) ==
+                 "Application set to another.exe. The stored exact path was removed.",
+         "Browse to another program removes the stored exact path and says so");
   app.command(editor::EditorCommand::undo);
   expect(accepted().game == before_browse, "one Undo restores both application fields");
   app.command(editor::EditorCommand::undo);

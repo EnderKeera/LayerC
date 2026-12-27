@@ -14,6 +14,7 @@ set(editor_widget_sources
     tests/linux_editor_dialog_tasks_tests.cpp
     tests/linux_editor_dialog_parity_tests.cpp
     tests/linux_editor_list_keys_tests.cpp
+    tests/linux_editor_match_tests.cpp
     tests/linux_editor_automation_pending_tests.cpp
     tests/linux_editor_selection_parity_tests.cpp
     tests/linux_editor_visual_contract_appearance_tests.cpp
@@ -240,6 +241,10 @@ layerc_add_test(layerc_core_tests
     tests/visual_profile_tests.cpp
     tests/pixel_engine_tests.cpp
     LINK layerc_core TIMEOUT 30)
+
+layerc_add_test(layerc_session_attach_tests
+    SOURCES tests/session_attach_tests.cpp
+    LINK layerc_runtime TIMEOUT 30)
 
 layerc_add_test(layerc_launcher_tests
     SOURCES tests/launcher_update_tests.cpp
@@ -510,6 +515,10 @@ if(NOT WIN32)
         LAYERC_TEST_LAYERCTL_PATH="$<TARGET_FILE:layerctl>")
     add_dependencies(layerc_linux_control_channel_tests layerctl)
 
+    layerc_add_test(layerc_linux_session_attach_tests
+        SOURCES tests/linux_session_attach_tests.cpp
+        LINK layerc_daemon_linux TIMEOUT 30)
+
     layerc_add_test(layerc_linux_live_draft_tests
         SOURCES tests/linux_live_draft_tests.cpp
         LINK layerc_daemon_linux TIMEOUT 30)
@@ -712,6 +721,7 @@ if(WIN32)
         SOURCES tests/daemon_runtime_services_tests.cpp
             tests/daemon_owner_tests.cpp
             tests/daemon_owner_lifecycle_tests.cpp
+            tests/daemon_attach_tests.cpp
         LINK layerc_daemon_windows WIN32 TIMEOUT 30)
     target_include_directories(layerc_daemon_runtime_tests PRIVATE src/daemon)
 

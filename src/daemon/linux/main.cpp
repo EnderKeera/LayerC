@@ -129,8 +129,10 @@ private:
     const bool reread = profiles_dirty_;
     if (reread) {
       std::string load_warning;
-      profiles_ = layerc::daemon::load_profiles(load_warning);
+      auto store = layerc::daemon::load_profiles(load_warning);
       if (!load_warning.empty()) std::fprintf(stderr, "layerd: %s\n", load_warning.c_str());
+      adapters_.retain_attachments(store);
+      profiles_ = std::move(store.profiles);
       // A draft whose stored profile disappeared ends with it.
       draft_dirty_ = drafts_.expire(MonotonicClock::now(), profiles_) || draft_dirty_;
     }
@@ -164,6 +166,7 @@ private:
   void service_control() {
     adapters_.refresh_status(kernel_, status_);
     status_.sessions = adapters_.session_diagnostics();
+    status_.attachments = adapters_.attachment_diagnostics();
     const auto outcome = control_.service(
         loop_, loop_.ready_fds(), kernel_, status_,
         [this](const auto &request) { return adapters_.trace_request(request); },
@@ -172,6 +175,11 @@ private:
           auto result = drafts_.handle(request, profiles_, MonotonicClock::now(), changed);
           draft_dirty_ = draft_dirty_ || changed;
           return result;
+        },
+        [this](const auto &request) {
+          const auto refused = adapters_.attach_request(request, profiles_, status_);
+          sessions_dirty_ = sessions_dirty_ || !refused;
+          return refused;
         });
     if (!outcome.diagnostic.empty())
       std::fprintf(stderr, "layerd: %s\n", outcome.diagnostic.c_str());

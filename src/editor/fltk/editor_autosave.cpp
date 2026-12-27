@@ -163,7 +163,7 @@ bool EditorApp::flush_autosave() {
     observed_generation_ = session.edit_generation();
     // The same failure repeats on every autosave while its cause stays.
     report(StatusKind::failure,
-           error->inline_number ? invalid_number_status : "Not autosaved. " + error->message,
+           error->inline_error ? invalid_field_status : "Not autosaved. " + error->message,
            StatusVoice::changed);
     return false;
   }

@@ -1,7 +1,6 @@
 #include "kit/number_field.hpp"
 
 #include "accessible_widgets.hpp"
-#include "kit/status.hpp"
 #include "profile_edit.hpp"
 #include "profile_mutations.hpp"
 
@@ -14,67 +13,14 @@
 namespace layerc::editor::kit {
 namespace {
 constexpr int shift_step_multiplier = 10;
-
-class NumberErrorLine final : public Fl_Box {
-public:
-  using Fl_Box::Fl_Box;
-
-private:
-  void draw() override {
-    const int glyph = metric(Metric::status_glyph);
-    const int inset = glyph + metric(Metric::gap_dialog) / 2;
-    paint_status_glyph(StatusKind::failure, x(), y() + (h() - glyph) / 2);
-    draw_label(x() + inset, y(), std::max(0, w() - inset), h(),
-               FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_CLIP);
-  }
-};
 } // namespace
 
 NumberField::NumberField(const int x, const int y, const int width, const char *label,
                          const NumberFieldDomain domain, const char *step_description)
-    : EditorField<Fl_Input>(x, y, width, metric(Metric::control_height), label), domain_(domain) {
+    : EditorField<Fl_Input>(x, y, width, metric(Metric::control_height), label),
+      FieldError(static_cast<Fl_Input &>(*this)), domain_(domain) {
   accessibility::set_accessible_role(*this, a11y::Role::number_field);
   accessibility::describe_with_tooltip(*this, step_description);
-}
-
-void NumberField::place_error_line(const int width) {
-  // The error line tracks the field wherever layout places it.
-  if (error_line_ != nullptr) {
-    error_line_->labelsize(FL_NORMAL_SIZE);
-    error_line_->resize(x(), y() + h(), std::max(w(), width), error_height());
-  }
-}
-
-int NumberField::error_height() const {
-  return error_line_ && error_line_->visible() ? FL_NORMAL_SIZE + metric(Metric::outline) * 2 : 0;
-}
-
-void NumberField::add_error_line() {
-  // The diagnostic is one body line below the field, with room only while it shows.
-  error_line_ =
-      new NumberErrorLine(x(), y() + h(), w(), FL_NORMAL_SIZE + metric(Metric::outline) * 2);
-  error_line_->labelsize(FL_NORMAL_SIZE);
-  error_line_->hide();
-}
-
-bool NumberField::error(const std::string_view message) {
-  if (!error_line_) return false;
-  const std::string_view current = error_line_->label() ? error_line_->label() : "";
-  if (current == message) return false;
-  const bool moved = current.empty() != message.empty();
-  const std::string text(message);
-  error_line_->copy_label(text.c_str());
-  if (text.empty())
-    error_line_->hide();
-  else
-    error_line_->show();
-  std::string description = tooltip() ? tooltip() : "";
-  if (!text.empty()) {
-    if (!description.empty()) description += ". ";
-    description += text;
-  }
-  accessibility::set_accessible_description(*this, std::move(description));
-  return moved;
 }
 
 int NumberField::handle(const int event) {

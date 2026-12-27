@@ -118,6 +118,7 @@ add_library(layerc_core STATIC
     src/core/automation_trace.cpp
     src/core/automation_trace_control.cpp
     src/core/live_draft_control.cpp
+    src/core/session_attach.cpp
     src/core/automation_validation.cpp
     src/core/automation_effects.cpp
     src/core/cooldown_engine.cpp

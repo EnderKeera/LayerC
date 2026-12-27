@@ -159,7 +159,7 @@ void fail_locked(DaemonHub::State &state, Request &request, std::string reason,
     status.running = running;
     status.error = std::move(reason);
     complete_locked(request, std::move(status));
-  } else if (request.is<Request::Retry>()) {
+  } else if (request.is<Request::Retry>() || request.is<Request::Attach>()) {
     complete_locked(request,
                     DaemonCommandResult{DaemonCommandState::daemon_unavailable, std::move(reason)});
   } else {
@@ -220,6 +220,8 @@ void expire_locked(DaemonHub::State &state, Request &request) {
                 "LayerD did not confirm the trace subscription before the deadline.");
   } else if (request.is<Request::Retry>()) {
     fail_locked(state, request, "LayerD did not answer the retry request before the deadline.");
+  } else if (request.is<Request::Attach>()) {
+    fail_locked(state, request, "LayerD did not answer the attach request before the deadline.");
   } else {
     fail_locked(state, request, "LayerD did not confirm the profile reload before the deadline.");
   }
@@ -241,7 +243,7 @@ void handle_absent(const std::shared_ptr<DaemonHub::State> &state,
     finish(state, request, std::move(status));
     return;
   }
-  if (request->is<Request::Retry>()) {
+  if (request->is<Request::Retry>() || request->is<Request::Attach>()) {
     finish(state, request,
            DaemonCommandResult{DaemonCommandState::daemon_unavailable, "LayerD is not running."});
     return;
@@ -306,6 +308,14 @@ void handle_replied_status(const std::shared_ptr<DaemonHub::State> &state,
 bool handle_reply(const std::shared_ptr<DaemonHub::State> &state,
                   const std::shared_ptr<Request> &request, const ProfileRevision expected_revision,
                   const LiveMessage &message) {
+  // A LayerD that predates attach cannot echo the request it did not read.
+  if (request->is<Request::Attach>() && message.type == LiveMessageType::error &&
+      message.revision == 0 && message.text == layerc::core::live_unknown_message_type) {
+    finish(state, request,
+           DaemonCommandResult{DaemonCommandState::unsupported,
+                               "This LayerD cannot attach a profile to a window."});
+    return true;
+  }
   if (message.revision != expected_revision) return false;
   if (request->is<Request::Trace>()) {
     if (message.type == LiveMessageType::acknowledgement) {
@@ -333,7 +343,7 @@ bool handle_reply(const std::shared_ptr<DaemonHub::State> &state,
     }
     return false;
   }
-  if (request->is<Request::Retry>()) {
+  if (request->is<Request::Retry>() || request->is<Request::Attach>()) {
     if (message.type != LiveMessageType::acknowledgement && message.type != LiveMessageType::error)
       return false;
     finish(state, request,
@@ -698,6 +708,8 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
                                     : LiveMessageType::automation_trace_unsubscribe});
       } else if (request->is<Request::Retry>()) {
         sent = session->send_authenticated(request->get<Request::Retry>().message);
+      } else if (request->is<Request::Attach>()) {
+        sent = session->send_authenticated(request->get<Request::Attach>().message);
       } else {
         const auto &committed = *request->get<Request::Reload>().profile;
         const auto key = layerc::platform::canonical_profile_key(committed.path);
@@ -889,6 +901,11 @@ DaemonCommandResult request_automation_retry(const std::filesystem::path &profil
   return product_daemon_hub().retry_automation(profile, automation_id);
 }
 
+DaemonCommandResult request_attach(const std::filesystem::path &profile,
+                                   const std::optional<AttachTarget> target) {
+  return product_daemon_hub().attach(profile, target);
+}
+
 DaemonCommandResult DaemonHub::retry_visual() {
   const auto request =
       submit_request(state_, environment_, Request::Retry{{.type = LiveMessageType::retry_visual}});
@@ -904,6 +921,20 @@ DaemonCommandResult DaemonHub::retry_automation(const std::filesystem::path &pro
                                       Request::Retry{{.type = LiveMessageType::retry_automation,
                                                       .profile_key = std::move(key),
                                                       .text = std::string(automation_id)}});
+  return std::get<DaemonCommandResult>(std::move(*request->result));
+}
+
+DaemonCommandResult DaemonHub::attach(const std::filesystem::path &profile,
+                                      const std::optional<AttachTarget> target) {
+  LiveMessage message{.type = target ? LiveMessageType::attach_session
+                                     : LiveMessageType::detach_session,
+                      .target_window = target ? target->window : 0,
+                      .target_process = target ? target->pid : 0,
+                      .profile_key = layerc::platform::canonical_profile_key(profile)};
+  if (message.profile_key.empty())
+    return {DaemonCommandState::refused, "The profile path could not be canonicalized."};
+  const auto request =
+      submit_request(state_, environment_, Request::Attach{.message = std::move(message)});
   return std::get<DaemonCommandResult>(std::move(*request->result));
 }
 

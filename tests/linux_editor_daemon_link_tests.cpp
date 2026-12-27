@@ -602,6 +602,52 @@ void display_name_contracts() {
   expect(status.summary().find("the LayerD returned an invalid status") != std::string::npos,
          "running summaries also use the product name");
 }
+void attach_contracts() {
+  using enum layerc::editor::DaemonCommandState;
+  namespace core = layerc::core;
+  const PrivateRuntime runtime;
+  const std::filesystem::path profile = "/tmp/layerc-attach-fixture/game.json";
+  const layerc::editor::AttachTarget target{0x1200003, 4242};
+  expect(layerc::editor::request_attach(profile, target).state == daemon_unavailable,
+         "attach without LayerD is unavailable");
+  expect(layerc::editor::request_attach(profile, layerc::editor::AttachTarget{}).state == refused,
+         "an empty target is refused before it is sent");
+  {
+    std::vector<core::AttachRequest> requests;
+    std::optional<core::AttachError> answer;
+    const FakeDaemon daemon([&](const std::string_view request) {
+      const layerc::runtime::DaemonKernel kernel;
+      return layerc::daemon::handle_control_request(request, kernel, {}, {}, {},
+                                                    [&](const core::AttachRequest &attach) {
+                                                      requests.push_back(attach);
+                                                      return answer;
+                                                    })
+          .response;
+    });
+    const auto attached = layerc::editor::request_attach(profile, target);
+    const auto detached = layerc::editor::request_attach(profile, std::nullopt);
+    answer = core::AttachError::pid_mismatch;
+    const auto denied = layerc::editor::request_attach(profile, target);
+    expect(attached.state == acknowledged && attached.text == core::attached_text &&
+               detached.state == acknowledged && detached.text == core::detached_text,
+           "LayerD confirms attach and detach");
+    expect(denied.state == refused && denied.text == core::attach_error_text(*answer),
+           "a refusal keeps LayerD's reason");
+    expect(requests.size() == 3 &&
+               requests[0].profile_key == control::canonical_profile_key(profile) &&
+               requests[0].target == core::AttachWindow{target.window, target.pid} &&
+               !requests[1].target,
+           "the request names the canonical profile, the window and its process");
+  }
+  // The exact answer of a LayerD that does not know the command.
+  const FakeDaemon older([](const std::string_view) {
+    return std::string(
+        R"({"proto":"LayerC.Control","v":1,"ok":false,"error":"invalid LayerC.Control request"})");
+  });
+  expect(layerc::editor::request_attach(profile, target).state == unsupported,
+         "an older LayerD does not support attach");
+}
+
 void short_state_contracts() {
   layerc::editor::DaemonStatus status;
   expect(status.short_state() == "LayerD: status unavailable",
@@ -621,7 +667,8 @@ void short_state_contracts() {
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(display_name_contracts), LAYERC_TEST_CASE(short_state_contracts),
-                 LAYERC_TEST_CASE(offline_contracts), LAYERC_TEST_CASE(running_contracts),
+                 LAYERC_TEST_CASE(attach_contracts), LAYERC_TEST_CASE(offline_contracts),
+                 LAYERC_TEST_CASE(running_contracts),
                  LAYERC_TEST_CASE(wayland_status_and_scope_notes),
                  LAYERC_TEST_CASE(display_backend_choice),
                  LAYERC_TEST_CASE(wayland_desktop_is_not_any_compositor),

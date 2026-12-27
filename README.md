@@ -338,6 +338,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_core_tests` | Profiles, UTF-8, cooldowns, automation, live edit, visual-profile logic, and update manifests |
 | `layerc_launcher_tests` | Launcher update engine: signed manifest checks, delta downloads, atomic build switch, repair, keeping the build its launcher runs from, and rollback (v2.6b) |
 | `layerc_runtime_tests` | Capability demand, lazy lifecycle, reconciliation, rollback, and stress |
+| `layerc_session_attach_tests` | Session-only attach rules shared by both daemons: refusals, one window for each profile, what ends an attachment, wire formats, and the optional status rows |
 | `layerc_capture_tests` | Capture math, normalization, and Low/Balanced/Exact bounds; on Windows, a WGC start refused after item-factory acquisition releases its WinRT objects before runtime teardown, and a zero-size target is refused at the size check with a complete diagnostic. A case prints a `[skip]` note if its stage cannot be reached because a prerequisite is unavailable or, for the size check, item creation is refused. A capture whose start or restart failed recovers on the same window with growing, bounded retry delays |
 | `layerc_template_png_tests` | Shared template PNG codec (every color type, depth, and Adam7), deterministic canonical encoding, and bundle-import asset canonicalization |
 | `layerc_automation_persistence_tests` | Shared per-profile automation persistence: debounced checkpoints, retried write faults, state-load repair, values that outlive sessions, and values that end with their profile instead of passing to another one at the same path |
@@ -424,6 +425,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_linux_control_channel_tests` | Unix-socket framing, peer UID, stale sockets, and `layerctl` commands |
 | `layerc_linux_control_ownership_tests` | Bind-failure cleanup, descriptor reuse, and preserved startup error (test-only linker fault simulation) |
 | `layerc_linux_live_draft_tests` | Live profile drafts: request and reply validation, in-memory replacement, revision and owner checks, monotonic renewal and expiry, and control dispatch |
+| `layerc_linux_session_attach_tests` | Session-only attach on Linux with synthetic scans: matcher override, unchanged store, minimized, closed and reused windows, incomplete scans, an unreadable store, Wayland window ids, refusals, and control dispatch |
 | `layerc_linux_lease_worker_tests` | Editor lease worker: submission wakeups, monotonic deadlines, stopping an idle worker and refusing further work, and bounded client identifiers |
 | `layerc_linux_editor_daemon_link_tests` | Editor status/reload: offline vs inspection faults, queue deadlines, live-socket preservation, refused and lost acknowledgements |
 | `layerc_linux_editor_atspi_mapping_tests` | Display-free (CTest label `editor`) AT-SPI mapping of the editor accessibility model: role codes and names, refined text-field roles, state bits and state-event names, exposed interfaces, UTF-8/character offset translation and reading-unit boundaries |

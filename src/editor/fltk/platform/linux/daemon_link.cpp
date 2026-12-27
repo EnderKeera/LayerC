@@ -7,11 +7,14 @@
 
 #include "layerc/core/json.hpp"
 #include "layerc/core/json_reader.hpp"
+#include "layerc/core/session_attach.hpp"
+#include "layerc/platform/profile_store.hpp"
 #include "layerc/runtime/diagnostics.hpp"
 #include "layerc/runtime/runtime_services.hpp"
 
 #include <sys/stat.h>
 #include <cerrno>
+#include <chrono>
 #include <cstdlib>
 #include <string_view>
 #include <variant>
@@ -173,6 +176,30 @@ DaemonCommandResult request_visual_retry() {
 
 DaemonCommandResult request_automation_retry(const std::filesystem::path &, std::string_view) {
   return request_visual_retry();
+}
+
+DaemonCommandResult request_attach(const std::filesystem::path &profile,
+                                   const std::optional<AttachTarget> target) {
+  namespace core = layerc::core;
+  core::AttachRequest request{.profile_key = control::canonical_profile_key(profile),
+                              .target = std::nullopt};
+  if (target) request.target = core::AttachWindow{target->window, target->pid};
+  if (!core::attach_request_valid(request))
+    return {DaemonCommandState::refused,
+            std::string(core::attach_error_text(core::AttachError::invalid_request))};
+  const auto call =
+      control::control_call(control::ControlCommand::attach,
+                            core::serialize_attach_request(request), std::chrono::seconds(5));
+  if (call.ok)
+    return {DaemonCommandState::acknowledged,
+            std::string(target ? core::attached_text : core::detached_text)};
+  // Every refusal carries a code. Without one, LayerD did not know the command
+  // or the request did not reach it.
+  if (!call.code.empty()) return {DaemonCommandState::refused, call.error};
+  if (call.error == control::control_invalid_request)
+    return {DaemonCommandState::unsupported, "This LayerD cannot attach a profile to a window."};
+  return {DaemonCommandState::daemon_unavailable,
+          daemon_socket_absent() ? "LayerD is not running." : display_status_error(call.error)};
 }
 
 void shutdown_daemon_link() noexcept {}

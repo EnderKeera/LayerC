@@ -91,6 +91,21 @@ struct EditorAppTestAccess {
   static Fl_Check_Button *exact_path(EditorApp &app) {
     return app.profile_page_ ? app.profile_page_->exact_path() : nullptr;
   }
+  static Fl_Output *exact_value(EditorApp &app) { return app.profile_page_->exact_value_; }
+  static Fl_Input *folder(EditorApp &app) { return app.profile_page_->folder(); }
+  static Fl_Box *folder_note(EditorApp &app) { return app.profile_page_->folder_note_; }
+  static std::string application_error(EditorApp &app) {
+    return std::string(app.profile_page_->application_->error_text());
+  }
+  static std::string folder_error(EditorApp &app) {
+    return std::string(app.profile_page_->folder_->error_text());
+  }
+  static void set_request_attach(
+      EditorApp &app,
+      std::function<DaemonCommandResult(const std::filesystem::path &, std::optional<AttachTarget>)>
+          request) {
+    app.request_attach_ = std::move(request);
+  }
   static Fl_Input *window_class(EditorApp &app) {
     return app.profile_page_ ? app.profile_page_->window_class() : nullptr;
   }

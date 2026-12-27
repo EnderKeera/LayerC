@@ -58,7 +58,15 @@ public:
   next_deadline(layerc::core::TimePoint now) const;
   [[nodiscard]] std::size_t session_count() const noexcept;
   [[nodiscard]] std::vector<layerc::runtime::SessionDiagnostics> session_diagnostics() const;
+  [[nodiscard]] std::vector<layerc::runtime::AttachmentDiagnostics> attachment_diagnostics() const;
   [[nodiscard]] TraceControlResult trace_request(const layerc::core::TraceControlRequest &request);
+  // Session-only attach against a fresh scan; a null source has no windows.
+  // The next refresh applies it.
+  [[nodiscard]] std::optional<layerc::core::AttachError>
+  attach_request(const layerc::core::AttachRequest &request,
+                 std::span<const layerc::platform::StoredProfile> stored,
+                 const DisplaySource *windows);
+  void retain_attachments(const layerc::platform::ProfileDirectoryScan &store);
 
 private:
   struct Impl;

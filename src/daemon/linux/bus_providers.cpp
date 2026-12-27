@@ -403,6 +403,7 @@ runtime::DisplayProviderStatus BusProviders::capture_provider() const {
 }
 bool BusProviders::has_windows() const { return impl_->scan().has_value(); }
 platform::WindowScan BusProviders::windows() const { return impl_->windows(); }
+bool BusProviders::supplies_x11_ids() const { return impl_->source() != Source::kwin; }
 bool BusProviders::has_monitors() const { return false; }
 platform::MonitorScan BusProviders::monitors() const { return {}; }
 OverlayBackend *BusProviders::overlay() {

@@ -44,6 +44,14 @@ public:
 
   [[nodiscard]] std::optional<X11WindowSnapshot> find(std::uint64_t window) const;
 
+  // An XID fits in 32 bits; Wayland sources give wider ids of their own.
+  [[nodiscard]] static constexpr bool is_window_id(const std::uint64_t window) noexcept {
+    return window != 0 && window <= 0xFFFF'FFFFU;
+  }
+  // One request about one window: true only when the server answers BadWindow.
+  // Any other failure leaves the question open.
+  [[nodiscard]] bool closed(std::uint64_t window) const;
+
 private:
   struct Watch {
     std::uint64_t window{};

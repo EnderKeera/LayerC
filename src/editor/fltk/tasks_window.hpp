@@ -43,9 +43,14 @@ enum class PickOutcome { ineligible, mismatch, use, position, calibrate };
 class TasksWindow final {
 public:
   struct Actions {
-    std::function<void(const TaskCandidate &, bool exact_path)> use;
+    std::function<void(const TaskCandidate &, bool match_folder)> use;
     std::function<void(const TaskCandidate &)> position;
     std::function<void(const TaskCandidate &)> calibrate;
+    // Runs the open profile on one window for this session, and ends that.
+    std::function<void(const TaskCandidate &)> attach;
+    std::function<void()> detach;
+    // Why the open profile cannot be attached at all, or nothing.
+    std::function<std::string()> attach_reason;
     Fl_Window *pick_owner{};
     EditorAccessibility *a11y{};
     std::function<void(StatusKind, const std::string &)> report;
@@ -80,6 +85,8 @@ public:
   void selection_error(const std::string &text);
   // Ends an armed Pick window as Esc does; the edit it served has ended.
   void cancel_active_pick();
+  // The open profile, or whether it is saved, may have changed.
+  void profile_changed();
 
 private:
   friend struct TasksWindowTestAccess;
@@ -88,14 +95,18 @@ private:
   static void on_use(Fl_Widget *, void *);
   static void on_position(Fl_Widget *, void *);
   static void on_calibrate(Fl_Widget *, void *);
+  static void on_attach(Fl_Widget *, void *);
+  static void on_detach(Fl_Widget *, void *);
   static void on_pick(Fl_Widget *, void *);
   static void on_close(Fl_Widget *, void *);
   void activate_selected(TaskRequest action);
   void run_action(TaskRequest action, const TaskCandidate &task);
-  // Sets the exact path box from the open profile when the chooser opens, and
+  // Sets Match its folder from the open profile when the chooser opens, and
   // when that profile's own setting changed since; otherwise the user's choice
-  // in the box stays.
-  void follow_exact_path(bool opening);
+  // in the box stays. A stored exact path counts: it narrows the match too.
+  void follow_folder(bool opening);
+  // Enables Attach and Detach, or says under them what holds them.
+  void update_attach();
   void update_detail();
   void refit_frame();
   // Window-own status: failures raise the mark and announce; the public
@@ -124,7 +135,7 @@ private:
   Fl_Window *previous_grab_{};
   std::unique_ptr<PickCaptureWatch> capture_watch_;
   bool pick_was_shown_{};
-  bool profile_exact_path_{};
+  bool profile_folder_{};
   std::optional<int> selection_error_row_;
   std::string scan_message_;
   bool scan_failed_{};

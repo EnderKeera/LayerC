@@ -109,6 +109,16 @@ public:
     ++updates;
   }
   void refresh_game_windows() override { ++refreshes; }
+  [[nodiscard]] std::optional<layerc::core::AttachError>
+  attach_session(const std::string_view key, const layerc::core::AttachWindow target) override {
+    if (attach_refusal) return attach_refusal;
+    attached_key = key;
+    attached_to = target;
+    return std::nullopt;
+  }
+  void detach_session(const std::string_view key) override {
+    if (attached_key == key) attached_key.clear();
+  }
   [[nodiscard]] std::vector<Session *> foreground_sessions() const override { return foreground; }
   void sync_foreground_state() override { ++foreground_syncs; }
   void reconcile_runtime_services() override { ++reconciliations; }
@@ -131,6 +141,9 @@ public:
   CompanionHost companion;
 
   std::vector<Session *> foreground;
+  std::optional<layerc::core::AttachError> attach_refusal;
+  std::string attached_key;
+  layerc::core::AttachWindow attached_to;
   std::wstring tooltip;
   unsigned reloads{};
   unsigned updates{};

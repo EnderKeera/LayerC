@@ -32,7 +32,7 @@ EXPECTED = {
     "by keyboard, OK saves to editor-appearance.json, Cancel restores the "
     "saved look, and Apply saves System without closing the dialog.",
     "detected-tasks-placement": "Ctrl+T lists the game (never LayerE) with its executable and PID; "
-    "Use selected task with the exact path autosaves the matcher; "
+    "Use selected task with Match its folder autosaves the matcher; "
     "Position on window maps the preview to the game window, a drag "
     "moves LayerD's overlay on the game, and both edits undo exactly.",
 }
@@ -428,16 +428,19 @@ class ToolsWalk:
         self.act("click", "tasks-first-row", x=x + w // 2, y=y + 10)
         for step in range(game_rows[0]):
             self.key("Down", f"tasks-row-down-{step}")
-        self.until(
-            lambda n: any((node.get("name") or "").endswith("/lctest.exe") for node in n),
+        path = self.until(
+            lambda n: next(
+                (m for node in n if (m := node.get("name") or "").endswith("/lctest.exe")), None
+            ),
             "the selected game row shows no executable path",
         )
-        self.click(self.find("check box", "Match the exact path"), "tasks-exact-path")
+        folder = path.split("/")[-2]
+        self.click(self.find("check box", "Match its folder"), "tasks-match-folder")
         self.click(self.find("button", "Use selected task"), "tasks-use")
         self.autosaved(
             "tasks-use-saved",
             lambda: (
-                self.profile()[0]["json"]["game"].get("executablePath", "").endswith("/lctest.exe")
+                self.profile()[0]["json"]["game"].get("executablePathContains") == folder
             ),
         )
         require(
@@ -509,6 +512,6 @@ class ToolsWalk:
         self.autosaved("placement-undone", lambda: self.profile()[0]["json"] == snapshot)
         self.base_hash = self.profile()[0]["sha256"]
         return (
-            f"{len(rows)} rows; exact path set; {status.split(':')[0]}; anchorX "
+            f"{len(rows)} rows; folder set; {status.split(':')[0]}; anchorX "
             f"{panel['anchorX']:.3f} -> {moved['anchorX']:.3f}; overlay {before:.1f} -> {after:.1f}"
         )

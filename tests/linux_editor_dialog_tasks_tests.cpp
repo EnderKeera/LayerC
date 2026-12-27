@@ -215,9 +215,9 @@ void application_transactions() {
   if (!expect(tasks && window, "Choose running opens the app-owned chooser")) return;
   editor::TasksWindowTestAccess::provide(*tasks, task);
   auto *use = find_button(*window, "&Use selected task");
-  auto *exact = find_control<Fl_Check_Button>(*window, "Match the exact path");
+  auto *folder = find_control<Fl_Check_Button>(*window, "Match its &folder");
   auto *rows = task_rows(*window);
-  if (!expect(use && exact && rows && rows->size() == 1, "the chooser exposes the fixture task"))
+  if (!expect(use && folder && rows && rows->size() == 1, "the chooser exposes the fixture task"))
     return;
   const auto before = app.session.document().profile();
   const auto generation = app.session.edit_generation();
@@ -232,13 +232,15 @@ void application_transactions() {
   task.executable_path = editor::windows_editor_keys ? "C:\\Games\\game.exe" : "/opt/game.exe";
   tasks->refresh();
   rows->value(1);
-  exact->value(1);
+  folder->value(1);
   use->do_callback();
   tasks->hide();
   expect(app.save(), "the selected task supplies the new draft's first application");
   const auto path = app.session.document().path();
   expect(!path.empty() && !app.session.open_path(path) &&
-             app.session.document().profile().game.executable_path == task.executable_path &&
+             app.session.document().profile().game.executable_path.empty() &&
+             app.session.document().profile().game.executable_path_contains ==
+                 (editor::windows_editor_keys ? "Games" : "opt") &&
              app.session.document().profile().game.executable_name == task.executable_name,
          "the selected application survives reopen");
   owner.hide();

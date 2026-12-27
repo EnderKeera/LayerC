@@ -78,7 +78,7 @@ void SessionEngine::refresh(const std::span<const layerc::platform::StoredProfil
   // Losing a provider retires its sessions through the normal checkpoint
   // path. Session-less failed writes still contribute automation demand.
   const auto scan = route.windows ? route.windows->windows() : layerc::platform::WindowScan{};
-  impl_->sessions.refresh(scan);
+  impl_->sessions.refresh(scan, layerc::core::MonotonicClock::now(), route.windows);
   // New runtimes start untraced: re-apply the live subscribers immediately.
   (void)impl_->trace.expire(layerc::core::MonotonicClock::now(), impl_->sessions.sessions());
   const auto monitors =
@@ -180,9 +180,36 @@ std::vector<layerc::runtime::SessionDiagnostics> SessionEngine::session_diagnost
   return rows;
 }
 
+std::vector<layerc::runtime::AttachmentDiagnostics> SessionEngine::attachment_diagnostics() const {
+  std::vector<layerc::runtime::AttachmentDiagnostics> rows;
+  for (const auto &attachment : impl_->sessions.attachments())
+    rows.push_back({.profile_id = attachment.profile_id,
+                    .source_key = attachment.profile_key,
+                    .window = attachment.target.window,
+                    .pid = attachment.target.pid});
+  return rows;
+}
+
 TraceControlResult SessionEngine::trace_request(const layerc::core::TraceControlRequest &request) {
   return impl_->trace.handle(request, impl_->sessions.sessions(),
                              layerc::core::MonotonicClock::now());
+}
+
+std::optional<layerc::core::AttachError>
+SessionEngine::attach_request(const layerc::core::AttachRequest &request,
+                              const std::span<const layerc::platform::StoredProfile> stored,
+                              const DisplaySource *const windows) {
+  if (!request.target) {
+    (void)impl_->sessions.detach(request.profile_key);
+    return std::nullopt;
+  }
+  return impl_->sessions.attach(request.profile_key, *request.target, stored,
+                                windows ? windows->windows() : layerc::platform::WindowScan{},
+                                windows);
+}
+
+void SessionEngine::retain_attachments(const layerc::platform::ProfileDirectoryScan &store) {
+  impl_->sessions.retain_attachments(store);
 }
 
 } // namespace layerc::daemon

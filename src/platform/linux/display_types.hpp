@@ -64,6 +64,9 @@ struct WindowScan {
   // surfaces it instead of silently tracking a partial list.
   std::string warning;
   std::uint32_t truncated{};
+  // Listed windows that are not mapped now (usually minimized), so missing from
+  // `windows`; they still exist. Never candidates for matching or for a list.
+  std::vector<std::uint64_t> unmapped{};
 
   bool operator==(const WindowScan &) const = default;
 };

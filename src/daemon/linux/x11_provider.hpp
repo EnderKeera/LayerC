@@ -83,6 +83,12 @@ public:
 
   [[nodiscard]] bool has_windows() const override { return tracker_.has_value(); }
   [[nodiscard]] layerc::platform::WindowScan windows() const override;
+  [[nodiscard]] bool knows_window_id(const std::uint64_t window) const noexcept override {
+    return layerc::platform::X11WindowTracker::is_window_id(window);
+  }
+  [[nodiscard]] bool window_closed(const std::uint64_t window) const override {
+    return tracker_ && tracker_->closed(window);
+  }
   [[nodiscard]] bool has_monitors() const override { return display_.has_value(); }
   [[nodiscard]] layerc::platform::MonitorScan monitors() const override;
   [[nodiscard]] OverlayBackend *overlay() override { return overlay_ ? &*overlay_ : nullptr; }

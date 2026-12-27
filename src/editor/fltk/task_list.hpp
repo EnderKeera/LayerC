@@ -1,11 +1,14 @@
 #pragma once
 
+#include "daemon_link.hpp"
 #include "layerc/core/types.hpp"
 #include "status_kind.hpp"
 
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace layerc::editor {
@@ -18,6 +21,9 @@ struct TaskCandidate {
   std::string class_name;
   std::string executable_name;
   std::string executable_path;
+  // The Windows program Wine or Proton runs in this process, as its command
+  // line spells it; empty for every other program.
+  std::string program_path;
   std::optional<std::uint32_t> pid;
   int width{};
   int height{};
@@ -33,7 +39,11 @@ struct TaskCandidate {
 
 // "executable<TAB>title<TAB>PID" for a tab-separated list row.
 [[nodiscard]] std::string task_row_text(const TaskCandidate &task);
-// Executable path, else the window class: the selected row's detail line.
+// The program a profile names for this task: the Windows program under Wine or
+// Proton, whose own executable is a loader that every game shares.
+[[nodiscard]] std::string task_program_name(const TaskCandidate &task);
+[[nodiscard]] const std::string &task_program_path(const TaskCandidate &task) noexcept;
+// The program's path, else the window class: the selected row's detail line.
 [[nodiscard]] std::string task_detail_text(const TaskCandidate &task);
 
 struct TaskApplied {
@@ -41,12 +51,26 @@ struct TaskApplied {
   bool applied{};
   std::string status;
 };
-[[nodiscard]] bool can_apply_task(const TaskCandidate &task, bool exact_path);
-void set_application(core::GameMatch &game, const std::string &name, const std::string &path);
-// Class-only matches are not representable in a non-global profile.
+// The folder a match can require for this program, in the form a profile stores:
+// steamapps/common/<game> when the path has it, else the nearest folder above
+// the program whose name is not a generic one such as Binaries or Win64.
+[[nodiscard]] std::optional<std::string> suggested_folder(std::string_view program_path);
+// Why the task cannot be applied, or nothing.
+[[nodiscard]] std::string task_refusal(const TaskCandidate &task, bool match_folder);
+// Class-only matches are not representable in a non-global profile. A stored
+// exact path belonged to the application before, so choosing one removes it.
 // A new, unsaved "New Profile" takes the executable's name and a matching ID.
 [[nodiscard]] TaskApplied apply_task(layerc::core::GameProfile &profile, const TaskCandidate &task,
-                                     bool exact_path, bool unsaved);
+                                     bool match_folder, bool unsaved);
+
+// Attach for this session. The first two say why it is unavailable for the open
+// profile or for one window, or nothing.
+[[nodiscard]] std::string attach_profile_reason(bool open, bool draft, bool global);
+[[nodiscard]] std::string attach_task_reason(const TaskCandidate &task);
+// LayerD's answer in words; `window_title` is the attached window's.
+[[nodiscard]] std::pair<StatusKind, std::string> attach_report(const DaemonCommandResult &result,
+                                                               std::string_view window_title);
+[[nodiscard]] std::pair<StatusKind, std::string> detach_report(const DaemonCommandResult &result);
 
 // The target window's frame, aspect-fitted and centred in a preview of
 // `width` x `height` pixels. `scale` converts game pixels to preview pixels.

@@ -410,12 +410,16 @@ void keyed_row_replacement() {
 void match_round_trips() {
   Fixture fixture;
   auto profile = editor::make_new_profile();
-  std::array<layerc::core::GameMatch, 4> matches{};
+  std::array<layerc::core::GameMatch, 6> matches{};
   matches[0].executable_path = R"(C:\Games\Foo.exe)";
   matches[1].executable_path = "/opt/game";
   matches[2].executable_path = "/opt/game";
   matches[2].executable_name = "alias";
   matches[3].global = true;
+  matches[4].executable_name = "Foo.exe";
+  matches[4].executable_path_contains = "steamapps/common/Foo";
+  matches[5] = matches[4];
+  matches[5].executable_path = R"(D:\Steam\steamapps\common\Foo\Foo.exe)";
   for (const auto &match : matches) {
     profile.game = match;
     expect(layerc::platform::write_profile_file(fixture.path,
@@ -442,7 +446,8 @@ void match_round_trips() {
       task.executable_path = "/opt/chosen.exe";
       Access::use_task(form, task);
       const auto &selected = form.session.document().profile().game;
-      expect(!selected.global && selected.executable_path == task.executable_path &&
+      expect(!selected.global && selected.executable_path.empty() &&
+                 selected.executable_path_contains == "opt" &&
                  selected.executable_name == task.executable_name,
              "task selection replaces global matching");
     } else {
@@ -455,7 +460,7 @@ void match_round_trips() {
       form.field_changed(Access::application(form));
       Access::use_task(form, task);
       const auto &repaired = form.session.document().profile().game;
-      expect(repaired.executable_path == task.executable_path &&
+      expect(repaired.executable_path.empty() && repaired.executable_path_contains == "opt" &&
                  repaired.executable_name == task.executable_name &&
                  Access::status_kind(form) != editor::StatusKind::failure,
              "Use selected task repairs a cleared Application");

@@ -148,6 +148,7 @@ std::optional<TaskCandidate> matching_task(const std::vector<TaskCandidate> &tas
     if (task.pid && *task.pid == current_process_id()) continue;
     candidates.push_back({.executable_name = task.executable_name,
                           .executable_path = task.executable_path,
+                          .program_path = task.program_path,
                           .class_name = task.class_name,
                           .title = task.title,
                           .active = task.active});

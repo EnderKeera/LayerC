@@ -63,6 +63,8 @@ struct SessionRegistry final {
 
   Sources sources;
   layerc::core::RuntimeInstanceTracker instances;
+  // Windows chosen for this session; they replace the profile's matcher.
+  layerc::core::SessionAttachments attachments;
   Sessions sessions;
   ActiveInputs active_inputs;
   HWND input_foreground{};

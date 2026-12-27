@@ -87,12 +87,25 @@ void load_source_modules(ProfileSource &source) {
       layerc::platform::load_profile_modules(source.path, source.profile));
 }
 
+HWND window_handle(const layerc::core::AttachWindow &target) noexcept {
+  return reinterpret_cast<HWND>(static_cast<std::uintptr_t>(target.window));
+}
+
+// The window is still open and still belongs to the process it was chosen for.
+bool window_exists(const layerc::core::AttachWindow &target) noexcept {
+  DWORD process_id{};
+  return GetWindowThreadProcessId(window_handle(target), &process_id) != 0 &&
+         process_id == target.pid;
+}
+
 } // namespace
 
 void SessionCoordinator::reload_profiles() {
   std::vector<ProfileSource> loaded;
   const auto directory = layerc::platform::profile_directory();
   std::error_code error;
+  bool read{};
+  std::vector<std::string> unread;
   if (!directory.empty()) {
     std::filesystem::create_directories(directory, error);
   }
@@ -106,6 +119,9 @@ void SessionCoordinator::reload_profiles() {
     // editor surfaces them at the source).
     auto scan = layerc::platform::scan_profile_directory(directory);
     if (scan.error.empty()) {
+      read = true;
+      for (const auto &fault : scan.faults)
+        unread.push_back(layerc::platform::canonical_profile_key(fault.path));
       for (auto &stored : scan.profiles) {
         ProfileSource source;
         source.key = layerc::platform::canonical_profile_key(stored.path);
@@ -118,7 +134,9 @@ void SessionCoordinator::reload_profiles() {
     }
   }
 
-  reconcile_profile_sources(std::move(loaded));
+  reconcile_profile_sources(std::move(loaded), [&](const std::string_view key) {
+    return read && std::ranges::find(unread, key) == unread.end();
+  });
   visual_capture_runtime_.retry(true);
 }
 
@@ -141,11 +159,13 @@ void SessionCoordinator::apply_profile_update(std::string key, layerc::core::Gam
     loaded.push_back(std::move(source));
   else
     *found = std::move(source);
-  reconcile_profile_sources(std::move(loaded));
+  // One committed profile says nothing about the others.
+  reconcile_profile_sources(std::move(loaded), [](std::string_view) { return false; });
   visual_capture_runtime_.retry(true);
 }
 
-void SessionCoordinator::reconcile_profile_sources(std::vector<ProfileSource> loaded) {
+void SessionCoordinator::reconcile_profile_sources(
+    std::vector<ProfileSource> loaded, const std::function<bool(std::string_view key)> &removed) {
   loaded = dedupe_sources(std::move(loaded));
   advance_source_revisions(loaded, session_registry_.sources);
   auto recreate_keys = compute_recreate_keys(loaded, session_registry_.sources);
@@ -176,6 +196,12 @@ void SessionCoordinator::reconcile_profile_sources(std::vector<ProfileSource> lo
   for (const auto &key : recreate_keys) session_registry_.instances.erase_profile(key);
 
   session_registry_.sources = std::move(loaded);
+  session_registry_.attachments.end_unrunnable(
+      [&](const std::string_view key) {
+        const auto source = std::ranges::find(session_registry_.sources, key, &ProfileSource::key);
+        return source == session_registry_.sources.end() ? nullptr : &source->profile;
+      },
+      removed);
   // A reconcile is an explicit reload: settled automation state is re-read
   // from its store, unsaved values stay with the owner until written.
   std::vector<std::filesystem::path> automation_paths;
@@ -206,15 +232,63 @@ void SessionCoordinator::reconcile_profile_sources(std::vector<ProfileSource> lo
   refresh_game_windows();
 }
 
+bool SessionCoordinator::layerc_process(const DWORD process_id) const {
+  return process_id == own_process_id_ ||
+         layerc::platform::is_layerc_editor_process(process_id, live_edit_host_.peer_process_id());
+}
+
+std::optional<layerc::core::AttachError>
+SessionCoordinator::attach_session(const std::string_view profile_key,
+                                   const layerc::core::AttachWindow target) {
+  using layerc::core::AttachError;
+  if (profile_key.empty() || target.window == 0 || target.pid == 0)
+    return AttachError::invalid_request;
+  const auto source =
+      std::ranges::find(session_registry_.sources, profile_key, &ProfileSource::key);
+  const auto *profile = source == session_registry_.sources.end() ? nullptr : &source->profile;
+  if (const auto refused = layerc::core::attach_profile_error(profile)) return refused;
+  const auto window = window_handle(target);
+  // A minimized window has no client area to describe, but it can be chosen.
+  if (!IsWindow(window) || GetAncestor(window, GA_ROOT) != window)
+    return AttachError::window_not_found;
+  if (!window_exists(target)) return AttachError::pid_mismatch;
+  if (layerc_process(target.pid) ||
+      layerc::platform::is_sibling_process_image(target.pid, L"layercal.exe"))
+    return AttachError::own_window;
+  if (!IsIconic(window) && !layerc::platform::describe_attachable_window(window))
+    return AttachError::window_not_found;
+  session_registry_.attachments.attach(source->key, profile->id, target);
+  refresh_game_windows();
+  return std::nullopt;
+}
+
+void SessionCoordinator::detach_session(const std::string_view profile_key) {
+  if (session_registry_.attachments.detach(profile_key)) refresh_game_windows();
+}
+
 void SessionCoordinator::refresh_game_windows() {
   using RuntimeKeys = std::vector<layerc::core::RuntimeInstanceKey>;
   RuntimeKeys desired;
+  auto &attachments = session_registry_.attachments;
+  attachments.end_closed(window_exists);
+  for (const auto &attachment : attachments.all()) {
+    // A minimized or hidden window has no session, but stays attached, and so
+    // does one whose profile could not be read.
+    if (std::ranges::find(session_registry_.sources, attachment.profile_key, &ProfileSource::key) ==
+        session_registry_.sources.end())
+      continue;
+    const auto window = window_handle(attachment.target);
+    if (!IsIconic(window) && layerc::platform::describe_attachable_window(window))
+      desired.push_back({.profile_key = attachment.profile_key,
+                         .window = {static_cast<std::uintptr_t>(attachment.target.window)}});
+  }
   std::pair<SessionCoordinator *, RuntimeKeys *> context{this, &desired};
-  // Only enabled window profiles can match; without one, skip opening every
-  // top-level window's process once a second.
+  // Only enabled window profiles that are not attached can match; without one,
+  // skip opening every top-level window's process once a second.
   const bool any_window_profile =
-      std::ranges::any_of(session_registry_.sources, [](const ProfileSource &source) {
-        return source.profile.enabled && !source.profile.game.global;
+      std::ranges::any_of(session_registry_.sources, [&](const ProfileSource &source) {
+        return source.profile.enabled && !source.profile.game.global &&
+               attachments.find(source.key) == nullptr;
       });
   if (any_window_profile)
     EnumWindows(
@@ -228,13 +302,11 @@ void SessionCoordinator::refresh_game_windows() {
           if (!described.has_value()) {
             return TRUE;
           }
-          if (described->process_id == GetCurrentProcessId() ||
-              layerc::platform::is_layerc_editor_process(
-                  described->process_id, context.first->live_edit_host_.peer_process_id())) {
-            return TRUE;
-          }
-          for (const auto &source : context.first->session_registry_.sources) {
-            if (!layerc::platform::profile_matches_window(*described, source.profile)) {
+          if (context.first->layerc_process(described->process_id)) return TRUE;
+          const auto &registry = context.first->session_registry_;
+          for (const auto &source : registry.sources) {
+            if (registry.attachments.find(source.key) != nullptr ||
+                !layerc::platform::profile_matches_window(*described, source.profile)) {
               continue;
             }
             context.second->push_back({.profile_key = source.key,

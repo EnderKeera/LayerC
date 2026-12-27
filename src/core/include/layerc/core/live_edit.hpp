@@ -32,6 +32,9 @@ inline constexpr std::string_view live_release_proof_capability = "release-proof
 // LayerD's acknowledgement text for an editor's Direct drag off request, sent
 // with the request's session and revision once every bar is click-through.
 inline constexpr std::string_view live_direct_drag_off_ack = "direct drag off";
+// The answer to a message type the receiver does not know. A peer cannot echo
+// such a request, so this error carries revision 0.
+inline constexpr std::string_view live_unknown_message_type = "unknown live message type";
 inline constexpr std::size_t max_live_message_bytes = 512U * 1024U;
 inline constexpr std::size_t max_live_buffer_bytes = 8U * max_live_message_bytes;
 using ProfileRevision = std::uint64_t;
@@ -110,6 +113,10 @@ enum class LiveMessageType : std::uint8_t {
   automation_trace_unsubscribe,
   automation_trace_event,
   retry_automation,
+  // Session-only attach: runs a saved profile on one window (window and
+  // process id together), or ends that. Never changes the profile.
+  attach_session,
+  detach_session,
   acknowledgement,
   error,
 };
@@ -120,6 +127,7 @@ struct LiveMessage {
   ProfileRevision revision{};
   EditSessionId edit_session{};
   std::uint64_t target_window{};
+  std::uint32_t target_process{};
   std::string profile_key{};
   std::string panel_id{};
   std::string profile_json{};

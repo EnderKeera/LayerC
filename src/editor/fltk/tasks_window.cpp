@@ -2,7 +2,9 @@
 #include "tasks_window.hpp"
 #include "appearance_window.hpp"
 #include "daemon_link.hpp"
+#include "accessible_widgets.hpp"
 #include "editor_accessibility.hpp"
+#include "editor_pages.hpp"
 #include "editor_scroll.hpp"
 #include "platform/services.hpp"
 #include "editor_style.hpp"
@@ -32,6 +34,11 @@ namespace {
 using kit::metric;
 using kit::Metric;
 constexpr auto wrapped = FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP | FL_ALIGN_CLIP;
+constexpr auto match_folder_label = "Match its &folder";
+constexpr auto attach_label = "&Attach for this session", detach_label = "&Detach";
+constexpr auto attach_hint =
+    "Runs this profile only on the selected window until it closes, LayerD "
+    "exits or you detach. The profile is not changed.";
 constexpr std::size_t minimum_rows = 4, maximum_rows = 10;
 
 int longest_word(std::string_view remaining) {
@@ -141,7 +148,12 @@ struct TasksWindow::Content final : Fl_Group, kit::DialogContent {
     detail_->box(FL_THIN_DOWN_BOX);
     detail_->align(wrapped);
     show_all_ = new kit::CheckBox(0, 0, 0, control, "Show all windows");
-    exact_path_ = new kit::CheckBox(0, 0, 0, control, "Match the exact path");
+    match_folder_ = new kit::CheckBox(0, 0, 0, control, match_folder_label);
+    attach_ = new Fl_Button(0, 0, 0, control, attach_label);
+    detach_ = new Fl_Button(0, 0, 0, control, detach_label);
+    attach_note_ = make_disabled_reason(0, 0, 0, 0);
+    attach_note_->show();
+    for (Fl_Button *button : {attach_, detach_}) button->labelsize(kit::body());
     mark_ = new EditorStatusMark(0, 0, 0, 0);
     mark_->hide();
     status_ = new kit::WrappedText(0, 0, 0, 0);
@@ -153,8 +165,11 @@ struct TasksWindow::Content final : Fl_Group, kit::DialogContent {
   [[nodiscard]] int minimum_width() const override {
     fl_font(FL_HELVETICA, kit::body());
     const int checks = check_width("Show all windows") + metric(Metric::gap_dialog) +
-                       check_width("Match the exact path");
-    int width = std::max(columns_total_, checks);
+                       check_width(match_folder_label);
+    const int attach = kit::button_width(attach_label) + metric(Metric::gap_dialog) +
+                       kit::button_width(detach_label);
+    fl_font(FL_HELVETICA, kit::body());
+    int width = std::max({columns_total_, checks, attach, longest_word(attach_text_)});
     width = std::max(width, 2 * PathText::inset_x() + longest_word(detail_text_));
     if (!message_text_.empty())
       width = std::max(width, metric(Metric::status_glyph) + metric(Metric::gap_dialog) +
@@ -187,12 +202,32 @@ struct TasksWindow::Content final : Fl_Group, kit::DialogContent {
       mark_->hide();
     }
   }
+  // `attach` and `detach` say what holds each button, or nothing. True when
+  // the line under them changed.
+  bool set_attach(const std::string &attach, const std::string &detach) {
+    const auto apply = [](Fl_Button &button, const std::string &reason, const char *hint) {
+      if (reason.empty())
+        button.activate();
+      else
+        button.deactivate();
+      accessibility::describe_with_tooltip(button, reason.empty() ? hint : reason);
+    };
+    apply(*attach_, attach, attach_hint);
+    apply(*detach_, detach, "Lets the profile find its own windows again.");
+    const std::string text = attach.empty() ? attach_hint : attach;
+    if (text == attach_text_) return false;
+    attach_text_ = text;
+    literal_label(*attach_note_, text);
+    return true;
+  }
   [[nodiscard]] Fl_Box &status() const { return *status_; }
   [[nodiscard]] const std::string &status_text() const { return message_text_; }
 
   Browser *list_{};
   Fl_Box *detail_{};
-  kit::CheckBox *show_all_{}, *exact_path_{};
+  kit::CheckBox *show_all_{}, *match_folder_{};
+  Fl_Button *attach_{}, *detach_{};
+  Fl_Box *attach_note_{};
   EditorStatusMark *mark_{};
   Fl_Box *status_{};
 
@@ -214,7 +249,11 @@ private:
     const int status_h =
         std::max(metric(Metric::status_glyph),
                  kit::wrapped_height(message_text_.c_str(), std::max(1, w - status_left)));
-    const int natural = caption + list_natural + gap + detail_h + gap + control + gap + status_h;
+    const int note_gap = kit::scaled(4);
+    const int note_h = kit::wrapped_height(attach_text_.c_str(), std::max(1, w));
+    const int attach_h = control + note_gap + note_h;
+    const int natural =
+        caption + list_natural + gap + detail_h + gap + control + gap + attach_h + gap + status_h;
     const int extra = layout ? std::max(0, h - natural) : 0;
     if (layout) {
       list_->labelsize(kit::body());
@@ -226,10 +265,17 @@ private:
       const int checks_y = y + caption + list_natural + extra + gap + detail_h + gap;
       show_all_->labelsize(kit::body());
       show_all_->resize(x, checks_y, check_width("Show all windows"), control);
-      exact_path_->labelsize(kit::body());
-      exact_path_->resize(x + check_width("Show all windows") + gap, checks_y,
-                          check_width("Match the exact path"), control);
-      const int status_y = checks_y + control + gap;
+      match_folder_->labelsize(kit::body());
+      match_folder_->resize(x + check_width("Show all windows") + gap, checks_y,
+                            check_width(match_folder_label), control);
+      const int attach_y = checks_y + control + gap;
+      const int attach_w = kit::button_width(attach_label);
+      for (Fl_Button *button : {attach_, detach_}) button->labelsize(kit::body());
+      attach_->resize(x, attach_y, attach_w, control);
+      detach_->resize(x + attach_w + gap, attach_y, kit::button_width(detach_label), control);
+      attach_note_->labelsize(kit::body());
+      attach_note_->resize(x, attach_y + control + note_gap, w, note_h);
+      const int status_y = attach_y + attach_h + gap;
       mark_->resize(x, status_y, metric(Metric::status_glyph), status_h);
       status_->labelsize(kit::body());
       status_->resize(x + status_left, status_y, std::max(1, w - status_left), status_h);
@@ -238,7 +284,7 @@ private:
   }
 
   TasksWindow &owner_;
-  std::string detail_text_, message_text_;
+  std::string detail_text_, message_text_, attach_text_;
   std::size_t task_count_{};
   std::array<int, 3> columns_{{0, 0, 0}};
   int columns_total_{};
@@ -256,6 +302,8 @@ TasksWindow::TasksWindow(Actions actions) : actions_(std::move(actions)), a11y_(
   list_->when(FL_WHEN_CHANGED | FL_WHEN_RELEASE_ALWAYS);
   list_->callback(on_select, this);
   content_->show_all_->callback(on_refresh, this);
+  content_->attach_->callback(on_attach, this);
+  content_->detach_->callback(on_detach, this);
   auto &buttons = *new kit::ButtonRow;
   auto *refresh_button = new Fl_Button(0, 0, 0, control, "&Refresh");
   refresh_button->callback(on_refresh, this);
@@ -305,7 +353,7 @@ void TasksWindow::show(const std::string &reason, const TaskRequest request) {
   const bool was_shown = shown();
   if (!was_shown) opener_focus_ = std::make_unique<Fl_Widget_Tracker>(Fl::focus());
   refresh();
-  follow_exact_path(!was_shown);
+  follow_folder(!was_shown);
   // An empty requested list already says why it is empty.
   if (!reason.empty() && (request == TaskRequest::none || !tasks_.empty())) set_message(reason);
   apply_editor_window_appearance(*window_);
@@ -446,20 +494,39 @@ const TaskCandidate *TasksWindow::selected() const {
              : nullptr;
 }
 
-void TasksWindow::follow_exact_path(const bool opening) {
+void TasksWindow::follow_folder(const bool opening) {
   const auto game = actions_.game_match ? actions_.game_match() : std::nullopt;
-  const bool exact = game && !game->executable_path.empty();
-  if (opening || exact != profile_exact_path_) content_->exact_path_->value(exact ? 1 : 0);
-  profile_exact_path_ = exact;
+  const bool narrowed =
+      game && (!game->executable_path.empty() || !game->executable_path_contains.empty());
+  if (opening || narrowed != profile_folder_) content_->match_folder_->value(narrowed ? 1 : 0);
+  profile_folder_ = narrowed;
+}
+
+void TasksWindow::update_attach() {
+  const auto profile = actions_.attach_reason ? actions_.attach_reason() : std::string{};
+  const auto *task = selected();
+  if (content_->set_attach(profile.empty() && task ? attach_task_reason(*task) : profile, profile))
+    refit_frame();
+}
+
+void TasksWindow::profile_changed() {
+  if (shown()) update_attach();
 }
 
 void TasksWindow::update_detail() {
-  follow_exact_path(false);
+  follow_folder(false);
   const auto *task = selected();
   if (selection_error_row_ && task && list_->value() != *selection_error_row_)
     clear_selection_error();
   content_->set_detail(task ? task_detail_text(*task)
                             : "Select a task to see its executable path.");
+  // What the box would store for this program, before it is used.
+  const auto folder = task ? suggested_folder(task_program_path(*task)) : std::nullopt;
+  accessibility::describe_with_tooltip(
+      *content_->match_folder_,
+      folder ? "Matches the application only under " + *folder
+             : std::string("Matches the application only under its own folder"));
+  update_attach();
   refit_frame();
 }
 
@@ -485,6 +552,23 @@ void TasksWindow::on_calibrate(Fl_Widget *, void *data) {
   static_cast<TasksWindow *>(data)->activate_selected(TaskRequest::calibrate);
 }
 
+void TasksWindow::on_attach(Fl_Widget *, void *data) {
+  auto &self = *static_cast<TasksWindow *>(data);
+  const auto *selection = self.selected();
+  if (!selection) {
+    self.selection_error("Select a task first.");
+    self.list_->take_focus();
+    return;
+  }
+  const TaskCandidate task = *selection; // the action may refresh the list
+  if (self.actions_.attach) self.actions_.attach(task);
+}
+
+void TasksWindow::on_detach(Fl_Widget *, void *data) {
+  auto &self = *static_cast<TasksWindow *>(data);
+  if (self.actions_.detach) self.actions_.detach();
+}
+
 void TasksWindow::on_pick(Fl_Widget *, void *data) {
   static_cast<TasksWindow *>(data)->begin_pick();
 }
@@ -506,9 +590,9 @@ void TasksWindow::run_action(const TaskRequest action, const TaskCandidate &task
   if (request_ == action) request_ = TaskRequest::none;
   switch (action) {
   case TaskRequest::none:
-    follow_exact_path(false);
-    if (actions_.use) actions_.use(task, content_->exact_path_->value() != 0);
-    follow_exact_path(false);
+    follow_folder(false);
+    if (actions_.use) actions_.use(task, content_->match_folder_->value() != 0);
+    follow_folder(false);
     break;
   case TaskRequest::position:
     if (actions_.position) actions_.position(task);

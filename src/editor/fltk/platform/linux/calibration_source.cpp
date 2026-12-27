@@ -12,7 +12,8 @@ bool same_identity(const platform::X11WindowSnapshot &current,
          current.class_name == expected.class_name &&
          current.instance_name == expected.instance_name && current.pid == expected.pid &&
          current.executable_name == expected.executable_name &&
-         current.executable_path == expected.executable_path;
+         current.executable_path == expected.executable_path &&
+         current.program_path == expected.program_path;
 }
 bool matches(const platform::X11WindowSnapshot &window, const core::GameMatch &match) {
   platform::X11WindowScan candidate;

@@ -17,6 +17,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class Fl_Button;
@@ -37,19 +38,24 @@ class EditorApp;
 class EditorStatusMark;
 namespace kit {
 class ColorButton;
+class FieldError;
 class Heading;
 class NumberField;
+class TextField;
 } // namespace kit
 
 struct FieldBufferError {
   std::string message;
-  bool inline_number{};
+  bool inline_error{};   // the field shows its own reason under it
   bool automation{};     // refused with the pending automation, not by a main field
   bool no_application{}; // a new profile takes no edit before it has one
 };
 
 // Adds an authored name as a labelled choice item ('/' and '&' are text).
 void add_choice(Fl_Choice &choice, const std::string &name);
+
+// Shows or clears the reason under a field, making room for it.
+void show_error(EditorApp &app, kit::FieldError &field, std::string_view message);
 
 [[nodiscard]] Fl_Box *make_disabled_reason(int x, int y, int width, int height);
 
@@ -62,8 +68,8 @@ public:
   explicit FormBuilder(EditorApp &app) noexcept : app_(app) {}
   [[nodiscard]] Fl_Input *input(int x, int y, int width, const char *label);
   // `hint` is painted while the field is empty, also beside the caret.
-  [[nodiscard]] Fl_Input *hinted_input(int x, int y, int width, const char *label,
-                                       const char *hint);
+  [[nodiscard]] kit::TextField *hinted_input(int x, int y, int width, const char *label,
+                                             const char *hint);
   [[nodiscard]] kit::NumberField *number_input(int x, int y, int width, const char *label,
                                                NumberStep step);
   [[nodiscard]] Fl_Choice *choice(int x, int y, int width, const char *label, const char *items);
@@ -116,7 +122,8 @@ private:
   int width_{}, strip_top_{};
 };
 
-// The Profile tab: identity, executable and window matching fields.
+// The Profile tab: identity, executable and window matching fields
+// (editor_profile_page.cpp).
 class ProfilePage final {
 public:
   explicit ProfilePage(EditorApp &app) noexcept : app_(app) {}
@@ -142,7 +149,8 @@ public:
 private:
   friend struct EditorAppTestAccess;
   [[nodiscard]] Fl_Input *name() const { return name_; }
-  [[nodiscard]] Fl_Input *application() const { return application_; }
+  [[nodiscard]] Fl_Input *application() const;
+  [[nodiscard]] Fl_Input *folder() const;
   [[nodiscard]] Fl_Check_Button *exact_path() const { return exact_path_; }
   [[nodiscard]] Fl_Button *choose_running() const { return choose_running_; }
   [[nodiscard]] Fl_Input *window_class() const { return window_class_; }
@@ -150,14 +158,29 @@ private:
   [[nodiscard]] Fl_Input *profile_id() const { return profile_id_; }
   void browse_application();
   void exact_path_toggled();
+  void folder_typed();
+  // Reads one edited matcher field; the text is why it is refused, or empty.
+  [[nodiscard]] std::string read_application(core::GameMatch &game) const;
+  [[nodiscard]] std::string read_folder(core::GameMatch &game, bool application_valid) const;
+  // Shows what else the stored match needs: the exact path while there is one,
+  // and the folder in words while its field is hidden. True when rows moved.
+  bool show_constraints();
   std::function<std::optional<std::string>()> choose_application_;
   EditorApp &app_;
   Fl_Group *profile_tab_{};
   Fl_Input *name_{};
-  Fl_Input *application_{};
+  kit::TextField *application_{};
+  kit::TextField *folder_{};
+  // The field texts that stand for the document's match. A field that still
+  // has its text was not edited, so reading the form leaves its part alone.
   std::optional<std::string> accepted_application_;
+  std::string accepted_folder_;
   bool accepted_exact_{};
+  std::string stored_path_, stored_folder_;
+  bool advanced_shown_{};
   Fl_Check_Button *exact_path_{};
+  Fl_Output *exact_value_{};
+  Fl_Box *folder_note_{};
   Fl_Button *choose_running_{};
   Fl_Input *window_class_{};
   Fl_Input *window_title_{};

@@ -583,6 +583,38 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
     field->do_callback();
     expect(!line || !line->visible(), "correcting the number hides its reason");
   }
+  // The Profile group with everything that can narrow its match.
+  const auto match_page = [&](const char *name, const char *state) {
+    Fl::check();
+    auto *group = Access::profile_tab(app);
+    gallery.page(name, state, group->w(), group->h(), [&](auto &surface) { surface.draw(group); });
+  };
+  const bool advanced = app.advanced_shown();
+  if (expect(!app.session.edit([](auto &profile) {
+        profile.game.executable_name = "Foo.exe";
+        profile.game.executable_path = "D:\\Steam\\steamapps\\common\\Foo\\Foo.exe";
+        profile.game.executable_path_contains = "steamapps/common/Foo";
+      }),
+             "the gallery profile takes a folder and an exact path")) {
+    app.refresh();
+    app.set_advanced_shown(false);
+    match_page("ProfileMatchBasic", "stored exact path and the folder note in the basic view");
+    app.set_advanced_shown(true);
+    match_page("ProfileMatchAdvanced", "Folder contains beside the window fields, exact path kept");
+    auto *folder = Access::folder(app);
+    folder->value("steamapps/../Foo");
+    folder->do_callback();
+    auto *application = Access::application(app);
+    application->value("Bar.exe");
+    application->do_callback();
+    match_page("ProfileMatchRefusal", "both matcher fields refused with their reasons below");
+    application->value("Foo.exe");
+    folder->value("steamapps/common/Foo");
+    folder->do_callback();
+    expect(!Access::pending(app), "the corrected matcher fields are accepted");
+    app.command(editor::EditorCommand::undo);
+    app.set_advanced_shown(advanced);
+  }
   window.hide();
 
   struct ColorCapture {

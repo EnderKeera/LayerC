@@ -8,6 +8,7 @@
 #include "layerc/core/input_matcher.hpp"
 #include "layerc/core/pixel_engine.hpp"
 #include "layerc/core/automation_session.hpp"
+#include "layerc/core/session_attach.hpp"
 #include "layerc/platform/automation_persistence.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "layerc/runtime/daemon_kernel.hpp"
@@ -20,6 +21,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace layerc::daemon {
@@ -38,6 +40,8 @@ struct ConfiguredProfile {
   layerc::platform::StoredProfile source;
   layerc::platform::ProfileModuleSidecars modules;
   std::optional<layerc::core::AutomationRuntimeSnapshot> presentation_defaults;
+  // canonical_profile_key of the source; attachments name profiles by it.
+  std::string key{};
 
   // Sidecars whose definitions are enabled; invalid ones contribute nothing.
   [[nodiscard]] const std::optional<layerc::core::VisualProfile> &visual_profile() const noexcept {
@@ -114,8 +118,26 @@ public:
   void configure(std::span<const layerc::platform::StoredProfile> profiles);
   // Rebuilds sessions from configured profiles that resolve in the scan. A
   // global profile follows the active window; an unmatched profile has none.
+  // An attached profile runs on its attached window only.
   void refresh(const layerc::platform::WindowScan &scan,
-               layerc::core::TimePoint now = layerc::core::MonotonicClock::now());
+               layerc::core::TimePoint now = layerc::core::MonotonicClock::now(),
+               const DisplaySource *display = nullptr);
+
+  // Runs one stored profile on one window of the scan from the next refresh on,
+  // or says why not. In memory only. `display` is where the scan came from.
+  [[nodiscard]] std::optional<layerc::core::AttachError>
+  attach(std::string_view profile_key, layerc::core::AttachWindow target,
+         std::span<const layerc::platform::StoredProfile> stored,
+         const layerc::platform::WindowScan &scan, const DisplaySource *display = nullptr);
+  // Returns the profile to its matcher; false when it was not attached.
+  bool detach(std::string_view profile_key) { return attachments_.detach(profile_key); }
+  // Ends attachments whose stored profile is gone, disabled or global. An
+  // unsaved draft never ends one, so this takes the store as it was read. A
+  // store or file that could not be read keeps its attachments, inactive.
+  void retain_attachments(const layerc::platform::ProfileDirectoryScan &store);
+  [[nodiscard]] std::span<const layerc::core::SessionAttachment> attachments() const noexcept {
+    return attachments_.all();
+  }
 
   // Final shutdown runs session-stopping rules; capability release does not.
   void stop_sessions(layerc::core::TimePoint now);
@@ -155,6 +177,7 @@ private:
   std::vector<VisualConfiguration> visual_configurations_;
   std::vector<InputSession> sessions_;
   layerc::platform::AutomationPersistence persistence_;
+  layerc::core::SessionAttachments attachments_;
   std::vector<std::string> matched_automation_diagnostics_;
   std::vector<std::string> visual_diagnostics_;
   bool configuration_changed_{};

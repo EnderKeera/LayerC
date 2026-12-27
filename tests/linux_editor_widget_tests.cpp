@@ -820,24 +820,14 @@ void application_field_and_turn_on_contracts() {
   expect(game().executable_name == "fixture.exe" && game().executable_path.empty(),
          "a typed path without exact matching keeps only the file name");
   application->value("bare.exe");
-  exact->value(1);
-  exact->do_callback();
-  expect(exact->value() == 0 && game().executable_path.empty() &&
-             Access::status_kind(app) == editor::StatusKind::failure &&
-             std::string_view(Access::status(app)->value()) ==
-                 "Browse to the .exe or choose a running application to match its exact path.",
-         "exact matching a bare name reverts and says why");
+  app.field_changed(application);
+  expect(!exact->visible(), "without a stored exact path there is nothing to turn on");
   application->value(absolute.c_str());
   exact->value(1);
   exact->do_callback();
-  expect(exact->value() == 1 && game().executable_path == absolute &&
+  expect(exact->value() == 0 && !exact->visible() && game().executable_path.empty() &&
              game().executable_name == "fixture.exe",
-         "exact matching an absolute path pins it");
-  exact->value(0);
-  exact->do_callback();
-  expect(game().executable_path.empty() && game().executable_name == "fixture.exe" &&
-             std::string_view(application->value()) == "fixture.exe",
-         "turning exact matching off drops the path");
+         "a typed path cannot become a new exact match");
   expect(app.save(), "save the application edits");
   auto *menus = Access::menus(app);
   const auto label = [&] {
@@ -1340,6 +1330,7 @@ void profile_identity_and_browse();
 void disabled_action_reasons();
 void panel_items_fit_their_fields();
 void editor_dialog_parity_tests();
+void editor_match_tests();
 void editor_list_keys_tests();
 void editor_automation_pending_tests();
 void editor_selection_parity_tests();
@@ -1375,6 +1366,7 @@ int main() {
        LAYERC_TEST_CASE(disabled_action_reasons),
        LAYERC_TEST_CASE(panel_items_fit_their_fields),
        LAYERC_TEST_CASE(editor_dialog_parity_tests),
+       LAYERC_TEST_CASE(editor_match_tests),
        LAYERC_TEST_CASE(editor_list_keys_tests),
        LAYERC_TEST_CASE(editor_automation_pending_tests),
        LAYERC_TEST_CASE(editor_selection_parity_tests),

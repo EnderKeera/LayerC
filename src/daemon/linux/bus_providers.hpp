@@ -38,6 +38,8 @@ public:
 
   [[nodiscard]] bool has_windows() const override;
   [[nodiscard]] layerc::platform::WindowScan windows() const override;
+  // GNOME Shell reports XIDs; the KWin script has none to report.
+  [[nodiscard]] bool supplies_x11_ids() const override;
   [[nodiscard]] bool has_monitors() const override;
   [[nodiscard]] layerc::platform::MonitorScan monitors() const override;
   [[nodiscard]] OverlayBackend *overlay() override;

@@ -303,6 +303,7 @@ void reload_backstop_matches_worker_deadline() {
 using layerc::test::daemon_link::absent_trace_retries_three_times_without_starting_layerd;
 using layerc::test::daemon_link::disconnected_trace_resubscribes_with_a_gap;
 using layerc::test::daemon_link::editor_image_allowlist_is_exact;
+using layerc::test::daemon_link::hub_attach_replies_and_older_layerd;
 using layerc::test::daemon_link::hub_discarded_drag_release_uses_reconnect_or_peer_exit;
 using layerc::test::daemon_link::hub_edit_direct_drag_off_needs_an_answer;
 using layerc::test::daemon_link::hub_edit_disconnect_and_shutdown;
@@ -324,6 +325,7 @@ using layerc::test::daemon_link::unconfirmed_unsubscribe_closes_the_trace_connec
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(worker_fault_reaches_every_request),
                  LAYERC_TEST_CASE(reload_backstop_matches_worker_deadline),
                  LAYERC_TEST_CASE(hub_retry_visual_and_automation_replies),
+                 LAYERC_TEST_CASE(hub_attach_replies_and_older_layerd),
                  LAYERC_TEST_CASE(lazy_worker_and_absent_status),
                  LAYERC_TEST_CASE(absent_reload_starts_once_without_claiming_success),
                  LAYERC_TEST_CASE(acknowledgement_confirms_committed_reload),

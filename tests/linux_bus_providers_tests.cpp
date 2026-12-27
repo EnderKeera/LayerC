@@ -177,6 +177,7 @@ void reporting_overlay_and_idle() {
   if (!expect(providers.has_windows() && scan.authoritative && scan.windows.size() == 2,
               "the bus exposes only its own authoritative reports"))
     return;
+  expect(providers.supplies_x11_ids(), "GNOME Shell reports name XWayland windows by XID");
   providers.use_window_source(&providers);
   const auto native = scan.windows[0].window;
   expect(scan.windows[0].executable_path == platform::process_executable_path(::getpid()) &&
@@ -251,6 +252,7 @@ void reporting_overlay_and_idle() {
   expect(pump(providers, loop, all, [&] { return providers.kwin_owner(); }) &&
              providers.gnome_owner() && selected("kwin_dbus"),
          "with both owners the KDE hint selects KWin");
+  expect(!providers.supplies_x11_ids(), "the KWin script has no XIDs to report");
   expect(!providers.has_windows() && providers.windows().windows.empty(),
          "a different compositor cannot reuse the old Shell report");
   kwin.reset();

@@ -395,9 +395,10 @@ void detected_tasks_and_placement() {
          "the new profile name keeps the UTF-8 executable stem");
   applied = layerc::editor::apply_task(profile, game, true, false);
   expect(applied.applied && applied.kind == layerc::editor::StatusKind::success &&
-             profile.game.executable_path == "/opt/game/game.bin" && profile.name == "game" &&
-             applied.status == "Application selected — matching its exact path.",
-         "a saved profile keeps its name and can match the exact path");
+             profile.game.executable_path.empty() &&
+             profile.game.executable_path_contains == "game" && profile.name == "game" &&
+             applied.status == "Application selected — matching it under game.",
+         "a saved profile keeps its name and can match the application's folder");
   TaskCandidate unreadable = game;
   unreadable.executable_name.clear();
   unreadable.executable_path.clear();

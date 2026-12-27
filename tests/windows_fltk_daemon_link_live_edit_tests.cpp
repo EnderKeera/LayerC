@@ -395,4 +395,41 @@ void hub_retry_visual_and_automation_replies() {
          "retry never launches or signals LayerD when its private pipe is absent");
 }
 
+void hub_attach_replies_and_older_layerd() {
+  using enum editor::DaemonCommandState;
+  using layerc::test::expect;
+  layerc::test::TempDirectory temporary("layerc-attach");
+  const auto profile = make_committed_profile(temporary);
+  if (!expect(profile.has_value(), "create a private attach profile")) return;
+  const editor::AttachTarget target{0xFFFF'FFFF'0000'0001ULL, 4242};
+  std::atomic<unsigned> starts{}, signals{};
+  for (const auto &[mode, state] :
+       {std::pair{ReplyMode::acknowledge, acknowledged}, std::pair{ReplyMode::error, refused},
+        std::pair{ReplyMode::predates_attach, unsupported}}) {
+    FakeLayerD server(mode);
+    if (!expect(server.start(), "start the private attach fixture")) return;
+    editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals));
+    const auto attached = hub.attach(profile->path, target);
+    const auto detached = hub.attach(profile->path, std::nullopt);
+    expect(attached.state == state && detached.state == state && !attached.text.empty(),
+           "attach and detach report LayerD's answer");
+    if (mode == ReplyMode::error)
+      expect(attached.text == "test attach refused", "a refusal keeps LayerD's reason");
+    const auto packets = server.attach_packets();
+    expect(packets.size() == 2 && packets[0].type == core::LiveMessageType::attach_session &&
+               packets[0].profile_key == platform::canonical_profile_key(profile->path) &&
+               packets[0].target_window == target.window &&
+               packets[0].target_process == target.pid &&
+               packets[1].type == core::LiveMessageType::detach_session &&
+               packets[1].profile_key == packets[0].profile_key,
+           "the request names the canonical profile, the window and its process");
+    expect(hub.status().running && server.handshakes() == 1 && server.disconnects() == 0,
+           "every answer leaves the connection usable");
+  }
+  editor::DaemonHub absent(make_environment(private_pipe_name(), starts, signals));
+  expect(absent.attach(profile->path, target).state == daemon_unavailable && starts == 0 &&
+             signals == 0,
+         "attach never launches or signals LayerD");
+}
+
 } // namespace layerc::test::daemon_link

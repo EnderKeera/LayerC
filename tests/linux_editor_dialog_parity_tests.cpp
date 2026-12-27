@@ -36,7 +36,7 @@ constexpr auto no_match = "No running window matches this profile. Start the gam
 struct Chooser {
   Fl_Window *window{};
   Fl_Hold_Browser *rows{};
-  Fl_Check_Button *exact{}, *show_all{};
+  Fl_Check_Button *folder{}, *show_all{};
   Fl_Button *use{}, *refresh{};
 };
 
@@ -56,11 +56,11 @@ std::optional<Chooser> open_chooser() {
       continue;
     Chooser chooser{window,
                     task_rows(*window),
-                    dynamic_cast<Fl_Check_Button *>(find_control(*window, "Match the exact path")),
+                    dynamic_cast<Fl_Check_Button *>(find_control(*window, "Match its &folder")),
                     dynamic_cast<Fl_Check_Button *>(find_control(*window, "Show all windows")),
                     find_button(*window, "&Use selected task"),
                     find_button(*window, "&Refresh")};
-    if (expect(chooser.rows && chooser.exact && chooser.show_all && chooser.use && chooser.refresh,
+    if (expect(chooser.rows && chooser.folder && chooser.show_all && chooser.use && chooser.refresh,
                "the chooser has its list, boxes and buttons"))
       return chooser;
     return std::nullopt;
@@ -97,7 +97,7 @@ void store_exact(const Fixture &fixture, const bool exact) {
          "store the private chooser profile");
 }
 
-void chosen_task_keeps_the_exact_setting(const bool exact) {
+void chosen_task_keeps_a_narrowed_match(const bool exact) {
   Fixture fixture;
   store_exact(fixture, exact);
   editor::EditorApp app;
@@ -110,22 +110,30 @@ void chosen_task_keeps_the_exact_setting(const bool exact) {
   editor::TasksWindowTestAccess::provide(*tasks, chosen);
   const auto chooser = open_chooser();
   if (!chooser) return;
-  expect((chooser->exact->value() != 0) == exact, "the chooser's box starts from the open profile");
+  expect((chooser->folder->value() != 0) == exact,
+         "the chooser's box starts from the open profile");
   chooser->rows->value(1);
   chooser->use->do_callback();
   const auto &game = app.session.document().profile().game;
-  expect(game.executable_path == (exact ? new_path : "") && game.executable_name == "fixture.exe" &&
-             (Access::exact_path(app)->value() != 0) == exact,
-         "choosing an application keeps Match exact path as it was");
+  expect(game.executable_path.empty() && game.executable_path_contains == (exact ? "new" : "") &&
+             game.executable_name == "fixture.exe" && !Access::exact_path(app)->visible(),
+         "choosing an application replaces a stored exact path with the new folder, and adds no "
+         "folder to a match by name");
+  expect(std::string_view(Access::status(app)->value()) ==
+             (exact ? "Application selected — matching it under new. The stored exact path was "
+                      "removed."
+                    : "Application selected — matching by executable name."),
+         "the status says what the match became");
 
-  chooser->exact->value(exact ? 0 : 1);
+  chooser->folder->value(exact ? 0 : 1);
   chooser->use->do_callback();
-  expect(game.executable_path == (exact ? "" : new_path) && (chooser->exact->value() != 0) != exact,
+  expect(game.executable_path_contains == (exact ? "" : "new") && game.executable_path.empty() &&
+             (chooser->folder->value() != 0) != exact,
          "a box changed in the chooser is honoured");
   tasks->hide();
   app.command(editor::EditorCommand::undo);
   app.command(editor::EditorCommand::tasks);
-  expect((chooser->exact->value() != 0) == exact,
+  expect((chooser->folder->value() != 0) == exact,
          "reopening the chooser follows the profile again");
   tasks->hide();
   Access::window(app).hide();
@@ -151,12 +159,13 @@ void unreadable_path_is_refused() {
   expect(app.session.document().profile() == before &&
              app.session.edit_generation() == generation && !app.session.can_undo() &&
              Access::status_kind(app) == editor::StatusKind::failure &&
-             chooser->exact->value() != 0,
-         "a process without a readable path is refused and the exact setting stays on");
-  chooser->exact->value(0);
+             chooser->folder->value() != 0,
+         "a process without a readable path is refused and the box stays on");
+  chooser->folder->value(0);
   chooser->use->do_callback();
   expect(app.session.document().profile().game.executable_name == "other.exe" &&
-             app.session.document().profile().game.executable_path.empty(),
+             app.session.document().profile().game.executable_path.empty() &&
+             app.session.document().profile().game.executable_path_contains.empty(),
          "with the box turned off the same process can be used by name");
   tasks->hide();
   Access::window(app).hide();
@@ -181,12 +190,12 @@ void box_follows_another_profile() {
   chooser->use->do_callback();
   expect(used == std::vector{false, true},
          "a chooser left open follows a profile whose setting differs");
-  chooser->exact->value(0);
+  chooser->folder->value(0);
   chooser->refresh->do_callback();
-  expect(chooser->exact->value() == 0, "Refresh keeps a box the user changed");
+  expect(chooser->folder->value() == 0, "Refresh keeps a box the user changed");
   tasks.hide();
   tasks.show();
-  expect(chooser->exact->value() != 0, "each opening starts from the profile");
+  expect(chooser->folder->value() != 0, "each opening starts from the profile");
   tasks.hide();
 }
 
@@ -480,8 +489,8 @@ void isolate_capture_asks_first() {
 } // namespace
 
 void editor_dialog_parity_tests() {
-  chosen_task_keeps_the_exact_setting(true);
-  chosen_task_keeps_the_exact_setting(false);
+  chosen_task_keeps_a_narrowed_match(true);
+  chosen_task_keeps_a_narrowed_match(false);
   unreadable_path_is_refused();
   box_follows_another_profile();
   requested_chooser_lists_matches_only();

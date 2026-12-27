@@ -55,6 +55,12 @@ Value session(const SessionDiagnostics &value) {
                              {"overlayWindows", exact_unsigned_value(value.overlay_windows)},
                              {"lastInputMatch", Value(value.last_input_match)}});
 }
+Value attachment(const AttachmentDiagnostics &value) {
+  return Value(Value::Object{{"profileId", Value(value.profile_id)},
+                             {"sourceKey", Value(value.source_key)},
+                             {"window", json::decimal_unsigned_value(value.window)},
+                             {"pid", exact_unsigned_value(value.pid)}});
+}
 Value helper(const HelperDiagnostics &value) {
   return Value(Value::Object{{"window", json::decimal_unsigned_value(value.window)},
                              {"pid", exact_unsigned_value(value.pid)},
@@ -177,6 +183,7 @@ std::string serialize_runtime_diagnostics_json(const RuntimeDiagnostics &value) 
       {"captures", array(value.captures, capture)},
       {"automationFaults", strings(value.automation_faults)}};
   if (!value.overlay_faults.empty()) root.emplace("overlayFaults", strings(value.overlay_faults));
+  if (!value.attachments.empty()) root.emplace("attachments", array(value.attachments, attachment));
   if (value.linux_extension) {
     root.emplace("x11", x11(value.linux_extension->x11));
     if (value.linux_extension->display)

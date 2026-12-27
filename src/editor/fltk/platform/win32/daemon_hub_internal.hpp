@@ -25,11 +25,15 @@ struct Request final {
   struct Retry {
     core::LiveMessage message;
   };
+  // Session-only attach or detach.
+  struct Attach {
+    core::LiveMessage message;
+  };
   struct Trace {
     bool subscribe;
     std::uint64_t id;
   };
-  using Operation = std::variant<Status, Reload, Retry, Trace>;
+  using Operation = std::variant<Status, Reload, Retry, Attach, Trace>;
   // A trace has no waiting caller; its result goes to the relay instead.
   using Result = std::variant<DaemonStatus, ReloadResult, DaemonCommandResult, std::monostate>;
 

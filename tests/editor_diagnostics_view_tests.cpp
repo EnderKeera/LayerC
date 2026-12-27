@@ -92,6 +92,15 @@ void windows_summary_and_linux_details() {
              has_line(summary, "Overlay item diagnostics:") &&
              has_line(summary, "  profile typed, panel main, item future: unsupported item kind"),
          "details list process, X11, capability, service, session and automation state");
+  expect(!has_line(summary, "Attached for this session:"), "no attachment adds no section");
+  auto attached = diagnostics;
+  attached.attachments.push_back(
+      {.profile_id = "fixture", .source_key = {}, .window = 0x2a, .pid = 7});
+  const auto attached_view = layerc::editor::runtime_diagnostics_view(
+      runtime::serialize_runtime_diagnostics_json(attached), true, true);
+  expect(has_line(attached_view, "Attached for this session:") &&
+             has_line(attached_view, "  fixture on window 0x2a, process 7"),
+         "details name each attached profile, window and process");
   expect(!has_line(summary, "Display:"), "a V2.6 snapshot without display rows adds none");
 
   runtime::DisplayStatusSnapshot display;

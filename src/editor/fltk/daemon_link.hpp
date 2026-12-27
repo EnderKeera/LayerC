@@ -7,6 +7,7 @@
 #include "layerc/runtime/diagnostics.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -113,6 +114,16 @@ struct DaemonCommandResult {
 [[nodiscard]] DaemonCommandResult request_visual_retry();
 [[nodiscard]] DaemonCommandResult request_automation_retry(const std::filesystem::path &profile,
                                                            std::string_view automation_id);
+
+struct AttachTarget {
+  std::uint64_t window{};
+  std::uint32_t pid{};
+};
+// Runs a saved profile on one window until that window closes, LayerD exits
+// or this is called without a target. Never changes the profile. A LayerD that
+// predates the command yields `unsupported`.
+[[nodiscard]] DaemonCommandResult request_attach(const std::filesystem::path &profile,
+                                                 std::optional<AttachTarget> target);
 
 [[nodiscard]] std::pair<StatusKind, std::string>
 automation_retry_report(const DaemonCommandResult &result);

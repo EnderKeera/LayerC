@@ -174,7 +174,10 @@ X11WindowScan X11WindowTracker::scan(const std::uint32_t limit) const {
     }
     XWindowAttributes attributes{};
     if (XGetWindowAttributes(display, window, &attributes) == 0) continue;
-    if (attributes.map_state != IsViewable) continue;
+    if (attributes.map_state != IsViewable) {
+      if (scan.authoritative) scan.unmapped.push_back(static_cast<std::uint64_t>(window));
+      continue;
+    }
 
     X11WindowSnapshot snapshot;
     snapshot.window = static_cast<std::uint64_t>(window);
@@ -292,6 +295,15 @@ bool X11WindowTracker::poll_changes() noexcept {
   X11Display::dispatch_events(display_->raw(),
                               [&](XEvent &event) { changed = observe(event) || changed; });
   return changed;
+}
+
+bool X11WindowTracker::closed(const std::uint64_t window) const {
+  if (display_ == nullptr || !display_->valid() || !is_window_id(window)) return false;
+  auto *display = reinterpret_cast<Display *>(display_->raw());
+  X11ErrorTrap trap{display};
+  XWindowAttributes attributes{};
+  return XGetWindowAttributes(display, static_cast<::Window>(window), &attributes) == 0 &&
+         trap.error() == BadWindow;
 }
 
 std::optional<X11WindowSnapshot> X11WindowTracker::find(const std::uint64_t window) const {

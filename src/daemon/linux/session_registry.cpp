@@ -1,6 +1,9 @@
 #include "session_registry.hpp"
 
+#include <unistd.h>
+
 #include <algorithm>
+#include <array>
 #include <ranges>
 #include <utility>
 #include <variant>
@@ -18,7 +21,8 @@ using layerc::core::VisualProfile;
   ConfiguredProfile bundle{.source = source,
                            .modules = layerc::platform::module_sidecars(
                                layerc::platform::load_profile_modules(source.path, source.profile)),
-                           .presentation_defaults = std::nullopt};
+                           .presentation_defaults = std::nullopt,
+                           .key = layerc::platform::canonical_profile_key(source.path)};
   auto &visual = bundle.modules.get<layerc::core::VisualModule>().profile;
   auto &automation = bundle.modules.get<layerc::core::AutomationModule>().profile;
   if (visual && !layerc::core::has_enabled_visual_assignments(*visual)) visual.reset();
@@ -38,6 +42,79 @@ using layerc::core::VisualProfile;
   if (!profile.has_value()) return session.automation.runtime() == nullptr;
   return session.automation.runtime() != nullptr &&
          session.automation.runtime()->profile() == *profile;
+}
+
+// The scanned window with this id. LayerE sends an XID; a Wayland provider has
+// ids of its own and may name the XID beside them.
+[[nodiscard]] const layerc::platform::WindowSnapshot *
+find_window(const layerc::platform::WindowScan &scan, const std::uint64_t id) noexcept {
+  const auto xwayland =
+      std::ranges::find_if(scan.windows, [&](const auto &item) { return item.x11_window == id; });
+  if (xwayland != scan.windows.end()) return &*xwayland;
+  const auto native =
+      std::ranges::find(scan.windows, id, &layerc::platform::WindowSnapshot::window);
+  return native == scan.windows.end() ? nullptr : &*native;
+}
+
+[[nodiscard]] bool complete(const layerc::platform::WindowScan &scan) noexcept {
+  return scan.authoritative && scan.warning.empty() && scan.truncated == 0;
+}
+
+// A complete list from an authoritative source proves that a window is gone.
+// When the scan cannot, only the source's own answer about that window does. A
+// window that is listed but not mapped is minimized, not closed.
+[[nodiscard]] bool window_exists(const layerc::platform::WindowScan &scan,
+                                 const layerc::core::AttachWindow &target,
+                                 const DisplaySource *source) {
+  if (const auto *window = find_window(scan, target.window))
+    return !window->pid || *window->pid == target.pid;
+  if (std::ranges::find(scan.unmapped, target.window) != scan.unmapped.end()) return true;
+  if (source != nullptr && !source->knows_window_id(target.window)) return true;
+  return !complete(scan) && (source == nullptr || !source->window_closed(target.window));
+}
+
+// The process's only window. An incomplete list cannot show that it is the only
+// one.
+[[nodiscard]] const layerc::platform::WindowSnapshot *
+only_window_of(const layerc::platform::WindowScan &scan, const std::uint32_t pid) noexcept {
+  const auto owned = [&](const auto &window) { return window.pid == pid; };
+  if (!complete(scan) || std::ranges::count_if(scan.windows, owned) != 1) return nullptr;
+  return &*std::ranges::find_if(scan.windows, owned);
+}
+
+[[nodiscard]] bool has_x11_ids(const layerc::platform::WindowScan &scan,
+                               const DisplaySource *source) {
+  return source == nullptr || source->supplies_x11_ids() ||
+         std::ranges::any_of(scan.windows,
+                             [](const auto &window) { return window.x11_window.has_value(); });
+}
+
+[[nodiscard]] const layerc::platform::WindowSnapshot *
+attached_window(const layerc::platform::WindowScan &scan,
+                const layerc::core::AttachWindow &target) noexcept {
+  const auto *window = find_window(scan, target.window);
+  return window != nullptr && window->pid == target.pid ? window : nullptr;
+}
+
+// LayerD itself, or a LayerC program from its own directory.
+[[nodiscard]] bool layerc_window(const layerc::platform::WindowSnapshot &window) {
+  const auto self = static_cast<std::uint32_t>(::getpid());
+  if (window.pid == self) return true;
+  constexpr std::array<std::string_view, 3> programs{"layere", "layercal", "layerd"};
+  if (std::ranges::find(programs, std::string_view{window.executable_name}) == programs.end())
+    return false;
+  const auto own = layerc::platform::process_executable_path(self);
+  return !own.empty() && std::filesystem::path(own).parent_path() ==
+                             std::filesystem::path(window.executable_path).parent_path();
+}
+
+[[nodiscard]] const layerc::platform::StoredProfile *
+find_stored(const std::span<const layerc::platform::StoredProfile> stored,
+            const std::string_view profile_key) {
+  const auto found = std::ranges::find_if(stored, [&](const auto &item) {
+    return layerc::platform::canonical_profile_key(item.path) == profile_key;
+  });
+  return found == stored.end() ? nullptr : &*found;
 }
 
 } // namespace
@@ -176,11 +253,56 @@ void SessionRegistry::configure(const std::span<const layerc::platform::StoredPr
   configuration_changed_ = true;
 }
 
-void SessionRegistry::refresh(const layerc::platform::WindowScan &scan, const TimePoint now) {
+std::optional<layerc::core::AttachError>
+SessionRegistry::attach(const std::string_view profile_key, layerc::core::AttachWindow target,
+                        const std::span<const layerc::platform::StoredProfile> stored,
+                        const layerc::platform::WindowScan &scan,
+                        const DisplaySource *const display) {
+  using layerc::core::AttachError;
+  if (profile_key.empty() || target.window == 0 || target.pid == 0)
+    return AttachError::invalid_request;
+  const auto *source = find_stored(stored, profile_key);
+  if (const auto refused =
+          layerc::core::attach_profile_error(source == nullptr ? nullptr : &source->profile))
+    return refused;
+  if (scan.windows.empty() && !scan.authoritative) return AttachError::unavailable;
+  const auto *window = find_window(scan, target.window);
+  if (!has_x11_ids(scan, display)) {
+    // LayerE's XID means nothing here, and an equal id may be another window.
+    if (window == nullptr || window->pid != target.pid) window = only_window_of(scan, target.pid);
+    if (window == nullptr) return AttachError::window_unidentified;
+    target.window = window->window;
+  }
+  if (window == nullptr) return AttachError::window_not_found;
+  if (window->pid != target.pid) return AttachError::pid_mismatch;
+  if (layerc_window(*window)) return AttachError::own_window;
+  attachments_.attach(std::string(profile_key), source->profile.id, target);
+  return std::nullopt;
+}
+
+void SessionRegistry::retain_attachments(const layerc::platform::ProfileDirectoryScan &store) {
+  if (attachments_.empty()) return;
+  attachments_.end_unrunnable(
+      [&](const std::string_view key) {
+        const auto *source = find_stored(store.profiles, key);
+        return source == nullptr ? nullptr : &source->profile;
+      },
+      [&](const std::string_view key) {
+        return store.error.empty() && std::ranges::none_of(store.faults, [&](const auto &fault) {
+                 return layerc::platform::canonical_profile_key(fault.path) == key;
+               });
+      });
+}
+
+void SessionRegistry::refresh(const layerc::platform::WindowScan &scan, const TimePoint now,
+                              const DisplaySource *const display) {
   auto previous = std::move(sessions_);
   std::vector<InputSession> next;
   visual_diagnostics_.clear();
   matched_automation_diagnostics_.clear();
+  attachments_.end_closed([&](const layerc::core::AttachWindow &target) {
+    return window_exists(scan, target, display);
+  });
   const auto replaced = configuration_changed_ ? persistence_.forget_replaced()
                                                : std::vector<std::filesystem::path>{};
   for (const auto &bundle : configured_) {
@@ -194,7 +316,11 @@ void SessionRegistry::refresh(const layerc::platform::WindowScan &scan, const Ti
     const auto previous_session =
         std::ranges::find(previous, source.path, &InputSession::source_path);
     const auto previous_window = previous_session == previous.end() ? 0 : previous_session->window;
-    const auto *window = layerc::platform::match_window(scan, profile.game, previous_window);
+    // A draft can make an attached profile global; it then runs as one.
+    const auto *target = profile.game.global ? nullptr : attachments_.find(bundle.key);
+    const auto *window = target != nullptr
+                             ? attached_window(scan, *target)
+                             : layerc::platform::match_window(scan, profile.game, previous_window);
     if (window == nullptr) continue;
     if (bundle.invalid_visual())
       visual_diagnostics_.push_back(source.path.string() + ": " +

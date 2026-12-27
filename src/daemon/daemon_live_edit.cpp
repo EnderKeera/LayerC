@@ -144,6 +144,19 @@ void LiveEditHost::handle_message(const layerc::core::LiveMessage &message) {
                        : "matching automation session was not found");
     return;
   }
+  if (message.type == LiveMessageType::attach_session) {
+    const auto refused = control_.attach_session(message.profile_key,
+                                                 {message.target_window, message.target_process});
+    send_reply(refused ? LiveMessageType::error : LiveMessageType::acknowledgement, message,
+               std::string(refused ? layerc::core::attach_error_text(*refused)
+                                   : layerc::core::attached_text));
+    return;
+  }
+  if (message.type == LiveMessageType::detach_session) {
+    control_.detach_session(message.profile_key);
+    send_reply(LiveMessageType::acknowledgement, message, std::string(layerc::core::detached_text));
+    return;
+  }
   if (message.type == LiveMessageType::committed_profile) {
     handle_committed_profile(message);
     return;

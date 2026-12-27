@@ -7,15 +7,14 @@
 #include "platform/services.hpp"
 #include "profile_edit.hpp"
 #include "profile_mutations.hpp"
-#include "layerc/platform/text.hpp"
 
 #include "editor_color_chooser.hpp"
-#include "editor_file_chooser.hpp"
 #include "editor_tools.hpp"
 #include "editor_popup.hpp"
 #include "editor_style.hpp"
 #include "kit/check_box.hpp"
 #include "kit/color_button.hpp"
+#include "kit/field_error.hpp"
 #include "kit/layout.hpp"
 #include "kit/number_field.hpp"
 
@@ -38,9 +37,6 @@ namespace {
 constexpr std::array color_part_names{"Fill", "Background", "Border", "Text"};
 constexpr std::array color_field_names{"Fill #RRGGBB", "Background", "Border", "Text color"};
 
-// win-title (DesignSystem.md, Typography).
-constexpr int title_size = 16;
-
 // A button that issues its command through EditorApp, keeping the button's own
 // guard messages for an unavailable action.
 class CommandButton final : public Fl_Button {
@@ -60,28 +56,6 @@ private:
   EditorApp &app_;
   EditorCommand action_;
 };
-
-// The Application field's text without surrounding spaces, tabs or quotes.
-std::string application_text(const Fl_Input &field) {
-  const std::string raw = field.value();
-  const auto first = raw.find_first_not_of(" \t\"");
-  return first == std::string::npos ? std::string{}
-                                    : raw.substr(first, raw.find_last_not_of(" \t\"") - first + 1);
-}
-
-void describe_application(Fl_Input &field, const core::GameMatch &game) {
-  const auto tip = !game.executable_path.empty() ? "Matches exactly " + game.executable_path
-                   : !game.executable_name.empty()
-                       ? "Matches any " + game.executable_name + " regardless of folder"
-                       : std::string("No application chosen yet. ") +
-                             (windows_editor_keys ? "Type app.exe, Browse, or choose a running app."
-                                                  : "Type its file name or choose a running app.");
-  if (!field.tooltip() || tip != field.tooltip()) accessibility::describe_with_tooltip(field, tip);
-}
-
-void show_error(EditorApp &app, kit::NumberField &field, const std::string_view message) {
-  if (field.error(message)) app.relayout_main();
-}
 
 class DisabledReason final : public Fl_Box, public PaintedTextSource {
 public:
@@ -106,6 +80,10 @@ private:
 
 } // namespace
 
+void show_error(EditorApp &app, kit::FieldError &field, const std::string_view message) {
+  if (field.error(message)) app.relayout_main();
+}
+
 Fl_Box *make_disabled_reason(const int x, const int y, const int width, const int height) {
   auto *reason = new DisabledReason(x, y, width, height);
   reason->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
@@ -129,10 +107,12 @@ Fl_Input *FormBuilder::input(int x, int y, int width, const char *label) {
   return field;
 }
 
-Fl_Input *FormBuilder::hinted_input(int x, int y, int width, const char *label, const char *hint) {
-  auto *field = new HintedInput(x, y, width, kit::metric(kit::Metric::control_height), label);
+kit::TextField *FormBuilder::hinted_input(int x, int y, int width, const char *label,
+                                          const char *hint) {
+  auto *field = new kit::TextField(x, y, width, label);
   field->hint(hint, true);
   bind_input(*field);
+  field->add_error_line();
   return field;
 }
 
@@ -217,183 +197,6 @@ void FormBuilder::caption(Fl_Widget &field, const char *text) {
 }
 
 Fl_Box *FormBuilder::heading(const char *text) { return new kit::Heading(text); }
-
-void ProfilePage::build(FormBuilder &builder) {
-  profile_tab_ = new Fl_Group(270, 45, 775, 405, "Profile");
-  profile_tab_->begin();
-  title_ = new kit::Heading(nullptr, title_size);
-  name_ = builder.input(285, 80, 340, "Profile name");
-  FormBuilder::caption(*name_, "Profile &name");
-  accessibility::set_accessible_description(
-      *name_,
-      std::string("Changes autosave and ask LayerD to reload; a new profile needs Save once. ") +
-          visual_tab_note());
-  if constexpr (windows_editor_keys) {
-    profile_id_ = builder.input(660, 80, 370, "Profile ID");
-  } else {
-    profile_id_ = new EditorField<Fl_Output>(660, 80, 370, kit::metric(kit::Metric::control_height),
-                                             "Profile ID (read-only)");
-  }
-  FormBuilder::caption(*profile_id_, "Profile &ID");
-  application_ =
-      builder.hinted_input(285, 145, windows_editor_keys ? 485 : 610, "&Application",
-                           windows_editor_keys ? "Type app.exe, Browse, or choose a running app"
-                                               : "Type its file name or choose a running app");
-  FormBuilder::caption(*application_, "&Application");
-  if constexpr (windows_editor_keys) {
-    browse_ = new Fl_Button(785, 145, 115, kit::metric(kit::Metric::control_height), "&Browse...");
-    browse_->labelsize(FL_NORMAL_SIZE);
-    browse_->callback(
-        [](Fl_Widget *, void *data) { static_cast<ProfilePage *>(data)->browse_application(); },
-        this);
-    accessibility::describe_with_tooltip(*browse_, "Choose the game's .exe file");
-  }
-  choose_running_ = builder.button(910, 145, 120, "Choose &running...", EditorCommand::tasks);
-  accessibility::describe_with_tooltip(*choose_running_, "Choose a running application");
-  describe_application(*application_, {});
-  exact_path_ = builder.check(285, 190, 260, "Match e&xact path");
-  exact_path_->callback(
-      [](Fl_Widget *, void *data) { static_cast<ProfilePage *>(data)->exact_path_toggled(); },
-      this);
-  window_class_ = builder.input(285, 245, 340, "Window class (optional)");
-  FormBuilder::caption(*window_class_, "Window class");
-  window_title_ = builder.input(660, 245, 370, "Window title (optional)");
-  FormBuilder::caption(*window_title_, "Window title");
-  // Last, so that Focus profile and Tab reach the name first.
-  advanced_ = builder.button(910, 45, 132, "Show advanced", EditorCommand::advanced_view);
-  accessibility::describe_with_tooltip(
-      *advanced_, "Profile ID, window match, bindings and exact values (Ctrl+Shift+A)");
-  profile_tab_->end();
-}
-
-void ProfilePage::show(const layerc::core::GameProfile &profile) {
-  name_->value(profile.name.c_str());
-  profile_id_->value(profile.id.c_str());
-  application_->value(profile.game.executable_path.empty() ? profile.game.executable_name.c_str()
-                                                           : profile.game.executable_path.c_str());
-  exact_path_->value(profile.game.executable_path.empty() ? 0 : 1);
-  accepted(profile.game);
-  window_class_->value(profile.game.window_class.c_str());
-  window_title_->value(profile.game.window_title.c_str());
-}
-
-void ProfilePage::show(const layerc::core::GameProfile *profile) {
-  if (profile == nullptr) {
-    title_->name("No profile");
-    profile_id_->value("");
-    exact_path_->value(0);
-    describe_application(*application_, {});
-    return;
-  }
-  show(*profile);
-}
-
-void ProfilePage::show_identity(const std::string &id) { profile_id_->value(id.c_str()); }
-
-void ProfilePage::show_advanced(const bool shown) {
-  advanced_->copy_label(shown ? "Hide advanced" : "Show advanced");
-  for (Fl_Widget *widget :
-       std::initializer_list<Fl_Widget *>{profile_id_, exact_path_, window_class_, window_title_}) {
-    if (shown)
-      widget->show();
-    else
-      widget->hide();
-  }
-}
-
-void ProfilePage::focus_advanced() { (void)advanced_->take_focus(); }
-
-void ProfilePage::exact_path_toggled() {
-  const auto text = application_text(*application_);
-  if (exact_path_->value()) {
-    const bool path_like = text.find_first_of("\\/") != std::string::npos;
-    const auto typed_path = platform::path_from_utf8(text);
-    if (!path_like || !typed_path || !typed_path->is_absolute()) {
-      exact_path_->value(0);
-      app_.report(StatusKind::failure,
-                  "Browse to the .exe or choose a running application to match its exact path.");
-      return;
-    }
-  }
-  app_.session.end_text_edit();
-  if (app_.apply_fields()) app_.refresh();
-}
-
-void ProfilePage::browse_application() {
-  std::optional<std::filesystem::path> path;
-  if (choose_application_) {
-    if (const auto chosen = choose_application_()) path = platform::path_from_utf8(*chosen);
-  } else {
-    path = choose_editor_file({app_,
-                               EditorFileRequest::Mode::open,
-                               "Choose the game application",
-                               "Set application",
-                               "Applications",
-                               {"exe"}});
-  }
-  if (!path) return;
-  const auto chosen = platform::path_to_utf8(*path);
-  if (!chosen) return;
-  std::error_code file_error;
-  if (!std::filesystem::is_regular_file(*path, file_error)) return;
-  const auto name = platform::path_to_utf8(path->filename());
-  if (!name || name->empty()) return;
-  // Browse is an explicit match edit even when a global profile already
-  // displays this path. Keep that intent until the whole form is accepted.
-  accepted_application_.reset();
-  app_.session.end_text_edit();
-  application_->value(chosen->c_str());
-  app_.field_changed(application_);
-  if (app_.pending_fields()) return;
-  app_.refresh();
-  app_.report(StatusKind::information, "Application set to " + *name + ".");
-}
-
-void ProfilePage::accepted(const core::GameMatch &game) {
-  accepted_application_ = application_->value();
-  accepted_exact_ = exact_path_->value() != 0;
-  title_->name(name_->size() > 0 ? name_->value() : "New profile");
-  title_->redraw();
-  describe_application(*application_, game);
-}
-
-std::optional<FieldBufferError> ProfilePage::read(core::GameProfile &candidate,
-                                                  const bool replace_application) const {
-  candidate.name = name_->value();
-  if constexpr (windows_editor_keys) candidate.id = profile_id_->value();
-  auto &game = candidate.game;
-  game.window_class = window_class_->value();
-  game.window_title = window_title_->value();
-  // A single field cannot round-trip independent constraints or foreign paths.
-  // Only interpret an explicit edit, never a Save of the displayed projection.
-  const bool exact = exact_path_->value() != 0;
-  if (replace_application ||
-      (accepted_application_ == application_->value() && accepted_exact_ == exact))
-    return std::nullopt;
-  const auto text = application_text(*application_);
-  const auto separator = text.find_last_of("\\/");
-  const auto name = separator == std::string::npos ? text : text.substr(separator + 1);
-  if (name.empty()) return FieldBufferError{"Enter an application name or a full file path."};
-  if (exact) {
-    const auto path = platform::path_from_utf8(text);
-    if (!path || !path->is_absolute() || separator == std::string::npos)
-      return FieldBufferError{"Choose an absolute application path or turn off Match exact path."};
-  }
-  set_application(game, name, exact ? text : std::string{});
-  return std::nullopt;
-}
-
-void ProfilePage::focus_name() {
-  name_->take_focus();
-  name_->insert_position(name_->size(), 0);
-}
-
-bool ProfilePage::owns(const Fl_Widget *widget) const {
-  return widget != nullptr &&
-         (widget == profile_tab_ || widget == name_ || widget == application_ ||
-          widget == exact_path_ || widget == choose_running_ || widget == window_class_ ||
-          widget == window_title_ || widget == profile_id_ || widget == browse_);
-}
 
 void CooldownPage::build(FormBuilder &builder) {
   cooldown_tab_ = new Fl_Group(270, 45, 775, 405, "Cooldowns");

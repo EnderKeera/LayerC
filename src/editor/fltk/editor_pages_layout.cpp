@@ -59,7 +59,8 @@ void ProfilePage::place(RowFlow &flow) {
   const int actions_w = choose_w + gap() + (shown(browse_) ? browse_w + gap() : 0);
   const int cap = label_w + kit::metric(kit::Metric::field_cap) + actions_w;
   RowFlow fields(flow.x(), flow.y(), std::min(flow.width(), cap), flow.commit());
-  fields.label_column({name_, application_, window_class_}, label_w);
+  if (!flow.messages()) fields.leave_out_messages();
+  fields.label_column({name_, application_, folder_, window_class_}, label_w);
   if (shown(profile_id_)) {
     fields.pair(name_, profile_id_);
   } else {
@@ -68,18 +69,47 @@ void ProfilePage::place(RowFlow &flow) {
   }
   fields.row_with_buttons(application_, {{browse_, browse_w}, {choose_running_, choose_w}});
 
-  // The optional match criteria follow Application in keyboard order. Leave
-  // the check on its own line when sharing would squeeze the two text edits.
-  const int check = check_w(exact_path_);
-  const int match_w = fields.width() - check - gap();
-  if (shown(exact_path_) && match_w >= 2 * (label_w + kit::scaled(144)) + gap()) {
+  const int indent = fields.label_width();
+  if (shown(folder_note_)) {
+    // Under its field, as a hint, and close to it.
+    const int width = std::max(1, fields.width() - indent);
+    const int height = wrapped_widget_text_height(folder_note_, width);
+    const int note_gap = kit::scaled(4);
+    fields.place(folder_note_, fields.x() + indent, fields.y() - gap() + note_gap, width, height);
+    fields.skip(height + note_gap);
+  }
+  if (shown(exact_path_)) {
+    const int check = check_w(exact_path_);
+    const int beside =
+        std::min(fields.width(), indent + kit::metric(kit::Metric::field_cap)) - check - gap();
     fields.place(exact_path_, fields.x(), fields.y(), check, control_h());
-    RowFlow match(fields.x() + check + gap(), fields.y(), match_w, fields.commit());
-    match.label_column({window_class_}, label_w);
+    if (beside >= kit::scaled(144)) {
+      fields.place(exact_value_, fields.x() + check + gap(), fields.y(), beside, control_h());
+    } else {
+      fields.skip(row_pitch());
+      fields.place(exact_value_, fields.x(), fields.y(), fields.width(), control_h());
+    }
+    fields.skip(row_pitch());
+  }
+
+  // The optional match criteria follow Application in keyboard order, on one
+  // row unless that would squeeze the text edits.
+  const int match_w = fields.width() - 2 * gap();
+  const int folder_w = indent + kit::scaled(190);
+  if (shown(folder_) && match_w - folder_w >= 2 * (label_w + kit::scaled(120))) {
+    RowFlow folder(fields.x(), fields.y(), folder_w, fields.commit());
+    if (!flow.messages()) folder.leave_out_messages();
+    folder.label_column({folder_}, indent);
+    folder.row(folder_);
+    // Nothing is below the row, so its reason may use the whole width.
+    if (fields.commit()) folder_->place_error_line(fields.width() - indent);
+    RowFlow match(fields.x() + folder_w + gap(), fields.y(), fields.width() - folder_w - gap(),
+                  fields.commit());
+    match.label_column({window_class_});
     match.pair(window_class_, window_title_);
-    fields.skip(match.y() - fields.y());
+    fields.skip(std::max(folder.y(), match.y()) - fields.y());
   } else {
-    fields.row(exact_path_);
+    fields.row(folder_);
     fields.pair(window_class_, window_title_);
   }
   flow.skip(fields.y() - flow.y());

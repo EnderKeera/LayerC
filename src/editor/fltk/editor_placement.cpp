@@ -19,9 +19,13 @@ namespace layerc::editor {
 void EditorApp::show_tasks(const std::string &reason, const TaskRequest request) {
   if (!tasks_window) {
     tasks_window = std::make_unique<TasksWindow>(TasksWindow::Actions{
-        .use = [this](const TaskCandidate &task, bool exact_path) { use_task(task, exact_path); },
+        .use = [this](const TaskCandidate &task,
+                      bool match_folder) { use_task(task, match_folder); },
         .position = [this](const TaskCandidate &task) { position_on(task); },
         .calibrate = [this](const TaskCandidate &task) { visual->calibrate_task(task); },
+        .attach = [this](const TaskCandidate &task) { attach_session(&task); },
+        .detach = [this] { attach_session(nullptr); },
+        .attach_reason = [this] { return attach_reason(); },
         .pick_owner = main_window(),
         .a11y = accessibility.get(),
         .report = [this](StatusKind kind, const std::string &text) { report(kind, text); },
@@ -51,28 +55,64 @@ bool EditorApp::hide_tasks() {
 
 void EditorApp::restore_tasks() { show_tasks(); }
 
-void EditorApp::use_task(const TaskCandidate &task, const bool exact_path) {
+void EditorApp::use_task(const TaskCandidate &task, const bool match_folder) {
   if (!session.has_document()) {
     report(StatusKind::failure, "Open or create a profile first.");
     return;
   }
   TaskApplied applied;
-  if (can_apply_task(task, exact_path)) {
+  if (auto refusal = task_refusal(task, match_folder); refusal.empty()) {
     // The task replaces the Application field, even a cleared or
     // incomplete one; every other buffer is still validated.
     const auto error = edit_fields(
-        [&](auto &profile) { applied = apply_task(profile, task, exact_path, session.is_draft()); },
+        [&](auto &profile) {
+          applied = apply_task(profile, task, match_folder, session.is_draft());
+        },
         true);
     changed(error);
     if (error) return;
     remember_tasks({task});
   } else {
-    applied = {
-        StatusKind::failure, false,
-        "Could not read the requested executable. Choose another application or browse to it."};
+    applied = {StatusKind::failure, false, std::move(refusal)};
   }
   report(applied.kind, applied.status);
   if (tasks_window) tasks_window->set_message(applied.status);
+}
+
+std::string EditorApp::attach_reason() const {
+  const bool open = session.has_document();
+  return attach_profile_reason(open, open && session.is_draft(),
+                               open && session.document().profile().game.global);
+}
+
+void EditorApp::attach_session(const TaskCandidate *const task) {
+  const auto finish = [this](const StatusKind kind, const std::string &text) {
+    report(kind, text);
+    if (!tasks_window || !tasks_window->shown()) return;
+    if (kind == StatusKind::failure)
+      tasks_window->selection_error(text);
+    else
+      tasks_window->set_message(text);
+  };
+  auto reason = attach_reason();
+  if (reason.empty() && task) reason = attach_task_reason(*task);
+  if (!reason.empty()) {
+    finish(StatusKind::failure, reason);
+    return;
+  }
+  // LayerD attaches the profile on disk, so the edits on screen go there first.
+  // Detach needs nothing from the profile's contents.
+  if (task && !flush_autosave()) {
+    const auto why = status_text_;
+    finish(StatusKind::failure, "Not attached. " + why);
+    return;
+  }
+  std::optional<AttachTarget> target;
+  if (task) target = AttachTarget{.window = task->window, .pid = *task->pid};
+  const auto result = request_attach_(session.document().path(), target);
+  const auto [kind, text] = task ? attach_report(result, task->title) : detach_report(result);
+  if (result.state == DaemonCommandState::acknowledged) query_status();
+  finish(kind, text);
 }
 
 bool EditorApp::placement_active() const {

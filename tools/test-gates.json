@@ -37,6 +37,7 @@
         "layerc_profile_store_lock_tests",
         "layerc_profile_transaction_tests",
         "layerc_runtime_tests",
+        "layerc_session_attach_tests",
         "layerc_template_png_tests",
         "layerc_visual_asset_gc_contract_tests",
         "layerc_windows_fltk_accessibility_tests",
@@ -91,6 +92,7 @@
         "layerc_linux_profile_pack_tests",
         "layerc_linux_display_types_tests",
         "layerc_linux_display_adapters_tests",
+        "layerc_linux_session_attach_tests",
         "layerc_linux_session_engine_tests",
         "layerc_linux_display_route_tests",
         "layerc_linux_display_route_binding_tests",
@@ -106,6 +108,7 @@
         "layerc_linux_x11_registry_tests",
         "layerc_profile_transaction_tests",
         "layerc_runtime_tests",
+        "layerc_session_attach_tests",
         "layerc_template_png_tests",
         "layerc_visual_asset_gc_contract_tests"
       ],

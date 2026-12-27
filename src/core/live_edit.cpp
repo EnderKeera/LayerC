@@ -37,6 +37,7 @@ enum LiveField : std::uint16_t {
   anchor_field = 1U << 6U,
   final_field = 1U << 7U,
   direct_drag_field = 1U << 8U,
+  target_process_field = 1U << 9U,
 };
 
 struct LiveFieldKeys {
@@ -54,6 +55,7 @@ constexpr std::array k_field_keys{
     LiveFieldKeys{anchor_field, {"anchorX", "anchorY"}},
     LiveFieldKeys{final_field, {"final"}},
     LiveFieldKeys{direct_drag_field, {"directDrag"}},
+    LiveFieldKeys{target_process_field, {"targetProcess"}},
 };
 
 struct LiveMessageSpec {
@@ -93,6 +95,9 @@ constexpr std::array k_message_specs{
                     profile_key_field | text_field},
     LiveMessageSpec{LiveMessageType::retry_automation, "retryAutomation",
                     profile_key_field | text_field},
+    LiveMessageSpec{LiveMessageType::attach_session, "attachSession",
+                    profile_key_field | target_window_field | target_process_field},
+    LiveMessageSpec{LiveMessageType::detach_session, "detachSession", profile_key_field},
     LiveMessageSpec{LiveMessageType::acknowledgement, "ack", reply_fields},
     LiveMessageSpec{LiveMessageType::error, "error", reply_fields},
 };
@@ -228,6 +233,8 @@ std::string encode_live_message_json(const LiveMessage &message) {
     object.emplace("editSession", json::decimal_unsigned_value(message.edit_session));
   if (carries(target_window_field))
     object.emplace("targetWindow", json::decimal_unsigned_value(message.target_window));
+  if (carries(target_process_field))
+    object.emplace("targetProcess", json::exact_unsigned_value(message.target_process));
   if (carries(profile_key_field)) object.emplace("profileKey", Value(message.profile_key));
   if (carries(panel_id_field)) object.emplace("panelId", Value(message.panel_id));
   if (carries(profile_field))
@@ -262,7 +269,7 @@ LiveMessageResult decode_live_message_json(const std::string_view source) {
   if (type == nullptr || !type->is_string())
     return LiveProtocolError{"live message type is required"};
   const auto *spec = find_message_spec(type->as_string());
-  if (spec == nullptr) return LiveProtocolError{"unknown live message type"};
+  if (spec == nullptr) return LiveProtocolError{std::string(live_unknown_message_type)};
 
   LiveMessage message;
   message.type = spec->type;
@@ -286,11 +293,14 @@ LiveMessageResult decode_live_message_json(const std::string_view source) {
   const auto window = fields.unsigned_integer(
       root, "targetWindow", "$", std::numeric_limits<std::uint64_t>::max(),
       required(target_window_field), message.target_window, json::IntegerEncoding::decimal_string);
+  const auto process =
+      fields.unsigned_integer(root, "targetProcess", "$", std::numeric_limits<std::uint32_t>::max(),
+                              required(target_process_field), message.target_process);
   const auto anchor_x =
       fields.number(root, "anchorX", "$", 0.0, 1.0, required(anchor_field), message.anchor_x);
   const auto anchor_y =
       fields.number(root, "anchorY", "$", 0.0, 1.0, required(anchor_field), message.anchor_y);
-  if (!revision || !session || !window || !anchor_x || !anchor_y ||
+  if (!revision || !session || !window || !process || !anchor_x || !anchor_y ||
       !fields.string(root, "profileKey", "$", message.profile_key, required(profile_key_field),
                      json::EmptyString::allow) ||
       !fields.string(root, "panelId", "$", message.panel_id, required(panel_id_field),
@@ -303,6 +313,7 @@ LiveMessageResult decode_live_message_json(const std::string_view source) {
   message.revision = *revision;
   message.edit_session = *session;
   message.target_window = *window;
+  message.target_process = static_cast<std::uint32_t>(*process);
   message.anchor_x = *anchor_x;
   message.anchor_y = *anchor_y;
   if ((spec->fields & profile_field) != 0U &&

@@ -40,6 +40,15 @@ struct SessionDiagnostics {
   std::string last_input_match;
   bool operator==(const SessionDiagnostics &) const = default;
 };
+// A profile the user attached to one window for this session. It has no session
+// row while that window is minimized or hidden.
+struct AttachmentDiagnostics {
+  std::string profile_id;
+  std::string source_key;
+  std::uint64_t window{};
+  std::uint32_t pid{};
+  bool operator==(const AttachmentDiagnostics &) const = default;
+};
 struct HelperDiagnostics {
   std::uint64_t window{};
   std::uint32_t pid{};
@@ -136,6 +145,9 @@ struct RuntimeDiagnostics {
   // Preserved-but-unsupported overlay items and unavailable item sources,
   // reported identically by both daemons.
   std::vector<std::string> overlay_faults;
+  // Emitted only while a profile is attached: readers reject unknown fields, so
+  // an older editor still reads every other snapshot.
+  std::vector<AttachmentDiagnostics> attachments{};
   // Absent for producers without Linux probes. Emitted as the existing
   // top-level x11/capabilities fields, not a new nested wire section.
   std::optional<LinuxDiagnostics> linux_extension;
@@ -152,6 +164,8 @@ struct LinuxStatusSnapshot {
   // Shared-schema overlay item diagnostics; warnings only, never capability
   // availability or automation faults.
   std::vector<std::string> overlay_faults;
+  // Shared-schema rows, like the sessions.
+  std::vector<AttachmentDiagnostics> attachments{};
 };
 
 // Adapts native Linux probes to the shared typed diagnostics serializer.

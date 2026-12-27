@@ -245,7 +245,7 @@ public:
   void restore_tasks();
 
 private:
-  static constexpr auto invalid_number_status = "Not autosaved — finish the invalid field.";
+  static constexpr auto invalid_field_status = "Not autosaved — finish the invalid field.";
   using ProfileChange = std::function<void(core::GameProfile &)>;
   [[nodiscard]] std::optional<FieldBufferError>
   apply_field_buffers(bool text_change = false, const ProfileChange &change = {},
@@ -317,7 +317,15 @@ private:
   std::string opener_path_;
   // Detected Tasks and live placement (editor_placement.cpp).
   void show_tasks(const std::string &reason = {}, TaskRequest request = TaskRequest::none);
-  void use_task(const TaskCandidate &task, bool exact_path);
+  void use_task(const TaskCandidate &task, bool match_folder);
+  // Why the open profile cannot be attached to a window, or nothing.
+  [[nodiscard]] std::string attach_reason() const;
+  // Attaches the open profile to the task's window for this session; without a
+  // task, detaches it.
+  void attach_session(const TaskCandidate *task);
+  // Test seam: replaces request_attach().
+  std::function<DaemonCommandResult(const std::filesystem::path &, std::optional<AttachTarget>)>
+      request_attach_{request_attach};
   void position_command();
   void position_on(const TaskCandidate &task);
   void end_placement(StatusKind kind, const std::string &status);

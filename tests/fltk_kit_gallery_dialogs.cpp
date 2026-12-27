@@ -519,7 +519,7 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner,
         storm.window = 102;
         storm.title = "@b storm\ttab";
         storm.executable_name = "storm";
-        storm.pid = 4243;
+        storm.pid.reset();
         storm.active = false;
         return std::vector{game, storm};
       };
@@ -535,6 +535,13 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner,
         gallery.page("DetectedTasks",
                      "production chooser with scanned windows and the selected detail", window->w(),
                      window->h(), [&](auto &surface) { surface.draw(window); });
+        if (auto *rows = find_rows(find_rows, *window)) {
+          rows->value(2);
+          rows->do_callback();
+        }
+        Fl::check();
+        gallery.page("DetectedTasksNoProcess", "Attach disabled with its reason under it",
+                     window->w(), window->h(), [&](auto &surface) { surface.draw(window); });
         if (auto *rows = find_rows(find_rows, *window)) rows->deselect();
         if (auto *calibrate = Capture::button(*window, "&Calibrate...")) calibrate->do_callback();
         Fl::check();
