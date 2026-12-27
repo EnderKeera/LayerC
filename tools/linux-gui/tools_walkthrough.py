@@ -439,9 +439,7 @@ class ToolsWalk:
         self.click(self.find("button", "Use selected task"), "tasks-use")
         self.autosaved(
             "tasks-use-saved",
-            lambda: (
-                self.profile()[0]["json"]["game"].get("executablePathContains") == folder
-            ),
+            lambda: self.profile()[0]["json"]["game"].get("executablePathContains") == folder,
         )
         require(
             self.profile()[0]["json"]["game"]["executableName"] == "lctest.exe",
