@@ -26,8 +26,7 @@ using kit::metric;
 
 constexpr auto title = "Keyboard shortcuts — LayerE";
 constexpr auto wheel_hint = "The mouse wheel steps a focused number like Up and Down.";
-constexpr std::array headings{"Menus", "File", "Edit", "In a list", "In a field or the preview",
-                              "View, tools and help"};
+constexpr std::array headings{"Main window", "Text size", "In a list", "In a field or the preview"};
 
 std::vector<kit::KeyChip> chips(std::string_view keys) {
   using Separator = kit::KeyChipSeparator;
@@ -114,6 +113,7 @@ public:
     for (auto &row : shortcut_help()) {
       if (group != row.group) {
         group = row.group;
+        if (group == ShortcutGroup::list) second_column_ = rows_->children();
         auto *heading = new Fl_Box(0, 0, 0, 0, headings[static_cast<std::size_t>(group)]);
         heading->labelfont(FL_HELVETICA_BOLD);
         heading->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
@@ -139,7 +139,7 @@ public:
 
     const auto work = work_area();
     fit(work, {owner.x() + owner.w() / 2, owner.y() + owner.h() / 2,
-               kit::scaled(640), work.height}, true);
+               kit::scaled(920), work.height}, true);
     show();
     refit();
     subscription_ = kit::subscribe_metrics_changed([this] { if (shown()) refit(); });
@@ -206,25 +206,34 @@ private:
   void refit() { fit(work_area(), {x(), y(), wanted_width_, wanted_height_}); }
 
   [[nodiscard]] int layout_rows(int width, int keys_width, bool place) {
-    int y = rows_->y();
+    const int gutter = 2 * metric(Metric::margin);
+    const bool split = width >= 2 * (keys_width + metric(Metric::margin) +
+                                     metric(Metric::timing_label)) + gutter;
+    if (split) width = (width - gutter) / 2;
+    int x = rows_->x(), y = rows_->y(), bottom = y;
     for (int i = 0; i < rows_->children(); ++i) {
+      if (split && i == second_column_) {
+        bottom = y;
+        x += width + gutter;
+        y = rows_->y();
+      }
       auto *child = rows_->child(i);
       if (auto *line = dynamic_cast<ShortcutLine *>(child)) {
         const int height = line->height_for(width, keys_width);
-        if (place) line->layout(rows_->x(), y, width, height, keys_width);
+        if (place) line->layout(x, y, width, height, keys_width);
         y += height;
       } else {
-        if (i) y += metric(Metric::gap_dialog);
+        if (y != rows_->y()) y += metric(Metric::gap_dialog);
         const int height = child == hint_ ? kit::wrapped_height(wheel_hint, width)
                                          : metric(Metric::heading_pitch);
         if (place) {
           child->labelsize(kit::body());
-          child->resize(rows_->x(), y, width, height);
+          child->resize(x, y, width, height);
         }
         y += height;
       }
     }
-    return y - rows_->y();
+    return std::max(bottom, y) - rows_->y();
   }
 
   void fit(WorkArea work, EditorBounds target, bool center = false) {
@@ -289,6 +298,7 @@ private:
   WorkArea fitted_area_{};
   kit::MetricsSubscription subscription_{};
   bool fitting_{};
+  int second_column_{};
   int wanted_width_{}, wanted_height_{};
 };
 

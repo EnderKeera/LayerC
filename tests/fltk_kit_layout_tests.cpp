@@ -313,17 +313,47 @@ void form_contract() {
          "frame moves only as far as needed for the decorated window to fit the work area");
 }
 
-kit::Form *options_form(editor::OptionsWindow &options) {
+kit::DialogContent *options_content(editor::OptionsWindow &options) {
   auto *scroll = dynamic_cast<editor::EditorScroll *>(options.child(0));
   if (!scroll) return nullptr;
   for (int i = 0; i < scroll->children(); ++i)
-    if (auto *form = dynamic_cast<kit::Form *>(scroll->child(i))) return form;
+    if (auto *body = dynamic_cast<kit::DialogContent *>(scroll->child(i))) return body;
+  return nullptr;
+}
+
+kit::Form *behavior_form(kit::DialogContent *body) {
+  if (!body) return nullptr;
+  auto &group = body->group();
+  for (int i = 0; i < group.children(); ++i)
+    if (auto *form = dynamic_cast<kit::Form *>(group.child(i)))
+      for (int j = 0; j < form->children(); ++j)
+        if (auto *label = form->child(j)->label(); label && std::string_view(label) == "Enable &visual recognition")
+          return form;
   return nullptr;
 }
 
 void options_contract() {
-  editor::OptionsWindow options({}, {}, 335, {}, {}, {});
-  auto *form = options_form(options);
+  editor::OptionsWindow interface_only({}, {}, 335, {}, {}, {}, false);
+  auto *interface_body = options_content(interface_only);
+  if (!expect(interface_body && !behavior_form(interface_body), "unsupported behavior controls are omitted")) return;
+  std::array<Fl_Choice *, 2> choices{};
+  std::size_t dropdowns = 0;
+  auto &interface_group = interface_body->group();
+  for (int i = 0; i < interface_group.children(); ++i)
+    if (auto *choice = dynamic_cast<Fl_Choice *>(interface_group.child(i))) {
+      if (dropdowns < choices.size()) choices[dropdowns] = choice;
+      ++dropdowns;
+    }
+  if (!expect(dropdowns == choices.size(), "Interface offers text size and a preset on both platforms")) return;
+  expect(choices[0]->size() == 5 && choices[1]->size() == 6 &&
+             std::string_view(choices[0]->text(0)) == "90 %" && std::string_view(choices[0]->text(3)) == "130 %" &&
+             std::string_view(choices[1]->text(3)) == "Slate" && std::string_view(choices[1]->text(4)) == "System",
+         "the four scales and five preset choices use presentation order");
+  check_containment(interface_only);
+
+  editor::OptionsWindow options({}, {}, 335, {}, {}, {}, true);
+  auto *body = options_content(options);
+  auto *form = behavior_form(body);
   auto *row = dynamic_cast<kit::ButtonRow *>(options.child(1));
   if (!expect(form && row, "Options uses the kit grid and flex row")) return;
   std::array<const Fl_Check_Button *, 4> checks{};
@@ -336,15 +366,15 @@ void options_contract() {
       ++count;
     }
   }
-  if (!expect(!dropdown && count == checks.size(), "Options has four checkboxes and no drop-down")) return;
+  if (!expect(!dropdown && count == checks.size(), "Behavior & capture has four checkboxes")) return;
   const auto *ok = dynamic_cast<const Fl_Button *>(row->child(row->children() - 3));
   const auto *cancel = dynamic_cast<const Fl_Button *>(row->child(row->children() - 2));
   const auto *apply = dynamic_cast<const Fl_Button *>(row->child(row->children() - 1));
   if (!expect(ok && cancel && apply, "Options has its three actions")) return;
   const auto inspect = [&] {
     const int margin = kit::metric(Metric::margin);
-    const int min_width = std::max(form->minimum_width(), row->width()) + 2 * margin;
-    expect(options.w() == std::clamp(std::max(kit::scaled(480), form->natural_width() + 2 * margin),
+    const int min_width = std::max(body->minimum_width(), row->width()) + 2 * margin;
+    expect(options.w() == std::clamp(std::max(kit::scaled(480), body->natural_width() + 2 * margin),
                                     min_width, std::max(min_width, 335)),
            "pilot measures preferred width and clamps it to the work area");
     expect(std::string_view(ok->label()) == "OK" && std::string_view(cancel->label()) == "Cancel" &&
@@ -356,7 +386,14 @@ void options_contract() {
                editor::accessibility::accessible_description(*checks[1]) == overlays->label(),
            "pilot's FLTK-only overlays hint stays indented directly below its checkbox");
     check_buttons(*row, *ok, *cancel, *apply);
-    check_frame(options, *form, *row);
+    const auto &group = body->group();
+    const auto &viewport = *options.child(0);
+    expect(viewport.x() == margin && viewport.y() == margin && right(viewport) == options.w() - margin &&
+               group.h() == body->height_for(group.w()) && row->y() - bottom(viewport) == kit::metric(Metric::gap_main),
+           "the grouped Options content fits the frame");
+    // Narrow work areas may legitimately scroll the wrapped hints.
+    check_containment(group);
+    check_containment(*row);
     int min_w = 0, min_h = 0, max_w = 0, max_h = 0;
     expect(options.get_size_range(&min_w, &min_h, &max_w, &max_h) &&
                min_w == options.w() && max_w == options.w() &&
@@ -376,10 +413,11 @@ void options_constrained_scale() {
   int commits = 0;
   editor::OptionsWindow options({}, {}, 0,
       [&](const editor::EditorOptions &) -> std::optional<std::string_view> { ++commits; return {}; },
-      [](const editor::EditorOptions &) {}, {});
+      [](const editor::EditorOptions &) {}, {}, true);
   options.show();
   Fl::check();
-  auto *form = options_form(options);
+  auto *body = options_content(options);
+  auto *form = behavior_form(body);
   auto *scroll = dynamic_cast<editor::EditorScroll *>(options.child(0));
   auto *row = dynamic_cast<kit::ButtonRow *>(options.child(1));
   if (!expect(form && scroll && row, "mapped Options has a scrolling form and separate actions")) return;
@@ -390,6 +428,7 @@ void options_constrained_scale() {
   auto *cancel = row->child(row->children() - 2);
   auto *apply = row->child(row->children() - 1);
   expect(!scroll->scrollbar.visible(), "the unconstrained Options form does not scroll");
+  last->value(!last->value());
   last->do_callback();
   Fl::focus(last);
   Fl::check();
@@ -417,7 +456,7 @@ void options_constrained_scale() {
   const auto view = scroll->viewport();
   const bool fits = expect(options.x() - edge >= x && options.y() - top >= y &&
                                right(options) + edge <= x + width && bottom(options) + edge <= y + height &&
-                               options.h() < initial.h && form->h() > view.height && scroll->scrollbar.visible(),
+                               options.h() < initial.h && body->group().h() > view.height && scroll->scrollbar.visible(),
                            "mapped Options refits its decorated bounds and scrolls after the work area shrinks");
   const bool revealed = expect(Fl::focus() == last && last->y() >= view.y && bottom(*last) <= view.y + view.height &&
                                    scroll->yposition() > 0,
@@ -426,7 +465,7 @@ void options_constrained_scale() {
     std::cerr << "work area " << x << ',' << y << ' ' << width << 'x' << height
               << "; dialog " << options.x() << ',' << options.y() << ' ' << options.w() << 'x' << options.h()
               << " (initial height " << initial.h << ", frame edge " << edge << ", top " << top
-              << "); viewport y=" << view.y << ", height=" << view.height << "; form height=" << form->h()
+              << "); viewport y=" << view.y << ", height=" << view.height << "; content height=" << body->group().h()
               << "; scroll y=" << scroll->yposition() << ", visible=" << scroll->scrollbar.visible()
               << "; last field " << last->y() << ".." << bottom(*last)
               << ", focused=" << (Fl::focus() == last) << '\n';

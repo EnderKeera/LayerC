@@ -6,8 +6,7 @@ program that follows the same rules with its own painters. This document owns
 the look of both; source owns exact behavior. Behavior, support claims and
 evidence stay in [`README.md`](../README.md) and [`Linux.md`](Linux.md).
 
-**Version:** v2.3.3 (2026-12-25), the shared main window's sidebar, headings and
-status strip.
+**Version:** v2.4.0 (2026-12-27), shared Options and compact layouts.
 v2 is in the code at `design-v2-accessible`; see
 [Not yet in the code](#not-yet-in-the-code) for remaining screen changes.
 **Previous look:** v1, tagged `design-v1-square-native`; before it
@@ -24,6 +23,23 @@ overlays), whose shape follows each profile's own `corner_radius`
 ([Overlay](#overlay) sets only its readability rules); the editor preview of
 that overlay (it must stay faithful to the profile); and the Game Bar XAML
 widgets.
+
+## Changes from v2.3.3
+
+- Tools > Options (Ctrl+,) is the single home for settings. Interface contains
+  Text size, Theme preset (Copper, Teal, Plum, Slate or System), Customize
+  colors... and Show advanced settings (Ctrl+Shift+A). Behavior & capture
+  groups supported recognition, overlay and editor capture exclusion, and
+  launcher update settings. Omit unsupported switches.
+- At 1920 × 1080 with standard desktop settings, Advanced at 90 % and 100 %
+  fits through Add mouse and Direct drag in game. Give controls their measured
+  space before growing lists. Pair short fields and arrange the color buttons
+  and hex edits in two columns when they fit. Keep the application path readable.
+  Stack or scroll when constrained rather than clipping controls.
+- Double-buffer menus and avoid repaints on repeated moves within a row.
+  Selectable prose such as About uses the dialog background without a field
+  border, with a focus ring on keyboard focus. Data fields remain distinct.
+- Keyboard shortcuts uses two columns and omits menu-bar and universal keys.
 
 ## Changes from v2.2.1
 
@@ -149,8 +165,8 @@ The editor's wording is plain and consistent. Keep it that way:
 - **Hints** are a fragment or one sentence in `subtext`: "0 = off", "Drag the
   bar in the preview, or nudge it with the arrow keys."
 - **One name per thing on both platforms.** The daemon is "LayerD" in
-  everything a person reads, including transport-error summaries. "LayerD
-  status" is the Tools command; "LayerD status and capability faults" is the
+  everything a person reads, including transport-error summaries. Runtime
+  diagnostics shows the snapshot; "LayerD status and capability faults" is the
   accessible name of the status strip's right half.
 - **Delete or remove:** "Delete" takes a file off disk (profiles); "Remove"
   takes something out of a profile (cooldowns, panel items).
@@ -267,7 +283,7 @@ for the native theme; `layerc_windows_fltk_model_tests` and
 ### Roles
 
 People can override each role's fill, text, border, hover, selection and
-disabled colors in Tools > Appearance. The roles: `window`,
+disabled colors in Tools > Options > Customize colors. The roles: `window`,
 `toolbar` (menu bar and status strip), `sidebar` (profile list), `label`,
 `button`, `edit`, `list`, `checkbox`, `preview`, `status`. Check boxes
 and radios keep their `accent` and `on_accent` inks for checked indicators.
@@ -374,7 +390,7 @@ Roboto or any other bundled face.
   at 96 DPI); section headings in `win-heading` (the body face, semibold);
   titles in `win-title` (16 px semibold); paths and code in `win-mono`
   (Cascadia Mono, else Consolas, at body size). Sizes scale with DPI, the
-  Windows text size and View > Text size (100 / 115 / 130 %).
+  Windows text size and Options > Text size (90 / 100 / 115 / 130 %).
 - **Linux** — the XSETTINGS `Gtk/FontName` family (from a GNOME or KDE
   settings manager), else fontconfig `sans`, at the desktop size. Forms are
   authored at 14 px: `linux-body`, `linux-heading` (FLTK bold of the same
@@ -458,7 +474,7 @@ page](design-system/components/MainWindowLayout/preview.html) draws them.
 The menu bar and the [status strip](#statusstrip) stay in place; what is between
 them is one scrolling client. `main_window_layout.cpp` places its regions from
 `editor_layout_rules.hpp`, and `RowFlow` (`main_layout.cpp`) places each
-group's rows. Show advanced, in the top band and the View menu, adds the
+group's rows. Show advanced, in the top band and Options, adds the
 profile's ID and matching fields; the cooldown's ID, charges, retrigger, recovery,
 groups and HID binding; the Bindings group; Isolate capture; and the bar's layout,
 style, X/Y and hex colors. The panel list with its name field shows then too, and
@@ -523,7 +539,8 @@ the File menu, Undo and Redo in the Edit menu.
   as "A profile needs at least one cooldown." under Remove cooldown
   ([Button](#button)).
 
-Fields stop at `win-field-cap` (480); the timing label is `win-timing-label`
+Fields stop at `win-field-cap` (480), except that a full row in the timing or
+look slot ends where the paired fields beside it do; the timing label is `win-timing-label`
 (84); the status strip is `win-status-strip` (28) at the bottom. Single-line
 edits center their text vertically, and row labels share the row height
 (`kit::RowLabel`; `DialogLayout::row_label` in LayerC Calibration). A
@@ -621,16 +638,14 @@ shortcuts for the running editor.
 | Alt+letter | Jump to the underlined field |
 | F1 | Keyboard shortcuts (Help menu) |
 
-In FLTK, use View > Text size. Zoom shortcuts pause while Options is open;
-Apply and Cancel leave the text size unchanged.
+Use Tools > Options > Text size. Ctrl+Minus steps from 100 % to 90 %;
+Ctrl+0 resets to 100 %, also the default and fallback for invalid settings.
+At 90 % a 1 px line can fall between device pixels, so editor outlines and
+divider lines are drawn with `kit::paint_rect` and `kit::paint_rule`, which keep
+every edge visible and inside its box.
 
-Help > Keyboard shortcuts (F1) groups the shortcuts by menu, one per row, with
-each key drawn as a square chip in a column as wide as its longest entry and
-the action in `text` beside it, F1 included
-([ShortcutsDialog](#shortcutsdialog)). On Windows it is a [Dialog](#dialog)
-with a primary OK, not a message box; Linux shows the same groups. Both build
-the list from the editor's command table, so a new shortcut appears in it
-without an edit.
+Help > Keyboard shortcuts (F1) lists editor-specific actions without a
+menu-bar hint ([ShortcutsDialog](#shortcutsdialog)).
 
 ## Screen readers
 
@@ -735,8 +750,9 @@ follows each profile rather than these tokens.
 
 ### AppearanceRoles
 
-Tools > Appearance with advanced colors shown. A settings Dialog: Reset all at
-the left; OK · Cancel · Apply at the right.
+Tools > Options > Customize colors... opens the role editor with advanced
+colors visible. Reset all is at the left; OK · Cancel at the right. OK returns
+the draft to Options. Only Apply or OK in Options saves it.
 
 - **Preset** drop-down at the top left; Show / Hide advanced colors at the
   right.
@@ -965,8 +981,8 @@ margins and `win-row-pitch` rows, and one row of buttons along the bottom.
   visible frame fits its monitor's work area; otherwise it moves only as far
   as needed to keep the frame on that work area. Expanding Appearance must
   keep its bottom actions visible when its content fits the work area.
-- **By kind:** settings dialogs (Options, Appearance) use OK · Cancel · Apply,
-  with Reset all at the left in Appearance; tool windows (Automation) use a
+- **By kind:** Options uses OK · Cancel · Apply,
+  with OK · Cancel and a leading Reset all in the nested color editor; tool windows (Automation) use a
   primary Close; messages (Keyboard shortcuts) use a primary OK; a
   confirmation puts its action first as primary, then the alternative, then
   Cancel; an editing dialog names its primary for what it does (Add item, Save
@@ -1141,9 +1157,9 @@ Preview:
 ### MenuBar
 
 A `background` strip with a 1 px `divider` line along its bottom: File, Edit,
-View, Tools, Help. A title under the pointer takes `button_hover`.
+Tools, Help. A title under the pointer takes `button_hover`.
 
-- **The menus:** File, Edit, View, Tools, Help, each command in one of them;
+- **The menus:** File, Edit, Tools, Help, each command in one of them;
   Menus lists their contents and the context menus. Sentence case throughout.
 - **Shortcuts** sit right-aligned in each item, in `secondary`.
 - **What the keyboard acts on** also takes a 1 px `accent` outline, in every
@@ -1190,11 +1206,8 @@ group for the row you clicked.
   grouped bars · Bindings and Panels. Bindings contains Add key, Add mouse,
   Capture key..., HID binding... (Windows only) and Remove binding. Panels
   contains Add panel, Remove panel..., Choose colors... and Position on window.
-- **View:** Show advanced settings (Ctrl+Shift+A) · Text size: 100 %, 115 %,
-  130 % as radio items. Text size has no other home; Options doesn't repeat
-  it.
-- **Tools:** Options... (Ctrl+,), Appearance..., Automation... · Detected
-  tasks..., LayerD status, Runtime diagnostics....
+- **Tools:** Options... (Ctrl+,), Automation... · Detected tasks...,
+  Runtime diagnostics....
 - **Help:** Keyboard shortcuts (F1) · About LayerC Editor.
 - **Context menus** for profile, cooldown, binding, panel and panel item rows,
   and empty profile space (New profile, Import pack or JSON...). They use the menu bar's
@@ -1203,8 +1216,7 @@ group for the row you clicked.
 - **Shortcuts shown:** keys that always do the same thing appear in the menu
   bar; F2 and Del act on the focused list, so they appear in context menus and
   in Keyboard shortcuts. Ctrl+D duplicates a cooldown on Windows and a
-  profile on Linux. Group focus shortcuts appear in Keyboard shortcuts, not
-  as View commands.
+  profile on Linux. Group focus shortcuts appear only in Keyboard shortcuts.
 - **Access keys** are unique within each menu (Duplicate cooldown takes C,
   since U is Undo's).
 - **Words:** Delete takes a file off disk (profiles); Remove takes something
@@ -1345,19 +1357,17 @@ Preview:
 
 Help > Keyboard shortcuts (F1): a message Dialog with a primary OK.
 
-- **Groups**, each under a semibold heading: Menus first, since they lead to
-  every command, then in menu order File, Edit, In a list, In a field or the
-  preview, View, tools and help.
-- **One shortcut per row:** the keys in one column as wide as its longest
-  entry, the action in `text` beside them. "Ctrl+S / Ctrl+Shift+S" becomes two
-  rows.
+- **Groups:** Main window, Text size, In a list, In a field or the preview.
+  Use two side-by-side columns without scrolling at standard size; reflow
+  when constrained. Align actions after the widest keys in each column.
+  Do not repeat menu navigation, shortcuts the menu bar shows or universal
+  form keys. A menu command's second key (Ctrl+Y for Redo) is listed.
 - **Key chips:** each key in a square chip, `panel` fill inside a 1 px
   `border`, 20 px tall with 6 px side padding, body text; "+" and "/" between
   chips in `secondary`.
 - A `subtext` line under the list for input that isn't a key: "The mouse wheel
   steps a focused number like Up and Down."
 - **Source:** both FLTK editors use `shortcut_help` in `editor_commands.cpp`.
-  Menu commands are grouped by their home menu.
 - **Keyboard and screen readers:** the arrow keys, Page Up / Page Down and
   Home / End scroll the read-only reference. Each row reads as one item,
   "Ctrl+Shift+S, Save as..."; chips are drawn, not separate controls.
@@ -1386,7 +1396,8 @@ scrolling content, so it always shows.
   three fifths of the strip.
 - **One line each.** Text that does not fit ends in an ellipsis. The tooltip,
   Ctrl+C and a screen reader give the full message, LayerD's capability report
-  included. Tools > LayerD status asks LayerD again.
+  included. Runtime diagnostics requests a snapshot on open and on Refresh
+  snapshot, and brings the strip up to date with it.
 
 - **With the status colors:** each state leads with its glyph and status word:
   ✕ LayerD: not running in `no`, ✓ LayerD: connected in `yes`, … Visual

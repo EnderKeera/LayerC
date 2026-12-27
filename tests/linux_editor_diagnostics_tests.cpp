@@ -168,6 +168,7 @@ void linux_editor_field_error_contracts() {
           continue;
         const bool label_above = (other->align() & FL_ALIGN_TOP) != 0 &&
                                  (other->align() & FL_ALIGN_INSIDE) == 0 &&
+                                 other->labeltype() != FL_NO_LABEL &&
                                  other->label() && *other->label();
         if (other->y() - (label_above ? other->labelsize() : 0) < bottom) return false;
       }

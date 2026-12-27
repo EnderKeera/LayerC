@@ -98,6 +98,14 @@ int choice_width(const Fl_Choice &choice) {
 
 } // namespace
 
+MainOpeningSize main_opening_size() {
+  return {main_three_slot_width(kit::metric(kit::Metric::margin),
+                                kit::metric(kit::Metric::sidebar_max),
+                                kit::metric(kit::Metric::gap_main),
+                                kit::scaled(main_opening_slot_width)),
+          kit::scaled(800)};
+}
+
 int label_reserve(const Fl_Widget *widget) {
   if (const auto *caption = caption_of(widget)) widget = caption;
   if (!draws_label(widget)) return 0;

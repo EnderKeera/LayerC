@@ -16,7 +16,7 @@ public:
   LinuxVisualEditor &operator=(const LinuxVisualEditor &) = delete;
   [[nodiscard]] Fl_Group *group() const;
   void refresh();
-  // View > Show advanced settings: remembered and applied when built.
+  // Options > Show advanced settings: remembered and applied when built.
   void show_advanced(bool shown);
   void calibrate_task(const TaskCandidate &task);
   void place(RowFlow &flow);

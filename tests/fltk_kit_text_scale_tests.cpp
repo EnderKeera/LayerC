@@ -60,28 +60,20 @@ void linux_text_size_menu() {
   };
   test::expect(fits_work_area(), "startup fits the desktop at the saved size");
   auto &bar = editor::EditorAppTestAccess::menus(app)->bar();
-  const auto *normal = bar.find_item("&View/&Text size/&100 %");
-  const auto *middle = bar.find_item("&View/&Text size/11&5 %");
-  const auto *large = bar.find_item("&View/&Text size/1&30 %");
-  if (test::expect(normal && middle && large && normal->radio() && middle->radio() && large->radio(),
-                   "View exposes the three text-size radio choices")) {
-    test::expect(!normal->value() && middle->value() && !large->value(),
-                 "View reflects the startup size before any action");
-    app.command(editor::EditorCommand::advanced_view);
-    // Fill the current desktop before zooming, independent of the fixture DPI.
-    window.resize(Fl::x(), Fl::y(), Fl::w(), Fl::h());
-    Fl::check();
-    large->do_callback(&bar);
-    test::expect(fits_work_area(), "zoom keeps both edges of a full-size viewport on screen");
-    test::expect(!normal->value() && !middle->value() && large->value() &&
-                     editor::current_editor_text_scale() == 130 &&
-                     test::read_file(path) == "{\"textScale\":130,\"showAdvanced\":true}\n",
-                 "choosing a size persists it without losing the advanced view");
-    test::expect(shortcut(window, '0') && normal->value() && !middle->value() && !large->value() &&
-                     editor::read_linux_text_scale() == 100,
-                 "the keyboard reset updates View and the stored size");
-    app.command(editor::EditorCommand::advanced_view);
-  }
+  test::expect(!bar.find_item("&View") && bar.find_item("&Tools/&Options...") &&
+                   editor::current_editor_text_scale() == 115,
+               "Options replaces View and startup honors the saved size");
+  app.command(editor::EditorCommand::advanced_view);
+  window.resize(Fl::x(), Fl::y(), Fl::w(), Fl::h());
+  Fl::check();
+  editor::select_editor_text_scale(130);
+  test::expect(fits_work_area(), "zoom keeps both edges of a full-size viewport on screen");
+  test::expect(editor::current_editor_text_scale() == 130 &&
+                   test::read_file(path) == "{\"textScale\":130,\"showAdvanced\":true}\n",
+               "choosing a size persists it without losing the advanced view");
+  test::expect(shortcut(window, '0') && editor::read_linux_text_scale() == 100,
+               "the keyboard reset restores the stored default");
+  app.command(editor::EditorCommand::advanced_view);
   window.hide();
   editor::kit::apply_text_scale(100);
   // Avoid carrying fractional round-off into later one-pixel paint fixtures.
@@ -123,6 +115,9 @@ void linux_scale_contracts() {
                  "Ctrl+Plus stops at the upper bound");
     test::expect(shortcut(window, '-') && at(115) && shortcut(window, '-') && at(100),
                  "Ctrl+Minus follows both discrete steps back to the desktop baseline");
+    test::expect(shortcut(window, '-') && at(90) && shortcut(window, '-') && at(90) &&
+                     editor::read_linux_text_scale() == 90 && shortcut(window, '0') && at(100),
+                 "90 percent is the lower bound, not the reset size");
     Fl_Window popup(100, 50, "Grab fixture");
     popup.end();
     popup.show();
@@ -215,7 +210,7 @@ void fltk_kit_text_scale_contracts() {
                                      std::pair{"Ctrl+Minus", "Decrease text size"},
                                      std::pair{"Ctrl+0", "Reset text size"}})
     layerc::test::expect(std::ranges::any_of(help, [&](const auto &row) {
-      return row.group == layerc::editor::ShortcutGroup::view_tools_help &&
+      return row.group == layerc::editor::ShortcutGroup::zoom &&
              row.keys == keys && row.action == action;
     }), "F1 lists each editor text-size key");
 #ifndef _WIN32

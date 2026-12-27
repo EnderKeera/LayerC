@@ -2,6 +2,7 @@
 
 #include "editor_style.hpp"
 #include "kit/metrics.hpp"
+#include "kit/painters.hpp"
 
 #include <FL/Fl_Scrollbar.H>
 #include <FL/fl_draw.H>
@@ -67,11 +68,12 @@ ScrollbarGeometry scrollbar_geometry(const Fl_Scrollbar &bar, const bool leading
 
 void paint_scrollbar(const ScrollbarInk &ink, const ScrollbarGeometry &geometry, const bool hot) {
   fill(geometry.track, ink.track);
-  fill(geometry.edge, ink.edge);
+  if (geometry.edge.width > 0 && geometry.edge.height > 0)
+    paint_rule(geometry.edge, ink.edge,
+               geometry.edge.x != geometry.track.x || geometry.edge.y != geometry.track.y);
   fill(geometry.thumb, hot ? ink.hot_thumb : ink.thumb);
   if (hot && ink.hot_outline && geometry.thumb.width > 1 && geometry.thumb.height > 1) {
-    const auto &box = geometry.thumb;
-    fl_rect(box.x, box.y, box.width, box.height, fl_of(*ink.hot_outline));
+    paint_rect(geometry.thumb, *ink.hot_outline);
   }
 }
 

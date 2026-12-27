@@ -208,11 +208,20 @@ class StatusStripTests(unittest.TestCase):
     def test_a_control_missing_from_the_snapshot_is_not_shown(self) -> None:
         self.assertIsNone(ScrollingWindow().shown("entry", "Profile name", []))
 
-    def test_daemon_status_is_refreshed_from_the_tools_menu(self) -> None:
-        walk = ScrollingWindow()
-        self.assertEqual(walk.refresh_daemon("refresh"), DAEMON)
-        self.assertEqual(walk.menu, ["alt+t", "LayerD status", "s", "refresh"])
-        self.assertEqual(walk.actions, [])
+    def test_daemon_status_is_read_from_a_fresh_snapshot(self) -> None:
+        class Snapshot(ScrollingWindow):
+            def open_runtime_diagnostics(self, label: str) -> None:
+                self.menu.append(label)
+
+            def diagnostics_text(self, nodes: object) -> str:
+                return "LayerD snapshot" if len(self.menu) == 1 else ""
+
+            def press(self, name: str, label: str) -> None:
+                self.menu.append(name)
+
+        walk = Snapshot()
+        self.assertEqual(walk.refresh_daemon("refresh"), "LayerD snapshot")
+        self.assertEqual(walk.menu, ["refresh", "Close"])
 
     def test_only_a_visible_accessibility_fault_fails_startup(self) -> None:
         walk = ScrollingWindow()
@@ -244,6 +253,12 @@ class PlacedEditor(Walk):
         self.advanced = not self.advanced
         return self.capture(label)
 
+    def nodes(self) -> list[dict[str, Any]]:
+        return [{"role": "button", "name": "Add mouse", "showing": True}] if self.advanced else []
+
+    def until(self, predicate: Any, description: str, seconds: float = 0.0) -> Any:
+        return super().until(predicate, description, seconds)
+
     def editor_settles(self, wanted: Any, description: str, label: str,
                        attempts: int = 1) -> dict[str, Any]:
         return super().editor_settles(wanted, description, label, attempts)
@@ -254,6 +269,22 @@ class AdvancedRoundTripTests(unittest.TestCase):
 
     def test_a_window_that_grows_and_comes_back_passes(self) -> None:
         PlacedEditor(self.basic, self.advanced).advanced_round_trip("trip")
+
+    def test_a_window_with_room_for_everything_keeps_its_size(self) -> None:
+        PlacedEditor(self.basic, self.basic).advanced_round_trip("trip")
+
+    def test_a_window_that_gets_shorter_fails(self) -> None:
+        with self.assertRaisesRegex(Failure, "did not keep the window's height"):
+            PlacedEditor(self.basic, PlacedEditor.place(20, 20, 1400, 900)).advanced_round_trip("trip")
+
+    def test_controls_that_do_not_follow_the_setting_fail(self) -> None:
+        for stuck, reason in ((True, "still shown"), (False, "not shown")):
+            class StuckEditor(PlacedEditor):
+                def nodes(self, showing: bool = stuck) -> list[dict[str, Any]]:
+                    return [{"role": "button", "name": "Add mouse", "showing": showing}]
+
+            with self.subTest(stuck=stuck), self.assertRaisesRegex(Failure, reason):
+                StuckEditor(self.basic, self.basic).advanced_round_trip("trip")
 
     def test_old_geometry_can_arrive_before_each_resize(self) -> None:
         class SlowEditor(PlacedEditor):

@@ -212,7 +212,14 @@ void fltk_kit_dialog_control_geometry() {
     export_dialog_resizes();
     import_profile_scrolling(app);
   }
-  inspect_modal("Appearance — LayerE", [&] { app.command(editor::EditorCommand::appearance); });
+  {
+    editor::OptionsWindow options({}, app.appearance(), 640, {}, {}, {});
+    options.show();
+    auto *customize = control<Fl_Button>(options, "&Customize colors...");
+    if (expect(customize, "Options opens the role editor"))
+      inspect_modal("Appearance — LayerE", [&] { customize->do_callback(); });
+    options.hide();
+  }
   {
     ModalProbe probe("Capture focused binding", [](Fl_Window &window) {
       inspect_surface(window, "Capture focused binding");

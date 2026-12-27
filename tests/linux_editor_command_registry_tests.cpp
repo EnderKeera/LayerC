@@ -38,10 +38,10 @@ constexpr unsigned bindings = layerc::editor::context_bit(EditorMenuContext::bin
 constexpr unsigned panels = layerc::editor::context_bit(EditorMenuContext::panels);
 constexpr unsigned panel_items = layerc::editor::context_bit(EditorMenuContext::panel_items);
 
-// The menu bar item paths in bar order: the five-menu map (File, Edit with
-// nested Bindings/Panels, View, Tools, Help). The Windows HID row joins
+// The menu bar item paths in bar order: the four-menu map (File, Edit with
+// nested Bindings/Panels, Tools, Help). The Windows HID row joins
 // after Capture key... and is not part of this baseline.
-constexpr std::array<std::string_view, 42> menu_path_baseline{
+constexpr std::array<std::string_view, 39> menu_path_baseline{
     "&File/&New profile", "&File/&Duplicate profile", "&File/&Rename profile",
     "&File/Turn &on profile", "&File/De&lete profile...", "&File/&Save",
     "&File/Save &as...", "&File/&Import pack or JSON...", "&File/Export &JSON...",
@@ -54,14 +54,14 @@ constexpr std::array<std::string_view, 42> menu_path_baseline{
     "&Edit/Bindin&gs/&Capture key...", "&Edit/Bindin&gs/&Remove binding",
     "&Edit/Pane&ls/&Add panel", "&Edit/Pane&ls/&Remove panel...",
     "&Edit/Pane&ls/Choose &colors...", "&Edit/Pane&ls/&Position on window",
-    "&View/Show &advanced settings", "&Tools/&Options...", "&Tools/A&ppearance...",
-    "&Tools/&Automation...", "&Tools/Detected &tasks...", "&Tools/LayerD &status",
+    "&Tools/&Options...",
+    "&Tools/&Automation...", "&Tools/Detected &tasks...",
     "&Tools/Runtime &diagnostics...", "&Help/&Keyboard shortcuts",
     "&Help/&About LayerC Editor"};
 
 // contexts and target contexts per command, in table order (the HID row is
 // skipped by the check, matching the menu baseline).
-constexpr std::array<std::pair<unsigned, unsigned>, 48> context_baseline{{
+constexpr std::array<std::pair<unsigned, unsigned>, 46> context_baseline{{
     {profiles, 0},          {profiles, profiles},   {profiles, profiles},
     {profiles, profiles},   {profiles, profiles},   {profiles, 0},
     {0, 0},                 {profiles, 0},          {profiles, 0},
@@ -77,7 +77,7 @@ constexpr std::array<std::pair<unsigned, unsigned>, 48> context_baseline{{
     {0, 0},                 {0, 0},                 {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
     {0, 0},                 {0, 0},                 {0, 0},
-    {0, 0},                 {0, 0},                 {0, 0},
+    {0, 0},
 }};
 
 // Checks one popup and those nested in it, and returns how many there were.
@@ -125,8 +125,8 @@ void access_keys_are_unique_in_every_popup() {
                (bar.find_item("&File/Turn &on profile") != nullptr) == !enabled,
            "the File menu offers the opposite of the saved state");
     const std::string state = enabled ? " (profile on)" : " (profile off)";
-    // The bar, its five menus, and Bindings, Panels and Text size inside them.
-    expect(check_access_keys(bar.menu(), "the menu bar" + state) == 9,
+    // The bar, its four menus, and Bindings and Panels inside them.
+    expect(check_access_keys(bar.menu(), "the menu bar" + state) == 7,
            "every menu bar popup was checked");
     Fl_Group::current(nullptr);
     Fl_Menu_Button menu(0, 0, 0, 0);
@@ -158,19 +158,13 @@ void linux_editor_shortcuts_columns() {
   };
   expect(std::ranges::is_sorted(rows, {}, &ShortcutHelpRow::group),
          "shortcut groups follow dialog reading order");
-  expect(!rows.empty() && rows.front().group == Group::menus && has(Group::menus, "Alt", "Go to the menu bar") &&
-             has(Group::menus, "F10", "Go to the menu bar") && has(Group::menus, "Esc", "Close the menu"),
-         "the keys that lead to every command come first");
-  expect(has(Group::file, "Ctrl+S", "Save") && has(Group::file, "Ctrl+Shift+S", "Save as...") &&
-             has(Group::edit, "Ctrl+Shift+Z", "Redo") && has(Group::edit, "Ctrl+Y", "Redo") &&
-             has(Group::edit, "F2", "Rename") &&
-             has(windows_editor_keys ? Group::edit : Group::file, "Ctrl+D",
-                 windows_editor_keys ? "Duplicate cooldown" : "Duplicate profile") &&
+  expect(has(Group::list, "F2", "Rename") &&
              has(Group::field_or_preview, "Up / Down", "Step the focused number (hold Shift for a larger step)") &&
              has(Group::field_or_preview, "Esc", "Put a bar back while dragging it in the preview") &&
-             has(Group::view_tools_help, "Ctrl+Shift+A", "Show advanced settings") &&
-             has(Group::view_tools_help, "F1", "Keyboard shortcuts"),
-         "command, alternate and focused-field shortcuts land in the correct groups");
+             has(Group::sections, "Ctrl+Shift+A", "Show advanced settings") &&
+             std::ranges::none_of(rows, [](const auto &row) {
+               return row.keys == "Tab" || row.keys == "F10" || row.keys == "Home" || row.keys == "Alt";
+             }), "help covers editor actions, not standard desktop navigation");
   for (const auto &item : editor_list_shortcuts())
     expect(has(Group::list, item.keys, item.label), "every scoped list binding appears once");
   expect(has(Group::list, "Delete", "Delete the selected profile") == windows_editor_keys &&
@@ -225,8 +219,8 @@ void linux_editor_shortcuts_columns() {
     expect(fl_shortcut_label(static_cast<unsigned>(want.key)) == want.label &&
                std::ranges::count_if(rows, [&](const auto &row) {
                  return row.keys == want.label && row.action == action;
-               }) == 1,
-           "required accelerator is listed in help: " + std::string(want.label));
+               }) == (owner->menu_path && want.key == owner->shortcut ? 0 : 1),
+           "required accelerator has one home: " + std::string(want.label));
   }
 
   for (const auto &spec : editor_command_specs()) {
@@ -238,8 +232,8 @@ void linux_editor_shortcuts_columns() {
       const std::string keys = fl_shortcut_label(static_cast<unsigned>(key));
       expect(std::ranges::count_if(rows, [&](const auto &row) {
                return row.keys == keys && row.action == action;
-             }) == 1,
-             "every command accelerator appears on one row: " + keys + ", " + action);
+             }) == (spec.menu_path && key == spec.shortcut ? 0 : 1),
+             "help lists exactly the keys that the menu bar does not show: " + keys + ", " + action);
     }
   }
 }
@@ -270,7 +264,7 @@ void linux_editor_command_registry_contracts() {
     ++row;
   }
   expect(paths_match && row == menu_path_baseline.size(),
-         "every menu path uses the five-menu label and keeps the bar order");
+         "every menu path uses the four-menu label and keeps the bar order");
   bool contexts_match = true;
   row = 0;
   for (const auto &spec : specs) {
@@ -291,7 +285,7 @@ void linux_editor_command_registry_contracts() {
     ++row;
   }
   expect(contexts_match && row == context_baseline.size(),
-         "context menus offer and target exactly the five-menu commands");
+         "context menus offer and target exactly the four-menu commands");
   expect(layerc::editor::command_spec(EditorCommand::redo).alternate_shortcut ==
              (FL_CTRL | 'y'),
          "Ctrl+Y stays the alternate redo shortcut");
@@ -329,7 +323,7 @@ void linux_editor_command_registry_contracts() {
              labelled(EditorCommand::import_profiles, "&File/&Import pack or JSON...",
                       "&Import pack or JSON...", FL_CTRL | 'o') &&
              labelled(EditorCommand::close, "&File/E&xit", "E&xit", FL_CTRL | 'q'),
-         "profile commands live in File with their five-menu labels");
+         "profile commands live in File with their four-menu labels");
   expect(labelled(EditorCommand::duplicate_cooldown, "&Edit/Duplicate &cooldown",
                   "Duplicate &cooldown", layerc::editor::windows_editor_keys ? (FL_CTRL | 'd') : 0) &&
              labelled(EditorCommand::rename_cooldown, "&Edit/Re&name cooldown", "Re&name cooldown", 0) &&
@@ -338,11 +332,11 @@ void linux_editor_command_registry_contracts() {
              labelled(EditorCommand::cooldown_groups, "&Edit/Edit gr&oups...", "Edit gr&oups...", 0) &&
              labelled(EditorCommand::split_bars, "&Edit/Split grouped &bars",
                       "Split grouped &bars", 0) &&
-             labelled(EditorCommand::refresh, "&Tools/LayerD &status", "LayerD &status", 0) &&
+             labelled(EditorCommand::diagnostics, "&Tools/Runtime &diagnostics...", "Runtime &diagnostics...", 0) &&
              labelled(EditorCommand::about, "&Help/&About LayerC Editor", "&About LayerC Editor", 0),
          "cooldown commands, Split and status live in Edit/Tools/Help with their labels");
   // Shortcut-only commands have no bar row but keep their help home: F2
-  // rename under Edit, the Ctrl+1..4/6 focus jumps under View.
+  // rename under lists, the Ctrl+1..4/6 focus jumps under Main window.
   const auto help = layerc::editor::shortcut_help();
   const auto shortcut_only = [&](const EditorCommand command, const char *label, const int key,
                                  const layerc::editor::ShortcutGroup group) {
@@ -355,21 +349,21 @@ void linux_editor_command_registry_contracts() {
                     help_row.action == action;
            }) == 1;
   };
-  expect(shortcut_only(EditorCommand::rename, "Rename", FL_F + 2, layerc::editor::ShortcutGroup::edit) &&
+  expect(shortcut_only(EditorCommand::rename, "Rename", FL_F + 2, layerc::editor::ShortcutGroup::list) &&
              shortcut_only(EditorCommand::profile_page, "Focus profile", FL_CTRL | '1',
-                           layerc::editor::ShortcutGroup::view_tools_help) &&
+                           layerc::editor::ShortcutGroup::sections) &&
              shortcut_only(EditorCommand::cooldown_page, "Focus cooldowns", FL_CTRL | '2',
-                           layerc::editor::ShortcutGroup::view_tools_help) &&
+                           layerc::editor::ShortcutGroup::sections) &&
              shortcut_only(EditorCommand::binding_page, "Focus bindings", FL_CTRL | '3',
-                           layerc::editor::ShortcutGroup::view_tools_help) &&
+                           layerc::editor::ShortcutGroup::sections) &&
              shortcut_only(EditorCommand::panel_page, "Focus panels", FL_CTRL | '4',
-                           layerc::editor::ShortcutGroup::view_tools_help) &&
+                           layerc::editor::ShortcutGroup::sections) &&
              shortcut_only(EditorCommand::visual_page, "Focus visual", FL_CTRL | '6',
-                           layerc::editor::ShortcutGroup::view_tools_help),
+                           layerc::editor::ShortcutGroup::sections),
          "F2 and the Ctrl+1..4/6 focus jumps stay shortcut-only and listed in help");
   const auto &advanced = layerc::editor::command_spec(EditorCommand::advanced_view);
   expect(advanced.shortcut == (FL_CTRL | FL_SHIFT | 'a') &&
-             (advanced.menu_flags & FL_MENU_TOGGLE) != 0,
-         "View advanced settings is the Ctrl+Shift+A toggle command");
+             advanced.menu_path == nullptr,
+         "Show advanced settings is the Ctrl+Shift+A toggle command");
   access_keys_are_unique_in_every_popup();
 }

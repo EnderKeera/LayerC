@@ -143,9 +143,8 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   advanced_shown_ = load_editor_advanced_view();
   apply_advanced_view();
   {
-    const int want_w = kit::scaled(1200);
-    const int want_h = kit::scaled(800);
-    window.size(std::min(want_w, Fl::w()), std::min(want_h, Fl::h()));
+    const auto want = main_opening_size();
+    window.size(std::min(want.w, Fl::w()), std::min(want.h, Fl::h()));
   }
   fit_main();
   window.callback([](Fl_Widget *, void *data) {

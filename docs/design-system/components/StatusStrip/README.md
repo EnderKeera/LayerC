@@ -5,7 +5,7 @@ The main window's bottom strip: `background` fill, a 1 px `divider` line along i
 - **Left:** the outcome of the last action ("Ready — connecting to LayerD."). A failure or a warning leads with its glyph; a result that worked is only text.
 - **Above it:** a notice for each standing fault, in full and wrapped: an unreadable module, a capture or timer warning, or missing accessibility support. It goes when its cause does and never hides the outcome.
 - **Right:** on Windows the visual recognition state, then LayerD state ("Visual recognition: connecting", "LayerD: not running"). A live draft that is paused, unavailable or failed comes before them. "LayerD: connected, limited" means a capability is degraded. The states take the width they need, up to three fifths of the strip.
-- **One line each.** Text that does not fit ends in an ellipsis. The tooltip, Ctrl+C and a screen reader give the full message, LayerD's capability report included. Tools > LayerD status asks LayerD again.
+- **One line each.** Text that does not fit ends in an ellipsis. The tooltip, Ctrl+C and a screen reader give the full message, LayerD's capability report included. Opening or refreshing Tools > Runtime diagnostics asks LayerD again and updates the strip.
 
 - **With the status colors:** each state leads with its glyph and status word: ✕ LayerD: not running in `no`, ✓ LayerD: connected in `yes`, … Visual recognition: connecting in `accent_2`. The action outcome on the left stays `secondary`. StatusText shows it.
 

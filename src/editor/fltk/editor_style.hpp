@@ -14,6 +14,7 @@
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Input_.H>
+#include <FL/Fl_Multiline_Output.H>
 
 #include <cstdint>
 #include <functional>
@@ -115,6 +116,15 @@ private:
     this->clear_damage(FL_DAMAGE_ALL);
     this->drawtext(this->x() + Fl::box_dx(box), this->y() + Fl::box_dy(box),
                    this->w() - Fl::box_dw(box), this->h() - Fl::box_dh(box), false);
+  }
+};
+
+// Keep native selection and copying without the chrome of an editable field.
+class DialogProse final : public EditorField<Fl_Multiline_Output> {
+public:
+  explicit DialogProse(const char *title) : EditorField(0, 0, 0, 0, title) {
+    box(FL_FLAT_BOX);
+    wrap(1);
   }
 };
 

@@ -11,7 +11,7 @@
 
 namespace layerc::editor {
 namespace {
-int applied_text_scale = text_scale_choices.front();
+int applied_text_scale = default_editor_text_scale;
 float desktop_text_scale = 1.0F;
 
 // A screen's own scale, and the zoomed scale it was given. Dividing the zoom
@@ -59,7 +59,7 @@ int text_scale_shortcut(const int event) {
   } else if (Fl::test_shortcut(FL_COMMAND | '-')) {
     if (current != text_scale_choices.begin()) --next;
   } else if (Fl::test_shortcut(FL_COMMAND | '0')) {
-    next = text_scale_choices.begin();
+    next = std::ranges::find(text_scale_choices, default_editor_text_scale);
   } else {
     return 0;
   }
@@ -113,7 +113,7 @@ TextScaleShortcuts::TextScaleShortcuts(Reporter report, const std::optional<int>
     : TextScaleShortcuts(std::move(report)) {
   // On Linux the desktop font/size has already been applied. Scale the editor
   // on top of that baseline; do not change XSETTINGS or write during startup.
-  apply_text_scale(saved.value_or(text_scale_choices.front()));
+  apply_text_scale(saved.value_or(default_editor_text_scale));
   if (!saved) report_(StatusKind::warning, "Could not load the text size. Using 100 %.");
 }
 } // namespace kit

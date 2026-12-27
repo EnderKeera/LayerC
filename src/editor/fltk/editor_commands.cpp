@@ -1,5 +1,4 @@
 #include "editor_commands.hpp"
-#include "appearance_window.hpp"
 #include "binding_capture.hpp"
 #include "cooldown_groups_window.hpp"
 #include "diagnostics_window.hpp"
@@ -10,7 +9,6 @@
 #include "editor_scroll.hpp"
 #include "editor_tools.hpp"
 #include "options_window.hpp"
-#include "platform/editor_appearance_store.hpp"
 #include "hid_binding_dialog.hpp"
 #include "profile_edit.hpp"
 #include "profile_mutations.hpp"
@@ -69,7 +67,7 @@ constexpr unsigned panels = context_bit(Context::panels);
 constexpr std::size_t row_count =
     static_cast<std::size_t>(EditorCommand::count);
 
-// A View command is an explicit navigation request, even when the target
+// A section shortcut is an explicit navigation request, even when the target
 // still owns focus after the user scrolled it out of the viewport.
 bool focus_and_reveal(Fl_Widget &widget) {
   if (!widget.take_focus())
@@ -739,45 +737,14 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            focus_first_input(app.visual->group());
          }
        }},
-      {EditorCommand::advanced_view, "&View/Show &advanced settings",
+      {EditorCommand::advanced_view, nullptr,
        "Show &advanced settings", FL_CTRL | FL_SHIFT | 'a', 0,
-       FL_MENU_TOGGLE | FL_MENU_DIVIDER, 0, 0,
+       0, 0, 0,
        +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { app.set_advanced_shown(!app.advanced_shown()); }},
       {EditorCommand::options, "&Tools/&Options...", "&Options...", FL_CTRL | ',',
        0, 0, 0, 0, +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) {
-         if (editor_options_supported()) show_options_dialog(app);
-         else show_text_dialog(*app.main_window(), "Options — LayerE", options_text());
-       }},
-      {EditorCommand::appearance, "&Tools/A&ppearance...", "A&ppearance...", 0, 0,
-       0, 0, 0, +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) {
-         const bool replace = !app.appearance_error_.empty();
-         if (replace) {
-           if (!confirm_prompt(app.main_window(), "Editor appearance",
-                               app.appearance_error_ + "\n" + appearance_replacement_prompt(),
-                               "Continue"))
-             return;
-         }
-         const auto chosen = edit_editor_appearance(
-             app.appearance_, app.window, app.profiles, app.preview, app.accessibility.get(),
-             [replace, &app](const EditorAppearance &appearance) -> std::optional<std::string> {
-               auto failure = save_platform_appearance(appearance, replace);
-               if (!failure) return std::nullopt;
-               if (failure->unreadable) app.appearance_error_ = failure->text;
-               return failure->text;
-             });
-         if (!chosen) {
-           app.report(StatusKind::information, "Appearance unchanged.");
-           return;
-         }
-         app.appearance_ = *chosen;
-         app.appearance_error_.clear();
-         app.relayout_main();
-         app.report(StatusKind::success, "Appearance saved: " +
-                    std::string(theme_label(app.appearance_.theme)) + ".");
-       }},
+       +[](EditorApp &app) { show_options_dialog(app); }},
       {EditorCommand::automation, "&Tools/&Automation...", "&Automation...", 0, 0,
        FL_MENU_DIVIDER, 0, 0,
        +[](const EditorApp &app) { return app.session.has_document(); },
@@ -787,14 +754,17 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
       {EditorCommand::tasks, "&Tools/Detected &tasks...", "Detected &tasks...",
        FL_CTRL | 't', 0, 0, 0, 0, +[](const EditorApp &) { return true; },
        +[](EditorApp &app) { app.show_tasks(); }},
-      {EditorCommand::refresh, "&Tools/LayerD &status", "LayerD &status", 0, 0, 0,
-       0, 0, +[](const EditorApp &) { return true; },
-       +[](EditorApp &app) { app.query_status(); }},
       {EditorCommand::diagnostics, "&Tools/Runtime &diagnostics...",
        "Runtime &diagnostics...", 0, 0, 0, 0, 0,
        +[](const EditorApp &) { return true; },
        +[](EditorApp &app) {
-         if (!app.diagnostics) app.diagnostics = std::make_unique<DiagnosticsWindow>();
+         // Its snapshots also bring the status strip up to date.
+         if (!app.diagnostics)
+           app.diagnostics = std::make_unique<DiagnosticsWindow>([&app] {
+             auto status = query_daemon_status();
+             app.show_daemon_state(status);
+             return status;
+           });
          app.diagnostics->show();
        }},
       {EditorCommand::shortcuts_help, "&Help/&Keyboard shortcuts",
@@ -852,46 +822,25 @@ std::vector<ShortcutHelpRow> shortcut_help() {
   using Group = ShortcutGroup;
   std::vector<ShortcutHelpRow> rows;
   for (const auto &spec : editor_command_specs()) {
-    if (!spec.shortcut && !spec.alternate_shortcut) continue;
-    const std::string_view path = spec.menu_path ? spec.menu_path : "";
-    const auto menu = path.substr(0, path.find('/'));
-    // F2 and the group focus shortcuts have no menu row.
-    Group group = Group::view_tools_help;
-    if (menu == "&File") group = Group::file;
-    else if (menu == "&Edit" || spec.command == EditorCommand::rename) group = Group::edit;
+    if (!spec.shortcut) continue;
+    const auto group = spec.command == EditorCommand::rename ? Group::list : Group::sections;
     std::string action = spec.label ? spec.label : "";
     std::erase(action, '&');
-    for (const int key : {spec.shortcut, spec.alternate_shortcut})
+    // The menu bar shows a command's first key, never its alternate.
+    for (const int key : {spec.menu_path ? 0 : spec.shortcut, spec.alternate_shortcut})
       if (key) rows.push_back({group, fl_shortcut_label(static_cast<unsigned>(key)), action});
   }
   for (const auto &item : editor_list_shortcuts())
     rows.push_back({Group::list, item.keys, item.label});
   rows.insert(rows.end(), {
-      {Group::list, "Arrow keys", "Move the selection in a list"},
-      {Group::list, "Page Up", "Move up a page in a list"},
-      {Group::list, "Page Down", "Move down a page in a list"},
-      {Group::list, "Home", "Move to the first row of a list"},
-      {Group::list, "End", "Move to the last row of a list"},
-      {Group::list, "Letters", "Move to the next row that starts with the typed text"},
       {Group::list, "F2", "Edit the selected panel item"},
       {Group::list, "Delete", "Remove the selected panel item"},
       {Group::field_or_preview, "Up / Down", "Step the focused number (hold Shift for a larger step)"},
       {Group::field_or_preview, "Arrow keys", "Nudge the selected bar one target pixel (Shift: ten)"},
       {Group::field_or_preview, "Esc", "Put a bar back while dragging it in the preview"},
-      {Group::field_or_preview, "F4", "Open the focused drop-down"},
-      {Group::field_or_preview, "Alt+Down", "Open the focused drop-down"},
-      {Group::field_or_preview, "Tab", "Move to the next field"},
-      {Group::field_or_preview, "Shift+Tab", "Move to the previous field"},
-      {Group::field_or_preview, "Alt+letter", "Jump to the underlined control"},
-      {Group::menus, "Alt", "Go to the menu bar"},
-      {Group::menus, "F10", "Go to the menu bar"},
-      {Group::menus, "Alt+letter", "Open the menu with the underlined letter"},
-      {Group::menus, "Arrow keys", "Move through the menus"},
-      {Group::menus, "Enter", "Open the menu or run the command"},
-      {Group::menus, "Esc", "Close the menu"},
-      {Group::view_tools_help, "Ctrl+Plus", "Increase text size"},
-      {Group::view_tools_help, "Ctrl+Minus", "Decrease text size"},
-      {Group::view_tools_help, "Ctrl+0", "Reset text size"},
+      {Group::zoom, "Ctrl+Plus", "Increase text size"},
+      {Group::zoom, "Ctrl+Minus", "Decrease text size"},
+      {Group::zoom, "Ctrl+0", "Reset text size"},
   });
   std::stable_sort(rows.begin(), rows.end(),
                    [](const auto &a, const auto &b) { return a.group < b.group; });

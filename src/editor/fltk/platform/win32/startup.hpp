@@ -10,7 +10,12 @@
 
 #include <windows.h>
 
+class Fl_Window;
+
 namespace layerc::editor {
+
+// Centres a shown window at main_opening_size, or at the work area if smaller.
+void fit_initial_window(Fl_Window &window);
 
 [[nodiscard]] std::optional<std::string>
 recover_startup_profiles(const std::filesystem::path &directory);

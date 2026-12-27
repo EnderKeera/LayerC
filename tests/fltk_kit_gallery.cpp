@@ -3,6 +3,7 @@
 #include "kit/layout.hpp"
 
 #include <FL/Fl_Choice.H>
+#include <algorithm>
 #include <functional>
 
 namespace layerc::test::gallery {
@@ -232,7 +233,7 @@ void menus(const Gallery &gallery, Fl_Window &owner) {
                  2 * margin + pitch + outline, [&](auto &) {
       kit::paint_menu_strip({margin, margin, width, pitch + outline}, ink);
       int left = margin;
-      for (auto title : {"&File", "&Edit", "&View", "&Tools", "&Help"}) {
+      for (auto title : {"&File", "&Edit", "&Tools", "&Help"}) {
         const int w = kit::menu_title_width(label(title));
         kit::paint_menu_title({left, margin, w, pitch}, ink, label(title), true,
                               left == margin ? kit::MenuHighlight::current : kit::MenuHighlight::none);
@@ -607,6 +608,84 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
   window.hide();
 }
 
+// Below scale 1 a line still covers a pixel, inside its box on every side.
+void outlines_at_90_percent() {
+  Fl::screen_scale(0, 0.9F);
+  constexpr float scale = 0.9F;
+  constexpr std::uint32_t ground = 0x102030U, fill = 0x405060U, line = 0xE0A15AU;
+  const auto device = [](const int logical) { return static_cast<int>(static_cast<float>(logical) * scale + 0.001F); };
+  bool boxes = true, rects = true, lines = true, units = true;
+  // Ten offsets cover every rounding of 0.9.
+  for (int offset = 0; offset < 10; ++offset) {
+    const EditorBounds box{10 + offset, 10 + offset, 60 + offset, 26};
+    // Drivers round differently: an outline belongs on the edge pixels of a
+    // fill of the same rectangle.
+    Image filled(100, 100, scale);
+    filled.draw([&](Fl_Image_Surface &) {
+      fl_color(kit::fl_of(ground));
+      fl_rectf(0, 0, 100, 100);
+      fl_color(kit::fl_of(line));
+      fl_rectf(box.x, box.y, box.width, box.height);
+    });
+    int left = 90, top = 90, right = -1, bottom = -1;
+    for (int y = 0; y < 90; ++y)
+      for (int x = 0; x < 90; ++x)
+        if (filled.rgb(x, y) == line) {
+          left = std::min(left, x);
+          top = std::min(top, y);
+          right = std::max(right, x);
+          bottom = std::max(bottom, y);
+        }
+    if (!expect(right > left && bottom > top, "the reference fill is drawn at 90 %")) return;
+    const auto framed = [&](const auto &paint) {
+      Image image(100, 100, scale);
+      image.draw([&](Fl_Image_Surface &) {
+        fl_color(kit::fl_of(ground));
+        fl_rectf(0, 0, 100, 100);
+        paint();
+      });
+      const int middle_x = (left + right) / 2, middle_y = (top + bottom) / 2;
+      return image.rgb(left, middle_y) == line && image.rgb(right, middle_y) == line &&
+             image.rgb(middle_x, top) == line && image.rgb(middle_x, bottom) == line &&
+             image.rgb(left - 1, middle_y) == ground && image.rgb(right + 1, middle_y) == ground &&
+             image.rgb(middle_x, top - 1) == ground && image.rgb(middle_x, bottom + 1) == ground;
+    };
+    boxes = framed([&] { kit::paint_control_box(box, fill, line); }) && boxes;
+    rects = framed([&] {
+      fl_rectf(box.x, box.y, box.width, box.height, kit::fl_of(fill));
+      kit::paint_rect(box, line);
+    }) && rects;
+    Image image(100, 100, scale);
+    image.draw([&](Fl_Image_Surface &) {
+      fl_color(kit::fl_of(ground));
+      fl_rectf(0, 0, 100, 100);
+      kit::paint_rule({10, 10 + offset, 70, 1}, line);
+      kit::paint_rule({10 + offset, 40, 1, 40}, line, true);
+    });
+    int across = 0, down = 0;
+    for (int at = 0; at < 34; ++at) {
+      across += image.rgb(device(45), at) == line;
+      down += image.rgb(at, device(60)) == line;
+    }
+    lines = across == 1 && down == 1 && lines;
+    // A unit may cover no pixel; its rectangle must not spill across the image.
+    Image unit(100, 100, scale);
+    unit.draw([&](Fl_Image_Surface &) {
+      fl_color(kit::fl_of(ground));
+      fl_rectf(0, 0, 100, 100);
+      kit::paint_rect({20 + offset, 20 + offset, 1, 1}, line);
+    });
+    int inked = 0;
+    for (int y = 0; y < 90; ++y)
+      for (int x = 0; x < 90; ++x) inked += unit.rgb(x, y) != ground;
+    units = inked <= 4 && units;
+  }
+  expect(boxes, "control outlines keep all four edges inside the box at 90 %");
+  expect(rects, "a painted rectangle keeps all four edges on its fill at 90 %");
+  expect(lines, "straight lines stay one pixel wide at 90 %");
+  expect(units, "a one-unit rectangle stays that small at 90 %");
+}
+
 void gallery_contracts() {
   const layerc::test::EditorTestEnvironment isolated("layerc-fltk-kit-gallery", layerc::test::EditorTestScope::widget);
   layerc::test::require_fltk_editor_window();
@@ -628,6 +707,7 @@ void gallery_contracts() {
   Fl_Box anchor(8, 8, 180, 40, "Profiles");
   context.end();
   kit::set_access_key_cue_query_for_test([]() noexcept { return false; });
+  outlines_at_90_percent();
   for (const int body : {12, 14}) {
     FL_NORMAL_SIZE = body;
     kit::set_body(body);

@@ -632,7 +632,11 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
     }};
     probe.track([&] { editor::track_editor_popup(plain); });
   }
-  const int view_title = bar.find_index("&View");
+  // A fixture-only submenu exercises radio gutters independently of Options.
+  bar.add("&Sample/&Text size/&100 %", 0, nullptr, nullptr, FL_MENU_RADIO | FL_MENU_VALUE);
+  bar.add("&Sample/&Text size/115 %", 0, nullptr, nullptr, FL_MENU_RADIO);
+  bar.add("&Sample/&Text size/130 %", 0, nullptr, nullptr, FL_MENU_RADIO);
+  const int view_title = bar.find_index("&Sample");
   int text_size = -1, first_size = -1;
   for (int i = 0; i < bar.size() - 1; ++i) {
     const char *label = bar.menu()[i].label();
@@ -642,13 +646,18 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
     if (std::strcmp(label, "100 %") == 0) first_size = i;
   }
   if (expect(view_title >= 0 && text_size > view_title && first_size == text_size + 1,
-             name + " View exposes the Text size radio submenu")) {
+             name + " fixture exposes a radio submenu")) {
     MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
       const auto opener = editor::popup_item_bounds(owner, text_size);
       if (!expect(opener.has_value(), name + " Text size opener is visible")) return;
       const auto opener_local = local_row(popup, *opener);
       menu_move(popup, opener_local.x + 2, opener_local.y + 2);
       expect(editor::popup_current(owner, text_size), name + " Text size opener can be highlighted");
+      expect(dynamic_cast<Fl_Double_Window *>(&popup) != nullptr, name + " menu is double buffered");
+      popup.clear_damage();
+      menu_move(popup, opener_local.x + 3, opener_local.y + 3);
+      expect(!popup.damage() && editor::popup_item_bounds(owner, first_size).has_value(),
+             name + " moving within the opener keeps the submenu without repainting");
       const int keysym = Fl::e_keysym;
       Fl::e_keysym = FL_Right;
       popup.handle(FL_KEYBOARD);
@@ -700,6 +709,7 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
     }};
     probe.track([&] { editor::track_editor_popup(bar, view_title); });
   }
+  if (view_title >= 0) bar.remove(view_title);
 }
 
 void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor::EditorAppearance &appearance,
@@ -742,10 +752,11 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
     }};
     file.track([&] { editor::track_editor_popup(bar, title); });
   }
-  const int view = bar.find_index("&View");
-  if (expect(view >= 0, "View menu is present")) {
+  expect(bar.find_index("&View") < 0, "there is no redundant View menu");
+  const int view = bar.find_index("&Help");
+  if (expect(view >= 0, "Help menu is present")) {
     MenuProbe view_probe{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      capture_popup(window, owner, popup, view + 1, tool_ink, tool, id + "-view", view);
+      capture_popup(window, owner, popup, view + 1, tool_ink, tool, id + "-help", view);
     }};
     view_probe.track([&] { editor::track_editor_popup(bar, view); });
   }
@@ -985,7 +996,7 @@ void windows_fltk_nested_menu_uia() {
   app.command(editor::EditorCommand::new_profile);
   auto &window = *app.main_window();
   auto *name = editor::EditorAppTestAccess::name(app);
-  if (!expect(name && name->take_focus(), "focus the Profile name field before opening View") ||
+  if (!expect(name && name->take_focus(), "focus the Profile name field before opening Edit") ||
       !expect(app.sync_accessibility(), "publish the editor's native UIA provider") ||
       !expect(Fl::lock() == 0, "initialize FLTK for the UIA client thread")) return;
   Fl::check();
@@ -1021,13 +1032,13 @@ void windows_fltk_nested_menu_uia() {
     uia::Client api;
     const auto root = api.root(hwnd);
     if (!expect(api && root, "UIA exposes the production editor")) return;
-    const auto view = uia::find(*api.automation, *root, L"View");
-    const auto size = uia::find(*api.automation, *root, L"Text size");
-    const auto first = uia::find(*api.automation, *root, L"100 %");
+    const auto edit_menu = uia::find(*api.automation, *root, L"Edit");
+    const auto panels = uia::find(*api.automation, *root, L"Panels");
+    const auto first = uia::find(*api.automation, *root, L"Add panel");
     const auto prior = uia::find(*api.automation, *root, L"Profile name");
-    const auto toggle = uia::find(*api.automation, *root, L"Show advanced settings");
+    const auto add_cooldown = uia::find(*api.automation, *root, L"Add cooldown");
     const auto elsewhere = uia::find(*api.automation, *root, L"Application");
-    if (!view || !size || !first || !prior || !toggle || !elsewhere) return;
+    if (!edit_menu || !panels || !first || !prior || !add_cooldown || !elsewhere) return;
     const auto pattern = [](IUIAutomationElement &element) {
       uia::Ref<IUIAutomationExpandCollapsePattern> expansion;
       uia::ok(element.GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
@@ -1036,9 +1047,9 @@ void windows_fltk_nested_menu_uia() {
               "UIA ExpandCollapse pattern");
       return expansion;
     };
-    const auto view_pattern = pattern(*view);
-    const auto size_pattern = pattern(*size);
-    if (!expect(view_pattern && size_pattern, "both menu openers publish ExpandCollapse")) return;
+    const auto edit_pattern = pattern(*edit_menu);
+    const auto panels_pattern = pattern(*panels);
+    if (!expect(edit_pattern && panels_pattern, "both menu openers publish ExpandCollapse")) return;
     const auto expanded = [](IUIAutomationExpandCollapsePattern &p, bool open) {
       ExpandCollapseState state{};
       return SUCCEEDED(p.get_CurrentExpandCollapseState(&state)) &&
@@ -1053,46 +1064,46 @@ void windows_fltk_nested_menu_uia() {
       return SUCCEEDED(element.get_CurrentIsOffscreen(&flag)) && (flag != FALSE) == hidden;
     };
     const auto parent_open = [&] {
-      return expanded(*view_pattern, true) && offscreen(*size, false);
+      return expanded(*edit_pattern, true) && offscreen(*panels, false);
     };
     const auto child_open = [&] {
-      return expanded(*size_pattern, true) && offscreen(*first, false) && has_focus(*first);
+      return expanded(*panels_pattern, true) && offscreen(*first, false) && has_focus(*first);
     };
     const auto child_closed = [&] {
-      return parent_open() && expanded(*size_pattern, false) &&
-             offscreen(*first, true) && has_focus(*size);
+      return parent_open() && expanded(*panels_pattern, false) &&
+             offscreen(*first, true) && has_focus(*panels);
     };
-    if (!uia::ok(view_pattern->Expand(), "UIA opens View") ||
+    if (!uia::ok(edit_pattern->Expand(), "UIA opens Edit") ||
         !expect(uia::wait_for([&] {
-          return parent_open() && expanded(*size_pattern, false) && offscreen(*first, true);
-        }), "View opens without exposing the Text size rows")) return;
+          return parent_open() && expanded(*panels_pattern, false) && offscreen(*first, true);
+        }), "Edit opens without exposing the Panels rows")) return;
     // UI Automation focuses an element before it expands it, so a row that is
     // not highlighted yet takes another path than one the keyboard reached.
-    if (!uia::ok(size_pattern->Expand(), "UIA opens Text size before any row is highlighted") ||
-        !expect(uia::wait_for(child_open), "the first Expand opens Text size and keeps View open")) return;
-    if (!uia::ok(size_pattern->Collapse(), "UIA collapses Text size again")) return;
-    expect(uia::wait_for(child_closed), "View stays open after the first Collapse");
-    if (!uia::ok(toggle->SetFocus(), "UIA focuses another row of the open menu")) return;
-    expect(uia::wait_for([&] { return parent_open() && has_focus(*toggle); }),
-           "UIA SetFocus highlights the row and keeps View open");
+    if (!uia::ok(panels_pattern->Expand(), "UIA opens Panels before any row is highlighted") ||
+        !expect(uia::wait_for(child_open), "the first Expand opens Panels and keeps Edit open")) return;
+    if (!uia::ok(panels_pattern->Collapse(), "UIA collapses Panels again")) return;
+    expect(uia::wait_for(child_closed), "Edit stays open after the first Collapse");
+    if (!uia::ok(add_cooldown->SetFocus(), "UIA focuses another row of the open menu")) return;
+    expect(uia::wait_for([&] { return parent_open() && has_focus(*add_cooldown); }),
+           "UIA SetFocus highlights the row and keeps Edit open");
     // FLTK gives the focus back to the menu, and reports the loss as a press far
     // off the screen.
     const auto refocus = +[](void *data) { (void)::SetFocus(static_cast<HWND>(data)); };
     expect(Fl::awake(refocus, hwnd) == 0, "queue the focus change to the editor window");
     popup_key(end);
-    expect(uia::wait_for(child_closed), "End selects the last View item without opening it");
-    if (!uia::ok(size_pattern->Expand(), "UIA opens the visible Text size submenu") ||
-        !expect(uia::wait_for(child_open), "UIA reports the visible and focused first text size")) return;
+    expect(uia::wait_for(child_closed), "End selects the last Edit item without opening it");
+    if (!uia::ok(panels_pattern->Expand(), "UIA opens the visible Panels submenu") ||
+        !expect(uia::wait_for(child_open), "UIA reports the visible and focused first panel command")) return;
     popup_key(left);
-    expect(uia::wait_for(child_closed), "Left closes only Text size and focuses its opener");
+    expect(uia::wait_for(child_closed), "Left closes only Panels and focuses its opener");
     popup_key(right);
-    expect(uia::wait_for(child_open), "Right reopens Text size and focuses its first row");
-    if (!uia::ok(size_pattern->Collapse(), "UIA collapses Text size")) return;
-    expect(uia::wait_for(child_closed), "UIA Collapse preserves View and focuses the submenu opener");
+    expect(uia::wait_for(child_open), "Right reopens Panels and focuses its first row");
+    if (!uia::ok(panels_pattern->Collapse(), "UIA collapses Panels")) return;
+    expect(uia::wait_for(child_closed), "UIA Collapse preserves Edit and focuses the submenu opener");
     popup_key(escape);
     expect(uia::wait_for([&] {
-      return expanded(*view_pattern, false) && offscreen(*first, true) && has_focus(*prior);
-    }), "Escape closes View and restores Profile name focus");
+      return expanded(*edit_pattern, false) && offscreen(*first, true) && has_focus(*prior);
+    }), "Escape closes Edit and restores Profile name focus");
 
     // FLTK hands a focus given to the editor on to the newest pane, so the menu
     // itself can hold the window focus.
@@ -1102,26 +1113,26 @@ void windows_fltk_nested_menu_uia() {
       (void)::SetFocus(fl_xid(pane));
       static_cast<std::atomic<bool> *>(focused)->store(::GetFocus() == fl_xid(pane));
     };
-    const auto view_closed = [&] { return expanded(*view_pattern, false) && offscreen(*size, true); };
-    if (!uia::ok(view_pattern->Expand(), "UIA opens View again") ||
-        !expect(uia::wait_for(parent_open), "View is open again") ||
-        !uia::ok(size_pattern->Expand(), "UIA opens Text size again") ||
-        !expect(uia::wait_for(child_open), "Text size is open again")) return;
+    const auto edit_closed = [&] { return expanded(*edit_pattern, false) && offscreen(*panels, true); };
+    if (!uia::ok(edit_pattern->Expand(), "UIA opens Edit again") ||
+        !expect(uia::wait_for(parent_open), "Edit is open again") ||
+        !uia::ok(panels_pattern->Expand(), "UIA opens Panels again") ||
+        !expect(uia::wait_for(child_open), "Panels is open again")) return;
     // UI Automation's calls overtake queued handlers, so wait for this one.
     if (!expect(Fl::awake(focus_menu, &menu_focused) == 0 &&
                     uia::wait_for([&] { return menu_focused.load(); }),
                 "the submenu takes the window focus") ||
-        !uia::ok(size_pattern->Collapse(), "UIA collapses the submenu that has the focus")) return;
-    expect(uia::wait_for(child_closed), "View stays open when a submenu with the focus closes");
+        !uia::ok(panels_pattern->Collapse(), "UIA collapses the submenu that has the focus")) return;
+    expect(uia::wait_for(child_closed), "Edit stays open when a submenu with the focus closes");
     expect(Fl::awake(focus_menu, &menu_focused) == 0 && Fl::awake(refocus, other) == 0,
-           "queue the focus change to View, then to another window");
-    expect(uia::wait_for(view_closed), "View closes when another window takes the focus from it");
+           "queue the focus change to Edit, then to another window");
+    expect(uia::wait_for(edit_closed), "Edit closes when another window takes the focus from it");
 
     expect(Fl::awake(refocus, hwnd) == 0, "queue the focus change back to the editor");
-    if (!uia::ok(view_pattern->Expand(), "UIA opens View a third time") ||
-        !expect(uia::wait_for(parent_open), "View is open a third time") ||
+    if (!uia::ok(edit_pattern->Expand(), "UIA opens Edit a third time") ||
+        !expect(uia::wait_for(parent_open), "Edit is open a third time") ||
         !uia::ok(elsewhere->SetFocus(), "UIA focuses a field behind the open menu")) return;
-    expect(uia::wait_for([&] { return view_closed() && has_focus(*elsewhere); }),
+    expect(uia::wait_for([&] { return edit_closed() && has_focus(*elsewhere); }),
            "focusing a field ends the menu and reaches the field");
 
     // What FLTK does when the editor jumps to a screen with another scale.
@@ -1129,10 +1140,10 @@ void windows_fltk_nested_menu_uia() {
       Fl::e_x_root = 1000000;
       if (auto *pane = Fl::modal()) (void)pane->handle(FL_PUSH);
     };
-    if (!uia::ok(view_pattern->Expand(), "UIA opens View a fourth time") ||
-        !expect(uia::wait_for(parent_open), "View is open a fourth time")) return;
+    if (!uia::ok(edit_pattern->Expand(), "UIA opens Edit a fourth time") ||
+        !expect(uia::wait_for(parent_open), "Edit is open a fourth time")) return;
     expect(Fl::awake(distant_press) == 0, "queue the press that closes menus");
-    expect(uia::wait_for(view_closed), "View closes when its window changes scale");
+    expect(uia::wait_for(edit_closed), "Edit closes when its window changes scale");
 
     const auto to_front = +[](void *data) { (void)SetForegroundWindow(static_cast<HWND>(data)); };
     const bool in_front = Fl::awake(to_front, other) == 0 &&
@@ -1146,7 +1157,7 @@ void windows_fltk_nested_menu_uia() {
       return;
     }
     if (!expect(in_front, "another application's window is in front")) return;
-    if (!uia::ok(view_pattern->Expand(), "UIA opens View from the background")) return;
+    if (!uia::ok(edit_pattern->Expand(), "UIA opens Edit from the background")) return;
     expect(uia::wait_for([&] { return parent_open() && GetForegroundWindow() == hwnd; }),
            "opening a closed menu brings the editor to the front");
   });

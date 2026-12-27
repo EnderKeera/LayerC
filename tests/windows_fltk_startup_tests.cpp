@@ -1,3 +1,4 @@
+#include "main_layout.hpp"
 #include "platform/product_text.hpp"
 #include "platform/win32/daemon_startup.hpp"
 #include "platform/win32/startup.hpp"
@@ -8,9 +9,11 @@
 #include "windows_fltk_daemon_link_fixture.hpp"
 
 #include <FL/Fl.H>
+#include <FL/Fl_Double_Window.H>
 #include <FL/platform.H>
 
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <cwchar>
@@ -464,6 +467,37 @@ void editor_returns_to_its_stored_place() {
              "," + std::to_string(place.top) + " " + std::to_string(place.right - place.left) + "x" +
              std::to_string(place.bottom - place.top) + ", state " + std::to_string(closed.showCmd));
 }
+
+// A first launch has the shared opening size, or the work area if smaller.
+void first_launch_has_the_opening_size() {
+  Fl_Double_Window window(400, 300, "First size fixture");
+  window.end();
+  window.resizable(window);
+  window.show();
+  Fl::check();
+  const HWND handle = fl_xid(&window);
+  if (!expect(handle != nullptr, "map the first size fixture")) return;
+  editor::fit_initial_window(window);
+  Fl::check();
+  MONITORINFO monitor{};
+  monitor.cbSize = sizeof(monitor);
+  RECT outer{}, client{};
+  if (!expect(GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &monitor) &&
+                  GetWindowRect(handle, &outer) && GetClientRect(handle, &client),
+              "read the first size"))
+    return;
+  const auto opening = editor::main_opening_size();
+  const float scale = Fl::screen_scale(window.screen_num());
+  const auto check = [&](const char *side, const long shown, const long whole, const long work, const int wanted) {
+    const long pixels = std::lround(static_cast<float>(wanted) * scale);
+    expect(whole <= work && (shown == pixels || whole == work),
+           std::string("the first ") + side + " is the opening size or the work area: " +
+               std::to_string(shown) + " of " + std::to_string(pixels));
+  };
+  check("width", client.right, outer.right - outer.left, monitor.rcWork.right - monitor.rcWork.left, opening.w);
+  check("height", client.bottom, outer.bottom - outer.top, monitor.rcWork.bottom - monitor.rcWork.top, opening.h);
+  window.hide();
+}
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(shared_guard_name),
@@ -476,4 +510,5 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(shared_guard_name),
                  LAYERC_TEST_CASE(product_text),
                  LAYERC_TEST_CASE(opening_the_editor_starts_layerd),
                  LAYERC_TEST_CASE(startup_watch_is_bounded),
-                 LAYERC_TEST_CASE(editor_returns_to_its_stored_place))
+                 LAYERC_TEST_CASE(editor_returns_to_its_stored_place),
+                 LAYERC_TEST_CASE(first_launch_has_the_opening_size))

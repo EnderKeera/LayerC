@@ -55,7 +55,7 @@ std::optional<int> read_linux_text_scale() {
   const auto path = settings_path();
   if (path.empty()) return std::nullopt;
   std::error_code error;
-  if (!std::filesystem::exists(path, error) && !error) return text_scale_choices.front();
+  if (!std::filesystem::exists(path, error) && !error) return default_editor_text_scale;
   const auto text = platform::read_durable_text(path, max_settings_bytes);
   if (!text) return std::nullopt;
   const auto parsed = json::parse(*text);
@@ -74,7 +74,8 @@ bool save_platform_text_scale(const int percent) {
 bool load_editor_advanced_view() { return cached_show_advanced(); }
 
 bool save_editor_advanced_view(const bool shown) {
+  if (!write_editor_settings(current_editor_text_scale(), shown)) return false;
   cached_show_advanced() = shown;
-  return write_editor_settings(current_editor_text_scale(), shown);
+  return true;
 }
 } // namespace layerc::editor

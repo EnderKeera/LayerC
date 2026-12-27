@@ -12,6 +12,7 @@ struct EditorOptions {
   bool overlay_capture_exclusion{true};
   bool editor_capture_exclusion{};
   bool launcher_updates{};
+  bool operator==(const EditorOptions &) const = default;
 };
 
 struct EditorOptionsLoad {
@@ -19,6 +20,7 @@ struct EditorOptionsLoad {
   std::string_view warning;
 };
 
+// Availability of the Behavior & capture group, not the Interface settings.
 [[nodiscard]] bool editor_options_supported() noexcept;
 void select_editor_text_scale(int percent);
 [[nodiscard]] EditorOptionsLoad load_editor_options(bool editor_capture_exclusion);
@@ -27,7 +29,7 @@ void notify_editor_options_reload();
 commit_editor_options(const EditorOptions &options, void (*reload)() = notify_editor_options_reload);
 
 [[nodiscard]] int current_editor_text_scale() noexcept;
-// View > Show advanced settings. Missing or unreadable means hidden; neither
+// Options > Show advanced settings. Missing or unreadable means hidden; neither
 // case writes. Saving keeps the stored text size.
 [[nodiscard]] bool load_editor_advanced_view();
 [[nodiscard]] bool save_editor_advanced_view(bool shown);

@@ -10,7 +10,7 @@
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Menu_Button.H>
 #include <FL/Fl_Menu_Item.H>
-#include <FL/Fl_Menu_Window.H>
+#include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Tooltip.H>
 #include <FL/fl_draw.H>
 #include <FL/fl_utf8.h>
@@ -103,7 +103,7 @@ int mnemonic_title(const Fl_Menu_ &owner, int character) {
 class PopupSession;
 PopupSession *tracking{}; // FLTK's single UI thread; lifetime is one tracking loop.
 std::uint64_t next_revision{};
-class PopupWindow final : public Fl_Menu_Window {
+class PopupWindow final : public Fl_Double_Window {
 public:
   PopupWindow(PopupSession &session, int opener_index, int x, int y, int minimum_width);
   std::optional<EditorBounds> bounds(int index) const;
@@ -244,7 +244,7 @@ bool PopupSession::enabled(int index) const {
 }
 
 PopupWindow::PopupWindow(PopupSession &session, int opener_index, int x, int y, int minimum_width)
-    : Fl_Menu_Window(x, y, 1, 1), opener(opener_index),
+    : Fl_Double_Window(x, y, 1, 1), opener(opener_index),
       items(level_items(session.items.data(), opener + 1, static_cast<int>(session.items.size()))),
       session_(session),
       mark_slot_(std::any_of(items.begin(), items.end(), [&session](const int index) {
@@ -335,7 +335,6 @@ void PopupWindow::reveal(int index) {
   const auto rect = row_rect(static_cast<std::size_t>(found - items.begin()));
   if (rect.y < edge_) offset_ += rect.y - edge_;
   else if (rect.y + rect.height > h() - edge_) offset_ += rect.y + rect.height - h() + edge_;
-  redraw();
 }
 void PopupWindow::scroll(const int lines) {
   const int maximum = std::max(0, content_height_ - h() + 2 * edge_);
@@ -413,7 +412,9 @@ void PopupSession::finish(int index) {
 
 void PopupSession::select(std::size_t level, int index) {
   auto &pane = *windows[level];
-  current = pane.selected = enabled(index) ? index : -1;
+  const int next = enabled(index) ? index : -1;
+  if (pane.selected == next && current == next) return;
+  current = pane.selected = next;
   if (windows.size() > level + 1 && windows[level + 1]->opener != current)
     retire_from(level + 1);
   pane.reveal(current);
@@ -595,7 +596,7 @@ int PopupSession::handle(int event) {
       const int index = windows[level]->row_at(x, y);
       if (index >= 0) {
         select(level, index);
-        if (enabled(index) && items[index].submenu()) (void)open(index);
+        if (enabled(index) && items[index].submenu() && !opened_by(index)) (void)open(index);
         if (event == FL_PUSH) pushed = true;
         return 1;
       }

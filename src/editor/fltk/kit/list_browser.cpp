@@ -569,7 +569,7 @@ void ListBrowser::draw() {
   paint_control_outline({x(), y(), w(), h()}, enabled ? ink.border : ink.divider);
   if (list_focused_) {
     const int edge = std::min(h(), metric(Metric::focus_width));
-    fl_rectf(x(), y() + h() - edge, w(), edge, fl_of(ink.accent));
+    paint_rule({x(), y() + h() - edge, w(), edge}, ink.accent, true);
   }
 }
 

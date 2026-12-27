@@ -105,20 +105,29 @@ void EditorApp::sync_panel_item_cooldown_view() {
   }
 }
 
-void EditorApp::set_advanced_shown(const bool shown) {
+bool EditorApp::can_set_advanced_shown(const bool shown) {
   // The refused field could be one that is about to hide.
   if (!shown && main_pending_) {
     if (const auto error = apply_field_buffers(false); error && !error->no_application) {
       report(StatusKind::failure, "Advanced settings stay open. " +
              (error->inline_number ? std::string(invalid_number_status) : error->message));
       update_menus();
-      return;
+      return false;
     }
   }
-  advanced_shown_ = shown;
+  return true;
+}
+
+void EditorApp::set_advanced_shown(const bool shown) {
+  if (!can_set_advanced_shown(shown)) return;
   if (!save_editor_advanced_view(shown))
     report(StatusKind::warning,
            "Could not save the advanced-settings view preference.");
+  apply_advanced_shown(shown);
+}
+
+void EditorApp::apply_advanced_shown(const bool shown) {
+  advanced_shown_ = shown;
   const Fl_Widget *const focus = Fl::focus();
   apply_advanced_view();
   // FLTK would move it on to the window's first control, the profile list.
@@ -217,8 +226,9 @@ void EditorApp::render_status() {
   status_pane_->set_status(status_kind_, status_text_, warnings);
 }
 
-bool EditorApp::query_status() {
-  auto state = query_daemon_status();
+bool EditorApp::query_status() { return show_daemon_state(query_daemon_status()); }
+
+bool EditorApp::show_daemon_state(DaemonStatus state) {
   daemon_text_ = state.summary();
   daemon_kind_ = state.kind();
   daemon_state_ = state.short_state();

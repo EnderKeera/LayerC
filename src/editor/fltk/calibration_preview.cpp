@@ -2,6 +2,7 @@
 
 #include "editor_style.hpp"
 #include "accessible_widgets.hpp"
+#include "kit/painters.hpp"
 #include <FL/Fl.H>
 #include <FL/fl_draw.H>
 
@@ -59,11 +60,11 @@ void CalibrationPreview::draw() {
     fl_draw_image(rgb.data(), static_cast<int>(bounds.x), static_cast<int>(bounds.y),
                   width, height, 3);
     if (!mask) {
-      fl_color(token_color(current_editor_tokens().accent));
-      fl_rect(static_cast<int>(bounds.x + selection.x * bounds.width),
-              static_cast<int>(bounds.y + selection.y * bounds.height),
-              std::max(1, static_cast<int>(selection.width * bounds.width)),
-              std::max(1, static_cast<int>(selection.height * bounds.height)));
+      kit::paint_rect({static_cast<int>(bounds.x + selection.x * bounds.width),
+                       static_cast<int>(bounds.y + selection.y * bounds.height),
+                       std::max(1, static_cast<int>(selection.width * bounds.width)),
+                       std::max(1, static_cast<int>(selection.height * bounds.height))},
+                      current_editor_tokens().accent);
     }
   } else {
     fl_color(token_color(fixed_ink(current_editor_tokens(), FixedInk::subtext)));

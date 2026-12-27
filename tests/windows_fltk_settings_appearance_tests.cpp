@@ -269,40 +269,63 @@ void appearance_command_retries_after_failed_merge_read() {
   app.build();
   app.show();
   expect(app.appearance().theme == editor::EditorTheme::plum, "the editor loads the readable startup record");
-  const auto run = [&] { app.command(editor::EditorCommand::appearance); };
-  expect(drive_appearance_dialogs(run, {[](Fl_Window &modal) {
-    auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "&Preset"));
+  const auto run = [&] { app.command(editor::EditorCommand::options); };
+  expect(drive_appearance_dialogs(run, {[&](Fl_Window &modal) {
+    auto *customize = child(modal, "&Customize colors...");
+    auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "Theme &preset"));
     auto *apply = child(modal, "OK");
-    if (!expect(theme && apply, "a readable startup opens Appearance without a replacement prompt")) return;
-    theme->value(static_cast<int>(editor::EditorTheme::teal));
-    theme->do_callback();
-    if (expect(invalidate_appearance(), "the saved record becomes unreadable before Apply")) {
-      apply->do_callback();
-      const auto [line, warning] = appearance_status_line(modal);
-      expect(modal.shown() && warning && line == unreadable_appearance_text,
-             "the refused save keeps the dialog open on the failure");
-    }
-  }}), "the first Appearance dialog ran");
+    if (!expect(customize && theme && apply, "Options offers presets and the role editor")) return;
+    expect(drive_appearance_dialogs([&] { customize->do_callback(); }, {[](Fl_Window &colors) {
+      auto *preset = dynamic_cast<Fl_Choice *>(child(colors, "&Preset"));
+      auto *ok = child(colors, "OK");
+      if (!expect(preset && ok, "Customize colors opens the role editor")) return;
+      preset->value(static_cast<int>(editor::EditorTheme::teal));
+      preset->do_callback();
+      ok->do_callback();
+    }}), "the nested role editor ran");
+    const auto unchanged = platform::read_editor_appearance();
+    expect(theme->value() == 1 && app.appearance().theme == editor::EditorTheme::plum &&
+               unchanged.value && unchanged.value->theme == saved.theme,
+           "the nested choice updates only the Options draft");
+    auto *advanced = dynamic_cast<Fl_Check_Button *>(child(modal, "&Show advanced settings"));
+    if (!expect(advanced && !advanced->value(), "Options starts from the live basic view")) return;
+    advanced->value(1);
+    advanced->do_callback();
+    if (!expect(invalidate_appearance(), "the saved record becomes unreadable before Apply")) return;
+    expect(drive_appearance_dialogs([&] { apply->do_callback(); }, {[](Fl_Window &prompt) {
+      expect(child(prompt, unreadable_appearance_text), "the refusal explains the unreadable record");
+    }}) && modal.shown(), "the refused save keeps Options open");
+  }}), "the first Options dialog ran");
   using Access = editor::EditorAppTestAccess;
-  const auto *status = Access::status(app);
-  expect(status && Access::status_kind(app) == editor::StatusKind::information &&
-             std::string_view(status->value()) == "Appearance unchanged." &&
+  expect(Access::status_kind(app) == editor::StatusKind::warning &&
+             !app.advanced_shown() && !editor::load_editor_advanced_view() &&
              app.appearance().theme == editor::EditorTheme::plum && platform::read_editor_appearance().failed(),
-         "the refused save leaves the choice unapplied, reports unchanged, and does not replace the unreadable record");
+         "a failed write restores the applied theme without replacing the unreadable record");
 
+  app.command(editor::EditorCommand::advanced_view);
   expect(drive_appearance_dialogs(run, {[](Fl_Window &modal) {
-    auto *proceed = child(modal, "Continue");
-    if (expect(proceed && child(modal, std::string(unreadable_appearance_text) +
-                 "\nApplying a new choice replaces the saved settings."),
-               "reopening Appearance explains the failure and asks for replacement consent"))
-      proceed->do_callback();
-  }, [](Fl_Window &modal) {
-    if (auto *apply = child(modal, "OK")) apply->do_callback();
-    else expect(false, "consent opens the Appearance dialog");
-  }}), "the consent prompt and Appearance dialog both ran");
+    auto *advanced = dynamic_cast<Fl_Check_Button *>(child(modal, "&Show advanced settings"));
+    if (!expect(advanced && advanced->value(), "Options reflects the advanced keyboard command")) return;
+    advanced->value(0);
+    advanced->do_callback();
+    auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "Theme &preset"));
+    auto *ok = child(modal, "OK");
+    if (!expect(theme && ok, "Options can retry a direct preset change")) return;
+    theme->value(1);
+    theme->do_callback();
+    expect(drive_appearance_dialogs([&] { ok->do_callback(); }, {[](Fl_Window &prompt) {
+      auto *proceed = child(prompt, "Continue");
+      if (expect(proceed && child(prompt, std::string(unreadable_appearance_text) +
+                   "\nApplying a new choice replaces the saved settings."),
+                 "retry explains the failure and asks for replacement consent"))
+        proceed->do_callback();
+    }}), "the consent prompt ran");
+  }}), "the second Options dialog ran");
   const auto replaced = platform::read_editor_appearance();
   expect(Access::status_kind(app) == editor::StatusKind::success &&
-             replaced.value && editor::to_editor_appearance(*replaced.value) == app.appearance(),
+             !app.advanced_shown() && !editor::load_editor_advanced_view() &&
+             replaced.value && app.appearance().theme == editor::EditorTheme::teal &&
+             editor::to_editor_appearance(*replaced.value) == app.appearance(),
          "after consent the command saves a valid replacement");
 }
 

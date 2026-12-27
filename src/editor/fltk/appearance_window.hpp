@@ -50,7 +50,19 @@ void apply_editor_window_appearance(Fl_Window &window);
 [[nodiscard]] std::optional<RoleContrastFailure>
 primary_contrast_failure(const Fl_Button &button, const EditorAppearance &appearance);
 
-// Modal Tools > Appearance: preset, accent and per-role colours, previewed
+// Customize colors previews live, but returns to the applied palette even on
+// OK: Options owns the draft and is the only surface that persists it.
+[[nodiscard]] std::optional<EditorAppearance>
+edit_options_colors(const EditorAppearance &draft, Fl_Window &owner, Fl_Window &root,
+                    const Fl_Widget *sidebar, const Fl_Widget *preview, EditorAccessibility *a11y);
+
+// Paint before measuring: a direct preset choice must clear the very same
+// contrast floors as the role editor. Restore the previous palette on failure.
+[[nodiscard]] std::optional<RoleContrastFailure>
+preview_options_appearance(const EditorAppearance &draft, Fl_Window &options, const Fl_Button &primary,
+                           Fl_Window &root, const Fl_Widget *sidebar, const Fl_Widget *preview);
+
+// Modal Appearance: preset, accent and per-role colours, previewed
 // live on `root`. Returns the applied choice, or nullopt when cancelled
 // (the current appearance is restored).
 [[nodiscard]] std::optional<EditorAppearance>

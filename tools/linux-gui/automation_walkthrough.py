@@ -34,8 +34,8 @@ def require(condition, message):
 
 class AutomationWalk:
     def open_automation(self: Any, label):
-        # Tools > Options, Appearance, Automation.
-        self.menu_item("alt+t", 3, label)
+        # Tools > Options, Automation.
+        self.menu_item("alt+t", 2, label)
         self.until(lambda n: self.window_open(AUTOMATION, n), "Automation did not open")
         self.focus(AUTOMATION, label + "-focused")
 

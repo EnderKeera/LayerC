@@ -168,14 +168,14 @@ void editor_tooltips_keys_and_menu() {
     }), "keyboard help includes the scoped shortcut and its action");
   auto *bar = dynamic_cast<Fl_Menu_Bar *>(window.child(0));
   if (!expect(bar, "main menu bar")) return;
-  const auto *size = bar->find_item("&View/&Text size/11&5 %");
-  const auto *default_size = bar->find_item("&View/&Text size/&100 %");
-  if (!expect(size && size->radio() && default_size && default_size->value(), "Windows has a checked text-size radio menu")) return;
+  expect(!bar->find_item("&View") && bar->find_item("&Tools/&Options...") &&
+             !bar->find_item("&Tools/A&ppearance...") && !bar->find_item("&Tools/LayerD &status"),
+         "Options replaces the scattered settings and silent status command");
   const editor::WindowsTextScaleShortcuts shortcuts([&](auto kind, auto text) { app.report(kind, std::move(text)); });
-  size->do_callback(bar);
-  expect(editor::current_editor_text_scale() == 115 && platform::read_editor_text_scale().value == 115 && size->value(),
-         "View > Text size shares the persistent keyboard path and updates the radio check");
-  default_size->do_callback(bar);
+  editor::select_editor_text_scale(90);
+  expect(editor::current_editor_text_scale() == 90 && platform::read_editor_text_scale().value == 90,
+         "the smaller text size persists on Windows");
+  editor::select_editor_text_scale(100);
   app.show();
   app.command(editor::EditorCommand::new_profile);
   auto *profiles = dynamic_cast<editor::ContextBrowser *>(editor::EditorAppTestAccess::profiles(app));

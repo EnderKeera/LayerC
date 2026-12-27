@@ -90,9 +90,8 @@ class RuntimeWalk:
     def case_help_and_commands(self: Any):
         self.focus("LayerE", "help-focused")
         self.key("F1", "help-shortcuts")
-        names = {"File", "Edit", "In a list", "In a field or the preview", "View, tools and help",
-                 "F2, Rename", "Ctrl+S, Save", "F1, Keyboard shortcuts", "Ctrl+D, Duplicate profile",
-                 "Ctrl+O, Import pack or JSON...", "Ctrl+2, Focus cooldowns"}
+        names = {"Main window", "Text size", "In a list", "In a field or the preview",
+                 "F2, Rename", "Ctrl+0, Reset text size", "Ctrl+2, Focus cooldowns"}
         self.until(lambda nodes: names <= {row["name"] for row in nodes if row["role"] == "label"},
                    "F1 did not expose the grouped shortcuts as complete rows")
         self.press("OK", "help-shortcuts-closed")

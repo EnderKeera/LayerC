@@ -1,6 +1,5 @@
 #include "editor_menus.hpp"
 #include "editor_app.hpp"
-#include "platform/editor_options.hpp"
 #include "layerc/platform/text.hpp"
 #include "editor_style.hpp"
 #include "editor_popup.hpp"
@@ -25,18 +24,6 @@
 #include <vector>
 
 namespace layerc::editor {
-namespace {
-
-constexpr const char *text_size_paths[]{
-    "&View/&Text size/&100 %", "&View/&Text size/11&5 %", "&View/&Text size/1&30 %"};
-template <std::size_t index> void choose_text_size(Fl_Widget *, void *) {
-  select_editor_text_scale(text_scale_choices[index]);
-}
-constexpr Fl_Callback *text_size_callbacks[]{
-    choose_text_size<0>, choose_text_size<1>, choose_text_size<2>};
-
-} // namespace
-
 Fl_Menu_Bar &EditorMenus::bar() const { return *bar_; }
 
 int EditorMenus::bar_height() noexcept {
@@ -55,8 +42,6 @@ EditorMenus::EditorMenus(EditorApp &app, Fl_Window &window)
     bar_->add(spec.menu_path, spec.shortcut, invoke,
               &actions_[static_cast<std::size_t>(spec.command)], spec.menu_flags);
   }
-  for (std::size_t i = 0; i < text_scale_choices.size(); ++i)
-    bar_->add(text_size_paths[i], 0, text_size_callbacks[i], nullptr, FL_MENU_RADIO);
 }
 
 namespace {
@@ -162,17 +147,9 @@ void EditorMenus::update() {
       if (label != bar_->menu()[index].label()) bar_->replace(index, label.data());
     }
     const bool enabled = command_enabled(app_, spec.command);
-    bar_->mode(index, spec.menu_flags | (enabled ? 0 : FL_MENU_INACTIVE) |
-        (spec.command == EditorCommand::advanced_view && app_.advanced_shown()
-             ? FL_MENU_VALUE : 0));
+    bar_->mode(index, spec.menu_flags | (enabled ? 0 : FL_MENU_INACTIVE));
     bar_->set_item_description(&actions_[static_cast<std::size_t>(spec.command)],
                                enabled ? std::string{} : disabled_reason(app_, spec.command));
-  }
-  for (std::size_t i = 0; i < text_scale_choices.size(); ++i) {
-    const auto index = bar_->find_index(text_size_paths[i]);
-    if (index >= 0)
-      bar_->mode(index, FL_MENU_RADIO |
-          (text_scale_choices[i] == current_editor_text_scale() ? FL_MENU_VALUE : 0));
   }
   bar_->redraw();
 }

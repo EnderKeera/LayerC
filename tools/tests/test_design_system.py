@@ -100,6 +100,12 @@ class SourceRules(unittest.TestCase):
             self.assertIn("sentence-case", [v.rule for v in check.check_source(Path("menu.cpp"), text)])
         self.assertEqual([], check.check_source(Path("menu.cpp"), 'auto item = "&File/Save profile";'))
 
+    def test_settings_have_one_menu_home(self):
+        for path in ("&View/&Text size", "&Tools/A&ppearance...", "&Tools/LayerD &status"):
+            self.assertIn("menu-home", [v.rule for v in check.check_source(Path("menu.cpp"), f'"{path}"')])
+        for path in ("&Tools/&Options...", "&Tools/Runtime &diagnostics..."):
+            self.assertEqual([], check.check_source(Path("menu.cpp"), f'"{path}"'))
+
     def test_each_writing_rule_fails_on_a_planted_violation(self):
         for text, rule in (("Open…", "ellipsis"), ("Couldn't save.", "could-not"),
                            ("Done!", "exclamation"), ("Ready 😀", "emoji"),

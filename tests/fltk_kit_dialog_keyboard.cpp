@@ -37,7 +37,7 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
       std::optional<editor::EditorOptions> committed;
       editor::OptionsWindow dialog({}, {}, 640, [&](const auto &value) {
         committed = value; return std::nullopt;
-      }, [](const auto &) {}, {});
+      }, [](const auto &) {}, {}, true);
       dialog.show();
       auto *visual = control<Fl_Check_Button>(dialog, "Enable &visual recognition");
       if (expect(visual != nullptr, "Options has the visual recognition field")) {

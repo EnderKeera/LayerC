@@ -87,19 +87,6 @@ void set_recycle_files_for_testing(RecycleFiles) {}
 std::string_view editor_product_line() noexcept { return "Linux editor"; }
 std::string editor_system_details() { return {}; }
 
-const char *editor_options_text() noexcept {
-  return "Exclude editor windows from screen capture\n"
-         "  Unavailable on Linux X11: the X server offers no per-window capture\n"
-         "  exclusion, so any X client with access to the display can read them.\n\n"
-         "Isolated visual recognition\n"
-         "  Unavailable on Linux: LayerD runs visual recognition in its own process\n"
-         "  through the bounded X11 capture; there is no separate worker to isolate.\n"
-         "  A profile's Windows isolated-runtime setting is preserved unchanged.\n\n"
-         "Advanced settings\n"
-         "  Choose View > Show advanced settings or press Ctrl+Shift+A to show\n"
-         "  or hide the profile ID, charges, retrigger and recovery.";
-}
-
 const char *visual_tab_note() noexcept {
   return "Calibrate a matching target in Visual trigger calibrates X11 recognition; Game Bar companion data are preserved.";
 }

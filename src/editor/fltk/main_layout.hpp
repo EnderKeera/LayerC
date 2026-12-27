@@ -8,6 +8,13 @@ class Fl_Widget;
 namespace layerc::editor {
 class EditorApp;
 
+// The client size of a first launch, before any clamping to the screen: wide
+// enough for the look slot's paired colours.
+struct MainOpeningSize {
+  int w{}, h{};
+};
+[[nodiscard]] MainOpeningSize main_opening_size();
+
 // A row cursor for one slot of the tab-free main window: field labels start at
 // the slot's left edge and share the row height, and the label column fits the
 // widest visible label in the flow. A dry run (commit=false) advances the

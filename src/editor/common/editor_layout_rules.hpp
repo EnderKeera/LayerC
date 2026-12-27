@@ -32,6 +32,17 @@ inline constexpr int binding_field_floor = 60;
   return timing_width - label_width - buttons_width - gap < field_floor;
 }
 
+// The opening width is a preference, not a resize floor. Reserve space for
+// two labelled swatches with their editable hex values in the look slot.
+inline constexpr int main_opening_slot_width = 384;
+
+[[nodiscard]] constexpr int main_three_slot_width(const int margin,
+                                                  const int sidebar,
+                                                  const int gap,
+                                                  const int slot) {
+  return 2 * margin + sidebar + 3 * gap + 3 * slot;
+}
+
 // The main window's three equal settings slots (DesignSystem.md, Layout)
 // span from the detail column's left edge to the right margin, `gap` apart.
 [[nodiscard]] constexpr int main_slot_width(const int client_width,

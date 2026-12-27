@@ -123,7 +123,7 @@ public:
   void show(const layerc::core::GameProfile *profile);
   // Writes only the identity line, so a refresh cannot disturb typing.
   void show_identity(const std::string &profile_id);
-  // View > Show advanced settings: Profile ID and matching fields.
+  // Options > Show advanced settings: Profile ID and matching fields.
   void show_advanced(bool shown);
   void focus_advanced();
   // replace_application: the caller supplies the match (Use selected task),
@@ -176,7 +176,7 @@ public:
   // The F17 field-specific messages, verbatim, or nullopt when the buffer is valid.
   [[nodiscard]] std::optional<FieldBufferError> read(layerc::core::CooldownDefinition &item) const;
   void focus_name();
-  // View > Show advanced settings: charges and binding policies.
+  // Options > Show advanced settings: charges and binding policies.
   void show_advanced(bool shown);
   // The heading, then the list with its buttons at the right.
   void place_list(int x, int y, int width, int height);
@@ -274,7 +274,7 @@ public:
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
   void show_position(bool active);
-  // View > Show advanced settings: layout, style and X/Y. Hidden fields keep
+  // Options > Show advanced settings: layout, style and X/Y. Hidden fields keep
   // their values; read() still writes their unchanged buffers.
   void show_advanced(bool shown);
   // Direct Drag is offered only inside a started on-window edit session.

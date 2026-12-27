@@ -3,6 +3,7 @@
 #include "accessible_widgets.hpp"
 #include "literal_text.hpp"
 #include "item_preview.hpp"
+#include "kit/painters.hpp"
 #include "layerc/core/panel_presentation.hpp"
 #include "layerc/core/panel_geometry.hpp"
 #include "layerc/core/utf8.hpp"
@@ -185,8 +186,7 @@ void PanelPreview::draw() {
   fl_rectf(x(), y(), w(), h(), color());
   const auto view_corner = corner();
   const auto &frame = view_corner.frame;
-  fl_color(token_color(current_editor_tokens().border));
-  fl_rect(frame.x, frame.y, frame.width, frame.height);
+  kit::paint_rect({frame.x, frame.y, frame.width, frame.height}, current_editor_tokens().border);
   if (app_.placement_active()) {
     fl_font(FL_HELVETICA, static_cast<int>(FL_NORMAL_SIZE));
     const auto &target = *app_.placement();

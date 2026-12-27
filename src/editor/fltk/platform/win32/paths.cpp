@@ -64,7 +64,6 @@ std::string editor_system_details() {
          std::to_string(version.dwBuildNumber);
 }
 
-const char *editor_options_text() noexcept { return nullptr; }
 
 const char *visual_tab_note() noexcept {
   return "Calibrate a matching target in Visual trigger calibrates visual recognition. Game Bar companion data are preserved.";

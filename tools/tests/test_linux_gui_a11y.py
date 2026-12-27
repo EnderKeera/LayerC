@@ -106,7 +106,7 @@ class SnapshotBounds(unittest.TestCase):
         self.assertNotIn("childrenOmitted", result)
         self.assertEqual(result["children"][0]["children"], [])
     def test_options_text_uses_long_text_bound(self):
-        body = "x" * 401 + "View > Show advanced settings Ctrl+Shift+A"
+        body = "x" * 401 + "Options > Show advanced settings Ctrl+Shift+A"
         def node_with_text(name, text):
             node = Node(name)
             text_obj = SimpleNamespace(characterCount=len(text), getText=lambda start, end: text[start:end])
@@ -117,7 +117,7 @@ class SnapshotBounds(unittest.TestCase):
         result = a11y.describe(node_with_text("Options — LayerE", body), 0, [20])
         self.assertEqual(result["text"], body)
         self.assertFalse(result["textTruncated"])
-        self.assertIn("View > Show advanced settings", result["text"])
+        self.assertIn("Options > Show advanced settings", result["text"])
         self.assertIn("Ctrl+Shift+A", result["text"])
         ordinary = a11y.describe(node_with_text("ordinary", body), 0, [20])
         self.assertEqual(ordinary["text"], body[:a11y.MAX_TEXT])

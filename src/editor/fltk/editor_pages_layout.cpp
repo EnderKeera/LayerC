@@ -55,18 +55,36 @@ void ProfilePage::place(RowFlow &flow) {
   flow.place(advanced_, flow.x() + flow.width() - toggle_w, flow.y(), toggle_w, control_h());
   flow.skip(control_h() + kit::scaled(10));
 
-  // Every row ends where a field at its widest does.
+  // Cap the path itself, not the path and both of its actions together.
   const int label_w = kit::scaled(96);
-  RowFlow fields(flow.x(), flow.y(),
-                 std::min(flow.width(), label_w + kit::metric(kit::Metric::field_cap)),
-                 flow.commit());
-  fields.label_column({name_, profile_id_, application_, window_class_, window_title_}, label_w);
-  fields.row(name_);
-  fields.row(profile_id_);
-  fields.row_with_buttons(application_, {{browse_, button_w(browse_, 88)},
-                                         {choose_running_, button_w(choose_running_, 150)}});
-  fields.row(exact_path_);
-  fields.pair(window_class_, window_title_);
+  const int browse_w = button_w(browse_, 88);
+  const int choose_w = button_w(choose_running_, 150);
+  const int actions_w = choose_w + gap() + (shown(browse_) ? browse_w + gap() : 0);
+  const int cap = label_w + kit::metric(kit::Metric::field_cap) + actions_w;
+  RowFlow fields(flow.x(), flow.y(), std::min(flow.width(), cap), flow.commit());
+  fields.label_column({name_, application_, window_class_}, label_w);
+  if (shown(profile_id_)) {
+    fields.pair(name_, profile_id_);
+  } else {
+    fields.row(name_);
+    fields.row(profile_id_); // Hide the caption, too.
+  }
+  fields.row_with_buttons(application_, {{browse_, browse_w}, {choose_running_, choose_w}});
+
+  // The optional match criteria follow Application in keyboard order. Leave
+  // the check on its own line when sharing would squeeze the two text edits.
+  const int check = check_w(exact_path_);
+  const int match_w = fields.width() - check - gap();
+  if (shown(exact_path_) && match_w >= 2 * (label_w + kit::scaled(144)) + gap()) {
+    fields.place(exact_path_, fields.x(), fields.y(), check, control_h());
+    RowFlow match(fields.x() + check + gap(), fields.y(), match_w, fields.commit());
+    match.label_column({window_class_}, label_w);
+    match.pair(window_class_, window_title_);
+    fields.skip(match.y() - fields.y());
+  } else {
+    fields.row(exact_path_);
+    fields.pair(window_class_, window_title_);
+  }
   flow.skip(fields.y() - flow.y());
 }
 
@@ -101,9 +119,16 @@ void CooldownPage::place_fields(RowFlow &flow) {
                      charges_, retrigger_, recovery_, groups_},
                     kit::metric(kit::Metric::timing_label));
   const int number_w = kit::scaled(80);
-  flow.row(cooldown_name_);
-  flow.row(duration_, number_w);
-  flow.row(active_duration_, number_w);
+  // The full rows end where the pairs under them do, past the field cap.
+  flow.row(cooldown_name_, flow.width());
+  // Keep the Active hint outside the pair. RowFlow wraps the pair as a unit
+  // when the labels and field floors no longer fit, including at larger fonts.
+  const int hint_w = kit::text_width(active_hint_->label()) + gap();
+  RowFlow times(flow.x(), flow.y(), flow.width() - hint_w, flow.commit());
+  if (!flow.messages()) times.leave_out_messages();
+  times.label_column({duration_, active_duration_}, flow.label_width());
+  times.pair(duration_, active_duration_, number_w);
+  flow.skip(times.y() - flow.y());
   if (flow.commit()) {
     const int left = active_duration_->x() + active_duration_->w() + gap();
     active_hint_->resize(left, active_duration_->y(),
@@ -132,31 +157,40 @@ void CooldownPage::place_fields(RowFlow &flow) {
     }
     flow.skip(row_pitch());
   }
-  flow.row(cooldown_id_);
-  flow.row(charges_, number_w);
-  flow.row(retrigger_);
-  flow.row(recovery_);
-  flow.row(groups_);
+  flow.pair(cooldown_id_, charges_);
+  flow.pair(retrigger_, recovery_);
+  flow.row(groups_, flow.width());
 }
 
 // --- BindingPage ----------------------------------------------------------
 
 void BindingPage::place(RowFlow &flow) {
   const int add_w = std::max(button_w(add_key_button_, 100), button_w(add_mouse_button_, 100));
+  const int remove_w = button_w(remove_button_, 124);
+  flow.heading(heading_);
+  const int list_w = flow.width() - remove_w - gap();
+  const int row = kit::metric(kit::Metric::list_row);
+  const int frame = 2 * kit::metric(kit::Metric::outline);
+  // Keep Remove beside the selected row where the list stays readable. Limit
+  // spare height so the add controls stay close even with a tall look slot.
+  const bool beside = list_w >= kit::scaled(144);
   const auto controls = [&](RowFlow &rows) {
-    rows.place(remove_button_, rows.x(), rows.y(),
-               std::min(rows.width(), button_w(remove_button_, 124)), control_h());
-    rows.skip(row_pitch());
+    if (!beside) {
+      rows.place(remove_button_, rows.x(), rows.y(), std::min(rows.width(), remove_w), control_h());
+      rows.skip(row_pitch());
+    }
     rows.label_column({key_code_, mouse_button_}, kit::metric(kit::Metric::timing_label));
     rows.row_with_buttons(key_code_, {{add_key_button_, add_w}});
     rows.row_with_buttons(mouse_button_, {{add_mouse_button_, add_w}});
   };
-  flow.heading(heading_);
-  // The list takes what the rows under it leave of the slot.
   RowFlow rest(flow.x(), 0, flow.width(), false);
   controls(rest);
-  flow.block(bindings_,
-             std::max(kit::scaled(84), flow.bottom() - flow.y() - gap() - rest.y()));
+  const int room = flow.bottom() - flow.y() - gap() - rest.y();
+  const int height = std::clamp(room, 2 * row + frame, 4 * row + frame);
+  flow.place(bindings_, flow.x(), flow.y(), beside ? list_w : flow.width(), height);
+  if (beside)
+    flow.place(remove_button_, flow.x() + list_w + gap(), flow.y(), remove_w, control_h());
+  flow.skip(height + gap());
   controls(flow);
 }
 
@@ -170,7 +204,9 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
   if (shown(panels_)) {
     const int button_width = std::max(button_w(add_button_, 88), button_w(remove_button_, 88));
     const int reserve = label_reserve(panels_);
-    const int list_h = std::max(3 * text_line_height(panels_), kit::scaled(84));
+    const int list_h = std::max(row_pitch() + control_h(),
+                                2 * (kit::metric(kit::Metric::list_row) +
+                                     kit::metric(kit::Metric::outline)));
     const int left = flow.x() + flow.width() - button_width;
     const int top = flow.y() + reserve;
     if (flow.commit()) kit::caption_above(*panels_);
@@ -183,33 +219,52 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
     panel_fields_->resize(flow.x(), flow.y(), flow.width(), flow.bottom() - flow.y());
 
   flow.label_column({panel_name_, layout_, anchor_x_, bar_width_}, kit::scaled(56));
-  flow.row(panel_name_);
+  flow.row(panel_name_, flow.width()); // As wide as the pairs below.
   flow.pair(layout_, style_);
   flow.pair(anchor_x_, anchor_y_);
   flow.pair(bar_width_, bar_height_, kit::scaled(80));
-  // Two buttons to a row, or one beside its own value while the values show.
+  // Keep each swatch next to its editable hex field, in creation order. The
+  // Background column needs more room than Fill, so measure them separately.
   const std::array<Fl_Input *, 4> values{fill_, background_, border_, text_color_};
   const bool with_values = shown(fill_);
+  const int hex_w = kit::metric(kit::Metric::color_hex_width);
+  const auto swatch_w = [&](const std::size_t column) {
+    return kit::color_button_label_padding(control_h()) +
+           std::max(kit::text_width(color_buttons_[column]->label()),
+                    kit::text_width(color_buttons_[column + 2]->label()));
+  };
+  const int left_min = swatch_w(0) + gap() + hex_w;
+  const int right_min = swatch_w(1) + gap() + hex_w;
+  const bool paired = !with_values || left_min + gap() + right_min <= flow.width();
+  const int left_w = paired && with_values
+                         ? std::clamp(half, left_min, flow.width() - gap() - right_min)
+                         : half;
   for (std::size_t part = 0; part < color_buttons_.size(); ++part) {
-    const bool right = !with_values && part % 2 == 1;
-    flow.place(color_buttons_[part], right ? second : flow.x(), flow.y(), right ? rest : half,
-               control_h());
-    if (with_values) flow.place(values[part], second, flow.y(), rest, control_h());
-    if (with_values || right) flow.skip(row_pitch());
+    const bool right = paired && part % 2 == 1;
+    const int offset = right ? left_w + gap() : 0;
+    const int cell_w = !paired ? flow.width() : right ? flow.width() - offset : left_w;
+    const int button = cell_w - (with_values ? gap() + hex_w : 0);
+    flow.place(color_buttons_[part], flow.x() + offset, flow.y(), button, control_h());
+    if (with_values)
+      flow.place(values[part], flow.x() + offset + button + gap(), flow.y(), hex_w, control_h());
+    if (!paired || right) flow.skip(row_pitch());
   }
   const int show_w = check_w(show_text_);
   const int hide_w = check_w(hide_ready_);
-  const bool one_row = show_w <= half && hide_w <= rest;
+  const int drag_w = check_w(direct_drag_);
+  const bool all_checks = shown(direct_drag_) &&
+                          show_w + hide_w + drag_w + 2 * gap() <= flow.width();
+  const bool one_row = all_checks || (show_w <= half && hide_w <= rest);
   flow.place(show_text_, flow.x(), flow.y(), std::min(show_w, flow.width()), control_h());
   if (!one_row) flow.skip(control_h());
-  flow.place(hide_ready_, one_row ? second : flow.x(), flow.y(),
-             std::min(hide_w, flow.width()), control_h());
-  flow.skip(control_h());
+  const int hide_x = all_checks ? flow.x() + show_w + gap() : one_row ? second : flow.x();
+  flow.place(hide_ready_, hide_x, flow.y(), std::min(hide_w, flow.width()), control_h());
   if (shown(direct_drag_)) {
-    flow.place(direct_drag_, flow.x(), flow.y(), std::min(check_w(direct_drag_), flow.width()),
-               control_h());
-    flow.skip(control_h());
+    if (!all_checks) flow.skip(control_h());
+    flow.place(direct_drag_, all_checks ? hide_x + hide_w + gap() : flow.x(), flow.y(),
+               std::min(drag_w, flow.width()), control_h());
   }
+  flow.skip(control_h());
   if (with_position) {
     flow.skip(kit::scaled(4));
     flow.place(position_button_, flow.x(), flow.y(),

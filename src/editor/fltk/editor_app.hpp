@@ -171,7 +171,7 @@ public:
   void redraw_preview();
   void fill_lists();
   void refresh_forms();
-  // View > Show advanced settings: persisted, then applied to the pages.
+  // Options and Ctrl+Shift+A share the same live preference.
   [[nodiscard]] bool advanced_shown() const noexcept { return advanced_shown_; }
   void set_advanced_shown(bool shown);
   void report(StatusKind kind, std::string text,
@@ -181,6 +181,8 @@ public:
   void set_capture_exclusion_warning(std::string_view warning);
   // Shows LayerD's current state; false while it does not answer.
   bool query_status();
+  // The same from an answer another window already asked for.
+  bool show_daemon_state(DaemonStatus state);
   // LayerD's visual recognition line; empty once its connection closes.
   void set_visual_status(std::string text);
   // The window was put back where the user left it, so fitting it to the screen
@@ -216,7 +218,7 @@ public:
   // Turns a listed profile on or off on disk; one that is not open stays closed.
   void toggle_profile(std::size_t row);
   void import_profiles();
-  // Restores the saved editor appearance (Tools > Appearance) at startup.
+  // Restores the saved editor appearance at startup.
   void load_appearance(std::optional<AppearanceLoad> startup_appearance);
   [[nodiscard]] const EditorAppearance &appearance() const noexcept { return appearance_; }
   void export_profile(bool pack);
@@ -263,6 +265,8 @@ private:
   std::function<void()> closing_handler_;
   StatusKind status_kind_{StatusKind::none}, daemon_kind_{StatusKind::none};
   void render_status();
+  [[nodiscard]] bool can_set_advanced_shown(bool shown);
+  void apply_advanced_shown(bool shown);
   void apply_advanced_view();
   void apply_cooldown_group_visibility();
   static void on_steady_timer_fault(void *data);
@@ -364,6 +368,7 @@ private:
   friend int layout_main_window(EditorApp &);
   friend struct MainMeasure;
   friend class LinuxAutomationEditor;
+  friend class OptionsWindow;
   friend struct EditorCommandRegistry;
   friend struct EditorAppTestAccess;
 };

@@ -97,8 +97,7 @@ struct CalibrationContent final : Fl_Group, kit::DialogContent {
     keep_ = check("Keep input alongside the visual trigger");
     timeout_ = input("Input timeout (50\u20135000 ms)");
     unavailable_ = choice("Capture unavailable", "Ignore|Trigger from input");
-    note_ = new EditorField<Fl_Multiline_Output>(0, 0, 0, 0, "Calibration semantics");
-    note_->wrap(1);
+    note_ = new DialogProse("Calibration semantics");
     note_->align(FL_ALIGN_TOP_LEFT);
     note_->textsize(FL_NORMAL_SIZE);
     note_->value("Passive X11 capture; no input is blocked or synthesized.\n"

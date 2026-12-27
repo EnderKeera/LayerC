@@ -356,14 +356,31 @@ void shortcut_columns(Fl_Window &modal) {
     });
     columns.insert(line->x() + action - (ink_column(reference, 1) - origin));
   }
-  expect(lefts.size() == 1, "every shortcut's keys start at the same column");
-  expect(columns.size() == 1, "every shortcut's action starts at the same column");
+  expect(lefts.size() == 2, "the shortcuts use two aligned columns of keys");
+  expect(columns.size() == 2, "the actions align in two columns");
 }
 void text_dialog_layouts() {
   const auto inspect = [](Fl_Window &modal) {
     using editor::kit::metric;
     using editor::kit::Metric;
     const bool shortcuts = std::string_view(modal.label()) == "Keyboard shortcuts — LayerE";
+    if (!shortcuts) {
+      auto *prose = control<editor::DialogProse>(modal, modal.label());
+      expect(prose && prose->readonly() && prose->box() == FL_FLAT_BOX && prose->color() == modal.color(),
+             "selectable prose uses the plain dialog surface");
+      if (prose) {
+        for (const auto theme : {editor::EditorTheme::dark, editor::EditorTheme::copper,
+                                 editor::EditorTheme::teal, editor::EditorTheme::plum,
+                                 editor::EditorTheme::system}) {
+          editor::EditorAppearance appearance;
+          appearance.theme = theme;
+          editor::apply_editor_appearance(appearance, modal);
+          expect(editor::kit::rgb_of(prose->selection_color()) != editor::kit::rgb_of(prose->color()),
+                 "selected prose stands out from the dialog in every preset");
+        }
+        editor::apply_editor_appearance({}, modal);
+      }
+    }
     auto *close = control<Fl_Button>(modal, shortcuts ? "OK" : "Close");
     if (!expect(close && editor::is_primary_button(*close), "dialog has a primary dismissal action")) {
       modal.hide();
@@ -414,15 +431,19 @@ void text_dialog_layouts() {
     DuringModal probe([&](Fl_Window &modal) {
       auto *scroll = control<editor::EditorScroll>(modal, "Keyboard shortcuts");
       auto *ok = control<Fl_Button>(modal, "OK");
-      auto *row = control<Fl_Box>(modal, "Ctrl+Shift+S, Save as...");
+      auto *row = control<Fl_Box>(modal, "Ctrl+0, Reset text size");
       if (expect(scroll && ok && row, "shortcuts export a complete row and a single action")) {
         a11y::FltkTree tree;
         const auto snapshot = tree.snapshot();
         const auto *object = find(tree, snapshot, *row);
-        expect(object && object->name == "Ctrl+Shift+S, Save as..." &&
+        expect(object && object->name == "Ctrl+0, Reset text size" &&
                    object->role == a11y::Role::label && object->children.empty() &&
                    object->actions.empty() && !object->states.focusable,
                "one non-interactive accessible name per shortcut, no per-chip nodes");
+        expect(!scroll->scrollbar.visible() && !scroll->hscrollbar.visible(),
+               "the compact shortcut reference opens without scrolling");
+        shortcut_columns(modal);
+        modal.size(480, 240); // Exercise keyboard scrolling only under constraint.
         const auto keys = Fl::e_keysym;
         const auto state = Fl::e_state;
         Fl::focus(ok);
@@ -436,7 +457,6 @@ void text_dialog_layouts() {
         Fl::e_keysym = keys;
         Fl::e_state = state;
       }
-      shortcut_columns(modal);
       inspect(modal);
     });
     editor::show_shortcuts_dialog(owner);

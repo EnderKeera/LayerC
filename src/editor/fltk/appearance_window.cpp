@@ -91,6 +91,36 @@ std::string hex_or_empty(const std::optional<std::uint32_t> &color) {
   return color ? format_rgb(*color) : std::string{};
 }
 
+std::vector<PaintedTextPair> dialog_pairs(Fl_Window &root, const Fl_Widget *sidebar,
+                                          const Fl_Widget *preview, Fl_Window &dialog,
+                                          const EditorAppearance &appearance) {
+  PairScope scope{sidebar, preview, appearance.theme != EditorTheme::system, {}};
+  const PaintedSurface background{EditorRole::window, false, SurfacePart::fill};
+  collect_pairs(root, scope, background);
+  if (&root != &dialog) collect_pairs(dialog, scope, background);
+  for (auto *window = Fl::first_window(); window; window = Fl::next_window(window))
+    if (window != &root && window != &dialog && appearance_document_window(*window))
+      collect_pairs(*window, scope, background);
+  for (const auto &hint : options_painted_text) scope.add(hint, background);
+  for (const auto &shortcut : shortcuts_painted_text) scope.add(shortcut, background);
+  return std::move(scope.pairs);
+}
+
+std::optional<std::uint32_t> button_hover_fill(const EditorAppearance &appearance) {
+  if (appearance.theme == EditorTheme::system) return std::nullopt;
+  return kit::neutral_button_hover_fill(appearance, std::nullopt);
+}
+
+std::optional<RoleContrastFailure> dialog_failure(const EditorAppearance &appearance,
+                                                 const Fl_Button &primary,
+                                                 const std::vector<PaintedTextPair> &pairs) {
+  if (editor_style_contrast_palette()) return std::nullopt;
+  if (auto failure = first_role_contrast_failure(appearance, system_role_set(), pairs,
+                                                button_hover_fill(appearance))) return failure;
+  if (auto failure = primary_contrast_failure(primary, appearance)) return failure;
+  return shared_appearance_failure(appearance);
+}
+
 class AppearanceDialog final : public kit::DialogWindow {
   class Content final : public Fl_Group, public kit::DialogContent {
   public:
@@ -368,7 +398,7 @@ class AppearanceDialog final : public kit::DialogWindow {
           role_label_->resize(x, cy, role_width(), caption);
           role_heading_->resize(x + start, cy, w - start, caption);
         }
-        cy += caption + gap;
+        cy += caption + kit::caption_gap();
         const int top = cy, row_pitch = kit::metric(kit::Metric::row_pitch);
         for (std::size_t index = 1; index < fields_.size(); ++index)
           color_row(index, start, part_label, top + static_cast<int>(index - 1) * row_pitch);
@@ -394,7 +424,8 @@ class AppearanceDialog final : public kit::DialogWindow {
   };
 public:
   AppearanceDialog(const EditorAppearance &current, Fl_Window &root, const Fl_Widget *sidebar,
-                   const Fl_Widget *preview, EditorAccessibility *a11y, AppearanceSaver saver)
+                   const Fl_Widget *preview, EditorAccessibility *a11y, AppearanceSaver saver,
+                   Fl_Window *owner = nullptr)
       : DialogWindow(720, 535, "Appearance — LayerE"), staged(current), a11y_(a11y),
         saver_(std::move(saver)), root_(root), sidebar_(sidebar), preview_(preview) {
     content_ = new Content;
@@ -461,14 +492,12 @@ public:
     auto *reset_all = new Fl_Button(0, 0, 0, control, "Reset a&ll");
     save_ = new Fl_Button(0, 0, 0, control, "OK");
     auto *cancel = new Fl_Button(0, 0, 0, control, "Cancel");
-    apply_ = new Fl_Button(0, 0, 0, control, "Appl&y");
-    // A settings dialog: Reset all at the left, then OK · Cancel · Apply at
-    // the right (DesignSystem.md, Dialogs by kind). Apply saves like OK but
-    // keeps the dialog open.
+    // When editing an Options draft only the outer dialog can Apply.
+    if (!owner) apply_ = new Fl_Button(0, 0, 0, control, "Appl&y");
     buttons.leading(*reset_all);
     buttons.action(*save_);
     buttons.action(*cancel);
-    buttons.action(*apply_);
+    if (apply_) buttons.action(*apply_);
     buttons.end();
     primary_button(*save_);
     dialog_actions(*save_, *cancel);
@@ -481,17 +510,19 @@ public:
     save_->callback([](Fl_Widget *, void *self) {
       static_cast<AppearanceDialog *>(self)->apply_changes(true);
     }, this);
-    apply_->callback([](Fl_Widget *, void *self) {
+    if (apply_) apply_->callback([](Fl_Widget *, void *self) {
       static_cast<AppearanceDialog *>(self)->apply_changes(false);
     }, this);
     cancel->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
     end();
     set_modal();
-    screen_num(root_.screen_num());
-    position(root_.x(), root_.y());
+    auto &parent = owner ? *owner : root_;
+    if (owner) content_->set_advanced(true);
+    screen_num(parent.screen_num());
+    position(parent.x(), parent.y());
     frame_ = std::make_unique<kit::DialogFrame>(*this, *content_, buttons, 720, 0,
                                                 kit::DialogSizing::fixed);
-    position(root_.x() + (root_.w() - w()) / 2, root_.y() + (root_.h() - h()) / 2);
+    position(parent.x() + (parent.w() - w()) / 2, parent.y() + (parent.h() - h()) / 2);
     frame_->place();
     apply_editor_window_appearance(*this);
     load();
@@ -503,13 +534,7 @@ public:
   // paints in the other editor, else an empty line.
   void refresh_contrast_notice() {
     if (!invalid_field_) {
-      failure_.reset();
-      if (!editor_style_contrast_palette()) {
-        failure_ = first_role_contrast_failure(staged, system_role_set(), contrast_pairs(),
-                                               button_hover_fill(staged));
-        if (!failure_) failure_ = primary_contrast_failure(*save_, staged);
-        if (!failure_) failure_ = shared_appearance_failure(staged);
-      }
+      failure_ = dialog_failure(staged, *save_, contrast_pairs());
       if (editor_style_contrast_palette())
         status->label("A contrast theme is on, so Windows colors are in use.");
       else if (failure_)
@@ -546,22 +571,7 @@ private:
   }
 
   [[nodiscard]] std::vector<PaintedTextPair> contrast_pairs() {
-    PairScope scope{sidebar_, preview_, staged.theme != EditorTheme::system, {}};
-    const PaintedSurface background{EditorRole::window, false, SurfacePart::fill};
-    collect_pairs(root_, scope, background);
-    collect_pairs(*this, scope, background);
-    // Modeless tools can stay open while Appearance previews its draft.
-    for (auto *window = Fl::first_window(); window; window = Fl::next_window(window))
-      if (window != &root_ && window != this && appearance_document_window(*window))
-        collect_pairs(*window, scope, background);
-    for (const auto &hint : options_painted_text) scope.add(hint, background);
-    for (const auto &shortcut : shortcuts_painted_text) scope.add(shortcut, background);
-    return std::move(scope.pairs);
-  }
-
-  static std::optional<std::uint32_t> button_hover_fill(const EditorAppearance &appearance) {
-    if (appearance.theme == EditorTheme::system) return std::nullopt;
-    return kit::neutral_button_hover_fill(appearance, std::nullopt);
+    return dialog_pairs(root_, sidebar_, preview_, *this, staged);
   }
 
   // Each color row shows its nearest check exactly as Choose color measures
@@ -987,6 +997,26 @@ void reapply_editor_desktop_appearance(Fl_Window &root, const Fl_Widget *sidebar
                                        const Fl_Widget *preview) {
   const auto appearance = current_editor_style_appearance();
   apply_desktop_appearance(appearance, root, sidebar, preview);
+}
+
+std::optional<EditorAppearance>
+edit_options_colors(const EditorAppearance &draft, Fl_Window &owner, Fl_Window &root,
+                    const Fl_Widget *sidebar, const Fl_Widget *preview, EditorAccessibility *a11y) {
+  const auto previous = current_editor_style_appearance();
+  AppearanceDialog dialog(draft, root, sidebar, preview, a11y, {}, &owner);
+  apply_desktop_appearance(draft, root, sidebar, preview, &dialog);
+  dialog.show();
+  while (dialog.shown()) Fl::wait();
+  apply_desktop_appearance(previous, root, sidebar, preview);
+  if (!dialog.applied) return std::nullopt;
+  return dialog.committed;
+}
+
+std::optional<RoleContrastFailure>
+preview_options_appearance(const EditorAppearance &draft, Fl_Window &options, const Fl_Button &primary,
+                           Fl_Window &root, const Fl_Widget *sidebar, const Fl_Widget *preview) {
+  apply_desktop_appearance(draft, root, sidebar, preview);
+  return dialog_failure(draft, primary, dialog_pairs(root, sidebar, preview, options, draft));
 }
 
 std::optional<EditorAppearance>

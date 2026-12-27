@@ -437,24 +437,25 @@ the XSETTINGS `Gtk/FontName` family when a settings manager runs, else
 fontconfig's sans. Sizes from 11 to 14 px set the text directly; smaller sizes
 stay at 11 px. Above 14 px, app-local FLTK screen scaling grows the authored
 layout with the text. The status strip uses the body size. Tools >
-Appearance previews the Windows presets (Graphite / Copper by default; System
+Options > Customize colors previews the Windows presets (Graphite / Copper by default; System
 keeps FLTK's palette), an accent and the per-role Fill, Text, Border, Hover,
 Selection and Disabled colors in a small editor preview, where clicking a part
 picks its role. Each color row shows its nearest contrast check, and
-"Changed" marks an override that differs from the preset. OK stores them and closes, Apply stores them and
-keeps the dialog open, and Reset all clears the accent and every role override.
+"Changed" marks an override that differs from the preset. Reset all clears the
+accent and every role override. OK returns the draft to Options, where Apply
+saves it and OK saves and closes.
 A failed save keeps the dialog open with the failure shown (Cancel restores the
 last saved look). `<config>/layerc/editor-appearance.json` stores
 only overridden role parts; unknown part names are ignored on load.
-View > Text size selects 100 %, 115 % or 130 % of the desktop size.
+Tools > Options > Text size selects 90 %, 100 %, 115 % or 130 % of the desktop size.
 Ctrl+Plus and Ctrl+Minus step through those choices; Ctrl+0 resets to 100 %. The
 `textScale` integer in the adjacent `editor-settings.json` stores the percentage
-of the desktop size (100, 115 or 130). View > Show advanced settings
+of the desktop size (90, 100, 115 or 130). Options > Show advanced settings
 (Ctrl+Shift+A) adds `"showAdvanced":true` while advanced fields are shown.
 Unknown members are ignored on load and omitted on save. An invalid text size
 uses 100 % and shows a warning; an invalid `showAdvanced` keeps advanced fields
 hidden.
-Tools > Options states that capture exclusion and isolated recognition are unavailable
+Options omits unsupported capture exclusion and isolated recognition settings
 on X11. Tools > Detected tasks (Ctrl+T) lists top-level EWMH windows (never the
 editor) through a short-lived X11 connection, scanned only on open and Refresh,
 and can set the profile's executable matcher. Position on window maps the
@@ -468,7 +469,7 @@ unapplied Automation text, a new profile, a failed save, or a declined upgrade.
 Closing the Automation window with unapplied text asks to apply, discard or
 cancel. The status strip always shows the
 last outcome and LayerD's state. Its tooltip lists every capability and fault,
-and Tools > LayerD status checks again. Status marks pair drawn status glyphs
+and Runtime diagnostics requests a fresh snapshot on open. Status marks pair drawn status glyphs
 with text; accessible names, descriptions and explicit save/reload announcements
 remain available through AT-SPI. Help > Keyboard shortcuts uses measured key
 and action columns, including F1, from the command registry. Keyboard shortcuts,

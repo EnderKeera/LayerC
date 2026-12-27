@@ -339,6 +339,44 @@ void main_window_three_slots() {
     expect(clear, message);
   };
   label_rects_clear("no visible label overlaps another widget or label at wide size");
+  {
+    using editor::kit::Metric;
+    using editor::kit::metric;
+    using editor::kit::scaled;
+    const int opening = editor::main_three_slot_width(metric(Metric::margin),
+                                                      metric(Metric::sidebar_max),
+                                                      metric(Metric::gap_main),
+                                                      scaled(editor::main_opening_slot_width));
+    // Exercise a 1080p client synchronously, before a smaller test desktop
+    // can clamp the window. Leave room for decorations and the taskbar.
+    window.size(opening, 1000);
+    expect(editor::layout_main_window(app) <= content->h(),
+           "the full advanced layout fits a standard desktop without scrolling");
+    expect(Access::name(app)->y() == Access::profile_id(app)->y() &&
+               Access::application(app)->w() >= scaled(360) &&
+               Access::application(app)->w() <= metric(Metric::field_cap),
+           "identity shares one row and Application has room independent of its buttons");
+    expect(Access::duration(app)->y() == Access::active_duration(app)->y() &&
+               Access::retrigger(app)->y() == Access::recovery(app)->y(),
+           "timing values and choices share rows when their labels and values fit");
+    auto *fill = Access::fill(app);
+    auto *background = Access::background(app);
+    auto *border = Access::border(app);
+    auto *text = Access::text_color(app);
+    for (auto *field : {fill, background, border, text})
+      expect(field->visible_r() && !field->readonly() &&
+                 field->w() >= metric(Metric::color_hex_width),
+             "each colour keeps a visible editable hex field");
+    expect(fill->y() == background->y() && border->y() == text->y() &&
+               fill->x() == border->x() && background->x() == text->x() &&
+               background->x() > fill->x() && border->y() == fill->y() + metric(Metric::row_pitch),
+           "the four colour edits form two ordered pairs");
+    expect(Access::panels(app)->h() >= 2 * metric(Metric::list_row) &&
+               Access::panels(app)->h() < 3 * metric(Metric::list_row) &&
+               bindings->h() <= 4 * metric(Metric::list_row) + 2 * metric(Metric::outline),
+           "short secondary lists keep usable rows without crowding adjacent actions");
+    label_rects_clear("advanced pairs leave every label clear at the opening width");
+  }
   window.size(editor::kit::scaled(1200), editor::kit::scaled(800));
   Fl::check();
   auto *code = Access::key_code(app);

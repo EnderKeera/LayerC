@@ -111,7 +111,7 @@ int menu_row_width(const MenuLabel label, const MenuRow &row, int &label_height)
 void paint_menu_strip(const EditorBounds &box, const MenuInk &ink) {
   const int edge = metric(Metric::outline);
   fl_rectf(box.x, box.y, box.width, box.height, fl_of(ink.fill));
-  paint_menu_divider({box.x, box.y + box.height - edge, box.width, edge}, ink);
+  paint_rule({box.x, box.y + box.height - edge, box.width, edge}, ink.divider, true);
 }
 
 void paint_menu_title(const EditorBounds &box, const MenuInk &ink, const MenuLabel label,
@@ -157,7 +157,7 @@ void paint_menu_row(const EditorBounds &box, const MenuInk &ink, const MenuLabel
 }
 
 void paint_menu_divider(const EditorBounds &box, const MenuInk &ink) {
-  fl_rectf(box.x, box.y, box.width, box.height, fl_of(ink.divider));
+  paint_rule(box, ink.divider);
 }
 
 } // namespace layerc::editor::kit

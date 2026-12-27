@@ -180,8 +180,7 @@ public:
   TextDialog(Fl_Window &owner, const char *title, const std::string &text,
              const std::string &copy_text)
       : DialogWindow(1, 1, title), copy_text_(copy_text) {
-    output_ = new EditorField<Fl_Multiline_Output>(0, 0, 0, 0, title);
-    output_->wrap(1);
+    output_ = new DialogProse(title);
     output_->labeltype(FL_NO_LABEL);
     output_->value(text.c_str());
 

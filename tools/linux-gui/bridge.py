@@ -438,7 +438,7 @@ class Bridge:
                         parsed = None
                     modules[f"{directory.name}/{entry.name}"] = {
                         "sha256": hashlib.sha256(raw).hexdigest(), "json": parsed}
-        # LayerE's own appearance file beside the profiles (Tools > Appearance).
+        # LayerE's own appearance file beside the profiles (Tools > Options).
         appearance_file = self.profiles.parent / "editor-appearance.json"
         appearance = None
         if (appearance_file.is_file() and not appearance_file.is_symlink()

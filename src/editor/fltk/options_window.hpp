@@ -8,14 +8,11 @@
 
 #include <functional>
 
-class Fl_Box;
 class Fl_Button;
-class Fl_Check_Button;
 
 namespace layerc::editor {
 
 class EditorApp;
-// FLTK-dimmed labels belong to the deferred Disabled / Fill class.
 inline constexpr auto &options_painted_text = kit::form_hint_painted_text;
 
 class OptionsWindow final : public kit::DialogWindow {
@@ -24,20 +21,29 @@ public:
   using Applied = std::function<void(const EditorOptions &)>;
   using Failed = std::function<void(std::string_view)>;
 
+  // The explicit capability lets kit fixtures exercise the Windows group on Linux.
   OptionsWindow(const EditorOptions &initial, const EditorAppearance &appearance, int work_width,
-                Commit commit, Applied applied, Failed failed);
+                Commit commit, Applied applied, Failed failed,
+                bool behavior = editor_options_supported(), EditorApp *app = nullptr);
   void show() override;
   void hide() override;
   void refresh_capture_warning();
 
 private:
-  void enable_apply();
+  class Content;
+  void reset_draft();
+  void changed_option();
+  void customize();
   [[nodiscard]] bool apply();
 
-  Fl_Check_Button *visual_{}, *overlays_{}, *editor_{}, *updates_{};
-  Fl_Button *apply_{};
-  Fl_Box *capture_hint_{};
+  Content *content_{};
+  Fl_Button *ok_{}, *apply_{};
   std::string_view capture_warning_;
+  EditorApp *app_{};
+  EditorOptions saved_options_;
+  EditorAppearance saved_appearance_, draft_;
+  int saved_scale_{};
+  bool saved_advanced_{}, applying_{};
   Commit commit_;
   Applied applied_;
   Failed failed_;

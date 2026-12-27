@@ -271,10 +271,14 @@ void text_scale_startup_and_keys() {
     expect(shortcut(window, '0', FL_CTRL, zero) &&
                platform::read_editor_text_scale().value == 100 && matches_scale(1.0F) &&
                status == "Text size 100 %.", "Ctrl+0 persists 100 and restores the full baseline");
+    expect(shortcut(window, '-', FL_CTRL, minus) &&
+               platform::read_editor_text_scale().value == 90 && matches_scale(0.9F) &&
+               status == "Text size 90 %.", "Ctrl+Minus reaches 90 percent from the default");
     expect(static_cast<bool>(platform::write_editor_text_scale(115)), "seed a second sentinel");
     expect(shortcut(window, '-', FL_CTRL, minus) &&
-               platform::read_editor_text_scale().value == 115 && matches_scale(1.0F),
+               platform::read_editor_text_scale().value == 115 && matches_scale(0.9F),
            "Ctrl+Minus at the lower end is consumed without a write");
+    expect(shortcut(window, '0', FL_CTRL, zero) && matches_scale(1.0F), "reset returns to 100, not 90");
     expect(shortcut(window, '=', FL_CTRL | FL_SHIFT, plus) &&
                platform::read_editor_text_scale().value == 115 && matches_scale(1.15F) &&
                status == "Text size 115 %.", "Ctrl+Plus uses the persistent discrete scale, not FLTK zoom");
@@ -292,7 +296,7 @@ void text_scale_startup_and_keys() {
   editor::load_startup_text_scale();
   expect(editor::current_editor_text_scale() == 100 && matches_scale(1.0F),
          "an unsupported stored text size normalizes to 100 percent");
-  for (const int percent : {115, 130, 115, 100, 130, 100}) editor::kit::apply_text_scale(percent);
+  for (const int percent : {115, 130, 115, 100, 90, 130, 100}) editor::kit::apply_text_scale(percent);
   bool exact = true;
   for (int i = 0; i < Fl::screen_count(); ++i)
     exact = exact && Fl::screen_scale(i) == baseline[static_cast<std::size_t>(i)];
@@ -308,7 +312,7 @@ void wrapped_text_stays_inside_its_field() {
   const int previous = editor::current_editor_text_scale();
   std::string text;
   for (int i = 0; i < 60; ++i) text += "LayerE sends it on to a game. ";
-  for (const int percent : {100, 115, 130}) {
+  for (const int percent : editor::text_scale_choices) {
     editor::kit::apply_text_scale(percent);
     Fl_Double_Window window(700, 300, "Wrapped text fixture");
     Output output(0, 0, 600, 300);
@@ -335,7 +339,7 @@ void wrapped_text_stays_inside_its_field() {
   editor::kit::apply_text_scale(previous);
 }
 
-void options_preserves_view_text_scale() {
+void options_and_shortcuts_share_text_scale() {
   const SettingsFixture fixture;
   if (!expect(fixture.ready(), "isolate Options writes from real settings")) return;
   struct RestoreScale {
@@ -355,8 +359,9 @@ void options_preserves_view_text_scale() {
   auto *visual = dynamic_cast<Fl_Check_Button *>(child(options, "Enable &visual recognition"));
   auto *apply = child(options, "&Apply");
   auto *cancel = child(options, "Cancel");
-  expect(!child(options, "&Text size"), "Options no longer has a Text size control");
-  if (!expect(visual && apply && cancel, "mapped Options has the production controls")) return;
+  auto *scale = dynamic_cast<Fl_Choice *>(child(options, "&Text size"));
+  if (!expect(visual && apply && cancel && scale && scale->value() == 2,
+              "mapped Options selects the current 115 percent size")) return;
   const auto scales_are = [](int live, int persisted) {
     return editor::current_editor_text_scale() == live &&
            platform::read_editor_text_scale().value == static_cast<std::uint32_t>(persisted);
@@ -380,6 +385,17 @@ void options_preserves_view_text_scale() {
   expect(!options.shown() && scales_are(115, 130) &&
              platform::read_bool_setting(platform::BoolSetting::visual_recognition).value == false,
          "Cancel discards staged visual on and leaves both text sizes and stored visual off");
+
+  options.show();
+  scale->value(0);
+  scale->do_callback();
+  expect(apply->active() && scales_are(115, 130), "choosing 90 percent stages it without changing the desktop");
+  apply->do_callback();
+  expect(options.shown() && !apply->active() && scales_are(90, 90), "Apply saves and previews 90 percent");
+  scale->value(3);
+  scale->do_callback();
+  cancel->do_callback();
+  expect(!options.shown() && scales_are(90, 90) && scale->value() == 0, "Cancel keeps the last applied size");
 
   Fl_Double_Window document(220, 100, "Text size after Options");
   document.end();
@@ -446,7 +462,7 @@ int main(const int argc, char **argv) {
       LAYERC_TEST_CASE(capture_exclusion_failure_and_recovery),
       LAYERC_TEST_CASE(text_scale_startup_and_keys),
       LAYERC_TEST_CASE(wrapped_text_stays_inside_its_field),
-      LAYERC_TEST_CASE(options_preserves_view_text_scale),
+      LAYERC_TEST_CASE(options_and_shortcuts_share_text_scale),
       LAYERC_TEST_CASE(contrast_mapping_and_desktop_listener),
       LAYERC_TEST_CASE(appearance_contrast_theme_sets_floors_aside),
       LAYERC_TEST_CASE(appearance_contrast_theme_sets_fixed_ink_aside),

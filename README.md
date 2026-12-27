@@ -35,6 +35,9 @@ editor with the one Linux uses. The latest final release is 2.7.2. The version-t
 workflow publishes packages only after its Windows, Debian, and Flatpak gates
 pass. Publication does not expand the supported desktop matrix; dated evidence
 retains its stated scope.
+On Windows, click the LayerD notification icon once or activate it with the
+keyboard to open or raise LayerE. Right-click for the tray menu.
+
 Windows ZIP packaging starts LayerC via `layerd.exe` and also contains the
 `layerc.exe` launcher, whose self-updates remain OFF by default
 ([details](#windows-launcher-and-updates-v26b)). Physical Linux evidence and the

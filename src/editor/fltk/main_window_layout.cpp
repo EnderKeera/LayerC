@@ -125,7 +125,10 @@ MainMeasure MainMeasure::at(EditorApp &app, const int width, const int bar,
   if (shown(app.binding_page_->group()))
     m.bindings_h = section_gap +
                    measure(m.column_w, [&](RowFlow &f) { app.binding_page_->place(f); });
-  m.look_h = measure(m.column_w, [&](RowFlow &f) { app.panel_page_->place(f, !m.wide); });
+  // The look slot takes the division remainder. Even one pixel can decide
+  // whether the colour pairs or the check boxes share a row.
+  const int look_w = m.row_w - (m.wide ? 2 : m.two_columns ? 1 : 0) * (m.column_w + gap_main);
+  m.look_h = measure(look_w, [&](RowFlow &f) { app.panel_page_->place(f, !m.wide); });
 
   const int seen_h = m.visual_h + m.bindings_h;
   if (m.wide)
@@ -405,9 +408,10 @@ EditorWindow::Room EditorWindow::measure_room() {
   room.w = std::max(1, width - frame.left - frame.right);
   room.h = std::max(1, height - frame.top - frame.bottom);
   // Room for three slots even beside the widest sidebar.
-  const int wide_w = std::max(metric(Metric::preview_from),
-                              metric(Metric::margin) * 2 + metric(Metric::sidebar_max) +
-                                  metric(Metric::gap_main) * 3 + metric(Metric::slot_min) * 3);
+  const int wide_w = std::max(
+      metric(Metric::preview_from),
+      main_three_slot_width(metric(Metric::margin), metric(Metric::sidebar_max),
+                            metric(Metric::gap_main), metric(Metric::slot_min)));
   room.min_w = main_minimum_width(kit::scaled(main_client_min_width), stacked_height_, wide_w,
                                   room.w, room.h);
   room.min_h = std::min(room.h, kit::scaled(main_client_min_height));

@@ -108,7 +108,7 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         return self.act("activate", label, window=self.window(prefix)["id"])
 
     def show_advanced(self, label="advanced"):
-        """Show advanced-only fields once (View > Show advanced settings)."""
+        """Show advanced-only fields once (Ctrl+Shift+A)."""
         self.capture(label + "-start")
         self.basic_editor = self.window(EDITOR)
         self.focus(EDITOR, label + "-focus")
@@ -134,24 +134,33 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
                 editor["y"] + editor["height"] + bottom <= height)
 
     def advanced_round_trip(self, label):
-        """Advanced settings are shown: hide them and show them again."""
+        """Advanced settings are shown: hide them and show them again. The
+        window grows only when they need more height than it already has."""
         def same_place(editor, target):
             return all(abs(editor[key] - target[key]) <= 1
                        for key in ("x", "y", "width", "height"))
 
-        def grown(editor):
-            return editor["height"] > self.basic_editor["height"] and self.framed_on_screen(editor)
+        def fitted(editor):
+            return editor["height"] >= self.basic_editor["height"] and self.framed_on_screen(editor)
 
-        shown = self.editor_settles(grown, "advanced settings did not grow the window with its "
+        def controls(visible):
+            # Bindings is an advanced group, and this is its last control.
+            self.until(lambda nodes: (self.shown("button", "Add mouse", nodes) is not None) == visible,
+                       f"the advanced controls are {'not shown' if visible else 'still shown'}")
+
+        shown = self.editor_settles(fitted, "advanced settings did not keep the window's height, "
                                     "title bar and borders on screen", label + "-advanced")
+        controls(True)
         self.key("ctrl+shift+a", label + "-hide")
         self.editor_settles(lambda editor: same_place(editor, self.basic_editor),
                             f"hiding the advanced settings did not give back {self.basic_editor}",
                             label + "-basic")
+        controls(False)
         self.key("ctrl+shift+a", label + "-show")
-        self.editor_settles(lambda editor: grown(editor) and same_place(editor, shown),
+        self.editor_settles(lambda editor: fitted(editor) and same_place(editor, shown),
                             f"showing the advanced settings did not restore {shown} on screen",
                             label + "-again")
+        controls(True)
 
     # Accessibility tree ---------------------------------------------------
     def nodes(self):
@@ -621,17 +630,13 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
     def case_layout(self):
         self.focus(EDITOR, "layout-start")
         self.key("ctrl+1", "layout-top")
-        self.key("alt+v", "layout-view")
-        self.key("End", "layout-text-size")
-        self.key("Right", "layout-size-choices")
-        choices = [n for n in self.nodes() if n["role"] == "radio menu item" and n["showing"]]
-        check([n["name"] for n in choices] == ["100 %", "115 %", "130 %"] and
-              [n["name"] for n in choices if n.get("checked")] == ["100 %"],
-              f"unexpected text size choices: {choices}")
-        self.key("Down", "layout-size-next")
-        self.key("Return", "layout-size-accepted")
+        self.key("ctrl+minus", "layout-small")
+        check(self.text("Save / reload outcome") == "Text size 90 %.", "Ctrl+Minus did not reach 90 %")
+        check(self.framed_on_screen(self.window(EDITOR)), "90 % left the frame outside the desktop")
+        self.key("ctrl+0", "layout-default")
+        self.key("ctrl+plus", "layout-size-accepted")
         check(self.text("Save / reload outcome") == "Text size 115 %.",
-              "View did not apply the selected text size")
+              "Ctrl+Plus did not step from 100 % to 115 %")
         editor = self.window(EDITOR)
         width, height = self.shot["screen"]
         check(0 <= editor["x"] <= width - editor["width"] and
@@ -699,16 +704,22 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
                 f"maximized {maximized[0]}x{maximized[1]}; scaled {scaled[0]}x{scaled[1]} and back")
 
     def refresh_daemon(self, label):
-        self.menu_command("alt+t", "LayerD status", "s", label)
-        return self.text(DAEMON)
+        self.open_runtime_diagnostics(label)
+        status = self.diagnostics_text(self.nodes())
+        self.press("Close", label + "-close")
+        self.until(lambda n: not self.diagnostics_text(n), "Diagnostics did not close")
+        return status
 
     def case_daemon_reconnect(self):
         self.focus(EDITOR, "reconnect-focused")
         self.request("daemon_stop")
         self.capture("daemon-stopped")
-        offline = self.until(lambda n: "not running" in (self.refresh_daemon("daemon-refresh-down") or ""),
+        offline = self.until(lambda n: self.refresh_daemon("daemon-refresh-down").startswith("No snapshot yet."),
                              "stopped LayerD was not reported", seconds=8)
         del offline
+        # The snapshot also brings the main window's strip up to date.
+        self.until(lambda n: "not running" in self.find("text", DAEMON, n).get("text", ""),
+                   "the status strip kept the stopped LayerD")
         self.key("ctrl+2", "reconnect-cooldowns")
         self.type_into("spin button", "Duration (seconds)", "4.5", "offline-typed")
         outcome = self.save("saved-offline")
@@ -719,7 +730,9 @@ class Walk(AutomationWalk, VisualWalk, AutosaveWalk, RuntimeWalk, DeviceWalk, To
         self.request("daemon_start")
         self.capture("daemon-started")
         status = self.refresh_daemon("daemon-refresh-up")
-        check("not running" not in status and "LayerD" in status, f"restart not reported: {status!r}")
+        check("Capabilities:" in status and "LayerD" in status, f"restart not reported: {status!r}")
+        self.until(lambda n: (t := self.find("text", DAEMON, n).get("text", "")) and "not running" not in t,
+                   "the status strip missed the restarted LayerD")
         self.key("ctrl+2", "online-cooldowns")
         self.type_into("spin button", "Duration (seconds)", "5", "online-typed")
         online = self.save("saved-online")

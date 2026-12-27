@@ -62,7 +62,7 @@ EXPECTED = merge_cases(
     TOOLS_EXPECTED,
     PARITY_EXPECTED,
     {
-        "layout": "View exposes three text sizes and keeps the window on screen at 115 %; "
+        "layout": "Zoom keeps the window on screen at 90 % and 115 %; "
                   "corner drags grow the window and clamp it at the scaled minimum; "
                   "the content scrolls to its end and back to the profile while the "
                   "status strip below it stays in place; "

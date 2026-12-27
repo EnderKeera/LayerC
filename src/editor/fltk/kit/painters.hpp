@@ -44,6 +44,13 @@ struct PrimaryFills {
 [[nodiscard]] std::uint32_t painted_neutral_hover_fill(const ControlInk &ink);
 [[nodiscard]] std::uint32_t focus_ring_color(const ControlInk &ink, bool primary);
 
+// A line one unit thick. Below a scale of 1 (the 90 % text size) a unit can
+// cover no device pixel; the line then takes the next unit, or the previous one
+// when it is the trailing edge of its box, and so stays one pixel thick.
+void paint_rule(EditorBounds box, std::uint32_t color, bool trailing = false);
+// The outline of a box as four such lines. Editor code uses these instead of
+// fl_rect and fl_xyline, which drop or misplace edges below a scale of 1.
+void paint_rect(const EditorBounds &box, std::uint32_t color);
 void paint_control_box(const EditorBounds &box, std::uint32_t fill, std::uint32_t outline);
 void paint_control_outline(const EditorBounds &box, std::uint32_t outline);
 void paint_button(const EditorBounds &box, ControlState state, const ControlInk &ink);

@@ -1,7 +1,5 @@
 #include "fltk_kit_gallery_fixture.hpp"
-#ifdef _WIN32
 #include "options_window.hpp"
-#endif
 
 namespace layerc::test::gallery {
 struct GalleryHidCapture final : editor::HidBindingCapture {
@@ -317,22 +315,14 @@ void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::
     failure_dialog->hide();
     expect(item_failure.captured, "gallery captured the real overlay item refusal");
   }
-#ifndef _WIN32
-  Capture options{gallery, "OptionsUnavailable", "Linux restrictions with no editable options"};
-  Fl::add_timeout(0, Capture::modal, &options);
-  editor::show_text_dialog(owner, "Options — LayerE", editor::options_text());
-  Fl::remove_timeout(Capture::modal, &options);
-  expect(options.captured, "gallery captured the Linux Options information");
-#else
   {
     editor::OptionsWindow options({}, appearance, 0, {}, {}, {});
     options.show();
-    if (expect(options.shown(), "gallery opened the Windows Options dialog"))
-      gallery.page("Options", "production Windows options and hints with Apply initially disabled",
+    if (expect(options.shown(), "gallery opened the Options dialog"))
+      gallery.page("Options", "interface settings and supported behavior options with Apply initially disabled",
                    options.w(), options.h(), [&](auto &surface) { surface.draw(&options); });
     options.hide();
   }
-#endif
 
   editor::EditorApp app;
   // The isolated preview needs a draft, not the shell's autosave/status wiring.

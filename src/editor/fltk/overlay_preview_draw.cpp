@@ -1,6 +1,8 @@
 #include "overlay_preview_draw.hpp"
 
 #include "editor_color.hpp"
+#include "editor_geometry.hpp"
+#include "kit/painters.hpp"
 
 #include <FL/fl_draw.H>
 
@@ -119,7 +121,7 @@ void draw_overlay_paint(const OverlayPreviewPaint &paint, const int left,
       break;
     case OverlayPreviewOp::Kind::stroke:
       if (radius > 0) fl_rounded_rect(op_left, op_top, width, height, radius);
-      else fl_rect(op_left, op_top, width, height);
+      else kit::paint_rect({op_left, op_top, width, height}, op.rgb);
       break;
     case OverlayPreviewOp::Kind::text: {
       // Text shrinks with its bar. Below a readable size it would only smear

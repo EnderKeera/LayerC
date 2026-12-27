@@ -4,6 +4,7 @@
 #include "desktop_listener.hpp"
 #include "editor_app.hpp"
 #include "editor_style.hpp"
+#include "main_layout.hpp"
 #include "settings_store.hpp"
 #include "steady_timeout.hpp"
 #include "visual_status_listener.hpp"
@@ -23,6 +24,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <utility>
 
@@ -57,7 +59,10 @@ StartupSettings load_startup_settings() {
   return {std::move(appearance), capture.failed()};
 }
 
-void fit_initial_window(const HWND window) {
+} // namespace
+
+void fit_initial_window(Fl_Window &editor) {
+  const HWND window = fl_xid(&editor);
   MONITORINFO monitor{};
   monitor.cbSize = sizeof(monitor);
   RECT work{};
@@ -70,14 +75,22 @@ void fit_initial_window(const HWND window) {
   const int dpi = static_cast<int>(platform::native_window_dpi(window));
   const int work_width = static_cast<int>(work.right - work.left);
   const int work_height = static_cast<int>(work.bottom - work.top);
-  const int width = std::clamp(MulDiv(1210, dpi, USER_DEFAULT_SCREEN_DPI),
-                               1, std::max(1, work_width));
-  const int height = std::clamp(MulDiv(760, dpi, USER_DEFAULT_SCREEN_DPI),
-                                1, std::max(1, work_height));
+  const auto opening = main_opening_size();
+  const float scale = Fl::screen_scale(editor.screen_num());
+  // Not measured from the window: a minimized one has no client area.
+  RECT frame{0, 0, std::lround(static_cast<float>(opening.w) * scale),
+             std::lround(static_cast<float>(opening.h) * scale)};
+  AdjustWindowRectExForDpi(&frame, static_cast<DWORD>(GetWindowLongPtrW(window, GWL_STYLE)), FALSE,
+                           static_cast<DWORD>(GetWindowLongPtrW(window, GWL_EXSTYLE)),
+                           static_cast<UINT>(dpi));
+  const int width = std::clamp(static_cast<int>(frame.right - frame.left), 1, std::max(1, work_width));
+  const int height = std::clamp(static_cast<int>(frame.bottom - frame.top), 1, std::max(1, work_height));
   const int x = static_cast<int>(work.left) + std::max(0, (work_width - width) / 2);
   const int y = static_cast<int>(work.top) + std::max(0, (work_height - height) / 2);
   SetWindowPos(window, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
 }
+
+namespace {
 
 constexpr char editor_already_open_elsewhere[] =
     "Another LayerC editor is already open, but not from this folder.\n"
@@ -174,7 +187,7 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   const HWND handle = fl_xid(window);
   if (handle == nullptr) return 1;
   const auto open_at_first_size = [&] {
-    fit_initial_window(handle);
+    fit_initial_window(*window);
     // The first size is only a minimum: advanced settings need more height.
     app.fit_main();
   };

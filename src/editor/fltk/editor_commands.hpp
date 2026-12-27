@@ -25,7 +25,7 @@ enum class EditorCommand {
   add_panel, delete_panel, panel_colors, position,
   profile_page, cooldown_page, binding_page, panel_page, visual_page,
   advanced_view,
-  options, appearance, automation, tasks, refresh, diagnostics, shortcuts_help, about,
+  options, automation, tasks, diagnostics, shortcuts_help, about,
   count
 };
 
@@ -86,7 +86,7 @@ struct EditorListShortcut {
 [[nodiscard]] bool command_enabled(const EditorApp &app, EditorCommand command);
 // Runs the command when it is enabled; a disabled command is a no-op.
 void run_command(EditorApp &app, EditorCommand command);
-enum class ShortcutGroup { menus, file, edit, list, field_or_preview, view_tools_help };
+enum class ShortcutGroup { sections, zoom, list, field_or_preview };
 
 struct ShortcutHelpRow {
   ShortcutGroup group;

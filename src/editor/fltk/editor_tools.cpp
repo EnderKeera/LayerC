@@ -226,7 +226,6 @@ std::optional<PanelColorValues> edit_panel_colors(Fl_Window &owner, const PanelC
   return result.colors;
 }
 
-const char *options_text() { return editor_options_text(); }
 
 void EditorApp::load_appearance(std::optional<AppearanceLoad> startup_appearance) {
   auto loaded = startup_appearance ? std::move(*startup_appearance) : load_platform_appearance();

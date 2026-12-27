@@ -18,6 +18,22 @@
 #include <string_view>
 
 namespace layerc::daemon {
+namespace {
+// Version 4 reports activation separately from raw mouse messages.
+constexpr bool activates_editor(const UINT event) {
+  return event == NIN_SELECT || event == NIN_KEYSELECT;
+}
+// Each click of a double-click, and Enter twice, reports an activation.
+constexpr bool repeats_activation(const std::optional<ULONGLONG> last, const ULONGLONG now,
+                                  const UINT double_click) {
+  return last && now - *last < double_click;
+}
+static_assert(!repeats_activation(std::nullopt, 100, 500) && repeats_activation(100, 599, 500) &&
+              !repeats_activation(100, 600, 500));
+static_assert(activates_editor(NIN_SELECT) && activates_editor(NIN_KEYSELECT));
+static_assert(!activates_editor(WM_LBUTTONUP) && !activates_editor(WM_LBUTTONDBLCLK) &&
+              !activates_editor(WM_CONTEXTMENU) && !activates_editor(WM_RBUTTONUP));
+} // namespace
 
 int DaemonApp::run(const HINSTANCE instance, const int show_command) {
   (void)show_command;
@@ -302,7 +318,10 @@ LRESULT DaemonApp::dispatch_message(const HWND window, const UINT message,
   case tray_message:
     if (LOWORD(lparam) == WM_CONTEXTMENU || LOWORD(lparam) == WM_RBUTTONUP) {
       show_tray_menu();
-    } else if (LOWORD(lparam) == WM_LBUTTONDBLCLK) {
+    } else if (const auto now = GetTickCount64();
+               activates_editor(LOWORD(lparam)) &&
+               !repeats_activation(tray_activated_, now, GetDoubleClickTime())) {
+      tray_activated_ = now;
       launch_editor();
     }
     return 0;

@@ -6,6 +6,7 @@
 #include "layerc/platform/win32_handle.hpp"
 #include "layerc/runtime/daemon_kernel.hpp"
 
+#include <optional>
 #include <string>
 
 #include <shellapi.h>
@@ -85,6 +86,7 @@ private:
   layerc::platform::OwnedHandle reload_event_;
   layerc::platform::OwnedHandle settings_reload_event_;
   bool shutting_down_{};
+  std::optional<ULONGLONG> tray_activated_; // GetTickCount64 of the last one that counted
   layerc::runtime::DaemonKernel runtime_kernel_;
 };
 

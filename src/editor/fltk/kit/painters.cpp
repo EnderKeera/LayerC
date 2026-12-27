@@ -5,8 +5,12 @@
 #include "editor_style.hpp"
 #include "kit/metrics.hpp"
 
+#include <FL/Fl_Graphics_Driver.H>
+#include <FL/fl_config.h>
 #include <FL/fl_draw.H>
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 
 namespace layerc::editor::kit {
 namespace {
@@ -15,10 +19,20 @@ void paint_fill(const EditorBounds &box, const std::uint32_t fill) {
   fl_rectf(box.x, box.y, box.width, box.height, fl_of(fill));
 }
 
+// The device pixel where fl_rectf puts a logical edge: Cairo rounds, the GDI
+// and Xlib drivers truncate.
+int device_edge(const int logical, const float scale) {
+#ifdef FLTK_USE_CAIRO
+  return static_cast<int>(std::ceil(std::round(logical * static_cast<double>(scale) * 256.0) / 256.0 - 0.5));
+#else
+  const int edge = static_cast<int>(static_cast<float>(std::abs(logical)) * scale + 0.001F);
+  return logical < 0 ? -edge : edge;
+#endif
+}
+
 void paint_outline(const EditorBounds &box, const std::uint32_t color, const int width) {
-  fl_color(fl_of(color));
   for (int inset = 0; inset < width && 2 * inset < std::min(box.width, box.height); ++inset)
-    fl_rect(box.x + inset, box.y + inset, box.width - 2 * inset, box.height - 2 * inset);
+    paint_rect({box.x + inset, box.y + inset, box.width - 2 * inset, box.height - 2 * inset}, color);
 }
 
 RoleColors control_role_colors(const EditorAppearance &appearance,
@@ -128,6 +142,32 @@ std::uint32_t neutral_button_hover_fill(const EditorAppearance &appearance,
 
 std::uint32_t focus_ring_color(const ControlInk &ink, const bool primary) {
   return primary ? ink.primary_focus : ink.accent;
+}
+
+void paint_rule(EditorBounds box, const std::uint32_t color, const bool trailing) {
+  const float scale = fl_graphics_driver->scale();
+  const auto cover = [&](int &start, int &length) {
+    if (length != 1 || device_edge(start, scale) != device_edge(start + 1, scale)) return;
+    if (trailing) --start;
+    length = 2;
+  };
+  if (scale < 1.0F) {
+    cover(box.x, box.width);
+    cover(box.y, box.height);
+  }
+  paint_fill(box, color);
+}
+
+void paint_rect(const EditorBounds &box, const std::uint32_t color) {
+  if (box.width <= 0 || box.height <= 0) return;
+  if (fl_graphics_driver->scale() >= 1.0F) {
+    fl_rect(box.x, box.y, box.width, box.height, fl_of(color));
+    return;
+  }
+  paint_rule({box.x, box.y, box.width, 1}, color);
+  paint_rule({box.x, box.y, 1, box.height}, color);
+  paint_rule({box.x, box.y + box.height - 1, box.width, 1}, color, true);
+  paint_rule({box.x + box.width - 1, box.y, 1, box.height}, color, true);
 }
 
 void paint_control_box(const EditorBounds &box, const std::uint32_t fill,

@@ -21,7 +21,6 @@ edit_panel_colors(Fl_Window &owner, const PanelColorValues &current,
                   std::string location, bool show_text);
 
 // The Options dialog body, owned here so the command table stays data-only.
-[[nodiscard]] const char *options_text();
 
 
 } // namespace layerc::editor

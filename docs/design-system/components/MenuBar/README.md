@@ -1,8 +1,8 @@
 # MenuBar
 
-A `background` strip with a 1 px `divider` line along its bottom: File, Edit, View, Tools, Help. A title under the pointer takes `button_hover`.
+A `background` strip with a 1 px `divider` line along its bottom: File, Edit, Tools, Help. A title under the pointer takes `button_hover`.
 
-- **The menus:** File, Edit, View, Tools, Help, each command in one of them; Menus lists their contents and the context menus. Sentence case throughout.
+- **The menus:** File, Edit, Tools, Help, each command in one of them; Menus lists their contents and the context menus. Sentence case throughout.
 - **Shortcuts** sit right-aligned in each item, in `secondary`.
 - **What the keyboard acts on** also takes a 1 px `accent` outline, in every theme: the open menu's title, a title in keyboard mode, and the current item of an open menu, which the pointer and the arrow keys share. `button_hover` is 1.4:1 on `background`, too little to follow by keyboard; the outline is at least 3:1 on both fills in every preset. A check mark says that a setting is on, never that its row is current.
 - **System and contrast themes:** hover draws an `accent` outline and keeps the fill unless System has an authored Hover.

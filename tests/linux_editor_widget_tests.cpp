@@ -537,6 +537,8 @@ void context_rows_and_fixed_menu_geometry() {
          "page groups lie inside the content with empty labels and no overlap");
   auto &bar = editor::EditorAppTestAccess::menus(app)->bar();
   auto &window = editor::EditorAppTestAccess::window(app);
+  // The basic controls fit a window this short; the advanced ones scroll.
+  app.set_advanced_shown(true);
   const int width = editor::kit::scaled(1000);
   const int height = editor::kit::scaled(600);
   window.size(width, height);
@@ -834,16 +836,14 @@ void advanced_view_toggle_contracts() {
   auto *menus = editor::EditorAppTestAccess::menus(app);
   auto *code = editor::EditorAppTestAccess::key_code(app);
   expect(!code->visible_r(), "scan code is hidden before enabling the advanced bindings");
-  activate_menu(menus->bar(), "&View/Show &advanced settings");
-  expect(app.advanced_shown(), "the menu shows advanced settings");
+  expect(menus->shortcut('a', FL_CTRL | FL_SHIFT) && app.advanced_shown(),
+         "Ctrl+Shift+A shows advanced settings without a View menu");
   expect(isolated.visible_r(), "isolate capture appears with advanced settings");
   expect(menus->shortcut('3', FL_CTRL), "Ctrl+3 focuses the bindings page through the shortcut");
   const auto *bindings = editor::EditorAppTestAccess::binding_tab(app);
   expect(code->visible_r() && code->active_r() && Fl::focus() && bindings->contains(Fl::focus()),
          "the Ctrl+3 shortcut moves focus into the group with the scan code available");
-  const int index = menus->bar().find_index("&View/Show &advanced settings");
-  expect(index >= 0 && (menus->bar().menu()[index].flags & FL_MENU_VALUE) != 0,
-         "the menu item follows the advanced view");
+  expect(!menus->bar().find_item("&View"), "Options is the only settings menu entry");
   tab(app, editor::EditorAppTestAccess::profile_tab(app));
   expect(profile_id->visible_r() && window_class->visible_r() && window_title->visible_r(),
          "profile matching fields return when shown");
@@ -863,8 +863,6 @@ void advanced_view_toggle_contracts() {
   expect(panel_fields_hidden() &&
              app.session.document().profile().panels.front().anchor_x == hidden_anchor,
          "hiding panel fields keeps the panel's anchor");
-  expect((menus->bar().menu()[index].flags & FL_MENU_VALUE) == 0,
-         "the menu item unchecks when advanced settings hide");
   editor::EditorAppTestAccess::window(app).hide();
 }
 

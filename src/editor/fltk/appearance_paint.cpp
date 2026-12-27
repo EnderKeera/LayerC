@@ -67,6 +67,8 @@ std::optional<EditorRole> role_of(Fl_Widget *widget, const Fl_Widget *sidebar,
   if (widget == sidebar) return EditorRole::sidebar;
   if (widget == preview) return EditorRole::preview;
   if (dynamic_cast<Fl_Menu_Bar *>(widget)) return EditorRole::toolbar;
+  // Selectable prose belongs to the dialog, unlike a status readout.
+  if (dynamic_cast<DialogProse *>(widget)) return EditorRole::window;
   if (dynamic_cast<Fl_Output *>(widget)) return EditorRole::status;
   if (dynamic_cast<Fl_Input_ *>(widget) || dynamic_cast<Fl_Choice *>(widget)) return EditorRole::edit;
   if (const auto *list = dynamic_cast<const kit::ListBrowser *>(widget)) return list->appearance_role();
@@ -106,7 +108,10 @@ RoleColors system_role_colors(const EditorRole role, const bool input_field) {
 }
 
 RoleColors system_colors(Fl_Widget *widget, const EditorRole role) {
-  return system_role_colors(role, dynamic_cast<Fl_Input_ *>(widget) != nullptr);
+  auto colors = system_role_colors(role, dynamic_cast<Fl_Input_ *>(widget) != nullptr);
+  // The window role's selection is its own fill, which would hide a text highlight.
+  if (dynamic_cast<DialogProse *>(widget)) colors.selection = rgb_of(FL_SELECTION_COLOR);
+  return colors;
 }
 
 } // namespace

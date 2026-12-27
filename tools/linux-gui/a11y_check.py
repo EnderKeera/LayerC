@@ -121,13 +121,13 @@ def main():
             [n.name for n in walk(frame) if n.getRoleName() == "label" and
              state(n, pyatspi.STATE_SHOWING)]) is None, "no accessibility fault shown")
         menus = children(find("Main menu", "menu bar"))
-        assert [m.name for m in menus] == ["File", "Edit", "View", "Tools", "Help"]
-        file_menu, edit_menu, view_menu, tools_menu, _ = menus
-        assert [m.name for m in children(view_menu)] == ["Show advanced settings", "Text size"]
+        assert [m.name for m in menus] == ["File", "Edit", "Tools", "Help"]
+        file_menu, edit_menu, tools_menu, _ = menus
         find("Import pack or JSON...", "menu item", file_menu)
         find("Export JSON...", "menu item", file_menu)
         find("Split grouped bars", "menu item", edit_menu)
-        find("LayerD status", "menu item", tools_menu)
+        find("Options...", "menu item", tools_menu)
+        find("Runtime diagnostics...", "menu item", tools_menu)
         save_item = find("Save", "menu item")
         assert "<Control>s" in save_item.queryAction().getKeyBinding(0)
         checks.append("menu bar, items and Ctrl+S keybinding exported")

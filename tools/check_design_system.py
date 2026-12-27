@@ -130,7 +130,9 @@ def check_source(path: Path, text: str) -> list[Violation]:
             continue  # Protocol keys and include paths are not UI prose.
         found.extend(check_text(path, number, literal))
         context = "\n".join(lines[max(0, number - 3):number - 1] + [lines[number - 1].split('"', 1)[0]])
-        menu_path = re.match(r"&?(?:File|Edit|View|Tools|Help|Panels|Cooldowns|Bindings)/", literal)
+        if re.match(r"&?View/|&?Tools/(?:Appearance\.\.\.|LayerD status)$", literal.replace("&", "")):
+            found.append(Violation(path, number, "menu-home", "Use Tools > Options or Runtime diagnostics"))
+        menu_path = re.match(r"&?(?:File|Edit|Tools|Help|Panels|Cooldowns|Bindings)/", literal)
         menu_call = re.search(r"\b(?:AppendMenu[AW]?|InsertMenu[AW]?)\s*\([^;]*$", context)
         if menu_path or menu_call:
             for part in literal.split("/"):

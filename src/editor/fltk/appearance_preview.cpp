@@ -23,7 +23,7 @@ namespace {
 using kit::Metric;
 using kit::metric;
 
-constexpr std::array menu_titles{"File", "Edit", "View", "Tools", "Help"};
+constexpr std::array menu_titles{"File", "Edit", "Tools", "Help"};
 constexpr std::array profile_rows{"Arena", "Raid"};
 constexpr std::array button_labels{"Save", "Browse...", "Remove"};
 constexpr const char *field_label = "Profile name";
@@ -224,8 +224,8 @@ void AppearancePreview::draw() {
   const auto status = kit::control_ink(EditorRole::status);
   fl_rectf(layout.status.x, layout.status.y, layout.status.width, layout.status.height,
            kit::fl_of(status.fill));
-  fl_rectf(layout.status.x, layout.status.y, layout.status.width, metric(Metric::outline),
-           kit::fl_of(status.divider));
+  kit::paint_rule({layout.status.x, layout.status.y, layout.status.width, metric(Metric::outline)},
+                  status.divider);
   const int glyph = metric(Metric::status_glyph);
   kit::paint_status_glyph(StatusKind::success, layout.status.x + gap,
                           layout.status.y + (layout.status.height - glyph) / 2);

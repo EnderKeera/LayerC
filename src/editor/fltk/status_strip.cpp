@@ -84,8 +84,7 @@ void StripStatus::draw() {
   fl_push_clip(x(), y(), w(), h());
   fl_color(color());
   fl_rectf(x(), y(), w(), h());
-  fl_color(kit::fl_of(current_editor_tokens().divider));
-  fl_xyline(x(), y(), x() + w() - 1);
+  kit::paint_rule({x(), y(), w(), 1}, current_editor_tokens().divider);
   fl_font(textfont(), FL_NORMAL_SIZE);
   const int glyph = metric(Metric::status_glyph);
   const auto paint = [&](const StripState &state, const int left, const int width) {
@@ -182,7 +181,7 @@ void StatusPane::build() {
   daemon_status_ =
       new StripStatus("LayerD status and capability faults", StripStatus::Edge::right);
   accessibility::set_accessible_description(*daemon_status_,
-                                            "Tools > LayerD status checks it again");
+                                            "Open Tools > Runtime diagnostics for a fresh snapshot");
 }
 
 int StatusPane::height_for(const int width) const {
