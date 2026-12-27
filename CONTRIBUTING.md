@@ -121,6 +121,12 @@ for exact contracts.
 
 - Use C++20 and keep MSVC/GCC/MinGW builds warning-free with the flags configured
   by CMake.
+- C++ and Python use one 100-column format, defined in `.clang-format` and
+  `ruff.toml` and checked in CI. Install the pinned formatters with
+  `python -m pip install --require-hashes -r tools/format-requirements.txt`,
+  then run `python tools/check_format.py --fix`. To skip the commit that
+  introduced the format, run
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 - Keep translation units focused and around 1000 lines or less.
 - Prefer `optional`/`variant`, typed `*Error` values, and `[[nodiscard]]` for
   fallible returns.
@@ -148,7 +154,7 @@ and manual dispatch; a newer push to a pull request cancels its older run.
 
 | Job | Gate |
 | --- | --- |
-| `workflow-lint` | `actionlint` over every workflow; design-system checker and planted-violation tests (`tools/check_design_system.py`, `tools/tests/test_design_system.py`); editor file-chooser ownership validation (`tools/tests/test_editor_file_chooser.py`) |
+| `workflow-lint` | `actionlint` over every workflow; C++ and Python formatting (`tools/check_format.py`); design-system checker and planted-violation tests (`tools/check_design_system.py`, `tools/tests/test_design_system.py`); editor file-chooser ownership validation (`tools/tests/test_editor_file_chooser.py`) |
 | `windows-msvc` | [`build-package`](.github/actions/build-package/action.yml): `ci` preset (Ninja, sccache, unity), CTest with registration/JUnit policy, `tests/update_release_tests.py` with disposable keys against the built `layerc_manifest.exe` and `layerc_verify_update.exe` (its receipt names both files, their SHA-256 and the commit; no secret is read), `benchmark_v22`, `benchmark_v23`, install, ZIP, its exact program and runtime set and the libraries those files import ([`windows_package_check.py`](tools/windows_package_check.py)), artifacts |
 | `windows-analyze` | Non-unity Release build with MSVC `/analyze` for every LayerC target (compile-time only) |
 | `linux` | [`tools/ci-linux.sh`](tools/ci-linux.sh) in digest-pinned `debian:stable` and `ubuntu:24.04`: headless and required Xvfb suites, installed-binary smoke with private XDG roots, commit-bound evidence. `debian:stable` also requires the `editor` gate, installed-editor smoke and the `.deb` build/install/remove (`--editor required --package required`); `ubuntu:24.04` also requires the `editor` gate and installed-editor smoke with the pinned FLTK 1.4.5 (Ubuntu ships FLTK 1.3), without the `.deb` (`--editor required --package off`). Both record and require a hybrid X11/Wayland FLTK for the X11 editor gate. Separately, both require `--wayland required`: headless sway, private-bus and GJS fixtures, not physical compositor qualification |

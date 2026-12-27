@@ -26,6 +26,12 @@ jobs:
           persist-credentials: false
       - name: Validate GitHub Actions workflows
         uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
+      - name: Check formatting
+        run: |
+          python3 -m venv "$RUNNER_TEMP/format"
+          "$RUNNER_TEMP/format/bin/pip" install --quiet --disable-pip-version-check \
+            --only-binary :all: --require-hashes -r tools/format-requirements.txt
+          "$RUNNER_TEMP/format/bin/python" tools/check_format.py
       - name: Validate editor design system
         run: |
           python3 tools/tests/test_design_system.py
