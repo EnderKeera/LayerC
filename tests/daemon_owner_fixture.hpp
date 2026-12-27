@@ -43,6 +43,10 @@ struct LiveEditHostTestAccess {
     host.session_->last_heartbeat = layerc::core::MonotonicClock::now() -
         layerc::core::live_edit_lease - layerc::core::Milliseconds{1};
   }
+  static void renew_lease(LiveEditHost &host) {
+    if (host.session_)
+      host.session_->last_heartbeat = layerc::core::MonotonicClock::now();
+  }
   static auto &channel(LiveEditHost &host) { return *host.channel_; }
 };
 

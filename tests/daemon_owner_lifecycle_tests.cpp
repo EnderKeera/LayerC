@@ -107,11 +107,21 @@ void open_menu_beside(const bool disconnects) {
     return;
 
   MenuHost host;
+  const MessageWindow owner;
+  const HMENU menu = CreatePopupMenu();
   bool ended_while_open{};
   bool left_while_open{};
   bool stall_seen_while_open{};
   host.maintain = [&] {
-    if (disconnects) client.reset();
+    if (disconnects) {
+      // Only the disconnect may end the session, not its lease.
+      LiveEditHostTestAccess::renew_lease(fixture.live);
+      client.reset();
+    }
+    // One right-click can ask for the menu twice.
+    if (host.open)
+      track_menu(menu, TPM_RIGHTBUTTON, {}, owner.handle,
+                 MenuHost::maintenance_id, host.open);
     fixture.captures.maintain();
     fixture.live.poll();
     if (!host.open) return;
@@ -121,8 +131,6 @@ void open_menu_beside(const bool disconnects) {
       stall_seen_while_open |=
           worker->status().last_error.find("no progress") != std::string::npos;
   };
-  const MessageWindow owner;
-  const HMENU menu = CreatePopupMenu();
   if (!expect(owner.handle && menu &&
                   AppendMenuW(menu, MF_STRING, 1, L"Exit") != FALSE,
               "the menu fixture exists"))
@@ -300,9 +308,12 @@ void retired_profiles_take_their_state_along() {
   }
 }
 
+namespace {
+
 // The profile is deleted and stored again before the daemon reloads, so the
-// reload finds the same id at the same path.
-void recreated_profiles_start_over() {
+// reload finds the same id at the same path. An editor save names a profile that
+// the daemon has not scanned yet by its case-folded key.
+void recreated_profile_starts_over(const bool first_seen_by_save) {
   using layerc::core::AutomationValue;
   TempDirectory temp("LayerC-owner-recreated");
   const ScopedEnvironment store_root("LAYERC_PROFILE_DIR", temp.path());
@@ -332,7 +343,11 @@ void recreated_profiles_start_over() {
                   .ok(),
               "the profile has stored state"))
     return;
-  coordinator.reload_profiles();
+  if (first_seen_by_save)
+    coordinator.apply_profile_update(layerc::platform::canonical_profile_key(path),
+                                     stored_profile("recreated"), {});
+  else
+    coordinator.reload_profiles();
   (void)fixture.automation.reconcile({});
   if (!expect(count_is(40), "the session starts from the stored state") ||
       !expect(layerc::platform::commit_profile_transaction(
@@ -350,6 +365,13 @@ void recreated_profiles_start_over() {
   expect(count_is(0) && fixture.automation.persistence().pending_count() == 0 &&
              !std::filesystem::exists(layerc::platform::automation_state_path(path)),
          "the new profile does not get the deleted values");
+}
+
+} // namespace
+
+void recreated_profiles_start_over() {
+  recreated_profile_starts_over(false);
+  recreated_profile_starts_over(true);
 }
 
 } // namespace layerc::test::daemon_owner

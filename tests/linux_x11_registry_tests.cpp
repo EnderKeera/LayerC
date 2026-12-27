@@ -99,6 +99,16 @@ std::string automation_status_response(
       .response;
 }
 
+// A directory in place of stored state makes writes fail. The state itself is
+// kept aside: state that is gone would mean that its profile was deleted.
+std::filesystem::path held_state(const std::filesystem::path &state) {
+  return state.string() + ".held";
+}
+void restore_state(const std::filesystem::path &state, std::error_code &error) {
+  std::filesystem::remove(state, error);
+  if (!error) std::filesystem::rename(held_state(state), state, error);
+}
+
 void test_registry_automation_only_and_health() {
   using layerc::test::expect;
   layerc::test::TempDirectory temp{"layerc-x11-registry"};
@@ -252,7 +262,7 @@ void test_registry_automation_only_and_health() {
   // automation timer/service alive until the durable write succeeds.
   (void)input_registry.sessions().front().feed(
       press, input_now + std::chrono::milliseconds{12'001});
-  std::filesystem::remove(state_path, error);
+  std::filesystem::rename(state_path, held_state(state_path), error);
   if (!expect(!error, "stored state can be removed for the final fault"))
     return;
   std::filesystem::create_directories(state_path, error);
@@ -295,7 +305,7 @@ void test_registry_automation_only_and_health() {
              input_registry.automation_persistence().pending_count() == 1 &&
              replaced.variables.at("count") == AutomationValue(std::int64_t{2}),
          "a same-path replacement continues from the unsaved values");
-  std::filesystem::remove(state_path, error);
+  restore_state(state_path, error);
   if (!expect(!error, "retired checkpoint fault is removed")) return;
   const auto retry_now = retiring_now + std::chrono::milliseconds{2'200};
   expect(!input_registry.poll_automation(retry_now) &&
@@ -326,7 +336,7 @@ void test_registry_automation_only_and_health() {
   // completing that retry returns the automation service to idle.
   const auto final_now = retry_now + std::chrono::milliseconds{1'200};
   (void)input_registry.sessions().front().feed(press, final_now);
-  std::filesystem::remove(state_path, error);
+  std::filesystem::rename(state_path, held_state(state_path), error);
   if (!expect(!error, "state can be removed for the final idle retry"))
     return;
   std::filesystem::create_directories(state_path, error);
@@ -339,7 +349,7 @@ void test_registry_automation_only_and_health() {
                  input_registry.session_requests(), false)
                      .consumers(layerc::runtime::Capability::automation) == 1,
          "removed profile retains automation demand for the final write");
-  std::filesystem::remove(state_path, error);
+  restore_state(state_path, error);
   if (!expect(!error, "idle retry fault is removed")) return;
   expect(input_registry.poll_automation(
              final_now + std::chrono::milliseconds{1'100}) &&
@@ -527,7 +537,7 @@ void test_registry_fresh_admission_state() {
   (void)registry.sessions().front().feed(press, MonotonicClock::now());
   const auto state_path = layerc::platform::automation_state_path(source.path);
   std::error_code error;
-  std::filesystem::remove(state_path, error);
+  std::filesystem::rename(state_path, held_state(state_path), error);
   if (!expect(!error, "readmission state can be faulted")) return;
   std::filesystem::create_directories(state_path, error);
   if (!expect(!error, "readmission checkpoint fault is installed")) return;
@@ -540,7 +550,7 @@ void test_registry_fresh_admission_state() {
              registry.automation_persistence().pending_count() == 1,
          "a readmission continues from the pending predecessor's values");
   registry.refresh({});
-  std::filesystem::remove(state_path, error);
+  restore_state(state_path, error);
   if (!expect(!error, "readmission checkpoint fault is removed")) return;
   const auto retry_now = MonotonicClock::now() + std::chrono::milliseconds{1'100};
   expect(registry.poll_automation(retry_now) && registry.session_count() == 0 &&

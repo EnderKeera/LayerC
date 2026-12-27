@@ -108,15 +108,25 @@ AutomationPersistence::checkpoint(const layerc::core::TimePoint now,
   std::vector<std::filesystem::path> saved;
   for (auto &[path, entry] : entries_) {
     if (only != nullptr && path != *only) continue;
+    // Deleting the profile or its automation deletes these values too.
+    const auto retire = [&entry] {
+      entry.due.reset();
+      entry.checkpoint_error.reset();
+      entry.state_load_error.reset();
+      entry.retired = true;
+    };
+    // The stored state went with its profile. A write now would hand these
+    // values to the profile that has taken its place.
+    if (entry.stored && entry.due.has_value() && (force || now >= *entry.due) &&
+        !state_stored(path)) {
+      retire();
+      continue;
+    }
     const auto written = checkpoint_automation_state(
         path, entry.profile, entry.values, entry.due, now, force);
     if (const auto *error = std::get_if<ProfileWriteError>(&written)) {
-      // Deleting the profile or its automation deletes these values too.
       if (*error == ProfileWriteError::owner_retired) {
-        entry.due.reset();
-        entry.checkpoint_error.reset();
-        entry.state_load_error.reset();
-        entry.retired = true;
+        retire();
         continue;
       }
       entry.checkpoint_error = std::string("automation checkpoint failed (") +

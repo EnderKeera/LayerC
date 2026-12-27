@@ -284,6 +284,9 @@ void test_missed_deletion_starts_over() {
     expect(owner.forget_replaced().empty() && owner.find(store.path) != nullptr,
            "a reload keeps the values of a profile that is still stored");
     if (!store.remove() || !store.save()) return;
+    // A write that falls due before the reload must not hide the deletion.
+    expect(owner.checkpoint(start + 5s).empty() && !store.has_state(),
+           "unsaved values are not written into the new profile");
     expect(owner.forget_replaced() ==
                    std::vector<std::filesystem::path>{store.path} &&
                owner.find(store.path) == nullptr && owner.pending_count() == 0,

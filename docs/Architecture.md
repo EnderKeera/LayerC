@@ -203,9 +203,9 @@ flowchart TB
   an interruption before the journal exists leaves none behind.
 - Automation state belongs to a profile id, not to a path. A state write needs
   the stored profile with that id and an active automation module; otherwise the
-  unsaved values are dropped. If stored state is gone at a reload, its profile
-  was deleted: a profile with the same id at that path starts a new session with
-  default values.
+  unsaved values are dropped. If stored state is gone, its profile was deleted:
+  the running session writes nothing more, and at the next reload a profile with
+  the same id at that path starts a new session with default values.
 - Pack export reads each profile's files once, under the writer lock, and passes
   the finished archive through the importer's checks before publishing it.
 - Profiles move between platforms only as validated JSON or deterministic

@@ -101,10 +101,13 @@ private:
   UINT_PTR id_;
 };
 
-// Shows a popup menu and returns once it closes; `open` is set meanwhile.
+// Shows a popup menu and returns once it closes; `open` is set meanwhile. A
+// call from inside the open menu does nothing: one right-click can request the
+// menu twice, and the second request must not end the first one's maintenance.
 inline void track_menu(const HMENU menu, const UINT flags, const POINT at,
                        const HWND owner, const UINT_PTR maintenance_timer,
                        bool &open) noexcept {
+  if (open) return;
   const ModalMaintenance maintenance(owner, maintenance_timer);
   open = true;
   TrackPopupMenu(menu, flags, at.x, at.y, 0, owner, nullptr);

@@ -367,8 +367,8 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPWSTR tail, _In_ i
     guard.reset();
     if (start_process(paths->launcher, arguments)) return 0;
     show_error(L"The installed LayerC could not be started:\n" + paths->launcher.wstring() +
-               L"\n\nTo replace it, run this download with --uninstall, choose No to keep "
-               L"your profiles, and then start the download again.");
+               L"\n\nIf that file is damaged, delete it and start this download again. "
+               L"Your profiles and the installed version are kept.");
     return 1;
   }
   if (!installed && !install_self(*paths)) {

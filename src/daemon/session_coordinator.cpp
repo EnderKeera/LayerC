@@ -159,9 +159,10 @@ void SessionCoordinator::reconcile_profile_sources(std::vector<ProfileSource> lo
   loaded = dedupe_sources(std::move(loaded));
   advance_source_revisions(loaded, session_registry_.sources);
   auto recreate_keys = compute_recreate_keys(loaded, session_registry_.sources);
+  // By key: a profile first seen through an editor save has its path in the
+  // key's spelling until the directory is scanned.
   for (const auto &path : automation_runtime_host_.persistence().forget_replaced())
-    for (const auto &source : loaded)
-      if (source.path == path) recreate_keys.push_back(source.key);
+    recreate_keys.push_back(layerc::platform::canonical_profile_key(path));
 
   const auto should_recreate = [&](const std::string &key) {
     return std::ranges::find(recreate_keys, key) != recreate_keys.end();
