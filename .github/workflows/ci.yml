@@ -4,7 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly run that also analyzes the tests and catches runner-image changes.
+  schedule:
+    - cron: "23 4 * * 1"
   workflow_dispatch:
+    inputs:
+      analyze_tests:
+        description: Run MSVC analysis on the tests as well
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -98,6 +106,10 @@ jobs:
     runs-on: windows-2022
     # Allow cold /analyze builds and the serial memory-recovery retry to finish.
     timeout-minutes: 60
+    env:
+      # Every run analyzes the product. The tests take as long again, so only
+      # the weekly run and a dispatch that asks for them include them.
+      ANALYZE_TESTS: ${{ (github.event_name == 'schedule' || inputs.analyze_tests) && 'ON' || 'OFF' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -112,7 +124,7 @@ jobs:
           cmake -S . -B build/analyze -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_UNITY_BUILD=OFF
-          -DLAYERC_BUILD_TESTS=ON
+          "-DLAYERC_BUILD_TESTS=$env:ANALYZE_TESTS"
           -DLAYERC_MSVC_ANALYZE=ON
 
       # Keep going so one run reports every analysis finding. /analyze runs
