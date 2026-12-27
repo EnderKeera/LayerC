@@ -1,0 +1,12 @@
+# Checked in CI with the version pinned in tools/format-requirements.txt.
+# Run `python tools/check_format.py --fix` to apply it.
+BasedOnStyle: LLVM
+ColumnLimit: 100
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+BreakTemplateDeclarations: Yes
+# Include order can matter for Win32, X11 and FLTK headers, and comments are
+# wrapped by hand.
+SortIncludes: Never
+IncludeBlocks: Preserve
+ReflowComments: Never
