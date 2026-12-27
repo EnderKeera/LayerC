@@ -40,21 +40,14 @@ class DaemonKernel {
 public:
   explicit DaemonKernel(RuntimeServiceRegistry services = {}) noexcept;
 
-  [[nodiscard]] bool
-  reconcile(CapabilityDemand demand,
-            core::TimePoint now = core::MonotonicClock::now());
+  [[nodiscard]] bool reconcile(CapabilityDemand demand,
+                               core::TimePoint now = core::MonotonicClock::now());
   void quiesce(core::TimePoint now = core::MonotonicClock::now()) noexcept;
 
-  [[nodiscard]] const CapabilityDemand &demand() const noexcept {
-    return demand_;
-  }
-  [[nodiscard]] std::uint64_t demand_generation() const noexcept {
-    return demand_generation_;
-  }
+  [[nodiscard]] const CapabilityDemand &demand() const noexcept { return demand_; }
+  [[nodiscard]] std::uint64_t demand_generation() const noexcept { return demand_generation_; }
   [[nodiscard]] RuntimeServiceHost &services() noexcept { return services_; }
-  [[nodiscard]] const RuntimeServiceHost &services() const noexcept {
-    return services_;
-  }
+  [[nodiscard]] const RuntimeServiceHost &services() const noexcept { return services_; }
 
 private:
   struct PendingReconcile {

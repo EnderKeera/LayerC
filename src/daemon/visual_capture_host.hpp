@@ -16,14 +16,12 @@ namespace layerc::daemon {
 using VisualAssetSignature = layerc::platform::VisualAssetSignature;
 
 // Exclusion lists compare field-wise; RECT has no operator==.
-[[nodiscard]] inline bool same_rectangles(
-    const std::span<const RECT> left,
-    const std::span<const RECT> right) noexcept {
-  return std::equal(left.begin(), left.end(), right.begin(), right.end(),
-                    [](const RECT &a, const RECT &b) {
-                      return a.left == b.left && a.top == b.top &&
-                             a.right == b.right && a.bottom == b.bottom;
-                    });
+[[nodiscard]] inline bool same_rectangles(const std::span<const RECT> left,
+                                          const std::span<const RECT> right) noexcept {
+  return std::equal(
+      left.begin(), left.end(), right.begin(), right.end(), [](const RECT &a, const RECT &b) {
+        return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom;
+      });
 }
 
 struct VisualTemplateEvaluation {
@@ -41,8 +39,7 @@ struct VisualTemplateEvaluation {
 struct VisualEvaluationRequest {
   std::string source_key;
   std::uint8_t sample_rate_hz{10};
-  layerc::core::CaptureQuality quality{
-      layerc::core::CaptureQuality::balanced};
+  layerc::core::CaptureQuality quality{layerc::core::CaptureQuality::balanced};
   std::vector<layerc::core::PixelRule> rules;
   std::vector<VisualTemplateEvaluation> templates;
 
@@ -98,8 +95,7 @@ public:
   virtual void stop() noexcept = 0;
   virtual void configure(std::vector<VisualEvaluationRequest> requests,
                          layerc::core::CaptureQuality quality) = 0;
-  virtual void
-  set_excluded_screen_rects(std::span<const RECT> rectangles) = 0;
+  virtual void set_excluded_screen_rects(std::span<const RECT> rectangles) = 0;
   [[nodiscard]] virtual VisualCaptureSnapshot snapshot() const = 0;
   [[nodiscard]] virtual VisualCaptureHostStatus status() const = 0;
   [[nodiscard]] virtual layerc::core::VisualRuntime runtime() const noexcept = 0;

@@ -41,8 +41,8 @@ bool EvdevInputRoute::open(std::string &error) {
   const auto create = [&](const std::optional<std::string> &keymap, std::string &failure) {
     const layerc::platform::EvdevOptions evdev{options_.device_dir, keymap};
     return options_.backend
-        ? layerc::platform::EvdevInputSource::create(evdev, failure, options_.backend)
-        : layerc::platform::EvdevInputSource::create(evdev, failure);
+               ? layerc::platform::EvdevInputSource::create(evdev, failure, options_.backend)
+               : layerc::platform::EvdevInputSource::create(evdev, failure);
   };
   std::string keymap_error;
   auto source = create(keymap_, error);
@@ -81,9 +81,8 @@ void EvdevInputRoute::close() noexcept {
 
 layerc::platform::EvdevPoll EvdevInputRoute::poll(const std::span<const int> ready) {
   if (!source_) return {};
-  const bool mine = std::ranges::any_of(ready, [&](const int fd) {
-    return std::ranges::find(registered_, fd) != registered_.end();
-  });
+  const bool mine = std::ranges::any_of(
+      ready, [&](const int fd) { return std::ranges::find(registered_, fd) != registered_.end(); });
   if (!mine) return {};
   auto result = source_->poll(ready);
   if (result.devices_changed) sync_registrations();

@@ -16,7 +16,9 @@
 #include <vector>
 
 namespace layerc::core {
-namespace json { class Value; }
+namespace json {
+class Value;
+}
 
 inline constexpr std::size_t max_visual_json_bytes = 256U * 1024U;
 inline constexpr std::uint32_t visual_schema_version = 2;
@@ -69,15 +71,13 @@ enum class CaptureAvailability : std::uint8_t {
 };
 
 inline constexpr std::array capture_quality_wire{
-    EnumWireEntry{CaptureQuality::low, "low"},
-    EnumWireEntry{CaptureQuality::balanced, "balanced"},
+    EnumWireEntry{CaptureQuality::low, "low"}, EnumWireEntry{CaptureQuality::balanced, "balanced"},
     EnumWireEntry{CaptureQuality::exact, "exact"}};
 inline constexpr std::array pixel_repeat_wire{
     EnumWireEntry{PixelRepeatPolicy::edge, "edge"},
     EnumWireEntry{PixelRepeatPolicy::when_fully_ready, "whenFullyReady"}};
-inline constexpr std::array brightness_wire{
-    EnumWireEntry{BrightnessComparison::above, "above"},
-    EnumWireEntry{BrightnessComparison::below, "below"}};
+inline constexpr std::array brightness_wire{EnumWireEntry{BrightnessComparison::above, "above"},
+                                            EnumWireEntry{BrightnessComparison::below, "below"}};
 inline constexpr std::array visual_trigger_mode_wire{
     EnumWireEntry{VisualTriggerMode::pixel_only, "pixelOnly"},
     EnumWireEntry{VisualTriggerMode::confirm_input, "confirmInput"}};
@@ -151,30 +151,25 @@ struct RegionPixelBounds {
   std::uint32_t left{}, top{}, right{}, bottom{};
 };
 
-[[nodiscard]] inline RegionPixelBounds to_pixel_bounds(
-    const NormalizedRegion &region, const std::uint32_t width,
-    const std::uint32_t height) noexcept {
-  const auto edge = [](const double normalized, const std::uint32_t extent,
-                       const bool upper) {
+[[nodiscard]] inline RegionPixelBounds to_pixel_bounds(const NormalizedRegion &region,
+                                                       const std::uint32_t width,
+                                                       const std::uint32_t height) noexcept {
+  const auto edge = [](const double normalized, const std::uint32_t extent, const bool upper) {
     const auto scaled = normalized * static_cast<double>(extent);
-    return static_cast<std::uint32_t>(std::clamp(
-        upper ? std::ceil(scaled) : std::floor(scaled), 0.0,
-        static_cast<double>(extent)));
+    return static_cast<std::uint32_t>(std::clamp(upper ? std::ceil(scaled) : std::floor(scaled),
+                                                 0.0, static_cast<double>(extent)));
   };
   return {edge(region.x, width, false), edge(region.y, height, false),
-          edge(region.x + region.width, width, true),
-          edge(region.y + region.height, height, true)};
+          edge(region.x + region.width, width, true), edge(region.y + region.height, height, true)};
 }
 
 // Finite, nonempty, and within the 0..1 frame (inclusive, region_geometry_epsilon tolerance).
 // Shared by profile validation and the calibration CLI so the accepted
 // region set stays identical in both paths.
-[[nodiscard]] bool
-valid_normalized_region(const NormalizedRegion &region) noexcept;
+[[nodiscard]] bool valid_normalized_region(const NormalizedRegion &region) noexcept;
 // The {x, y, width, height} wire object used by sidecars and calibration
 // reports.
-[[nodiscard]] json::Value
-normalized_region_value(const NormalizedRegion &region);
+[[nodiscard]] json::Value normalized_region_value(const NormalizedRegion &region);
 
 struct AverageColorPredicate {
   std::uint32_t target_color{};
@@ -199,8 +194,7 @@ struct ColorCoveragePredicate {
 };
 
 using PixelPredicate =
-    std::variant<AverageColorPredicate, BrightnessPredicate,
-                 ColorCoveragePredicate>;
+    std::variant<AverageColorPredicate, BrightnessPredicate, ColorCoveragePredicate>;
 
 struct PixelRule {
   std::string id;
@@ -249,8 +243,7 @@ observation_id(const VisualObservation &observation) noexcept {
 
 [[nodiscard]] inline PixelRepeatPolicy
 observation_repeat(const VisualObservation &observation) noexcept {
-  if (const auto *rule = std::get_if<PixelRule>(&observation))
-    return rule->repeat;
+  if (const auto *rule = std::get_if<PixelRule>(&observation)) return rule->repeat;
   return std::get_if<TemplateState>(&observation)->repeat;
 }
 
@@ -261,17 +254,14 @@ template <typename T, typename Observations>
   return observations | std::views::filter([](const VisualObservation &item) {
            return std::holds_alternative<T>(item);
          }) |
-         std::views::transform(
-             [](auto &item) -> auto & { return *std::get_if<T>(&item); });
+         std::views::transform([](auto &item) -> auto & { return *std::get_if<T>(&item); });
 }
 
 template <typename T>
 [[nodiscard]] std::size_t
 count_observations(const std::vector<VisualObservation> &observations) noexcept {
   return static_cast<std::size_t>(std::ranges::count_if(
-      observations, [](const VisualObservation &item) {
-        return std::holds_alternative<T>(item);
-      }));
+      observations, [](const VisualObservation &item) { return std::holds_alternative<T>(item); }));
 }
 
 struct VisualTrigger {
@@ -282,8 +272,7 @@ struct VisualTrigger {
   // Pixel-only assignments suppress the underlying input binding when false.
   bool keep_input{false};
   Milliseconds confirmation_timeout{500};
-  CaptureUnavailablePolicy unavailable_policy{
-      CaptureUnavailablePolicy::ignore};
+  CaptureUnavailablePolicy unavailable_policy{CaptureUnavailablePolicy::ignore};
 
   bool operator==(const VisualTrigger &) const = default;
 };
@@ -303,23 +292,19 @@ using VisualError = DocumentError;
 
 using VisualResult = std::variant<VisualProfile, VisualError>;
 
-[[nodiscard]] VisualResult
-parse_visual_profile_json(std::string_view source,
-                          const GameProfile &base_profile);
+[[nodiscard]] VisualResult parse_visual_profile_json(std::string_view source,
+                                                     const GameProfile &base_profile);
 // For a bounded document already accepted by json::parse (including UTF-8).
-[[nodiscard]] VisualResult parse_visual_profile_value(
-    const json::Value &root, const GameProfile &base_profile);
+[[nodiscard]] VisualResult parse_visual_profile_value(const json::Value &root,
+                                                      const GameProfile &base_profile);
 
-[[nodiscard]] std::string
-serialize_visual_profile_json(const VisualProfile &profile);
-[[nodiscard]] VisualError
-validate_visual_profile(const VisualProfile &profile,
-                        const GameProfile &base_profile);
-[[nodiscard]] bool
-has_enabled_visual_assignments(const VisualProfile &profile) noexcept;
+[[nodiscard]] std::string serialize_visual_profile_json(const VisualProfile &profile);
+[[nodiscard]] VisualError validate_visual_profile(const VisualProfile &profile,
+                                                  const GameProfile &base_profile);
+[[nodiscard]] bool has_enabled_visual_assignments(const VisualProfile &profile) noexcept;
 // The one observation lookup. Narrow with std::get_if<PixelRule> or
 // std::get_if<TemplateState>, which also maps a missing id to nullptr.
-[[nodiscard]] const VisualObservation *
-find_observation(const VisualProfile &profile, std::string_view id) noexcept;
+[[nodiscard]] const VisualObservation *find_observation(const VisualProfile &profile,
+                                                        std::string_view id) noexcept;
 
 } // namespace layerc::core

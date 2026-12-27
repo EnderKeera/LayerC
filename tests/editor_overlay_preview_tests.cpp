@@ -15,9 +15,9 @@
 // the daemon's GDI overlay, Linux takes the shared display list unchanged.
 namespace {
 using namespace layerc;
+using editor::overlay_preview_paint;
 using editor::OverlayPreviewFace;
 using editor::OverlayPreviewOp;
-using editor::overlay_preview_paint;
 using test::expect;
 using Kind = OverlayPreviewOp::Kind;
 
@@ -46,11 +46,10 @@ core::ItemPresentation row(const std::string &label, const std::uint32_t color) 
 }
 
 #ifdef _WIN32
-std::size_t count_if(const std::vector<OverlayPreviewOp> &ops,
-                     const Kind kind, const std::uint32_t rgb) {
-  return static_cast<std::size_t>(std::ranges::count_if(ops, [&](const auto &op) {
-    return op.kind == kind && op.rgb == rgb;
-  }));
+std::size_t count_if(const std::vector<OverlayPreviewOp> &ops, const Kind kind,
+                     const std::uint32_t rgb) {
+  return static_cast<std::size_t>(
+      std::ranges::count_if(ops, [&](const auto &op) { return op.kind == kind && op.rgb == rgb; }));
 }
 
 constexpr std::uint32_t backdrop = 0x151A20U;
@@ -83,15 +82,14 @@ void grouped_bars_have_backdrop_and_inset_fill() {
   const auto geometry = core::panel_geometry(panel, 2);
   if (!expect(!paint.ops.empty(), "ops painted")) return;
   const auto &first = paint.ops.front();
-  expect(first.kind == Kind::fill && first.rgb == backdrop && first.radius == 0 &&
-             first.x == 0 && first.y == 0 && first.width == geometry.size.width &&
+  expect(first.kind == Kind::fill && first.rgb == backdrop && first.radius == 0 && first.x == 0 &&
+             first.y == 0 && first.width == geometry.size.width &&
              first.height == geometry.size.height,
          "the window backdrop is painted first");
   expect(count_if(paint.ops, Kind::fill, background) == 2, "each track is filled");
   expect(count_if(paint.ops, Kind::stroke, border) == 2, "each track is outlined");
-  const auto fill = std::ranges::find_if(paint.ops, [](const auto &op) {
-    return op.kind == Kind::fill && op.rgb == 0xAA0000U;
-  });
+  const auto fill = std::ranges::find_if(
+      paint.ops, [](const auto &op) { return op.kind == Kind::fill && op.rgb == 0xAA0000U; });
   if (!expect(fill != paint.ops.end(), "progress fill")) return;
   const auto shape = core::bar_geometry(panel, 0, 2, 0.5);
   expect(fill->x == shape.fill.left && fill->width == shape.fill.width() &&
@@ -108,9 +106,8 @@ void cards_use_the_daemon_palette() {
   expect(count_if(paint.ops, Kind::fill, 0x272D35U) == 1, "card fill");
   expect(count_if(paint.ops, Kind::stroke, 0x50BAC8U) == 1, "card border");
   expect(count_if(paint.ops, Kind::text, 0xE4E8ECU) == 1, "card label");
-  const auto card = std::ranges::find_if(paint.ops, [](const auto &op) {
-    return op.kind == Kind::fill && op.rgb == 0x272D35U;
-  });
+  const auto card = std::ranges::find_if(
+      paint.ops, [](const auto &op) { return op.kind == Kind::fill && op.rgb == 0x272D35U; });
   expect(card != paint.ops.end() && card->radius == core::overlay_metrics.fill_radius / 2,
          "rounded card");
 }
@@ -145,17 +142,17 @@ void matches_the_shared_display_list(const core::Panel &panel,
   const auto display = platform::build_overlay_display_list(frame);
   const auto paint = overlay_preview_paint(panel, items);
   expect(paint.face == OverlayPreviewFace::monospace, "the overlay's monospace face");
-  if (!expect(paint.ops.size() == display.ops.size(), "one preview op per display op"))
-    return;
+  if (!expect(paint.ops.size() == display.ops.size(), "one preview op per display op")) return;
   for (std::size_t index = 0; index < paint.ops.size(); ++index) {
     const auto &got = paint.ops[index];
     const auto &want = display.ops[index];
-    const auto kind = want.kind == platform::OverlayOpKind::fill_rect ? Kind::fill
-        : want.kind == platform::OverlayOpKind::stroke_rect ? Kind::stroke : Kind::text;
+    const auto kind = want.kind == platform::OverlayOpKind::fill_rect     ? Kind::fill
+                      : want.kind == platform::OverlayOpKind::stroke_rect ? Kind::stroke
+                                                                          : Kind::text;
     expect(got.kind == kind && got.x == want.rect.x && got.y == want.rect.y &&
                got.width == want.rect.width && got.height == want.rect.height &&
-               got.rgb == want.rgb && got.text == want.text &&
-               got.font_px == want.font_px && got.radius == 0,
+               got.rgb == want.rgb && got.text == want.text && got.font_px == want.font_px &&
+               got.radius == 0,
            "op " + std::to_string(index) + " is the display list's, square");
   }
 }

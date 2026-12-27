@@ -8,6 +8,7 @@ current reader upgrades in memory; nothing here touches a real store.
 Usage: editor_store_fixture.py OUTPUT_DIR [--profiles N] [--cooldowns N]
                                 [--panels N]
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -65,8 +66,7 @@ def profile(index: int, cooldowns: int, panels: int) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Write a representative LayerC profile store.")
+    parser = argparse.ArgumentParser(description="Write a representative LayerC profile store.")
     parser.add_argument("output", type=Path)
     parser.add_argument("--profiles", type=int, default=20)
     parser.add_argument("--cooldowns", type=int, default=10)

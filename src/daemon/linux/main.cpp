@@ -27,12 +27,10 @@ using layerc::core::TimePoint;
 [[nodiscard]] bool prepare_profile_store() {
   const auto roots = layerc::platform::profile_store_roots();
   if (!layerc::platform::ensure_profile_store_roots(roots)) {
-    std::fputs("layerd: the profile store roots could not be created\n",
-               stderr);
+    std::fputs("layerd: the profile store roots could not be created\n", stderr);
     return false;
   }
-  if (const auto error =
-          layerc::platform::recover_profile_transactions(roots).failure;
+  if (const auto error = layerc::platform::recover_profile_transactions(roots).failure;
       error.has_value()) {
     std::fprintf(stderr, "layerd: profile transaction recovery failed (%s)\n",
                  layerc::platform::profile_write_error_text(*error));
@@ -43,17 +41,14 @@ using layerc::core::TimePoint;
 
 // Every capability starts unavailable; the adapters and the demand-driven
 // status cascade promote the rows this platform implements.
-[[nodiscard]] std::vector<layerc::daemon::CapabilityStatus>
-unsupported_capabilities() {
+[[nodiscard]] std::vector<layerc::daemon::CapabilityStatus> unsupported_capabilities() {
   std::vector<layerc::daemon::CapabilityStatus> capabilities;
   capabilities.reserve(layerc::runtime::capability_count);
-  for (std::size_t index = 0; index < layerc::runtime::capability_count;
-       ++index)
-    capabilities.push_back(
-         {static_cast<layerc::runtime::Capability>(index),
-          layerc::daemon::CapabilityAvailability::unavailable,
-          {"platform_unsupported"},
-          {}});
+  for (std::size_t index = 0; index < layerc::runtime::capability_count; ++index)
+    capabilities.push_back({static_cast<layerc::runtime::Capability>(index),
+                            layerc::daemon::CapabilityAvailability::unavailable,
+                            {"platform_unsupported"},
+                            {}});
   return capabilities;
 }
 
@@ -67,8 +62,7 @@ public:
   LinuxDaemon() : kernel_(adapters_.runtime_services()) {}
 
   [[nodiscard]] int run(const layerc::daemon::InputOptions &input) {
-    if (!prepare_profile_store())
-      return 1;
+    if (!prepare_profile_store()) return 1;
     if (!loop_.valid()) {
       std::fprintf(stderr, "layerc: event loop setup failed\n");
       return 1;
@@ -79,8 +73,7 @@ public:
       std::fprintf(stderr, "layerd: %s\n", error.c_str());
       return 1;
     }
-    if (!warning.empty())
-      std::fprintf(stderr, "layerd: %s\n", warning.c_str());
+    if (!warning.empty()) std::fprintf(stderr, "layerd: %s\n", warning.c_str());
     control_.attach(loop_);
 
     status_.x11.reason = "platform_unsupported";
@@ -93,8 +86,7 @@ public:
     adapters_.start(loop_, status_, diagnostics_);
     report(diagnostics_);
 
-    while (!stop_requested_)
-      step();
+    while (!stop_requested_) step();
 
     control_.shutdown(loop_);
     kernel_.quiesce();
@@ -105,8 +97,7 @@ public:
 
 private:
   void step() {
-    while (profiles_dirty_ || sessions_dirty_ || draft_dirty_)
-      reload();
+    while (profiles_dirty_ || sessions_dirty_ || draft_dirty_) reload();
 
     // Queue-aware prepare phase: synchronous Xlib queries during
     // refresh/render can buffer events client-side without making the
@@ -116,8 +107,7 @@ private:
     // timer — idle means fully blocked).
     const bool queued = adapters_.has_pending_events();
     const auto wake = queued ? loop_.poll_once(0) : loop_.poll_once();
-    if (wake.stop_signal)
-      stop_requested_ = true;
+    if (wake.stop_signal) stop_requested_ = true;
     if (wake.timer) {
       const auto now = MonotonicClock::now();
       control_.expire_clients(loop_, now);
@@ -127,10 +117,8 @@ private:
     }
     // Check phase: socket readiness OR locally queued Xlib events both
     // route to the single adapter dispatcher.
-    if (!wake.fd && !adapters_.has_pending_events())
-      return;
-    if (wake.fd)
-      service_control();
+    if (!wake.fd && !adapters_.has_pending_events()) return;
+    if (wake.fd) service_control();
     dispatch_input(wake.fd);
     arm_deadline(MonotonicClock::now());
   }
@@ -142,8 +130,7 @@ private:
     if (reread) {
       std::string load_warning;
       profiles_ = layerc::daemon::load_profiles(load_warning);
-      if (!load_warning.empty())
-        std::fprintf(stderr, "layerd: %s\n", load_warning.c_str());
+      if (!load_warning.empty()) std::fprintf(stderr, "layerd: %s\n", load_warning.c_str());
       // A draft whose stored profile disappeared ends with it.
       draft_dirty_ = drafts_.expire(MonotonicClock::now(), profiles_) || draft_dirty_;
     }
@@ -162,10 +149,9 @@ private:
     // Focus and window changes rematch often; log them only when the summary
     // or its diagnostics changed. A store re-read always logs.
     const std::pair summary{adapters_.session_count(), profiles_.size()};
-    if (reread || summary != logged_summary_ ||
-        diagnostics_ != logged_diagnostics_) {
-      std::fprintf(stderr, "layerd: %zu session(s) from %zu profile(s)\n",
-                   summary.first, summary.second);
+    if (reread || summary != logged_summary_ || diagnostics_ != logged_diagnostics_) {
+      std::fprintf(stderr, "layerd: %zu session(s) from %zu profile(s)\n", summary.first,
+                   summary.second);
       report(diagnostics_);
       logged_summary_ = summary;
       logged_diagnostics_ = diagnostics_;
@@ -178,15 +164,15 @@ private:
   void service_control() {
     adapters_.refresh_status(kernel_, status_);
     status_.sessions = adapters_.session_diagnostics();
-    const auto outcome =
-        control_.service(loop_, loop_.ready_fds(), kernel_, status_,
-            [this](const auto &request) { return adapters_.trace_request(request); },
-            [this](const auto &request) {
-              bool changed{};
-              auto result = drafts_.handle(request, profiles_, MonotonicClock::now(), changed);
-              draft_dirty_ = draft_dirty_ || changed;
-              return result;
-            });
+    const auto outcome = control_.service(
+        loop_, loop_.ready_fds(), kernel_, status_,
+        [this](const auto &request) { return adapters_.trace_request(request); },
+        [this](const auto &request) {
+          bool changed{};
+          auto result = drafts_.handle(request, profiles_, MonotonicClock::now(), changed);
+          draft_dirty_ = draft_dirty_ || changed;
+          return result;
+        });
     if (!outcome.diagnostic.empty())
       std::fprintf(stderr, "layerd: %s\n", outcome.diagnostic.c_str());
     stop_requested_ = stop_requested_ || outcome.stop_requested;
@@ -194,10 +180,9 @@ private:
   }
 
   void dispatch_input(const bool readable) {
-    const auto dispatch = readable ? adapters_.dispatch(loop_.ready_fds())
-                                   : adapters_.dispatch_pending();
-    if (dispatch.windows_changed)
-      sessions_dirty_ = true;
+    const auto dispatch =
+        readable ? adapters_.dispatch(loop_.ready_fds()) : adapters_.dispatch_pending();
+    if (dispatch.windows_changed) sessions_dirty_ = true;
     if (dispatch.devices_changed) {
       sessions_dirty_ = true;
       std::fprintf(stderr, "layerd: input devices changed\n");
@@ -205,8 +190,7 @@ private:
     for (const auto &cooldown : dispatch.triggered)
       std::fprintf(stderr, "layerd: triggered %s\n", cooldown.c_str());
     if (dispatch.events > 0 || dispatch.repaint_requested)
-      sessions_dirty_ = adapters_.render(MonotonicClock::now()) ||
-                        sessions_dirty_;
+      sessions_dirty_ = adapters_.render(MonotonicClock::now()) || sessions_dirty_;
   }
 
   void arm_deadline(const TimePoint now) {
@@ -239,8 +223,8 @@ int main(int argc, char **argv) {
   std::vector<std::string_view> arguments;
   for (int index = 1; index < argc; ++index) arguments.emplace_back(argv[index]);
   std::string error;
-  const auto selection = layerc::daemon::parse_input_selection(
-      arguments, std::getenv("LAYERC_INPUT"), error);
+  const auto selection =
+      layerc::daemon::parse_input_selection(arguments, std::getenv("LAYERC_INPUT"), error);
   if (!selection) {
     std::fprintf(stderr, "layerd: %s\n", error.c_str());
     return 2;

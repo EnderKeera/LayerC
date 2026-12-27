@@ -29,9 +29,8 @@ Result pack_error(std::string message) {
 }
 
 inline std::string pack_limit_message() {
-  return "pack would exceed " + std::to_string(max_pack_entries) +
-         " entries or " + std::to_string(max_pack_bytes / (1024U * 1024U)) +
-         " MiB uncompressed";
+  return "pack would exceed " + std::to_string(max_pack_entries) + " entries or " +
+         std::to_string(max_pack_bytes / (1024U * 1024U)) + " MiB uncompressed";
 }
 
 // "128 MiB" / "256 KiB": the user-facing spelling of a byte limit.
@@ -45,21 +44,20 @@ inline std::string size_limit_text(const std::size_t bytes) {
 // true means publication completed. Only the public importer broadcasts reload.
 // Tests use this boundary exclusively with disposable stores.
 using ImportCommitResult = std::variant<bool, PackError>;
-[[nodiscard]] ImportCommitResult commit_profile_import(
-    const ValidatedPack &pack, std::span<const ImportChoice> choices,
-    const std::filesystem::path &profile_directory);
+[[nodiscard]] ImportCommitResult
+commit_profile_import(const ValidatedPack &pack, std::span<const ImportChoice> choices,
+                      const std::filesystem::path &profile_directory);
 
 // export_profile_pack with a test hook, called after a stored module's files
 // were read and before anything that depends on them is.
-[[nodiscard]] PackOperationResult export_profile_pack_observed(
-    const std::filesystem::path &destination,
-    std::span<const std::filesystem::path> profile_paths,
-    const std::function<void()> &module_read);
+[[nodiscard]] PackOperationResult
+export_profile_pack_observed(const std::filesystem::path &destination,
+                             std::span<const std::filesystem::path> profile_paths,
+                             const std::function<void()> &module_read);
 
 // validate_profile_pack for an archive in memory. Export runs it on the exact
 // bytes it is about to publish.
-[[nodiscard]] PackValidationResult
-validate_pack_archive(std::span<const std::byte> archive);
+[[nodiscard]] PackValidationResult validate_pack_archive(std::span<const std::byte> archive);
 
 // Stored template assets use one canonical PNG format on every platform.
 // Decodable non-canonical assets are re-encoded and their new content hashes
@@ -67,13 +65,11 @@ validate_pack_archive(std::span<const std::byte> archive);
 [[nodiscard]] PackValidationResult canonicalize_pack_assets(ValidatedPack pack);
 
 bool safe_entry_path(std::string_view path);
-std::filesystem::path
-asset_path_for_profile(const std::filesystem::path &profile_path,
-                       std::string_view hash);
+std::filesystem::path asset_path_for_profile(const std::filesystem::path &profile_path,
+                                             std::string_view hash);
 
-std::string
-manifest_json(const std::vector<PackProfile> &profiles,
-              const std::map<std::string, PackAsset, std::less<>> &assets,
-              const std::vector<std::string> &base_paths,
-              const SidecarPathLists &sidecar_paths);
+std::string manifest_json(const std::vector<PackProfile> &profiles,
+                          const std::map<std::string, PackAsset, std::less<>> &assets,
+                          const std::vector<std::string> &base_paths,
+                          const SidecarPathLists &sidecar_paths);
 } // namespace layerc::bundle::detail

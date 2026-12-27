@@ -20,8 +20,7 @@
 namespace layerc::test {
 
 extern int failures;
-LAYERC_TEST_RETURNS_CONDITION bool expect(bool condition,
-                                          std::string_view message);
+LAYERC_TEST_RETURNS_CONDITION bool expect(bool condition, std::string_view message);
 
 struct Case {
   std::string_view name;
@@ -62,9 +61,7 @@ public:
   TempDirectory(const TempDirectory &) = delete;
   TempDirectory &operator=(const TempDirectory &) = delete;
 
-  [[nodiscard]] const std::filesystem::path &path() const noexcept {
-    return path_;
-  }
+  [[nodiscard]] const std::filesystem::path &path() const noexcept { return path_; }
 
 private:
   std::filesystem::path path_;
@@ -74,8 +71,7 @@ private:
 // previous value or absence on destruction, including during unwinding.
 class ScopedEnvironment {
 public:
-  ScopedEnvironment(std::string name,
-                    const std::optional<std::filesystem::path> &value);
+  ScopedEnvironment(std::string name, const std::optional<std::filesystem::path> &value);
   ~ScopedEnvironment();
   ScopedEnvironment(const ScopedEnvironment &) = delete;
   ScopedEnvironment &operator=(const ScopedEnvironment &) = delete;
@@ -91,8 +87,7 @@ private:
 // Binary file fixtures. write_file creates missing parent directories;
 // read_file returns nullopt when the file cannot be opened.
 bool write_file(const std::filesystem::path &path, std::string_view contents);
-[[nodiscard]] std::optional<std::string>
-read_file(const std::filesystem::path &path);
+[[nodiscard]] std::optional<std::string> read_file(const std::filesystem::path &path);
 
 struct DesktopIdentityProbe {
   bool input_opened{};
@@ -112,8 +107,10 @@ void disable_ime_off_input_desktop();
 
 } // namespace layerc::test
 
-#define LAYERC_TEST_CASE(function) \
-  ::layerc::test::Case{#function, [] { function(); }}
+#define LAYERC_TEST_CASE(function)                                                                 \
+  ::layerc::test::Case {                                                                           \
+    #function, [] { function(); }                                                                  \
+  }
 
-#define LAYERC_TEST_MAIN(...)                                                \
+#define LAYERC_TEST_MAIN(...)                                                                      \
   int main() { return ::layerc::test::run({__VA_ARGS__}); }

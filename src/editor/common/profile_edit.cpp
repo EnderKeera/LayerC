@@ -30,13 +30,11 @@ layerc::core::GameProfile make_new_profile() {
                             .anchor_y = 0.75,
                             .cooldown_ids = {"ability"}});
   profile.bindings.push_back(
-      {.cooldown_id = "ability",
-       .chord = InputChord{{{InputDevice::keyboard, 0x12, 0}}}});
+      {.cooldown_id = "ability", .chord = InputChord{{{InputDevice::keyboard, 0x12, 0}}}});
   return profile;
 }
 
-std::string profile_list_text(const std::string_view name,
-                              const std::string_view executable_name,
+std::string profile_list_text(const std::string_view name, const std::string_view executable_name,
                               const bool enabled) {
   std::string label{name};
   if (!executable_name.empty()) {
@@ -48,22 +46,18 @@ std::string profile_list_text(const std::string_view name,
 }
 
 std::string profile_list_text(const layerc::core::GameProfile &profile) {
-  return profile_list_text(profile.name, profile.game.executable_name,
-                           profile.enabled);
+  return profile_list_text(profile.name, profile.game.executable_name, profile.enabled);
 }
 
-std::string unique_panel_id(
-    const std::string_view base,
-    const std::vector<layerc::core::Panel> &existing,
-    const std::vector<layerc::core::Panel> *generated) {
+std::string unique_panel_id(const std::string_view base,
+                            const std::vector<layerc::core::Panel> &existing,
+                            const std::vector<layerc::core::Panel> *generated) {
   return next_unique_id(base, [&](const std::string_view candidate) {
     const auto contains = [&](const std::vector<layerc::core::Panel> &panels) {
-      return std::ranges::any_of(panels, [&](const layerc::core::Panel &panel) {
-        return panel.id == candidate;
-      });
+      return std::ranges::any_of(
+          panels, [&](const layerc::core::Panel &panel) { return panel.id == candidate; });
     };
-    return contains(existing) ||
-           (generated != nullptr && contains(*generated));
+    return contains(existing) || (generated != nullptr && contains(*generated));
   });
 }
 
@@ -86,8 +80,8 @@ bool can_split_grouped_bar(const layerc::core::Panel &panel) {
   return panel.cooldown_ids.size() > 1;
 }
 
-std::optional<std::size_t>
-split_grouped_bars(layerc::core::GameProfile &profile, const long target_height) {
+std::optional<std::size_t> split_grouped_bars(layerc::core::GameProfile &profile,
+                                              const long target_height) {
   using layerc::core::Panel;
   std::vector<Panel> split;
   split.reserve(profile.panels.size() + profile.cooldowns.size());
@@ -101,17 +95,15 @@ split_grouped_bars(layerc::core::GameProfile &profile, const long target_height)
     const double offset =
         (static_cast<double>(panel.bar.height) + layerc::core::overlay_metrics.spacing) / height;
     const auto stack = [&](const std::size_t index, const double count) {
-      return std::clamp(panel.anchor_y +
-                            (static_cast<double>(index) - (count - 1.0) / 2.0) * offset,
-                        0.0, 1.0);
+      return std::clamp(
+          panel.anchor_y + (static_cast<double>(index) - (count - 1.0) / 2.0) * offset, 0.0, 1.0);
     };
     // Typed items own metadata and extensions; the serializer derives the legacy projection.
     auto bar = panel;
     bar.items.reset();
     bar.cooldown_ids.clear();
     const bool typed = panel.items.has_value();
-    const std::size_t total =
-        typed ? panel.items->size() : panel.cooldown_ids.size();
+    const std::size_t total = typed ? panel.items->size() : panel.cooldown_ids.size();
     const auto count = static_cast<double>(total);
     for (std::size_t index = 0; index < total; ++index) {
       auto result = bar;
@@ -135,21 +127,16 @@ split_grouped_bars(layerc::core::GameProfile &profile, const long target_height)
   return first_split;
 }
 
-std::optional<layerc::core::Milliseconds>
-parse_duration_seconds(const std::string_view seconds) {
-  if (seconds.empty())
-    return std::nullopt;
+std::optional<layerc::core::Milliseconds> parse_duration_seconds(const std::string_view seconds) {
+  if (seconds.empty()) return std::nullopt;
   double parsed{};
-  const auto [end, code] =
-      std::from_chars(seconds.data(), seconds.data() + seconds.size(), parsed);
-  if (code != std::errc{} || end != seconds.data() + seconds.size() ||
-      !std::isfinite(parsed) || parsed <= 0.0 ||
-      parsed * 1000.0 >
-          static_cast<double>(layerc::core::max_cooldown_duration.count()))
+  const auto [end, code] = std::from_chars(seconds.data(), seconds.data() + seconds.size(), parsed);
+  if (code != std::errc{} || end != seconds.data() + seconds.size() || !std::isfinite(parsed) ||
+      parsed <= 0.0 ||
+      parsed * 1000.0 > static_cast<double>(layerc::core::max_cooldown_duration.count()))
     return std::nullopt;
   const auto milliseconds = std::llround(parsed * 1000.0);
-  if (milliseconds < 1 ||
-      milliseconds > layerc::core::max_cooldown_duration.count())
+  if (milliseconds < 1 || milliseconds > layerc::core::max_cooldown_duration.count())
     return std::nullopt;
   return layerc::core::Milliseconds(milliseconds);
 }
@@ -161,27 +148,22 @@ std::string profile_error_line(const layerc::core::ProfileError &error) {
 void erase_visual_assignment(layerc::core::VisualProfile &visual,
                              const std::string_view cooldown_id) {
   std::string old_rule;
-  const auto trigger = std::ranges::find(
-      visual.triggers, cooldown_id, &layerc::core::VisualTrigger::cooldown_id);
-  if (trigger != visual.triggers.end())
-    old_rule = trigger->observation_id;
-  std::erase_if(visual.triggers, [&](const auto &t) {
-    return t.cooldown_id == cooldown_id;
-  });
+  const auto trigger =
+      std::ranges::find(visual.triggers, cooldown_id, &layerc::core::VisualTrigger::cooldown_id);
+  if (trigger != visual.triggers.end()) old_rule = trigger->observation_id;
+  std::erase_if(visual.triggers, [&](const auto &t) { return t.cooldown_id == cooldown_id; });
   gc_orphan_visual_observation(visual, old_rule);
 }
 
 void gc_orphan_visual_observation(layerc::core::VisualProfile &visual,
                                   const std::string_view observation_id) {
   if (observation_id.empty()) return;
-  if (std::ranges::any_of(visual.triggers, [&](const auto &t) {
-        return t.observation_id == observation_id;
-      }))
+  if (std::ranges::any_of(visual.triggers,
+                          [&](const auto &t) { return t.observation_id == observation_id; }))
     return;
-  std::erase_if(visual.observations,
-                [&](const layerc::core::VisualObservation &item) {
-                  return layerc::core::observation_id(item) == observation_id;
-                });
+  std::erase_if(visual.observations, [&](const layerc::core::VisualObservation &item) {
+    return layerc::core::observation_id(item) == observation_id;
+  });
 }
 
 } // namespace layerc::editor

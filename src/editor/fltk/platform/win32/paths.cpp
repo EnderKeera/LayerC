@@ -29,8 +29,7 @@ std::string keyboard_key_name(const std::uint16_t scan_code) {
 
 std::string file_chooser_start_directory() {
   PWSTR native_path{};
-  if (FAILED(SHGetKnownFolderPath(FOLDERID_Profile, KF_FLAG_DEFAULT, nullptr,
-                                 &native_path))) {
+  if (FAILED(SHGetKnownFolderPath(FOLDERID_Profile, KF_FLAG_DEFAULT, nullptr, &native_path))) {
     return {};
   }
   const std::wstring path(native_path);
@@ -60,13 +59,12 @@ std::string editor_system_details() {
   version.dwOSVersionInfoSize = sizeof(version);
   if (get_version(&version) != 0) return {};
   return "Windows " + std::to_string(version.dwMajorVersion) + "." +
-         std::to_string(version.dwMinorVersion) + " build " +
-         std::to_string(version.dwBuildNumber);
+         std::to_string(version.dwMinorVersion) + " build " + std::to_string(version.dwBuildNumber);
 }
 
-
 const char *visual_tab_note() noexcept {
-  return "Calibrate a matching target in Visual trigger calibrates visual recognition. Game Bar companion data are preserved.";
+  return "Calibrate a matching target in Visual trigger calibrates visual recognition. Game Bar "
+         "companion data are preserved.";
 }
 
 const char *placement_drag_note() noexcept {

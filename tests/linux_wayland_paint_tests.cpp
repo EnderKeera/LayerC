@@ -21,12 +21,14 @@ struct Canvas {
   std::vector<unsigned char> bytes;
 
   Canvas(int w, int h)
-      : width(w), height(h), bytes(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4, 0xAB) {}
+      : width(w), height(h),
+        bytes(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4, 0xAB) {}
   [[nodiscard]] std::uint32_t at(int x, int y) const {
     std::uint32_t value{};
     std::memcpy(&value,
                 bytes.data() + (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
-                                static_cast<std::size_t>(x)) * 4,
+                                static_cast<std::size_t>(x)) *
+                                   4,
                 sizeof(value));
     return value & 0xFFFFFF;
   }
@@ -131,7 +133,8 @@ void paints_typed_pips_and_indicator_flash() {
   const auto on = build_overlay_display_list(typed_frame(true));
   const auto off = build_overlay_display_list(typed_frame(false));
   if (!expect(on.bounds.width > 0 && on.bounds.height > 0 && on.bounds == off.bounds,
-              "both flash phases keep identical layer-surface bounds")) return;
+              "both flash phases keep identical layer-surface bounds"))
+    return;
   const auto canvas = painted(on);
   std::vector<OverlayRect> filled, empty;
   std::optional<OverlayRect> accent;
@@ -151,9 +154,12 @@ void paints_typed_pips_and_indicator_flash() {
   if (!expect(accent.has_value(), "an active indicator paints its accent in the on phase")) return;
   expect(canvas.at(accent->x, accent->y) == accent_color, "the accent lands on its pixels");
   const auto dark = painted(off);
-  expect(std::ranges::none_of(off.ops, [](const OverlayOp &op) {
-           return op.rgb == accent_color && op.kind == OverlayOpKind::fill_rect;
-         }) && dark.at(accent->x, accent->y) != accent_color,
+  expect(std::ranges::none_of(off.ops,
+                              [](const OverlayOp &op) {
+                                return op.rgb == accent_color &&
+                                       op.kind == OverlayOpKind::fill_rect;
+                              }) &&
+             dark.at(accent->x, accent->y) != accent_color,
          "the off phase paints no accent and leaves no stale accent pixels");
 }
 

@@ -30,17 +30,21 @@ namespace layerc::core {
 struct GameProfile;
 struct CooldownDefinition;
 struct Panel;
-}
+} // namespace layerc::core
 
 namespace layerc::editor {
 class EditorApp;
 class EditorStatusMark;
-namespace kit { class ColorButton; class Heading; class NumberField; }
+namespace kit {
+class ColorButton;
+class Heading;
+class NumberField;
+} // namespace kit
 
 struct FieldBufferError {
   std::string message;
   bool inline_number{};
-  bool automation{}; // refused with the pending automation, not by a main field
+  bool automation{};     // refused with the pending automation, not by a main field
   bool no_application{}; // a new profile takes no edit before it has one
 };
 
@@ -62,17 +66,16 @@ public:
                                        const char *hint);
   [[nodiscard]] kit::NumberField *number_input(int x, int y, int width, const char *label,
                                                NumberStep step);
-  [[nodiscard]] Fl_Choice *choice(int x, int y, int width, const char *label,
-                                  const char *items);
+  [[nodiscard]] Fl_Choice *choice(int x, int y, int width, const char *label, const char *items);
   [[nodiscard]] Fl_Check_Button *check(int x, int y, int width, const char *label);
-  [[nodiscard]] ContextBrowser *browser(int x, int y, int width, int height,
-                                        const char *label, EditorMenuContext context);
-  [[nodiscard]] Fl_Button *button(int x, int y, int width, const char *label,
-                                  EditorCommand action);
+  [[nodiscard]] ContextBrowser *browser(int x, int y, int width, int height, const char *label,
+                                        EditorMenuContext context);
+  [[nodiscard]] Fl_Button *button(int x, int y, int width, const char *label, EditorCommand action);
   // The words beside a field, placed by RowFlow. The field keeps its own label,
   // which names it in full for screen readers.
   static void caption(Fl_Widget &field, const char *text);
   [[nodiscard]] static Fl_Box *heading(const char *text);
+
 private:
   void bind_input(Fl_Input &field);
   EditorApp &app_;
@@ -97,6 +100,7 @@ public:
   [[nodiscard]] int height_for(int width) const;
   void place(int width, int bottom);
   [[nodiscard]] std::string accessibility_text() const;
+
 private:
   friend struct EditorAppTestAccess;
   [[nodiscard]] StripStatus *status() const { return status_; }
@@ -134,6 +138,7 @@ public:
   void focus_name();
   void place(RowFlow &flow);
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
+
 private:
   friend struct EditorAppTestAccess;
   [[nodiscard]] Fl_Input *name() const { return name_; }
@@ -170,8 +175,7 @@ public:
   void build(FormBuilder &builder);
   [[nodiscard]] Fl_Group *group() const { return cooldown_tab_; }
   void clear_list();
-  void fill_list(const layerc::core::GameProfile &profile,
-                 std::optional<std::size_t> selected);
+  void fill_list(const layerc::core::GameProfile &profile, std::optional<std::size_t> selected);
   void show(const layerc::core::GameProfile &profile, std::optional<std::size_t> index);
   // The F17 field-specific messages, verbatim, or nullopt when the buffer is valid.
   [[nodiscard]] std::optional<FieldBufferError> read(layerc::core::CooldownDefinition &item) const;
@@ -188,6 +192,7 @@ public:
   [[nodiscard]] Fl_Button *capture_key_button() const { return capture_key_; }
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
+
 private:
   friend struct EditorAppTestAccess;
   [[nodiscard]] ContextBrowser *list() const { return cooldowns_; }
@@ -237,6 +242,7 @@ public:
   [[nodiscard]] bool owns_list(const Fl_Widget *widget) const;
   void place(RowFlow &flow);
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
+
 private:
   friend struct EditorAppTestAccess;
   [[nodiscard]] ContextBrowser *list() const { return bindings_; }
@@ -263,8 +269,7 @@ public:
   [[nodiscard]] const PanelItemsControls &items() const { return items_; }
   void clear_list();
   void clear_items();
-  void fill_list(const layerc::core::GameProfile &profile,
-                 std::optional<std::size_t> selected);
+  void fill_list(const layerc::core::GameProfile &profile, std::optional<std::size_t> selected);
   void show(const layerc::core::GameProfile &profile, std::optional<std::size_t> selected);
   [[nodiscard]] std::optional<FieldBufferError> read(layerc::core::Panel &item) const;
   // Panel > Choose colors: edits copies of the current field buffers in
@@ -290,11 +295,11 @@ public:
   void host_position(Fl_Group &content, const Fl_Widget *preview);
   void place_position(int x, int y, int width);
   [[nodiscard]] Fl_Widget *position_control() const;
+
 private:
   friend struct EditorAppTestAccess;
   // The one colour-buffer reader shared by read() and choose_colors().
-  [[nodiscard]] std::optional<FieldBufferError> read_colors(
-      PanelColorValues &values) const;
+  [[nodiscard]] std::optional<FieldBufferError> read_colors(PanelColorValues &values) const;
   // The panel a color dialog was opened for. The dialog must not outlive it:
   // the panel's document, edit generation or identity may move meanwhile.
   struct ColorTarget {

@@ -23,8 +23,10 @@ public:
   }
   ~ScopedVariable() {
     if (!applied_) return;
-    if (previous_) ::setenv(name_, previous_->c_str(), 1);
-    else ::unsetenv(name_);
+    if (previous_)
+      ::setenv(name_, previous_->c_str(), 1);
+    else
+      ::unsetenv(name_);
   }
   ScopedVariable(const ScopedVariable &) = delete;
   ScopedVariable &operator=(const ScopedVariable &) = delete;
@@ -42,12 +44,14 @@ DisplayEnvironment display_environment() {
   result.requested = variable("FLTK_BACKEND");
   result.x11 = !variable("DISPLAY").empty();
   const auto runtime = variable("XDG_RUNTIME_DIR");
-  result.wayland_named = !variable("WAYLAND_SOCKET").empty() || !variable("WAYLAND_DISPLAY").empty();
+  result.wayland_named =
+      !variable("WAYLAND_SOCKET").empty() || !variable("WAYLAND_DISPLAY").empty();
   result.wayland = result.wayland_named;
   if (!result.wayland && !runtime.empty()) {
     // libwayland's default when WAYLAND_DISPLAY is unset.
     std::error_code error;
-    result.wayland = std::filesystem::is_socket(std::filesystem::path{runtime} / "wayland-0", error);
+    result.wayland =
+        std::filesystem::is_socket(std::filesystem::path{runtime} / "wayland-0", error);
   }
   return result;
 }
@@ -67,8 +71,9 @@ DisplayBackendChoice choose_display_backend(const DisplayEnvironment &environmen
   if (environment.x11) return {"x11", {}};
   // Native Wayland is opt-in, so name the option instead of switching to it.
   if (requested.empty() && native_wayland && environment.wayland)
-    return {{}, "LayerE uses X11 or XWayland, but DISPLAY is not set. Set FLTK_BACKEND=wayland "
-                "to try the native Wayland preview."};
+    return {{},
+            "LayerE uses X11 or XWayland, but DISPLAY is not set. Set FLTK_BACKEND=wayland "
+            "to try the native Wayland preview."};
   return {{}, "LayerE requires an X11 or XWayland display, but DISPLAY is not set."};
 }
 

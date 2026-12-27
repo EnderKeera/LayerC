@@ -10,8 +10,6 @@ bool signal_named_event(const wchar_t *const name) {
   return event.valid() && SetEvent(event.get()) != FALSE;
 }
 
-bool signal_settings_reload() {
-  return signal_named_event(settings_reload_event_name);
-}
+bool signal_settings_reload() { return signal_named_event(settings_reload_event_name); }
 
 } // namespace layerc::platform

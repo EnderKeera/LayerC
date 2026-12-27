@@ -43,9 +43,7 @@ public:
     online = false;
     inbox.clear();
   }
-  [[nodiscard]] std::function<bool()> peer_exit_probe() const override {
-    return exit_probe;
-  }
+  [[nodiscard]] std::function<bool()> peer_exit_probe() const override { return exit_probe; }
 
   [[nodiscard]] std::vector<layerc::core::LiveMessage>
   sent_of(const layerc::core::LiveMessageType type) const {
@@ -76,9 +74,7 @@ struct LiveEditSessionTestAccess {
     session.session_id_ = session_id == 0 ? 1 : session_id;
     session.peer_revision_ = 0;
   }
-  static void clear_session(LiveEditSession &session) {
-    session.retire_session(false);
-  }
+  static void clear_session(LiveEditSession &session) { session.retire_session(false); }
   [[nodiscard]] static LiveEditTransport *transport_of(LiveEditSession &session) {
     return session.transport_.get();
   }

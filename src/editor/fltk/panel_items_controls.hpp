@@ -16,7 +16,9 @@ namespace layerc::editor {
 class EditorApp;
 struct EditorCommandRegistry;
 enum class EditorCommand;
-namespace kit { class KeyedListBrowser; }
+namespace kit {
+class KeyedListBrowser;
+}
 
 // Ordered per-panel rows. FLTK owns these widgets; this object owns callbacks.
 // Viewing a legacy panel never promotes it or allocates item IDs.
@@ -39,6 +41,7 @@ public:
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
   // Why Add, Edit or Remove is disabled, or nothing.
   [[nodiscard]] std::string action_reason(EditorCommand command) const;
+
 private:
   friend struct EditorAppTestAccess;
   // The Edit menu group dispatches through this class's own handlers.

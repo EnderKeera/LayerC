@@ -21,9 +21,7 @@ public:
     bool timer{};
     bool fd{};
 
-    [[nodiscard]] bool any() const noexcept {
-      return stop_signal || timer || fd;
-    }
+    [[nodiscard]] bool any() const noexcept { return stop_signal || timer || fd; }
   };
 
   EventLoop();
@@ -31,9 +29,7 @@ public:
   EventLoop(const EventLoop &) = delete;
   EventLoop &operator=(const EventLoop &) = delete;
 
-  [[nodiscard]] bool valid() const noexcept {
-    return signal_fd_ >= 0 && timer_fd_ >= 0;
-  }
+  [[nodiscard]] bool valid() const noexcept { return signal_fd_ >= 0 && timer_fd_ >= 0; }
 
   // Extra descriptors reported in ready_fds(), including HUP/ERR. Re-register
   // to change read/write interest, only between poll_once calls.
@@ -48,15 +44,10 @@ public:
   // One poll iteration; every source that woke is reported, and a fired
   // timerfd is drained into last_expiry_count(). timeout_override_ms exists
   // for tests/probes (0 = nonblocking); the default blocks until a wake.
-  [[nodiscard]] Wake
-  poll_once(std::optional<int> timeout_override_ms = std::nullopt) noexcept;
+  [[nodiscard]] Wake poll_once(std::optional<int> timeout_override_ms = std::nullopt) noexcept;
 
-  [[nodiscard]] const std::vector<int> &ready_fds() const noexcept {
-    return ready_fds_;
-  }
-  [[nodiscard]] std::uint64_t last_expiry_count() const noexcept {
-    return expiries_;
-  }
+  [[nodiscard]] const std::vector<int> &ready_fds() const noexcept { return ready_fds_; }
+  [[nodiscard]] std::uint64_t last_expiry_count() const noexcept { return expiries_; }
 
 private:
   int signal_fd_{-1};

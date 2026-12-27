@@ -27,8 +27,8 @@ WindowsDesktopListener::WindowsDesktopListener(const HINSTANCE instance,
   }
   ++listener_count;
   registered_ = true;
-  window_ = CreateWindowExW(WS_EX_TOOLWINDOW, listener_class, nullptr, WS_POPUP,
-                            0, 0, 0, 0, nullptr, nullptr, listener_instance, this);
+  window_ = CreateWindowExW(WS_EX_TOOLWINDOW, listener_class, nullptr, WS_POPUP, 0, 0, 0, 0,
+                            nullptr, nullptr, listener_instance, this);
 }
 
 WindowsDesktopListener::~WindowsDesktopListener() {
@@ -47,7 +47,8 @@ LRESULT CALLBACK WindowsDesktopListener::procedure(HWND window, UINT message, WP
     SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
   } else if (message == WM_SYSCOLORCHANGE || message == WM_THEMECHANGED ||
              (message == WM_SETTINGCHANGE && wparam == SPI_SETHIGHCONTRAST)) {
-    auto *self = reinterpret_cast<WindowsDesktopListener *>(GetWindowLongPtrW(window, GWLP_USERDATA));
+    auto *self =
+        reinterpret_cast<WindowsDesktopListener *>(GetWindowLongPtrW(window, GWLP_USERDATA));
     if (self && !self->pending_) {
       self->pending_ = true;
       Fl::add_timeout(0.0, refresh, self);

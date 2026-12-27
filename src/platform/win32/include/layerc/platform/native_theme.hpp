@@ -93,8 +93,6 @@ inline constexpr std::uint32_t teal_accent = 0x5AB6AA;
 inline constexpr std::uint32_t plum_accent = 0xB382E2;
 inline constexpr std::uint32_t slate_accent = 0x8FA3B8;
 
-
-
 [[nodiscard]] COLORREF native_color_ref(std::uint32_t color);
 [[nodiscard]] std::uint32_t native_rgb_value(COLORREF color);
 // `amount` of `over` (0-255) composited onto `base`.
@@ -102,8 +100,8 @@ inline constexpr std::uint32_t slate_accent = 0x8FA3B8;
 // Preset accent; `system` follows the Windows accent color.
 [[nodiscard]] std::uint32_t theme_accent(EditorTheme theme);
 // The fill the enabled primary action paints in a given state.
-[[nodiscard]] COLORREF native_primary_button_fill(const NativeThemeColors &colors,
-                                                   bool pressed, bool hot);
+[[nodiscard]] COLORREF native_primary_button_fill(const NativeThemeColors &colors, bool pressed,
+                                                  bool hot);
 // WCAG 2 contrast ratio of two colors (1 to 21).
 [[nodiscard]] double contrast_ratio(COLORREF first, COLORREF second);
 // True while a Windows contrast theme is on (SPI_GETHIGHCONTRAST): every
@@ -113,18 +111,17 @@ inline constexpr std::uint32_t slate_accent = 0x8FA3B8;
 // Test seam: forces native_high_contrast() on or off; nullopt follows the
 // system setting again.
 void set_native_high_contrast_override(std::optional<bool> enabled) noexcept;
-[[nodiscard]] NativeThemeColors native_theme_colors(
-    EditorTheme theme, std::uint32_t accent, EditorControlRole role,
-    const EditorAppearanceOverrides &overrides);
+[[nodiscard]] NativeThemeColors native_theme_colors(EditorTheme theme, std::uint32_t accent,
+                                                    EditorControlRole role,
+                                                    const EditorAppearanceOverrides &overrides);
 // The preset and its overrides alone, ignoring a contrast theme: what
 // Appearance validates and the contrast-floor tests measure.
-[[nodiscard]] NativeThemeColors preset_theme_colors(
-    EditorTheme theme, std::uint32_t accent, EditorControlRole role,
-    const EditorAppearanceOverrides &overrides);
+[[nodiscard]] NativeThemeColors preset_theme_colors(EditorTheme theme, std::uint32_t accent,
+                                                    EditorControlRole role,
+                                                    const EditorAppearanceOverrides &overrides);
 // One role of a full appearance, including that role's overrides.
-[[nodiscard]] NativeThemeColors
-native_theme_colors(const EditorAppearanceSettings &appearance,
-                    EditorControlRole role);
+[[nodiscard]] NativeThemeColors native_theme_colors(const EditorAppearanceSettings &appearance,
+                                                    EditorControlRole role);
 
 // Text size in percent (100, 115 or 130) applied to every native font and to
 // DPI-scaled dialog geometry. Values are clamped to [100, 200].
@@ -162,8 +159,7 @@ inline constexpr int app_icon_resource = 1;
 // have no class icon), sized for the window's DPI.
 void set_window_app_icon(HWND window);
 // Windows 11 caption, border and caption-text colors; ignored elsewhere.
-void set_window_frame_colors(HWND window, COLORREF caption, COLORREF border,
-                             COLORREF text);
+void set_window_frame_colors(HWND window, COLORREF caption, COLORREF border, COLORREF text);
 
 // Converts push buttons to owner draw (with hover tracking), gives edits and
 // bordered statics a flat 1 px frame (install_flat_frame), paints drop-down
@@ -188,8 +184,7 @@ struct NativeCheckState {
 };
 // Draws the check box glyph vertically centered at the left of `bounds` and
 // returns its rectangle. `dpi` sizes the 16 px (at 96 DPI) glyph.
-RECT paint_native_check_box(HDC dc, const RECT &bounds,
-                            const NativeCheckState &state,
+RECT paint_native_check_box(HDC dc, const RECT &bounds, const NativeCheckState &state,
                             const NativeThemeColors &colors, UINT dpi);
 [[nodiscard]] int native_check_box_size(UINT dpi);
 // Where a check box's label starts: the box, then 8 px (DesignSystem.md,
@@ -201,9 +196,7 @@ RECT paint_native_check_box(HDC dc, const RECT &bounds,
 // whole control and returns CDRF_SKIPDEFAULT, or nullopt for other buttons.
 // A BS_MULTILINE check box wraps its label, the box beside the first line.
 [[nodiscard]] std::optional<LRESULT>
-native_button_custom_draw(const NMHDR &header, const NativeThemeColors &colors,
-                          HFONT font);
-void paint_native_button(const DRAWITEMSTRUCT &draw,
-                         const NativeThemeColors &colors, HFONT font);
+native_button_custom_draw(const NMHDR &header, const NativeThemeColors &colors, HFONT font);
+void paint_native_button(const DRAWITEMSTRUCT &draw, const NativeThemeColors &colors, HFONT font);
 
 } // namespace layerc::platform

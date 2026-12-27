@@ -29,7 +29,6 @@
 #include "layerc/platform/native_theme.hpp"
 #endif
 
-
 #include <FL/Fl.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Check_Button.H>
@@ -127,7 +126,8 @@ public:
     auto profile = editor::make_new_profile();
     profile.game.executable_name = "fixture.exe";
     expect(platform::write_profile_file(platform::profile_directory() / "fixture.json",
-                                        core::serialize_profile_json(profile)).ok(),
+                                        core::serialize_profile_json(profile))
+               .ok(),
            "store only a private fixture");
   }
 

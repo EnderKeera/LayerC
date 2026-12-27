@@ -46,13 +46,11 @@ struct ItemPipLayout {
 
 // Geometry is expressed in profile DIPs. Hosts apply their one scale when
 // converting the returned sizes and rectangles to device pixels.
-[[nodiscard]] PanelGeometry panel_geometry(const Panel &panel,
-                                           std::size_t item_count);
-[[nodiscard]] BarGeometry bar_geometry(const Panel &panel,
-                                       std::size_t item_index,
+[[nodiscard]] PanelGeometry panel_geometry(const Panel &panel, std::size_t item_count);
+[[nodiscard]] BarGeometry bar_geometry(const Panel &panel, std::size_t item_index,
                                        std::size_t item_count, double progress);
 [[nodiscard]] PanelRect inset_panel_rect(PanelRect rect, int inset) noexcept;
-[[nodiscard]] ItemPipLayout item_pip_layout(PanelStyle style,
-    const PanelRect &text_area, std::uint32_t pips);
+[[nodiscard]] ItemPipLayout item_pip_layout(PanelStyle style, const PanelRect &text_area,
+                                            std::uint32_t pips);
 
 } // namespace layerc::core

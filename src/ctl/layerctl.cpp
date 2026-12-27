@@ -33,15 +33,14 @@ namespace bundle = layerc::bundle;
 namespace platform = layerc::platform;
 
 [[noreturn]] int usage() {
-  std::fputs(
-      "usage: layerctl status [--json]\n"
-      "       layerctl reload\n"
-      "       layerctl stop\n"
-      "       layerctl profile import-json\n"
-      "       layerctl profile export-json <id>\n"
-      "       layerctl bundle import [--keep-existing] [--dry-run]\n"
-      "       layerctl bundle export <id> [<id>...]\n",
-      stderr);
+  std::fputs("usage: layerctl status [--json]\n"
+             "       layerctl reload\n"
+             "       layerctl stop\n"
+             "       layerctl profile import-json\n"
+             "       layerctl profile export-json <id>\n"
+             "       layerctl bundle import [--keep-existing] [--dry-run]\n"
+             "       layerctl bundle export <id> [<id>...]\n",
+             stderr);
   std::exit(2);
 }
 
@@ -62,14 +61,13 @@ const char *import_verb(const bool dry_run, const bool collides) {
 }
 
 // Shared store scan: prints warnings, fails visibly on store errors.
-[[nodiscard]] std::optional<platform::ProfileDirectoryScan> scan_or_die(
-    const platform::ProfileStoreRoots &roots) {
+[[nodiscard]] std::optional<platform::ProfileDirectoryScan>
+scan_or_die(const platform::ProfileStoreRoots &roots) {
   auto scan = platform::scan_profile_directory(roots.config_profiles);
   if (const auto warning = scan.warning_text(); !warning.empty())
     std::fprintf(stderr, "layerctl: %s\n", warning.c_str());
   if (!scan.error.empty()) {
-    std::fprintf(stderr, "layerctl: profile directory is invalid (%s)\n",
-                 scan.error.c_str());
+    std::fprintf(stderr, "layerctl: profile directory is invalid (%s)\n", scan.error.c_str());
     return std::nullopt;
   }
   return scan;
@@ -78,8 +76,7 @@ const char *import_verb(const bool dry_run, const bool collides) {
 // Nullopt on I/O error or over-limit (each prints its own diagnostic); an
 // empty string is a clean EOF with no bytes, which callers report as empty
 // input — never conflated with a failed read.
-[[nodiscard]] std::optional<std::string> read_stream(int fd,
-                                                     std::size_t limit) {
+[[nodiscard]] std::optional<std::string> read_stream(int fd, std::size_t limit) {
   std::string result;
   char chunk[65536];
   for (;;) {
@@ -103,12 +100,10 @@ const char *import_verb(const bool dry_run, const bool collides) {
 // wrapper. The stage file is removed on scope exit.
 class StagedFile {
 public:
-  [[nodiscard]] static std::optional<StagedFile> stage_bytes(
-      const std::string_view bytes) {
+  [[nodiscard]] static std::optional<StagedFile> stage_bytes(const std::string_view bytes) {
     auto reserved = reserve();
     if (!reserved.has_value()) return std::nullopt;
-    if (!platform::create_durable_file(reserved->path_,
-                                       layerc::core::text_bytes(bytes)))
+    if (!platform::create_durable_file(reserved->path_, layerc::core::text_bytes(bytes)))
       return std::nullopt;
     return reserved;
   }
@@ -117,33 +112,27 @@ public:
     std::error_code error;
     const auto directory = std::filesystem::temp_directory_path(error);
     if (error) return std::nullopt;
-    return StagedFile{
-        platform::unique_durable_stage_path(directory / "layerctl-pack")};
+    return StagedFile{platform::unique_durable_stage_path(directory / "layerctl-pack")};
   }
 
   StagedFile(const StagedFile &) = delete;
   StagedFile &operator=(const StagedFile &) = delete;
-  StagedFile(StagedFile &&other) noexcept
-      : path_(std::move(other.path_)) {}
+  StagedFile(StagedFile &&other) noexcept : path_(std::move(other.path_)) {}
   StagedFile &operator=(StagedFile &&) = delete;
 
   ~StagedFile() {
     if (!path_.empty()) (void)platform::remove_durable_file(path_);
   }
 
-  [[nodiscard]] const std::filesystem::path &path() const noexcept {
-    return path_;
-  }
+  [[nodiscard]] const std::filesystem::path &path() const noexcept { return path_; }
 
 private:
-  explicit StagedFile(std::filesystem::path path)
-      : path_(std::move(path)) {}
+  explicit StagedFile(std::filesystem::path path) : path_(std::move(path)) {}
 
   std::filesystem::path path_;
 };
 
-[[nodiscard]] std::optional<std::string> read_file(
-    const std::filesystem::path &path) {
+[[nodiscard]] std::optional<std::string> read_file(const std::filesystem::path &path) {
   // Symlink-safe, owner-gated, bounded read through the platform primitive
   // instead of a second chunked-read loop. The export stage is always below
   // the bundle ceiling, so max_pack_bytes bounds it.
@@ -185,11 +174,18 @@ void print_status_summary(const std::string_view response) {
     if (diagnostics->linux_extension->display) {
       const auto &display = *diagnostics->linux_extension->display;
       std::printf("display: %s compositor=%s",
-          layerc::core::enum_wire_name(runtime::display_session_wire, display.session).value_or("none").data(),
-          layerc::core::enum_wire_name(runtime::display_compositor_wire, display.compositor).value_or("unknown").data());
-      const auto provider = [](const char *capability, const runtime::DisplayProviderStatus &status) {
+                  layerc::core::enum_wire_name(runtime::display_session_wire, display.session)
+                      .value_or("none")
+                      .data(),
+                  layerc::core::enum_wire_name(runtime::display_compositor_wire, display.compositor)
+                      .value_or("unknown")
+                      .data());
+      const auto provider = [](const char *capability,
+                               const runtime::DisplayProviderStatus &status) {
         std::printf(" %s=%s/%s", capability, status.name.c_str(),
-            layerc::core::enum_wire_name(runtime::display_provider_state_wire, status.state).value_or("unavailable").data());
+                    layerc::core::enum_wire_name(runtime::display_provider_state_wire, status.state)
+                        .value_or("unavailable")
+                        .data());
         for (const auto &reason : status.reasons) std::printf("(%s)", reason.c_str());
       };
       provider("windows", display.providers.windows);
@@ -215,16 +211,15 @@ void print_status_summary(const std::string_view response) {
         reasons += (reasons.empty() ? " (" : ", ") + reason;
       if (!reasons.empty()) reasons += ')';
       std::printf("  %-15s %s%s\n", runtime::capability_name(capability.capability).data(),
-                  runtime::availability_name(capability.availability).data(),
-                  reasons.c_str());
+                  runtime::availability_name(capability.availability).data(), reasons.c_str());
     }
   }
 }
 
 int call_daemon(const platform::ControlCommand command, bool json_output) {
   std::string error;
-  const auto response = platform::control_roundtrip(
-      platform::encode_control_request(command), error);
+  const auto response =
+      platform::control_roundtrip(platform::encode_control_request(command), error);
   if (!response.has_value()) {
     std::fprintf(stderr, "layerctl: %s\n", error.c_str());
     return 1;
@@ -248,16 +243,14 @@ int profile_command(int argc, char **argv) {
   const auto roots = platform::profile_store_roots();
   if (subcommand == "import-json") {
     require_args(argc, 3);
-    const auto input =
-        read_stream(STDIN_FILENO, layerc::core::max_profile_json_bytes);
+    const auto input = read_stream(STDIN_FILENO, layerc::core::max_profile_json_bytes);
     if (!input.has_value()) return 1;
     const auto parsed = layerc::core::parse_profile_json(*input);
     const auto *profile = std::get_if<layerc::core::GameProfile>(&parsed);
     if (input->empty() || profile == nullptr) {
       const auto *error = std::get_if<layerc::core::ProfileError>(&parsed);
       if (input->empty() || error == nullptr)
-        std::fputs("layerctl: input is not a valid LayerC profile JSON\n",
-                   stderr);
+        std::fputs("layerctl: input is not a valid LayerC profile JSON\n", stderr);
       else
         std::fprintf(stderr,
                      "layerctl: input is not a valid LayerC profile JSON "
@@ -266,8 +259,7 @@ int profile_command(int argc, char **argv) {
       return 1;
     }
     if (!platform::ensure_profile_store_roots(roots)) {
-      std::fputs("layerctl: the profile store roots could not be created\n",
-                 stderr);
+      std::fputs("layerctl: the profile store roots could not be created\n", stderr);
       return 1;
     }
     // Collision-aware: an id whose sanitized name matches another profile's
@@ -275,15 +267,13 @@ int profile_command(int argc, char **argv) {
     const auto scan = scan_or_die(roots);
     if (!scan.has_value()) return 1;
     const auto target = scan->path_for(roots.config_profiles, profile->id);
-    const auto written =
-        platform::write_profile_bundle_create_only(target, *profile);
+    const auto written = platform::write_profile_bundle_create_only(target, *profile);
     if (const auto error = written.failure) {
       std::fprintf(stderr, "layerctl: profile import failed: %s\n",
                    platform::profile_write_error_text(*error));
       return 1;
     }
-    std::fprintf(stderr, "layerctl: imported profile '%s'\n",
-                 profile->id.c_str());
+    std::fprintf(stderr, "layerctl: imported profile '%s'\n", profile->id.c_str());
     (void)platform::signal_profile_reload();
     return 0;
   }
@@ -293,12 +283,10 @@ int profile_command(int argc, char **argv) {
     const auto scan = scan_or_die(roots);
     if (!scan.has_value()) return 1;
     const auto *entry = scan->find(id);
-    const auto contents = entry != nullptr
-                              ? platform::read_profile_file(entry->path)
-                              : std::nullopt;
+    const auto contents =
+        entry != nullptr ? platform::read_profile_file(entry->path) : std::nullopt;
     if (!contents.has_value()) {
-      std::fprintf(stderr, "layerctl: profile '%s' was not found\n",
-                   std::string{id}.c_str());
+      std::fprintf(stderr, "layerctl: profile '%s' was not found\n", std::string{id}.c_str());
       return 1;
     }
     std::fwrite(contents->data(), 1, contents->size(), stdout);
@@ -347,8 +335,7 @@ int bundle_command(int argc, char **argv) {
       return 1;
     }
     if (!platform::ensure_profile_store_roots(roots)) {
-      std::fputs("layerctl: the profile store roots could not be created\n",
-                 stderr);
+      std::fputs("layerctl: the profile store roots could not be created\n", stderr);
       return 1;
     }
     const auto scan = scan_or_die(roots);
@@ -360,13 +347,10 @@ int bundle_command(int argc, char **argv) {
     std::vector<bundle::ImportChoice> requested;
     requested.reserve(pack->profiles.size());
     for (std::size_t index = 0; index < pack->profiles.size(); ++index)
-      requested.push_back(
-          {.profile_index = index, .action = bundle::ImportAction::replace});
-    const auto preview = bundle::preview_profile_import(
-        *pack, requested, roots.config_profiles);
+      requested.push_back({.profile_index = index, .action = bundle::ImportAction::replace});
+    const auto preview = bundle::preview_profile_import(*pack, requested, roots.config_profiles);
     if (preview.error.has_value()) {
-      std::fprintf(stderr, "layerctl: bundle import failed (%s)\n",
-                   preview.error->message.c_str());
+      std::fprintf(stderr, "layerctl: bundle import failed (%s)\n", preview.error->message.c_str());
       return 1;
     }
     auto choices = preview.choices;
@@ -375,29 +359,25 @@ int bundle_command(int argc, char **argv) {
       const bool keep = keep_existing && entry.collides;
       if (keep) choices[index].action = bundle::ImportAction::skip;
       if (keep) {
-        std::fprintf(stderr, "layerctl: keeping existing profile '%s'\n",
-                     entry.id.c_str());
+        std::fprintf(stderr, "layerctl: keeping existing profile '%s'\n", entry.id.c_str());
       } else {
         const char *verb = import_verb(dry_run, entry.collides);
-        std::fprintf(stderr, "layerctl: %s profile '%s'\n", verb,
-                     entry.id.c_str());
+        std::fprintf(stderr, "layerctl: %s profile '%s'\n", verb, entry.id.c_str());
       }
     }
     if (dry_run) {
       // Dry-run validates the exact choices the commit would use through
       // the side-effect-free planner, so preview/commit parity is enforced
       // and no profile mutations are published on this path.
-      if (const auto invalid = bundle::validate_import_choices(
-              *pack, choices, roots.config_profiles);
+      if (const auto invalid =
+              bundle::validate_import_choices(*pack, choices, roots.config_profiles);
           invalid.has_value()) {
-        std::fprintf(stderr, "layerctl: bundle import failed (%s)\n",
-                     invalid->message.c_str());
+        std::fprintf(stderr, "layerctl: bundle import failed (%s)\n", invalid->message.c_str());
         return 1;
       }
       return 0;
     }
-    const auto imported = bundle::import_profile_pack(
-        *pack, choices, roots.config_profiles);
+    const auto imported = bundle::import_profile_pack(*pack, choices, roots.config_profiles);
     if (!std::holds_alternative<std::monostate>(imported)) {
       const auto *error = std::get_if<bundle::PackError>(&imported);
       std::fprintf(stderr, "layerctl: bundle import failed (%s)\n",
@@ -414,20 +394,18 @@ int bundle_command(int argc, char **argv) {
     const std::string_view id{argv[index]};
     const auto *entry = scan->find(id);
     if (entry == nullptr) {
-      std::fprintf(stderr, "layerctl: profile '%s' was not found\n",
-                   std::string{id}.c_str());
+      std::fprintf(stderr, "layerctl: profile '%s' was not found\n", std::string{id}.c_str());
       return 1;
     }
     targets.push_back(entry->path);
   }
   auto staged = StagedFile::reserve();
   if (!staged.has_value()) {
-    std::fputs("layerctl: a secure staging file could not be reserved\n",
-               stderr);
+    std::fputs("layerctl: a secure staging file could not be reserved\n", stderr);
     return 1;
   }
-  const auto exported = bundle::export_profile_pack(
-      staged->path(), {targets.data(), targets.size()});
+  const auto exported =
+      bundle::export_profile_pack(staged->path(), {targets.data(), targets.size()});
   if (!std::holds_alternative<std::monostate>(exported)) {
     const auto *error = std::get_if<bundle::PackError>(&exported);
     std::fprintf(stderr, "layerctl: bundle export failed (%s)\n",
@@ -455,10 +433,8 @@ int main(int argc, char **argv) {
     if (argc == 3 && std::string_view{argv[2]} != "--json") usage();
     return call_daemon(platform::ControlCommand::status, argc == 3);
   }
-  if (command == "reload")
-    return call_daemon(platform::ControlCommand::reload, false);
-  if (command == "stop")
-    return call_daemon(platform::ControlCommand::stop, false);
+  if (command == "reload") return call_daemon(platform::ControlCommand::reload, false);
+  if (command == "stop") return call_daemon(platform::ControlCommand::stop, false);
   if (command == "profile" && argc >= 3) return profile_command(argc, argv);
   if (command == "bundle" && argc >= 3) return bundle_command(argc, argv);
   usage();

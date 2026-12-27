@@ -23,8 +23,7 @@ bool preview_motion_enabled() noexcept {
   return false;
 }
 
-void set_preview_motion_override_for_testing(
-    const std::optional<bool> value) noexcept {
+void set_preview_motion_override_for_testing(const std::optional<bool> value) noexcept {
   preview_motion_override = value;
 }
 
@@ -49,8 +48,7 @@ std::optional<DesktopFont> desktop_font() {
   unsigned long count{}, remaining{};
   unsigned char *data{};
   const int status = XGetWindowProperty(display, owner, settings_atom, 0, 64 * 1024 / 4, False,
-                                        AnyPropertyType, &type, &format, &count, &remaining,
-                                        &data);
+                                        AnyPropertyType, &type, &format, &count, &remaining, &data);
   std::optional<std::string> font;
   if (status == Success && data != nullptr && format == 8)
     font = xsettings_string(std::span<const unsigned char>(data, count), "Gtk/FontName");

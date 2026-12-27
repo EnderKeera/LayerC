@@ -8,8 +8,8 @@
 
 namespace layerc::daemon {
 
-std::vector<PassiveInputSource *> select_input_sources(
-    PassiveInputSource *evdev, PassiveInputSource *xi2, const bool prefer_evdev) {
+std::vector<PassiveInputSource *>
+select_input_sources(PassiveInputSource *evdev, PassiveInputSource *xi2, const bool prefer_evdev) {
   std::vector<PassiveInputSource *> sources;
   if (evdev && (prefer_evdev || !xi2 || !xi2->input_available())) sources.push_back(evdev);
   if (xi2 && std::ranges::find(sources, xi2) == sources.end()) sources.push_back(xi2);
@@ -46,8 +46,8 @@ RouteSlot choose(const std::initializer_list<Candidate> candidates, const Id abs
   return result;
 }
 
-void x11_reasons(RouteSlot &slot, const Id x11, const bool probe,
-                 const char *missing, const bool wayland, const char *fallback) {
+void x11_reasons(RouteSlot &slot, const Id x11, const bool probe, const char *missing,
+                 const bool wayland, const char *fallback) {
   if (slot.serving != x11) return;
   if (!probe) slot.reasons.emplace_back(missing);
   if (wayland) slot.reasons.emplace_back(fallback);
@@ -55,10 +55,19 @@ void x11_reasons(RouteSlot &slot, const Id x11, const bool probe,
 } // namespace
 
 std::string_view provider_name(const ProviderId provider) noexcept {
-  static constexpr std::array names{
-      "x11_ewmh", "x11_randr", "x11_xi2", "x11_shape", "x11_composite",
-      "wlr_foreign_toplevel", "wayland_output", "wlr_layer_shell",
-      "kwin_dbus", "gnome_shell", "portal_screencast", "evdev", "none"};
+  static constexpr std::array names{"x11_ewmh",
+                                    "x11_randr",
+                                    "x11_xi2",
+                                    "x11_shape",
+                                    "x11_composite",
+                                    "wlr_foreign_toplevel",
+                                    "wayland_output",
+                                    "wlr_layer_shell",
+                                    "kwin_dbus",
+                                    "gnome_shell",
+                                    "portal_screencast",
+                                    "evdev",
+                                    "none"};
   const auto index = static_cast<std::size_t>(provider);
   return index < names.size() ? names[index] : "none";
 }
@@ -69,10 +78,11 @@ RoutePlan resolve_display_route(const RouteFacts &facts) {
   plan.prefer_evdev = wayland;
   if (facts.session == Session::none) {
     plan.display_reasons.emplace_back(facts.override_backend == Backend::invalid
-        ? "invalid_display_backend" : "session_unavailable");
+                                          ? "invalid_display_backend"
+                                          : "session_unavailable");
     if (facts.override_backend == Backend::x11) {
       plan.session_none = facts.x11_built ? SessionNoneRows::forced_x11_unavailable
-                                         : SessionNoneRows::forced_x11_not_built;
+                                          : SessionNoneRows::forced_x11_not_built;
       if (!facts.x11_built) {
         plan.windows.row = Id::x11_ewmh;
         plan.monitors.row = Id::x11_randr;
@@ -92,24 +102,27 @@ RoutePlan resolve_display_route(const RouteFacts &facts) {
   }
   const bool native = wayland && facts.wayland_present;
   const bool bus = wayland && facts.bus_present;
-  plan.windows = choose({
-      {facts.bus_windows_row, bus && facts.bus_windows_row != Id::none, facts.reports},
-      {Id::x11_ewmh, facts.x11_connected, true},
-      {Id::wlr_foreign_toplevel, native, facts.toplevels}}, Id::wlr_foreign_toplevel);
-  plan.monitors = choose({{Id::wayland_output, native, facts.outputs},
-      {Id::x11_randr, facts.x11_connected, true}}, Id::wayland_output);
+  plan.windows =
+      choose({{facts.bus_windows_row, bus && facts.bus_windows_row != Id::none, facts.reports},
+              {Id::x11_ewmh, facts.x11_connected, true},
+              {Id::wlr_foreign_toplevel, native, facts.toplevels}},
+             Id::wlr_foreign_toplevel);
+  plan.monitors = choose(
+      {{Id::wayland_output, native, facts.outputs}, {Id::x11_randr, facts.x11_connected, true}},
+      Id::wayland_output);
   plan.overlay = choose({{Id::wlr_layer_shell, native, facts.layer_shell},
-      {Id::gnome_shell, bus && facts.gnome_overlay_row, facts.gnome_overlay},
-      {Id::x11_shape, facts.x11_connected, true}}, Id::wlr_layer_shell);
-  x11_reasons(plan.windows, Id::x11_ewmh, facts.ewmh, "ewmh_missing",
-              wayland, "xwayland_windows_only");
-  x11_reasons(plan.monitors, Id::x11_randr, facts.randr, "randr_missing",
-              wayland, "xwayland_monitors");
+                         {Id::gnome_shell, bus && facts.gnome_overlay_row, facts.gnome_overlay},
+                         {Id::x11_shape, facts.x11_connected, true}},
+                        Id::wlr_layer_shell);
+  x11_reasons(plan.windows, Id::x11_ewmh, facts.ewmh, "ewmh_missing", wayland,
+              "xwayland_windows_only");
+  x11_reasons(plan.monitors, Id::x11_randr, facts.randr, "randr_missing", wayland,
+              "xwayland_monitors");
   plan.native_windows = plan.windows.serving == Id::kwin_dbus ||
-      plan.windows.serving == Id::gnome_shell ||
-      plan.windows.serving == Id::wlr_foreign_toplevel;
-  plan.native_overlay = plan.overlay.serving == Id::wlr_layer_shell ||
-      plan.overlay.serving == Id::gnome_shell;
+                        plan.windows.serving == Id::gnome_shell ||
+                        plan.windows.serving == Id::wlr_foreign_toplevel;
+  plan.native_overlay =
+      plan.overlay.serving == Id::wlr_layer_shell || plan.overlay.serving == Id::gnome_shell;
 
   const auto &input = facts.input_route;
   const bool evdev = input.evdev_selected && (input.evdev_attached || !input.xi2_attached);
@@ -117,10 +130,12 @@ RoutePlan resolve_display_route(const RouteFacts &facts) {
   if (plan.input.serving == Id::x11_xi2 && wayland) {
     plan.input.reasons.emplace_back("xwayland_focus_only");
     if (facts.input_selection == InputSelection::evdev)
-      plan.input.reasons.insert(plan.input.reasons.end(), input.evdev_reasons.begin(), input.evdev_reasons.end());
+      plan.input.reasons.insert(plan.input.reasons.end(), input.evdev_reasons.begin(),
+                                input.evdev_reasons.end());
     else
       plan.input.reasons.emplace_back(facts.input_selection == InputSelection::invalid
-          ? "invalid_input_backend" : "evdev_not_enabled");
+                                          ? "invalid_input_backend"
+                                          : "evdev_not_enabled");
     plan.degradations.push_back({Capability::input, "xwayland_focus_only"});
   }
   if (plan.overlay.serving == Id::x11_shape && wayland) {
@@ -143,16 +158,21 @@ RoutePlan resolve_display_route(const RouteFacts &facts) {
 DisplayRoute bind_display_route(const RoutePlan &plan, const ProviderSet &providers) {
   const auto source = [&](const ProviderId id) -> DisplaySource * {
     switch (id) {
-    case ProviderId::x11_ewmh: case ProviderId::x11_randr:
-    case ProviderId::x11_shape: case ProviderId::x11_composite:
+    case ProviderId::x11_ewmh:
+    case ProviderId::x11_randr:
+    case ProviderId::x11_shape:
+    case ProviderId::x11_composite:
       return providers.x11;
-    case ProviderId::wlr_foreign_toplevel: case ProviderId::wayland_output:
+    case ProviderId::wlr_foreign_toplevel:
+    case ProviderId::wayland_output:
     case ProviderId::wlr_layer_shell:
       return providers.wayland;
-    case ProviderId::kwin_dbus: case ProviderId::gnome_shell:
+    case ProviderId::kwin_dbus:
+    case ProviderId::gnome_shell:
     case ProviderId::portal_screencast:
       return providers.bus;
-    default: return nullptr;
+    default:
+      return nullptr;
     }
   };
   DisplayRoute route;
@@ -160,8 +180,7 @@ DisplayRoute bind_display_route(const RoutePlan &plan, const ProviderSet &provid
   route.monitors = source(plan.monitors.serving);
   if (auto *provider = source(plan.overlay.serving)) route.overlay = provider->overlay();
   if (plan.native_windows)
-    if (auto *provider = source(plan.capture.serving))
-      route.capture.native = provider->capture();
+    if (auto *provider = source(plan.capture.serving)) route.capture.native = provider->capture();
   PassiveInputSource *xi2{};
   if (providers.x11_connected && providers.x11) {
     xi2 = providers.x11->input();

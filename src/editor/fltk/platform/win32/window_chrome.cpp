@@ -34,9 +34,7 @@ UINT_PTR next_lifetime_token() {
 
 LPCWSTR lifetime_property(const ATOM atom) { return MAKEINTATOM(atom); }
 
-HWND root_of(const Fl_Window &window) {
-  return GetAncestor(fl_xid(&window), GA_ROOT);
-}
+HWND root_of(const Fl_Window &window) { return GetAncestor(fl_xid(&window), GA_ROOT); }
 
 } // namespace
 
@@ -52,8 +50,8 @@ bool windows_text_composition_active(const Fl_Window &window) noexcept {
   const auto get = std::bit_cast<decltype(&ImmGetContext)>(GetProcAddress(module, "ImmGetContext"));
   const auto read = std::bit_cast<decltype(&ImmGetCompositionStringW)>(
       GetProcAddress(module, "ImmGetCompositionStringW"));
-  const auto release = std::bit_cast<decltype(&ImmReleaseContext)>(
-      GetProcAddress(module, "ImmReleaseContext"));
+  const auto release =
+      std::bit_cast<decltype(&ImmReleaseContext)>(GetProcAddress(module, "ImmReleaseContext"));
   if (!get || !read || !release) return false;
   const auto context = get(hwnd);
   if (!context) return false;
@@ -94,8 +92,9 @@ void WindowsWindowDecorator::prune() {
   std::erase_if(decorated_, [this](const auto &entry) {
     const auto &[root, state] = entry;
     return !IsWindow(root) || GetWindowThreadProcessId(root, nullptr) != GetCurrentThreadId() ||
-           !state.token || reinterpret_cast<UINT_PTR>(GetPropW(root, lifetime_property(lifetime_atom_))) !=
-                               state.token;
+           !state.token ||
+           reinterpret_cast<UINT_PTR>(GetPropW(root, lifetime_property(lifetime_atom_))) !=
+               state.token;
   });
 }
 
@@ -180,11 +179,11 @@ void WindowsWindowDecorator::reconcile_affinity(const HWND root, WindowState &st
 }
 
 void WindowsWindowDecorator::update_warning() {
-  const bool failed = std::ranges::any_of(decorated_, [](const auto &entry) {
-    return entry.second.affinity == Affinity::failed;
-  });
+  const bool failed = std::ranges::any_of(
+      decorated_, [](const auto &entry) { return entry.second.affinity == Affinity::failed; });
   std::string_view next;
-  if (failed) next = capture_requested ? capture_exclusion_incomplete : capture_exclusion_not_cleared;
+  if (failed)
+    next = capture_requested ? capture_exclusion_incomplete : capture_exclusion_not_cleared;
   if (next == warning_) return;
   warning_ = next;
   if (report_) report_(warning_);
@@ -212,12 +211,12 @@ bool WindowsWindowDecorator::verify(Fl_Window &window) {
 }
 
 void WindowsWindowDecorator::adopt_for_test(const HWND root, const bool failed,
-                                             const bool token_matches) {
+                                            const bool token_matches) {
   const auto token = next_lifetime_token();
   if (token_matches)
     SetPropW(root, lifetime_property(lifetime_atom_), reinterpret_cast<HANDLE>(token));
-  decorated_.insert_or_assign(root, WindowState{token, generation_,
-      failed ? Affinity::failed : Affinity::verified});
+  decorated_.insert_or_assign(
+      root, WindowState{token, generation_, failed ? Affinity::failed : Affinity::verified});
   update_warning();
 }
 

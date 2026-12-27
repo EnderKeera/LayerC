@@ -27,13 +27,11 @@ public:
   static SnapshotHub &instance();
   ~SnapshotHub();
 
-  void connect(
-      winrt::Windows::ApplicationModel::Background::IBackgroundTaskInstance task,
-      winrt::Windows::ApplicationModel::AppService::AppServiceConnection connection);
+  void connect(winrt::Windows::ApplicationModel::Background::IBackgroundTaskInstance task,
+               winrt::Windows::ApplicationModel::AppService::AppServiceConnection connection);
   void disconnect(const std::shared_ptr<AppServiceSession> &session) noexcept;
-  [[nodiscard]] bool accept_snapshot_json(
-      const std::shared_ptr<AppServiceSession> &session, std::string_view json,
-      std::string &error);
+  [[nodiscard]] bool accept_snapshot_json(const std::shared_ptr<AppServiceSession> &session,
+                                          std::string_view json, std::string &error);
   [[nodiscard]] Subscription subscribe(Callback callback);
   [[nodiscard]] std::optional<Snapshot> current() const;
   [[nodiscard]] winrt::Windows::Foundation::IAsyncOperation<bool>
@@ -54,21 +52,19 @@ private:
 // Neither the page nor its dispatcher is retained by the registration. Closing
 // a subscription also invalidates already-queued work for that page lifetime.
 template <typename Weak, typename Render>
-[[nodiscard]] SnapshotHub::Subscription subscribe_on_dispatcher(
-    winrt::Windows::UI::Core::CoreDispatcher dispatcher, Weak weak,
-    Render render) {
+[[nodiscard]] SnapshotHub::Subscription
+subscribe_on_dispatcher(winrt::Windows::UI::Core::CoreDispatcher dispatcher, Weak weak,
+                        Render render) {
   return SnapshotHub::instance().subscribe(latest_state_callback(
       [] { return SnapshotHub::instance().current(); },
       [dispatcher = winrt::make_weak(dispatcher)](auto work) {
         if (const auto current_dispatcher = dispatcher.get())
           (void)current_dispatcher.RunAsync(
-              winrt::Windows::UI::Core::CoreDispatcherPriority::Normal,
-              std::move(work));
+              winrt::Windows::UI::Core::CoreDispatcherPriority::Normal, std::move(work));
       },
       [weak] { return static_cast<bool>(weak.get()); },
       [weak, render](auto snapshot) {
-        if (const auto self = weak.get())
-          render(self, std::move(snapshot));
+        if (const auto self = weak.get()) render(self, std::move(snapshot));
       }));
 }
 

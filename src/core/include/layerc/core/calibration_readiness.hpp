@@ -15,13 +15,12 @@ class CalibrationReadiness final {
 public:
   void invalidate() noexcept;
 
-  void observe(const PixelRule &rule, const PixelEvaluation &result,
-               CaptureQuality quality, bool region_available);
+  void observe(const PixelRule &rule, const PixelEvaluation &result, CaptureQuality quality,
+               bool region_available);
   void observe(const TemplateState &state, const TemplateMatchResult &result,
                CaptureQuality quality);
 
-  [[nodiscard]] bool ready_for(const VisualObservation &observation,
-                               CaptureQuality quality) const;
+  [[nodiscard]] bool ready_for(const VisualObservation &observation, CaptureQuality quality) const;
 
 private:
   std::optional<VisualObservation> observation_;

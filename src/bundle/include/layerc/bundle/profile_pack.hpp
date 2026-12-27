@@ -34,7 +34,8 @@ struct PackAsset {
   std::vector<std::byte> bytes;
 };
 
-template <typename Profile> struct ModulePayload {
+template <typename Profile>
+struct ModulePayload {
   std::string json;
   Profile profile;
 };
@@ -87,21 +88,20 @@ struct ImportChoice {
   bool keep_missing_modules{};
 };
 
-[[nodiscard]] PackOperationResult export_profile_pack(
-    const std::filesystem::path &destination,
-    std::span<const std::filesystem::path> profile_paths);
+[[nodiscard]] PackOperationResult
+export_profile_pack(const std::filesystem::path &destination,
+                    std::span<const std::filesystem::path> profile_paths);
 
-[[nodiscard]] PackValidationResult
-validate_profile_pack(const std::filesystem::path &source);
+[[nodiscard]] PackValidationResult validate_profile_pack(const std::filesystem::path &source);
 
 // Resolves the manifest suggestion to the exact top-level JSON basename used
 // by import and conflict preview. Nested suggestions never create folders.
 [[nodiscard]] std::optional<std::filesystem::path>
 resolve_suggested_profile_filename(std::string_view suggested_filename);
 
-[[nodiscard]] PackOperationResult import_profile_pack(
-    const ValidatedPack &pack, std::span<const ImportChoice> choices,
-    const std::filesystem::path &profile_directory);
+[[nodiscard]] PackOperationResult
+import_profile_pack(const ValidatedPack &pack, std::span<const ImportChoice> choices,
+                    const std::filesystem::path &profile_directory);
 
 // Advisory, side-effect-free resolved import plan for CLI preview (--dry-run).
 // The committing importer rebuilds it under recovered writer ownership using
@@ -124,16 +124,16 @@ struct ImportPreview {
   std::optional<PackError> error;
 };
 
-[[nodiscard]] ImportPreview preview_profile_import(
-    const ValidatedPack &pack, std::span<const ImportChoice> choices,
-    const std::filesystem::path &profile_directory);
+[[nodiscard]] ImportPreview preview_profile_import(const ValidatedPack &pack,
+                                                   std::span<const ImportChoice> choices,
+                                                   const std::filesystem::path &profile_directory);
 
 // Side-effect-free validation of the exact choices a commit would use.
 // Dry-run consumes this (never the committing importer) so preview/commit
 // parity holds and dry-run publishes no profile mutations.
-[[nodiscard]] std::optional<PackError> validate_import_choices(
-    const ValidatedPack &pack, std::span<const ImportChoice> choices,
-    const std::filesystem::path &profile_directory);
+[[nodiscard]] std::optional<PackError>
+validate_import_choices(const ValidatedPack &pack, std::span<const ImportChoice> choices,
+                        const std::filesystem::path &profile_directory);
 
 // Resolves journals left by a terminated import. Transactions without a
 // durable commit marker are rolled back; committed transactions are cleaned.

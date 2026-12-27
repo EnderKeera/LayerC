@@ -49,9 +49,8 @@ bool has_color(const Pixels &pixels, const std::uint32_t color, const EditorBoun
 // A short string at a small body size can have no fully covered pixels
 // under Xft. Compare the entire trailing slot against an independent draw
 // in the required ink, not a tolerance around the nearest gray pixel.
-bool matches_disabled_reason(const Pixels &actual, const EditorBounds slot,
-                             const kit::MenuInk &ink, const Fl_Menu_ &owner,
-                             const std::string &reason) {
+bool matches_disabled_reason(const Pixels &actual, const EditorBounds slot, const kit::MenuInk &ink,
+                             const Fl_Menu_ &owner, const std::string &reason) {
   if (slot.width <= 0 || slot.height <= 0) return false;
   Fl_Image_Surface surface(slot.width, slot.height);
   Fl_Surface_Device::push_current(&surface);
@@ -139,7 +138,8 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
              pixels.at(2, divided - 1) == ink.accent && pixels.at(edge, edge + 2) == ink.accent &&
              pixels.at(width - edge - 1, edge + 2) == ink.accent,
          name + " current menu row paints the role hover inside an accent outline");
-  expect(pixels.at(2, second + 2 * pitch) == ink.fill && pixels.at(2, second + 2 * pitch + 2) == ink.fill,
+  expect(pixels.at(2, second + 2 * pitch) == ink.fill &&
+             pixels.at(2, second + 2 * pitch + 2) == ink.fill,
          name + " a checked row that is not current has neither");
   expect(pixels.at(2, divided) == ink.divider && pixels.at(2, second) == ink.fill &&
              pixels.at(width - 2, second + pitch / 2) == ink.fill,
@@ -174,8 +174,10 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
   // the label, whose anti-aliased first glyph reaches into it under Xft.
   bool same_tick = reference.at(tick_x - left, tick_y - square_y) == ink.text;
   const int stroke = std::max(2, kit::metric(Metric::focus_width));
-  for (int y = std::max(0, mark * 5 / 16 - stroke); y <= std::min(mark - 1, mark * 12 / 16 + stroke); ++y)
-    for (int x = std::max(0, mark * 4 / 16 - stroke); x <= std::min(mark - 2, mark * 12 / 16 + stroke); ++x)
+  for (int y = std::max(0, mark * 5 / 16 - stroke);
+       y <= std::min(mark - 1, mark * 12 / 16 + stroke); ++y)
+    for (int x = std::max(0, mark * 4 / 16 - stroke);
+         x <= std::min(mark - 2, mark * 12 / 16 + stroke); ++x)
       same_tick &= pixels.at(left + x, square_y + y) == reference.at(x, y);
   expect(same_tick, name + " menu check paints the kit check-box tick");
   expect(has_color(pixels, ink.text, {right - mark, second + 3 * pitch, mark, pitch}),
@@ -201,8 +203,8 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
                reasoned_width - shortcut_width_px == reason_px - shortcut_px &&
                enabled_reason_width == kit::menu_row_width(label, kit::MenuRow{}, actual_height),
            name + " trailing reason measures like a shortcut; an enabled row reserves nothing");
-    const kit::MenuRow shortcut_first{.shortcut = "Ctrl+H", .enabled = false,
-                                      .reason = "Open a profile first."};
+    const kit::MenuRow shortcut_first{
+        .shortcut = "Ctrl+H", .enabled = false, .reason = "Open a profile first."};
     expect(kit::menu_row_width(label, shortcut_first, actual_height) == shortcut_width_px,
            name + " a shortcut keeps the trailing slot over a reason");
     Fl_Image_Surface reason_surface(width, 4 * pitch);
@@ -222,13 +224,13 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
     expect(has_color(reason_pixels, ink.disabled,
                      {right - reason_px / 2 - 4, 0, reason_px / 2 + 4, pitch}),
            name + " disabled trailing reason paints in disabled ink");
-    expect(has_color(reason_pixels, ink.disabled,
-                     {right - shortcut_px - 4, pitch, shortcut_px + 4, pitch}) &&
-               !has_color(reason_pixels, ink.disabled,
-                          {right - shortcut_px - 34, pitch, 30, pitch}) &&
-               !has_color(reason_pixels, ink.disabled,
-                          {right - shortcut_px - 34, 2 * pitch, 30, pitch}),
-           name + " a shortcut keeps the trailing slot over a reason");
+    expect(
+        has_color(reason_pixels, ink.disabled,
+                  {right - shortcut_px - 4, pitch, shortcut_px + 4, pitch}) &&
+            !has_color(reason_pixels, ink.disabled, {right - shortcut_px - 34, pitch, 30, pitch}) &&
+            !has_color(reason_pixels, ink.disabled,
+                       {right - shortcut_px - 34, 2 * pitch, 30, pitch}),
+        name + " a shortcut keeps the trailing slot over a reason");
     expect(!has_color(reason_pixels, ink.disabled,
                       {right - reason_px / 2 - 4, 3 * pitch, reason_px / 2 + 4, pitch}) &&
                !has_color(reason_pixels, ink.secondary,
@@ -286,7 +288,8 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
     for (int y = edge; y < comma_pitch - edge; ++y)
       for (int back = 0; back <= shortcut_width + 1; ++back) {
         const auto expected = right_reference.at(right_reference_edge - back, y);
-        same_glyphs &= !away_from_fill(expected) || away_from_fill(natural_pixels.at(right_natural - back, y));
+        same_glyphs &=
+            !away_from_fill(expected) || away_from_fill(natural_pixels.at(right_natural - back, y));
         reference_ink += away_from_fill(expected);
       }
     expect(same_glyphs && reference_ink > 0,
@@ -330,7 +333,10 @@ struct MenuProbe {
     auto *owner = editor::popup_owner();
     auto *popup = Fl::grab();
     probe.ran = owner && popup;
-    if (!probe.ran) { probe.document.hide(); return; }
+    if (!probe.ran) {
+      probe.document.hide();
+      return;
+    }
     probe.inspect(*owner, *popup);
     const int key = Fl::e_keysym;
     Fl::e_keysym = FL_Escape;
@@ -342,7 +348,8 @@ struct MenuProbe {
     Fl::add_timeout(0.0, run, this);
     open();
     Fl::remove_timeout(run, this);
-    expect(ran && !Fl::grab() && !editor::popup_owner(), "menu probe ran inside tracking and dismissed the popup");
+    expect(ran && !Fl::grab() && !editor::popup_owner(),
+           "menu probe ran inside tracking and dismissed the popup");
   }
 };
 
@@ -395,21 +402,20 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
     if (expect(title.has_value(), name + " File title has bounds")) {
       expect(pixels.at(title->x + 2, title->y + 2) == hot &&
                  pixels.at(title->x + 2, title->y) == ink.accent &&
-                 pixels.at(2, bar->h() / 2) == expected.fill && pixels.at(2, bar->h() - 1) == ink.divider &&
+                 pixels.at(2, bar->h() / 2) == expected.fill &&
+                 pixels.at(2, bar->h() - 1) == ink.divider &&
                  pixels.at(2, bar->h() - 2) == expected.fill,
              name + " open title highlight and one-pixel strip line");
       fl_font(owner.textfont(), owner.textsize());
       int label_width{}, label_height{};
       fl_measure("File", label_width, label_height);
       const int body = kit::body();
-      expect(bar->h() == (body == 12 ? 28 : 33) &&
-                 bar->h() == kit::metric(Metric::status_strip) &&
+      expect(bar->h() == (body == 12 ? 28 : 33) && bar->h() == kit::metric(Metric::status_strip) &&
                  label_height <= title->height && title->height == bar->h() - 1,
              name + " title fits the bar at its body size (body=" + std::to_string(body) +
-                 ", bar=" + std::to_string(bar->h()) + ", metric=" +
-                 std::to_string(kit::metric(Metric::status_strip)) +
-                 ", title=" + std::to_string(title->height) +
-                 ", label=" + std::to_string(label_height) + ")");
+                 ", bar=" + std::to_string(bar->h()) +
+                 ", metric=" + std::to_string(kit::metric(Metric::status_strip)) + ", title=" +
+                 std::to_string(title->height) + ", label=" + std::to_string(label_height) + ")");
     }
   }
   const bool context = !bar && !dynamic_cast<editor::EditorChoice *>(&owner);
@@ -419,8 +425,10 @@ void capture_popup(Fl_Window &window, Fl_Menu_ &owner, Fl_Window &popup, const i
     const auto bounds = popup_row(i);
     if (!bounds) continue;
     const int dx = left + bounds->x + 2, dy = top + bounds->y;
-    expect(pixels.at(dx, dy + bounds->height / 2) == expected.fill, name + " disabled row rests on its role fill");
-    const bool has_text = has_color(pixels, expected.disabled, {dx + 3, dy + 1, bounds->width - 7, bounds->height - 2});
+    expect(pixels.at(dx, dy + bounds->height / 2) == expected.fill,
+           name + " disabled row rests on its role fill");
+    const bool has_text = has_color(pixels, expected.disabled,
+                                    {dx + 3, dy + 1, bounds->width - 7, bounds->height - 2});
     if (context) expect(has_text, name + " disabled context row paints the Toolbar disabled ink");
     saw_disabled = true;
     break;
@@ -440,56 +448,63 @@ void popup_geometry(Fl_Window &document, const int body) {
   const auto divided = [count](int index) { return index % 3 == 0 && index + 1 < count; };
   int content = 0;
   for (int i = 0; i < count; ++i) {
-    choice.add(("Entry " + std::to_string(i + 1)).c_str(), 0, nullptr, nullptr, divided(i) ? FL_MENU_DIVIDER : 0);
+    choice.add(("Entry " + std::to_string(i + 1)).c_str(), 0, nullptr, nullptr,
+               divided(i) ? FL_MENU_DIVIDER : 0);
     content += pitch + (divided(i) ? edge : 0);
   }
   choice.value(0);
   const auto ink = kit::menu_ink(EditorRole::edit);
   const auto hot = ink.hover_fill;
-  MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-    expect(&owner == &choice && popup.h() == wh, "long popup is clamped to the work area");
-    const int scrolled = content + 2 * edge - popup.h();
-    expect(scrolled > 0, "long popup has real scroll overflow");
-    for (const int offset : {0, scrolled}) {
-      const int wheel = offset ? count : -count;
-      menu_scroll(popup, wheel);
-      int top = edge - offset;
-      for (int index = 0; index < count; ++index) {
-        const int bottom = top + pitch;
-        const int visible_top = std::max(edge, top), visible_bottom = std::min(popup.h() - edge, bottom);
-        const auto bounds = a11y::local_bounds({&owner, a11y::TargetKind::menu_item, index});
-        if (visible_top < visible_bottom) {
-          expect(bounds && bounds->left == popup.x() + edge - document.x_root() &&
-                     bounds->top == popup.y() + visible_top - document.y_root() &&
-                     bounds->width == popup.w() - 2 * edge && bounds->height == visible_bottom - visible_top,
-                 "menu a11y bounds equal the visible painted row before/after scrolling");
-          for (int y : {visible_top, visible_bottom - 1}) {
-            menu_move(popup, edge, y);
-            expect(editor::popup_current(owner, index), "menu hit test selects the painted row at either edge");
-            if (visible_top > top || visible_bottom < bottom) menu_scroll(popup, wheel);
+  MenuProbe probe{
+      document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+        expect(&owner == &choice && popup.h() == wh, "long popup is clamped to the work area");
+        const int scrolled = content + 2 * edge - popup.h();
+        expect(scrolled > 0, "long popup has real scroll overflow");
+        for (const int offset : {0, scrolled}) {
+          const int wheel = offset ? count : -count;
+          menu_scroll(popup, wheel);
+          int top = edge - offset;
+          for (int index = 0; index < count; ++index) {
+            const int bottom = top + pitch;
+            const int visible_top = std::max(edge, top),
+                      visible_bottom = std::min(popup.h() - edge, bottom);
+            const auto bounds = a11y::local_bounds({&owner, a11y::TargetKind::menu_item, index});
+            if (visible_top < visible_bottom) {
+              expect(bounds && bounds->left == popup.x() + edge - document.x_root() &&
+                         bounds->top == popup.y() + visible_top - document.y_root() &&
+                         bounds->width == popup.w() - 2 * edge &&
+                         bounds->height == visible_bottom - visible_top,
+                     "menu a11y bounds equal the visible painted row before/after scrolling");
+              for (int y : {visible_top, visible_bottom - 1}) {
+                menu_move(popup, edge, y);
+                expect(editor::popup_current(owner, index),
+                       "menu hit test selects the painted row at either edge");
+                if (visible_top > top || visible_bottom < bottom) menu_scroll(popup, wheel);
+              }
+              if (visible_top == top && visible_bottom == bottom) {
+                Fl_Image_Surface surface(popup.w(), popup.h());
+                surface.draw(&popup);
+                const Pixels pixels(surface);
+                expect(pixels.at(3, top + 1) == hot && pixels.at(3, bottom - 2) == hot &&
+                           pixels.at(3, top) == ink.accent &&
+                           pixels.at(3, bottom - 1) == ink.accent,
+                       "menu paint has the same first and last pixels as the hit rectangle");
+              }
+            } else
+              expect(!bounds, "scrolled-out menu rows have no a11y rectangle");
+            if (divided(index) && bottom >= edge && bottom < popup.h() - edge) {
+              menu_move(popup, 3, bottom);
+              bool hit = false;
+              for (int i = 0; i < count; ++i) hit |= editor::popup_current(owner, i);
+              Fl_Image_Surface surface(popup.w(), popup.h());
+              surface.draw(&popup);
+              expect(!hit && Pixels(surface).at(3, bottom) == ink.divider,
+                     "painted separator pixel is not a row or hit target, even after scrolling");
+            }
+            top = bottom + (divided(index) ? edge : 0);
           }
-          if (visible_top == top && visible_bottom == bottom) {
-            Fl_Image_Surface surface(popup.w(), popup.h());
-            surface.draw(&popup);
-            const Pixels pixels(surface);
-            expect(pixels.at(3, top + 1) == hot && pixels.at(3, bottom - 2) == hot &&
-                       pixels.at(3, top) == ink.accent && pixels.at(3, bottom - 1) == ink.accent,
-                   "menu paint has the same first and last pixels as the hit rectangle");
-          }
-        } else expect(!bounds, "scrolled-out menu rows have no a11y rectangle");
-        if (divided(index) && bottom >= edge && bottom < popup.h() - edge) {
-          menu_move(popup, 3, bottom);
-          bool hit = false;
-          for (int i = 0; i < count; ++i) hit |= editor::popup_current(owner, i);
-          Fl_Image_Surface surface(popup.w(), popup.h());
-          surface.draw(&popup);
-          expect(!hit && Pixels(surface).at(3, bottom) == ink.divider,
-                 "painted separator pixel is not a row or hit target, even after scrolling");
         }
-        top = bottom + (divided(index) ? edge : 0);
-      }
-    }
-  }};
+      }};
   probe.track([&] { editor::track_editor_popup(choice); });
 }
 
@@ -509,16 +524,16 @@ void popup_press(Fl_Window &document, const int body) {
     choice.value(initial);
     const int click = Fl::event_is_click();
     MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      menu_scroll(popup, -count);
-      const auto row = editor::popup_item_bounds(owner, pressed);
-      if (!expect(row.has_value(), "the pressed row is visible")) return;
-      const int x = popup.w() / 2;
-      const int y = row->y + row->height / 2 + document.y_root() - popup.y();
-      Fl::event_is_click(1);
-      menu_pointer(popup, FL_PUSH, x, y);
-      expect(editor::popup_current(owner, pressed), "a press selects its row");
-      act(owner, popup, x, y);
-    }};
+                      menu_scroll(popup, -count);
+                      const auto row = editor::popup_item_bounds(owner, pressed);
+                      if (!expect(row.has_value(), "the pressed row is visible")) return;
+                      const int x = popup.w() / 2;
+                      const int y = row->y + row->height / 2 + document.y_root() - popup.y();
+                      Fl::event_is_click(1);
+                      menu_pointer(popup, FL_PUSH, x, y);
+                      expect(editor::popup_current(owner, pressed), "a press selects its row");
+                      act(owner, popup, x, y);
+                    }};
     probe.track([&] { editor::track_editor_popup(choice); });
     Fl::event_is_click(click);
     return choice.value();
@@ -526,29 +541,36 @@ void popup_press(Fl_Window &document, const int body) {
   const int pitch = body == 12 ? 24 : 28;
   expect(choose([](Fl_Menu_ &, Fl_Window &popup, const int x, const int y) {
            menu_pointer(popup, FL_RELEASE, x, y);
-         }) == pressed, "a press and release choose the row");
+         }) == pressed,
+         "a press and release choose the row");
   expect(choose([](Fl_Menu_ &owner, Fl_Window &popup, const int x, const int y) {
            menu_scroll(popup, lines);
            menu_pointer(popup, FL_RELEASE, x, y);
-           expect(editor::popup_owner() == &owner, "a release over a scrolled row keeps the menu open");
-         }) == initial, "a row the wheel moved away is not chosen");
+           expect(editor::popup_owner() == &owner,
+                  "a release over a scrolled row keeps the menu open");
+         }) == initial,
+         "a row the wheel moved away is not chosen");
   expect(choose([](Fl_Menu_ &owner, Fl_Window &popup, const int x, const int y) {
            menu_scroll(popup, lines);
            menu_pointer(popup, FL_RELEASE, x, y);
            menu_pointer(popup, FL_PUSH, x, y);
-           expect(editor::popup_current(owner, pressed + lines), "the next press selects the scrolled row");
+           expect(editor::popup_current(owner, pressed + lines),
+                  "the next press selects the scrolled row");
            menu_pointer(popup, FL_RELEASE, x, y);
-         }) == pressed + lines, "the next press chooses the row it shows");
+         }) == pressed + lines,
+         "the next press chooses the row it shows");
   expect(choose([](Fl_Menu_ &, Fl_Window &popup, const int x, const int y) {
            menu_scroll(popup, lines);
            menu_scroll(popup, -lines);
            menu_pointer(popup, FL_RELEASE, x, y);
-         }) == pressed, "a row scrolled back under the pointer is chosen");
+         }) == pressed,
+         "a row scrolled back under the pointer is chosen");
   expect(choose([pitch](Fl_Menu_ &, Fl_Window &popup, const int x, const int y) {
            Fl::event_is_click(0);
            menu_pointer(popup, FL_DRAG, x, y + pitch);
            menu_pointer(popup, FL_RELEASE, x, y + pitch);
-         }) == pressed + 1, "a drag chooses the row it ends on");
+         }) == pressed + 1,
+         "a drag chooses the row it ends on");
   expect(choose([](Fl_Menu_ &owner, Fl_Window &popup, int, const int y) {
            Fl::event_is_click(0);
            menu_pointer(popup, FL_DRAG, -20, y);
@@ -556,14 +578,16 @@ void popup_press(Fl_Window &document, const int body) {
            expect(editor::popup_owner() == &owner, "a drag that ends outside keeps the menu open");
            menu_pointer(popup, FL_PUSH, -20, y);
            expect(!editor::popup_owner(), "a press outside dismisses the menu");
-         }) == initial, "a drag outside and an outside press choose nothing");
+         }) == initial,
+         "a drag outside and an outside press choose nothing");
   expect(choose([](Fl_Menu_ &, Fl_Window &popup, int, int) {
            menu_scroll(popup, lines);
            const int key = Fl::e_keysym;
            Fl::e_keysym = FL_Enter;
            popup.handle(FL_KEYBOARD);
            Fl::e_keysym = key;
-         }) == pressed, "Enter chooses the selected row wherever it scrolled");
+         }) == pressed,
+         "Enter chooses the selected row wherever it scrolled");
 }
 
 void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int body) {
@@ -615,7 +639,8 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
     for (int y = row.y + 1; y < row.y + row.height - 1; ++y)
       for (int x = begin_x; x < std::min(limit_x, row.x + row.width - 1); ++x)
         if (away(pixels.at(x, y))) {
-          if (!span) span = std::pair{x, x};
+          if (!span)
+            span = std::pair{x, x};
           else {
             span->first = std::min(span->first, x);
             span->second = std::max(span->second, x);
@@ -627,84 +652,89 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
   int marked_width{};
   {
     const auto ink = kit::menu_ink(EditorRole::edit);
-    MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      expect(&owner == &marked, name + " marked fixture opens its popup");
-      Fl_Image_Surface surface(popup.w(), popup.h());
-      surface.draw(&popup);
-      const Pixels pixels(surface);
-      // Search shortcut ink only in the trail zone: in palettes where the
-      // secondary ink approaches the text ink, label fringe could otherwise
-      // pose as the shortcut's first pixel.
-      fl_font(marked.textfont(), static_cast<Fl_Fontsize>(body));
-      const int shortcut_px = static_cast<int>(std::ceil(fl_width("Ctrl+M")));
-      const int shortcut_skip = std::max(0, popup.w() - 2 * edge - trail - shortcut_px - 4);
-      std::optional<int> common;
-      for (int index = 0; index < 4; ++index) {
-        const auto bounds = editor::popup_item_bounds(owner, index);
-        if (!expect(bounds.has_value(), name + " every marked row is visible")) continue;
-        const auto row = local_row(popup, *bounds);
-        const int skip = index == 0 ? 0 : margin + mark;
-        // Secondary ink has no solid core pixel at this size on grayscale
-        // rasterizers, so bound the shortcut by background difference in
-        // the trail zone instead of exact secondary ink.
-        const auto shortcut_span =
-            index == 2 ? glyph_span(pixels, row, shortcut_skip, row.x + row.width) : std::nullopt;
-        const auto label =
-            glyph_span(pixels, row, skip, shortcut_span ? shortcut_span->first : row.x + row.width);
-        if (expect(label.has_value(), name + " Mode label paints in text ink")) {
-          if (!common) {
-            common = label->first;
-            marked_label_x = label->first;
+    MenuProbe probe{
+        document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+          expect(&owner == &marked, name + " marked fixture opens its popup");
+          Fl_Image_Surface surface(popup.w(), popup.h());
+          surface.draw(&popup);
+          const Pixels pixels(surface);
+          // Search shortcut ink only in the trail zone: in palettes where the
+          // secondary ink approaches the text ink, label fringe could otherwise
+          // pose as the shortcut's first pixel.
+          fl_font(marked.textfont(), static_cast<Fl_Fontsize>(body));
+          const int shortcut_px = static_cast<int>(std::ceil(fl_width("Ctrl+M")));
+          const int shortcut_skip = std::max(0, popup.w() - 2 * edge - trail - shortcut_px - 4);
+          std::optional<int> common;
+          for (int index = 0; index < 4; ++index) {
+            const auto bounds = editor::popup_item_bounds(owner, index);
+            if (!expect(bounds.has_value(), name + " every marked row is visible")) continue;
+            const auto row = local_row(popup, *bounds);
+            const int skip = index == 0 ? 0 : margin + mark;
+            // Secondary ink has no solid core pixel at this size on grayscale
+            // rasterizers, so bound the shortcut by background difference in
+            // the trail zone instead of exact secondary ink.
+            const auto shortcut_span =
+                index == 2 ? glyph_span(pixels, row, shortcut_skip, row.x + row.width)
+                           : std::nullopt;
+            const auto label = glyph_span(pixels, row, skip,
+                                          shortcut_span ? shortcut_span->first : row.x + row.width);
+            if (expect(label.has_value(), name + " Mode label paints in text ink")) {
+              if (!common) {
+                common = label->first;
+                marked_label_x = label->first;
+              }
+              expect(label->first == *common, name + " plain/toggle/radio labels share one start");
+              expect(label->first >= row.x + margin + slot,
+                     name + " a mark does not touch the text");
+            }
+            const EditorBounds square{row.x + margin, row.y, mark, row.height};
+            if (index == 2)
+              expect(has_color(pixels, ink.text, square),
+                     name + " checked toggle paints its tick in the gutter");
+            else
+              expect(!has_color(pixels, ink.text, square),
+                     name + " gutter stays empty unless a mark is checked");
+            if (index == 3)
+              expect(has_color(pixels, ink.accent, square),
+                     name + " checked radio paints its dot in the gutter");
+            if (index == 2) {
+              expect(shortcut_span.has_value() && label.has_value() &&
+                         shortcut_span->first > label->second &&
+                         shortcut_span->second <= popup.w() - edge - trail,
+                     name + " shortcut fits inside the measured width");
+            }
           }
-          expect(label->first == *common, name + " plain/toggle/radio labels share one start");
-          expect(label->first >= row.x + margin + slot, name + " a mark does not touch the text");
-        }
-        const EditorBounds square{row.x + margin, row.y, mark, row.height};
-        if (index == 2)
-          expect(has_color(pixels, ink.text, square),
-                 name + " checked toggle paints its tick in the gutter");
-        else
-          expect(!has_color(pixels, ink.text, square),
-                 name + " gutter stays empty unless a mark is checked");
-        if (index == 3)
-          expect(has_color(pixels, ink.accent, square),
-                 name + " checked radio paints its dot in the gutter");
-        if (index == 2) {
-          expect(shortcut_span.has_value() && label.has_value() && shortcut_span->first > label->second &&
-                     shortcut_span->second <= popup.w() - edge - trail,
-                 name + " shortcut fits inside the measured width");
-        }
-      }
-      marked_width = popup.w();
-      int height{};
-      const kit::MenuLabel widest{"Mode A plain widest label", marked.textfont(),
-                                  static_cast<Fl_Fontsize>(body)};
-      const int with_slot = kit::menu_row_width(widest, {.mark_slot = true}, height);
-      const int without_slot = kit::menu_row_width(widest, {}, height);
-      expect(popup.w() - 2 * edge >= with_slot && with_slot - without_slot == slot,
-             name + " popup width measures the level gutter on the widest plain row");
-    }};
+          marked_width = popup.w();
+          int height{};
+          const kit::MenuLabel widest{"Mode A plain widest label", marked.textfont(),
+                                      static_cast<Fl_Fontsize>(body)};
+          const int with_slot = kit::menu_row_width(widest, {.mark_slot = true}, height);
+          const int without_slot = kit::menu_row_width(widest, {}, height);
+          expect(popup.w() - 2 * edge >= with_slot && with_slot - without_slot == slot,
+                 name + " popup width measures the level gutter on the widest plain row");
+        }};
     probe.track([&] { editor::track_editor_popup(marked); });
   }
   {
-    MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      expect(&owner == &plain && marked_label_x.has_value(),
-             name + " unmarked fixture opens after the marked level");
-      Fl_Image_Surface surface(popup.w(), popup.h());
-      surface.draw(&popup);
-      const Pixels pixels(surface);
-      for (int index = 0; index < 2; ++index) {
-        const auto bounds = editor::popup_item_bounds(owner, index);
-        if (!expect(bounds.has_value(), name + " every unmarked row is visible")) continue;
-        const auto row = local_row(popup, *bounds);
-        const auto label = glyph_span(pixels, row, 0, row.x + row.width);
-        expect(label.has_value() && marked_label_x.has_value() &&
-                   label->first == *marked_label_x - slot,
-               name + " unmarked level has no gutter (labels start one gutter earlier)");
-      }
-      expect(marked_width > 0 && popup.w() == marked_width - slot,
-             name + " unmarked popup is exactly one gutter narrower");
-    }};
+    MenuProbe probe{
+        document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+          expect(&owner == &plain && marked_label_x.has_value(),
+                 name + " unmarked fixture opens after the marked level");
+          Fl_Image_Surface surface(popup.w(), popup.h());
+          surface.draw(&popup);
+          const Pixels pixels(surface);
+          for (int index = 0; index < 2; ++index) {
+            const auto bounds = editor::popup_item_bounds(owner, index);
+            if (!expect(bounds.has_value(), name + " every unmarked row is visible")) continue;
+            const auto row = local_row(popup, *bounds);
+            const auto label = glyph_span(pixels, row, 0, row.x + row.width);
+            expect(label.has_value() && marked_label_x.has_value() &&
+                       label->first == *marked_label_x - slot,
+                   name + " unmarked level has no gutter (labels start one gutter earlier)");
+          }
+          expect(marked_width > 0 && popup.w() == marked_width - slot,
+                 name + " unmarked popup is exactly one gutter narrower");
+        }};
     probe.track([&] { editor::track_editor_popup(plain); });
   }
   // A fixture-only submenu exercises radio gutters independently of Options.
@@ -722,73 +752,79 @@ void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int
   }
   if (expect(view_title >= 0 && text_size > view_title && first_size == text_size + 1,
              name + " fixture exposes a radio submenu")) {
-    MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      const auto opener = editor::popup_item_bounds(owner, text_size);
-      if (!expect(opener.has_value(), name + " Text size opener is visible")) return;
-      const auto opener_local = local_row(popup, *opener);
-      menu_move(popup, opener_local.x + 2, opener_local.y + 2);
-      expect(editor::popup_current(owner, text_size), name + " Text size opener can be highlighted");
-      expect(dynamic_cast<Fl_Double_Window *>(&popup) != nullptr, name + " menu is double buffered");
-      popup.clear_damage();
-      menu_move(popup, opener_local.x + 3, opener_local.y + 3);
-      expect(!popup.damage() && editor::popup_item_bounds(owner, first_size).has_value(),
-             name + " moving within the opener keeps the submenu without repainting");
-      const int keysym = Fl::e_keysym;
-      Fl::e_keysym = FL_Right;
-      popup.handle(FL_KEYBOARD);
-      Fl::e_keysym = keysym;
-      // Fl::grab() stays at the first level; identify the shown nested window
-      // by the root point of its first row instead.
-      const auto first = editor::popup_item_bounds(owner, first_size);
-      Fl_Window *child = nullptr;
-      if (expect(first.has_value(), name + " Right exposes the nested rows")) {
-        const int rx = first->x + document.x_root(), ry = first->y + document.y_root();
-        int best_area = -1;
-        for (auto *candidate = Fl::first_window(); candidate; candidate = Fl::next_window(candidate)) {
-          if (candidate == &popup || candidate == &document || !candidate->shown()) continue;
-          if (rx >= candidate->x() && rx < candidate->x() + candidate->w() &&
-              ry >= candidate->y() && ry < candidate->y() + candidate->h()) {
-            const int area = candidate->w() * candidate->h();
-            if (!child || area < best_area) {
-              child = candidate;
-              best_area = area;
+    MenuProbe probe{
+        document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+          const auto opener = editor::popup_item_bounds(owner, text_size);
+          if (!expect(opener.has_value(), name + " Text size opener is visible")) return;
+          const auto opener_local = local_row(popup, *opener);
+          menu_move(popup, opener_local.x + 2, opener_local.y + 2);
+          expect(editor::popup_current(owner, text_size),
+                 name + " Text size opener can be highlighted");
+          expect(dynamic_cast<Fl_Double_Window *>(&popup) != nullptr,
+                 name + " menu is double buffered");
+          popup.clear_damage();
+          menu_move(popup, opener_local.x + 3, opener_local.y + 3);
+          expect(!popup.damage() && editor::popup_item_bounds(owner, first_size).has_value(),
+                 name + " moving within the opener keeps the submenu without repainting");
+          const int keysym = Fl::e_keysym;
+          Fl::e_keysym = FL_Right;
+          popup.handle(FL_KEYBOARD);
+          Fl::e_keysym = keysym;
+          // Fl::grab() stays at the first level; identify the shown nested window
+          // by the root point of its first row instead.
+          const auto first = editor::popup_item_bounds(owner, first_size);
+          Fl_Window *child = nullptr;
+          if (expect(first.has_value(), name + " Right exposes the nested rows")) {
+            const int rx = first->x + document.x_root(), ry = first->y + document.y_root();
+            int best_area = -1;
+            for (auto *candidate = Fl::first_window(); candidate;
+                 candidate = Fl::next_window(candidate)) {
+              if (candidate == &popup || candidate == &document || !candidate->shown()) continue;
+              if (rx >= candidate->x() && rx < candidate->x() + candidate->w() &&
+                  ry >= candidate->y() && ry < candidate->y() + candidate->h()) {
+                const int area = candidate->w() * candidate->h();
+                if (!child || area < best_area) {
+                  child = candidate;
+                  best_area = area;
+                }
+              }
+            }
+            expect(child && editor::popup_document_window(child) == &document,
+                   name + " nested level is a shown transient of the document");
+          }
+          if (!child) return;
+          Fl_Image_Surface surface(child->w(), child->h());
+          surface.draw(child);
+          const Pixels pixels(surface);
+          std::optional<int> common;
+          for (int i = 0; i < 3; ++i) {
+            const auto bounds = editor::popup_item_bounds(owner, first_size + i);
+            if (!expect(bounds.has_value(), name + " nested radio row is visible")) continue;
+            const auto row = local_row(*child, *bounds);
+            const auto label = glyph_span(pixels, row, margin + mark, row.x + row.width);
+            if (expect(label.has_value(), name + " nested radio label paints in text ink")) {
+              if (!common) common = label->first;
+              // Thin '1' stems antialias to slightly different core columns on
+              // hover vs fill backgrounds; a missing gutter would shift by a mark.
+              expect(std::abs(label->first - *common) <= 2,
+                     name + " nested radio labels share one start");
             }
           }
-        }
-        expect(child && editor::popup_document_window(child) == &document,
-               name + " nested level is a shown transient of the document");
-      }
-      if (!child) return;
-      Fl_Image_Surface surface(child->w(), child->h());
-      surface.draw(child);
-      const Pixels pixels(surface);
-      std::optional<int> common;
-      for (int i = 0; i < 3; ++i) {
-        const auto bounds = editor::popup_item_bounds(owner, first_size + i);
-        if (!expect(bounds.has_value(), name + " nested radio row is visible")) continue;
-        const auto row = local_row(*child, *bounds);
-        const auto label = glyph_span(pixels, row, margin + mark, row.x + row.width);
-        if (expect(label.has_value(), name + " nested radio label paints in text ink")) {
-          if (!common) common = label->first;
-          // Thin '1' stems antialias to slightly different core columns on
-          // hover vs fill backgrounds; a missing gutter would shift by a mark.
-          expect(std::abs(label->first - *common) <= 2, name + " nested radio labels share one start");
-        }
-      }
-      Fl::e_keysym = FL_Left;
-      popup.handle(FL_KEYBOARD);
-      Fl::e_keysym = keysym;
-      expect(!editor::popup_item_bounds(owner, first_size).has_value() &&
-                 editor::popup_item_bounds(owner, text_size).has_value(),
-             name + " Left closes only the nested level");
-    }};
+          Fl::e_keysym = FL_Left;
+          popup.handle(FL_KEYBOARD);
+          Fl::e_keysym = keysym;
+          expect(!editor::popup_item_bounds(owner, first_size).has_value() &&
+                     editor::popup_item_bounds(owner, text_size).has_value(),
+                 name + " Left closes only the nested level");
+        }};
     probe.track([&] { editor::track_editor_popup(bar, view_title); });
   }
   if (view_title >= 0) bar.remove(view_title);
 }
 
-void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor::EditorAppearance &appearance,
-               const bool contrast, const std::string &name) {
+void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar,
+               const editor::EditorAppearance &appearance, const bool contrast,
+               const std::string &name) {
   const int body = kit::body();
 #ifdef _WIN32
   layerc::platform::set_native_high_contrast_override(contrast);
@@ -805,16 +841,24 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
     const auto index = static_cast<std::size_t>(role);
     const auto &parts = appearance.overrides[index];
     const auto fill = palette ? palette->roles[index].fill
-        : parts.fill.value_or(role == EditorRole::toolbar ? tokens.background : tokens.input);
-    const auto hover = contrast ? fill : parts.hover.value_or(
-        system ? fill : role == EditorRole::toolbar ? tokens.button_hover : tokens.row_hover);
+                              : parts.fill.value_or(role == EditorRole::toolbar ? tokens.background
+                                                                                : tokens.input);
+    const auto hover =
+        contrast ? fill
+                 : parts.hover.value_or(system                        ? fill
+                                        : role == EditorRole::toolbar ? tokens.button_hover
+                                                                      : tokens.row_hover);
     return ExpectedMenu{fill, hover, contrast ? disabled : parts.disabled.value_or(disabled),
-                        palette ? tokens.border : parts.border.value_or(editor::control_border(fill))};
+                        palette ? tokens.border
+                                : parts.border.value_or(editor::control_border(fill))};
   };
-  const auto tool_ink = kit::menu_ink(EditorRole::toolbar), edit_ink = kit::menu_ink(EditorRole::edit);
+  const auto tool_ink = kit::menu_ink(EditorRole::toolbar),
+             edit_ink = kit::menu_ink(EditorRole::edit);
   const auto tool = expected(EditorRole::toolbar), edit = expected(EditorRole::edit);
-  expect(tool_ink.state_outline == (system || contrast) && edit_ink.state_outline == (system || contrast) &&
-             tool_ink.secondary == tokens.secondary && tool_ink.divider == (system ? disabled : tokens.divider) &&
+  expect(tool_ink.state_outline == (system || contrast) &&
+             edit_ink.state_outline == (system || contrast) &&
+             tool_ink.secondary == tokens.secondary &&
+             tool_ink.divider == (system ? disabled : tokens.divider) &&
              tool_ink.accent == tokens.accent && tool_ink.disabled == tool.disabled,
          name + " menu ink is resolved by role and theme");
   const auto id = name + "-body-" + std::to_string(body);
@@ -823,16 +867,18 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
   const int title = bar.find_index("&File");
   if (expect(title >= 0, "File menu is present")) {
     MenuProbe file{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      capture_popup(window, owner, popup, title + 1, tool_ink, tool, id + "-file", title);
-    }};
+                     capture_popup(window, owner, popup, title + 1, tool_ink, tool, id + "-file",
+                                   title);
+                   }};
     file.track([&] { editor::track_editor_popup(bar, title); });
   }
   expect(bar.find_index("&View") < 0, "there is no redundant View menu");
   const int view = bar.find_index("&Help");
   if (expect(view >= 0, "Help menu is present")) {
     MenuProbe view_probe{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      capture_popup(window, owner, popup, view + 1, tool_ink, tool, id + "-help", view);
-    }};
+                           capture_popup(window, owner, popup, view + 1, tool_ink, tool,
+                                         id + "-help", view);
+                         }};
     view_probe.track([&] { editor::track_editor_popup(bar, view); });
   }
   const int edit_reason = bar.find_index("&Edit");
@@ -851,105 +897,107 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
     // enabled row, which paints no reason.
     const auto probe_split = [&](const std::string_view suffix, const std::string_view reason,
                                  const std::string &what, const bool stale_check) {
-      MenuProbe probe{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-        const int split = owner.find_index(
-            editor::command_spec(editor::EditorCommand::split_bars).menu_path);
-        if (!expect(split >= 0, name + " Split grouped bars is in Edit")) return;
-        split_token = owner.menu()[split].user_data();
-        if (!expect(app.command_enabled(editor::EditorCommand::split_bars) == reason.empty() &&
-                        (owner.menu()[split].active() != 0) == reason.empty() &&
-                        bar.menu_item_description(split) == reason,
-                    what))
-          return;
-        const auto bounds = editor::popup_item_bounds(owner, split);
-        if (!expect(bounds.has_value(), name + " Split row is visible")) return;
-        const int inset = kit::metric(Metric::gap_dialog);
-        const EditorBounds row{bounds->x + window.x_root() - popup.x(),
-                               bounds->y + window.y_root() - popup.y(), bounds->width,
-                               bounds->height};
-        Fl_Image_Surface surface(popup.w(), popup.h());
-        surface.draw(&popup);
-        const Pixels pixels(surface);
-        fl_font(owner.textfont(), owner.textsize());
-        const std::string_view shown = reason.empty()
-            ? "Needs a bar with multiple cooldowns only." : reason;
-        const int reason_px =
-            static_cast<int>(std::ceil(fl_width(std::string(shown).c_str())));
-        const int reason_right = row.x + row.width - inset;
-        std::string split_label;
-        for (const char *p = owner.menu()[split].label(); p && *p; ++p)
-          if (*p != '&') split_label += *p;
-        const int label_px = static_cast<int>(std::ceil(fl_width(split_label.c_str())));
-        const int label_x = row.x + kit::metric(Metric::margin);
-        // Trailing strip measured from the label's end: exact-ink absence is
-        // only meaningful where no label glyph fringe can reach (under Xft
-        // the fringe blends pass through the disabled gray on gray themes).
-        const int strip_x = std::max(reason_right - reason_px - 4, label_x + label_px + 2);
-        const auto ink_count = [&](const int x0, const int y0, const int wdt,
-                                   const int hgt, const std::uint32_t ink) {
-          int count = 0;
-          for (int y = y0; y < y0 + hgt; ++y)
-            for (int x = x0; x < x0 + wdt; ++x) count += pixels.at(x, y) == ink;
-          return count;
-        };
-        if (!reason.empty()) {
-          const EditorBounds slot{reason_right - reason_px, row.y, reason_px, row.height};
-          if (!expect(matches_disabled_reason(pixels, slot, tool_ink, owner, std::string(reason)),
-                      id + std::string(suffix) + " disabled Split paints its reason in disabled ink"))
-            return;
-          expect(label_x + label_px + inset <= reason_right - reason_px + 2,
-                 name + " Split label and reason do not overlap");
-          const int split_count =
-              ink_count(strip_x, row.y, reason_right + 4 - strip_x, row.height, tool_ink.disabled);
-          for (int i = 0; i < owner.size() - 1; ++i) {
-            if (i == split || !owner.menu()[i].active()) continue;
-            const auto other = editor::popup_item_bounds(owner, i);
-            if (!other) continue;
-            const EditorBounds other_row{other->x + window.x_root() - popup.x(),
-                                         other->y + window.y_root() - popup.y(), other->width,
-                                         other->height};
-            std::string other_label;
-            for (const char *p = owner.menu()[i].label(); p && *p; ++p)
-              if (*p != '&') other_label += *p;
-            const int other_label_px =
-                static_cast<int>(std::ceil(fl_width(other_label.c_str())));
-            const int other_x = std::max(other_row.x + other_row.width - inset - reason_px - 4,
-                                         other_row.x + kit::metric(Metric::margin) +
-                                             other_label_px + 2);
-            const int other_w = other_row.x + other_row.width - inset + 4 - other_x;
-            if (other_w <= 0) continue;
-            const int other_disabled = ink_count(
-                other_x, other_row.y, other_w, other_row.height, tool_ink.disabled);
-            const int other_secondary = ink_count(
-                other_x, other_row.y, other_w, other_row.height, tool_ink.secondary);
-            // Fringe blends may reach the disabled gray, but a painted
-            // reason dwarfs them and carries no secondary shortcut ink.
-            expect(other_disabled <= other_secondary + 8 &&
-                       other_disabled < split_count + 8,
-                   name + " only the disabled Split row paints a trailing reason (row " +
-                       std::to_string(i) + ": disabled=" + std::to_string(other_disabled) +
-                       " secondary=" + std::to_string(other_secondary) +
-                       " split=" + std::to_string(split_count) + ")");
-          }
-        } else {
-          expect(!has_color(pixels, tool_ink.disabled,
-                            {strip_x, row.y, reason_right + 4 - strip_x, row.height}),
-                 name + " enabled Split paints no reason");
-        }
-        if (stale_check) {
-          // Description only: no flag, label, or fixture change. The open
-          // session's snapshot must notice and cancel.
-          bar.set_item_description(split_token, "Needs a bar with a different shape.");
-          expect(bar.menu_item_description(split) == "Needs a bar with a different shape." &&
-                     !owner.menu()[split].active() && editor::popup_owner() == nullptr,
-                 name + " a reason-only change cancels the stale popup session");
-        }
-      }};
+      MenuProbe probe{
+          window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+            const int split =
+                owner.find_index(editor::command_spec(editor::EditorCommand::split_bars).menu_path);
+            if (!expect(split >= 0, name + " Split grouped bars is in Edit")) return;
+            split_token = owner.menu()[split].user_data();
+            if (!expect(app.command_enabled(editor::EditorCommand::split_bars) == reason.empty() &&
+                            (owner.menu()[split].active() != 0) == reason.empty() &&
+                            bar.menu_item_description(split) == reason,
+                        what))
+              return;
+            const auto bounds = editor::popup_item_bounds(owner, split);
+            if (!expect(bounds.has_value(), name + " Split row is visible")) return;
+            const int inset = kit::metric(Metric::gap_dialog);
+            const EditorBounds row{bounds->x + window.x_root() - popup.x(),
+                                   bounds->y + window.y_root() - popup.y(), bounds->width,
+                                   bounds->height};
+            Fl_Image_Surface surface(popup.w(), popup.h());
+            surface.draw(&popup);
+            const Pixels pixels(surface);
+            fl_font(owner.textfont(), owner.textsize());
+            const std::string_view shown =
+                reason.empty() ? "Needs a bar with multiple cooldowns only." : reason;
+            const int reason_px = static_cast<int>(std::ceil(fl_width(std::string(shown).c_str())));
+            const int reason_right = row.x + row.width - inset;
+            std::string split_label;
+            for (const char *p = owner.menu()[split].label(); p && *p; ++p)
+              if (*p != '&') split_label += *p;
+            const int label_px = static_cast<int>(std::ceil(fl_width(split_label.c_str())));
+            const int label_x = row.x + kit::metric(Metric::margin);
+            // Trailing strip measured from the label's end: exact-ink absence is
+            // only meaningful where no label glyph fringe can reach (under Xft
+            // the fringe blends pass through the disabled gray on gray themes).
+            const int strip_x = std::max(reason_right - reason_px - 4, label_x + label_px + 2);
+            const auto ink_count = [&](const int x0, const int y0, const int wdt, const int hgt,
+                                       const std::uint32_t ink) {
+              int count = 0;
+              for (int y = y0; y < y0 + hgt; ++y)
+                for (int x = x0; x < x0 + wdt; ++x) count += pixels.at(x, y) == ink;
+              return count;
+            };
+            if (!reason.empty()) {
+              const EditorBounds slot{reason_right - reason_px, row.y, reason_px, row.height};
+              if (!expect(
+                      matches_disabled_reason(pixels, slot, tool_ink, owner, std::string(reason)),
+                      id + std::string(suffix) +
+                          " disabled Split paints its reason in disabled ink"))
+                return;
+              expect(label_x + label_px + inset <= reason_right - reason_px + 2,
+                     name + " Split label and reason do not overlap");
+              const int split_count = ink_count(strip_x, row.y, reason_right + 4 - strip_x,
+                                                row.height, tool_ink.disabled);
+              for (int i = 0; i < owner.size() - 1; ++i) {
+                if (i == split || !owner.menu()[i].active()) continue;
+                const auto other = editor::popup_item_bounds(owner, i);
+                if (!other) continue;
+                const EditorBounds other_row{other->x + window.x_root() - popup.x(),
+                                             other->y + window.y_root() - popup.y(), other->width,
+                                             other->height};
+                std::string other_label;
+                for (const char *p = owner.menu()[i].label(); p && *p; ++p)
+                  if (*p != '&') other_label += *p;
+                const int other_label_px =
+                    static_cast<int>(std::ceil(fl_width(other_label.c_str())));
+                const int other_x =
+                    std::max(other_row.x + other_row.width - inset - reason_px - 4,
+                             other_row.x + kit::metric(Metric::margin) + other_label_px + 2);
+                const int other_w = other_row.x + other_row.width - inset + 4 - other_x;
+                if (other_w <= 0) continue;
+                const int other_disabled =
+                    ink_count(other_x, other_row.y, other_w, other_row.height, tool_ink.disabled);
+                const int other_secondary =
+                    ink_count(other_x, other_row.y, other_w, other_row.height, tool_ink.secondary);
+                // Fringe blends may reach the disabled gray, but a painted
+                // reason dwarfs them and carries no secondary shortcut ink.
+                expect(other_disabled <= other_secondary + 8 && other_disabled < split_count + 8,
+                       name + " only the disabled Split row paints a trailing reason (row " +
+                           std::to_string(i) + ": disabled=" + std::to_string(other_disabled) +
+                           " secondary=" + std::to_string(other_secondary) +
+                           " split=" + std::to_string(split_count) + ")");
+              }
+            } else {
+              expect(!has_color(pixels, tool_ink.disabled,
+                                {strip_x, row.y, reason_right + 4 - strip_x, row.height}),
+                     name + " enabled Split paints no reason");
+            }
+            if (stale_check) {
+              // Description only: no flag, label, or fixture change. The open
+              // session's snapshot must notice and cancel.
+              bar.set_item_description(split_token, "Needs a bar with a different shape.");
+              expect(bar.menu_item_description(split) == "Needs a bar with a different shape." &&
+                         !owner.menu()[split].active() && editor::popup_owner() == nullptr,
+                     name + " a reason-only change cancels the stale popup session");
+            }
+          }};
       probe.track([&] { editor::track_editor_popup(bar, edit_reason); });
     };
     probe_split("-split-reason", "Needs a bar with multiple cooldowns only.",
                 name + " Split grouped bars is disabled with its reason", true);
-    if (split_token) bar.set_item_description(split_token, "Needs a bar with multiple cooldowns only.");
+    if (split_token)
+      bar.set_item_description(split_token, "Needs a bar with multiple cooldowns only.");
     menus.update();
     const auto seeded = app.session.edit([](auto &profile) {
       profile.game.executable_name = "fixture.exe";
@@ -984,17 +1032,22 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
   const int tools = bar.find_index("&Tools");
   if (expect(tools >= 0, "Tools menu is present")) {
     MenuProbe tools_probe{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-      capture_popup(window, owner, popup, tools + 1, tool_ink, tool, id + "-tools", tools);
-    }};
+                            capture_popup(window, owner, popup, tools + 1, tool_ink, tool,
+                                          id + "-tools", tools);
+                          }};
     tools_probe.track([&] { editor::track_editor_popup(bar, tools); });
   }
   MenuProbe context{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-    int selected = -1;
-    for (int i = 0; i < owner.size() - 1; ++i)
-      if (owner.menu()[i].active()) { selected = i; break; }
-    if (expect(selected >= 0, "context has an enabled command"))
-      capture_popup(window, owner, popup, selected, tool_ink, tool, id + "-context", -1);
-  }};
+                      int selected = -1;
+                      for (int i = 0; i < owner.size() - 1; ++i)
+                        if (owner.menu()[i].active()) {
+                          selected = i;
+                          break;
+                        }
+                      if (expect(selected >= 0, "context has an enabled command"))
+                        capture_popup(window, owner, popup, selected, tool_ink, tool,
+                                      id + "-context", -1);
+                    }};
   // A draft has a name to edit but no file to delete. Exercise disabled
   // ink on its row; empty space only offers the two creation commands.
   const auto open_profiles = [&](bool row) {
@@ -1002,12 +1055,13 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
   };
   context.track([&] { open_profiles(true); });
   MenuProbe empty{window, [&](Fl_Menu_ &owner, Fl_Window &) {
-    expect(owner.size() == 3 && owner.find_index("&New profile") == 0 &&
-               owner.find_index("&Import pack or JSON...") == 1 &&
-               owner.menu()[0].active() && owner.menu()[1].active() &&
-               editor::popup_item_bounds(owner, 0) && editor::popup_item_bounds(owner, 1),
-           name + " empty profile space shows only enabled New and Import rows");
-  }};
+                    expect(owner.size() == 3 && owner.find_index("&New profile") == 0 &&
+                               owner.find_index("&Import pack or JSON...") == 1 &&
+                               owner.menu()[0].active() && owner.menu()[1].active() &&
+                               editor::popup_item_bounds(owner, 0) &&
+                               editor::popup_item_bounds(owner, 1),
+                           name + " empty profile space shows only enabled New and Import rows");
+                  }};
   empty.track([&] { open_profiles(false); });
   Fl_Group::current(&window);
   editor::EditorChoice choice(72, 95, 180, kit::metric(Metric::combo_height));
@@ -1016,8 +1070,8 @@ void menu_mode(editor::EditorApp &app, editor::EditorMenuBar &bar, const editor:
   choice.add("Nearest|Automatic|Manual");
   choice.value(1);
   MenuProbe dropdown{window, [&](Fl_Menu_ &owner, Fl_Window &popup) {
-    capture_popup(window, owner, popup, 1, edit_ink, edit, id + "-dropdown", -1);
-  }};
+                       capture_popup(window, owner, popup, 1, edit_ink, edit, id + "-dropdown", -1);
+                     }};
   dropdown.track([&] { editor::track_editor_popup(choice); });
 }
 
@@ -1063,7 +1117,8 @@ void windows_fltk_nested_menu_uia() {
   namespace uia = layerc::test::uia_text;
   uia::Apartment sta(COINIT_APARTMENTTHREADED);
   if (!uia::ok(sta.result, "initialize the editor COM STA")) return;
-  const layerc::test::EditorTestEnvironment store("layerc-uia-menu", layerc::test::EditorTestScope::widget);
+  const layerc::test::EditorTestEnvironment store("layerc-uia-menu",
+                                                  layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
   editor::EditorApp app;
   app.build();
@@ -1073,7 +1128,8 @@ void windows_fltk_nested_menu_uia() {
   auto *name = editor::EditorAppTestAccess::name(app);
   if (!expect(name && name->take_focus(), "focus the Profile name field before opening Edit") ||
       !expect(app.sync_accessibility(), "publish the editor's native UIA provider") ||
-      !expect(Fl::lock() == 0, "initialize FLTK for the UIA client thread")) return;
+      !expect(Fl::lock() == 0, "initialize FLTK for the UIA client thread"))
+    return;
   Fl::check();
   const HWND hwnd = fl_xid(&window);
   const int original_scale = editor::current_editor_text_scale();
@@ -1145,17 +1201,21 @@ void windows_fltk_nested_menu_uia() {
       return expanded(*panels_pattern, true) && offscreen(*first, false) && has_focus(*first);
     };
     const auto child_closed = [&] {
-      return parent_open() && expanded(*panels_pattern, false) &&
-             offscreen(*first, true) && has_focus(*panels);
+      return parent_open() && expanded(*panels_pattern, false) && offscreen(*first, true) &&
+             has_focus(*panels);
     };
     if (!uia::ok(edit_pattern->Expand(), "UIA opens Edit") ||
         !expect(uia::wait_for([&] {
-          return parent_open() && expanded(*panels_pattern, false) && offscreen(*first, true);
-        }), "Edit opens without exposing the Panels rows")) return;
+                  return parent_open() && expanded(*panels_pattern, false) &&
+                         offscreen(*first, true);
+                }),
+                "Edit opens without exposing the Panels rows"))
+      return;
     // UI Automation focuses an element before it expands it, so a row that is
     // not highlighted yet takes another path than one the keyboard reached.
     if (!uia::ok(panels_pattern->Expand(), "UIA opens Panels before any row is highlighted") ||
-        !expect(uia::wait_for(child_open), "the first Expand opens Panels and keeps Edit open")) return;
+        !expect(uia::wait_for(child_open), "the first Expand opens Panels and keeps Edit open"))
+      return;
     if (!uia::ok(panels_pattern->Collapse(), "UIA collapses Panels again")) return;
     expect(uia::wait_for(child_closed), "Edit stays open after the first Collapse");
     if (!uia::ok(add_cooldown->SetFocus(), "UIA focuses another row of the open menu")) return;
@@ -1168,17 +1228,21 @@ void windows_fltk_nested_menu_uia() {
     popup_key(end);
     expect(uia::wait_for(child_closed), "End selects the last Edit item without opening it");
     if (!uia::ok(panels_pattern->Expand(), "UIA opens the visible Panels submenu") ||
-        !expect(uia::wait_for(child_open), "UIA reports the visible and focused first panel command")) return;
+        !expect(uia::wait_for(child_open),
+                "UIA reports the visible and focused first panel command"))
+      return;
     popup_key(left);
     expect(uia::wait_for(child_closed), "Left closes only Panels and focuses its opener");
     popup_key(right);
     expect(uia::wait_for(child_open), "Right reopens Panels and focuses its first row");
     if (!uia::ok(panels_pattern->Collapse(), "UIA collapses Panels")) return;
-    expect(uia::wait_for(child_closed), "UIA Collapse preserves Edit and focuses the submenu opener");
+    expect(uia::wait_for(child_closed),
+           "UIA Collapse preserves Edit and focuses the submenu opener");
     popup_key(escape);
     expect(uia::wait_for([&] {
-      return expanded(*edit_pattern, false) && offscreen(*first, true) && has_focus(*prior);
-    }), "Escape closes Edit and restores Profile name focus");
+             return expanded(*edit_pattern, false) && offscreen(*first, true) && has_focus(*prior);
+           }),
+           "Escape closes Edit and restores Profile name focus");
 
     // FLTK hands a focus given to the editor on to the newest pane, so the menu
     // itself can hold the window focus.
@@ -1188,16 +1252,20 @@ void windows_fltk_nested_menu_uia() {
       (void)::SetFocus(fl_xid(pane));
       static_cast<std::atomic<bool> *>(focused)->store(::GetFocus() == fl_xid(pane));
     };
-    const auto edit_closed = [&] { return expanded(*edit_pattern, false) && offscreen(*panels, true); };
+    const auto edit_closed = [&] {
+      return expanded(*edit_pattern, false) && offscreen(*panels, true);
+    };
     if (!uia::ok(edit_pattern->Expand(), "UIA opens Edit again") ||
         !expect(uia::wait_for(parent_open), "Edit is open again") ||
         !uia::ok(panels_pattern->Expand(), "UIA opens Panels again") ||
-        !expect(uia::wait_for(child_open), "Panels is open again")) return;
+        !expect(uia::wait_for(child_open), "Panels is open again"))
+      return;
     // UI Automation's calls overtake queued handlers, so wait for this one.
     if (!expect(Fl::awake(focus_menu, &menu_focused) == 0 &&
                     uia::wait_for([&] { return menu_focused.load(); }),
                 "the submenu takes the window focus") ||
-        !uia::ok(panels_pattern->Collapse(), "UIA collapses the submenu that has the focus")) return;
+        !uia::ok(panels_pattern->Collapse(), "UIA collapses the submenu that has the focus"))
+      return;
     expect(uia::wait_for(child_closed), "Edit stays open when a submenu with the focus closes");
     expect(Fl::awake(focus_menu, &menu_focused) == 0 && Fl::awake(refocus, other) == 0,
            "queue the focus change to Edit, then to another window");
@@ -1206,7 +1274,8 @@ void windows_fltk_nested_menu_uia() {
     expect(Fl::awake(refocus, hwnd) == 0, "queue the focus change back to the editor");
     if (!uia::ok(edit_pattern->Expand(), "UIA opens Edit a third time") ||
         !expect(uia::wait_for(parent_open), "Edit is open a third time") ||
-        !uia::ok(elsewhere->SetFocus(), "UIA focuses a field behind the open menu")) return;
+        !uia::ok(elsewhere->SetFocus(), "UIA focuses a field behind the open menu"))
+      return;
     expect(uia::wait_for([&] { return edit_closed() && has_focus(*elsewhere); }),
            "focusing a field ends the menu and reaches the field");
 
@@ -1216,7 +1285,8 @@ void windows_fltk_nested_menu_uia() {
       if (auto *pane = Fl::modal()) (void)pane->handle(FL_PUSH);
     };
     if (!uia::ok(edit_pattern->Expand(), "UIA opens Edit a fourth time") ||
-        !expect(uia::wait_for(parent_open), "Edit is open a fourth time")) return;
+        !expect(uia::wait_for(parent_open), "Edit is open a fourth time"))
+      return;
     expect(Fl::awake(distant_press) == 0, "queue the press that closes menus");
     expect(uia::wait_for(edit_closed), "Edit closes when its window changes scale");
 
@@ -1260,14 +1330,16 @@ void windows_fltk_nested_menu_uia() {
     loss.track("a drop-down", [&] { editor::track_editor_popup(choice); });
   }
   DestroyWindow(other);
-  expect(!Fl::grab() && !editor::popup_owner() && editor::current_editor_text_scale() == original_scale,
+  expect(!Fl::grab() && !editor::popup_owner() &&
+             editor::current_editor_text_scale() == original_scale,
          "menu navigation releases tracking without changing text size");
   window.hide();
 }
 #endif
 
 void fltk_kit_menus_contracts() {
-  const layerc::test::EditorTestEnvironment store("layerc-kit-menus", layerc::test::EditorTestScope::widget);
+  const layerc::test::EditorTestEnvironment store("layerc-kit-menus",
+                                                  layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
   const auto saved = editor::current_editor_style_appearance();
   const int body_before = kit::body();
@@ -1289,9 +1361,9 @@ void fltk_kit_menus_contracts() {
     // the rest of the window) to the metrics for this body size.
     app.relayout_main();
     Fl::check();
-    for (const auto &[theme, name] : {std::pair{EditorTheme::dark, "graphite"},
-                                     std::pair{EditorTheme::copper, "copper"},
-                                     std::pair{EditorTheme::system, "system"}}) {
+    for (const auto &[theme, name] :
+         {std::pair{EditorTheme::dark, "graphite"}, std::pair{EditorTheme::copper, "copper"},
+          std::pair{EditorTheme::system, "system"}}) {
       editor::EditorAppearance appearance;
       appearance.theme = theme;
       menu_mode(app, *bar, appearance, false, name);

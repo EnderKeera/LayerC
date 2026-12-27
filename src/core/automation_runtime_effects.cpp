@@ -43,15 +43,14 @@ std::string runtime_effect_key(const AutomationEffect &effect) {
   return effect.target;
 }
 
-bool runtime_effect_precedes(const AutomationEffect &left,
-                             const AutomationEffect &right) {
+bool runtime_effect_precedes(const AutomationEffect &left, const AutomationEffect &right) {
   return effect_order_precedes(left.order, right.order);
 }
 
-bool AutomationRuntime::Impl::apply_internal(
-    const AutomationEffect &effect, TimePoint now,
-    AutomationRuntimeSnapshot &target, AutomationError &error,
-    std::vector<AutomationEvent> &derived) const {
+bool AutomationRuntime::Impl::apply_internal(const AutomationEffect &effect, TimePoint now,
+                                             AutomationRuntimeSnapshot &target,
+                                             AutomationError &error,
+                                             std::vector<AutomationEvent> &derived) const {
   if (auto invalid = automation_effect_error(effect)) {
     error = std::move(*invalid);
     return false;
@@ -65,8 +64,7 @@ bool AutomationRuntime::Impl::apply_internal(
       error = {"$runtime", "variable mutation exceeds automation bounds"};
       return false;
     }
-    if (before == variable->second)
-      return true;
+    if (before == variable->second) return true;
     AutomationEvent event;
     event.kind = AutomationEventKind::variable_changed;
     event.timestamp = now;
@@ -76,13 +74,9 @@ bool AutomationRuntime::Impl::apply_internal(
     derived.push_back(std::move(event));
     return true;
   };
-  const auto emit = [&](const AutomationEventKind kind,
-                        const std::string &source_id) {
-    derived.push_back({.kind = kind,
-                       .timestamp = now,
-                       .source_id = source_id,
-                       .origin_token = 0,
-                       .fields = {}});
+  const auto emit = [&](const AutomationEventKind kind, const std::string &source_id) {
+    derived.push_back(
+        {.kind = kind, .timestamp = now, .source_id = source_id, .origin_token = 0, .fields = {}});
   };
   switch (effect.kind) {
   case AutomationActionKind::set_variable:
@@ -105,43 +99,35 @@ bool AutomationRuntime::Impl::apply_internal(
       return false;
     }
     const auto before = variable->second;
-    if (const auto *integer_value =
-            std::get_if<std::int64_t>(&before.storage)) {
+    if (const auto *integer_value = std::get_if<std::int64_t>(&before.storage)) {
       const auto *right = std::get_if<std::int64_t>(&effect.value.storage);
-      const auto sum =
-          right == nullptr
-              ? std::optional<std::int64_t>{}
-              : checked_integer_binary(*integer_value, *right,
-                                       detail::AutomationOpcode::add);
+      const auto sum = right == nullptr ? std::optional<std::int64_t>{}
+                                        : checked_integer_binary(*integer_value, *right,
+                                                                 detail::AutomationOpcode::add);
       if (!sum.has_value()) {
         error = {"$runtime", "integer increment overflow"};
         return false;
       }
       variable->second = AutomationValue(*sum);
-    } else if (const auto *number_value =
-                   std::get_if<double>(&before.storage)) {
+    } else if (const auto *number_value = std::get_if<double>(&before.storage)) {
       const auto right = number(effect.value);
       if (!right.has_value() || !std::isfinite(*number_value + *right)) {
         error = {"$runtime", "number increment is not finite"};
         return false;
       }
       variable->second = AutomationValue(*number_value + *right);
-    } else if (const auto *duration_value =
-                   std::get_if<DurationValue>(&before.storage)) {
+    } else if (const auto *duration_value = std::get_if<DurationValue>(&before.storage)) {
       const auto *right = std::get_if<DurationValue>(&effect.value.storage);
-      const auto sum =
-          right == nullptr
-              ? std::optional<AutomationValue>{}
-              : duration_result(
-                    static_cast<double>(duration_value->value.count()) +
-                    static_cast<double>(right->value.count()));
+      const auto sum = right == nullptr
+                           ? std::optional<AutomationValue>{}
+                           : duration_result(static_cast<double>(duration_value->value.count()) +
+                                             static_cast<double>(right->value.count()));
       if (!sum.has_value()) {
         error = {"$runtime", "duration increment is out of range"};
         return false;
       }
       variable->second = *sum;
-    } else if (const auto *confidence_value =
-                   std::get_if<ConfidenceValue>(&before.storage)) {
+    } else if (const auto *confidence_value = std::get_if<ConfidenceValue>(&before.storage)) {
       const auto *right = std::get_if<ConfidenceValue>(&effect.value.storage);
       if (right == nullptr) {
         error = {"$runtime", "confidence increment is out of range"};
@@ -210,23 +196,20 @@ bool AutomationRuntime::Impl::apply_internal(
       error = {"$runtime", "timer deadline is outside the clock range"};
       return false;
     }
-    auto found =
-        std::ranges::find(target.timers, effect.target, &AutomationTimer::id);
+    auto found = std::ranges::find(target.timers, effect.target, &AutomationTimer::id);
     if (found == target.timers.end()) {
       if (target.timers.size() >= max_automation_timers) {
         error = {"$runtime", "session timer limit reached"};
         return false;
       }
-      target.timers.push_back({effect.target, effect.automation_id, *due,
-                               *interval, effect.repeating});
+      target.timers.push_back(
+          {effect.target, effect.automation_id, *due, *interval, effect.repeating});
     } else
-      *found = {effect.target, effect.automation_id, *due, *interval,
-                effect.repeating};
+      *found = {effect.target, effect.automation_id, *due, *interval, effect.repeating};
     return true;
   }
   case AutomationActionKind::cancel_timer:
-    std::erase_if(target.timers,
-                  [&](const auto &timer) { return timer.id == effect.target; });
+    std::erase_if(target.timers, [&](const auto &timer) { return timer.id == effect.target; });
     return true;
   case AutomationActionKind::set_overlay_override: {
     std::optional<TimePoint> expiry;
@@ -244,15 +227,14 @@ bool AutomationRuntime::Impl::apply_internal(
       return item.name == effect.name && item.item_id == effect.item_id &&
              item.property == effect.property;
     });
-    target.overlay_overrides.push_back(
-        {.name = effect.name,
-         .owner_automation = effect.automation_id,
-         .panel_id = effect.target,
-         .item_id = effect.item_id,
-         .property = effect.property,
-         .value = effect.value,
-         .expires_at = expiry,
-         .order = effect.order});
+    target.overlay_overrides.push_back({.name = effect.name,
+                                        .owner_automation = effect.automation_id,
+                                        .panel_id = effect.target,
+                                        .item_id = effect.item_id,
+                                        .property = effect.property,
+                                        .value = effect.value,
+                                        .expires_at = expiry,
+                                        .order = effect.order});
     return true;
   }
   case AutomationActionKind::clear_overlay_override:
@@ -295,53 +277,43 @@ bool AutomationRuntime::Impl::apply_internal(
   }
 }
 
-AttemptOutcome
-AutomationRuntime::Impl::commit_batch(EvaluationStage &stage,
-                                      const EffectValidator &validator,
-                                      const EffectCommitter &committer) {
+AttemptOutcome AutomationRuntime::Impl::commit_batch(EvaluationStage &stage,
+                                                     const EffectValidator &validator,
+                                                     const EffectCommitter &committer) {
   for (const auto &winner : stage.winners) {
-    if (auto exhausted = stage.budget.check())
-      return *exhausted;
+    if (auto exhausted = stage.budget.check()) return *exhausted;
     const auto &effect = winner.second;
     if (validator && !validator(effect))
-      return AutomationFault{
-          effect.automation_id,
-          {"$runtime", "transaction validation rejected an action"}};
+      return AutomationFault{effect.automation_id,
+                             {"$runtime", "transaction validation rejected an action"}};
     stage.result.effects.push_back(effect);
   }
   std::ranges::sort(stage.result.effects, runtime_effect_precedes);
   AutomationRuntimeSnapshot committed_state = stage.root_snapshot;
   for (const auto &effect : stage.result.effects) {
-    if (auto exhausted = stage.budget.check())
-      return *exhausted;
+    if (auto exhausted = stage.budget.check()) return *exhausted;
     std::vector<AutomationEvent> ignored;
     AutomationError apply_error;
-    if (!apply_internal(effect, effect.timestamp, committed_state, apply_error,
-                        ignored))
+    if (!apply_internal(effect, effect.timestamp, committed_state, apply_error, ignored))
       return AutomationFault{effect.automation_id, std::move(apply_error)};
   }
   // The complete winning set is valid before crossing the external boundary.
   // Callbacks are synchronous and cannot be forcibly preempted.
-  if (auto exhausted = stage.budget.check())
-    return *exhausted;
+  if (auto exhausted = stage.budget.check()) return *exhausted;
   if (committer && !committer(stage.result.effects))
-    return AttemptRejected{
-        {"$runtime", "transaction commit rejected the action batch"}};
+    return AttemptRejected{{"$runtime", "transaction commit rejected the action batch"}};
   // Dirtiness is the commit's diff over the persistent variables.
   for (const auto &variable : profile.variables) {
-    if (!variable.persistent)
-      continue;
+    if (!variable.persistent) continue;
     const auto before = state.variables.find(variable.id);
     const auto after = committed_state.variables.find(variable.id);
     const bool had = before != state.variables.end();
     const bool has = after != committed_state.variables.end();
-    if (had != has || (had && before->second != after->second))
-      persistent_dirty = true;
+    if (had != has || (had && before->second != after->second)) persistent_dirty = true;
   }
   state = std::move(committed_state);
   // queue[0] is the root event; only later entries are derived.
-  stage.result.derived_events.assign(stage.queue.begin() + 1,
-                                     stage.queue.end());
+  stage.result.derived_events.assign(stage.queue.begin() + 1, stage.queue.end());
   stage.result.committed = true;
   return AttemptComplete{};
 }

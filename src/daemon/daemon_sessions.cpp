@@ -16,10 +16,8 @@
 namespace layerc::daemon {
 
 SessionInit ProfileSource::to_session_init(const bool visual_enabled) const {
-  return {.profile = profile,
-          .source_key = key,
-          .modules = modules,
-          .visual_enabled = visual_enabled};
+  return {
+      .profile = profile, .source_key = key, .modules = modules, .visual_enabled = visual_enabled};
 }
 
 template <typename Module>
@@ -29,43 +27,42 @@ void Session::configure_module(const bool visual_enabled) {
   // Runtime behavior is module-specific, but loaded state is never enumerated
   // here: even a new module with no runtime consumer propagates automatically.
   if constexpr (std::is_same_v<Module, layerc::core::VisualModule>) {
-    automation.set_invalid_visual_sidecar(
-        sidecar.state == layerc::platform::ModuleSidecarState::invalid);
+    automation.set_invalid_visual_sidecar(sidecar.state ==
+                                          layerc::platform::ModuleSidecarState::invalid);
     last_visual_sequence = 0;
     automation.configure_visual(sidecar.profile, visual_enabled);
   } else if constexpr (std::is_same_v<Module, layerc::core::AutomationModule>) {
-    presentation_defaults = sidecar.profile
-        ? std::optional(layerc::core::automation_default_snapshot(*sidecar.profile))
-        : std::nullopt;
+    presentation_defaults =
+        sidecar.profile ? std::optional(layerc::core::automation_default_snapshot(*sidecar.profile))
+                        : std::nullopt;
     if (!sidecar.profile) automation.discard_runtime();
     rebuild_input_configuration();
   }
 }
 
 Session::Session(SessionInit init)
-    : automation(std::move(init.profile)),
-      source_key(std::move(init.source_key)), input(automation.profile().bindings),
-      modules(std::move(init.modules)) {
-  modules.for_each([&](auto module, auto &) {
-    configure_module<decltype(module)>(init.visual_enabled);
-  });
+    : automation(std::move(init.profile)), source_key(std::move(init.source_key)),
+      input(automation.profile().bindings), modules(std::move(init.modules)) {
+  modules.for_each(
+      [&](auto module, auto &) { configure_module<decltype(module)>(init.visual_enabled); });
   rebuild_input_configuration();
 }
 
-void Session::apply_modules(const ProfileModules &updated,
-                            const bool visual_enabled) {
-  modules.reconcile(updated, [&](auto module, auto &) {
-    configure_module<decltype(module)>(visual_enabled);
-  });
+void Session::apply_modules(const ProfileModules &updated, const bool visual_enabled) {
+  modules.reconcile(
+      updated, [&](auto module, auto &) { configure_module<decltype(module)>(visual_enabled); });
 }
 
 bool Session::has_enabled_automations() const noexcept {
   return modules.get<layerc::core::AutomationModule>().usable() &&
-         layerc::core::has_enabled_automations(*modules.get<layerc::core::AutomationModule>().profile);
+         layerc::core::has_enabled_automations(
+             *modules.get<layerc::core::AutomationModule>().profile);
 }
 bool Session::has_active_visual_rules() const noexcept {
-  return automation.visual_triggers() != nullptr && modules.get<layerc::core::VisualModule>().usable() &&
-         layerc::core::has_enabled_visual_assignments(*modules.get<layerc::core::VisualModule>().profile) &&
+  return automation.visual_triggers() != nullptr &&
+         modules.get<layerc::core::VisualModule>().usable() &&
+         layerc::core::has_enabled_visual_assignments(
+             *modules.get<layerc::core::VisualModule>().profile) &&
          automation.visual_triggers()->visual_enabled();
 }
 
@@ -73,15 +70,12 @@ namespace {
 
 // Seeds matcher state for keyboard/controller tokens and records which
 // device classes and global keys this session needs at runtime.
-void seed_binding_token(Session &session,
-                        const layerc::core::InputToken &token) {
+void seed_binding_token(Session &session, const layerc::core::InputToken &token) {
   bool pressed{};
   UINT virtual_key{};
   if (token.device == layerc::core::InputDevice::keyboard) {
     virtual_key = MapVirtualKeyW(token.code, MAPVK_VSC_TO_VK_EX);
-    pressed =
-        virtual_key != 0 &&
-        (GetAsyncKeyState(static_cast<int>(virtual_key)) & 0x8000) != 0;
+    pressed = virtual_key != 0 && (GetAsyncKeyState(static_cast<int>(virtual_key)) & 0x8000) != 0;
     session.input.seed(token, pressed);
   } else if (token.device == layerc::core::InputDevice::controller &&
              token.controller_index < XUSER_MAX_COUNT) {
@@ -91,21 +85,19 @@ void seed_binding_token(Session &session,
         const WORD mask = static_cast<WORD>(1U << (token.code - 1U));
         pressed = (state.Gamepad.wButtons & mask) != 0;
       } else if (token.code == 17) {
-        pressed =
-            state.Gamepad.bLeftTrigger >= XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
+        pressed = state.Gamepad.bLeftTrigger >= XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
       } else if (token.code == 18) {
-        pressed =
-            state.Gamepad.bRightTrigger >= XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
+        pressed = state.Gamepad.bRightTrigger >= XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
       }
       session.input.seed(token, pressed);
     }
   }
-  if (!session.is_global() ||
-      token.device != layerc::core::InputDevice::keyboard || virtual_key == 0)
+  if (!session.is_global() || token.device != layerc::core::InputDevice::keyboard ||
+      virtual_key == 0)
     return;
-  const auto existing = std::find_if(
-      session.global_keyboard.begin(), session.global_keyboard.end(),
-      [&](const Session::PolledKeyState &key) { return key.token == token; });
+  const auto existing =
+      std::find_if(session.global_keyboard.begin(), session.global_keyboard.end(),
+                   [&](const Session::PolledKeyState &key) { return key.token == token; });
   if (existing == session.global_keyboard.end())
     session.global_keyboard.push_back(
         {.token = token, .virtual_key = virtual_key, .pressed = pressed});
@@ -117,19 +109,18 @@ void Session::rebuild_input_configuration() {
   hid_states.assign(automation.profile().hid_bindings.size(), {});
   global_keyboard.clear();
   for (const auto &binding : automation.profile().bindings)
-    for (const auto &token : binding.chord.tokens)
-      seed_binding_token(*this, token);
+    for (const auto &token : binding.chord.tokens) seed_binding_token(*this, token);
   const auto demand = input_device_demand(
-      automation.profile(), modules.get<layerc::core::AutomationModule>().profile ? &*modules.get<layerc::core::AutomationModule>().profile
-                                          : nullptr);
+      automation.profile(), modules.get<layerc::core::AutomationModule>().profile
+                                ? &*modules.get<layerc::core::AutomationModule>().profile
+                                : nullptr);
   uses_raw_keyboard = demand.keyboard;
   uses_raw_mouse = demand.mouse;
   uses_controller = demand.controller;
   uses_hid = demand.hid;
 }
 
-void Session::apply_profile(const layerc::core::GameProfile &updated,
-                            const bool capture_exclusion,
+void Session::apply_profile(const layerc::core::GameProfile &updated, const bool capture_exclusion,
                             const layerc::core::TimePoint now) {
   const auto plan = layerc::core::plan_session_reconciliation(automation.profile(), updated);
   automation.reconfigure_profile(updated, plan.reset_cooldown_ids, now);
@@ -137,15 +128,11 @@ void Session::apply_profile(const layerc::core::GameProfile &updated,
     input.replace_bindings(automation.profile().bindings);
     rebuild_input_configuration();
   }
-  if (!plan.rebuild_overlays)
-    return;
-  if (!overlays.empty())
-    overlays.rebuild(automation.profile(), capture_exclusion);
+  if (!plan.rebuild_overlays) return;
+  if (!overlays.empty()) overlays.rebuild(automation.profile(), capture_exclusion);
 }
 
-void Session::set_capture_exclusion(const bool enabled) {
-  overlays.set_capture_exclusion(enabled);
-}
+void Session::set_capture_exclusion(const bool enabled) { overlays.set_capture_exclusion(enabled); }
 
 void Session::clear_input_state() {
   input.clear();
@@ -153,6 +140,5 @@ void Session::clear_input_state() {
     key.pressed = false;
   }
 }
-
 
 } // namespace layerc::daemon

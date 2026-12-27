@@ -28,13 +28,11 @@ void lease_worker_contracts() {
     std::promise<void> done;
     auto finished = done.get_future();
     worker.start([&] {
-      (void)worker.wait([&] { return ready.has_value(); }, std::nullopt,
-                        [&] { taken = *ready; });
+      (void)worker.wait([&] { return ready.has_value(); }, std::nullopt, [&] { taken = *ready; });
       done.set_value();
     });
     expect(worker.submit([&] { ready = 7; }), "submit is accepted before stop");
-    expect(finished.wait_for(std::chrono::seconds(5)) == std::future_status::ready &&
-               taken == 7,
+    expect(finished.wait_for(std::chrono::seconds(5)) == std::future_status::ready && taken == 7,
            "submit wakes the worker and the take step observes the new value");
     worker.stop();
   }
@@ -46,17 +44,16 @@ void lease_worker_contracts() {
     std::atomic<layerc::core::TimePoint> observed{};
     std::promise<void> done;
     auto finished = done.get_future();
-    const auto deadline =
-        layerc::core::MonotonicClock::now() + std::chrono::milliseconds(30);
+    const auto deadline = layerc::core::MonotonicClock::now() + std::chrono::milliseconds(30);
     worker.start([&] {
-      (void)worker.wait([&] { return false; }, deadline, [&] {
-        observed = layerc::core::MonotonicClock::now();
-        taken = true;
-      });
+      (void)worker.wait([&] { return false; }, deadline,
+                        [&] {
+                          observed = layerc::core::MonotonicClock::now();
+                          taken = true;
+                        });
       done.set_value();
     });
-    expect(finished.wait_for(std::chrono::seconds(5)) == std::future_status::ready &&
-               taken.load(),
+    expect(finished.wait_for(std::chrono::seconds(5)) == std::future_status::ready && taken.load(),
            "a bounded wait without a ready predicate still runs its take step");
     expect(taken.load() && observed.load() >= deadline,
            "the take step cannot run before its monotonic deadline");
@@ -71,13 +68,15 @@ void lease_worker_contracts() {
     auto entered = entering.get_future();
     bool announced{}; // worker-only
     worker.start([&] {
-      (void)worker.wait([&] {
-        if (!announced) {
-          announced = true;
-          entering.set_value();
-        }
-        return false;
-      }, std::nullopt, [&] { taken = true; });
+      (void)worker.wait(
+          [&] {
+            if (!announced) {
+              announced = true;
+              entering.set_value();
+            }
+            return false;
+          },
+          std::nullopt, [&] { taken = true; });
       returned = true;
     });
     expect(entered.wait_for(std::chrono::seconds(5)) == std::future_status::ready,

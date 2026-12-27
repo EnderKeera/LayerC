@@ -69,8 +69,8 @@ void paint_label(const EditorBounds &box, const MenuLabel label, const std::uint
   fl_draw_shortcut = cues;
 }
 
-void paint_mark(const int left, const int middle, const MenuMark mark,
-                const std::uint32_t text, const std::uint32_t accent) {
+void paint_mark(const int left, const int middle, const MenuMark mark, const std::uint32_t text,
+                const std::uint32_t accent) {
   if (mark == MenuMark::check) {
     // The check box's own tick, in the row's text ink.
     const int square = mark_width();
@@ -86,7 +86,8 @@ void paint_mark(const int left, const int middle, const MenuMark mark,
 
 MenuInk menu_ink(const EditorRole role) {
   const auto ink = control_ink(role);
-  return {ink.fill, ink.text, painted_neutral_hover_fill(ink), ink.disabled, ink.border, ink.divider,
+  return {ink.fill,      ink.text,   painted_neutral_hover_fill(ink),
+          ink.disabled,  ink.border, ink.divider,
           ink.secondary, ink.accent, ink.state_outline};
 }
 
@@ -127,8 +128,8 @@ void paint_menu_frame(const EditorBounds &box, const MenuInk &ink) {
 void paint_menu_row(const EditorBounds &box, const MenuInk &ink, const MenuLabel label,
                     const MenuRow &row) {
   // An open menu has one row for the pointer and the arrow keys alike.
-  paint_highlight(box, row.enabled && row.highlighted ? MenuHighlight::current : MenuHighlight::none,
-                  ink);
+  paint_highlight(
+      box, row.enabled && row.highlighted ? MenuHighlight::current : MenuHighlight::none, ink);
   const auto text = row.enabled ? ink.text : ink.disabled;
   const int middle = box.y + box.height / 2;
   int left = box.x + lead_inset(), right = box.x + box.width - trail_inset();
@@ -139,8 +140,8 @@ void paint_menu_row(const EditorBounds &box, const MenuInk &ink, const MenuLabel
   set_font(label);
   if (row.submenu) {
     const int size = metric(Metric::gap_dialog);
-    fl_draw_arrow(Fl_Rect(right - size, middle - size / 2, size, size),
-                  FL_ARROW_SINGLE, FL_ORIENT_RIGHT, fl_of(text));
+    fl_draw_arrow(Fl_Rect(right - size, middle - size / 2, size, size), FL_ARROW_SINGLE,
+                  FL_ORIENT_RIGHT, fl_of(text));
     right -= mark_width();
   } else if (const auto *trailing = trailing_text(row)) {
     const int width = std::min(trailing_width(trailing), right - left);

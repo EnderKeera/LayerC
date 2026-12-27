@@ -8,9 +8,8 @@ namespace layerc::editor {
 
 // The X11, cairo and GNOME overlays all paint this display list, so the
 // preview takes it unchanged: square operations in the monospace face.
-OverlayPreviewPaint
-overlay_preview_paint(const core::Panel &panel,
-                      const std::vector<core::ItemPresentation> &items) {
+OverlayPreviewPaint overlay_preview_paint(const core::Panel &panel,
+                                          const std::vector<core::ItemPresentation> &items) {
   platform::OverlayFrame frame;
   frame.panel = panel;
   frame.bars.reserve(items.size());
@@ -24,9 +23,15 @@ overlay_preview_paint(const core::Panel &panel,
   for (const auto &op : display.ops) {
     OverlayPreviewOp out;
     switch (op.kind) {
-    case platform::OverlayOpKind::fill_rect: out.kind = OverlayPreviewOp::Kind::fill; break;
-    case platform::OverlayOpKind::stroke_rect: out.kind = OverlayPreviewOp::Kind::stroke; break;
-    case platform::OverlayOpKind::text: out.kind = OverlayPreviewOp::Kind::text; break;
+    case platform::OverlayOpKind::fill_rect:
+      out.kind = OverlayPreviewOp::Kind::fill;
+      break;
+    case platform::OverlayOpKind::stroke_rect:
+      out.kind = OverlayPreviewOp::Kind::stroke;
+      break;
+    case platform::OverlayOpKind::text:
+      out.kind = OverlayPreviewOp::Kind::text;
+      break;
     }
     out.x = op.rect.x;
     out.y = op.rect.y;

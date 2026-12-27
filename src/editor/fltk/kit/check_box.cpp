@@ -16,8 +16,8 @@ namespace layerc::editor::kit {
 namespace {
 
 void draw_check(const Fl_Light_Button &button, const bool radio) {
-  const auto align = (button.align() & ~(FL_ALIGN_LEFT | FL_ALIGN_RIGHT)) |
-                     FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP;
+  const auto align = (button.align() & ~(FL_ALIGN_LEFT | FL_ALIGN_RIGHT)) | FL_ALIGN_LEFT |
+                     FL_ALIGN_INSIDE | FL_ALIGN_CLIP;
   const int offset = check_label_offset();
   const int label_width = std::max(0, button.w() - offset);
   int width = (align & FL_ALIGN_WRAP) ? label_width : 0;
@@ -52,7 +52,8 @@ void draw_check(const Fl_Light_Button &button, const bool radio) {
 
 } // namespace
 
-EditorBounds paint_check_box(const EditorBounds &row, const CheckState state, const ControlInk &ink) {
+EditorBounds paint_check_box(const EditorBounds &row, const CheckState state,
+                             const ControlInk &ink) {
   const int size = std::min(metric(Metric::checkbox), row.height);
   const EditorBounds box{row.x, row.y + (row.height - size) / 2, size, size};
   if (size <= 0) return box;
@@ -64,8 +65,9 @@ EditorBounds paint_check_box(const EditorBounds &row, const CheckState state, co
     outline = ink.divider;
   } else if (filled) {
     fill = ink.state_outline ? ink.accent
-         : state.pressed ? rgb_blend(ink.accent, ink.fill, 60)
-         : state.hot ? rgb_blend(ink.accent, ink.text, 40) : ink.accent;
+           : state.pressed   ? rgb_blend(ink.accent, ink.fill, 60)
+           : state.hot       ? rgb_blend(ink.accent, ink.text, 40)
+                             : ink.accent;
     outline = fill;
   } else if (state.pressed || state.hot) {
     if (ink.state_outline) {
@@ -109,9 +111,8 @@ void paint_tick(const EditorBounds &square, const std::uint32_t color) {
   if (size <= 0) return;
   fl_color(fl_of(color));
   fl_line_style(FL_SOLID | FL_CAP_FLAT | FL_JOIN_MITER, std::max(2, metric(Metric::focus_width)));
-  fl_line(square.x + size * 4 / 16, square.y + size * 9 / 16,
-          square.x + size * 7 / 16, square.y + size * 12 / 16,
-          square.x + size * 12 / 16, square.y + size * 5 / 16);
+  fl_line(square.x + size * 4 / 16, square.y + size * 9 / 16, square.x + size * 7 / 16,
+          square.y + size * 12 / 16, square.x + size * 12 / 16, square.y + size * 5 / 16);
   fl_line_style(0);
 }
 

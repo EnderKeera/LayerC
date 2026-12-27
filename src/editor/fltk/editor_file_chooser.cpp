@@ -36,8 +36,8 @@ namespace {
 NativeFilePresenter native_presenter;
 FilePromptObserver prompt_observer;
 
-constexpr auto name_error =
-    "Could not use that path: Windows does not allow that file name. Type a full path with a valid file name.";
+constexpr auto name_error = "Could not use that path: Windows does not allow that file name. Type "
+                            "a full path with a valid file name.";
 
 std::string_view trim_blanks(std::string_view text) {
   const auto first = text.find_first_not_of(" \t");
@@ -68,9 +68,7 @@ bool forbidden_in_name(const char value) {
 }
 
 // Windows drops trailing dots and blanks from a file name.
-void drop_trailing_dots(std::string &name) {
-  name.erase(name.find_last_not_of(" .") + 1);
-}
+void drop_trailing_dots(std::string &name) { name.erase(name.find_last_not_of(" .") + 1); }
 
 // "Raid 1.2" and "Dr. Who" end in a part of the name, not in an extension.
 bool is_extension(const std::string_view text) {
@@ -81,9 +79,12 @@ bool is_extension(const std::string_view text) {
 std::string *remembered_directory(const EditorFileRequest::DirectoryMemory memory) {
   static std::string profiles, traces;
   switch (memory) {
-  case EditorFileRequest::DirectoryMemory::profiles: return &profiles;
-  case EditorFileRequest::DirectoryMemory::traces: return &traces;
-  default: return nullptr;
+  case EditorFileRequest::DirectoryMemory::profiles:
+    return &profiles;
+  case EditorFileRequest::DirectoryMemory::traces:
+    return &traces;
+  default:
+    return nullptr;
   }
 }
 
@@ -91,7 +92,7 @@ std::optional<std::filesystem::path> present_native_file(const EditorFileRequest
                                                          const std::string &directory) {
   const bool save = request.mode == EditorFileRequest::Mode::save;
   Fl_Native_File_Chooser chooser(save ? Fl_Native_File_Chooser::BROWSE_SAVE_FILE
-                                     : Fl_Native_File_Chooser::BROWSE_FILE);
+                                      : Fl_Native_File_Chooser::BROWSE_FILE);
   chooser.title(request.title.c_str());
   if (!directory.empty()) chooser.directory(directory.c_str());
   if (request.extensions.size() != 0) {
@@ -139,7 +140,8 @@ std::optional<std::filesystem::path> choose_save_path(const EditorFileRequest &r
   auto attempt = request;
   attempt.suggested_name = suggested_save_name(request.suggested_name, request.extensions);
   while (const auto chosen = present_file(attempt, directory)) {
-    if (const auto parent = platform::path_to_utf8(chosen->parent_path()); parent && !parent->empty())
+    if (const auto parent = platform::path_to_utf8(chosen->parent_path());
+        parent && !parent->empty())
       directory = *parent;
     const auto typed = platform::path_to_utf8(chosen->filename());
     const auto name = typed ? final_save_name(*typed, request.extensions) : std::nullopt;
@@ -159,24 +161,25 @@ std::optional<std::filesystem::path> choose_save_path(const EditorFileRequest &r
 }
 
 #ifdef _WIN32
-constexpr auto capture_notice =
-    "Screenshots, screen sharing and Magnifier can see the Windows file dialog, including its folders "
-    "and file names; the editor cannot hide it. Type the file's full path here, or open the file dialog anyway.";
-constexpr auto capture_refusal =
-    "Could not hide this window from screen capture, so typing a path is off. Open the file dialog anyway, or cancel.";
+constexpr auto capture_notice = "Screenshots, screen sharing and Magnifier can see the Windows "
+                                "file dialog, including its folders "
+                                "and file names; the editor cannot hide it. Type the file's full "
+                                "path here, or open the file dialog anyway.";
+constexpr auto capture_refusal = "Could not hide this window from screen capture, so typing a path "
+                                 "is off. Open the file dialog anyway, or cancel.";
 constexpr auto replace_question = "That file already exists. Replace it?";
-constexpr auto drive_error =
-    "Could not use that path: typed paths start with a drive letter, like C:\\. Use Open file dialog... for other locations.";
-constexpr auto extension_error =
-    "Could not use that path: the file extension is not supported. Type a file name for this file type.";
+constexpr auto drive_error = "Could not use that path: typed paths start with a drive letter, like "
+                             "C:\\. Use Open file dialog... for other locations.";
+constexpr auto extension_error = "Could not use that path: the file extension is not supported. "
+                                 "Type a file name for this file type.";
 constexpr auto file_error =
     "Could not use that path: no file is there. Type the full path to an existing file.";
-constexpr auto parent_error =
-    "Could not use that path: the parent folder does not exist or is unavailable. Type a path in an existing folder.";
-constexpr auto target_error =
-    "Could not use that path: the destination is not an available file. Type a path to a file, not a folder.";
-constexpr std::array reason_texts{capture_refusal, replace_question, drive_error, name_error,
-                                  extension_error, file_error, parent_error, target_error};
+constexpr auto parent_error = "Could not use that path: the parent folder does not exist or is "
+                              "unavailable. Type a path in an existing folder.";
+constexpr auto target_error = "Could not use that path: the destination is not an available file. "
+                              "Type a path to a file, not a folder.";
+constexpr std::array reason_texts{capture_refusal, replace_question, drive_error,  name_error,
+                                  extension_error, file_error,       parent_error, target_error};
 
 struct TypedPath {
   std::filesystem::path path;
@@ -184,7 +187,7 @@ struct TypedPath {
 };
 
 std::variant<TypedPath, const char *> typed_path(const EditorFileRequest &request,
-                                                std::string_view input) {
+                                                 std::string_view input) {
   input = trim_blanks(input);
   if (input.size() >= 2 && input.front() == '"' && input.back() == '"') {
     input.remove_prefix(1);
@@ -201,7 +204,8 @@ std::variant<TypedPath, const char *> typed_path(const EditorFileRequest &reques
     if (!component.empty() &&
         (component.back() == '.' || component.back() == ' ' || reserved_device(component) ||
          component.find_first_of(":*?\"<>|") != component.npos ||
-         std::ranges::any_of(component, [](const char c) { return static_cast<unsigned char>(c) < 32; })))
+         std::ranges::any_of(component,
+                             [](const char c) { return static_cast<unsigned char>(c) < 32; })))
       return name_error;
     if (next == rest.npos) break;
     rest.remove_prefix(next + 1);
@@ -233,8 +237,7 @@ std::variant<TypedPath, const char *> typed_path(const EditorFileRequest &reques
   if (!path->has_filename() || !std::filesystem::is_directory(path->parent_path(), ec))
     return !path->has_filename() ? target_error : parent_error;
   const auto status = std::filesystem::status(*path, ec);
-  if (status.type() == std::filesystem::file_type::not_found)
-    return TypedPath{std::move(*path)};
+  if (status.type() == std::filesystem::file_type::not_found) return TypedPath{std::move(*path)};
   if (ec || !std::filesystem::is_regular_file(status)) return target_error;
   return TypedPath{std::move(*path), true};
 }
@@ -291,11 +294,10 @@ class FilePathDialog final : public kit::DialogWindow {
       const int gap = kit::metric(kit::Metric::gap_dialog);
       const int indent = kit::metric(kit::Metric::status_glyph) + gap;
       int widest = indent + longest_word(capture_notice);
-      for (const auto *text : reason_texts)
-        widest = std::max(widest, indent + longest_word(text));
+      for (const auto *text : reason_texts) widest = std::max(widest, indent + longest_word(text));
       widest = std::max(widest, kit::button_width("&Replace") + gap +
-                                     kit::button_width("Open file &dialog...") + gap +
-                                     kit::button_width("&Cancel"));
+                                    kit::button_width("Open file &dialog...") + gap +
+                                    kit::button_width("&Cancel"));
       widest = std::max(widest, measured_width("&File path") + gap + kit::scaled(160));
       return widest;
     }
@@ -381,7 +383,8 @@ public:
     alternative_->callback(
         [](Fl_Widget *, void *self) { static_cast<FilePathDialog *>(self)->alternate(); }, this);
     cancel_ = new Fl_Button(0, 0, 0, control, "&Cancel");
-    cancel_->callback([](Fl_Widget *, void *self) { static_cast<FilePathDialog *>(self)->hide(); }, this);
+    cancel_->callback([](Fl_Widget *, void *self) { static_cast<FilePathDialog *>(self)->hide(); },
+                      this);
     // Request action (primary) · Open file dialog... · Cancel, right-aligned
     // in that order (DesignSystem.md, FilePathDialog).
     buttons.action(*primary_);
@@ -444,8 +447,9 @@ private:
 
   void observe(const FilePromptStage stage) {
     if (prompt_observer)
-      prompt_observer({*this, *input_, *primary_, *alternative_, *cancel_,
-                       *message_, *reason_, draw_count_}, stage);
+      prompt_observer(
+          {*this, *input_, *primary_, *alternative_, *cancel_, *message_, *reason_, draw_count_},
+          stage);
   }
 
   void reason(const char *text, const StatusKind kind) {
@@ -461,7 +465,8 @@ private:
       hide();
       return;
     }
-    auto result = typed_path(request_, std::string_view(input_->value(), static_cast<std::size_t>(input_->size())));
+    auto result = typed_path(
+        request_, std::string_view(input_->value(), static_cast<std::size_t>(input_->size())));
     if (const auto *error = std::get_if<const char *>(&result)) {
       reason(*error, StatusKind::failure);
       if (accessibility_) accessibility_->announce(reason_, *error);
@@ -564,12 +569,14 @@ std::optional<std::filesystem::path> choose_editor_file(const EditorFileRequest 
   }
   auto *remembered = remembered_directory(request.memory);
   if (!chosen) {
-    const auto directory = !remembered ? std::string{} :
-        remembered->empty() ? file_chooser_start_directory() : *remembered;
+    const auto directory = !remembered           ? std::string{}
+                           : remembered->empty() ? file_chooser_start_directory()
+                                                 : *remembered;
     chosen = request.mode == EditorFileRequest::Mode::save ? choose_save_path(request, directory)
                                                            : present_file(request, directory);
   }
-  if (chosen && remembered) *remembered = platform::path_to_utf8(chosen->parent_path()).value_or("");
+  if (chosen && remembered)
+    *remembered = platform::path_to_utf8(chosen->parent_path()).value_or("");
   return chosen;
 }
 

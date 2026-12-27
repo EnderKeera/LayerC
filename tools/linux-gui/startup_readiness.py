@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Startup-only readiness transport; never substitutes for resource evidence."""
+
 import argparse
 import errno
 import json
@@ -29,7 +30,9 @@ def verify_report(path: Path, pid: int, start: str, nonce: str) -> None:
     """Fail closed before the harness addresses the sampled application's window."""
     report = json.loads(path.read_text(encoding="utf-8"))
     if report.get("passed") is not True:
-        raise RuntimeError("startup sampler failed: " + str(report.get("error", "no success receipt")))
+        raise RuntimeError(
+            "startup sampler failed: " + str(report.get("error", "no success receipt"))
+        )
     actual = (report.get("applicationPid"), report.get("applicationStartTime"), report.get("nonce"))
     if actual != (pid, start, nonce):
         raise ValueError("startup sampler identity mismatch")

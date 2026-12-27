@@ -36,8 +36,8 @@ namespace {
   }
   sockaddr_un address{};
   address.sun_family = AF_UNIX;
-  if (path.size() >= sizeof(address.sun_path) ||
-      core::MonotonicClock::now() >= deadline) return nullptr;
+  if (path.size() >= sizeof(address.sun_path) || core::MonotonicClock::now() >= deadline)
+    return nullptr;
   std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
   const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
   if (fd < 0) return nullptr;
@@ -45,14 +45,21 @@ namespace {
   if (result < 0) {
     // AF_UNIX returns EAGAIN for a full listen queue without starting a
     // connection. Do not spin/retry on a socket that remains writable.
-    if (errno != EINPROGRESS) { ::close(fd); return nullptr; }
+    if (errno != EINPROGRESS) {
+      ::close(fd);
+      return nullptr;
+    }
     for (;;) {
-      const auto remaining = std::chrono::duration_cast<core::Milliseconds>(
-          deadline - core::MonotonicClock::now()).count();
-      if (remaining <= 0) { ::close(fd); return nullptr; }
+      const auto remaining =
+          std::chrono::duration_cast<core::Milliseconds>(deadline - core::MonotonicClock::now())
+              .count();
+      if (remaining <= 0) {
+        ::close(fd);
+        return nullptr;
+      }
       pollfd watch{fd, POLLOUT, 0};
-      const int ready = ::poll(&watch, 1, static_cast<int>(
-          std::min<std::int64_t>(remaining, INT_MAX)));
+      const int ready =
+          ::poll(&watch, 1, static_cast<int>(std::min<std::int64_t>(remaining, INT_MAX)));
       if (ready < 0 && errno == EINTR) continue;
       int error{};
       socklen_t size = sizeof(error);
@@ -85,7 +92,10 @@ struct WaylandConnection::Impl {
   void disconnect() noexcept {
     if (display && release) {
       // Providers own proxies on this display; they go first.
-      try { release(); } catch (...) {}
+      try {
+        release();
+      } catch (...) {
+      }
     }
     if (registry) wl_registry_destroy(std::exchange(registry, nullptr));
     if (display) wl_display_disconnect(std::exchange(display, nullptr));
@@ -106,8 +116,8 @@ struct WaylandConnection::Impl {
     }
     changed = true;
   }
-  static void global(void *data, wl_registry *, std::uint32_t id,
-                     const char *interface, std::uint32_t version) {
+  static void global(void *data, wl_registry *, std::uint32_t id, const char *interface,
+                     std::uint32_t version) {
     auto &self = *static_cast<Impl *>(data);
     // Match shared wire constraints; malformed globals must not poison status.
     if (!self.status.reason.empty()) return;
@@ -132,8 +142,14 @@ struct WaylandConnection::Impl {
     if (self.globals.erase(id) > 0) self.rebuild();
   }
   bool flush() {
-    if (wl_display_flush(display) >= 0) { blocked_write = false; return true; }
-    if (errno == EAGAIN) { blocked_write = true; return true; }
+    if (wl_display_flush(display) >= 0) {
+      blocked_write = false;
+      return true;
+    }
+    if (errno == EAGAIN) {
+      blocked_write = true;
+      return true;
+    }
     fail("wayland_connection_lost");
     return false;
   }
@@ -162,9 +178,16 @@ bool WaylandConnection::open(const core::Milliseconds timeout) {
   }
   const auto deadline = core::MonotonicClock::now() + timeout;
   self.display = connect_display(deadline);
-  if (!self.display) { self.status.reason = "cannot_open_wayland"; return false; }
+  if (!self.display) {
+    self.status.reason = "cannot_open_wayland";
+    return false;
+  }
   self.registry = wl_display_get_registry(self.display);
-  if (!self.registry) { self.fail("wayland_registry_failed"); self.disconnect(); return false; }
+  if (!self.registry) {
+    self.fail("wayland_registry_failed");
+    self.disconnect();
+    return false;
+  }
   static const wl_registry_listener listener{Impl::global, Impl::removed};
   if (wl_registry_add_listener(self.registry, &listener, &self) != 0) {
     self.fail("wayland_registry_failed");
@@ -173,7 +196,11 @@ bool WaylandConnection::open(const core::Milliseconds timeout) {
   }
   bool done{};
   auto *sync = wl_display_sync(self.display);
-  if (!sync) { self.fail("wayland_registry_failed"); self.disconnect(); return false; }
+  if (!sync) {
+    self.fail("wayland_registry_failed");
+    self.disconnect();
+    return false;
+  }
   static const wl_callback_listener sync_listener{
       [](void *data, wl_callback *, std::uint32_t) { *static_cast<bool *>(data) = true; }};
   if (wl_callback_add_listener(sync, &sync_listener, &done) != 0) {
@@ -186,17 +213,25 @@ bool WaylandConnection::open(const core::Milliseconds timeout) {
     if (!self.pending() || !self.status.reason.empty()) break;
     if (done) break;
     if (wl_display_prepare_read(self.display) != 0) continue;
-    if (!self.flush()) { wl_display_cancel_read(self.display); break; }
-    const auto remaining = std::chrono::duration_cast<core::Milliseconds>(
-        deadline - core::MonotonicClock::now()).count();
+    if (!self.flush()) {
+      wl_display_cancel_read(self.display);
+      break;
+    }
+    const auto remaining =
+        std::chrono::duration_cast<core::Milliseconds>(deadline - core::MonotonicClock::now())
+            .count();
     if (remaining <= 0) {
       wl_display_cancel_read(self.display);
       self.fail("wayland_handshake_timeout");
       break;
     }
     pollfd watch{wl_display_get_fd(self.display), poll_events(), 0};
-    const int result = ::poll(&watch, 1, static_cast<int>(std::min<std::int64_t>(remaining, INT_MAX)));
-    if (result < 0 && errno == EINTR) { wl_display_cancel_read(self.display); continue; }
+    const int result =
+        ::poll(&watch, 1, static_cast<int>(std::min<std::int64_t>(remaining, INT_MAX)));
+    if (result < 0 && errno == EINTR) {
+      wl_display_cancel_read(self.display);
+      continue;
+    }
     if (result <= 0 || (watch.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0) {
       wl_display_cancel_read(self.display);
       self.fail(result == 0 ? "wayland_handshake_timeout" : "wayland_connection_lost");
@@ -241,8 +276,10 @@ bool WaylandConnection::dispatch() {
           wl_display_cancel_read(self.display);
           self.fail("wayland_connection_lost");
         } else if (result > 0 && (watch.revents & POLLIN) != 0) {
-          if (wl_display_read_events(self.display) != 0) self.fail("wayland_connection_lost");
-          else (void)self.pending();
+          if (wl_display_read_events(self.display) != 0)
+            self.fail("wayland_connection_lost");
+          else
+            (void)self.pending();
         } else {
           wl_display_cancel_read(self.display);
         }
@@ -264,8 +301,7 @@ std::vector<WaylandGlobal> WaylandConnection::globals() const {
   std::vector<WaylandGlobal> result;
   if (!impl_->status.connected) return result;
   result.reserve(impl_->globals.size());
-  for (const auto &[id, value] : impl_->globals)
-    result.push_back({id, value.first, value.second});
+  for (const auto &[id, value] : impl_->globals) result.push_back({id, value.first, value.second});
   return result;
 }
 void WaylandConnection::set_release_hook(std::function<void()> hook) {

@@ -64,8 +64,8 @@ private:
   };
 
   static int handle_report(sd_bus_message *message, void *userdata, sd_bus_error *error);
-  static int read_version(sd_bus *, const char *, const char *, const char *,
-                          sd_bus_message *reply, void *, sd_bus_error *);
+  static int read_version(sd_bus *, const char *, const char *, const char *, sd_bus_message *reply,
+                          void *, sd_bus_error *);
   int report(sd_bus_message *message, sd_bus_error *error);
 
   BusConnection *bus_;

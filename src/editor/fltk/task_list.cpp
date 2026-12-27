@@ -10,11 +10,10 @@
 
 namespace layerc::editor {
 
-std::vector<TaskCandidate> visible_tasks(std::vector<TaskCandidate> all, const std::uint32_t own_pid,
-                                         const bool show_all) {
+std::vector<TaskCandidate> visible_tasks(std::vector<TaskCandidate> all,
+                                         const std::uint32_t own_pid, const bool show_all) {
   std::erase_if(all, [&](const TaskCandidate &task) {
-    return (task.pid && *task.pid == own_pid) ||
-           (!show_all && (task.hidden || task.title.empty()));
+    return (task.pid && *task.pid == own_pid) || (!show_all && (task.hidden || task.title.empty()));
   });
   return all;
 }
@@ -23,14 +22,16 @@ std::string task_row_text(const TaskCandidate &task) {
   // Window text comes from any X client: tabs and line breaks must not add
   // browser columns or rows.
   const auto cell = [](std::string text) {
-    std::ranges::replace_if(text, [](const char ch) { return ch == '\t' || ch == '\n' || ch == '\r'; }, ' ');
+    std::ranges::replace_if(
+        text, [](const char ch) { return ch == '\t' || ch == '\n' || ch == '\r'; }, ' ');
     return text;
   };
   const auto &program = !task.executable_name.empty() ? task.executable_name
                         : !task.class_name.empty()    ? task.class_name
                                                       : std::string("(unknown)");
-  return cell(program) + "\t" + (task.title.empty() ? std::string("(untitled)") : cell(task.title)) +
-         "\t" + (task.pid ? std::to_string(*task.pid) : std::string("-"));
+  return cell(program) + "\t" +
+         (task.title.empty() ? std::string("(untitled)") : cell(task.title)) + "\t" +
+         (task.pid ? std::to_string(*task.pid) : std::string("-"));
 }
 
 std::string task_detail_text(const TaskCandidate &task) {
@@ -97,12 +98,12 @@ Anchor anchor_at(const PlacementFrame &frame, const int x, const int y) {
 }
 
 PreviewCorner preview_corner(const int x, const int y, const int width, const int height,
-                             const int target_width, const int target_height,
-                             const int inset, const int actual_h) {
+                             const int target_width, const int target_height, const int inset,
+                             const int actual_h) {
   const int strip = actual_h > 0 && actual_h * 2 <= height ? actual_h : 0;
   const int inner_height = std::max(height - inset * 2 - strip, 0);
   return {.frame = placement_frame(x + inset, y + inset, std::max(width - inset * 2, 0),
-                                    inner_height, target_width, target_height),
+                                   inner_height, target_width, target_height),
           .strip_top = y + height - inset - strip,
           .strip_height = strip};
 }

@@ -35,8 +35,7 @@ public:
   [[nodiscard]] virtual bool input_open() const noexcept = 0;
   [[nodiscard]] virtual std::vector<std::string>
   input_unavailable(InputDeviceNeeds needed) const = 0;
-  [[nodiscard]] virtual layerc::runtime::RuntimeResourceStats
-  input_resources() const noexcept = 0;
+  [[nodiscard]] virtual layerc::runtime::RuntimeResourceStats input_resources() const noexcept = 0;
   [[nodiscard]] virtual std::string_view input_name() const noexcept = 0;
   [[nodiscard]] virtual PassiveInputPoll poll_input(std::span<const int> ready) {
     (void)ready;

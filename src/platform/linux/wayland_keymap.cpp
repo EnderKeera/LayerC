@@ -77,16 +77,14 @@ struct SeatKeymap {
 };
 
 const wl_keyboard_listener keyboard_listener{
-    [](void *data, wl_keyboard *, std::uint32_t format, std::int32_t fd,
-       std::uint32_t size) {
+    [](void *data, wl_keyboard *, std::uint32_t format, std::int32_t fd, std::uint32_t size) {
       static_cast<SeatKeymap *>(data)->keymap(format, fd, size);
     },
     [](void *, wl_keyboard *, std::uint32_t, wl_surface *, wl_array *) {},
     [](void *, wl_keyboard *, std::uint32_t, wl_surface *) {},
-    [](void *, wl_keyboard *, std::uint32_t, std::uint32_t, std::uint32_t,
+    [](void *, wl_keyboard *, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) {},
+    [](void *, wl_keyboard *, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t,
        std::uint32_t) {},
-    [](void *, wl_keyboard *, std::uint32_t, std::uint32_t, std::uint32_t,
-       std::uint32_t, std::uint32_t) {},
     [](void *, wl_keyboard *, std::int32_t, std::int32_t) {},
 };
 
@@ -126,8 +124,7 @@ void WaylandKeymap::sync(const WaylandConnection &connection) {
   // The lowest-named seat is the default seat; multi-seat setups keep it.
   const WaylandGlobal *chosen{};
   for (const auto &global : globals)
-    if (global.interface == "wl_seat" && (!chosen || global.name < chosen->name))
-      chosen = &global;
+    if (global.interface == "wl_seat" && (!chosen || global.name < chosen->name)) chosen = &global;
   if (!chosen) return;
   self.version = std::min(chosen->version, seat_version);
   self.seat = static_cast<wl_seat *>(

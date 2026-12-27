@@ -44,11 +44,11 @@ struct CalibrationHost {
   EditorAccessibility *accessibility{};
 };
 
-[[nodiscard]] CalibrationRunResult run_platform_calibration(
-    const CalibrationHost &host, const ProfileDocument &document,
-    const std::string &cooldown_id, CalibrationModel seed,
-    const CalibrationAccept &accept,
-    std::span<const platform::EncodedTemplateAsset> owned);
+[[nodiscard]] CalibrationRunResult
+run_platform_calibration(const CalibrationHost &host, const ProfileDocument &document,
+                         const std::string &cooldown_id, CalibrationModel seed,
+                         const CalibrationAccept &accept,
+                         std::span<const platform::EncodedTemplateAsset> owned);
 
 // The availability lines the Visual page shows (each ends with '\n').
 [[nodiscard]] std::string_view visual_capture_note() noexcept;

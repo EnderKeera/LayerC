@@ -49,8 +49,7 @@ class OwnedLocalMemory {
 public:
   explicit OwnedLocalMemory(const HLOCAL value) : value_(value) {}
   ~OwnedLocalMemory() {
-    if (value_ != nullptr)
-      LocalFree(value_);
+    if (value_ != nullptr) LocalFree(value_);
   }
   OwnedLocalMemory(const OwnedLocalMemory &) = delete;
   OwnedLocalMemory &operator=(const OwnedLocalMemory &) = delete;
@@ -59,12 +58,10 @@ private:
   HLOCAL value_{};
 };
 
-bool prepare_helper_pipe(const std::wstring &pipe_name,
-                         OwnedHandle &pipe, std::string &error) {
+bool prepare_helper_pipe(const std::wstring &pipe_name, OwnedHandle &pipe, std::string &error) {
   PSECURITY_DESCRIPTOR descriptor{};
   if (ConvertStringSecurityDescriptorToSecurityDescriptorW(
-          L"D:P(A;;GA;;;OW)(A;;GA;;;SY)", SDDL_REVISION_1, &descriptor,
-          nullptr) == FALSE) {
+          L"D:P(A;;GA;;;OW)(A;;GA;;;SY)", SDDL_REVISION_1, &descriptor, nullptr) == FALSE) {
     error = "could not create helper pipe security descriptor";
     return false;
   }
@@ -72,12 +69,11 @@ bool prepare_helper_pipe(const std::wstring &pipe_name,
   SECURITY_ATTRIBUTES security{.nLength = sizeof(SECURITY_ATTRIBUTES),
                                .lpSecurityDescriptor = descriptor,
                                .bInheritHandle = FALSE};
-  pipe.reset(CreateNamedPipeW(
-      pipe_name.c_str(), PIPE_ACCESS_DUPLEX,
-      PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT |
-          PIPE_REJECT_REMOTE_CLIENTS,
-      1, static_cast<DWORD>(isolated_visual_max_message_bytes),
-      static_cast<DWORD>(isolated_visual_max_message_bytes), 0, &security));
+  pipe.reset(
+      CreateNamedPipeW(pipe_name.c_str(), PIPE_ACCESS_DUPLEX,
+                       PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                       1, static_cast<DWORD>(isolated_visual_max_message_bytes),
+                       static_cast<DWORD>(isolated_visual_max_message_bytes), 0, &security));
   if (!pipe.valid()) {
     error = "could not create isolated helper pipe";
     return false;
@@ -105,20 +101,18 @@ void IsolatedHelperProcess::terminate(const DWORD exit_code) noexcept {
   // reached AssignProcessToJobObject yet when a foreground transition destroys
   // this worker, and the CREATE_SUSPENDED launch window must not leak it.
   child_.terminate(exit_code);
-  if (pipe_.valid())
-    (void)CancelIoEx(pipe_.get(), nullptr);
+  if (pipe_.valid()) (void)CancelIoEx(pipe_.get(), nullptr);
 }
 
 void IsolatedHelperProcess::close() noexcept {
   const std::scoped_lock lock(mutex_);
-  if (pipe_.valid())
-    (void)DisconnectNamedPipe(pipe_.get());
+  if (pipe_.valid()) (void)DisconnectNamedPipe(pipe_.get());
   pipe_.reset();
   child_ = {};
 }
 
-bool IsolatedHelperProcess::connect_and_authenticate(
-    const std::string_view nonce, std::string &error) {
+bool IsolatedHelperProcess::connect_and_authenticate(const std::string_view nonce,
+                                                     std::string &error) {
   HANDLE pipe{};
   DWORD helper_process_id{};
   {
@@ -134,22 +128,20 @@ bool IsolatedHelperProcess::connect_and_authenticate(
   }
 
   ULONG client_pid{};
-  if (GetNamedPipeClientProcessId(pipe, &client_pid) == FALSE ||
-      client_pid != helper_process_id) {
+  if (GetNamedPipeClientProcessId(pipe, &client_pid) == FALSE || client_pid != helper_process_id) {
     error = "isolated pipe client PID did not match layerw";
     terminate(ERROR_ACCESS_DENIED);
     return false;
   }
 
-  auto hello = layerc::platform::read_framed_pipe(
-      pipe, isolated_visual_max_message_bytes);
+  auto hello = layerc::platform::read_framed_pipe(pipe, isolated_visual_max_message_bytes);
   if (!hello) {
     error = std::move(hello.error);
     terminate(ERROR_ACCESS_DENIED);
     return false;
   }
-  const auto authenticated = validate_isolated_hello(
-      hello.payload, nonce, "worker", helper_process_id);
+  const auto authenticated =
+      validate_isolated_hello(hello.payload, nonce, "worker", helper_process_id);
   if (const auto *failure = std::get_if<IsolatedProtocolError>(&authenticated)) {
     error = failure->message;
     terminate(ERROR_ACCESS_DENIED);
@@ -167,8 +159,7 @@ bool IsolatedHelperProcess::connect_and_authenticate(
   return true;
 }
 
-bool IsolatedHelperProcess::launch(const HWND window,
-                                   const std::atomic_bool &stopping,
+bool IsolatedHelperProcess::launch(const HWND window, const std::atomic_bool &stopping,
                                    std::string &error) {
   close();
   const auto helper = platform::sibling_image_path(L"layerw.exe");
@@ -178,25 +169,21 @@ bool IsolatedHelperProcess::launch(const HWND window,
     error = "could not create isolated helper identity";
     return false;
   }
-  const std::wstring pipe_name =
-      LR"(\\.\pipe\LayerC.VisualWorker.)" +
-      std::to_wstring(GetCurrentProcessId()) + L"." +
-      std::wstring(suffix.begin(), suffix.end());
+  const std::wstring pipe_name = LR"(\\.\pipe\LayerC.VisualWorker.)" +
+                                 std::to_wstring(GetCurrentProcessId()) + L"." +
+                                 std::wstring(suffix.begin(), suffix.end());
 
   OwnedHandle launch_pipe;
-  if (!prepare_helper_pipe(pipe_name, launch_pipe, error))
-    return false;
+  if (!prepare_helper_pipe(pipe_name, launch_pipe, error)) return false;
   const std::wstring command =
       platform::quote_command_argument(helper.wstring()) + L" --pipe=" +
       platform::quote_command_argument(pipe_name) + L" --nonce=" +
-      platform::quote_command_argument(
-          std::wstring(nonce.begin(), nonce.end())) +
-      L" --parent=" + std::to_wstring(GetCurrentProcessId()) + L" --window=" +
+      platform::quote_command_argument(std::wstring(nonce.begin(), nonce.end())) + L" --parent=" +
+      std::to_wstring(GetCurrentProcessId()) + L" --window=" +
       std::to_wstring(reinterpret_cast<std::uintptr_t>(window));
   platform::HelperLaunchOptions options;
   options.creation_flags = CREATE_NO_WINDOW;
-  options.job_flags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
-                      JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+  options.job_flags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
   options.active_process_limit = 1;
   options.process_memory_limit = 256ULL * 1024ULL * 1024ULL;
   options.validate_suspended = [&](const HANDLE process, const DWORD id) {
@@ -226,23 +213,19 @@ bool IsolatedHelperProcess::launch(const HWND window,
   return true;
 }
 
-bool IsolatedProtocolClient::apply_requests(
-    std::vector<VisualEvaluationRequest> requests,
-    const layerc::core::CaptureQuality quality) {
+bool IsolatedProtocolClient::apply_requests(std::vector<VisualEvaluationRequest> requests,
+                                            const layerc::core::CaptureQuality quality) {
   const std::scoped_lock lock(mutex_);
-  if (requests_ == requests && capture_quality_ == quality)
-    return false;
+  if (requests_ == requests && capture_quality_ == quality) return false;
   requests_ = std::move(requests);
   capture_quality_ = quality;
   ++configuration_revision_;
   return true;
 }
 
-bool IsolatedProtocolClient::apply_exclusions(
-    const std::span<const RECT> rectangles) {
+bool IsolatedProtocolClient::apply_exclusions(const std::span<const RECT> rectangles) {
   const std::scoped_lock lock(mutex_);
-  if (same_rectangles(exclusions_, rectangles))
-    return false;
+  if (same_rectangles(exclusions_, rectangles)) return false;
   exclusions_.assign(rectangles.begin(), rectangles.end());
   ++configuration_revision_;
   return true;
@@ -264,14 +247,14 @@ VisualCaptureSnapshot IsolatedProtocolClient::snapshot() const {
   return latest_;
 }
 
-bool IsolatedProtocolClient::exchange_configuration(
-    const HANDLE pipe, std::uint64_t &applied_revision,
-    std::atomic_uint64_t &last_progress_ms, std::string &error) {
+bool IsolatedProtocolClient::exchange_configuration(const HANDLE pipe,
+                                                    std::uint64_t &applied_revision,
+                                                    std::atomic_uint64_t &last_progress_ms,
+                                                    std::string &error) {
   IsolatedConfiguration configuration;
   {
     const std::scoped_lock lock(mutex_);
-    if (applied_revision == configuration_revision_)
-      return true;
+    if (applied_revision == configuration_revision_) return true;
     configuration.sequence = configuration_revision_;
     configuration.capture_quality = capture_quality_;
     configuration.requests = requests_;
@@ -280,20 +263,17 @@ bool IsolatedProtocolClient::exchange_configuration(
     configuration.retry = std::exchange(retry_requested_, false);
   }
   std::string write_error;
-  if (!layerc::platform::write_framed_pipe(
-          pipe, encode_isolated_configuration(configuration),
-          isolated_visual_max_message_bytes, write_error)) {
+  if (!layerc::platform::write_framed_pipe(pipe, encode_isolated_configuration(configuration),
+                                           isolated_visual_max_message_bytes, write_error)) {
     error = std::move(write_error);
     return false;
   }
-  auto reply = layerc::platform::read_framed_pipe(
-      pipe, isolated_visual_max_message_bytes);
+  auto reply = layerc::platform::read_framed_pipe(pipe, isolated_visual_max_message_bytes);
   if (!reply) {
     error = std::move(reply.error);
     return false;
   }
-  const auto acknowledged =
-      decode_isolated_ack(reply.payload, configuration.sequence);
+  const auto acknowledged = decode_isolated_ack(reply.payload, configuration.sequence);
   if (const auto *failure = std::get_if<IsolatedProtocolError>(&acknowledged)) {
     error = failure->message;
     return false;
@@ -303,33 +283,29 @@ bool IsolatedProtocolClient::exchange_configuration(
   return true;
 }
 
-bool IsolatedProtocolClient::poll_snapshot(
-    const HANDLE pipe, std::uint64_t &packet_sequence,
-    std::atomic_uint64_t &last_progress_ms, const HANDLE snapshot_event,
-    std::string &error) {
+bool IsolatedProtocolClient::poll_snapshot(const HANDLE pipe, std::uint64_t &packet_sequence,
+                                           std::atomic_uint64_t &last_progress_ms,
+                                           const HANDLE snapshot_event, std::string &error) {
   ++packet_sequence;
   std::string write_error;
-  if (!layerc::platform::write_framed_pipe(
-          pipe, encode_isolated_poll(packet_sequence),
-          isolated_visual_max_message_bytes, write_error)) {
+  if (!layerc::platform::write_framed_pipe(pipe, encode_isolated_poll(packet_sequence),
+                                           isolated_visual_max_message_bytes, write_error)) {
     error = std::move(write_error);
     return false;
   }
-  auto reply = layerc::platform::read_framed_pipe(
-      pipe, isolated_visual_max_message_bytes);
+  auto reply = layerc::platform::read_framed_pipe(pipe, isolated_visual_max_message_bytes);
   if (!reply) {
     error = std::move(reply.error);
     return false;
   }
   auto decoded = decode_isolated_snapshot(reply.payload, packet_sequence);
-  if (const auto *protocol_error =
-          std::get_if<IsolatedProtocolError>(&decoded)) {
+  if (const auto *protocol_error = std::get_if<IsolatedProtocolError>(&decoded)) {
     error = protocol_error->message;
     return false;
   }
   auto snapshot = std::move(std::get<VisualCaptureSnapshot>(decoded));
-  const auto validated = snapshot_validator_.validate(
-      snapshot, layerc::core::MonotonicClock::now());
+  const auto validated =
+      snapshot_validator_.validate(snapshot, layerc::core::MonotonicClock::now());
   if (const auto *rejected = std::get_if<IsolatedProtocolError>(&validated)) {
     error = rejected->message;
     return false;
@@ -340,51 +316,40 @@ bool IsolatedProtocolClient::poll_snapshot(
   if (disposition == IsolatedSnapshotDisposition::accepted) {
     const std::scoped_lock lock(mutex_);
     latest_ = std::move(snapshot);
-    if (snapshot_event != nullptr)
-      SetEvent(snapshot_event);
+    if (snapshot_event != nullptr) SetEvent(snapshot_event);
   }
   last_progress_ms.store(GetTickCount64(), std::memory_order_release);
   return true;
 }
 
-void IsolatedProtocolClient::run(const HANDLE pipe,
-                                 const std::atomic_bool &stopping,
+void IsolatedProtocolClient::run(const HANDLE pipe, const std::atomic_bool &stopping,
                                  std::atomic_uint64_t &last_progress_ms,
-                                 const HANDLE snapshot_event,
-                                 std::string &error) {
+                                 const HANDLE snapshot_event, std::string &error) {
   std::uint64_t applied_revision = std::numeric_limits<std::uint64_t>::max();
   std::uint64_t packet_sequence{};
   // A replacement helper restarts its counters: validate it as a new epoch.
   snapshot_validator_.begin_connection();
 
   while (error.empty() && !stopping.load(std::memory_order_acquire)) {
-    if (!exchange_configuration(pipe, applied_revision, last_progress_ms,
-                                error))
-      break;
-    if (!poll_snapshot(pipe, packet_sequence, last_progress_ms, snapshot_event,
-                       error))
-      break;
+    if (!exchange_configuration(pipe, applied_revision, last_progress_ms, error)) break;
+    if (!poll_snapshot(pipe, packet_sequence, last_progress_ms, snapshot_event, error)) break;
   }
 }
 
 bool IsolatedVisualWorker::run_helper(std::string &error) {
-  if (!helper_.launch(window_, stopping_, error))
-    return false;
-  client_.run(helper_.pipe(), stopping_, last_progress_ms_, snapshot_event_,
-              error);
+  if (!helper_.launch(window_, stopping_, error)) return false;
+  client_.run(helper_.pipe(), stopping_, last_progress_ms_, snapshot_event_, error);
   helper_.close();
   return error.empty() || stopping_.load(std::memory_order_acquire);
 }
 
-IsolatedVisualWorker::IsolatedVisualWorker(const HWND window,
-                                           const HANDLE snapshot_event)
+IsolatedVisualWorker::IsolatedVisualWorker(const HWND window, const HANDLE snapshot_event)
     : window_(window), snapshot_event_(snapshot_event) {}
 
 IsolatedVisualWorker::~IsolatedVisualWorker() { stop(); }
 
 void IsolatedVisualWorker::start() {
-  if (thread_.joinable())
-    return;
+  if (thread_.joinable()) return;
   stopping_.store(false, std::memory_order_release);
   quarantined_.store(false, std::memory_order_release);
   last_progress_ms_.store(GetTickCount64(), std::memory_order_release);
@@ -396,44 +361,36 @@ void IsolatedVisualWorker::stop() noexcept {
   wake_.notify_all();
   helper_.terminate(ERROR_OPERATION_ABORTED);
   if (thread_.joinable()) {
-    (void)CancelSynchronousIo(
-        cancellable_thread_handle(thread_.native_handle()));
+    (void)CancelSynchronousIo(cancellable_thread_handle(thread_.native_handle()));
     thread_.join();
   }
   running_.store(false, std::memory_order_release);
 }
 
-void IsolatedVisualWorker::configure(
-    std::vector<VisualEvaluationRequest> requests,
-    const layerc::core::CaptureQuality capture_quality) {
+void IsolatedVisualWorker::configure(std::vector<VisualEvaluationRequest> requests,
+                                     const layerc::core::CaptureQuality capture_quality) {
   if (client_.apply_requests(std::move(requests), capture_quality)) {
     wake_.notify_all();
-    if (quarantined_.load(std::memory_order_acquire))
-      retry();
+    if (quarantined_.load(std::memory_order_acquire)) retry();
   }
 }
 
-void IsolatedVisualWorker::set_excluded_screen_rects(
-    const std::span<const RECT> rectangles) {
-  if (client_.apply_exclusions(rectangles))
-    wake_.notify_all();
+void IsolatedVisualWorker::set_excluded_screen_rects(const std::span<const RECT> rectangles) {
+  if (client_.apply_exclusions(rectangles)) wake_.notify_all();
 }
 
 void IsolatedVisualWorker::maintain() {
-  if (!running_.load(std::memory_order_acquire) ||
-      quarantined_.load(std::memory_order_acquire))
+  if (!running_.load(std::memory_order_acquire) || quarantined_.load(std::memory_order_acquire))
     return;
   const auto last = last_progress_ms_.load(std::memory_order_acquire);
-  if (GetTickCount64() - last <= isolated_visual_watchdog_ms)
-    return;
+  if (GetTickCount64() - last <= isolated_visual_watchdog_ms) return;
   {
     const std::scoped_lock lock(mutex_);
     last_error_ = "isolated visual helper made no progress for two seconds";
   }
   helper_.terminate(ERROR_TIMEOUT);
   if (thread_.joinable())
-    (void)CancelSynchronousIo(
-        cancellable_thread_handle(thread_.native_handle()));
+    (void)CancelSynchronousIo(cancellable_thread_handle(thread_.native_handle()));
 }
 
 void IsolatedVisualWorker::retry() {
@@ -442,8 +399,7 @@ void IsolatedVisualWorker::retry() {
     wake_.notify_all();
     return;
   }
-  if (thread_.joinable())
-    thread_.join();
+  if (thread_.joinable()) thread_.join();
   fault_count_.store(0, std::memory_order_release);
   quarantined_.store(false, std::memory_order_release);
   {
@@ -453,9 +409,7 @@ void IsolatedVisualWorker::retry() {
   start();
 }
 
-VisualCaptureSnapshot IsolatedVisualWorker::snapshot() const {
-  return client_.snapshot();
-}
+VisualCaptureSnapshot IsolatedVisualWorker::snapshot() const { return client_.snapshot(); }
 
 VisualCaptureHostStatus IsolatedVisualWorker::status() const {
   VisualCaptureHostStatus status;
@@ -475,19 +429,16 @@ void IsolatedVisualWorker::run() {
   running_.store(true, std::memory_order_release);
   while (!stopping_.load(std::memory_order_acquire)) {
     std::string error;
-    if (run_helper(error) || stopping_.load(std::memory_order_acquire))
-      break;
+    if (run_helper(error) || stopping_.load(std::memory_order_acquire)) break;
     {
       const std::scoped_lock lock(mutex_);
       last_error_ = std::move(error);
     }
     client_.clear_snapshot();
-    const auto faults =
-        fault_count_.fetch_add(1, std::memory_order_acq_rel) + 1U;
+    const auto faults = fault_count_.fetch_add(1, std::memory_order_acq_rel) + 1U;
     if (faults >= 2) {
       quarantined_.store(true, std::memory_order_release);
-      if (snapshot_event_ != nullptr)
-        SetEvent(snapshot_event_);
+      if (snapshot_event_ != nullptr) SetEvent(snapshot_event_);
       break;
     }
     std::unique_lock lock(mutex_);

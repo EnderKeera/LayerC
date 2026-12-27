@@ -72,9 +72,7 @@ public:
     return std::max(kit::scaled(minimum_logical_width), indent() + word);
   }
 
-  [[nodiscard]] int height_for(const int width) const override {
-    return place(0, 0, width, false);
-  }
+  [[nodiscard]] int height_for(const int width) const override { return place(0, 0, width, false); }
 
   void resize(const int x, const int y, const int w, const int h) override {
     Fl_Group::resize(x, y, w, h);
@@ -116,8 +114,7 @@ private:
 
 class PromptDialog final : public kit::DialogWindow {
 public:
-  PromptDialog(const PromptRequest &request, Fl_Window *owner)
-      : kit::DialogWindow(1, 1, nullptr) {
+  PromptDialog(const PromptRequest &request, Fl_Window *owner) : kit::DialogWindow(1, 1, nullptr) {
     copy_label(request.title.c_str());
     begin();
     content_ = new PromptContent(request);
@@ -129,9 +126,7 @@ public:
       auto *button = new Fl_Button(0, 0, 0, control);
       literal_label(*button, text);
       button->callback(
-          [](Fl_Widget *widget, void *self) {
-            static_cast<PromptDialog *>(self)->choose(widget);
-          },
+          [](Fl_Widget *widget, void *self) { static_cast<PromptDialog *>(self)->choose(widget); },
           this);
       row.action(*button);
       buttons_.push_back(button);
@@ -139,8 +134,8 @@ public:
     row.end();
     end();
     const int last = static_cast<int>(buttons_.size()) - 1;
-    cancel_ = request.cancel_index >= 0 && request.cancel_index <= last ? request.cancel_index
-                                                                        : last;
+    cancel_ =
+        request.cancel_index >= 0 && request.cancel_index <= last ? request.cancel_index : last;
     result_ = cancel_;
     primary_button(*buttons_.front());
     dialog_actions(*buttons_.front(), *buttons_[static_cast<std::size_t>(cancel_)]);
@@ -174,7 +169,8 @@ public:
     }
     while (shown()) Fl::wait();
     PromptResult result{result_, {}};
-    if (const auto *input = content_->input(); input && input->value()) result.input = input->value();
+    if (const auto *input = content_->input(); input && input->value())
+      result.input = input->value();
     return result;
   }
 

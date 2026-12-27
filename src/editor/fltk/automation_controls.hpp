@@ -31,8 +31,8 @@ public:
   std::function<bool()> jump;
 
   int handle(const int event) override {
-    const bool click = event == FL_RELEASE && Fl::event_button() == FL_LEFT_MOUSE &&
-                       Fl::event_inside(this);
+    const bool click =
+        event == FL_RELEASE && Fl::event_button() == FL_LEFT_MOUSE && Fl::event_inside(this);
     const bool enter = event == FL_KEYDOWN && Fl::focus() == this &&
                        (Fl::event_key() == FL_Enter || Fl::event_key() == FL_KP_Enter);
     if ((click || enter) && jump && jump()) return 1;
@@ -45,7 +45,8 @@ using AutomationList = EmptyStateList<kit::KeyedListBrowser>;
 // The Automation window's controls, which FLTK owns, and where each view puts
 // them (automation_layout.cpp).
 struct AutomationControls {
-  Fl_Group *page{}, *basic{}, *advanced{}, *simulation{}, *live_view{}, *properties{}, *action_fields{};
+  Fl_Group *page{}, *basic{}, *advanced{}, *simulation{}, *live_view{}, *properties{},
+      *action_fields{};
   AutomationList *automations{}, *nodes{};
   Fl_Choice *view{}, *preset{}, *palette{}, *event{}, *action{}, *sim_event{}, *speed{};
   Fl_Input *name{}, *rule_id{}, *source{}, *priority{}, *target{}, *value{};
@@ -67,7 +68,9 @@ struct AutomationControls {
   std::vector<KeyedLabel> keyed_labels;
   int current_view{};
 
-  struct Extent { int width, height; };
+  struct Extent {
+    int width, height;
+  };
   // A dry pass (commit=false) only measures.
   Extent place(int x, int y, int width, bool commit) const;
   // Sizes the simulator's text to show all of it. The area around it scrolls,

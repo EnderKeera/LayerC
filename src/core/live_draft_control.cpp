@@ -22,16 +22,16 @@ std::optional<std::uint64_t> number(const json::Value &v, const std::string_view
 
 bool live_draft_request_valid(const LiveDraftRequest &request) noexcept {
   const bool client_ok = !request.client_id.empty() &&
-      request.client_id.size() <= live_draft_client_bytes &&
-      std::ranges::all_of(request.client_id, [](const char ch) {
-        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-               (ch >= '0' && ch <= '9') || ch == '-' || ch == '_';
-      });
+                         request.client_id.size() <= live_draft_client_bytes &&
+                         std::ranges::all_of(request.client_id, [](const char ch) {
+                           return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                                  (ch >= '0' && ch <= '9') || ch == '-' || ch == '_';
+                         });
   const bool publish = request.operation == LiveDraftOperation::publish;
-  const bool body_ok = publish
-      ? !request.profile_json.empty() && request.profile_json.size() <= live_draft_profile_bytes &&
-            is_valid_utf8(request.profile_json)
-      : request.profile_json.empty();
+  const bool body_ok = publish ? !request.profile_json.empty() &&
+                                     request.profile_json.size() <= live_draft_profile_bytes &&
+                                     is_valid_utf8(request.profile_json)
+                               : request.profile_json.empty();
   return client_ok && body_ok && !request.profile_id.empty() &&
          request.profile_id.size() <= max_profile_id_bytes && is_valid_utf8(request.profile_id) &&
          enum_wire_name(live_draft_operation_wire, request.operation).has_value() &&
@@ -41,11 +41,16 @@ bool live_draft_request_valid(const LiveDraftRequest &request) noexcept {
 
 std::string serialize_live_draft_request(const LiveDraftRequest &request) {
   std::string out = "{\"draftVersion\":1,\"operation\":";
-  json::append_quoted(out, enum_wire_name(live_draft_operation_wire, request.operation).value_or(""));
-  out += ",\"profileId\":"; json::append_quoted(out, request.profile_id);
-  out += ",\"clientId\":"; json::append_quoted(out, request.client_id);
-  out += ",\"revision\":"; json::append_unsigned(out, request.revision);
-  out += ",\"profileJson\":"; json::append_quoted(out, request.profile_json);
+  json::append_quoted(out,
+                      enum_wire_name(live_draft_operation_wire, request.operation).value_or(""));
+  out += ",\"profileId\":";
+  json::append_quoted(out, request.profile_id);
+  out += ",\"clientId\":";
+  json::append_quoted(out, request.client_id);
+  out += ",\"revision\":";
+  json::append_unsigned(out, request.revision);
+  out += ",\"profileJson\":";
+  json::append_quoted(out, request.profile_json);
   out += "}";
   return out;
 }
@@ -64,7 +69,8 @@ std::optional<LiveDraftRequest> parse_live_draft_request(const json::Value &valu
              *client = v->find("clientId"), *body = v->find("profileJson");
   const auto revision = number(*v, "revision");
   if (!op || !op->is_string() || !profile || !profile->is_string() || !client ||
-      !client->is_string() || !body || !body->is_string() || !revision) return std::nullopt;
+      !client->is_string() || !body || !body->is_string() || !revision)
+    return std::nullopt;
   const auto operation = parse_enum_wire(live_draft_operation_wire, op->as_string());
   if (!operation) return std::nullopt;
   LiveDraftRequest request{*operation, profile->as_string(), client->as_string(), *revision,

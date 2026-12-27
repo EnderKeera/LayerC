@@ -15,18 +15,18 @@ namespace layerc::editor {
 // fl_input boxes (DesignSystem.md, Dialog). Text is literal: '@' and '&'
 // draw as themselves.
 struct PromptRequest {
-  Fl_Window *owner{};                // centres on it; may be null
-  std::string title;                 // window caption
-  std::string text;                  // body, wrapped at the dialog width
-  std::vector<std::string> buttons;  // left to right; buttons[0] is primary
-  int cancel_index{-1};              // Esc and window close; -1 = last button
-  std::optional<StatusKind> mark;    // glyph before the text, for messages
-  std::optional<std::string> input;  // initial value of a one-line input
+  Fl_Window *owner{};               // centres on it; may be null
+  std::string title;                // window caption
+  std::string text;                 // body, wrapped at the dialog width
+  std::vector<std::string> buttons; // left to right; buttons[0] is primary
+  int cancel_index{-1};             // Esc and window close; -1 = last button
+  std::optional<StatusKind> mark;   // glyph before the text, for messages
+  std::optional<std::string> input; // initial value of a one-line input
 };
 
 struct PromptResult {
-  int button{};       // index into PromptRequest::buttons
-  std::string input;  // final input text when PromptRequest::input was set
+  int button{};      // index into PromptRequest::buttons
+  std::string input; // final input text when PromptRequest::input was set
 };
 
 [[nodiscard]] PromptResult run_prompt(const PromptRequest &request);

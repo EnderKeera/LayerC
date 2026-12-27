@@ -10,10 +10,14 @@ namespace layerc::editor::kit {
 
 FixedInk status_ink(const StatusKind kind) noexcept {
   switch (kind) {
-  case StatusKind::failure: return FixedInk::no;
-  case StatusKind::warning: return FixedInk::warning;
-  case StatusKind::success: return FixedInk::yes;
-  default: return FixedInk::accent_2;
+  case StatusKind::failure:
+    return FixedInk::no;
+  case StatusKind::warning:
+    return FixedInk::warning;
+  case StatusKind::success:
+    return FixedInk::yes;
+  default:
+    return FixedInk::accent_2;
   }
 }
 
@@ -46,8 +50,7 @@ void paint_status_glyph(const StatusKind kind, const int x, const int y) {
   default:
     // Information: three dots.
     for (int dot = 0; dot < 3; ++dot)
-      fl_rectf(x + unit + dot * (size - 2 * unit) / 2 - unit / 2, middle - unit / 2,
-               unit, unit);
+      fl_rectf(x + unit + dot * (size - 2 * unit) / 2 - unit / 2, middle - unit / 2, unit, unit);
     break;
   }
   fl_line_style(FL_SOLID, 0);

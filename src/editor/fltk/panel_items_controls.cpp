@@ -23,13 +23,14 @@
 #include <string_view>
 #include <utility>
 
-
 namespace layerc::editor {
 namespace {
 core::OverlayItem row_item(const core::Panel &panel, const std::size_t row) {
   if (panel.items) return (*panel.items)[row];
-  return {.id = core::legacy_item_id(row), .label = std::nullopt,
-          .content = core::CooldownItem{panel.cooldown_ids[row]}, .extra_fields = {}};
+  return {.id = core::legacy_item_id(row),
+          .label = std::nullopt,
+          .content = core::CooldownItem{panel.cooldown_ids[row]},
+          .extra_fields = {}};
 }
 std::size_t row_count(const core::Panel &panel) {
   return panel.items ? panel.items->size() : panel.cooldown_ids.size();
@@ -47,8 +48,8 @@ std::string reason_line(const bool full, const bool opaque, const bool last) {
     if (!line.empty()) line += ' ';
     line += reason;
   };
-  add(full, "A panel holds at most " + std::to_string(core::max_overlay_items_per_panel) +
-                " items.");
+  add(full,
+      "A panel holds at most " + std::to_string(core::max_overlay_items_per_panel) + " items.");
   add(opaque, opaque_reason);
   add(last, last_reason);
   return line;
@@ -56,8 +57,7 @@ std::string reason_line(const bool full, const bool opaque, const bool last) {
 
 // The height of `text` wrapped as `widget` draws an inside label
 // (Fl_Widget::draw_label insets a left-aligned label by 3 px a side).
-int wrapped_label_height(const Fl_Widget &widget, const std::string &text,
-                         const int outer_width) {
+int wrapped_label_height(const Fl_Widget &widget, const std::string &text, const int outer_width) {
   int width = outer_width - Fl::box_dw(widget.box());
   if (width > 11 && (widget.align() & (FL_ALIGN_LEFT | FL_ALIGN_RIGHT)) != 0) width -= 6;
   int height = 0;
@@ -72,13 +72,14 @@ int wrapped_label_height(const Fl_Widget &widget, const std::string &text,
 // double-click edit the row, and Del removes it.
 class PanelItemsControls::ItemBrowser final : public kit::KeyedListBrowser {
 public:
-  ItemBrowser(const int x, const int y, const int width, const int height,
-              const char *label, PanelItemsControls &owner)
+  ItemBrowser(const int x, const int y, const int width, const int height, const char *label,
+              PanelItemsControls &owner)
       : kit::KeyedListBrowser(x, y, width, height, label), owner_(owner) {}
   int handle(const int event) override {
     const bool keyboard = event == FL_KEYDOWN && Fl::focus() == this && active_r();
     const bool pointer = event == FL_PUSH && Fl::event_button() == FL_RIGHT_MOUSE && active_r();
-    if ((event == FL_PUSH || event == FL_RELEASE) && Fl::event_button() == FL_LEFT_MOUSE && active_r())
+    if ((event == FL_PUSH || event == FL_RELEASE) && Fl::event_button() == FL_LEFT_MOUSE &&
+        active_r())
       return left_button(event);
     // The list can outlive its page while the window closes and still gets
     // focus and leave events then, so the owner is read only past this point.
@@ -129,8 +130,8 @@ private:
   // The dialog opens on the release, when no press is left to finish.
   int left_button(const int event) {
     const int row = row_at(Fl::event_x(), Fl::event_y());
-    const int pressed = std::exchange(
-        double_clicked_, event == FL_PUSH && Fl::event_clicks() == 1 ? row : 0);
+    const int pressed =
+        std::exchange(double_clicked_, event == FL_PUSH && Fl::event_clicks() == 1 ? row : 0);
     Fl_Widget_Tracker alive(this);
     const int handled = kit::KeyedListBrowser::handle(event);
     // A refused selection has put the former row back.
@@ -152,9 +153,8 @@ void PanelItemsControls::build() {
   items_->labeltype(FL_NO_LABEL);
   items_->has_scrollbar(Fl_Browser_::VERTICAL);
   reason_ = make_disabled_reason(0, 0, 0, 0);
-  items_->callback([](Fl_Widget *, void *data) {
-    static_cast<PanelItemsControls *>(data)->select();
-  }, this);
+  items_->callback(
+      [](Fl_Widget *, void *data) { static_cast<PanelItemsControls *>(data)->select(); }, this);
   // The heading says what the short captions act on; a screen reader hears it.
   const auto button = [](const char *label, const char *name = nullptr) {
     auto *value = new Fl_Button(0, 0, 0, kit::metric(kit::Metric::control_height), label);
@@ -167,21 +167,16 @@ void PanelItemsControls::build() {
   remove_ = button("Remove", "Remove item...");
   up_ = button("Move up");
   down_ = button("Move down");
-  add_->callback([](Fl_Widget *, void *data) {
-    static_cast<PanelItemsControls *>(data)->edit(true);
-  }, this);
-  edit_->callback([](Fl_Widget *, void *data) {
-    static_cast<PanelItemsControls *>(data)->edit(false);
-  }, this);
-  remove_->callback([](Fl_Widget *, void *data) {
-    static_cast<PanelItemsControls *>(data)->remove();
-  }, this);
-  up_->callback([](Fl_Widget *, void *data) {
-    static_cast<PanelItemsControls *>(data)->move(-1);
-  }, this);
-  down_->callback([](Fl_Widget *, void *data) {
-    static_cast<PanelItemsControls *>(data)->move(1);
-  }, this);
+  add_->callback(
+      [](Fl_Widget *, void *data) { static_cast<PanelItemsControls *>(data)->edit(true); }, this);
+  edit_->callback(
+      [](Fl_Widget *, void *data) { static_cast<PanelItemsControls *>(data)->edit(false); }, this);
+  remove_->callback(
+      [](Fl_Widget *, void *data) { static_cast<PanelItemsControls *>(data)->remove(); }, this);
+  up_->callback([](Fl_Widget *, void *data) { static_cast<PanelItemsControls *>(data)->move(-1); },
+                this);
+  down_->callback([](Fl_Widget *, void *data) { static_cast<PanelItemsControls *>(data)->move(1); },
+                  this);
   group_->end();
 }
 
@@ -190,10 +185,8 @@ bool thirds_fit(const int width, Fl_Button *const (&actions)[3]) {
   const int gap = kit::metric(kit::Metric::gap_dialog);
   const int third = (width - 2 * gap) / 3;
   for (Fl_Button *action : actions) {
-    if (action == nullptr)
-      return false;
-    if (kit::text_width(action->label()) + kit::scaled(12) > third)
-      return false;
+    if (action == nullptr) return false;
+    if (kit::text_width(action->label()) + kit::scaled(12) > third) return false;
   }
   return true;
 }
@@ -207,8 +200,7 @@ int reason_height(const Fl_Box &reason, const int width) {
 } // namespace
 
 int PanelItemsControls::minimum_height(const int width, const bool with_reason) const {
-  if (items_ == nullptr)
-    return kit::scaled(84);
+  if (items_ == nullptr) return kit::scaled(84);
   Fl_Button *const top_row[3] = {add_, edit_, remove_};
   const int rows = thirds_fit(width, top_row) ? 2 : 3;
   return kit::metric(kit::Metric::heading_pitch) + kit::scaled(84) +
@@ -218,8 +210,7 @@ int PanelItemsControls::minimum_height(const int width, const bool with_reason) 
 }
 
 void PanelItemsControls::place(const int x, const int y, const int width, const int height) {
-  if (group_ == nullptr || height <= 0)
-    return;
+  if (group_ == nullptr || height <= 0) return;
   group_->resize(x, y, width, height);
   const int gap = kit::metric(kit::Metric::gap_dialog);
   const int bottom = y + height;
@@ -277,12 +268,11 @@ void PanelItemsControls::clear() {
   const bool had_reason = reason_->visible() != 0;
   reason_->copy_label("");
   reason_->hide();
-  for (auto *button : {add_, edit_, remove_})
-    accessibility::describe_with_tooltip(*button, "");
+  for (auto *button : {add_, edit_, remove_}) accessibility::describe_with_tooltip(*button, "");
   // The list lives in the sidebar, outside the deactivated panel page, so it
   // is deactivated here (each control too, matching the page's own walk).
-  for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{
-           group_, items_, add_, edit_, remove_, up_, down_})
+  for (Fl_Widget *widget :
+       std::initializer_list<Fl_Widget *>{group_, items_, add_, edit_, remove_, up_, down_})
     widget->deactivate();
   if (had_reason) app_.relayout_main();
 }
@@ -342,10 +332,14 @@ PanelItemsControls::Limits PanelItemsControls::limits() const {
 std::string PanelItemsControls::action_reason(const EditorCommand command) const {
   const auto [full, opaque, last] = limits();
   switch (command) {
-  case EditorCommand::add_item: return reason_line(full, false, false);
-  case EditorCommand::edit_item: return reason_line(false, opaque, false);
-  case EditorCommand::remove_item: return reason_line(false, false, last);
-  default: return {};
+  case EditorCommand::add_item:
+    return reason_line(full, false, false);
+  case EditorCommand::edit_item:
+    return reason_line(false, opaque, false);
+  case EditorCommand::remove_item:
+    return reason_line(false, false, last);
+  default:
+    return {};
   }
 }
 
@@ -357,7 +351,10 @@ void PanelItemsControls::update_reasons() {
   const bool has_row = panel && row && *row < count;
   const auto [full, opaque, last] = limits();
   const auto active = [](Fl_Widget *widget, const bool enabled) {
-    if (enabled) widget->activate(); else widget->deactivate();
+    if (enabled)
+      widget->activate();
+    else
+      widget->deactivate();
   };
   const auto action = [&](Fl_Button *button, const bool enabled, const std::string &reason) {
     active(button, enabled);
@@ -371,7 +368,10 @@ void PanelItemsControls::update_reasons() {
   const auto line = reason_line(full, opaque, last);
   const bool changed = line != (reason_->label() ? reason_->label() : "");
   reason_->copy_label(line.c_str());
-  if (line.empty()) reason_->hide(); else reason_->show();
+  if (line.empty())
+    reason_->hide();
+  else
+    reason_->show();
   selection_ = selected();
   if (changed) app_.relayout_main();
 }
@@ -389,27 +389,27 @@ void PanelItemsControls::edit(const bool adding) {
   const auto &panel_ref = app_.session.document().profile().panels[*panel];
   const std::string caption =
       "Panel \u201C" + panel_ref.name + "\u201D \u00B7 " +
-      std::string(panel_ref.style == core::PanelStyle::card ? "card" : "bar") +
-      " \u00B7 " +
-      std::string(panel_ref.layout == core::PanelLayout::row ? "row"
-                    : panel_ref.layout == core::PanelLayout::column ? "column" : "grid");
+      std::string(panel_ref.style == core::PanelStyle::card ? "card" : "bar") + " \u00B7 " +
+      std::string(panel_ref.layout == core::PanelLayout::row      ? "row"
+                  : panel_ref.layout == core::PanelLayout::column ? "column"
+                                                                  : "grid");
   PanelItemDialog dialog(
-      app_.session.document().profile(), app_.session.document().automation(),
-      std::move(current), [&](const PanelItemDraft &draft) {
+      app_.session.document().profile(), app_.session.document().automation(), std::move(current),
+      [&](const PanelItemDraft &draft) {
         const auto error = app_.session.edit_items(
             [&](auto &profile, auto &automation) -> std::optional<std::string> {
               if (draft.timer_preset) {
                 const auto &source = std::get<core::CooldownItem>(draft.item.content);
-                auto result = add_automation_timer_preset(profile, automation, *panel,
-                    source.cooldown_id, draft.interval, draft.item.label, make_uuid_item_id,
-                    draft.item.color);
+                auto result = add_automation_timer_preset(
+                    profile, automation, *panel, source.cooldown_id, draft.interval,
+                    draft.item.label, make_uuid_item_id, draft.item.color);
                 if (const auto *failure = std::get_if<ItemEditError>(&result))
                   return failure->message;
                 return std::nullopt;
               }
-              const auto failure = adding
-                  ? add_panel_item(profile, automation, *panel, draft.item)
-                  : update_panel_item(profile, automation, *panel, *row, draft.item);
+              const auto failure =
+                  adding ? add_panel_item(profile, automation, *panel, draft.item)
+                         : update_panel_item(profile, automation, *panel, *row, draft.item);
               return failure ? std::optional<std::string>(failure->message) : std::nullopt;
             });
         if (!error) {
@@ -438,8 +438,8 @@ void PanelItemsControls::remove() {
   if (*row >= row_count(before) || row_count(before) == 1) return;
   const auto generation = app_.session.edit_generation();
   const auto key = items_->row_key(items_->value());
-  const bool opaque = before.items &&
-                      std::holds_alternative<core::OpaqueOverlayItem>((*before.items)[*row].content);
+  const bool opaque = before.items && std::holds_alternative<core::OpaqueOverlayItem>(
+                                          (*before.items)[*row].content);
   if (!confirm_prompt(app_.main_window(), "Remove overlay item",
                       opaque ? "Remove this unsupported item? Its preserved data will be deleted."
                              : "Remove the selected overlay item?",
@@ -450,15 +450,15 @@ void PanelItemsControls::remove() {
   // removed (opaque rows often carry no stable ID of their own).
   const auto panel_after = app_.panel_index(), row_after = selected();
   if (!app_.session.has_document() || app_.session.edit_generation() != generation ||
-      !panel_after || !row_after || *panel_after != *panel || *row_after != *row ||
-      !items_ || items_->row_key(items_->value()) != key)
+      !panel_after || !row_after || *panel_after != *panel || *row_after != *row || !items_ ||
+      items_->row_key(items_->value()) != key)
     return;
   const auto &after_profile = app_.session.document().profile();
   if (*panel_after >= after_profile.panels.size()) return;
   const auto &after = after_profile.panels[*panel_after];
   if (*row_after >= row_count(after) || row_count(after) == 1) return;
-  const auto error = app_.session.edit_items(
-      [&](auto &profile, auto &automation) -> std::optional<std::string> {
+  const auto error =
+      app_.session.edit_items([&](auto &profile, auto &automation) -> std::optional<std::string> {
         const auto failure = remove_panel_item(profile, automation, *panel, *row);
         return failure ? std::optional<std::string>(failure->message) : std::nullopt;
       });
@@ -474,10 +474,11 @@ void PanelItemsControls::move(const int direction) {
   const auto panel = app_.panel_index(), row = selected();
   if (!panel || !row) return;
   if ((direction < 0 && *row == 0) ||
-      (direction > 0 && *row + 1 >= static_cast<std::size_t>(items_->size()))) return;
+      (direction > 0 && *row + 1 >= static_cast<std::size_t>(items_->size())))
+    return;
   const auto target = direction < 0 ? *row - 1 : *row + 1;
-  const auto error = app_.session.edit_items(
-      [&](auto &profile, auto &automation) -> std::optional<std::string> {
+  const auto error =
+      app_.session.edit_items([&](auto &profile, auto &automation) -> std::optional<std::string> {
         const auto failure = move_panel_item(profile, automation, *panel, *row, target);
         return failure ? std::optional<std::string>(failure->message) : std::nullopt;
       });
@@ -489,8 +490,8 @@ void PanelItemsControls::move(const int direction) {
 }
 
 bool PanelItemsControls::owns(const Fl_Widget *widget) const {
-  return widget && (widget == group_ || widget == items_ || widget == add_ ||
-      widget == edit_ || widget == remove_ || widget == up_ || widget == down_);
+  return widget && (widget == group_ || widget == items_ || widget == add_ || widget == edit_ ||
+                    widget == remove_ || widget == up_ || widget == down_);
 }
 
 } // namespace layerc::editor

@@ -24,8 +24,8 @@ bool has_cooldown(const core::GameProfile &profile, const std::string_view id) {
 }
 
 core::Panel *find_panel(core::GameProfile &profile, const std::string_view id) {
-  const auto found = std::ranges::find_if(
-      profile.panels, [&](const core::Panel &panel) { return panel.id == id; });
+  const auto found = std::ranges::find_if(profile.panels,
+                                          [&](const core::Panel &panel) { return panel.id == id; });
   return found == profile.panels.end() ? nullptr : &*found;
 }
 
@@ -36,24 +36,57 @@ struct KeyName {
   const char *name;
 };
 constexpr std::array key_names{
-    KeyName{0x01, "Esc"},       KeyName{0x0E, "Backspace"}, KeyName{0x0F, "Tab"},
-    KeyName{0x1C, "Enter"},     KeyName{0x1D, "Left Ctrl"}, KeyName{0x2A, "Left Shift"},
-    KeyName{0x36, "Right Shift"}, KeyName{0x38, "Left Alt"}, KeyName{0x39, "Space"},
-    KeyName{0x3A, "Caps Lock"}, KeyName{0x0C, "-"},         KeyName{0x0D, "="},
-    KeyName{0x1A, "["},         KeyName{0x1B, "]"},         KeyName{0x27, ";"},
-    KeyName{0x28, "'"},         KeyName{0x29, "`"},         KeyName{0x2B, "\\"},
-    KeyName{0x33, ","},         KeyName{0x34, "."},         KeyName{0x35, "/"},
-    KeyName{0xE01D, "Right Ctrl"}, KeyName{0xE038, "Right Alt"},
-    KeyName{0xE05B, "Left Super"}, KeyName{0xE05C, "Right Super"},
-    KeyName{0xE048, "Up"},      KeyName{0xE050, "Down"},    KeyName{0xE04B, "Left"},
-    KeyName{0xE04D, "Right"},   KeyName{0xE047, "Home"},    KeyName{0xE04F, "End"},
-    KeyName{0xE049, "Page Up"}, KeyName{0xE051, "Page Down"},
-    KeyName{0xE052, "Insert"},  KeyName{0xE053, "Delete"},  KeyName{0xE01C, "Keypad Enter"},
-    KeyName{0x47, "Keypad 7"},  KeyName{0x48, "Keypad 8"},  KeyName{0x49, "Keypad 9"},
-    KeyName{0x4B, "Keypad 4"},  KeyName{0x4C, "Keypad 5"},  KeyName{0x4D, "Keypad 6"},
-    KeyName{0x4F, "Keypad 1"},  KeyName{0x50, "Keypad 2"},  KeyName{0x51, "Keypad 3"},
-    KeyName{0x52, "Keypad 0"},  KeyName{0x53, "Keypad ."},  KeyName{0x4E, "Keypad +"},
-    KeyName{0x4A, "Keypad -"},  KeyName{0x37, "Keypad *"},  KeyName{0xE035, "Keypad /"},
+    KeyName{0x01, "Esc"},
+    KeyName{0x0E, "Backspace"},
+    KeyName{0x0F, "Tab"},
+    KeyName{0x1C, "Enter"},
+    KeyName{0x1D, "Left Ctrl"},
+    KeyName{0x2A, "Left Shift"},
+    KeyName{0x36, "Right Shift"},
+    KeyName{0x38, "Left Alt"},
+    KeyName{0x39, "Space"},
+    KeyName{0x3A, "Caps Lock"},
+    KeyName{0x0C, "-"},
+    KeyName{0x0D, "="},
+    KeyName{0x1A, "["},
+    KeyName{0x1B, "]"},
+    KeyName{0x27, ";"},
+    KeyName{0x28, "'"},
+    KeyName{0x29, "`"},
+    KeyName{0x2B, "\\"},
+    KeyName{0x33, ","},
+    KeyName{0x34, "."},
+    KeyName{0x35, "/"},
+    KeyName{0xE01D, "Right Ctrl"},
+    KeyName{0xE038, "Right Alt"},
+    KeyName{0xE05B, "Left Super"},
+    KeyName{0xE05C, "Right Super"},
+    KeyName{0xE048, "Up"},
+    KeyName{0xE050, "Down"},
+    KeyName{0xE04B, "Left"},
+    KeyName{0xE04D, "Right"},
+    KeyName{0xE047, "Home"},
+    KeyName{0xE04F, "End"},
+    KeyName{0xE049, "Page Up"},
+    KeyName{0xE051, "Page Down"},
+    KeyName{0xE052, "Insert"},
+    KeyName{0xE053, "Delete"},
+    KeyName{0xE01C, "Keypad Enter"},
+    KeyName{0x47, "Keypad 7"},
+    KeyName{0x48, "Keypad 8"},
+    KeyName{0x49, "Keypad 9"},
+    KeyName{0x4B, "Keypad 4"},
+    KeyName{0x4C, "Keypad 5"},
+    KeyName{0x4D, "Keypad 6"},
+    KeyName{0x4F, "Keypad 1"},
+    KeyName{0x50, "Keypad 2"},
+    KeyName{0x51, "Keypad 3"},
+    KeyName{0x52, "Keypad 0"},
+    KeyName{0x53, "Keypad ."},
+    KeyName{0x4E, "Keypad +"},
+    KeyName{0x4A, "Keypad -"},
+    KeyName{0x37, "Keypad *"},
+    KeyName{0xE035, "Keypad /"},
 };
 
 std::string scan_code_label(const std::uint16_t code) {
@@ -137,9 +170,8 @@ std::string add_panel(core::GameProfile &profile) {
 }
 
 bool remove_panel(core::GameProfile &profile, const std::string_view panel_id) {
-  return std::erase_if(profile.panels, [&](const core::Panel &panel) {
-           return panel.id == panel_id;
-         }) > 0;
+  return std::erase_if(profile.panels,
+                       [&](const core::Panel &panel) { return panel.id == panel_id; }) > 0;
 }
 
 bool set_panel_member(core::GameProfile &profile, const std::string_view panel_id,
@@ -152,13 +184,11 @@ bool set_panel_member(core::GameProfile &profile, const std::string_view panel_i
   if (member) {
     // Keep the profile's cooldown order inside the panel.
     const auto rank = [&](const std::string &id) {
-      return std::ranges::find_if(profile.cooldowns,
-                                  [&](const auto &c) { return c.id == id; }) -
+      return std::ranges::find_if(profile.cooldowns, [&](const auto &c) { return c.id == id; }) -
              profile.cooldowns.begin();
     };
-    const auto position = std::ranges::find_if(ids, [&](const std::string &id) {
-      return rank(id) > rank(std::string(cooldown_id));
-    });
+    const auto position = std::ranges::find_if(
+        ids, [&](const std::string &id) { return rank(id) > rank(std::string(cooldown_id)); });
     ids.insert(position, std::string(cooldown_id));
   } else {
     ids.erase(found);
@@ -187,7 +217,8 @@ std::size_t replace_binding(core::GameProfile &profile, const std::string_view c
       if (token.device == core::InputDevice::keyboard || token.device == core::InputDevice::mouse)
         continue;
       if (token.device != core::InputDevice::generic_hid ||
-          scope != BindingScope::keyboard_mouse_hid) return false;
+          scope != BindingScope::keyboard_mouse_hid)
+        return false;
       hid = true;
     }
     compact |= hid;
@@ -200,10 +231,11 @@ std::size_t replace_binding(core::GameProfile &profile, const std::string_view c
 
 bool remove_binding(core::GameProfile &profile, const std::size_t index) {
   if (index >= profile.bindings.size()) return false;
-  const bool had_hid = std::ranges::any_of(profile.bindings[index].chord.tokens,
-      [](const core::InputToken &token) { return token.device == core::InputDevice::generic_hid; });
-  profile.bindings.erase(profile.bindings.begin() +
-                         static_cast<std::ptrdiff_t>(index));
+  const bool had_hid =
+      std::ranges::any_of(profile.bindings[index].chord.tokens, [](const core::InputToken &token) {
+        return token.device == core::InputDevice::generic_hid;
+      });
+  profile.bindings.erase(profile.bindings.begin() + static_cast<std::ptrdiff_t>(index));
   if (had_hid) core::compact_hid_bindings(profile);
   return true;
 }
@@ -236,13 +268,12 @@ std::optional<std::uint32_t> parse_rgb(std::string_view text) {
   return value;
 }
 
-std::optional<std::uint32_t> parse_count(const std::string_view text,
-                                         const std::uint32_t minimum,
+std::optional<std::uint32_t> parse_count(const std::string_view text, const std::uint32_t minimum,
                                          const std::uint32_t maximum) {
   std::uint32_t value{};
   const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-  if (text.empty() || error != std::errc{} || end != text.data() + text.size() ||
-      value < minimum || value > maximum)
+  if (text.empty() || error != std::errc{} || end != text.data() + text.size() || value < minimum ||
+      value > maximum)
     return std::nullopt;
   return value;
 }
@@ -265,13 +296,16 @@ std::string format_rgb(const std::uint32_t color) {
 
 std::string token_label(const core::InputToken &token, const core::GameProfile &profile) {
   switch (token.device) {
-  case core::InputDevice::keyboard: return scan_code_label(token.code);
-  case core::InputDevice::mouse: return "Mouse button " + std::to_string(token.code);
+  case core::InputDevice::keyboard:
+    return scan_code_label(token.code);
+  case core::InputDevice::mouse:
+    return "Mouse button " + std::to_string(token.code);
   case core::InputDevice::generic_hid:
     if (token.code == 0 || token.code > profile.hid_bindings.size())
       return "HID binding unavailable";
     return "HID - " + profile.hid_bindings[token.code - 1U].id;
-  case core::InputDevice::controller: break;
+  case core::InputDevice::controller:
+    break;
   }
   return "Controller " + std::to_string(token.controller_index + 1U) + ", input " +
          std::to_string(token.code);

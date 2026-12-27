@@ -12,7 +12,9 @@
 #include <fstream>
 #include <vector>
 
-namespace layerc::test { void press_dialog_key(Fl_Window &, int); }
+namespace layerc::test {
+void press_dialog_key(Fl_Window &, int);
+}
 
 namespace {
 void select_automation_view(editor::EditorApp &app, const int index) {
@@ -86,7 +88,8 @@ void automation_views_fit_the_minimum_width(editor::EditorApp &app) {
   for (int index = 0; index < 4; ++index) {
     const std::string name = names[index];
     select_automation_view(app, index);
-    expect((speed.visible_r() != 0) == (index == 1), name + ": Playback speed shows only in the Simulator view");
+    expect((speed.visible_r() != 0) == (index == 1),
+           name + ": Playback speed shows only in the Simulator view");
     int minimum_width = 0, minimum_height = 0;
     expect(window.get_size_range(&minimum_width, &minimum_height) && minimum_width > 0 &&
                minimum_width <= window.w(),
@@ -120,7 +123,8 @@ void automation_views_fit_the_minimum_width(editor::EditorApp &app) {
     fits(*content);
   }
   select_automation_view(app, 1);
-  const int wide = window.w() + editor::kit::scaled(80), tall = window.h() + editor::kit::scaled(20);
+  const int wide = window.w() + editor::kit::scaled(80),
+            tall = window.h() + editor::kit::scaled(20);
   window.size(wide, tall);
   Fl::check();
   select_automation_view(app, 2);
@@ -153,7 +157,9 @@ void automation_fields_line_up(editor::EditorApp &app) {
   const int minimum = window.w(), height = window.h();
   const auto left_of = [&](const char *label) {
     const auto *field = automation_field(window, label);
-    return expect(field && field->visible_r(), label + std::string(" is on the Basic view")) ? field->x() : -1;
+    return expect(field && field->visible_r(), label + std::string(" is on the Basic view"))
+               ? field->x()
+               : -1;
   };
   for (const int width : {minimum, std::max(minimum, editor::kit::scaled(1200))}) {
     window.size(width, height);
@@ -163,10 +169,12 @@ void automation_fields_line_up(editor::EditorApp &app) {
     for (const char *label : {"Automation name", "Node palette", "Source filter", "Action kind",
                               "Typed JSON value (expressions kept)"})
       expect(left_of(label) == left, label + (" starts in the left field column" + here) + ": " +
-                                         std::to_string(left_of(label)) + ", " + std::to_string(left));
+                                         std::to_string(left_of(label)) + ", " +
+                                         std::to_string(left));
     for (const char *label : {"Priority", "Action target"})
       expect(left_of(label) == right, label + (" starts in the right field column" + here) + ": " +
-                                          std::to_string(left_of(label)) + ", " + std::to_string(right));
+                                          std::to_string(left_of(label)) + ", " +
+                                          std::to_string(right));
   }
   window.size(minimum, height);
   Fl::check();
@@ -202,9 +210,9 @@ void automation_access_keys_are_unique(editor::EditorApp &app) {
   expect(target.active_r() != 0, "the preset has an action to select");
 
   constexpr std::pair<const char *, const char *> views[]{{"Basic", "abcdegiklmnoprstuvwy"},
-                                                           {"Simulator", "defikmoprstuvwy"},
-                                                           {"Advanced JSON", "djmopvwy"},
-                                                           {"Live trace", "cmoprvw"}};
+                                                          {"Simulator", "defikmoprstuvwy"},
+                                                          {"Advanced JSON", "djmopvwy"},
+                                                          {"Live trace", "cmoprvw"}};
   for (int index = 0; index < 4; ++index) {
     select_automation_view(app, index);
     const auto &[name, expected] = views[index];
@@ -249,19 +257,20 @@ void automation_access_keys_are_unique(editor::EditorApp &app) {
 } // namespace
 
 void automation_empty_lists_transition() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
   app.command(editor::EditorCommand::automation);
   auto &automations = automation_control<editor::kit::KeyedListBrowser>(app, "Automations");
   auto &nodes = automation_control<editor::kit::KeyedListBrowser>(app, "Rules and actions");
   Fl::check();
   expect(automations.size() == 0 &&
-             editor::accessibility::accessible_description(automations)
-                     .find("New automation") != std::string::npos,
+             editor::accessibility::accessible_description(automations).find("New automation") !=
+                 std::string::npos,
          "the empty Automations list owns no fake rows and describes creating one");
-  expect(nodes.size() == 0 &&
-             editor::accessibility::accessible_description(nodes)
-                     .find("Create an automation first") != std::string::npos,
+  expect(nodes.size() == 0 && editor::accessibility::accessible_description(nodes).find(
+                                  "Create an automation first") != std::string::npos,
          "the empty rules list describes creating an automation first");
   auto *painted = dynamic_cast<editor::PaintedTextSource *>(&automations);
   expect(painted && painted->painted_text().data() == editor::editor_empty_list_text().data() &&
@@ -280,28 +289,27 @@ void automation_empty_lists_transition() {
              editor::accessibility::accessible_description(automations).empty(),
          "creating an automation clears the Automations empty state");
   expect(nodes.size() == 0 && nodes.value() == 0 &&
-             editor::accessibility::accessible_description(nodes)
-                     .find("Add node") != std::string::npos,
+             editor::accessibility::accessible_description(nodes).find("Add node") !=
+                 std::string::npos,
          "the selected automation's empty rules list asks for a node");
   automation_control<Fl_Choice>(app, "Node palette").value(0);
   automation_control<Fl_Button>(app, "Add node").do_callback();
   Fl::check();
-  expect(nodes.size() == 2 &&
-             editor::accessibility::accessible_description(nodes).empty(),
+  expect(nodes.size() == 2 && editor::accessibility::accessible_description(nodes).empty(),
          "Add node populates the rules list and clears its hint");
   app.command(editor::EditorCommand::undo);
   Fl::check();
   expect(nodes.size() == 0 && nodes.value() == 0 &&
-             editor::accessibility::accessible_description(nodes)
-                     .find("Add node") != std::string::npos,
+             editor::accessibility::accessible_description(nodes).find("Add node") !=
+                 std::string::npos,
          "Undo of Add node brings the rules hint back");
   app.command(editor::EditorCommand::undo);
   Fl::check();
   expect(automations.size() == 0 &&
-             editor::accessibility::accessible_description(automations)
-                     .find("New automation") != std::string::npos &&
-             editor::accessibility::accessible_description(nodes)
-                     .find("Create an automation first") != std::string::npos,
+             editor::accessibility::accessible_description(automations).find("New automation") !=
+                 std::string::npos &&
+             editor::accessibility::accessible_description(nodes).find(
+                 "Create an automation first") != std::string::npos,
          "Undo of New automation brings both empty states back with no fake rows");
   automation_control<Fl_Button>(app, "New automation").do_callback();
   bool confirmed{};
@@ -312,10 +320,10 @@ void automation_empty_lists_transition() {
   }
   Fl::check();
   expect(confirmed && automations.size() == 0 &&
-             editor::accessibility::accessible_description(automations)
-                     .find("New automation") != std::string::npos &&
-             editor::accessibility::accessible_description(nodes)
-                     .find("Create an automation first") != std::string::npos,
+             editor::accessibility::accessible_description(automations).find("New automation") !=
+                 std::string::npos &&
+             editor::accessibility::accessible_description(nodes).find(
+                 "Create an automation first") != std::string::npos,
          "confirmed Remove empties both lists again with truthful descriptions");
   expect(!apply.active() && apply_says("Create an automation first."),
          "removing the last automation turns Apply properties off again");
@@ -324,7 +332,8 @@ void automation_empty_lists_transition() {
 }
 
 void automation_invalid_module_empty_copy() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   const auto sidecar_path = platform::automation_sidecar_path(fixture.path);
   std::error_code sidecar_error;
   std::filesystem::create_directories(sidecar_path.parent_path(), sidecar_error);
@@ -335,10 +344,10 @@ void automation_invalid_module_empty_copy() {
   sidecar_stream << "{not json";
   sidecar_stream.close();
   expect(sidecar_stream.good(), "store a corrupt automation sidecar");
-  editor::EditorApp app; show(app);
-  if (!expect(app.session.has_document() &&
-                  app.session.document().automation_state() ==
-                      platform::ModuleSidecarState::invalid,
+  editor::EditorApp app;
+  show(app);
+  if (!expect(app.session.has_document() && app.session.document().automation_state() ==
+                                                platform::ModuleSidecarState::invalid,
               "the corrupt automation module loads as invalid"))
     return;
   app.command(editor::EditorCommand::automation);
@@ -355,8 +364,8 @@ void automation_invalid_module_empty_copy() {
              nodes_description.find("Add node") == std::string::npos,
          "the invalid module's empty lists block editing without suggesting creation");
   auto &validation = automation_control<Fl_Output>(app, "Automation validation");
-  expect(std::string_view(validation.value()).find(
-             "Unreadable automation module preserved; editing blocked.") !=
+  expect(std::string_view(validation.value())
+                 .find("Unreadable automation module preserved; editing blocked.") !=
              std::string_view::npos,
          "the existing invalid-module validation message is preserved");
   editor::EditorAppTestAccess::automation(app)->hide();
@@ -364,10 +373,13 @@ void automation_invalid_module_empty_copy() {
 }
 
 void automation_history_and_invalid_properties() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
   app.command(editor::EditorCommand::automation);
-  expect(editor::EditorAppTestAccess::automation(app)->shown(), "Tools Automation opens the tool window");
+  expect(editor::EditorAppTestAccess::automation(app)->shown(),
+         "Tools Automation opens the tool window");
   auto &create = automation_control<Fl_Button>(app, "New automation");
   create.do_callback();
   expect(app.session.document().automation() && app.session.can_undo(),
@@ -379,14 +391,15 @@ void automation_history_and_invalid_properties() {
          "the node palette adds a validated input rule");
   const auto graph_before = editor::automation_graph_json(app.session.document().automation());
   auto &priority = automation_control<Fl_Input>(app, "Priority");
-  priority.value("bad"); priority.do_callback();
+  priority.value("bad");
+  priority.do_callback();
   automation_control<Fl_Button>(app, "Apply properties").do_callback();
   auto &validation = automation_control<Fl_Output>(app, "Automation validation");
   expect(std::string_view(validation.value()).find("Priority must be a whole number.") !=
              std::string_view::npos,
          "a refused property keeps the reason visible in the Automation window");
   expect(editor::automation_graph_json(app.session.document().automation()) == graph_before &&
-         std::string(priority.value()) == "bad" && !app.save(),
+             std::string(priority.value()) == "bad" && !app.save(),
          "invalid properties stay local and Save cannot publish them");
   {
     Answer cancel("Cancel");
@@ -414,19 +427,24 @@ void automation_history_and_invalid_properties() {
   }
   app.command(editor::EditorCommand::automation);
   auto &name = automation_control<Fl_Input>(app, "Automation name");
-  name.value("A/B & Unicode Δ"); name.do_callback();
+  name.value("A/B & Unicode Δ");
+  name.do_callback();
   automation_control<Fl_Button>(app, "Apply properties").do_callback();
   expect(app.session.document().automation()->automations.front().name == "A/B & Unicode Δ",
          "Apply properties accepts UTF-8 names without menu-label parsing");
-  expect(app.save() && !app.session.has_unsaved_changes(), "Save durably publishes the automation sidecar");
+  expect(app.save() && !app.session.has_unsaved_changes(),
+         "Save durably publishes the automation sidecar");
   const auto saved = editor::automation_graph_json(app.session.document().automation());
-  expect(!app.session.open_path(fixture.path) && editor::automation_graph_json(app.session.document().automation()) == saved,
+  expect(!app.session.open_path(fixture.path) &&
+             editor::automation_graph_json(app.session.document().automation()) == saved,
          "the saved graph reopens byte-stably through the durable store");
   editor::EditorAppTestAccess::window(app).hide();
 }
 void automation_tool_window_lifecycle() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
   auto &automation = *editor::EditorAppTestAccess::automation(app);
   expect(automation.group() == nullptr, "the Automation window builds no controls until requested");
   app.command(editor::EditorCommand::automation);
@@ -462,17 +480,21 @@ void automation_long_report_opens_at_its_caption() {
     rows.push_back(std::move(row));
   }
   profile.panels.front().items = std::move(rows);
-  if (!expect(platform::write_profile_file(fixture.path, core::serialize_profile_json(profile)).ok(),
-              "store a profile with many overlay items")) return;
+  if (!expect(
+          platform::write_profile_file(fixture.path, core::serialize_profile_json(profile)).ok(),
+          "store a profile with many overlay items"))
+    return;
   {
-    editor::EditorApp app; show(app);
+    editor::EditorApp app;
+    show(app);
     app.command(editor::EditorCommand::automation);
     automation_control<Fl_Button>(app, "New automation").do_callback();
     expect(app.save(), "its automation is saved");
     editor::EditorAppTestAccess::automation(app)->hide();
     editor::EditorAppTestAccess::window(app).hide();
   }
-  editor::EditorApp app; show(app);
+  editor::EditorApp app;
+  show(app);
   app.command(editor::EditorCommand::automation);
   select_automation_view(app, 1);
   auto &state = automation_control<Fl_Multiline_Output>(app, "Simulator state");
@@ -486,8 +508,10 @@ void automation_long_report_opens_at_its_caption() {
   editor::EditorAppTestAccess::window(app).hide();
 }
 void automation_json_and_simulator_lifetime() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
   app.command(editor::EditorCommand::automation);
   automation_control<Fl_Button>(app, "New automation").do_callback();
   // A refused Save still writes accepted edits, so none may be waiting here.
@@ -498,23 +522,28 @@ void automation_json_and_simulator_lifetime() {
   const auto sidecar_before = layerc::test::read_file(sidecar);
   expect(disk_before && sidecar_before, "the profile and its automation are on disk");
   auto &view = automation_control<Fl_Choice>(app, "Automation view");
-  view.value(2); view.do_callback();
+  view.value(2);
+  view.do_callback();
   auto &json = automation_control<Fl_Multiline_Input>(app, "Advanced automation JSON");
   expect(std::string_view(json.value()).find('\r') == std::string_view::npos &&
              std::string_view(json.value()).find('\n') != std::string_view::npos,
          "Advanced JSON shows plain lines, never CR glyphs");
   expect(json.insert_position() == 0, "Advanced JSON opens at its first line");
-  json.value("{invalid"); json.do_callback();
+  json.value("{invalid");
+  json.do_callback();
   automation_control<Fl_Button>(app, "Validate / Apply JSON").do_callback();
-  expect(editor::automation_graph_json(app.session.document().automation()) == accepted && !app.save() &&
-         layerc::test::read_file(fixture.path) == disk_before &&
-         layerc::test::read_file(sidecar) == sidecar_before &&
-         std::string(editor::EditorAppTestAccess::status(app)->value()).find("Invalid automation JSON") != std::string::npos,
+  expect(editor::automation_graph_json(app.session.document().automation()) == accepted &&
+             !app.save() && layerc::test::read_file(fixture.path) == disk_before &&
+             layerc::test::read_file(sidecar) == sidecar_before &&
+             std::string(editor::EditorAppTestAccess::status(app)->value())
+                     .find("Invalid automation JSON") != std::string::npos,
          "JSON parser refusal preserves the accepted graph and every durable byte");
-  view.value(1); view.do_callback();
+  view.value(1);
+  view.do_callback();
   expect(view.value() == 1 && std::string(json.value()) == "{invalid",
          "a view change keeps invalid JSON pending");
-  view.value(2); view.do_callback();
+  view.value(2);
+  view.do_callback();
   {
     Answer discard("Discard");
     editor::EditorAppTestAccess::automation(app)->close();
@@ -528,11 +557,13 @@ void automation_json_and_simulator_lifetime() {
   }
   replacement->automations.front().name = "Applied JSON";
   const auto text = editor::automation_graph_json(replacement);
-  json.value(text.c_str()); json.do_callback();
+  json.value(text.c_str());
+  json.do_callback();
   automation_control<Fl_Button>(app, "Validate / Apply JSON").do_callback();
   expect(editor::automation_graph_json(app.session.document().automation()) == text,
          "validated advanced JSON uses the same document transaction as Basic");
-  view.value(1); view.do_callback();
+  view.value(1);
+  view.do_callback();
   auto &state = automation_control<Fl_Multiline_Output>(app, "Simulator state");
   expect(std::string(state.value()).find("Events: 0/1") == 0,
          "the simulator seeds sessionStarted and does not run the real daemon");
@@ -547,7 +578,8 @@ void automation_json_and_simulator_lifetime() {
   };
   captions_inside(*view.top_window());
   automation_control<Fl_Button>(app, "Step").do_callback();
-  expect(std::string(state.value()).find("Events: 1/1") == 0, "Step consumes one deterministic root");
+  expect(std::string(state.value()).find("Events: 1/1") == 0,
+         "Step consumes one deterministic root");
   auto &fields = automation_control<Fl_Input>(app, "Fields: name=JSON; ...");
   fields.value("nonsense");
   automation_control<Fl_Button>(app, "Add event").do_callback();
@@ -555,7 +587,8 @@ void automation_json_and_simulator_lifetime() {
          "invalid synthetic fields cannot append a partial event");
   fields.value("");
   automation_control<Fl_Button>(app, "Add event").do_callback();
-  expect(std::string(state.value()).find("Events: 1/2") == 0, "a valid event appends at virtual time");
+  expect(std::string(state.value()).find("Events: 1/2") == 0,
+         "a valid event appends at virtual time");
   auto &around = dynamic_cast<Fl_Scroll &>(*state.parent());
   // The area places its scroll bar only while it draws.
   view.top_window()->wait_for_expose();
@@ -569,7 +602,8 @@ void automation_json_and_simulator_lifetime() {
   };
   shows_its_text("after an event");
   std::string report;
-  for (int i = 0; i < 40; ++i) report += "variable level = 2.5 after event " + std::to_string(i) + "; ";
+  for (int i = 0; i < 40; ++i)
+    report += "variable level = 2.5 after event " + std::to_string(i) + "; ";
   state.value(report.c_str());
   auto &window = *view.top_window();
   const int old_width = window.w();
@@ -582,8 +616,7 @@ void automation_json_and_simulator_lifetime() {
   around.scroll_to(0, around.yposition() + 30);
   window.size(old_width, window.h());
   shows_its_text("in the window's old size");
-  expect(offset() == top - 30,
-         "a new window size keeps the reader's place in the report");
+  expect(offset() == top - 30, "a new window size keeps the reader's place in the report");
   automation_control<Fl_Button>(app, "Reset").do_callback();
   shows_its_text("after Reset");
   expect(offset() == top - std::clamp(top + state.h() - around.h(), 0, 30),
@@ -593,13 +626,15 @@ void automation_json_and_simulator_lifetime() {
   auto &play = automation_control<Fl_Button>(app, "Play");
   play.do_callback();
   expect(visible_text(play) == "Pause", "Play owns its scheduled timeout");
-  view.value(0); view.do_callback();
+  view.value(0);
+  view.do_callback();
   expect(visible_text(play) == "Play", "leaving the simulator cancels playback immediately");
   const auto before_wait = std::string(state.value());
   Fl::wait(.05);
   expect(std::string(state.value()) == before_wait,
          "a hidden simulator cannot keep advancing on an orphaned timeout");
-  view.value(1); view.do_callback();
+  view.value(1);
+  view.do_callback();
   automation_control<Fl_Choice>(app, "Playback speed").value(2);
   play.do_callback();
   // A monotonic deadline, not an iteration count: Fl::wait returns early on
@@ -611,11 +646,14 @@ void automation_json_and_simulator_lifetime() {
          "playback consumes the remaining event and becomes idle without polling");
   automation_control<Fl_Button>(app, "Reset").do_callback();
   play.do_callback();
-  editor::EditorAppTestAccess::window(app).hide(); // destruction removes the owned timeout before FLTK frees its widgets
+  editor::EditorAppTestAccess::window(app)
+      .hide(); // destruction removes the owned timeout before FLTK frees its widgets
 }
 void automation_autosave_keeps_the_typed_text() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
   app.command(editor::EditorCommand::automation);
   auto &view = automation_control<Fl_Choice>(app, "Automation view");
   auto &preset = automation_control<Fl_Choice>(app, "Starter preset");
@@ -642,7 +680,8 @@ void automation_autosave_keeps_the_typed_text() {
   expect(!seeded, "add an action that stores a number: " + seeded.value_or(""));
   app.refresh();
   expect(app.save(), "the automation is saved before typing");
-  view.value(2); view.do_callback();
+  view.value(2);
+  view.do_callback();
 
   const auto type_json = [&](const std::string &text, const int caret) {
     json.take_focus();
@@ -688,15 +727,18 @@ void automation_autosave_keeps_the_typed_text() {
   expect(editor::automation_graph_json(app.session.document().automation()) == graph,
          "spaces alone do not change the automation");
 
-  view.value(0); view.do_callback();
+  view.value(0);
+  view.do_callback();
   const auto saved_graph = app.session.document().automation();
-  expect(saved_graph && !saved_graph->automations.front().rules.empty(), "the automation has a rule");
+  expect(saved_graph && !saved_graph->automations.front().rules.empty(),
+         "the automation has a rule");
   auto &nodes = automation_control<Fl_Hold_Browser>(app, "Rules and actions");
   auto &value = automation_control<Fl_Input>(app, "Typed JSON value (expressions kept)");
   auto &source = automation_control<Fl_Input>(app, "Source filter");
   int numeric = 0;
   for (int row = 1; row <= nodes.size() && numeric == 0; ++row) {
-    nodes.value(row); nodes.do_callback();
+    nodes.value(row);
+    nodes.do_callback();
     char *end{};
     const std::string text = value.value();
     (void)std::strtod(text.c_str(), &end);
@@ -731,31 +773,38 @@ void automation_autosave_keeps_the_typed_text() {
 }
 
 void automation_trace_disconnect() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
   app.command(editor::EditorCommand::automation);
   auto &view = automation_control<Fl_Choice>(app, "Automation view");
-  view.value(3); view.do_callback();
+  view.value(3);
+  view.do_callback();
   auto &record = automation_control<Fl_Check_Button>(
       app, "Record authenticated LayerD trace (saved profile only)");
   auto &status = automation_control<Fl_Multiline_Output>(app, "Live trace status");
   const auto before = editor::automation_graph_json(app.session.document().automation());
   const auto disk = layerc::test::read_file(fixture.path);
-  record.value(1); record.do_callback();
+  record.value(1);
+  record.do_callback();
   for (const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(1600);
        record.value() && std::chrono::steady_clock::now() < end;)
     Fl::wait(.02);
   expect(!record.value() && std::string(status.value()).find("Unavailable:") == 0 &&
-             std::string(editor::EditorAppTestAccess::status(app)->value()).find("Automation trace unavailable") == 0,
+             std::string(editor::EditorAppTestAccess::status(app)->value())
+                     .find("Automation trace unavailable") == 0,
          "missing authenticated daemon is visible and stops the trace worker");
   expect(editor::automation_graph_json(app.session.document().automation()) == before &&
              layerc::test::read_file(fixture.path) == disk && !app.session.has_unsaved_changes(),
          "trace failure changes neither the document nor its durable profile");
   // No event runs between these callbacks, so the missing daemon cannot answer yet.
   const auto &window = *editor::EditorAppTestAccess::automation_window(app);
-  record.value(1); record.do_callback();
+  record.value(1);
+  record.do_callback();
   for (int index = 0; index < 4; ++index) {
-    view.value(index); view.do_callback();
+    view.value(index);
+    view.do_callback();
     expect(record.value() && std::string(status.value()).find("Connecting") == 0 &&
                std::string_view(window.label()).ends_with("live trace on"),
            "a recording goes on in every view, and the caption says so");
@@ -765,6 +814,7 @@ void automation_trace_disconnect() {
              std::string(window.label()) == "Automation \u2014 LayerE",
          "closing joins the owned trace worker, cancels the UI timer and restores the caption");
   Fl::wait(.05);
-  expect(std::string(status.value()).find("Stopped.") == 0, "no orphaned callback changes hidden status");
+  expect(std::string(status.value()).find("Stopped.") == 0,
+         "no orphaned callback changes hidden status");
   editor::EditorAppTestAccess::window(app).hide();
 }

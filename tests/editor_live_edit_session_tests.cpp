@@ -32,16 +32,12 @@ struct Fixture {
     auto owned = std::make_unique<editor::FakeLiveEditTransport>();
     transport = owned.get();
     session = editor::LiveEditSession(
-        std::move(owned), [this] { return now; },
-        [this](HWND) { return usable; });
+        std::move(owned), [this] { return now; }, [this](HWND) { return usable; });
   }
 
-  void receive(const core::LiveMessage &message) {
-    transport->inbox.push_back(message);
-  }
+  void receive(const core::LiveMessage &message) { transport->inbox.push_back(message); }
   void receive(core::LiveMessageType type, std::string text = {},
-               core::EditSessionId edit_session = 0,
-               core::ProfileRevision revision = 0) {
+               core::EditSessionId edit_session = 0, core::ProfileRevision revision = 0) {
     core::LiveMessage message;
     message.type = type;
     message.revision = revision;
@@ -64,16 +60,14 @@ struct Fixture {
            "the fixture begins an armed edit");
     return session.session_id();
   }
-  [[nodiscard]] std::vector<core::LiveMessage>
-  sent(const core::LiveMessageType type) const {
+  [[nodiscard]] std::vector<core::LiveMessage> sent(const core::LiveMessageType type) const {
     return transport->sent_of(type);
   }
   [[nodiscard]] std::size_t sent_count() const { return transport->sent.size(); }
 };
 
-core::LiveMessage anchor(const core::ProfileRevision revision,
-                         core::EditSessionId session, std::string panel,
-                         const bool final = false) {
+core::LiveMessage anchor(const core::ProfileRevision revision, core::EditSessionId session,
+                         std::string panel, const bool final = false) {
   core::LiveMessage message;
   message.type = core::LiveMessageType::anchor_changed;
   message.revision = revision;
@@ -103,8 +97,7 @@ void handshake_and_authentication() {
   expect(!fixture.session.poll({}).authenticating,
          "a rejected acknowledgement does not re-announce authentication");
 
-  fixture.receive(core::LiveMessageType::acknowledgement,
-                  core::package_identity("LayerD") + ";1");
+  fixture.receive(core::LiveMessageType::acknowledgement, core::package_identity("LayerD") + ";1");
   auto accepted = fixture.session.poll({});
   expect(accepted.authenticated_now && fixture.session.authenticated(),
          "the matching package acknowledgement authenticates the session");
@@ -114,17 +107,16 @@ void handshake_and_authentication() {
 void pending_target_and_disconnect() {
   Fixture fixture;
   (void)fixture.session.poll({});
-  expect(fixture.session.request_begin(
-             target, {.profile_key = "key", .panel_id = "p", .profile_json = {}}, 2000) ==
-             editor::LiveEditBegin::awaiting_daemon &&
+  expect(fixture.session.request_begin(target,
+                                       {.profile_key = "key", .panel_id = "p", .profile_json = {}},
+                                       2000) == editor::LiveEditBegin::awaiting_daemon &&
              fixture.session.awaiting_target(),
          "an unauthenticated begin awaits the daemon instead of starting");
 
   fixture.transport->online = false;
   fixture.transport->changed = true;
   auto disconnected = fixture.session.poll({});
-  expect(!disconnected.authenticating &&
-             !disconnected.begin_ready &&
+  expect(!disconnected.authenticating && !disconnected.begin_ready &&
              fixture.sent(core::LiveMessageType::begin_edit).empty(),
          "a disconnect cannot begin the awaited session");
   expect(fixture.session.awaiting_target(),
@@ -134,21 +126,18 @@ void pending_target_and_disconnect() {
   auto expired = fixture.session.poll({});
   expect(expired.pending_expired && !fixture.session.awaiting_target(),
          "the awaited target expires at its deadline");
-  expect(!fixture.session.poll({}).pending_expired,
-         "the expiry is reported once");
+  expect(!fixture.session.poll({}).pending_expired, "the expiry is reported once");
 
   fixture.transport->online = true;
   fixture.transport->changed = true;
   (void)fixture.session.poll({});
-  expect(fixture.session.request_begin(
-             second_target, {.profile_key = "key", .panel_id = "p", .profile_json = {}}, 2000) ==
-             editor::LiveEditBegin::awaiting_daemon,
+  expect(fixture.session.request_begin(second_target,
+                                       {.profile_key = "key", .panel_id = "p", .profile_json = {}},
+                                       2000) == editor::LiveEditBegin::awaiting_daemon,
          "a later begin before authentication awaits the daemon again");
-  fixture.receive(core::LiveMessageType::acknowledgement,
-                  core::package_identity("LayerD") + ";1");
+  fixture.receive(core::LiveMessageType::acknowledgement, core::package_identity("LayerD") + ";1");
   auto ready = fixture.session.poll({});
-  expect(ready.authenticated_now &&
-             ready.begin_ready == std::optional<HWND>{second_target} &&
+  expect(ready.authenticated_now && ready.begin_ready == std::optional<HWND>{second_target} &&
              !fixture.session.awaiting_target(),
          "authentication releases the awaited target as begin_ready");
 }
@@ -157,9 +146,9 @@ void session_lifecycle_and_reconnect() {
   Fixture fixture;
   (void)fixture.session.poll({});
   fixture.authenticate();
-  expect(fixture.session.request_begin(
-             target, {.profile_key = "key", .panel_id = "p", .profile_json = {}}, 2000) ==
-                 editor::LiveEditBegin::started &&
+  expect(fixture.session.request_begin(target,
+                                       {.profile_key = "key", .panel_id = "p", .profile_json = {}},
+                                       2000) == editor::LiveEditBegin::started &&
              fixture.session.editing() &&
              fixture.sent(core::LiveMessageType::begin_edit).size() == 1,
          "an authenticated begin starts the session and sends begin_edit");
@@ -199,9 +188,7 @@ void anchor_ordering() {
   const auto session = fixture.session.session_id();
 
   fixture.receive(anchor(5, session, "p"));
-  auto first = fixture.session.poll([&](std::string_view panel) {
-    return panel == "p";
-  });
+  auto first = fixture.session.poll([&](std::string_view panel) { return panel == "p"; });
   expect(first.anchors.size() == 1 && first.anchors[0].panel_id == "p" &&
              fixture.session.peer_revision() == 5,
          "an accepted anchor advances the peer revision");
@@ -212,9 +199,7 @@ void anchor_ordering() {
          "a stale peer revision is ignored");
 
   fixture.receive(anchor(6, session, "unknown"));
-  auto unknown = fixture.session.poll([&](std::string_view panel) {
-    return panel == "p";
-  });
+  auto unknown = fixture.session.poll([&](std::string_view panel) { return panel == "p"; });
   expect(unknown.anchors.empty() && fixture.session.peer_revision() == 5,
          "an unknown panel never advances the peer revision");
 
@@ -227,8 +212,8 @@ void anchor_ordering() {
   fixture.receive(anchor(7, session, "p", true));
   fixture.receive(anchor(8, session, "p"));
   auto both = fixture.session.poll([&](std::string_view) { return true; });
-  expect(both.anchors.size() == 2 && both.anchors[0].final &&
-             !both.anchors[1].final && fixture.session.peer_revision() == 8,
+  expect(both.anchors.size() == 2 && both.anchors[0].final && !both.anchors[1].final &&
+             fixture.session.peer_revision() == 8,
          "a final followed by a new drag in one poll keeps both, in order");
 }
 
@@ -255,8 +240,8 @@ void unusable_anchors_are_dropped() {
   const auto session = fixture.session.session_id();
   fixture.receive(at(1, session, 0.8, 0.2));
   const auto first = fixture.session.poll(known);
-  if (!expect(first.anchors.size() == 1 && first.anchors[0].x == 0.8 &&
-                  first.anchors[0].y == 0.2 && fixture.session.peer_revision() == 1,
+  if (!expect(first.anchors.size() == 1 && first.anchors[0].x == 0.8 && first.anchors[0].y == 0.2 &&
+                  fixture.session.peer_revision() == 1,
               "the session's own anchor is accepted"))
     return;
 
@@ -298,8 +283,8 @@ void daemon_ends_direct_drag() {
   fixture.authenticate();
   (void)fixture.session.request_begin(target, {}, 2000);
   const auto session = fixture.session.session_id();
-  const auto direct_drag = [&](const core::ProfileRevision revision,
-                               const core::EditSessionId id, const bool enabled) {
+  const auto direct_drag = [&](const core::ProfileRevision revision, const core::EditSessionId id,
+                               const bool enabled) {
     core::LiveMessage message;
     message.type = core::LiveMessageType::set_direct_drag;
     message.revision = revision;
@@ -330,8 +315,7 @@ void daemon_ends_direct_drag() {
 // confirms, stops the session so no heartbeat keeps LayerD's lease alive.
 void direct_drag_off_needs_confirmation() {
   const auto any_panel = [](std::string_view) { return true; };
-  const auto off_ack = [](const core::ProfileRevision revision,
-                          const core::EditSessionId id) {
+  const auto off_ack = [](const core::ProfileRevision revision, const core::EditSessionId id) {
     core::LiveMessage message;
     message.type = core::LiveMessageType::acknowledgement;
     message.revision = revision;
@@ -392,7 +376,6 @@ void direct_drag_off_needs_confirmation() {
     const auto ended = fixture.session.poll(any_panel);
     expect(ended.direct_drag_ended && fixture.session.direct_drag_settled(),
            "LayerD ending Direct drag itself settles it");
-
   }
 
   {
@@ -513,11 +496,13 @@ void release_needs_a_fresh_capable_connection() {
          "connection change never sends the old id to the successor");
   fixture.receive(core::LiveMessageType::end_edit, {}, id);
   fixture.authenticate();
-  expect(fixture.session.release_pending(), "frames on the already authenticated link do not prove reconnect");
+  expect(fixture.session.release_pending(),
+         "frames on the already authenticated link do not prove reconnect");
   fixture.transport->changed = true;
   fixture.queue_ack();
   const auto fresh = fixture.session.poll({});
-  expect(fresh.authenticated_now && !fixture.session.release_pending() && fixture.session.direct_drag_settled(),
+  expect(fresh.authenticated_now && !fixture.session.release_pending() &&
+             fixture.session.direct_drag_settled(),
          "a fresh capable acknowledgement proves release after reconnect");
 }
 
@@ -546,7 +531,8 @@ void release_deadline_only_resets() {
          "a second full interval resets again while unproven");
   fixture.now += 10000;
   (void)fixture.session.poll({});
-  expect(!fixture.session.direct_drag_settled(), "ten seconds of clock alone never settles release");
+  expect(!fixture.session.direct_drag_settled(),
+         "ten seconds of clock alone never settles release");
 }
 
 void failed_end_and_peer_exit() {
@@ -583,8 +569,9 @@ void internal_retirement_notifies_layerd() {
       }
       const auto step = fixture.session.poll({});
       const auto ends = fixture.sent(core::LiveMessageType::end_edit);
-      expect(step.ended && step.ended->reason == (error ? editor::LiveEditEndReason::daemon_error
-                                                        : editor::LiveEditEndReason::target_closed) &&
+      expect(step.ended &&
+                 step.ended->reason == (error ? editor::LiveEditEndReason::daemon_error
+                                              : editor::LiveEditEndReason::target_closed) &&
                  ends.size() == 1 && ends.front().edit_session == id &&
                  fixture.session.release_pending() == armed,
              "an internal unproven retirement sends end_edit for armed and unarmed edits (R1/R7)");
@@ -609,12 +596,15 @@ void release_moves_between_session_objects() {
     (void)source.session.end(true);
     auto moved = source.session.take_release();
     if (!expect(moved && !source.session.release_pending() && !source.session.take_release(),
-                "taking release moves the obligation out of the original session")) continue;
+                "taking release moves the obligation out of the original session"))
+      continue;
     destination.session.adopt_release(std::move(*moved));
     expect(destination.session.release_pending() && !destination.session.direct_drag_settled(),
            "the adopted obligation blocks Pick on the new session");
-    if (exit_proof) exited = true;
-    else destination.queue_ack();
+    if (exit_proof)
+      exited = true;
+    else
+      destination.queue_ack();
     (void)destination.session.poll({});
     expect(!destination.session.release_pending() && destination.session.direct_drag_settled(),
            "an adopting session can settle on either fresh authentication or the retained probe");
@@ -642,22 +632,18 @@ void end_and_pending_sends() {
 
   fixture.session.request_live_profile();
   auto due = fixture.session.poll({});
-  expect(!due.live_profile_due,
-         "a coalesced live profile is not due before its interval");
+  expect(!due.live_profile_due, "a coalesced live profile is not due before its interval");
   fixture.now += editor::LiveEditSession::live_profile_interval_ms;
   due = fixture.session.poll({});
   expect(due.live_profile_due && !fixture.session.live_profile_pending(),
          "a coalesced live profile is reported once when due");
 
-  expect(fixture.session.send_anchor("p", 0.5, 0.5, false),
-         "the first drag anchor is sent");
+  expect(fixture.session.send_anchor("p", 0.5, 0.5, false), "the first drag anchor is sent");
   expect(!fixture.session.send_anchor("p", 0.6, 0.5, false),
          "a drag anchor inside one frame is throttled");
-  expect(fixture.session.send_anchor("p", 0.6, 0.5, true),
-         "a final anchor is never throttled");
+  expect(fixture.session.send_anchor("p", 0.6, 0.5, true), "a final anchor is never throttled");
   const auto anchors = fixture.sent(core::LiveMessageType::anchor_changed);
-  expect(anchors.size() == 2 &&
-             anchors.front().revision < anchors.back().revision &&
+  expect(anchors.size() == 2 && anchors.front().revision < anchors.back().revision &&
              anchors.back().final,
          "accepted anchors are stamped with increasing revisions");
 
@@ -667,8 +653,7 @@ void end_and_pending_sends() {
          "ending an active session reports that it was active");
   expect(fixture.sent_count() == before_end + 1 &&
              fixture.sent(core::LiveMessageType::end_edit).size() == 1 &&
-             fixture.sent(core::LiveMessageType::end_edit).front().edit_session ==
-                 session,
+             fixture.sent(core::LiveMessageType::end_edit).front().edit_session == session,
          "end_edit is sent only for the notified, active session");
   fixture.now += editor::LiveEditSession::live_profile_interval_ms;
   auto after_end = fixture.session.poll({});
@@ -680,8 +665,7 @@ void end_and_pending_sends() {
   fixture.authenticate();
   (void)fixture.session.request_begin(target, {}, 2000);
   const auto before_silent_end = fixture.sent_count();
-  expect(fixture.session.end(false),
-         "a silent end still retires the session");
+  expect(fixture.session.end(false), "a silent end still retires the session");
   expect(fixture.sent_count() == before_silent_end,
          "end_edit is not sent when the caller does not notify the daemon");
 }
@@ -709,8 +693,7 @@ void heartbeat_cadence_and_target_loss() {
   fixture.usable = false;
   fixture.now += editor::LiveEditSession::heartbeat_interval_ms;
   auto closed = fixture.session.poll({});
-  expect(closed.ended &&
-             closed.ended->reason == editor::LiveEditEndReason::target_closed &&
+  expect(closed.ended && closed.ended->reason == editor::LiveEditEndReason::target_closed &&
              !fixture.session.editing(),
          "a target that fails the predicate ends the session as closed");
 
@@ -725,8 +708,7 @@ void committed_publish_and_forwarding() {
   Fixture fixture;
   (void)fixture.session.poll({});
   const auto start = fixture.session.revision();
-  expect(!fixture.session.publish_committed("key", "{}") &&
-             fixture.session.revision() == start + 1,
+  expect(!fixture.session.publish_committed("key", "{}") && fixture.session.revision() == start + 1,
          "a commit while disconnected advances the revision without sending");
 
   fixture.authenticate();
@@ -745,40 +727,35 @@ void committed_publish_and_forwarding() {
   fixture.receive(acknowledgement);
   const auto step = fixture.session.poll({});
   expect(step.forwarded.size() == 3 &&
-              step.forwarded.front().type == core::LiveMessageType::runtime_status &&
-              step.forwarded[1].type == core::LiveMessageType::error &&
-              step.forwarded.back().type == core::LiveMessageType::acknowledgement &&
-              step.forwarded.back().revision == acknowledgement.revision,
-          "messages this session does not own, including acknowledgements, are forwarded in order");
+             step.forwarded.front().type == core::LiveMessageType::runtime_status &&
+             step.forwarded[1].type == core::LiveMessageType::error &&
+             step.forwarded.back().type == core::LiveMessageType::acknowledgement &&
+             step.forwarded.back().revision == acknowledgement.revision,
+         "messages this session does not own, including acknowledgements, are forwarded in order");
 
-  expect(!fixture.session.send_in_session({}) ,
+  expect(!fixture.session.send_in_session({}),
          "no session-scoped send exists without an active session");
   (void)fixture.session.request_begin(target, {}, 2000);
   const auto session = fixture.session.session_id();
   expect(fixture.session.send_in_session(
              {.type = core::LiveMessageType::select_panel, .panel_id = "p"}) &&
-             fixture.sent(core::LiveMessageType::select_panel).front().edit_session ==
-                 session,
+             fixture.sent(core::LiveMessageType::select_panel).front().edit_session == session,
          "a session-scoped send is stamped with the session and revision");
 }
 
 } // namespace
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(handshake_and_authentication),
-                 LAYERC_TEST_CASE(pending_target_and_disconnect),
-                 LAYERC_TEST_CASE(session_lifecycle_and_reconnect),
-                 LAYERC_TEST_CASE(anchor_ordering),
-                 LAYERC_TEST_CASE(unusable_anchors_are_dropped),
-                 LAYERC_TEST_CASE(daemon_ends_direct_drag),
-                 LAYERC_TEST_CASE(direct_drag_off_needs_confirmation),
-                 LAYERC_TEST_CASE(release_requires_matching_proof),
-                 LAYERC_TEST_CASE(superseded_session_keeps_its_release),
-                 LAYERC_TEST_CASE(release_needs_a_fresh_capable_connection),
-                 LAYERC_TEST_CASE(release_deadline_only_resets),
-                 LAYERC_TEST_CASE(failed_end_and_peer_exit),
-                 LAYERC_TEST_CASE(internal_retirement_notifies_layerd),
-                 LAYERC_TEST_CASE(release_moves_between_session_objects),
-                 LAYERC_TEST_CASE(session_ids_do_not_repeat_within_a_tick),
-                 LAYERC_TEST_CASE(end_and_pending_sends),
-                 LAYERC_TEST_CASE(heartbeat_cadence_and_target_loss),
-                 LAYERC_TEST_CASE(committed_publish_and_forwarding))
+LAYERC_TEST_MAIN(
+    LAYERC_TEST_CASE(handshake_and_authentication), LAYERC_TEST_CASE(pending_target_and_disconnect),
+    LAYERC_TEST_CASE(session_lifecycle_and_reconnect), LAYERC_TEST_CASE(anchor_ordering),
+    LAYERC_TEST_CASE(unusable_anchors_are_dropped), LAYERC_TEST_CASE(daemon_ends_direct_drag),
+    LAYERC_TEST_CASE(direct_drag_off_needs_confirmation),
+    LAYERC_TEST_CASE(release_requires_matching_proof),
+    LAYERC_TEST_CASE(superseded_session_keeps_its_release),
+    LAYERC_TEST_CASE(release_needs_a_fresh_capable_connection),
+    LAYERC_TEST_CASE(release_deadline_only_resets), LAYERC_TEST_CASE(failed_end_and_peer_exit),
+    LAYERC_TEST_CASE(internal_retirement_notifies_layerd),
+    LAYERC_TEST_CASE(release_moves_between_session_objects),
+    LAYERC_TEST_CASE(session_ids_do_not_repeat_within_a_tick),
+    LAYERC_TEST_CASE(end_and_pending_sends), LAYERC_TEST_CASE(heartbeat_cadence_and_target_loss),
+    LAYERC_TEST_CASE(committed_publish_and_forwarding))

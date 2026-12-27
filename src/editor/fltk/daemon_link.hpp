@@ -68,8 +68,7 @@ struct DaemonStatus {
 // Detected Tasks and placement scan X11 windows: in a Wayland session they
 // list XWayland clients only. The note says so and names LayerD's window
 // provider; empty on X11.
-[[nodiscard]] std::string wayland_scope_note(const DaemonStatus &status,
-                                             bool wayland_environment);
+[[nodiscard]] std::string wayland_scope_note(const DaemonStatus &status, bool wayland_environment);
 
 [[nodiscard]] DaemonStatus query_daemon_status();
 
@@ -112,8 +111,8 @@ struct DaemonCommandResult {
 
 [[nodiscard]] bool daemon_retry_supported() noexcept;
 [[nodiscard]] DaemonCommandResult request_visual_retry();
-[[nodiscard]] DaemonCommandResult request_automation_retry(
-    const std::filesystem::path &profile, std::string_view automation_id);
+[[nodiscard]] DaemonCommandResult request_automation_retry(const std::filesystem::path &profile,
+                                                           std::string_view automation_id);
 
 [[nodiscard]] std::pair<StatusKind, std::string>
 automation_retry_report(const DaemonCommandResult &result);
@@ -130,20 +129,18 @@ enum class SaveMode { manual, autosave };
 [[nodiscard]] StatusKind reload_kind(const ReloadResult &reload) noexcept;
 
 // What a change other than a save reports: `done` followed by the reload.
-[[nodiscard]] std::pair<StatusKind, std::string>
-change_report(std::string done, const ReloadResult &reload);
+[[nodiscard]] std::pair<StatusKind, std::string> change_report(std::string done,
+                                                               const ReloadResult &reload);
 
 // The StatusKind of the outcome save_report_text words, assigned here where
 // the commit and reload results are known.
 [[nodiscard]] StatusKind save_report_kind(const CommitOutcome &commit,
-                                          const std::optional<ReloadResult> &reload,
-                                          SaveMode mode);
+                                          const std::optional<ReloadResult> &reload, SaveMode mode);
 
 // A disk save and a runtime reload are distinct outcomes: the text reports
 // both, and a failed commit never claims a reload.
-[[nodiscard]] std::string
-save_report_text(const CommitOutcome &commit,
-                 const std::optional<ReloadResult> &reload,
-                 SaveMode mode = SaveMode::manual);
+[[nodiscard]] std::string save_report_text(const CommitOutcome &commit,
+                                           const std::optional<ReloadResult> &reload,
+                                           SaveMode mode = SaveMode::manual);
 
 } // namespace layerc::editor

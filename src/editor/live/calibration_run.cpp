@@ -26,8 +26,7 @@ struct WaitResult {
 // Keep the disabled parent responsive to paint and task messages while the
 // calibration window is open. Both deadlines use the monotonic tick counter.
 WaitResult wait_modally(const HANDLE process, const HANDLE request_finished,
-                        const std::atomic_bool &write_succeeded,
-                        const CalibrationPump &pump) {
+                        const std::atomic_bool &write_succeeded, const CalibrationPump &pump) {
   constexpr ULONGLONG request_timeout_ms = 5'000ULL;
   constexpr ULONGLONG calibration_timeout_ms = 30ULL * 60ULL * 1'000ULL;
   const ULONGLONG request_deadline = GetTickCount64() + request_timeout_ms;
@@ -35,20 +34,16 @@ WaitResult wait_modally(const HANDLE process, const HANDLE request_finished,
   WaitResult result;
   while (WaitForSingleObject(process, 0) == WAIT_TIMEOUT) {
     result.ui = pump(process, 50);
-    if (result.ui.cancel || result.ui.quit_code)
-      break;
+    if (result.ui.cancel || result.ui.quit_code) break;
     const ULONGLONG now = GetTickCount64();
     const DWORD request_state = WaitForSingleObject(request_finished, 0);
-    if (request_state == WAIT_OBJECT_0 &&
-        !write_succeeded.load(std::memory_order_acquire))
+    if (request_state == WAIT_OBJECT_0 && !write_succeeded.load(std::memory_order_acquire))
       result.request_failed = true;
     else if (request_state != WAIT_OBJECT_0 && now >= request_deadline)
       result.request_timed_out = true;
     else if (now >= calibration_deadline)
       result.session_timed_out = true;
-    if (result.request_failed || result.request_timed_out ||
-        result.session_timed_out)
-      break;
+    if (result.request_failed || result.request_timed_out || result.session_timed_out) break;
   }
   return result;
 }
@@ -61,8 +56,7 @@ CalibrationPump win32_message_pump() {
         WAIT_OBJECT_0 + 1) {
       MSG message{};
       while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE) {
-        if (message.message == WM_QUIT)
-          return {.quit_code = static_cast<int>(message.wParam)};
+        if (message.message == WM_QUIT) return {.quit_code = static_cast<int>(message.wParam)};
         TranslateMessage(&message);
         DispatchMessageW(&message);
       }
@@ -79,9 +73,10 @@ run_calibration_session(const HWND owner, const core::CalibrationRequest &reques
 }
 
 std::variant<layerc::core::CalibrationResponse, CalibrationFailure>
-detail::run_calibration_session_with_image(
-    const HWND owner, const layerc::core::CalibrationRequest &request,
-    const std::filesystem::path &child, const CalibrationPump &pump) {
+detail::run_calibration_session_with_image(const HWND owner,
+                                           const layerc::core::CalibrationRequest &request,
+                                           const std::filesystem::path &child,
+                                           const CalibrationPump &pump) {
   if (child.empty() || !std::filesystem::exists(child))
     return CalibrationFailure{CalibrationFailureKind::missing_image, {}};
 
@@ -104,17 +99,16 @@ detail::run_calibration_session_with_image(
   layerc::platform::HelperLaunchOptions options;
   options.inherited_handles = inherited;
   options.creation_flags = CREATE_UNICODE_ENVIRONMENT;
-  const auto command = layerc::platform::quote_command_argument(child.wstring()) +
-                       L" --request-pipe " +
-                       std::to_wstring(reinterpret_cast<std::uintptr_t>(request_read.get())) +
-                       L" --response-pipe " +
-                       std::to_wstring(reinterpret_cast<std::uintptr_t>(response_write.get()));
+  const auto command =
+      layerc::platform::quote_command_argument(child.wstring()) + L" --request-pipe " +
+      std::to_wstring(reinterpret_cast<std::uintptr_t>(request_read.get())) + L" --response-pipe " +
+      std::to_wstring(reinterpret_cast<std::uintptr_t>(response_write.get()));
   auto launched = layerc::platform::launch_bounded_helper(child, command, options);
-  if (const auto *failure =
-          std::get_if<layerc::platform::HelperLaunchError>(&launched)) {
+  if (const auto *failure = std::get_if<layerc::platform::HelperLaunchError>(&launched)) {
     return CalibrationFailure{failure->step == layerc::platform::HelperLaunchStep::attributes
                                   ? CalibrationFailureKind::channel
-                                  : CalibrationFailureKind::launch, {}};
+                                  : CalibrationFailureKind::launch,
+                              {}};
   }
   auto &helper = std::get<layerc::platform::BoundedHelper>(launched);
   request_read.reset();
@@ -132,25 +126,22 @@ detail::run_calibration_session_with_image(
   std::string write_error;
   std::thread io([&] {
     const bool wrote = layerc::platform::write_framed_pipe(
-        request_write.get(), payload, layerc::core::max_calibration_packet_bytes,
-        write_error);
+        request_write.get(), payload, layerc::core::max_calibration_packet_bytes, write_error);
     write_succeeded.store(wrote, std::memory_order_release);
     SetEvent(request_finished.get());
     if (wrote)
-      response = layerc::platform::read_framed_pipe(
-          response_read.get(), layerc::core::max_calibration_packet_bytes);
+      response = layerc::platform::read_framed_pipe(response_read.get(),
+                                                    layerc::core::max_calibration_packet_bytes);
     SetEvent(io_finished.get());
   });
 
   const bool owner_was_valid = IsWindow(owner) != FALSE;
   const bool owner_was_enabled = owner_was_valid && IsWindowEnabled(owner) != FALSE;
-  if (owner_was_valid)
-    EnableWindow(owner, FALSE);
-  const auto wait = wait_modally(helper.process.get(), request_finished.get(),
-                                write_succeeded, pump);
+  if (owner_was_valid) EnableWindow(owner, FALSE);
+  const auto wait =
+      wait_modally(helper.process.get(), request_finished.get(), write_succeeded, pump);
   const bool cancelled = wait.ui.cancel || wait.ui.quit_code.has_value();
-  if (cancelled || wait.request_failed || wait.request_timed_out ||
-      wait.session_timed_out)
+  if (cancelled || wait.request_failed || wait.request_timed_out || wait.session_timed_out)
     helper.terminate(cancelled ? ERROR_CANCELLED : WAIT_TIMEOUT);
   if (WaitForSingleObject(io_finished.get(), 2'000) != WAIT_OBJECT_0) {
     // Stop every Job-owned pipe peer before cancelling: cancellation can race
@@ -164,16 +155,14 @@ detail::run_calibration_session_with_image(
   response_read.reset();
   if (owner_was_valid && IsWindow(owner) != FALSE) {
     EnableWindow(owner, owner_was_enabled ? TRUE : FALSE);
-    if (!cancelled && owner_was_enabled)
-      SetForegroundWindow(owner);
+    if (!cancelled && owner_was_enabled) SetForegroundWindow(owner);
   }
   if (wait.ui.quit_code) {
     // Only the outer application loop owns shutdown. Repost after the helper
     // and the owned I/O thread have completed, including the original code.
     PostQuitMessage(*wait.ui.quit_code);
   }
-  if (cancelled)
-    return CalibrationFailure{CalibrationFailureKind::cancelled, {}};
+  if (cancelled) return CalibrationFailure{CalibrationFailureKind::cancelled, {}};
 
   if (wait.request_timed_out)
     return CalibrationFailure{CalibrationFailureKind::request_timeout, {}};
@@ -181,22 +170,17 @@ detail::run_calibration_session_with_image(
     return CalibrationFailure{CalibrationFailureKind::session_timeout, {}};
   if (wait.request_failed || !write_succeeded.load(std::memory_order_acquire))
     return CalibrationFailure{CalibrationFailureKind::write, std::move(write_error)};
-  if (!response)
-    return CalibrationFailure{CalibrationFailureKind::read, std::move(response.error)};
+  if (!response) return CalibrationFailure{CalibrationFailureKind::read, std::move(response.error)};
   auto decoded = layerc::core::decode_calibration_response(response.payload);
-  if (const auto *invalid =
-          std::get_if<layerc::core::CalibrationProtocolError>(&decoded))
-    return CalibrationFailure{CalibrationFailureKind::invalid_response,
-                              invalid->message};
+  if (const auto *invalid = std::get_if<layerc::core::CalibrationProtocolError>(&decoded))
+    return CalibrationFailure{CalibrationFailureKind::invalid_response, invalid->message};
   auto result = std::get<layerc::core::CalibrationResponse>(std::move(decoded));
   if (!result.error.empty())
-    return CalibrationFailure{CalibrationFailureKind::failed_response,
-                              std::move(result.error)};
+    return CalibrationFailure{CalibrationFailureKind::failed_response, std::move(result.error)};
   return result;
 }
 
-std::optional<CalibrationFailureText>
-calibration_failure_text(const CalibrationFailure &failure) {
+std::optional<CalibrationFailureText> calibration_failure_text(const CalibrationFailure &failure) {
   CalibrationFailureText text{.title = "Calibration unavailable", .message = {}};
   switch (failure.kind) {
   case CalibrationFailureKind::cancelled:
@@ -205,7 +189,8 @@ calibration_failure_text(const CalibrationFailure &failure) {
     text.message = "layercal.exe is missing beside LayerC Editor.";
     break;
   case CalibrationFailureKind::channel:
-    text.message = "Could not create the private calibration channel or restrict its handle inheritance.";
+    text.message =
+        "Could not create the private calibration channel or restrict its handle inheritance.";
     break;
   case CalibrationFailureKind::launch:
     text.message = "Could not start layercal.exe inside its bounded Job.";
@@ -215,11 +200,14 @@ calibration_failure_text(const CalibrationFailure &failure) {
     break;
   case CalibrationFailureKind::request_timeout:
     text.title = "Calibration channel timed out";
-    text.message = "LayerC Calibration did not begin reading its bounded request within five seconds and was stopped. The editor remained responsive and no calibration changes were applied.";
+    text.message =
+        "LayerC Calibration did not begin reading its bounded request within five seconds and was "
+        "stopped. The editor remained responsive and no calibration changes were applied.";
     break;
   case CalibrationFailureKind::session_timeout:
     text.title = "Calibration timed out";
-    text.message = "LayerC Calibration exceeded the 30-minute safety limit and was stopped. No calibration changes were applied.";
+    text.message = "LayerC Calibration exceeded the 30-minute safety limit and was stopped. No "
+                   "calibration changes were applied.";
     break;
   case CalibrationFailureKind::write:
     text.title = "Calibration channel failed";

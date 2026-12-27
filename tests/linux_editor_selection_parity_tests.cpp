@@ -265,7 +265,8 @@ void list_rows_describe_their_contents() {
              "Dash" + dot + "6.5 s" + dot + editor::token_label(key(0x2A), profile) + " + " +
                  editor::token_label(key(0x2E), profile) + " or Mouse button 4",
          "a cooldown row lists a chord and every other binding");
-  std::erase_if(profile.bindings, [](const auto &binding) { return binding.cooldown_id == "dash"; });
+  std::erase_if(profile.bindings,
+                [](const auto &binding) { return binding.cooldown_id == "dash"; });
   expect(editor::cooldown_row_text(profile.cooldowns[0], profile) == "Dash" + dot + "6.5 s",
          "an unbound cooldown shows no keys");
 
@@ -289,7 +290,8 @@ void list_rows_describe_their_contents() {
   expect(editor::panel_row_text(panel, profile) == "Items" + dot + "Block",
          "a panel of items lists the cooldowns among them");
   panel.items = std::vector{counter};
-  expect(editor::panel_row_text(panel, profile) == "Items", "a panel without cooldowns has its name");
+  expect(editor::panel_row_text(panel, profile) == "Items",
+         "a panel without cooldowns has its name");
 
   const SampleFixture fixture;
   editor::EditorApp app = idle_app();
@@ -307,8 +309,8 @@ void list_rows_describe_their_contents() {
 
 #ifdef _WIN32
 std::string native_key_name(const std::uint16_t code) {
-  const LONG data = static_cast<LONG>((code & 0xFFU) << 16U) |
-                    ((code & 0xE000U) != 0 ? (1L << 24) : 0L);
+  const LONG data =
+      static_cast<LONG>((code & 0xFFU) << 16U) | ((code & 0xE000U) != 0 ? (1L << 24) : 0L);
   std::array<wchar_t, 128> name{};
   const int length = GetKeyNameTextW(data, name.data(), static_cast<int>(name.size()));
   if (length <= 0) return {};
@@ -320,7 +322,9 @@ std::string native_key_name(const std::uint16_t code) {
 // Finding 5.
 void key_names_follow_the_layout() {
   const auto profile = sample_profile();
-  const auto label = [&](const std::uint16_t code) { return editor::token_label(key(code), profile); };
+  const auto label = [&](const std::uint16_t code) {
+    return editor::token_label(key(code), profile);
+  };
   bool named = true, native = true, complete = true;
   for (unsigned low = 1; low < 0x80; ++low)
     for (const unsigned prefix : {0U, 0xE000U}) {
@@ -346,7 +350,8 @@ void key_names_follow_the_layout() {
   const SampleFixture fixture;
   editor::EditorApp app = idle_app();
   if (!open_sample(app)) return;
-  expect(Access::binding_output(app)->value() == label(0x12), "the Binding field shows the same name");
+  expect(Access::binding_output(app)->value() == label(0x12),
+         "the Binding field shows the same name");
   Access::window(app).hide();
 }
 
@@ -354,8 +359,8 @@ void key_names_follow_the_layout() {
 void binding_tooltip_has_the_scan_codes() {
   constexpr std::string_view unbound = "Capture key records the key or chord.";
   auto profile = sample_profile();
-  profile.bindings.front().chord.tokens = {key(0xE01D), key(0x2E),
-                                           {core::InputDevice::mouse, 4, 0}};
+  profile.bindings.front().chord.tokens = {
+      key(0xE01D), key(0x2E), {core::InputDevice::mouse, 4, 0}};
   editor::add_binding(profile, "dash", core::InputChord{{key(0x12)}});
   const auto line = [&](const std::uint16_t code, const std::string &digits) {
     return editor::token_label(key(code), profile) + ": scan code " + digits;
@@ -363,7 +368,8 @@ void binding_tooltip_has_the_scan_codes() {
   expect(editor::binding_codes_text(profile, "dash") ==
              line(0xE01D, "0xE01D") + "\n" + line(0x2E, "0x002E") + "\n" + line(0x12, "0x0012"),
          "every bound key of the cooldown has a line with its scan code");
-  std::erase_if(profile.bindings, [](const auto &binding) { return binding.cooldown_id == "dash"; });
+  std::erase_if(profile.bindings,
+                [](const auto &binding) { return binding.cooldown_id == "dash"; });
   expect(editor::binding_codes_text(profile, "dash") == unbound,
          "an unbound cooldown says how to bind it");
   editor::add_binding(profile, "dash", core::InputChord{{{core::InputDevice::mouse, 4, 0}}});
@@ -389,7 +395,9 @@ bool store_two_profiles() {
     profile.id = name == "Alpha" ? "alpha" : "beta";
     profile.name = name;
     stored = platform::write_profile_file(platform::profile_directory() / (profile.id + ".json"),
-                                          core::serialize_profile_json(profile)).ok() && stored;
+                                          core::serialize_profile_json(profile))
+                 .ok() &&
+             stored;
   }
   return expect(stored, "store two private profiles");
 }
@@ -401,7 +409,9 @@ void unsaved_draft_has_a_row_and_a_title() {
   editor::EditorApp app = idle_app();
   show(app);
   auto *list = Access::profiles(app);
-  const auto marked = [](const std::string &text) { return text.find("(unsaved)") != std::string::npos; };
+  const auto marked = [](const std::string &text) {
+    return text.find("(unsaved)") != std::string::npos;
+  };
   const auto stored_title = title_of(app);
   expect(list->size() == 2 && !marked(row_text(list, 1)) && !marked(row_text(list, 2)) &&
              !marked(stored_title),
@@ -449,8 +459,10 @@ void delete_in_the_list_discards_the_draft() {
   show(app);
   auto *list = Access::profiles(app);
   const auto remove = [&] {
-    if constexpr (editor::windows_editor_keys) (void)press(*list, FL_Delete);
-    else app.command(Command::delete_profile);
+    if constexpr (editor::windows_editor_keys)
+      (void)press(*list, FL_Delete);
+    else
+      app.command(Command::delete_profile);
   };
   const auto discarded = [&] {
     return app.session.has_document() && !app.session.is_draft() && list->size() == 2 &&
@@ -531,7 +543,8 @@ void empty_application_field_shows_a_hint() {
   Fl::focus(Access::profiles(app)); // no caret or focus ring in the fields
   name->value("");
   const int blank = ink_width(*name);
-  expect(blank == 0, "an ordinary empty field paints no text, not " + std::to_string(blank) + " px");
+  expect(blank == 0,
+         "an ordinary empty field paints no text, not " + std::to_string(blank) + " px");
   const int empty = ink_width(*application);
   // Wide letters: a narrow one can lie inside the margin that ink_width skips.
   name->value("mm");
@@ -584,7 +597,8 @@ void preview_takes_the_last_windows_shape() {
   expect(edit_game([](core::GameMatch &match) {
            match.executable_name = "other.exe";
            match.executable_path.clear();
-         }) && !app.preview_target() && steps_are(1920, 1080),
+         }) &&
+             !app.preview_target() && steps_are(1920, 1080),
          "a window that no longer matches the profile is not used");
   expect(edit_game([](core::GameMatch &match) { match.executable_name = "game.exe"; }) &&
              steps_are(800, 600),
@@ -648,7 +662,8 @@ void preview_follows_every_scan() {
   };
   editor::TasksWindow chooser(std::move(actions));
   chooser.show("Several windows match", editor::TaskRequest::position);
-  expect(scans == 1 && seen == windows, "a chooser that lists matches only still reports every window");
+  expect(scans == 1 && seen == windows,
+         "a chooser that lists matches only still reports every window");
   fault = "no display";
   chooser.refresh();
   expect(scans == 1, "a failed scan does not forget the known windows");
@@ -674,9 +689,11 @@ void new_panel_selection_brings_its_cooldown() {
                     app.selected_panel() == "first" && Access::selected_cooldown_id(app) == "dash",
                 "a wide window shows the preview, with the first panel and its cooldown selected"))
       return;
-    const auto frame = editor::preview_corner(preview.x(), preview.y(), preview.w(), preview.h(), 1920,
-                                              1080, editor::kit::metric(editor::kit::Metric::margin),
-                                              Access::preview_strip_height(app)).frame;
+    const auto frame =
+        editor::preview_corner(preview.x(), preview.y(), preview.w(), preview.h(), 1920, 1080,
+                               editor::kit::metric(editor::kit::Metric::margin),
+                               Access::preview_strip_height(app))
+            .frame;
     const auto &second = app.session.document().profile().panels[1];
     const auto centre = editor::placed_origin(frame, second.anchor_x, second.anchor_y, 0, 0);
     const int old_x = Fl::e_x, old_y = Fl::e_y;
@@ -707,16 +724,19 @@ void empty_list_hint_goes_with_the_first_row() {
   if (!open_sample(app)) return;
   using Context = editor::EditorMenuContext;
   const std::array<std::pair<Fl_Hold_Browser *, Context>, 3> lists{
-      {{Access::cooldowns(app), Context::cooldowns}, {Access::panels(app), Context::panels},
+      {{Access::cooldowns(app), Context::cooldowns},
+       {Access::panels(app), Context::panels},
        {Access::bindings(app), Context::bindings}}};
   const auto hints = [&](const bool expected) {
     return std::ranges::all_of(lists, [&](const auto &entry) {
       const char *tip = entry.first->tooltip();
-      return expected ? tip && std::string_view(tip) == editor::editor_empty_state(entry.second).hint
-                      : tip == nullptr && entry.first->size() > 0;
+      return expected
+                 ? tip && std::string_view(tip) == editor::editor_empty_state(entry.second).hint
+                 : tip == nullptr && entry.first->size() > 0;
     });
   };
-  expect(hints(false) && !Access::profiles(app)->tooltip(), "a list with rows has no hint on filling it");
+  expect(hints(false) && !Access::profiles(app)->tooltip(),
+         "a list with rows has no hint on filling it");
   app.session.close_document();
   app.refresh();
   expect(hints(true) && !Access::profiles(app)->tooltip(), "an emptied list says how to fill it");
@@ -735,7 +755,8 @@ void calibrate_saves_first() {
     return disk && disk->cooldowns.front().duration == core::Milliseconds(7500) &&
            !Access::autosave_pending(app) && !app.session.has_unsaved_changes();
   };
-  if (!expect(Access::autosave_pending(app) && !saved(), "the typed duration waits for autosave")) return;
+  if (!expect(Access::autosave_pending(app) && !saved(), "the typed duration waits for autosave"))
+    return;
   auto &calibrate = visual_control<Fl_Button>(app, "Calibrate...");
   // Tried again while calibration waits for an answer.
   const auto second_start_refused = [&] {

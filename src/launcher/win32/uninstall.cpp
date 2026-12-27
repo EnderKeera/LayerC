@@ -32,8 +32,7 @@ constexpr wchar_t cleanup_variable[] = L"LAYERC_UNINSTALL_FOLDER";
 
 [[nodiscard]] bool real_directory(const fs::path &path) {
   const DWORD attributes = GetFileAttributesW(path.c_str());
-  return attributes != INVALID_FILE_ATTRIBUTES &&
-         (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
+  return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
          (attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0;
 }
 
@@ -42,9 +41,12 @@ constexpr wchar_t cleanup_variable[] = L"LAYERC_UNINSTALL_FOLDER";
   const DWORD attributes = GetFileAttributesW(path.c_str());
   if (attributes != INVALID_FILE_ATTRIBUTES) {
     std::error_code ignored;
-    if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) fs::remove_all(path, ignored);
-    else if ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) RemoveDirectoryW(path.c_str());
-    else DeleteFileW(path.c_str());
+    if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0)
+      fs::remove_all(path, ignored);
+    else if ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+      RemoveDirectoryW(path.c_str());
+    else
+      DeleteFileW(path.c_str());
   }
   return path_absent(path);
 }
@@ -62,8 +64,8 @@ template <typename Action>
 [[nodiscard]] StepOutcome remove_path(const fs::path &path, const RetryPolicy &retry) {
   if (path_absent(path)) return StepOutcome::already_absent;
   const DWORD attributes = GetFileAttributesW(path.c_str());
-  const bool link = attributes != INVALID_FILE_ATTRIBUTES &&
-                    (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+  const bool link =
+      attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
   if (!with_retry(retry, [&] { return remove_tree(path); })) return StepOutcome::failed;
   return link ? StepOutcome::link_removed : StepOutcome::done;
 }
@@ -83,8 +85,8 @@ template <typename Action>
 [[nodiscard]] StepOutcome remove_registry_value(const std::wstring &path,
                                                 const std::wstring &value) {
   const auto gone = [&] {
-    return missing(RegGetValueW(HKEY_CURRENT_USER, path.c_str(), value.c_str(), RRF_RT_ANY,
-                                nullptr, nullptr, nullptr));
+    return missing(RegGetValueW(HKEY_CURRENT_USER, path.c_str(), value.c_str(), RRF_RT_ANY, nullptr,
+                                nullptr, nullptr));
   };
   if (gone()) return StepOutcome::already_absent;
   (void)RegDeleteKeyValueW(HKEY_CURRENT_USER, path.c_str(), value.c_str());
@@ -106,8 +108,7 @@ template <typename Action>
   return name;
 }
 
-[[nodiscard]] bool unique_name_after(const std::wstring_view name,
-                                     const std::wstring_view prefix) {
+[[nodiscard]] bool unique_name_after(const std::wstring_view name, const std::wstring_view prefix) {
   return name.size() == prefix.size() + unique_length && name.starts_with(prefix) &&
          name.find_first_not_of(L"0123456789abcdef", prefix.size()) == std::wstring_view::npos;
 }
@@ -190,19 +191,18 @@ template <typename Action>
 
 } // namespace
 
-std::vector<UninstallStep> remove_user_entries(const RegistryKeys &keys,
-                                               const InstallPaths &paths, const bool purge,
-                                               const RetryPolicy &retry) {
+std::vector<UninstallStep> remove_user_entries(const RegistryKeys &keys, const InstallPaths &paths,
+                                               const bool purge, const RetryPolicy &retry) {
   std::vector<UninstallStep> steps;
-  steps.push_back({L"Start menu shortcut: " + paths.shortcut.wstring(),
-                   remove_path(paths.shortcut, retry)});
-  steps.push_back({L"Automatic start with Windows",
-                   remove_registry_value(keys.run, keys.run_value)});
+  steps.push_back(
+      {L"Start menu shortcut: " + paths.shortcut.wstring(), remove_path(paths.shortcut, retry)});
+  steps.push_back(
+      {L"Automatic start with Windows", remove_registry_value(keys.run, keys.run_value)});
   if (purge) {
-    steps.push_back({L"Profiles and data: " + paths.data_root.wstring(),
-                     remove_path(paths.data_root, retry)});
-    steps.push_back({L"Settings: HKEY_CURRENT_USER\\" + keys.settings,
-                     remove_registry_tree(keys.settings)});
+    steps.push_back(
+        {L"Profiles and data: " + paths.data_root.wstring(), remove_path(paths.data_root, retry)});
+    steps.push_back(
+        {L"Settings: HKEY_CURRENT_USER\\" + keys.settings, remove_registry_tree(keys.settings)});
   }
   return steps;
 }
@@ -227,8 +227,7 @@ ProgramRemoval remove_program(platform::OwnedHandle instance, const RegistryKeys
   // From here on a new installation may use the install folder again.
   if (instance.valid()) (void)ReleaseMutex(instance.get());
   instance.reset();
-  result.files =
-      detached.empty() ? StepOutcome::already_absent : remove_path(detached, retry);
+  result.files = detached.empty() ? StepOutcome::already_absent : remove_path(detached, retry);
   if (result.files == StepOutcome::failed) result.leftover = std::move(detached);
   return result;
 }
@@ -260,8 +259,7 @@ void reap_detached_roots(const fs::path &root) {
   std::error_code error;
   for (fs::directory_iterator it(root.parent_path(), error), end; !error && it != end;
        it.increment(error))
-    if (unique_name_after(it->path().filename().wstring(), prefix) &&
-        real_directory(it->path()))
+    if (unique_name_after(it->path().filename().wstring(), prefix) && real_directory(it->path()))
       stale.push_back(it->path());
   for (const auto &folder : stale) (void)remove_tree(folder);
 }
@@ -278,8 +276,8 @@ bool start_uninstall_helper(const fs::path &self, const fs::path &temp_root,
   if (!fs::create_directory(folder, error)) return false;
   const auto helper = folder / L"layerc.exe";
   const auto mutex = inheritable_copy(instance, 0, DUPLICATE_SAME_ACCESS);
-  const auto parent = inheritable_copy(GetCurrentProcess(),
-                                       SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0);
+  const auto parent =
+      inheritable_copy(GetCurrentProcess(), SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0);
   if (mutex.valid() && parent.valid() &&
       copy_launcher(self, helper).outcome == LauncherCopy::copied) {
     auto command = quoted(helper) + L" ";
@@ -326,9 +324,9 @@ bool retire_helper_folder(const fs::path &folder, const fs::path &temp_root) {
   const auto shell = system / L"cmd.exe";
   const auto pause = quoted(system / L"timeout.exe") + L" /t 1 /nobreak >nul";
   const std::wstring variable = std::wstring(L"\"!") + cleanup_variable + L"!\"";
-  const auto command = quoted(shell) + L" /d /v:on /s /c \"for /l %i in (1,1,30) do @(rmdir /s /q " +
-                       variable + L" 2>nul & if not exist " + variable + L" (exit 0) else (" +
-                       pause + L"))\"";
+  const auto command = quoted(shell) +
+                       L" /d /v:on /s /c \"for /l %i in (1,1,30) do @(rmdir /s /q " + variable +
+                       L" 2>nul & if not exist " + variable + L" (exit 0) else (" + pause + L"))\"";
   if (SetEnvironmentVariableW(cleanup_variable, folder.c_str()) == FALSE) return false;
   const bool started = start_detached(shell, command, {}, CREATE_NO_WINDOW);
   SetEnvironmentVariableW(cleanup_variable, nullptr);

@@ -54,8 +54,16 @@ def check(deb: Path, version: str, editor: bool) -> dict[str, object]:
     failures: list[str] = []
     fields = {
         name: run("dpkg-deb", "-f", str(deb), name).strip()
-        for name in ("Package", "Version", "Architecture", "Depends", "Recommends",
-                     "Installed-Size", "Maintainer", "Description")
+        for name in (
+            "Package",
+            "Version",
+            "Architecture",
+            "Depends",
+            "Recommends",
+            "Installed-Size",
+            "Maintainer",
+            "Description",
+        )
     }
     if "installer created using CPack" in fields["Description"]:
         failures.append("Description is CPack's generic placeholder")
@@ -68,8 +76,11 @@ def check(deb: Path, version: str, editor: bool) -> dict[str, object]:
     if editor:
         if not any(item.split()[0] in BRIDGE_RUNTIMES for item in depends):
             failures.append("Depends lacks the sd-bus runtime of the AT-SPI bridge")
-        failures += [f"Depends names retired {item}" for item in depends
-                     if item.split()[0].startswith(RETIRED_ACCESSIBILITY)]
+        failures += [
+            f"Depends names retired {item}"
+            for item in depends
+            if item.split()[0].startswith(RETIRED_ACCESSIBILITY)
+        ]
         if ACCESSIBILITY_BUS not in (item.split()[0] for item in recommends):
             failures.append(f"Recommends lacks {ACCESSIBILITY_BUS}")
         if not any(item.startswith("libfltk1.4") for item in depends):
@@ -82,10 +93,14 @@ def check(deb: Path, version: str, editor: bool) -> dict[str, object]:
         if editor:
             expected += EDITOR_FILES
         failures += [f"payload lacks /{path}" for path in expected if not (root / path).is_file()]
-        failures += [f"notice /{path} is empty" for path in NOTICES
-                     if (root / path).is_file() and (root / path).stat().st_size == 0]
+        failures += [
+            f"notice /{path} is empty"
+            for path in NOTICES
+            if (root / path).is_file() and (root / path).stat().st_size == 0
+        ]
         outside = sorted(
-            str(path.relative_to(root)) for path in root.rglob("*")
+            str(path.relative_to(root))
+            for path in root.rglob("*")
             if not path.is_dir() and path.relative_to(root).parts[0] != "usr"
         )
         failures += [f"payload installs /{path} outside /usr" for path in outside]
@@ -99,10 +114,11 @@ def check(deb: Path, version: str, editor: bool) -> dict[str, object]:
         validation: dict[str, str] = {}
         if editor and not failures:
             for name, command in (
-                ("desktop-file-validate",
-                 ["desktop-file-validate", str(root / EDITOR_FILES[1])]),
-                ("appstreamcli",
-                 ["appstreamcli", "validate", "--no-net", str(root / EDITOR_FILES[2])]),
+                ("desktop-file-validate", ["desktop-file-validate", str(root / EDITOR_FILES[1])]),
+                (
+                    "appstreamcli",
+                    ["appstreamcli", "validate", "--no-net", str(root / EDITOR_FILES[2])],
+                ),
             ):
                 result = subprocess.run(command, capture_output=True, text=True)
                 validation[name] = (result.stdout + result.stderr).strip()

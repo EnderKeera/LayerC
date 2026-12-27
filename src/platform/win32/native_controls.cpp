@@ -25,17 +25,14 @@ struct FieldPalette {
 const FieldPalette field_palette = [] {
   const EditorAppearanceOverrides none{};
   return FieldPalette{
-      .field = native_theme_colors(EditorTheme::copper, 0,
-                                   EditorControlRole::edit, none),
-      .disabled_fill = native_theme_colors(EditorTheme::copper, 0,
-                                           EditorControlRole::toolbar, none)
-                           .fill,
+      .field = native_theme_colors(EditorTheme::copper, 0, EditorControlRole::edit, none),
+      .disabled_fill =
+          native_theme_colors(EditorTheme::copper, 0, EditorControlRole::toolbar, none).fill,
   };
 }();
 
-LRESULT CALLBACK hover_subclass(const HWND window, const UINT message,
-                                const WPARAM wparam, const LPARAM lparam,
-                                const UINT_PTR id, const DWORD_PTR hot) {
+LRESULT CALLBACK hover_subclass(const HWND window, const UINT message, const WPARAM wparam,
+                                const LPARAM lparam, const UINT_PTR id, const DWORD_PTR hot) {
   switch (message) {
   case WM_MOUSEMOVE:
     if (hot == 0) {
@@ -68,18 +65,14 @@ void paint_flat_frame(const HWND window) {
   const LONG_PTR ex_style = GetWindowLongPtrW(window, GWL_EXSTYLE);
   const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
   int thickness = 0;
-  if ((ex_style & WS_EX_CLIENTEDGE) != 0)
-    thickness += GetSystemMetrics(SM_CXEDGE);
-  if ((style & WS_BORDER) != 0)
-    thickness += GetSystemMetrics(SM_CXBORDER);
-  if (thickness == 0)
-    return;
+  if ((ex_style & WS_EX_CLIENTEDGE) != 0) thickness += GetSystemMetrics(SM_CXEDGE);
+  if ((style & WS_BORDER) != 0) thickness += GetSystemMetrics(SM_CXBORDER);
+  if (thickness == 0) return;
   const auto &palette = field_palette.field;
   const bool focused = GetFocus() == window;
   const bool enabled = IsWindowEnabled(window) != FALSE;
   const HDC dc = GetWindowDC(window);
-  if (dc == nullptr)
-    return;
+  if (dc == nullptr) return;
   // The whole non-client band (the edge, plus a centered edit's padding) in
   // the control's own background, then the outer 1 px role border.
   RECT client{};
@@ -91,24 +84,22 @@ void paint_flat_frame(const HWND window) {
   const int saved = SaveDC(dc);
   ExcludeClipRect(dc, client.left, client.top, client.right, client.bottom);
   // Scroll bars live in the same band and keep their own drawing.
-  for (const LONG bar : {static_cast<LONG>(OBJID_VSCROLL),
-                         static_cast<LONG>(OBJID_HSCROLL)}) {
+  for (const LONG bar : {static_cast<LONG>(OBJID_VSCROLL), static_cast<LONG>(OBJID_HSCROLL)}) {
     SCROLLBARINFO info{};
     info.cbSize = sizeof(info);
     if (GetScrollBarInfo(window, bar, &info) == FALSE ||
         (info.rgstate[0] & (STATE_SYSTEM_INVISIBLE | STATE_SYSTEM_OFFSCREEN)) != 0)
       continue;
     OffsetRect(&info.rcScrollBar, -window_rect.left, -window_rect.top);
-    ExcludeClipRect(dc, info.rcScrollBar.left, info.rcScrollBar.top,
-                    info.rcScrollBar.right, info.rcScrollBar.bottom);
+    ExcludeClipRect(dc, info.rcScrollBar.left, info.rcScrollBar.top, info.rcScrollBar.right,
+                    info.rcScrollBar.bottom);
   }
   HBRUSH background = nullptr;
   if (window_class(window) == L"Edit") {
     const bool read_only = (style & ES_READONLY) != 0;
-    background = reinterpret_cast<HBRUSH>(SendMessageW(
-        GetParent(window),
-        enabled && !read_only ? WM_CTLCOLOREDIT : WM_CTLCOLORSTATIC,
-        reinterpret_cast<WPARAM>(dc), reinterpret_cast<LPARAM>(window)));
+    background = reinterpret_cast<HBRUSH>(
+        SendMessageW(GetParent(window), enabled && !read_only ? WM_CTLCOLOREDIT : WM_CTLCOLORSTATIC,
+                     reinterpret_cast<WPARAM>(dc), reinterpret_cast<LPARAM>(window)));
   }
   if (background != nullptr)
     FillRect(dc, &bounds, background);
@@ -133,11 +124,9 @@ bool single_line_edit(const HWND window) {
 // the client to one text line so the text sits centered in the taller
 // control, like the buttons and drop-down lists beside it.
 void center_edit_client(const HWND window, RECT &client) {
-  const auto font =
-      reinterpret_cast<HFONT>(SendMessageW(window, WM_GETFONT, 0, 0));
+  const auto font = reinterpret_cast<HFONT>(SendMessageW(window, WM_GETFONT, 0, 0));
   const HDC dc = GetDC(window);
-  if (dc == nullptr)
-    return;
+  if (dc == nullptr) return;
   const HGDIOBJ previous =
       SelectObject(dc, font != nullptr ? font : GetStockObject(DEFAULT_GUI_FONT));
   TEXTMETRICW metrics{};
@@ -145,20 +134,17 @@ void center_edit_client(const HWND window, RECT &client) {
   SelectObject(dc, previous);
   ReleaseDC(window, dc);
   const int available = client.bottom - client.top;
-  if (!measured || available <= metrics.tmHeight)
-    return;
+  if (!measured || available <= metrics.tmHeight) return;
   client.top += (available - metrics.tmHeight) / 2;
   client.bottom = client.top + metrics.tmHeight;
 }
 
-LRESULT CALLBACK frame_subclass(const HWND window, const UINT message,
-                                const WPARAM wparam, const LPARAM lparam,
-                                const UINT_PTR id, DWORD_PTR) {
+LRESULT CALLBACK frame_subclass(const HWND window, const UINT message, const WPARAM wparam,
+                                const LPARAM lparam, const UINT_PTR id, DWORD_PTR) {
   switch (message) {
   case WM_NCCALCSIZE: {
     const LRESULT result = DefSubclassProc(window, message, wparam, lparam);
-    if (single_line_edit(window))
-      center_edit_client(window, *reinterpret_cast<RECT *>(lparam));
+    if (single_line_edit(window)) center_edit_client(window, *reinterpret_cast<RECT *>(lparam));
     return result;
   }
   case WM_NCHITTEST: {
@@ -170,8 +156,7 @@ LRESULT CALLBACK frame_subclass(const HWND window, const UINT message,
     const LRESULT result = DefSubclassProc(window, message, wparam, lparam);
     if (single_line_edit(window))
       SetWindowPos(window, nullptr, 0, 0, 0, 0,
-                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
-                       SWP_FRAMECHANGED);
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     return result;
   }
   case WM_NCPAINT: {
@@ -183,8 +168,7 @@ LRESULT CALLBACK frame_subclass(const HWND window, const UINT message,
   case WM_KILLFOCUS:
   case WM_ENABLE: {
     const LRESULT result = DefSubclassProc(window, message, wparam, lparam);
-    RedrawWindow(window, nullptr, nullptr,
-                 RDW_FRAME | RDW_INVALIDATE | RDW_NOCHILDREN);
+    RedrawWindow(window, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE | RDW_NOCHILDREN);
     return result;
   }
   case WM_NCDESTROY:
@@ -217,7 +201,7 @@ void paint_flat_combo(const HWND combo, const HDC dc, const bool hot) {
   else
     // A contrast theme keeps the hover fill and outlines it instead.
     frame_solid_rect(dc, client,
-                     !enabled ? palette.divider
+                     !enabled                       ? palette.divider
                      : palette.high_contrast && hot ? palette.accent
                                                     : palette.border);
   const COLORREF ink = enabled ? palette.text : palette.disabled;
@@ -236,41 +220,32 @@ void paint_flat_combo(const HWND combo, const HDC dc, const bool hot) {
   DeleteObject(pen);
 
   const LRESULT selected = SendMessageW(combo, CB_GETCURSEL, 0, 0);
-  if (selected == CB_ERR)
-    return;
-  const LRESULT length = SendMessageW(combo, CB_GETLBTEXTLEN,
-                                      static_cast<WPARAM>(selected), 0);
-  if (length == CB_ERR || length <= 0)
-    return;
+  if (selected == CB_ERR) return;
+  const LRESULT length = SendMessageW(combo, CB_GETLBTEXTLEN, static_cast<WPARAM>(selected), 0);
+  if (length == CB_ERR || length <= 0) return;
   std::wstring text(static_cast<std::size_t>(length) + 1U, L'\0');
   SendMessageW(combo, CB_GETLBTEXT, static_cast<WPARAM>(selected),
                reinterpret_cast<LPARAM>(text.data()));
   text.resize(static_cast<std::size_t>(length));
-  RECT text_rect{client.left + MulDiv(8, dpi, 96), client.top,
-                 client.right - chevron_width, client.bottom};
+  RECT text_rect{client.left + MulDiv(8, dpi, 96), client.top, client.right - chevron_width,
+                 client.bottom};
   SetBkMode(dc, TRANSPARENT);
   SetTextColor(dc, ink);
-  const auto font =
-      reinterpret_cast<HFONT>(SendMessageW(combo, WM_GETFONT, 0, 0));
-  const HGDIOBJ previous_font =
-      font != nullptr ? SelectObject(dc, font) : nullptr;
+  const auto font = reinterpret_cast<HFONT>(SendMessageW(combo, WM_GETFONT, 0, 0));
+  const HGDIOBJ previous_font = font != nullptr ? SelectObject(dc, font) : nullptr;
   DrawTextW(dc, text.c_str(), static_cast<int>(text.size()), &text_rect,
-            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
-                DT_NOPREFIX);
-  if (previous_font != nullptr)
-    SelectObject(dc, previous_font);
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+  if (previous_font != nullptr) SelectObject(dc, previous_font);
 }
 
 // Reference data is 1 while the pointer is over the combo box.
-LRESULT CALLBACK flat_combo_subclass(const HWND window, const UINT message,
-                                     const WPARAM wparam, const LPARAM lparam,
-                                     const UINT_PTR id, const DWORD_PTR hot) {
+LRESULT CALLBACK flat_combo_subclass(const HWND window, const UINT message, const WPARAM wparam,
+                                     const LPARAM lparam, const UINT_PTR id, const DWORD_PTR hot) {
   switch (message) {
   case WM_PAINT: {
     PAINTSTRUCT paint{};
     const HDC dc = BeginPaint(window, &paint);
-    if (dc != nullptr)
-      paint_flat_combo(window, dc, hot != 0);
+    if (dc != nullptr) paint_flat_combo(window, dc, hot != 0);
     EndPaint(window, &paint);
     return 0;
   }
@@ -319,12 +294,9 @@ void style_button_child(const HWND child) {
     SetWindowTheme(child, L"DarkMode_Explorer", nullptr);
     return;
   }
-  SetWindowLongPtrW(child, GWL_STYLE,
-                    (style & ~static_cast<LONG_PTR>(BS_TYPEMASK)) |
-                        BS_OWNERDRAW);
+  SetWindowLongPtrW(child, GWL_STYLE, (style & ~static_cast<LONG_PTR>(BS_TYPEMASK)) | BS_OWNERDRAW);
   SetWindowPos(child, nullptr, 0, 0, 0, 0,
-               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
-                   SWP_FRAMECHANGED);
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
   track_native_button_hover(child);
 }
 
@@ -334,8 +306,7 @@ void style_combo_child(const HWND child) {
   const auto type = GetWindowLongPtrW(child, GWL_STYLE) & 0x3;
   DWORD_PTR existing{};
   if (type == CBS_DROPDOWNLIST &&
-      GetWindowSubclass(child, &flat_combo_subclass, flat_combo_subclass_id,
-                        &existing) == FALSE)
+      GetWindowSubclass(child, &flat_combo_subclass, flat_combo_subclass_id, &existing) == FALSE)
     SetWindowSubclass(child, &flat_combo_subclass, flat_combo_subclass_id, 0);
 }
 
@@ -345,13 +316,11 @@ void style_static_child(const HWND child) {
   const auto ex_style = GetWindowLongPtrW(child, GWL_EXSTYLE);
   const auto style = GetWindowLongPtrW(child, GWL_STYLE);
   constexpr LONG_PTR edges = WS_EX_CLIENTEDGE | WS_EX_STATICEDGE;
-  if ((ex_style & edges) == 0 && (style & WS_BORDER) == 0)
-    return;
+  if ((ex_style & edges) == 0 && (style & WS_BORDER) == 0) return;
   SetWindowLongPtrW(child, GWL_EXSTYLE, ex_style & ~edges);
   SetWindowLongPtrW(child, GWL_STYLE, style | WS_BORDER);
   SetWindowPos(child, nullptr, 0, 0, 0, 0,
-               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
-                   SWP_FRAMECHANGED);
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
   install_flat_frame(child);
 }
 
@@ -359,28 +328,22 @@ void style_static_child(const HWND child) {
 
 void track_native_button_hover(const HWND button) {
   DWORD_PTR existing{};
-  if (GetWindowSubclass(button, &hover_subclass, hover_subclass_id,
-                        &existing) == FALSE)
+  if (GetWindowSubclass(button, &hover_subclass, hover_subclass_id, &existing) == FALSE)
     SetWindowSubclass(button, &hover_subclass, hover_subclass_id, 0);
 }
 
 bool native_button_hot(const HWND button) {
   DWORD_PTR hot{};
-  return GetWindowSubclass(button, &hover_subclass, hover_subclass_id, &hot) !=
-             FALSE &&
-         hot != 0;
+  return GetWindowSubclass(button, &hover_subclass, hover_subclass_id, &hot) != FALSE && hot != 0;
 }
 
 void install_flat_frame(const HWND control) {
   DWORD_PTR existing{};
-  if (GetWindowSubclass(control, &frame_subclass, frame_subclass_id,
-                        &existing) != FALSE)
-    return;
+  if (GetWindowSubclass(control, &frame_subclass, frame_subclass_id, &existing) != FALSE) return;
   SetWindowSubclass(control, &frame_subclass, frame_subclass_id, 0);
   if (single_line_edit(control))
     SetWindowPos(control, nullptr, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
-                     SWP_FRAMECHANGED);
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
   RedrawWindow(control, nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE);
 }
 
@@ -409,16 +372,14 @@ int native_check_box_size(const UINT dpi) {
 }
 
 int native_check_box_label_offset(const UINT dpi) {
-  return native_check_box_size(dpi) +
-         MulDiv(8, static_cast<int>(dpi == 0 ? 96U : dpi), 96);
+  return native_check_box_size(dpi) + MulDiv(8, static_cast<int>(dpi == 0 ? 96U : dpi), 96);
 }
 
 int native_check_box_ring_margin(const UINT dpi) {
   return MulDiv(4, static_cast<int>(dpi == 0 ? 96U : dpi), 96);
 }
 
-RECT paint_native_check_box(const HDC dc, const RECT &bounds,
-                            const NativeCheckState &state,
+RECT paint_native_check_box(const HDC dc, const RECT &bounds, const NativeCheckState &state,
                             const NativeThemeColors &colors, const UINT dpi) {
   const int height = std::max(1L, bounds.bottom - bounds.top);
   const int size = std::min(native_check_box_size(dpi), height);
@@ -434,13 +395,12 @@ RECT paint_native_check_box(const HDC dc, const RECT &bounds,
     // A contrast theme keeps COLOR_HIGHLIGHT under hover and press.
     fill = colors.high_contrast ? colors.accent
            : state.pressed      ? blend_color(colors.accent, colors.fill, 60)
-           : state.hot ? blend_color(colors.accent, colors.text, 40)
-                       : colors.accent;
+           : state.hot          ? blend_color(colors.accent, colors.text, 40)
+                                : colors.accent;
     frame = fill;
   } else if (state.pressed) {
     fill = colors.pressed;
-    if (colors.high_contrast)
-      frame = colors.accent;
+    if (colors.high_contrast) frame = colors.accent;
   } else if (state.hot) {
     fill = colors.hover;
     frame = colors.high_contrast ? colors.accent : colors.text;
@@ -475,12 +435,10 @@ RECT paint_native_check_box(const HDC dc, const RECT &bounds,
   } else if (filled) {
     const int pen_width = std::max(2, MulDiv(2, scale, 96));
     const LOGBRUSH ink{.lbStyle = BS_SOLID,
-                       .lbColor = state.disabled ? colors.disabled
-                                                 : colors.on_accent,
+                       .lbColor = state.disabled ? colors.disabled : colors.on_accent,
                        .lbHatch = 0};
-    const HPEN tick = ExtCreatePen(
-        PS_SOLID | PS_ENDCAP_FLAT | PS_JOIN_MITER | PS_GEOMETRIC, pen_width,
-        &ink, 0, nullptr);
+    const HPEN tick = ExtCreatePen(PS_SOLID | PS_ENDCAP_FLAT | PS_JOIN_MITER | PS_GEOMETRIC,
+                                   pen_width, &ink, 0, nullptr);
     const HGDIOBJ old_pen = SelectObject(dc, tick);
     MoveToEx(dc, box.left + size * 4 / 16, box.top + size * 9 / 16, nullptr);
     LineTo(dc, box.left + size * 7 / 16, box.top + size * 12 / 16);
@@ -492,20 +450,17 @@ RECT paint_native_check_box(const HDC dc, const RECT &bounds,
 }
 
 std::optional<LRESULT>
-native_button_custom_draw(const NMHDR &header, const NativeThemeColors &colors,
-                          const HFONT font) {
+native_button_custom_draw(const NMHDR &header, const NativeThemeColors &colors, const HFONT font) {
   if (header.code != NM_CUSTOMDRAW || window_class(header.hwndFrom) != L"Button")
     return std::nullopt;
-  const auto type = GetWindowLongPtrW(header.hwndFrom, GWL_STYLE) &
-                    static_cast<LONG_PTR>(BS_TYPEMASK);
-  const bool checkbox = type == BS_CHECKBOX || type == BS_AUTOCHECKBOX ||
-                        type == BS_3STATE || type == BS_AUTO3STATE;
+  const auto type =
+      GetWindowLongPtrW(header.hwndFrom, GWL_STYLE) & static_cast<LONG_PTR>(BS_TYPEMASK);
+  const bool checkbox =
+      type == BS_CHECKBOX || type == BS_AUTOCHECKBOX || type == BS_3STATE || type == BS_AUTO3STATE;
   const bool radio = type == BS_RADIOBUTTON || type == BS_AUTORADIOBUTTON;
-  if (!checkbox && !radio)
-    return std::nullopt;
+  if (!checkbox && !radio) return std::nullopt;
   const auto &draw = reinterpret_cast<const NMCUSTOMDRAW &>(header);
-  if (draw.dwDrawStage != CDDS_PREPAINT)
-    return CDRF_DODEFAULT;
+  if (draw.dwDrawStage != CDDS_PREPAINT) return CDRF_DODEFAULT;
   const HWND control = header.hwndFrom;
   const UINT dpi = native_window_dpi(control);
   RECT client{};
@@ -530,11 +485,10 @@ native_button_custom_draw(const NMHDR &header, const NativeThemeColors &colors,
   // (BS_MULTILINE); the lines center as one block and the box sits beside
   // the first, as a status glyph does.
   const bool wrap = (GetWindowLongPtrW(control, GWL_STYLE) & BS_MULTILINE) != 0;
-  UINT format = wrap ? DT_LEFT | DT_WORDBREAK
-                     : DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
+  UINT format =
+      wrap ? DT_LEFT | DT_WORDBREAK : DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
   const LRESULT ui_state = SendMessageW(control, WM_QUERYUISTATE, 0, 0);
-  if ((ui_state & UISF_HIDEACCEL) != 0)
-    format |= DT_HIDEPREFIX;
+  if ((ui_state & UISF_HIDEACCEL) != 0) format |= DT_HIDEPREFIX;
   RECT measured = text;
   DrawTextW(draw.hdc, label.data(), -1, &measured, format | DT_CALCRECT);
   RECT box_row = client;
@@ -548,34 +502,29 @@ native_button_custom_draw(const NMHDR &header, const NativeThemeColors &colors,
     box_row.top = text.top;
     box_row.bottom = std::min(client.bottom, text.top + metrics.tmHeight);
   }
-  const RECT box =
-      paint_native_check_box(draw.hdc, box_row, state, colors, dpi);
+  const RECT box = paint_native_check_box(draw.hdc, box_row, state, colors, dpi);
   DrawTextW(draw.hdc, label.data(), -1, &text, format);
   SelectObject(draw.hdc, previous_font);
   if ((draw.uItemState & CDIS_FOCUS) != 0 && (ui_state & UISF_HIDEFOCUS) == 0) {
     RECT focus{box.left, client.top,
-               std::min(client.right,
-                        measured.right + native_check_box_ring_margin(dpi)),
+               std::min(client.right, measured.right + native_check_box_ring_margin(dpi)),
                client.bottom};
     paint_focus_ring(draw.hdc, focus, colors.accent, dpi);
   }
   return CDRF_SKIPDEFAULT;
 }
 
-void paint_native_button(const DRAWITEMSTRUCT &draw,
-                         const NativeThemeColors &colors, const HFONT font) {
+void paint_native_button(const DRAWITEMSTRUCT &draw, const NativeThemeColors &colors,
+                         const HFONT font) {
   const bool disabled = (draw.itemState & ODS_DISABLED) != 0;
   const bool pressed = (draw.itemState & ODS_SELECTED) != 0;
-  const bool hot = native_button_hot(draw.hwndItem) ||
-                   (draw.itemState & ODS_HOTLIGHT) != 0;
+  const bool hot = native_button_hot(draw.hwndItem) || (draw.itemState & ODS_HOTLIGHT) != 0;
   const UINT dpi = native_window_dpi(draw.hwndItem);
   // The one primary action per surface (the dialog's default id) carries
   // the accent; every other button is neutral.
   const HWND parent = GetParent(draw.hwndItem);
-  const LRESULT default_id =
-      parent != nullptr ? SendMessageW(parent, DM_GETDEFID, 0, 0) : 0;
-  const bool primary = HIWORD(default_id) == DC_HASDEFID &&
-                       LOWORD(default_id) == draw.CtlID;
+  const LRESULT default_id = parent != nullptr ? SendMessageW(parent, DM_GETDEFID, 0, 0) : 0;
+  const bool primary = HIWORD(default_id) == DC_HASDEFID && LOWORD(default_id) == draw.CtlID;
   COLORREF fill = colors.fill;
   COLORREF text_color = colors.text;
   COLORREF outline = colors.border;
@@ -588,8 +537,7 @@ void paint_native_button(const DRAWITEMSTRUCT &draw,
     text_color = colors.on_accent;
   } else if (pressed || hot) {
     fill = pressed ? colors.pressed : colors.hover;
-    if (colors.high_contrast)
-      outline = colors.accent;
+    if (colors.high_contrast) outline = colors.accent;
   }
   // Square, flat: a 1 px outline around the fill.
   fill_solid_rect(draw.hDC, draw.rcItem, fill);
@@ -597,8 +545,7 @@ void paint_native_button(const DRAWITEMSTRUCT &draw,
 
   RECT text_rect = draw.rcItem;
   UINT text_format = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
-  if ((draw.itemState & ODS_NOACCEL) != 0)
-    text_format |= DT_HIDEPREFIX;
+  if ((draw.itemState & ODS_NOACCEL) != 0) text_format |= DT_HIDEPREFIX;
 
   std::array<wchar_t, 160> label{};
   GetWindowTextW(draw.hwndItem, label.data(), static_cast<int>(label.size()));
@@ -607,8 +554,7 @@ void paint_native_button(const DRAWITEMSTRUCT &draw,
   const HGDIOBJ previous_font = SelectObject(draw.hDC, font);
   DrawTextW(draw.hDC, label.data(), -1, &text_rect, text_format);
   SelectObject(draw.hDC, previous_font);
-  if ((draw.itemState & ODS_FOCUS) != 0 &&
-      (draw.itemState & ODS_NOFOCUSRECT) == 0) {
+  if ((draw.itemState & ODS_FOCUS) != 0 && (draw.itemState & ODS_NOFOCUSRECT) == 0) {
     // The ring on an accent fill is `text`, or COLOR_HIGHLIGHTTEXT on a
     // contrast theme's COLOR_HIGHLIGHT.
     paint_focus_ring(draw.hDC, draw.rcItem,

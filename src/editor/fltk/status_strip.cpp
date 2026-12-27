@@ -26,9 +26,7 @@ namespace {
 using kit::Metric;
 using kit::metric;
 
-bool shown(const Fl_Widget *widget) noexcept {
-  return widget != nullptr && widget->visible() != 0;
-}
+bool shown(const Fl_Widget *widget) noexcept { return widget != nullptr && widget->visible() != 0; }
 
 int glyph_advance(const StatusKind kind) {
   return kind == StatusKind::none ? 0 : metric(Metric::status_glyph) + kit::scaled(6);
@@ -120,12 +118,15 @@ int StripStatus::handle(const int event) {
   case FL_MOVE:
   case FL_LEAVE:
   case FL_DRAG:
-  case FL_RELEASE: return 1;
+  case FL_RELEASE:
+    return 1;
   case FL_PUSH:
     if (Fl::visible_focus()) take_focus();
     return 1;
   case FL_FOCUS:
-  case FL_UNFOCUS: redraw(); return 1;
+  case FL_UNFOCUS:
+    redraw();
+    return 1;
   case FL_KEYBOARD:
     if ((Fl::event_state() & (FL_CTRL | FL_ALT | FL_SHIFT | FL_META)) == FL_CTRL &&
         Fl::event_key() == 'c') {
@@ -133,7 +134,8 @@ int StripStatus::handle(const int event) {
       return 1;
     }
     return 0;
-  default: return Fl_Widget::handle(event);
+  default:
+    return Fl_Widget::handle(event);
   }
 }
 
@@ -172,16 +174,14 @@ void StatusPane::build() {
     line->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
     line->labelsize(FL_NORMAL_SIZE);
   }
-  for (Fl_Widget *notice :
-       std::initializer_list<Fl_Widget *>{module_mark_, module_status_, warning_mark_,
-                                          warning_status_, accessibility_status_})
+  for (Fl_Widget *notice : std::initializer_list<Fl_Widget *>{
+           module_mark_, module_status_, warning_mark_, warning_status_, accessibility_status_})
     notice->hide();
   status_ = new StripStatus("Save / reload outcome", StripStatus::Edge::left);
   accessibility::set_accessible_description(*status_, "The result of the last action");
-  daemon_status_ =
-      new StripStatus("LayerD status and capability faults", StripStatus::Edge::right);
-  accessibility::set_accessible_description(*daemon_status_,
-                                            "Open Tools > Runtime diagnostics for a fresh snapshot");
+  daemon_status_ = new StripStatus("LayerD status and capability faults", StripStatus::Edge::right);
+  accessibility::set_accessible_description(
+      *daemon_status_, "Open Tools > Runtime diagnostics for a fresh snapshot");
 }
 
 int StatusPane::height_for(const int width) const {
@@ -237,8 +237,10 @@ void StatusPane::set_status(const StatusKind kind, const std::string &outcome,
   if (warnings == (warning_status_->label() ? warning_status_->label() : "")) return;
   warning_status_->copy_label(warnings.c_str());
   for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{warning_mark_, warning_status_}) {
-    if (warnings.empty()) widget->hide();
-    else widget->show();
+    if (warnings.empty())
+      widget->hide();
+    else
+      widget->show();
   }
   app_.relayout_main();
 }
@@ -251,22 +253,27 @@ void StatusPane::set_daemon(const StatusKind kind, std::vector<StripState> state
 
 void StatusPane::set_modules(const StatusKind kind, const std::string &text) {
   const bool notice = kind == StatusKind::warning || kind == StatusKind::failure;
-  const bool changed = notice != shown(module_status_) || (notice && text != module_status_->value());
+  const bool changed =
+      notice != shown(module_status_) || (notice && text != module_status_->value());
   module_status_->value(text.c_str());
   module_mark_->kind(kind);
   for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{module_mark_, module_status_}) {
-    if (notice) widget->show();
-    else widget->hide();
+    if (notice)
+      widget->show();
+    else
+      widget->hide();
   }
   if (changed) app_.relayout_main();
 }
 
 void StatusPane::set_accessibility(const std::string &text, const bool unavailable) {
-  const bool changed = unavailable != shown(accessibility_status_) ||
-                       (unavailable && text != accessibility_text());
+  const bool changed =
+      unavailable != shown(accessibility_status_) || (unavailable && text != accessibility_text());
   accessibility_status_->copy_label(text.c_str());
-  if (unavailable) accessibility_status_->show();
-  else accessibility_status_->hide();
+  if (unavailable)
+    accessibility_status_->show();
+  else
+    accessibility_status_->hide();
   if (changed) app_.relayout_main();
 }
 

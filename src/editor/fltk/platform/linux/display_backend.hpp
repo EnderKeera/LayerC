@@ -8,10 +8,10 @@ namespace layerc::editor {
 
 // What the environment offers, read before the toolkit opens a display.
 struct DisplayEnvironment {
-  std::string requested;  // FLTK_BACKEND
-  bool x11{};             // DISPLAY names a server
-  bool wayland{};         // a compositor socket is named, inherited or present
-  bool wayland_named{};   // the environment names it: this process is its client
+  std::string requested; // FLTK_BACKEND
+  bool x11{};            // DISPLAY names a server
+  bool wayland{};        // a compositor socket is named, inherited or present
+  bool wayland_named{};  // the environment names it: this process is its client
 };
 
 struct DisplayBackendChoice {

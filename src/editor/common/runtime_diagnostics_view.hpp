@@ -28,9 +28,8 @@ struct RuntimeDiagnosticsView {
   bool retry_visual{};
 };
 
-[[nodiscard]] RuntimeDiagnosticsView
-runtime_diagnostics_view(std::string_view source, bool connected,
-                         bool authenticated);
+[[nodiscard]] RuntimeDiagnosticsView runtime_diagnostics_view(std::string_view source,
+                                                              bool connected, bool authenticated);
 
 // "wayland session, compositor wlroots, desktop sway": which display server
 // and compositor LayerD detected, and any LAYERC_DISPLAY_BACKEND override.

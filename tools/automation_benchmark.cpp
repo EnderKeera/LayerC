@@ -22,10 +22,9 @@ using expr::variable;
 AutomationProfile workload() {
   AutomationProfile profile;
   profile.profile_id = "automation-benchmark";
-  profile.variables.push_back(
-      {.id = "count",
-       .type = AutomationValueType::integer,
-       .default_value = AutomationValue(std::int64_t{0})});
+  profile.variables.push_back({.id = "count",
+                               .type = AutomationValueType::integer,
+                               .default_value = AutomationValue(std::int64_t{0})});
 
   AutomationDefinition automation;
   automation.id = "normal-path";
@@ -36,8 +35,7 @@ AutomationProfile workload() {
     rule.event = AutomationEventKind::input_pressed;
     rule.source_filter = "keyboard:18";
     rule.condition =
-        binary("less", variable("count"),
-               literal(AutomationValue(std::int64_t{1'000'000'000})));
+        binary("less", variable("count"), literal(AutomationValue(std::int64_t{1'000'000'000})));
     AutomationAction action;
     action.kind = AutomationActionKind::increment_variable;
     action.target = "count";
@@ -61,8 +59,7 @@ GameProfile workload_base() {
 
 std::string read_file(const std::filesystem::path &path) {
   std::ifstream input(path, std::ios::binary);
-  return {std::istreambuf_iterator<char>(input),
-          std::istreambuf_iterator<char>()};
+  return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
 
 int validate_bundle(const std::filesystem::path &base_path,
@@ -74,8 +71,7 @@ int validate_bundle(const std::filesystem::path &base_path,
     std::cerr << "base " << error.path << ": " << error.message << '\n';
     return 4;
   }
-  const auto automation_result =
-      parse_automation_profile_json(read_file(automation_path), *base);
+  const auto automation_result = parse_automation_profile_json(read_file(automation_path), *base);
   if (const auto *error = std::get_if<AutomationError>(&automation_result)) {
     std::cerr << "automation " << error->path << ": " << error->message << '\n';
     return 5;
@@ -103,16 +99,14 @@ int main(const int argc, const char *const argv[]) {
   // average/p99 gates, not AR-01 deadline rejections that abort the benchmark.
   // Deterministic deadline/exhaustion coverage lives in the core contract tests.
   TimePoint runtime_now{};
-  auto accepted =
-      ValidatedAutomationProfile::validate(workload(), workload_base());
+  auto accepted = ValidatedAutomationProfile::validate(workload(), workload_base());
   if (const auto *error = std::get_if<AutomationError>(&accepted)) {
-    std::cerr << "benchmark workload is not a valid automation profile: "
-              << error->describe() << '\n';
+    std::cerr << "benchmark workload is not a valid automation profile: " << error->describe()
+              << '\n';
     return 6;
   }
-  AutomationRuntime runtime(
-      std::get<ValidatedAutomationProfile>(std::move(accepted)), {}, {},
-      [&] { return runtime_now; });
+  AutomationRuntime runtime(std::get<ValidatedAutomationProfile>(std::move(accepted)), {}, {},
+                            [&] { return runtime_now; });
   AutomationEvent event{.kind = AutomationEventKind::input_pressed,
                         .timestamp = {},
                         .source_id = "keyboard:18",
@@ -125,8 +119,7 @@ int main(const int argc, const char *const argv[]) {
     const auto result = runtime.process(event);
     if (!result.committed) {
       std::cerr << "warmup iteration " << index << " did not commit";
-      if (result.error)
-        std::cerr << ": " << result.error->path << ": " << result.error->message;
+      if (result.error) std::cerr << ": " << result.error->path << ": " << result.error->message;
       std::cerr << '\n';
       return 2;
     }
@@ -140,13 +133,11 @@ int main(const int argc, const char *const argv[]) {
     event.origin_token = warmup_iterations + index + 1;
     const auto started = MonotonicClock::now();
     const auto result = runtime.process(event);
-    const auto elapsed = std::chrono::duration<double, std::micro>(
-                             MonotonicClock::now() - started)
-                             .count();
+    const auto elapsed =
+        std::chrono::duration<double, std::micro>(MonotonicClock::now() - started).count();
     if (!result.committed) {
       std::cerr << "measured iteration " << index << " did not commit";
-      if (result.error)
-        std::cerr << ": " << result.error->path << ": " << result.error->message;
+      if (result.error) std::cerr << ": " << result.error->path << ": " << result.error->message;
       std::cerr << '\n';
       return 3;
     }
@@ -154,13 +145,12 @@ int main(const int argc, const char *const argv[]) {
   }
 
   std::ranges::sort(samples);
-  const double average = std::accumulate(samples.begin(), samples.end(), 0.0) /
-                         static_cast<double>(samples.size());
+  const double average =
+      std::accumulate(samples.begin(), samples.end(), 0.0) / static_cast<double>(samples.size());
   const double p95 = samples[(samples.size() * 95U) / 100U];
   const double p99 = samples[(samples.size() * 99U) / 100U];
   const double maximum = samples.back();
-  const bool passed =
-      average <= normal_gate_microseconds && p99 <= hard_gate_microseconds;
+  const bool passed = average <= normal_gate_microseconds && p99 <= hard_gate_microseconds;
 
   std::cout << "{\n"
             << "  \"schemaVersion\": 1,\n"
@@ -170,8 +160,7 @@ int main(const int argc, const char *const argv[]) {
             << "  \"p95Microseconds\": " << p95 << ",\n"
             << "  \"p99Microseconds\": " << p99 << ",\n"
             << "  \"maxMicroseconds\": " << maximum << ",\n"
-            << "  \"normalGateMicroseconds\": " << normal_gate_microseconds
-            << ",\n"
+            << "  \"normalGateMicroseconds\": " << normal_gate_microseconds << ",\n"
             << "  \"hardGateMicroseconds\": " << hard_gate_microseconds << ",\n"
             << "  \"passed\": " << (passed ? "true" : "false") << "\n"
             << "}\n";

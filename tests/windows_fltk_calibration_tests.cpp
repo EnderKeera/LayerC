@@ -101,7 +101,8 @@ int fake_calibrator(HANDLE request, HANDLE response) {
   if (!framed) return 2;
   const auto decoded = core::decode_calibration_request(framed.payload);
   const auto *input = std::get_if<core::CalibrationRequest>(&decoded);
-  if (!input || IsWindow(reinterpret_cast<HWND>(static_cast<std::uintptr_t>(input->target_window))) == FALSE)
+  if (!input ||
+      IsWindow(reinterpret_cast<HWND>(static_cast<std::uintptr_t>(input->target_window))) == FALSE)
     return 2;
   const auto parsed = core::parse_profile_json(input->profile_json);
   const auto *profile = std::get_if<core::GameProfile>(&parsed);
@@ -114,8 +115,8 @@ int fake_calibrator(HANDLE request, HANDLE response) {
       if (!timer.valid() || WaitForSingleObject(timer.get(), 4'000) != WAIT_OBJECT_0) return 2;
     }
     result.applied = true;
-    result.visual_json = core::serialize_visual_profile_json(
-        calibration_visual(*profile, input->cooldown_id));
+    result.visual_json =
+        core::serialize_visual_profile_json(calibration_visual(*profile, input->cooldown_id));
   } else if (mode == L"invalid") {
     result.applied = true;
     result.visual_json = "{}";
@@ -124,13 +125,16 @@ int fake_calibrator(HANDLE request, HANDLE response) {
   }
   std::string error;
   return platform::write_framed_pipe(write.get(), core::encode_calibration_response(result),
-                                    core::max_calibration_packet_bytes, error) ? 0 : 2;
+                                     core::max_calibration_packet_bytes, error)
+             ? 0
+             : 2;
 }
 
 class ChildEvent {
 public:
   ChildEvent(const wchar_t *suffix, const char *key)
-      : name_(L"Local\\LayerC.FltkCalibrationTests." + std::to_wstring(GetCurrentProcessId()) + suffix),
+      : name_(L"Local\\LayerC.FltkCalibrationTests." + std::to_wstring(GetCurrentProcessId()) +
+              suffix),
         handle_(CreateEventW(nullptr, TRUE, FALSE, name_.c_str())),
         setting_(key, std::filesystem::path(name_)) {}
 
@@ -168,7 +172,8 @@ core::GameProfile fixture_profile() {
 core::CalibrationRequest request_for(HWND window, const core::GameProfile &profile) {
   return {.target_window = reinterpret_cast<std::uintptr_t>(window),
           .cooldown_id = profile.cooldowns.front().id,
-          .profile_json = core::serialize_profile_json(profile), .visual_json = {}};
+          .profile_json = core::serialize_profile_json(profile),
+          .visual_json = {}};
 }
 
 editor::CalibrationPump fltk_session_pump(Fl_Window &owner) {
@@ -183,7 +188,8 @@ void fltk_pump_runs_timeouts_and_restores_owner() {
   const ScopedEnvironment no_launch_probe(launch_event_key, std::nullopt);
   const ChildEvent ready(L".timer", timer_event_key);
   if (!expect(mode.applied() && no_launch_probe.applied() && ready.valid(),
-              "set up the fake helper and the timer rendezvous")) return;
+              "set up the fake helper and the timer rendezvous"))
+    return;
   Fl_Window owner(240, 100);
   owner.end();
   owner.show();
@@ -197,11 +203,13 @@ void fltk_pump_runs_timeouts_and_restores_owner() {
   const auto result = editor::detail::run_calibration_session_with_image(
       window, request, fake_image(), fltk_session_pump(owner));
   Fl::remove_timeout(probe_owner, &probe);
-  expect(probe.ticks > 0 && probe.owner_disabled, "an FLTK timeout runs while the owner is disabled");
+  expect(probe.ticks > 0 && probe.owner_disabled,
+         "an FLTK timeout runs while the owner is disabled");
   expect(IsWindowEnabled(window) != FALSE, "the owner is re-enabled after calibration");
   const auto *response = std::get_if<core::CalibrationResponse>(&result);
   if (!expect(response && response->applied && response->error.empty(),
-              "the fake helper replies with an applied result")) return;
+              "the fake helper replies with an applied result"))
+    return;
   const auto parsed = core::parse_visual_profile_json(response->visual_json, profile);
   const auto *visual = std::get_if<core::VisualProfile>(&parsed);
   expect(visual && *visual == calibration_visual(profile, request.cooldown_id),
@@ -211,7 +219,8 @@ void fltk_pump_runs_timeouts_and_restores_owner() {
 void hiding_owner_terminates_helper_without_quit() {
   const ScopedEnvironment mode(fake_mode_key, std::filesystem::path(L"hang"));
   const ScopedEnvironment no_launch_probe(launch_event_key, std::nullopt);
-  if (!expect(mode.applied() && no_launch_probe.applied(), "set up the hanging fake helper")) return;
+  if (!expect(mode.applied() && no_launch_probe.applied(), "set up the hanging fake helper"))
+    return;
   Fl_Window owner(240, 100);
   owner.end();
   owner.show();
@@ -323,7 +332,8 @@ void cancel_blocked_request(const bool owner_enabled, const CancelBy method) {
   const auto encoded = core::encode_calibration_request(request);
   const auto decoded = core::decode_calibration_request(encoded);
   if (!expect(std::holds_alternative<core::CalibrationRequest>(decoded) && encoded.size() > 8'192U,
-              "the request is valid and larger than the pipe buffer")) return;
+              "the request is valid and larger than the pipe buffer"))
+    return;
 
   OwnerMessages messages(window);
   if (!expect(messages.installed(), "observe the owner's messages")) return;
@@ -379,7 +389,8 @@ void cancelling_unblocks_a_request_that_is_never_read() {
 void disabled_owner_stays_disabled_after_a_reply() {
   const ScopedEnvironment mode(fake_mode_key, std::filesystem::path(L"cancelled"));
   const ScopedEnvironment no_launch_probe(launch_event_key, std::nullopt);
-  if (!expect(mode.applied() && no_launch_probe.applied(), "set up the replying fake helper")) return;
+  if (!expect(mode.applied() && no_launch_probe.applied(), "set up the replying fake helper"))
+    return;
   Fl_Window owner(240, 100);
   owner.end();
   owner.show();
@@ -405,12 +416,19 @@ void failure_text_matches_win32() {
     std::string_view title;
     std::string_view message;
   } cases[] = {
-      {Kind::missing_image, "Calibration unavailable", "layercal.exe is missing beside LayerC Editor."},
-      {Kind::channel, "Calibration unavailable", "Could not create the private calibration channel or restrict its handle inheritance."},
-      {Kind::launch, "Calibration unavailable", "Could not start layercal.exe inside its bounded Job."},
+      {Kind::missing_image, "Calibration unavailable",
+       "layercal.exe is missing beside LayerC Editor."},
+      {Kind::channel, "Calibration unavailable",
+       "Could not create the private calibration channel or restrict its handle inheritance."},
+      {Kind::launch, "Calibration unavailable",
+       "Could not start layercal.exe inside its bounded Job."},
       {Kind::monitor, "Calibration unavailable", "Could not monitor the calibration response."},
-      {Kind::request_timeout, "Calibration channel timed out", "LayerC Calibration did not begin reading its bounded request within five seconds and was stopped. The editor remained responsive and no calibration changes were applied."},
-      {Kind::session_timeout, "Calibration timed out", "LayerC Calibration exceeded the 30-minute safety limit and was stopped. No calibration changes were applied."},
+      {Kind::request_timeout, "Calibration channel timed out",
+       "LayerC Calibration did not begin reading its bounded request within five seconds and was "
+       "stopped. The editor remained responsive and no calibration changes were applied."},
+      {Kind::session_timeout, "Calibration timed out",
+       "LayerC Calibration exceeded the 30-minute safety limit and was stopped. No calibration "
+       "changes were applied."},
       {Kind::write, "Calibration channel failed", detail},
       {Kind::read, "Calibration did not return a result", detail},
       {Kind::invalid_response, "Invalid calibration response", detail},
@@ -444,18 +462,22 @@ private:
 void platform_service_accepts_and_reports() {
   const SettingsFixture settings;
   if (!expect(settings.isolated(), "the settings override is isolated")) return;
-  const auto notice = platform::write_bool_setting(platform::BoolSetting::visual_capture_notice, true);
-  if (!expect(static_cast<bool>(notice), "acknowledge capture in the disposable settings key")) return;
+  const auto notice =
+      platform::write_bool_setting(platform::BoolSetting::visual_capture_notice, true);
+  if (!expect(static_cast<bool>(notice), "acknowledge capture in the disposable settings key"))
+    return;
   const TempDirectory temp("windows-fltk-calibration");
   const ScopedEnvironment store("LAYERC_PROFILE_DIR", temp.path());
   const ScopedEnvironment no_timer_probe(timer_event_key, std::nullopt);
   const ChildEvent launched(L".launched", launch_event_key);
   if (!expect(store.applied() && no_timer_probe.applied() && launched.valid(),
-              "set up the disposable profile store and helper probe")) return;
+              "set up the disposable profile store and helper probe"))
+    return;
   const auto profile = fixture_profile();
   const auto path = temp.path() / (profile.id + ".json");
   if (!expect(platform::write_profile_file(path, core::serialize_profile_json(profile)).ok(),
-              "write the disposable profile")) return;
+              "write the disposable profile"))
+    return;
   editor::EditorSession session(temp.path());
   if (!expect(!session.open_path(path), "open the disposable profile")) return;
   const auto &cooldown = profile.cooldowns.front().id;
@@ -467,7 +489,8 @@ void platform_service_accepts_and_reports() {
   owner.end();
   owner.show();
   const HWND window = fl_xid(&target);
-  if (!expect(window != nullptr && fl_xid(&owner) != nullptr, "show the test target and owner")) return;
+  if (!expect(window != nullptr && fl_xid(&owner) != nullptr, "show the test target and owner"))
+    return;
 
   editor::TaskCandidate candidate;
   candidate.window = reinterpret_cast<std::uintptr_t>(window);
@@ -475,8 +498,13 @@ void platform_service_accepts_and_reports() {
   std::optional<std::pair<editor::StatusKind, std::string>> report;
   unsigned resolve_calls{};
   const editor::CalibrationHost host{
-      .report = [&](editor::StatusKind status, const std::string &text) { report.emplace(status, text); },
-      .resolve_target = [&] { ++resolve_calls; return resolved; },
+      .report = [&](editor::StatusKind status,
+                    const std::string &text) { report.emplace(status, text); },
+      .resolve_target =
+          [&] {
+            ++resolve_calls;
+            return resolved;
+          },
       .owner_window = reinterpret_cast<std::uintptr_t>(fl_xid(&owner)),
       .wait = editor::detail::fltk_calibration_pump(owner),
   };
@@ -492,8 +520,8 @@ void platform_service_accepts_and_reports() {
     expect(fake.applied(), "set the fake helper response mode");
     report.reset();
     (void)ResetEvent(launched.get());
-    return editor::detail::run_platform_calibration_with_image(run_host, session.document(), cooldown,
-                                                               accept, fake_image());
+    return editor::detail::run_platform_calibration_with_image(run_host, session.document(),
+                                                               cooldown, accept, fake_image());
   };
   const auto reported = [](const editor::CalibrationRunResult &result) {
     const auto *end = std::get_if<editor::CalibrationEnd>(&result);
@@ -527,7 +555,7 @@ void platform_service_accepts_and_reports() {
   // it, and later runs do not prompt again. The fake helper answers
   // "cancelled" here so acceptance counts below stay untouched.
   if (!expect(static_cast<bool>(platform::write_bool_setting(
-                   platform::BoolSetting::visual_capture_notice, false)),
+                  platform::BoolSetting::visual_capture_notice, false)),
               "clear the disposable capture acknowledgement"))
     return;
   struct NoticeResponder {
@@ -578,8 +606,7 @@ void platform_service_accepts_and_reports() {
         }
       };
       find(*modal);
-      if (!expect(target != nullptr,
-                  "the visual capture notice actually shows its button"))
+      if (!expect(target != nullptr, "the visual capture notice actually shows its button"))
         modal->hide();
       else {
         target->do_callback();
@@ -591,8 +618,7 @@ void platform_service_accepts_and_reports() {
     }
   };
   const auto notice_is = [](const bool expected) {
-    const auto stored =
-        platform::read_bool_setting(platform::BoolSetting::visual_capture_notice);
+    const auto stored = platform::read_bool_setting(platform::BoolSetting::visual_capture_notice);
     return !stored.failed() && stored.value.has_value() && *stored.value == expected;
   };
   const auto notice_refused = [&](const int mode, const char *what) {
@@ -604,8 +630,7 @@ void platform_service_accepts_and_reports() {
     const auto *end = std::get_if<editor::CalibrationEnd>(&result);
     expect(responder.delivered && responder.caption_ok && responder.top_level_ok && end &&
                *end == editor::CalibrationEnd::cancelled && !report && notice_is(false) &&
-               accept_calls == 0 &&
-               WaitForSingleObject(launched.get(), 0) == WAIT_TIMEOUT,
+               accept_calls == 0 && WaitForSingleObject(launched.get(), 0) == WAIT_TIMEOUT,
            what);
   };
   notice_refused(0, "Escape dismisses the notice without acknowledgement, helper or acceptance");
@@ -617,8 +642,7 @@ void platform_service_accepts_and_reports() {
     const auto result = run(host, L"cancelled");
     Fl::remove_timeout(NoticeResponder::tick, &responder);
     expect(responder.delivered && responder.caption_ok && responder.top_level_ok &&
-               closed(result) && report &&
-               report->first == editor::StatusKind::information &&
+               closed(result) && report && report->first == editor::StatusKind::information &&
                report->second == "Visual calibration cancelled; no changes were made." &&
                notice_is(true) && accept_calls == 0 &&
                WaitForSingleObject(launched.get(), 0) == WAIT_OBJECT_0,
@@ -638,7 +662,8 @@ void platform_service_accepts_and_reports() {
   auto applied = run(host, L"applied");
   auto *accepted = std::get_if<editor::AcceptedCalibration>(&applied);
   if (!expect(accepted && !report && WaitForSingleObject(launched.get(), 0) == WAIT_OBJECT_0,
-              "the service launches the helper and returns a typed acceptance")) return;
+              "the service launches the helper and returns a typed acceptance"))
+    return;
   expect(!session.apply_calibration(std::move(*accepted)) && session.document().visual() &&
              session.document().visual()->triggers.size() == 1 &&
              session.document().visual()->triggers.front().cooldown_id == cooldown,
@@ -650,7 +675,8 @@ void platform_service_accepts_and_reports() {
          "the helper's unapplied result is reported as cancellation information");
   auto invalid = run(host, L"invalid");
   expect(reported(invalid) && report && report->first == editor::StatusKind::failure &&
-             report->second == "LayerC Calibration returned an invalid result. No profile data was changed.",
+             report->second ==
+                 "LayerC Calibration returned an invalid result. No profile data was changed.",
          "a protocol-valid but invalid visual result is reported as a failure");
 
   resolved.reset();
@@ -688,16 +714,19 @@ void tool_windows_wait_for_the_helper() {
   const ScopedEnvironment mode(fake_mode_key, std::filesystem::path(L"applied"));
   const ScopedEnvironment no_launch_probe(launch_event_key, std::nullopt);
   const ChildEvent ready(L".tools", timer_event_key);
-  if (!expect(settings.isolated() && store.applied() && mode.applied() && no_launch_probe.applied() &&
-                  ready.valid(),
-              "set up the private stores and the fake helper")) return;
-  if (!expect(static_cast<bool>(platform::write_bool_setting(
-                  platform::BoolSetting::visual_capture_notice, true)),
-              "acknowledge capture in the disposable settings key")) return;
+  if (!expect(settings.isolated() && store.applied() && mode.applied() &&
+                  no_launch_probe.applied() && ready.valid(),
+              "set up the private stores and the fake helper"))
+    return;
+  if (!expect(static_cast<bool>(
+                  platform::write_bool_setting(platform::BoolSetting::visual_capture_notice, true)),
+              "acknowledge capture in the disposable settings key"))
+    return;
   const auto profile = fixture_profile();
   const auto path = temp.path() / (profile.id + ".json");
   if (!expect(platform::write_profile_file(path, core::serialize_profile_json(profile)).ok(),
-              "write the disposable profile")) return;
+              "write the disposable profile"))
+    return;
   editor::EditorSession session(temp.path());
   if (!expect(!session.open_path(path), "open the disposable profile")) return;
   const auto &cooldown = profile.cooldowns.front().id;
@@ -708,9 +737,11 @@ void tool_windows_wait_for_the_helper() {
     window->show();
   }
   Fl_Group::current(nullptr);
-  const HWND tool_handle = fl_xid(&tool), locked_handle = fl_xid(&locked), owner_handle = fl_xid(&owner);
+  const HWND tool_handle = fl_xid(&tool), locked_handle = fl_xid(&locked),
+             owner_handle = fl_xid(&owner);
   if (!expect(fl_xid(&target) && tool_handle && locked_handle && owner_handle,
-              "show the editor's windows")) return;
+              "show the editor's windows"))
+    return;
   EnableWindow(locked_handle, FALSE);
 
   editor::TaskCandidate candidate;
@@ -746,7 +777,8 @@ void tool_windows_wait_for_the_helper() {
 int main(int argc, char **argv) {
   if (argc != 1) {
     if (argc != 5 || std::string_view(argv[1]) != "--request-pipe" ||
-        std::string_view(argv[3]) != "--response-pipe") return 2;
+        std::string_view(argv[3]) != "--response-pipe")
+      return 2;
     const auto request = pipe_argument(argv[2]);
     const auto response = pipe_argument(argv[4]);
     return request && response ? fake_calibrator(*request, *response) : 2;

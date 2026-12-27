@@ -28,11 +28,10 @@ GameProfile session_base() {
 AutomationProfile counting_profile() {
   AutomationProfile profile;
   profile.profile_id = "game";
-  profile.variables.push_back(
-      {.id = "count",
-       .type = AutomationValueType::integer,
-       .default_value = AutomationValue(std::int64_t{0}),
-       .persistent = true});
+  profile.variables.push_back({.id = "count",
+                               .type = AutomationValueType::integer,
+                               .default_value = AutomationValue(std::int64_t{0}),
+                               .persistent = true});
   AutomationExpression one;
   one.kind = ExpressionKind::literal;
   one.literal = AutomationValue(std::int64_t{1});
@@ -41,51 +40,42 @@ AutomationProfile counting_profile() {
   rule.event = AutomationEventKind::cooldown_triggered;
   rule.source_filter = "dash";
   rule.actions.push_back(
-      {.kind = AutomationActionKind::increment_variable,
-       .target = "count",
-       .value = one});
-  profile.automations.push_back(
-      {.id = "count", .name = "Count", .enabled = true, .rules = {rule}});
+      {.kind = AutomationActionKind::increment_variable, .target = "count", .value = one});
+  profile.automations.push_back({.id = "count", .name = "Count", .enabled = true, .rules = {rule}});
   return profile;
 }
 
 AutomationProfile axis_profile() {
   auto profile = counting_profile();
-  profile.automations.front().rules.front().event =
-      AutomationEventKind::input_value_changed;
-  profile.automations.front().rules.front().source_filter =
-      "controller:0:leftX";
+  profile.automations.front().rules.front().event = AutomationEventKind::input_value_changed;
+  profile.automations.front().rules.front().source_filter = "controller:0:leftX";
   return profile;
 }
 
 double field(const AutomationEvent &event, const std::string &name) {
   const auto found = event.fields.find(name);
-  const auto *number = found == event.fields.end()
-                           ? nullptr
-                           : std::get_if<double>(&found->second.storage);
+  const auto *number =
+      found == event.fields.end() ? nullptr : std::get_if<double>(&found->second.storage);
   return number == nullptr ? -1.0 : *number;
 }
 
 InputMatcher dash_matcher(const InputToken key) {
-  return InputMatcher(std::vector<InputBinding>{
-      {.cooldown_id = "dash", .chord = InputChord{{key}}}});
+  return InputMatcher(
+      std::vector<InputBinding>{{.cooldown_id = "dash", .chord = InputChord{{key}}}});
 }
 } // namespace
 
 // F04: two automations that separate a fault of one from a successful event
 // handled by the other. "fault-a" divides by the divisor, so it faults while
 // the divisor is zero and recovers once the session sets it.
-AutomationProfile health_profile(const double divisor,
-                                 const bool include_faulting) {
+AutomationProfile health_profile(const double divisor, const bool include_faulting) {
   AutomationProfile profile;
   profile.profile_id = "game";
   profile.variables = {
       {.id = "divisor",
        .type = AutomationValueType::number,
        .default_value = AutomationValue(divisor)},
-      {.id = "ratio",
-       .type = AutomationValueType::number,
-       .default_value = AutomationValue(0.0)},
+      {.id = "ratio", .type = AutomationValueType::number, .default_value = AutomationValue(0.0)},
       {.id = "count",
        .type = AutomationValueType::integer,
        .default_value = AutomationValue(std::int64_t{0})}};
@@ -93,35 +83,31 @@ AutomationProfile health_profile(const double divisor,
     profile.automations.push_back(
         {.id = "fault-a",
          .name = "Fault A",
-         .rules = {{.id = "divide",
-                    .event = AutomationEventKind::session_started,
-                    .actions = {{.kind = AutomationActionKind::set_variable,
-                                 .target = "ratio",
-                                 .value = expr::binary(
-                                     "divide",
-                                     expr::literal(AutomationValue(1.0)),
-                                     expr::variable("divisor"))}}}}});
+         .rules = {
+             {.id = "divide",
+              .event = AutomationEventKind::session_started,
+              .actions = {{.kind = AutomationActionKind::set_variable,
+                           .target = "ratio",
+                           .value = expr::binary("divide", expr::literal(AutomationValue(1.0)),
+                                                 expr::variable("divisor"))}}}}});
   profile.automations.push_back(
       {.id = "healthy-b",
        .name = "Healthy B",
        .rules = {{.id = "bump",
                   .event = AutomationEventKind::cooldown_triggered,
                   .source_filter = "dash",
-                  .actions = {
-                      {.kind = AutomationActionKind::increment_variable,
-                       .target = "count",
-                       .value = expr::literal(
-                           AutomationValue(std::int64_t{1}))},
-                      {.kind = AutomationActionKind::set_variable,
-                       .target = "divisor",
-                       .value = expr::literal(AutomationValue(1.0))}}},
+                  .actions = {{.kind = AutomationActionKind::increment_variable,
+                               .target = "count",
+                               .value = expr::literal(AutomationValue(std::int64_t{1}))},
+                              {.kind = AutomationActionKind::set_variable,
+                               .target = "divisor",
+                               .value = expr::literal(AutomationValue(1.0))}}},
                  {.id = "reset-divisor",
                   .event = AutomationEventKind::input_pressed,
                   .source_filter = "reset",
                   .actions = {{.kind = AutomationActionKind::set_variable,
                                .target = "divisor",
-                               .value = expr::literal(
-                                   AutomationValue(0.0))}}}}});
+                               .value = expr::literal(AutomationValue(0.0))}}}}});
   return profile;
 }
 
@@ -142,8 +128,7 @@ void test_automation_session_trigger_policy() {
   AutomationSession blocked(base);
   blocked.set_invalid_visual_sidecar(true);
   auto blocked_matcher = dash_matcher(key);
-  const auto gated =
-      blocked.feed_input(blocked_matcher, InputEvent{key, true}, now);
+  const auto gated = blocked.feed_input(blocked_matcher, InputEvent{key, true}, now);
   expect(blocked.blocks_all_triggers() && gated.matched && !gated.changed &&
              gated.triggered.empty(),
          "an invalid visual sidecar should match input without triggering");
@@ -155,8 +140,7 @@ void test_automation_session_trigger_policy() {
          "blocked triggers must not consume cooldown charges");
 
   blocked.set_invalid_visual_sidecar(false);
-  expect(blocked.trigger("dash", now).triggered ==
-             std::vector<std::string>{"dash"},
+  expect(blocked.trigger("dash", now).triggered == std::vector<std::string>{"dash"},
          "a repaired visual sidecar should restore triggers");
 }
 
@@ -164,10 +148,8 @@ void test_automation_session_origin_and_persistence() {
   const auto base = session_base();
   const auto now = TimePoint{} + 1s;
 
-  const auto first =
-      AutomationSession::event(AutomationEventKind::session_started, {}, now);
-  const auto second =
-      AutomationSession::event(AutomationEventKind::session_started, {}, now);
+  const auto first = AutomationSession::event(AutomationEventKind::session_started, {}, now);
+  const auto second = AutomationSession::event(AutomationEventKind::session_started, {}, now);
   expect(second.origin_token > first.origin_token,
          "origin tokens should come from one process-wide sequence");
 
@@ -175,19 +157,16 @@ void test_automation_session_origin_and_persistence() {
   AutomationSession right(base);
   (void)left.start(accept_automation(counting_profile(), base), {}, now);
   (void)right.start(accept_automation(counting_profile(), base), {}, now);
-  expect(!left.sync_persistent_to(right),
-         "an unchanged session should not sync persistent values");
+  expect(!left.sync_persistent_to(right), "an unchanged session should not sync persistent values");
 
   const auto triggered = left.trigger("dash", now);
-  expect(triggered.triggered == std::vector<std::string>{"dash"} &&
-             triggered.changed,
+  expect(triggered.triggered == std::vector<std::string>{"dash"} && triggered.changed,
          "a triggered cooldown should run cooldown_triggered automations");
   expect(left.sync_persistent_to(right),
          "a dirty session should sync persistent values to a sibling");
   const auto values = right.runtime()->persistent_values();
   const auto count = values.find("count");
-  expect(count != values.end() &&
-             count->second == AutomationValue(std::int64_t{1}),
+  expect(count != values.end() && count->second == AutomationValue(std::int64_t{1}),
          "the sibling should receive the winning persistent value");
 }
 
@@ -209,8 +188,7 @@ void test_automation_session_continuous_input() {
          "the first sample should only seed the source");
   now += 20ms;
   const auto moved = session.input_value_event(axis, 0.5, now);
-  expect(moved.has_value() &&
-             moved->kind == AutomationEventKind::input_value_changed &&
+  expect(moved.has_value() && moved->kind == AutomationEventKind::input_value_changed &&
              moved->source_id == axis && field(*moved, "previous") == 0.0 &&
              field(*moved, "value") == 0.5,
          "a change should report the deadzoned previous value and the new one");
@@ -231,8 +209,7 @@ void test_automation_session_continuous_input() {
 void test_automation_input_source_ids() {
   expect(input_source_id({InputDevice::keyboard, 18, 0}) == "keyboard:18" &&
              input_source_id({InputDevice::mouse, 2, 0}) == "mouse:2" &&
-             input_source_id({InputDevice::controller, 5, 3}) ==
-                 "controller:5:3" &&
+             input_source_id({InputDevice::controller, 5, 3}) == "controller:5:3" &&
              input_source_id({InputDevice::generic_hid, 1, 0}) == "hid:1",
          "button sources should be <device>:<code>[:<controller index>]");
   expect(controller_axis_source_id(2, "leftX") == "controller:2:leftX" &&
@@ -254,23 +231,19 @@ void test_automation_session_current_health() {
   const auto base = session_base();
   const auto now = TimePoint{} + 1s;
   const auto started = [&](const TimePoint at) {
-    return AutomationSession::event(AutomationEventKind::session_started, {},
-                                    at);
+    return AutomationSession::event(AutomationEventKind::session_started, {}, at);
   };
-  const auto reset = AutomationSession::event(
-      AutomationEventKind::input_pressed, "reset", now);
+  const auto reset = AutomationSession::event(AutomationEventKind::input_pressed, "reset", now);
 
   AutomationSession session(base);
-  (void)session.start(accept_automation(health_profile(0.0, true), base), {},
-                      now);
+  (void)session.start(accept_automation(health_profile(0.0, true), base), {}, now);
   const auto fault_lines = session.health().lines("game.json");
   expect(session.health().runtime_faults.size() == 1 &&
              session.health().runtime_faults.contains("fault-a") &&
              !session.health().runtime_error.has_value() &&
              fault_lines ==
-                 std::vector<std::string>{
-                     "game.json: automation fault: fault-a: faulted during "
-                     "event"},
+                 std::vector<std::string>{"game.json: automation fault: fault-a: faulted during "
+                                          "event"},
          "a faulting automation must report its canonical current-fault line");
 
   // A successful event handled by B must not hide A's standing fault.
@@ -284,11 +257,9 @@ void test_automation_session_current_health() {
   // Retry clears the runtime fault, and the recovered automation then commits.
   session.runtime()->retry("fault-a");
   (void)session.process(started(now));
-  expect(session.health().runtime_faults.empty() &&
-             !session.health().runtime_error.has_value() &&
+  expect(session.health().runtime_faults.empty() && !session.health().runtime_error.has_value() &&
              session.health().lines("game.json").empty() &&
-             session.runtime()->snapshot().variables.at("ratio") ==
-                 AutomationValue(1.0),
+             session.runtime()->snapshot().variables.at("ratio") == AutomationValue(1.0),
          "a retried automation must leave the current health once it commits");
 
   // A later fault of the same automation is reported again.
@@ -299,27 +270,21 @@ void test_automation_session_current_health() {
 
   // Reconfiguration is the second lifecycle owner: a profile that drops A
   // removes its fault instead of keeping a stale identity.
-  session.reconfigure_automation(
-      accept_automation(health_profile(0.0, false), base));
-  expect(session.health().runtime_faults.empty() &&
-             session.health().lines("game.json").empty() &&
+  session.reconfigure_automation(accept_automation(health_profile(0.0, false), base));
+  expect(session.health().runtime_faults.empty() && session.health().lines("game.json").empty() &&
              !session.automation_rejected(),
          "reconfiguration must retire the faults of removed automations");
 
   // Stop and start on the same session object cannot resurrect them either.
-  session.reconfigure_automation(
-      accept_automation(health_profile(0.0, true), base));
+  session.reconfigure_automation(accept_automation(health_profile(0.0, true), base));
   (void)session.process(started(now));
   expect(session.health().runtime_faults.contains("fault-a"),
          "a reconfigured faulting automation must report its current fault");
   (void)session.stop(now);
-  expect(session.health().runtime_faults.empty() &&
-             session.health().lines("game.json").empty(),
+  expect(session.health().runtime_faults.empty() && session.health().lines("game.json").empty(),
          "stopping a session must drop its runtime faults");
-  (void)session.start(accept_automation(health_profile(1.0, true), base), {},
-                      now);
-  expect(session.health().runtime_faults.empty() &&
-             session.health().lines("game.json").empty(),
+  (void)session.start(accept_automation(health_profile(1.0, true), base), {}, now);
+  expect(session.health().runtime_faults.empty() && session.health().lines("game.json").empty(),
          "a replacement runtime must not inherit the previous runtime's "
          "faults");
   (void)session.process(reset);
@@ -329,32 +294,25 @@ void test_automation_session_current_health() {
 
   // A rejected candidate is reported by the session alone: the running
   // runtime keeps its own current state.
-  session.reject_automation(
-      {.path = "$.automations[0].rules[0].condition",
-       .message = "index expressions require target and key"});
+  session.reject_automation({.path = "$.automations[0].rules[0].condition",
+                             .message = "index expressions require target and key"});
   const auto rejected_lines = session.health().lines("game.json");
-  expect(session.automation_rejected() &&
-             session.health().rejected.has_value() &&
+  expect(session.automation_rejected() && session.health().rejected.has_value() &&
              rejected_lines.size() == 2 &&
-             rejected_lines.front() ==
-                 "game.json: automation profile rejected: "
-                 "$.automations[0].rules[0].condition: index expressions "
-                 "require target and key" &&
+             rejected_lines.front() == "game.json: automation profile rejected: "
+                                       "$.automations[0].rules[0].condition: index expressions "
+                                       "require target and key" &&
              rejected_lines.back() ==
                  "game.json: automation fault: fault-a: faulted during event" &&
              session.runtime() != nullptr,
          "a rejected candidate must be reported beside the running faults");
-  session.reconfigure_automation(
-      accept_automation(health_profile(1.0, true), base));
-  expect(!session.automation_rejected() &&
-             !session.health().rejected.has_value() &&
+  session.reconfigure_automation(accept_automation(health_profile(1.0, true), base));
+  expect(!session.automation_rejected() && !session.health().rejected.has_value() &&
              session.health().lines("game.json").empty(),
          "an accepted reconfiguration must clear the rejection line");
   session.reject_automation({.path = "$.profileId", .message = "mismatch"});
-  (void)session.start(accept_automation(health_profile(1.0, true), base), {},
-                      now);
-  expect(!session.automation_rejected() &&
-             !session.health().rejected.has_value(),
+  (void)session.start(accept_automation(health_profile(1.0, true), base), {}, now);
+  expect(!session.automation_rejected() && !session.health().rejected.has_value(),
          "a new start must clear a recorded rejection");
 
   // Clearing a rejection drops only the rejected line: the runtime's current
@@ -362,16 +320,13 @@ void test_automation_session_current_health() {
   (void)session.process(reset);
   (void)session.process(started(now));
   session.reject_automation({.path = "$.profileId", .message = "mismatch"});
-  expect(session.automation_rejected() &&
-             session.health().lines("game.json").size() == 2,
+  expect(session.automation_rejected() && session.health().lines("game.json").size() == 2,
          "a recorded rejection must precede the running faults");
   session.clear_automation_rejection();
-  expect(!session.automation_rejected() &&
-             !session.health().rejected.has_value() &&
+  expect(!session.automation_rejected() && !session.health().rejected.has_value() &&
              session.health().lines("game.json") ==
-                 std::vector<std::string>{
-                     "game.json: automation fault: fault-a: faulted during "
-                     "event"},
+                 std::vector<std::string>{"game.json: automation fault: fault-a: faulted during "
+                                          "event"},
          "clearing a rejection must remove only the rejected line");
 }
 

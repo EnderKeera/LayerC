@@ -25,12 +25,11 @@ namespace layerc::test {
 namespace visual_asset_contract {
 
 inline layerc::core::TemplateImage contract_image(const bool structured) {
-  layerc::core::TemplateImage image{
-      .asset_sha256 = {},
-      .width = 8,
-      .height = 8,
-      .pixels = std::vector<layerc::core::RgbPixel>(64),
-      .alpha = std::vector<std::uint8_t>(64, 255)};
+  layerc::core::TemplateImage image{.asset_sha256 = {},
+                                    .width = 8,
+                                    .height = 8,
+                                    .pixels = std::vector<layerc::core::RgbPixel>(64),
+                                    .alpha = std::vector<std::uint8_t>(64, 255)};
   for (std::size_t index = 0; index < image.pixels.size(); ++index) {
     const auto value = structured ? index : 0U;
     image.pixels[index] = {static_cast<std::uint8_t>(value * 3U),
@@ -41,8 +40,7 @@ inline layerc::core::TemplateImage contract_image(const bool structured) {
 }
 
 inline std::string encoded(const bool structured) {
-  const auto png =
-      layerc::platform::encode_template_png(contract_image(structured));
+  const auto png = layerc::platform::encode_template_png(contract_image(structured));
   const auto &bytes = std::get<std::vector<std::uint8_t>>(png);
   return {bytes.begin(), bytes.end()};
 }
@@ -54,8 +52,7 @@ inline std::string digest(const std::string &bytes) {
 inline bool fails_with(const layerc::platform::TemplateImageResult &result,
                        const std::string_view fragment) {
   const auto *error = std::get_if<layerc::platform::VisualAssetError>(&result);
-  return error != nullptr &&
-         error->message.find(fragment) != std::string::npos;
+  return error != nullptr && error->message.find(fragment) != std::string::npos;
 }
 
 } // namespace visual_asset_contract
@@ -69,37 +66,32 @@ inline void visual_asset_load_contract(const std::filesystem::path &directory) {
   const auto asset = directory / "contract-asset.png";
   expect(write_file(asset, payload), "contract asset should be written");
 
-  expect(fails_with(verified_template_from_bytes(asset, "NOT-A-DIGEST"),
-                    "SHA-256"),
+  expect(fails_with(verified_template_from_bytes(asset, "NOT-A-DIGEST"), "SHA-256"),
          "a malformed asset id is rejected before any read");
-  expect(fails_with(verified_template_from_bytes(directory / "missing.png",
-                                                 payload_sha),
-                    "missing"),
-         "a missing asset reports the guarded-read failure");
+  expect(
+      fails_with(verified_template_from_bytes(directory / "missing.png", payload_sha), "missing"),
+      "a missing asset reports the guarded-read failure");
 
   const auto oversized = directory / "oversized.png";
   const std::string large(layerc::platform::max_template_asset_bytes + 1U, 'x');
   expect(write_file(oversized, large), "oversized fixture should be written");
-  expect(fails_with(verified_template_from_bytes(oversized, digest(large)),
-                    "4 MiB"),
+  expect(fails_with(verified_template_from_bytes(oversized, digest(large)), "4 MiB"),
          "an asset above the 4 MiB bound is rejected");
 
-  expect(fails_with(verified_template_from_bytes(asset, digest("other bytes")),
-                    "hash does not match"),
-         "an asset whose bytes do not match its id is rejected");
+  expect(
+      fails_with(verified_template_from_bytes(asset, digest("other bytes")), "hash does not match"),
+      "an asset whose bytes do not match its id is rejected");
 
   const std::string junk = "template-asset-contract";
   const auto junk_asset = directory / "junk-asset.png";
   expect(write_file(junk_asset, junk), "junk fixture should be written");
-  expect(fails_with(verified_template_from_bytes(junk_asset, digest(junk)),
-                    "not a PNG"),
+  expect(fails_with(verified_template_from_bytes(junk_asset, digest(junk)), "not a PNG"),
          "decoder failures are reported unchanged");
 
   const std::string flat = encoded(false);
   const auto flat_asset = directory / "flat-asset.png";
   expect(write_file(flat_asset, flat), "flat fixture should be written");
-  expect(fails_with(verified_template_from_bytes(flat_asset, digest(flat)),
-                    "visual structure"),
+  expect(fails_with(verified_template_from_bytes(flat_asset, digest(flat)), "visual structure"),
          "flat decoded images are rejected for positional matching");
 
   const auto loaded = verified_template_from_bytes(asset, payload_sha);
@@ -114,8 +106,7 @@ inline void visual_asset_load_contract(const std::filesystem::path &directory) {
   const auto linked = directory / "linked-asset.png";
   std::error_code error;
   std::filesystem::create_symlink(asset, linked, error);
-  expect(!error && fails_with(verified_template_from_bytes(linked, payload_sha),
-                              "missing"),
+  expect(!error && fails_with(verified_template_from_bytes(linked, payload_sha), "missing"),
          "a symlinked asset is not followed by the guarded read");
 #endif
 }

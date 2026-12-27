@@ -59,5 +59,4 @@ private:
   mutable bool overlay_exposed_{};
 };
 
-
 } // namespace layerc::platform

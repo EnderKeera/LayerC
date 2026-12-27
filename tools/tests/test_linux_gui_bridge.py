@@ -56,6 +56,7 @@ class FakeConnection:
 
     def getsockopt(self, *_args: Any) -> bytes:
         import struct
+
         return struct.pack("3i", 1, bridge.os.geteuid() if hasattr(bridge.os, "geteuid") else 0, 1)
 
     def settimeout(self, _seconds: float) -> None:
@@ -112,18 +113,31 @@ class BridgeLogicTests(unittest.TestCase):
         self.assertEqual(typed[-2:], ["--", "--file=/etc/passwd"])
 
     def test_typing_verifies_persistent_key_before_emitting_input_and_caches_it(self) -> None:
-        self.keymaps = [XMODMAP_SAMPLE, XMODMAP_SAMPLE.replace(
-            "    255\n", "    255     0x1004e2d (U4E2D)    0x1004e2d (U4E2D)\n")]
+        self.keymaps = [
+            XMODMAP_SAMPLE,
+            XMODMAP_SAMPLE.replace(
+                "    255\n", "    255     0x1004e2d (U4E2D)    0x1004e2d (U4E2D)\n"
+            ),
+        ]
         with mock.patch.object(bridge, "load_keysym_decoder", return_value=fake_keysym_to_utf32):
             self.bridge.handle({"op": "type", "screenshot": 1, "text": "中"})
             self.bridge.latest = {"id": 2, "sequence": 1}
             self.bridge.handle({"op": "type", "screenshot": 2, "text": "中"})
-        self.assertEqual(self.commands[:3], [
-            ["xmodmap", "-pk"], ["xmodmap", "-e", "keycode 255 = U4E2D U4E2D"],
-            ["xmodmap", "-pk"]])
+        self.assertEqual(
+            self.commands[:3],
+            [
+                ["xmodmap", "-pk"],
+                ["xmodmap", "-e", "keycode 255 = U4E2D U4E2D"],
+                ["xmodmap", "-pk"],
+            ],
+        )
         self.assertEqual(len(self.commands), 5)
-        self.assertTrue(all(cmd[:2] == ["xdotool", "type"] and cmd[-2:] == ["--", "中"]
-                            for cmd in self.commands[3:]))
+        self.assertTrue(
+            all(
+                cmd[:2] == ["xdotool", "type"] and cmd[-2:] == ["--", "中"]
+                for cmd in self.commands[3:]
+            )
+        )
         self.assertGreaterEqual(self.confirmations, len(self.commands) + 2)
 
     def test_failed_keymap_verification_never_types_or_caches_the_character(self) -> None:
@@ -146,10 +160,12 @@ class BridgeLogicTests(unittest.TestCase):
             self.bridge.handle({"op": "key", "screenshot": 1, "combo": "Return"})
 
     def test_invalid_arguments_do_not_consume_freshness(self) -> None:
-        for request in ({"op": "click", "screenshot": 1, "x": 99999, "y": 1},
-                        {"op": "click", "screenshot": 1, "x": True, "y": 1},
-                        {"op": "type", "screenshot": 1, "text": "x" * (bridge.MAX_TEXT + 1)},
-                        {"op": "key", "screenshot": 1, "combo": "ctrl+s; rm"}):
+        for request in (
+            {"op": "click", "screenshot": 1, "x": 99999, "y": 1},
+            {"op": "click", "screenshot": 1, "x": True, "y": 1},
+            {"op": "type", "screenshot": 1, "text": "x" * (bridge.MAX_TEXT + 1)},
+            {"op": "key", "screenshot": 1, "combo": "ctrl+s; rm"},
+        ):
             with self.subTest(request=request), self.assertRaises(bridge.Rejected):
                 self.bridge.handle(request)
         self.assertEqual(self.bridge.sequence, 0)
@@ -164,25 +180,27 @@ class BridgeLogicTests(unittest.TestCase):
     def test_failed_press_still_releases_the_button(self) -> None:
         self.fail_on = "mousedown"
         with self.assertRaises(RuntimeError):
-            self.bridge.handle({"op": "drag", "screenshot": 1, "x": 1, "y": 1,
-                                "to_x": 5, "to_y": 5})
+            self.bridge.handle(
+                {"op": "drag", "screenshot": 1, "x": 1, "y": 1, "to_x": 5, "to_y": 5}
+            )
         self.assertIn("mouseup", self.commands[-1])
 
     def test_unreleasable_button_ends_the_session(self) -> None:
         self.fail_on = "mouseup"
         with self.assertRaises(bridge.DisplayLost):
-            self.bridge.handle({"op": "drag", "screenshot": 1, "x": 1, "y": 1,
-                                "to_x": 5, "to_y": 5})
+            self.bridge.handle(
+                {"op": "drag", "screenshot": 1, "x": 1, "y": 1, "to_x": 5, "to_y": 5}
+            )
 
     def test_window_minimum_is_independent_of_frame_extents(self) -> None:
         hints = "WM_NORMAL_HINTS(WM_SIZE_HINTS):\n  program specified minimum size: 1026 by 652"
-        info = ("Absolute upper-left X: 20\nAbsolute upper-left Y: 25\n"
-                "Width: 1170\nHeight: 760")
+        info = "Absolute upper-left X: 20\nAbsolute upper-left Y: 25\nWidth: 1170\nHeight: 760"
         for frame, expected in (("1, 1, 20, 5", [1, 1, 20, 5]), ("not found.", None)):
             props = f"_NET_FRAME_EXTENTS = {frame}\n{hints}"
-            with mock.patch.object(self.bridge, "bounded",
-                                   side_effect=["42", "LayerE", info, "21", props]):
-                window, = self.bridge.windows()
+            with mock.patch.object(
+                self.bridge, "bounded", side_effect=["42", "LayerE", info, "21", props]
+            ):
+                (window,) = self.bridge.windows()
             self.assertEqual(window["minimum"], [1026, 652])
             self.assertEqual(window["frame"], expected)
 
@@ -201,7 +219,9 @@ class BridgeLogicTests(unittest.TestCase):
             observed.append(self.bridge.deadline - bridge.time.monotonic())
             return {}
 
-        self.enterContext(mock.patch.object(self.bridge, "op_editor_resources", side_effect=observe))
+        self.enterContext(
+            mock.patch.object(self.bridge, "op_editor_resources", side_effect=observe)
+        )
         self.enterContext(mock.patch.object(self.bridge, "op_state", side_effect=observe))
         before = self.bridge.sequence
         self.bridge.handle({"op": "editor_resources", "view": "json"})
@@ -222,6 +242,7 @@ class BridgeLogicTests(unittest.TestCase):
         import tempfile
         import types
         from unittest import mock
+
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.bridge.shots = Path(directory.name)
@@ -229,22 +250,39 @@ class BridgeLogicTests(unittest.TestCase):
         pixels = bytes.fromhex("ffffff" * 3 + "000080" * 2 + "000000" + "ffffff")
         decoded = types.SimpleNamespace(stdout=pixels)
         with mock.patch.object(bridge.subprocess, "run", return_value=decoded) as convert:
-            result = self.bridge.op_inspect({"screenshot": 1, "region": [39, 120, 1, 7], "runs": True})
+            result = self.bridge.op_inspect(
+                {"screenshot": 1, "region": [39, 120, 1, 7], "runs": True}
+            )
             plain = self.bridge.op_inspect({"screenshot": 1, "region": [39, 120, 1, 7]})
-        self.assertEqual(result["runs"], [[120, 122, "ffffff"], [123, 124, "000080"],
-                                          [125, 125, "000000"], [126, 126, "ffffff"]])
+        self.assertEqual(
+            result["runs"],
+            [
+                [120, 122, "ffffff"],
+                [123, 124, "000080"],
+                [125, 125, "000000"],
+                [126, 126, "ffffff"],
+            ],
+        )
         self.assertIn("1x7+39+120", convert.call_args.args[0])
         self.assertNotIn("runs", plain)
-        for request in ({"screenshot": 1, "region": [39, 120, 2, 7], "runs": True},
-                        {"screenshot": 1, "region": [39, 120, 1, 7], "runs": 1}):
-            with self.subTest(request=request), self.assertRaisesRegex(bridge.Rejected, "one-pixel-wide"):
+        for request in (
+            {"screenshot": 1, "region": [39, 120, 2, 7], "runs": True},
+            {"screenshot": 1, "region": [39, 120, 1, 7], "runs": 1},
+        ):
+            with (
+                self.subTest(request=request),
+                self.assertRaisesRegex(bridge.Rejected, "one-pixel-wide"),
+            ):
                 self.bridge.op_inspect(request)
 
     @unittest.skipUnless(hasattr(bridge.os, "geteuid"), "peer credentials are Linux-only")
     def test_malformed_requests_are_contained(self) -> None:
-        for payload in (b"[1, 2]\n", b"not json\n",
-                        b'{"op": "state", "token": "\\u00e9"}\n',
-                        b'{"op": "state", "token": 5}\n'):
+        for payload in (
+            b"[1, 2]\n",
+            b"not json\n",
+            b'{"op": "state", "token": "\\u00e9"}\n',
+            b'{"op": "state", "token": 5}\n',
+        ):
             with self.subTest(payload=payload):
                 connection = FakeConnection(payload)
                 self.assertIsNone(self.bridge.exchange(connection))

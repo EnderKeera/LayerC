@@ -10,20 +10,16 @@ template <typename SessionT>
 select_companion_sessions(const std::span<SessionT *const> foreground,
                           const std::span<SessionT *const> all_sessions,
                           const bool gamebar_foreground) {
-  if (!gamebar_foreground)
-    return {foreground.begin(), foreground.end()};
+  if (!gamebar_foreground) return {foreground.begin(), foreground.end()};
 
   std::vector<SessionT *> selected;
   selected.reserve(all_sessions.size());
   for (auto *session : all_sessions)
-    if (session != nullptr && !session->is_global())
-      selected.push_back(session);
-  if (!selected.empty())
-    return selected;
+    if (session != nullptr && !session->is_global()) selected.push_back(session);
+  if (!selected.empty()) return selected;
 
   for (auto *session : all_sessions)
-    if (session != nullptr && session->is_global())
-      selected.push_back(session);
+    if (session != nullptr && session->is_global()) selected.push_back(session);
   return selected;
 }
 

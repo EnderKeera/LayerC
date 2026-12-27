@@ -15,7 +15,9 @@
 #include <variant>
 #include <vector>
 
-namespace layerc::core { class CooldownEngine; }
+namespace layerc::core {
+class CooldownEngine;
+}
 
 namespace layerc::editor {
 
@@ -57,8 +59,7 @@ public:
 
   // Compiles the graph JSON against its base profile and rewinds to the
   // first event. A failed compile leaves no runtime.
-  [[nodiscard]] Reset reset(std::string_view graph_json,
-                            const layerc::core::GameProfile &profile);
+  [[nodiscard]] Reset reset(std::string_view graph_json, const layerc::core::GameProfile &profile);
   // Processes the next event. Returns whether playback may continue: false
   // when nothing is compiled or left, the root was rejected, the breakpoint
   // rule ran, or the last event was just processed.
@@ -67,8 +68,7 @@ public:
   // ';'-separated list of name=JSON, or name:type=JSON for a field the event
   // kind does not define. Returns the event or the reason it was refused.
   [[nodiscard]] std::variant<layerc::core::AutomationEvent, std::string>
-  add_event(layerc::core::AutomationEventKind kind, std::string source_id,
-            std::string_view fields);
+  add_event(layerc::core::AutomationEventKind kind, std::string source_id, std::string_view fields);
   // Replaces the event list exactly, including an explicitly empty trace.
   // Subsequent resets compile/rewind without adding starter roots.
   void load(std::vector<layerc::core::AutomationEvent> events);
@@ -77,8 +77,7 @@ public:
 
   [[nodiscard]] bool compiled() const noexcept { return runtime_ != nullptr; }
   [[nodiscard]] std::size_t position() const noexcept { return index_; }
-  [[nodiscard]] const std::vector<layerc::core::AutomationEvent> &
-  events() const noexcept {
+  [[nodiscard]] const std::vector<layerc::core::AutomationEvent> &events() const noexcept {
     return events_;
   }
   [[nodiscard]] const layerc::core::AutomationRuntime *runtime() const noexcept {
@@ -94,8 +93,7 @@ public:
   [[nodiscard]] std::string describe(std::string_view assertions) const;
   // Value copies at the last replay timestamp, using the same presentation
   // and override resolver as the native daemons. No wall clock or input I/O.
-  [[nodiscard]] std::optional<SimulatorPanelPreview>
-  panel_preview(std::string_view panel_id) const;
+  [[nodiscard]] std::optional<SimulatorPanelPreview> panel_preview(std::string_view panel_id) const;
 
 private:
   std::unique_ptr<layerc::core::AutomationRuntime> runtime_;
@@ -128,11 +126,9 @@ struct TraceLoadError {
 };
 [[nodiscard]] std::variant<LoadedTrace, TraceLoadError>
 read_trace_file(const std::filesystem::path &path);
-[[nodiscard]] bool write_trace_file(const std::filesystem::path &path,
-                                    std::string_view text);
+[[nodiscard]] bool write_trace_file(const std::filesystem::path &path, std::string_view text);
 // Exports events as replay roots, numbered from 1.
-[[nodiscard]] std::string
-trace_from_events(std::span<const layerc::core::AutomationEvent> events);
+[[nodiscard]] std::string trace_from_events(std::span<const layerc::core::AutomationEvent> events);
 
 // The bounded record of live LayerD trace packets an editor keeps.
 class LiveTraceLog final {
@@ -142,19 +138,15 @@ public:
   // the status text, or the rejection text for a malformed packet.
   std::string append_packet(std::string_view packet);
   void clear();
-  [[nodiscard]] const std::vector<layerc::core::AutomationEvent> &
-  events() const noexcept {
+  [[nodiscard]] const std::vector<layerc::core::AutomationEvent> &events() const noexcept {
     return events_;
   }
   // Simulator or synthetic roots recorded beside the live events.
   void record(const layerc::core::AutomationEvent &event);
-  void assign(std::vector<layerc::core::AutomationEvent> events,
-              std::string text);
+  void assign(std::vector<layerc::core::AutomationEvent> events, std::string text);
   // What a trace save writes: the recorded events, else the last packet.
   [[nodiscard]] std::string export_text() const;
-  [[nodiscard]] bool empty() const noexcept {
-    return events_.empty() && text_.empty();
-  }
+  [[nodiscard]] bool empty() const noexcept { return events_.empty() && text_.empty(); }
 
 private:
   std::vector<layerc::core::AutomationEvent> events_;

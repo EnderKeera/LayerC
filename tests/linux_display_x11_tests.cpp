@@ -7,9 +7,9 @@
 
 namespace {
 template <typename T>
-constexpr bool pinned_provider = !std::is_copy_constructible_v<T> &&
-    !std::is_copy_assignable_v<T> && !std::is_move_constructible_v<T> &&
-    !std::is_move_assignable_v<T>;
+constexpr bool pinned_provider =
+    !std::is_copy_constructible_v<T> && !std::is_copy_assignable_v<T> &&
+    !std::is_move_constructible_v<T> && !std::is_move_assignable_v<T>;
 static_assert(pinned_provider<layerc::daemon::X11Provider>);
 static_assert(pinned_provider<layerc::daemon::X11OverlayBackend>);
 static_assert(pinned_provider<layerc::daemon::X11CaptureFactory>);
@@ -28,24 +28,28 @@ void unchanged_x11_provider() {
   layerc::daemon::LinuxStatusSnapshot old_status, status;
   for (std::size_t i = 0; i < layerc::runtime::capability_count; ++i)
     old_status.capabilities.push_back({static_cast<layerc::runtime::Capability>(i),
-        layerc::runtime::CapabilityAvailability::unavailable, {}, {}});
+                                       layerc::runtime::CapabilityAvailability::unavailable,
+                                       {},
+                                       {}});
   status.capabilities = old_status.capabilities;
   std::vector<std::string> old_diagnostics, diagnostics;
   provider.start(old_loop, old_status, old_diagnostics);
   current.start(loop, status, diagnostics);
-  expect(status.x11.connected && status.x11 == old_status.x11, "seam preserves every native X11 probe");
-  const layerc::daemon::DisplayRoute route{
-      .windows = &provider, .monitors = &provider,
-      .overlay = provider.overlay(), .capture = {.x11 = provider.capture()},
-      .inputs = {&provider}};
+  expect(status.x11.connected && status.x11 == old_status.x11,
+         "seam preserves every native X11 probe");
+  const layerc::daemon::DisplayRoute route{.windows = &provider,
+                                           .monitors = &provider,
+                                           .overlay = provider.overlay(),
+                                           .capture = {.x11 = provider.capture()},
+                                           .inputs = {&provider}};
   baseline.refresh({}, true, route, old_kernel, old_status, old_diagnostics);
   current.refresh({}, true, kernel, status, diagnostics);
   expect(status.capabilities == old_status.capabilities && old_diagnostics == diagnostics,
          "X11 availability, demand, diagnostics and session behavior stay unchanged");
   expect(status.display && status.display->session == layerc::runtime::DisplaySession::x11 &&
-         status.display->providers.windows.name == "x11_ewmh" &&
-         status.display->providers.overlay.name == "x11_shape" &&
-         !status.display->wayland.connected,
+             status.display->providers.windows.name == "x11_ewmh" &&
+             status.display->providers.overlay.name == "x11_shape" &&
+             !status.display->wayland.connected,
          "forced X11 exposes the existing provider group and no Wayland connection");
   std::string old_json, new_json;
   const auto old_document = std::get<layerc::core::json::Value>(

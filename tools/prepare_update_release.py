@@ -17,9 +17,7 @@ import tempfile
 from typing import Any
 
 
-_PUBLIC_KEY_DER_PREFIX = bytes.fromhex(
-    "3059301306072a8648ce3d020106082a8648ce3d030107034200"
-)
+_PUBLIC_KEY_DER_PREFIX = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200")
 _CHUNK_BYTES = 1024 * 1024
 _MAX_PUBLIC_KEY_TEXT_BYTES = 4096
 _MAX_MANIFEST_BYTES = 256 * 1024
@@ -76,9 +74,7 @@ def _load_public_point(path: Path) -> bytes:
     return bytes.fromhex(public_hex)
 
 
-def _derive_public_key(
-    openssl: str, private_key: Path, scratch: Path, pinned_point: bytes
-) -> Path:
+def _derive_public_key(openssl: str, private_key: Path, scratch: Path, pinned_point: bytes) -> Path:
     public_der = scratch / "public.der"
     _run(
         [
@@ -148,15 +144,12 @@ def _manifest_files(manifest: bytes) -> list[dict[str, Any]]:
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise ReleasePreparationError("native manifest contains an invalid file hash")
         segments = path.split("/")
-        if (
-            len(segments) > 4
-            or any(
-                not segment
-                or segment.startswith(".")
-                or segment.endswith(".")
-                or not re.fullmatch(r"[A-Za-z0-9._-]+", segment)
-                for segment in segments
-            )
+        if len(segments) > 4 or any(
+            not segment
+            or segment.startswith(".")
+            or segment.endswith(".")
+            or not re.fullmatch(r"[A-Za-z0-9._-]+", segment)
+            for segment in segments
         ):
             raise ReleasePreparationError("native manifest contains an unsafe file path")
         files.append(entry)
@@ -209,7 +202,9 @@ def _hash_file(path: Path, expected_size: int, expected_hash: str) -> None:
         raise ReleasePreparationError("payload changed after manifest generation")
 
 
-def _copy_and_verify(source: Path, destination: Path, expected_size: int, expected_hash: str) -> None:
+def _copy_and_verify(
+    source: Path, destination: Path, expected_size: int, expected_hash: str
+) -> None:
     digest = hashlib.sha256()
     size = 0
     try:
@@ -334,7 +329,9 @@ def prepare_release(
                 previous_size = staged_hashes.get(digest)
                 if previous_size is not None:
                     if previous_size != size:
-                        raise ReleasePreparationError("duplicate payload hash has inconsistent sizes")
+                        raise ReleasePreparationError(
+                            "duplicate payload hash has inconsistent sizes"
+                        )
                     _hash_file(source, size, digest)
                     continue
                 _copy_and_verify(source, stage / digest, size, digest)

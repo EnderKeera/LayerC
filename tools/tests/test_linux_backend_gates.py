@@ -1,4 +1,5 @@
 """Policy/recovery tests for the backend gate runner, without a live desktop."""
+
 import json
 import os
 import shutil
@@ -13,8 +14,9 @@ REPO = Path(__file__).resolve().parents[2]
 POLICY = json.loads((REPO / "tools/test-gates.json").read_text())["gates"]
 
 
-@unittest.skipUnless(shutil.which("bash") and os.name == "posix",
-                     "backend gate shell fixtures run on Linux")
+@unittest.skipUnless(
+    shutil.which("bash") and os.name == "posix", "backend gate shell fixtures run on Linux"
+)
 class BackendGateTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -26,7 +28,11 @@ class BackendGateTests(unittest.TestCase):
         self.evidence.mkdir()
         self.registration = self.evidence / "ctest-registration.json"
         stub = self.bin / "ctest"
-        stub.write_text("#!" + sys.executable + "\n" + """
+        stub.write_text(
+            "#!"
+            + sys.executable
+            + "\n"
+            + """
 import json, os, pathlib, sys
 import xml.etree.ElementTree as ET
 args = sys.argv[1:]
@@ -45,24 +51,42 @@ for test in tests:
 path = pathlib.Path(args[args.index("--output-junit") + 1])
 ET.ElementTree(root).write(path)
 sys.exit(int(os.environ.get("FIXTURE_CTEST_RC", "0")))
-""")
+"""
+        )
         stub.chmod(0o755)
 
     def register(self, label="dbus", *, omit=(), unlabel=()):
         gate = POLICY["linux-" + label]
         names = set(gate["required"]) | set(gate.get("optional", {}))
-        self.registration.write_text(json.dumps({"tests": [
-            {"name": name, "properties": [
-                {"name": "LABELS", "value": [] if name in unlabel else [label]}]}
-            for name in sorted(names - set(omit))
-        ]}))
+        self.registration.write_text(
+            json.dumps(
+                {
+                    "tests": [
+                        {
+                            "name": name,
+                            "properties": [
+                                {"name": "LABELS", "value": [] if name in unlabel else [label]}
+                            ],
+                        }
+                        for name in sorted(names - set(omit))
+                    ]
+                }
+            )
+        )
 
     def run_gate(self, policy, harness="", **extra):
-        env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
-                   FIXTURE_REGISTRATION=str(self.registration),
-                   DISPLAY="never-connect", WAYLAND_DISPLAY="never-connect",
-                   WAYLAND_SOCKET="123", DBUS_SESSION_BUS_ADDRESS="never-connect",
-                   LAYERC_DISPLAY_BACKEND="wayland", LAYERC_INPUT="evdev", **extra)
+        env = dict(
+            os.environ,
+            PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
+            FIXTURE_REGISTRATION=str(self.registration),
+            DISPLAY="never-connect",
+            WAYLAND_DISPLAY="never-connect",
+            WAYLAND_SOCKET="123",
+            DBUS_SESSION_BUS_ADDRESS="never-connect",
+            LAYERC_DISPLAY_BACKEND="wayland",
+            LAYERC_INPUT="evdev",
+            **extra,
+        )
         script = """
 set -euo pipefail
 source_dir=$1 evidence_dir=$2 build_dir=$3 wayland_policy=$4
@@ -72,9 +96,22 @@ run_logged() { shift; "$@"; }
 if [[ -n $5 ]]; then run_backend_gate dbus "$5"; else run_backend_gate dbus; fi
 """
         return subprocess.run(
-            ["bash", "-c", script, "_", str(REPO), str(self.evidence),
-             str(self.root / "build"), policy, harness],
-            env=env, text=True, capture_output=True, timeout=20)
+            [
+                "bash",
+                "-c",
+                script,
+                "_",
+                str(REPO),
+                str(self.evidence),
+                str(self.root / "build"),
+                policy,
+                harness,
+            ],
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=20,
+        )
 
     def stage(self):
         return (self.evidence / "dbus.stage").read_text().splitlines()[0]
@@ -94,7 +131,10 @@ verify_base_gate "$4"
 """
         return subprocess.run(
             ["bash", "-c", script, "_", str(REPO), str(self.evidence), policy, label],
-            text=True, capture_output=True, timeout=20)
+            text=True,
+            capture_output=True,
+            timeout=20,
+        )
 
     def test_required_base_gates_reject_each_missing_wayland_fixture(self):
         for label in ("headless", "x11"):
@@ -132,7 +172,9 @@ verify_base_gate "$4"
         self.register()
         self.assertEqual(0, self.run_gate("auto", "layerc_nonexistent_fixture_tool").returncode)
         self.assertEqual("unavailable", self.stage())
-        self.assertNotEqual(0, self.run_gate("required", "layerc_nonexistent_fixture_tool").returncode)
+        self.assertNotEqual(
+            0, self.run_gate("required", "layerc_nonexistent_fixture_tool").returncode
+        )
 
     def test_required_gate_and_environment_isolation(self):
         self.register()
@@ -157,10 +199,23 @@ verify_base_gate "$4"
 
     def test_flatpak_only_cannot_claim_required_backend_coverage(self):
         result = subprocess.run(
-            ["bash", str(REPO / "tools/run-linux-tests.sh"),
-             "--source-dir", str(REPO), "--evidence-dir", str(self.evidence),
-             "--flatpak-only", "--flatpak", "required", "--wayland", "required"],
-            text=True, capture_output=True, timeout=20)
+            [
+                "bash",
+                str(REPO / "tools/run-linux-tests.sh"),
+                "--source-dir",
+                str(REPO),
+                "--evidence-dir",
+                str(self.evidence),
+                "--flatpak-only",
+                "--flatpak",
+                "required",
+                "--wayland",
+                "required",
+            ],
+            text=True,
+            capture_output=True,
+            timeout=20,
+        )
         self.assertEqual(64, result.returncode, result.stderr)
         self.assertIn("no --wayland required", result.stderr)
         self.assertEqual([], list(self.evidence.iterdir()))
@@ -178,11 +233,18 @@ run_backend_gates
         build.mkdir()
 
         def native_lane(policy):
-            result = subprocess.run(["bash", "-c", script, "_", str(build), policy, str(REPO)],
-                                    text=True, capture_output=True, timeout=20)
+            result = subprocess.run(
+                ["bash", "-c", script, "_", str(build), policy, str(REPO)],
+                text=True,
+                capture_output=True,
+                timeout=20,
+            )
             self.assertEqual(0, result.returncode, result.stderr)
-            return [line.split()[1] for line in result.stdout.splitlines()
-                    if line.startswith("wayland-editor ")]
+            return [
+                line.split()[1]
+                for line in result.stdout.splitlines()
+                if line.startswith("wayland-editor ")
+            ]
 
         self.assertEqual([], native_lane("off"))
         self.assertEqual(["unavailable"], native_lane("auto"))

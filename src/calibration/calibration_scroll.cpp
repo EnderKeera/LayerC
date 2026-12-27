@@ -13,21 +13,23 @@ namespace {
 void set_bar(HWND viewport, const UINT bar, const bool needed) {
   const LONG_PTR style = GetWindowLongPtrW(viewport, GWL_STYLE);
   const LONG_PTR updated =
-      needed ? style | static_cast<LONG_PTR>(bar)
-             : style & ~static_cast<LONG_PTR>(bar);
+      needed ? style | static_cast<LONG_PTR>(bar) : style & ~static_cast<LONG_PTR>(bar);
   if (updated != style) {
     SetWindowLongPtrW(viewport, GWL_STYLE, updated);
     SetWindowPos(viewport, nullptr, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED |
-                     SWP_NOACTIVATE);
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE);
   }
 }
 
-void set_scroll_info(HWND viewport, const int bar, const int size,
-                     const int page, const int position) {
-  SCROLLINFO info{sizeof(info), SIF_RANGE | SIF_PAGE | SIF_POS, 0,
+void set_scroll_info(HWND viewport, const int bar, const int size, const int page,
+                     const int position) {
+  SCROLLINFO info{sizeof(info),
+                  SIF_RANGE | SIF_PAGE | SIF_POS,
+                  0,
                   std::max(0, size - 1),
-                  static_cast<UINT>(std::max(0, page)), position, 0};
+                  static_cast<UINT>(std::max(0, page)),
+                  position,
+                  0};
   SetScrollInfo(viewport, bar, &info, TRUE);
 }
 
@@ -43,15 +45,12 @@ bool CalibrationWindow::ensure_viewport() {
     if (GetDlgCtrlID(child) != IDC_CAL_APPLY && GetDlgCtrlID(child) != IDCANCEL)
       order.push_back(child);
   viewport_ = CreateWindowExW(WS_EX_CONTROLPARENT, L"STATIC", L"",
-                              WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN |
-                                  WS_VSCROLL | WS_HSCROLL,
-                              0, 0, 100, 100, dialog_, nullptr,
-                              GetModuleHandleW(nullptr), nullptr);
+                              WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_VSCROLL | WS_HSCROLL, 0,
+                              0, 100, 100, dialog_, nullptr, GetModuleHandleW(nullptr), nullptr);
   if (viewport_ == nullptr) return false;
-  inner_ = CreateWindowExW(WS_EX_CONTROLPARENT, L"STATIC", L"",
-                           WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 100,
-                           100, viewport_, nullptr, GetModuleHandleW(nullptr),
-                           nullptr);
+  inner_ =
+      CreateWindowExW(WS_EX_CONTROLPARENT, L"STATIC", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+                      0, 0, 100, 100, viewport_, nullptr, GetModuleHandleW(nullptr), nullptr);
   if (inner_ == nullptr) {
     DestroyWindow(viewport_);
     viewport_ = nullptr;
@@ -70,15 +69,12 @@ bool CalibrationWindow::ensure_viewport() {
     return false;
   };
   for (const HWND child : order)
-    if (SetParent(child, inner_) == nullptr)
-      return rollback();
+    if (SetParent(child, inner_) == nullptr) return rollback();
   // Explicit z-order so tab order matches the resource order: inserting
   // in reverse at HWND_TOP leaves the first resource control on top.
   for (std::size_t i = order.size(); i-- > 0;)
-    SetWindowPos(order[i], HWND_TOP, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-  SetWindowPos(viewport_, HWND_TOP, 0, 0, 0, 0,
-               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetWindowPos(order[i], HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  SetWindowPos(viewport_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
   if (SetWindowSubclass(viewport_, &CalibrationWindow::viewport_proc, 1,
                         reinterpret_cast<DWORD_PTR>(this)) == FALSE ||
       SetWindowSubclass(inner_, &CalibrationWindow::viewport_proc, 2,
@@ -130,17 +126,13 @@ void CalibrationWindow::set_scroll(const int x, const int y) {
   scroll_x_ = std::clamp(x, 0, max_x);
   scroll_y_ = std::clamp(y, 0, max_y);
   SetWindowPos(inner_, nullptr, -scroll_x_, -scroll_y_, std::max(1, content_w_),
-               std::max(1, content_h_), SWP_NOZORDER | SWP_NOACTIVATE |
-                                            SWP_NOCOPYBITS);
+               std::max(1, content_h_), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
   // Moving the inner window exposes viewport area the dialog manager does
   // not erase for us; repaint the viewport subtree with erase so no stale
   // child copies ghost in the newly exposed strip.
-  RedrawWindow(viewport_, nullptr, nullptr,
-               RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
-  set_scroll_info(viewport_, SB_VERT, content_h_,
-                  static_cast<int>(client.bottom), scroll_y_);
-  set_scroll_info(viewport_, SB_HORZ, content_w_,
-                  static_cast<int>(client.right), scroll_x_);
+  RedrawWindow(viewport_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+  set_scroll_info(viewport_, SB_VERT, content_h_, static_cast<int>(client.bottom), scroll_y_);
+  set_scroll_info(viewport_, SB_HORZ, content_w_, static_cast<int>(client.right), scroll_x_);
 }
 
 void CalibrationWindow::reveal_control(HWND control) {
@@ -157,9 +149,8 @@ void CalibrationWindow::reveal_control(HWND control) {
   if (x != scroll_x_ || y != scroll_y_) set_scroll(x, y);
 }
 
-LRESULT CALLBACK CalibrationWindow::viewport_proc(HWND window, UINT message,
-                                                  WPARAM wparam, LPARAM lparam,
-                                                  UINT_PTR, DWORD_PTR data) {
+LRESULT CALLBACK CalibrationWindow::viewport_proc(HWND window, UINT message, WPARAM wparam,
+                                                  LPARAM lparam, UINT_PTR, DWORD_PTR data) {
   auto *owner = reinterpret_cast<CalibrationWindow *>(data);
   if (owner == nullptr || owner->dialog_ == nullptr)
     return DefSubclassProc(window, message, wparam, lparam);
@@ -184,15 +175,30 @@ LRESULT CALLBACK CalibrationWindow::viewport_proc(HWND window, UINT message,
       offset -= ticks * step * 3;
     } else {
       switch (LOWORD(wparam)) {
-      case SB_LINEUP: offset -= step; break;
-      case SB_LINEDOWN: offset += step; break;
-      case SB_PAGEUP: offset -= static_cast<int>(info.nPage); break;
-      case SB_PAGEDOWN: offset += static_cast<int>(info.nPage); break;
-      case SB_TOP: offset = info.nMin; break;
-      case SB_BOTTOM: offset = info.nMax; break;
+      case SB_LINEUP:
+        offset -= step;
+        break;
+      case SB_LINEDOWN:
+        offset += step;
+        break;
+      case SB_PAGEUP:
+        offset -= static_cast<int>(info.nPage);
+        break;
+      case SB_PAGEDOWN:
+        offset += static_cast<int>(info.nPage);
+        break;
+      case SB_TOP:
+        offset = info.nMin;
+        break;
+      case SB_BOTTOM:
+        offset = info.nMax;
+        break;
       case SB_THUMBPOSITION:
-      case SB_THUMBTRACK: offset = info.nTrackPos; break;
-      default: return 0;
+      case SB_THUMBTRACK:
+        offset = info.nTrackPos;
+        break;
+      default:
+        return 0;
       }
     }
     owner->set_scroll(horizontal ? offset : owner->scroll_x_,
@@ -221,19 +227,15 @@ LRESULT CALLBACK CalibrationWindow::viewport_proc(HWND window, UINT message,
   return DefSubclassProc(window, message, wparam, lparam);
 }
 
-LRESULT CALLBACK CalibrationWindow::control_subclass_proc(HWND window,
-                                                          UINT message,
-                                                          WPARAM wparam,
-                                                          LPARAM lparam,
-                                                          UINT_PTR, DWORD_PTR data) {
+LRESULT CALLBACK CalibrationWindow::control_subclass_proc(HWND window, UINT message, WPARAM wparam,
+                                                          LPARAM lparam, UINT_PTR, DWORD_PTR data) {
   auto *owner = reinterpret_cast<CalibrationWindow *>(data);
   if (owner == nullptr) return DefSubclassProc(window, message, wparam, lparam);
   if (message == WM_SETFOCUS) owner->reveal_control(window);
   if (message == WM_MOUSEWHEEL) {
     wchar_t name[64]{};
-    const bool is_combo =
-        GetClassNameW(window, name, static_cast<int>(std::size(name))) > 0 &&
-        std::wstring(name) == L"ComboBox";
+    const bool is_combo = GetClassNameW(window, name, static_cast<int>(std::size(name))) > 0 &&
+                          std::wstring(name) == L"ComboBox";
     if (is_combo) return DefSubclassProc(window, message, wparam, lparam);
     SendMessageW(owner->viewport_, message, wparam, lparam);
     return 0;
@@ -248,10 +250,8 @@ void CalibrationWindow::refresh_native_font(const int dpi) {
   font_ = replacement;
   // Style each parent once per replacement (direct children only), then
   // delete the previous font every control has stopped using.
-  if (dialog_ != nullptr)
-    layerc::platform::style_native_dialog_children(dialog_, font_);
-  if (inner_ != nullptr)
-    layerc::platform::style_native_dialog_children(inner_, font_);
+  if (dialog_ != nullptr) layerc::platform::style_native_dialog_children(dialog_, font_);
+  if (inner_ != nullptr) layerc::platform::style_native_dialog_children(inner_, font_);
   if (previous != nullptr) DeleteObject(previous);
 }
 

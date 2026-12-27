@@ -66,15 +66,33 @@ void text_geometry_is_validated_atomically() {
     auto bad = tree;
     auto &text = *bad.nodes.at(2).text;
     switch (failure) {
-    case 0: text.caret_bounds.left = std::numeric_limits<double>::quiet_NaN(); break;
-    case 1: text.caret_bounds.height = -1; break;
-    case 2: text.runs[1].bounds.width = -1; break;
-    case 3: text.runs[1].bounds.top = std::numeric_limits<double>::infinity(); break;
-    case 4: text.runs[1].end = 4; break; // Splits é.
-    case 5: text.runs[1].begin = 4; break;
-    case 6: text.runs[1].end = 6; break;
-    case 7: text.runs[1].begin = 5; break;
-    case 8: text.runs[1].begin = 0; break; // Overlaps the preceding run.
+    case 0:
+      text.caret_bounds.left = std::numeric_limits<double>::quiet_NaN();
+      break;
+    case 1:
+      text.caret_bounds.height = -1;
+      break;
+    case 2:
+      text.runs[1].bounds.width = -1;
+      break;
+    case 3:
+      text.runs[1].bounds.top = std::numeric_limits<double>::infinity();
+      break;
+    case 4:
+      text.runs[1].end = 4;
+      break; // Splits é.
+    case 5:
+      text.runs[1].begin = 4;
+      break;
+    case 6:
+      text.runs[1].end = 6;
+      break;
+    case 7:
+      text.runs[1].begin = 5;
+      break;
+    case 8:
+      text.runs[1].begin = 0;
+      break; // Overlaps the preceding run.
     }
     expect(model.publish(bad).has_value(), "invalid text geometry is rejected");
     const auto retained = model.read();
@@ -111,10 +129,18 @@ void protocol_neutral_semantics_are_validated_atomically() {
   for (int failure = 0; failure < 4; ++failure) {
     auto bad = tree;
     switch (failure) {
-    case 0: bad.nodes.at(2).keybinding = "\xff"; break;
-    case 1: bad.nodes.at(3).actions = {""}; break;
-    case 2: bad.announcement_source = 99; break;
-    case 3: bad.nodes.at(3).actions = {"\xff"}; break;
+    case 0:
+      bad.nodes.at(2).keybinding = "\xff";
+      break;
+    case 1:
+      bad.nodes.at(3).actions = {""};
+      break;
+    case 2:
+      bad.announcement_source = 99;
+      break;
+    case 3:
+      bad.nodes.at(3).actions = {"\xff"};
+      break;
     }
     expect(model.publish(bad).has_value(), "invalid protocol metadata is rejected");
     const auto retained = model.read();
@@ -146,10 +172,18 @@ void scroll_state_is_validated() {
     auto bad = tree;
     auto &state = bad.nodes.at(2).scroll.emplace();
     switch (failure) {
-    case 0: state.vertical = 150.0; break;
-    case 1: state.vertical = -2.0; break;
-    case 2: state.vertical_view = 130.0; break;
-    case 3: state.horizontal_view = std::nan(""); break;
+    case 0:
+      state.vertical = 150.0;
+      break;
+    case 1:
+      state.vertical = -2.0;
+      break;
+    case 2:
+      state.vertical_view = 130.0;
+      break;
+    case 3:
+      state.horizontal_view = std::nan("");
+      break;
     }
     expect(model.publish(bad).has_value(), "an invalid scroll state is rejected");
     expect(model.read().generation == 1, "a rejected scroll state never commits");
@@ -228,6 +262,6 @@ void value_copy_boundaries() {
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(validated_atomic_publication),
                  LAYERC_TEST_CASE(text_geometry_is_validated_atomically),
                  LAYERC_TEST_CASE(protocol_neutral_semantics_are_validated_atomically),
-                  LAYERC_TEST_CASE(scroll_state_is_validated),
+                 LAYERC_TEST_CASE(scroll_state_is_validated),
                  LAYERC_TEST_CASE(wide_and_reordered_parent_links),
                  LAYERC_TEST_CASE(value_copy_boundaries))

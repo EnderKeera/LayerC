@@ -15,7 +15,7 @@ bool fail_bind{};
 int tracked_fd{-1};
 int replacement_fd{-1};
 int closes{};
-}
+} // namespace
 
 extern "C" int __real_bind(int, const sockaddr *, socklen_t);
 extern "C" int __real_close(int);
@@ -61,14 +61,13 @@ void bind_failure_closes_once() {
   fail_bind = true;
   const auto listener = layerc::platform::ControlListener::open(error, warning);
   fail_bind = false;
-  expect(!listener && closes == 1,
-         "failed bind releases its owned descriptor exactly once");
+  expect(!listener && closes == 1, "failed bind releases its owned descriptor exactly once");
   expect(replacement_fd == tracked_fd && ::fcntl(replacement_fd, F_GETFD) >= 0,
          "RAII cleanup never closes a descriptor reused by another owner");
   expect(error == "the control socket appeared during startup",
          "cleanup preserves the original bind failure");
   if (replacement_fd >= 0) (void)::close(replacement_fd);
 }
-}
+} // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(bind_failure_closes_once))

@@ -15,8 +15,7 @@ using ForegroundQuery = HWND (*)() noexcept;
 [[nodiscard]] inline HWND system_foreground_window() noexcept { return GetForegroundWindow(); }
 inline ForegroundQuery foreground_window_query = &system_foreground_window;
 [[nodiscard]] inline bool owns_native_focus(const HWND window) noexcept {
-  return window != nullptr && ::GetFocus() == window &&
-         foreground_window_query() == window;
+  return window != nullptr && ::GetFocus() == window && foreground_window_query() == window;
 }
 
 // Reset on loss of focus. A controller that connects or reconnects supplies a
@@ -25,16 +24,16 @@ class FocusedControllerEdges final {
 public:
   void reset() noexcept { baselines_ = {}; }
 
-  [[nodiscard]] std::uint32_t
-  sample(const DWORD index, const std::optional<XINPUT_GAMEPAD> &state) noexcept {
+  [[nodiscard]] std::uint32_t sample(const DWORD index,
+                                     const std::optional<XINPUT_GAMEPAD> &state) noexcept {
     if (index >= baselines_.size()) return 0;
     auto &previous = baselines_[index];
     if (!state) {
       previous.reset();
       return 0;
     }
-    const auto current = platform::xinput_digital_controls(*state) &
-                         platform::xinput_bindable_controls;
+    const auto current =
+        platform::xinput_digital_controls(*state) & platform::xinput_bindable_controls;
     const auto pressed = previous ? current & ~*previous : 0U;
     previous = current;
     return pressed;

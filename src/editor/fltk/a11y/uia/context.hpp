@@ -18,10 +18,15 @@
 
 namespace layerc::editor::a11y::uia {
 
-template <typename Function> HRESULT guarded(Function &&function) noexcept {
-  try { return std::forward<Function>(function)(); }
-  catch (const std::bad_alloc &) { return E_OUTOFMEMORY; }
-  catch (...) { return E_FAIL; }
+template <typename Function>
+HRESULT guarded(Function &&function) noexcept {
+  try {
+    return std::forward<Function>(function)();
+  } catch (const std::bad_alloc &) {
+    return E_OUTOFMEMORY;
+  } catch (...) {
+    return E_FAIL;
+  }
 }
 
 struct Request {
@@ -51,8 +56,8 @@ struct Context {
   void prune(const Snapshot &snapshot);
 
 private:
-  friend IRawElementProviderSimple *make_provider(
-      const std::shared_ptr<Context> &context, NodeId id);
+  friend IRawElementProviderSimple *make_provider(const std::shared_ptr<Context> &context,
+                                                  NodeId id);
   std::mutex providers_mutex_;
   std::map<NodeId, IRawElementProviderSimple *> providers_;
   std::mutex mutex_;
@@ -60,28 +65,26 @@ private:
   std::map<UINT_PTR, std::shared_ptr<Request>> requests_;
 };
 
-[[nodiscard]] std::optional<Node> node(const std::shared_ptr<Context> &context,
-                                      NodeId id);
-[[nodiscard]] IRawElementProviderSimple *make_provider(
-    const std::shared_ptr<Context> &context, NodeId id);
-[[nodiscard]] HRESULT make_fragment(
-    const std::shared_ptr<Context> &context, NodeId id,
-    IRawElementProviderFragment **result);
-[[nodiscard]] HRESULT make_text_pattern(
-    const std::shared_ptr<Context> &context, NodeId id, IUnknown **result);
-[[nodiscard]] HRESULT make_toggle_pattern(
-    const std::shared_ptr<Context> &context, NodeId id, IUnknown **result);
-[[nodiscard]] HRESULT make_range_value_pattern(
-    const std::shared_ptr<Context> &context, NodeId id, IUnknown **result);
-[[nodiscard]] HRESULT make_selection_pattern(
-    const std::shared_ptr<Context> &context, NodeId id, IUnknown **result);
-[[nodiscard]] HRESULT make_selection_item_pattern(
-    const std::shared_ptr<Context> &context, NodeId id, IUnknown **result);
-[[nodiscard]] HRESULT make_expand_collapse_pattern(
-    const std::shared_ptr<Context> &context, NodeId id, IUnknown **result);
-[[nodiscard]] HRESULT make_scroll_pattern(
-    const std::shared_ptr<Context> &context, NodeId id, IUnknown **result);
-void raise_changes(const std::shared_ptr<Context> &context,
-                   const Snapshot &before, const Snapshot &after);
+[[nodiscard]] std::optional<Node> node(const std::shared_ptr<Context> &context, NodeId id);
+[[nodiscard]] IRawElementProviderSimple *make_provider(const std::shared_ptr<Context> &context,
+                                                       NodeId id);
+[[nodiscard]] HRESULT make_fragment(const std::shared_ptr<Context> &context, NodeId id,
+                                    IRawElementProviderFragment **result);
+[[nodiscard]] HRESULT make_text_pattern(const std::shared_ptr<Context> &context, NodeId id,
+                                        IUnknown **result);
+[[nodiscard]] HRESULT make_toggle_pattern(const std::shared_ptr<Context> &context, NodeId id,
+                                          IUnknown **result);
+[[nodiscard]] HRESULT make_range_value_pattern(const std::shared_ptr<Context> &context, NodeId id,
+                                               IUnknown **result);
+[[nodiscard]] HRESULT make_selection_pattern(const std::shared_ptr<Context> &context, NodeId id,
+                                             IUnknown **result);
+[[nodiscard]] HRESULT make_selection_item_pattern(const std::shared_ptr<Context> &context,
+                                                  NodeId id, IUnknown **result);
+[[nodiscard]] HRESULT make_expand_collapse_pattern(const std::shared_ptr<Context> &context,
+                                                   NodeId id, IUnknown **result);
+[[nodiscard]] HRESULT make_scroll_pattern(const std::shared_ptr<Context> &context, NodeId id,
+                                          IUnknown **result);
+void raise_changes(const std::shared_ptr<Context> &context, const Snapshot &before,
+                   const Snapshot &after);
 
 } // namespace layerc::editor::a11y::uia

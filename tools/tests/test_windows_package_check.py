@@ -21,8 +21,7 @@ SECTION_RVA = 0x1000
 SECTION_OFFSET = 0x200
 
 
-def image(imports=(), delayed=(), *, machine=0x8664, magic=0x20B, attributes=1,
-          directories=16):
+def image(imports=(), delayed=(), *, machine=0x8664, magic=0x20B, attributes=1, directories=16):
     """A PE32+ file with one section that holds only its import tables."""
     normal_size = 20 * (len(imports) + 1) if imports else 0
     delayed_size = 32 * (len(delayed) + 1) if delayed else 0
@@ -31,11 +30,14 @@ def image(imports=(), delayed=(), *, machine=0x8664, magic=0x20B, attributes=1,
     for name in (*imports, *delayed):
         addresses.append(SECTION_RVA + normal_size + delayed_size + len(names))
         names += name.encode("latin-1") + b"\0"
-    tables = b"".join(struct.pack("<5I", 1, 0, 0, address, 1)
-                      for address in addresses[:len(imports)])
+    tables = b"".join(
+        struct.pack("<5I", 1, 0, 0, address, 1) for address in addresses[: len(imports)]
+    )
     tables = tables.ljust(normal_size, b"\0")
-    tables += b"".join(struct.pack("<8I", attributes, address, 1, 1, 1, 0, 0, 0)
-                       for address in addresses[len(imports):])
+    tables += b"".join(
+        struct.pack("<8I", attributes, address, 1, 1, 1, 0, 0, 0)
+        for address in addresses[len(imports) :]
+    )
     body = tables.ljust(normal_size + delayed_size, b"\0") + names
 
     directory = [(0, 0)] * directories
@@ -47,15 +49,18 @@ def image(imports=(), delayed=(), *, machine=0x8664, magic=0x20B, attributes=1,
     optional += b"".join(struct.pack("<II", *entry) for entry in directory)
     header = b"MZ".ljust(0x3C, b"\0") + struct.pack("<I", 0x40) + b"PE\0\0"
     header += struct.pack("<HH12xHH", machine, 1, len(optional), 0x22) + optional
-    header += b".rdata\0\0" + struct.pack("<IIII16x", len(body), SECTION_RVA, len(body),
-                                          SECTION_OFFSET)
+    header += b".rdata\0\0" + struct.pack(
+        "<IIII16x", len(body), SECTION_RVA, len(body), SECTION_OFFSET
+    )
     return header.ljust(SECTION_OFFSET, b"\0") + body
 
 
 # Mixed case on purpose: the MSVC linker writes MSVCP140.dll, the file is msvcp140.dll.
 CONTENTS = {
-    **{name: image(("KERNEL32.dll", "MSVCP140.dll", "api-ms-win-crt-heap-l1-1-0.dll"))
-       for name in gate.PROGRAMS},
+    **{
+        name: image(("KERNEL32.dll", "MSVCP140.dll", "api-ms-win-crt-heap-l1-1-0.dll"))
+        for name in gate.PROGRAMS
+    },
     "msvcp140.dll": image(("VCRUNTIME140.dll", "VCRUNTIME140_1.dll")),
     "vcruntime140.dll": image(("KERNEL32.dll", "ucrtbase.dll")),
     "vcruntime140_1.dll": image(("VCRUNTIME140.dll",)),
@@ -104,49 +109,68 @@ class WindowsPackageCheckTests(PackageCase):
 
     def test_refuses_missing_notices_empty_files_and_a_foreign_root(self):
         self.assertIn("licenses/fltk/COPYING", self.check(drop=["licenses/fltk/COPYING"])[0])
-        self.assertEqual(self.check(add={"layere.exe": b""}),
-                         [f"empty files: {STEM}/layere.exe"])
+        self.assertEqual(self.check(add={"layere.exe": b""}), [f"empty files: {STEM}/layere.exe"])
         self.assertIn("outside", self.check(root="LayerC-2.7.2-windows-x64")[0])
 
 
 class ImportCheckTests(PackageCase):
     def test_refuses_a_library_nobody_provides(self):
-        for library in ("MSVCP140_1.dll", "CONCRT140.dll", "VCOMP140.dll", "ucrtbased.dll",
-                        "libstdc++-6.dll", "libwinpthread-1.dll"):
-            for kind in ({"imports": ("MSVCP140.dll", library)},
-                         {"imports": ("MSVCP140.dll",), "delayed": (library,)}):
+        for library in (
+            "MSVCP140_1.dll",
+            "CONCRT140.dll",
+            "VCOMP140.dll",
+            "ucrtbased.dll",
+            "libstdc++-6.dll",
+            "libwinpthread-1.dll",
+        ):
+            for kind in (
+                {"imports": ("MSVCP140.dll", library)},
+                {"imports": ("MSVCP140.dll",), "delayed": (library,)},
+            ):
                 with self.subTest(library=library, kind=kind):
                     self.assertEqual(
                         self.check(add={"layere.exe": image(**kind)}),
-                        [f"layere.exe needs {library.lower()}, "
-                         "which is neither packaged nor part of Windows"])
+                        [
+                            f"layere.exe needs {library.lower()}, "
+                            "which is neither packaged nor part of Windows"
+                        ],
+                    )
 
     def test_checks_the_imports_of_packaged_libraries(self):
-        failures = self.check(add={
-            "msvcp140.dll": image(("VCRUNTIME140.dll", "VCRUNTIME140_1.dll", "missing.dll"))})
+        failures = self.check(
+            add={"msvcp140.dll": image(("VCRUNTIME140.dll", "VCRUNTIME140_1.dll", "missing.dll"))}
+        )
         self.assertEqual(len(failures), 1)
         self.assertIn("msvcp140.dll needs missing.dll", failures[0])
 
     def test_a_library_in_a_subfolder_does_not_count(self):
-        failures = self.check(add={"layere.exe": image(("MSVCP140.dll", "extra.dll")),
-                                   "lib/extra.dll": image()})
+        failures = self.check(
+            add={"layere.exe": image(("MSVCP140.dll", "extra.dll")), "lib/extra.dll": image()}
+        )
         self.assertIn("layere.exe needs extra.dll", failures[-1])
 
     def test_refuses_a_runtime_file_no_program_uses(self):
-        self.assertEqual(self.check(add={"msvcp140.dll": image(("VCRUNTIME140.dll",))}),
-                         ["no packaged program uses vcruntime140_1.dll"])
+        self.assertEqual(
+            self.check(add={"msvcp140.dll": image(("VCRUNTIME140.dll",))}),
+            ["no packaged program uses vcruntime140_1.dll"],
+        )
         # Libraries that only use each other are as unused as a single one.
         self.assertEqual(
             gate.import_failures({"a.exe": [], "b.dll": ["c.dll"], "c.dll": ["b.dll"]}),
-            ["no packaged program uses b.dll", "no packaged program uses c.dll"])
+            ["no packaged program uses b.dll", "no packaged program uses c.dll"],
+        )
 
     def test_a_delayed_import_uses_a_packaged_library(self):
-        self.assertEqual(self.check(add={
-            "msvcp140.dll": image(("VCRUNTIME140.dll",), ("VCRUNTIME140_1.dll",))}), [])
+        self.assertEqual(
+            self.check(add={"msvcp140.dll": image(("VCRUNTIME140.dll",), ("VCRUNTIME140_1.dll",))}),
+            [],
+        )
 
     def test_reports_an_unreadable_program(self):
-        self.assertEqual(self.check(add={"layerd.exe": b"not a program"}),
-                         ["cannot read the imports of layerd.exe: not a Windows program"])
+        self.assertEqual(
+            self.check(add={"layerd.exe": b"not a program"}),
+            ["cannot read the imports of layerd.exe: not a Windows program"],
+        )
 
     def test_reports_an_entry_the_archive_cannot_unpack(self):
         with self.package() as package:
@@ -162,18 +186,26 @@ class ImportCheckTests(PackageCase):
         for add, status in ({}, 0), ({"layerw.exe": image(("gone.dll",))}, 1):
             with self.subTest(status=status), self.package(add=add) as package:
                 output, errors = io.StringIO(), io.StringIO()
-                with mock.patch.object(sys, "argv", ["check", str(package)]), \
-                        contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                with (
+                    mock.patch.object(sys, "argv", ["check", str(package)]),
+                    contextlib.redirect_stdout(output),
+                    contextlib.redirect_stderr(errors),
+                ):
                     self.assertEqual(gate.main(), status)
-                self.assertEqual("layerd.exe: api-ms-win-crt-heap-l1-1-0.dll, kernel32.dll, "
-                                 "msvcp140.dll" in output.getvalue(), status == 0)
+                self.assertEqual(
+                    "layerd.exe: api-ms-win-crt-heap-l1-1-0.dll, kernel32.dll, "
+                    "msvcp140.dll" in output.getvalue(),
+                    status == 0,
+                )
                 self.assertEqual("gone.dll" in errors.getvalue(), status == 1)
 
 
 class ImageImportsTests(unittest.TestCase):
     def test_reads_normal_and_delayed_imports(self):
-        self.assertEqual(gate.image_imports(image(("B.dll", "a.DLL"), ("c.dll", "b.dll"))),
-                         ["a.dll", "b.dll", "c.dll"])
+        self.assertEqual(
+            gate.image_imports(image(("B.dll", "a.DLL"), ("c.dll", "b.dll"))),
+            ["a.dll", "b.dll", "c.dll"],
+        )
         self.assertEqual(gate.image_imports(image()), [])
         self.assertEqual(gate.image_imports(image(directories=0)), [])
         self.assertEqual(gate.image_imports(image(("a.dll",), directories=2)), ["a.dll"])
@@ -188,8 +220,9 @@ class ImageImportsTests(unittest.TestCase):
             "unreadable library name": image(("a b\x01.dll",)),
             "unterminated import table": image(("a.dll",) * (gate.MAX_IMPORTS + 1)),
             "unsupported delay-load table": image(delayed=("a.dll",), attributes=0),
-            "is outside the file": whole.replace(struct.pack("<I", SECTION_RVA + 40),
-                                                 struct.pack("<I", 0x7000000)),
+            "is outside the file": whole.replace(
+                struct.pack("<I", SECTION_RVA + 40), struct.pack("<I", 0x7000000)
+            ),
         }.items():
             with self.subTest(reason=reason), self.assertRaisesRegex(gate.ImageError, reason):
                 gate.image_imports(data)
@@ -206,7 +239,7 @@ class ImageImportsTests(unittest.TestCase):
         damaged = [whole[:size] for size in range(len(whole))]
         for at in range(len(whole)):
             for value in (0x00, 0x7F, 0xFF):
-                damaged.append(whole[:at] + bytes([value]) + whole[at + 1:])
+                damaged.append(whole[:at] + bytes([value]) + whole[at + 1 :])
         for data in damaged:
             try:
                 gate.image_imports(data)
@@ -225,13 +258,18 @@ class RuntimeListTests(unittest.TestCase):
     def test_the_runtime_lists_agree(self):
         expected = sorted(gate.RUNTIME)
         self.assertEqual(
-            self.names("CMakeLists.txt", r"set\(LAYERC_MSVC_RUNTIME_DLLS ([^)]*)\)"), expected)
+            self.names("CMakeLists.txt", r"set\(LAYERC_MSVC_RUNTIME_DLLS ([^)]*)\)"), expected
+        )
         self.assertEqual(
             self.names("src/launcher/win32/install.hpp", r"launcher_runtime_files\{([^}]*)\}"),
-            expected)
+            expected,
+        )
         self.assertEqual(
-            self.names("src/gamebar/StageGameBarPackage.ps1",
-                       r"\$requiredDesktopRuntime = @\(([^)]*)\)"), expected)
+            self.names(
+                "src/gamebar/StageGameBarPackage.ps1", r"\$requiredDesktopRuntime = @\(([^)]*)\)"
+            ),
+            expected,
+        )
 
 
 if __name__ == "__main__":

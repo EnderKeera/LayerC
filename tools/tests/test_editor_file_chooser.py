@@ -14,10 +14,13 @@ class EditorFileChooser(unittest.TestCase):
             if source.suffix in {".cpp", ".hpp", ".h", ".cxx"}
             and re.search(r"\bFl_Native_File_Chooser\b", source.read_text(encoding="utf-8"))
         }
-        self.assertEqual({
-            "src/editor/fltk/editor_file_chooser.cpp",
-            "src/editor/fltk/calibration_window.cpp",
-        }, sites)
+        self.assertEqual(
+            {
+                "src/editor/fltk/editor_file_chooser.cpp",
+                "src/editor/fltk/calibration_window.cpp",
+            },
+            sites,
+        )
 
 
 if __name__ == "__main__":

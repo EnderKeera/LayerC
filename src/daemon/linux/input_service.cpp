@@ -57,39 +57,39 @@ std::vector<std::string> InputService::unavailable() const {
   // A permission or keymap fault stays visible even when no source attaches.
   for (auto *source : sources_)
     if (!source->input_fault().empty()) return source->input_unavailable(needed);
-  return {sources_.empty() ? std::string{"input: XI2 source is not attached"}
-                          : "input: " + std::string{sources_.back()->input_name()} + " source is not attached"};
+  return {sources_.empty()
+              ? std::string{"input: XI2 source is not attached"}
+              : "input: " + std::string{sources_.back()->input_name()} + " source is not attached"};
 }
 
 // All passive sources feed sessions under the same rules.
 void InputService::feed(const std::span<const layerc::core::InputEvent> events,
-                           DisplayDispatch &result) {
+                        DisplayDispatch &result) {
   if (events.empty() || registry_.sessions().empty()) return;
   const auto now = layerc::core::MonotonicClock::now();
   for (const auto &event : events)
     for (auto &session : registry_.sessions()) {
       if (!session.global && !session.active) continue;
       auto triggered = session.feed(event, now);
-      result.triggered.insert(result.triggered.end(),
-                              std::make_move_iterator(triggered.begin()),
+      result.triggered.insert(result.triggered.end(), std::make_move_iterator(triggered.begin()),
                               std::make_move_iterator(triggered.end()));
     }
 }
 
-layerc::runtime::RuntimeResourceStats
-InputService::resources() const noexcept {
+layerc::runtime::RuntimeResourceStats InputService::resources() const noexcept {
   layerc::runtime::RuntimeResourceStats stats;
   for (auto *source : sources_) stats += source->input_resources();
   return stats;
 }
 
-layerc::runtime::ServiceReconcileResult InputService::reconcile(
-    const layerc::runtime::CapabilityDemand &demand) {
+layerc::runtime::ServiceReconcileResult
+InputService::reconcile(const layerc::runtime::CapabilityDemand &demand) {
   if (!demand.required(layerc::runtime::Capability::input))
     return layerc::runtime::ServiceReconcileResult::failed("input: service invoked without demand");
   if (attached()) return {};
   if (sources_.empty())
-    return layerc::runtime::ServiceReconcileResult::failed("input: no X display for the input service");
+    return layerc::runtime::ServiceReconcileResult::failed(
+        "input: no X display for the input service");
   std::string error;
   for (auto *source : sources_) {
     error.clear();
@@ -105,8 +105,7 @@ layerc::runtime::ServiceReconcileResult InputService::reconcile(
 void InputService::quiesce() noexcept { release(); }
 
 layerc::runtime::ServiceReconcileResult
-AutomationService::reconcile(
-    const layerc::runtime::CapabilityDemand &demand) {
+AutomationService::reconcile(const layerc::runtime::CapabilityDemand &demand) {
   if (!demand.required(layerc::runtime::Capability::automation))
     return layerc::runtime::ServiceReconcileResult::failed(
         "automation: service invoked without demand");
@@ -120,25 +119,21 @@ void AutomationService::quiesce() noexcept {
   }
 }
 
-layerc::runtime::RuntimeResourceStats
-AutomationService::resources() const noexcept {
+layerc::runtime::RuntimeResourceStats AutomationService::resources() const noexcept {
   layerc::runtime::RuntimeResourceStats stats;
   const auto now = layerc::core::MonotonicClock::now();
   try {
     const auto pending = registry_.pending_checkpoint_count();
-    stats.objects =
-        static_cast<std::uint32_t>(std::min<std::size_t>(pending, 0xFFFFFFFFU));
+    stats.objects = static_cast<std::uint32_t>(std::min<std::size_t>(pending, 0xFFFFFFFFU));
     if (pending != 0) stats.timers = 1U;
     for (auto &session : registry_.sessions()) {
       if (!session.automation.runtime()) continue;
       ++stats.objects;
       const auto &snapshot = session.automation.runtime()->snapshot();
+      stats.cache_bytes += snapshot.variables.size() * sizeof(layerc::core::AutomationValue);
+      stats.cache_bytes += snapshot.timers.size() * sizeof(layerc::core::AutomationTimer);
       stats.cache_bytes +=
-          snapshot.variables.size() * sizeof(layerc::core::AutomationValue);
-      stats.cache_bytes +=
-          snapshot.timers.size() * sizeof(layerc::core::AutomationTimer);
-      stats.cache_bytes += snapshot.overlay_overrides.size() *
-                           sizeof(layerc::core::OverlayPropertyOverride);
+          snapshot.overlay_overrides.size() * sizeof(layerc::core::OverlayPropertyOverride);
       if (session.next_automation_deadline(now).has_value()) stats.timers = 1U;
     }
   } catch (...) {

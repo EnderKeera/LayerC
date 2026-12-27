@@ -69,9 +69,7 @@ struct CapturePollResult {
   CaptureRecovery recovery{CaptureRecovery::none};
   CaptureTargetBinding binding{CaptureTargetBinding::target_bound};
 
-  [[nodiscard]] core::CaptureHealth health() const {
-    return {availability, backend, diagnostic};
-  }
+  [[nodiscard]] core::CaptureHealth health() const { return {availability, backend, diagnostic}; }
 };
 
 // Owns capture availability policy that must be identical for every backend.
@@ -83,9 +81,7 @@ public:
 
   [[nodiscard]] CapturePollResult observe(CapturePollResult result);
   void reset() noexcept;
-  [[nodiscard]] std::uint32_t consecutive_black_frames() const noexcept {
-    return black_frames_;
-  }
+  [[nodiscard]] std::uint32_t consecutive_black_frames() const noexcept { return black_frames_; }
 
 private:
   std::shared_ptr<const CaptureFrame> observed_frame_;
@@ -98,25 +94,22 @@ struct CapturePoll {
 };
 
 // Shared boundary results expose a frame only while it is available and valid.
-[[nodiscard]] CapturePoll normalize_capture_poll(core::WindowId window,
-                                                 CapturePollResult result);
+[[nodiscard]] CapturePoll normalize_capture_poll(core::WindowId window, CapturePollResult result);
 
-[[nodiscard]] bool region_is_available(
-    const core::NormalizedRegion &rule_region,
-    const core::NormalizedRegion &available_region) noexcept;
-[[nodiscard]] bool region_is_available(
-    const core::NormalizedRegion &rule_region,
-    const CaptureFrame &frame) noexcept;
-[[nodiscard]] PixelBounds transform_output_crop(
-    PixelBounds logical_crop, std::uint32_t logical_output_width,
-    std::uint32_t logical_output_height, OutputRotation rotation) noexcept;
+[[nodiscard]] bool region_is_available(const core::NormalizedRegion &rule_region,
+                                       const core::NormalizedRegion &available_region) noexcept;
+[[nodiscard]] bool region_is_available(const core::NormalizedRegion &rule_region,
+                                       const CaptureFrame &frame) noexcept;
+[[nodiscard]] PixelBounds transform_output_crop(PixelBounds logical_crop,
+                                                std::uint32_t logical_output_width,
+                                                std::uint32_t logical_output_height,
+                                                OutputRotation rotation) noexcept;
 [[nodiscard]] std::pair<std::uint32_t, std::uint32_t>
 capture_sample_dimensions(std::uint32_t width, std::uint32_t height,
                           core::CaptureQuality quality) noexcept;
 // Source coordinate under the center of output cell `index` when an axis of
 // `source_extent` pixels is resampled to `output_extent` cells.
-[[nodiscard]] std::uint32_t sampled_coordinate(std::uint32_t index,
-                                               std::uint32_t source_extent,
+[[nodiscard]] std::uint32_t sampled_coordinate(std::uint32_t index, std::uint32_t source_extent,
                                                std::uint32_t output_extent) noexcept;
 [[nodiscard]] bool frame_is_nearly_black(const CaptureFrame &frame) noexcept;
 

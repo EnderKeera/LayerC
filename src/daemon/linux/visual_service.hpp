@@ -32,22 +32,19 @@ public:
 
   // The routing owner's answer: which capture providers this engine offers.
   void use_route(const CaptureRoute &route) noexcept;
-  void refresh(std::span<InputSession> sessions,
-               const layerc::runtime::CapabilityDemand &demand,
+  void refresh(std::span<InputSession> sessions, const layerc::runtime::CapabilityDemand &demand,
                bool configuration_changed = false,
-               std::optional<std::span<const VisualConfiguration>>
-                   configurations = std::nullopt);
-  [[nodiscard]] std::vector<std::string>
-  poll(std::span<InputSession> sessions, layerc::core::TimePoint now);
+               std::optional<std::span<const VisualConfiguration>> configurations = std::nullopt);
+  [[nodiscard]] std::vector<std::string> poll(std::span<InputSession> sessions,
+                                              layerc::core::TimePoint now);
   [[nodiscard]] std::optional<layerc::core::TimePoint>
   next_deadline(layerc::core::TimePoint now) const noexcept;
 
   [[nodiscard]] std::vector<std::string> unavailable() const;
-  [[nodiscard]] layerc::runtime::ServiceReconcileResult reconcile(
-      const layerc::runtime::CapabilityDemand &demand) override;
+  [[nodiscard]] layerc::runtime::ServiceReconcileResult
+  reconcile(const layerc::runtime::CapabilityDemand &demand) override;
   void quiesce() noexcept override;
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override;
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override;
   [[nodiscard]] WorkStats work_stats() const noexcept;
 
 private:

@@ -10,8 +10,8 @@ namespace layerc::editor::a11y::uia {
 namespace {
 std::size_t aligned(std::size_t offset, const std::wstring &text) {
   offset = std::min(offset, text.size());
-  if (offset != 0 && offset < text.size() &&
-      text[offset] >= 0xdc00 && text[offset] <= 0xdfff) --offset;
+  if (offset != 0 && offset < text.size() && text[offset] >= 0xdc00 && text[offset] <= 0xdfff)
+    --offset;
   return offset;
 }
 
@@ -24,8 +24,8 @@ std::vector<std::size_t> boundaries(const std::wstring &text, TextUnit unit) {
     }
   } else if (unit == TextUnit_Word) {
     for (std::size_t i = 1; i < text.size(); ++i)
-      if (std::iswspace(text[i - 1]) && !std::iswspace(text[i]) &&
-          aligned(i, text) == i) result.push_back(i);
+      if (std::iswspace(text[i - 1]) && !std::iswspace(text[i]) && aligned(i, text) == i)
+        result.push_back(i);
   } else if (unit == TextUnit_Line || unit == TextUnit_Paragraph) {
     for (std::size_t i = 1; i < text.size(); ++i)
       if (text[i - 1] == L'\n') result.push_back(i);
@@ -34,13 +34,10 @@ std::vector<std::size_t> boundaries(const std::wstring &text, TextUnit unit) {
   return result;
 }
 
-bool valid_unit(TextUnit unit) {
-  return unit >= TextUnit_Character && unit <= TextUnit_Document;
-}
+bool valid_unit(TextUnit unit) { return unit >= TextUnit_Character && unit <= TextUnit_Document; }
 
 bool valid_endpoint(TextPatternRangeEndpoint endpoint) {
-  return endpoint == TextPatternRangeEndpoint_Start ||
-         endpoint == TextPatternRangeEndpoint_End;
+  return endpoint == TextPatternRangeEndpoint_Start || endpoint == TextPatternRangeEndpoint_End;
 }
 
 bool inside(const Bounds &bounds, const Bounds &clip) {
@@ -73,8 +70,8 @@ std::optional<Bounds> insertion(const TextInfo &info, std::size_t offset) {
 // An insertion point is zero-width, so a caret exactly on the viewport's right
 // edge is still inside it; only its vertical extent must lie within the clip.
 bool holds(const Bounds &caret, const Bounds &clip) {
-  return caret.left >= clip.left && caret.left <= clip.left + clip.width &&
-         caret.top >= clip.top && caret.top + caret.height <= clip.top + clip.height;
+  return caret.left >= clip.left && caret.left <= clip.left + clip.width && caret.top >= clip.top &&
+         caret.top + caret.height <= clip.top + clip.height;
 }
 
 // Only a widget that already shows the whole range can claim it was revealed.
@@ -103,8 +100,8 @@ HRESULT attribute(const TextInfo &info, TEXTATTRIBUTEID id, VARIANT *result) {
   VariantInit(result);
   if (id == UIA_IsReadOnlyAttributeId || id == UIA_IsHiddenAttributeId) {
     result->vt = VT_BOOL;
-    const bool value = id == UIA_IsReadOnlyAttributeId
-                           ? info.states.read_only : !info.states.showing;
+    const bool value =
+        id == UIA_IsReadOnlyAttributeId ? info.states.read_only : !info.states.showing;
     result->boolVal = value ? VARIANT_TRUE : VARIANT_FALSE;
     return S_OK;
   }
@@ -124,8 +121,7 @@ std::vector<Bounds> rectangles(const TextInfo &info, const Span span) {
     if (right <= left || bottom <= top) return;
     if (!result.empty()) {
       auto &last = result.back();
-      if (last.top == top && last.height == bottom - top &&
-          left <= last.left + last.width + 1) {
+      if (last.top == top && last.height == bottom - top && left <= last.left + last.width + 1) {
         last.width = std::max(last.left + last.width, right) - last.left;
         return;
       }
@@ -150,7 +146,8 @@ public:
     if (result == nullptr) return E_POINTER;
     *result = nullptr;
     if (!IsEqualIID(iid, IID_IUnknown) && !IsEqualIID(iid, IID_IAgileObject) &&
-        !IsEqualIID(iid, IID_ITextRangeProvider)) return E_NOINTERFACE;
+        !IsEqualIID(iid, IID_ITextRangeProvider))
+      return E_NOINTERFACE;
     *result = static_cast<ITextRangeProvider *>(this);
     AddRef();
     return S_OK;
@@ -186,7 +183,9 @@ public:
     });
   }
   HRESULT STDMETHODCALLTYPE CompareEndpoints(TextPatternRangeEndpoint endpoint,
-      ITextRangeProvider *other, TextPatternRangeEndpoint target, int *result) override {
+                                             ITextRangeProvider *other,
+                                             TextPatternRangeEndpoint target,
+                                             int *result) override {
     if (result == nullptr) return E_POINTER;
     *result = 0;
     if (!valid_endpoint(endpoint) || !valid_endpoint(target)) return E_INVALIDARG;
@@ -199,9 +198,9 @@ public:
       const auto second = clipped(range->read(), info->value);
       const auto a = endpoint == TextPatternRangeEndpoint_Start ? first.begin : first.end;
       const auto b = target == TextPatternRangeEndpoint_Start ? second.begin : second.end;
-      *result = static_cast<int>(std::clamp(
-          static_cast<long long>(a) - static_cast<long long>(b),
-          static_cast<long long>(INT_MIN), static_cast<long long>(INT_MAX)));
+      *result = static_cast<int>(std::clamp(static_cast<long long>(a) - static_cast<long long>(b),
+                                            static_cast<long long>(INT_MIN),
+                                            static_cast<long long>(INT_MAX)));
       return S_OK;
     });
   }
@@ -214,14 +213,16 @@ public:
       auto span = clipped(read(), info->value);
       auto next = std::upper_bound(points.begin(), points.end(), span.begin);
       if (next == points.end() && points.size() > 1) next = std::prev(points.end());
-      if (next == points.begin() || points.size() < 2) span = {0, 0};
-      else span = {*std::prev(next), *next};
+      if (next == points.begin() || points.size() < 2)
+        span = {0, 0};
+      else
+        span = {*std::prev(next), *next};
       write(span);
       return S_OK;
     });
   }
-  HRESULT STDMETHODCALLTYPE FindAttribute(TEXTATTRIBUTEID id, VARIANT value,
-      BOOL backwards, ITextRangeProvider **result) override {
+  HRESULT STDMETHODCALLTYPE FindAttribute(TEXTATTRIBUTEID id, VARIANT value, BOOL backwards,
+                                          ITextRangeProvider **result) override {
     (void)backwards; // Every supported plain-input attribute is uniform.
     if (result == nullptr) return E_POINTER;
     *result = nullptr;
@@ -231,8 +232,8 @@ public:
       VARIANT actual;
       const auto status = attribute(*info, id, &actual);
       if (FAILED(status)) return status;
-      const bool matches = actual.vt == VT_BOOL && value.vt == VT_BOOL &&
-                           actual.boolVal == value.boolVal;
+      const bool matches =
+          actual.vt == VT_BOOL && value.vt == VT_BOOL && actual.boolVal == value.boolVal;
       VariantClear(&actual);
       if (matches) {
         *result = make_range(context_, id_, clipped(read(), info->value));
@@ -242,7 +243,7 @@ public:
     });
   }
   HRESULT STDMETHODCALLTYPE FindText(BSTR text, BOOL backwards, BOOL ignore_case,
-                                      ITextRangeProvider **result) override {
+                                     ITextRangeProvider **result) override {
     if (result == nullptr) return E_POINTER;
     *result = nullptr;
     return guarded([&]() -> HRESULT {
@@ -260,13 +261,18 @@ public:
       for (;;) {
         if (aligned(position, info->value) == position &&
             aligned(position + length, info->value) == position + length &&
-            CompareStringOrdinal(info->value.data() + position, static_cast<int>(length),
-                                 text, static_cast<int>(length), ignore_case) == CSTR_EQUAL) {
+            CompareStringOrdinal(info->value.data() + position, static_cast<int>(length), text,
+                                 static_cast<int>(length), ignore_case) == CSTR_EQUAL) {
           *result = make_range(context_, id_, {position, position + length});
           return *result != nullptr ? S_OK : E_OUTOFMEMORY;
         }
-        if (backwards) { if (position == span.begin) break; --position; }
-        else { if (position + length == span.end) break; ++position; }
+        if (backwards) {
+          if (position == span.begin) break;
+          --position;
+        } else {
+          if (position + length == span.end) break;
+          ++position;
+        }
       }
       return S_OK;
     });
@@ -292,7 +298,10 @@ public:
       for (const auto &box : boxes) {
         for (double value : {box.left, box.top, box.width, box.height}) {
           const auto status = SafeArrayPutElement(array, &index, &value);
-          if (FAILED(status)) { SafeArrayDestroy(array); return status; }
+          if (FAILED(status)) {
+            SafeArrayDestroy(array);
+            return status;
+          }
           ++index;
         }
       }
@@ -317,8 +326,9 @@ public:
       const auto info = text_info(context_, id_);
       if (!info) return UIA_E_ELEMENTNOTAVAILABLE;
       auto span = clipped(read(), info->value);
-      if (maximum >= 0) span.end = aligned(
-          std::min(span.end, span.begin + static_cast<std::size_t>(maximum)), info->value);
+      if (maximum >= 0)
+        span.end = aligned(std::min(span.end, span.begin + static_cast<std::size_t>(maximum)),
+                           info->value);
       *result = SysAllocStringLen(info->value.data() + span.begin,
                                   static_cast<UINT>(span.end - span.begin));
       return *result != nullptr ? S_OK : E_OUTOFMEMORY;
@@ -347,8 +357,8 @@ public:
       return S_OK;
     });
   }
-  HRESULT STDMETHODCALLTYPE MoveEndpointByUnit(TextPatternRangeEndpoint endpoint,
-      TextUnit unit, int count, int *moved) override {
+  HRESULT STDMETHODCALLTYPE MoveEndpointByUnit(TextPatternRangeEndpoint endpoint, TextUnit unit,
+                                               int count, int *moved) override {
     if (moved == nullptr) return E_POINTER;
     *moved = 0;
     if (!valid_endpoint(endpoint) || !valid_unit(unit)) return E_INVALIDARG;
@@ -360,23 +370,26 @@ public:
       const auto points = boundaries(info->value, unit);
       auto &position = endpoint == TextPatternRangeEndpoint_Start ? span.begin : span.end;
       const auto cursor = count > 0
-          ? std::prev(std::upper_bound(points.begin(), points.end(), position))
-          : std::lower_bound(points.begin(), points.end(), position);
+                              ? std::prev(std::upper_bound(points.begin(), points.end(), position))
+                              : std::lower_bound(points.begin(), points.end(), position);
       const auto index = static_cast<long long>(std::distance(points.begin(), cursor));
-      const auto destination = std::clamp(index + count, 0LL,
-                                           static_cast<long long>(points.size()) - 1);
+      const auto destination =
+          std::clamp(index + count, 0LL, static_cast<long long>(points.size()) - 1);
       *moved = static_cast<int>(destination - index);
       position = points[static_cast<std::size_t>(destination)];
       if (span.begin > span.end) {
-        if (endpoint == TextPatternRangeEndpoint_Start) span.end = span.begin;
-        else span.begin = span.end;
+        if (endpoint == TextPatternRangeEndpoint_Start)
+          span.end = span.begin;
+        else
+          span.begin = span.end;
       }
       write(span);
       return S_OK;
     });
   }
   HRESULT STDMETHODCALLTYPE MoveEndpointByRange(TextPatternRangeEndpoint endpoint,
-      ITextRangeProvider *other, TextPatternRangeEndpoint target) override {
+                                                ITextRangeProvider *other,
+                                                TextPatternRangeEndpoint target) override {
     if (!valid_endpoint(endpoint) || !valid_endpoint(target)) return E_INVALIDARG;
     return guarded([&]() -> HRESULT {
       auto *range = compatible(other);
@@ -385,8 +398,8 @@ public:
       if (!info) return UIA_E_ELEMENTNOTAVAILABLE;
       auto span = clipped(read(), info->value);
       const auto destination = clipped(range->read(), info->value);
-      const auto position = target == TextPatternRangeEndpoint_Start
-                                ? destination.begin : destination.end;
+      const auto position =
+          target == TextPatternRangeEndpoint_Start ? destination.begin : destination.end;
       if (endpoint == TextPatternRangeEndpoint_Start) {
         span.begin = position;
         span.end = std::max(span.end, span.begin);
@@ -413,14 +426,17 @@ public:
       const auto info = text_info(context_, id_);
       if (!info) return UIA_E_ELEMENTNOTAVAILABLE;
       const auto remove = clipped(read(), info->value);
-      auto selection = Span{std::min(info->caret, info->anchor),
-                             std::max(info->caret, info->anchor)};
+      auto selection =
+          Span{std::min(info->caret, info->anchor), std::max(info->caret, info->anchor)};
       if (remove.end <= selection.begin || remove.begin >= selection.end) return S_OK;
       if (remove.begin <= selection.begin && remove.end >= selection.end)
         selection = {info->caret, info->caret};
-      else if (remove.begin <= selection.begin) selection.begin = remove.end;
-      else if (remove.end >= selection.end) selection.end = remove.begin;
-      else return UIA_E_INVALIDOPERATION;
+      else if (remove.begin <= selection.begin)
+        selection.begin = remove.end;
+      else if (remove.end >= selection.end)
+        selection.end = remove.begin;
+      else
+        return UIA_E_INVALIDOPERATION;
       return select(context_, id_, selection, *info);
     });
   }
@@ -431,8 +447,7 @@ public:
       // Stock FLTK inputs have no non-selection horizontal scroll operation.
       // Never move the caret/selection, synthesize input, or claim an offscreen
       // range was revealed when the widget cannot perform that operation.
-      return visible(*info, clipped(read(), info->value)) ? S_OK
-                                                          : UIA_E_NOTSUPPORTED;
+      return visible(*info, clipped(read(), info->value)) ? S_OK : UIA_E_NOTSUPPORTED;
     });
   }
   HRESULT STDMETHODCALLTYPE GetChildren(SAFEARRAY **result) override {
@@ -442,14 +457,20 @@ public:
     *result = SafeArrayCreateVector(VT_UNKNOWN, 0, 0);
     return *result != nullptr ? S_OK : E_OUTOFMEMORY;
   }
+
 private:
   TextRange *compatible(ITextRangeProvider *other) const {
     auto *range = dynamic_cast<TextRange *>(other);
-    return range != nullptr && range->context_ == context_ && range->id_ == id_
-               ? range : nullptr;
+    return range != nullptr && range->context_ == context_ && range->id_ == id_ ? range : nullptr;
   }
-  Span read() const { const std::lock_guard lock(mutex_); return span_; }
-  void write(Span span) { const std::lock_guard lock(mutex_); span_ = span; }
+  Span read() const {
+    const std::lock_guard lock(mutex_);
+    return span_;
+  }
+  void write(Span span) {
+    const std::lock_guard lock(mutex_);
+    span_ = span;
+  }
   std::atomic<ULONG> references_{1};
   std::shared_ptr<Context> context_;
   NodeId id_;
@@ -463,8 +484,8 @@ Span clipped(Span span, const std::wstring &text) {
   span.end = std::max(span.begin, aligned(span.end, text));
   return span;
 }
-ITextRangeProvider *make_range(const std::shared_ptr<Context> &context,
-                               const NodeId id, const Span span) {
+ITextRangeProvider *make_range(const std::shared_ptr<Context> &context, const NodeId id,
+                               const Span span) {
   return new (std::nothrow) TextRange(context, id, span);
 }
 } // namespace layerc::editor::a11y::uia

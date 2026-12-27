@@ -16,12 +16,13 @@ struct VisualEvaluationContext {
   core::TimePoint sampled_at;
 };
 
-[[nodiscard]] core::ObservationMeasurement evaluate_pixel_measurement(
-    const core::PixelRule &rule, const VisualEvaluationContext &context);
+[[nodiscard]] core::ObservationMeasurement
+evaluate_pixel_measurement(const core::PixelRule &rule, const VisualEvaluationContext &context);
 
-[[nodiscard]] core::ObservationMeasurement evaluate_template_measurement(
-    const core::TemplateState &state,
-    std::span<const core::TemplateImage> references, bool assets_available,
-    const VisualEvaluationContext &context, core::CpuTemplateMatcher &matcher);
+[[nodiscard]] core::ObservationMeasurement
+evaluate_template_measurement(const core::TemplateState &state,
+                              std::span<const core::TemplateImage> references,
+                              bool assets_available, const VisualEvaluationContext &context,
+                              core::CpuTemplateMatcher &matcher);
 
 } // namespace layerc::capture

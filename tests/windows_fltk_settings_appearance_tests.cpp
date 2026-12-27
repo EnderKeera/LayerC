@@ -20,7 +20,8 @@ void contrast_mapping_and_desktop_listener() {
   appearance.theme = editor::EditorTheme::plum;
   const auto role = static_cast<std::size_t>(editor::EditorRole::window);
   const auto button = static_cast<std::size_t>(editor::EditorRole::button);
-  appearance.overrides[role].fill = editor::theme_role_colors(appearance, editor::EditorRole::window)->text;
+  appearance.overrides[role].fill =
+      editor::theme_role_colors(appearance, editor::EditorRole::window)->text;
   const auto saved = appearance;
   Fl_Double_Window window(220, 100, "Contrast fixture");
   window.end();
@@ -38,11 +39,13 @@ void contrast_mapping_and_desktop_listener() {
   const HWND target = registrar->native_handle();
   const HWND surviving = second->native_handle();
   if (!expect(surviving && surviving != target,
-              "another listener creates a separate window using the same class")) return;
+              "another listener creates a separate window using the same class"))
+    return;
   if (!expect(target && !IsWindowVisible(target) && !GetWindow(target, GW_OWNER) &&
                   (GetWindowLongPtrW(target, GWL_STYLE) & WS_POPUP) &&
                   (GetWindowLongPtrW(target, GWL_EXSTYLE) & WS_EX_TOOLWINDOW),
-              "desktop listener is an invisible, unowned top-level tool window")) return;
+              "desktop listener is an invisible, unowned top-level tool window"))
+    return;
   platform::set_native_high_contrast_override(true);
   const auto palette = editor::platform_contrast_palette();
   if (!expect(palette.has_value(), "contrast forced on supplies the palette")) return;
@@ -51,16 +54,31 @@ void contrast_mapping_and_desktop_listener() {
   const auto gray = system_rgb(COLOR_GRAYTEXT), selection = system_rgb(COLOR_HIGHLIGHT);
   const auto on_selection = system_rgb(COLOR_HIGHLIGHTTEXT);
   for (std::size_t i = 0; i < palette->roles.size(); ++i) {
-    const editor::RoleColors expected{i == button ? face : fill,
-                                      i == button ? button_text : text, selection};
+    const editor::RoleColors expected{i == button ? face : fill, i == button ? button_text : text,
+                                      selection};
     expect(palette->roles[i] == expected, "each contrast role maps to its Windows system colors");
   }
-  const editor::EditorTokens tokens{
-      .background = fill, .panel = face, .input = fill, .border = text, .divider = gray,
-      .text = text, .secondary = text, .subtext = text, .verbose = text, .disabled = gray,
-      .button_hover = face, .row_hover = fill, .pressed = face, .accent = selection,
-      .selection = selection, .on_accent = on_selection, .yes = text, .no = text,
-      .warning = text, .accent_2 = text, .on_status = fill};
+  const editor::EditorTokens tokens{.background = fill,
+                                    .panel = face,
+                                    .input = fill,
+                                    .border = text,
+                                    .divider = gray,
+                                    .text = text,
+                                    .secondary = text,
+                                    .subtext = text,
+                                    .verbose = text,
+                                    .disabled = gray,
+                                    .button_hover = face,
+                                    .row_hover = fill,
+                                    .pressed = face,
+                                    .accent = selection,
+                                    .selection = selection,
+                                    .on_accent = on_selection,
+                                    .yes = text,
+                                    .no = text,
+                                    .warning = text,
+                                    .accent_2 = text,
+                                    .on_status = fill};
   expect(palette->tokens == tokens, "every contrast token maps to the DesignSystem table");
   Fl_Double_Window other(220, 100, "Second contrast fixture");
   other.end();
@@ -69,8 +87,10 @@ void contrast_mapping_and_desktop_listener() {
   SendMessageW(target, WM_SETTINGCHANGE, SPI_SETHIGHCONTRAST, 0);
   SendMessageW(target, WM_THEMECHANGED, 0, 0);
   expect(!reapplies, "sent messages never repaint synchronously");
-  expect(wait_for([&] { return reapplies == 1; }), "desktop notifications coalesce into one reapply");
-  expect(editor::current_editor_tokens() == tokens && Fl::get_color(window.color()) == (fill << 8U) &&
+  expect(wait_for([&] { return reapplies == 1; }),
+         "desktop notifications coalesce into one reapply");
+  expect(editor::current_editor_tokens() == tokens &&
+             Fl::get_color(window.color()) == (fill << 8U) &&
              Fl::get_color(other.color()) == (fill << 8U) &&
              Fl::get_color(FL_FOREGROUND_COLOR) == (text << 8U) &&
              Fl::get_color(Fl_Tooltip::color()) == (fill << 8U) &&
@@ -81,8 +101,9 @@ void contrast_mapping_and_desktop_listener() {
          "all shown windows, global palette, draw tokens and tooltips switch together");
   platform::set_native_high_contrast_override(false);
   SendMessageW(target, WM_SETTINGCHANGE, SPI_SETHIGHCONTRAST, 0);
-  expect(wait_for([&] { return reapplies == 2; }) && editor::current_editor_tokens() == normal_tokens &&
-             appearance == saved && Fl::get_color(window.color()) == (*saved.overrides[role].fill << 8U),
+  expect(wait_for([&] { return reapplies == 2; }) &&
+             editor::current_editor_tokens() == normal_tokens && appearance == saved &&
+             Fl::get_color(window.color()) == (*saved.overrides[role].fill << 8U),
          "disabling contrast restores the preset and retained override");
 
   constexpr wchar_t listener_class[] = L"LayerC.LayerE.FLTK.Desktop";
@@ -111,8 +132,7 @@ std::pair<std::string, bool> appearance_status_line(Fl_Group &group) {
     auto *widget = group.child(i);
     if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(widget)) {
       const auto *line = i + 1 < group.children() ? group.child(i + 1) : nullptr;
-      return {line && line->label() ? line->label() : "",
-              mark->kind() != editor::StatusKind::none};
+      return {line && line->label() ? line->label() : "", mark->kind() != editor::StatusKind::none};
     }
     if (auto *nested = widget->as_group()) {
       auto found = appearance_status_line(*nested);
@@ -127,7 +147,8 @@ void show_advanced_colors(Fl_Window &modal) {
   auto *role = child(modal, "Control &role");
   auto *toggle = child(modal, "Show &advanced colors");
   if (!expect(role && toggle && !role->visible_r(),
-              "Role starts hidden behind Show advanced colors")) return;
+              "Role starts hidden behind Show advanced colors"))
+    return;
   child(modal, "Show &advanced colors")->do_callback();
   expect(role->visible_r() && toggle->label() &&
              std::string_view(toggle->label()) == "Hide &advanced colors",
@@ -158,7 +179,10 @@ void appearance_contrast_theme_sets_floors_aside() {
       auto *role = dynamic_cast<editor::kit::ListBrowser *>(child(*modal, "Control &role"));
       auto *text = dynamic_cast<Fl_Input *>(child(*modal, "Role text"));
       auto *apply = child(*modal, "OK");
-      if (!role || !text || !apply) { modal->hide(); return; }
+      if (!role || !text || !apply) {
+        modal->hide();
+        return;
+      }
       show_advanced_colors(*modal);
       role->value(static_cast<int>(editor::EditorRole::list) + 1);
       role->do_callback();
@@ -209,9 +233,9 @@ std::optional<editor::EditorAppearance>
 drive_appearance(Fl_Window &root, ModalAction action, bool &delivered,
                  const editor::EditorAppearance &initial = {}) {
   std::optional<editor::EditorAppearance> result;
-  delivered = drive_appearance_dialogs([&] {
-    result = editor::edit_editor_appearance(initial, root, nullptr, nullptr);
-  }, {std::move(action)});
+  delivered = drive_appearance_dialogs(
+      [&] { result = editor::edit_editor_appearance(initial, root, nullptr, nullptr); },
+      {std::move(action)});
   return result;
 }
 
@@ -236,23 +260,25 @@ void appearance_contrast_theme_sets_fixed_ink_aside() {
   draft.overrides[index].text = 0xFFFFFF;
   draft.overrides[index].disabled = 0xABABAB;
   const auto pairs = editor::painted_text_pairs(root, profiles, preview, true);
-  const auto failure = editor::first_role_contrast_failure(draft, editor::SystemRoleColors{}, pairs);
+  const auto failure =
+      editor::first_role_contrast_failure(draft, editor::SystemRoleColors{}, pairs);
   expect(failure && failure->purpose == editor::PaintedPurpose::empty_list_hint &&
              failure->ground == role,
          "this would be a Profile list fixed-ink failure without a contrast theme");
 
   platform::set_native_high_contrast_override(true);
   std::optional<editor::EditorAppearance> result;
-  const auto delivered = drive_appearance_dialogs([&] {
-    result = editor::edit_editor_appearance(draft, root, profiles, preview);
-  }, {[](Fl_Window &modal) {
-    auto *apply = child(modal, "OK");
-    const auto [line, warning] = appearance_status_line(modal);
-    expect(!warning && line == "A contrast theme is on, so Windows colors are in use.",
-           "the contrast notice replaces the fixed-ink warning");
-    if (expect(apply, "Appearance has an Apply action")) apply->do_callback();
-  }});
-  expect(delivered && result == draft, "the contrast theme sets aside the fixed-ink floor without losing the draft");
+  const auto delivered = drive_appearance_dialogs(
+      [&] { result = editor::edit_editor_appearance(draft, root, profiles, preview); },
+      {[](Fl_Window &modal) {
+        auto *apply = child(modal, "OK");
+        const auto [line, warning] = appearance_status_line(modal);
+        expect(!warning && line == "A contrast theme is on, so Windows colors are in use.",
+               "the contrast notice replaces the fixed-ink warning");
+        if (expect(apply, "Appearance has an Apply action")) apply->do_callback();
+      }});
+  expect(delivered && result == draft,
+         "the contrast theme sets aside the fixed-ink floor without losing the draft");
   platform::set_native_high_contrast_override(false);
   editor::apply_editor_appearance({}, root, profiles, preview);
 }
@@ -264,67 +290,97 @@ void appearance_command_retries_after_failed_merge_read() {
   platform::set_native_high_contrast_override(false);
   platform::EditorAppearanceSettings saved;
   saved.theme = platform::EditorTheme::plum;
-  if (!expect(static_cast<bool>(platform::write_editor_appearance(saved)), "seed a readable startup appearance")) return;
+  if (!expect(static_cast<bool>(platform::write_editor_appearance(saved)),
+              "seed a readable startup appearance"))
+    return;
   editor::EditorApp app;
   app.build();
   app.show();
-  expect(app.appearance().theme == editor::EditorTheme::plum, "the editor loads the readable startup record");
+  expect(app.appearance().theme == editor::EditorTheme::plum,
+         "the editor loads the readable startup record");
   const auto run = [&] { app.command(editor::EditorCommand::options); };
-  expect(drive_appearance_dialogs(run, {[&](Fl_Window &modal) {
-    auto *customize = child(modal, "&Customize colors...");
-    auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "Theme &preset"));
-    auto *apply = child(modal, "OK");
-    if (!expect(customize && theme && apply, "Options offers presets and the role editor")) return;
-    expect(drive_appearance_dialogs([&] { customize->do_callback(); }, {[](Fl_Window &colors) {
-      auto *preset = dynamic_cast<Fl_Choice *>(child(colors, "&Preset"));
-      auto *ok = child(colors, "OK");
-      if (!expect(preset && ok, "Customize colors opens the role editor")) return;
-      preset->value(static_cast<int>(editor::EditorTheme::teal));
-      preset->do_callback();
-      ok->do_callback();
-    }}), "the nested role editor ran");
-    const auto unchanged = platform::read_editor_appearance();
-    expect(theme->value() == 1 && app.appearance().theme == editor::EditorTheme::plum &&
-               unchanged.value && unchanged.value->theme == saved.theme,
-           "the nested choice updates only the Options draft");
-    auto *advanced = dynamic_cast<Fl_Check_Button *>(child(modal, "&Show advanced settings"));
-    if (!expect(advanced && !advanced->value(), "Options starts from the live basic view")) return;
-    advanced->value(1);
-    advanced->do_callback();
-    if (!expect(invalidate_appearance(), "the saved record becomes unreadable before Apply")) return;
-    expect(drive_appearance_dialogs([&] { apply->do_callback(); }, {[](Fl_Window &prompt) {
-      expect(child(prompt, unreadable_appearance_text), "the refusal explains the unreadable record");
-    }}) && modal.shown(), "the refused save keeps Options open");
-  }}), "the first Options dialog ran");
+  expect(
+      drive_appearance_dialogs(
+          run, {[&](Fl_Window &modal) {
+            auto *customize = child(modal, "&Customize colors...");
+            auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "Theme &preset"));
+            auto *apply = child(modal, "OK");
+            if (!expect(customize && theme && apply, "Options offers presets and the role editor"))
+              return;
+            expect(drive_appearance_dialogs(
+                       [&] { customize->do_callback(); }, {[](Fl_Window &colors) {
+                         auto *preset = dynamic_cast<Fl_Choice *>(child(colors, "&Preset"));
+                         auto *ok = child(colors, "OK");
+                         if (!expect(preset && ok, "Customize colors opens the role editor"))
+                           return;
+                         preset->value(static_cast<int>(editor::EditorTheme::teal));
+                         preset->do_callback();
+                         ok->do_callback();
+                       }}),
+                   "the nested role editor ran");
+            const auto unchanged = platform::read_editor_appearance();
+            expect(theme->value() == 1 && app.appearance().theme == editor::EditorTheme::plum &&
+                       unchanged.value && unchanged.value->theme == saved.theme,
+                   "the nested choice updates only the Options draft");
+            auto *advanced =
+                dynamic_cast<Fl_Check_Button *>(child(modal, "&Show advanced settings"));
+            if (!expect(advanced && !advanced->value(), "Options starts from the live basic view"))
+              return;
+            advanced->value(1);
+            advanced->do_callback();
+            if (!expect(invalidate_appearance(),
+                        "the saved record becomes unreadable before Apply"))
+              return;
+            expect(drive_appearance_dialogs([&] { apply->do_callback(); }, {[](Fl_Window &prompt) {
+                                              expect(child(prompt, unreadable_appearance_text),
+                                                     "the refusal explains the unreadable record");
+                                            }}) &&
+                       modal.shown(),
+                   "the refused save keeps Options open");
+          }}),
+      "the first Options dialog ran");
   using Access = editor::EditorAppTestAccess;
-  expect(Access::status_kind(app) == editor::StatusKind::warning &&
-             !app.advanced_shown() && !editor::load_editor_advanced_view() &&
-             app.appearance().theme == editor::EditorTheme::plum && platform::read_editor_appearance().failed(),
+  expect(Access::status_kind(app) == editor::StatusKind::warning && !app.advanced_shown() &&
+             !editor::load_editor_advanced_view() &&
+             app.appearance().theme == editor::EditorTheme::plum &&
+             platform::read_editor_appearance().failed(),
          "a failed write restores the applied theme without replacing the unreadable record");
 
   app.command(editor::EditorCommand::advanced_view);
-  expect(drive_appearance_dialogs(run, {[](Fl_Window &modal) {
-    auto *advanced = dynamic_cast<Fl_Check_Button *>(child(modal, "&Show advanced settings"));
-    if (!expect(advanced && advanced->value(), "Options reflects the advanced keyboard command")) return;
-    advanced->value(0);
-    advanced->do_callback();
-    auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "Theme &preset"));
-    auto *ok = child(modal, "OK");
-    if (!expect(theme && ok, "Options can retry a direct preset change")) return;
-    theme->value(1);
-    theme->do_callback();
-    expect(drive_appearance_dialogs([&] { ok->do_callback(); }, {[](Fl_Window &prompt) {
-      auto *proceed = child(prompt, "Continue");
-      if (expect(proceed && child(prompt, std::string(unreadable_appearance_text) +
-                   "\nApplying a new choice replaces the saved settings."),
-                 "retry explains the failure and asks for replacement consent"))
-        proceed->do_callback();
-    }}), "the consent prompt ran");
-  }}), "the second Options dialog ran");
+  expect(
+      drive_appearance_dialogs(
+          run, {[](Fl_Window &modal) {
+            auto *advanced =
+                dynamic_cast<Fl_Check_Button *>(child(modal, "&Show advanced settings"));
+            if (!expect(advanced && advanced->value(),
+                        "Options reflects the advanced keyboard command"))
+              return;
+            advanced->value(0);
+            advanced->do_callback();
+            auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "Theme &preset"));
+            auto *ok = child(modal, "OK");
+            if (!expect(theme && ok, "Options can retry a direct preset change")) return;
+            theme->value(1);
+            theme->do_callback();
+            expect(
+                drive_appearance_dialogs(
+                    [&] { ok->do_callback(); }, {[](Fl_Window &prompt) {
+                      auto *proceed = child(prompt, "Continue");
+                      if (expect(
+                              proceed &&
+                                  child(prompt,
+                                        std::string(unreadable_appearance_text) +
+                                            "\nApplying a new choice replaces the saved settings."),
+                              "retry explains the failure and asks for replacement consent"))
+                        proceed->do_callback();
+                    }}),
+                "the consent prompt ran");
+          }}),
+      "the second Options dialog ran");
   const auto replaced = platform::read_editor_appearance();
-  expect(Access::status_kind(app) == editor::StatusKind::success &&
-             !app.advanced_shown() && !editor::load_editor_advanced_view() &&
-             replaced.value && app.appearance().theme == editor::EditorTheme::teal &&
+  expect(Access::status_kind(app) == editor::StatusKind::success && !app.advanced_shown() &&
+             !editor::load_editor_advanced_view() && replaced.value &&
+             app.appearance().theme == editor::EditorTheme::teal &&
              editor::to_editor_appearance(*replaced.value) == app.appearance(),
          "after consent the command saves a valid replacement");
 }
@@ -370,27 +426,31 @@ void appearance_shared_record_floors() {
   root.end();
   root.show();
   bool delivered{}, warned{}, described{}, refused{};
-  const auto refused_result = drive_appearance(root, [&](Fl_Window &modal) {
-    auto *role = dynamic_cast<editor::kit::ListBrowser *>(child(modal, "Control &role"));
-    auto *text = dynamic_cast<Fl_Input *>(child(modal, "Role text"));
-    auto *apply = child(modal, "OK");
-    if (!role || !text || !apply) return;
-    show_advanced_colors(modal);
-    role->value(static_cast<int>(buttons) + 1);
-    role->do_callback();
-    text->value("#FFFFFF");
-    text->do_callback();
-    const auto [line, warning] = appearance_line(modal);
-    warned = line == refusal && warning;
-    described = editor::accessibility::accessible_description(*text) == refusal;
-    role->value(1);
-    role->do_callback();
-    if (auto *toggle = child(modal, "Hide &advanced colors")) toggle->do_callback();
-    expect(!role->visible_r(), "hiding advanced colors hides Role again");
-    apply->do_callback();
-    refused = modal.shown() && role->value() == static_cast<int>(buttons) + 1 && role->visible_r() &&
-              Fl::focus() == text && appearance_line(modal).first == refusal;
-  }, delivered, initial);
+  const auto refused_result = drive_appearance(
+      root,
+      [&](Fl_Window &modal) {
+        auto *role = dynamic_cast<editor::kit::ListBrowser *>(child(modal, "Control &role"));
+        auto *text = dynamic_cast<Fl_Input *>(child(modal, "Role text"));
+        auto *apply = child(modal, "OK");
+        if (!role || !text || !apply) return;
+        show_advanced_colors(modal);
+        role->value(static_cast<int>(buttons) + 1);
+        role->do_callback();
+        text->value("#FFFFFF");
+        text->do_callback();
+        const auto [line, warning] = appearance_line(modal);
+        warned = line == refusal && warning;
+        described = editor::accessibility::accessible_description(*text) == refusal;
+        role->value(1);
+        role->do_callback();
+        if (auto *toggle = child(modal, "Hide &advanced colors")) toggle->do_callback();
+        expect(!role->visible_r(), "hiding advanced colors hides Role again");
+        apply->do_callback();
+        refused = modal.shown() && role->value() == static_cast<int>(buttons) + 1 &&
+                  role->visible_r() && Fl::focus() == text &&
+                  appearance_line(modal).first == refusal;
+      },
+      delivered, initial);
   expect(delivered && warned, "the dialog warns with the shared record's refusal");
   expect(described, "the role text field is described by the warning line");
   expect(refused, "Apply refuses the loaded pair, selects Buttons and focuses its text");
@@ -400,76 +460,90 @@ void appearance_shared_record_floors() {
              kept.value->overrides[buttons].hover == 0xFFFFFFU,
          "the refused draft leaves the shared record unchanged");
 
-  const auto default_hover_result = drive_appearance(root, [&](Fl_Window &modal) {
-    auto *role = dynamic_cast<editor::kit::ListBrowser *>(child(modal, "Control &role"));
-    auto *text = dynamic_cast<Fl_Input *>(child(modal, "Role text"));
-    auto *apply = child(modal, "OK");
-    auto *selection = dynamic_cast<Fl_Input *>(child(modal, "Role selection"));
-    if (!expect(role && text && apply && selection, "the dialog owns the Buttons color controls")) return;
-    show_advanced_colors(modal);
-    role->value(static_cast<int>(buttons) + 1);
-    role->do_callback();
-    const std::string hover_refusal =
-        "Buttons: Text / Hover contrast is 4.3:1; at least 4.5:1 is required.";
-    selection->value("#1F1F1F");
-    text->value("#9D9D9D");
-    text->do_callback();
-    const auto [hover_line, hover_warning] = appearance_line(modal);
-    expect(hover_warning && hover_line == hover_refusal,
-           "the dialog warns on the painted Buttons hover fill");
-    expect(editor::accessibility::accessible_description(*text) == hover_refusal,
-           "the Buttons text field is described by the hover warning");
-    expect(selection->take_focus(), "move focus away from Buttons text before Apply");
-    apply->do_callback();
-    expect(modal.shown() && Fl::focus() == text && appearance_line(modal).first == hover_refusal,
-           "Apply refuses the painted hover pair and focuses Buttons text");
-  }, delivered);
+  const auto default_hover_result = drive_appearance(
+      root,
+      [&](Fl_Window &modal) {
+        auto *role = dynamic_cast<editor::kit::ListBrowser *>(child(modal, "Control &role"));
+        auto *text = dynamic_cast<Fl_Input *>(child(modal, "Role text"));
+        auto *apply = child(modal, "OK");
+        auto *selection = dynamic_cast<Fl_Input *>(child(modal, "Role selection"));
+        if (!expect(role && text && apply && selection,
+                    "the dialog owns the Buttons color controls"))
+          return;
+        show_advanced_colors(modal);
+        role->value(static_cast<int>(buttons) + 1);
+        role->do_callback();
+        const std::string hover_refusal =
+            "Buttons: Text / Hover contrast is 4.3:1; at least 4.5:1 is required.";
+        selection->value("#1F1F1F");
+        text->value("#9D9D9D");
+        text->do_callback();
+        const auto [hover_line, hover_warning] = appearance_line(modal);
+        expect(hover_warning && hover_line == hover_refusal,
+               "the dialog warns on the painted Buttons hover fill");
+        expect(editor::accessibility::accessible_description(*text) == hover_refusal,
+               "the Buttons text field is described by the hover warning");
+        expect(selection->take_focus(), "move focus away from Buttons text before Apply");
+        apply->do_callback();
+        expect(modal.shown() && Fl::focus() == text &&
+                   appearance_line(modal).first == hover_refusal,
+               "Apply refuses the painted hover pair and focuses Buttons text");
+      },
+      delivered);
   expect(delivered && !default_hover_result, "the unreadable default hover draft was not applied");
 
   // A contrast theme sets every floor aside, the shared record's included.
   platform::set_native_high_contrast_override(true);
   bool quiet{};
-  const auto contrast_result = drive_appearance(root, [&](Fl_Window &modal) {
-    auto *role = dynamic_cast<editor::kit::ListBrowser *>(child(modal, "Control &role"));
-    auto *text = dynamic_cast<Fl_Input *>(child(modal, "Role text"));
-    auto *apply = child(modal, "OK");
-    if (!role || !text || !apply) return;
-    show_advanced_colors(modal);
-    role->value(static_cast<int>(buttons) + 1);
-    role->do_callback();
-    text->value("#FFFFFF");
-    text->do_callback();
-    const auto [line, warning] = appearance_line(modal);
-    quiet = !warning && line == "A contrast theme is on, so Windows colors are in use.";
-    apply->do_callback();
-  }, delivered, initial);
+  const auto contrast_result = drive_appearance(
+      root,
+      [&](Fl_Window &modal) {
+        auto *role = dynamic_cast<editor::kit::ListBrowser *>(child(modal, "Control &role"));
+        auto *text = dynamic_cast<Fl_Input *>(child(modal, "Role text"));
+        auto *apply = child(modal, "OK");
+        if (!role || !text || !apply) return;
+        show_advanced_colors(modal);
+        role->value(static_cast<int>(buttons) + 1);
+        role->do_callback();
+        text->value("#FFFFFF");
+        text->do_callback();
+        const auto [line, warning] = appearance_line(modal);
+        quiet = !warning && line == "A contrast theme is on, so Windows colors are in use.";
+        apply->do_callback();
+      },
+      delivered, initial);
   expect(delivered && quiet, "a contrast theme shows its notice instead of the shared refusal");
   expect(contrast_result && contrast_result->overrides[buttons].text == 0xFFFFFFU &&
              contrast_result->overrides[buttons].hover == 0xFFFFFFU,
          "Apply keeps the loaded hover and edited text while a contrast theme is on");
   platform::set_native_high_contrast_override(false);
-  const auto six_parts = drive_appearance(root, [](Fl_Window &modal) {
-    auto *role = dynamic_cast<editor::kit::ListBrowser *>(child(modal, "Control &role"));
-    auto *apply = child(modal, "OK");
-    if (!expect(role && apply, "Appearance owns Role and Apply")) return;
-    show_advanced_colors(modal);
-    role->value(static_cast<int>(buttons) + 1);
-    role->do_callback();
-    const std::pair<const char *, const char *> edits[]{
-        {"Role fill", "#303030"}, {"Role text", "#F0F0F0"}, {"Role border", "#303030"},
-        {"Role hover", "#454545"}, {"Role selection", "#3C434B"}, {"Role disabled", "#91B7D1"}};
-    for (const auto &[label, value] : edits) {
-      auto *field = dynamic_cast<Fl_Input *>(child(modal, label));
-      if (!expect(field, label)) return;
-      field->value(value);
-    }
-    apply->do_callback();
-  }, delivered);
+  const auto six_parts = drive_appearance(
+      root,
+      [](Fl_Window &modal) {
+        auto *role = dynamic_cast<editor::kit::ListBrowser *>(child(modal, "Control &role"));
+        auto *apply = child(modal, "OK");
+        if (!expect(role && apply, "Appearance owns Role and Apply")) return;
+        show_advanced_colors(modal);
+        role->value(static_cast<int>(buttons) + 1);
+        role->do_callback();
+        const std::pair<const char *, const char *> edits[]{
+            {"Role fill", "#303030"},  {"Role text", "#F0F0F0"},      {"Role border", "#303030"},
+            {"Role hover", "#454545"}, {"Role selection", "#3C434B"}, {"Role disabled", "#91B7D1"}};
+        for (const auto &[label, value] : edits) {
+          auto *field = dynamic_cast<Fl_Input *>(child(modal, label));
+          if (!expect(field, label)) return;
+          field->value(value);
+        }
+        apply->do_callback();
+      },
+      delivered);
   if (expect(delivered && six_parts, "Apply accepts all six edited parts and a 1:1 border") &&
-      expect(!editor::save_platform_appearance(*six_parts, false), "save the edited Windows record")) {
+      expect(!editor::save_platform_appearance(*six_parts, false),
+             "save the edited Windows record")) {
     const auto record = platform::read_editor_appearance();
     const auto fields = platform::editor_fill | platform::editor_text | platform::editor_border |
-                        platform::editor_hover | platform::editor_selection | platform::editor_disabled;
+                        platform::editor_hover | platform::editor_selection |
+                        platform::editor_disabled;
     expect(record.value && record.value->overrides[buttons].fields == fields &&
                record.value->overrides[buttons].border == 0x303030U &&
                record.value->overrides[buttons].hover == 0x454545U &&
@@ -500,11 +574,9 @@ void fltk_uses_native_desktop_font() {
   bool raw_names = !font->family.empty();
   for (std::size_t index = 0; index < faces.size(); ++index) {
     const std::string expected = prefixes[index] + font->family;
-    raw_names = raw_names &&
-                std::string_view(Fl::get_font(faces[index])) == expected;
+    raw_names = raw_names && std::string_view(Fl::get_font(faces[index])) == expected;
   }
-  expect(raw_names,
-         "FLTK's four proportional faces raw-name the prefixed native family");
+  expect(raw_names, "FLTK's four proportional faces raw-name the prefixed native family");
   Fl_Double_Window window(320, 180, "Desktop font fixture");
   window.end();
   window.show();
@@ -533,68 +605,74 @@ void appearance_primary_button_and_system_floors() {
     return editor::rgb_contrast_ratio(Fl::get_color(a) >> 8U, Fl::get_color(b) >> 8U);
   };
   bool delivered{};
-  const auto fixed = drive_appearance(root, [&](Fl_Window &modal) {
-    auto *accent = dynamic_cast<Fl_Input *>(child(modal, "Accent #RRGGBB"));
-    auto *apply = dynamic_cast<Fl_Button *>(child(modal, "OK"));
-    if (!expect(accent && apply, "Appearance owns the accent field and primary Apply")) return;
-    accent->value("#888888");
-    accent->do_callback();
-    const auto [line, warning] = appearance_line(modal);
-    expect(ratio(apply->labelcolor(), apply->color()) < 4.5 && warning &&
-               line.find("on the primary button accent") != std::string::npos &&
-               editor::accessibility::accessible_description(*accent) == line,
-           "actual 3.54:1 primary ink triggers the visible and accessible refusal");
-    apply->do_callback();
-    expect(modal.shown() && Fl::focus() == accent &&
-               platform::read_editor_appearance().missing(),
-           "refusing an unreadable accent focuses its field and leaves the registry alone");
-    accent->value("#909090");
-    accent->do_callback();
-    const auto [pressed_line, pressed_warning] = appearance_line(modal);
-    expect(ratio(apply->labelcolor(), apply->color()) >= 4.5 &&
-               ratio(apply->labelcolor(), apply->selection_color()) < 4.5 &&
-               pressed_warning && pressed_line.find("primary button pressed fill") != std::string::npos,
-           "a readable idle color can still refuse the pressed button pair");
-    accent->value("");
-    accent->do_callback();
-    expect(appearance_line(modal).first.empty() &&
-               ratio(apply->labelcolor(), apply->color()) >= 4.5 &&
-               ratio(apply->labelcolor(), apply->selection_color()) >= 4.5 &&
-               ratio(fl_contrast(apply->labelcolor(), apply->selection_color()),
-                     apply->selection_color()) >= 4.5,
-           "the restored preset paints readable idle and both pressed inks");
-    apply->do_callback();
-  }, delivered);
+  const auto fixed = drive_appearance(
+      root,
+      [&](Fl_Window &modal) {
+        auto *accent = dynamic_cast<Fl_Input *>(child(modal, "Accent #RRGGBB"));
+        auto *apply = dynamic_cast<Fl_Button *>(child(modal, "OK"));
+        if (!expect(accent && apply, "Appearance owns the accent field and primary Apply")) return;
+        accent->value("#888888");
+        accent->do_callback();
+        const auto [line, warning] = appearance_line(modal);
+        expect(ratio(apply->labelcolor(), apply->color()) < 4.5 && warning &&
+                   line.find("on the primary button accent") != std::string::npos &&
+                   editor::accessibility::accessible_description(*accent) == line,
+               "actual 3.54:1 primary ink triggers the visible and accessible refusal");
+        apply->do_callback();
+        expect(modal.shown() && Fl::focus() == accent &&
+                   platform::read_editor_appearance().missing(),
+               "refusing an unreadable accent focuses its field and leaves the registry alone");
+        accent->value("#909090");
+        accent->do_callback();
+        const auto [pressed_line, pressed_warning] = appearance_line(modal);
+        expect(ratio(apply->labelcolor(), apply->color()) >= 4.5 &&
+                   ratio(apply->labelcolor(), apply->selection_color()) < 4.5 && pressed_warning &&
+                   pressed_line.find("primary button pressed fill") != std::string::npos,
+               "a readable idle color can still refuse the pressed button pair");
+        accent->value("");
+        accent->do_callback();
+        expect(appearance_line(modal).first.empty() &&
+                   ratio(apply->labelcolor(), apply->color()) >= 4.5 &&
+                   ratio(apply->labelcolor(), apply->selection_color()) >= 4.5 &&
+                   ratio(fl_contrast(apply->labelcolor(), apply->selection_color()),
+                         apply->selection_color()) >= 4.5,
+               "the restored preset paints readable idle and both pressed inks");
+        apply->do_callback();
+      },
+      delivered);
   expect(delivered && fixed == editor::EditorAppearance{}, "reset accent allows Apply");
 
   // Every published preset passes the primary floors in the editor and in the
   // shared record. System follows the Windows accent, which this fixture does
   // not control.
   bool presets_readable{};
-  (void)drive_appearance(root, [&](Fl_Window &modal) {
-    auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "&Preset"));
-    auto *apply = dynamic_cast<Fl_Button *>(child(modal, "OK"));
-    auto *cancel = child(modal, "Cancel");
-    if (!expect(theme && apply && cancel, "Appearance owns Preset, OK and Cancel")) return;
-    presets_readable = true;
-    for (int index = 0; index < static_cast<int>(editor::EditorTheme::count); ++index) {
-      theme->value(index);
-      theme->do_callback();
-      editor::EditorAppearance preset;
-      preset.theme = static_cast<editor::EditorTheme>(index);
-      const bool system_theme = preset.theme == editor::EditorTheme::system;
-      const auto pressed = apply->selection_color();
-      const bool readable =
-          appearance_line(modal).first.empty() && !editor::shared_appearance_failure(preset) &&
-          (system_theme || (ratio(apply->labelcolor(), apply->color()) >= 4.5 &&
-                            ratio(apply->labelcolor(), pressed) >= 4.5 &&
-                            ratio(fl_contrast(apply->labelcolor(), pressed), pressed) >= 4.5));
-      const std::string name = theme->text() ? theme->text() : "?";
-      presets_readable = expect(readable, (name + " clears the primary floors").c_str()) &&
-                         presets_readable;
-    }
-    cancel->do_callback();
-  }, delivered);
+  (void)drive_appearance(
+      root,
+      [&](Fl_Window &modal) {
+        auto *theme = dynamic_cast<Fl_Choice *>(child(modal, "&Preset"));
+        auto *apply = dynamic_cast<Fl_Button *>(child(modal, "OK"));
+        auto *cancel = child(modal, "Cancel");
+        if (!expect(theme && apply && cancel, "Appearance owns Preset, OK and Cancel")) return;
+        presets_readable = true;
+        for (int index = 0; index < static_cast<int>(editor::EditorTheme::count); ++index) {
+          theme->value(index);
+          theme->do_callback();
+          editor::EditorAppearance preset;
+          preset.theme = static_cast<editor::EditorTheme>(index);
+          const bool system_theme = preset.theme == editor::EditorTheme::system;
+          const auto pressed = apply->selection_color();
+          const bool readable =
+              appearance_line(modal).first.empty() && !editor::shared_appearance_failure(preset) &&
+              (system_theme || (ratio(apply->labelcolor(), apply->color()) >= 4.5 &&
+                                ratio(apply->labelcolor(), pressed) >= 4.5 &&
+                                ratio(fl_contrast(apply->labelcolor(), pressed), pressed) >= 4.5));
+          const std::string name = theme->text() ? theme->text() : "?";
+          presets_readable =
+              expect(readable, (name + " clears the primary floors").c_str()) && presets_readable;
+        }
+        cancel->do_callback();
+      },
+      delivered);
   expect(delivered && presets_readable, "no published preset refuses its own primary Apply");
 
   editor::EditorAppearance system;
@@ -616,7 +694,8 @@ void appearance_primary_button_and_system_floors() {
   later.overrides[buttons].fields = platform::editor_hover;
   later.overrides[buttons].hover = 0xF3F3F3U;
   if (!expect(static_cast<bool>(platform::write_editor_appearance(later)),
-              "a later registry record carries an unreadable hover")) return;
+              "a later registry record carries an unreadable hover"))
+    return;
   const auto loaded = editor::load_platform_appearance();
   const auto hover = editor::shared_appearance_failure(loaded.appearance);
   expect(loaded.error.empty() && hover && hover->role == editor::EditorRole::button &&
@@ -648,11 +727,12 @@ void caption_decoration_and_pruning() {
     const auto toolbar = editor::current_editor_toolbar_colors();
     const std::array attributes{35UL, 34UL, 36UL}; // Caption, border, text (Windows 11).
     const std::array expected{platform::native_color_ref(toolbar.fill),
-        platform::native_color_ref(editor::current_editor_tokens().divider),
-        platform::native_color_ref(toolbar.text)};
+                              platform::native_color_ref(editor::current_editor_tokens().divider),
+                              platform::native_color_ref(toolbar.text)};
     for (std::size_t i = 0; i < attributes.size(); ++i) {
       COLORREF actual{};
-      const auto result = DwmGetWindowAttribute(fl_xid(&window), attributes[i], &actual, sizeof(actual));
+      const auto result =
+          DwmGetWindowAttribute(fl_xid(&window), attributes[i], &actual, sizeof(actual));
       if (result == E_INVALIDARG || result == E_NOTIMPL) {
         std::puts("[skip] DWM does not read caption colours back on this Windows version.");
         return;
@@ -695,14 +775,19 @@ void dpi_changes_keep_text_scale() {
   float dpi{}, vertical{};
   Fl::screen_dpi(dpi, vertical, screen);
   RECT position{};
-  if (!expect(native && GetWindowRect(native, &position) && dpi > 0, "shown editor window and initial DPI")) return;
+  if (!expect(native && GetWindowRect(native, &position) && dpi > 0,
+              "shown editor window and initial DPI"))
+    return;
   const auto different = static_cast<WORD>(dpi == 144.0F ? dpi - 24.0F : dpi + 24.0F);
-  SendMessageW(native, WM_DPICHANGED, MAKEWPARAM(different, different), reinterpret_cast<LPARAM>(&position));
+  SendMessageW(native, WM_DPICHANGED, MAKEWPARAM(different, different),
+               reinterpret_cast<LPARAM>(&position));
   const float raw = static_cast<float>(different) / 96.0F;
-  expect(std::abs(Fl::screen_scale(screen) - raw) < 1e-3F, "FLTK drops the multiplier on a sent same-screen DPI change");
+  expect(std::abs(Fl::screen_scale(screen) - raw) < 1e-3F,
+         "FLTK drops the multiplier on a sent same-screen DPI change");
   InvalidateRect(native, nullptr, FALSE);
-  expect(wait_for([&] { return std::abs(Fl::screen_scale(screen) - raw * desktop * stored) < 1e-3F; }),
-         "next paint restores both multipliers once for the changed screen");
+  expect(
+      wait_for([&] { return std::abs(Fl::screen_scale(screen) - raw * desktop * stored) < 1e-3F; }),
+      "next paint restores both multipliers once for the changed screen");
   if (Fl::screen_count() > 1) {
     const int destination = (screen + 1) % Fl::screen_count();
     int x{}, y{}, width{}, height{};
@@ -714,17 +799,21 @@ void dpi_changes_keep_text_scale() {
     float destination_dpi{};
     Fl::screen_dpi(destination_dpi, vertical, destination);
     const auto message_dpi = static_cast<WORD>(destination_dpi);
-    SendMessageW(native, WM_DPICHANGED, MAKEWPARAM(message_dpi, message_dpi), reinterpret_cast<LPARAM>(&suggested));
+    SendMessageW(native, WM_DPICHANGED, MAKEWPARAM(message_dpi, message_dpi),
+                 reinterpret_cast<LPARAM>(&suggested));
     InvalidateRect(native, nullptr, FALSE);
     Fl::check();
-    expect(window.screen_num() == destination && std::abs(Fl::screen_scale(destination) - scale) < 1e-3F,
+    expect(window.screen_num() == destination &&
+               std::abs(Fl::screen_scale(destination) - scale) < 1e-3F,
            "a cross-screen move retains the destination's already-composed scale");
-    SendMessageW(native, WM_DPICHANGED, MAKEWPARAM(different, different), reinterpret_cast<LPARAM>(&position));
+    SendMessageW(native, WM_DPICHANGED, MAKEWPARAM(different, different),
+                 reinterpret_cast<LPARAM>(&position));
   } else {
     std::puts("[skip] Synthetic cross-screen WM_DPICHANGED needs a second logical display.");
   }
   const auto original = static_cast<WORD>(dpi);
-  SendMessageW(native, WM_DPICHANGED, MAKEWPARAM(original, original), reinterpret_cast<LPARAM>(&position));
+  SendMessageW(native, WM_DPICHANGED, MAKEWPARAM(original, original),
+               reinterpret_cast<LPARAM>(&position));
   InvalidateRect(native, nullptr, FALSE);
   Fl::check();
   editor::kit::set_desktop_text_scale(1.0F);

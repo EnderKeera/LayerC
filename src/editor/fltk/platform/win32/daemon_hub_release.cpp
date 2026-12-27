@@ -9,8 +9,7 @@ std::atomic<DaemonHub *> product_hub{};
 namespace daemon_hub_detail {
 
 void open_connection(const DaemonHubEnvironment &environment,
-                     std::unique_ptr<LiveEditSession> &session,
-                     PipeLiveEditTransport *&transport,
+                     std::unique_ptr<LiveEditSession> &session, PipeLiveEditTransport *&transport,
                      std::optional<DirectDragRelease> &carried) {
   auto owned_transport = std::make_unique<PipeLiveEditTransport>(
       environment.pipe_name, environment.expected_server_process_id);

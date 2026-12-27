@@ -17,8 +17,8 @@ double rgb_relative_luminance(const std::uint32_t color) noexcept {
     const double part = static_cast<double>(value) / 255.0;
     return part <= 0.04045 ? part / 12.92 : std::pow((part + 0.055) / 1.055, 2.4);
   };
-  return 0.2126 * component(channel(color, 16U)) +
-         0.7152 * component(channel(color, 8U)) + 0.0722 * component(channel(color, 0U));
+  return 0.2126 * component(channel(color, 16U)) + 0.7152 * component(channel(color, 8U)) +
+         0.0722 * component(channel(color, 0U));
 }
 
 double rgb_contrast_ratio(const std::uint32_t first, const std::uint32_t second) noexcept {
@@ -35,9 +35,12 @@ double rgb_hue_degrees(const std::uint32_t color) noexcept {
   const int chroma = high - std::min({red, green, blue});
   if (chroma == 0) return 0.0;
   double sector{};
-  if (high == red) sector = static_cast<double>(green - blue) / chroma;
-  else if (high == green) sector = static_cast<double>(blue - red) / chroma + 2.0;
-  else sector = static_cast<double>(red - green) / chroma + 4.0;
+  if (high == red)
+    sector = static_cast<double>(green - blue) / chroma;
+  else if (high == green)
+    sector = static_cast<double>(blue - red) / chroma + 2.0;
+  else
+    sector = static_cast<double>(red - green) / chroma + 4.0;
   const double hue = sector * 60.0;
   return hue < 0.0 ? hue + 360.0 : hue;
 }
@@ -49,8 +52,8 @@ std::uint32_t rgb_accent_2(const std::uint32_t accent) noexcept {
 }
 
 std::uint32_t rgb_on_accent(const std::uint32_t accent) noexcept {
-  const std::uint32_t luma = channel(accent, 16U) * 299U + channel(accent, 8U) * 587U +
-                             channel(accent, 0U) * 114U;
+  const std::uint32_t luma =
+      channel(accent, 16U) * 299U + channel(accent, 8U) * 587U + channel(accent, 0U) * 114U;
   return luma >= 140000U ? dark_ink : 0xFFFFFFU;
 }
 
@@ -60,8 +63,8 @@ std::uint32_t rgb_blend(const std::uint32_t base, const std::uint32_t over,
   for (unsigned shift = 0; shift <= 16; shift += 8) {
     const auto from = channel(base, shift);
     const auto to = channel(over, shift);
-    const auto mixed = from <= to ? from + (to - from) * amount / 255U
-                                  : from - (from - to) * amount / 255U;
+    const auto mixed =
+        from <= to ? from + (to - from) * amount / 255U : from - (from - to) * amount / 255U;
     out |= (mixed & 0xFFU) << shift;
   }
   return out;

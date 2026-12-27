@@ -59,7 +59,8 @@ std::optional<EditorBounds> context_bounds_of(const Target &target) {
 }
 Fl_Input_ *input_of(const Target &target) {
   return target.kind == TargetKind::widget || target.kind == TargetKind::number_edit
-             ? dynamic_cast<Fl_Input_ *>(target.widget) : nullptr;
+             ? dynamic_cast<Fl_Input_ *>(target.widget)
+             : nullptr;
 }
 
 // The menu a node expands: a drop-down widget owns its popup, a submenu title
@@ -150,8 +151,7 @@ std::pair<double, double> pane_axis(const int content, const int view, const int
   if (view <= 0 || content <= view) return {-1.0, 100.0};
   const double travel = static_cast<double>(content - view);
   return {std::clamp(100.0 * static_cast<double>(position) / travel, 0.0, 100.0),
-          std::clamp(100.0 * static_cast<double>(view) / static_cast<double>(content), 0.0,
-                     100.0)};
+          std::clamp(100.0 * static_cast<double>(view) / static_cast<double>(content), 0.0, 100.0)};
 }
 } // namespace
 
@@ -235,7 +235,8 @@ std::string accelerator(int shortcut) {
 std::string mnemonic_key(const char *label) {
   const auto key = Fl_Widget::label_shortcut(label);
   return key < 0x80 && std::isalnum(static_cast<int>(key))
-      ? std::string(1, static_cast<char>(std::tolower(static_cast<int>(key)))) : std::string{};
+             ? std::string(1, static_cast<char>(std::tolower(static_cast<int>(key))))
+             : std::string{};
 }
 
 std::string mnemonic(const char *label) {
@@ -271,8 +272,11 @@ std::string valid_utf8(const std::string &text) {
   result.reserve(text.size());
   for (std::size_t index = 0; index < text.size();) {
     const auto lead = static_cast<unsigned char>(text[index]);
-    std::size_t length = lead < 0x80 ? 1 : (lead >> 5) == 0x6 ? 2 : (lead >> 4) == 0xe ? 3
-                         : (lead >> 3) == 0x1e ? 4 : 0;
+    std::size_t length = lead < 0x80           ? 1
+                         : (lead >> 5) == 0x6  ? 2
+                         : (lead >> 4) == 0xe  ? 3
+                         : (lead >> 3) == 0x1e ? 4
+                                               : 0;
     if (lead != 0 && length != 0 && index + length <= text.size() &&
         core::is_valid_utf8(std::string_view(text).substr(index, length))) {
       result.append(text, index, length);
@@ -401,8 +405,7 @@ bool checked(const Target &target) {
   if (const auto *item = menu_item_of(target))
     return (item->flags & (FL_MENU_TOGGLE | FL_MENU_RADIO)) && item->value();
   const Fl_Widget *w = target.kind == TargetKind::widget ? target.widget : nullptr;
-  if (const auto *check = dynamic_cast<const Fl_Check_Button *>(w))
-    return check->value() != 0;
+  if (const auto *check = dynamic_cast<const Fl_Check_Button *>(w)) return check->value() != 0;
   if (const auto *round = dynamic_cast<const Fl_Round_Button *>(w)) return round->value() != 0;
   // Any other radio-typed button is a momentary toggle that clears its siblings,
   // so the chosen one is the group's selection and reports itself checked.
@@ -478,7 +481,8 @@ std::string name(const Target &target) {
   auto *w = target.widget;
   if (!live(target)) return {};
   switch (target.kind) {
-  case TargetKind::application: return "LayerE";
+  case TargetKind::application:
+    return "LayerE";
   case TargetKind::row: {
     const auto *text = static_cast<Fl_Browser *>(w)->text(target.index);
     return valid_utf8(text ? text : "");
@@ -487,12 +491,15 @@ std::string name(const Target &target) {
     const auto *item = menu_item_of(target);
     return item ? valid_utf8(clean_label(item->label())) : "";
   }
-  case TargetKind::widget: case TargetKind::number_edit: break;
+  case TargetKind::widget:
+  case TargetKind::number_edit:
+    break;
   }
   const auto label = clean_label(w->label());
   // A registered name wins over the label: it is what the control says
   // (DesignSystem.md, Screen readers).
-  if (auto registered = accessibility::accessible_name(*w); registered) return valid_utf8(*registered);
+  if (auto registered = accessibility::accessible_name(*w); registered)
+    return valid_utf8(*registered);
   if (!label.empty()) return valid_utf8(label);
   if (const auto *buddy_label = accessibility::accessible_label(*w)) {
     const auto text = clean_label(buddy_label->label());
@@ -515,8 +522,7 @@ std::string description(const Target &target, std::string inherited) {
   if (text.empty()) text = std::move(inherited);
   // A menu item's own reason wins over the inherited fallback; never both.
   if (target.kind == TargetKind::menu_item) {
-    if (const auto *described =
-            dynamic_cast<const MenuItemDescriptions *>(menu_owner(target))) {
+    if (const auto *described = dynamic_cast<const MenuItemDescriptions *>(menu_owner(target))) {
       if (const auto reason = described->menu_item_description(target.index); !reason.empty())
         text = std::string(reason);
     }
@@ -557,9 +563,14 @@ std::vector<std::string> action_names(const Target &target) {
   if (row_check(target)) return {"select", "toggle"};
   if (target.kind == TargetKind::row) return {"select"};
   switch (role_of(target)) {
-  case Role::check_box: return {"toggle"};
-  case Role::button: case Role::radio_button: case Role::tab: return {"activate"};
-  default: return {};
+  case Role::check_box:
+    return {"toggle"};
+  case Role::button:
+  case Role::radio_button:
+  case Role::tab:
+    return {"activate"};
+  default:
+    return {};
   }
 }
 
@@ -599,8 +610,7 @@ States states(const Target &target) {
       result.multi_line = kind == FL_MULTILINE_INPUT;
       result.password = kind == FL_SECRET_INPUT;
     }
-    if (radio_typed(w) || dynamic_cast<Fl_Check_Button *>(w) ||
-        dynamic_cast<Fl_Round_Button *>(w))
+    if (radio_typed(w) || dynamic_cast<Fl_Check_Button *>(w) || dynamic_cast<Fl_Round_Button *>(w))
       result.checkable = true;
     if (dynamic_cast<Fl_Tabs *>(w->parent())) result.selectable = true;
   }
@@ -608,7 +618,8 @@ States states(const Target &target) {
     result.selectable = true;
   if (row_check(target)) result.checkable = true;
   if (target.kind == TargetKind::menu_item) result.focusable = true;
-  if (const auto *item = menu_item_of(target); item && (item->flags & (FL_MENU_TOGGLE | FL_MENU_RADIO)))
+  if (const auto *item = menu_item_of(target);
+      item && (item->flags & (FL_MENU_TOGGLE | FL_MENU_RADIO)))
     result.checkable = true;
   result.checked = checked(target);
   result.selected = selected(target);
@@ -658,10 +669,10 @@ std::optional<Scroll> scroll_of(const Target &target) {
   if (const auto *list = dynamic_cast<const Fl_Browser_ *>(target.widget)) {
     const auto extent = list_extent(*list);
     if (!extent) return std::nullopt;
-    const auto [horizontal, h_view] = pane_axis(extent->content_width, extent->view_width,
-                                                list->hposition());
-    const auto [vertical, v_view] = pane_axis(extent->content_height, extent->view_height,
-                                              list->vposition());
+    const auto [horizontal, h_view] =
+        pane_axis(extent->content_width, extent->view_width, list->hposition());
+    const auto [vertical, v_view] =
+        pane_axis(extent->content_height, extent->view_height, list->vposition());
     return Scroll{horizontal, vertical, h_view, v_view};
   }
   if (const auto *pane = dynamic_cast<const Fl_Scroll *>(target.widget)) {
@@ -700,12 +711,11 @@ bool set_scroll(const Target &target, double horizontal, double vertical) {
       const double travel = std::max(0, content - view);
       return static_cast<int>(std::lround(travel * std::clamp(percent, 0.0, 100.0) / 100.0));
     };
-    pane->scroll_to(horizontal >= 0
-                        ? pane_pixel(extent->content_width, extent->view_width, horizontal)
+    pane->scroll_to(
+        horizontal >= 0 ? pane_pixel(extent->content_width, extent->view_width, horizontal)
                         : pane->xposition(),
-                    vertical >= 0
-                        ? pane_pixel(extent->content_height, extent->view_height, vertical)
-                        : pane->yposition());
+        vertical >= 0 ? pane_pixel(extent->content_height, extent->view_height, vertical)
+                      : pane->yposition());
     pane->redraw();
     return true;
   }
@@ -774,8 +784,7 @@ std::vector<Target> desired_children(const Target &target, const std::vector<Tar
     // Hidden pages have no reachable rows. Materialize every row when the
     // browser is shown; scrolling must not restrict accessible children.
     if (list->visible_r())
-      for (int row = 1; row <= list->size(); ++row)
-        children.push_back({w, TargetKind::row, row});
+      for (int row = 1; row <= list->size(); ++row) children.push_back({w, TargetKind::row, row});
   } else if (auto *menu = dynamic_cast<Fl_Menu_ *>(w)) {
     for (const int index : menu_level(*menu, 0))
       children.push_back({w, TargetKind::menu_item, index});

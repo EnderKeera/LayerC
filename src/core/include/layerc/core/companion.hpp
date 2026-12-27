@@ -12,7 +12,9 @@
 #include <vector>
 
 namespace layerc::core {
-namespace json { class Value; }
+namespace json {
+class Value;
+}
 
 inline constexpr std::uint32_t companion_schema_version = 1;
 inline constexpr std::size_t max_companion_slots = 8;
@@ -124,24 +126,20 @@ struct CompanionSessionSnapshot {
 };
 
 [[nodiscard]] std::variant<CompanionProfile, CompanionError>
-parse_companion_profile_json(std::string_view json,
-                             const GameProfile &base_profile);
+parse_companion_profile_json(std::string_view json, const GameProfile &base_profile);
 // For a bounded document already accepted by json::parse (including UTF-8).
 [[nodiscard]] std::variant<CompanionProfile, CompanionError>
-parse_companion_profile_value(const json::Value &root,
-                              const GameProfile &base_profile);
+parse_companion_profile_value(const json::Value &root, const GameProfile &base_profile);
 
 // Present means validation failed. Matches optional<CompanionError> so
 // `if (auto error = validate_...)` reads as "if there is an error".
 using CompanionValidationResult = std::optional<CompanionError>;
 using CompanionSerializeResult = std::variant<std::string, CompanionError>;
 
-[[nodiscard]] CompanionValidationResult
-validate_companion_profile(const CompanionProfile &profile,
-                           const GameProfile &base_profile);
+[[nodiscard]] CompanionValidationResult validate_companion_profile(const CompanionProfile &profile,
+                                                                   const GameProfile &base_profile);
 
-[[nodiscard]] std::string
-serialize_companion_profile_json(const CompanionProfile &profile);
+[[nodiscard]] std::string serialize_companion_profile_json(const CompanionProfile &profile);
 
 [[nodiscard]] CompanionValidationResult
 validate_companion_snapshot(const CompanionSessionSnapshot &snapshot);

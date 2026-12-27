@@ -49,8 +49,8 @@ struct PanelModel {
   return text;
 }
 
-[[nodiscard]] inline PanelModel
-panel_model(const core::CompanionPanelSnapshot &panel, const std::uint32_t snapshot_version) {
+[[nodiscard]] inline PanelModel panel_model(const core::CompanionPanelSnapshot &panel,
+                                            const std::uint32_t snapshot_version) {
   PanelModel model;
   if (snapshot_version != core::companion_snapshot_version_typed) {
     for (const auto &item : panel.items) {

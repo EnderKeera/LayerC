@@ -17,8 +17,7 @@ void draw_preview_backdrop(PreviewBackdropKind kind, int x, int y, int w, int h)
 // The one overlay drawing, shared by the main-window preview and the item
 // dialog's well: the renderer's display list at the given placement/scale.
 // Never a second drawing of the overlay.
-void draw_overlay_paint(const OverlayPreviewPaint &paint, int left, int top,
-                        double scale);
+void draw_overlay_paint(const OverlayPreviewPaint &paint, int left, int top, double scale);
 
 // The text the shared painter draws for one text op in a box w wide: the
 // full string for clip (the painter pushes the box clip), end-ellipsized
@@ -30,13 +29,12 @@ struct OverlayPreviewTextPlan {
   bool cut{};
 };
 
-[[nodiscard]] OverlayPreviewTextPlan preview_text_plan(
-    OverlayPreviewTextBound bound, const std::string &text, int w);
+[[nodiscard]] OverlayPreviewTextPlan preview_text_plan(OverlayPreviewTextBound bound,
+                                                       const std::string &text, int w);
 
 // Whether the painter would cut this text op down at the given scale,
 // using the same face, size and full-rect box as the draw itself.
-[[nodiscard]] bool preview_text_is_cut(const OverlayPreviewPaint &paint,
-                                       const OverlayPreviewOp &op,
+[[nodiscard]] bool preview_text_is_cut(const OverlayPreviewPaint &paint, const OverlayPreviewOp &op,
                                        double scale);
 
 // Test seam: how many times the shared drawing has run.

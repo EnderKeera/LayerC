@@ -20,8 +20,8 @@ struct CaptureOptions {
   core::CaptureQuality quality{core::CaptureQuality::balanced};
 };
 
-using CaptureBackendFactory = std::function<std::unique_ptr<CaptureBackend>(
-    core::CaptureBackendKind, HWND)>;
+using CaptureBackendFactory =
+    std::function<std::unique_ptr<CaptureBackend>(core::CaptureBackendKind, HWND)>;
 
 // Hardware-only window capture. Construction is cheap; D3D11 and WinRT are
 // initialized lazily by start(). If WGC cannot start, the implementation can
@@ -44,8 +44,7 @@ public:
   void retry_now() noexcept;
   // Same contract as every capture session: a normalized poll whose frame
   // is present only while available; not started reports unavailable.
-  [[nodiscard]] CapturePoll poll(core::TimePoint now,
-                                 bool target_is_foreground);
+  [[nodiscard]] CapturePoll poll(core::TimePoint now, bool target_is_foreground);
   void set_excluded_screen_rects(std::span<const RECT> rectangles);
   void set_quality(core::CaptureQuality quality);
 
@@ -55,12 +54,10 @@ public:
 private:
   [[nodiscard]] bool start_ladder();
   void schedule_retry(core::TimePoint now) noexcept;
-  [[nodiscard]] CapturePollResult poll_backend(core::TimePoint now,
-                                               bool foreground);
+  [[nodiscard]] CapturePollResult poll_backend(core::TimePoint now, bool foreground);
   [[nodiscard]] std::string backend_error() const;
   [[nodiscard]] bool start_backend(core::CaptureBackendKind kind);
-  [[nodiscard]] CapturePollResult switch_to(core::CaptureBackendKind kind,
-                                            std::string reason,
+  [[nodiscard]] CapturePollResult switch_to(core::CaptureBackendKind kind, std::string reason,
                                             bool foreground);
   void apply_exclusions();
 
@@ -79,7 +76,8 @@ private:
 
 // One-shot screen snapshot used only when calibration's Desktop Duplication
 // fallback cannot obtain an initial frame from an otherwise static desktop.
-[[nodiscard]] std::shared_ptr<CaptureFrame> capture_static_window_snapshot(
-    HWND window, core::CaptureQuality quality, core::TimePoint captured_at);
+[[nodiscard]] std::shared_ptr<CaptureFrame>
+capture_static_window_snapshot(HWND window, core::CaptureQuality quality,
+                               core::TimePoint captured_at);
 
 } // namespace layerc::capture

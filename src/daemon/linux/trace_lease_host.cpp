@@ -7,9 +7,8 @@ namespace core = layerc::core;
 
 bool TraceLeaseHost::demanded(const std::map<std::string, Lease, std::less<>> &leases,
                               const std::string &profile_id) {
-  return std::ranges::any_of(leases, [&](const auto &item) {
-    return item.second.profile_id == profile_id;
-  });
+  return std::ranges::any_of(
+      leases, [&](const auto &item) { return item.second.profile_id == profile_id; });
 }
 
 void TraceLeaseHost::reconcile(const std::span<InputSession> sessions) {
@@ -68,13 +67,12 @@ TraceControlResult TraceLeaseHost::handle(const core::TraceControlRequest &reque
     if (lease == leases_.end() && leases_.size() >= core::trace_control_client_limit)
       return core::trace_control_failure(core::TraceControlError::subscriber_limit);
     const auto cursor = runtime.trace().empty() ? 0U : runtime.trace().back().sequence;
-    leases_[request.client_id] = {request.profile_id,
-        *expires, session->trace_generation, cursor, cursor};
+    leases_[request.client_id] = {request.profile_id, *expires, session->trace_generation, cursor,
+                                  cursor};
     (void)expire(now, sessions);
     return core::TraceControlReply{session->trace_generation, cursor, true, false, {}};
   }
-  if (lease == leases_.end())
-    return core::trace_control_failure(core::TraceControlError::expired);
+  if (lease == leases_.end()) return core::trace_control_failure(core::TraceControlError::expired);
   auto &subscriber = lease->second;
   if (request.generation != session->trace_generation) {
     subscriber.expires = *expires;
@@ -90,11 +88,10 @@ TraceControlResult TraceLeaseHost::handle(const core::TraceControlRequest &reque
   subscriber.acknowledged = request.cursor;
   subscriber.expires = *expires;
   const auto &entries = runtime.trace();
-  const auto begin = std::ranges::find_if(entries, [&](const auto &entry) {
-    return entry.sequence > request.cursor;
-  });
-  const auto count = std::min(static_cast<std::size_t>(entries.end() - begin),
-                              core::trace_control_batch_entries);
+  const auto begin = std::ranges::find_if(
+      entries, [&](const auto &entry) { return entry.sequence > request.cursor; });
+  const auto count =
+      std::min(static_cast<std::size_t>(entries.end() - begin), core::trace_control_batch_entries);
   core::TraceControlReply reply{session->trace_generation, request.cursor, false, false, {}};
   if (count == 0) return reply;
   reply.gap = request.cursor != 0 && begin->sequence > request.cursor + 1;

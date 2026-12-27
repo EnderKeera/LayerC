@@ -33,7 +33,8 @@ void window_report_parses_full_snapshots() {
   const std::string pid = std::to_string(::getpid());
   const auto result = parse_window_report(
       R"({"version":1,"source":"kwin","extra":true,"windows":[)"
-      R"({"id":"{a}","title":"Game","class":"game.exe","instance":"game","pid":)" + pid +
+      R"({"id":"{a}","title":"Game","class":"game.exe","instance":"game","pid":)" +
+          pid +
           R"(,"x":-10,"y":20,"width":2560,"height":1440,"active":true,"fullscreen":true,)"
           R"("hidden":false,"x11Window":79691780,"future":{"nested":[1]}},)"
           R"({"id":"b","active":true},{"id":"c","pid":0,"x11Window":0}]})",
@@ -44,9 +45,9 @@ void window_report_parses_full_snapshots() {
          "every reported window is kept and the scan is authoritative");
   const auto &game = scan->windows[0];
   expect(game.window == window_report_id(WindowReportSource::kwin, "{a}") && game.window != 0 &&
-             game.title == "Game" && game.class_name == "game.exe" && game.instance_name == "game" &&
-             game.x == -10 && game.y == 20 && game.width == 2560 && game.height == 1440 &&
-             game.fullscreen && !game.hidden && game.x11_window == 79691780U,
+             game.title == "Game" && game.class_name == "game.exe" &&
+             game.instance_name == "game" && game.x == -10 && game.y == 20 && game.width == 2560 &&
+             game.height == 1440 && game.fullscreen && !game.hidden && game.x11_window == 79691780U,
          "fields map onto the neutral snapshot");
   expect(game.pid == static_cast<std::uint32_t>(::getpid()) && !game.executable_path.empty() &&
              game.executable_name == path_basename(game.executable_path),
@@ -114,10 +115,11 @@ void gnome_frame_is_byte_stable_and_bounded() {
   std::string expected_list;
   append_overlay_display_list_json(expected_list, list);
   const auto frame = build_gnome_overlay_frame(panels);
-  expect(frame && *frame == R"({"version":1,"panels":[{"id":"p\"1",)" + expected_list.substr(1) +
-                                "]}",
+  expect(frame &&
+             *frame == R"({"version":1,"panels":[{"id":"p\"1",)" + expected_list.substr(1) + "]}",
          "panels carry an escaped id followed by the shared display list");
-  expect(build_gnome_overlay_frame({}) == std::optional<std::string>{R"({"version":1,"panels":[]})"},
+  expect(build_gnome_overlay_frame({}) ==
+             std::optional<std::string>{R"({"version":1,"panels":[]})"},
          "an empty frame clears every panel");
   std::vector<GnomePanel> many(gnome_frame_max_panels + 1, panels.front());
   expect(!build_gnome_overlay_frame(many), "more than 64 panels are refused");
@@ -128,7 +130,8 @@ void gnome_frame_is_byte_stable_and_bounded() {
   busy.list.ops.push_back(list.ops.front());
   expect(!build_gnome_overlay_frame(std::vector{busy}), "513 ops are refused");
   GnomePanel wordy{"wordy", list};
-  wordy.list.ops = std::vector(200, OverlayOp{OverlayOpKind::text, {}, 0, std::string(400, 'x'), 13});
+  wordy.list.ops =
+      std::vector(200, OverlayOp{OverlayOpKind::text, {}, 0, std::string(400, 'x'), 13});
   expect(!build_gnome_overlay_frame(std::vector{wordy}), "frames over 64 KiB are refused");
 }
 
@@ -183,7 +186,8 @@ void restore_tokens_persist_per_profile() {
            "empty ids and oversized tokens are refused");
   }
   expect(layerc::test::read_file(path) ==
-             std::optional<std::string>{R"({"version":1,"tokens":{"a":"tok-3","b":"tok-2"}})" "\n"},
+             std::optional<std::string>{R"({"version":1,"tokens":{"a":"tok-3","b":"tok-2"}})"
+                                        "\n"},
          "the file is byte-stable and sorted");
   {
     ScreencastTokenStore store{path};
@@ -218,8 +222,8 @@ void pipewire_frames_convert_formats_and_crops() {
   std::string error;
   RawVideoFrame raw{bytes, 4, 2, 20, VideoPixelFormat::bgrx};
   const auto now = layerc::core::TimePoint{std::chrono::seconds{5}};
-  const auto bgr = convert_video_frame(raw, layerc::core::CaptureQuality::exact, std::nullopt,
-                                       now, error);
+  const auto bgr =
+      convert_video_frame(raw, layerc::core::CaptureQuality::exact, std::nullopt, now, error);
   if (!expect(bgr != nullptr, "a BGRx buffer converts")) return;
   expect(bgr->width == 4 && bgr->height == 2 && bgr->captured_at == now &&
              bgr->pixels[1] == layerc::core::RgbPixel{200, 100, 10} &&
@@ -264,10 +268,9 @@ void pipewire_frames_convert_formats_and_crops() {
   const LogicalRect clipped{-50, 0, 100, 100};
   const LogicalRect screen_monitor{0, 0, 100, 100};
   const RawVideoFrame stream{screen, 100, 100, 400, VideoPixelFormat::bgrx};
-  const auto clipped_frame =
-      convert_video_frame(stream, layerc::core::CaptureQuality::exact,
-                          monitor_crop(clipped, screen_monitor, 100, 100), now, error,
-                          window_canvas(clipped, screen_monitor, 100, 100));
+  const auto clipped_frame = convert_video_frame(
+      stream, layerc::core::CaptureQuality::exact, monitor_crop(clipped, screen_monitor, 100, 100),
+      now, error, window_canvas(clipped, screen_monitor, 100, 100));
   if (!expect(clipped_frame != nullptr, "a clipped window converts")) return;
   const auto pixel = [&](std::uint32_t x) {
     return clipped_frame->pixels[50U * clipped_frame->width + x];
@@ -277,7 +280,8 @@ void pipewire_frames_convert_formats_and_crops() {
              available.y == 0.0 && available.width == 0.5 && available.height == 1.0,
          "the frame spans the whole window and marks the visible half available");
   expect(pixel(60) == layerc::core::RgbPixel{255, 0, 0} &&
-             pixel(75) == layerc::core::RgbPixel{0, 0, 255} && pixel(10) == layerc::core::RgbPixel{},
+             pixel(75) == layerc::core::RgbPixel{0, 0, 255} &&
+             pixel(10) == layerc::core::RgbPixel{},
          "visible pixels keep their window coordinates; the clipped half stays empty");
   expect(layerc::capture::region_is_available({0.5, 0, 0.2, 1}, available) &&
              !layerc::capture::region_is_available({0.2, 0, 0.2, 1}, available),

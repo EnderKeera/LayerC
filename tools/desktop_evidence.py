@@ -42,13 +42,18 @@ class UsageError(ValueError):
 
 
 def text_character(character: str) -> bool:
-    return (character not in "`|<>" and
-            (character == " " or unicodedata.category(character)[0] in "LMNPS"))
+    return character not in "`|<>" and (
+        character == " " or unicodedata.category(character)[0] in "LMNPS"
+    )
 
 
 def valid_text(value: object, maximum: int = 80) -> bool:
-    return (type(value) is str and 1 <= len(value) <= maximum and
-            value == value.strip(" ") and all(text_character(char) for char in value))
+    return (
+        type(value) is str
+        and 1 <= len(value) <= maximum
+        and value == value.strip(" ")
+        and all(text_character(char) for char in value)
+    )
 
 
 def matches(pattern: re.Pattern, value: object) -> bool:
@@ -92,8 +97,15 @@ def load_config(path: Path) -> dict:
     harnesses = config["harnesses"]
     if type(harnesses) is not dict or not harnesses:
         raise ConfigError("configuration harnesses must be a non-empty object")
-    fields = {"description", "sessions", "machines", "builds", "required", "optional",
-              "allowUnavailable"}
+    fields = {
+        "description",
+        "sessions",
+        "machines",
+        "builds",
+        "required",
+        "optional",
+        "allowUnavailable",
+    }
     for name, harness in harnesses.items():
         if not matches(ID, name) or not _keys(harness, fields):
             raise ConfigError("each harness must have a valid id and exactly the configured fields")
@@ -101,8 +113,11 @@ def load_config(path: Path) -> dict:
             raise ConfigError(f"harness {name}: invalid description")
         for field in ("sessions", "machines", "builds", "required", "optional"):
             values = harness[field]
-            if (type(values) is not list or not all(matches(ID, item) for item in values)
-                    or len(values) != len(set(values))):
+            if (
+                type(values) is not list
+                or not all(matches(ID, item) for item in values)
+                or len(values) != len(set(values))
+            ):
                 raise ConfigError(f"harness {name}: {field} must be a unique id list")
             if field in ("sessions", "machines", "builds") and not values:
                 raise ConfigError(f"harness {name}: {field} must not be empty")
@@ -114,8 +129,11 @@ def load_config(path: Path) -> dict:
         if required & optional or not required | optional:
             raise ConfigError(f"harness {name}: tests must be non-empty and disjoint")
         allowed = harness["allowUnavailable"]
-        if (type(allowed) is not dict or not allowed.keys() <= required or
-                not all(valid_text(reason, 200) for reason in allowed.values())):
+        if (
+            type(allowed) is not dict
+            or not allowed.keys() <= required
+            or not all(valid_text(reason, 200) for reason in allowed.values())
+        ):
             raise ConfigError(f"harness {name}: invalid allowUnavailable entries")
     return config
 
@@ -145,17 +163,24 @@ def extract_report(body: str) -> str:
 
 
 def merge_build_parents(commit: str, built_parents: list[str] | None) -> bool:
-    return (type(built_parents) is list and len(built_parents) == 2 and
-            all(matches(COMMIT, parent) for parent in built_parents) and built_parents[1] == commit)
+    return (
+        type(built_parents) is list
+        and len(built_parents) == 2
+        and all(matches(COMMIT, parent) for parent in built_parents)
+        and built_parents[1] == commit
+    )
 
 
-def validate_report(report: dict, config: dict, repository: str,
-                    allowed_commits: set | None = None,
-                    built_parents: list[str] | None = None) -> list[str]:
+def validate_report(
+    report: dict,
+    config: dict,
+    repository: str,
+    allowed_commits: set | None = None,
+    built_parents: list[str] | None = None,
+) -> list[str]:
     problems = []
 
-    def keys(value: object, required: set, path: str,
-             optional: frozenset = frozenset()) -> bool:
+    def keys(value: object, required: set, path: str, optional: frozenset = frozenset()) -> bool:
         if not _keys(value, required, optional):
             problems.append(f"{path} has missing or unknown keys, or is not an object")
         return type(value) is dict
@@ -168,14 +193,21 @@ def validate_report(report: dict, config: dict, repository: str,
         if not valid_text(value, maximum):
             problems.append(f"{path} must be safe text of 1..{maximum} code points")
 
-    if not keys(report, {"schema", "project", "commit", "recordedAt", "harness", "build",
-                         "environment", "results"}, "report"):
+    if not keys(
+        report,
+        {"schema", "project", "commit", "recordedAt", "harness", "build", "environment", "results"},
+        "report",
+    ):
         return problems
     if report.get("schema") != SCHEMA:
         problems.append("schema must be desktop-evidence/1")
     project = report.get("project")
     pattern(project, PROJECT, "project")
-    if not matches(PROJECT, repository) or not matches(PROJECT, project) or project.lower() != repository.lower():
+    if (
+        not matches(PROJECT, repository)
+        or not matches(PROJECT, project)
+        or project.lower() != repository.lower()
+    ):
         problems.append("project does not match the receiving repository")
     commit = report.get("commit")
     pattern(commit, COMMIT, "commit")
@@ -221,8 +253,10 @@ def validate_report(report: dict, config: dict, repository: str,
             if source == "local-build":
                 problems.append("build.builtCommit must equal commit for a local build")
             elif source == "ci-artifact" and not merge_build_parents(commit, built_parents):
-                problem = ("build.builtCommit must equal commit or be its pull request merge commit "
-                           "(two parents, the second being commit)")
+                problem = (
+                    "build.builtCommit must equal commit or be its pull request merge commit "
+                    "(two parents, the second being commit)"
+                )
                 if built_parents is None:
                     problem += " ; pass --built-commit-parents to verify a merge build"
                 problems.append(problem)
@@ -275,8 +309,10 @@ def trust_tier(association: str) -> str:
 
 def evaluate(report: dict, harness: dict) -> tuple[str, dict, list[str]]:
     results = {result["id"]: result["status"] for result in report["results"]}
-    counts = {name: sum(status == value for status in results.values())
-              for name, value in zip(("passed", "failed", "skipped", "unavailable"), STATUSES)}
+    counts = {
+        name: sum(status == value for status in results.values())
+        for name, value in zip(("passed", "failed", "skipped", "unavailable"), STATUSES)
+    }
     notes = []
     incomplete = False
     for test_id in harness["required"]:
@@ -295,13 +331,23 @@ def evaluate(report: dict, harness: dict) -> tuple[str, dict, list[str]]:
 
 
 def canonical_digest(report: dict) -> str:
-    return hashlib.sha256(json.dumps(report, sort_keys=True, separators=(",", ":"),
-                                     ensure_ascii=False).encode("utf-8")).hexdigest()
+    return hashlib.sha256(
+        json.dumps(report, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
+            "utf-8"
+        )
+    ).hexdigest()
 
 
-def check_run_payload(report: dict, config: dict, repository: str, comment_id: str,
-                      comment_url: str, author: str, association: str,
-                      built_parents: list[str] | None = None) -> dict:
+def check_run_payload(
+    report: dict,
+    config: dict,
+    repository: str,
+    comment_id: str,
+    comment_url: str,
+    author: str,
+    association: str,
+    built_parents: list[str] | None = None,
+) -> dict:
     maintainer = trust_tier(association) == "maintainer-attested"
     harness_id, version = report["harness"]["id"], report["harness"]["version"]
     harness = config["harnesses"][harness_id]
@@ -309,39 +355,69 @@ def check_run_payload(report: dict, config: dict, repository: str, comment_id: s
     session = environment["session"]
     evaluation, counts, notes = evaluate(report, harness)
     p, f, s, u = (counts[key] for key in ("passed", "failed", "skipped", "unavailable"))
-    title = (f"{'Maintainer-attested' if maintainer else 'Unverified'}: {evaluation}, "
-             f"{p} passed, {f} failed, {s} skipped, {u} unavailable")
+    title = (
+        f"{'Maintainer-attested' if maintainer else 'Unverified'}: {evaluation}, "
+        f"{p} passed, {f} failed, {s} skipped, {u} unavailable"
+    )
     if maintainer:
-        statement = (f"Reported by @{author} ({association}). Maintainer-attested: GitHub did not run "
-                     "these tests; this check records the maintainer's report.")
+        statement = (
+            f"Reported by @{author} ({association}). Maintainer-attested: GitHub did not run "
+            "these tests; this check records the maintainer's report."
+        )
     else:
-        statement = (f"Reported by @{author} ({association}). **Unverified**: GitHub did not run "
-                     "these tests and cannot confirm them. Weigh this report by its submitter and "
-                     "reproduce important claims independently.")
+        statement = (
+            f"Reported by @{author} ({association}). **Unverified**: GitHub did not run "
+            "these tests and cannot confirm them. Weigh this report by its submitter and "
+            "reproduce important claims independently."
+        )
     if build["source"] == "ci-artifact":
         run = build["ciRunId"]
-        build_line = (f"- Build: CI run [`{run}`](https://github.com/{repository}/actions/runs/{run}) "
-                      f"built `{build['builtCommit']}`, identity SHA-256 `{build['identitySha256']}` "
-                      "(reported by the submitter, not verified)")
+        build_line = (
+            f"- Build: CI run [`{run}`](https://github.com/{repository}/actions/runs/{run}) "
+            f"built `{build['builtCommit']}`, identity SHA-256 `{build['identitySha256']}` "
+            "(reported by the submitter, not verified)"
+        )
     else:
-        build_line = (f"- Build: local build of `{build['builtCommit']}`, "
-                      f"{'dirty' if build['dirty'] else 'clean'} tree "
-                      "(reported by the submitter, not verified)")
-    if (build["source"] == "ci-artifact" and build["builtCommit"] != report["commit"] and
-            merge_build_parents(report["commit"], built_parents)):
-        build_line += (f" (pull request merge of `{report['commit']}` into `{built_parents[0]}`; "
-                       "parents read from GitHub)")
-    environment_line = (f"- Environment: `{environment['os']}`, session `{session}`, "
-                        f"`{environment['machine']}` machine")
+        build_line = (
+            f"- Build: local build of `{build['builtCommit']}`, "
+            f"{'dirty' if build['dirty'] else 'clean'} tree "
+            "(reported by the submitter, not verified)"
+        )
+    if (
+        build["source"] == "ci-artifact"
+        and build["builtCommit"] != report["commit"]
+        and merge_build_parents(report["commit"], built_parents)
+    ):
+        build_line += (
+            f" (pull request merge of `{report['commit']}` into `{built_parents[0]}`; "
+            "parents read from GitHub)"
+        )
+    environment_line = (
+        f"- Environment: `{environment['os']}`, session `{session}`, "
+        f"`{environment['machine']}` machine"
+    )
     if environment.get("gpu"):
         environment_line += f", GPU `{environment['gpu']}`"
-    lines = [statement, "", f"- Harness: `{harness_id}` version `{version}`: {harness['description']}",
-             f"- Commit: `{report['commit']}`", build_line, environment_line,
-             f"- Recorded at: `{report['recordedAt']}`", f"- Evaluation: `{evaluation}`"]
+    lines = [
+        statement,
+        "",
+        f"- Harness: `{harness_id}` version `{version}`: {harness['description']}",
+        f"- Commit: `{report['commit']}`",
+        build_line,
+        environment_line,
+        f"- Recorded at: `{report['recordedAt']}`",
+        f"- Evaluation: `{evaluation}`",
+    ]
     lines.extend("  - " + note for note in notes)
-    lines.extend([f"- Report SHA-256: `{canonical_digest(report)}`",
-                  f"- Source comment: {comment_url}", "", "| Test | Status | Detail |",
-                  "| --- | --- | --- |"])
+    lines.extend(
+        [
+            f"- Report SHA-256: `{canonical_digest(report)}`",
+            f"- Source comment: {comment_url}",
+            "",
+            "| Test | Status | Detail |",
+            "| --- | --- | --- |",
+        ]
+    )
     for result in report["results"]:
         detail = f"`{result['detail']}`" if "detail" in result else ""
         lines.append(f"| `{result['id']}` | `{result['status']}` | {detail} |")
@@ -349,7 +425,9 @@ def check_run_payload(report: dict, config: dict, repository: str, comment_id: s
         "name": f"Desktop evidence: {harness_id} ({session}) by @{author}",
         "head_sha": report["commit"],
         "status": "completed",
-        "conclusion": ("success" if evaluation == "complete" else "failure") if maintainer else "neutral",
+        "conclusion": ("success" if evaluation == "complete" else "failure")
+        if maintainer
+        else "neutral",
         "external_id": f"comment-{comment_id}",
         "details_url": comment_url,
         "output": {"title": title, "summary": "\n".join(lines)},
@@ -360,9 +438,15 @@ def render_comment(report: dict, config: dict) -> str:
     text = json.dumps(report, indent=2, ensure_ascii=False)
     if len(text.encode("utf-8")) > MAX_REPORT_BYTES:
         raise ReportError("report exceeds 16384 UTF-8 bytes")
-    lines = [MARKER, f"### Desktop evidence: `{report['harness']['id']}` on `{report['commit'][:12]}`", ""]
+    lines = [
+        MARKER,
+        f"### Desktop evidence: `{report['harness']['id']}` on `{report['commit'][:12]}`",
+        "",
+    ]
     lines.extend(f"- `{result['id']}`: `{result['status']}`" for result in report["results"])
-    lines.extend(["", "See the repository's desktop-evidence documentation.", "", "```json", text, "```", ""])
+    lines.extend(
+        ["", "See the repository's desktop-evidence documentation.", "", "```json", text, "```", ""]
+    )
     comment = "\n".join(lines)
     if len(comment) > MAX_COMMENT_CHARS:
         raise ReportError("comment exceeds 65536 characters")
@@ -391,7 +475,11 @@ def load_allowed_commits(path: Path) -> set[str]:
 
 
 def load_built_commit_parents(path: Path) -> list[str]:
-    parents = [line.strip().lower() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    parents = [
+        line.strip().lower()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
     if len(parents) > 2 or not all(matches(COMMIT, parent) for parent in parents):
         raise ConfigError("built-commit-parents file must contain at most two 40-hex commits")
     return parents
@@ -468,17 +556,30 @@ def main(argv: list[str] | None = None) -> int:
         if not matches(PROJECT, args.repository):
             raise UsageError("repository must be OWNER/REPO")
         config = load_config(args.config)
-        allowed = load_allowed_commits(args.allowed_commits) if getattr(args, "allowed_commits", None) else None
-        built_parents = load_built_commit_parents(args.built_commit_parents) if args.built_commit_parents else None
+        allowed = (
+            load_allowed_commits(args.allowed_commits)
+            if getattr(args, "allowed_commits", None)
+            else None
+        )
+        built_parents = (
+            load_built_commit_parents(args.built_commit_parents)
+            if args.built_commit_parents
+            else None
+        )
         if args.command == "publish":
             if not re.fullmatch(r"[1-9][0-9]{0,19}", args.comment_id):
                 raise ReportError("invalid comment id")
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", args.author):
                 raise ReportError("invalid author login")
-            if (not re.fullmatch(r"https://github\.com/[A-Za-z0-9._/#-]+", args.comment_url)
-                    or not re.match(r"https://github\.com/(?i:" + re.escape(args.repository) + r")/pull/",
-                                    args.comment_url)):
-                raise ReportError("comment URL does not name a pull request in the receiving repository")
+            if not re.fullmatch(
+                r"https://github\.com/[A-Za-z0-9._/#-]+", args.comment_url
+            ) or not re.match(
+                r"https://github\.com/(?i:" + re.escape(args.repository) + r")/pull/",
+                args.comment_url,
+            ):
+                raise ReportError(
+                    "comment URL does not name a pull request in the receiving repository"
+                )
             trust_tier(args.association)
         if getattr(args, "comment_env", None) is not None:
             if args.comment_env not in os.environ:
@@ -496,8 +597,16 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "comment":
             write_output(args.out, render_comment(report, config))
         else:
-            payload = check_run_payload(report, config, args.repository, args.comment_id,
-                                        args.comment_url, args.author, args.association, built_parents)
+            payload = check_run_payload(
+                report,
+                config,
+                args.repository,
+                args.comment_id,
+                args.comment_url,
+                args.author,
+                args.association,
+                built_parents,
+            )
             write_output(args.out, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
             step_summary(["### " + payload["output"]["title"], "", payload["name"], ""])
         return 0
@@ -507,10 +616,13 @@ def main(argv: list[str] | None = None) -> int:
             print("rejected: " + reason, file=sys.stderr)
         if args is not None and args.command == "publish":
             try:
-                step_summary(["### Desktop evidence report rejected", ""] + [
-                    "- `" + json.dumps(reason, ensure_ascii=True).replace("`", "'") + "`"
-                    for reason in reasons
-                ])
+                step_summary(
+                    ["### Desktop evidence report rejected", ""]
+                    + [
+                        "- `" + json.dumps(reason, ensure_ascii=True).replace("`", "'") + "`"
+                        for reason in reasons
+                    ]
+                )
             except OSError as summary_error:
                 print(f"error writing step summary: {summary_error}", file=sys.stderr)
                 return 1

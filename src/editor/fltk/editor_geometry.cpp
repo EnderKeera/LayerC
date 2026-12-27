@@ -6,5 +6,4 @@
 #include <algorithm>
 #include <cstdlib>
 
-namespace layerc::editor {
-} // namespace layerc::editor
+namespace layerc::editor {} // namespace layerc::editor

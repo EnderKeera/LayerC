@@ -40,8 +40,8 @@ public:
   CalibrationSource &operator=(const CalibrationSource &) = delete;
 
   [[nodiscard]] CalibrationScan scan(const core::GameMatch &match);
-  [[nodiscard]] CalibrationStartResult start(std::uint64_t key,
-      const core::GameMatch &match, core::CaptureQuality quality);
+  [[nodiscard]] CalibrationStartResult start(std::uint64_t key, const core::GameMatch &match,
+                                             core::CaptureQuality quality);
   void stop() noexcept;
   [[nodiscard]] bool running() const noexcept;
   [[nodiscard]] CalibrationSample poll(std::uint64_t key, core::TimePoint now);

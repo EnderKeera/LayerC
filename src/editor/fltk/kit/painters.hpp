@@ -39,8 +39,9 @@ struct PrimaryFills {
 [[nodiscard]] ControlInk control_ink(EditorRole role);
 [[nodiscard]] PrimaryFills primary_button_fills(const EditorAppearance &appearance,
                                                 const std::optional<ContrastPalette> &contrast);
-[[nodiscard]] std::uint32_t neutral_button_hover_fill(const EditorAppearance &appearance,
-                                                      const std::optional<ContrastPalette> &contrast);
+[[nodiscard]] std::uint32_t
+neutral_button_hover_fill(const EditorAppearance &appearance,
+                          const std::optional<ContrastPalette> &contrast);
 [[nodiscard]] std::uint32_t painted_neutral_hover_fill(const ControlInk &ink);
 [[nodiscard]] std::uint32_t focus_ring_color(const ControlInk &ink, bool primary);
 

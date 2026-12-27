@@ -61,7 +61,8 @@ void primary_button(Fl_Button &button);
 void refresh_primary_button(Fl_Button &button);
 
 // Redraw the whole field without changing its native editing behavior.
-template <class Base> class EditorField : public Base {
+template <class Base>
+class EditorField : public Base {
 public:
   using Base::Base;
   EditorField(int x, int y, int width, int height, const char *label = nullptr)
@@ -73,6 +74,7 @@ public:
     if (event == FL_FOCUS || event == FL_UNFOCUS) this->redraw();
     return result;
   }
+
 protected:
   void draw() override {
     if constexpr (std::is_base_of_v<Fl_Input_, Base>) {
@@ -137,8 +139,10 @@ public:
   void hint(const char *text, bool while_focused = false);
   std::function<void()> on_leave; // runs once the field has lost the focus
   int handle(int event) override;
+
 protected:
   void draw() override;
+
 private:
   const char *hint_{};
   bool while_focused_{}, painted_{};
@@ -148,6 +152,7 @@ class EditorChoice final : public Fl_Choice {
 public:
   using Fl_Choice::Fl_Choice;
   int handle(int event) override;
+
 protected:
   void draw() override;
 };
@@ -158,8 +163,10 @@ public:
   EditorStatusMark(int x, int y, int width, int height);
   void kind(StatusKind value);
   [[nodiscard]] StatusKind kind() const noexcept { return kind_; }
+
 protected:
   void draw() override;
+
 private:
   StatusKind kind_{StatusKind::none};
 };

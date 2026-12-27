@@ -52,11 +52,14 @@ Fl_Hold_Browser *task_rows(Fl_Group &group) {
 
 std::optional<Chooser> open_chooser() {
   for (auto *window = Fl::first_window(); window; window = Fl::next_window(window)) {
-    if (std::string_view(window->label() ? window->label() : "") != "Detected tasks — LayerE") continue;
-    Chooser chooser{window, task_rows(*window),
+    if (std::string_view(window->label() ? window->label() : "") != "Detected tasks — LayerE")
+      continue;
+    Chooser chooser{window,
+                    task_rows(*window),
                     dynamic_cast<Fl_Check_Button *>(find_control(*window, "Match the exact path")),
                     dynamic_cast<Fl_Check_Button *>(find_control(*window, "Show all windows")),
-                    find_button(*window, "&Use selected task"), find_button(*window, "&Refresh")};
+                    find_button(*window, "&Use selected task"),
+                    find_button(*window, "&Refresh")};
     if (expect(chooser.rows && chooser.exact && chooser.show_all && chooser.use && chooser.refresh,
                "the chooser has its list, boxes and buttons"))
       return chooser;
@@ -80,7 +83,8 @@ bool label_contains(const Fl_Group &group, const std::string_view text) {
     const auto *child = group.child(index);
     if (child->label() && std::string_view(child->label()).find(text) != std::string_view::npos)
       return true;
-    if (const auto *nested = child->as_group(); nested && label_contains(*nested, text)) return true;
+    if (const auto *nested = child->as_group(); nested && label_contains(*nested, text))
+      return true;
   }
   return false;
 }
@@ -101,7 +105,8 @@ void chosen_task_keeps_the_exact_setting(const bool exact) {
   const auto chosen = task(101, "fixture.exe", new_path);
   app.command(editor::EditorCommand::tasks);
   auto *tasks = Access::tasks_window(app);
-  if (!expect(tasks && app.session.has_document(), "the chooser opens for the stored profile")) return;
+  if (!expect(tasks && app.session.has_document(), "the chooser opens for the stored profile"))
+    return;
   editor::TasksWindowTestAccess::provide(*tasks, chosen);
   const auto chooser = open_chooser();
   if (!chooser) return;
@@ -115,13 +120,13 @@ void chosen_task_keeps_the_exact_setting(const bool exact) {
 
   chooser->exact->value(exact ? 0 : 1);
   chooser->use->do_callback();
-  expect(game.executable_path == (exact ? "" : new_path) &&
-             (chooser->exact->value() != 0) != exact,
+  expect(game.executable_path == (exact ? "" : new_path) && (chooser->exact->value() != 0) != exact,
          "a box changed in the chooser is honoured");
   tasks->hide();
   app.command(editor::EditorCommand::undo);
   app.command(editor::EditorCommand::tasks);
-  expect((chooser->exact->value() != 0) == exact, "reopening the chooser follows the profile again");
+  expect((chooser->exact->value() != 0) == exact,
+         "reopening the chooser follows the profile again");
   tasks->hide();
   Access::window(app).hide();
 }
@@ -134,7 +139,8 @@ void unreadable_path_is_refused() {
   const auto unreadable = task(101, "other.exe");
   app.command(editor::EditorCommand::tasks);
   auto *tasks = Access::tasks_window(app);
-  if (!expect(tasks && app.session.has_document(), "the chooser opens for the exact profile")) return;
+  if (!expect(tasks && app.session.has_document(), "the chooser opens for the exact profile"))
+    return;
   editor::TasksWindowTestAccess::provide(*tasks, unreadable);
   const auto chooser = open_chooser();
   if (!chooser) return;
@@ -142,8 +148,9 @@ void unreadable_path_is_refused() {
   const auto generation = app.session.edit_generation();
   chooser->rows->value(1);
   chooser->use->do_callback();
-  expect(app.session.document().profile() == before && app.session.edit_generation() == generation &&
-             !app.session.can_undo() && Access::status_kind(app) == editor::StatusKind::failure &&
+  expect(app.session.document().profile() == before &&
+             app.session.edit_generation() == generation && !app.session.can_undo() &&
+             Access::status_kind(app) == editor::StatusKind::failure &&
              chooser->exact->value() != 0,
          "a process without a readable path is refused and the exact setting stays on");
   chooser->exact->value(0);
@@ -255,8 +262,9 @@ void save_name_rules() {
   final_is("Dr. Who", "Dr. Who.layercprofile");
   final_is(".layercprofile", ".layercprofile.layercprofile");
   final_is("\xE6\x97\xA5\xE6\x9C\xAC", "\xE6\x97\xA5\xE6\x9C\xAC.layercprofile");
-  for (const auto *refused : {"", ".", " .. ", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "a/b",
-                              "a\\b", "a\tb", "CON", "nul.txt", "Com1.layercprofile", "lpt9 .x"})
+  for (const auto *refused :
+       {"", ".", " .. ", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "a/b", "a\\b", "a\tb",
+        "CON", "nul.txt", "Com1.layercprofile", "lpt9 .x"})
     final_is(refused, std::nullopt);
 
   const auto suggests = [&](const std::string_view name, const std::string_view expected) {
@@ -290,8 +298,8 @@ void save_asks_once_for_the_final_name() {
   std::vector<std::string> typed;
   std::vector<std::pair<std::string, std::string>> opened; // suggestion, folder
   editor::set_native_file_presenter_for_test(
-      [&](const editor::EditorFileRequest &request, const std::string &directory)
-          -> std::optional<std::filesystem::path> {
+      [&](const editor::EditorFileRequest &request,
+          const std::string &directory) -> std::optional<std::filesystem::path> {
         opened.emplace_back(request.suggested_name, directory);
         if (opened.size() > typed.size()) return std::nullopt;
         return root / typed[opened.size() - 1];
@@ -299,9 +307,14 @@ void save_asks_once_for_the_final_name() {
   const auto choose = [&](std::vector<std::string> names, const Mode mode = Mode::save) {
     typed = std::move(names);
     opened.clear();
-    return editor::choose_editor_file({app, mode, "Export", "Export", "LayerC profile pack",
+    return editor::choose_editor_file({app,
+                                       mode,
+                                       "Export",
+                                       "Export",
+                                       "LayerC profile pack",
                                        {"layercprofile"},
-                                       editor::EditorFileRequest::DirectoryMemory::none, "Start"});
+                                       editor::EditorFileRequest::DirectoryMemory::none,
+                                       "Start"});
   };
   using Opened = std::vector<std::pair<std::string, std::string>>;
   const Opened first{{"Start.layercprofile", ""}};

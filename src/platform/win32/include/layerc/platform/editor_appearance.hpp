@@ -54,18 +54,15 @@ inline constexpr std::uint32_t editor_explicit_black_accent = 0x010101U;
 struct EditorAppearanceSettings {
   EditorTheme theme{EditorTheme::copper};
   std::uint32_t accent{};
-  std::array<EditorAppearanceOverrides,
-             static_cast<std::size_t>(EditorControlRole::count)>
+  std::array<EditorAppearanceOverrides, static_cast<std::size_t>(EditorControlRole::count)>
       overrides{};
 };
 
 static_assert(EditorAppearanceSettings{}.overrides.size() ==
               static_cast<std::size_t>(EditorControlRole::count));
 
-[[nodiscard]] SettingReadResult<EditorAppearanceSettings>
-read_editor_appearance();
-[[nodiscard]] SettingWriteResult
-write_editor_appearance(const EditorAppearanceSettings &settings);
+[[nodiscard]] SettingReadResult<EditorAppearanceSettings> read_editor_appearance();
+[[nodiscard]] SettingWriteResult write_editor_appearance(const EditorAppearanceSettings &settings);
 // Explicit startup migration. Pure reads never mutate the registry.
 [[nodiscard]] SettingWriteResult migrate_editor_appearance();
 

@@ -41,8 +41,7 @@ public:
   // dialog is shown, several times for one change. An empty function ends it.
   virtual void watch(std::function<void()> changed) = 0;
   // A successful start begins delivering updates after it returns.
-  [[nodiscard]] virtual std::optional<std::string>
-  start(std::size_t index, Update update) = 0;
+  [[nodiscard]] virtual std::optional<std::string> start(std::size_t index, Update update) = 0;
   virtual void stop() noexcept = 0;
 
   // Called only for a validated edit. Recheck that the captured device is

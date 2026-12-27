@@ -66,17 +66,24 @@ std::optional<Options> parse_options() {
   bool valid = true;
   for (int index = 1; index < count && valid; ++index) {
     const std::wstring_view argument = arguments[index];
-    if (argument == L"--offline") options.offline = true;
-    else if (argument == L"--install") options.install = true;
-    else if (argument == L"--uninstall") options.uninstall = true;
-    else if (argument == L"--rollback") options.rollback = true;
-    else if (argument == L"--autostart=on") options.autostart = true;
-    else if (argument == L"--autostart=off") options.autostart = false;
+    if (argument == L"--offline")
+      options.offline = true;
+    else if (argument == L"--install")
+      options.install = true;
+    else if (argument == L"--uninstall")
+      options.uninstall = true;
+    else if (argument == L"--rollback")
+      options.rollback = true;
+    else if (argument == L"--autostart=on")
+      options.autostart = true;
+    else if (argument == L"--autostart=off")
+      options.autostart = false;
     else if (argument == win32::finish_uninstall_option && index + 2 < count) {
       options.finish_uninstall = true;
       options.uninstalling_launcher = win32::parse_inherited_handle(arguments[++index]);
       options.instance = win32::parse_inherited_handle(arguments[++index]);
-    } else valid = false;
+    } else
+      valid = false;
   }
   LocalFree(arguments);
   return valid ? std::optional(std::move(options)) : std::nullopt;
@@ -84,11 +91,10 @@ std::optional<Options> parse_options() {
 
 std::wstring widen(const std::string_view text) {
   if (text.empty()) return {};
-  const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(),
-                                       static_cast<int>(text.size()), nullptr, 0);
+  const int size =
+      MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
   std::wstring wide(static_cast<std::size_t>(size), L'\0');
-  MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
-                      wide.data(), size);
+  MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), size);
   return wide;
 }
 
@@ -124,8 +130,8 @@ void log_line(const win32::InstallPaths &paths, const std::string &message) {
   SYSTEMTIME now{};
   GetLocalTime(&now);
   char stamp[32]{};
-  std::snprintf(stamp, sizeof(stamp), "%04u-%02u-%02u %02u:%02u:%02u ", now.wYear,
-                now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+  std::snprintf(stamp, sizeof(stamp), "%04u-%02u-%02u %02u:%02u:%02u ", now.wYear, now.wMonth,
+                now.wDay, now.wHour, now.wMinute, now.wSecond);
   std::ofstream(directory / L"launcher.log", std::ios::app) << stamp << message << "\n";
 }
 
@@ -148,8 +154,7 @@ bool start_process(const fs::path &image, const std::wstring &arguments = {}) {
   PROCESS_INFORMATION process{};
   const auto directory = image.parent_path().wstring();
   if (!CreateProcessW(image.c_str(), command.data(), nullptr, nullptr, FALSE,
-                      CREATE_DEFAULT_ERROR_MODE, nullptr, directory.c_str(), &startup,
-                      &process))
+                      CREATE_DEFAULT_ERROR_MODE, nullptr, directory.c_str(), &startup, &process))
     return false;
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
@@ -170,8 +175,7 @@ std::optional<fs::path> active_daemon(const launcher::InstallLayout &layout) {
 bool register_program(const win32::RegistryKeys &keys, const win32::InstallPaths &paths,
                       const std::wstring &version) {
   std::error_code error;
-  return win32::write_uninstall_entry(keys, paths, version,
-                                      win32::directory_size(paths.root)) &&
+  return win32::write_uninstall_entry(keys, paths, version, win32::directory_size(paths.root)) &&
          (fs::exists(paths.shortcut, error) ||
           win32::create_shortcut(paths.shortcut, paths.launcher,
                                  L"Start the LayerC cooldown overlay"));
@@ -194,11 +198,10 @@ std::string update(const launcher::InstallLayout &layout) {
   win32::GitHubReleaseSource source(std::wstring(launcher::release_repository),
                                     std::wstring(launcher::release_tag), {});
   win32::BcryptSignatureVerifier verifier(*key);
-  const auto result =
-      launcher::apply_update(layout, launcher::release_channel, source, verifier);
+  const auto result = launcher::apply_update(layout, launcher::release_channel, source, verifier);
   if (const auto *failure = std::get_if<launcher::UpdateError>(&result)) {
-    auto message = "update skipped at " + std::string(launcher::stage_name(failure->stage)) +
-                   ": " + failure->message;
+    auto message = "update skipped at " + std::string(launcher::stage_name(failure->stage)) + ": " +
+                   failure->message;
     if (!source.last_error().empty()) message += " (" + source.last_error() + ")";
     return message;
   }
@@ -241,8 +244,7 @@ int launch(const Options &options, const win32::RegistryKeys &keys,
 
   const auto daemon = active_daemon(layout);
   if (!daemon) {
-    show_error(L"LayerC is not installed yet and could not be downloaded.\n\n" +
-               widen(outcome));
+    show_error(L"LayerC is not installed yet and could not be downloaded.\n\n" + widen(outcome));
     return 1;
   }
   if (!start_process(*daemon)) {
@@ -263,16 +265,15 @@ int uninstall(const win32::RegistryKeys &keys, const win32::InstallPaths &paths,
     return 1;
   const bool purge =
       MessageBoxW(nullptr,
-                  (L"Also delete your profiles and settings?\n\n" +
-                   paths.data_root.wstring() + L"\n\nChoose No to keep them for a later install.")
+                  (L"Also delete your profiles and settings?\n\n" + paths.data_root.wstring() +
+                   L"\n\nChoose No to keep them for a later install.")
                       .c_str(),
                   title, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
 
   // Nothing may be logged from here on: the log lies in the purged folder.
   const auto steps = win32::remove_user_entries(keys, paths, purge);
   // Said even if another step failed: a retry finds the link already gone.
-  if (const auto links = win32::items_with(steps, win32::StepOutcome::link_removed);
-      !links.empty())
+  if (const auto links = win32::items_with(steps, win32::StepOutcome::link_removed); !links.empty())
     show_error(L"These were links to another location. Only the links were removed; the files "
                L"they point to are still there:\n\n" +
                links);
@@ -324,8 +325,7 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPWSTR tail, _In_ i
   if (paths && !instance_running(launcher_mutex)) {
     if (const auto target = win32::delegation_target(
             module_path(), launcher::InstallLayout{paths->root, {}}, *paths)) {
-      if (const auto status = win32::run_delegated(*target, tail))
-        return static_cast<int>(*status);
+      if (const auto status = win32::run_delegated(*target, tail)) return static_cast<int>(*status);
       bootstrap_note = "the active build's launcher failed; the installed one took over";
     }
   }

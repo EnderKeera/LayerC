@@ -23,39 +23,34 @@ core::GameProfile test_profile(const std::string &name) {
   profile.id = "store-test";
   profile.name = name;
   profile.game.executable_name = "test.exe";
-  profile.cooldowns.push_back(
-      {.id = "dash", .name = "Dash", .duration = 1s});
-  profile.panels.push_back(
-      {.id = "main", .name = "Main", .bar = {}, .cooldown_ids = {"dash"}});
+  profile.cooldowns.push_back({.id = "dash", .name = "Dash", .duration = 1s});
+  profile.panels.push_back({.id = "main", .name = "Main", .bar = {}, .cooldown_ids = {"dash"}});
   profile.bindings.push_back(
-      {.cooldown_id = "dash",
-       .chord = {{{core::InputDevice::keyboard, 0x20, 0}}}});
+      {.cooldown_id = "dash", .chord = {{{core::InputDevice::keyboard, 0x20, 0}}}});
   return profile;
 }
 
 core::VisualProfile test_visual_profile() {
   core::VisualProfile profile;
   profile.profile_id = "store-test";
-  profile.observations.push_back(layerc::core::PixelRule{.id = "ready",
-                           .name = "Ready",
-                           .region = {0.1, 0.2, 0.3, 0.4},
-                           .predicate = core::AverageColorPredicate{0x123456,
-                                                                   10}});
+  profile.observations.push_back(
+      layerc::core::PixelRule{.id = "ready",
+                              .name = "Ready",
+                              .region = {0.1, 0.2, 0.3, 0.4},
+                              .predicate = core::AverageColorPredicate{0x123456, 10}});
   profile.triggers.push_back({.cooldown_id = "dash",
                               .observation_id = "ready",
                               .mode = core::VisualTriggerMode::pixel_only});
   return profile;
 }
 
-core::AutomationProfile
-test_automation_profile(const std::string &profile_id) {
+core::AutomationProfile test_automation_profile(const std::string &profile_id) {
   core::AutomationProfile profile;
   profile.profile_id = profile_id;
-  profile.variables.push_back(
-      {.id = "count",
-       .type = core::AutomationValueType::integer,
-       .default_value = core::AutomationValue(std::int64_t{0}),
-       .persistent = true});
+  profile.variables.push_back({.id = "count",
+                               .type = core::AutomationValueType::integer,
+                               .default_value = core::AutomationValue(std::int64_t{0}),
+                               .persistent = true});
   core::AutomationRule rule;
   rule.id = "start";
   rule.event = core::AutomationEventKind::session_started;
@@ -64,37 +59,31 @@ test_automation_profile(const std::string &profile_id) {
   action.target = "count";
   action.value = core::expr::literal(core::AutomationValue(std::int64_t{1}));
   rule.actions.push_back(std::move(action));
-  profile.automations.push_back(
-      {.id = "counter", .name = "Counter", .rules = {rule}});
+  profile.automations.push_back({.id = "counter", .name = "Counter", .rules = {rule}});
   return profile;
 }
 
-bool launch_auth_peer(const std::filesystem::path &executable,
-                      const wchar_t *const mode, const std::wstring &pipe_name,
-                      PROCESS_INFORMATION &process) {
-  std::wstring command =
-      platform::quote_command_argument(executable.wstring()) + L" " + mode +
-      L" " + platform::quote_command_argument(pipe_name);
+bool launch_auth_peer(const std::filesystem::path &executable, const wchar_t *const mode,
+                      const std::wstring &pipe_name, PROCESS_INFORMATION &process) {
+  std::wstring command = platform::quote_command_argument(executable.wstring()) + L" " + mode +
+                         L" " + platform::quote_command_argument(pipe_name);
   std::vector<wchar_t> command_buffer(command.begin(), command.end());
   command_buffer.push_back(L'\0');
   STARTUPINFOW startup{};
   startup.cb = sizeof(startup);
-  return CreateProcessW(executable.c_str(), command_buffer.data(), nullptr,
-                        nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr,
-                        &startup, &process) != FALSE;
+  return CreateProcessW(executable.c_str(), command_buffer.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process) != FALSE;
 }
 
 bool durable_read_contract(const std::filesystem::path &directory) {
-  const auto absent =
-      platform::read_durable_file(directory / L"absent.bin", 4U);
+  const auto absent = platform::read_durable_file(directory / L"absent.bin", 4U);
   const auto path = directory / L"bounded-read.bin";
   write_file(path, "abcde");
   const auto oversized = platform::read_durable_file(path, 4U);
   const auto successful = platform::read_durable_file(path, 5U);
   return absent.status == platform::FileReadStatus::missing &&
          oversized.status == platform::FileReadStatus::too_large &&
-         successful.status == platform::FileReadStatus::ok &&
-         successful.bytes.size() == 5U;
+         successful.status == platform::FileReadStatus::ok && successful.bytes.size() == 5U;
 }
 
 void journal_read_status_recovery() {
@@ -102,16 +91,12 @@ void journal_read_status_recovery() {
   constexpr std::string_view valid_journal =
       "{\"schemaVersion\":1,\"operations\":[{\"target\":\"target.bin\","
       "\"existed\":true}]}\n";
-  for (const auto status : {platform::FileReadStatus::missing,
-                            platform::FileReadStatus::too_large,
-                            platform::FileReadStatus::io_error,
-                            platform::FileReadStatus::ok}) {
+  for (const auto status : {platform::FileReadStatus::missing, platform::FileReadStatus::too_large,
+                            platform::FileReadStatus::io_error, platform::FileReadStatus::ok}) {
     TempDirectory temp("LayerC-journal-status");
     const auto roots = platform::profile_transaction_scope(temp.path());
-    if (!expect(roots.has_value(), "journal fixture should resolve its scope"))
-      continue;
-    const auto transaction = roots->store /
-        platform::transaction_directory_name() / "read-status";
+    if (!expect(roots.has_value(), "journal fixture should resolve its scope")) continue;
+    const auto transaction = roots->store / platform::transaction_directory_name() / "read-status";
     const auto journal = transaction / "journal.json";
     const auto backup = transaction / "backup" / "0.bin";
     const auto target = temp.path() / "target.bin";
@@ -126,8 +111,8 @@ void journal_read_status_recovery() {
              "journal fixture should be written");
     platform::OwnedHandle blocked;
     if (status == platform::FileReadStatus::io_error) {
-      blocked.reset(CreateFileW(journal.c_str(), GENERIC_READ, 0, nullptr,
-                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+      blocked.reset(CreateFileW(journal.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING,
+                                FILE_ATTRIBUTE_NORMAL, nullptr));
       expect(blocked.valid(), "journal fixture should deny concurrent reads");
     }
     expect(platform::read_durable_file(journal, limit).status == status,
@@ -143,8 +128,7 @@ void journal_read_status_recovery() {
                  read_file(quarantined / "backup" / "0.bin") == "old" &&
                  read_file(target) == "partial",
              "oversized journals are quarantined with all rollback evidence");
-      expect(platform::recover_profile_transactions(*roots) &&
-                 std::filesystem::exists(quarantined),
+      expect(platform::recover_profile_transactions(*roots) && std::filesystem::exists(quarantined),
              "repeated recovery must leave quarantined evidence alone");
       const std::array mutation{platform::ProfileFileMutation{
           .target = target, .contents = core::owned_bytes("after-quarantine")}};
@@ -167,8 +151,7 @@ void journal_read_status_recovery() {
                  read_file(target) == "partial",
              "blocked recovery must prevent further publications");
       blocked.reset();
-      expect(write_file(journal, valid_journal) &&
-                 platform::recover_profile_transactions(*roots) &&
+      expect(write_file(journal, valid_journal) && platform::recover_profile_transactions(*roots) &&
                  read_file(target) == "old" && !std::filesystem::exists(transaction),
              "a readable current-release journal should recover retained evidence");
     } else {
@@ -183,8 +166,7 @@ void journal_read_status_recovery() {
 void profile_planning_after_recovery() {
   TempDirectory temp("LayerC-owned-planning");
   ScopedEnvironment profile_dir("LAYERC_PROFILE_DIR", temp.path());
-  if (!expect(profile_dir.applied(), "planning must use an isolated profile store"))
-    return;
+  if (!expect(profile_dir.applied(), "planning must use an isolated profile store")) return;
   const auto roots = platform::profile_transaction_scope(temp.path());
   if (!expect(roots.has_value(), "planning fixture should resolve its scope")) return;
   const auto path = temp.path() / "bundle.json";
@@ -194,12 +176,12 @@ void profile_planning_after_recovery() {
   core::CompanionProfile companion;
   companion.profile_id = committed.id;
   companion.slots.push_back({.slot_index = 0, .panel_id = "main", .opacity = 0.9});
-  if (!expect(platform::write_profile_bundle(path, committed, visual, automation,
-                                             companion).ok(),
-              "latest daemon preferences should be committed first")) return;
+  if (!expect(platform::write_profile_bundle(path, committed, visual, automation, companion).ok(),
+              "latest daemon preferences should be committed first"))
+    return;
   const std::array paths{path, platform::visual_sidecar_path(path),
-                        platform::automation_sidecar_path(path),
-                        platform::companion_sidecar_path(path)};
+                         platform::automation_sidecar_path(path),
+                         platform::companion_sidecar_path(path)};
   std::array<std::string, 4> preceding;
   for (std::size_t index{}; index < paths.size(); ++index)
     preceding[index] = read_file(paths[index]).value_or("");
@@ -211,18 +193,17 @@ void profile_planning_after_recovery() {
   stale_visual.sample_rate_hz = 5;
   auto stale_automation = automation;
   stale_automation.variables.front().default_value = core::AutomationValue(std::int64_t{8});
-  const std::array contents{
-      core::serialize_profile_json(interrupted),
-      core::serialize_visual_profile_json(stale_visual),
-      core::serialize_automation_profile_json(stale_automation),
-      core::serialize_companion_profile_json(stale_companion)};
+  const std::array contents{core::serialize_profile_json(interrupted),
+                            core::serialize_visual_profile_json(stale_visual),
+                            core::serialize_automation_profile_json(stale_automation),
+                            core::serialize_companion_profile_json(stale_companion)};
   std::vector<platform::ProfileFileMutation> partial;
   for (std::size_t index{}; index < paths.size(); ++index)
     partial.push_back({.target = paths[index], .contents = core::owned_bytes(contents[index])});
   // Deterministic writer/recovery interleaving: leave all primaries partially
   // published, then have the editor save while omitting companion preferences.
-  expect(!platform::linux_testing::commit_profile_transaction_fail_after_publish(
-             *roots, partial, partial.size()),
+  expect(!platform::linux_testing::commit_profile_transaction_fail_after_publish(*roots, partial,
+                                                                                 partial.size()),
          "simulated writer loss should leave a real rollback journal");
   auto edited = committed;
   edited.name = "Editor edit";
@@ -239,16 +220,16 @@ void profile_planning_after_recovery() {
   const auto previous = read_file(path).value_or("");
   const std::array partial_base{platform::ProfileFileMutation{
       .target = path, .contents = core::owned_bytes(contents.front())}};
-  expect(!platform::linux_testing::commit_profile_transaction_fail_after_publish(
-             *roots, partial_base, 1), "single-file partial publish should interrupt");
+  expect(!platform::linux_testing::commit_profile_transaction_fail_after_publish(*roots,
+                                                                                 partial_base, 1),
+         "single-file partial publish should interrupt");
   edited.name = "Next editor edit";
   expect(platform::write_profile_file(path, core::serialize_profile_json(edited)) &&
              read_file(platform::recovery_backup_path(path)) == previous,
          "single-file backup planning must run after recovery, not before it");
 }
 
-bool completed_visual_gc(const std::size_t minimum_deleted,
-                         const std::size_t minimum_retained) {
+bool completed_visual_gc(const std::size_t minimum_deleted, const std::size_t minimum_retained) {
   const auto report = platform::garbage_collect_unreferenced_visual_assets();
   return report.completed() && report.deleted >= minimum_deleted &&
          report.retained >= minimum_retained;
@@ -256,8 +237,7 @@ bool completed_visual_gc(const std::size_t minimum_deleted,
 
 bool visual_gc_blocked_by(const std::filesystem::path &path) {
   const auto report = platform::garbage_collect_unreferenced_visual_assets();
-  return !report.completed() && report.blocked_by == path &&
-         !report.fault.empty();
+  return !report.completed() && report.blocked_by == path && !report.fault.empty();
 }
 
 } // namespace layerc::test::platform_live

@@ -90,7 +90,6 @@ public:
 };
 
 // Null where on_window_edit_sessions() is false or the link is unavailable.
-[[nodiscard]] std::unique_ptr<OnWindowEdit>
-make_on_window_edit(std::function<void()> ready);
+[[nodiscard]] std::unique_ptr<OnWindowEdit> make_on_window_edit(std::function<void()> ready);
 
 } // namespace layerc::editor

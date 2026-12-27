@@ -10,9 +10,25 @@ namespace layerc::editor::a11y {
 
 // Every mutable States member. Flips are reported in this declaration order.
 enum class StateKey {
-  focused, focusable, selected, selectable, checked, mixed, expanded, collapsed,
-  disabled, read_only, modal, showing, password, visible, active, resizable,
-  editable, multi_line, checkable
+  focused,
+  focusable,
+  selected,
+  selectable,
+  checked,
+  mixed,
+  expanded,
+  collapsed,
+  disabled,
+  read_only,
+  modal,
+  showing,
+  password,
+  visible,
+  active,
+  resizable,
+  editable,
+  multi_line,
+  checkable
 };
 
 enum class ChangeKind {
@@ -86,7 +102,6 @@ struct Change {
 // child at a new index is removed at its old index and added at its new one),
 // property/state/text changes per node in reading order, focus, windows, and
 // finally the announcement.
-[[nodiscard]] std::vector<Change> changes(const Snapshot &before,
-                                          const Snapshot &after);
+[[nodiscard]] std::vector<Change> changes(const Snapshot &before, const Snapshot &after);
 
 } // namespace layerc::editor::a11y

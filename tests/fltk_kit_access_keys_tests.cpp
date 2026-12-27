@@ -74,8 +74,10 @@ void click_strip_end(Fl_Window &window) {
   (void)Fl::handle(FL_RELEASE, &window);
   Fl::e_number = old_event;
   Fl::e_keysym = old_key;
-  Fl::e_x = old_x; Fl::e_y = old_y;
-  Fl::e_x_root = root_x; Fl::e_y_root = root_y;
+  Fl::e_x = old_x;
+  Fl::e_y = old_y;
+  Fl::e_x_root = root_x;
+  Fl::e_y_root = root_y;
   Fl::e_state = state;
 }
 
@@ -102,7 +104,7 @@ Pixels capture_menu_row(Fl_Window &window) {
   const auto ink = kit::menu_ink(editor::EditorRole::toolbar);
   kit::paint_menu_frame({0, 0, width, height}, ink);
   kit::paint_menu_row({edge, edge, width - 2 * edge, height - 2 * edge}, ink,
-                     {"&Name", FL_HELVETICA, static_cast<Fl_Fontsize>(kit::body()), &window}, {});
+                      {"&Name", FL_HELVETICA, static_cast<Fl_Fontsize>(kit::body()), &window}, {});
   Fl_Surface_Device::pop_current();
   return Pixels(surface);
 }
@@ -133,7 +135,8 @@ void cue_rendering() {
 #ifdef _WIN32
   expect(before.valid() && plain.valid() && !first_difference(before, plain),
          "Windows hidden cue draws the label without underline or ampersand");
-  expect(first_difference(row_shown, row_before).has_value(), "Windows menu rows obey cue visibility too");
+  expect(first_difference(row_shown, row_before).has_value(),
+         "Windows menu rows obey cue visibility too");
 #else
   expect(before.valid() && row_before.valid() && row_shown.valid() &&
              !first_difference(before, shown) && !first_difference(row_before, row_shown),
@@ -141,12 +144,14 @@ void cue_rendering() {
 #endif
   (void)Fl::handle(FL_UNFOCUS, &dialog);
 #ifdef _WIN32
-  expect(kit::access_key_cues(&dialog) == AccessKeyCues::hidden && !first_difference(capture(dialog, dialog), plain),
+  expect(kit::access_key_cues(&dialog) == AccessKeyCues::hidden &&
+             !first_difference(capture(dialog, dialog), plain),
          "window deactivation resets Windows cues and their pixels");
 #endif
   kit::set_access_key_cue_query_for_test(+[]() noexcept { return true; });
   const auto always = capture(dialog, dialog);
-  expect(kit::access_key_cues(&dialog) == AccessKeyCues::shown && always.valid() && !first_difference(always, shown),
+  expect(kit::access_key_cues(&dialog) == AccessKeyCues::shown && always.valid() &&
+             !first_difference(always, shown),
          "always-show setting draws the cue even after deactivation");
   kit::set_access_key_cue_query_for_test(nullptr);
   dialog.hide();
@@ -163,8 +168,9 @@ struct PopupCheck {
     auto &probe = *static_cast<PopupCheck *>(data);
     auto *const owner = editor::popup_owner();
     auto *const grab = Fl::grab();
-    probe.seen = owner && grab && (probe.bar ? owner == probe.bar && a11y::popup_expanded(*owner, probe.title)
-                                          : dynamic_cast<Fl_Menu_Button *>(owner) != nullptr);
+    probe.seen = owner && grab &&
+                 (probe.bar ? owner == probe.bar && a11y::popup_expanded(*owner, probe.title)
+                            : dynamic_cast<Fl_Menu_Button *>(owner) != nullptr);
     if (!probe.bar && owner && probe.tree) {
       const auto snapshot = probe.tree->snapshot();
       const a11y::Node *parent{};
@@ -176,8 +182,7 @@ struct PopupCheck {
       for (const auto &[id, node] : snapshot.nodes) {
         const auto target = probe.tree->target(id);
         if (!target) continue;
-        if (document && target->widget == document &&
-            target->kind == a11y::TargetKind::widget)
+        if (document && target->widget == document && target->kind == a11y::TargetKind::widget)
           window_node = &node;
         if (target->widget != owner) continue;
         if (target->kind == a11y::TargetKind::widget) {
@@ -205,18 +210,17 @@ struct PopupCheck {
       bool scaled_ok{};
       if (has_local && parent && grab && document) {
         logical = local.left == grab->x_root() - document->x_root() &&
-                  local.top == grab->y_root() - document->y_root() &&
-                  local.width == grab->w() && local.height == grab->h();
+                  local.top == grab->y_root() - document->y_root() && local.width == grab->w() &&
+                  local.height == grab->h();
         scaled_ok = window_node &&
                     parent->bounds.left == window_node->bounds.left + scaled(local.left) &&
                     parent->bounds.top == window_node->bounds.top + scaled(local.top) &&
                     parent->bounds.width == scaled(local.width) &&
                     parent->bounds.height == scaled(local.height);
       }
-      probe.parent_ok = parent && parent_target && window_node &&
-                        parent->name == "Context menu" && parent->states.showing &&
-                        parent->bounds.width > 0 && parent->bounds.height > 0 && logical &&
-                        scaled_ok;
+      probe.parent_ok = parent && parent_target && window_node && parent->name == "Context menu" &&
+                        parent->states.showing && parent->bounds.width > 0 &&
+                        parent->bounds.height > 0 && logical && scaled_ok;
       probe.child_ok = child && parent && child->states.showing && child->bounds.width > 0 &&
                        child->bounds.height > 0 && child->parent == parent->id &&
                        child->bounds.left >= parent->bounds.left - 1 &&
@@ -249,17 +253,19 @@ const a11y::Node *menu_node(const a11y::Snapshot &snapshot, const a11y::FltkTree
   for (const auto &[id, node] : snapshot.nodes) {
     const auto target = tree.target(id);
     if (target && target->widget == &menu && target->kind == a11y::TargetKind::menu_item &&
-        target->index == index) return &node;
+        target->index == index)
+      return &node;
   }
   return nullptr;
 }
 
 #ifdef _WIN32
-bool uia_text(IRawElementProviderSimple &provider, PROPERTYID property, std::wstring_view expected) {
+bool uia_text(IRawElementProviderSimple &provider, PROPERTYID property,
+              std::wstring_view expected) {
   VARIANT value{};
   const HRESULT result = provider.GetPropertyValue(property, &value);
   const bool matches = SUCCEEDED(result) && value.vt == VT_BSTR && value.bstrVal &&
-      std::wstring_view(value.bstrVal, SysStringLen(value.bstrVal)) == expected;
+                       std::wstring_view(value.bstrVal, SysStringLen(value.bstrVal)) == expected;
   VariantClear(&value);
   return matches;
 }
@@ -274,12 +280,13 @@ void menu_keybindings(Fl_Window &window, editor::EditorMenuBar &bar, a11y::FltkT
 #else
   (void)window;
 #endif
-  for (const auto &[index, binding, access, accelerator] : {
-           std::tuple{first, "f;<Alt>f;", L"Alt+F", L""},
-           std::tuple{bar.find_index("&File/&New profile"), "n;<Alt>f:n;<Control>n", L"N", L"Ctrl+N"},
-           std::tuple{nested, "z;<Alt>t:m:z;<Control>F2", L"Z", L"Ctrl+F2"}}) {
+  for (const auto &[index, binding, access, accelerator] :
+       {std::tuple{first, "f;<Alt>f;", L"Alt+F", L""},
+        std::tuple{bar.find_index("&File/&New profile"), "n;<Alt>f:n;<Control>n", L"N", L"Ctrl+N"},
+        std::tuple{nested, "z;<Alt>t:m:z;<Control>F2", L"Z", L"Ctrl+F2"}}) {
     const auto *node = menu_node(snapshot, tree, bar, index);
-    if (!expect(node && node->keybinding == binding, "menu publishes mnemonic, path and accelerator"))
+    if (!expect(node && node->keybinding == binding,
+                "menu publishes mnemonic, path and accelerator"))
       continue;
 #ifdef _WIN32
     auto *provider = a11y::uia::make_provider(context, node->id);
@@ -290,7 +297,8 @@ void menu_keybindings(Fl_Window &window, editor::EditorMenuBar &bar, a11y::FltkT
       provider->Release();
     }
 #else
-    (void)access; (void)accelerator;
+    (void)access;
+    (void)accelerator;
 #endif
   }
 }
@@ -302,16 +310,19 @@ void keyboard_mode(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Widget &lis
   a11y::FltkTree tree;
   Fl::focus(&list);
   key(window, FL_Alt_L, FL_ALT);
-  expect(bar.keyboard_title() == -1 && Fl::focus() == &list, "pressing Alt alone has not moved focus yet");
+  expect(bar.keyboard_title() == -1 && Fl::focus() == &list,
+         "pressing Alt alone has not moved focus yet");
   key(window, FL_Alt_L, 0, FL_KEYUP);
   expect(bar.keyboard_title() == first && Fl::focus() == &bar, "Alt tap focuses the first title");
   const auto focused = [&](int index) {
     const auto snapshot = tree.snapshot();
     const auto *node = menu_node(snapshot, tree, bar, index);
     return node && node->states.focused &&
-           std::ranges::count_if(snapshot.nodes, [](const auto &entry) { return entry.second.states.focused; }) == 1;
+           std::ranges::count_if(
+               snapshot.nodes, [](const auto &entry) { return entry.second.states.focused; }) == 1;
   };
-  expect(focused(first) && !editor::popup_owner(), "only the highlighted title has model focus before a popup opens");
+  expect(focused(first) && !editor::popup_owner(),
+         "only the highlighted title has model focus before a popup opens");
   if (const auto bounds = editor::popup_item_bounds(bar, first)) {
     const auto pixels = capture(bar, window);
     const auto ink = kit::menu_ink(editor::EditorRole::toolbar);
@@ -320,9 +331,11 @@ void keyboard_mode(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Widget &lis
            "the keyboard title paints the toolbar role highlight inside an accent outline");
   }
   key(window, FL_Left);
-  expect(bar.keyboard_title() == last && focused(last), "Left wraps to Help and transfers model focus");
+  expect(bar.keyboard_title() == last && focused(last),
+         "Left wraps to Help and transfers model focus");
   key(window, FL_Right);
-  expect(bar.keyboard_title() == first && focused(first), "Right wraps to File and transfers model focus");
+  expect(bar.keyboard_title() == first && focused(first),
+         "Right wraps to File and transfers model focus");
   key(window, 'q');
   expect(bar.keyboard_title() == first && Fl::focus() == &bar && !editor::popup_owner(),
          "an unmatched letter stays in bar mode instead of reaching a label shortcut");
@@ -341,28 +354,32 @@ void keyboard_mode(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Widget &lis
   key(window, FL_F + 10);
   key(window, FL_Alt_L, FL_ALT);
   key(window, FL_Alt_L, 0, FL_KEYUP);
-  expect(bar.keyboard_title() < 0 && Fl::focus() == &list, "Alt exits without re-entering on key-up");
+  expect(bar.keyboard_title() < 0 && Fl::focus() == &list,
+         "Alt exits without re-entering on key-up");
   key(window, FL_Alt_L, FL_ALT);
   click_strip_end(window);
   key(window, FL_Alt_L, 0, FL_KEYUP);
   expect(bar.keyboard_title() < 0, "Alt+click cancels the Alt tap");
   key(window, FL_F + 10);
   click_strip_end(window);
-  expect(bar.keyboard_title() < 0 && Fl::focus() == &list, "click elsewhere leaves mode and restores focus");
+  expect(bar.keyboard_title() < 0 && Fl::focus() == &list,
+         "click elsewhere leaves mode and restores focus");
 
   key(window, FL_Alt_L, FL_ALT);
   PopupCheck mnemonic{&bar, last};
   Fl::belowmouse(&bar);
   mnemonic.open(window, 'h', FL_ALT);
   key(window, FL_Alt_L, 0, FL_KEYUP);
-  expect(mnemonic.seen && bar.keyboard_title() < 0, "legacy Alt+letter opens the same popup without latching");
+  expect(mnemonic.seen && bar.keyboard_title() < 0,
+         "legacy Alt+letter opens the same popup without latching");
   for (const auto &[symbol, mods] : {std::pair{FL_F + 10, FL_SHIFT}, std::pair{FL_Menu, 0}}) {
     Fl::focus(&list);
     PopupCheck context;
     context.tree = &tree;
     context.open(window, symbol, mods);
     expect(context.seen && bar.keyboard_title() < 0 && Fl::focus() == &list,
-           symbol == FL_Menu ? "Menu key opens the focused list context" : "Shift+F10 opens the focused list context");
+           symbol == FL_Menu ? "Menu key opens the focused list context"
+                             : "Shift+F10 opens the focused list context");
   }
   // Left unused, Windows would answer these keys with a menu mode of its own.
   Fl::focus(nullptr);
@@ -393,7 +410,8 @@ void preserve_capture_keys(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Wid
   Fl::focus(&list);
   Fl::compose_state = 1;
   key(window, FL_F + 10);
-  expect(bar.keyboard_title() < 0 && Fl::focus() == &list, "F10 does not enter during text composition");
+  expect(bar.keyboard_title() < 0 && Fl::focus() == &list,
+         "F10 does not enter during text composition");
   Fl::compose_reset();
 
   struct Probe {
@@ -417,8 +435,8 @@ void preserve_capture_keys(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Wid
         [&find_button](Fl_Group &group, const char *label) -> Fl_Button * {
       for (int i = 0; i < group.children(); ++i) {
         auto *child = group.child(i);
-        if (auto *candidate = dynamic_cast<Fl_Button *>(child); candidate && candidate->label() &&
-            std::string(candidate->label()) == label)
+        if (auto *candidate = dynamic_cast<Fl_Button *>(child);
+            candidate && candidate->label() && std::string(candidate->label()) == label)
           return candidate;
         if (auto *nested = dynamic_cast<Fl_Group *>(child))
           if (auto *match = find_button(*nested, label)) return match;
@@ -441,14 +459,17 @@ void preserve_capture_keys(Fl_Window &window, editor::EditorMenuBar &bar, Fl_Wid
   Fl::add_timeout(0.0, check_capture, &probe);
   (void)editor::capture_focused_binding();
   Fl::remove_timeout(check_capture, &probe);
-  expect(probe.kept_keys && !Fl::modal(), "focused binding capture keeps its keys and never enters bar mode");
-  expect(probe.footer, "binding capture footer orders Clear, Use chord, Cancel with no access keys");
+  expect(probe.kept_keys && !Fl::modal(),
+         "focused binding capture keeps its keys and never enters bar mode");
+  expect(probe.footer,
+         "binding capture footer orders Clear, Use chord, Cancel with no access keys");
   expect(probe.enter_kept, "Enter reaches the binding capture instead of activating a button");
 }
 } // namespace
 
 void fltk_kit_access_keys_contracts() {
-  const layerc::test::EditorTestEnvironment store("layerc-kit-access-keys", layerc::test::EditorTestScope::widget);
+  const layerc::test::EditorTestEnvironment store("layerc-kit-access-keys",
+                                                  layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
   editor::EditorApp app;
   app.build();

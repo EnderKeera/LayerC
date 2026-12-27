@@ -22,8 +22,10 @@ void set_timer_fault(const bool value) {
   if (failing == value) return;
   failing = value;
   if (!fault_handler) return;
-  if (failing == reported_failing) Fl::remove_timeout(notify_timer_fault);
-  else Fl::add_timeout(0.0, notify_timer_fault);
+  if (failing == reported_failing)
+    Fl::remove_timeout(notify_timer_fault);
+  else
+    Fl::add_timeout(0.0, notify_timer_fault);
 }
 
 } // namespace
@@ -38,8 +40,7 @@ void set_steady_timer_fault_handler(void (*handler)(void *), void *data) noexcep
   reported_failing = failing;
 }
 
-SteadyTimeout::SteadyTimeout(std::function<void()> fire, const Now now,
-                             const Scheduler scheduler)
+SteadyTimeout::SteadyTimeout(std::function<void()> fire, const Now now, const Scheduler scheduler)
     : fire_(std::move(fire)), now_(now), scheduler_(scheduler) {}
 
 SteadyTimeout::~SteadyTimeout() { cancel(); }

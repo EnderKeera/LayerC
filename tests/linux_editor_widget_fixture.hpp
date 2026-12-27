@@ -72,6 +72,7 @@ public:
            "store only a private fixture");
   }
   std::filesystem::path path;
+
 private:
   layerc::test::EditorTestEnvironment temp_;
 };
@@ -100,10 +101,16 @@ inline void reply(void *data) {
     if (auto *button = find_button(*modal, choice.label)) {
       if (choice.before) choice.before();
       if (modal->label()) choice.title = modal->label();
-      choice.delivered = true; button->do_callback(); return;
+      choice.delivered = true;
+      button->do_callback();
+      return;
     }
-    if (++choice.attempts >= 100) { modal->hide(); return; }
-  } else if (++choice.attempts >= 100) return;
+    if (++choice.attempts >= 100) {
+      modal->hide();
+      return;
+    }
+  } else if (++choice.attempts >= 100)
+    return;
   Fl::add_timeout(.01, reply, data);
 }
 class Answer final {
@@ -116,10 +123,15 @@ public:
   [[nodiscard]] bool delivered() const { return choice_.delivered; }
   // Title of the modal that received the answer; confirmations name their action.
   [[nodiscard]] const std::string &title() const { return choice_.title; }
+
 private:
   Reply choice_;
 };
-inline void show(editor::EditorApp &app) { app.build(); editor::EditorAppTestAccess::window(app).show(); Fl::check(); }
+inline void show(editor::EditorApp &app) {
+  app.build();
+  editor::EditorAppTestAccess::window(app).show();
+  Fl::check();
+}
 // Lets a due autosave finish before a modal that an FLTK timer answers. The
 // autosave waits on the OS clock, so the two would otherwise race: a reply that
 // closes the modal first lets the save run before the confirmation's guard.
@@ -164,15 +176,16 @@ Widget *find_automation_control(Fl_Group &group, const std::string_view text) {
 }
 template <typename Widget>
 Widget &automation_control(editor::EditorApp &app, const std::string_view text) {
-  auto *widget = find_automation_control<Widget>(
-      *editor::EditorAppTestAccess::automation(app)->group(), text);
+  auto *widget =
+      find_automation_control<Widget>(*editor::EditorAppTestAccess::automation(app)->group(), text);
   if (widget == nullptr)
     throw std::runtime_error("the automation page has no control named " + std::string(text));
   return *widget;
 }
 template <typename Widget>
 Widget &visual_control(editor::EditorApp &app, const std::string_view label) {
-  auto *widget = find_automation_control<Widget>(*editor::EditorAppTestAccess::visual(app)->group(), label);
+  auto *widget =
+      find_automation_control<Widget>(*editor::EditorAppTestAccess::visual(app)->group(), label);
   expect(widget != nullptr, "the visual page owns the named control");
   if (widget == nullptr) {
     static Widget fallback(0, 0, 1, 1, "");

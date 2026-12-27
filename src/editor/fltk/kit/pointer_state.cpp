@@ -33,9 +33,12 @@ Fl_Button *keyed_button(const Fl_Group &group, const Fl_Widget *pushed) {
 
 void repaint(Fl_Widget *widget) {
   if (!dynamic_cast<Fl_Button *>(widget) && !dynamic_cast<EditorChoice *>(widget) &&
-      !dynamic_cast<ListBrowser *>(widget)) return;
-  if (widget->box() == FL_NO_BOX) widget->redraw_label();
-  else widget->redraw();
+      !dynamic_cast<ListBrowser *>(widget))
+    return;
+  if (widget->box() == FL_NO_BOX)
+    widget->redraw_label();
+  else
+    widget->redraw();
 }
 
 void update(Fl_Widget *hot, Fl_Widget *pressed, Fl_Widget *keyed) {
@@ -45,9 +48,10 @@ void update(Fl_Widget *hot, Fl_Widget *pressed, Fl_Widget *keyed) {
   if (hot_changed) hot_tracker.emplace(hot);
   if (pressed_changed) pressed_tracker.emplace(pressed);
   if (keyed_changed) keyed_tracker.emplace(keyed);
-  const std::array changes{hot_changed ? old_hot : nullptr, hot_changed ? hot : nullptr,
-                           pressed_changed ? old_pressed : nullptr, pressed_changed ? pressed : nullptr,
-                           keyed_changed ? old_keyed : nullptr, keyed_changed ? keyed : nullptr};
+  const std::array changes{
+      hot_changed ? old_hot : nullptr,         hot_changed ? hot : nullptr,
+      pressed_changed ? old_pressed : nullptr, pressed_changed ? pressed : nullptr,
+      keyed_changed ? old_keyed : nullptr,     keyed_changed ? keyed : nullptr};
   for (auto it = changes.begin(); it != changes.end(); ++it)
     if (*it && std::find(changes.begin(), it, *it) == it) repaint(*it);
 }
@@ -59,7 +63,8 @@ void refresh_pointer_state(Fl_Window *handled_key_window) {
   auto *keyed = keyed_widget();
   if (handled_key_window) {
     keyed = handled_key_window->visible_r() && handled_key_window->active_r()
-        ? keyed_button(*handled_key_window, pushed) : nullptr;
+                ? keyed_button(*handled_key_window, pushed)
+                : nullptr;
   } else if (const auto *button = dynamic_cast<const Fl_Button *>(keyed);
              button && (!button->value() || !button->visible_r() || !button->active_r())) {
     keyed = nullptr;

@@ -114,11 +114,13 @@ void list_keys_select_rows() {
   editor::kit::ListBrowser list(10, 10, 260, 200);
   window.end();
   Changes changes;
-  list.callback([](Fl_Widget *widget, void *data) {
-    auto &seen = *static_cast<Changes *>(data);
-    ++seen.count;
-    if (seen.veto) static_cast<Fl_Hold_Browser *>(widget)->value(seen.veto);
-  }, &changes);
+  list.callback(
+      [](Fl_Widget *widget, void *data) {
+        auto &seen = *static_cast<Changes *>(data);
+        ++seen.count;
+        if (seen.veto) static_cast<Fl_Hold_Browser *>(widget)->value(seen.veto);
+      },
+      &changes);
   window.show();
   Fl::check();
 
@@ -127,8 +129,8 @@ void list_keys_select_rows() {
   type(list, "a");
   expect(list.value() == 0 && changes.count == 0, "keys in an empty list do nothing");
 
-  for (const char *row : {"Dash \xC2\xB7 6.5 s", "Block", "bravo two", "Bravo three",
-                          "\xC3\x84rger", "Zeta"})
+  for (const char *row :
+       {"Dash \xC2\xB7 6.5 s", "Block", "bravo two", "Bravo three", "\xC3\x84rger", "Zeta"})
     list.add(row);
   expect(press(list, FL_End) == 1 && list.value() == 6 && changes.count == 1,
          "End selects the last row through the callback");
@@ -181,7 +183,8 @@ void list_keys_select_rows() {
   (void)press(list, FL_End);
   expect(list.row_bounds(list.size()).has_value() && !list.row_bounds(1), "End shows the last row");
   (void)press(list, FL_Home);
-  expect(list.row_bounds(1).has_value() && !list.row_bounds(list.size()), "Home shows the first row");
+  expect(list.row_bounds(1).has_value() && !list.row_bounds(list.size()),
+         "Home shows the first row");
   type(list, "y");
   expect(list.value() == list.size() && list.row_bounds(list.size()).has_value(),
          "a typed name shows its row");
@@ -259,7 +262,8 @@ void closed_choice_keys() {
   (void)press(choice, FL_Home);
 
   const int before = changes.count;
-  for (const int modifier : {FL_SHIFT, FL_CTRL, FL_META}) (void)press(choice, FL_Down, {}, modifier);
+  for (const int modifier : {FL_SHIFT, FL_CTRL, FL_META})
+    (void)press(choice, FL_Down, {}, modifier);
   (void)press(choice, 'd', "\x04", FL_CTRL);
   (void)mouse(choice, FL_MOUSEWHEEL, choice.x() + 5, choice.y() + 5, 0, 1);
   expect(choice.value() == 0 && changes.count == before,
@@ -365,7 +369,8 @@ void altgr_letters_are_no_shortcuts() {
     send('z', altgr_z);
     expect(AltGrDown::down() && name->value() == "First" + altgr_z &&
                session.document().profile().name == "First" + altgr_z,
-           std::string("AltGr+Z types its letter in a text field and undoes nothing: ") + name->value());
+           std::string("AltGr+Z types its letter in a text field and undoes nothing: ") +
+               name->value());
   }
   send('z', "\x1a");
   expect(session.document().profile().name == "First" && std::string_view(name->value()) == "First",
@@ -375,7 +380,8 @@ void altgr_letters_are_no_shortcuts() {
   {
     const AltGrDown altgr;
     send('n', altgr_n);
-    expect(AltGrDown::down() && !session.is_draft(), "a letter that no field took runs no shortcut");
+    expect(AltGrDown::down() && !session.is_draft(),
+           "a letter that no field took runs no shortcut");
   }
   send('n', "\x0e");
   expect(session.is_draft(), "a real Ctrl+N still starts a new profile");
@@ -395,7 +401,8 @@ protected:
 };
 
 void cut_rows_show_it() {
-  const std::string text = "\xC3\x84\xC3\x96\xC3\x9C user@home with a name much too long for its list";
+  const std::string text =
+      "\xC3\x84\xC3\x96\xC3\x9C user@home with a name much too long for its list";
   PaintWindow window(400, 240);
   editor::kit::ListBrowser list(10, 10, 160, 60);
   CheckList checks(10, 80, 160, 60);
@@ -419,7 +426,8 @@ void cut_rows_show_it() {
   bool whole = true;
   for (int width = 0; width < static_cast<int>(width_of(text)); ++width) {
     const auto cut = editor::kit::elided_text(text, width);
-    whole = whole && cut.ends_with(ellipsis) && fl_utf8test(cut.data(), static_cast<unsigned>(cut.size())) != 0 &&
+    whole = whole && cut.ends_with(ellipsis) &&
+            fl_utf8test(cut.data(), static_cast<unsigned>(cut.size())) != 0 &&
             text.starts_with(cut.substr(0, cut.size() - ellipsis.size())) &&
             (cut == ellipsis || width_of(cut) <= width);
   }
@@ -438,10 +446,12 @@ void cut_rows_show_it() {
              cells = table.row_bounds(1);
   if (!expect(undrawn && first && second && check && cells, "the rows are visible")) return;
   // The painted row equals one whose whole text is the expected cut name.
-  const int inset = editor::kit::metric(Metric::accent_rail) + editor::kit::metric(Metric::list_text_inset);
+  const int inset =
+      editor::kit::metric(Metric::accent_rail) + editor::kit::metric(Metric::list_text_inset);
   const int room = first->width - inset - editor::kit::metric(Metric::focus_width);
   const int check_room = check->width - inset - editor::kit::check_label_offset() -
-                         editor::kit::metric(Metric::gap_dialog) - editor::kit::metric(Metric::focus_width);
+                         editor::kit::metric(Metric::gap_dialog) -
+                         editor::kit::metric(Metric::focus_width);
   std::string cut, cut_check;
   const Pixels drawn(window.w(), window.h(), [&](Fl_Image_Surface &) {
     window.paint();
@@ -460,9 +470,10 @@ void cut_rows_show_it() {
         difference = std::to_string(column) + "," + std::to_string(y);
   expect(cut != text && cut_check != text && drawn.matches(expected, 0, window.w()),
          "cut list rows and check rows end in an ellipsis (row width " +
-             std::to_string(undrawn->width) + " before the first draw, " + std::to_string(first->width) +
-             " after; rooms " + std::to_string(room) + " and " + std::to_string(check_room) + "; '" + cut +
-             "' and '" + cut_check + "'; first difference at " + difference + ")");
+             std::to_string(undrawn->width) + " before the first draw, " +
+             std::to_string(first->width) + " after; rooms " + std::to_string(room) + " and " +
+             std::to_string(check_room) + "; '" + cut + "' and '" + cut_check +
+             "'; first difference at " + difference + ")");
   list.text(1, text.c_str());
   checks.name = text;
 
@@ -472,7 +483,8 @@ void cut_rows_show_it() {
   const auto middle = [](const editor::EditorBounds &box) { return box.y + box.height / 2; };
   const int x = first->x + first->width / 2;
   (void)mouse(list, FL_ENTER, x, middle(*first));
-  expect(list.row_tip() == literal && Fl_Tooltip::current() == &list, "a cut row offers its full text");
+  expect(list.row_tip() == literal && Fl_Tooltip::current() == &list,
+         "a cut row offers its full text");
   expect(std::string_view(list.tooltip()) == "The list's own hint" &&
              editor::a11y::name({&list, TargetKind::row, 1}) == text,
          "the list keeps its own tooltip, and the row its full accessible name");
@@ -481,7 +493,8 @@ void cut_rows_show_it() {
          "a row that fits brings the list's own tooltip back");
   (void)mouse(list, FL_MOVE, x, middle(*first));
   (void)mouse(list, FL_LEAVE, x, middle(*first));
-  expect(list.row_tip().empty() && Fl_Tooltip::current() != &list, "leaving the list ends the tooltip");
+  expect(list.row_tip().empty() && Fl_Tooltip::current() != &list,
+         "leaving the list ends the tooltip");
   (void)mouse(checks, FL_ENTER, x, middle(*check));
   expect(checks.row_tip() == literal, "a cut check row offers its full text");
   (void)mouse(checks, FL_LEAVE, x, middle(*check));
@@ -537,7 +550,9 @@ void panel_item_keys() {
         panel.cooldown_ids.clear();
         for (const auto &cooldown : profile.cooldowns) panel.cooldown_ids.push_back(cooldown.id);
         return std::nullopt;
-      }), "show every cooldown on the first panel")) return;
+      }),
+              "show every cooldown on the first panel"))
+    return;
   app.refresh();
   // Each new cooldown selected its own panel.
   Access::panels(app)->value(1);
@@ -595,7 +610,8 @@ void panel_item_keys() {
   {
     const int below = list->row_tops().back() + 2;
     if (!expect(below < list->y() + list->h() - 2 && list->row_at(x, below) == 0,
-                "there is empty space below the items")) return;
+                "there is empty space below the items"))
+      return;
     Answer none("&Cancel");
     double_click(*list, x, below);
     expect(!none.delivered(), "a double-click below the items does nothing");
@@ -634,7 +650,8 @@ void panel_item_keys_follow_the_buttons() {
       panel.items.emplace(count, item);
       panel.cooldown_ids.clear();
       return std::nullopt;
-    }), "seed items that cannot be edited");
+    }),
+           "seed items that cannot be edited");
     app.refresh();
     Access::select_item(app, 1);
   };
@@ -648,8 +665,8 @@ void panel_item_keys_follow_the_buttons() {
   fill(1);
   {
     Answer none("Cancel");
-    expect(!Access::remove_item(app)->active() && press(*list, FL_Delete) == 1 && !none.delivered() &&
-               list->size() == 1,
+    expect(!Access::remove_item(app)->active() && press(*list, FL_Delete) == 1 &&
+               !none.delivered() && list->size() == 1,
            "Del leaves the last item");
   }
   list->value(0);
@@ -659,7 +676,8 @@ void panel_item_keys_follow_the_buttons() {
     list->do_callback();
     (void)press(*list, FL_F + 2);
     (void)press(*list, FL_Delete);
-    expect(!none.delivered() && !no_question.delivered() && list->size() == 1, "without a selected item the keys do nothing");
+    expect(!none.delivered() && !no_question.delivered() && list->size() == 1,
+           "without a selected item the keys do nothing");
   }
   Access::window(app).hide();
 }

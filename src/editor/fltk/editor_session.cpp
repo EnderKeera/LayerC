@@ -37,8 +37,7 @@ bool export_destination_allowed(const std::filesystem::path &destination,
                                 const std::filesystem::path &directory) {
   const auto roots = platform::profile_transaction_scope(directory);
   if (!roots || destination.empty()) return false;
-  const std::array protected_roots{roots->config_profiles, roots->data_profiles,
-                                   roots->store};
+  const std::array protected_roots{roots->config_profiles, roots->data_profiles, roots->store};
   std::error_code error;
   const auto absolute = std::filesystem::absolute(destination, error);
   if (error) return false;
@@ -56,8 +55,8 @@ bool export_destination_allowed(const std::filesystem::path &destination,
 // The directory lists files in any order. The path settles equal labels.
 void sort_by_label(std::vector<platform::StoredProfileSummary> &rows) {
   std::ranges::sort(rows, {}, [](const platform::StoredProfileSummary &row) {
-    auto label = profile_list_text(row.profile.name, row.profile.game.executable_name,
-                                   row.profile.enabled);
+    auto label =
+        profile_list_text(row.profile.name, row.profile.game.executable_name, row.profile.enabled);
     auto folded = core::try_casefold_utf8(label);
     return std::pair(folded ? std::move(*folded) : std::move(label), row.path);
   });
@@ -69,8 +68,7 @@ std::string pack_error_text(const char *what, const bundle::PackError &error) {
 
 } // namespace
 
-EditorSession::EditorSession(std::filesystem::path directory)
-    : directory_(std::move(directory)) {
+EditorSession::EditorSession(std::filesystem::path directory) : directory_(std::move(directory)) {
   rescan();
 }
 
@@ -82,8 +80,7 @@ void EditorSession::rescan(const RowOrder order) {
   if (order == RowOrder::kept && !scan_.profiles.empty() && scan_.error.empty() &&
       next.error.empty()) {
     std::map<std::filesystem::path, std::size_t> positions;
-    for (const auto &row : scan_.profiles)
-      positions.emplace(row.path, positions.size());
+    for (const auto &row : scan_.profiles) positions.emplace(row.path, positions.size());
     const auto position = [&](const auto &row) {
       const auto found = positions.find(row.path);
       return found == positions.end() ? positions.size() : found->second;
@@ -111,8 +108,7 @@ std::optional<std::string> EditorSession::open(const std::size_t row) {
   if (row >= scan_.profiles.size()) return "No profile selected.";
   auto loaded = platform::load_profile_bundle(scan_.profiles[row].path);
   auto *loaded_bundle = std::get_if<platform::ProfileBundleLoad>(&loaded);
-  if (!loaded_bundle)
-    return "Could not read the selected profile; its files were not changed.";
+  if (!loaded_bundle) return "Could not read the selected profile; its files were not changed.";
   companion_ = loaded_bundle->modules.get<core::CompanionModule>();
   // The document keeps an unreadable visual sidecar itself, so undo can restore
   // exactly its state and diagnostic after an explicit calibration repair.
@@ -134,9 +130,8 @@ void EditorSession::new_profile() {
   companion_ = {};
   rescan(RowOrder::kept);
   auto profile = make_new_profile();
-  profile.id = next_unique_id(profile.id, [&](const std::string &id) {
-    return scan_.find(id) != nullptr;
-  });
+  profile.id =
+      next_unique_id(profile.id, [&](const std::string &id) { return scan_.find(id) != nullptr; });
   document_.start_draft(std::move(profile), DraftOrigin::fresh);
   opened_ = true;
   mark_changed(false);
@@ -148,9 +143,8 @@ std::optional<std::string> EditorSession::duplicate_current() {
       companion_.state() == platform::ModuleSidecarState::invalid)
     return "Not duplicated: an unreadable module cannot be preserved in a copy.";
   const auto taken = [&](const std::string_view id) {
-    return std::ranges::any_of(scan_.profiles, [&](const auto &stored) {
-             return stored.profile.id == id;
-           }) ||
+    return std::ranges::any_of(scan_.profiles,
+                               [&](const auto &stored) { return stored.profile.id == id; }) ||
            document_.profile().id == id;
   };
   auto copy = duplicate_profile(document_.profile(), taken);
@@ -158,8 +152,8 @@ std::optional<std::string> EditorSession::duplicate_current() {
     return "Not duplicated: " + profile_error_line(*error);
   std::vector<platform::EncodedTemplateAsset> assets;
   if (document_.visual()) {
-    auto snapshot = platform::snapshot_profile_template_assets(
-        document_.path(), *document_.visual(), owned_assets_);
+    auto snapshot = platform::snapshot_profile_template_assets(document_.path(),
+                                                               *document_.visual(), owned_assets_);
     if (const auto *error = std::get_if<platform::VisualAssetError>(&snapshot))
       return "Not duplicated: " + error->message;
     assets = std::get<std::vector<platform::EncodedTemplateAsset>>(std::move(snapshot));
@@ -207,14 +201,13 @@ EditorSession::edit(const std::function<void(core::GameProfile &)> &change,
       change, text_change ? DocumentChangeKind::text : DocumentChangeKind::immediate,
       companion_.profile());
   if (outcome.accepted()) mark_changed(text_change);
-  if (outcome.accepted() || outcome.status == ModuleEditStatus::unchanged)
-    return std::nullopt;
+  if (outcome.accepted() || outcome.status == ModuleEditStatus::unchanged) return std::nullopt;
   return outcome.message;
 }
 
-std::optional<std::string> EditorSession::add_hid_binding(
-    const std::string_view cooldown_id, core::HidControlBinding binding,
-    const ProfileDocument::BeforeProfileAccept &assign_slot) {
+std::optional<std::string>
+EditorSession::add_hid_binding(const std::string_view cooldown_id, core::HidControlBinding binding,
+                               const ProfileDocument::BeforeProfileAccept &assign_slot) {
   if (!opened_) return "No profile is open.";
   const auto &profile = document_.profile();
   if (std::ranges::find(profile.cooldowns, cooldown_id, &core::CooldownDefinition::id) ==
@@ -244,91 +237,76 @@ std::optional<std::string> EditorSession::edit_items(
     const std::function<std::optional<std::string>(
         core::GameProfile &, std::optional<core::AutomationProfile> &)> &change) {
   if (!opened_) return "No profile is open.";
-  const auto outcome = document_.edit_profile_and_automation(
-      change, DocumentChangeKind::immediate, companion_.profile());
+  const auto outcome = document_.edit_profile_and_automation(change, DocumentChangeKind::immediate,
+                                                             companion_.profile());
   if (outcome.accepted()) mark_changed(false);
-  if (outcome.accepted() || outcome.status == ModuleEditStatus::unchanged)
-    return std::nullopt;
+  if (outcome.accepted() || outcome.status == ModuleEditStatus::unchanged) return std::nullopt;
   return outcome.message;
 }
 
 std::optional<std::string> EditorSession::edit_automation(
-    const std::function<std::optional<std::string>(
-        std::optional<core::AutomationProfile> &)> &change,
+    const std::function<std::optional<std::string>(std::optional<core::AutomationProfile> &)>
+        &change,
     const bool text_change, const bool repair) {
   if (!opened_) return "No profile is open.";
   const auto outcome = document_.edit_automation(
-      change, text_change ? DocumentChangeKind::text : DocumentChangeKind::immediate,
-      repair);
+      change, text_change ? DocumentChangeKind::text : DocumentChangeKind::immediate, repair);
   if (outcome.accepted()) mark_changed(text_change);
-  if (outcome.accepted() || outcome.status == ModuleEditStatus::unchanged)
-    return std::nullopt;
+  if (outcome.accepted() || outcome.status == ModuleEditStatus::unchanged) return std::nullopt;
   return outcome.message;
 }
 
 void EditorSession::release_unreachable_assets() {
   std::erase_if(owned_assets_, [&](const platform::EncodedTemplateAsset &asset) {
     bool reachable{};
-    document_.for_each_retained_visual(
-        [&](const std::optional<core::VisualProfile> &visual) {
-          reachable = reachable ||
-                      (visual && references_template(*visual, asset.asset_sha256));
-        });
+    document_.for_each_retained_visual([&](const std::optional<core::VisualProfile> &visual) {
+      reachable = reachable || (visual && references_template(*visual, asset.asset_sha256));
+    });
     return !reachable;
   });
 }
 
 std::optional<std::string> EditorSession::edit_visual(
-    const std::function<std::optional<std::string>(
-        std::optional<core::VisualProfile> &)> &change,
+    const std::function<std::optional<std::string>(std::optional<core::VisualProfile> &)> &change,
     const bool text_change) {
   if (!opened_) return "No profile is open.";
-  const auto outcome = document_.edit_visual(
-      change, text_change ? DocumentChangeKind::text : DocumentChangeKind::immediate);
+  const auto outcome = document_.edit_visual(change, text_change ? DocumentChangeKind::text
+                                                                 : DocumentChangeKind::immediate);
   if (outcome.accepted()) {
     release_unreachable_assets();
     mark_changed(text_change);
   }
-  if (outcome.accepted() || outcome.status == ModuleEditStatus::unchanged)
-    return std::nullopt;
+  if (outcome.accepted() || outcome.status == ModuleEditStatus::unchanged) return std::nullopt;
   return outcome.message;
 }
 
 CalibrationAcceptance EditorSession::prepare_calibration(
-    const std::string_view cooldown_id,
-    const core::VisualProfile &calibration,
+    const std::string_view cooldown_id, const core::VisualProfile &calibration,
     const std::span<const core::TemplateImage> images,
     const std::function<SharedObservationChoice()> &choose_shared) const {
   if (!opened_) return std::string("No profile is open.");
   const auto generation = edit_generation_;
   const auto path = document_.path();
   auto merged = merge_calibration_result(
-      document_.visual(),
-      document_.visual_state() == platform::ModuleSidecarState::invalid,
+      document_.visual(), document_.visual_state() == platform::ModuleSidecarState::invalid,
       document_.profile(), cooldown_id, calibration, choose_shared);
   // A nested shared-choice dialog can dispatch another editor command.
   if (!opened_ || edit_generation_ != generation || document_.path() != path)
     return std::string("The active document changed during calibration.");
-  if (const auto *refusal = std::get_if<VisualMergeRefusal>(&merged))
-    return refusal->message;
+  if (const auto *refusal = std::get_if<VisualMergeRefusal>(&merged)) return refusal->message;
   auto prepared = platform::prepare_profile_template_assets(path, images, owned_assets_);
-  if (const auto *error = std::get_if<platform::VisualAssetError>(&prepared))
-    return error->message;
+  if (const auto *error = std::get_if<platform::VisualAssetError>(&prepared)) return error->message;
   return AcceptedCalibration{
-      generation, path,
-      std::get<core::VisualProfile>(std::move(merged)),
+      generation, path, std::get<core::VisualProfile>(std::move(merged)),
       std::get<std::vector<platform::EncodedTemplateAsset>>(std::move(prepared))};
 }
 
-std::optional<std::string>
-EditorSession::apply_calibration(AcceptedCalibration accepted) {
-  if (!opened_ || accepted.generation != edit_generation_ ||
-      accepted.path != document_.path())
+std::optional<std::string> EditorSession::apply_calibration(AcceptedCalibration accepted) {
+  if (!opened_ || accepted.generation != edit_generation_ || accepted.path != document_.path())
     return "The active document changed during calibration.";
   // The document validates against the current profile and records one step;
   // an invalid result returns its message before any byte is adopted.
-  const auto outcome =
-      document_.replace_visual_from_calibration(std::move(accepted.visual));
+  const auto outcome = document_.replace_visual_from_calibration(std::move(accepted.visual));
   // An identical recalibration is a success: nothing changed, no new step and
   // no new bytes are adopted for a module whose references are unchanged.
   if (outcome.status == ModuleEditStatus::unchanged) return std::nullopt;
@@ -336,17 +314,15 @@ EditorSession::apply_calibration(AcceptedCalibration accepted) {
   // All refusals above are inert. Bytes remain owned until transactional Save.
   for (auto &asset : accepted.assets)
     if (std::ranges::find(owned_assets_, asset.asset_sha256,
-          &platform::EncodedTemplateAsset::asset_sha256) == owned_assets_.end())
+                          &platform::EncodedTemplateAsset::asset_sha256) == owned_assets_.end())
       owned_assets_.push_back(std::move(asset));
   release_unreachable_assets();
   mark_changed();
   return std::nullopt;
 }
 
-std::optional<std::string>
-EditorSession::set_visual_runtime(const core::VisualRuntime runtime) {
-  if (runtime != core::VisualRuntime::inline_process &&
-      runtime != core::VisualRuntime::isolated)
+std::optional<std::string> EditorSession::set_visual_runtime(const core::VisualRuntime runtime) {
+  if (runtime != core::VisualRuntime::inline_process && runtime != core::VisualRuntime::isolated)
     return "Unknown visual runtime.";
   return edit([&](core::GameProfile &profile) { profile.visual_runtime = runtime; });
 }
@@ -372,25 +348,27 @@ bool EditorSession::redo() {
   return true;
 }
 
-SessionSaveOutcome EditorSession::save(const ConfirmUpgrade &confirm_upgrade,
-                                        const SaveMode mode) {
+SessionSaveOutcome EditorSession::save(const ConfirmUpgrade &confirm_upgrade, const SaveMode mode) {
   const bool autosave = mode == SaveMode::autosave;
-  if (!opened_) return {{CommitResult::invalid_fields, std::nullopt}, std::nullopt,
-                        autosave ? "Not autosaved: no profile is open."
-                                 : "Not saved: no profile is open.", StatusKind::failure};
+  if (!opened_)
+    return {{CommitResult::invalid_fields, std::nullopt},
+            std::nullopt,
+            autosave ? "Not autosaved: no profile is open." : "Not saved: no profile is open.",
+            StatusKind::failure};
   const bool draft = is_draft();
-  const auto path = draft ? default_profile_path(directory_, document_.profile())
-                          : document_.path();
+  const auto path =
+      draft ? default_profile_path(directory_, document_.profile()) : document_.path();
   platform::ModuleIntent<core::CompanionProfile> companion = platform::KeepModule{};
   if (draft && companion_.profile()) companion = *companion_.profile();
   // Owned template bytes publish inside this bundle's transaction. A draft
   // must own every reference; a stored profile already holds the others.
   std::vector<platform::EncodedTemplateAsset> assets;
   if (document_.visual() && draft) {
-    auto snapshot = platform::snapshot_profile_template_assets(
-        {}, *document_.visual(), owned_assets_);
+    auto snapshot =
+        platform::snapshot_profile_template_assets({}, *document_.visual(), owned_assets_);
     if (const auto *error = std::get_if<platform::VisualAssetError>(&snapshot))
-      return {{CommitResult::invalid_fields, std::nullopt}, std::nullopt,
+      return {{CommitResult::invalid_fields, std::nullopt},
+              std::nullopt,
               (autosave ? "Not autosaved: " : "Not saved: ") + error->message,
               StatusKind::failure};
     assets = std::get<std::vector<platform::EncodedTemplateAsset>>(std::move(snapshot));
@@ -398,11 +376,11 @@ SessionSaveOutcome EditorSession::save(const ConfirmUpgrade &confirm_upgrade,
     for (const auto &asset : owned_assets_)
       if (references_template(*document_.visual(), asset.asset_sha256)) assets.push_back(asset);
   }
-  const auto commit = commit_document(document_, path,
-      {.prompt_upgrade = !autosave, .create_only = draft},
-      confirm_upgrade, std::move(companion), [&](auto &mutations) {
-        return platform::plan_profile_template_copies(path, assets, mutations);
-      });
+  const auto commit =
+      commit_document(document_, path, {.prompt_upgrade = !autosave, .create_only = draft},
+                      confirm_upgrade, std::move(companion), [&](auto &mutations) {
+                        return platform::plan_profile_template_copies(path, assets, mutations);
+                      });
   std::optional<ReloadResult> reload;
   if (commit.ok()) {
     // Published bytes now live in the store; unpublished ones stay owned
@@ -412,8 +390,8 @@ SessionSaveOutcome EditorSession::save(const ConfirmUpgrade &confirm_upgrade,
                                &platform::EncodedTemplateAsset::asset_sha256) != assets.end();
     });
     release_unreachable_assets();
-    reload = request_daemon_reload(CommittedProfile{
-        path, layerc::core::serialize_profile_json(document_.profile())});
+    reload = request_daemon_reload(
+        CommittedProfile{path, layerc::core::serialize_profile_json(document_.profile())});
     rescan(autosave ? RowOrder::kept : RowOrder::by_label);
     mark_changed(false);
   }
@@ -425,9 +403,9 @@ SessionSaveOutcome EditorSession::save(const ConfirmUpgrade &confirm_upgrade,
   return {commit, reload, std::move(report), save_report_kind(commit, reload, mode)};
 }
 
-OperationOutcome EditorSession::reload_report(
-    const std::string &done, const std::optional<CommittedProfile> &committed,
-    const RowOrder order) {
+OperationOutcome EditorSession::reload_report(const std::string &done,
+                                              const std::optional<CommittedProfile> &committed,
+                                              const RowOrder order) {
   rescan(order);
   const auto reload = request_daemon_reload(committed);
   auto [kind, text] = change_report(done, reload);
@@ -439,11 +417,12 @@ OperationOutcome EditorSession::set_enabled(const std::size_t row, const bool en
   if (row >= scan_.profiles.size()) return {StatusKind::failure, false, "No profile selected."};
   const auto path = scan_.profiles[row].path;
   const bool is_current = opened_ && is_document_path(document_, path);
-  auto selected = profile_enablement_bundle(
-      document_, is_current, path, OpenDocumentEnablement::require_clean);
+  auto selected =
+      profile_enablement_bundle(document_, is_current, path, OpenDocumentEnablement::require_clean);
   if (const auto *refusal = std::get_if<EnablementRefusal>(&selected)) {
     if (*refusal == EnablementRefusal::dirty_open_document)
-      return {StatusKind::failure, false, "Save or undo the open profile's changes before turning it on or off."};
+      return {StatusKind::failure, false,
+              "Save or undo the open profile's changes before turning it on or off."};
     rescan(RowOrder::kept); // the file changed or went away outside the editor
     return {StatusKind::failure, false, "Could not read that profile; it was not changed."};
   }
@@ -460,14 +439,14 @@ OperationOutcome EditorSession::set_enabled(const std::size_t row, const bool en
   if (!commit.ok())
     return {save_report_kind(commit, std::nullopt, SaveMode::manual), false,
             commit.result == CommitResult::write_failed
-                       ? "Not changed. " + write_failure_text(commit.write_error) + "."
+                ? "Not changed. " + write_failure_text(commit.write_error) + "."
             : commit.result == CommitResult::upgrade_declined
-                       ? std::string("Not changed: the profile format upgrade was declined.")
-                       : std::string("Not changed: the profile or its modules need repair.")};
-  const auto outcome = reload_report(
-      enabled ? "Profile enabled." : "Profile disabled.",
-      CommittedProfile{path, layerc::core::serialize_profile_json(candidate.profile)},
-      RowOrder::kept);
+                ? std::string("Not changed: the profile format upgrade was declined.")
+                : std::string("Not changed: the profile or its modules need repair.")};
+  const auto outcome =
+      reload_report(enabled ? "Profile enabled." : "Profile disabled.",
+                    CommittedProfile{path, layerc::core::serialize_profile_json(candidate.profile)},
+                    RowOrder::kept);
   if (is_current) {
     // One undoable step, so the open profile keeps its undo history.
     document_.accept_commit(path, std::move(candidate), CommitRecord::record_edit);
@@ -496,10 +475,11 @@ OperationOutcome EditorSession::delete_current() {
       });
   if (!result.ok()) {
     platform::remove_empty_deleted_copies(copy.directory);
-    return {result.failure == platform::ProfileWriteError::durability_unconfirmed
-                ? StatusKind::warning : StatusKind::failure,
-            false, std::string("Not deleted: ") +
-                       platform::profile_write_error_text(*result.failure) + "."};
+    return {
+        result.failure == platform::ProfileWriteError::durability_unconfirmed ? StatusKind::warning
+                                                                              : StatusKind::failure,
+        false,
+        std::string("Not deleted: ") + platform::profile_write_error_text(*result.failure) + "."};
   }
   close_document();
   // LayerD drops the profile first; the shell may still ask the user something.
@@ -525,37 +505,46 @@ OperationOutcome EditorSession::delete_current() {
 OperationOutcome EditorSession::export_json(const std::filesystem::path &destination,
                                             const std::size_t row) {
   if (!export_destination_allowed(destination, directory_))
-    return {StatusKind::failure, false, "Export failed: choose a destination outside the live profile store."};
-  if (row >= scan_.profiles.size()) return {StatusKind::failure, false, "No saved profile selected."};
+    return {StatusKind::failure, false,
+            "Export failed: choose a destination outside the live profile store."};
+  if (row >= scan_.profiles.size())
+    return {StatusKind::failure, false, "No saved profile selected."};
   const auto bytes = platform::read_profile_file(scan_.profiles[row].path);
   if (!bytes || !std::holds_alternative<core::GameProfile>(core::parse_profile_json(*bytes)))
-    return {StatusKind::failure, false, "Export failed: the saved base profile is unreadable or invalid."};
+    return {StatusKind::failure, false,
+            "Export failed: the saved base profile is unreadable or invalid."};
   const auto published = platform::write_durable_file(destination, core::owned_bytes(*bytes));
   if (published == platform::DurablePublishOutcome::failed)
     return {StatusKind::failure, false, "JSON export failed; the destination was not changed."};
   if (published == platform::DurablePublishOutcome::published_unconfirmed)
-    return {StatusKind::warning, false, "JSON is exported, but its crash durability could not be confirmed."};
-  return {StatusKind::success, true, "Exported the saved base JSON to " +
-                platform::path_to_utf8(destination.filename()).value_or("the selected file") +
-                " (without module sidecars). Use a profile pack to export the complete bundle."};
+    return {StatusKind::warning, false,
+            "JSON is exported, but its crash durability could not be confirmed."};
+  return {StatusKind::success, true,
+          "Exported the saved base JSON to " +
+              platform::path_to_utf8(destination.filename()).value_or("the selected file") +
+              " (without module sidecars). Use a profile pack to export the complete bundle."};
 }
 
 OperationOutcome EditorSession::export_pack(const std::filesystem::path &destination,
                                             const std::vector<std::size_t> &rows) {
   if (!export_destination_allowed(destination, directory_))
-    return {StatusKind::failure, false, "Export failed: choose a destination outside the live profile store."};
+    return {StatusKind::failure, false,
+            "Export failed: choose a destination outside the live profile store."};
   std::vector<std::filesystem::path> paths;
   for (const auto row : rows) {
     if (row >= scan_.profiles.size())
-      return {StatusKind::failure, false, "Export failed: the profile selection is no longer valid."};
+      return {StatusKind::failure, false,
+              "Export failed: the profile selection is no longer valid."};
     paths.push_back(scan_.profiles[row].path);
   }
-  if (paths.empty()) return {StatusKind::failure, false, "Select at least one saved profile to export."};
+  if (paths.empty())
+    return {StatusKind::failure, false, "Select at least one saved profile to export."};
   const auto result = bundle::export_profile_pack(destination, paths);
   if (const auto *error = std::get_if<bundle::PackError>(&result))
     return {StatusKind::failure, false, pack_error_text("Export failed", *error)};
-  return {StatusKind::success, true, "Exported " + std::to_string(paths.size()) + " profile(s) to " +
-                    platform::path_to_utf8(destination.filename()).value_or("the selected file") + "."};
+  return {StatusKind::success, true,
+          "Exported " + std::to_string(paths.size()) + " profile(s) to " +
+              platform::path_to_utf8(destination.filename()).value_or("the selected file") + "."};
 }
 
 std::variant<ImportPlan, std::string>
@@ -567,31 +556,34 @@ EditorSession::plan_import(const std::filesystem::path &source) {
     if (!bytes) return std::string("Import failed: the JSON file could not be read.");
     auto parsed = core::parse_profile_json(*bytes);
     auto *profile = std::get_if<core::GameProfile>(&parsed);
-    if (!profile) return "Import failed: " + profile_error_line(std::get<core::ProfileError>(parsed));
-    bundle::PackProfile item{
-        .suggested_filename = platform::path_to_utf8(source.filename()).value_or("profile.json"),
-        .base_json = *bytes, .profile = std::move(*profile), .modules = {},
-        .asset_sha256 = {}};
-    validation = bundle::ValidatedPack{.producer_version = {},
-                                      .profiles = {std::move(item)}, .assets = {}};
+    if (!profile)
+      return "Import failed: " + profile_error_line(std::get<core::ProfileError>(parsed));
+    bundle::PackProfile item{.suggested_filename =
+                                 platform::path_to_utf8(source.filename()).value_or("profile.json"),
+                             .base_json = *bytes,
+                             .profile = std::move(*profile),
+                             .modules = {},
+                             .asset_sha256 = {}};
+    validation =
+        bundle::ValidatedPack{.producer_version = {}, .profiles = {std::move(item)}, .assets = {}};
   } else {
     validation = bundle::validate_profile_pack(source);
   }
   auto *pack = std::get_if<bundle::ValidatedPack>(&validation);
   if (!pack)
-    return pack_error_text("Not a valid profile pack",
-                           std::get<bundle::PackError>(validation));
+    return pack_error_text("Not a valid profile pack", std::get<bundle::PackError>(validation));
   std::vector<bundle::ImportChoice> copies;
   for (std::size_t index = 0; index < pack->profiles.size(); ++index)
-    copies.push_back({.profile_index = index, .action = bundle::ImportAction::copy,
+    copies.push_back({.profile_index = index,
+                      .action = bundle::ImportAction::copy,
                       .keep_missing_modules = base_only});
   const auto preview = bundle::preview_profile_import(*pack, copies, directory_);
   if (preview.error) return pack_error_text("Import preview failed", *preview.error);
   ImportPlan plan{source, std::move(*pack), {}, preview.choices};
   for (const auto &entry : preview.entries)
     plan.rows.push_back({plan.pack.profiles[entry.profile_index].profile.name,
-                         platform::path_to_utf8(entry.target.filename()).value_or("Profile file"), entry.collides,
-                         bundle::ImportAction::copy});
+                         platform::path_to_utf8(entry.target.filename()).value_or("Profile file"),
+                         entry.collides, bundle::ImportAction::copy});
   return plan;
 }
 
@@ -608,8 +600,8 @@ std::optional<std::string> EditorSession::review_import(ImportPlan &plan) {
   if (preview.error) return pack_error_text("Import preview failed", *preview.error);
   plan.reviewed = std::move(preview.choices);
   for (std::size_t index = 0; index < preview.entries.size(); ++index)
-    plan.rows[index].filename = platform::path_to_utf8(
-        preview.entries[index].target.filename()).value_or("Profile file");
+    plan.rows[index].filename =
+        platform::path_to_utf8(preview.entries[index].target.filename()).value_or("Profile file");
   return std::nullopt;
 }
 
@@ -621,18 +613,20 @@ OperationOutcome EditorSession::import_pack(const ImportPlan &plan, const bool p
   for (std::size_t index = 0; index < plan.rows.size(); ++index) {
     auto choice = plan.reviewed[index];
     if (choice.action != plan.rows[index].action || !choice.expected_target)
-      return {StatusKind::failure, false, "Import actions changed; review their destinations again."};
+      return {StatusKind::failure, false,
+              "Import actions changed; review their destinations again."};
     if (choice.action != bundle::ImportAction::skip) ++imported;
     choices.push_back(std::move(choice));
   }
   if (imported == 0) return {StatusKind::information, true, "Nothing imported."};
-  const bool replaces_current = opened_ && !is_draft() &&
-      std::ranges::any_of(choices, [&](const auto &choice) {
+  const bool replaces_current =
+      opened_ && !is_draft() && std::ranges::any_of(choices, [&](const auto &choice) {
         return choice.action != bundle::ImportAction::skip &&
                is_document_path(document_, *choice.expected_target);
       });
   if (replaces_current && (pending_fields || has_unsaved_changes()))
-    return {StatusKind::failure, false, "Save or discard the open profile's edits before replacing it."};
+    return {StatusKind::failure, false,
+            "Save or discard the open profile's edits before replacing it."};
   const auto path = document_.path();
   const auto result = bundle::import_profile_pack(plan.pack, choices, directory_);
   if (const auto *error = std::get_if<bundle::PackError>(&result))

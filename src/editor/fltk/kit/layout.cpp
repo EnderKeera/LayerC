@@ -77,7 +77,8 @@ int field_text_height(const Fl_Input_ &field, const char *text, const int width)
 }
 
 int button_width(const char *label) {
-  return std::max(metric(Metric::button_min_width), text_width(label) + metric(Metric::button_text_pad));
+  return std::max(metric(Metric::button_min_width),
+                  text_width(label) + metric(Metric::button_text_pad));
 }
 
 int check_label_offset() noexcept { return metric(Metric::checkbox) + metric(Metric::gap_dialog); }
@@ -153,8 +154,7 @@ void Form::check_row(Fl_Check_Button &button) {
   rows_.push_back(std::move(row));
 }
 
-Fl_Box &Form::hint(Fl_Widget &owner, const char *text,
-                  std::initializer_list<std::string> reserve) {
+Fl_Box &Form::hint(Fl_Widget &owner, const char *text, std::initializer_list<std::string> reserve) {
   auto &line = *new FormHint(0, 0, 0, 0);
   line.copy_label(text);
   add(line);
@@ -197,7 +197,8 @@ int Form::minimum_width() const {
   for (const auto &row : rows_)
     if (row.label && !row.hint && row.control->visible())
       field = std::max(field, row.logical_width ? scaled(*row.logical_width) : 1);
-  return std::max({1, label_column() + field, widest_check() ? check_label_offset() + check_ring_margin() + 1 : 0});
+  return std::max({1, label_column() + field,
+                   widest_check() ? check_label_offset() + check_ring_margin() + 1 : 0});
 }
 
 std::vector<int> Form::row_heights(const int width, const int column) const {
@@ -268,20 +269,30 @@ void Form::resize(const int x, const int y, const int w, const int h) {
 
     row.control->labelsize(FL_NORMAL_SIZE);
     if (row.hint) {
-      if (height) row.hint->show(); else row.hint->hide();
+      if (height)
+        row.hint->show();
+      else
+        row.hint->hide();
       row.hint->labelsize(FL_NORMAL_SIZE);
       const int indent = row.label ? column : check_label_offset();
-      widget(row.hint, index, 0, 1, 2, FL_GRID_RIGHT)->minimum_size(std::max(0, width - indent), height);
+      widget(row.hint, index, 0, 1, 2, FL_GRID_RIGHT)
+          ->minimum_size(std::max(0, width - indent), height);
     } else if (row.label) {
-      if (height) row.label->show(); else row.label->hide();
+      if (height)
+        row.label->show();
+      else
+        row.label->hide();
       row.label->labelsize(FL_NORMAL_SIZE);
-      widget(row.label, index, 0)->minimum_size(std::max(0, column - metric(Metric::gap_dialog)), height);
-      const int preferred = row.logical_width ? scaled(*row.logical_width) : metric(Metric::field_cap);
+      widget(row.label, index, 0)
+          ->minimum_size(std::max(0, column - metric(Metric::gap_dialog)), height);
+      const int preferred =
+          row.logical_width ? scaled(*row.logical_width) : metric(Metric::field_cap);
       const auto *choice = dynamic_cast<const Fl_Choice *>(row.control);
       const int control_height = choice ? metric(Metric::combo_height) : height;
       if (auto *menu = dynamic_cast<Fl_Choice *>(row.control)) menu->textsize(FL_NORMAL_SIZE);
       if (auto *input = dynamic_cast<Fl_Input_ *>(row.control)) input->textsize(FL_NORMAL_SIZE);
-      widget(row.control, index, 1, FL_GRID_LEFT)->minimum_size(std::min(width - column, preferred), control_height);
+      widget(row.control, index, 1, FL_GRID_LEFT)
+          ->minimum_size(std::min(width - column, preferred), control_height);
     } else {
       widget(row.control, index, 0, 1, 2)->minimum_size(width, height);
     }
@@ -314,7 +325,10 @@ int ButtonRow::width() const {
 
 void ButtonRow::resize(const int x, const int y, const int w, const int h) {
   const int space = metric(Metric::gap_dialog);
-  if (w - width() >= space) spacer_->show(); else spacer_->hide();
+  if (w - width() >= space)
+    spacer_->show();
+  else
+    spacer_->hide();
   gap(space);
   for (int i = 0; i < children(); ++i)
     if (auto *item = child(i); item != spacer_) {
@@ -348,7 +362,8 @@ DialogFrame::DialogFrame(Fl_Window &window, DialogContent &content, ButtonRow &b
     : window_(window), content_(content), buttons_(buttons),
       viewport_(wrap_dialog_content(window, content.group())),
       preferred_logical_width_(preferred_logical_width), work_width_(work_width), sizing_(sizing) {
-  if (auto *dialog = dynamic_cast<DialogWindow *>(&window_)) dialog->set_resize_sink(this, &resize_sink);
+  if (auto *dialog = dynamic_cast<DialogWindow *>(&window_))
+    dialog->set_resize_sink(this, &resize_sink);
   content_.finish();
   refit();
   subscription_ = subscribe_metrics_changed([this] { refit(); });
@@ -356,7 +371,8 @@ DialogFrame::DialogFrame(Fl_Window &window, DialogContent &content, ButtonRow &b
 }
 
 DialogFrame::~DialogFrame() {
-  if (auto *dialog = dynamic_cast<DialogWindow *>(&window_)) dialog->set_resize_sink(nullptr, nullptr);
+  if (auto *dialog = dynamic_cast<DialogWindow *>(&window_))
+    dialog->set_resize_sink(nullptr, nullptr);
   Fl::remove_check(check_work_area, this);
   unsubscribe_metrics_changed(subscription_);
 }
@@ -390,7 +406,8 @@ void DialogFrame::refit(const int requested_client_width) {
   const int margin = metric(Metric::margin);
   const int action_width = buttons_.width() + 2 * margin;
   const int client_cap = area.width - area.frame_width;
-  const int maximum = std::max(action_width, work_width_ > 0 ? std::min(client_cap, work_width_) : client_cap);
+  const int maximum =
+      std::max(action_width, work_width_ > 0 ? std::min(client_cap, work_width_) : client_cap);
   const int fixed_height = chrome_height();
   const int available = std::max(1, area.height - area.frame_height - fixed_height);
   const int track = Fl::scrollbar_size();
@@ -398,10 +415,13 @@ void DialogFrame::refit(const int requested_client_width) {
   // Where the narrowest body is too tall for the work area, its vertical bar
   // needs room beside the controls instead of covering their right edge.
   const int minimum_track = content_.height_for(minimum_content) > available ? track : 0;
-  const int minimum = std::min(std::max(minimum_width(), minimum_content + minimum_track + 2 * margin), maximum);
-  const int natural = std::max(scaled(preferred_logical_width_), content_.natural_width() + 2 * margin);
+  const int minimum =
+      std::min(std::max(minimum_width(), minimum_content + minimum_track + 2 * margin), maximum);
+  const int natural =
+      std::max(scaled(preferred_logical_width_), content_.natural_width() + 2 * margin);
   const int preferred = user_width_ > 0 ? user_width_ : natural;
-  const int width = std::clamp(requested_client_width > 0 ? requested_client_width : preferred, minimum, maximum);
+  const int width =
+      std::clamp(requested_client_width > 0 ? requested_client_width : preferred, minimum, maximum);
   const int content = width - 2 * margin;
   const int gap = metric(Metric::gap_main);
   const int button_height = metric(Metric::control_height);
@@ -416,9 +436,11 @@ void DialogFrame::refit(const int requested_client_width) {
   }
   const int horizontal_track = body_width > content - (vertical ? track : 0) ? track : 0;
   const int fitted_viewport_height = std::min(body_height + horizontal_track, available);
-  if (sizing_ == DialogSizing::resizable && content_.grows_vertically() && grown_viewport_height_ > 0)
+  if (sizing_ == DialogSizing::resizable && content_.grows_vertically() &&
+      grown_viewport_height_ > 0)
     // Capped like the viewport, or a height past the work area would scroll empty space.
-    body_height = std::max(body_height, std::min(grown_viewport_height_, available) - horizontal_track);
+    body_height =
+        std::max(body_height, std::min(grown_viewport_height_, available) - horizontal_track);
   const int viewport_height = std::min(body_height + horizontal_track, available);
   const int height = fixed_height + viewport_height;
 
@@ -427,7 +449,8 @@ void DialogFrame::refit(const int requested_client_width) {
   else if (content_.grows_vertically())
     window_.size_range(minimum, fixed_height + fitted_viewport_height);
   else
-    window_.size_range(minimum, fixed_height + std::min(available, content_.height_for(maximum - 2 * margin)));
+    window_.size_range(minimum, fixed_height +
+                                    std::min(available, content_.height_for(maximum - 2 * margin)));
   window_.size(width, height);
   fitted_width_ = width;
   fitted_height_ = height;
@@ -437,8 +460,9 @@ void DialogFrame::refit(const int requested_client_width) {
   viewport_.resize(margin, margin, content, viewport_height);
   auto &body = content_.group();
   body.resize(margin, margin, body_width, body_height);
-  viewport_.scroll_to(std::clamp(scroll_x, 0, std::max(0, body_width - content + (vertical ? track : 0))),
-                      std::clamp(scroll_y, 0, std::max(0, body_height - viewport_height + horizontal_track)));
+  viewport_.scroll_to(
+      std::clamp(scroll_x, 0, std::max(0, body_width - content + (vertical ? track : 0))),
+      std::clamp(scroll_y, 0, std::max(0, body_height - viewport_height + horizontal_track)));
   if (auto *focus = Fl::focus(); focus && body.contains(focus)) viewport_.reveal(*focus);
   viewport_.redraw();
   buttons_.resize(margin, margin + viewport_height + gap, content, button_height);
@@ -473,8 +497,10 @@ void DialogFrame::place(const WorkArea &area) {
   const int top = area.frame_height - edge;
   const int left = area.x + edge;
   const int upper = area.y + top;
-  const int fitted_x = std::clamp(window_.x(), left, std::max(left, area.x + area.width - window_.w() - edge));
-  const int fitted_y = std::clamp(window_.y(), upper, std::max(upper, area.y + area.height - window_.h() - edge));
+  const int fitted_x =
+      std::clamp(window_.x(), left, std::max(left, area.x + area.width - window_.w() - edge));
+  const int fitted_y =
+      std::clamp(window_.y(), upper, std::max(upper, area.y + area.height - window_.h() - edge));
   if (window_.x() != fitted_x || window_.y() != fitted_y) window_.position(fitted_x, fitted_y);
 }
 

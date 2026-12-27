@@ -9,10 +9,8 @@ struct SettingsWidgetPage : SettingsWidgetPageT<SettingsWidgetPage> {
   SettingsWidgetPage();
   ~SettingsWidgetPage();
 
-  void
-  OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs const &args);
-  void OnNavigatedFrom(
-      Windows::UI::Xaml::Navigation::NavigationEventArgs const &args);
+  void OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs const &args);
+  void OnNavigatedFrom(Windows::UI::Xaml::Navigation::NavigationEventArgs const &args);
   void SaveClicked(Windows::Foundation::IInspectable const &,
                    Windows::UI::Xaml::RoutedEventArgs const &);
 
@@ -37,6 +35,5 @@ private:
 
 namespace winrt::LayerC::GameBar::factory_implementation {
 struct SettingsWidgetPage
-    : SettingsWidgetPageT<SettingsWidgetPage,
-                          implementation::SettingsWidgetPage> {};
+    : SettingsWidgetPageT<SettingsWidgetPage, implementation::SettingsWidgetPage> {};
 } // namespace winrt::LayerC::GameBar::factory_implementation

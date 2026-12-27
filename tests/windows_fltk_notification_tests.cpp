@@ -24,12 +24,12 @@
 #include <vector>
 
 namespace {
-using layerc::test::expect;
 using layerc::editor::a11y::FltkTree;
 using layerc::editor::a11y::Role;
 using layerc::editor::a11y::uia::Adaptor;
 using layerc::editor::accessibility::set_accessible_name;
 using layerc::editor::accessibility::set_accessible_role;
+using layerc::test::expect;
 using layerc::test::uia::Apartment;
 using layerc::test::uia::Client;
 using layerc::test::uia::ok;
@@ -45,7 +45,8 @@ public:
     if (IsEqualIID(iid, IID_IUnknown) || IsEqualIID(iid, IID_IAgileObject) ||
         IsEqualIID(iid, IID_IUIAutomationNotificationEventHandler))
       *result = static_cast<IUIAutomationNotificationEventHandler *>(this);
-    else return E_NOINTERFACE;
+    else
+      return E_NOINTERFACE;
     AddRef();
     return S_OK;
   }
@@ -55,8 +56,9 @@ public:
     if (remaining == 0) delete this;
     return remaining;
   }
-  HRESULT STDMETHODCALLTYPE HandleNotificationEvent(IUIAutomationElement *sender,
-      NotificationKind, NotificationProcessing, BSTR text, BSTR) override {
+  HRESULT STDMETHODCALLTYPE HandleNotificationEvent(IUIAutomationElement *sender, NotificationKind,
+                                                    NotificationProcessing, BSTR text,
+                                                    BSTR) override {
     int process{};
     if (sender == nullptr || FAILED(sender->get_CurrentProcessId(&process)) ||
         static_cast<DWORD>(process) != GetCurrentProcessId())
@@ -65,7 +67,9 @@ public:
       const std::lock_guard lock(mutex);
       texts.emplace_back(text, SysStringLen(text));
       return S_OK;
-    } catch (...) { return E_OUTOFMEMORY; }
+    } catch (...) {
+      return E_OUTOFMEMORY;
+    }
   }
   [[nodiscard]] std::size_t count() const {
     const std::lock_guard lock(mutex);
@@ -73,6 +77,7 @@ public:
   }
   mutable std::mutex mutex;
   std::vector<std::wstring> texts;
+
 private:
   std::atomic<ULONG> references_{1};
 };
@@ -92,10 +97,12 @@ struct Fixture {
     adaptor = std::make_unique<Adaptor>(tree);
   }
   void close_from_client() {
-    Fl::awake([](void *data) {
-      auto &self = *static_cast<Fixture *>(data);
-      self.window.hide();
-    }, this);
+    Fl::awake(
+        [](void *data) {
+          auto &self = *static_cast<Fixture *>(data);
+          self.window.hide();
+        },
+        this);
   }
 };
 
@@ -116,8 +123,7 @@ struct AnnounceStep {
 // loop the way a status callback would.
 void announce_ui(void *data) {
   std::unique_ptr<AnnounceStep> step(static_cast<AnnounceStep *>(data));
-  step->fixture->adaptor->announce(step->sourceless ? nullptr : &step->fixture->status,
-                                   step->text);
+  step->fixture->adaptor->announce(step->sourceless ? nullptr : &step->fixture->status, step->text);
 }
 
 // D1: an announcement made while no client is listening must not be replayed,
@@ -125,7 +131,9 @@ void announce_ui(void *data) {
 void stale_announcement_is_not_replayed() {
   const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (!ok(apartment, "initialize announcement fixture STA")) return;
-  struct Sta { ~Sta() { CoUninitialize(); } } sta;
+  struct Sta {
+    ~Sta() { CoUninitialize(); }
+  } sta;
   Fl::lock();
   Fixture fixture;
   // No client has asked for this window, so nobody can hear it: dropping the
@@ -143,8 +151,7 @@ void stale_announcement_is_not_replayed() {
       // Listen from the desktop root so the handler covers this window's first
       // published generation.
       Ref<IUIAutomationElement> desktop;
-      if (!ok(client.automation->GetRootElement(desktop.put()), "desktop root") || !desktop)
-        return;
+      if (!ok(client.automation->GetRootElement(desktop.put()), "desktop root") || !desktop) return;
       Ref<Notifications> seen;
       *seen.put() = new Notifications;
       struct Unsubscribe {
@@ -154,7 +161,8 @@ void stale_announcement_is_not_replayed() {
       Ref<IUIAutomation5> notifications;
       if (!ok(client.automation->QueryInterface(IID_IUIAutomation5,
                                                 reinterpret_cast<void **>(notifications.put())),
-              "UIA notifications interface") || !notifications)
+              "UIA notifications interface") ||
+          !notifications)
         return;
       if (!ok(notifications->AddNotificationEventHandler(desktop.get(), TreeScope_Children, nullptr,
                                                          seen.get()),
@@ -162,8 +170,8 @@ void stale_announcement_is_not_replayed() {
         return;
       // First contact: the provider publishes a generation for this client.
       Ref<IUIAutomationElement> root;
-      if (!ok(client.automation->ElementFromHandle(hwnd, root.put()),
-              "client finds FLTK HWND") || !root)
+      if (!ok(client.automation->ElementFromHandle(hwnd, root.put()), "client finds FLTK HWND") ||
+          !root)
         return;
       const auto quiet = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
       while (seen->count() == 0 && std::chrono::steady_clock::now() < quiet)
@@ -173,29 +181,35 @@ void stale_announcement_is_not_replayed() {
       const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
       while (seen->count() == 0 && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
-      { const std::lock_guard lock(seen->mutex);
+      {
+        const std::lock_guard lock(seen->mutex);
         std::string detail = "exactly one announcement reaches the client that is listening (saw";
         detail += std::to_string(seen->texts.size());
         for (const auto &text : seen->texts) {
           detail += " '";
-          for (const auto unit : text)
-            detail += unit < 128 ? static_cast<char>(unit) : '?';
+          for (const auto unit : text) detail += unit < 128 ? static_cast<char>(unit) : '?';
           detail += "'";
         }
         detail += ")";
         expect(seen->texts.size() == 1, detail);
         expect(!seen->texts.empty() && seen->texts.front() == L"fresh",
-               "the connected client receives the new announcement, not the dropped one"); }
+               "the connected client receives the new announcement, not the dropped one");
+      }
       // The editor's own status line names no control.
       Fl::awake(announce_ui, new AnnounceStep{&fixture, "sourceless", true});
       const auto spoken = std::chrono::steady_clock::now() + std::chrono::seconds(3);
       while (seen->count() < 2 && std::chrono::steady_clock::now() < spoken)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
-      { const std::lock_guard lock(seen->mutex);
+      {
+        const std::lock_guard lock(seen->mutex);
         expect(seen->texts.size() == 2 && seen->texts.back() == L"sourceless",
-               "a message without a control is spoken once"); }
-    } catch (const std::exception &exception) { expect(false, exception.what()); }
-    catch (...) { expect(false, "unexpected UIA notification exception"); }
+               "a message without a control is spoken once");
+      }
+    } catch (const std::exception &exception) {
+      expect(false, exception.what());
+    } catch (...) {
+      expect(false, "unexpected UIA notification exception");
+    }
   });
   Fl::run();
   worker.join();
@@ -213,7 +227,8 @@ public:
       *result = static_cast<IUIAutomationStructureChangedEventHandler *>(this);
     else if (iid == IID_IUIAutomationPropertyChangedEventHandler)
       *result = static_cast<IUIAutomationPropertyChangedEventHandler *>(this);
-    else return E_NOINTERFACE;
+    else
+      return E_NOINTERFACE;
     AddRef();
     return S_OK;
   }
@@ -224,18 +239,20 @@ public:
     return left;
   }
   HRESULT STDMETHODCALLTYPE HandleStructureChangedEvent(IUIAutomationElement *,
-      StructureChangeType change, SAFEARRAY *) override {
+                                                        StructureChangeType change,
+                                                        SAFEARRAY *) override {
     if (change == StructureChangeType_ChildrenInvalidated) invalidated.store(true);
     return S_OK;
   }
-  HRESULT STDMETHODCALLTYPE HandlePropertyChangedEvent(IUIAutomationElement *,
-      PROPERTYID property, VARIANT value) override {
+  HRESULT STDMETHODCALLTYPE HandlePropertyChangedEvent(IUIAutomationElement *, PROPERTYID property,
+                                                       VARIANT value) override {
     if (property == UIA_NamePropertyId && value.vt == VT_BSTR && value.bstrVal &&
         std::wstring_view(value.bstrVal, SysStringLen(value.bstrVal)) == L"Ready")
       renamed.store(true);
     return S_OK;
   }
   std::atomic<bool> invalidated{}, renamed{};
+
 private:
   std::atomic<ULONG> references_{1};
 };
@@ -251,14 +268,17 @@ Ref<IUIAutomationElement> named_child(IUIAutomation &client, IUIAutomationElemen
   const HRESULT made = client.CreatePropertyCondition(UIA_NamePropertyId, value, condition.put());
   VariantClear(&value);
   if (ok(made, "make child name condition") && condition)
-    ok(parent.FindFirst(TreeScope_Children, condition.get(), child.put()), "read the parent's children");
+    ok(parent.FindFirst(TreeScope_Children, condition.get(), child.put()),
+       "read the parent's children");
   return child;
 }
 
 void child_and_name_changes_reach_subscribers() {
   const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (!ok(apartment, "initialize change fixture STA")) return;
-  struct Sta { ~Sta() { CoUninitialize(); } } sta;
+  struct Sta {
+    ~Sta() { CoUninitialize(); }
+  } sta;
   Fl::lock();
   Fixture fixture;
   const HWND hwnd = fl_xid(&fixture.window);
@@ -267,7 +287,8 @@ void child_and_name_changes_reach_subscribers() {
     Client client;
     if (!client) return;
     Ref<IUIAutomationElement> root;
-    if (!ok(client.automation->ElementFromHandle(hwnd, root.put()), "find changes fixture") || !root)
+    if (!ok(client.automation->ElementFromHandle(hwnd, root.put()), "find changes fixture") ||
+        !root)
       return;
     auto status = named_child(*client.automation.get(), *root.get(), L"Announcement status");
     if (!expect(status.get() != nullptr, "the unchanged status is a child")) return;
@@ -281,17 +302,21 @@ void child_and_name_changes_reach_subscribers() {
     } unsubscribe{client.automation.get()};
     PROPERTYID property = UIA_NamePropertyId;
     if (!ok(client.automation->AddStructureChangedEventHandler(root.get(), TreeScope_Element,
-                nullptr, seen.get()), "subscribe to the parent's structure") ||
-        !ok(client.automation->AddPropertyChangedEventHandlerNativeArray(status.get(),
-                TreeScope_Element, nullptr, seen.get(), &property, 1), "subscribe to the child's name"))
+                                                               nullptr, seen.get()),
+            "subscribe to the parent's structure") ||
+        !ok(client.automation->AddPropertyChangedEventHandlerNativeArray(
+                status.get(), TreeScope_Element, nullptr, seen.get(), &property, 1),
+            "subscribe to the child's name"))
       return;
-    Fl::awake([](void *data) {
-      auto &ui = *static_cast<Fixture *>(data);
-      auto *child = new Fl_Box(20, 80, 280, 24, "Added child");
-      ui.window.add(child); // window owns the child
-      set_accessible_name(*child, "Added child");
-      set_accessible_name(ui.status, "Ready");
-    }, &fixture);
+    Fl::awake(
+        [](void *data) {
+          auto &ui = *static_cast<Fixture *>(data);
+          auto *child = new Fl_Box(20, 80, 280, 24, "Added child");
+          ui.window.add(child); // window owns the child
+          set_accessible_name(*child, "Added child");
+          set_accessible_name(ui.status, "Ready");
+        },
+        &fixture);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
     while ((!seen->invalidated.load() || !seen->renamed.load()) &&
            std::chrono::steady_clock::now() < deadline)
@@ -325,7 +350,9 @@ struct OpenMenu {
 void open_menu_rows_are_found_in_their_window() {
   const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (!ok(apartment, "initialize menu fixture STA")) return;
-  struct Sta { ~Sta() { CoUninitialize(); } } sta;
+  struct Sta {
+    ~Sta() { CoUninitialize(); }
+  } sta;
   Fl::lock();
   Fixture fixture;
   auto *bar = new Fl_Menu_Bar(0, 0, 320, 24); // window owns the bar

@@ -89,12 +89,14 @@ public:
     profile.id = "position-first";
     profile.name = "A Position fixture";
     if (!expect(layerc::test::write_file(first(), core::serialize_profile_json(profile)),
-                "write the current-schema profile fixture")) return false;
+                "write the current-schema profile fixture"))
+      return false;
     profile.id = "position-next";
     profile.name = "B Other fixture";
     if (!expect(layerc::test::write_file(directory_.path() / "next.json",
-                                        core::serialize_profile_json(profile)),
-                "write the switch-profile fixture")) return false;
+                                         core::serialize_profile_json(profile)),
+                "write the switch-profile fixture"))
+      return false;
     editor::install_editor_style();
     app_ = std::make_unique<editor::EditorApp>();
     app_->build();
@@ -104,28 +106,37 @@ public:
   }
 
   void start() { Access::position_on(app(), task); }
-  void started() { edit.deliver(app(), {.kind = Event::Kind::started, .panel_id = {}, .text = {}}); }
+  void started() {
+    edit.deliver(app(), {.kind = Event::Kind::started, .panel_id = {}, .text = {}});
+  }
   std::filesystem::path first() const { return directory_.path() / "first.json"; }
   editor::EditorApp &app() const { return *app_; }
   const core::Panel &panel() const { return app().session.document().profile().panels.front(); }
 
-  const editor::TaskCandidate task{.window = 0x1234, .title = "Position fixture", .class_name = {},
-                                   .executable_name = "fixture.exe", .executable_path = {},
-                                   .pid = {}, .width = 800, .height = 600};
+  const editor::TaskCandidate task{.window = 0x1234,
+                                   .title = "Position fixture",
+                                   .class_name = {},
+                                   .executable_name = "fixture.exe",
+                                   .executable_path = {},
+                                   .pid = {},
+                                   .width = 800,
+                                   .height = 600};
   EditCalls edit;
 
 private:
   static inline unsigned sequence_{};
   const std::wstring key_ = L"Software\\LayerC.FltkPositionTests." +
-      std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(++sequence_);
+                            std::to_wstring(GetCurrentProcessId()) + L"." +
+                            std::to_wstring(++sequence_);
   const layerc::test::TempDirectory directory_{"LayerC-FltkPositionTests"};
-  const layerc::test::ScopedEnvironment settings_{"LAYERC_SETTINGS_KEY", std::filesystem::path(key_)};
+  const layerc::test::ScopedEnvironment settings_{"LAYERC_SETTINGS_KEY",
+                                                  std::filesystem::path(key_)};
   const layerc::test::ScopedEnvironment profiles_{"LAYERC_PROFILE_DIR", directory_.path()};
   std::unique_ptr<editor::EditorApp> app_;
 };
 
 inline int preview_event(editor::PanelPreview &preview, const int event, const int x, const int y,
-                  const bool button_down = true) {
+                         const bool button_down = true) {
   const int previous_x = Fl::e_x, previous_y = Fl::e_y, previous_key = Fl::e_keysym;
   const int previous_state = Fl::e_state;
   Fl::e_x = x;
@@ -155,24 +166,28 @@ inline std::optional<DragPath> drag_path(Fixture &fixture) {
   window.resize(window.x(), window.y(), editor::kit::scaled(1500), editor::kit::scaled(900));
   auto &preview = *Access::preview(app);
   if (!expect(preview.visible() && preview.w() > 0 && preview.h() > 0,
-              "wide layout exposes a drag surface")) return std::nullopt;
+              "wide layout exposes a drag surface"))
+    return std::nullopt;
   const auto view = Access::preview_panel(app, fixture.panel());
   const auto geometry = core::panel_geometry(view.panel, view.presentation.items.size());
   const int actual_h = view.presentation.visible && !view.presentation.items.empty()
-      ? geometry.size.height + editor::kit::metric(editor::kit::Metric::profile_row) +
-            editor::kit::metric(editor::kit::Metric::gap_dialog)
-      : 0;
+                           ? geometry.size.height +
+                                 editor::kit::metric(editor::kit::Metric::profile_row) +
+                                 editor::kit::metric(editor::kit::Metric::gap_dialog)
+                           : 0;
   if (!expect(actual_h > 0 && Access::preview_strip_height(app) == actual_h,
-              "the default panel has a full Actual size strip below the target")) return std::nullopt;
-  const auto frame = editor::preview_corner(preview.x(), preview.y(), preview.w(), preview.h(),
-      fixture.task.width, fixture.task.height, editor::kit::metric(editor::kit::Metric::margin),
-      actual_h).frame;
+              "the default panel has a full Actual size strip below the target"))
+    return std::nullopt;
+  const auto frame =
+      editor::preview_corner(preview.x(), preview.y(), preview.w(), preview.h(), fixture.task.width,
+                             fixture.task.height, editor::kit::metric(editor::kit::Metric::margin),
+                             actual_h)
+          .frame;
   const auto origin = editor::placed_origin(frame, view.panel.anchor_x, view.panel.anchor_y,
-      static_cast<int>(geometry.size.width * frame.scale),
-      static_cast<int>(geometry.size.height * frame.scale));
+                                            static_cast<int>(geometry.size.width * frame.scale),
+                                            static_cast<int>(geometry.size.height * frame.scale));
   const int x = frame.x + frame.width / 3, y = frame.y + frame.height / 2;
-  const auto centre =
-      editor::placed_origin(frame, view.panel.anchor_x, view.panel.anchor_y, 0, 0);
+  const auto centre = editor::placed_origin(frame, view.panel.anchor_x, view.panel.anchor_y, 0, 0);
   const int from_x = origin.x + 1, from_y = origin.y + 1;
   return DragPath{from_x, from_y, x, y,
                   editor::anchor_at(frame, x - (from_x - centre.x), y - (from_y - centre.y))};

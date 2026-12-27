@@ -19,16 +19,17 @@ namespace {
                                       const std::string_view contents) {
   const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
   if (fd < 0) return false;
-  struct stat status {};
-  bool ok = ::fstat(fd, &status) == 0 && S_ISREG(status.st_mode) &&
-            status.st_uid == ::geteuid() && status.st_nlink == 1 &&
-            ::fchmod(fd, 0600) == 0 && ::ftruncate(fd, 0) == 0;
+  struct stat status{};
+  bool ok = ::fstat(fd, &status) == 0 && S_ISREG(status.st_mode) && status.st_uid == ::geteuid() &&
+            status.st_nlink == 1 && ::fchmod(fd, 0600) == 0 && ::ftruncate(fd, 0) == 0;
   std::size_t written = 0;
   while (ok && written < contents.size()) {
     const auto result = ::write(fd, contents.data() + written, contents.size() - written);
     if (result < 0 && errno == EINTR) continue;
-    if (result <= 0) ok = false;
-    else written += static_cast<std::size_t>(result);
+    if (result <= 0)
+      ok = false;
+    else
+      written += static_cast<std::size_t>(result);
   }
   return ::close(fd) == 0 && ok;
 }
@@ -98,7 +99,8 @@ void KwinScript::begin(const std::string &owner) {
   reason_.clear();
   const auto path = kwin_script_path();
   if (path.empty() ||
-      !ensure_owned_directory(path.parent_path().parent_path(), OwnedDirectoryPolicy::require_private) ||
+      !ensure_owned_directory(path.parent_path().parent_path(),
+                              OwnedDirectoryPolicy::require_private) ||
       !ensure_owned_directory(path.parent_path(), OwnedDirectoryPolicy::require_private) ||
       !write_private_file(path, kwin_window_script())) {
     fail("kwin_script_write_failed");
@@ -134,8 +136,8 @@ void KwinScript::begin(const std::string &owner) {
 void KwinScript::run(const std::string &owner, const std::int32_t id, const bool legacy_path) {
   const auto generation = generation_;
   // KWin 6 exports /Scripting/Script<id>; KWin 5.27 exports /<id>.
-  const auto object = legacy_path ? "/" + std::to_string(id)
-                                  : "/Scripting/Script" + std::to_string(id);
+  const auto object =
+      legacy_path ? "/" + std::to_string(id) : "/Scripting/Script" + std::to_string(id);
   const bool queued = bus_->call(
       owner.c_str(), object.c_str(), "org.kde.kwin.Script", "run", {},
       [this, generation, owner, id, legacy_path](sd_bus_message *, const sd_bus_error *error) {

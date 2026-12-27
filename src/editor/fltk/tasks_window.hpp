@@ -26,8 +26,8 @@ class DialogFrame;
 [[nodiscard]] std::vector<TaskCandidate> scan_tasks(std::string &error);
 // The one window LayerD would attach the profile to (active window first),
 // under the shared matcher; nullopt when none matches.
-[[nodiscard]] std::optional<TaskCandidate>
-matching_task(const std::vector<TaskCandidate> &tasks, const layerc::core::GameMatch &match);
+[[nodiscard]] std::optional<TaskCandidate> matching_task(const std::vector<TaskCandidate> &tasks,
+                                                         const layerc::core::GameMatch &match);
 [[nodiscard]] bool task_matches(const TaskCandidate &task, const layerc::core::GameMatch &match);
 
 class PickCaptureWatch;
@@ -35,8 +35,8 @@ class PickCaptureWatch;
 enum class TaskRequest { none, position, calibrate };
 enum class PickOutcome { ineligible, mismatch, use, position, calibrate };
 [[nodiscard]] PickOutcome decide_pick(const std::optional<TaskCandidate> &task,
-                                      std::uint32_t own_pid, TaskRequest request,
-                                      bool global, bool matches) noexcept;
+                                      std::uint32_t own_pid, TaskRequest request, bool global,
+                                      bool matches) noexcept;
 
 // Modeless Detected Tasks: scanned on open and on Refresh only (no timers or
 // threads), and its X11 connection closes as soon as each scan ends.

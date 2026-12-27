@@ -30,9 +30,9 @@ struct ContrastFailure {
 [[nodiscard]] std::optional<ContrastFailure>
 first_contrast_failure(const layerc::platform::EditorAppearanceSettings &settings);
 // The measurements above that a candidate affects (zero field is Accent).
-[[nodiscard]] std::vector<ContrastFailure> measured_native_role_contrasts(
-    const layerc::platform::EditorAppearanceSettings &settings,
-    layerc::platform::EditorControlRole role, std::uint32_t field);
+[[nodiscard]] std::vector<ContrastFailure>
+measured_native_role_contrasts(const layerc::platform::EditorAppearanceSettings &settings,
+                               layerc::platform::EditorControlRole role, std::uint32_t field);
 
 // "Buttons: Text / Hover contrast is 3.2:1; at least 4.5:1 is required."
 [[nodiscard]] std::string contrast_failure_text(const ContrastFailure &failure);

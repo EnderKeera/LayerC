@@ -16,8 +16,7 @@ namespace layerc::platform {
 class X11CaptureSession {
 public:
   X11CaptureSession(const X11Display &display, core::WindowId window,
-                    core::CaptureQuality quality =
-                        core::CaptureQuality::balanced) noexcept;
+                    core::CaptureQuality quality = core::CaptureQuality::balanced) noexcept;
   ~X11CaptureSession();
   X11CaptureSession(const X11CaptureSession &) = delete;
   X11CaptureSession &operator=(const X11CaptureSession &) = delete;
@@ -31,9 +30,7 @@ public:
   [[nodiscard]] capture::CapturePoll poll(core::TimePoint now);
   void set_quality(core::CaptureQuality quality) noexcept;
 
-  [[nodiscard]] core::CaptureBackendKind backend() const noexcept {
-    return backend_;
-  }
+  [[nodiscard]] core::CaptureBackendKind backend() const noexcept { return backend_; }
   [[nodiscard]] runtime::RuntimeResourceStats resources() const noexcept;
 
 private:
@@ -42,12 +39,11 @@ private:
   void refresh_named_pixmap();
   void start_damage();
   [[nodiscard]] bool collect_damage();
-  [[nodiscard]] std::shared_ptr<const capture::CaptureFrame>
-  capture_frame(core::TimePoint now, std::string &failure);
+  [[nodiscard]] std::shared_ptr<const capture::CaptureFrame> capture_frame(core::TimePoint now,
+                                                                           std::string &failure);
   [[nodiscard]] capture::CapturePoll current_result();
   [[nodiscard]] capture::CapturePoll unavailable(std::string diagnostic,
-                                                 core::CaptureBackendKind backend)
-      const;
+                                                 core::CaptureBackendKind backend) const;
   [[nodiscard]] std::string warning() const;
 
   const X11Display *display_{};

@@ -47,17 +47,18 @@ static void failure(struct layerc_pw_capture *self, const char *reason) {
 }
 
 static void core_error(void *data, uint32_t id, int seq, int result, const char *message) {
-  (void)seq; (void)message;
+  (void)seq;
+  (void)message;
   if (id == PW_ID_CORE || result == -EPIPE || result == -ECONNRESET)
     failure(data, "pipewire_connection_lost");
 }
 
-static void state_changed(void *data, enum pw_stream_state old,
-                          enum pw_stream_state state, const char *message) {
-  (void)old; (void)message;
+static void state_changed(void *data, enum pw_stream_state old, enum pw_stream_state state,
+                          const char *message) {
+  (void)old;
+  (void)message;
   struct layerc_pw_capture *self = data;
-  if (state == PW_STREAM_STATE_ERROR ||
-      (self->connected && state == PW_STREAM_STATE_UNCONNECTED))
+  if (state == PW_STREAM_STATE_ERROR || (self->connected && state == PW_STREAM_STATE_UNCONNECTED))
     failure(self, "pipewire_stream_lost");
   if (state >= PW_STREAM_STATE_PAUSED) self->connected = true;
 }
@@ -73,11 +74,21 @@ static void param_changed(void *data, uint32_t id, const struct spa_pod *param) 
     return;
   }
   switch (self->info.format) {
-  case SPA_VIDEO_FORMAT_BGRx: self->format = 1; break;
-  case SPA_VIDEO_FORMAT_BGRA: self->format = 2; break;
-  case SPA_VIDEO_FORMAT_RGBx: self->format = 3; break;
-  case SPA_VIDEO_FORMAT_RGBA: self->format = 4; break;
-  default: failure(self, "pipewire_format_unsupported"); return;
+  case SPA_VIDEO_FORMAT_BGRx:
+    self->format = 1;
+    break;
+  case SPA_VIDEO_FORMAT_BGRA:
+    self->format = 2;
+    break;
+  case SPA_VIDEO_FORMAT_RGBx:
+    self->format = 3;
+    break;
+  case SPA_VIDEO_FORMAT_RGBA:
+    self->format = 4;
+    break;
+  default:
+    failure(self, "pipewire_format_unsupported");
+    return;
   }
   const uint32_t width = self->info.size.width, height = self->info.size.height;
   const uint64_t bytes = (uint64_t)width * height * 4;
@@ -89,14 +100,12 @@ static void param_changed(void *data, uint32_t id, const struct spa_pod *param) 
   uint8_t storage[512];
   struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage, sizeof(storage));
   const struct spa_pod *params[1];
-  params[0] = spa_pod_builder_add_object(&builder,
-      SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers,
-      SPA_PARAM_BUFFERS_buffers, SPA_POD_CHOICE_RANGE_Int(4, 2, 8),
-      SPA_PARAM_BUFFERS_blocks, SPA_POD_Int(1),
-      SPA_PARAM_BUFFERS_size, SPA_POD_Int((int32_t)bytes),
-      SPA_PARAM_BUFFERS_stride, SPA_POD_Int((int32_t)(width * 4)),
-      SPA_PARAM_BUFFERS_dataType, SPA_POD_CHOICE_FLAGS_Int(
-          (1u << SPA_DATA_MemPtr) | (1u << SPA_DATA_MemFd)));
+  params[0] = spa_pod_builder_add_object(
+      &builder, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers, SPA_PARAM_BUFFERS_buffers,
+      SPA_POD_CHOICE_RANGE_Int(4, 2, 8), SPA_PARAM_BUFFERS_blocks, SPA_POD_Int(1),
+      SPA_PARAM_BUFFERS_size, SPA_POD_Int((int32_t)bytes), SPA_PARAM_BUFFERS_stride,
+      SPA_POD_Int((int32_t)(width * 4)), SPA_PARAM_BUFFERS_dataType,
+      SPA_POD_CHOICE_FLAGS_Int((1u << SPA_DATA_MemPtr) | (1u << SPA_DATA_MemFd)));
   if (!params[0] || pw_stream_update_params(self->stream, params, 1) < 0)
     failure(self, "pipewire_buffer_negotiation_failed");
 }
@@ -129,9 +138,8 @@ static void consume(struct layerc_pw_capture *self, const struct spa_buffer *buf
   if (!pixels && data->type == SPA_DATA_MemFd) {
     const uint64_t mapped_size = (uint64_t)data->mapoffset + data->maxsize;
     struct stat info;
-    if (data->fd < 0 || mapped_size > MAX_BUFFER_BYTES ||
-        fstat(data->fd, &info) < 0 || info.st_size < 0 ||
-        (uint64_t)info.st_size < mapped_size) {
+    if (data->fd < 0 || mapped_size > MAX_BUFFER_BYTES || fstat(data->fd, &info) < 0 ||
+        info.st_size < 0 || (uint64_t)info.st_size < mapped_size) {
       failure(self, "pipewire_buffer_invalid");
       return;
     }
@@ -142,10 +150,12 @@ static void consume(struct layerc_pw_capture *self, const struct spa_buffer *buf
   if (!pixels) {
     failure(self, "pipewire_buffer_unavailable");
   } else {
-    const struct layerc_pw_frame frame = {
-      .data = (const uint8_t *)pixels + chunk->offset, .size = chunk->size,
-      .width = self->info.size.width, .height = self->info.size.height,
-      .stride = (uint32_t)chunk->stride, .format = self->format};
+    const struct layerc_pw_frame frame = {.data = (const uint8_t *)pixels + chunk->offset,
+                                          .size = chunk->size,
+                                          .width = self->info.size.width,
+                                          .height = self->info.size.height,
+                                          .stride = (uint32_t)chunk->stride,
+                                          .format = self->format};
     if (self->frame) self->frame(self->userdata, &frame);
   }
   if (mapping != MAP_FAILED) munmap(mapping, length);
@@ -165,9 +175,9 @@ static void process(void *data) {
   pw_stream_queue_buffer(self->stream, latest);
 }
 
-struct layerc_pw_capture *layerc_pw_capture_new(
-    int fd, uint32_t node, void *userdata, layerc_pw_error_cb error,
-    layerc_pw_frame_cb frame, const char **reason) {
+struct layerc_pw_capture *layerc_pw_capture_new(int fd, uint32_t node, void *userdata,
+                                                layerc_pw_error_cb error, layerc_pw_frame_cb frame,
+                                                const char **reason) {
   unsigned major = 0, minor = 0;
   if (sscanf(pw_get_library_version(), "%u.%u", &major, &minor) != 2 ||
       (major == 0 || (major == 1 && minor < 2))) {
@@ -190,20 +200,24 @@ struct layerc_pw_capture *layerc_pw_capture_new(
   }
   struct layerc_pw_capture *self = calloc(1, sizeof(*self));
   if (!self) {
-    close(fd); *reason = "pipewire_allocation_failed"; return NULL;
+    close(fd);
+    *reason = "pipewire_allocation_failed";
+    return NULL;
   }
   // PipeWire >=0.3.49 pairs each init/deinit. The library frees its
   // global resources when the last demanded capture drops its lease.
   layerc_log = (struct layerc_pw_log)SPA_LOG_IMPL_INIT(layerc_log);
   pw_log_set(&layerc_log.log);
   pw_init(NULL, NULL);
-  self->userdata = userdata; self->error = error; self->frame = frame;
+  self->userdata = userdata;
+  self->error = error;
+  self->frame = frame;
   self->loop = pw_loop_new(NULL);
   if (!self->loop) goto failed;
   pw_loop_enter(self->loop); // this host thread owns the loop for its lifetime
-  struct pw_properties *properties = pw_properties_new(
-      PW_KEY_CONFIG_NAME, "null", "context.num-data-loops", "0",
-      "context.data-loops", "[]", PW_KEY_APP_NAME, "LayerC", NULL);
+  struct pw_properties *properties =
+      pw_properties_new(PW_KEY_CONFIG_NAME, "null", "context.num-data-loops", "0",
+                        "context.data-loops", "[]", PW_KEY_APP_NAME, "LayerC", NULL);
   if (!properties) goto failed;
   self->context = pw_context_new(self->loop, properties, 0);
   if (!self->context) goto failed;
@@ -215,36 +229,37 @@ struct layerc_pw_capture *layerc_pw_capture_new(
   self->core = pw_context_connect_fd(self->context, fd, NULL, 0);
   fd = -1; // connect_fd closes the descriptor even on error.
   if (!self->core) goto failed;
-  static const struct pw_core_events core_events = {
-      PW_VERSION_CORE_EVENTS, .error = core_error};
+  static const struct pw_core_events core_events = {PW_VERSION_CORE_EVENTS, .error = core_error};
   pw_core_add_listener(self->core, &self->core_listener, &core_events, self);
   self->core_hooked = true;
   self->stream = pw_stream_new(self->core, "LayerC ScreenCast",
-      pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
-                        PW_KEY_MEDIA_ROLE, "Screen", NULL));
+                               pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY,
+                                                 "Capture", PW_KEY_MEDIA_ROLE, "Screen", NULL));
   if (!self->stream) goto failed;
   static const struct pw_stream_events events = {
-      PW_VERSION_STREAM_EVENTS, .state_changed = state_changed,
-      .param_changed = param_changed, .process = process};
+      PW_VERSION_STREAM_EVENTS, .state_changed = state_changed, .param_changed = param_changed,
+      .process = process};
   pw_stream_add_listener(self->stream, &self->stream_listener, &events, self);
   self->stream_hooked = true;
 
   uint8_t storage[1024];
   struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage, sizeof(storage));
   const struct spa_pod *params[1];
-  params[0] = spa_pod_builder_add_object(&builder,
-      SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat,
-      SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
-      SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
-      SPA_FORMAT_VIDEO_format, SPA_POD_CHOICE_ENUM_Id(5, SPA_VIDEO_FORMAT_BGRx,
-          SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRA, SPA_VIDEO_FORMAT_RGBx, SPA_VIDEO_FORMAT_RGBA),
-      SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(
-          &SPA_RECTANGLE(1920, 1080), &SPA_RECTANGLE(1, 1), &SPA_RECTANGLE(MAX_DIMENSION, MAX_DIMENSION)),
-      SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(
-          &SPA_FRACTION(30, 1), &SPA_FRACTION(0, 1), &SPA_FRACTION(60, 1)));
-  const enum pw_stream_flags flags = PW_STREAM_FLAG_AUTOCONNECT |
-      PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_DONT_RECONNECT |
-      PW_STREAM_FLAG_NO_CONVERT; // never RT_PROCESS
+  params[0] = spa_pod_builder_add_object(
+      &builder, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat, SPA_FORMAT_mediaType,
+      SPA_POD_Id(SPA_MEDIA_TYPE_video), SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
+      SPA_FORMAT_VIDEO_format,
+      SPA_POD_CHOICE_ENUM_Id(5, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRA,
+                             SPA_VIDEO_FORMAT_RGBx, SPA_VIDEO_FORMAT_RGBA),
+      SPA_FORMAT_VIDEO_size,
+      SPA_POD_CHOICE_RANGE_Rectangle(&SPA_RECTANGLE(1920, 1080), &SPA_RECTANGLE(1, 1),
+                                     &SPA_RECTANGLE(MAX_DIMENSION, MAX_DIMENSION)),
+      SPA_FORMAT_VIDEO_framerate,
+      SPA_POD_CHOICE_RANGE_Fraction(&SPA_FRACTION(30, 1), &SPA_FRACTION(0, 1),
+                                    &SPA_FRACTION(60, 1)));
+  const enum pw_stream_flags flags = PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS |
+                                     PW_STREAM_FLAG_DONT_RECONNECT |
+                                     PW_STREAM_FLAG_NO_CONVERT; // never RT_PROCESS
   if (!params[0] || pw_stream_connect(self->stream, PW_DIRECTION_INPUT, node, flags, params, 1) < 0)
     goto failed;
   *reason = NULL;
@@ -263,7 +278,10 @@ void layerc_pw_capture_destroy(struct layerc_pw_capture *self) {
   if (self->core_hooked) spa_hook_remove(&self->core_listener);
   if (self->core) pw_core_disconnect(self->core);
   if (self->context) pw_context_destroy(self->context);
-  if (self->loop) { pw_loop_leave(self->loop); pw_loop_destroy(self->loop); }
+  if (self->loop) {
+    pw_loop_leave(self->loop);
+    pw_loop_destroy(self->loop);
+  }
   free(self);
   pw_deinit();
 }

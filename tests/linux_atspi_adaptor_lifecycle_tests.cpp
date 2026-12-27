@@ -22,8 +22,7 @@ struct Reports {
 // A D-Bus service file that leaves a marker when something activates it: the
 // only way to observe whether a call asked the bus to start the launcher.
 std::string launcher_service_file(const std::filesystem::path &marker) {
-  return "[D-BUS Service]\nName=org.a11y.Bus\nExec=/bin/sh -c \"touch " +
-         marker.string() + "\"\n";
+  return "[D-BUS Service]\nName=org.a11y.Bus\nExec=/bin/sh -c \"touch " + marker.string() + "\"\n";
 }
 
 // --- case g ---------------------------------------------------------------
@@ -34,14 +33,12 @@ void a_change_inside_the_throttle_window_still_reaches_clients() {
   Harness harness;
   require_private_bus(harness);
   harness.set_registered_events({"object:accessible-name"});
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
-  if (!expect(
-          harness.spin_until([&] { return harness.embeds() > 0; }, ms(3000)),
-          "the application embeds"))
+  if (!expect(harness.spin_until([&] { return harness.embeds() > 0; }, ms(3000)),
+              "the application embeds"))
     return;
   // Land the change inside the window: the last refresh is at most a few
   // milliseconds old, so the next check is throttled.
@@ -65,17 +62,14 @@ void a_change_inside_the_throttle_window_still_reaches_clients() {
   // so no check can publish a skipped change inside the window. The throttled
   // check arms its one-shot timer, the poll wakes on it, and the next wait
   // publishes the change.
-  const EventQuery query{"org.a11y.atspi.Event.Object", "PropertyChange",
-                         "accessible-name"};
+  const EventQuery query{"org.a11y.atspi.Event.Object", "PropertyChange", "accessible-name"};
   std::optional<Signal> named;
   const auto deadline = Clock::now() + ms(5000);
   while (Clock::now() < deadline) {
     harness.drain();
     named = find_event(harness, mark, query);
     if (named) break;
-    if (rename.changed != Clock::time_point{} &&
-        Clock::now() - rename.changed > ms(400))
-      break;
+    if (rename.changed != Clock::time_point{} && Clock::now() - rename.changed > ms(400)) break;
     Fl::wait(1.0);
   }
   expect(named && named->text == "Renamed by a timer",
@@ -97,16 +91,14 @@ void a_lost_accessibility_bus_is_reported_and_recovered() {
   if (!expect(host.is_open(), "the private bus hosts a registry")) return;
   harness.pump([&host] { host.drain(); });
   harness.set_reported_address(a11y.address());
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
   if (!expect(harness.spin_until([&] { return host.embeds() > 0; }, ms(3000)),
               "the application embeds on the private bus"))
     return;
-  expect(adaptor.status().state == atspi::StatusState::on,
-         "the private bus reports on");
+  expect(adaptor.status().state == atspi::StatusState::on, "the private bus reports on");
   expect(adaptor.connected(), "the accessibility connection is up");
   expect(adaptor.watching(), "the loop watches the tree");
 
@@ -117,17 +109,14 @@ void a_lost_accessibility_bus_is_reported_and_recovered() {
   // iteration: the required end state is both, so wait for both.
   if (!expect(harness.spin_until(
                   [&] {
-                    return adaptor.status().state ==
-                               atspi::StatusState::unavailable &&
+                    return adaptor.status().state == atspi::StatusState::unavailable &&
                            !adaptor.connected() && !adaptor.watching();
                   },
                   ms(5000)),
               "a dead accessibility bus is reported"))
     return;
-  expect(adaptor.status().state == atspi::StatusState::unavailable,
-         "the lost bus is unavailable");
-  expect(!adaptor.status().reason.empty(),
-         "the fault explains the lost bus");
+  expect(adaptor.status().state == atspi::StatusState::unavailable, "the lost bus is unavailable");
+  expect(!adaptor.status().reason.empty(), "the fault explains the lost bus");
   expect(!adaptor.connected(), "the dead connection is closed");
   expect(!adaptor.watching(), "no check keeps watching a dead bus");
 
@@ -142,9 +131,8 @@ void a_lost_accessibility_bus_is_reported_and_recovered() {
   harness.set_flags(true, false);
   expect(harness.spin_until([&] { return again.embeds() > 0; }, ms(5000)),
          "the replacement bus is used");
-  expect(harness.spin_until(
-             [&] { return adaptor.status().state == atspi::StatusState::on; },
-             ms(3000)),
+  expect(harness.spin_until([&] { return adaptor.status().state == atspi::StatusState::on; },
+                            ms(3000)),
          "the status returns to on");
   expect(adaptor.connected(), "the connection is replaced");
   expect(adaptor.watching(), "the loop watches the replacement tree");
@@ -159,20 +147,16 @@ void a_refused_embed_is_reported_and_recovered() {
   require_private_bus(harness);
   harness.set_registered_events({});
   harness.set_embed_error("org.a11y.atspi.Error.NotSupported");
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
-  const bool embedded =
-      harness.spin_until([&] { return harness.embeds() > 0; }, ms(3000));
-  if (!expect(embedded, "the embed is attempted"))
-    return;
+  const bool embedded = harness.spin_until([&] { return harness.embeds() > 0; }, ms(3000));
+  if (!expect(embedded, "the embed is attempted")) return;
   const auto refused = [&] {
     const auto status = adaptor.status();
     return status.state == atspi::StatusState::unavailable &&
-           status.reason.find("org.a11y.atspi.Error.NotSupported") !=
-               std::string::npos;
+           status.reason.find("org.a11y.atspi.Error.NotSupported") != std::string::npos;
   };
   expect(harness.spin_until(refused, ms(3000)),
          "a refused Embed is unavailable and names the refusal");
@@ -181,9 +165,8 @@ void a_refused_embed_is_reported_and_recovered() {
   harness.set_embed_error({});
   harness.release_registry_name();
   harness.request_registry_name();
-  expect(harness.spin_until(
-             [&] { return adaptor.status().state == atspi::StatusState::on; },
-             ms(4000)),
+  expect(harness.spin_until([&] { return adaptor.status().state == atspi::StatusState::on; },
+                            ms(4000)),
          "a registry that accepts clears the refusal");
   expect(adaptor.connected(), "the connection stays up");
 }
@@ -196,8 +179,7 @@ void a_registry_that_appears_during_embed_gets_one_application() {
   require_private_bus(harness);
   harness.set_registered_events({});
   harness.hold_embed_replies(true);
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
@@ -231,8 +213,7 @@ void a_registry_that_appears_during_embed_gets_one_application() {
   expect(harness.spin_until([&] { return host.embeds() == 1; }, ms(3000)),
          "the application moves to the registry that is there now");
   harness.spin(ms(300));
-  expect(host.embeds() == 1 && harness.embeds() == 2,
-         "each registry holds the application once");
+  expect(host.embeds() == 1 && harness.embeds() == 2, "each registry holds the application once");
   harness.pump({});
 }
 
@@ -244,22 +225,16 @@ void listeners_from_two_buses_are_tracked_separately() {
   Harness harness;
   require_private_bus(harness);
   harness.set_registered_events({});
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
   if (!expect(harness.spin_until(
-                  [&] {
-                    return harness.embeds() > 0 &&
-                           harness.registered_calls() > 0;
-                  },
-                  ms(3000)),
+                  [&] { return harness.embeds() > 0 && harness.registered_calls() > 0; }, ms(3000)),
               "the application embeds and reads the listeners"))
     return;
 
-  const EventQuery announcement{"org.a11y.atspi.Event.Object", "Announcement",
-                                {}};
+  const EventQuery announcement{"org.a11y.atspi.Event.Object", "Announcement", {}};
   harness.announce_listener_from(":1.100", "object:announcement");
   harness.announce_listener_from(":1.101", "object:announcement");
   harness.spin(ms(200));
@@ -291,29 +266,22 @@ void a_listener_signal_before_the_reply_keeps_the_known_listeners() {
   require_private_bus(harness);
   harness.set_registered_events({"object:announcement"});
   harness.hold_registered_replies(true);
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
   if (!expect(harness.spin_until(
-                  [&] {
-                    return harness.embeds() > 0 &&
-                           harness.registered_calls() > 0;
-                  },
-                  ms(3000)),
+                  [&] { return harness.embeds() > 0 && harness.registered_calls() > 0; }, ms(3000)),
               "the application asks for the listeners"))
     return;
 
   // A listener announces itself while the answer is still outstanding.
   harness.announce_listener_from(":1.200", "focus:");
   harness.spin(ms(200));
-  if (!expect(harness.release_registered_reply(), "the answer is released"))
-    return;
+  if (!expect(harness.release_registered_reply(), "the answer is released")) return;
   harness.spin(ms(300));
 
-  const EventQuery announcement{"org.a11y.atspi.Event.Object", "Announcement",
-                                {}};
+  const EventQuery announcement{"org.a11y.atspi.Event.Object", "Announcement", {}};
   const auto mark = harness.signals().size();
   adaptor.announce(fixture.button, "Saved");
   expect(wait_event(harness, mark, announcement, ms(3000)),
@@ -332,11 +300,8 @@ void a_failed_bus_open_names_its_cause_and_recovers() {
   harness.set_registered_events({});
   harness.set_reported_address(
       "unix:path=" +
-      std::string{(std::filesystem::temp_directory_path() /
-                   "layerc-atspi-missing.sock")
-                      .string()});
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+      std::string{(std::filesystem::temp_directory_path() / "layerc-atspi-missing.sock").string()});
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
@@ -345,22 +310,19 @@ void a_failed_bus_open_names_its_cause_and_recovers() {
     return status.state == atspi::StatusState::unavailable &&
            status.reason.starts_with("the accessibility bus is unavailable:");
   };
-  expect(harness.spin_until(named, ms(3000)),
-         "a failed bus open names its cause");
+  expect(harness.spin_until(named, ms(3000)), "a failed bus open names its cause");
   expect(!adaptor.connected(), "nothing stays connected");
   expect(harness.embeds() == 0, "nothing is embedded when the open failed");
 
   // A usable address from the same watch clears the fault.
   harness.set_flags(false, false);
-  expect(harness.spin_until(
-             [&] { return adaptor.status().state == atspi::StatusState::off; },
-             ms(3000)),
+  expect(harness.spin_until([&] { return adaptor.status().state == atspi::StatusState::off; },
+                            ms(3000)),
          "disabling clears the failed open fault");
   harness.set_reported_address(std::string{harness.session_address()});
   harness.set_flags(true, false);
-  expect(harness.spin_until(
-             [&] { return adaptor.status().state == atspi::StatusState::on; },
-             ms(4000)),
+  expect(harness.spin_until([&] { return adaptor.status().state == atspi::StatusState::on; },
+                            ms(4000)),
          "a usable address clears the fault");
   expect(adaptor.connected(), "the connection is up after the retry");
 }
@@ -386,8 +348,8 @@ void a_missing_launcher_waits_and_is_not_activated() {
   const layerc::test::ScopedEnvironment data_home{"XDG_DATA_HOME", temp.path()};
   Daemon private_bus;
   if (!expect(private_bus.is_running(), "a private session bus starts")) return;
-  const layerc::test::ScopedEnvironment session{
-      "DBUS_SESSION_BUS_ADDRESS", std::filesystem::path{private_bus.address()}};
+  const layerc::test::ScopedEnvironment session{"DBUS_SESSION_BUS_ADDRESS",
+                                                std::filesystem::path{private_bus.address()}};
   const layerc::test::ScopedEnvironment a11y{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
@@ -399,10 +361,8 @@ void a_missing_launcher_waits_and_is_not_activated() {
   for (int i = 0; i < 40; ++i) Fl::wait(0.01);
   expect(adaptor.status().state == atspi::StatusState::off,
          "no launcher leaves the bridge waiting");
-  expect(adaptor.status().reason.empty(),
-         "the waiting state names no fault");
-  expect(!std::filesystem::exists(marker),
-         "querying the status does not activate org.a11y.Bus");
+  expect(adaptor.status().reason.empty(), "the waiting state names no fault");
+  expect(!std::filesystem::exists(marker), "querying the status does not activate org.a11y.Bus");
   expect(reports.seen.empty(), "a waiting status is not a change");
 
   // The launcher appears, as an assistive technology would start it: the owner
@@ -411,20 +371,17 @@ void a_missing_launcher_waits_and_is_not_activated() {
   if (!expect(harness.is_open(), "the private bus hosts a launcher")) return;
   harness.set_registered_events({});
   harness.set_flags(true, false);
-  expect(harness.spin_until(
-             [&] { return adaptor.status().state == atspi::StatusState::on; },
-             ms(4000)),
+  expect(harness.spin_until([&] { return adaptor.status().state == atspi::StatusState::on; },
+                            ms(4000)),
          "the launcher that appears turns the bridge on");
   // The notification is deferred to the loop, so it arrives on a later pass.
   harness.spin(ms(100));
-  expect(reports.seen.size() == 1 &&
-             reports.seen.back().state == atspi::StatusState::on,
+  expect(reports.seen.size() == 1 && reports.seen.back().state == atspi::StatusState::on,
          "one report per transition");
   // The same flags again are not a change: a re-query reports nothing.
   harness.set_flags(true, false);
   harness.spin(ms(300));
-  expect(reports.seen.size() == 1,
-         "an unchanged status is not reported twice");
+  expect(reports.seen.size() == 1, "an unchanged status is not reported twice");
   expect(!std::filesystem::exists(marker),
          "the launcher the harness hosts is never started by the watch");
 }
@@ -440,8 +397,7 @@ void a_launcher_that_names_no_bus_is_unavailable() {
   require_private_bus(harness);
   harness.set_registered_events({});
   harness.set_address_error(true);
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   Reports reports{&adaptor, {}};
@@ -452,11 +408,9 @@ void a_launcher_that_names_no_bus_is_unavailable() {
     return status.state == atspi::StatusState::unavailable &&
            status.reason.starts_with("org.a11y.Bus has no accessible bus:");
   };
-  expect(harness.spin_until(refused, ms(4000)),
-         "a launcher without a bus names its refusal");
+  expect(harness.spin_until(refused, ms(4000)), "a launcher without a bus names its refusal");
   harness.spin(ms(100));
-  expect(reports.seen.size() == 1 &&
-             reports.seen.back().state == atspi::StatusState::unavailable,
+  expect(reports.seen.size() == 1 && reports.seen.back().state == atspi::StatusState::unavailable,
          "the refusal is reported once");
   expect(!adaptor.connected(), "nothing stays connected");
 
@@ -464,9 +418,8 @@ void a_launcher_that_names_no_bus_is_unavailable() {
   harness.set_address_error(false);
   harness.set_flags(false, false);
   harness.set_flags(true, false);
-  expect(harness.spin_until(
-             [&] { return adaptor.status().state == atspi::StatusState::on; },
-             ms(4000)),
+  expect(harness.spin_until([&] { return adaptor.status().state == atspi::StatusState::on; },
+                            ms(4000)),
          "a launcher that answers clears the fault");
   expect(reports.seen.size() == 2, "the recovery is one more report");
 }
@@ -484,8 +437,7 @@ void no_at_bridge_disables_the_adaptor() {
   harness.set_registered_events({});
   // The guard restores the variable on every path, including an early return.
   const layerc::test::ScopedEnvironment bridge{"NO_AT_BRIDGE", "1"};
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   Reports reports{&adaptor, {}};
@@ -499,8 +451,7 @@ void no_at_bridge_disables_the_adaptor() {
          "the disabled state names the standard opt-out");
   expect(!adaptor.connected(), "no accessibility connection is opened");
   expect(harness.embeds() == 0, "nothing is embedded while disabled");
-  expect(harness.address_reads() == 0,
-         "the accessibility bus is never asked for an address");
+  expect(harness.address_reads() == 0, "the accessibility bus is never asked for an address");
   // A consumer appearing later changes nothing: no watch exists to notice it.
   harness.set_flags(false, false);
   harness.set_flags(true, false);
@@ -522,14 +473,12 @@ void no_at_bridge_zero_behaves_normally() {
   require_private_bus(harness);
   harness.set_registered_events({});
   const layerc::test::ScopedEnvironment bridge{"NO_AT_BRIDGE", "0"};
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
-  expect(harness.spin_until(
-             [&] { return adaptor.status().state == atspi::StatusState::on; },
-             ms(3000)),
+  expect(harness.spin_until([&] { return adaptor.status().state == atspi::StatusState::on; },
+                            ms(3000)),
          "NO_AT_BRIDGE=0 leaves the bridge working");
   expect(adaptor.connected(), "the bridge connects normally");
   expect(adaptor.status().reason.empty(), "a working bridge names no fault");
@@ -544,22 +493,16 @@ void a_registry_spelled_listener_signal_turns_events_on() {
   require_private_bus(harness);
   // The answer names nobody; the registration arrives as a signal instead.
   harness.set_registered_events({});
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
   if (!expect(harness.spin_until(
-                  [&] {
-                    return harness.embeds() > 0 &&
-                           harness.registered_calls() > 0;
-                  },
-                  ms(3000)),
+                  [&] { return harness.embeds() > 0 && harness.registered_calls() > 0; }, ms(3000)),
               "the application embeds and reads the listeners"))
     return;
 
-  const EventQuery announcement{"org.a11y.atspi.Event.Object", "Announcement",
-                                {}};
+  const EventQuery announcement{"org.a11y.atspi.Event.Object", "Announcement", {}};
   harness.announce_listener_from(":1.51", "Object:Announcement");
   harness.spin(ms(200));
   const auto mark = harness.signals().size();
@@ -577,22 +520,16 @@ void a_departed_listener_is_removed_with_its_bus() {
   Harness harness;
   require_private_bus(harness);
   harness.set_registered_events({});
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
   if (!expect(harness.spin_until(
-                  [&] {
-                    return harness.embeds() > 0 &&
-                           harness.registered_calls() > 0;
-                  },
-                  ms(3000)),
+                  [&] { return harness.embeds() > 0 && harness.registered_calls() > 0; }, ms(3000)),
               "the application embeds and reads the listeners"))
     return;
 
-  const EventQuery announcement{"org.a11y.atspi.Event.Object", "Announcement",
-                                {}};
+  const EventQuery announcement{"org.a11y.atspi.Event.Object", "Announcement", {}};
   harness.announce_listener_from(":1.100", "Object:Announcement");
   harness.announce_listener_from(":1.101", "Object:Announcement");
   harness.spin(ms(200));
@@ -623,22 +560,16 @@ void a_pattern_deregistration_removes_the_listeners_it_covers() {
   Harness harness;
   require_private_bus(harness);
   harness.set_registered_events({});
-  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS",
-                                                    std::nullopt};
+  const layerc::test::ScopedEnvironment environment{"AT_SPI_BUS_ADDRESS", std::nullopt};
   Fixture fixture;
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
   if (!expect(harness.spin_until(
-                  [&] {
-                    return harness.embeds() > 0 &&
-                           harness.registered_calls() > 0;
-                  },
-                  ms(3000)),
+                  [&] { return harness.embeds() > 0 && harness.registered_calls() > 0; }, ms(3000)),
               "the application embeds and reads the listeners"))
     return;
 
-  const EventQuery announcement{"org.a11y.atspi.Event.Object", "Announcement",
-                                {}};
+  const EventQuery announcement{"org.a11y.atspi.Event.Object", "Announcement", {}};
   harness.announce_listener_from(":1.102", "Object:Announcement");
   harness.spin(ms(200));
   auto mark = harness.signals().size();

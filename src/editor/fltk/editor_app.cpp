@@ -27,7 +27,8 @@ namespace layerc::editor {
 namespace core = layerc::core;
 namespace {
 
-constexpr auto timer_warning = "System timers unavailable — autosave and refreshes retry when LayerE next handles events.";
+constexpr auto timer_warning =
+    "System timers unavailable — autosave and refreshes retry when LayerE next handles events.";
 
 } // namespace
 
@@ -42,16 +43,22 @@ void EditorApp::apply_advanced_view() {
 void EditorApp::apply_cooldown_group_visibility() {
   const bool shown = cooldown_groups_shown_;
   if (cooldown_page_ && cooldown_page_->fields_group()) {
-    if (shown) cooldown_page_->fields_group()->show();
-    else cooldown_page_->fields_group()->hide();
+    if (shown)
+      cooldown_page_->fields_group()->show();
+    else
+      cooldown_page_->fields_group()->hide();
   }
   if (binding_tab) {
-    if (shown && advanced_shown_) binding_tab->show();
-    else binding_tab->hide();
+    if (shown && advanced_shown_)
+      binding_tab->show();
+    else
+      binding_tab->hide();
   }
   if (visual && visual->group()) {
-    if (shown) visual->group()->show();
-    else visual->group()->hide();
+    if (shown)
+      visual->group()->show();
+    else
+      visual->group()->hide();
   }
   update_menus();
 }
@@ -96,8 +103,7 @@ void EditorApp::sync_panel_item_cooldown_view() {
   if (!cooldown_groups_driven_) return;
   // A document change with no selected panel item (empty panel, closed
   // document) restores the groups instead of leaving them hidden.
-  if (!session.has_document() || !panel_page_ ||
-      !panel_page_->items().sync_cooldown_view()) {
+  if (!session.has_document() || !panel_page_ || !panel_page_->items().sync_cooldown_view()) {
     cooldown_groups_shown_ = true;
     cooldown_groups_driven_ = false;
     apply_cooldown_group_visibility();
@@ -109,8 +115,9 @@ bool EditorApp::can_set_advanced_shown(const bool shown) {
   // The refused field could be one that is about to hide.
   if (!shown && main_pending_) {
     if (const auto error = apply_field_buffers(false); error && !error->no_application) {
-      report(StatusKind::failure, "Advanced settings stay open. " +
-             (error->inline_number ? std::string(invalid_number_status) : error->message));
+      report(StatusKind::failure,
+             "Advanced settings stay open. " +
+                 (error->inline_number ? std::string(invalid_number_status) : error->message));
       update_menus();
       return false;
     }
@@ -121,8 +128,7 @@ bool EditorApp::can_set_advanced_shown(const bool shown) {
 void EditorApp::set_advanced_shown(const bool shown) {
   if (!can_set_advanced_shown(shown)) return;
   if (!save_editor_advanced_view(shown))
-    report(StatusKind::warning,
-           "Could not save the advanced-settings view preference.");
+    report(StatusKind::warning, "Could not save the advanced-settings view preference.");
   apply_advanced_shown(shown);
 }
 
@@ -178,10 +184,10 @@ void EditorApp::report(const StatusKind kind, std::string text, const StatusVoic
   status_kind_ = kind;
   render_status();
   const auto title = session.has_document()
-      ? editor_window_title(session.document().profile().name,
-                            unsaved_fields() || session.has_unsaved_changes(),
-                            session.is_draft())
-      : editor_window_title();
+                         ? editor_window_title(session.document().profile().name,
+                                               unsaved_fields() || session.has_unsaved_changes(),
+                                               session.is_draft())
+                         : editor_window_title();
   window.copy_label(title.c_str());
   if (menus) menus->update();
   // The outcome of an explicit action and every failure are spoken; an edit's
@@ -205,8 +211,10 @@ void EditorApp::on_steady_timer_fault(void *data) {
   if (app.timer_fault_reported_ == failing) return;
   app.timer_fault_reported_ = failing;
   app.render_status();
-  if (failing) Fl::add_timeout(0.0, announce_steady_timer_fault, &app);
-  else Fl::remove_timeout(announce_steady_timer_fault, &app);
+  if (failing)
+    Fl::add_timeout(0.0, announce_steady_timer_fault, &app);
+  else
+    Fl::remove_timeout(announce_steady_timer_fault, &app);
 }
 
 void EditorApp::announce_steady_timer_fault(void *data) {
@@ -315,9 +323,10 @@ std::optional<std::string> EditorApp::edit_fields(const ProfileChange &change,
   return std::nullopt;
 }
 
-std::optional<FieldBufferError> EditorApp::apply_field_buffers(
-    const bool text_change, const ProfileChange &change, const bool replace_application,
-    const bool with_automation) {
+std::optional<FieldBufferError> EditorApp::apply_field_buffers(const bool text_change,
+                                                               const ProfileChange &change,
+                                                               const bool replace_application,
+                                                               const bool with_automation) {
   if (!session.has_document()) return std::nullopt;
   auto candidate = session.document().profile();
   auto error = profile_page_->read(candidate, replace_application);
@@ -325,8 +334,7 @@ std::optional<FieldBufferError> EditorApp::apply_field_buffers(
     if (const auto index = cooldown_index())
       error = cooldown_page_->read(candidate.cooldowns[*index]);
   if (!error)
-    if (const auto index = panel_index())
-      error = panel_page_->read(candidate.panels[*index]);
+    if (const auto index = panel_index()) error = panel_page_->read(candidate.panels[*index]);
   if (error) {
     main_pending_ = true;
   } else {
@@ -338,20 +346,19 @@ std::optional<FieldBufferError> EditorApp::apply_field_buffers(
                                 candidate.game.executable_path.empty() && !candidate.id.empty() &&
                                 !candidate.name.empty();
     const bool joint = with_automation && automation && automation->has_pending();
-    auto failure = joint
-        ? session.edit_items([&](auto &profile, auto &graph) {
-            profile = std::move(candidate);
-            return automation->read_pending(profile, graph);
-          })
-        : session.edit([&](auto &profile) { profile = std::move(candidate); }, text_change);
+    auto failure =
+        joint ? session.edit_items([&](auto &profile, auto &graph) {
+          profile = std::move(candidate);
+          return automation->read_pending(profile, graph);
+        })
+              : session.edit([&](auto &profile) { profile = std::move(candidate); }, text_change);
     if (!failure) {
       main_pending_ = false;
       profile_page_->accepted(session.document().profile().game);
       // An accepted Profile ID edit changes the placement's identity: end the
       // edit now so LayerD restores click-through, not on a later refresh.
       if (placement_ && !placement_active())
-        end_placement(StatusKind::information,
-                      "Positioning ended because the profile ID changed.");
+        end_placement(StatusKind::information, "Positioning ended because the profile ID changed.");
       if (joint) {
         automation->accept_pending();
         automation->refresh();
@@ -360,10 +367,12 @@ std::optional<FieldBufferError> EditorApp::apply_field_buffers(
       }
       return std::nullopt;
     }
-    if (joint) automation->report_refusal(*failure);
-    else if (!change) main_pending_ = true;
-    error = FieldBufferError{.message = std::move(*failure), .automation = joint,
-                             .no_application = no_application};
+    if (joint)
+      automation->report_refusal(*failure);
+    else if (!change)
+      main_pending_ = true;
+    error = FieldBufferError{
+        .message = std::move(*failure), .automation = joint, .no_application = no_application};
   }
   if (error) error->message.insert(0, "Invalid input: ");
   return error;
@@ -424,15 +433,28 @@ void EditorApp::selection_changed(Fl_Widget *widget) {
     if (index >= session.profiles().profiles.size()) return;
     const auto path = session.profiles().profiles[index].path;
     if (session.has_document() && path == session.document().path()) return;
-    if (!may_leave()) { fill_lists(); return; }
-    if (const auto error = session.open_path(path)) { report(StatusKind::failure, *error); fill_lists(); return; }
-    cooldown_id_.clear(); panel_id_.clear(); binding_index_ = -1;
-    cooldown_groups_shown_ = true; cooldown_groups_driven_ = false;
+    if (!may_leave()) {
+      fill_lists();
+      return;
+    }
+    if (const auto error = session.open_path(path)) {
+      report(StatusKind::failure, *error);
+      fill_lists();
+      return;
+    }
+    cooldown_id_.clear();
+    panel_id_.clear();
+    binding_index_ = -1;
+    cooldown_groups_shown_ = true;
+    cooldown_groups_driven_ = false;
     refresh();
     report(StatusKind::success, profile_loaded_status);
     return;
   }
-  if (!apply_fields()) { fill_lists(); return; }
+  if (!apply_fields()) {
+    fill_lists();
+    return;
+  }
   session.end_text_edit();
   last_field_ = nullptr;
   const auto index = static_cast<std::size_t>(target - 1);
@@ -461,7 +483,10 @@ void EditorApp::selection_changed(Fl_Widget *widget) {
   menus->update();
 }
 bool EditorApp::save(const bool with_automation) {
-  if (!session.has_document()) { report(StatusKind::failure, "No profile is open."); return false; }
+  if (!session.has_document()) {
+    report(StatusKind::failure, "No profile is open.");
+    return false;
+  }
   if (saving_) return false;
   autosave_timer_.cancel();
   saving_ = true;
@@ -477,12 +502,15 @@ bool EditorApp::save(const bool with_automation) {
   }
   session.end_text_edit();
   const auto outcome = session.save([&] {
-    return session.document().bundle().items_upgrade_needed
-        ? confirm_items_profile_upgrade() : confirm_profile_upgrade();
+    return session.document().bundle().items_upgrade_needed ? confirm_items_profile_upgrade()
+                                                            : confirm_profile_upgrade();
   });
   saving_ = false;
   observed_generation_ = session.edit_generation();
-  if (outcome.saved()) { stop_edit_services(); refresh(); }
+  if (outcome.saved()) {
+    stop_edit_services();
+    refresh();
+  }
   report(outcome.kind, outcome.text);
   query_status();
   return outcome.saved();
@@ -490,11 +518,15 @@ bool EditorApp::save(const bool with_automation) {
 void EditorApp::open_first_profile() {
   const auto &store = session.profiles();
   if (!session.has_document() && (!store.profiles.empty() || store.error.empty())) {
-    cooldown_id_.clear(); panel_id_.clear(); binding_index_ = -1;
-    cooldown_groups_shown_ = true; cooldown_groups_driven_ = false;
+    cooldown_id_.clear();
+    panel_id_.clear();
+    binding_index_ = -1;
+    cooldown_groups_shown_ = true;
+    cooldown_groups_driven_ = false;
     if (store.profiles.empty()) session.new_profile();
     // An unreadable profile stays closed; choosing its row says why.
-    else (void)session.open(0);
+    else
+      (void)session.open(0);
   }
   refresh();
 }
@@ -513,9 +545,13 @@ void EditorApp::toggle_profile(const std::size_t row) {
     keep_scroll();
     return;
   }
-  const auto outcome = session.set_enabled(row, !rows[row].profile.enabled, confirm_profile_upgrade);
+  const auto outcome =
+      session.set_enabled(row, !rows[row].profile.enabled, confirm_profile_upgrade);
   // The open profile may hold typed text that is not in the document yet.
-  if (pending_fields()) fill_lists(); else refresh();
+  if (pending_fields())
+    fill_lists();
+  else
+    refresh();
   keep_scroll();
   report(outcome.kind, outcome.text);
   query_status();
@@ -553,7 +589,8 @@ bool EditorApp::may_leave(const bool keeps_automation) {
     session.close_document();
   } else if (pending_fields() || session.has_unsaved_changes()) {
     if (const auto error = session.open_path(session.document().path())) {
-      report(StatusKind::failure, "Could not discard safely: " + *error); return false;
+      report(StatusKind::failure, "Could not discard safely: " + *error);
+      return false;
     }
   }
   if (automation) automation->discard_pending();
@@ -561,7 +598,10 @@ bool EditorApp::may_leave(const bool keeps_automation) {
   return true;
 }
 void EditorApp::changed(const std::optional<std::string> &error) {
-  if (error) { report(StatusKind::failure, "Not changed: " + *error); return; }
+  if (error) {
+    report(StatusKind::failure, "Not changed: " + *error);
+    return;
+  }
   refresh();
   report(StatusKind::information, edit_status(), StatusVoice::silent);
 }

@@ -35,7 +35,8 @@ bool has_color(const Pixels &pixels, const EditorBounds &area, const std::uint32
   return pixels.has(color, area.x, area.x + area.width, area.y, area.y + area.height);
 }
 
-std::optional<int> first_ink_x(const Pixels &pixels, const EditorBounds &area, const std::uint32_t fill) {
+std::optional<int> first_ink_x(const Pixels &pixels, const EditorBounds &area,
+                               const std::uint32_t fill) {
   if (!pixels.valid()) return std::nullopt;
   for (int x = area.x; x < area.x + area.width; ++x)
     for (int y = area.y; y < area.y + area.height; ++y)
@@ -59,7 +60,8 @@ struct RestoreListFixture {
   }
 };
 
-void pointer(kit::ListBrowser &rows, const int event, const int x, const int y, const int wheel = 0) {
+void pointer(kit::ListBrowser &rows, const int event, const int x, const int y,
+             const int wheel = 0) {
   const int old_x = Fl::e_x, old_y = Fl::e_y, old_dx = Fl::e_dx, old_dy = Fl::e_dy;
   Fl::e_x = x;
   Fl::e_y = y;
@@ -95,17 +97,22 @@ void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &
   const auto &appearance = editor::current_editor_style_appearance();
   const auto &overrides = appearance.overrides[static_cast<std::size_t>(rows.appearance_role())];
   const auto text = kit::rgb_of(rows.textcolor());
-  const auto selected_text = contrast ? tokens.on_accent
+  const auto selected_text =
+      contrast ? tokens.on_accent
       : appearance.theme == EditorTheme::system && !overrides.selection && !overrides.text
-          ? kit::rgb_of(fl_contrast(rows.textcolor(), rows.selection_color())) : text;
+          ? kit::rgb_of(fl_contrast(rows.textcolor(), rows.selection_color()))
+          : text;
   const auto tops = rows.row_tops();
   const editor::a11y::RowGeometry &geometry = rows;
   const auto reported = geometry.row_bounds(2, tops);
-  expect(first.height == pitch && hot_row->y == first.y + pitch && plain_row->y == first.y + 2 * pitch &&
-             first.x == rows.x() + kit::metric(Metric::outline), name + " scales the pitch and viewport inset");
+  expect(first.height == pitch && hot_row->y == first.y + pitch &&
+             plain_row->y == first.y + 2 * pitch &&
+             first.x == rows.x() + kit::metric(Metric::outline),
+         name + " scales the pitch and viewport inset");
   expect(reported && reported->y == hot_row->y && reported->height == pitch &&
              reported->x == first.x && reported->width == first.width &&
-             rows.row_at(reported->x, reported->y) == 2 && rows.row_at(reported->x - 1, reported->y) == 0 &&
+             rows.row_at(reported->x, reported->y) == 2 &&
+             rows.row_at(reported->x - 1, reported->y) == 0 &&
              rows.row_at(reported->x + reported->width, reported->y) == 0,
          name + " accessible row edges match hit testing and exclude the border and scrollbar");
 
@@ -118,7 +125,8 @@ void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &
              body.at(first.x + rail - 1, first.y + pitch / 2) == tokens.accent &&
              body.at(first.x + rail, first.y + pitch / 2) == selection,
          name + " selected row paints the selection fill and exact rail width");
-  const auto hover = contrast ? fill : overrides.hover.value_or(ink.state_outline ? fill : tokens.row_hover);
+  const auto hover =
+      contrast ? fill : overrides.hover.value_or(ink.state_outline ? fill : tokens.row_hover);
   expect(body.at(right, hot_row->y + pitch / 2) == hover &&
              body.at(right, hot_row->y) == (ink.state_outline ? tokens.accent : hover) &&
              body.at(right, plain_row->y) == fill,
@@ -131,8 +139,10 @@ void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &
   const int second_x = second_cell + inset;
   // Small glyphs can be entirely antialiased. Check the empty gutter and first
   // em of the label against the row fill; the first column checks the ink role.
-  const auto second_ink = first_ink_x(body, {second_cell, first.y, inset + rows.textsize(), first.height}, selection);
-  expect(second_ink && *second_ink >= second_x, name + " the second column starts at its own inset");
+  const auto second_ink =
+      first_ink_x(body, {second_cell, first.y, inset + rows.textsize(), first.height}, selection);
+  expect(second_ink && *second_ink >= second_x,
+         name + " the second column starts at its own inset");
 
   Fl::focus(&rows);
   const Pixels focused = paint_pixels(window);
@@ -149,7 +159,8 @@ void row_states(PaintWindow &window, kit::ListBrowser &rows, const std::string &
   rows.deactivate();
   const Pixels disabled = paint_pixels(window);
   expect(disabled.at(right, hot_row->y + pitch / 2) == kit::rgb_of(fl_inactive(rows.color())) &&
-             has_color(disabled, label, ink.disabled), name + " the disabled list drops hover and uses its Disabled ink");
+             has_color(disabled, label, ink.disabled),
+         name + " the disabled list drops hover and uses its Disabled ink");
   rows.activate();
   pointer(rows, FL_LEAVE, right, hot_row->y + pitch / 2);
   kit::clear_pointer_state_for_test();
@@ -162,9 +173,12 @@ void scroll_and_refit(PaintWindow &window, kit::ListBrowser &rows) {
   static_cast<void>(paint_pixels(window));
   const auto first = rows.row_bounds(1);
   const auto second = rows.row_bounds(2);
-  if (!expect(first && second && rows.scrollbar.visible(), "wheel fixture shows the vertical scrollbar")) return;
+  if (!expect(first && second && rows.scrollbar.visible(),
+              "wheel fixture shows the vertical scrollbar"))
+    return;
   const auto tokens = editor::current_editor_tokens();
-  const int x = first->x + first->width - kit::metric(Metric::list_text_inset), y = second->y + second->height / 2;
+  const int x = first->x + first->width - kit::metric(Metric::list_text_inset),
+            y = second->y + second->height / 2;
   kit::set_pointer_state_for_test(&rows, nullptr, nullptr);
   pointer(rows, FL_ENTER, x, y);
   pointer(rows, FL_MOUSEWHEEL, x, y, 1);
@@ -173,7 +187,8 @@ void scroll_and_refit(PaintWindow &window, kit::ListBrowser &rows) {
   const auto clipped = rows.row_bounds(2);
   expect(old == kit::metric(Metric::profile_row) && !rows.row_bounds(1) && clipped &&
              clipped->y == first->y && rows.row_at(x, y) == 3 &&
-             after.at(x, y) == tokens.row_hover && after.at(x, first->y + first->height / 2) == tokens.input,
+             after.at(x, y) == tokens.row_hover &&
+             after.at(x, first->y + first->height / 2) == tokens.input,
          "wheel scrolling moves the hover to the new row under a still pointer");
   pointer(rows, FL_LEAVE, x, y);
   kit::clear_pointer_state_for_test();
@@ -192,8 +207,8 @@ void scroll_and_refit(PaintWindow &window, kit::ListBrowser &rows) {
   expect(rows.selected(4) && !rows.selected(3), "refitting never leaves an old row selected");
 }
 
-void dispatch(Fl_Window &window, int event, int x, int y,
-              int key = FL_Button + FL_LEFT_MOUSE, int state = 0) {
+void dispatch(Fl_Window &window, int event, int x, int y, int key = FL_Button + FL_LEFT_MOUSE,
+              int state = 0) {
   const int old_event = Fl::e_number, old_key = Fl::e_keysym, old_original = Fl::e_original_keysym;
   const int old_x = Fl::e_x, old_y = Fl::e_y, old_root_x = Fl::e_x_root, old_root_y = Fl::e_y_root;
   const int old_state = Fl::e_state, old_clicks = Fl::e_clicks, old_length = Fl::e_length;
@@ -223,14 +238,16 @@ void select_rows(PaintWindow &window, kit::ListBrowser &rows, kit::ListBrowser &
     int count{}, row{}, veto{};
     Fl_Callback_Reason reason{};
   } selection;
-  rows.callback([](Fl_Widget *widget, void *data) {
-    auto &browser = *static_cast<kit::ListBrowser *>(widget);
-    auto &state = *static_cast<Selection *>(data);
-    ++state.count;
-    state.row = browser.value();
-    state.reason = Fl::callback_reason();
-    if (state.veto) browser.value(state.veto);
-  }, &selection);
+  rows.callback(
+      [](Fl_Widget *widget, void *data) {
+        auto &browser = *static_cast<kit::ListBrowser *>(widget);
+        auto &state = *static_cast<Selection *>(data);
+        ++state.count;
+        state.row = browser.value();
+        state.reason = Fl::callback_reason();
+        if (state.veto) browser.value(state.veto);
+      },
+      &selection);
   rows.when(FL_WHEN_RELEASE_ALWAYS);
 
   for (int body : {12, 14}) {
@@ -242,10 +259,13 @@ void select_rows(PaintWindow &window, kit::ListBrowser &rows, kit::ListBrowser &
     const auto row = rows.row_bounds(3);
     const auto item = other.row_bounds(1);
     if (!expect(row && item && row->height == kit::metric(Metric::profile_row) &&
-                item->height == kit::metric(Metric::list_row),
-                "scrolled profile and ordinary item rows use their own metrics")) break;
+                    item->height == kit::metric(Metric::list_row),
+                "scrolled profile and ordinary item rows use their own metrics"))
+      break;
     const int x = row->x + row->width / 2, boundary = row->y;
-    const auto press = [&](int y) { dispatch(window, FL_PUSH, x, y, FL_Button + FL_LEFT_MOUSE, FL_BUTTON1); };
+    const auto press = [&](int y) {
+      dispatch(window, FL_PUSH, x, y, FL_Button + FL_LEFT_MOUSE, FL_BUTTON1);
+    };
     selection = {};
     press(boundary - 1);
     dispatch(window, FL_RELEASE, x, boundary - 1);
@@ -294,11 +314,13 @@ void select_rows(PaintWindow &window, kit::ListBrowser &rows, kit::ListBrowser &
 void fltk_kit_list_browser_contracts() {
   layerc::test::require_fltk_editor_window();
   editor::install_editor_style();
-  const layerc::test::EditorTestEnvironment environment("layerc-kit-list", layerc::test::EditorTestScope::widget);
+  const layerc::test::EditorTestEnvironment environment("layerc-kit-list",
+                                                        layerc::test::EditorTestScope::widget);
   editor::EditorApp app;
   PaintWindow window(474, 246, "LayerE list row fixture");
   editor::ContextBrowser rows(16, 16, 442, 128, nullptr, app, editor::EditorMenuContext::profiles);
-  editor::ContextBrowser empty(16, 154, 442, 76, nullptr, app, editor::EditorMenuContext::cooldowns);
+  editor::ContextBrowser empty(16, 154, 442, 76, nullptr, app,
+                               editor::EditorMenuContext::cooldowns);
   const int columns[]{190, 0};
   rows.column_widths(columns);
   rows.add("MM @Rules & windows\tClient build");
@@ -338,7 +360,8 @@ void fltk_kit_list_browser_contracts() {
   rows.vposition(0);
   const Pixels overridden = paint_pixels(window);
   expect(overridden.at(rows.x(), rows.y() + rows.h() / 2) == *sidebar.border &&
-             kit::rgb_of(rows.color()) == *sidebar.fill && kit::rgb_of(empty.color()) == colors.input,
+             kit::rgb_of(rows.color()) == *sidebar.fill &&
+             kit::rgb_of(empty.color()) == colors.input,
          "the sidebar gets its own fill and Border, not the Lists colors");
   row_states(window, rows, "sidebar-override");
   custom.theme = EditorTheme::system;
@@ -348,7 +371,8 @@ void fltk_kit_list_browser_contracts() {
 #ifdef _WIN32
   layerc::platform::set_native_high_contrast_override(true);
   editor::apply_editor_appearance(custom, window);
-  expect(editor::editor_style_contrast_palette().has_value(), "the contrast theme seam reports the palette");
+  expect(editor::editor_style_contrast_palette().has_value(),
+         "the contrast theme seam reports the palette");
   row_states(window, rows, "contrast");
   layerc::platform::set_native_high_contrast_override(false);
 #endif

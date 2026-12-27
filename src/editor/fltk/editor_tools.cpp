@@ -51,12 +51,16 @@ public:
       row.button = new kit::ColorButton(0, 0, 0, metric(Metric::control_height));
       row.button->copy_label(("Choose " + std::string(color_names[i]) + "...").c_str());
       row.field->when(FL_WHEN_CHANGED);
-      row.field->callback([](Fl_Widget *widget, void *data) {
-        static_cast<PanelColorFields *>(widget->parent())->sync(*static_cast<Row *>(data));
-      }, &row);
-      row.button->callback([](Fl_Widget *widget, void *data) {
-        static_cast<PanelColorFields *>(widget->parent())->pick(*static_cast<Row *>(data));
-      }, &row);
+      row.field->callback(
+          [](Fl_Widget *widget, void *data) {
+            static_cast<PanelColorFields *>(widget->parent())->sync(*static_cast<Row *>(data));
+          },
+          &row);
+      row.button->callback(
+          [](Fl_Widget *widget, void *data) {
+            static_cast<PanelColorFields *>(widget->parent())->pick(*static_cast<Row *>(data));
+          },
+          &row);
       sync(row);
     }
     mark_ = new EditorStatusMark(0, 0, 0, 0);
@@ -81,7 +85,8 @@ public:
     const int rows_height = metric(Metric::row_pitch) * (static_cast<int>(rows_.size()) - 1) +
                             metric(Metric::control_height);
     return error_ ? rows_height + metric(Metric::gap_dialog) +
-                       std::max(metric(Metric::status_glyph), kit::wrapped_height(message_->label(), width - message_inset()))
+                        std::max(metric(Metric::status_glyph),
+                                 kit::wrapped_height(message_->label(), width - message_inset()))
                   : rows_height;
   }
   void resize(int x, int y, int w, int h) override {
@@ -112,8 +117,9 @@ public:
       const auto color = parse_rgb(row.field->value());
       if (!color) {
         error_ = row.index;
-        message_->copy_label((std::string(color_names[row.index]) +
-                              " must be #RRGGBB; nothing was changed.").c_str());
+        message_->copy_label(
+            (std::string(color_names[row.index]) + " must be #RRGGBB; nothing was changed.")
+                .c_str());
         mark_->show();
         message_->show();
         row.field->take_focus();
@@ -134,14 +140,17 @@ private:
     kit::RowLabel *label{};
     kit::ColorButton *button{};
   };
-  struct Columns { int label, hex, button; };
+  struct Columns {
+    int label, hex, button;
+  };
 
   [[nodiscard]] Columns columns() const {
     Columns widths{0, metric(Metric::color_hex_width), metric(Metric::button_min_width)};
     for (const auto &row : rows_) {
       widths.label = std::max(widths.label, kit::text_width(row.label->label()));
       const int text = kit::text_width(row.button->label());
-      widths.button = std::max(widths.button, text + kit::color_button_label_padding(metric(Metric::control_height)));
+      widths.button = std::max(
+          widths.button, text + kit::color_button_label_padding(metric(Metric::control_height)));
     }
     const auto &field = *rows_.front().field;
     fl_font(field.textfont(), kit::body());
@@ -150,11 +159,14 @@ private:
     widths.hex = std::max(widths.hex, hex);
     return widths;
   }
-  [[nodiscard]] static int message_inset() { return metric(Metric::status_glyph) + metric(Metric::gap_dialog); }
+  [[nodiscard]] static int message_inset() {
+    return metric(Metric::status_glyph) + metric(Metric::gap_dialog);
+  }
 
   void sync(const Row &row) {
     const auto color = parse_rgb(row.field->value());
-    kit::set_color_button(*row.button, color_names[row.index], color.value_or(current_editor_tokens().disabled));
+    kit::set_color_button(*row.button, color_names[row.index],
+                          color.value_or(current_editor_tokens().disabled));
     if (color && error_ == row.index) {
       error_.reset();
       message_->label(nullptr);
@@ -166,10 +178,13 @@ private:
   void pick(const Row &row) {
     auto colors = original_.values;
     for (const auto &other : rows_)
-      colors[other.index] = parse_rgb(other.field->value()).value_or(
-          other.index == row.index ? current_editor_tokens().disabled : colors[other.index]);
-    const auto choice = overlay_color_choice({colors[0], colors[1], colors[2], colors[3], show_text_},
-                                              static_cast<OverlayColorPart>(row.index), location_);
+      colors[other.index] =
+          parse_rgb(other.field->value())
+              .value_or(other.index == row.index ? current_editor_tokens().disabled
+                                                 : colors[other.index]);
+    const auto choice =
+        overlay_color_choice({colors[0], colors[1], colors[2], colors[3], show_text_},
+                             static_cast<OverlayColorPart>(row.index), location_);
     if (const auto color = choose_color(*row.button, choice)) {
       row.field->value(format_rgb(*color).c_str());
       sync(row);
@@ -189,7 +204,7 @@ private:
 } // namespace
 
 std::optional<PanelColorValues> edit_panel_colors(Fl_Window &owner, const PanelColorValues &current,
-                                                 std::string location, const bool show_text) {
+                                                  std::string location, const bool show_text) {
   kit::DialogWindow dialog(1, 1, "Panel colors — LayerE");
   std::optional<kit::DialogFrame> frame;
   auto &fields = *new PanelColorFields(current, location, show_text, [&] {
@@ -205,18 +220,24 @@ std::optional<PanelColorValues> edit_panel_colors(Fl_Window &owner, const PanelC
   dialog.end();
   primary_button(ok);
   dialog.dialog_actions(ok, cancel);
-  struct Accept { PanelColorFields &fields; std::optional<PanelColorValues> colors; } result{fields, {}};
-  ok.callback([](Fl_Widget *widget, void *data) {
-    auto &state = *static_cast<Accept *>(data);
-    if ((state.colors = state.fields.accept())) widget->window()->hide();
-  }, &result);
+  struct Accept {
+    PanelColorFields &fields;
+    std::optional<PanelColorValues> colors;
+  } result{fields, {}};
+  ok.callback(
+      [](Fl_Widget *widget, void *data) {
+        auto &state = *static_cast<Accept *>(data);
+        if ((state.colors = state.fields.accept())) widget->window()->hide();
+      },
+      &result);
   cancel.callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
   dialog.callback([](Fl_Widget *widget, void *) { widget->hide(); });
   dialog.set_modal();
   dialog.screen_num(owner.screen_num());
   dialog.position(owner.x(), owner.y());
   frame.emplace(dialog, fields, buttons, 0, 0, kit::DialogSizing::fixed);
-  dialog.position(owner.x() + (owner.w() - dialog.w()) / 2, owner.y() + (owner.h() - dialog.h()) / 2);
+  dialog.position(owner.x() + (owner.w() - dialog.w()) / 2,
+                  owner.y() + (owner.h() - dialog.h()) / 2);
   frame->place();
   apply_editor_window_appearance(dialog);
   dialog.show();
@@ -225,7 +246,6 @@ std::optional<PanelColorValues> edit_panel_colors(Fl_Window &owner, const PanelC
   while (dialog.shown()) Fl::wait();
   return result.colors;
 }
-
 
 void EditorApp::load_appearance(std::optional<AppearanceLoad> startup_appearance) {
   auto loaded = startup_appearance ? std::move(*startup_appearance) : load_platform_appearance();
@@ -236,19 +256,24 @@ void EditorApp::load_appearance(std::optional<AppearanceLoad> startup_appearance
   fit_main();
 }
 
-
 void EditorApp::refresh_desktop_appearance() {
   reapply_editor_desktop_appearance(window, profiles, preview);
 }
 
 void EditorApp::open_profiles_folder() {
   const auto directory = session.directory();
-  if (directory.empty()) { report(StatusKind::failure, profile_directory_unavailable_reason()); return; }
-  if (opener_.running()) { report(StatusKind::information, "The file manager is still starting."); return; }
+  if (directory.empty()) {
+    report(StatusKind::failure, profile_directory_unavailable_reason());
+    return;
+  }
+  if (opener_.running()) {
+    report(StatusKind::information, "The file manager is still starting.");
+    return;
+  }
   const auto path = platform::path_to_utf8(directory).value_or("(path unavailable)");
   if (!(start_folder_for_test_ ? start_folder_for_test_(directory) : opener_.start(directory))) {
     report(StatusKind::failure, "Could not start " + std::string(folder_opener_name()) +
-           "; the profiles folder is " + path);
+                                    "; the profiles folder is " + path);
     return;
   }
   opener_path_ = path;
@@ -259,16 +284,21 @@ void EditorApp::open_profiles_folder() {
 void EditorApp::opener_tick() {
   if (!opener_.running()) return;
   const auto exit = opener_.poll();
-  if (!exit) { opener_timer_.start(std::chrono::milliseconds{100}); return; }
+  if (!exit) {
+    opener_timer_.start(std::chrono::milliseconds{100});
+    return;
+  }
   if (exit->accepted_without_process)
-    report(StatusKind::information, std::string(folder_opener_name()) +
-           " accepted the folder request, but no process exit status is available: " + opener_path_);
+    report(StatusKind::information,
+           std::string(folder_opener_name()) +
+               " accepted the folder request, but no process exit status is available: " +
+               opener_path_);
   else if (!exit->code || *exit->code != 0)
-    report(StatusKind::failure, std::string(folder_opener_name()) +
-           " could not open the profiles folder (" +
-           (exit->code ? "exit " + std::to_string(*exit->code)
-                       : std::string("no exit status")) +
-           "); it is " + opener_path_);
+    report(
+        StatusKind::failure,
+        std::string(folder_opener_name()) + " could not open the profiles folder (" +
+            (exit->code ? "exit " + std::to_string(*exit->code) : std::string("no exit status")) +
+            "); it is " + opener_path_);
   else
     report(StatusKind::success, "Opened the profiles folder: " + opener_path_);
 }

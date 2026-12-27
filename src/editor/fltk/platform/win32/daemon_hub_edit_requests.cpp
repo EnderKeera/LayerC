@@ -8,9 +8,9 @@ using daemon_hub_detail::start_worker_locked;
 // Queues one edit command, starting the worker on first demand. The caller
 // holds lifecycle_mutex and mutex. Returns the reason the link cannot take
 // it, if any.
-std::optional<std::string> enqueue_edit_locked(
-    const std::shared_ptr<DaemonHub::State> &state,
-    const DaemonHubEnvironment &environment, HubEditCommand command) {
+std::optional<std::string> enqueue_edit_locked(const std::shared_ptr<DaemonHub::State> &state,
+                                               const DaemonHubEnvironment &environment,
+                                               HubEditCommand command) {
   if (auto failure = start_worker_locked(state, environment)) return failure;
   state->edit_commands.push_back(std::move(command));
   const auto &queued = state->edit_commands.back();
@@ -19,8 +19,7 @@ std::optional<std::string> enqueue_edit_locked(
     state->edit_commands.pop_back();
     return "The LayerD link wake event failed.";
   }
-  if (queued.kind == HubEditCommand::Kind::direct_drag && queued.flag)
-    ++state->drag_enable_seq;
+  if (queued.kind == HubEditCommand::Kind::direct_drag && queued.flag) ++state->drag_enable_seq;
   return std::nullopt;
 }
 
@@ -51,8 +50,7 @@ void send_edit(const std::shared_ptr<DaemonHub::State> &state,
 
 } // namespace
 
-std::uint64_t DaemonHub::begin_edit(const std::uint64_t window,
-                                    OnWindowEditBegin payload) {
+std::uint64_t DaemonHub::begin_edit(const std::uint64_t window, OnWindowEditBegin payload) {
   std::function<void()> listener;
   std::uint64_t id{};
   {
@@ -61,10 +59,11 @@ std::uint64_t DaemonHub::begin_edit(const std::uint64_t window,
     id = ++state_->next_edit_id;
     state_->edit_current = id;
     state_->edit_events.clear();
-    auto failure = enqueue_edit_locked(
-        state_, environment_,
-        {.kind = HubEditCommand::Kind::begin, .id = id, .window = window,
-         .payload = std::move(payload)});
+    auto failure = enqueue_edit_locked(state_, environment_,
+                                       {.kind = HubEditCommand::Kind::begin,
+                                        .id = id,
+                                        .window = window,
+                                        .payload = std::move(payload)});
     if (!failure) return id;
     listener = fail_edit_locked(*state_, std::move(*failure));
   }
@@ -72,8 +71,7 @@ std::uint64_t DaemonHub::begin_edit(const std::uint64_t window,
   return id;
 }
 
-void DaemonHub::edit_live_profile(const std::uint64_t session,
-                                  std::string profile_json) {
+void DaemonHub::edit_live_profile(const std::uint64_t session, std::string profile_json) {
   {
     // Consecutive documents coalesce: only the newest is sent.
     std::lock_guard lock(state_->mutex);
@@ -90,10 +88,13 @@ void DaemonHub::edit_live_profile(const std::uint64_t session,
   send_edit(state_, environment_, std::move(command));
 }
 
-void DaemonHub::edit_anchor(const std::uint64_t session, std::string panel_id,
-                            const double x, const double y, const bool final) {
-  HubEditCommand command{.kind = HubEditCommand::Kind::anchor, .id = session,
-                         .panel_id = std::move(panel_id), .x = x, .y = y,
+void DaemonHub::edit_anchor(const std::uint64_t session, std::string panel_id, const double x,
+                            const double y, const bool final) {
+  HubEditCommand command{.kind = HubEditCommand::Kind::anchor,
+                         .id = session,
+                         .panel_id = std::move(panel_id),
+                         .x = x,
+                         .y = y,
                          .flag = final};
   {
     // An unsent drag position of the same bar is replaced by the newer one.
@@ -111,9 +112,9 @@ void DaemonHub::edit_anchor(const std::uint64_t session, std::string panel_id,
 }
 
 void DaemonHub::edit_select_panel(const std::uint64_t session, std::string panel_id) {
-  send_edit(state_, environment_,
-            {.kind = HubEditCommand::Kind::select_panel, .id = session,
-             .panel_id = std::move(panel_id)});
+  send_edit(
+      state_, environment_,
+      {.kind = HubEditCommand::Kind::select_panel, .id = session, .panel_id = std::move(panel_id)});
 }
 
 void DaemonHub::edit_direct_drag(const std::uint64_t session, const bool enabled) {
@@ -130,7 +131,7 @@ void DaemonHub::end_edit(const std::uint64_t session, const bool notify) noexcep
     state_->edit_events.clear();
     try {
       if (!enqueue_edit_locked(state_, environment_,
-                              {.kind = HubEditCommand::Kind::end, .id = session, .flag = notify}))
+                               {.kind = HubEditCommand::Kind::end, .id = session, .flag = notify}))
         return;
     } catch (...) {
     }

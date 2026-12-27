@@ -46,6 +46,7 @@ public:
   Fixture()
       : temp_("layerc-editor-items", layerc::test::EditorTestScope::widget,
               "item tests use a private control namespace") {}
+
 private:
   layerc::test::EditorTestEnvironment temp_;
 };
@@ -75,7 +76,8 @@ T &required(Fl_Group &group, const std::string &label) {
 }
 void choose(Fl_Group &group, const std::string &label, const int value) {
   auto &choice = required<Fl_Choice>(group, label);
-  choice.value(value); choice.do_callback();
+  choice.value(value);
+  choice.do_callback();
 }
 void click(Fl_Group &group, const std::string &label) {
   required<Fl_Button>(group, label).do_callback();
@@ -89,6 +91,7 @@ public:
   }
   ~ModalReply() { Fl::remove_timeout(tick, this); }
   [[nodiscard]] bool delivered() const { return position_ == steps_.size(); }
+
 private:
   static void tick(void *data) {
     auto &self = *static_cast<ModalReply *>(data);
@@ -101,7 +104,8 @@ private:
         }
         return;
       }
-    } else if (++self.attempts_ >= 100) return;
+    } else if (++self.attempts_ >= 100)
+      return;
     Fl::add_timeout(.001, tick, &self);
   }
   std::vector<Step> steps_;
@@ -113,38 +117,46 @@ void setup(editor::EditorApp &app) {
   app.build();
   editor::EditorAppTestAccess::window(app).show();
   app.command(editor::EditorCommand::new_profile);
-  expect(!app.session.edit_items([](auto &profile, auto &automation)
-      -> std::optional<std::string> {
+  expect(!app.session.edit_items([](auto &profile, auto &automation) -> std::optional<std::string> {
     profile.game.executable_name = "items-fixture.exe";
     profile.cooldowns.front().active_duration = core::Milliseconds(2000);
     profile.panels.front().cooldown_ids = {profile.cooldowns.front().id};
     core::AutomationProfile graph;
     graph.profile_id = profile.id;
-    graph.variables = {
-        {.id = "count", .type = core::AutomationValueType::integer,
-         .default_value = core::AutomationValue(std::int64_t{5}), .persistent = false},
-        {.id = "flag", .type = core::AutomationValueType::boolean,
-         .default_value = core::AutomationValue(true), .persistent = false},
-        {.id = "ratio", .type = core::AutomationValueType::number,
-         .default_value = core::AutomationValue(1.5), .persistent = false},
-        {.id = "title", .type = core::AutomationValueType::string,
-         .default_value = core::AutomationValue(std::string("ignored")),
-         .persistent = false}};
+    graph.variables = {{.id = "count",
+                        .type = core::AutomationValueType::integer,
+                        .default_value = core::AutomationValue(std::int64_t{5}),
+                        .persistent = false},
+                       {.id = "flag",
+                        .type = core::AutomationValueType::boolean,
+                        .default_value = core::AutomationValue(true),
+                        .persistent = false},
+                       {.id = "ratio",
+                        .type = core::AutomationValueType::number,
+                        .default_value = core::AutomationValue(1.5),
+                        .persistent = false},
+                       {.id = "title",
+                        .type = core::AutomationValueType::string,
+                        .default_value = core::AutomationValue(std::string("ignored")),
+                        .persistent = false}};
     core::AutomationAction action;
     action.kind = core::AutomationActionKind::create_timer;
     action.target = "cast";
-    action.value = core::expr::literal(
-        core::AutomationValue(core::DurationValue{core::Milliseconds(5000)}));
+    action.value =
+        core::expr::literal(core::AutomationValue(core::DurationValue{core::Milliseconds(5000)}));
     core::AutomationRule rule;
-    rule.id = "start"; rule.event = core::AutomationEventKind::session_started;
+    rule.id = "start";
+    rule.event = core::AutomationEventKind::session_started;
     rule.actions.push_back(std::move(action));
     core::AutomationDefinition definition;
-    definition.id = "startup"; definition.name = "Startup";
+    definition.id = "startup";
+    definition.name = "Startup";
     definition.rules.push_back(std::move(rule));
     graph.automations.push_back(std::move(definition));
     automation = std::move(graph);
     return std::nullopt;
-  }), "item fixture installs one validated base/module transaction");
+  }),
+         "item fixture installs one validated base/module transaction");
   app.refresh();
   editor::EditorAppTestAccess::show_page(app, editor::EditorAppTestAccess::panel_tab(app));
   Fl::check();
@@ -164,11 +176,13 @@ void populate_opaque_rows(editor::EditorApp &app, const std::size_t count) {
     using Value = core::json::Value;
     auto &target = candidate.panels.front();
     core::OverlayItem row;
-    row.content = core::OpaqueOverlayItem{Value(Value::Object{{"kind", Value(std::string("future"))}})};
+    row.content =
+        core::OpaqueOverlayItem{Value(Value::Object{{"kind", Value(std::string("future"))}})};
     target.items.emplace(count, row);
     target.cooldown_ids.clear();
     return std::nullopt;
-  }), "seed the opaque panel rows");
+  }),
+         "seed the opaque panel rows");
   app.refresh();
 }
 const core::Panel &panel(const editor::EditorApp &app) {
@@ -189,8 +203,11 @@ void profile_identity_and_browse() {
   auto *id = Access::profile_id(app);
   auto *browse = Access::browse_application(app);
   auto *status = Access::status(app);
-  if (!expect(id && status && app.session.has_document(), "profile controls and document exist")) return;
-  const auto accepted = [&]() -> const core::GameProfile & { return app.session.document().profile(); };
+  if (!expect(id && status && app.session.has_document(), "profile controls and document exist"))
+    return;
+  const auto accepted = [&]() -> const core::GameProfile & {
+    return app.session.document().profile();
+  };
   if constexpr (!editor::windows_editor_keys) {
     expect(id->readonly() && std::string_view(id->label()) == "Profile ID (read-only)" && !browse,
            "Linux keeps read-only Profile ID and no Browse button");
@@ -202,21 +219,29 @@ void profile_identity_and_browse() {
   }
   expect(!id->readonly() && std::string_view(id->label()) == "Profile ID",
          "Windows shows an editable Profile ID");
-  id->value("new"); id->do_callback();
-  id->value("new-id"); id->do_callback();
-  expect(accepted().id == "new-id" && app.session.can_undo(), "accepted ID typing edits the document");
+  id->value("new");
+  id->do_callback();
+  id->value("new-id");
+  id->do_callback();
+  expect(accepted().id == "new-id" && app.session.can_undo(),
+         "accepted ID typing edits the document");
   app.command(editor::EditorCommand::undo);
   expect(accepted().id == profile.id && id->value() == std::string_view(profile.id) &&
-             !app.session.can_undo(), "one Undo restores the ID and field");
+             !app.session.can_undo(),
+         "one Undo restores the ID and field");
   app.command(editor::EditorCommand::redo);
   expect(accepted().id == "new-id" && id->value() == std::string_view("new-id"),
          "Redo restores the ID and field");
-  id->value(""); id->do_callback();
-  expect(accepted().id == "new-id" && std::string_view(status->value()).starts_with("Invalid input: $.id:"),
+  id->value("");
+  id->do_callback();
+  expect(accepted().id == "new-id" &&
+             std::string_view(status->value()).starts_with("Invalid input: $.id:"),
          "empty ID is refused with the ID validation status");
-  id->value("new-id"); id->do_callback();
+  id->value("new-id");
+  id->do_callback();
   expect(app.save() && app.session.document().path() == path && !app.session.open_path(path) &&
-             accepted().id == "new-id", "Save and reopen preserve the new ID using the same file");
+             accepted().id == "new-id",
+         "Save and reopen preserve the new ID using the same file");
   app.refresh();
 
   constexpr std::string_view tip = "Choose the game's .exe file";
@@ -239,18 +264,23 @@ void profile_identity_and_browse() {
          "a nonexistent selection changes nothing");
   expect(std::ofstream(application).good(), "create a disposable application file");
   browse->do_callback();
-  expect(accepted().game.executable_name == "another.exe" && accepted().game.executable_path.empty() &&
+  expect(accepted().game.executable_name == "another.exe" &&
+             accepted().game.executable_path.empty() &&
              std::string_view(application_field->value()) == "another.exe" &&
              std::string_view(status->value()) == "Application set to another.exe.",
          "Browse without exact matching sets only the executable name and reports it");
   app.command(editor::EditorCommand::undo);
   expect(accepted().game == profile.game, "one Undo restores the original executable");
-  path_field->value(1); application_field->value("C:\\Games\\fixture.exe"); path_field->do_callback();
+  path_field->value(1);
+  application_field->value("C:\\Games\\fixture.exe");
+  path_field->do_callback();
   const auto before_browse = accepted().game;
   browse->do_callback();
-  expect(accepted().game.executable_name == "another.exe" && accepted().game.executable_path == *chosen &&
+  expect(accepted().game.executable_name == "another.exe" &&
+             accepted().game.executable_path == *chosen &&
              std::string_view(application_field->value()) == std::string_view(*chosen) &&
-             application_field->tooltip() && std::string_view(application_field->tooltip()) == "Matches exactly " + *chosen,
+             application_field->tooltip() &&
+             std::string_view(application_field->tooltip()) == "Matches exactly " + *chosen,
          "Browse replaces the exact match and refreshes its description");
   app.command(editor::EditorCommand::undo);
   expect(accepted().game == before_browse, "one Undo restores both application fields");
@@ -259,17 +289,21 @@ void profile_identity_and_browse() {
   expect(app.session.is_draft() && accepted().game.executable_name.empty(),
          "a newly created draft has no application yet");
   browse->do_callback();
-  expect(accepted().game.executable_name == "another.exe" && accepted().game.executable_path.empty(),
+  expect(accepted().game.executable_name == "another.exe" &&
+             accepted().game.executable_path.empty(),
          "Browse can supply the first application on a new draft");
   if (!expect(!app.session.edit([](auto &value) { value.game.global = true; }),
-              "set global matching on the draft")) return;
+              "set global matching on the draft"))
+    return;
   app.refresh();
   browse->do_callback();
   expect(!accepted().game.global, "Browse changes a global profile to application matching");
   if (!expect(!app.session.edit([&](auto &value) {
         value.game.global = true;
         value.game.executable_path = *chosen;
-      }), "seed a global profile with an exact path")) return;
+      }),
+              "seed a global profile with an exact path"))
+    return;
   app.refresh();
   browse->do_callback();
   expect(!accepted().game.global && accepted().game.executable_path == *chosen,
@@ -319,14 +353,14 @@ void panel_items_fit_their_fields() {
   };
   constexpr std::array action_labels{"Add...", "Edit...", "Remove", "Move up", "Move down"};
   for (const auto &metrics : passes) {
-    const std::string at = " at text size " + std::to_string(metrics.normal_size) +
-                           " and scale " + std::to_string(metrics.scale);
+    const std::string at = " at text size " + std::to_string(metrics.normal_size) + " and scale " +
+                           std::to_string(metrics.scale);
     Scales scales;
     const int count = Fl::screen_count();
-    for (int screen = 0; screen < count; ++screen)
-      scales.saved.push_back(Fl::screen_scale(screen));
+    for (int screen = 0; screen < count; ++screen) scales.saved.push_back(Fl::screen_scale(screen));
     scales.apply(metrics.scale);
-    expect(count > 0 && scales.matches(metrics.scale), "the requested scale is applied on every screen" + at);
+    expect(count > 0 && scales.matches(metrics.scale),
+           "the requested scale is applied on every screen" + at);
 
     Fixture fixture;
     editor::EditorApp app;
@@ -335,7 +369,8 @@ void panel_items_fit_their_fields() {
     FL_NORMAL_SIZE = base;
     auto *list = Access::items(app);
     if (!expect(list && list->parent() && list->parent()->parent(),
-                "the item list sits in its group" + at)) return;
+                "the item list sits in its group" + at))
+      return;
     Fl_Group &group = *list->parent();
     auto *profiles = Access::profiles(app);
     const auto *heading = group.child(0);
@@ -366,29 +401,27 @@ void panel_items_fit_their_fields() {
     if (content != nullptr)
       for (int index = 0; index < content->children(); ++index) {
         const Fl_Widget *child = content->child(index);
-        laid_bottom = std::max(laid_bottom,
-                               child->y() + child->h() -
-                                   (content->y() - content->yposition()));
+        laid_bottom =
+            std::max(laid_bottom, child->y() + child->h() - (content->y() - content->yposition()));
       }
     const bool scrolls = content != nullptr && laid_bottom > content->h();
-    const int group_rel_x = content != nullptr
-                                ? group.x() - (content->x() - content->xposition())
-                                : group.x();
-    const int group_rel_bottom =
-        content != nullptr ? group.y() + group.h() -
-                                 (content->y() - content->yposition())
-                           : group.y() + group.h();
-    const bool inside_window =
-        group.window() != nullptr && inside(*group.window(), group);
-    const bool in_scroll_range =
-        content != nullptr && group_rel_x >= content->x() &&
-        group_rel_x + group.w() <= content->x() + content->w() &&
-        group_rel_bottom <= laid_bottom;
+    const int group_rel_x =
+        content != nullptr ? group.x() - (content->x() - content->xposition()) : group.x();
+    const int group_rel_bottom = content != nullptr
+                                     ? group.y() + group.h() - (content->y() - content->yposition())
+                                     : group.y() + group.h();
+    const bool inside_window = group.window() != nullptr && inside(*group.window(), group);
+    const bool in_scroll_range = content != nullptr && group_rel_x >= content->x() &&
+                                 group_rel_x + group.w() <= content->x() + content->w() &&
+                                 group_rel_bottom <= laid_bottom;
     expect(scrolls ? in_scroll_range : inside_window,
            scrolls ? "the item group lies in the content scroll range (horizontally "
-                     "inside the viewport) when the content scrolls" + at
+                     "inside the viewport) when the content scrolls" +
+                         at
                    : "the item group stays in the window" + at);
-    struct Box { int x, y, w, h; };
+    struct Box {
+      int x, y, w, h;
+    };
     const auto arranged = [&](const std::string &when) {
       std::vector<Box> boxes;
       bool contained = true;
@@ -404,7 +437,8 @@ void panel_items_fit_their_fields() {
         for (std::size_t second = first + 1; second < boxes.size(); ++second) {
           const auto &a = boxes[first];
           const auto &b = boxes[second];
-          const bool clear = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+          const bool clear =
+              a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
           apart = apart && clear;
           if (!clear)
             std::fprintf(stderr, "items overlap: %d,%d %dx%d vs %d,%d %dx%d\n", a.x, a.y, a.w, a.h,
@@ -462,7 +496,7 @@ void disabled_action_reasons() {
   using Access = editor::EditorAppTestAccess;
   const auto reason = [](Fl_Button &button, const std::string_view text) {
     return !button.active() && button.tooltip() && button.tooltip() == text &&
-        editor::a11y::description({&button, editor::a11y::TargetKind::widget}) == text;
+           editor::a11y::description({&button, editor::a11y::TargetKind::widget}) == text;
   };
   const auto shows = [](Fl_Box &line, const std::string_view text) {
     return line.visible() && line.label() && line.label() == text;
@@ -479,15 +513,14 @@ void disabled_action_reasons() {
          "second cooldown clears every reason and enables Remove");
   constexpr std::string_view last = "A panel needs at least one item.";
   const std::string opaque = "This item kind is kept as it is and can't be edited here.";
-  const std::string full = "A panel holds at most " +
-      std::to_string(core::max_overlay_items_per_panel) + " items.";
+  const std::string full =
+      "A panel holds at most " + std::to_string(core::max_overlay_items_per_panel) + " items.";
   auto *line = Access::item_reason(app);
   auto *remove = Access::remove_item(app);
   auto *edit = Access::edit_item(app);
   auto *add = Access::add_item(app);
   if (!expect(line && remove && edit && add, "panel item actions and reason exist")) return;
-  expect(reason(*remove, last) && shows(*line, last),
-         "last panel item cannot be removed");
+  expect(reason(*remove, last) && shows(*line, last), "last panel item cannot be removed");
   const auto populate = [&](const std::size_t count) { populate_opaque_rows(app, count); };
   // Adding the cooldown selected its own panel; the rows go to the first one.
   Access::panels(app)->value(1);
@@ -497,7 +530,8 @@ void disabled_action_reasons() {
              shows(*line, opaque + " " + std::string(last)),
          "opaque last item shows Edit and Remove reasons side by side in one line");
   populate(core::max_overlay_items_per_panel);
-  expect(reason(*add, full) && reason(*edit, opaque) && remove->active() && shows(*line, full + " " + opaque),
+  expect(reason(*add, full) && reason(*edit, opaque) && remove->active() &&
+             shows(*line, full + " " + opaque),
          "full panel shows Add and Edit reasons in order and permits Remove");
   Access::window(app).hide();
 }
@@ -517,11 +551,12 @@ void linux_editor_typed_item_controls() {
     required<Fl_Input>(dialog, "Counter maximum (optional)").value("8");
     choose(dialog, "Counter display", 1);
     auto &custom = required<Fl_Check_Button>(dialog, "Custom label");
-    custom.value(1); custom.do_callback();
+    custom.value(1);
+    custom.do_callback();
     required<Fl_Input>(dialog, "Item label").value("Charges / Δ & pips");
   });
   expect(panel(app).items && panel(app).items->size() == 2 &&
-         std::holds_alternative<core::CounterItem>(panel(app).items->back().content),
+             std::holds_alternative<core::CounterItem>(panel(app).items->back().content),
          "adding a counter promotes the legacy row exactly once");
   const auto legacy_id = panel(app).items->front().id;
   const auto counter_id = panel(app).items->back().id;
@@ -529,29 +564,28 @@ void linux_editor_typed_item_controls() {
          "persisted typed rows use stable explicit IDs");
   const auto counter = std::get<core::CounterItem>(panel(app).items->back().content);
   expect(counter.variable == "count" && counter.max == 8 &&
-         counter.display == core::CounterDisplay::pips &&
-         panel(app).items->back().label == "Charges / Δ & pips",
+             counter.display == core::CounterDisplay::pips &&
+             panel(app).items->back().label == "Charges / Δ & pips",
          "counter source, maximum, display and authored label reach the document");
-  add(app, 4, [](Fl_Group &dialog) {
-    required<Fl_Input>(dialog, "Flash Hz (0 = off)").value("2");
-  });
+  add(app, 4,
+      [](Fl_Group &dialog) { required<Fl_Input>(dialog, "Flash Hz (0 = off)").value("2"); });
   add(app, 2);
   add(app, 1);
-  expect(panel(app).items->size() == 5 &&
-         std::get<core::IndicatorItem>((*panel(app).items)[2].content).flash_hz == 2.0 &&
-         std::holds_alternative<core::CooldownActiveTimerItem>((*panel(app).items)[3].content) &&
-         std::get<core::AutomationTimerItem>((*panel(app).items)[4].content).timer_id == "cast",
-         "indicator and both timer sources are editable from the real controls");
+  expect(
+      panel(app).items->size() == 5 &&
+          std::get<core::IndicatorItem>((*panel(app).items)[2].content).flash_hz == 2.0 &&
+          std::holds_alternative<core::CooldownActiveTimerItem>((*panel(app).items)[3].content) &&
+          std::get<core::AutomationTimerItem>((*panel(app).items)[4].content).timer_id == "cast",
+      "indicator and both timer sources are editable from the real controls");
 
   editor::EditorAppTestAccess::items(app)->value(2);
   editor::EditorAppTestAccess::items(app)->do_callback();
   editor::EditorAppTestAccess::item_up(app)->do_callback();
-  expect(panel(app).items->front().id == counter_id &&
-         (*panel(app).items)[1].id == legacy_id,
+  expect(panel(app).items->front().id == counter_id && (*panel(app).items)[1].id == legacy_id,
          "moving a row preserves all item identities");
   app.command(editor::EditorCommand::undo);
-  expect(panel(app).items->front().id == legacy_id &&
-         (*panel(app).items)[1].id == counter_id, "one Undo restores the row order");
+  expect(panel(app).items->front().id == legacy_id && (*panel(app).items)[1].id == counter_id,
+         "one Undo restores the row order");
   app.command(editor::EditorCommand::redo);
   expect(panel(app).items->front().id == counter_id, "one Redo reapplies row order");
 
@@ -569,16 +603,17 @@ void linux_editor_typed_item_controls() {
   }
   bool refused = false;
   {
-    ModalReply invalid({
-      [](Fl_Group &dialog) {
-        choose(dialog, "Item type", 4);
-        required<Fl_Input>(dialog, "Flash Hz (0 = off)").value("5");
-        click(dialog, "Add item");
-      },
-      [&](Fl_Group &dialog) {
-        refused = field<Fl_Box>(dialog, "Flash Hz must be 0 (off), or between 0.5 and 3.") != nullptr;
-        click(dialog, "Cancel");
-      }});
+    ModalReply invalid(
+        {[](Fl_Group &dialog) {
+           choose(dialog, "Item type", 4);
+           required<Fl_Input>(dialog, "Flash Hz (0 = off)").value("5");
+           click(dialog, "Add item");
+         },
+         [&](Fl_Group &dialog) {
+           refused =
+               field<Fl_Box>(dialog, "Flash Hz must be 0 (off), or between 0.5 and 3.") != nullptr;
+           click(dialog, "Cancel");
+         }});
     editor::EditorAppTestAccess::add_item(app)->do_callback();
     expect(invalid.delivered() && refused && *panel(app).items == before,
            "out-of-range flash leaves the modal open and changes no document data");
@@ -616,17 +651,15 @@ void linux_editor_typed_item_controls() {
     inherit.do_callback();
   });
   expect(panel(app).items->size() == before.size() + 1 &&
-         panel(app).items->back().color == panel(app).bar.fill_color &&
-         app.session.document().automation()->automations.size() ==
-             automation_before->automations.size() + 1,
+             panel(app).items->back().color == panel(app).bar.fill_color &&
+             app.session.document().automation()->automations.size() ==
+                 automation_before->automations.size() + 1,
          "timer preset adds its item and automation in the same edit");
   app.command(editor::EditorCommand::undo);
-  expect(*panel(app).items == before &&
-         app.session.document().automation() == automation_before,
+  expect(*panel(app).items == before && app.session.document().automation() == automation_before,
          "one Undo atomically removes the preset item and its complete automation");
   app.command(editor::EditorCommand::redo);
-  expect(panel(app).items->size() == before.size() + 1,
-         "one Redo atomically restores the preset");
+  expect(panel(app).items->size() == before.size() + 1, "one Redo atomically restores the preset");
 
   {
     const auto last = editor::EditorAppTestAccess::items(app)->size();
@@ -646,9 +679,11 @@ void linux_editor_typed_item_controls() {
     expect(!app.session.edit_items([&](auto &profile, auto &) -> std::optional<std::string> {
       profile.panels.front().bar.fill_color = changed;
       return std::nullopt;
-    }), "change the panel fill");
+    }),
+           "change the panel fill");
     const auto preview = editor::EditorAppTestAccess::preview_panel(app, panel(app));
-    expect(!preview.presentation.items.empty() && preview.presentation.items.back().color == changed,
+    expect(!preview.presentation.items.empty() &&
+               preview.presentation.items.back().color == changed,
            "an inherited timer follows the new fill");
     app.command(editor::EditorCommand::undo);
     app.command(editor::EditorCommand::undo);
@@ -663,8 +698,7 @@ void linux_editor_typed_item_controls() {
     editor::EditorAppTestAccess::remove_item(app)->do_callback();
     expect(cancel.delivered() && panel(app).items->size() == before.size() + 1 &&
                app.session.document().profile() == profile_before_remove &&
-               app.session.edit_generation() == generation_before_remove &&
-               app.session.can_undo(),
+               app.session.edit_generation() == generation_before_remove && app.session.can_undo(),
            "cancelling the removal confirmation mutates nothing and adds no history");
   }
   {
@@ -710,8 +744,7 @@ void linux_editor_typed_item_controls() {
                std::ranges::find(sources, std::string("flag")) != sources.end() &&
                std::ranges::find(sources, std::string("title")) == sources.end(),
            "indicator sources include Boolean, integer and number variables, not strings");
-    expect(default_source == "flag",
-           "a new indicator still defaults to the first Boolean source");
+    expect(default_source == "flag", "a new indicator still defaults to the first Boolean source");
   }
   const auto base_size = panel(app).items->size();
   const auto add_indicator = [&](const std::string &variable) {
@@ -739,8 +772,7 @@ void linux_editor_typed_item_controls() {
              std::holds_alternative<core::IndicatorItem>(ratio_item.content) &&
              std::get<core::IndicatorItem>(ratio_item.content).variable == "ratio",
          "integer and number variables are accepted indicator sources");
-  const auto indicator_preview =
-      editor::EditorAppTestAccess::preview_panel(app, panel(app));
+  const auto indicator_preview = editor::EditorAppTestAccess::preview_panel(app, panel(app));
   expect(indicator_preview.presentation.items.size() == base_size + 2 &&
              indicator_preview.presentation.items[base_size].active &&
              indicator_preview.presentation.items[base_size + 1].active,
@@ -762,8 +794,7 @@ void linux_editor_typed_item_controls() {
     editor::EditorAppTestAccess::edit_item(app)->do_callback();
     expect(cancel.delivered(), "the real Edit item dialog responded to Cancel");
   }
-  expect(retained == "ratio",
-         "editing an indicator preserves its selected source: " + retained);
+  expect(retained == "ratio", "editing an indicator preserves its selected source: " + retained);
   expect((*panel(app).items)[base_size + 1] == ratio_item,
          "Cancel discards an indicator source change");
   editor::EditorAppTestAccess::window(app).hide();
@@ -775,27 +806,28 @@ void linux_editor_item_preview_and_active_duration() {
   setup(app);
   editor::EditorAppTestAccess::show_page(app, editor::EditorAppTestAccess::cooldown_tab(app));
   auto *duration = editor::EditorAppTestAccess::active_duration(app);
-  duration->value("1.25"); app.field_changed(duration);
+  duration->value("1.25");
+  app.field_changed(duration);
   expect(app.session.document().profile().cooldowns.front().active_duration ==
-             core::Milliseconds(1250), "active duration edits milliseconds without automation");
-  duration->value("-1"); app.field_changed(duration);
+             core::Milliseconds(1250),
+         "active duration edits milliseconds without automation");
+  duration->value("-1");
+  app.field_changed(duration);
   expect(app.session.document().profile().cooldowns.front().active_duration ==
-             core::Milliseconds(1250), "invalid duration leaves accepted timing unchanged");
+             core::Milliseconds(1250),
+         "invalid duration leaves accepted timing unchanged");
   app.command(editor::EditorCommand::undo); // explicitly discards the invalid field buffer
   editor::EditorAppTestAccess::show_page(app, editor::EditorAppTestAccess::panel_tab(app));
   add(app, 3, [](Fl_Group &dialog) {
     required<Fl_Input>(dialog, "Counter maximum (optional)").value("8");
     choose(dialog, "Counter display", 1);
   });
-  add(app, 4, [](Fl_Group &dialog) {
-    required<Fl_Input>(dialog, "Flash Hz (0 = off)").value("2");
-  });
+  add(app, 4,
+      [](Fl_Group &dialog) { required<Fl_Input>(dialog, "Flash Hz (0 = off)").value("2"); });
   add(app, 1);
   const auto ready = editor::EditorAppTestAccess::preview_panel(app, panel(app));
-  expect(ready.presentation.items.size() == 4 &&
-         ready.presentation.items[1].filled_pips == 5 &&
-         ready.presentation.items[2].active &&
-         !ready.presentation.items[3].active,
+  expect(ready.presentation.items.size() == 4 && ready.presentation.items[1].filled_pips == 5 &&
+             ready.presentation.items[2].active && !ready.presentation.items[3].active,
          "local preview uses typed core defaults, including pips and the active indicator");
 
   app.command(editor::EditorCommand::automation);
@@ -803,9 +835,8 @@ void linux_editor_item_preview_and_active_duration() {
   choose(automation_page, "Automation view", 1);
   click(automation_page, "Step");
   const auto simulated = editor::EditorAppTestAccess::preview_panel(app, panel(app));
-  expect(simulated.presentation.items.size() == 4 &&
-         simulated.presentation.items[3].active &&
-         simulated.presentation.items[3].remaining_time == core::Milliseconds(5000),
+  expect(simulated.presentation.items.size() == 4 && simulated.presentation.items[3].active &&
+             simulated.presentation.items[3].remaining_time == core::Milliseconds(5000),
          "the actual Linux simulator supplies the live timer presentation to preview");
   editor::EditorAppTestAccess::window(app).hide();
 }
@@ -871,8 +902,7 @@ void linux_editor_panel_item_menu_commands() {
              bar_enabled(app, down_path),
          "selection-only change updates the bar: first row cannot move up");
   select_row(3);
-  expect(bar_enabled(app, up_path) && !bar_enabled(app, down_path) &&
-             bar_enabled(app, remove_path),
+  expect(bar_enabled(app, up_path) && !bar_enabled(app, down_path) && bar_enabled(app, remove_path),
          "last row cannot move down in the actual bar");
   const auto ids_before = (*panel(app).items)[0].id;
   const auto last_before = panel(app).items->back().id;
@@ -880,8 +910,7 @@ void linux_editor_panel_item_menu_commands() {
   if (!expect(panel(app).items && panel(app).items->size() == 3,
               "the menu move kept three panel items before indexing"))
     return;
-  expect(panel(app).items->back().id != last_before &&
-             (*panel(app).items)[1].id == last_before,
+  expect(panel(app).items->back().id != last_before && (*panel(app).items)[1].id == last_before,
          "menu Move up dispatches through the item handler");
   const auto moved_back = panel(app).items->back().id;
   app.command(editor::EditorCommand::undo);
@@ -941,17 +970,20 @@ void linux_editor_panel_item_menu_commands() {
 
 // The disabled command says so in both menus, as its button does. The context
 // menu keeps the Delete hint in the place the reason would take.
-void removing_the_last_item_says_why(editor::EditorApp &app, editor::kit::ListBrowser *const browser) {
+void removing_the_last_item_says_why(editor::EditorApp &app,
+                                     editor::kit::ListBrowser *const browser) {
   namespace a11y = editor::a11y;
   constexpr std::string_view reason = "A panel needs at least one item.";
-  if (!expect(browser && browser->size() == 1 && browser->value() == 1, "a new profile has one panel item"))
+  if (!expect(browser && browser->size() == 1 && browser->value() == 1,
+              "a new profile has one panel item"))
     return;
   const auto described = [&](Fl_Menu_ &menu, const int index) {
     return index >= 0 && !menu.menu()[index].active() &&
            a11y::description({&menu, a11y::TargetKind::menu_item, index}) == reason;
   };
   auto &bar = editor::EditorAppTestAccess::menus(app)->bar();
-  expect(described(bar, bar.find_index("&Edit/Remo&ve item...")), "Edit says why the last item stays");
+  expect(described(bar, bar.find_index("&Edit/Remo&ve item...")),
+         "Edit says why the last item stays");
   struct Probe {
     std::function<void(Fl_Menu_ &)> inspect;
     bool ran{};
@@ -988,8 +1020,7 @@ void panel_item_context_menu_contracts() {
   Fixture fixture;
   editor::EditorApp app;
   setup(app);
-  auto *browser = dynamic_cast<editor::kit::ListBrowser *>(
-      editor::EditorAppTestAccess::items(app));
+  auto *browser = dynamic_cast<editor::kit::ListBrowser *>(editor::EditorAppTestAccess::items(app));
   removing_the_last_item_says_why(app, browser);
   add(app, 1);
   add(app, 2);
@@ -1008,7 +1039,10 @@ void panel_item_context_menu_contracts() {
       auto *owner = editor::popup_owner();
       auto *popup = Fl::grab();
       probe.ran = owner && popup;
-      if (!probe.ran) { probe.document.hide(); return; }
+      if (!probe.ran) {
+        probe.document.hide();
+        return;
+      }
       probe.inspect(*owner, *popup);
       if (Fl::grab() == popup) {
         const int key = Fl::e_keysym;
@@ -1072,8 +1106,7 @@ void panel_item_context_menu_contracts() {
                  rows[4] == std::pair<std::string, bool>{"Remo&ve...", true},
              "right-click on the third row offers the five item commands for that row");
       expect(rows.size() == 5 && owner.menu()[0].shortcut() == 0 &&
-                 owner.menu()[1].shortcut() == FL_F + 2 &&
-                 owner.menu()[4].shortcut() == FL_Delete,
+                 owner.menu()[1].shortcut() == FL_F + 2 && owner.menu()[4].shortcut() == FL_Delete,
              "the item menu shows the keys the item list takes");
       pick(owner, 2);
     };
@@ -1173,8 +1206,8 @@ void panel_item_context_menu_contracts() {
       pick(owner, 2);
     };
     probe.track([&] { push_at(browser->x() + 10, third_bounds->y + 2); });
-    expect(probe.ran && app.session.edit_generation() != generation &&
-               browser->value() == 3 && *panel(app).items == before,
+    expect(probe.ran && app.session.edit_generation() != generation && browser->value() == 3 &&
+               *panel(app).items == before,
            "a document change alone invalidates the open menu");
   }
   editor::EditorAppTestAccess::window(app).hide();

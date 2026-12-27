@@ -19,8 +19,7 @@ struct VisualAssetError {
   std::string message;
 };
 
-using TemplateImageResult =
-    std::variant<layerc::core::TemplateImage, VisualAssetError>;
+using TemplateImageResult = std::variant<layerc::core::TemplateImage, VisualAssetError>;
 
 struct ImportedTemplateAsset {
   layerc::core::TemplateReference reference;
@@ -36,8 +35,7 @@ read_template_asset_bytes(const std::filesystem::path &path);
 
 // Reads a bounded, guarded file, checks the content hash, then decodes it
 // with the shared template PNG codec.
-[[nodiscard]] TemplateImageResult
-verified_template_from_bytes(const std::filesystem::path &path,
-                             std::string_view sha256);
+[[nodiscard]] TemplateImageResult verified_template_from_bytes(const std::filesystem::path &path,
+                                                               std::string_view sha256);
 
 } // namespace layerc::platform

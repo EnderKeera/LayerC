@@ -9,7 +9,8 @@ class Fl_Window;
 namespace layerc::editor {
 
 inline constexpr std::array shortcuts_painted_text{
-    PaintedText{FixedInk::secondary, PaintedGround::beneath, PaintedPurpose::shortcut_separator, false},
+    PaintedText{FixedInk::secondary, PaintedGround::beneath, PaintedPurpose::shortcut_separator,
+                false},
     PaintedText{FixedInk::subtext, PaintedGround::beneath, PaintedPurpose::shortcut_hint, false},
 };
 

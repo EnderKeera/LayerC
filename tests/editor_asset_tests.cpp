@@ -17,19 +17,17 @@ using layerc::test::expect;
 
 std::optional<layerc::platform::ImportedTemplateAsset>
 publish_fixture_asset(const std::uint8_t salt) {
-  layerc::core::TemplateImage image{
-      .asset_sha256 = {},
-      .width = 8, .height = 8,
-      .pixels = std::vector<layerc::core::RgbPixel>(64),
-      .alpha = std::vector<std::uint8_t>(64, 255)};
+  layerc::core::TemplateImage image{.asset_sha256 = {},
+                                    .width = 8,
+                                    .height = 8,
+                                    .pixels = std::vector<layerc::core::RgbPixel>(64),
+                                    .alpha = std::vector<std::uint8_t>(64, 255)};
   for (std::size_t index{}; index < image.pixels.size(); ++index)
-    image.pixels[index] = {
-        static_cast<std::uint8_t>(index * 3U + salt),
-        static_cast<std::uint8_t>(255U - index * 2U),
-        static_cast<std::uint8_t>(index * 4U)};
+    image.pixels[index] = {static_cast<std::uint8_t>(index * 3U + salt),
+                           static_cast<std::uint8_t>(255U - index * 2U),
+                           static_cast<std::uint8_t>(index * 4U)};
   auto published = layerc::platform::store_template_asset(image);
-  const auto *asset =
-      std::get_if<layerc::platform::ImportedTemplateAsset>(&published);
+  const auto *asset = std::get_if<layerc::platform::ImportedTemplateAsset>(&published);
   if (asset == nullptr) {
     expect(false, "a disposable textured asset must publish");
     return std::nullopt;
@@ -37,17 +35,18 @@ publish_fixture_asset(const std::uint8_t salt) {
   return *asset;
 }
 
-layerc::core::VisualProfile visual_fixture(
-    const layerc::core::GameProfile &base,
-    const layerc::core::TemplateReference &reference) {
+layerc::core::VisualProfile visual_fixture(const layerc::core::GameProfile &base,
+                                           const layerc::core::TemplateReference &reference) {
   layerc::core::VisualProfile visual;
   visual.profile_id = base.id;
-  visual.observations.push_back(layerc::core::TemplateState{.id = "reference", .name = "Reference",
-                             .search_region = {0.0, 0.0, 1.0, 1.0},
-                             .expected_width = 0.25, .expected_height = 0.25,
-                             .references = {reference}});
-  visual.triggers.push_back({.cooldown_id = base.cooldowns.front().id,
-                             .observation_id = "reference"});
+  visual.observations.push_back(layerc::core::TemplateState{.id = "reference",
+                                                            .name = "Reference",
+                                                            .search_region = {0.0, 0.0, 1.0, 1.0},
+                                                            .expected_width = 0.25,
+                                                            .expected_height = 0.25,
+                                                            .references = {reference}});
+  visual.triggers.push_back(
+      {.cooldown_id = base.cooldowns.front().id, .observation_id = "reference"});
   return visual;
 }
 
@@ -63,8 +62,7 @@ void require_available(const layerc::core::VisualProfile &visual) {
 void editor_asset_history_contracts() {
   layerc::test::TempDirectory fixture("layerc-history-assets");
   layerc::test::ScopedEnvironment root("LAYERC_PROFILE_DIR", fixture.path());
-  if (!expect(root.applied(), "history assets must use a disposable store"))
-    return;
+  if (!expect(root.applied(), "history assets must use a disposable store")) return;
   auto base = layerc::editor::make_new_profile();
   base.game.executable_name = "fixture.exe";
   const auto path = fixture.path() / "history.json";
@@ -72,8 +70,7 @@ void editor_asset_history_contracts() {
   const auto b = publish_fixture_asset(1);
   const auto c = publish_fixture_asset(2);
   if (!a || !b || !c) return;
-  const std::array visuals{visual_fixture(base, a->reference),
-                           visual_fixture(base, b->reference),
+  const std::array visuals{visual_fixture(base, a->reference), visual_fixture(base, b->reference),
                            visual_fixture(base, c->reference)};
   {
     layerc::editor::EditorProfileHistory history;
@@ -112,11 +109,9 @@ void editor_asset_history_contracts() {
     }
   }
   // All document/history owners are released before explicit offline cleanup.
-  const auto report =
-      layerc::platform::garbage_collect_unreferenced_visual_assets();
+  const auto report = layerc::platform::garbage_collect_unreferenced_visual_assets();
   expect(report.completed() && report.deleted == 1 && report.retained == 2 &&
-             !std::filesystem::exists(a->path) &&
-             std::filesystem::exists(b->path) &&
+             !std::filesystem::exists(a->path) && std::filesystem::exists(b->path) &&
              std::filesystem::exists(c->path),
          "only released A is collectible; recovery B and current C stay live");
 }
@@ -124,8 +119,7 @@ void editor_asset_history_contracts() {
 void editor_asset_pending_publication_contracts() {
   layerc::test::TempDirectory fixture("layerc-unpublished-assets");
   layerc::test::ScopedEnvironment root("LAYERC_PROFILE_DIR", fixture.path());
-  if (!expect(root.applied(), "pending assets must use a disposable store"))
-    return;
+  if (!expect(root.applied(), "pending assets must use a disposable store")) return;
   auto base = layerc::editor::make_new_profile();
   base.game.executable_name = "fixture.exe";
   const auto path = fixture.path() / "unrelated.json";
@@ -139,13 +133,11 @@ void editor_asset_pending_publication_contracts() {
       expect(layerc::platform::write_profile_bundle(path, base, std::nullopt).ok(),
              "unrelated profile edits must commit in the same fixture store");
       expect(std::holds_alternative<layerc::core::TemplateImage>(
-                 layerc::platform::load_template_asset(
-                     pending->reference.asset_sha256)),
+                 layerc::platform::load_template_asset(pending->reference.asset_sha256)),
              "an unapplied calibration asset must survive unrelated commits");
     }
   }
-  const auto report =
-      layerc::platform::garbage_collect_unreferenced_visual_assets();
+  const auto report = layerc::platform::garbage_collect_unreferenced_visual_assets();
   expect(report.completed() && report.deleted == 1 && report.retained == 0,
          "discarded publication is collectible only after its owner is gone");
 }

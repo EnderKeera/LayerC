@@ -50,10 +50,9 @@ X11MonitorScan scan_monitors(const X11Display &display) {
   }
   scan.available = true;
   // The primary output needs RandR 1.3; without it the first monitor wins.
-  const RROutput primary =
-      display.probe().randr.major > 1 || display.probe().randr.minor >= 3
-          ? XRRGetOutputPrimary(raw, root)
-          : None;
+  const RROutput primary = display.probe().randr.major > 1 || display.probe().randr.minor >= 3
+                               ? XRRGetOutputPrimary(raw, root)
+                               : None;
 
   for (int index = 0; index < resources->noutput; ++index) {
     const RROutput output = resources->outputs[index];
@@ -77,10 +76,10 @@ X11MonitorScan scan_monitors(const X11Display &display) {
     monitor.height = static_cast<int>(crtc_info->height);
     monitor.primary = output == primary;
     XRRFreeCrtcInfo(crtc_info);
-    monitor.dpi = dpi_from_geometry(
-        monitor.width, monitor.height,
-        derived_mm(monitor.width, screen_width, screen_mm_width, mm_width),
-        derived_mm(monitor.height, screen_height, screen_mm_height, mm_height));
+    monitor.dpi =
+        dpi_from_geometry(monitor.width, monitor.height,
+                          derived_mm(monitor.width, screen_width, screen_mm_width, mm_width),
+                          derived_mm(monitor.height, screen_height, screen_mm_height, mm_height));
     scan.monitors.push_back(std::move(monitor));
   }
   XRRFreeScreenResources(resources);

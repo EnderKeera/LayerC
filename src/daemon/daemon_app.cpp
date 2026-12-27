@@ -38,17 +38,15 @@ static_assert(!activates_editor(WM_LBUTTONUP) && !activates_editor(WM_LBUTTONDBL
 int DaemonApp::run(const HINSTANCE instance, const int show_command) {
   (void)show_command;
   instance_ = instance;
-  const auto recovered = layerc::platform::recover_profile_transactions(
-      layerc::platform::profile_directory());
+  const auto recovered =
+      layerc::platform::recover_profile_transactions(layerc::platform::profile_directory());
   if (const auto error = recovered.failure; error.has_value()) {
     const auto message =
         L"LayerD could not recover an interrupted profile import (" +
-        layerc::platform::utf8_to_wide(
-            layerc::platform::profile_write_error_text(*error)) +
+        layerc::platform::utf8_to_wide(layerc::platform::profile_write_error_text(*error)) +
         L"). Profiles were not loaded to avoid publishing a partial "
         L"transaction.";
-    MessageBoxW(nullptr, message.c_str(), L"LayerC profile recovery",
-                MB_OK | MB_ICONERROR);
+    MessageBoxW(nullptr, message.c_str(), L"LayerC profile recovery", MB_OK | MB_ICONERROR);
     return 1;
   }
   if (!create_message_window(instance)) {
@@ -61,10 +59,10 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
     return 1;
   }
   session_coordinator_.load_settings();
-  reload_event_.reset(CreateEventW(
-      nullptr, TRUE, FALSE, layerc::platform::profile_reload_event_name));
-  settings_reload_event_.reset(CreateEventW(
-      nullptr, TRUE, FALSE, layerc::platform::settings_reload_event_name));
+  reload_event_.reset(
+      CreateEventW(nullptr, TRUE, FALSE, layerc::platform::profile_reload_event_name));
+  settings_reload_event_.reset(
+      CreateEventW(nullptr, TRUE, FALSE, layerc::platform::settings_reload_event_name));
   (void)visual_capture_runtime_.open_activity_event();
   add_tray_icon();
   session_coordinator_.reload_profiles();
@@ -81,17 +79,15 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
     // WinEvent callbacks); handle_message flushes for modal-loop dispatch.
     overlay_runtime_.flush();
     std::array<HANDLE, 5> live_handles{};
-    const auto live_handle_count = static_cast<DWORD>(
-        live_edit_host_.wait_handles(std::span<HANDLE>(live_handles).first(3)));
+    const auto live_handle_count =
+        static_cast<DWORD>(live_edit_host_.wait_handles(std::span<HANDLE>(live_handles).first(3)));
     DWORD wait_handle_count = live_handle_count;
     const DWORD gamebar_wait_index = wait_handle_count;
     const HANDLE gamebar_wait = companion_host_.wait_handle();
-    if (gamebar_wait != nullptr)
-      live_handles[wait_handle_count++] = gamebar_wait;
+    if (gamebar_wait != nullptr) live_handles[wait_handle_count++] = gamebar_wait;
     const DWORD visual_wait_index = wait_handle_count;
     const bool visual_wait = visual_capture_runtime_.snapshot_event() != nullptr;
-    if (visual_wait)
-      live_handles[wait_handle_count++] = visual_capture_runtime_.snapshot_event();
+    if (visual_wait) live_handles[wait_handle_count++] = visual_capture_runtime_.snapshot_event();
     std::optional<layerc::core::Milliseconds> interval;
     if (live_edit_host_.edit_session() != nullptr)
       interval = layerc::core::live_edit_lease_check;
@@ -101,15 +97,12 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
       interval = layerc::core::Milliseconds{1'000};
     const auto before = layerc::core::MonotonicClock::now();
     auto wait = maintenance.wait_for(before, interval);
-    for (const auto refused : {scan_timer_.fallback_wait(before),
-                               input_runtime_.poll_timer().fallback_wait(before)})
-      if (refused && (!wait || *refused < *wait))
-        wait = refused;
-    const DWORD timeout =
-        wait ? static_cast<DWORD>(wait->count()) : INFINITE;
+    for (const auto refused :
+         {scan_timer_.fallback_wait(before), input_runtime_.poll_timer().fallback_wait(before)})
+      if (refused && (!wait || *refused < *wait)) wait = refused;
+    const DWORD timeout = wait ? static_cast<DWORD>(wait->count()) : INFINITE;
     const DWORD result = MsgWaitForMultipleObjectsEx(
-        wait_handle_count,
-        wait_handle_count == 0 ? nullptr : live_handles.data(), timeout,
+        wait_handle_count, wait_handle_count == 0 ? nullptr : live_handles.data(), timeout,
         QS_ALLINPUT, MWMO_INPUTAVAILABLE);
     if (result == WAIT_FAILED) {
       exit_code = 1;
@@ -117,17 +110,14 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
     }
     // Watchdog and lease checks run on their deadline after any wake-up, so
     // continuous input, timers, or snapshots cannot starve them.
-    if (maintenance.take_due(layerc::core::MonotonicClock::now()))
-      run_maintenance();
+    if (maintenance.take_due(layerc::core::MonotonicClock::now())) run_maintenance();
     run_refused_timers();
-    if (result == WAIT_TIMEOUT)
-      continue;
+    if (result == WAIT_TIMEOUT) continue;
     if (result >= WAIT_OBJECT_0 && result < WAIT_OBJECT_0 + live_handle_count) {
       live_edit_host_.poll();
       continue;
     }
-    if (gamebar_wait != nullptr &&
-        result == WAIT_OBJECT_0 + gamebar_wait_index) {
+    if (gamebar_wait != nullptr && result == WAIT_OBJECT_0 + gamebar_wait_index) {
       companion_host_.poll();
       continue;
     }
@@ -135,14 +125,12 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
       visual_capture_runtime_.poll();
       continue;
     }
-    if (result != WAIT_OBJECT_0 + wait_handle_count)
-      continue;
+    if (result != WAIT_OBJECT_0 + wait_handle_count) continue;
     // Return to the deadline/handle checks even if producers keep the queue
     // non-empty. Draining without a bound can starve maintenance just as a
     // timeout-only check can.
     for (unsigned dispatched = 0;
-         dispatched < 64 &&
-         PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE;
+         dispatched < 64 && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE;
          ++dispatched) {
       if (message.message == WM_QUIT) {
         exit_code = static_cast<int>(message.wParam);
@@ -163,11 +151,9 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
   return exit_code;
 }
 
-
 void DaemonApp::run_maintenance() {
   // Work done here must not be able to start itself again through a message.
-  if (maintaining_ || shutting_down_)
-    return;
+  if (maintaining_ || shutting_down_) return;
   maintaining_ = true;
   visual_capture_runtime_.maintain();
   live_edit_host_.poll();
@@ -175,13 +161,10 @@ void DaemonApp::run_maintenance() {
 }
 
 void DaemonApp::run_refused_timers() {
-  if (shutting_down_)
-    return;
+  if (shutting_down_) return;
   const auto now = layerc::core::MonotonicClock::now();
-  if (scan_timer_.take_fallback(now))
-    scan_games();
-  if (input_runtime_.poll_timer().take_fallback(now))
-    input_runtime_.poll_input_devices();
+  if (scan_timer_.take_fallback(now)) scan_games();
+  if (input_runtime_.poll_timer().take_fallback(now)) input_runtime_.poll_input_devices();
 }
 
 void DaemonApp::scan_games() {
@@ -190,8 +173,7 @@ void DaemonApp::scan_games() {
   input_runtime_.maintain();
   const bool profiles_reloaded = reload_profiles_if_requested();
   const bool settings_reloaded = reload_settings_if_requested();
-  if (!profiles_reloaded && !settings_reloaded)
-    session_coordinator_.refresh_game_windows();
+  if (!profiles_reloaded && !settings_reloaded) session_coordinator_.refresh_game_windows();
 }
 
 bool DaemonApp::create_message_window(const HINSTANCE instance) {
@@ -199,12 +181,11 @@ bool DaemonApp::create_message_window(const HINSTANCE instance) {
   definition.lpfnWndProc = &DaemonApp::window_proc;
   definition.hInstance = instance;
   definition.lpszClassName = L"LayerDMessageWindow";
-  if (RegisterClassW(&definition) == 0 &&
-      GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+  if (RegisterClassW(&definition) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
     return false;
   }
-  window_ = CreateWindowExW(0, definition.lpszClassName, L"LayerD", 0, 0, 0, 0,
-                            0, HWND_MESSAGE, nullptr, instance, this);
+  window_ = CreateWindowExW(0, definition.lpszClassName, L"LayerD", 0, 0, 0, 0, 0, HWND_MESSAGE,
+                            nullptr, instance, this);
   return window_ != nullptr;
 }
 
@@ -217,11 +198,10 @@ void DaemonApp::add_tray_icon() {
   tray_.uCallbackMessage = tray_message;
   // The LayerC icon from layerd.rc; stock icon only if the resource is missing.
   const int icon_size = GetSystemMetrics(SM_CXSMICON);
-  tray_.hIcon = static_cast<HICON>(LoadImageW(
-      GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, icon_size,
-      icon_size, LR_DEFAULTCOLOR | LR_SHARED));
-  if (tray_.hIcon == nullptr)
-    tray_.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+  tray_.hIcon =
+      static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON,
+                                    icon_size, icon_size, LR_DEFAULTCOLOR | LR_SHARED));
+  if (tray_.hIcon == nullptr) tray_.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
   wcscpy_s(tray_.szTip, L"LayerC");
   Shell_NotifyIconW(NIM_ADD, &tray_);
   tray_.uVersion = NOTIFYICON_VERSION_4;
@@ -260,8 +240,8 @@ void DaemonApp::show_tray_menu() {
   POINT cursor{};
   GetCursorPos(&cursor);
   SetForegroundWindow(window_);
-  track_menu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_LEFTALIGN, cursor,
-             window_, modal_maintenance_timer, menu_open_);
+  track_menu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_LEFTALIGN, cursor, window_,
+             modal_maintenance_timer, menu_open_);
   DestroyMenu(menu);
 }
 
@@ -270,8 +250,8 @@ void DaemonApp::launch_editor() {
   if (editor.empty()) {
     return;
   }
-  ShellExecuteW(nullptr, L"open", editor.c_str(), nullptr,
-                editor.parent_path().c_str(), SW_SHOWNORMAL);
+  ShellExecuteW(nullptr, L"open", editor.c_str(), nullptr, editor.parent_path().c_str(),
+                SW_SHOWNORMAL);
 }
 
 void DaemonApp::update_tooltip(const std::wstring &status) {
@@ -283,11 +263,9 @@ void DaemonApp::update_tooltip(const std::wstring &status) {
   Shell_NotifyIconW(NIM_MODIFY, &tray_);
 }
 
-LRESULT CALLBACK DaemonApp::window_proc(const HWND window, const UINT message,
-                                        const WPARAM wparam,
+LRESULT CALLBACK DaemonApp::window_proc(const HWND window, const UINT message, const WPARAM wparam,
                                         const LPARAM lparam) {
-  auto *app =
-      reinterpret_cast<DaemonApp *>(GetWindowLongPtrW(window, GWLP_USERDATA));
+  auto *app = reinterpret_cast<DaemonApp *>(GetWindowLongPtrW(window, GWLP_USERDATA));
   if (message == WM_NCCREATE) {
     const auto *create = reinterpret_cast<const CREATESTRUCTW *>(lparam);
     app = static_cast<DaemonApp *>(create->lpCreateParams);
@@ -297,29 +275,27 @@ LRESULT CALLBACK DaemonApp::window_proc(const HWND window, const UINT message,
                         : DefWindowProcW(window, message, wparam, lparam);
 }
 
-LRESULT DaemonApp::handle_message(const HWND window, const UINT message,
-                                  const WPARAM wparam, const LPARAM lparam) {
+LRESULT DaemonApp::handle_message(const HWND window, const UINT message, const WPARAM wparam,
+                                  const LPARAM lparam) {
   const LRESULT result = dispatch_message(window, message, wparam, lparam);
   overlay_runtime_.flush();
   return result;
 }
 
-LRESULT DaemonApp::dispatch_message(const HWND window, const UINT message,
-                                    const WPARAM wparam, const LPARAM lparam) {
+LRESULT DaemonApp::dispatch_message(const HWND window, const UINT message, const WPARAM wparam,
+                                    const LPARAM lparam) {
   switch (message) {
   case WM_INPUT:
     input_runtime_.handle_raw_input(reinterpret_cast<HRAWINPUT>(lparam));
     return 0;
   case WM_INPUT_DEVICE_CHANGE:
-    hid_runtime_.handle_device_change(reinterpret_cast<HANDLE>(lparam),
-                                    wparam == GIDC_ARRIVAL);
+    hid_runtime_.handle_device_change(reinterpret_cast<HANDLE>(lparam), wparam == GIDC_ARRIVAL);
     return 0;
   case WM_TIMER:
     if (wparam == game_scan_timer) {
       scan_games();
       // Covers the menu's own timer if Windows refused it.
-      if (menu_open_)
-        run_maintenance();
+      if (menu_open_) run_maintenance();
     } else if (wparam == modal_maintenance_timer) {
       run_maintenance();
       run_refused_timers();
@@ -369,8 +345,7 @@ LRESULT DaemonApp::dispatch_message(const HWND window, const UINT message,
 }
 
 void DaemonApp::on_overlay_event(const DWORD event, const HWND window) {
-  if (shutting_down_)
-    return;
+  if (shutting_down_) return;
   if (event == EVENT_SYSTEM_FOREGROUND)
     session_coordinator_.sync_foreground_state();
   else if (event == EVENT_OBJECT_DESTROY)

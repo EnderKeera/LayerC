@@ -7,11 +7,10 @@
 namespace layerc::gamebar::widget {
 namespace {
 
-using Connection =
-    winrt::Windows::ApplicationModel::AppService::AppServiceConnection;
+using Connection = winrt::Windows::ApplicationModel::AppService::AppServiceConnection;
 using Task = winrt::Windows::ApplicationModel::Background::IBackgroundTaskInstance;
-using RequestArgs = winrt::Windows::ApplicationModel::AppService::
-    AppServiceRequestReceivedEventArgs;
+using RequestArgs =
+    winrt::Windows::ApplicationModel::AppService::AppServiceRequestReceivedEventArgs;
 
 struct ServiceRevocations final {
   Connection::RequestReceived_revoker request;
@@ -56,35 +55,28 @@ struct RequestDeferral final {
 
 // A task, connection, deferral and all three revocations have one owner. Close
 // consumes that owner once; registrations racing with close are revoked locally.
-class AppServiceSession final
-    : public std::enable_shared_from_this<AppServiceSession> {
+class AppServiceSession final : public std::enable_shared_from_this<AppServiceSession> {
 public:
   AppServiceSession(Task task, Connection connection)
-      : resources_(std::make_shared<ServiceResources>(std::move(task),
-                                                      std::move(connection))) {}
+      : resources_(std::make_shared<ServiceResources>(std::move(task), std::move(connection))) {}
   ~AppServiceSession() { close(); }
 
   void start() {
     // Retain the entire owner, including its task deferral, until all event
     // registrations finish, even if close/replacement wins in the meantime.
     const auto resources = resources_.resources();
-    if (!resources)
-      return;
+    if (!resources) return;
     const auto weak = weak_from_this();
     auto revocations = std::make_unique<ServiceRevocations>();
     revocations->request = resources->connection.RequestReceived(
         winrt::auto_revoke, [weak](const auto &, const RequestArgs &args) {
-          if (const auto session = weak.lock())
-            receive(session, args);
+          if (const auto session = weak.lock()) receive(session, args);
         });
     const auto terminal = [weak](const auto &, const auto &) {
-      if (const auto session = weak.lock())
-        SnapshotHub::instance().disconnect(session);
+      if (const auto session = weak.lock()) SnapshotHub::instance().disconnect(session);
     };
-    revocations->closed =
-        resources->connection.ServiceClosed(winrt::auto_revoke, terminal);
-    revocations->canceled =
-        resources->task.Canceled(winrt::auto_revoke, terminal);
+    revocations->closed = resources->connection.ServiceClosed(winrt::auto_revoke, terminal);
+    revocations->canceled = resources->task.Canceled(winrt::auto_revoke, terminal);
     resources_.install_revocations(std::move(revocations));
   }
 
@@ -96,17 +88,17 @@ public:
 
 private:
   static winrt::fire_and_forget receive(std::shared_ptr<AppServiceSession> session,
-                                       RequestArgs args) {
+                                        RequestArgs args) {
     try {
       const RequestDeferral deferral{args.GetDeferral()};
       winrt::Windows::Foundation::Collections::ValueSet response;
       bool accepted{};
       std::string error;
       const auto message = args.Request().Message();
-      const auto kind = winrt::unbox_value_or<winrt::hstring>(
-          message.TryLookup(envelope::kind_key), L"");
-      const auto payload = winrt::unbox_value_or<winrt::hstring>(
-          message.TryLookup(envelope::json_key), L"");
+      const auto kind =
+          winrt::unbox_value_or<winrt::hstring>(message.TryLookup(envelope::kind_key), L"");
+      const auto payload =
+          winrt::unbox_value_or<winrt::hstring>(message.TryLookup(envelope::json_key), L"");
       if (kind != envelope::snapshot_kind) {
         error = "unsupported companion message";
       } else {
@@ -114,13 +106,11 @@ private:
         if (utf8.size() > core::max_companion_snapshot_bytes)
           error = "companion snapshot exceeds bounded message size";
         else
-          accepted = SnapshotHub::instance().accept_snapshot_json(session, utf8,
-                                                                  error);
+          accepted = SnapshotHub::instance().accept_snapshot_json(session, utf8, error);
       }
       response.Insert(envelope::accepted_key, winrt::box_value(accepted));
       if (!error.empty())
-        response.Insert(envelope::error_key,
-                        winrt::box_value(winrt::to_hstring(error)));
+        response.Insert(envelope::error_key, winrt::box_value(winrt::to_hstring(error)));
       co_await args.Request().SendResponseAsync(response);
     } catch (...) {
     }
@@ -137,17 +127,14 @@ SnapshotHub &SnapshotHub::instance() {
 SnapshotHub::~SnapshotHub() {
   auto change = state_.replace(nullptr);
   cancel_timer(change.revision);
-  if (change.retired)
-    change.retired->close();
+  if (change.retired) change.retired->close();
 }
 
 void SnapshotHub::connect(Task task, Connection connection) {
-  const auto session =
-      std::make_shared<AppServiceSession>(std::move(task), std::move(connection));
+  const auto session = std::make_shared<AppServiceSession>(std::move(task), std::move(connection));
   auto change = state_.replace(session);
   cancel_timer(change.revision);
-  if (change.retired)
-    change.retired->close();
+  if (change.retired) change.retired->close();
   change.notifications.deliver();
   try {
     session->start();
@@ -156,18 +143,15 @@ void SnapshotHub::connect(Task task, Connection connection) {
   }
 }
 
-void SnapshotHub::disconnect(
-    const std::shared_ptr<AppServiceSession> &session) noexcept {
+void SnapshotHub::disconnect(const std::shared_ptr<AppServiceSession> &session) noexcept {
   auto change = state_.disconnect(session);
-  if (change.retired)
-    cancel_timer(change.revision);
+  if (change.retired) cancel_timer(change.revision);
   session->close();
   change.notifications.deliver();
 }
 
-bool SnapshotHub::accept_snapshot_json(
-    const std::shared_ptr<AppServiceSession> &session, const std::string_view json,
-    std::string &error) {
+bool SnapshotHub::accept_snapshot_json(const std::shared_ptr<AppServiceSession> &session,
+                                       const std::string_view json, std::string &error) {
   const auto parsed = core::parse_companion_snapshot_json(json);
   const auto *snapshot = std::get_if<Snapshot>(&parsed);
   if (!snapshot) {
@@ -197,22 +181,19 @@ winrt::Windows::Foundation::IAsyncOperation<bool>
 SnapshotHub::save_preferences(core::CompanionProfile profile) {
   const auto session = state_.session();
   const auto connection = session ? session->connection() : nullptr;
-  if (!connection)
-    co_return false;
+  if (!connection) co_return false;
   try {
     winrt::Windows::Foundation::Collections::ValueSet message;
-    message.Insert(envelope::kind_key,
-                   winrt::box_value(envelope::preferences_kind));
-    message.Insert(
-        envelope::json_key, winrt::box_value(winrt::to_hstring(
-                     core::serialize_companion_profile_json(profile))));
+    message.Insert(envelope::kind_key, winrt::box_value(envelope::preferences_kind));
+    message.Insert(envelope::json_key, winrt::box_value(winrt::to_hstring(
+                                           core::serialize_companion_profile_json(profile))));
     const auto response = co_await connection.SendMessageAsync(message);
-    if (response.Status() != winrt::Windows::ApplicationModel::AppService::
-                                 AppServiceResponseStatus::Success ||
+    if (response.Status() !=
+            winrt::Windows::ApplicationModel::AppService::AppServiceResponseStatus::Success ||
         state_.session() != session)
       co_return false;
-    co_return winrt::unbox_value_or<bool>(
-        response.Message().TryLookup(envelope::accepted_key), false);
+    co_return winrt::unbox_value_or<bool>(response.Message().TryLookup(envelope::accepted_key),
+                                          false);
   } catch (...) {
     co_return false;
   }
@@ -220,29 +201,22 @@ SnapshotHub::save_preferences(core::CompanionProfile profile) {
 
 void SnapshotHub::arm_timer(const State::Publication &publication) {
   std::lock_guard lock(timer_mutex_);
-  if (!state_.is_current(publication.revision))
-    return;
-  if (stale_timer_)
-    stale_timer_.Cancel();
+  if (!state_.is_current(publication.revision)) return;
+  if (stale_timer_) stale_timer_.Cancel();
   timer_revision_ = publication.revision;
   stale_timer_ = winrt::Windows::System::Threading::ThreadPoolTimer::CreateTimer(
-      [revision = publication.revision](const auto &) {
-        SnapshotHub::instance().expire(revision);
-      },
+      [revision = publication.revision](const auto &) { SnapshotHub::instance().expire(revision); },
       std::chrono::duration_cast<winrt::Windows::Foundation::TimeSpan>(
-          std::max(publication.deadline - State::Clock::now(),
-                   State::Clock::duration::zero())));
+          std::max(publication.deadline - State::Clock::now(), State::Clock::duration::zero())));
 }
 
 void SnapshotHub::cancel_timer(const std::uint64_t revision) noexcept {
   winrt::Windows::System::Threading::ThreadPoolTimer retired{nullptr};
   {
     std::lock_guard lock(timer_mutex_);
-    if (timer_revision_ < revision)
-      retired = std::exchange(stale_timer_, nullptr);
+    if (timer_revision_ < revision) retired = std::exchange(stale_timer_, nullptr);
   }
-  if (retired)
-    retired.Cancel();
+  if (retired) retired.Cancel();
 }
 
 void SnapshotHub::expire(const std::uint64_t revision) {

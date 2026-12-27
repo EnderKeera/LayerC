@@ -40,8 +40,8 @@ struct ComScope {
 void install_editor_icon(const HINSTANCE instance) {
   const auto load = [instance](const int metric) {
     const int size = GetSystemMetrics(metric);
-    return static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(1),
-                                         IMAGE_ICON, size, size, LR_SHARED));
+    return static_cast<HICON>(
+        LoadImageW(instance, MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, LR_SHARED));
   };
   Fl_Window::default_icons(load(SM_CXICON), load(SM_CXSMICON));
 }
@@ -66,8 +66,7 @@ void fit_initial_window(Fl_Window &editor) {
   MONITORINFO monitor{};
   monitor.cbSize = sizeof(monitor);
   RECT work{};
-  if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
-                      &monitor)) {
+  if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) {
     work = monitor.rcWork;
   } else if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) {
     return;
@@ -83,8 +82,10 @@ void fit_initial_window(Fl_Window &editor) {
   AdjustWindowRectExForDpi(&frame, static_cast<DWORD>(GetWindowLongPtrW(window, GWL_STYLE)), FALSE,
                            static_cast<DWORD>(GetWindowLongPtrW(window, GWL_EXSTYLE)),
                            static_cast<UINT>(dpi));
-  const int width = std::clamp(static_cast<int>(frame.right - frame.left), 1, std::max(1, work_width));
-  const int height = std::clamp(static_cast<int>(frame.bottom - frame.top), 1, std::max(1, work_height));
+  const int width =
+      std::clamp(static_cast<int>(frame.right - frame.left), 1, std::max(1, work_width));
+  const int height =
+      std::clamp(static_cast<int>(frame.bottom - frame.top), 1, std::max(1, work_height));
   const int x = static_cast<int>(work.left) + std::max(0, (work_width - width) / 2);
   const int y = static_cast<int>(work.top) + std::max(0, (work_height - height) / 2);
   SetWindowPos(window, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -104,8 +105,7 @@ bool smoke_store_overridden() {
 
 } // namespace
 
-std::optional<std::string>
-recover_startup_profiles(const std::filesystem::path &directory) {
+std::optional<std::string> recover_startup_profiles(const std::filesystem::path &directory) {
   const auto recovered = platform::recover_profile_transactions(directory);
   if (!recovered.failure) return std::nullopt;
   return std::string(editor_name) + " could not recover an interrupted profile import (" +
@@ -126,17 +126,19 @@ std::optional<int> single_instance_exit(platform::SingleInstanceGuard &guard, co
     return 1;
   }
   switch (join(guard)) {
-  case platform::RunningEditor::raised: return 0;
-  case platform::RunningEditor::ended: return std::nullopt;
-  case platform::RunningEditor::not_found: break;
+  case platform::RunningEditor::raised:
+    return 0;
+  case platform::RunningEditor::ended:
+    return std::nullopt;
+  case platform::RunningEditor::not_found:
+    break;
   }
   alert(editor_already_open_elsewhere);
   return 1;
 }
 
 int run_windows_editor(const HINSTANCE instance, const std::wstring_view command_line) {
-  if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)))
-    return 1;
+  if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return 1;
   const ComScope com;
   Fl::keyboard_screen_scaling(0);
   fl_open_display();
@@ -146,7 +148,8 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   const bool smoke = command_line == L"--smoke";
   platform::SingleInstanceGuard guard(platform::editor_single_instance_name().c_str());
   const auto refused = single_instance_exit(
-      guard, smoke, [](platform::SingleInstanceGuard &taken) { return platform::join_running_editor(taken); },
+      guard, smoke,
+      [](platform::SingleInstanceGuard &taken) { return platform::join_running_editor(taken); },
       [](const char *text) {
         fl_message_title(editor_name);
         fl_alert("%s", text);
@@ -168,18 +171,15 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   EditorApp app;
   WindowsWindowDecorator decorator;
   app.build(std::move(settings.appearance.editor));
-  decorator.set_warning_reporter([&app](std::string_view warning) {
-    app.set_capture_exclusion_warning(warning);
-  });
-  const kit::TextScaleShortcuts text_shortcuts([&app](StatusKind kind, std::string text) {
-    app.report(kind, std::move(text));
-  });
+  decorator.set_warning_reporter(
+      [&app](std::string_view warning) { app.set_capture_exclusion_warning(warning); });
+  const kit::TextScaleShortcuts text_shortcuts(
+      [&app](StatusKind kind, std::string text) { app.report(kind, std::move(text)); });
   const WindowsDesktopListener desktop(instance, [&app] { app.refresh_desktop_appearance(); });
   if (!desktop.native_handle())
     std::fputs("The LayerE desktop change listener could not be created.\n", stderr);
-  const WindowsVisualStatusListener visual_status(product_daemon_hub(), [&app](std::string text) {
-    app.set_visual_status(std::move(text));
-  });
+  const WindowsVisualStatusListener visual_status(
+      product_daemon_hub(), [&app](std::string text) { app.set_visual_status(std::move(text)); });
   if (!visual_status.usable())
     std::fputs("The LayerE visual status listener could not be created.\n", stderr);
   app.show();
@@ -195,8 +195,10 @@ int run_windows_editor(const HINSTANCE instance, const std::wstring_view command
   // settings then still gives way to the first one when they hide.
   const bool minimized = IsIconic(handle) != FALSE;
   if (!minimized) open_at_first_size();
-  if (restore_window_placement(handle)) app.keep_window_place();
-  else if (minimized) open_at_first_size();
+  if (restore_window_placement(handle))
+    app.keep_window_place();
+  else if (minimized)
+    open_at_first_size();
   app.set_closing_handler([window] { save_window_placement(fl_xid(window)); });
   decorator.refresh();
   if (!app.sync_accessibility()) return 1;

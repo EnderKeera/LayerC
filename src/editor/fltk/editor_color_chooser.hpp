@@ -42,7 +42,8 @@ struct ColorChoice {
 
 // An owned, modal edit of a value only. Consumers retain their current value
 // on cancel and own all changes to the editor appearance or profile.
-[[nodiscard]] std::optional<std::uint32_t> choose_color(Fl_Widget &opener, const ColorChoice &choice);
+[[nodiscard]] std::optional<std::uint32_t> choose_color(Fl_Widget &opener,
+                                                        const ColorChoice &choice);
 
 enum class OverlayColorPart : std::uint8_t { fill, background, border, text };
 struct OverlayColorChoice {
@@ -51,6 +52,6 @@ struct OverlayColorChoice {
 };
 
 [[nodiscard]] ColorChoice overlay_color_choice(OverlayColorChoice colors, OverlayColorPart part,
-                                                std::string location);
+                                               std::string location);
 
 } // namespace layerc::editor

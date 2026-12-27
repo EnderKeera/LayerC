@@ -27,7 +27,8 @@ bool pump(daemon::BusProviders &providers, platform::EventLoop &loop,
   const auto end = core::MonotonicClock::now() + std::chrono::seconds{3};
   do {
     for (auto *peer : peers)
-      for (int budget = 0; peer && budget < 1024 && sd_bus_process(peer, nullptr) > 0; ++budget) {}
+      for (int budget = 0; peer && budget < 1024 && sd_bus_process(peer, nullptr) > 0; ++budget) {
+      }
     loop.set_deadline(providers.next_deadline());
     (void)loop.poll_once(0);
     (void)providers.dispatch(loop.ready_fds());
@@ -46,28 +47,29 @@ struct FakeGnome {
     expect(sd_bus_request_name(peer.get(), platform::gnome_bridge_bus_name, 0) >= 0,
            "extension name claimed by Shell");
     static const sd_bus_vtable vtable[] = {
-      SD_BUS_VTABLE_START(0),
-      SD_BUS_PROPERTY("Version", "u", version, 0, SD_BUS_VTABLE_PROPERTY_CONST),
-      SD_BUS_METHOD("Present", "s", "", present, SD_BUS_VTABLE_UNPRIVILEGED),
-      SD_BUS_METHOD("Clear", "", "", clear, SD_BUS_VTABLE_UNPRIVILEGED),
-      SD_BUS_VTABLE_END};
+        SD_BUS_VTABLE_START(0),
+        SD_BUS_PROPERTY("Version", "u", version, 0, SD_BUS_VTABLE_PROPERTY_CONST),
+        SD_BUS_METHOD("Present", "s", "", present, SD_BUS_VTABLE_UNPRIVILEGED),
+        SD_BUS_METHOD("Clear", "", "", clear, SD_BUS_VTABLE_UNPRIVILEGED), SD_BUS_VTABLE_END};
     object = fixture::method(peer.get(), platform::gnome_bridge_bus_path,
-                            platform::gnome_bridge_interface, vtable, this);
+                             platform::gnome_bridge_interface, vtable, this);
   }
-  static int version(sd_bus *, const char *, const char *, const char *,
-                     sd_bus_message *reply, void *, sd_bus_error *) {
+  static int version(sd_bus *, const char *, const char *, const char *, sd_bus_message *reply,
+                     void *, sd_bus_error *) {
     return sd_bus_message_append(reply, "u", std::uint32_t{1});
   }
   static int present(sd_bus_message *call, void *data, sd_bus_error *) {
     auto &self = *static_cast<FakeGnome *>(data);
     const char *frame{};
     if (sd_bus_message_read(call, "s", &frame) < 0) return -EINVAL;
-    self.frame = frame; ++self.presents;
+    self.frame = frame;
+    ++self.presents;
     return sd_bus_reply_method_return(call, "");
   }
   static int clear(sd_bus_message *call, void *data, sd_bus_error *) {
     auto &self = *static_cast<FakeGnome *>(data);
-    self.frame.clear(); ++self.clears;
+    self.frame.clear();
+    ++self.clears;
     return sd_bus_reply_method_return(call, "");
   }
 };
@@ -77,7 +79,8 @@ struct WindowSource final : daemon::DisplaySource {
   platform::WindowScan windows() const override {
     platform::WindowScan result;
     platform::WindowSnapshot window;
-    window.window = 7; window.title = "Window source";
+    window.window = 7;
+    window.title = "Window source";
     result.windows.push_back(std::move(window));
     return result;
   }
@@ -86,13 +89,15 @@ struct WindowSource final : daemon::DisplaySource {
   daemon::OverlayBackend *overlay() override { return nullptr; }
 };
 
-std::string report(daemon::BusProviders &providers, platform::EventLoop &loop,
-                   sd_bus *peer, const std::vector<sd_bus *> &peers,
-                   std::string payload) {
+std::string report(daemon::BusProviders &providers, platform::EventLoop &loop, sd_bus *peer,
+                   const std::vector<sd_bus *> &peers, std::string payload) {
   fixture::Result result;
-  auto slot = fixture::call(peer, platform::layerc_bus_name, platform::layerc_bus_path,
-      platform::layerc_shell_interface, "ReportWindows",
-      [&payload](sd_bus_message *call) { return sd_bus_message_append(call, "s", payload.c_str()); },
+  auto slot = fixture::call(
+      peer, platform::layerc_bus_name, platform::layerc_bus_path, platform::layerc_shell_interface,
+      "ReportWindows",
+      [&payload](sd_bus_message *call) {
+        return sd_bus_message_append(call, "s", payload.c_str());
+      },
       result);
   expect(pump(providers, loop, peers, [&] { return result.done; }), "report receives a reply");
   return result.error;
@@ -100,8 +105,8 @@ std::string report(daemon::BusProviders &providers, platform::EventLoop &loop,
 
 std::string native_report() {
   return R"({"version":1,"source":"gnome","windows":[{"id":"native","title":"Native","class":"fixture","pid":)" +
-      std::to_string(::getpid()) +
-      R"(,"x":10,"y":20,"width":200,"height":100,"active":true},{"id":"xwayland","title":"XWayland","x11Window":17}]})";
+         std::to_string(::getpid()) +
+         R"(,"x":10,"y":20,"width":200,"height":100,"active":true},{"id":"xwayland","title":"XWayland","x11Window":17}]})";
 }
 
 void portal_capture_status_mapping() {
@@ -116,28 +121,26 @@ void portal_capture_status_mapping() {
              idle.reasons == std::vector<std::string>{"not_demanded"},
          "an undemanded portal session is inactive");
 
-  const auto pending = daemon::portal_capture_status(
-      true, {.availability = CaptureAvailability::unavailable,
-             .backend = CaptureBackendKind::pipewire_portal,
-             .diagnostic = "portal_denied"});
-  expect(pending.name == "portal_screencast" &&
-             pending.state == State::unavailable &&
+  const auto pending =
+      daemon::portal_capture_status(true, {.availability = CaptureAvailability::unavailable,
+                                           .backend = CaptureBackendKind::pipewire_portal,
+                                           .diagnostic = "portal_denied"});
+  expect(pending.name == "portal_screencast" && pending.state == State::unavailable &&
              pending.reasons == std::vector<std::string>{"portal_denied"},
          "an unavailable portal stream publishes its diagnostic");
 
-  const auto window_stream = daemon::portal_capture_status(
-      true, {.availability = CaptureAvailability::available,
-             .backend = CaptureBackendKind::pipewire_portal,
-             .binding = CaptureTargetBinding::user_selected_window});
+  const auto window_stream =
+      daemon::portal_capture_status(true, {.availability = CaptureAvailability::available,
+                                           .backend = CaptureBackendKind::pipewire_portal,
+                                           .binding = CaptureTargetBinding::user_selected_window});
   expect(window_stream.state == State::degraded &&
-             window_stream.reasons ==
-                 std::vector<std::string>{"user_selected_window"},
+             window_stream.reasons == std::vector<std::string>{"user_selected_window"},
          "a user-selected window stream is degraded, never active");
 
-  const auto monitor_stream = daemon::portal_capture_status(
-      true, {.availability = CaptureAvailability::available,
-             .backend = CaptureBackendKind::pipewire_portal,
-             .binding = CaptureTargetBinding::monitor_crop});
+  const auto monitor_stream =
+      daemon::portal_capture_status(true, {.availability = CaptureAvailability::available,
+                                           .backend = CaptureBackendKind::pipewire_portal,
+                                           .binding = CaptureTargetBinding::monitor_crop});
   expect(monitor_stream.state == State::degraded &&
              monitor_stream.reasons == std::vector<std::string>{"monitor_crop"},
          "a monitor crop stays the explicit degraded mode");
@@ -165,13 +168,15 @@ void reporting_overlay_and_idle() {
          "a sole GNOME owner beats a stale KDE hint");
   expect(pump(providers, loop, peers, [&] { return providers.overlay() != nullptr; }),
          "the bridge authenticates on the host loop");
-  expect(report(providers, loop, stranger.get(), peers, native_report()) == SD_BUS_ERROR_ACCESS_DENIED,
+  expect(report(providers, loop, stranger.get(), peers, native_report()) ==
+             SD_BUS_ERROR_ACCESS_DENIED,
          "provider wrapper still enforces compositor ownership");
   expect(report(providers, loop, shell.peer.get(), peers, native_report()).empty(),
          "current Shell reports native and XWayland clients");
   const auto scan = providers.windows();
   if (!expect(providers.has_windows() && scan.authoritative && scan.windows.size() == 2,
-              "the bus exposes only its own authoritative reports")) return;
+              "the bus exposes only its own authoritative reports"))
+    return;
   providers.use_window_source(&providers);
   const auto native = scan.windows[0].window;
   expect(scan.windows[0].executable_path == platform::process_executable_path(::getpid()) &&
@@ -241,19 +246,23 @@ void reporting_overlay_and_idle() {
   providers.retain(keep);
 
   auto kwin = fixture::peer(platform::kwin_bus_name);
-  auto all = peers; all.push_back(kwin.get());
+  auto all = peers;
+  all.push_back(kwin.get());
   expect(pump(providers, loop, all, [&] { return providers.kwin_owner(); }) &&
              providers.gnome_owner() && selected("kwin_dbus"),
          "with both owners the KDE hint selects KWin");
   expect(!providers.has_windows() && providers.windows().windows.empty(),
          "a different compositor cannot reuse the old Shell report");
   kwin.reset();
-  expect(pump(providers, loop, peers, [&] { return !providers.kwin_owner() && providers.overlay(); }),
-         "owner loss recovers the still-current GNOME route");
+  expect(
+      pump(providers, loop, peers, [&] { return !providers.kwin_owner() && providers.overlay(); }),
+      "owner loss recovers the still-current GNOME route");
   providers.present();
-  expect(pump(providers, loop, peers, [&] {
-    return shell.frame.empty(); // the transport uses Clear for an empty frame
-  }), "old compositor panel identities never replay after a route replacement");
+  expect(pump(providers, loop, peers,
+              [&] {
+                return shell.frame.empty(); // the transport uses Clear for an empty frame
+              }),
+         "old compositor panel identities never replay after a route replacement");
 
   providers.configure(false, "KDE", false);
   expect(pump(providers, loop, peers, [&] { return !providers.connected(); }),
@@ -270,17 +279,17 @@ struct DeniedPortal {
   unsigned creates{};
   DeniedPortal() {
     static const sd_bus_vtable vtable[] = {
-      SD_BUS_VTABLE_START(0),
-      SD_BUS_PROPERTY("version", "u", property, 0, SD_BUS_VTABLE_PROPERTY_CONST),
-      SD_BUS_PROPERTY("AvailableSourceTypes", "u", property, 0, SD_BUS_VTABLE_PROPERTY_CONST),
-      SD_BUS_PROPERTY("AvailableCursorModes", "u", property, 0, SD_BUS_VTABLE_PROPERTY_CONST),
-      SD_BUS_METHOD("CreateSession", "a{sv}", "o", create, SD_BUS_VTABLE_UNPRIVILEGED),
-      SD_BUS_VTABLE_END};
+        SD_BUS_VTABLE_START(0),
+        SD_BUS_PROPERTY("version", "u", property, 0, SD_BUS_VTABLE_PROPERTY_CONST),
+        SD_BUS_PROPERTY("AvailableSourceTypes", "u", property, 0, SD_BUS_VTABLE_PROPERTY_CONST),
+        SD_BUS_PROPERTY("AvailableCursorModes", "u", property, 0, SD_BUS_VTABLE_PROPERTY_CONST),
+        SD_BUS_METHOD("CreateSession", "a{sv}", "o", create, SD_BUS_VTABLE_UNPRIVILEGED),
+        SD_BUS_VTABLE_END};
     object = fixture::method(peer.get(), platform::portal_path,
-                            platform::portal_screencast_interface, vtable, this);
+                             platform::portal_screencast_interface, vtable, this);
   }
-  static int property(sd_bus *, const char *, const char *, const char *name,
-                      sd_bus_message *reply, void *, sd_bus_error *) {
+  static int property(sd_bus *, const char *, const char *, const char *name, sd_bus_message *reply,
+                      void *, sd_bus_error *) {
     const std::uint32_t value = std::string_view{name} == "version" ? 4 : 3;
     return sd_bus_message_append(reply, "u", value);
   }
@@ -293,16 +302,18 @@ struct DeniedPortal {
       const char *key{}, *value{};
       if (sd_bus_message_read(call, "s", &key) < 0 ||
           sd_bus_message_enter_container(call, 'v', "s") <= 0 ||
-          sd_bus_message_read(call, "s", &value) < 0) return -EINVAL;
+          sd_bus_message_read(call, "s", &value) < 0)
+        return -EINVAL;
       if (std::string_view{key} == "handle_token") token = value;
-      if (sd_bus_message_exit_container(call) < 0 ||
-          sd_bus_message_exit_container(call) < 0) return -EINVAL;
+      if (sd_bus_message_exit_container(call) < 0 || sd_bus_message_exit_container(call) < 0)
+        return -EINVAL;
     }
     const auto path = platform::portal_request_path(sd_bus_message_get_sender(call), token);
     const int result = sd_bus_reply_method_return(call, "o", path.c_str());
     sd_bus_message *signal{};
     if (sd_bus_message_new_signal(self.peer.get(), &signal, path.c_str(),
-        "org.freedesktop.portal.Request", "Response") < 0) return -ENOMEM;
+                                  "org.freedesktop.portal.Request", "Response") < 0)
+      return -ENOMEM;
     (void)sd_bus_message_append(signal, "u", std::uint32_t{1});
     (void)sd_bus_message_open_container(signal, 'a', "{sv}");
     (void)sd_bus_message_close_container(signal);
@@ -321,16 +332,22 @@ void consent_failure_is_sticky() {
   providers.configure(true, "GNOME", false);
   expect(pump(providers, loop, peers, [&] { return providers.gnome_owner(); }),
          "capture host discovers the Shell owner");
-  expect(report(providers, loop, shell.peer.get(), peers, native_report()).empty(), "native report accepted");
+  expect(report(providers, loop, shell.peer.get(), peers, native_report()).empty(),
+         "native report accepted");
   const auto window = providers.windows().windows.front().window;
   providers.use_window_source(&providers);
   auto capture = providers.create_capture("fixture", {window}, core::CaptureQuality::low, 20);
-  expect(!providers.capture_demanded() && portal.creates == 0, "allocating an owner does not ask consent");
+  expect(!providers.capture_demanded() && portal.creates == 0,
+         "allocating an owner does not ask consent");
   expect(capture->start(), "demand begins asynchronous consent");
-  expect(pump(providers, loop, peers, [&] {
-    return capture->poll(core::MonotonicClock::now()).result.diagnostic == "portal_denied";
-  }), "portal denial crosses the native capture seam");
-  expect(portal.creates == 1 && !capture->start(), "periodic reconcile never reprompts after denial");
+  expect(pump(providers, loop, peers,
+              [&] {
+                return capture->poll(core::MonotonicClock::now()).result.diagnostic ==
+                       "portal_denied";
+              }),
+         "portal denial crosses the native capture seam");
+  expect(portal.creates == 1 && !capture->start(),
+         "periodic reconcile never reprompts after denial");
   const auto status = providers.capture_provider();
   expect(status.state == runtime::DisplayProviderState::unavailable &&
              std::ranges::find(status.reasons, "portal_denied") != status.reasons.end(),
@@ -350,7 +367,8 @@ void consent_failure_is_sticky() {
   expect(!providers.capture_demanded(), "dropping the capture owner removes demand");
   providers.stop();
   expect(pump(providers, loop, peers, [&] { return !providers.connected(); }) &&
-             !providers.next_deadline(), "shutdown drains and returns to idle");
+             !providers.next_deadline(),
+         "shutdown drains and returns to idle");
 }
 
 void capture_window_source_changes() {
@@ -371,7 +389,8 @@ void capture_window_source_changes() {
   expect(capture->poll(core::MonotonicClock::now()).result.diagnostic != "window_provider_changed",
          "retaining the same source does not invalidate capture");
   providers.use_window_source(&second);
-  expect(capture->poll(core::MonotonicClock::now()).result.diagnostic == "window_provider_changed" &&
+  expect(capture->poll(core::MonotonicClock::now()).result.diagnostic ==
+                 "window_provider_changed" &&
              !capture->start(),
          "changing source invalidates capture even when its window id still exists");
   providers.use_window_source(&first);

@@ -9,30 +9,29 @@
 namespace layerc::runtime {
 namespace {
 namespace json = core::json;
-using json::Required;
 using json::EmptyString;
+using json::Required;
 
 template <typename Integer>
-bool counter(json::Reader &reader, const json::Value &root,
-             const std::string_view key, const std::string &path, Integer &output,
+bool counter(json::Reader &reader, const json::Value &root, const std::string_view key,
+             const std::string &path, Integer &output,
              const json::IntegerEncoding encoding = json::IntegerEncoding::number_or_string) {
-  const auto value = reader.unsigned_integer(root, key, path,
-      std::numeric_limits<Integer>::max(), Required::yes, 0, encoding);
+  const auto value = reader.unsigned_integer(root, key, path, std::numeric_limits<Integer>::max(),
+                                             Required::yes, 0, encoding);
   if (!value) return false;
   output = static_cast<Integer>(*value);
   return true;
 }
-bool timestamp(json::Reader &reader, const json::Value &root,
-               const std::string_view key, const std::string &path,
-               std::optional<core::TimePoint> &output) {
+bool timestamp(json::Reader &reader, const json::Value &root, const std::string_view key,
+               const std::string &path, std::optional<core::TimePoint> &output) {
   const auto *value = reader.field(root, key, path, Required::yes);
   if (!value) return false;
   if (value->is_null()) {
     output.reset();
     return true;
   }
-  const auto ticks = reader.unsigned_integer(root, key, path, INT64_MAX,
-      Required::yes, 0, json::IntegerEncoding::number_or_string);
+  const auto ticks = reader.unsigned_integer(root, key, path, INT64_MAX, Required::yes, 0,
+                                             json::IntegerEncoding::number_or_string);
   if (!ticks) return false;
   output = core::TimePoint(std::chrono::duration_cast<core::TimePoint::duration>(
       std::chrono::nanoseconds(static_cast<std::int64_t>(*ticks))));
@@ -40,10 +39,10 @@ bool timestamp(json::Reader &reader, const json::Value &root,
 }
 bool resources(json::Reader &r, const json::Value &root, const std::string &path,
                RuntimeResourceStats &value) {
-  return r.exact_fields(
-             root, {"threads", "timers", "handles", "windows", "objects",
-                    "captureSessions", "queues", "decodedAssets", "cacheBytes"},
-             path) &&
+  return r.exact_fields(root,
+                        {"threads", "timers", "handles", "windows", "objects", "captureSessions",
+                         "queues", "decodedAssets", "cacheBytes"},
+                        path) &&
          counter(r, root, "threads", path, value.threads) &&
          counter(r, root, "timers", path, value.timers) &&
          counter(r, root, "handles", path, value.handles) &&
@@ -57,8 +56,8 @@ bool resources(json::Reader &r, const json::Value &root, const std::string &path
 bool process(json::Reader &r, const json::Value &root, const std::string &path,
              ProcessDiagnostics &value) {
   return r.exact_fields(root,
-                        {"pid", "privateBytes", "workingSetBytes", "handles",
-                         "threads", "kernelTime100ns", "userTime100ns"},
+                        {"pid", "privateBytes", "workingSetBytes", "handles", "threads",
+                         "kernelTime100ns", "userTime100ns"},
                         path) &&
          counter(r, root, "pid", path, value.pid) &&
          counter(r, root, "privateBytes", path, value.private_bytes) &&
@@ -68,20 +67,18 @@ bool process(json::Reader &r, const json::Value &root, const std::string &path,
          counter(r, root, "kernelTime100ns", path, value.kernel_time_100ns) &&
          counter(r, root, "userTime100ns", path, value.user_time_100ns);
 }
-bool parse_capability(json::Reader &r, const std::string &path,
-                      const std::string &name, Capability &output) {
+bool parse_capability(json::Reader &r, const std::string &path, const std::string &name,
+                      Capability &output) {
   const auto parsed = core::parse_enum_wire(capability_wire, name);
-  if (!parsed.has_value())
-    return r.fail(path + ".capability", "unknown runtime capability");
+  if (!parsed.has_value()) return r.fail(path + ".capability", "unknown runtime capability");
   output = *parsed;
   return true;
 }
 
-bool parse_service_state(json::Reader &r, const std::string &path,
-                         const std::string &name, ServiceState &output) {
+bool parse_service_state(json::Reader &r, const std::string &path, const std::string &name,
+                         ServiceState &output) {
   const auto parsed = core::parse_enum_wire(service_state_wire, name);
-  if (!parsed.has_value())
-    return r.fail(path + ".state", "unknown runtime service state");
+  if (!parsed.has_value()) return r.fail(path + ".state", "unknown runtime service state");
   output = *parsed;
   return true;
 }
@@ -89,9 +86,8 @@ bool parse_service_state(json::Reader &r, const std::string &path,
 bool service(json::Reader &r, const json::Value &root, const std::string &path,
              RuntimeServiceStats &value) {
   if (!r.exact_fields(root,
-                      {"capability", "state", "consumers", "resources",
-                       "activationCount", "faultCount", "lastActivationNs",
-                       "lastQuiescenceNs", "lastError"},
+                      {"capability", "state", "consumers", "resources", "activationCount",
+                       "faultCount", "lastActivationNs", "lastQuiescenceNs", "lastError"},
                       path))
     return false;
   std::string capability, state;
@@ -113,23 +109,22 @@ bool service(json::Reader &r, const json::Value &root, const std::string &path,
 
 bool session(json::Reader &r, const json::Value &root, const std::string &path,
              SessionDiagnostics &value) {
-  return r.exact_fields(root,
-                        {"profileId", "sourceKey", "window", "foreground",
-                         "overlayWindows", "lastInputMatch"},
-                        path) &&
+  return r.exact_fields(
+             root,
+             {"profileId", "sourceKey", "window", "foreground", "overlayWindows", "lastInputMatch"},
+             path) &&
          r.string(root, "profileId", path, value.profile_id, Required::yes, EmptyString::allow) &&
          r.string(root, "sourceKey", path, value.source_key, Required::yes, EmptyString::allow) &&
          counter(r, root, "window", path, value.window, json::IntegerEncoding::decimal_string) &&
          r.boolean(root, "foreground", path, value.foreground, Required::yes) &&
          counter(r, root, "overlayWindows", path, value.overlay_windows) &&
-         r.string(root, "lastInputMatch", path, value.last_input_match, Required::yes, EmptyString::allow);
+         r.string(root, "lastInputMatch", path, value.last_input_match, Required::yes,
+                  EmptyString::allow);
 }
 bool helper(json::Reader &r, const json::Value &root, const std::string &path,
             HelperDiagnostics &value) {
-  return r.exact_fields(root,
-                        {"window", "pid", "running", "quarantined",
-                         "faultCount", "lastError"},
-                        path) &&
+  return r.exact_fields(
+             root, {"window", "pid", "running", "quarantined", "faultCount", "lastError"}, path) &&
          counter(r, root, "window", path, value.window, json::IntegerEncoding::decimal_string) &&
          counter(r, root, "pid", path, value.pid) &&
          r.boolean(root, "running", path, value.running, Required::yes) &&
@@ -145,10 +140,12 @@ bool capture(json::Reader &r, const json::Value &root, const std::string &path,
       !r.string(root, "runtime", path, runtime, Required::yes, EmptyString::reject) ||
       !r.string(root, "availability", path, availability, Required::yes, EmptyString::reject) ||
       !r.string(root, "backend", path, backend, Required::yes, EmptyString::reject) ||
-      !r.string(root, "diagnostic", path, value.health.diagnostic, Required::yes, EmptyString::allow))
+      !r.string(root, "diagnostic", path, value.health.diagnostic, Required::yes,
+                EmptyString::allow))
     return false;
   const auto parsed_runtime = core::parse_enum_wire(core::profile_wire::visual_runtime, runtime);
-  const auto parsed_availability = core::parse_enum_wire(core::capture_availability_wire, availability);
+  const auto parsed_availability =
+      core::parse_enum_wire(core::capture_availability_wire, availability);
   const auto parsed_backend = core::parse_enum_wire(core::capture_backend_wire, backend);
   if (!parsed_runtime) return r.fail(path + ".runtime", "unknown visual runtime");
   if (!parsed_availability) return r.fail(path + ".availability", "unknown capture availability");
@@ -166,7 +163,8 @@ bool array(json::Reader &r, const json::Value &root, const std::string_view key,
   output.reserve(values->size());
   for (std::size_t index{}; index < values->size(); ++index) {
     T value;
-    if (!read(r, (*values)[index], "$." + std::string(key) + "[" + std::to_string(index) + "]", value))
+    if (!read(r, (*values)[index], "$." + std::string(key) + "[" + std::to_string(index) + "]",
+              value))
       return false;
     output.push_back(std::move(value));
   }
@@ -176,27 +174,28 @@ bool settings(json::Reader &r, const json::Value &root, SettingsDiagnostics &val
   // Older schema-1 producers predate the settings diagnostics section.
   const auto *object = r.object(root, "settings", "$", Required::no);
   if (!object) return r.ok();
-  return r.exact_fields(*object,
-                        {"captureExclusion", "visualRecognition", "lastError"},
+  return r.exact_fields(*object, {"captureExclusion", "visualRecognition", "lastError"},
                         "$.settings") &&
-         r.boolean(*object, "captureExclusion", "$.settings", value.capture_exclusion, Required::yes) &&
-         r.boolean(*object, "visualRecognition", "$.settings", value.visual_recognition, Required::yes) &&
-         r.string(*object, "lastError", "$.settings", value.last_error, Required::yes, EmptyString::allow);
+         r.boolean(*object, "captureExclusion", "$.settings", value.capture_exclusion,
+                   Required::yes) &&
+         r.boolean(*object, "visualRecognition", "$.settings", value.visual_recognition,
+                   Required::yes) &&
+         r.string(*object, "lastError", "$.settings", value.last_error, Required::yes,
+                  EmptyString::allow);
 }
-bool extension(json::Reader &r, const json::Value &root,
-               const std::string &path, X11ExtensionStatus &value) {
-  if (!r.boolean(root, "available", path, value.available, Required::yes))
-    return false;
+bool extension(json::Reader &r, const json::Value &root, const std::string &path,
+               X11ExtensionStatus &value) {
+  if (!r.boolean(root, "available", path, value.available, Required::yes)) return false;
   if (!value.available) {
     if (!r.exact_fields(root, {"available", "reason"}, path)) return false;
     value.reason = r.string(root, "reason", path, Required::yes, EmptyString::allow);
     return value.reason.has_value();
   }
   if (!r.exact_fields(root, {"available", "major", "minor"}, path)) return false;
-  const auto major = r.integer(root, "major", path, 0,
-                               std::numeric_limits<int>::max(), Required::yes);
-  const auto minor = r.integer(root, "minor", path, 0,
-                               std::numeric_limits<int>::max(), Required::yes);
+  const auto major =
+      r.integer(root, "major", path, 0, std::numeric_limits<int>::max(), Required::yes);
+  const auto minor =
+      r.integer(root, "minor", path, 0, std::numeric_limits<int>::max(), Required::yes);
   if (!major || !minor) return false;
   value.major = static_cast<int>(*major);
   value.minor = static_cast<int>(*minor);
@@ -204,9 +203,10 @@ bool extension(json::Reader &r, const json::Value &root,
 }
 bool x11(json::Reader &r, const json::Value &root, X11StatusSnapshot &value) {
   const std::string path = "$.x11";
-  if (!r.exact_fields(root,
-                      {"connected", "reason", "xi2", "shape", "randr",
-                       "composite", "damage", "xfixes", "ewmh"}, path) ||
+  if (!r.exact_fields(
+          root,
+          {"connected", "reason", "xi2", "shape", "randr", "composite", "damage", "xfixes", "ewmh"},
+          path) ||
       !r.boolean(root, "connected", path, value.connected, Required::yes) ||
       !r.string(root, "reason", path, value.reason, Required::no, EmptyString::allow))
     return false;
@@ -214,9 +214,9 @@ bool x11(json::Reader &r, const json::Value &root, X11StatusSnapshot &value) {
     const auto *object = r.object(root, name, path, Required::yes);
     return object && extension(r, *object, path + "." + std::string(name), status);
   };
-  if (!probe("xi2", value.xi2) || !probe("shape", value.shape) ||
-      !probe("randr", value.randr) || !probe("composite", value.composite) ||
-      !probe("damage", value.damage) || !probe("xfixes", value.xfixes))
+  if (!probe("xi2", value.xi2) || !probe("shape", value.shape) || !probe("randr", value.randr) ||
+      !probe("composite", value.composite) || !probe("damage", value.damage) ||
+      !probe("xfixes", value.xfixes))
     return false;
   const auto *ewmh = r.object(root, "ewmh", path, Required::yes);
   if (!ewmh || !r.boolean(*ewmh, "available", path + ".ewmh", value.ewmh, Required::yes))
@@ -233,9 +233,11 @@ bool strings(json::Reader &r, const json::Value &root, const std::string_view ke
   if (!values) return r.ok();
   return r.each(*values, path + "." + std::string(key),
                 [&](const json::Value &value, const std::string &item_path) {
-    if (!value.is_string()) r.fail(item_path, "expected string");
-    else output.push_back(value.as_string());
-  });
+                  if (!value.is_string())
+                    r.fail(item_path, "expected string");
+                  else
+                    output.push_back(value.as_string());
+                });
 }
 bool capability(json::Reader &r, const json::Value &root, const std::string &path,
                 CapabilityStatus &value) {
@@ -253,27 +255,29 @@ bool capability(json::Reader &r, const json::Value &root, const std::string &pat
   return strings(r, root, "reasons", path, value.reasons) &&
          strings(r, root, "diagnostics", path, value.diagnostics, Required::no);
 }
-bool display_provider(json::Reader &r, const json::Value &root,
-                      const std::string &path, DisplayProviderStatus &value) {
+bool display_provider(json::Reader &r, const json::Value &root, const std::string &path,
+                      DisplayProviderStatus &value) {
   if (!r.exact_fields(root, {"name", "state", "reasons"}, path) ||
       !r.string(root, "name", path, value.name, Required::yes, EmptyString::reject))
     return false;
-  const auto state = r.enumeration<DisplayProviderState>(
-      root, "state", path, display_provider_state_wire, Required::yes,
-      DisplayProviderState::unavailable);
+  const auto state =
+      r.enumeration<DisplayProviderState>(root, "state", path, display_provider_state_wire,
+                                          Required::yes, DisplayProviderState::unavailable);
   if (!state) return false;
   value.state = *state;
   return strings(r, root, "reasons", path, value.reasons);
 }
 bool display(json::Reader &r, const json::Value &root, DisplayStatusSnapshot &value) {
   const std::string path = "$.display";
-  if (!r.exact_fields(root, {"session", "override", "desktop", "compositor",
-                             "wayland", "bus", "providers", "reasons"}, path))
+  if (!r.exact_fields(root,
+                      {"session", "override", "desktop", "compositor", "wayland", "bus",
+                       "providers", "reasons"},
+                      path))
     return false;
-  const auto session = r.enumeration<DisplaySession>(
-      root, "session", path, display_session_wire, Required::yes, DisplaySession::none);
-  const auto backend = r.enumeration<DisplayBackend>(
-      root, "override", path, display_backend_wire, Required::yes, DisplayBackend::auto_detect);
+  const auto session = r.enumeration<DisplaySession>(root, "session", path, display_session_wire,
+                                                     Required::yes, DisplaySession::none);
+  const auto backend = r.enumeration<DisplayBackend>(root, "override", path, display_backend_wire,
+                                                     Required::yes, DisplayBackend::auto_detect);
   const auto compositor = r.enumeration<DisplayCompositor>(
       root, "compositor", path, display_compositor_wire, Required::yes, DisplayCompositor::unknown);
   if (!session || !backend || !compositor ||
@@ -287,20 +291,25 @@ bool display(json::Reader &r, const json::Value &root, DisplayStatusSnapshot &va
   const auto *providers = r.object(root, "providers", path, Required::yes);
   if (!wayland || !bus || !providers ||
       !r.exact_fields(*wayland, {"connected", "globals", "reason"}, path + ".wayland") ||
-      !r.boolean(*wayland, "connected", path + ".wayland", value.wayland.connected, Required::yes) ||
-      !r.string(*wayland, "reason", path + ".wayland", value.wayland.reason, Required::no, EmptyString::allow) ||
+      !r.boolean(*wayland, "connected", path + ".wayland", value.wayland.connected,
+                 Required::yes) ||
+      !r.string(*wayland, "reason", path + ".wayland", value.wayland.reason, Required::no,
+                EmptyString::allow) ||
       !r.exact_fields(*bus, {"connected"}, path + ".bus") ||
       !r.boolean(*bus, "connected", path + ".bus", value.bus_connected, Required::yes) ||
-      !r.exact_fields(*providers, {"windows", "monitors", "input", "overlay", "capture"}, path + ".providers"))
+      !r.exact_fields(*providers, {"windows", "monitors", "input", "overlay", "capture"},
+                      path + ".providers"))
     return false;
   const auto *globals = r.object(*wayland, "globals", path + ".wayland", Required::yes);
   if (!globals) return false;
-  if (globals->as_object().size() > 128) return r.fail(path + ".wayland.globals", "too many globals");
+  if (globals->as_object().size() > 128)
+    return r.fail(path + ".wayland.globals", "too many globals");
   for (const auto &[name, version] : globals->as_object()) {
     (void)version;
-    if (name.empty() || name.size() > 128) return r.fail(path + ".wayland.globals", "invalid interface name");
+    if (name.empty() || name.size() > 128)
+      return r.fail(path + ".wayland.globals", "invalid interface name");
     const auto number = r.integer(*globals, name, path + ".wayland.globals", 1,
-                                   std::numeric_limits<std::uint32_t>::max(), Required::yes);
+                                  std::numeric_limits<std::uint32_t>::max(), Required::yes);
     if (!number) return false;
     value.wayland.globals.emplace(name, static_cast<std::uint32_t>(*number));
   }
@@ -310,8 +319,7 @@ bool display(json::Reader &r, const json::Value &root, DisplayStatusSnapshot &va
   };
   return provider("windows", value.providers.windows) &&
          provider("monitors", value.providers.monitors) &&
-         provider("input", value.providers.input) &&
-         provider("overlay", value.providers.overlay) &&
+         provider("input", value.providers.input) && provider("overlay", value.providers.overlay) &&
          provider("capture", value.providers.capture) &&
          strings(r, root, "reasons", path, value.reasons);
 }
@@ -341,20 +349,18 @@ RuntimeDiagnosticsResult parse_runtime_diagnostics_json(const std::string_view s
   if (!root) return std::get<json::FieldError>(parsed);
   json::Reader r;
   RuntimeDiagnostics result;
-  if (!r.exact_fields(
-          *root,
-          {"schemaVersion", "packageVersion", "protocolVersion", "process",
-           "services", "gameBarTransport", "settings",
-           "aggregateOwnedResources", "sessions", "isolatedHelpers", "captures",
-           "automationFaults", "overlayFaults", "x11", "capabilities",
-           "display"},
-          "$") ||
+  if (!r.exact_fields(*root,
+                      {"schemaVersion", "packageVersion", "protocolVersion", "process", "services",
+                       "gameBarTransport", "settings", "aggregateOwnedResources", "sessions",
+                       "isolatedHelpers", "captures", "automationFaults", "overlayFaults", "x11",
+                       "capabilities", "display"},
+                      "$") ||
       !r.integer(*root, "schemaVersion", "$", runtime_diagnostics_schema,
-                  runtime_diagnostics_schema, Required::yes) ||
+                 runtime_diagnostics_schema, Required::yes) ||
       !r.integer(*root, "protocolVersion", "$", core::live_protocol_version,
-                  core::live_protocol_version, Required::yes) ||
-      !r.string(*root, "packageVersion", "$", result.package_version,
-                Required::yes, EmptyString::reject))
+                 core::live_protocol_version, Required::yes) ||
+      !r.string(*root, "packageVersion", "$", result.package_version, Required::yes,
+                EmptyString::reject))
     return r.error();
   const auto *process_value = r.object(*root, "process", "$", Required::yes);
   const auto *aggregate = r.object(*root, "aggregateOwnedResources", "$", Required::yes);
@@ -362,13 +368,12 @@ RuntimeDiagnosticsResult parse_runtime_diagnostics_json(const std::string_view s
   if (!process_value || !aggregate || !transport ||
       !process(r, *process_value, "$.process", result.process) ||
       !resources(r, *aggregate, "$.aggregateOwnedResources", result.aggregate_resources) ||
-      !r.exact_fields(*transport, {"connected", "lastError"},
-                      "$.gameBarTransport") ||
-      !r.boolean(*transport, "connected", "$.gameBarTransport", result.gamebar.connected, Required::yes) ||
+      !r.exact_fields(*transport, {"connected", "lastError"}, "$.gameBarTransport") ||
+      !r.boolean(*transport, "connected", "$.gameBarTransport", result.gamebar.connected,
+                 Required::yes) ||
       !r.string(*transport, "lastError", "$.gameBarTransport", result.gamebar.last_error,
-                 Required::yes, EmptyString::allow) ||
-      !settings(r, *root, result.settings) ||
-      !linux_extension(r, *root, result.linux_extension) ||
+                Required::yes, EmptyString::allow) ||
+      !settings(r, *root, result.settings) || !linux_extension(r, *root, result.linux_extension) ||
       !array(r, *root, "services", result.services, service) ||
       !array(r, *root, "sessions", result.sessions, session) ||
       !array(r, *root, "isolatedHelpers", result.helpers, helper))
@@ -380,17 +385,15 @@ RuntimeDiagnosticsResult parse_runtime_diagnostics_json(const std::string_view s
   // Older producers predate the shared automation fault list.
   if (r.field(*root, "automationFaults", "$", Required::no) &&
       !array(r, *root, "automationFaults", result.automation_faults,
-             [](json::Reader &reader, const json::Value &value,
-                const std::string &path, std::string &line) {
-               if (!value.is_string())
-                 return reader.fail(path, "expected string");
+             [](json::Reader &reader, const json::Value &value, const std::string &path,
+                std::string &line) {
+               if (!value.is_string()) return reader.fail(path, "expected string");
                line = value.as_string();
                return true;
              }))
     return r.error();
   // Older producers predate the shared overlay item diagnostic list.
-  if (!strings(r, *root, "overlayFaults", "$", result.overlay_faults,
-               Required::no))
+  if (!strings(r, *root, "overlayFaults", "$", result.overlay_faults, Required::no))
     return r.error();
   std::array<bool, capability_count> seen{};
   for (std::size_t index{}; index < result.services.size(); ++index) {

@@ -59,13 +59,18 @@ editor::TaskCandidate task_fixture() {
 }
 
 struct FltkEventState {
-  int event{Fl::e_number}, key{Fl::e_keysym}, x{Fl::e_x}, y{Fl::e_y},
-      clicks{Fl::e_clicks}, is_click{Fl::e_is_click}, length{Fl::e_length};
+  int event{Fl::e_number}, key{Fl::e_keysym}, x{Fl::e_x}, y{Fl::e_y}, clicks{Fl::e_clicks},
+      is_click{Fl::e_is_click}, length{Fl::e_length};
   char *text{Fl::e_text};
   ~FltkEventState() {
-    Fl::e_number = event; Fl::e_keysym = key; Fl::e_x = x; Fl::e_y = y;
-    Fl::e_clicks = clicks; Fl::e_is_click = is_click;
-    Fl::e_text = text; Fl::e_length = length;
+    Fl::e_number = event;
+    Fl::e_keysym = key;
+    Fl::e_x = x;
+    Fl::e_y = y;
+    Fl::e_clicks = clicks;
+    Fl::e_is_click = is_click;
+    Fl::e_text = text;
+    Fl::e_length = length;
   }
 };
 
@@ -101,17 +106,18 @@ void resizing_keeps_every_task_action() {
   if (!expect(window && rows, "the resizable chooser is shown with its list")) return;
   std::vector<const char *> labels{"&Refresh"};
   if (editor::window_picking_supported()) labels.push_back("Pick &window");
-  labels.insert(labels.end(), {"&Use selected task", "&Position on window", "&Calibrate...", "Close"});
+  labels.insert(labels.end(),
+                {"&Use selected task", "&Position on window", "&Calibrate...", "Close"});
   const auto actions_visible = [&](const std::string &stage) {
     int left = 0;
     for (const char *label : labels) {
       const auto *button = find_button(*window, label);
       if (!expect(button != nullptr, std::string(label) + " stays visible " + stage)) continue;
       expect(button->x() >= left && button->x() + button->w() <= window->w() &&
-                 button->w() >= kit::button_width(label) &&
-                 button->y() >= rows->y() + rows->h() &&
+                 button->w() >= kit::button_width(label) && button->y() >= rows->y() + rows->h() &&
                  button->y() + button->h() <= window->h(),
-             std::string(label) + " keeps its full size below the list, inside the window " + stage);
+             std::string(label) + " keeps its full size below the list, inside the window " +
+                 stage);
       left = button->x() + button->w();
     }
   };
@@ -119,7 +125,8 @@ void resizing_keeps_every_task_action() {
   int min_w = 0, min_h = 0, max_w = 0, max_h = 0;
   if (!expect(window->resizable() && window->get_size_range(&min_w, &min_h, &max_w, &max_h) &&
                   max_w == 0 && max_h == 0 && min_w > 0 && min_h > 0,
-              "Detected tasks is resizable, with a minimum size and no maximum")) return;
+              "Detected tasks is resizable, with a minimum size and no maximum"))
+    return;
   expect(min_w <= fitted_w && min_h <= fitted_h,
          "the smallest Detected tasks window is no larger than its fitted size: " +
              std::to_string(min_w) + "x" + std::to_string(min_h) + " against " +
@@ -162,14 +169,16 @@ void open_profiles_folder_passes_private_store_to_launcher() {
   const auto *status = editor::EditorAppTestAccess::status(app);
   const auto path_text = platform::path_to_utf8(expected);
   if (!expect(status && path_text && path_text->find(utf8) != std::string::npos,
-              "the status and UTF-8 profile path exist")) return;
+              "the status and UTF-8 profile path exist"))
+    return;
   expect(expected == platform::profile_directory() && requests == std::vector{expected} &&
              std::string_view(status->value()) == "Opening the profiles folder: " + *path_text,
          "Open profiles folder starts the file manager at the private store");
   app.command(editor::EditorCommand::open_folder);
   expect(requests == std::vector{expected, expected} &&
              std::string_view(status->value()) == "Could not start " +
-                 std::string(editor::folder_opener_name()) + "; the profiles folder is " + *path_text,
+                                                      std::string(editor::folder_opener_name()) +
+                                                      "; the profiles folder is " + *path_text,
          "a refused file manager launch leaves the folder path in the error status");
 }
 
@@ -208,7 +217,8 @@ void application_transactions() {
   auto *use = find_button(*window, "&Use selected task");
   auto *exact = find_control<Fl_Check_Button>(*window, "Match the exact path");
   auto *rows = task_rows(*window);
-  if (!expect(use && exact && rows && rows->size() == 1, "the chooser exposes the fixture task")) return;
+  if (!expect(use && exact && rows && rows->size() == 1, "the chooser exposes the fixture task"))
+    return;
   const auto before = app.session.document().profile();
   const auto generation = app.session.edit_generation();
   rows->value(1);
@@ -297,7 +307,7 @@ void dialog_minimized_during_text_scale_ends_the_wait() {
         : Fl_Double_Window(120, 120, 420, 240, "Dialog"), minimized(owner ? owner : this) {
       end();
       color(fl_rgb_color(20, 120, 60));
-      if (owner) set_non_modal();  // Windows hides it with the window below it.
+      if (owner) set_non_modal(); // Windows hides it with the window below it.
       Fl::add_check(minimize, this);
       Fl::add_timeout(0.01, tick);
     }
@@ -326,7 +336,9 @@ void dialog_minimized_during_text_scale_ends_the_wait() {
     bool armed{}, resized{};
     int draws{};
   };
-  const auto settle = [] { for (int pass = 0; pass < 20; ++pass) Fl::wait(0.02); };
+  const auto settle = [] {
+    for (int pass = 0; pass < 20; ++pass) Fl::wait(0.02);
+  };
   for (const bool with_owner : {false, true}) {
     std::cerr << (with_owner ? "the owner is minimized\n" : "the dialog is minimized\n");
     editor::kit::apply_text_scale(100);
@@ -342,8 +354,7 @@ void dialog_minimized_during_text_scale_ends_the_wait() {
     expect(!dialog.armed, "the window is minimized while the dialog's text size changes");
     expect(dialog.shown() && !dialog.visible() && (owner.visible() != 0) == !with_owner,
            "the dialog stays out of view, with its owner if that is minimized");
-    if (!expect(Fl::damage() == 0,
-                "a dialog out of view does not hold the text size change"))
+    if (!expect(Fl::damage() == 0, "a dialog out of view does not hold the text size change"))
       std::cerr << "damage: application " << int(Fl::damage()) << ", dialog "
                 << int(dialog.damage()) << ", owner " << int(owner.damage()) << '\n';
     dialog.draws = 0;
@@ -372,7 +383,8 @@ void open_dialog_repaints_whole_after_text_scale() {
   const TextScaleChange change;
   // Fits itself before the event loop blocks, as kit::DialogFrame does.
   struct Fitted final : Fl_Double_Window {
-    Fitted() : Fl_Double_Window(120, 120, 420, 240, "Dialog"), scale(Fl::screen_scale(screen_num())) {
+    Fitted()
+        : Fl_Double_Window(120, 120, 420, 240, "Dialog"), scale(Fl::screen_scale(screen_num())) {
       end();
       color(fl_rgb_color(20, 120, 60));
       Fl::add_check(fit, this);
@@ -395,7 +407,9 @@ void open_dialog_repaints_whole_after_text_scale() {
   owner.show();
   Fitted dialog;
   dialog.show();
-  const auto settle = [] { for (int pass = 0; pass < 10; ++pass) Fl::wait(0.02); };
+  const auto settle = [] {
+    for (int pass = 0; pass < 10; ++pass) Fl::wait(0.02);
+  };
   settle();
   for (const int percent : {115, 130, 115, 100}) {
     const int before = dialog.fits;
@@ -408,7 +422,8 @@ void open_dialog_repaints_whole_after_text_scale() {
     const auto *pixel = seen->array;
     if (!expect(pixel[0] == 20 && pixel[1] == 120 && pixel[2] == 60,
                 "an open dialog is painted to its corner after a text size change"))
-      std::cerr << percent << " %: " << int{pixel[0]} << ',' << int{pixel[1]} << ',' << int{pixel[2]} << '\n';
+      std::cerr << percent << " %: " << int{pixel[0]} << ',' << int{pixel[1]} << ','
+                << int{pixel[2]} << '\n';
   }
 }
 
@@ -423,7 +438,8 @@ void a_long_path_stays_clear_of_its_border() {
   editor::TasksWindow tasks(std::move(actions));
   tasks.show();
   auto *window = detected_tasks_window();
-  auto *empty = window ? find_control<Fl_Box>(*window, "Select a task to see its executable path.") : nullptr;
+  auto *empty =
+      window ? find_control<Fl_Box>(*window, "Select a task to see its executable path.") : nullptr;
   if (!expect(empty != nullptr, "the chooser shows its path line")) return;
   fl_font(FL_HELVETICA, editor::kit::body());
   task.executable_path = "C:/";
@@ -493,7 +509,8 @@ void detected_tasks_refreshes_and_closes() {
     std::vector<std::string_view> cells;
     for (std::size_t at = 0;;) {
       const auto tab = row.find('\t', at);
-      cells.push_back(row.substr(at, tab == std::string_view::npos ? std::string_view::npos : tab - at));
+      cells.push_back(
+          row.substr(at, tab == std::string_view::npos ? std::string_view::npos : tab - at));
       if (tab == std::string_view::npos) break;
       at = tab + 1;
     }
@@ -505,11 +522,9 @@ void detected_tasks_refreshes_and_closes() {
     auto *use = find_button(*window, "&Use selected task");
     auto *position = find_button(*window, "&Position on window");
     auto *calibrate = find_button(*window, "&Calibrate...");
-    expect(use && position && calibrate && refresh->x() < use->x() &&
-               use->x() < position->x() && position->x() < calibrate->x() &&
-               calibrate->x() < close->x() && close->label() &&
-               std::string_view(close->label()) == "Close" &&
-               editor::is_primary_button(*close),
+    expect(use && position && calibrate && refresh->x() < use->x() && use->x() < position->x() &&
+               position->x() < calibrate->x() && calibrate->x() < close->x() && close->label() &&
+               std::string_view(close->label()) == "Close" && editor::is_primary_button(*close),
            "the footer runs Refresh, Use selected task, Position on window, Calibrate..., then "
            "the primary Close");
   }
@@ -544,7 +559,8 @@ void tasks_double_click_runs_requested_action() {
       Fl::check();
       auto *window = detected_tasks_window();
       auto *rows = window ? task_rows(*window) : nullptr;
-      if (!expect(window && rows && rows->size() == 1, "the task chooser shows the injected row")) return;
+      if (!expect(window && rows && rows->size() == 1, "the task chooser shows the injected row"))
+        return;
       rows->value(1);
       activate(*rows);
       activate(*rows);
@@ -572,7 +588,8 @@ void tasks_calibrate_button_uses_selected_task() {
   auto *window = detected_tasks_window();
   auto *button = window ? find_button(*window, "&Calibrate...") : nullptr;
   auto *rows = window ? task_rows(*window) : nullptr;
-  if (!expect(window && button && rows, "the chooser has a Calibrate button and a task list")) return;
+  if (!expect(window && button && rows, "the chooser has a Calibrate button and a task list"))
+    return;
   expect((find_button(*window, "Pick &window") != nullptr) == editor::window_picking_supported(),
          "the Pick window button appears only where point picking is supported");
   auto *mark = find_status_mark(*window);
@@ -663,8 +680,7 @@ void tasks_selection_error_lifecycle() {
   expect(mark->visible_r() && status_is("saved mismatch"),
          "the transient failure marks the chooser status");
   select_row(1);
-  expect(status_is("saved mismatch"),
-         "reselecting the same row keeps the transient failure");
+  expect(status_is("saved mismatch"), "reselecting the same row keeps the transient failure");
   select_row(2);
   expect(status_is("2 windows detected.") && !mark->visible_r(),
          "selecting a different row restores the cached scan status");
@@ -751,8 +767,7 @@ void task_mismatch_reports_both_surfaces() {
   const auto generation_before = app.session.edit_generation();
   const auto read_bytes = [](const std::filesystem::path &path) {
     std::ifstream stream(path, std::ios::binary);
-    return std::string{std::istreambuf_iterator<char>(stream),
-                       std::istreambuf_iterator<char>()};
+    return std::string{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
   };
   const auto durable_before = read_bytes(fixture.path);
   constexpr std::string_view mismatch =
@@ -760,26 +775,25 @@ void task_mismatch_reports_both_surfaces() {
       "profile's Application.";
   const auto *status = Access::status(app);
   const auto expect_mismatch = [&](const char *what) {
-    expect(Access::status_kind(app) == editor::StatusKind::failure && status &&
-               status->value() &&
+    expect(Access::status_kind(app) == editor::StatusKind::failure && status && status->value() &&
                std::string_view(status->value()).find(mismatch) != std::string_view::npos &&
-               mark->visible_r() && find_control<Fl_Widget>(*chooser, mismatch) &&
-               tasks->shown() && !app.placement_active() &&
-               app.session.document().profile() == profile_before &&
+               mark->visible_r() && find_control<Fl_Widget>(*chooser, mismatch) && tasks->shown() &&
+               !app.placement_active() && app.session.document().profile() == profile_before &&
                app.session.document().visual() == visual_before &&
                app.session.edit_generation() == generation_before,
            what);
   };
-  expect(!durable_before.empty(),
-         "the saved profile bytes are read before the refusals");
+  expect(!durable_before.empty(), "the saved profile bytes are read before the refusals");
   position->do_callback();
-  expect_mismatch("Position refuses the differing task on both surfaces without placement or edits");
+  expect_mismatch(
+      "Position refuses the differing task on both surfaces without placement or edits");
   expect(read_bytes(fixture.path) == durable_before,
          "the refused Position leaves the saved profile bytes unchanged");
   app.report(editor::StatusKind::information, "neutral between actions");
   tasks->set_message("neutral between actions");
   calibrate->do_callback();
-  expect_mismatch("Calibrate refuses the differing task on both surfaces without calibration or edits");
+  expect_mismatch(
+      "Calibrate refuses the differing task on both surfaces without calibration or edits");
   expect(read_bytes(fixture.path) == durable_before,
          "the refused Calibrate leaves the saved profile bytes unchanged");
   tasks->hide();
@@ -794,19 +808,21 @@ void task_at_screen_point_maps_fixture_window() {
   Fl::check();
   const auto hwnd = fl_xid(&fixture);
   if (!expect(hwnd && SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-                                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE),
-              "make the private fixture unobstructed")) return;
+                                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE),
+              "make the private fixture unobstructed"))
+    return;
   RECT client{};
   if (!expect(GetClientRect(hwnd, &client) != FALSE, "read the fixture client size")) return;
   POINT centre{client.right / 2, client.bottom / 2};
   if (!expect(ClientToScreen(hwnd, &centre) != FALSE, "get the fixture's physical centre")) return;
-  const auto picked = editor::task_at_screen_point(static_cast<int>(centre.x), static_cast<int>(centre.y));
+  const auto picked =
+      editor::task_at_screen_point(static_cast<int>(centre.x), static_cast<int>(centre.y));
   expect(picked && picked->window == reinterpret_cast<std::uintptr_t>(hwnd) &&
-              picked->pid == GetCurrentProcessId() && picked->title == "LayerC point-pick fixture" &&
-              picked->width == client.right && picked->height == client.bottom,
+             picked->pid == GetCurrentProcessId() && picked->title == "LayerC point-pick fixture" &&
+             picked->width == client.right && picked->height == client.bottom,
          "the physical point maps the HWND, PID, title and client size");
   expect(!editor::task_at_screen_point(GetSystemMetrics(SM_XVIRTUALSCREEN) - 1,
-                                      GetSystemMetrics(SM_YVIRTUALSCREEN) - 1),
+                                       GetSystemMetrics(SM_YVIRTUALSCREEN) - 1),
          "a point outside the virtual desktop has no attachable window");
 }
 
@@ -821,12 +837,16 @@ void tasks_picker_restores_capture() {
                     work.right - work.left >= width && work.bottom - work.top >= height;
   struct PointerTarget {
     HWND window;
-    ~PointerTarget() { if (window) DestroyWindow(window); }
+    ~PointerTarget() {
+      if (window) DestroyWindow(window);
+    }
   } target{fits ? CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC",
-                                L"LayerC picker pointer target", WS_POPUP | WS_VISIBLE | SS_NOTIFY,
-                                work.left, work.top, width, height, nullptr, nullptr,
-                                GetModuleHandleW(nullptr), nullptr) : nullptr};
-  if (fits && !expect(target.window != nullptr, "create the disposable picker pointer target")) return;
+                                  L"LayerC picker pointer target",
+                                  WS_POPUP | WS_VISIBLE | SS_NOTIFY, work.left, work.top, width,
+                                  height, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr)
+                : nullptr};
+  if (fits && !expect(target.window != nullptr, "create the disposable picker pointer target"))
+    return;
 
   const auto before_editor = Fl::event_dispatch();
   for (const bool close_owner : {false, true}) {
@@ -839,22 +859,26 @@ void tasks_picker_restores_capture() {
       std::optional<POINT> centre;
       RECT owner_rect{};
       if (target.window && GetWindowRect(fl_xid(owner), &owner_rect)) {
-        for (const POINT corner : std::array<POINT, 4>{{
-                 {work.left, work.top}, {work.right - width, work.top},
-                 {work.left, work.bottom - height}, {work.right - width, work.bottom - height}}}) {
+        for (const POINT corner :
+             std::array<POINT, 4>{{{work.left, work.top},
+                                   {work.right - width, work.top},
+                                   {work.left, work.bottom - height},
+                                   {work.right - width, work.bottom - height}}}) {
           const RECT bounds{corner.x, corner.y, corner.x + width, corner.y + height};
           RECT overlap{};
           if (IntersectRect(&overlap, &bounds, &owner_rect)) continue;
           if (!expect(SetWindowPos(target.window, HWND_TOPMOST, corner.x, corner.y, width, height,
-                                  SWP_NOACTIVATE | SWP_SHOWWINDOW) != FALSE,
-                      "place the disposable target without activation")) return;
+                                   SWP_NOACTIVATE | SWP_SHOWWINDOW) != FALSE,
+                      "place the disposable target without activation"))
+            return;
           centre = POINT{corner.x + width / 2, corner.y + height / 2};
           break;
         }
       }
       if (!centre) {
         if (target.window) ShowWindow(target.window, SW_HIDE);
-        std::cerr << "[skip] picker pointer probe: no primary work-area corner outside the editor\n";
+        std::cerr
+            << "[skip] picker pointer probe: no primary work-area corner outside the editor\n";
       }
       const auto expect_pointer_restored = [&](const std::string &path) {
         const HWND capture = GetCapture();
@@ -903,8 +927,8 @@ void tasks_picker_restores_capture() {
         Fl::e_keysym = FL_Button + FL_LEFT_MOUSE;
         expect(Fl::handle(FL_PUSH, owner) == 1 && Fl::grab() == owner,
                "a left press alone leaves the picker armed");
-        expect(Fl::handle(FL_RELEASE, owner) == 1 && !Fl::grab() &&
-                   Fl::event_dispatch() == prior && !tasks->shown(),
+        expect(Fl::handle(FL_RELEASE, owner) == 1 && !Fl::grab() && Fl::event_dispatch() == prior &&
+                   !tasks->shown(),
                "a left release finishes the pick and restores the dispatcher and grab");
       }
       expect_pointer_restored("Left release");
@@ -916,12 +940,14 @@ void tasks_picker_restores_capture() {
       Fl::check();
       expect(Fl::grab() == owner, "capture notification naming the owner does not cancel");
       SendMessageW(hwnd, WM_CAPTURECHANGED, 0, 0);
-      expect(Fl::grab() == owner && !tasks->shown(), "capture loss queues cancellation without running it in WndProc");
+      expect(Fl::grab() == owner && !tasks->shown(),
+             "capture loss queues cancellation without running it in WndProc");
       const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
       while (!tasks->shown() && std::chrono::steady_clock::now() < deadline) Fl::wait(0.01);
       expect(tasks->shown() && !Fl::grab() && Fl::event_dispatch() == prior && GetCapture() != hwnd,
              "capture loss re-shows Detected Tasks and restores the dispatcher and grab");
-      expect(std::string_view(editor::EditorAppTestAccess::status(app)->value()) == "Window picking cancelled.",
+      expect(std::string_view(editor::EditorAppTestAccess::status(app)->value()) ==
+                 "Window picking cancelled.",
              "capture loss reports the same cancellation as Escape");
       expect_pointer_restored("Capture loss");
 
@@ -930,7 +956,8 @@ void tasks_picker_restores_capture() {
         Fl::handle(FL_CLOSE, owner);
         expect(!owner->shown(), "closing the main window hides it");
         expect(!Fl::grab(), "closing the main window clears the FLTK grab before teardown");
-        expect(Fl::event_dispatch() == prior, "closing the main window restores the previous dispatcher");
+        expect(Fl::event_dispatch() == prior,
+               "closing the main window restores the previous dispatcher");
         expect_pointer_restored("Closing the main window");
       } else {
         SendMessageW(hwnd, WM_CAPTURECHANGED, 0, 0);
@@ -971,8 +998,8 @@ void tasks_pick_needs_capture_watch() {
     ++starts;
     return refusal;
   };
-  actions.watch_capture = [&](const std::uintptr_t window, std::function<void()>)
-      -> std::unique_ptr<editor::PickCaptureWatch> {
+  actions.watch_capture = [&](const std::uintptr_t window,
+                              std::function<void()>) -> std::unique_ptr<editor::PickCaptureWatch> {
     ++watches;
     expect(window == reinterpret_cast<std::uintptr_t>(fl_xid(&owner)) && !Fl::grab(),
            "the owner's capture watch attaches before any grab");
@@ -1033,8 +1060,8 @@ void tasks_pick_needs_capture_watch() {
   {
     const FltkEventState event_restore;
     Fl::e_keysym = FL_Escape;
-    expect(Fl::handle(FL_KEYDOWN, &owner) == 1 && !Fl::grab() &&
-               Fl::event_dispatch() == prior && tasks.shown(),
+    expect(Fl::handle(FL_KEYDOWN, &owner) == 1 && !Fl::grab() && Fl::event_dispatch() == prior &&
+               tasks.shown(),
            "Escape cancels the armed pick");
   }
   tasks.hide();
@@ -1050,7 +1077,10 @@ void tasks_pick_loss_and_keys() {
     KeyProbe() : Fl_Box(10, 10, 80, 30, "probe") {}
     int handle(const int event) override {
       if (event == FL_FOCUS || event == FL_UNFOCUS) return 1;
-      if (event == FL_KEYBOARD) { ++keys; return 1; }
+      if (event == FL_KEYBOARD) {
+        ++keys;
+        return 1;
+      }
       return Fl_Box::handle(event);
     }
     int keys = 0;
@@ -1083,13 +1113,14 @@ void tasks_pick_loss_and_keys() {
       if (window) DestroyWindow(window);
     }
   } successor{CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC",
-                              L"LayerC capture successor", WS_POPUP, 0, 0, 10, 10, nullptr,
-                              nullptr, GetModuleHandleW(nullptr), nullptr)};
+                              L"LayerC capture successor", WS_POPUP, 0, 0, 10, 10, nullptr, nullptr,
+                              GetModuleHandleW(nullptr), nullptr)};
   if (!expect(successor.window != nullptr, "create the editor-thread capture successor")) return;
 
   pick->do_callback();
   if (!expect(Fl::grab() == &owner && GetCapture() == hwnd && !tasks.shown(),
-              "the armed pick holds the owner's capture")) return;
+              "the armed pick holds the owner's capture"))
+    return;
   SetCapture(successor.window);
   expect(GetCapture() == successor.window, "an editor-thread window takes capture");
   {

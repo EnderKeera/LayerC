@@ -41,8 +41,8 @@ public:
   [[nodiscard]] bool visual_enabled() const noexcept { return enabled_; }
   void clear_transient_state();
 
-  [[nodiscard]] std::vector<VisualTriggerRequest>
-  on_input(std::string_view cooldown_id, TimePoint now);
+  [[nodiscard]] std::vector<VisualTriggerRequest> on_input(std::string_view cooldown_id,
+                                                           TimePoint now);
   [[nodiscard]] std::vector<VisualTriggerRequest>
   on_measurements(std::span<const ObservationMeasurement> measurements,
                   std::span<const CooldownState> cooldowns, TimePoint now);
@@ -76,26 +76,18 @@ private:
     terminal,
   };
 
-  [[nodiscard]] const VisualTrigger *
-  find_trigger(std::string_view cooldown_id) const;
-  [[nodiscard]] ConfirmationDecision
-  classify(const VisualTrigger &trigger, const RuleState *state,
-           TimePoint now) const;
-  [[nodiscard]] bool measurement_is_fresh(const RuleState &state,
-                                          TimePoint now) const;
-  [[nodiscard]] static bool is_terminal_unavailable(
-      CaptureAvailability availability) noexcept;
+  [[nodiscard]] const VisualTrigger *find_trigger(std::string_view cooldown_id) const;
+  [[nodiscard]] ConfirmationDecision classify(const VisualTrigger &trigger, const RuleState *state,
+                                              TimePoint now) const;
+  [[nodiscard]] bool measurement_is_fresh(const RuleState &state, TimePoint now) const;
+  [[nodiscard]] static bool is_terminal_unavailable(CaptureAvailability availability) noexcept;
   void apply_measurement(const ObservationMeasurement &measurement);
-  void evaluate_confirm_trigger(const VisualTrigger &trigger,
-                                TriggerState &trigger_state,
+  void evaluate_confirm_trigger(const VisualTrigger &trigger, TriggerState &trigger_state,
                                 const RuleState &rule_state, TimePoint now,
                                 std::vector<VisualTriggerRequest> &output);
-  void evaluate_pixel_trigger(const VisualTrigger &trigger,
-                              TriggerState &trigger_state,
-                              const RuleState &rule_state,
-                              std::span<const CooldownState> cooldowns,
-                              TimePoint now,
-                              std::vector<VisualTriggerRequest> &output);
+  void evaluate_pixel_trigger(const VisualTrigger &trigger, TriggerState &trigger_state,
+                              const RuleState &rule_state, std::span<const CooldownState> cooldowns,
+                              TimePoint now, std::vector<VisualTriggerRequest> &output);
 
   VisualProfile profile_;
   bool enabled_{true};

@@ -46,21 +46,19 @@ public:
   // variables still accept and otherwise reloads; one with another id always
   // loads its own state.
   const Entry &attach(const std::filesystem::path &path,
-                      const layerc::core::AutomationProfile &profile,
-                      layerc::core::TimePoint now, bool reload = false);
+                      const layerc::core::AutomationProfile &profile, layerc::core::TimePoint now,
+                      bool reload = false);
 
   // A session's runtime changed its persistent values: record them and arm
   // the shared debounce. Ignored unless `profile_id` still owns the path.
   void publish(const std::filesystem::path &path, std::string_view profile_id,
-               const layerc::core::AutomationPersistentValues &values,
-               layerc::core::TimePoint now);
+               const layerc::core::AutomationPersistentValues &values, layerc::core::TimePoint now);
 
   // Writes every due entry (`force`: every pending one), or only `only`.
   // Returns the paths whose values are now durable. Entries whose profile or
   // automation is gone from the store are settled: no retry and no fault.
-  std::vector<std::filesystem::path>
-  checkpoint(layerc::core::TimePoint now, bool force = false,
-             const std::filesystem::path *only = nullptr);
+  std::vector<std::filesystem::path> checkpoint(layerc::core::TimePoint now, bool force = false,
+                                                const std::filesystem::path *only = nullptr);
 
   // Call at an explicit reload, before any session is kept or stopped. State
   // that was stored and is gone was deleted with its profile, so a profile now

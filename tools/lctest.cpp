@@ -13,8 +13,8 @@ void update_active(const HWND window) {
   InvalidateRect(window, nullptr, FALSE);
 }
 
-LRESULT CALLBACK window_proc(const HWND window, const UINT message,
-                             const WPARAM wparam, const LPARAM lparam) {
+LRESULT CALLBACK window_proc(const HWND window, const UINT message, const WPARAM wparam,
+                             const LPARAM lparam) {
   switch (message) {
   case WM_KEYDOWN:
     if (wparam == 'E') e_down = true;
@@ -31,14 +31,12 @@ LRESULT CALLBACK window_proc(const HWND window, const UINT message,
     const HDC dc = BeginPaint(window, &paint);
     RECT client{};
     GetClientRect(window, &client);
-    const HBRUSH background =
-        CreateSolidBrush(active ? RGB(37, 95, 104) : RGB(30, 35, 41));
+    const HBRUSH background = CreateSolidBrush(active ? RGB(37, 95, 104) : RGB(30, 35, 41));
     FillRect(dc, &client, background);
     DeleteObject(background);
     const auto client_width = client.right - client.left;
     const auto client_height = client.bottom - client.top;
-    RECT visual_fixture{client.left + client_width / 8,
-                        client.top + client_height / 8,
+    RECT visual_fixture{client.left + client_width / 8, client.top + client_height / 8,
                         client.left + client_width / 8 + client_width / 5,
                         client.top + client_height / 8 + client_height / 5};
     const auto middle_x = (visual_fixture.left + visual_fixture.right) / 2;
@@ -48,15 +46,11 @@ LRESULT CALLBACK window_proc(const HWND window, const UINT message,
       FillRect(dc, &region, brush);
       DeleteObject(brush);
     };
-    fill_fixture({visual_fixture.left, visual_fixture.top, middle_x, middle_y},
-                 RGB(80, 186, 200));
-    fill_fixture({middle_x, visual_fixture.top, visual_fixture.right, middle_y},
-                 RGB(212, 142, 75));
-    fill_fixture({visual_fixture.left, middle_y, middle_x,
-                  visual_fixture.bottom},
+    fill_fixture({visual_fixture.left, visual_fixture.top, middle_x, middle_y}, RGB(80, 186, 200));
+    fill_fixture({middle_x, visual_fixture.top, visual_fixture.right, middle_y}, RGB(212, 142, 75));
+    fill_fixture({visual_fixture.left, middle_y, middle_x, visual_fixture.bottom},
                  RGB(90, 140, 100));
-    fill_fixture({middle_x, middle_y, visual_fixture.right,
-                  visual_fixture.bottom},
+    fill_fixture({middle_x, middle_y, visual_fixture.right, visual_fixture.bottom},
                  RGB(180, 90, 120));
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, RGB(228, 232, 236));
@@ -75,8 +69,8 @@ LRESULT CALLBACK window_proc(const HWND window, const UINT message,
 
 } // namespace
 
-int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE,
-                    _In_ LPWSTR, _In_ int show_command) {
+int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ LPWSTR,
+                    _In_ int show_command) {
   WNDCLASSW definition{};
   definition.lpfnWndProc = window_proc;
   definition.hInstance = instance;
@@ -86,9 +80,8 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE,
     return 1;
   }
   const HWND window =
-      CreateWindowExW(0, definition.lpszClassName, L"LC Test",
-                      WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1000,
-                      700, nullptr, nullptr, instance, nullptr);
+      CreateWindowExW(0, definition.lpszClassName, L"LC Test", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
+                      CW_USEDEFAULT, 1000, 700, nullptr, nullptr, instance, nullptr);
   if (window == nullptr) {
     return 1;
   }

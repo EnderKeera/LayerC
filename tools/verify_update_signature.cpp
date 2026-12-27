@@ -27,8 +27,7 @@ namespace fs = std::filesystem;
     const auto count = input.gcount();
     if (count <= 0) break;
     const auto amount = static_cast<std::size_t>(count);
-    if (contents.size() > maximum || amount > maximum - contents.size())
-      return false;
+    if (contents.size() > maximum || amount > maximum - contents.size()) return false;
     contents.append(buffer.data(), amount);
   }
   return input.eof();
@@ -54,10 +53,8 @@ int main(const int argc, char **argv) {
   }
 
   const auto key = layerc::launcher::parse_p256_public_key_hex(public_key_hex);
-  const auto parsed_manifest =
-      layerc::core::parse_update_manifest_json(manifest);
-  if (!key ||
-      std::holds_alternative<layerc::core::UpdateManifestError>(parsed_manifest)) {
+  const auto parsed_manifest = layerc::core::parse_update_manifest_json(manifest);
+  if (!key || std::holds_alternative<layerc::core::UpdateManifestError>(parsed_manifest)) {
     std::cerr << "Invalid update signature input\n";
     return 1;
   }

@@ -155,12 +155,10 @@ bool send_message(LoopBus &loop, sd_bus_message *message) {
   return sent >= 0;
 }
 
-bool call_async(LoopBus &loop, sd_bus_message *message,
-                const std::uint64_t timeout_usec, ReplyHandler reply,
-                void *userdata, sd_bus_slot **slot) {
+bool call_async(LoopBus &loop, sd_bus_message *message, const std::uint64_t timeout_usec,
+                ReplyHandler reply, void *userdata, sd_bus_slot **slot) {
   if (!message) return false;
-  const int started = sd_bus_call_async(loop.bus(), slot, message, reply,
-                                        userdata, timeout_usec);
+  const int started = sd_bus_call_async(loop.bus(), slot, message, reply, userdata, timeout_usec);
   sd_bus_message_unref(message);
   loop.schedule();
   return started >= 0;

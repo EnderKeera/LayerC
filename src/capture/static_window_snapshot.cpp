@@ -6,17 +6,14 @@
 
 namespace layerc::capture {
 
-std::shared_ptr<CaptureFrame> capture_static_window_snapshot(
-    const HWND window, const core::CaptureQuality quality,
-    const core::TimePoint captured_at) {
+std::shared_ptr<CaptureFrame> capture_static_window_snapshot(const HWND window,
+                                                             const core::CaptureQuality quality,
+                                                             const core::TimePoint captured_at) {
   RECT bounds{};
   if (!IsWindow(window) || !capture_window_bounds(window, bounds)) return {};
-  const auto source_width =
-      static_cast<std::uint32_t>(bounds.right - bounds.left);
-  const auto source_height =
-      static_cast<std::uint32_t>(bounds.bottom - bounds.top);
-  const auto [width, height] =
-      capture_sample_dimensions(source_width, source_height, quality);
+  const auto source_width = static_cast<std::uint32_t>(bounds.right - bounds.left);
+  const auto source_height = static_cast<std::uint32_t>(bounds.bottom - bounds.top);
+  const auto [width, height] = capture_sample_dimensions(source_width, source_height, quality);
   if (width == 0 || height == 0) return {};
 
   HDC screen = GetDC(nullptr);
@@ -35,8 +32,7 @@ std::shared_ptr<CaptureFrame> capture_static_window_snapshot(
   information.bmiHeader.biBitCount = 32;
   information.bmiHeader.biCompression = BI_RGB;
   void *bits{};
-  HBITMAP bitmap = CreateDIBSection(screen, &information, DIB_RGB_COLORS,
-                                    &bits, nullptr, 0);
+  HBITMAP bitmap = CreateDIBSection(screen, &information, DIB_RGB_COLORS, &bits, nullptr, 0);
   if (bitmap == nullptr || bits == nullptr) {
     if (bitmap != nullptr) DeleteObject(bitmap);
     DeleteDC(memory);
@@ -46,10 +42,9 @@ std::shared_ptr<CaptureFrame> capture_static_window_snapshot(
 
   const HGDIOBJ previous = SelectObject(memory, bitmap);
   SetStretchBltMode(memory, COLORONCOLOR);
-  const BOOL copied = StretchBlt(
-      memory, 0, 0, static_cast<int>(width), static_cast<int>(height), screen,
-      bounds.left, bounds.top, static_cast<int>(source_width),
-      static_cast<int>(source_height), SRCCOPY | CAPTUREBLT);
+  const BOOL copied = StretchBlt(memory, 0, 0, static_cast<int>(width), static_cast<int>(height),
+                                 screen, bounds.left, bounds.top, static_cast<int>(source_width),
+                                 static_cast<int>(source_height), SRCCOPY | CAPTUREBLT);
   GdiFlush();
 
   auto frame = copied != FALSE ? std::make_shared<CaptureFrame>() : nullptr;
@@ -62,8 +57,7 @@ std::shared_ptr<CaptureFrame> capture_static_window_snapshot(
     const auto *source = static_cast<const std::uint8_t *>(bits);
     for (std::size_t index = 0; index < frame->pixels.size(); ++index) {
       const auto offset = index * 4U;
-      frame->pixels[index] =
-          {source[offset + 2U], source[offset + 1U], source[offset]};
+      frame->pixels[index] = {source[offset + 2U], source[offset + 1U], source[offset]};
     }
   }
 

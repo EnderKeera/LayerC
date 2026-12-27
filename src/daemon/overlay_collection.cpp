@@ -18,23 +18,19 @@ auto find_panel_window(std::vector<std::unique_ptr<OverlayWindow>> &windows,
 
 std::size_t OverlayCollection::window_count() const noexcept {
   return static_cast<std::size_t>(std::ranges::count_if(
-      windows_, [](const auto &overlay) {
-        return overlay != nullptr && overlay->created();
-      }));
+      windows_, [](const auto &overlay) { return overlay != nullptr && overlay->created(); }));
 }
 
 void OverlayCollection::append_screen_bounds(std::vector<RECT> &output) const {
   for (const auto &overlay : windows_) {
     RECT bounds{};
-    if (overlay != nullptr && overlay->screen_bounds(bounds))
-      output.push_back(bounds);
+    if (overlay != nullptr && overlay->screen_bounds(bounds)) output.push_back(bounds);
   }
 }
 
 void OverlayCollection::ensure(const layerc::core::GameProfile &profile,
                                const bool capture_exclusion) {
-  if (windows_.empty() && !profile.panels.empty())
-    rebuild(profile, capture_exclusion);
+  if (windows_.empty() && !profile.panels.empty()) rebuild(profile, capture_exclusion);
 }
 
 void OverlayCollection::rebuild(const layerc::core::GameProfile &profile,
@@ -54,10 +50,8 @@ void OverlayCollection::rebuild(const layerc::core::GameProfile &profile,
     }
     overlay->set_capture_exclusion(capture_exclusion);
     if (edit_mode != nullptr) {
-      overlay->set_edit_mode(true, edit_mode->direct_drag,
-                             panel.id == edit_mode->selected_panel,
-                             edit_mode->drag_callback,
-                             edit_mode->direct_drag_lost);
+      overlay->set_edit_mode(true, edit_mode->direct_drag, panel.id == edit_mode->selected_panel,
+                             edit_mode->drag_callback, edit_mode->direct_drag_lost);
     }
     next.push_back(std::move(overlay));
   }
@@ -75,15 +69,13 @@ void OverlayCollection::apply_overrides(
   for (const auto &base_panel : profile.panels) {
     const auto found = find_panel_window(windows_, base_panel.id);
     if (found == windows_.end()) continue;
-    const auto resolved =
-        layerc::core::resolve_panel_overrides(base_panel, overrides);
+    const auto resolved = layerc::core::resolve_panel_overrides(base_panel, overrides);
     (*found)->update_snapshot(resolved.panel, cooldowns_);
     (*found)->set_session_override(resolved.visible, resolved.text, resolved.items);
   }
 }
 
-const OverlayWindow *
-OverlayCollection::find(const std::string_view panel_id) const {
+const OverlayWindow *OverlayCollection::find(const std::string_view panel_id) const {
   const auto found = std::ranges::find_if(windows_, [&](const auto &candidate) {
     return candidate != nullptr && candidate->panel_id() == panel_id;
   });
@@ -109,11 +101,11 @@ void OverlayCollection::release() noexcept {
   frames_.shrink_to_fit();
 }
 
-void OverlayCollection::render_for(
-    const HWND target, const std::vector<layerc::core::CooldownState> &states,
-    const layerc::core::TimePoint now,
-    const layerc::core::AutomationRuntimeSnapshot *automation,
-    const layerc::core::TimePoint epoch) {
+void OverlayCollection::render_for(const HWND target,
+                                   const std::vector<layerc::core::CooldownState> &states,
+                                   const layerc::core::TimePoint now,
+                                   const layerc::core::AutomationRuntimeSnapshot *automation,
+                                   const layerc::core::TimePoint epoch) {
   frames_.clear();
   frames_.reserve(windows_.size());
   for (auto &overlay : windows_) {
@@ -128,11 +120,11 @@ void OverlayCollection::render_for(
   }
 }
 
-void OverlayCollection::render_on_rect(
-    const RECT &target, const std::vector<layerc::core::CooldownState> &states,
-    const layerc::core::TimePoint now,
-    const layerc::core::AutomationRuntimeSnapshot *automation,
-    const layerc::core::TimePoint epoch) {
+void OverlayCollection::render_on_rect(const RECT &target,
+                                       const std::vector<layerc::core::CooldownState> &states,
+                                       const layerc::core::TimePoint now,
+                                       const layerc::core::AutomationRuntimeSnapshot *automation,
+                                       const layerc::core::TimePoint epoch) {
   frames_.clear();
   frames_.reserve(windows_.size());
   for (auto &overlay : windows_) {

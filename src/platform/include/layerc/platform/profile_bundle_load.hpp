@@ -28,7 +28,6 @@ load_profile_bundle(const std::filesystem::path &path);
 
 // True when `source` is a JSON object whose numeric schemaVersion is older
 // than `current_schema`; malformed input is not treated as legacy.
-[[nodiscard]] bool source_schema_before(std::string_view source,
-                                        std::uint32_t current_schema);
+[[nodiscard]] bool source_schema_before(std::string_view source, std::uint32_t current_schema);
 
 } // namespace layerc::platform

@@ -4,31 +4,26 @@ namespace layerc::daemon {
 namespace {
 
 [[nodiscard]] std::string creation_failure(const std::uint64_t window) {
-  return "visual: capture could not be created for window " +
-         std::to_string(window);
+  return "visual: capture could not be created for window " + std::to_string(window);
 }
 
 } // namespace
 
-std::optional<std::uint64_t>
-capture_x11_identity(const CaptureRoute &route, const std::uint64_t window) {
+std::optional<std::uint64_t> capture_x11_identity(const CaptureRoute &route,
+                                                  const std::uint64_t window) {
   if (!route.native_windows) return window;
   if (route.native == nullptr) return std::nullopt;
   return route.native->x11_window(window);
 }
 
-CaptureResolution resolve_capture(const CaptureRoute &route,
-                                  const std::string_view profile_id,
+CaptureResolution resolve_capture(const CaptureRoute &route, const std::string_view profile_id,
                                   const std::uint64_t window,
                                   const layerc::core::CaptureQuality quality,
                                   const std::uint8_t sample_rate) {
   CaptureResolution resolution;
-  const auto create = [&](CaptureFactory *factory,
-                          const std::uint64_t identity) {
-    resolution.session =
-        factory->create_capture(profile_id, {identity}, quality, sample_rate);
-    if (!resolution.session)
-      resolution.unavailable = creation_failure(window);
+  const auto create = [&](CaptureFactory *factory, const std::uint64_t identity) {
+    resolution.session = factory->create_capture(profile_id, {identity}, quality, sample_rate);
+    if (!resolution.session) resolution.unavailable = creation_failure(window);
   };
   const auto identity = capture_x11_identity(route, window);
   if (route.native_windows) {

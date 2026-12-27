@@ -21,8 +21,8 @@ public:
   // description together, and repaints even between two empty copies.
   void set_empty_state(const EditorEmptyState *copy) {
     empty_copy_ = copy;
-    accessibility::set_accessible_description(
-        *this, copy != nullptr && copy->hint ? copy->hint : "");
+    accessibility::set_accessible_description(*this,
+                                              copy != nullptr && copy->hint ? copy->hint : "");
     this->redraw();
   }
   [[nodiscard]] const EditorEmptyState *empty_state() const noexcept { return empty_copy_; }

@@ -20,10 +20,11 @@ LiveDraftResult LiveDraftHost::handle(const core::LiveDraftRequest &request,
                                       std::span<const platform::StoredProfile> stored,
                                       const core::TimePoint now, bool &changed) {
   changed = false;
-  if (!core::live_draft_request_valid(request)) return core::live_draft_failure(core::LiveDraftError::invalid_request);
+  if (!core::live_draft_request_valid(request))
+    return core::live_draft_failure(core::LiveDraftError::invalid_request);
   changed = expire(now, stored);
-  const bool owned = draft_ && draft_->client_id == request.client_id &&
-                     draft_->profile_id == request.profile_id;
+  const bool owned =
+      draft_ && draft_->client_id == request.client_id && draft_->profile_id == request.profile_id;
   if (request.operation == core::LiveDraftOperation::end) {
     if (owned) {
       const auto revision = draft_->revision;
@@ -38,13 +39,15 @@ LiveDraftResult LiveDraftHost::handle(const core::LiveDraftRequest &request,
   if (!expires) return core::live_draft_failure(core::LiveDraftError::clock_limit);
   if (request.operation == core::LiveDraftOperation::renew) {
     if (!owned) return core::live_draft_failure(core::LiveDraftError::expired);
-    if (request.revision != draft_->revision) return core::live_draft_failure(core::LiveDraftError::revision_mismatch);
+    if (request.revision != draft_->revision)
+      return core::live_draft_failure(core::LiveDraftError::revision_mismatch);
     draft_->expires = *expires;
     return core::LiveDraftReply{draft_->revision, core::LiveDraftState::renewed};
   }
   if (owned) {
     const auto decision = core::revision_decision(request.revision, draft_->revision);
-    if (decision == core::RevisionDecision::stale) return core::live_draft_failure(core::LiveDraftError::stale_revision);
+    if (decision == core::RevisionDecision::stale)
+      return core::live_draft_failure(core::LiveDraftError::stale_revision);
     if (decision == core::RevisionDecision::duplicate) {
       draft_->expires = *expires;
       return core::LiveDraftReply{draft_->revision, core::LiveDraftState::duplicate};
@@ -52,15 +55,17 @@ LiveDraftResult LiveDraftHost::handle(const core::LiveDraftRequest &request,
   }
   auto parsed = core::parse_profile_json(request.profile_json);
   if (const auto *error = std::get_if<core::ProfileError>(&parsed))
-    return core::LiveDraftFailure{core::LiveDraftError::invalid_profile,
-                                  core::live_draft_failure(core::LiveDraftError::invalid_profile)
-                                          .message +
-                                      error->describe()};
+    return core::LiveDraftFailure{
+        core::LiveDraftError::invalid_profile,
+        core::live_draft_failure(core::LiveDraftError::invalid_profile).message +
+            error->describe()};
   auto &profile = std::get<core::GameProfile>(parsed);
-  if (profile.id != request.profile_id) return core::live_draft_failure(core::LiveDraftError::id_mismatch);
+  if (profile.id != request.profile_id)
+    return core::live_draft_failure(core::LiveDraftError::id_mismatch);
   if (!stored_id(stored, request.profile_id))
     return core::live_draft_failure(core::LiveDraftError::unknown_profile);
-  draft_ = Draft{request.client_id, request.profile_id, request.revision, std::move(profile), *expires};
+  draft_ =
+      Draft{request.client_id, request.profile_id, request.revision, std::move(profile), *expires};
   changed = true;
   return core::LiveDraftReply{request.revision, core::LiveDraftState::applied};
 }

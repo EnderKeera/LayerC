@@ -17,10 +17,10 @@ inline constexpr std::uint32_t dark_ink = 0x141414U;
 // The editor-preview backdrops (DesignSystem "Editor preview"): preview
 // constants, not editor tokens - the Dark and Bright gradients painted
 // behind overlay previews on every surface.
-inline constexpr std::array<std::uint32_t, 3> preview_backdrop_dark{
-    0x152029U, 0x1F2D27U, 0x3A3324U};
-inline constexpr std::array<std::uint32_t, 3> preview_backdrop_bright{
-    0xA9CBE5U, 0xDCE8D4U, 0xCDB88BU};
+inline constexpr std::array<std::uint32_t, 3> preview_backdrop_dark{0x152029U, 0x1F2D27U,
+                                                                    0x3A3324U};
+inline constexpr std::array<std::uint32_t, 3> preview_backdrop_bright{0xA9CBE5U, 0xDCE8D4U,
+                                                                      0xCDB88BU};
 
 // WCAG 2 relative luminance, 0 to 1.
 [[nodiscard]] double rgb_relative_luminance(std::uint32_t color) noexcept;

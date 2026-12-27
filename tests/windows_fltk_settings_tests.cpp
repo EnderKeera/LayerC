@@ -8,8 +8,9 @@
 namespace layerc::editor {
 DaemonHub &product_daemon_hub() {
   static DaemonHub hub(DaemonHubEnvironment{
-      .pipe_name = L"\\\\.\\pipe\\LayerC.FltkSettingsTests." + std::to_wstring(GetCurrentProcessId()) +
-                   L"." + std::to_wstring(GetTickCount64()),
+      .pipe_name = L"\\\\.\\pipe\\LayerC.FltkSettingsTests." +
+                   std::to_wstring(GetCurrentProcessId()) + L"." +
+                   std::to_wstring(GetTickCount64()),
       .expected_server_process_id = GetCurrentProcessId(),
       .start_daemon = {},
       .signal_reload = {},
@@ -23,26 +24,34 @@ using layerc::test::settings_fixture::reloads;
 
 namespace {
 void appearance_mapping() {
-  for (const auto theme : {editor::EditorTheme::copper, editor::EditorTheme::teal,
-                           editor::EditorTheme::plum, editor::EditorTheme::system,
-                           editor::EditorTheme::dark}) {
+  for (const auto theme :
+       {editor::EditorTheme::copper, editor::EditorTheme::teal, editor::EditorTheme::plum,
+        editor::EditorTheme::system, editor::EditorTheme::dark}) {
     editor::EditorAppearance source;
     source.theme = theme;
-    for (const auto accent : {std::optional<std::uint32_t>{}, std::optional<std::uint32_t>{0x876543U}}) {
+    for (const auto accent :
+         {std::optional<std::uint32_t>{}, std::optional<std::uint32_t>{0x876543U}}) {
       source.accent = accent;
       for (std::size_t i = 0; i < source.overrides.size(); ++i) {
         const auto n = static_cast<std::uint32_t>(i);
-        source.overrides[i] = {.fill = n, .text = n + 10U, .border = n + 20U,
-                               .hover = n + 30U, .selection = n + 40U, .disabled = n + 50U};
+        source.overrides[i] = {.fill = n,
+                               .text = n + 10U,
+                               .border = n + 20U,
+                               .hover = n + 30U,
+                               .selection = n + 40U,
+                               .disabled = n + 50U};
       }
       const auto native = editor::merge_editor_appearance(source, {});
       expect(native.theme == static_cast<platform::EditorTheme>(theme) &&
-                 native.accent == accent.value_or(0), "theme and preset/explicit accent map");
+                 native.accent == accent.value_or(0),
+             "theme and preset/explicit accent map");
       for (const auto &role : native.overrides)
-        expect(role.fields == (platform::editor_fill | platform::editor_text | platform::editor_border |
-                               platform::editor_hover | platform::editor_selection | platform::editor_disabled),
+        expect(role.fields == (platform::editor_fill | platform::editor_text |
+                               platform::editor_border | platform::editor_hover |
+                               platform::editor_selection | platform::editor_disabled),
                "all six parts map to their shared role bits");
-      expect(editor::to_editor_appearance(native) == source, "appearance round trips for each theme");
+      expect(editor::to_editor_appearance(native) == source,
+             "appearance round trips for each theme");
     }
   }
   editor::EditorAppearance black;
@@ -63,16 +72,20 @@ void shared_appearance_record() {
     role.hover = 2;
     role.disabled = 0x808080U;
   }
-  if (!expect(static_cast<bool>(platform::write_editor_appearance(native)), "seed Win32 appearance")) return;
+  if (!expect(static_cast<bool>(platform::write_editor_appearance(native)),
+              "seed Win32 appearance"))
+    return;
   const auto loaded = editor::load_platform_appearance();
   if (!expect(loaded.error.empty() && loaded.appearance == editor::to_editor_appearance(native),
-              "FLTK loads the shared appearance record")) return;
+              "FLTK loads the shared appearance record"))
+    return;
   auto choice = loaded.appearance;
   choice.theme = editor::EditorTheme::plum;
   choice.overrides.front().border.reset();
   choice.overrides.front().selection = 0;
   for (auto &part : choice.overrides) part.fill.reset();
-  expect(!editor::save_platform_appearance(choice, false), "save through the FLTK appearance store");
+  expect(!editor::save_platform_appearance(choice, false),
+         "save through the FLTK appearance store");
   const auto saved = platform::read_editor_appearance();
   if (!expect(saved.value.has_value(), "Win32 reads FLTK's save")) return;
   for (std::size_t i = 0; i < saved.value->overrides.size(); ++i) {
@@ -112,11 +125,14 @@ void unreadable_appearance_record_requires_consent() {
   native.overrides[buttons].hover = 0x101010U;
   if (!expect(static_cast<bool>(platform::write_editor_appearance(native)) &&
                   platform::read_editor_appearance().value.has_value(),
-              "the retained hover starts in a readable record")) return;
+              "the retained hover starts in a readable record"))
+    return;
   if (!expect(invalidate_appearance(), "seed an invalid structured record")) return;
-  for (const auto &loaded : {editor::load_platform_appearance(), editor::load_startup_appearance().editor})
+  for (const auto &loaded :
+       {editor::load_platform_appearance(), editor::load_startup_appearance().editor})
     expect(loaded.appearance == editor::EditorAppearance{} &&
-               loaded.error == "The editor appearance settings could not be read; defaults are in use.",
+               loaded.error ==
+                   "The editor appearance settings could not be read; defaults are in use.",
            "invalid record or failed migration reports defaults");
 
   editor::EditorAppearance choice;
@@ -126,10 +142,14 @@ void unreadable_appearance_record_requires_consent() {
   const auto after = platform::read_layerc_registry_binary(L"EditorAppearance", 1024);
   expect(refused && refused->unreadable && refused->text == unreadable_appearance_text,
          "a failed merge read is refused without consent");
-  expect(before.value && before.value == after.value, "refusing an unreadable merge writes no bytes");
+  expect(before.value && before.value == after.value,
+         "refusing an unreadable merge writes no bytes");
 
-  if (!expect(static_cast<bool>(platform::write_editor_appearance(native)), "restore a readable record")) return;
-  expect(!editor::save_platform_appearance(choice, false), "retry merges the readable record without consent");
+  if (!expect(static_cast<bool>(platform::write_editor_appearance(native)),
+              "restore a readable record"))
+    return;
+  expect(!editor::save_platform_appearance(choice, false),
+         "retry merges the readable record without consent");
   const auto merged = platform::read_editor_appearance();
   expect(merged.value && merged.value->overrides[buttons].fields == 0 &&
              editor::to_editor_appearance(*merged.value) == choice,
@@ -146,27 +166,31 @@ void unreadable_appearance_record_requires_consent() {
 void startup_migrates_legacy_appearance() {
   const SettingsFixture fixture;
   if (!expect(fixture.ready(), "isolate registry and profile store")) return;
-  expect(static_cast<bool>(platform::write_layerc_registry_dword(L"EditorTheme", 1)), "seed legacy Teal");
+  expect(static_cast<bool>(platform::write_layerc_registry_dword(L"EditorTheme", 1)),
+         "seed legacy Teal");
   expect(static_cast<bool>(platform::write_layerc_registry_dword(L"EditorAccent", 0x123456U)),
          "seed legacy accent");
   expect(platform::read_editor_appearance().missing(), "structured record absent before startup");
   const auto loaded = editor::load_startup_appearance();
-  expect(loaded.editor.error.empty() && loaded.editor.appearance.theme == editor::EditorTheme::teal &&
+  expect(loaded.editor.error.empty() &&
+             loaded.editor.appearance.theme == editor::EditorTheme::teal &&
              loaded.editor.appearance.accent == 0x123456U,
          "startup migration runs before the first FLTK read");
-  expect(platform::read_editor_appearance().value.has_value(), "startup migration persisted a shared record");
+  expect(platform::read_editor_appearance().value.has_value(),
+         "startup migration persisted a shared record");
 }
-
 
 void options_store() {
   const SettingsFixture fixture;
   if (!expect(fixture.ready(), "isolate registry and profile store")) return;
   expect(editor::editor_options_supported(), "Windows supports interactive Options");
   const auto defaults = editor::load_editor_options(false);
-  expect(defaults.warning.empty() && defaults.options.visual_recognition &&
-             defaults.options.overlay_capture_exclusion && !defaults.options.editor_capture_exclusion &&
-             !defaults.options.launcher_updates && platform::read_editor_text_scale().missing(),
-         "missing settings default to visual/overlays on and editor/updates off without seeding View");
+  expect(
+      defaults.warning.empty() && defaults.options.visual_recognition &&
+          defaults.options.overlay_capture_exclusion &&
+          !defaults.options.editor_capture_exclusion && !defaults.options.launcher_updates &&
+          platform::read_editor_text_scale().missing(),
+      "missing settings default to visual/overlays on and editor/updates off without seeding View");
   reloads = 0;
   expect(!editor::commit_editor_options({false, false, true, true}, count_reload),
          "commit the four settings together");
@@ -178,34 +202,41 @@ void options_store() {
              platform::read_editor_text_scale().missing() && reloads == 1,
          "all four read back, View text size stays absent and the commit requested one reload");
   using platform::SettingsCommitState;
-  expect(!editor::options_commit_error(SettingsCommitState::committed), "successful commit has no error text");
+  expect(!editor::options_commit_error(SettingsCommitState::committed),
+         "successful commit has no error text");
   expect(editor::options_commit_error(SettingsCommitState::unchanged) ==
-             "Could not save the selected options. Windows refused a setting, so no option was changed. "
-             "Choose Apply to try again.", "unchanged failure matches the Win32 warning");
-  expect(editor::options_commit_error(SettingsCommitState::partial) ==
-             "Could not save the selected options. Windows refused a setting, and some options it had "
-             "already saved could not be restored. Choose Apply again to save them all.",
-         "partial failure matches the Win32 warning");
+             "Could not save the selected options. Windows refused a setting, so no option was "
+             "changed. "
+             "Choose Apply to try again.",
+         "unchanged failure matches the Win32 warning");
+  expect(
+      editor::options_commit_error(SettingsCommitState::partial) ==
+          "Could not save the selected options. Windows refused a setting, and some options it had "
+          "already saved could not be restored. Choose Apply again to save them all.",
+      "partial failure matches the Win32 warning");
 }
-
 
 void options_dialog_actions_and_descriptions() {
   const SettingsFixture fixture;
   if (!expect(fixture.ready(), "isolate registry and profile store")) return;
   unsigned commits = 0, applied = 0, failures = 0;
   bool refuse = true;
-  editor::OptionsWindow dialog({}, {}, 640,
+  editor::OptionsWindow dialog(
+      {}, {}, 640,
       [&](const editor::EditorOptions &options) -> std::optional<std::string_view> {
         ++commits;
         if (refuse) return editor::options_commit_error(platform::SettingsCommitState::unchanged);
         return editor::commit_editor_options(options, count_reload);
-      }, [&](const editor::EditorOptions &) { ++applied; },
-         [&](std::string_view) { ++failures; });
+      },
+      [&](const editor::EditorOptions &) { ++applied; }, [&](std::string_view) { ++failures; });
   constexpr std::array hints{
-      std::pair{"Enable &visual recognition", "Watches configured screen regions only while a profile needs visual matching."},
-      std::pair{"Hide cooldown &overlays from screen capture and streams", "Screenshots, screen sharing and Magnifier cannot see a hidden window."},
+      std::pair{"Enable &visual recognition",
+                "Watches configured screen regions only while a profile needs visual matching."},
+      std::pair{"Hide cooldown &overlays from screen capture and streams",
+                "Screenshots, screen sharing and Magnifier cannot see a hidden window."},
       std::pair{"Hide the &editor from screen capture", expected_capture_hint},
-      std::pair{"Install &updates when LayerC starts", "The launcher checks GitHub for a signed release before it starts LayerD."},
+      std::pair{"Install &updates when LayerC starts",
+                "The launcher checks GitHub for a signed release before it starts LayerD."},
   };
   for (const auto &[label, hint] : hints) {
     const auto *widget = child(dialog, label);
@@ -263,25 +294,32 @@ void text_scale_startup_and_keys() {
   std::string status;
   char plus[] = "+", minus[] = "-", zero[] = "0", equals[] = "=";
   {
-    const editor::WindowsTextScaleShortcuts keys([&](editor::StatusKind, std::string text) { status = text; });
-    expect(static_cast<bool>(platform::write_editor_text_scale(115)), "seed a sentinel for a clamped write");
+    const editor::WindowsTextScaleShortcuts keys(
+        [&](editor::StatusKind, std::string text) { status = text; });
+    expect(static_cast<bool>(platform::write_editor_text_scale(115)),
+           "seed a sentinel for a clamped write");
     expect(shortcut(window, '=', FL_CTRL | FL_SHIFT, plus) &&
-               platform::read_editor_text_scale().value == 115 && matches_scale(1.3F) && status.empty(),
+               platform::read_editor_text_scale().value == 115 && matches_scale(1.3F) &&
+               status.empty(),
            "Ctrl+Plus at the upper end is consumed without a write or another zoom");
     expect(shortcut(window, '0', FL_CTRL, zero) &&
                platform::read_editor_text_scale().value == 100 && matches_scale(1.0F) &&
-               status == "Text size 100 %.", "Ctrl+0 persists 100 and restores the full baseline");
+               status == "Text size 100 %.",
+           "Ctrl+0 persists 100 and restores the full baseline");
     expect(shortcut(window, '-', FL_CTRL, minus) &&
                platform::read_editor_text_scale().value == 90 && matches_scale(0.9F) &&
-               status == "Text size 90 %.", "Ctrl+Minus reaches 90 percent from the default");
+               status == "Text size 90 %.",
+           "Ctrl+Minus reaches 90 percent from the default");
     expect(static_cast<bool>(platform::write_editor_text_scale(115)), "seed a second sentinel");
     expect(shortcut(window, '-', FL_CTRL, minus) &&
                platform::read_editor_text_scale().value == 115 && matches_scale(0.9F),
            "Ctrl+Minus at the lower end is consumed without a write");
-    expect(shortcut(window, '0', FL_CTRL, zero) && matches_scale(1.0F), "reset returns to 100, not 90");
+    expect(shortcut(window, '0', FL_CTRL, zero) && matches_scale(1.0F),
+           "reset returns to 100, not 90");
     expect(shortcut(window, '=', FL_CTRL | FL_SHIFT, plus) &&
                platform::read_editor_text_scale().value == 115 && matches_scale(1.15F) &&
-               status == "Text size 115 %.", "Ctrl+Plus uses the persistent discrete scale, not FLTK zoom");
+               status == "Text size 115 %.",
+           "Ctrl+Plus uses the persistent discrete scale, not FLTK zoom");
     const bool simple = Fl::option(Fl::OPTION_SIMPLE_ZOOM_SHORTCUT);
     Fl::option(Fl::OPTION_SIMPLE_ZOOM_SHORTCUT, true);
     expect(shortcut(window, '=', FL_CTRL, equals) &&
@@ -296,7 +334,8 @@ void text_scale_startup_and_keys() {
   editor::load_startup_text_scale();
   expect(editor::current_editor_text_scale() == 100 && matches_scale(1.0F),
          "an unsupported stored text size normalizes to 100 percent");
-  for (const int percent : {115, 130, 115, 100, 90, 130, 100}) editor::kit::apply_text_scale(percent);
+  for (const int percent : {115, 130, 115, 100, 90, 130, 100})
+    editor::kit::apply_text_scale(percent);
   bool exact = true;
   for (int i = 0; i < Fl::screen_count(); ++i)
     exact = exact && Fl::screen_scale(i) == baseline[static_cast<std::size_t>(i)];
@@ -333,8 +372,8 @@ void wrapped_text_stays_inside_its_field() {
       from = to + 1;
     }
     expect(lines > 5 && widest <= room,
-           "wrapped lines fit their field at " + std::to_string(percent) + " percent: " +
-               std::to_string(widest) + " of " + std::to_string(room));
+           "wrapped lines fit their field at " + std::to_string(percent) +
+               " percent: " + std::to_string(widest) + " of " + std::to_string(room));
   }
   editor::kit::apply_text_scale(previous);
 }
@@ -346,12 +385,16 @@ void options_and_shortcuts_share_text_scale() {
     int previous = editor::current_editor_text_scale();
     ~RestoreScale() { editor::kit::apply_text_scale(previous); }
   } restore;
-  if (!expect(static_cast<bool>(platform::write_editor_text_scale(115)), "seed Options text size")) return;
+  if (!expect(static_cast<bool>(platform::write_editor_text_scale(115)), "seed Options text size"))
+    return;
   editor::load_startup_text_scale();
   const editor::WindowsTextScaleShortcuts keys([](editor::StatusKind, std::string) {});
   const auto initial = editor::load_editor_options(false).options;
-  editor::OptionsWindow options(initial, {}, 0,
-      [](const editor::EditorOptions &value) { return editor::commit_editor_options(value, count_reload); },
+  editor::OptionsWindow options(
+      initial, {}, 0,
+      [](const editor::EditorOptions &value) {
+        return editor::commit_editor_options(value, count_reload);
+      },
       [](const editor::EditorOptions &) {},
       [](std::string_view) { expect(false, "fixture Options write should succeed"); });
   options.show();
@@ -361,7 +404,8 @@ void options_and_shortcuts_share_text_scale() {
   auto *cancel = child(options, "Cancel");
   auto *scale = dynamic_cast<Fl_Choice *>(child(options, "&Text size"));
   if (!expect(visual && apply && cancel && scale && scale->value() == 2,
-              "mapped Options selects the current 115 percent size")) return;
+              "mapped Options selects the current 115 percent size"))
+    return;
   const auto scales_are = [](int live, int persisted) {
     return editor::current_editor_text_scale() == live &&
            platform::read_editor_text_scale().value == static_cast<std::uint32_t>(persisted);
@@ -389,13 +433,16 @@ void options_and_shortcuts_share_text_scale() {
   options.show();
   scale->value(0);
   scale->do_callback();
-  expect(apply->active() && scales_are(115, 130), "choosing 90 percent stages it without changing the desktop");
+  expect(apply->active() && scales_are(115, 130),
+         "choosing 90 percent stages it without changing the desktop");
   apply->do_callback();
-  expect(options.shown() && !apply->active() && scales_are(90, 90), "Apply saves and previews 90 percent");
+  expect(options.shown() && !apply->active() && scales_are(90, 90),
+         "Apply saves and previews 90 percent");
   scale->value(3);
   scale->do_callback();
   cancel->do_callback();
-  expect(!options.shown() && scales_are(90, 90) && scale->value() == 0, "Cancel keeps the last applied size");
+  expect(!options.shown() && scales_are(90, 90) && scale->value() == 0,
+         "Cancel keeps the last applied size");
 
   Fl_Double_Window document(220, 100, "Text size after Options");
   document.end();
@@ -406,7 +453,6 @@ void options_and_shortcuts_share_text_scale() {
 }
 
 } // namespace
-
 
 // An owned renderer fixture, not a shipping option. No capture preference is
 // written and the refusal path does not change real desktop settings.
@@ -419,16 +465,18 @@ static int show_capture_options_evidence(const bool refuse) {
   editor::EditorApp app;
   editor::WindowsWindowDecorator decorator(+[](HWND, bool hide) { return !hide; });
   app.build();
-  decorator.set_warning_reporter([&app](std::string_view warning) {
-    app.set_capture_exclusion_warning(warning);
-  });
+  decorator.set_warning_reporter(
+      [&app](std::string_view warning) { app.set_capture_exclusion_warning(warning); });
   editor::set_editor_capture_exclusion(refuse);
   app.show();
-  Fl::add_timeout(0.0, [](void *data) {
-    auto &owner = *static_cast<editor::EditorApp *>(data);
-    editor::show_options_dialog(owner);
-    owner.close_window();
-  }, &app);
+  Fl::add_timeout(
+      0.0,
+      [](void *data) {
+        auto &owner = *static_cast<editor::EditorApp *>(data);
+        editor::show_options_dialog(owner);
+        owner.close_window();
+      },
+      &app);
   return Fl::run();
 }
 
@@ -440,7 +488,8 @@ int main(const int argc, char **argv) {
   if (argc == 2 && (std::string_view(argv[1]) == "--evidence-contrast" ||
                     std::string_view(argv[1]) == "--evidence-tooltip")) {
     if (GetEnvironmentVariableW(L"LAYERC_PROFILE_DIR", nullptr, 0) <= 1 ||
-        GetEnvironmentVariableW(L"LAYERC_SETTINGS_KEY", nullptr, 0) <= 1) return 2;
+        GetEnvironmentVariableW(L"LAYERC_SETTINGS_KEY", nullptr, 0) <= 1)
+      return 2;
     if (std::string_view(argv[1]) == "--evidence-contrast")
       platform::set_native_high_contrast_override(true);
     else
@@ -474,7 +523,8 @@ int main(const int argc, char **argv) {
       LAYERC_TEST_CASE(dpi_changes_keep_text_scale),
       LAYERC_TEST_CASE(editor_tooltips_keys_and_menu),
       LAYERC_TEST_CASE(stepped_fields_and_preview_nudge),
-      {"file_prompt_and_capture_lifetime_contracts", [] {
+      {"file_prompt_and_capture_lifetime_contracts",
+       [] {
          const SettingsFixture fixture;
          if (expect(fixture.ready(), "isolate registry and profile store"))
            file_prompt_and_capture_lifetime_contracts();

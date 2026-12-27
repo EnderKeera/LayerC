@@ -30,9 +30,8 @@ using layerc::test::expect;
 using layerc::test::fltk_pixels::Pixels;
 using layerc::test::fltk_pixels::rgb_hex;
 
-void probe_ink(const Pixels &enabled, const Pixels &disabled,
-               const Fl_Widget &widget, const Fl_Color source,
-               const std::uint32_t expected, const int inset,
+void probe_ink(const Pixels &enabled, const Pixels &disabled, const Fl_Widget &widget,
+               const Fl_Color source, const std::uint32_t expected, const int inset,
                const std::string &name) {
   const auto active_ink = kit::rgb_of(source);
   const int pad = kit::metric(Metric::focus_width);
@@ -46,13 +45,15 @@ void probe_ink(const Pixels &enabled, const Pixels &disabled,
     }
   }
   expect(false, name + ": expected " + rgb_hex(expected) +
-      (actual ? ", drew " + rgb_hex(*actual) : ", no enabled label pixel in " + rgb_hex(active_ink)));
+                    (actual ? ", drew " + rgb_hex(*actual)
+                            : ", no enabled label pixel in " + rgb_hex(active_ink)));
 }
 
 class MenuProbe : public Fl_Box {
 public:
   using Fl_Box::Fl_Box;
   Fl_Menu_Item item{};
+
 protected:
   void draw() override {
     draw_box();
@@ -88,7 +89,8 @@ struct Fixture {
     window.end();
     menu_window.set_menu_window();
     editor::primary_button(primary);
-    for (auto *widget : std::initializer_list<Fl_Widget *>{&label, &button, &check, &radio, &primary}) {
+    for (auto *widget :
+         std::initializer_list<Fl_Widget *>{&label, &button, &check, &radio, &primary}) {
       widget->labelfont(FL_HELVETICA_BOLD);
       widget->labelsize(kit::body());
     }
@@ -125,8 +127,8 @@ void probe_access_key(Fixture &f, const Pixels &plain, const std::uint32_t expec
       saw_underline = true;
       const auto pixel = marked.at(x, y);
       if (pixel != reference || pixel == plain.at(x, y)) {
-        expect(false, name + " access-key underline in " + rgb_hex(expected) +
-            ": expected pixel " + rgb_hex(reference) + ", drew " + rgb_hex(pixel));
+        expect(false, name + " access-key underline in " + rgb_hex(expected) + ": expected pixel " +
+                          rgb_hex(reference) + ", drew " + rgb_hex(pixel));
         return;
       }
     }
@@ -155,12 +157,14 @@ void palette_contract(Fixture &f, const EditorTheme theme, const bool high_contr
     }
   }
   auto &label_role = override_for(EditorRole::label);
-  if (theme == EditorTheme::teal && !high_contrast) label_role.text = editor::editor_tokens(appearance).accent;
+  if (theme == EditorTheme::teal && !high_contrast)
+    label_role.text = editor::editor_tokens(appearance).accent;
   editor::apply_editor_appearance(appearance, f.window, nullptr, nullptr);
   expect(editor::editor_style_contrast_palette().has_value() == high_contrast,
          name + " uses the requested contrast palette");
   if (label_role.text)
-    expect(f.label.labelcolor() == kit::fl_of(*label_role.text), name + " applies the Labels-role text override");
+    expect(f.label.labelcolor() == kit::fl_of(*label_role.text),
+           name + " applies the Labels-role text override");
   const auto toolbar = editor::current_editor_toolbar_colors();
   f.menu_window.color(kit::fl_of(toolbar.fill));
   f.menu.item.labelcolor(kit::fl_of(toolbar.text));
@@ -173,15 +177,17 @@ void palette_contract(Fixture &f, const EditorTheme theme, const bool high_contr
   };
   const auto exact = fl_inactive(f.label.labelcolor());
   const auto mapped = kit::disabled_label_ink(exact);
-  expect(system ? !mapped : mapped && kit::rgb_of(*mapped) ==
-                                           expected_for(f.label.labelcolor(), EditorRole::label),
+  expect(system ? !mapped
+                : mapped &&
+                      kit::rgb_of(*mapped) == expected_for(f.label.labelcolor(), EditorRole::label),
          name + " matches the exact FLTK inactive label colour");
   if (system && with_overrides)
     expect(kit::disabled_label_ink(exact, EditorRole::button) ==
                kit::fl_of(*override_for(EditorRole::button).disabled),
            name + " only the overridden role remaps FLTK System ink");
   const auto near_ink = kit::fl_of(kit::rgb_of(exact) ^ 1U);
-  expect(exact != near_ink && !kit::disabled_label_ink(near_ink), name + " does not remap a near colour");
+  expect(exact != near_ink && !kit::disabled_label_ink(near_ink),
+         name + " does not remap a near colour");
 
   Fl::focus(nullptr);
   const Pixels enabled(f.window);
@@ -220,7 +226,8 @@ void palette_contract(Fixture &f, const EditorTheme theme, const bool high_contr
 } // namespace
 
 void fltk_kit_disabled_ink_contracts() {
-  const layerc::test::EditorTestEnvironment store("layerc-kit-disabled-ink", layerc::test::EditorTestScope::widget);
+  const layerc::test::EditorTestEnvironment store("layerc-kit-disabled-ink",
+                                                  layerc::test::EditorTestScope::widget);
   fl_open_display();
   Fl_Box measured(0, 0, 100, kit::metric(Metric::control_height), "&Measure MMM");
   // Use a face the editor doesn't remap, so this isolates label dispatch.

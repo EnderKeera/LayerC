@@ -28,15 +28,15 @@ InputSelection input_selection(std::string_view value) noexcept {
   return InputSelection::invalid;
 }
 
-std::optional<InputSelection>
-parse_input_selection(std::span<const std::string_view> arguments,
-                      const char *environment, std::string &error) {
+std::optional<InputSelection> parse_input_selection(std::span<const std::string_view> arguments,
+                                                    const char *environment, std::string &error) {
   error.clear();
   std::optional<InputSelection> flag;
   constexpr std::string_view prefix{"--input="};
   for (const auto argument : arguments) {
     const auto selection = argument.starts_with(prefix)
-        ? input_selection(argument.substr(prefix.size())) : InputSelection::invalid;
+                               ? input_selection(argument.substr(prefix.size()))
+                               : InputSelection::invalid;
     if (!argument.starts_with(prefix) || argument.size() == prefix.size() ||
         selection == InputSelection::invalid) {
       error = "unknown argument (usage: layerd [--input=auto|evdev])";
@@ -48,8 +48,8 @@ parse_input_selection(std::span<const std::string_view> arguments,
   return input_selection(environment ? std::string_view{environment} : std::string_view{});
 }
 
-layerc::runtime::DisplaySession select_display_session(
-    layerc::runtime::DisplayBackend backend, bool wayland, bool x11) noexcept {
+layerc::runtime::DisplaySession select_display_session(layerc::runtime::DisplayBackend backend,
+                                                       bool wayland, bool x11) noexcept {
   using layerc::runtime::DisplayBackend;
   using layerc::runtime::DisplaySession;
   if (backend == DisplayBackend::invalid) return DisplaySession::none;
@@ -58,9 +58,9 @@ layerc::runtime::DisplaySession select_display_session(
   return DisplaySession::none;
 }
 
-layerc::runtime::DisplayCompositor detect_compositor(
-    std::string_view desktop, bool kwin_owner, bool gnome_owner,
-    bool layer_shell, bool foreign_toplevel) noexcept {
+layerc::runtime::DisplayCompositor detect_compositor(std::string_view desktop, bool kwin_owner,
+                                                     bool gnome_owner, bool layer_shell,
+                                                     bool foreign_toplevel) noexcept {
   using enum layerc::runtime::DisplayCompositor;
   if (kwin_owner != gnome_owner) return kwin_owner ? kwin : gnome;
   if (contains_ascii(desktop, "KDE")) return kwin;

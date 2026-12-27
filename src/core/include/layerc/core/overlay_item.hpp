@@ -62,8 +62,8 @@ struct OpaqueOverlayItem {
   json::Value value;
   bool operator==(const OpaqueOverlayItem &) const = default;
 };
-using OverlayItemContent = std::variant<CooldownItem, AutomationTimerItem,
-    CooldownActiveTimerItem, CounterItem, IndicatorItem, OpaqueOverlayItem>;
+using OverlayItemContent = std::variant<CooldownItem, AutomationTimerItem, CooldownActiveTimerItem,
+                                        CounterItem, IndicatorItem, OpaqueOverlayItem>;
 struct OverlayItem {
   std::string id;
   std::optional<std::string> label{};
@@ -76,15 +76,12 @@ struct OverlayItem {
 
 [[nodiscard]] inline std::optional<OverlayItemKind>
 overlay_item_kind(const OverlayItem &item) noexcept {
-  if (std::holds_alternative<CooldownItem>(item.content))
-    return OverlayItemKind::cooldown;
+  if (std::holds_alternative<CooldownItem>(item.content)) return OverlayItemKind::cooldown;
   if (std::holds_alternative<AutomationTimerItem>(item.content) ||
       std::holds_alternative<CooldownActiveTimerItem>(item.content))
     return OverlayItemKind::timer;
-  if (std::holds_alternative<CounterItem>(item.content))
-    return OverlayItemKind::counter;
-  if (std::holds_alternative<IndicatorItem>(item.content))
-    return OverlayItemKind::indicator;
+  if (std::holds_alternative<CounterItem>(item.content)) return OverlayItemKind::counter;
+  if (std::holds_alternative<IndicatorItem>(item.content)) return OverlayItemKind::indicator;
   return std::nullopt;
 }
 

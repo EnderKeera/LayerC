@@ -32,15 +32,15 @@ struct CaptureResolution {
 // The X11 identity of one window on this route, or nullopt when the route has
 // no X11 identity for it. The only interpretation of a window id: the routing
 // owner and the visual service's reuse check both call this.
-[[nodiscard]] std::optional<std::uint64_t>
-capture_x11_identity(const CaptureRoute &route, std::uint64_t window);
+[[nodiscard]] std::optional<std::uint64_t> capture_x11_identity(const CaptureRoute &route,
+                                                                std::uint64_t window);
 
 // Routes one window to exactly one capture transport. An explicit XID never
 // falls back to portal consent, and an unavailable target never yields a
 // session that cannot be polled.
-[[nodiscard]] CaptureResolution
-resolve_capture(const CaptureRoute &route, std::string_view profile_id,
-                std::uint64_t window, layerc::core::CaptureQuality quality,
-                std::uint8_t sample_rate);
+[[nodiscard]] CaptureResolution resolve_capture(const CaptureRoute &route,
+                                                std::string_view profile_id, std::uint64_t window,
+                                                layerc::core::CaptureQuality quality,
+                                                std::uint8_t sample_rate);
 
 } // namespace layerc::daemon

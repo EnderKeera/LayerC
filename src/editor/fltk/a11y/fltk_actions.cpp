@@ -64,7 +64,8 @@ void queue_callback(Fl_Widget &widget) {
 
 Fl_Input_ *input_of(const Target &target) {
   return target.kind == TargetKind::widget || target.kind == TargetKind::number_edit
-             ? dynamic_cast<Fl_Input_ *>(target.widget) : nullptr;
+             ? dynamic_cast<Fl_Input_ *>(target.widget)
+             : nullptr;
 }
 
 Fl_Valuator *valuator_of(const Target &target) {
@@ -120,18 +121,21 @@ bool activate(const Target &target) {
     const bool tracking = revision != 0 || popup_owner() == menu;
     // A visible popup row may only be chosen by its own tracking session.
     if (tracking && !showing(target)) return false;
-    defer(menu, [index = target.index, revision, tracking, array = menu->menu()](Fl_Widget &chosen) {
-      auto &owner = static_cast<Fl_Menu_ &>(chosen);
-      if (popup_revision(owner) != revision || owner.menu() != array) return;
-      if (tracking) {
-        (void)popup_pick(owner, index);
-        return;
-      }
-      const auto *live_item = menu_item_of({&owner, TargetKind::menu_item, index});
-      if (!live_item || !live_item->label() || !live_item->activevisible()) return;
-      if (live_item->submenu()) (void)popup_open(owner, index);
-      else (void)owner.picked(live_item);
-    });
+    defer(menu,
+          [index = target.index, revision, tracking, array = menu->menu()](Fl_Widget &chosen) {
+            auto &owner = static_cast<Fl_Menu_ &>(chosen);
+            if (popup_revision(owner) != revision || owner.menu() != array) return;
+            if (tracking) {
+              (void)popup_pick(owner, index);
+              return;
+            }
+            const auto *live_item = menu_item_of({&owner, TargetKind::menu_item, index});
+            if (!live_item || !live_item->label() || !live_item->activevisible()) return;
+            if (live_item->submenu())
+              (void)popup_open(owner, index);
+            else
+              (void)owner.picked(live_item);
+          });
     return true;
   }
   const auto kind = target.kind;
@@ -179,8 +183,7 @@ bool grab_focus(const Target &target) {
   if (widget == nullptr || !showing(target) || !enabled(target)) return false;
   if (target.kind == TargetKind::menu_item) {
     // An open menu's focus is its highlighted row; no callback runs for it.
-    if (popup_owner() != widget ||
-        !popup_highlight(static_cast<Fl_Menu_ &>(*widget), target.index))
+    if (popup_owner() != widget || !popup_highlight(static_cast<Fl_Menu_ &>(*widget), target.index))
       return false;
     notify_changed();
     return true;
@@ -305,8 +308,7 @@ bool expand(const Target &target) {
   const int index = target.kind == TargetKind::menu_item ? target.index : -1;
   defer(menu, [index, revision = popup_revision(*menu), array = menu->menu()](Fl_Widget &widget) {
     auto &owner = static_cast<Fl_Menu_ &>(widget);
-    if (popup_revision(owner) == revision && owner.menu() == array)
-      (void)popup_open(owner, index);
+    if (popup_revision(owner) == revision && owner.menu() == array) (void)popup_open(owner, index);
   });
   return true;
 }

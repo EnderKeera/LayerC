@@ -2,7 +2,9 @@
 
 #include "status_kind.hpp"
 
-namespace layerc::editor { enum class FixedInk : std::uint8_t; }
+namespace layerc::editor {
+enum class FixedInk : std::uint8_t;
+}
 
 namespace layerc::editor::kit {
 

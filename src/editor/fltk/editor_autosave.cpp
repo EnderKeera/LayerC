@@ -29,7 +29,7 @@ EditorApp::~EditorApp() {
   session.set_change_listener({});
   stop_edit_services();
   stop_opener();
-  live_draft_.reset(); // the only join: bounded, and only at shutdown
+  live_draft_.reset();    // the only join: bounded, and only at shutdown
   shutdown_daemon_link(); // fails pending requests, joins the link's worker
 }
 
@@ -42,8 +42,8 @@ std::string EditorApp::daemon_report() const {
   return daemon_text_ + (visual_text_.empty() ? "" : "\n" + visual_text_) + capability_text_;
 }
 void EditorApp::update_daemon_status() {
-  const auto text = daemon_report() +
-      (live_draft_text_.empty() ? "" : "\nLive draft: " + live_draft_text_);
+  const auto text =
+      daemon_report() + (live_draft_text_.empty() ? "" : "\nLive draft: " + live_draft_text_);
   const auto visual_kind =
       visual_text_.empty() ? StatusKind::none : visual_runtime_status_kind(visual_text_);
   // The strip names each state; a live draft joins them only when it failed.
@@ -122,21 +122,28 @@ void EditorApp::live_draft_ready() {
   if (!app.live_draft_) return;
   // Always drain first: a readable descriptor would otherwise spin the loop.
   auto update = app.live_draft_->take_update();
-  if (!app.window.shown()) { app.stop_edit_services(); return; }
+  if (!app.window.shown()) {
+    app.stop_edit_services();
+    return;
+  }
   // Only the latest publish describes the current draft; older or ended
   // results (including stale failures) are ignored.
   if (update && update->sequence != 0 && update->sequence == app.live_draft_sequence_) {
     app.live_draft_kind_ = update->reply ? StatusKind::success : StatusKind::warning;
-    app.live_draft_text_ = update->reply
-        ? "base-profile edits applied in memory, revision " +
-              std::to_string(update->reply->revision) + "; modules apply after autosave."
-        : "unavailable — " + update->error + ". Autosave still writes locally.";
+    app.live_draft_text_ =
+        update->reply
+            ? "base-profile edits applied in memory, revision " +
+                  std::to_string(update->reply->revision) + "; modules apply after autosave."
+            : "unavailable — " + update->error + ". Autosave still writes locally.";
     app.update_daemon_status();
     // The worker idles after a fault; the next accepted edit publishes anew.
   }
 }
 void EditorApp::autosave_tick() {
-  if (!window.shown()) { stop_edit_services(); return; }
+  if (!window.shown()) {
+    stop_edit_services();
+    return;
+  }
   // Never mutate the document beneath a modal confirmation or calibration. A
   // save also ends the open undo step, so a paused drag waits for its release.
   if (Fl::modal() || calibrating_ || saving_ || preview->dragging()) {
@@ -155,7 +162,8 @@ bool EditorApp::flush_autosave() {
     saving_ = false;
     observed_generation_ = session.edit_generation();
     // The same failure repeats on every autosave while its cause stays.
-    report(StatusKind::failure, error->inline_number ? invalid_number_status : "Not autosaved. " + error->message,
+    report(StatusKind::failure,
+           error->inline_number ? invalid_number_status : "Not autosaved. " + error->message,
            StatusVoice::changed);
     return false;
   }

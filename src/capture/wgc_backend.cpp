@@ -19,12 +19,9 @@ public:
   using CreateD3dDeviceFn = HRESULT(WINAPI *)(IDXGIDevice *, IInspectable **);
 
   ~WinRtRuntime() {
-    if (initialized_ && ro_uninitialize_ != nullptr)
-      ro_uninitialize_();
-    if (d3d11_ != nullptr)
-      FreeLibrary(d3d11_);
-    if (combase_ != nullptr)
-      FreeLibrary(combase_);
+    if (initialized_ && ro_uninitialize_ != nullptr) ro_uninitialize_();
+    if (d3d11_ != nullptr) FreeLibrary(d3d11_);
+    if (combase_ != nullptr) FreeLibrary(combase_);
   }
 
   bool initialize(std::string &error) {
@@ -36,17 +33,12 @@ public:
     }
     ro_initialize_ = function<RoInitializeFn>(combase_, "RoInitialize");
     ro_uninitialize_ = function<RoUninitializeFn>(combase_, "RoUninitialize");
-    create_string_ =
-        function<WindowsCreateStringFn>(combase_, "WindowsCreateString");
-    delete_string_ =
-        function<WindowsDeleteStringFn>(combase_, "WindowsDeleteString");
-    get_factory_ =
-        function<RoGetActivationFactoryFn>(combase_, "RoGetActivationFactory");
-    create_device_ = function<CreateD3dDeviceFn>(
-        d3d11_, "CreateDirect3D11DeviceFromDXGIDevice");
-    if (ro_initialize_ == nullptr || ro_uninitialize_ == nullptr ||
-        create_string_ == nullptr || delete_string_ == nullptr ||
-        get_factory_ == nullptr || create_device_ == nullptr) {
+    create_string_ = function<WindowsCreateStringFn>(combase_, "WindowsCreateString");
+    delete_string_ = function<WindowsDeleteStringFn>(combase_, "WindowsDeleteString");
+    get_factory_ = function<RoGetActivationFactoryFn>(combase_, "RoGetActivationFactory");
+    create_device_ = function<CreateD3dDeviceFn>(d3d11_, "CreateDirect3D11DeviceFromDXGIDevice");
+    if (ro_initialize_ == nullptr || ro_uninitialize_ == nullptr || create_string_ == nullptr ||
+        delete_string_ == nullptr || get_factory_ == nullptr || create_device_ == nullptr) {
       error = "Windows capture runtime entry points are unavailable";
       return false;
     }
@@ -60,15 +52,11 @@ public:
   }
 
   template <typename T>
-  HRESULT get_factory(const wchar_t *class_name, REFIID iid,
-                      ComPtr<T> &output) const {
+  HRESULT get_factory(const wchar_t *class_name, REFIID iid, ComPtr<T> &output) const {
     HSTRING name{};
-    auto result = create_string_(
-        class_name, static_cast<UINT32>(wcslen(class_name)), &name);
-    if (SUCCEEDED(result))
-      result = get_factory_(name, iid, &output);
-    if (name != nullptr)
-      (void)delete_string_(name);
+    auto result = create_string_(class_name, static_cast<UINT32>(wcslen(class_name)), &name);
+    if (SUCCEEDED(result)) result = get_factory_(name, iid, &output);
+    if (name != nullptr) (void)delete_string_(name);
     return result;
   }
   HRESULT create_d3d_device(IDXGIDevice *device, IInspectable **output) const {
@@ -76,7 +64,8 @@ public:
   }
 
 private:
-  template <typename T> static T function(HMODULE module, const char *name) {
+  template <typename T>
+  static T function(HMODULE module, const char *name) {
     const FARPROC procedure = GetProcAddress(module, name);
     static_assert(sizeof(T) == sizeof(procedure));
     T function{};
@@ -95,13 +84,11 @@ private:
   bool initialized_{};
 };
 
-template <typename T> void close_inspectable(ComPtr<T> &value) {
-  if (!value)
-    return;
+template <typename T>
+void close_inspectable(ComPtr<T> &value) {
+  if (!value) return;
   ComPtr<wgc_abi::Closable> closable;
-  if (SUCCEEDED(
-          value->QueryInterface(wgc_abi::iid_closable, &closable)))
-    (void)closable->Close();
+  if (SUCCEEDED(value->QueryInterface(wgc_abi::iid_closable, &closable))) (void)closable->Close();
   value.Reset();
 }
 
@@ -115,8 +102,7 @@ void pin_graphics_capture_runtime() {
   static std::once_flag once;
   std::call_once(once, [] {
     HMODULE module{};
-    (void)GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN,
-                             L"GraphicsCapture.dll", &module);
+    (void)GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, L"GraphicsCapture.dll", &module);
   });
 }
 
@@ -132,8 +118,8 @@ public:
       return false;
     }
     runtime_ = std::make_unique<WinRtRuntime>();
-    if (std::string error; !runtime_->initialize(error) ||
-                           !create_hardware_device(nullptr, d3d_, error)) {
+    if (std::string error;
+        !runtime_->initialize(error) || !create_hardware_device(nullptr, d3d_, error)) {
       slot_.set_error(std::move(error));
       stop();
       return false;
@@ -175,8 +161,7 @@ public:
         slot_.set_error("WGC frame retrieval failed: " + hresult_message(result));
         return slot_.unavailable(slot_.last_error());
       }
-      if (!frame)
-        break;
+      if (!frame) break;
       newest = std::move(frame);
     }
 
@@ -187,12 +172,9 @@ public:
       wgc_abi::SizeInt32 content{};
       auto result = newest->get_Surface(surface.ReleaseAndGetAddressOf());
       if (SUCCEEDED(result))
-        result = surface->QueryInterface(wgc_abi::iid_dxgi_interface_access,
-                                         &access);
-      if (SUCCEEDED(result))
-        result = access->GetInterface(IID_PPV_ARGS(&texture));
-      if (SUCCEEDED(result))
-        result = newest->get_ContentSize(&content);
+        result = surface->QueryInterface(wgc_abi::iid_dxgi_interface_access, &access);
+      if (SUCCEEDED(result)) result = access->GetInterface(IID_PPV_ARGS(&texture));
+      if (SUCCEEDED(result)) result = newest->get_ContentSize(&content);
       if (FAILED(result)) {
         slot_.set_error("WGC frame surface failed: " + hresult_message(result));
         return slot_.unavailable(slot_.last_error());
@@ -201,16 +183,14 @@ public:
         slot_.set_error("WGC frame has no content size");
         return slot_.unavailable(slot_.last_error());
       }
-      if (content.width != pool_size_.width ||
-          content.height != pool_size_.height) {
+      if (content.width != pool_size_.width || content.height != pool_size_.height) {
         texture.Reset();
         access.Reset();
         surface.Reset();
         newest.Reset();
         readback_.reset();
         const auto resized =
-            pool_->Recreate(direct3d_device_.Get(),
-                            wgc_abi::pixel_format_bgra8_unorm, 1, content);
+            pool_->Recreate(direct3d_device_.Get(), wgc_abi::pixel_format_bgra8_unorm, 1, content);
         if (FAILED(resized)) {
           slot_.set_error("WGC frame-pool resize failed: " + hresult_message(resized));
           return slot_.unavailable(slot_.last_error());
@@ -225,16 +205,15 @@ public:
 
       D3D11_TEXTURE2D_DESC description{};
       texture->GetDesc(&description);
-      const auto width = std::min<std::uint32_t>(
-          description.Width, static_cast<std::uint32_t>(content.width));
-      const auto height = std::min<std::uint32_t>(
-          description.Height, static_cast<std::uint32_t>(content.height));
+      const auto width =
+          std::min<std::uint32_t>(description.Width, static_cast<std::uint32_t>(content.width));
+      const auto height =
+          std::min<std::uint32_t>(description.Height, static_cast<std::uint32_t>(content.height));
       const D3D11_BOX source{0, 0, 0, width, height, 1};
       std::string error;
       auto captured =
-          readback_.read(d3d_, texture.Get(), source, width, height, 0, 0,
-                         {0.0, 0.0, 1.0, 1.0}, OutputRotation::identity,
-                         slot_.quality(), now, error);
+          readback_.read(d3d_, texture.Get(), source, width, height, 0, 0, {0.0, 0.0, 1.0, 1.0},
+                         OutputRotation::identity, slot_.quality(), now, error);
       if (!captured) {
         slot_.set_error(std::move(error));
         return slot_.unavailable(slot_.last_error());
@@ -246,16 +225,12 @@ public:
   }
 
   void set_excluded_screen_rects(std::span<const RECT>) override {}
-  void set_quality(const core::CaptureQuality quality) override {
-    slot_.set_quality(quality);
-  }
+  void set_quality(const core::CaptureQuality quality) override { slot_.set_quality(quality); }
   core::CaptureBackendKind kind() const noexcept override {
     return core::CaptureBackendKind::windows_graphics_capture;
   }
   std::string gpu_description() const override { return d3d_.description; }
-  std::string last_error() const override {
-    return slot_.last_error();
-  }
+  std::string last_error() const override { return slot_.last_error(); }
 
 private:
   struct OpenResult {
@@ -274,48 +249,38 @@ private:
       result = runtime_->create_d3d_device(dxgi_device.Get(),
                                            inspectable_device.ReleaseAndGetAddressOf());
     if (SUCCEEDED(result))
-      result = inspectable_device->QueryInterface(wgc_abi::iid_direct3d_device,
-                                                  &direct3d_device_);
-    if (FAILED(result))
-      return {"D3D11 WinRT interop failed", result};
+      result = inspectable_device->QueryInterface(wgc_abi::iid_direct3d_device, &direct3d_device_);
+    if (FAILED(result)) return {"D3D11 WinRT interop failed", result};
 
     ComPtr<wgc_abi::CaptureItemInterop> item_factory;
-    result = runtime_->get_factory(
-        L"Windows.Graphics.Capture.GraphicsCaptureItem",
-        wgc_abi::iid_capture_item_interop, item_factory);
-    if (FAILED(result))
-      return {"WGC capture item factory is unavailable", result};
-    result = item_factory->CreateForWindow(window_, wgc_abi::iid_capture_item,
-                                           &item_);
-    if (FAILED(result))
-      return {"WGC window item creation failed", result};
+    result = runtime_->get_factory(L"Windows.Graphics.Capture.GraphicsCaptureItem",
+                                   wgc_abi::iid_capture_item_interop, item_factory);
+    if (FAILED(result)) return {"WGC capture item factory is unavailable", result};
+    result = item_factory->CreateForWindow(window_, wgc_abi::iid_capture_item, &item_);
+    if (FAILED(result)) return {"WGC window item creation failed", result};
 
     wgc_abi::SizeInt32 size{};
     result = item_->get_Size(&size);
-    if (FAILED(result))
-      return {"WGC target size is unavailable", result};
-    if (size.width <= 0 || size.height <= 0)
-      return {"WGC target window has no capturable size"};
+    if (FAILED(result)) return {"WGC target size is unavailable", result};
+    if (size.width <= 0 || size.height <= 0) return {"WGC target window has no capturable size"};
 
     ComPtr<wgc_abi::CaptureFramePoolStatics2> pool_factory;
-    result = runtime_->get_factory(
-        L"Windows.Graphics.Capture.Direct3D11CaptureFramePool",
-        wgc_abi::iid_capture_frame_pool_statics2, pool_factory);
+    result = runtime_->get_factory(L"Windows.Graphics.Capture.Direct3D11CaptureFramePool",
+                                   wgc_abi::iid_capture_frame_pool_statics2, pool_factory);
     if (SUCCEEDED(result))
       // LayerC consumes only the newest frame at 5-15 Hz. One pool buffer is
       // sufficient for that drop-old-frames contract and avoids retaining a
       // second full-size game texture in the daemon's capture session.
-      result = pool_factory->CreateFreeThreaded(
-          direct3d_device_.Get(), wgc_abi::pixel_format_bgra8_unorm, 1, size,
-          pool_.ReleaseAndGetAddressOf());
+      result = pool_factory->CreateFreeThreaded(direct3d_device_.Get(),
+                                                wgc_abi::pixel_format_bgra8_unorm, 1, size,
+                                                pool_.ReleaseAndGetAddressOf());
     if (SUCCEEDED(result))
       result = pool_->CreateCaptureSession(item_.Get(), session_.ReleaseAndGetAddressOf());
     if (SUCCEEDED(result)) {
       limit_session_updates();
       result = session_->StartCapture();
     }
-    if (FAILED(result))
-      return {"WGC session start failed", result};
+    if (FAILED(result)) return {"WGC session start failed", result};
     pool_size_ = size;
     return {};
   }
@@ -325,23 +290,19 @@ private:
   // worker samples at most 15 Hz, so copying every game frame is wasted work.
   void limit_session_updates() {
     ComPtr<wgc_abi::CaptureSession2> cursor_session;
-    if (SUCCEEDED(session_->QueryInterface(wgc_abi::iid_capture_session2,
-                                           &cursor_session)))
+    if (SUCCEEDED(session_->QueryInterface(wgc_abi::iid_capture_session2, &cursor_session)))
       (void)cursor_session->put_IsCursorCaptureEnabled(0);
     ComPtr<wgc_abi::CaptureSession5> interval_session;
-    if (SUCCEEDED(session_->QueryInterface(wgc_abi::iid_capture_session5,
-                                           &interval_session)))
+    if (SUCCEEDED(session_->QueryInterface(wgc_abi::iid_capture_session5, &interval_session)))
       // TimeSpan counts 100 ns ticks; 1/30 s stays under the 1/15 s sample
       // period so the newest frame is never older than half a sample.
-      (void)interval_session->put_MinUpdateInterval(
-          {.duration = 10'000'000 / 30});
+      (void)interval_session->put_MinUpdateInterval({.duration = 10'000'000 / 30});
   }
 
   bool fail(const char *prefix, const HRESULT result) {
     // A successful HRESULT has no system text to append.
-    slot_.set_error(SUCCEEDED(result)
-                        ? std::string(prefix)
-                        : std::string(prefix) + ": " + hresult_message(result));
+    slot_.set_error(SUCCEEDED(result) ? std::string(prefix)
+                                      : std::string(prefix) + ": " + hresult_message(result));
     stop();
     return false;
   }

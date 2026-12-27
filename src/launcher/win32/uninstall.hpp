@@ -42,8 +42,7 @@ remove_user_entries(const RegistryKeys &keys, const InstallPaths &paths, bool pu
                     const RetryPolicy &retry = {3, 200, {}});
 
 // The steps with `outcome`, one per line; empty when there are none.
-[[nodiscard]] std::wstring items_with(const std::vector<UninstallStep> &steps,
-                                      StepOutcome outcome);
+[[nodiscard]] std::wstring items_with(const std::vector<UninstallStep> &steps, StepOutcome outcome);
 
 struct ProgramRemoval {
   bool owner_confirmed{true}; // false: the uninstalling launcher may still run
@@ -53,8 +52,8 @@ struct ProgramRemoval {
   std::filesystem::path leftover; // the renamed folder when `files` failed
 
   [[nodiscard]] bool complete() const noexcept {
-    return owner_confirmed && detached != StepOutcome::failed &&
-           entry != StepOutcome::failed && files != StepOutcome::failed;
+    return owner_confirmed && detached != StepOutcome::failed && entry != StepOutcome::failed &&
+           files != StepOutcome::failed;
   }
 };
 
@@ -64,8 +63,7 @@ struct ProgramRemoval {
 // renamed folder. An installation that starts afterwards is never touched. If
 // the folder cannot be renamed, nothing is removed.
 [[nodiscard]] ProgramRemoval remove_program(platform::OwnedHandle instance,
-                                            const RegistryKeys &keys,
-                                            const InstallPaths &paths,
+                                            const RegistryKeys &keys, const InstallPaths &paths,
                                             const RetryPolicy &retry = {});
 
 // What is left after an incomplete removal and what the user can do.
@@ -81,8 +79,7 @@ void reap_detached_roots(const std::filesystem::path &root);
 // process id cannot matter. The folder is removed again if the copy fails to
 // start.
 [[nodiscard]] bool start_uninstall_helper(const std::filesystem::path &self,
-                                          const std::filesystem::path &temp_root,
-                                          HANDLE instance);
+                                          const std::filesystem::path &temp_root, HANDLE instance);
 
 // The helper's command line: this option, then the two inherited handles.
 inline constexpr std::wstring_view finish_uninstall_option = L"--finish-uninstall";
@@ -92,8 +89,7 @@ inline constexpr std::wstring_view finish_uninstall_option = L"--finish-uninstal
 // Without proof that it exited, nothing is removed.
 [[nodiscard]] ProgramRemoval finish_uninstall(platform::OwnedHandle parent,
                                               platform::OwnedHandle instance,
-                                              const RegistryKeys &keys,
-                                              const InstallPaths &paths,
+                                              const RegistryKeys &keys, const InstallPaths &paths,
                                               DWORD parent_timeout_ms = 30'000,
                                               const RetryPolicy &retry = {});
 

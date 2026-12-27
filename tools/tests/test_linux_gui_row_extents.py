@@ -1,4 +1,5 @@
 """Semantic row targeting and bounded wheel actions; no real display/store access."""
+
 import io
 from pathlib import Path
 import sys
@@ -22,16 +23,24 @@ class SemanticRows(Walk):
         self.selected = [True, False, False]
 
     def nodes(self):
-        result = [{"role": "list", "name": "Profiles", "depth": 2,
-                   "extents": [10, 20, 200, 100]}]
-        result.extend({"role": "list item", "name": f"Profile {index}", "depth": 3,
-                       "selected": self.selected[index], "showing": index in self.visible,
-                       "extents": [12, 22 + index * 20, 180, 18]
-                       if index in self.visible else [0, 0, 0, 0]}
-                      for index in range(3))
+        result = [{"role": "list", "name": "Profiles", "depth": 2, "extents": [10, 20, 200, 100]}]
+        result.extend(
+            {
+                "role": "list item",
+                "name": f"Profile {index}",
+                "depth": 3,
+                "selected": self.selected[index],
+                "showing": index in self.visible,
+                "extents": [12, 22 + index * 20, 180, 18]
+                if index in self.visible
+                else [0, 0, 0, 0],
+            }
+            for index in range(3)
+        )
         if self.extra_list:
-            result.append({"role": "list", "name": "Profiles", "depth": 2,
-                           "extents": [10, 20, 200, 100]})
+            result.append(
+                {"role": "list", "name": "Profiles", "depth": 2, "extents": [10, 20, 200, 100]}
+            )
         return result
 
     def capture(self, label):
@@ -50,17 +59,19 @@ class SemanticRowTests(unittest.TestCase):
     def test_showing_row_clicks_its_semantic_center_from_a_fresh_capture(self):
         walk = SemanticRows()
         walk.row(1, "select", button=3)
-        self.assertEqual(walk.actions, [("click", "select",
-                                        {"x": 102, "y": 51, "button": 3}, 2)])
+        self.assertEqual(walk.actions, [("click", "select", {"x": 102, "y": 51, "button": 3}, 2)])
         self.assertEqual(walk.captures, ["select-target", "select"])
 
     def test_hidden_row_scrolls_then_clicks_without_intermediate_selection(self):
         walk = SemanticRows()
         walk.row(2, "select")
-        self.assertEqual([(op, args) for op, _label, args, _shot in walk.actions], [
-            ("scroll", {"x": 110, "y": 70, "steps": 6}),
-            ("click", {"x": 102, "y": 71, "button": 1}),
-        ])
+        self.assertEqual(
+            [(op, args) for op, _label, args, _shot in walk.actions],
+            [
+                ("scroll", {"x": 110, "y": 70, "steps": 6}),
+                ("click", {"x": 102, "y": 71, "button": 1}),
+            ],
+        )
         self.assertEqual([action[3] for action in walk.actions], [2, 4])
         self.assertEqual(walk.selected, [True, False, False])
 
@@ -134,12 +145,14 @@ class ScrollBridgeTests(unittest.TestCase):
 
     def test_direction_and_repeat_are_real_bounded_wheel_input(self):
         self.request(-2)
-        self.assertEqual(self.commands[-1], ["xdotool", "mousemove", "10", "20", "click",
-                                             "--repeat", "2", "4"])
+        self.assertEqual(
+            self.commands[-1], ["xdotool", "mousemove", "10", "20", "click", "--repeat", "2", "4"]
+        )
         self.bridge.latest = {"id": 2, "sequence": self.bridge.sequence}
         self.bridge.handle({"op": "scroll", "screenshot": 2, "x": 10, "y": 20, "steps": 3})
-        self.assertEqual(self.commands[-1], ["xdotool", "mousemove", "10", "20", "click",
-                                             "--repeat", "3", "5"])
+        self.assertEqual(
+            self.commands[-1], ["xdotool", "mousemove", "10", "20", "click", "--repeat", "3", "5"]
+        )
 
     def test_invalid_arguments_never_consume_freshness(self):
         for steps in (0, True, -11, 11, "2"):

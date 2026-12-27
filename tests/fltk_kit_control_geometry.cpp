@@ -14,8 +14,7 @@ void wrapped_text_draws_at_measured_width() {
   // FLTK insets a left/right-aligned plain label by 3 px per side, so a
   // plain Fl_Box wraps at width - 6 while kit::WrappedText draws at the
   // full width the layout measured.
-  const char *text =
-      "Alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima";
+  const char *text = "Alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima";
   int width = -1;
   for (int w = 80; w <= 400; ++w)
     if (kit::wrapped_height(text, w - 6) > kit::wrapped_height(text, w)) {
@@ -44,7 +43,8 @@ void wrapped_text_draws_at_measured_width() {
 }
 
 void fltk_kit_main_control_geometry() {
-  layerc::test::EditorTestEnvironment fixture("layerc-kit-main", layerc::test::EditorTestScope::widget);
+  layerc::test::EditorTestEnvironment fixture("layerc-kit-main",
+                                              layerc::test::EditorTestScope::widget);
   (void)write_fixture();
   editor::install_editor_style();
   editor::EditorApp app;
@@ -58,10 +58,10 @@ void fltk_kit_main_control_geometry() {
   for (auto *page : pages) all_pages = all_pages && page != nullptr;
   if (!expect(all_pages, "metric fixture owns the editor pages")) return;
   for (auto *page : pages) {
-      Access::show_page(app, page);
-      Fl::check();
-      expect(page->visible_r(), "the page under inspection is visible");
-      inspect_surface(*app.main_window(), name(*page));
+    Access::show_page(app, page);
+    Fl::check();
+    expect(page->visible_r(), "the page under inspection is visible");
+    inspect_surface(*app.main_window(), name(*page));
   }
   // The binding capture buttons share the cooldown slot's right edge (the
   // name field) and never overlap, with HID visible at default and body-14
@@ -72,15 +72,15 @@ void fltk_kit_main_control_geometry() {
     auto *capture = Access::capture_key_button(app);
     auto *hid = Access::capture_hid_button(app);
     auto *name_field = Access::cooldown_name(app);
-    const bool overlap =
-        capture && hid && capture->x() < hid->x() + hid->w() &&
-        hid->x() < capture->x() + capture->w() && capture->y() < hid->y() + hid->h() &&
-        hid->y() < capture->y() + capture->h();
+    const bool overlap = capture && hid && capture->x() < hid->x() + hid->w() &&
+                         hid->x() < capture->x() + capture->w() &&
+                         capture->y() < hid->y() + hid->h() &&
+                         hid->y() < capture->y() + capture->h();
     // The HID capture button exists only in HID builds; where it does, it
     // must be visible, inside the slot, and clear of Capture key.
     const bool hid_ok =
-        hid == nullptr || (hid->visible_r() &&
-                           hid->x() + hid->w() <= name_field->x() + name_field->w());
+        hid == nullptr ||
+        (hid->visible_r() && hid->x() + hid->w() <= name_field->x() + name_field->w());
     expect(capture && name_field && capture->visible_r() &&
                capture->x() + capture->w() <= name_field->x() + name_field->w() && hid_ok &&
                !overlap,
@@ -94,7 +94,8 @@ void fltk_kit_main_control_geometry() {
   app.command(editor::EditorCommand::automation);
   Fl::check();
   if (auto *automation = Access::automation(app)->group();
-      expect(automation != nullptr && automation->visible_r(), "the Automation tool window is visible")) {
+      expect(automation != nullptr && automation->visible_r(),
+             "the Automation tool window is visible")) {
     inspect_surface(*automation->window(), "Automation");
     automation->window()->hide();
   }

@@ -27,10 +27,8 @@ void display_list_contracts() {
   const auto list = layerc::platform::build_overlay_display_list(frame);
   expect(list.bounds == layerc::platform::panel_rect(frame),
          "display list bounds equal the panel rect");
-  expect(list.ops.size() >= 2 &&
-             list.ops[0].kind == OverlayOpKind::fill_rect &&
-             list.ops[0].rgb == 0x272D35U &&
-             list.ops[1].kind == OverlayOpKind::stroke_rect &&
+  expect(list.ops.size() >= 2 && list.ops[0].kind == OverlayOpKind::fill_rect &&
+             list.ops[0].rgb == 0x272D35U && list.ops[1].kind == OverlayOpKind::stroke_rect &&
              list.ops[1].rect.width == list.bounds.width,
          "card panels start with background fill and full border");
   std::size_t texts = 0;
@@ -45,22 +43,18 @@ void display_list_contracts() {
   auto hidden_text = frame;
   hidden_text.panel.style = layerc::core::PanelStyle::bar;
   hidden_text.panel.bar.show_text = false;
-  for (const auto &op :
-       layerc::platform::build_overlay_display_list(hidden_text).ops)
-    expect(op.kind != OverlayOpKind::text,
-           "bar panels without show_text paint no labels");
+  for (const auto &op : layerc::platform::build_overlay_display_list(hidden_text).ops)
+    expect(op.kind != OverlayOpKind::text, "bar panels without show_text paint no labels");
 
   auto scaled = frame;
   scaled.dpi = 192;
   const auto big = layerc::platform::build_overlay_display_list(scaled);
-  expect(big.bounds.width >= list.bounds.width * 2 - 1,
-         "192 dpi doubles the panel");
+  expect(big.bounds.width >= list.bounds.width * 2 - 1, "192 dpi doubles the panel");
 
   std::string json;
   layerc::platform::append_overlay_display_list_json(
       json, OverlayDisplayList{{-5, 2, 3, 4},
-                               {{OverlayOpKind::text, {0, 0, 3, 4}, 0x50BAC8U,
-                                 "a\"b", 13}}});
+                               {{OverlayOpKind::text, {0, 0, 3, 4}, 0x50BAC8U, "a\"b", 13}}});
   expect(json == "{\"x\":-5,\"y\":2,\"width\":3,\"height\":4,\"ops\":[{\"op\":"
                  "\"text\",\"x\":0,\"y\":0,\"width\":3,\"height\":4,\"color\":"
                  "\"#50BAC8\",\"text\":\"a\\\"b\",\"fontPx\":13}]}",
@@ -72,8 +66,7 @@ void monitor_contracts() {
   layerc::platform::MonitorScan scan;
   expect(layerc::platform::monitor_dpi_for_rect(scan, 0, 0, 10, 10) == 96,
          "an empty scan yields the baseline");
-  scan.monitors = {{"a", 0, 0, 100, 100, false, 96, 1},
-                   {"b", 100, 0, 100, 100, true, 192, 2}};
+  scan.monitors = {{"a", 0, 0, 100, 100, false, 96, 1}, {"b", 100, 0, 100, 100, true, 192, 2}};
   expect(layerc::platform::monitor_dpi_for_rect(scan, 120, 10, 50, 50) == 192,
          "largest overlap wins");
   expect(layerc::platform::monitor_dpi_for_rect(scan, 500, 500, 5, 5) == 192,

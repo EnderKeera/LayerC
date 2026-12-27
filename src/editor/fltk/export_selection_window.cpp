@@ -22,7 +22,8 @@ namespace {
 using kit::metric;
 using kit::Metric;
 constexpr auto wrapped = FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP | FL_ALIGN_CLIP;
-constexpr auto intro_hint = "Choose the saved profiles to include. Modules and assets travel with each profile.";
+constexpr auto intro_hint =
+    "Choose the saved profiles to include. Modules and assets travel with each profile.";
 constexpr auto refusal_hint = "Select at least one saved profile.";
 constexpr int preferred_width = 440;
 
@@ -46,8 +47,10 @@ struct ExportSelectionDialog::ExportRows final : Fl_Group, kit::DialogContent {
       button.callback(callback, this);
       bulk_->leading(button);
     };
-    bulk_action("Select &all", [](Fl_Widget *, void *self) { static_cast<ExportRows *>(self)->select(true); });
-    bulk_action("Select &none", [](Fl_Widget *, void *self) { static_cast<ExportRows *>(self)->select(false); });
+    bulk_action("Select &all",
+                [](Fl_Widget *, void *self) { static_cast<ExportRows *>(self)->select(true); });
+    bulk_action("Select &none",
+                [](Fl_Widget *, void *self) { static_cast<ExportRows *>(self)->select(false); });
     bulk_->end();
     mark_ = new EditorStatusMark(0, 0, 0, 0);
     mark_->hide();
@@ -90,7 +93,8 @@ struct ExportSelectionDialog::ExportRows final : Fl_Group, kit::DialogContent {
   [[nodiscard]] Fl_Box &status() const { return *status_; }
   [[nodiscard]] const std::string &status_text() const { return status_text_; }
   [[nodiscard]] bool has_selection() const {
-    return std::ranges::any_of(checks_, [](const kit::CheckBox *check) { return check->value() != 0; });
+    return std::ranges::any_of(checks_,
+                               [](const kit::CheckBox *check) { return check->value() != 0; });
   }
   void message(const std::string &text, bool failed) {
     status_text_ = text;
@@ -102,7 +106,9 @@ struct ExportSelectionDialog::ExportRows final : Fl_Group, kit::DialogContent {
       mark_->hide();
     }
   }
-  void focus_first() { if (!checks_.empty()) checks_.front()->take_focus(); }
+  void focus_first() {
+    if (!checks_.empty()) checks_.front()->take_focus();
+  }
 
 private:
   static int longest_word(std::string_view remaining) {
@@ -110,7 +116,8 @@ private:
     while (!remaining.empty()) {
       const auto space = remaining.find(' ');
       const auto word = remaining.substr(0, space);
-      width = std::max(width, static_cast<int>(std::ceil(fl_width(word.data(), static_cast<int>(word.size())))));
+      width = std::max(
+          width, static_cast<int>(std::ceil(fl_width(word.data(), static_cast<int>(word.size())))));
       if (space == std::string_view::npos) break;
       remaining.remove_prefix(space + 1);
     }
@@ -134,8 +141,8 @@ private:
     top += control;
     if (mark_->visible()) {
       const int status_left = metric(Metric::status_glyph) + gap;
-      const int status_height = std::max(metric(Metric::status_glyph),
-                                         kit::wrapped_height(status_text_.c_str(), w - status_left));
+      const int status_height = std::max(
+          metric(Metric::status_glyph), kit::wrapped_height(status_text_.c_str(), w - status_left));
       top += gap;
       size(*mark_, 0, metric(Metric::status_glyph), status_height);
       size(*status_, status_left, w - status_left, status_height);
@@ -144,7 +151,8 @@ private:
     for (std::size_t i{}; i < checks_.size(); ++i) {
       top += gap;
       const int label_width = w - check_inset() - kit::check_ring_margin();
-      const int check_height = std::max(control, kit::wrapped_height(labels_[i].c_str(), label_width));
+      const int check_height =
+          std::max(control, kit::wrapped_height(labels_[i].c_str(), label_width));
       size(*checks_[i], 0, w, check_height);
       top += check_height;
     }
@@ -169,9 +177,9 @@ void ExportSelectionDialog::build(const std::vector<std::string> &entries,
                                   const std::size_t selected, Fl_Window *owner,
                                   EditorAccessibility *a11y) {
   a11y_ = a11y;
-  rows_ = new ExportRows(entries, selected,
-                         [](Fl_Widget *, void *self) { static_cast<ExportSelectionDialog *>(self)->changed(); },
-                         this);
+  rows_ = new ExportRows(
+      entries, selected,
+      [](Fl_Widget *, void *self) { static_cast<ExportSelectionDialog *>(self)->changed(); }, this);
   for (auto *check : rows_->checks()) profiles.push_back(check);
   auto &buttons = *new kit::ButtonRow;
   const int control = metric(Metric::control_height);
@@ -181,7 +189,8 @@ void ExportSelectionDialog::build(const std::vector<std::string> &entries,
   buttons.action(cancel);
   buttons.end();
   end();
-  export_->callback([](Fl_Widget *, void *self) { static_cast<ExportSelectionDialog *>(self)->apply(); }, this);
+  export_->callback(
+      [](Fl_Widget *, void *self) { static_cast<ExportSelectionDialog *>(self)->apply(); }, this);
   cancel.callback([](Fl_Widget *button, void *) { button->window()->hide(); });
   callback([](Fl_Widget *window, void *) { window->hide(); });
   primary_button(*export_);

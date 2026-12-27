@@ -48,10 +48,9 @@ enum class LeaveAction { close, switch_profile, new_profile };
 void drafts_ask_before_every_way_out() {
   using Access = editor::EditorAppTestAccess;
   using Command = editor::EditorCommand;
-  constexpr std::array states{std::pair{DraftState::edited, "edited"},
-                              std::pair{DraftState::duplicate, "duplicate"},
-                              std::pair{DraftState::undone, "undone"},
-                              std::pair{DraftState::redone, "redone"}};
+  constexpr std::array states{
+      std::pair{DraftState::edited, "edited"}, std::pair{DraftState::duplicate, "duplicate"},
+      std::pair{DraftState::undone, "undone"}, std::pair{DraftState::redone, "redone"}};
   constexpr std::array actions{std::pair{LeaveAction::close, "close"},
                                std::pair{LeaveAction::switch_profile, "switch"},
                                std::pair{LeaveAction::new_profile, "new"}};
@@ -98,12 +97,16 @@ void drafts_ask_before_every_way_out() {
 
       const auto leave = [&] {
         switch (action) {
-        case LeaveAction::close: Access::window(app).do_callback(); break;
+        case LeaveAction::close:
+          Access::window(app).do_callback();
+          break;
         case LeaveAction::switch_profile:
           Access::profiles(app)->value(1);
           app.selection_changed(Access::profiles(app));
           break;
-        case LeaveAction::new_profile: app.command(Command::new_profile); break;
+        case LeaveAction::new_profile:
+          app.command(Command::new_profile);
+          break;
         }
       };
       {
@@ -112,14 +115,12 @@ void drafts_ask_before_every_way_out() {
         expect(cancel.count() == 1, say("asks once before Cancel"));
       }
       expect(Access::window(app).shown() && app.session.is_draft() &&
-                 app.session.has_unsaved_changes() &&
-                 app.session.document().profile() == profile &&
+                 app.session.has_unsaved_changes() && app.session.document().profile() == profile &&
                  app.session.document().visual() == visual &&
                  app.session.document().automation() == automation,
              say("Cancel keeps the whole draft and its unsaved state"));
-      expect(app.session.edit_generation() == generation &&
-                 app.session.can_undo() == can_undo && app.session.can_redo() == can_redo &&
-                 Access::name(app)->value() == profile.name &&
+      expect(app.session.edit_generation() == generation && app.session.can_undo() == can_undo &&
+                 app.session.can_redo() == can_redo && Access::name(app)->value() == profile.name &&
                  Access::profiles(app)->value() == draft_row,
              say("Cancel keeps the history, the shown fields and the draft's selected row"));
       {

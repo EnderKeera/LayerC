@@ -19,8 +19,7 @@ namespace layerc::daemon {
 
 class X11OverlayBackend final : public OverlayBackend {
 public:
-  explicit X11OverlayBackend(layerc::platform::X11Display &display) noexcept
-      : display_(display) {}
+  explicit X11OverlayBackend(layerc::platform::X11Display &display) noexcept : display_(display) {}
   X11OverlayBackend(const X11OverlayBackend &) = delete;
   X11OverlayBackend &operator=(const X11OverlayBackend &) = delete;
   X11OverlayBackend(X11OverlayBackend &&) = delete;
@@ -46,8 +45,7 @@ private:
 
 class X11CaptureFactory final : public CaptureFactory {
 public:
-  explicit X11CaptureFactory(layerc::platform::X11Display &display) noexcept
-      : display_(display) {}
+  explicit X11CaptureFactory(layerc::platform::X11Display &display) noexcept : display_(display) {}
   X11CaptureFactory(const X11CaptureFactory &) = delete;
   X11CaptureFactory &operator=(const X11CaptureFactory &) = delete;
   X11CaptureFactory(X11CaptureFactory &&) = delete;

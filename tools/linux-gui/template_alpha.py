@@ -3,6 +3,7 @@
 This test helper is not a production decoder. The canonical encoder emits
 non-interlaced RGBA8; reject other layouts rather than infer mask evidence.
 """
+
 import hashlib
 import struct
 import zlib
@@ -22,18 +23,24 @@ def png_alpha_summary(raw: bytes) -> dict[str, object]:
         end = offset + 12 + size
         if end > len(raw):
             raise ValueError("truncated PNG payload")
-        kind = raw[offset + 4:offset + 8]
-        data = raw[offset + 8:end - 4]
+        kind = raw[offset + 4 : offset + 8]
+        data = raw[offset + 8 : end - 4]
         crc = struct.unpack_from(">I", raw, end - 4)[0]
         if zlib.crc32(kind + data) != crc:
             raise ValueError("PNG checksum mismatch")
         if kind == b"IHDR":
             if header is not None or offset != 8 or size != 13:
                 raise ValueError("invalid PNG header")
-            width, height, depth, color, compression, filtering, interlace = \
-                struct.unpack(">IIBBBBB", data)
-            if not (1 <= width <= MAX_DIMENSION and 1 <= height <= MAX_DIMENSION) or \
-                    (depth, color, compression, filtering, interlace) != (8, 6, 0, 0, 0):
+            width, height, depth, color, compression, filtering, interlace = struct.unpack(
+                ">IIBBBBB", data
+            )
+            if not (1 <= width <= MAX_DIMENSION and 1 <= height <= MAX_DIMENSION) or (
+                depth,
+                color,
+                compression,
+                filtering,
+                interlace,
+            ) != (8, 6, 0, 0, 0):
                 raise ValueError("unsupported or oversized PNG layout")
             header = (width, height)
         elif kind == b"IDAT":
@@ -64,7 +71,7 @@ def png_alpha_summary(raw: bytes) -> dict[str, object]:
     for y in range(height):
         start = y * (stride + 1)
         filtering = decoded[start]
-        row = bytearray(decoded[start + 1:start + 1 + stride])
+        row = bytearray(decoded[start + 1 : start + 1 + stride])
         if filtering > 4:
             raise ValueError("unsupported PNG row filter")
         for x in range(stride):
@@ -87,6 +94,11 @@ def png_alpha_summary(raw: bytes) -> dict[str, object]:
         alpha.extend(row[3::4])
         previous = row
     transparent, opaque = alpha.count(0), alpha.count(255)
-    return {"width": width, "height": height, "transparentPixels": transparent,
-            "opaquePixels": opaque, "partialPixels": len(alpha) - transparent - opaque,
-            "alphaSha256": hashlib.sha256(alpha).hexdigest()}
+    return {
+        "width": width,
+        "height": height,
+        "transparentPixels": transparent,
+        "opaquePixels": opaque,
+        "partialPixels": len(alpha) - transparent - opaque,
+        "alphaSha256": hashlib.sha256(alpha).hexdigest(),
+    }

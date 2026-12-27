@@ -43,10 +43,10 @@ void windows_locked_target_save_and_retry() {
   app.field_changed(name);
   {
     platform::OwnedHandle lock(CreateFileW(path.c_str(), GENERIC_READ,
-        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+                                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
     if (!expect(lock.valid(), "open the target without allowing replacement")) return;
-    expect(!app.save() && app.session.document().dirty() &&
-               test::read_file(path) == before &&
+    expect(!app.save() && app.session.document().dirty() && test::read_file(path) == before &&
                std::string_view(Access::status(app)->value()) ==
                    "Not saved. Profile write failed: profile store I/O failed.",
            "locked Save retains the exact status, dirty document and original bytes");
@@ -67,7 +67,8 @@ void windows_interrupted_import_recovery() {
   if (!expect(platform::write_profile_file(path, before).ok(), "seed the private profile")) return;
 
   const auto stage = directory / "_transactions" / "interrupted-import";
-  if (!expect(test::write_file(stage / "backup-0", before), "simulate interruption before journal publication"))
+  if (!expect(test::write_file(stage / "backup-0", before),
+              "simulate interruption before journal publication"))
     return;
   expect(!editor::recover_startup_profiles(directory) && !std::filesystem::exists(stage) &&
              test::read_file(path) == before,
@@ -76,8 +77,9 @@ void windows_interrupted_import_recovery() {
   const auto bad = directory / "_transactions" / "not-a-transaction";
   if (!expect(test::write_file(bad, "preserve"), "seed a blocked transaction directory")) return;
   expect(editor::recover_startup_profiles(directory) ==
-             "LayerE could not recover an interrupted profile import (profile recovery is blocked). "
-             "Resolve the _transactions directory before editing profiles." &&
+                 "LayerE could not recover an interrupted profile import (profile recovery is "
+                 "blocked). "
+                 "Resolve the _transactions directory before editing profiles." &&
              test::read_file(bad) == "preserve" && test::read_file(path) == before,
          "startup reports the exact recovery failure and preserves the evidence");
 }

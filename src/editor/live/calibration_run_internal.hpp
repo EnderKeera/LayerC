@@ -10,9 +10,8 @@ namespace layerc::editor::detail {
 // own executable, exercising the same bounded launch and I/O ownership without
 // starting live calibration or accessing production data.
 [[nodiscard]] std::variant<layerc::core::CalibrationResponse, CalibrationFailure>
-run_calibration_session_with_image(HWND owner,
-                                  const layerc::core::CalibrationRequest &request,
-                                  const std::filesystem::path &image,
-                                  const CalibrationPump &pump = win32_message_pump());
+run_calibration_session_with_image(HWND owner, const layerc::core::CalibrationRequest &request,
+                                   const std::filesystem::path &image,
+                                   const CalibrationPump &pump = win32_message_pump());
 
 } // namespace layerc::editor::detail

@@ -20,8 +20,8 @@
 #include <vector>
 
 namespace {
-using layerc::test::expect;
 using layerc::editor::CommitResult;
+using layerc::test::expect;
 
 class Fixture {
 public:
@@ -43,13 +43,13 @@ public:
     other_panel.anchor_x = 0.75;
     other_panel.cooldown_ids = {other_cooldown.id};
     profile.panels.push_back(other_panel);
-    expect(layerc::test::write_file(
-               path, layerc::core::serialize_profile_json(profile)),
+    expect(layerc::test::write_file(path, layerc::core::serialize_profile_json(profile)),
            "write a disposable base profile");
   }
   std::filesystem::path directory;
   std::filesystem::path path;
   layerc::core::GameProfile profile;
+
 private:
   layerc::test::EditorTestEnvironment temp_;
 };
@@ -64,7 +64,8 @@ void edit_save_roundtrip_and_disconnected() {
     profile.cooldowns.front().name = "Edited ability";
     profile.cooldowns.front().duration = layerc::core::Milliseconds(1250);
     profile.panels.front().anchor_x = 0.2;
-  }), "accept one production edit transaction");
+  }),
+         "accept one production edit transaction");
   const auto result = session.save([] { return true; });
   expect(result.saved() && !session.document().dirty(), "a durable save marks the document clean");
   expect(result.reload && result.reload->state == layerc::editor::ReloadState::daemon_unavailable,
@@ -84,16 +85,15 @@ void edit_save_roundtrip_and_disconnected() {
 void selection_survives_save_rescan() {
   Fixture fixture;
   fixture.profile.name = "Alpha";
-  expect(layerc::test::write_file(fixture.path,
-             layerc::core::serialize_profile_json(fixture.profile)),
-         "give the open profile its initial name");
+  expect(
+      layerc::test::write_file(fixture.path, layerc::core::serialize_profile_json(fixture.profile)),
+      "give the open profile its initial name");
   auto other = layerc::editor::make_new_profile();
   other.id = "other-profile";
   other.name = "Middle";
   other.game.executable_name = "other.exe";
   const auto other_path = fixture.directory / "other.json";
-  expect(layerc::test::write_file(other_path,
-             layerc::core::serialize_profile_json(other)),
+  expect(layerc::test::write_file(other_path, layerc::core::serialize_profile_json(other)),
          "create a second selectable profile");
   layerc::editor::EditorSession session(fixture.directory);
   expect(session.profiles().profiles.size() == 2 && !session.open_path(fixture.path),
@@ -104,8 +104,7 @@ void selection_survives_save_rescan() {
          "rename through the production session");
   expect(session.save([] { return true; }).saved(), "saving a rename rescans the list");
   // Save sorts the renamed profile below the other one.
-  expect(!session.open_path(intended) &&
-             session.document().path() == other_path &&
+  expect(!session.open_path(intended) && session.document().path() == other_path &&
              session.document().profile().id == other.id,
          "a pre-save selection follows its path, not a stale row");
   expect(session.open_path(fixture.directory / "missing.json").has_value() &&
@@ -141,18 +140,19 @@ void profile_rows_sort_by_label() {
   };
   expect(rows() == "alpha;Bravo;charlie;Delta;", "the list sorts by name, ignoring case");
 
-  expect(session.set_enabled(1, true, [] { return true; }).ok && rows() == "alpha;Bravo;charlie;Delta;",
+  expect(session.set_enabled(1, true, [] { return true; }).ok &&
+             rows() == "alpha;Bravo;charlie;Delta;",
          "a check box leaves the rows in place");
-  expect(!session.open_path(bravo) &&
-             !session.edit([](auto &profile) { profile.name = "Zulu"; }) &&
+  expect(!session.open_path(bravo) && !session.edit([](auto &profile) { profile.name = "Zulu"; }) &&
              session.save({}, layerc::editor::SaveMode::autosave).saved() &&
              rows() == "alpha;Zulu;charlie;Delta;" && session.current_row() == 1U,
          "an autosaved rename leaves the rows in place");
   expect(!session.edit([](auto &profile) { profile.cooldowns.front().name = "Edited"; }) &&
-             session.save([] { return true; }).saved() &&
-             rows() == "alpha;charlie;Delta;Zulu;" && session.current_row() == 3U,
+             session.save([] { return true; }).saved() && rows() == "alpha;charlie;Delta;Zulu;" &&
+             session.current_row() == 3U,
          "Save sorts the renamed profile into its place");
-  expect(!session.open_path(charlie) && session.delete_current().ok && rows() == "alpha;Delta;Zulu;",
+  expect(!session.open_path(charlie) && session.delete_current().ok &&
+             rows() == "alpha;Delta;Zulu;",
          "the other rows stay sorted after a delete");
 }
 
@@ -164,7 +164,7 @@ void invalid_candidates_are_atomic() {
   const auto reject = [&](const auto &edit) {
     expect(session.edit(edit).has_value(), "invalid production candidate is rejected");
     expect(session.document().profile() == fixture.profile && !session.can_undo() &&
-           !session.has_unsaved_changes() && layerc::test::read_file(fixture.path) == original,
+               !session.has_unsaved_changes() && layerc::test::read_file(fixture.path) == original,
            "invalid candidate changes neither accepted values, history nor disk");
   };
   reject([](auto &profile) { profile.name.clear(); });
@@ -182,13 +182,13 @@ void write_failure_and_invalid_module_are_visible() {
   std::filesystem::remove(fixture.path);
   std::filesystem::create_directory(fixture.path);
   const auto failed = session.save([] { return true; });
-  expect(!failed.saved() && failed.commit.result == CommitResult::write_failed &&
-             !failed.reload && session.document().dirty() && !failed.text.empty(),
+  expect(!failed.saved() && failed.commit.result == CommitResult::write_failed && !failed.reload &&
+             session.document().dirty() && !failed.text.empty(),
          "a store failure retains the dirty edit and reports failure without reload");
   std::filesystem::remove(fixture.path);
-  expect(layerc::test::write_file(fixture.path,
-             layerc::core::serialize_profile_json(fixture.profile)),
-         "restore the private base profile");
+  expect(
+      layerc::test::write_file(fixture.path, layerc::core::serialize_profile_json(fixture.profile)),
+      "restore the private base profile");
   const auto sidecar = layerc::platform::visual_sidecar_path(fixture.path);
   expect(layerc::test::write_file(sidecar, "{broken"), "write a private invalid sidecar");
   session.rescan();
@@ -256,11 +256,13 @@ void appearance_persistence() {
   chosen.overrides[static_cast<std::size_t>(EditorRole::status)].text = 0xABCDEF;
   expect(!save_editor_appearance(path, chosen), "an appearance saves durably beside the profiles");
   expect(layerc::test::read_file(path) ==
-             std::optional<std::string>("{\"appearanceVersion\":1,\"theme\":\"teal\","
+             std::optional<std::string>(
+                 "{\"appearanceVersion\":1,\"theme\":\"teal\","
                  "\"accent\":\"#123456\",\"overrides\":{\"edit\":{\"fill\":\"#101010\"},"
                  "\"status\":{\"text\":\"#ABCDEF\"}}}\n"),
          "the appearance file is byte-stable JSON");
-  expect(load_editor_appearance(path).appearance == chosen && load_editor_appearance(path).error.empty(),
+  expect(load_editor_appearance(path).appearance == chosen &&
+             load_editor_appearance(path).error.empty(),
          "a saved appearance round-trips");
   const auto edit = theme_role_colors(chosen, EditorRole::edit);
   const auto button = theme_role_colors(chosen, EditorRole::button);
@@ -283,7 +285,8 @@ void appearance_persistence() {
   expect(appearance_json(chosen).find("\"accent\":\"#000000\"") != std::string::npos,
          "explicit black is serialized rather than omitted as the preset");
   expect(!save_editor_appearance(path, chosen), "black accent saves durably");
-  expect(load_editor_appearance(path).error.empty() && load_editor_appearance(path).appearance == chosen,
+  expect(load_editor_appearance(path).error.empty() &&
+             load_editor_appearance(path).appearance == chosen,
          "explicit black survives a durable round trip");
   expect(theme_role_colors(chosen, EditorRole::list)->selection == 0x181818,
          "explicit black, not the teal preset, is blended into selection");
@@ -297,22 +300,28 @@ void appearance_persistence() {
   const auto legacy = parse_appearance("{\"appearanceVersion\":1,\"theme\":\"teal\"}");
   expect(std::holds_alternative<EditorAppearance>(legacy) &&
              !std::get<EditorAppearance>(legacy).accent &&
-             theme_role_colors(std::get<EditorAppearance>(legacy), EditorRole::list)->selection == 0x2C423F,
+             theme_role_colors(std::get<EditorAppearance>(legacy), EditorRole::list)->selection ==
+                 0x2C423F,
          "existing version-one files without accent retain the preset");
   const std::string three_parts = "{\"appearanceVersion\":1,\"theme\":\"teal\","
-      "\"overrides\":{\"edit\":{\"fill\":\"#101010\",\"text\":\"#F3F3F3\",\"selection\":\"#123456\"}}}\n";
+                                  "\"overrides\":{\"edit\":{\"fill\":\"#101010\",\"text\":\"#"
+                                  "F3F3F3\",\"selection\":\"#123456\"}}}\n";
   const auto three_parsed = parse_appearance(three_parts);
-  if (expect(std::holds_alternative<EditorAppearance>(three_parsed), "load a three-part appearance")) {
+  if (expect(std::holds_alternative<EditorAppearance>(three_parsed),
+             "load a three-part appearance")) {
     auto all_parts = std::get<EditorAppearance>(three_parsed);
-    expect(appearance_json(all_parts) == three_parts, "a three-part appearance round-trips byte-for-byte");
+    expect(appearance_json(all_parts) == three_parts,
+           "a three-part appearance round-trips byte-for-byte");
     auto &parts = all_parts.overrides[static_cast<std::size_t>(EditorRole::edit)];
     parts.border = 0;
     parts.hover = 0xABCDEF;
     parts.disabled = 0x808080;
-    const std::string six_parts = "{\"appearanceVersion\":1,\"theme\":\"teal\","
+    const std::string six_parts =
+        "{\"appearanceVersion\":1,\"theme\":\"teal\","
         "\"overrides\":{\"edit\":{\"fill\":\"#101010\",\"text\":\"#F3F3F3\",\"border\":\"#000000\","
         "\"hover\":\"#ABCDEF\",\"selection\":\"#123456\",\"disabled\":\"#808080\"}}}\n";
-    expect(appearance_json(all_parts) == six_parts && parse_appearance(six_parts) == decltype(three_parsed){all_parts},
+    expect(appearance_json(all_parts) == six_parts &&
+               parse_appearance(six_parts) == decltype(three_parsed){all_parts},
            "all six role parts round-trip in Win32 order, including explicit black");
     auto with_unknown = six_parts;
     with_unknown.insert(with_unknown.find("\"disabled\""), "\"future\":{\"data\":7},");
@@ -325,11 +334,13 @@ void appearance_persistence() {
   expect(!invalid.error.empty() && invalid.appearance == EditorAppearance{} &&
              layerc::test::read_file(path) == std::optional<std::string>(invalid_text),
          "an invalid appearance file is reported, ignored and left untouched");
-  for (const char *bad : {"[]", "{\"appearanceVersion\":2,\"theme\":\"teal\"}",
-                          "{\"appearanceVersion\":1,\"theme\":\"teal\",\"extra\":1}",
-                          "{\"appearanceVersion\":1,\"theme\":\"teal\",\"accent\":\"#12345\"}",
-                          "{\"appearanceVersion\":1,\"theme\":\"teal\",\"overrides\":{\"menu\":{}}}",
-                          "{\"appearanceVersion\":1,\"theme\":\"teal\",\"overrides\":{\"edit\":{\"hover\":\"red\"}}}"})
+  for (const char *bad :
+       {"[]", "{\"appearanceVersion\":2,\"theme\":\"teal\"}",
+        "{\"appearanceVersion\":1,\"theme\":\"teal\",\"extra\":1}",
+        "{\"appearanceVersion\":1,\"theme\":\"teal\",\"accent\":\"#12345\"}",
+        "{\"appearanceVersion\":1,\"theme\":\"teal\",\"overrides\":{\"menu\":{}}}",
+        "{\"appearanceVersion\":1,\"theme\":\"teal\",\"overrides\":{\"edit\":{\"hover\":\"red\"}}"
+        "}"})
     expect(std::holds_alternative<std::string>(parse_appearance(bad)),
            "malformed appearance JSON is refused");
   std::filesystem::remove_all(root);
@@ -349,11 +360,15 @@ void detected_tasks_and_placement() {
   TaskCandidate xterm;
   xterm.class_name = "xterm";
   TaskCandidate own = game;
-  own.window = 2; own.pid = 7U; own.title = "LayerE";
+  own.window = 2;
+  own.pid = 7U;
+  own.title = "LayerE";
   TaskCandidate hidden = game;
-  hidden.window = 3; hidden.hidden = true;
+  hidden.window = 3;
+  hidden.hidden = true;
   TaskCandidate untitled = game;
-  untitled.window = 4; untitled.title.clear();
+  untitled.window = 4;
+  untitled.title.clear();
   const std::vector<TaskCandidate> all{game, own, hidden, untitled};
   const auto shown = layerc::editor::visible_tasks(all, 7U, false);
   expect(shown.size() == 1U && shown.front() == game,
@@ -368,9 +383,8 @@ void detected_tasks_and_placement() {
   profile.game.window_title = "old";
   auto applied = layerc::editor::apply_task(profile, game, false, true);
   expect(applied.applied && applied.kind == layerc::editor::StatusKind::success &&
-             profile.game.executable_name == "game.bin" &&
-             profile.game.executable_path.empty() && profile.game.window_title.empty() &&
-             profile.name == "game" && profile.id == "game" &&
+             profile.game.executable_name == "game.bin" && profile.game.executable_path.empty() &&
+             profile.game.window_title.empty() && profile.name == "game" && profile.id == "game" &&
              applied.status == "Application selected — Save once to create the profile.",
          "an unsaved New Profile takes the executable matcher and its name");
   auto unicode_profile = layerc::editor::make_new_profile();
@@ -381,8 +395,7 @@ void detected_tasks_and_placement() {
          "the new profile name keeps the UTF-8 executable stem");
   applied = layerc::editor::apply_task(profile, game, true, false);
   expect(applied.applied && applied.kind == layerc::editor::StatusKind::success &&
-             profile.game.executable_path == "/opt/game/game.bin" &&
-             profile.name == "game" &&
+             profile.game.executable_path == "/opt/game/game.bin" && profile.name == "game" &&
              applied.status == "Application selected — matching its exact path.",
          "a saved profile keeps its name and can match the exact path");
   TaskCandidate unreadable = game;
@@ -391,7 +404,8 @@ void detected_tasks_and_placement() {
   const auto before = profile;
   applied = layerc::editor::apply_task(profile, unreadable, true, false);
   expect(!applied.applied && applied.kind == layerc::editor::StatusKind::failure &&
-             profile == before, "a class alone cannot identify an application");
+             profile == before,
+         "a class alone cannot identify an application");
   applied = layerc::editor::apply_task(profile, TaskCandidate{}, false, false);
   expect(!applied.applied && applied.kind == layerc::editor::StatusKind::failure &&
              profile == before,
@@ -417,15 +431,13 @@ void editor_token_contracts() {
   using namespace layerc::editor;
   const auto neutral = [](const EditorAppearance &appearance) {
     const auto tokens = editor_tokens(appearance);
-    return tokens.background == 0x1F1F1F && tokens.panel == 0x2D2D2D &&
-           tokens.input == 0x171717 && tokens.border == 0x6E6E6E &&
-           tokens.divider == 0x333333 && tokens.text == 0xF3F3F3 &&
+    return tokens.background == 0x1F1F1F && tokens.panel == 0x2D2D2D && tokens.input == 0x171717 &&
+           tokens.border == 0x6E6E6E && tokens.divider == 0x333333 && tokens.text == 0xF3F3F3 &&
            tokens.secondary == 0xB8B8B8 && tokens.subtext == 0xA3A3A3 &&
            tokens.verbose == 0x9A9A9A && tokens.disabled == 0x808080 &&
            tokens.button_hover == 0x383838 && tokens.row_hover == 0x2A2A2A &&
-           tokens.pressed == 0x262626 && tokens.yes == 0x00E676 &&
-           tokens.no == 0xFF5A5A && tokens.warning == 0xFFD740 &&
-           tokens.on_status == 0x141414;
+           tokens.pressed == 0x262626 && tokens.yes == 0x00E676 && tokens.no == 0xFF5A5A &&
+           tokens.warning == 0xFFD740 && tokens.on_status == 0x141414;
   };
   const std::array<EditorTheme, 4> presets{EditorTheme::copper, EditorTheme::teal,
                                            EditorTheme::plum, EditorTheme::dark};
@@ -436,9 +448,8 @@ void editor_token_contracts() {
     const auto tokens = editor_tokens(appearance);
     // Copper and plum keep the blue mark; teal and slate sit near it and take
     // the violet one, exactly as the Windows theme picks.
-    const auto expected = theme == EditorTheme::teal || theme == EditorTheme::dark
-                              ? 0xB99BFFU
-                              : 0x60B0FFU;
+    const auto expected =
+        theme == EditorTheme::teal || theme == EditorTheme::dark ? 0xB99BFFU : 0x60B0FFU;
     expect(rgb_accent_2(tokens.accent) == expected,
            "the second accent mark is the one far enough from the accent");
     expect(tokens.accent == preset_accent(theme) && tokens.selection != 0,
@@ -447,40 +458,40 @@ void editor_token_contracts() {
            "ink on the accent clears 4.5:1");
   }
   for (const auto theme : presets) {
-  EditorAppearance appearance;
-  appearance.theme = theme;
-  const auto tokens = editor_tokens(appearance);
-  const std::array<std::uint32_t, 4> fills{tokens.background, tokens.input,
-                                           tokens.panel, tokens.selection};
-  const auto floor = [](std::uint32_t first, std::uint32_t second, double ratio) {
-    return rgb_contrast_ratio(first, second) >= ratio;
-  };
-  bool text_floors = true, secondary_floors = true;
-  for (const auto fill : fills) {
-    text_floors = text_floors && floor(tokens.text, fill, 4.5);
-    secondary_floors = secondary_floors && floor(tokens.secondary, fill, 4.5);
-    for (const auto mark : {tokens.yes, tokens.warning, tokens.accent_2})
-      text_floors = text_floors && floor(mark, fill, 4.5);
-    text_floors = text_floors && floor(tokens.accent, fill, 3.0);
-  }
-  expect(floor(tokens.accent, tokens.button_hover, 3.0) && !floor(tokens.button_hover, tokens.background, 3.0),
-         "the current menu item is told by its accent outline, which its hover fill alone is too faint for");
-  for (const auto fill : {tokens.background, tokens.input, tokens.panel}) {
-    secondary_floors = secondary_floors && floor(tokens.subtext, fill, 4.5) &&
-                       floor(tokens.verbose, fill, 4.5) &&
-                       floor(tokens.no, fill, 4.5) &&
-                       floor(tokens.disabled, fill, 3.0) &&
-                       floor(control_border(fill), fill, 3.0);
-  }
-  expect(text_floors, "text, secondary, status marks and the accent clear their floors");
-  expect(secondary_floors,
-         "hints, verbose text, the failure mark and control outlines clear their floors");
-  expect(floor(tokens.no, tokens.selection, 3.0) &&
-             floor(tokens.on_accent, tokens.accent, 4.5) &&
-             floor(tokens.on_status, tokens.yes, 4.5) &&
-             floor(tokens.on_status, tokens.no, 4.5) &&
-             floor(tokens.on_status, tokens.warning, 4.5),
-         "the marks and the status ink clear their floors");
+    EditorAppearance appearance;
+    appearance.theme = theme;
+    const auto tokens = editor_tokens(appearance);
+    const std::array<std::uint32_t, 4> fills{tokens.background, tokens.input, tokens.panel,
+                                             tokens.selection};
+    const auto floor = [](std::uint32_t first, std::uint32_t second, double ratio) {
+      return rgb_contrast_ratio(first, second) >= ratio;
+    };
+    bool text_floors = true, secondary_floors = true;
+    for (const auto fill : fills) {
+      text_floors = text_floors && floor(tokens.text, fill, 4.5);
+      secondary_floors = secondary_floors && floor(tokens.secondary, fill, 4.5);
+      for (const auto mark : {tokens.yes, tokens.warning, tokens.accent_2})
+        text_floors = text_floors && floor(mark, fill, 4.5);
+      text_floors = text_floors && floor(tokens.accent, fill, 3.0);
+    }
+    expect(floor(tokens.accent, tokens.button_hover, 3.0) &&
+               !floor(tokens.button_hover, tokens.background, 3.0),
+           "the current menu item is told by its accent outline, which its hover fill alone is too "
+           "faint for");
+    for (const auto fill : {tokens.background, tokens.input, tokens.panel}) {
+      secondary_floors = secondary_floors && floor(tokens.subtext, fill, 4.5) &&
+                         floor(tokens.verbose, fill, 4.5) && floor(tokens.no, fill, 4.5) &&
+                         floor(tokens.disabled, fill, 3.0) &&
+                         floor(control_border(fill), fill, 3.0);
+    }
+    expect(text_floors, "text, secondary, status marks and the accent clear their floors");
+    expect(secondary_floors,
+           "hints, verbose text, the failure mark and control outlines clear their floors");
+    expect(floor(tokens.no, tokens.selection, 3.0) && floor(tokens.on_accent, tokens.accent, 4.5) &&
+               floor(tokens.on_status, tokens.yes, 4.5) &&
+               floor(tokens.on_status, tokens.no, 4.5) &&
+               floor(tokens.on_status, tokens.warning, 4.5),
+           "the marks and the status ink clear their floors");
   }
 
   expect(desktop_text_metrics(std::nullopt) == DesktopTextMetrics{14, 1.0F} &&
@@ -515,10 +526,11 @@ void appearance_floor_contracts() {
          "the refusal names the role, the pair, the ratio and the floor");
 
   const std::array<RoleColors, editor_role_count> unused_system{};
-  for (const auto theme : {EditorTheme::copper, EditorTheme::teal, EditorTheme::plum,
-                           EditorTheme::dark}) {
-    for (const auto accent : {std::optional<std::uint32_t>{}, std::optional<std::uint32_t>{0x000000},
-                              std::optional<std::uint32_t>{0xFFFFFF}}) {
+  for (const auto theme :
+       {EditorTheme::copper, EditorTheme::teal, EditorTheme::plum, EditorTheme::dark}) {
+    for (const auto accent :
+         {std::optional<std::uint32_t>{}, std::optional<std::uint32_t>{0x000000},
+          std::optional<std::uint32_t>{0xFFFFFF}}) {
       EditorAppearance appearance;
       appearance.theme = theme;
       appearance.accent = accent;
@@ -583,32 +595,33 @@ void appearance_floor_contracts() {
 void painted_pair_floor_contracts() {
   using namespace layerc::editor;
   const auto role = [](const EditorRole value) { return static_cast<std::size_t>(value); };
-  const PaintedTextPair label_on_window{EditorRole::label, TextInk::role_text,
-                                        {EditorRole::window, false, SurfacePart::fill}};
-  const PaintedTextPair label_on_tab{EditorRole::label, TextInk::role_text,
-                                     {EditorRole::window, false, SurfacePart::selection}};
+  const PaintedTextPair label_on_window{
+      EditorRole::label, TextInk::role_text, {EditorRole::window, false, SurfacePart::fill}};
+  const PaintedTextPair label_on_tab{
+      EditorRole::label, TextInk::role_text, {EditorRole::window, false, SurfacePart::selection}};
   const std::array<PaintedTextPair, 9> representative{
       label_on_window,
       label_on_tab,
-      PaintedTextPair{EditorRole::label, TextInk::role_text,
-                      {EditorRole::button, false, SurfacePart::fill}},
-      PaintedTextPair{EditorRole::checkbox, TextInk::role_text,
-                      {EditorRole::window, false, SurfacePart::fill}},
-      PaintedTextPair{EditorRole::edit, TextInk::role_text,
-                      {EditorRole::edit, false, SurfacePart::fill}},
-      PaintedTextPair{EditorRole::edit, TextInk::role_text,
-                      {EditorRole::edit, true, SurfacePart::fill}},
-      PaintedTextPair{EditorRole::status, TextInk::verbose,
-                      {EditorRole::status, false, SurfacePart::fill}},
-      PaintedTextPair{EditorRole::button, TextInk::role_text,
-                      {EditorRole::button, false, SurfacePart::fill}},
-      PaintedTextPair{EditorRole::list, TextInk::role_text,
-                      {EditorRole::list, false, SurfacePart::fill}}};
+      PaintedTextPair{
+          EditorRole::label, TextInk::role_text, {EditorRole::button, false, SurfacePart::fill}},
+      PaintedTextPair{
+          EditorRole::checkbox, TextInk::role_text, {EditorRole::window, false, SurfacePart::fill}},
+      PaintedTextPair{
+          EditorRole::edit, TextInk::role_text, {EditorRole::edit, false, SurfacePart::fill}},
+      PaintedTextPair{
+          EditorRole::edit, TextInk::role_text, {EditorRole::edit, true, SurfacePart::fill}},
+      PaintedTextPair{
+          EditorRole::status, TextInk::verbose, {EditorRole::status, false, SurfacePart::fill}},
+      PaintedTextPair{
+          EditorRole::button, TextInk::role_text, {EditorRole::button, false, SurfacePart::fill}},
+      PaintedTextPair{
+          EditorRole::list, TextInk::role_text, {EditorRole::list, false, SurfacePart::fill}}};
   const SystemRoleColors unused_system{};
 
-  for (const auto theme : {EditorTheme::copper, EditorTheme::teal, EditorTheme::plum,
-                           EditorTheme::dark}) {
-    for (const auto accent : {std::optional<std::uint32_t>{}, std::optional<std::uint32_t>{0x000000}}) {
+  for (const auto theme :
+       {EditorTheme::copper, EditorTheme::teal, EditorTheme::plum, EditorTheme::dark}) {
+    for (const auto accent :
+         {std::optional<std::uint32_t>{}, std::optional<std::uint32_t>{0x000000}}) {
       EditorAppearance appearance;
       appearance.theme = theme;
       appearance.accent = accent;
@@ -641,8 +654,7 @@ void painted_pair_floor_contracts() {
   expect(label_failure && label_failure->role == EditorRole::label &&
              label_failure->pair == ContrastPairKind::text_fill &&
              label_failure->ground == EditorRole::window &&
-             label_failure->ground_part == SurfacePart::fill &&
-             label_failure->ratio < 4.5 &&
+             label_failure->ground_part == SurfacePart::fill && label_failure->ratio < 4.5 &&
              role_contrast_failure_text(*label_failure) ==
                  "Labels: Text / Fill contrast is " +
                      contrast_ratio_label(rgb_contrast_ratio(0x000000, 0x1F1F1F)) +
@@ -680,8 +692,7 @@ void painted_pair_floor_contracts() {
   expect(!first_role_contrast_failure(system_theme, system, representative),
          "untouched System roles never refuse, painted pairs included");
   system_theme.overrides[role(EditorRole::edit)].text = 0x595959;
-  expect(rgb_contrast_ratio(0x595959, 0xFFFFFF) >= 4.5,
-         "the edit text reads in a white field");
+  expect(rgb_contrast_ratio(0x595959, 0xFFFFFF) >= 4.5, "the edit text reads in a white field");
   const auto choice_failure = first_role_contrast_failure(system_theme, system, {});
   expect(choice_failure && choice_failure->role == EditorRole::edit &&
              choice_failure->pair == ContrastPairKind::text_fill && !choice_failure->ground &&
@@ -690,9 +701,8 @@ void painted_pair_floor_contracts() {
                      contrast_ratio_label(rgb_contrast_ratio(0x595959, 0xC0C0C0)) +
                      "; at least 4.5:1 is required.",
          "System edit text readable in a field refuses on a choice's window fill");
-  expect(!first_role_contrast_failure(system_theme, SystemRoleColors{system.field, system.field,
-                                                                     system.verbose},
-                                      {}),
+  expect(!first_role_contrast_failure(
+             system_theme, SystemRoleColors{system.field, system.field, system.verbose}, {}),
          "the same text passes where both fills are the input colour");
 
   // System ground overrides: an untouched label on an overridden surface
@@ -713,8 +723,7 @@ void painted_pair_floor_contracts() {
          "System label text on an overridden black window fill refuses");
   system_ground.overrides[role(EditorRole::window)] = {};
   system_ground.overrides[role(EditorRole::window)].selection = 0x000000;
-  const auto selection_failure =
-      first_role_contrast_failure(system_ground, system, representative);
+  const auto selection_failure = first_role_contrast_failure(system_ground, system, representative);
   expect(selection_failure && selection_failure->role == EditorRole::label &&
              selection_failure->pair == ContrastPairKind::text_selection &&
              selection_failure->ground_part == SurfacePart::selection &&
@@ -756,18 +765,18 @@ void fixed_painted_ink_floor_contracts() {
     auto &override_ = copper.overrides[index(role)];
     override_.fill = 0x444444;
     override_.disabled = 0xABABAB;
-    const std::array pairs{
-        pair(role, FixedInk::secondary, PaintedPurpose::empty_list_title),
-        pair(role, FixedInk::subtext, PaintedPurpose::empty_list_hint)};
+    const std::array pairs{pair(role, FixedInk::secondary, PaintedPurpose::empty_list_title),
+                           pair(role, FixedInk::subtext, PaintedPurpose::empty_list_hint)};
     expect(!first_role_contrast_failure(copper, unused_system, std::span(pairs).first(1)),
            "the title still passes on an overridden Copper list fill");
     const double ratio = rgb_contrast_ratio(editor_tokens(copper).subtext, *override_.fill);
     const auto failure = first_role_contrast_failure(copper, unused_system, pairs);
     expect(failure == RoleContrastFailure{role, ContrastPairKind::text_fill, ratio, role,
-                                         SurfacePart::fill, false, PaintedPurpose::empty_list_hint} &&
-               role_contrast_failure_text(*failure) == std::string(role_label(role)) +
-                   ": empty-list hint contrast is " + contrast_ratio_label(ratio) +
-                   " on the fill; at least 4.5:1 is required.",
+                                          SurfacePart::fill, false,
+                                          PaintedPurpose::empty_list_hint} &&
+               role_contrast_failure_text(*failure) ==
+                   std::string(role_label(role)) + ": empty-list hint contrast is " +
+                       contrast_ratio_label(ratio) + " on the fill; at least 4.5:1 is required.",
            "the hint fails on that fill with its own purpose, ground and exact contrast message");
     override_.text = 0xFFFFFF;
     expect(failure && first_role_contrast_failure(copper, unused_system, pairs) == failure,
@@ -791,13 +800,17 @@ void fixed_painted_ink_floor_contracts() {
   for (const auto &painted : window_pairs) {
     const auto failure = first_role_contrast_failure(appearance, system, std::span(&painted, 1));
     const auto purpose = *painted.purpose == PaintedPurpose::disabled_reason
-                             ? "disabled-button reason" : "Options hint";
+                             ? "disabled-button reason"
+                             : "Options hint";
     expect(failure == RoleContrastFailure{EditorRole::window, ContrastPairKind::text_fill, 1.0,
-                                         EditorRole::window, SurfacePart::fill, false, painted.purpose} &&
-               role_contrast_failure_text(*failure) == std::string("Window: ") + purpose +
-                   " contrast is " + contrast_ratio_label(rgb_contrast_ratio(0x000000, 0x000000)) +
-                   " on the fill; at least 4.5:1 is required.",
-           "System fixed ink refuses on an overridden fill even when the overridden Window text passes");
+                                          EditorRole::window, SurfacePart::fill, false,
+                                          painted.purpose} &&
+               role_contrast_failure_text(*failure) ==
+                   std::string("Window: ") + purpose + " contrast is " +
+                       contrast_ratio_label(rgb_contrast_ratio(0x000000, 0x000000)) +
+                       " on the fill; at least 4.5:1 is required.",
+           "System fixed ink refuses on an overridden fill even when the overridden Window text "
+           "passes");
   }
 
   system.control[index(EditorRole::window)].fill = 0x008C00;
@@ -813,16 +826,19 @@ void fixed_painted_ink_floor_contracts() {
   const double ratio = rgb_contrast_ratio(system.foreground, dimmed);
   const auto failure = first_role_contrast_failure(appearance, system, system_lists);
   expect(failure == RoleContrastFailure{EditorRole::list, ContrastPairKind::text_fill, ratio,
-                                       EditorRole::list, SurfacePart::fill, false,
-                                       PaintedPurpose::empty_list_hint, true} &&
-             role_contrast_failure_text(*failure) == "Lists: empty-list hint contrast is " +
-                 contrast_ratio_label(ratio) + " on the dimmed fill; at least 4.5:1 is required.",
-         "System blends with the desktop Window background, not its override, for a dimmed-only refusal");
+                                        EditorRole::list, SurfacePart::fill, false,
+                                        PaintedPurpose::empty_list_hint, true} &&
+             role_contrast_failure_text(*failure) ==
+                 "Lists: empty-list hint contrast is " + contrast_ratio_label(ratio) +
+                     " on the dimmed fill; at least 4.5:1 is required.",
+         "System blends with the desktop Window background, not its override, for a dimmed-only "
+         "refusal");
 }
 
 void calibration_empty_ink_floor_contracts() {
   using namespace layerc::editor;
-  for (const auto theme : {EditorTheme::copper, EditorTheme::teal, EditorTheme::plum, EditorTheme::dark}) {
+  for (const auto theme :
+       {EditorTheme::copper, EditorTheme::teal, EditorTheme::plum, EditorTheme::dark}) {
     EditorAppearance appearance;
     appearance.theme = theme;
     const auto tokens = editor_tokens(appearance);
@@ -905,14 +921,14 @@ void daemon_status_kind_contracts() {
   status.x11_connected = true;
   status.version = "saved-loaded-active";
   expect(status.kind() == StatusKind::success, "a healthy daemon is a success");
-  for (const auto availability : {CapabilityAvailability::active,
-                                  CapabilityAvailability::inactive}) {
+  for (const auto availability :
+       {CapabilityAvailability::active, CapabilityAvailability::inactive}) {
     status.capabilities = {{"capture", availability, "unavailable failed saved"}};
     expect(status.kind() == StatusKind::success,
            "active and inactive typed capabilities are not faults, regardless of reason text");
   }
-  for (const auto availability : {CapabilityAvailability::degraded,
-                                  CapabilityAvailability::unavailable}) {
+  for (const auto availability :
+       {CapabilityAvailability::degraded, CapabilityAvailability::unavailable}) {
     status.capabilities = {{"capture", availability, "active loaded saved"}};
     expect(status.kind() == StatusKind::warning,
            "degraded and unavailable typed capabilities warn, regardless of reason text");
@@ -931,15 +947,16 @@ void daemon_status_kind_contracts() {
   status.display->session = layerc::runtime::DisplaySession::wayland;
   expect(status.kind() == StatusKind::success, "a Wayland session does not require XWayland");
   status.running = false;
-  expect(status.kind() == StatusKind::failure, "stopped takes precedence over healthy capabilities");
+  expect(status.kind() == StatusKind::failure,
+         "stopped takes precedence over healthy capabilities");
 }
 
 // The same speaking rule the Windows editor applies to wide text
 // (DesignSystem.md, Screen readers).
 void accessible_status_voice_contracts() {
-  using layerc::editor::StatusVoice;
   using layerc::editor::StatusAnnouncer;
   using layerc::editor::StatusKind;
+  using layerc::editor::StatusVoice;
   StatusAnnouncer voice;
   const auto says = [&voice](const StatusKind kind, const std::string_view text,
                              const StatusVoice how) { return voice.announces(kind, text, how); };
@@ -1003,7 +1020,8 @@ void save_report_kind_contracts() {
            "a change on disk reports LayerD's side: " + report.second);
   };
   reports(acknowledged, StatusKind::success, "Deleted. LayerD acknowledged the reload request.");
-  reports({ReloadState::signalled, {}}, StatusKind::success, "Deleted. LayerD was asked to reload.");
+  reports({ReloadState::signalled, {}}, StatusKind::success,
+          "Deleted. LayerD was asked to reload.");
   reports(unavailable, StatusKind::success,
           "Deleted. LayerD is not running; it will load the change when it starts.");
   reports(starting, StatusKind::success, "Deleted. LayerD is starting and will load the change.");
@@ -1044,23 +1062,17 @@ void fltk_kit_metric_scaling();
 void fltk_kit_metrics_change_notifications();
 
 LAYERC_TEST_MAIN(
-    LAYERC_WINDOWS_PLATFORM_CASE
-    LAYERC_TEST_CASE(fltk_kit_metric_scaling),
+    LAYERC_WINDOWS_PLATFORM_CASE LAYERC_TEST_CASE(fltk_kit_metric_scaling),
     LAYERC_TEST_CASE(fltk_kit_metrics_change_notifications),
-    LAYERC_TEST_CASE(save_report_kind_contracts),
-    LAYERC_TEST_CASE(daemon_status_kind_contracts),
+    LAYERC_TEST_CASE(save_report_kind_contracts), LAYERC_TEST_CASE(daemon_status_kind_contracts),
     LAYERC_TEST_CASE(visual_runtime_status_kind_contracts),
     LAYERC_TEST_CASE(edit_save_roundtrip_and_disconnected),
-    LAYERC_TEST_CASE(selection_survives_save_rescan),
-    LAYERC_TEST_CASE(profile_rows_sort_by_label),
+    LAYERC_TEST_CASE(selection_survives_save_rescan), LAYERC_TEST_CASE(profile_rows_sort_by_label),
     LAYERC_TEST_CASE(invalid_candidates_are_atomic),
     LAYERC_TEST_CASE(write_failure_and_invalid_module_are_visible),
-    LAYERC_TEST_CASE(appearance_persistence),
-    LAYERC_TEST_CASE(native_style_helpers),
-    LAYERC_TEST_CASE(accessible_status_voice_contracts),
-    LAYERC_TEST_CASE(editor_token_contracts),
-    LAYERC_TEST_CASE(appearance_floor_contracts),
-    LAYERC_TEST_CASE(painted_pair_floor_contracts),
+    LAYERC_TEST_CASE(appearance_persistence), LAYERC_TEST_CASE(native_style_helpers),
+    LAYERC_TEST_CASE(accessible_status_voice_contracts), LAYERC_TEST_CASE(editor_token_contracts),
+    LAYERC_TEST_CASE(appearance_floor_contracts), LAYERC_TEST_CASE(painted_pair_floor_contracts),
     LAYERC_TEST_CASE(fixed_painted_ink_floor_contracts),
     LAYERC_TEST_CASE(calibration_empty_ink_floor_contracts),
     LAYERC_TEST_CASE(typed_status_outcome_contracts),

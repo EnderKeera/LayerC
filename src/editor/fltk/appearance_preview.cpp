@@ -104,14 +104,23 @@ kit::ListRowInk sidebar_row_ink() {
   const auto &contrast = editor_style_contrast_palette();
   const auto &overrides = appearance.overrides[static_cast<std::size_t>(role)];
   std::uint32_t selection{};
-  if (contrast) selection = contrast->roles[static_cast<std::size_t>(role)].selection;
-  else if (const auto colors = theme_role_colors(appearance, role)) selection = colors->selection;
-  else selection = overrides.selection.value_or(kit::rgb_of(FL_SELECTION_COLOR));
-  const auto selected_text = contrast ? ink.on_accent
+  if (contrast)
+    selection = contrast->roles[static_cast<std::size_t>(role)].selection;
+  else if (const auto colors = theme_role_colors(appearance, role))
+    selection = colors->selection;
+  else
+    selection = overrides.selection.value_or(kit::rgb_of(FL_SELECTION_COLOR));
+  const auto selected_text =
+      contrast ? ink.on_accent
       : appearance.theme == EditorTheme::system && !overrides.text && !overrides.selection
-          ? kit::rgb_of(fl_contrast(kit::fl_of(ink.text), kit::fl_of(selection))) : ink.text;
-  return {.fill = ink.fill, .text = ink.text, .hover_fill = kit::painted_neutral_hover_fill(ink),
-          .selection = selection, .selected_text = selected_text, .disabled = ink.disabled,
+          ? kit::rgb_of(fl_contrast(kit::fl_of(ink.text), kit::fl_of(selection)))
+          : ink.text;
+  return {.fill = ink.fill,
+          .text = ink.text,
+          .hover_fill = kit::painted_neutral_hover_fill(ink),
+          .selection = selection,
+          .selected_text = selected_text,
+          .disabled = ink.disabled,
           .accent = ink.accent,
           .selected_focus = selection == ink.accent ? ink.on_accent : ink.accent,
           .outline_hover = ink.state_outline};
@@ -195,10 +204,14 @@ void AppearancePreview::draw() {
   kit::paint_control_box(layout.sidebar, sidebar.fill, sidebar.border);
   const auto rows = sidebar_row_ink();
   for (std::size_t index = 0; index < layout.rows.size(); ++index)
-    kit::paint_list_row(layout.rows[index], rows,
-                        {.enabled = true, .hot = false, .selected = index == 0,
-                         .focused_row = false, .list_focused = false},
-                        {.text = profile_rows[index], .face = FL_HELVETICA, .size = FL_NORMAL_SIZE});
+    kit::paint_list_row(
+        layout.rows[index], rows,
+        {.enabled = true,
+         .hot = false,
+         .selected = index == 0,
+         .focused_row = false,
+         .list_focused = false},
+        {.text = profile_rows[index], .face = FL_HELVETICA, .size = FL_NORMAL_SIZE});
 
   draw_text(layout.label, field_label, kit::control_ink(EditorRole::label).text, FL_ALIGN_LEFT);
 
@@ -211,7 +224,7 @@ void AppearancePreview::draw() {
   const std::array<kit::ControlState, button_labels.size()> states{
       kit::ControlState{.primary = true}, kit::ControlState{}, kit::ControlState{.enabled = false}};
   const std::array<std::uint32_t, button_labels.size()> button_text{button.on_accent, button.text,
-                                                                     button.disabled};
+                                                                    button.disabled};
   for (std::size_t index = 0; index < layout.buttons.size(); ++index) {
     kit::paint_button(layout.buttons[index], states[index], button);
     draw_text(layout.buttons[index], button_labels[index], button_text[index], FL_ALIGN_CENTER);

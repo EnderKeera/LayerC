@@ -40,7 +40,8 @@ bool daemon_socket_absent() {
 std::string display_status_error(const std::string &error) {
   std::string text = error;
   const std::size_t at = text.starts_with("the LayerC ") ? 4U
-      : text.starts_with("LayerC ") ? 0U : std::string::npos;
+                         : text.starts_with("LayerC ")   ? 0U
+                                                         : std::string::npos;
   if (at != std::string::npos && text.compare(at + 7U, 6U, "daemon") == 0 &&
       (text.size() == at + 13U || text[at + 13U] == ' ' || text[at + 13U] == ':'))
     text.replace(at, 13U, "LayerD");
@@ -52,8 +53,7 @@ std::string display_status_error(const std::string &error) {
 std::string DaemonStatus::summary() const {
   const std::string detail = display_status_error(error);
   if (!running) {
-    const std::string text = socket_missing
-        ? "LayerD is not running" : "LayerD status unavailable";
+    const std::string text = socket_missing ? "LayerD is not running" : "LayerD status unavailable";
     return text + (detail.empty() ? "" : " (" + detail + ")");
   }
   std::string text = "LayerD " + (version.empty() ? std::string("running") : version);
@@ -76,8 +76,7 @@ std::string DaemonStatus::summary() const {
 
 StatusKind DaemonStatus::kind() const noexcept {
   if (!running) return StatusKind::failure;
-  if (!error.empty() || (!wayland_session() && !x11_connected))
-    return StatusKind::warning;
+  if (!error.empty() || (!wayland_session() && !x11_connected)) return StatusKind::warning;
   for (const auto &capability : capabilities)
     if (capability.availability == layerc::runtime::CapabilityAvailability::degraded ||
         capability.availability == layerc::runtime::CapabilityAvailability::unavailable)
@@ -143,10 +142,9 @@ DaemonStatus query_daemon_status() {
     status.x11_connected = x11.connected;
     status.x11_reason = x11.reason;
     for (const auto &capability : diagnostics->linux_extension->capabilities) {
-      CapabilityLine line{
-          .name = std::string(runtime::capability_name(capability.capability)),
-          .availability = capability.availability,
-          .reasons = {}};
+      CapabilityLine line{.name = std::string(runtime::capability_name(capability.capability)),
+                          .availability = capability.availability,
+                          .reasons = {}};
       for (const auto *list : {&capability.reasons, &capability.diagnostics})
         for (const auto &reason : *list)
           line.reasons += (line.reasons.empty() ? "" : ", ") + reason;
@@ -163,8 +161,7 @@ ReloadResult request_daemon_reload(const std::optional<CommittedProfile> &) {
   const auto response = control::control_roundtrip(
       control::encode_control_request(control::ControlCommand::reload), error);
   if (response) return {ReloadState::acknowledged, {}};
-  if (daemon_socket_absent())
-    return {ReloadState::daemon_unavailable, std::move(error)};
+  if (daemon_socket_absent()) return {ReloadState::daemon_unavailable, std::move(error)};
   return {ReloadState::failed, std::move(error)};
 }
 
@@ -174,8 +171,7 @@ DaemonCommandResult request_visual_retry() {
   return {DaemonCommandState::unsupported, "LayerD on Linux has no retry command."};
 }
 
-DaemonCommandResult request_automation_retry(const std::filesystem::path &,
-                                             std::string_view) {
+DaemonCommandResult request_automation_retry(const std::filesystem::path &, std::string_view) {
   return request_visual_retry();
 }
 

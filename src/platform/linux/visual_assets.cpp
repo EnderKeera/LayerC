@@ -16,9 +16,9 @@
 
 namespace layerc::platform {
 
-TemplateAssetBatchResult store_profile_template_assets(
-    const std::filesystem::path &profile_path,
-    const std::span<const layerc::core::TemplateImage> images) {
+TemplateAssetBatchResult
+store_profile_template_assets(const std::filesystem::path &profile_path,
+                              const std::span<const layerc::core::TemplateImage> images) {
   if (profile_path.empty() || profile_path.extension() != ".json" ||
       !profile_transaction_scope(profile_path.parent_path()))
     return VisualAssetError{"template destination is outside the profile store"};
@@ -43,17 +43,15 @@ TemplateAssetBatchResult store_profile_template_assets(
     const auto digest = image.asset_sha256.empty() ? canonical_digest : image.asset_sha256;
     const auto destination = profile_visual_asset_path(profile_path, digest);
     if (destination.empty()) return VisualAssetError{"content-addressed asset path is invalid"};
-    prepared.push_back({.reference = {.asset_sha256 = digest},
-                        .image = {}, .path = destination});
+    prepared.push_back({.reference = {.asset_sha256 = digest}, .image = {}, .path = destination});
     if (digest != canonical_digest) {
       retained.push_back(prepared.size() - 1U);
       continue;
     }
-    if (std::ranges::none_of(publications, [&](const auto &mutation) {
-          return mutation.target == destination;
-        }))
+    if (std::ranges::none_of(publications,
+                             [&](const auto &mutation) { return mutation.target == destination; }))
       publications.push_back({.target = destination,
-          .contents = std::vector<std::byte>(content.begin(), content.end())});
+                              .contents = std::vector<std::byte>(content.begin(), content.end())});
   }
   if (images.empty()) return prepared;
   const auto write = commit_profile_transaction(
@@ -80,7 +78,8 @@ TemplateAssetBatchResult store_profile_template_assets(
           const auto &proposed = images[index];
           if (existing.width != proposed.width || existing.height != proposed.height ||
               existing.pixels != proposed.pixels || existing.alpha != proposed.alpha)
-            return refuse_retained("an existing template does not match the calibration pixels or mask");
+            return refuse_retained(
+                "an existing template does not match the calibration pixels or mask");
         }
         for (auto &publication : publications) {
           const auto &destination = publication.target;
@@ -111,9 +110,8 @@ TemplateAssetBatchResult store_profile_template_assets(
   return prepared;
 }
 
-TemplateAssetResult store_profile_template_asset(
-    const std::filesystem::path &profile_path,
-    const layerc::core::TemplateImage &image) {
+TemplateAssetResult store_profile_template_asset(const std::filesystem::path &profile_path,
+                                                 const layerc::core::TemplateImage &image) {
   // Single imports normalize arbitrary decoded PNGs; calibration batches
   // instead verify the digest that their complete validated module references.
   auto canonical = image;
@@ -123,9 +121,8 @@ TemplateAssetResult store_profile_template_asset(
   return std::move(std::get<std::vector<ImportedTemplateAsset>>(result).front());
 }
 
-TemplateAssetResult import_profile_template_asset(
-    const std::filesystem::path &profile_path,
-    const std::filesystem::path &source) {
+TemplateAssetResult import_profile_template_asset(const std::filesystem::path &profile_path,
+                                                  const std::filesystem::path &source) {
   std::error_code error;
   if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(source, error)) || error)
     return VisualAssetError{"PNG source is not a plain regular file"};
@@ -133,8 +130,7 @@ TemplateAssetResult import_profile_template_asset(
   if (!bytes) return VisualAssetError{"PNG is missing, unreadable, empty, or larger than 4 MiB"};
   auto decoded = decode_template_png(*bytes);
   if (const auto *error = std::get_if<VisualAssetError>(&decoded)) return *error;
-  return store_profile_template_asset(profile_path,
-      std::get<layerc::core::TemplateImage>(decoded));
+  return store_profile_template_asset(profile_path, std::get<layerc::core::TemplateImage>(decoded));
 }
 
 } // namespace layerc::platform

@@ -17,6 +17,7 @@ public:
   AutomationTraceClient &operator=(const AutomationTraceClient &) = delete;
   void request_poll();
   [[nodiscard]] std::optional<AutomationTraceUpdate> take_update();
+
 private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

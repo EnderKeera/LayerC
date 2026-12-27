@@ -85,7 +85,8 @@ void test_companion_typed_snapshot_roundtrip() {
   indicator.fill = 0.0;
   indicator.active = true;
   indicator.flash_on = false;
-  auto lost = typed_row("lost", OverlayItemKind::counter, std::string(max_companion_text_bytes, 'L'));
+  auto lost =
+      typed_row("lost", OverlayItemKind::counter, std::string(max_companion_text_bytes, 'L'));
   lost.has_progress = false;
   lost.fill = 0.0;
   lost.unavailable = true;
@@ -131,8 +132,12 @@ void test_companion_typed_snapshot_roundtrip() {
     for (std::size_t index = 0; index < max_companion_snapshot_items; ++index) {
       auto row = typed_row("row" + std::to_string(index), kinds[index % kinds.size()], "Item");
       row.value_text = "5";
-      row.has_progress = row.kind == OverlayItemKind::cooldown || row.kind == OverlayItemKind::timer;
-      if (row.kind == OverlayItemKind::counter) { row.pips = 8; row.filled_pips = 5; }
+      row.has_progress =
+          row.kind == OverlayItemKind::cooldown || row.kind == OverlayItemKind::timer;
+      if (row.kind == OverlayItemKind::counter) {
+        row.pips = 8;
+        row.filled_pips = 5;
+      }
       maximum_items.panels.back().typed_items.push_back(std::move(row));
     }
   }
@@ -158,8 +163,7 @@ void test_companion_typed_snapshot_rejects_invalid() {
          "an unknown wire kind rejects the whole snapshot");
   expect(!parses(replaced("\"snapshotVersion\":2", "\"snapshotVersion\":3")),
          "an unsupported snapshot version is rejected");
-  expect(!parses(replaced("\"omittedItems\":0,", "")),
-         "version 2 panels require omittedItems");
+  expect(!parses(replaced("\"omittedItems\":0,", "")), "version 2 panels require omittedItems");
 
   const auto invalid = [](auto mutate) {
     auto snapshot = typed_snapshot({typed_row("a", OverlayItemKind::counter, "A")});
@@ -169,33 +173,37 @@ void test_companion_typed_snapshot_rejects_invalid() {
   expect(invalid([](auto &s) { s.panels[0].typed_items[0].fill = 1.5; }), "fill above 1");
   expect(invalid([](auto &s) {
            s.panels[0].typed_items[0].fill = std::numeric_limits<double>::quiet_NaN();
-         }), "non-finite fill");
+         }),
+         "non-finite fill");
   expect(invalid([](auto &s) { s.panels[0].typed_items[0].pips = max_counter_pips + 1; }),
          "more than eight pips");
   expect(invalid([](auto &s) {
            s.panels[0].typed_items[0].pips = 2;
            s.panels[0].typed_items[0].filled_pips = 3;
-         }), "filled pips beyond pips");
+         }),
+         "filled pips beyond pips");
   expect(invalid([](auto &s) { s.panels[0].typed_items[0].color = 0x1000000; }),
          "a color beyond 0xRRGGBB");
   expect(invalid([](auto &s) { s.panels[0].typed_items[0].item_id.clear(); }), "an empty itemId");
   expect(invalid([](auto &s) {
            s.panels[0].typed_items[0].label.assign(max_companion_text_bytes + 1, 'x');
-         }), "over-bound label text");
+         }),
+         "over-bound label text");
   expect(invalid([](auto &s) {
            s.panels[0].typed_items[0].value_text.assign(max_companion_text_bytes + 1, 'x');
-         }), "over-bound formatted value text");
-  expect(invalid([](auto &s) {
-           s.available_panels[0].name.assign(max_companion_text_bytes + 1, 'x');
-         }), "over-bound catalog metadata");
-  expect(invalid([](auto &s) {
-           s.panels[0].typed_items.push_back(s.panels[0].typed_items[0]);
-         }), "a duplicate itemId");
+         }),
+         "over-bound formatted value text");
+  expect(invalid(
+             [](auto &s) { s.available_panels[0].name.assign(max_companion_text_bytes + 1, 'x'); }),
+         "over-bound catalog metadata");
+  expect(invalid([](auto &s) { s.panels[0].typed_items.push_back(s.panels[0].typed_items[0]); }),
+         "a duplicate itemId");
   expect(invalid([](auto &s) {
            for (std::size_t i = 0; i <= max_companion_snapshot_items; ++i)
              s.panels[0].typed_items.push_back(
                  typed_row("r" + std::to_string(i), OverlayItemKind::counter, "R"));
-         }), "more than 32 typed rows");
+         }),
+         "more than 32 typed rows");
   expect(invalid([](auto &s) { s.panels[0].items.push_back({.cooldown_id = "a", .name = "A"}); }),
          "legacy rows inside a version 2 panel");
   expect(invalid([](auto &s) { s.snapshot_version = companion_snapshot_version_legacy; }),
@@ -256,8 +264,7 @@ void test_companion_typed_wire_boundary() {
 
 void test_companion_typed_producer_and_degradation() {
   using namespace std::chrono_literals;
-  const std::vector<CooldownDefinition> definitions{
-      {.id = "dash", .name = "Dash", .duration = 5s}};
+  const std::vector<CooldownDefinition> definitions{{.id = "dash", .name = "Dash", .duration = 5s}};
   CooldownEngine engine(definitions, {});
   const TimePoint start{};
   (void)engine.trigger("dash", start);
@@ -268,7 +275,8 @@ void test_companion_typed_producer_and_degradation() {
   panel.name = "Main";
   panel.items = std::vector<OverlayItem>{
       {.id = "dash-row", .content = CooldownItem{"dash"}},
-      {.id = "stacks", .label = std::string("Stacks \xCE\xBB"),
+      {.id = "stacks",
+       .label = std::string("Stacks \xCE\xBB"),
        .content = CounterItem{.variable = "stacks", .max = 8, .display = CounterDisplay::pips}},
       {.id = "power", .content = IndicatorItem{"power", 2.0}},
       {.id = "pulse", .content = AutomationTimerItem{"missing"}},
@@ -284,13 +292,15 @@ void test_companion_typed_producer_and_degradation() {
       {.automation = &automation, .presentation_epoch = start});
   const auto parsed = parse_companion_snapshot_json(built.json);
   const auto *snapshot = std::get_if<CompanionSessionSnapshot>(&parsed);
-  if (!expect(snapshot != nullptr && snapshot->snapshot_version == companion_snapshot_version_typed &&
+  if (!expect(snapshot != nullptr &&
+                  snapshot->snapshot_version == companion_snapshot_version_typed &&
                   snapshot->panels.size() == 1 && built.omitted_items == 0,
-              "a typed profile publishes version 2")) return;
+              "a typed profile publishes version 2"))
+    return;
   const auto &rows = snapshot->panels.front().typed_items;
   if (!expect(rows.size() == 5, "every typed row is carried")) return;
-  expect(rows[0].kind == OverlayItemKind::cooldown && rows[0].has_progress &&
-             rows[0].fill > 0.0 && rows[0].fill < 1.0,
+  expect(rows[0].kind == OverlayItemKind::cooldown && rows[0].has_progress && rows[0].fill > 0.0 &&
+             rows[0].fill < 1.0,
          "the cooldown row carries its native fill fraction");
   expect(rows[1].kind == OverlayItemKind::counter && rows[1].pips == 8 &&
              rows[1].filled_pips == 3 && rows[1].label.find("Stacks \xCE\xBB") == 0,
@@ -364,18 +374,26 @@ void test_companion_typed_producer_and_degradation() {
   for (std::size_t index = 0; index < max_companion_text_bytes / 2; ++index)
     multibyte += "\xCE\xBB";
   const std::array labels{std::string(max_companion_text_bytes, 'x'),
-                           std::string(max_companion_text_bytes, '"'), multibyte};
+                          std::string(max_companion_text_bytes, '"'), multibyte};
   for (const auto &label : labels) {
     for (auto &big : heavy) {
       for (std::size_t index = 0; index < big.items->size(); ++index) {
         auto &item = (*big.items)[index];
         item.label = label;
         switch (index % 4) {
-        case 0: item.content = CooldownItem{"dash"}; break;
-        case 1: item.content = AutomationTimerItem{"missing"}; break;
-        case 2: item.content = CounterItem{.variable = "stacks", .max = 8,
-                                           .display = CounterDisplay::pips}; break;
-        default: item.content = IndicatorItem{"power", 2.0}; break;
+        case 0:
+          item.content = CooldownItem{"dash"};
+          break;
+        case 1:
+          item.content = AutomationTimerItem{"missing"};
+          break;
+        case 2:
+          item.content =
+              CounterItem{.variable = "stacks", .max = 8, .display = CounterDisplay::pips};
+          break;
+        default:
+          item.content = IndicatorItem{"power", 2.0};
+          break;
         }
       }
     }
@@ -387,7 +405,8 @@ void test_companion_typed_producer_and_degradation() {
     if (!expect(!bounded.json.empty() && bounded.json.size() <= max_companion_snapshot_bytes &&
                     bounded.omitted_items > 0 && bounded_snapshot != nullptr &&
                     bounded_snapshot->panels.size() == max_companion_slots &&
-                    bounded_snapshot->panels.front().typed_items.size() == max_companion_snapshot_items,
+                    bounded_snapshot->panels.front().typed_items.size() ==
+                        max_companion_snapshot_items,
                 "8x32 mixed rows with 512-byte ASCII, escaped or multibyte labels shed safely"))
       continue;
     const auto &first = bounded_snapshot->panels.front().typed_items.front();
@@ -395,10 +414,12 @@ void test_companion_typed_producer_and_degradation() {
            "maximum-length labels and formatted values survive without UTF-8 truncation");
   }
 
-  automation.overlay_overrides.push_back(
-      {.name = "item-text", .owner_automation = "test", .panel_id = "main",
-       .item_id = "stacks", .property = "text",
-       .value = AutomationValue(std::string("Replacement"))});
+  automation.overlay_overrides.push_back({.name = "item-text",
+                                          .owner_automation = "test",
+                                          .panel_id = "main",
+                                          .item_id = "stacks",
+                                          .property = "text",
+                                          .value = AutomationValue(std::string("Replacement"))});
   const auto overridden = build_companion_snapshot_report(
       "typed", "session", panels, definitions, states, std::nullopt, start + 1s,
       {.automation = &automation, .presentation_epoch = start});
@@ -414,8 +435,12 @@ void test_companion_widget_rows() {
   using layerc::gamebar::widget::panel_model;
   CompanionPanelSnapshot legacy;
   legacy.items = {{.cooldown_id = "a", .name = "Ready one", .progress = 1.0},
-                  {.cooldown_id = "b", .name = "Charging", .progress = 0.4,
-                   .available_charges = 1, .max_charges = 2, .remaining_ms = 2001,
+                  {.cooldown_id = "b",
+                   .name = "Charging",
+                   .progress = 0.4,
+                   .available_charges = 1,
+                   .max_charges = 2,
+                   .remaining_ms = 2001,
                    .is_ready = false}};
   const auto old_rows = panel_model(legacy, companion_snapshot_version_legacy);
   expect(old_rows.rows.size() == 2 && old_rows.rows[0].value == "Ready" &&
@@ -442,8 +467,9 @@ void test_companion_widget_rows() {
   typed.omitted_items = 2;
   auto on = panel_model(typed, companion_snapshot_version_typed);
   expect(on.rows.size() == 3 && on.rows[0].label == "Stacks" && on.rows[0].value == "5/8" &&
-             on.rows[0].pips == 8 && on.rows[0].filled_pips == 5 && !on.rows[0].fill && on.rows[0].color == 0x38A97CU && on.rows[1].indicator &&
-             on.rows[1].accent_on && on.rows[2].unavailable && !on.rows[2].fill,
+             on.rows[0].pips == 8 && on.rows[0].filled_pips == 5 && !on.rows[0].fill &&
+             on.rows[0].color == 0x38A97CU && on.rows[1].indicator && on.rows[1].accent_on &&
+             on.rows[2].unavailable && !on.rows[2].fill,
          "typed rows draw pips, accents and unavailable rows from the snapshot");
   expect(on.status == "2 item rows omitted to fit the Game Bar snapshot limit.",
          "omitted rows are visible in the widget status");
@@ -463,16 +489,14 @@ void test_companion_presentation_schedule() {
   using namespace std::chrono_literals;
   const TimePoint start{};
   const std::vector<CooldownDefinition> no_definitions;
-  const std::vector<CooldownDefinition> definitions{
-      {.id = "dash", .name = "Dash", .duration = 5s}};
+  const std::vector<CooldownDefinition> definitions{{.id = "dash", .name = "Dash", .duration = 5s}};
 
   const auto indicator_build = [&](const AutomationValue truth, const double hz,
                                    const TimePoint at) {
     Panel panel;
     panel.id = "main";
     panel.name = "Main";
-    panel.items = std::vector<OverlayItem>{
-        {.id = "power", .content = IndicatorItem{"power", hz}}};
+    panel.items = std::vector<OverlayItem>{{.id = "power", .content = IndicatorItem{"power", hz}}};
     AutomationRuntimeSnapshot automation;
     automation.variables.emplace("power", truth);
     const std::vector<Panel> panels{panel};
@@ -506,26 +530,25 @@ void test_companion_presentation_schedule() {
     Panel panel;
     panel.id = "main";
     panel.name = "Main";
-    panel.items = std::vector<OverlayItem>{
-        {.id = "power", .content = IndicatorItem{"power", 4.0}}};
+    panel.items = std::vector<OverlayItem>{{.id = "power", .content = IndicatorItem{"power", 4.0}}};
     AutomationRuntimeSnapshot automation;
     automation.variables.emplace("power", AutomationValue(true));
-    automation.overlay_overrides.push_back(
-        {.name = "hide", .owner_automation = "test", .panel_id = "main",
-         .property = "visible", .value = AutomationValue(false)});
+    automation.overlay_overrides.push_back({.name = "hide",
+                                            .owner_automation = "test",
+                                            .panel_id = "main",
+                                            .property = "visible",
+                                            .value = AutomationValue(false)});
     const std::vector<Panel> panels{panel};
     const auto built = build_companion_snapshot_report(
         "typed", "session", panels, no_definitions, {}, std::nullopt, start,
         {.automation = &automation, .presentation_epoch = start});
-    expect(!built.next_wakeup,
-           "a panel hidden by visibility override requests no producer timer");
+    expect(!built.next_wakeup, "a panel hidden by visibility override requests no producer timer");
   }
   {
     Panel panel;
     panel.id = "main";
     panel.name = "Main";
-    panel.items = std::vector<OverlayItem>{
-        {.id = "power", .content = IndicatorItem{"power", 4.0}}};
+    panel.items = std::vector<OverlayItem>{{.id = "power", .content = IndicatorItem{"power", 4.0}}};
     AutomationRuntimeSnapshot automation;
     automation.variables.emplace("power", AutomationValue(true));
     const std::vector<Panel> panels{panel};
@@ -539,8 +562,8 @@ void test_companion_presentation_schedule() {
   }
   {
     const std::vector<Panel> no_panels;
-    const auto built = build_companion_snapshot_report(
-        "typed", "session", no_panels, no_definitions, {}, std::nullopt, start, {});
+    const auto built = build_companion_snapshot_report("typed", "session", no_panels,
+                                                       no_definitions, {}, std::nullopt, start, {});
     expect(!built.next_wakeup, "a session without panels requests no producer timer");
   }
   {
@@ -548,8 +571,7 @@ void test_companion_presentation_schedule() {
     panel.id = "main";
     panel.name = "Main";
     panel.items = std::vector<OverlayItem>{
-        {.id = "stacks",
-         .content = CounterItem{"stacks", 8.0, CounterDisplay::number}}};
+        {.id = "stacks", .content = CounterItem{"stacks", 8.0, CounterDisplay::number}}};
     AutomationRuntimeSnapshot automation;
     automation.variables.emplace("stacks", AutomationValue(std::int64_t{3}));
     const std::vector<Panel> panels{panel};
@@ -563,20 +585,18 @@ void test_companion_presentation_schedule() {
       Panel panel;
       panel.id = "main";
       panel.name = "Main";
-      panel.items = std::vector<OverlayItem>{
-          {.id = "tick", .content = AutomationTimerItem{"tick"}}};
+      panel.items =
+          std::vector<OverlayItem>{{.id = "tick", .content = AutomationTimerItem{"tick"}}};
       AutomationRuntimeSnapshot automation;
       automation.declared_timer_ids = {"tick"};
       automation.timers.push_back(
-          {.id = "tick", .owner_automation = "a", .due = due, .interval = 5s,
-           .repeating = false});
+          {.id = "tick", .owner_automation = "a", .due = due, .interval = 5s, .repeating = false});
       const std::vector<Panel> panels{panel};
       return build_companion_snapshot_report(
           "typed", "session", panels, no_definitions, {}, std::nullopt, now,
           {.automation = &automation, .presentation_epoch = start});
     };
-    expect(timer_build(start, start + 5s).next_wakeup ==
-               start + std::chrono::milliseconds{100},
+    expect(timer_build(start, start + 5s).next_wakeup == start + std::chrono::milliseconds{100},
            "a running countdown refreshes its text at most 100 ms later");
     expect(timer_build(start, start + 50ms).next_wakeup == start + 50ms,
            "a countdown expiring before 100 ms keeps its exact expiry");
@@ -606,14 +626,12 @@ void test_companion_presentation_schedule() {
         row.id = "row" + std::to_string(index);
         row.label = multibyte;
         row.content = live ? OverlayItemContent{CooldownItem{"dash"}}
-                           : OverlayItemContent{CounterItem{
-                                 "stacks", 8.0, CounterDisplay::number}};
+                           : OverlayItemContent{CounterItem{"stacks", 8.0, CounterDisplay::number}};
         items.push_back(std::move(row));
       }
       big.items = std::move(items);
       panels.push_back(std::move(big));
-      mapping.slots.push_back({.slot_index = slot,
-                               .panel_id = "panel" + std::to_string(slot)});
+      mapping.slots.push_back({.slot_index = slot, .panel_id = "panel" + std::to_string(slot)});
     }
     const auto full = build_companion_snapshot_report(
         "typed", "session", panels, definitions, states, mapping, start + 1s,
@@ -644,8 +662,8 @@ void test_companion_legacy_item_overrides() {
   legacy.name = "Legacy";
   legacy.cooldown_ids = {"dash", "shield"};
   const std::vector<Panel> panels{legacy};
-  const auto baseline = build_companion_snapshot(
-      "legacy", "session", panels, definitions, states, std::nullopt, now);
+  const auto baseline =
+      build_companion_snapshot("legacy", "session", panels, definitions, states, std::nullopt, now);
   AutomationRuntimeSnapshot automation;
   automation.variables.emplace("unrelated", AutomationValue(true));
   const auto publish = [&] {
@@ -655,29 +673,30 @@ void test_companion_legacy_item_overrides() {
   };
   const auto unchanged = publish();
   expect(!baseline.empty() && unchanged.json == baseline &&
-             baseline.find("snapshotVersion") == std::string::npos &&
-             !unchanged.next_wakeup,
+             baseline.find("snapshotVersion") == std::string::npos && !unchanged.next_wakeup,
          "legacy-only panels without item effects retain the exact V1 bytes and idle cadence");
 
   struct OverrideCase {
     std::string property;
     AutomationValue value;
   };
-  const std::array cases{
-      OverrideCase{"visible", AutomationValue(false)},
-      OverrideCase{"text", AutomationValue(std::string("Replacement"))},
-      OverrideCase{"color", AutomationValue(std::int64_t{0x123456})}};
+  const std::array cases{OverrideCase{"visible", AutomationValue(false)},
+                         OverrideCase{"text", AutomationValue(std::string("Replacement"))},
+                         OverrideCase{"color", AutomationValue(std::int64_t{0x123456})}};
   for (const auto &test : cases) {
-    automation.overlay_overrides = {
-        {.name = "legacy-item", .owner_automation = "test", .panel_id = "legacy",
-         .item_id = "@legacy:0", .property = test.property, .value = test.value}};
+    automation.overlay_overrides = {{.name = "legacy-item",
+                                     .owner_automation = "test",
+                                     .panel_id = "legacy",
+                                     .item_id = "@legacy:0",
+                                     .property = test.property,
+                                     .value = test.value}};
     const auto built = publish();
     const auto parsed = parse_companion_snapshot_json(built.json);
     const auto *snapshot = std::get_if<CompanionSessionSnapshot>(&parsed);
-    if (!expect(snapshot != nullptr &&
-                    snapshot->snapshot_version == companion_snapshot_version_typed &&
-                    snapshot->panels.size() == 1 && snapshot->panels[0].items.empty(),
-                "a valid legacy item effect selects V2 without adding a typed panel: " + test.property))
+    if (!expect(
+            snapshot != nullptr && snapshot->snapshot_version == companion_snapshot_version_typed &&
+                snapshot->panels.size() == 1 && snapshot->panels[0].items.empty(),
+            "a valid legacy item effect selects V2 without adding a typed panel: " + test.property))
       continue;
     const auto &shown = snapshot->panels[0];
     const auto resolved = resolve_panel_overrides(legacy, automation.overlay_overrides);
@@ -686,17 +705,16 @@ void test_companion_legacy_item_overrides() {
     options.text = resolved.text;
     options.items = resolved.items;
     options.presentation_epoch = start;
-    const auto native = present_panel(resolved.panel, definitions, states,
-                                      &automation, options, now);
+    const auto native =
+        present_panel(resolved.panel, definitions, states, &automation, options, now);
     expect(shown.visible == native.visible && shown.typed_items.size() == native.items.size(),
            "Game Bar preserves native legacy item visibility: " + test.property);
     if (test.property == "visible") {
-      expect(shown.typed_items.size() == 1 &&
-                 shown.typed_items[0].item_id == "@legacy:1" && !built.next_wakeup,
+      expect(shown.typed_items.size() == 1 && shown.typed_items[0].item_id == "@legacy:1" &&
+                 !built.next_wakeup,
              "hiding the running legacy row keeps its sibling and removes its wakeup");
     } else if (test.property == "text") {
-      expect(shown.typed_items.size() == 2 &&
-                 shown.typed_items[0].item_id == "@legacy:0" &&
+      expect(shown.typed_items.size() == 2 && shown.typed_items[0].item_id == "@legacy:0" &&
                  shown.typed_items[0].label == "Replacement" &&
                  shown.typed_items[0].value_text.empty() &&
                  shown.typed_items[1].item_id == "@legacy:1" &&
@@ -711,8 +729,8 @@ void test_companion_legacy_item_overrides() {
                  shown.typed_items[1].color == (native.items[1].color & 0xFFFFFFU),
              "legacy item color matches native presentation and leaves its sibling unchanged");
     }
-    const auto widget = layerc::gamebar::widget::panel_model(
-        shown, companion_snapshot_version_typed);
+    const auto widget =
+        layerc::gamebar::widget::panel_model(shown, companion_snapshot_version_typed);
     expect(widget.rows.size() == native.items.size(),
            "the widget consumes the legacy item effect: " + test.property);
     if (test.property == "text" && !widget.rows.empty())
@@ -737,12 +755,15 @@ void test_companion_legacy_item_overrides() {
            "adding an unrelated typed panel cannot change a legacy item effect: " + test.property);
   }
 
-  for (const auto &target : std::array{
-           std::pair{std::string("foreign"), std::string("@legacy:0")},
-           std::pair{std::string("legacy"), std::string("@legacy:2")}}) {
-    automation.overlay_overrides = {
-        {.name = "ignored", .owner_automation = "test", .panel_id = target.first,
-         .item_id = target.second, .property = "visible", .value = AutomationValue(false)}};
+  for (const auto &target :
+       std::array{std::pair{std::string("foreign"), std::string("@legacy:0")},
+                  std::pair{std::string("legacy"), std::string("@legacy:2")}}) {
+    automation.overlay_overrides = {{.name = "ignored",
+                                     .owner_automation = "test",
+                                     .panel_id = target.first,
+                                     .item_id = target.second,
+                                     .property = "visible",
+                                     .value = AutomationValue(false)}};
     expect(publish().json == baseline,
            "an unrelated or out-of-range target does not promote the legacy wire");
   }

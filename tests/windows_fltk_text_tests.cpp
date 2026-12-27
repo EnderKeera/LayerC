@@ -28,7 +28,6 @@
 #include <vector>
 
 namespace {
-using layerc::test::expect;
 using layerc::editor::a11y::Bounds;
 using layerc::editor::a11y::FltkTree;
 using layerc::editor::a11y::Input;
@@ -40,15 +39,16 @@ using layerc::editor::a11y::uia::Adaptor;
 using layerc::editor::a11y::uia::Span;
 using layerc::editor::accessibility::set_accessible_name;
 using layerc::editor::accessibility::set_accessible_role;
+using layerc::test::expect;
 
 using layerc::test::uia_text::Apartment;
 using layerc::test::uia_text::Client;
-using layerc::test::uia_text::Ref;
-using layerc::test::uia_text::String;
 using layerc::test::uia_text::document_of;
 using layerc::test::uia_text::find;
 using layerc::test::uia_text::ok;
 using layerc::test::uia_text::range_text;
+using layerc::test::uia_text::Ref;
+using layerc::test::uia_text::String;
 using layerc::test::uia_text::text_of;
 using layerc::test::uia_text::wait_for;
 
@@ -72,14 +72,14 @@ public:
     if (count == 0) delete this;
     return count;
   }
-  HRESULT STDMETHODCALLTYPE HandleAutomationEvent(IUIAutomationElement *,
-                                                   EVENTID id) override {
+  HRESULT STDMETHODCALLTYPE HandleAutomationEvent(IUIAutomationElement *, EVENTID id) override {
     if (id == UIA_Text_TextChangedEventId) ++changes;
     if (id == UIA_Text_TextSelectionChangedEventId) ++selections;
     return S_OK;
   }
   std::atomic<int> changes{};
   std::atomic<int> selections{};
+
 private:
   std::atomic<ULONG> references_{1};
 };
@@ -135,19 +135,23 @@ struct Fixture {
     };
     auto step = std::make_shared<Step>();
     step->work = std::move(work);
-    Fl::awake([](void *data) {
-      auto *running = static_cast<Step *>(data);
-      running->work();
-      running->done.store(true);
-    }, step.get());
+    Fl::awake(
+        [](void *data) {
+          auto *running = static_cast<Step *>(data);
+          running->work();
+          running->done.store(true);
+        },
+        step.get());
     wait_for([&] { return step->done.load(); });
   }
   void close_from_client() {
-    Fl::awake([](void *data) {
-      auto &self = *static_cast<Fixture *>(data);
-      self.window.hide();
-      self.closed.store(true);
-    }, this);
+    Fl::awake(
+        [](void *data) {
+          auto &self = *static_cast<Fixture *>(data);
+          self.window.hide();
+          self.closed.store(true);
+        },
+        this);
   }
 };
 
@@ -213,8 +217,7 @@ bool wait_caret(IUIAutomationTextPattern &text, int offset) {
 
 // --- synthetic insertion geometry -----------------------------------------
 
-std::shared_ptr<layerc::editor::a11y::uia::Context> publish(HWND hwnd, Text text,
-                                                            Bounds bounds) {
+std::shared_ptr<layerc::editor::a11y::uia::Context> publish(HWND hwnd, Text text, Bounds bounds) {
   auto context = std::make_shared<layerc::editor::a11y::uia::Context>(hwnd);
   context->root.store(1);
   Snapshot snapshot;
@@ -233,13 +236,11 @@ std::shared_ptr<layerc::editor::a11y::uia::Context> publish(HWND hwnd, Text text
   field.text = std::move(text);
   snapshot.nodes.emplace(2, field);
   const auto error = context->model.publish(snapshot);
-  if (!expect(!error, error ? error->message : "synthetic text snapshot publishes"))
-    return {};
+  if (!expect(!error, error ? error->message : "synthetic text snapshot publishes")) return {};
   return context;
 }
 
-HRESULT reveal(const std::shared_ptr<layerc::editor::a11y::uia::Context> &context,
-               Span span) {
+HRESULT reveal(const std::shared_ptr<layerc::editor::a11y::uia::Context> &context, Span span) {
   Ref<ITextRangeProvider> range;
   *range.put() = layerc::editor::a11y::uia::make_range(context, 2, span);
   if (!expect(range.get() != nullptr, "synthetic range is available")) return E_FAIL;
@@ -265,15 +266,13 @@ namespace {
 
 // --- case: the Text pattern as a real client sees it ----------------------
 
-void text_contract(IUIAutomation &automation, IUIAutomationElement &root,
-                   Fixture &fixture) {
+void text_contract(IUIAutomation &automation, IUIAutomationElement &root, Fixture &fixture) {
   auto field = find(automation, root, L"Profile name");
   auto text = text_of(*field);
   if (!text) return;
   auto document = document_of(*text);
   if (!document) return;
-  expect(range_text(*document) == L"Alpha beta gamma",
-         "the document range reads the whole text");
+  expect(range_text(*document) == L"Alpha beta gamma", "the document range reads the whole text");
 
   String bounded;
   ok(document->GetText(5, &bounded.value), "read a bounded text run");
@@ -289,14 +288,10 @@ void text_contract(IUIAutomation &automation, IUIAutomationElement &root,
     ok(unit_range->Move(TextUnit_Character, -2, &moved), "move back two characters");
     expect(moved == -2, "two characters are two moves");
     expect(range_text(*unit_range) == L"a", "a character move keeps one glyph");
-    ok(unit_range->ExpandToEnclosingUnit(TextUnit_Word),
-       "expand the range to its enclosing word");
-    expect(range_text(*unit_range) == L"Alpha ",
-           "the enclosing word covers the whole word");
-    ok(unit_range->ExpandToEnclosingUnit(TextUnit_Line),
-       "expand the range to its enclosing line");
-    expect(range_text(*unit_range) == L"Alpha beta gamma",
-           "a single-line field has one line");
+    ok(unit_range->ExpandToEnclosingUnit(TextUnit_Word), "expand the range to its enclosing word");
+    expect(range_text(*unit_range) == L"Alpha ", "the enclosing word covers the whole word");
+    ok(unit_range->ExpandToEnclosingUnit(TextUnit_Line), "expand the range to its enclosing line");
+    expect(range_text(*unit_range) == L"Alpha beta gamma", "a single-line field has one line");
     ok(unit_range->Move(TextUnit_Document, -1, &moved), "move to the document start");
     expect(range_text(*unit_range) == L"Alpha beta gamma",
            "the document unit reaches the whole document");
@@ -309,12 +304,10 @@ void text_contract(IUIAutomation &automation, IUIAutomationElement &root,
     ok(edges->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Word, -1, &moved),
        "move the end endpoint back one word");
     expect(moved == -1, "one endpoint move is one word");
-    expect(range_text(*edges) == L"Alpha beta ",
-           "the end endpoint lands on the word boundary");
+    expect(range_text(*edges) == L"Alpha beta ", "the end endpoint lands on the word boundary");
     expect(compare(*edges, *document, TextPatternRangeEndpoint_Start) == 0,
            "both ranges start at the document start");
-    ok(edges->MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, 6,
-                                 &moved),
+    ok(edges->MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, 6, &moved),
        "move the start endpoint forward six characters");
     expect(range_text(*edges) == L"beta ", "the start endpoint lands on the word");
   }
@@ -346,13 +339,11 @@ void text_contract(IUIAutomation &automation, IUIAutomationElement &root,
   Ref<IUIAutomationTextRange> selected;
   if (ok(document->Clone(selected.put()), "clone for selection") && selected) {
     int moved{};
-    ok(selected->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, -11,
-                                    &moved),
+    ok(selected->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, -11, &moved),
        "select the first word");
     ok(selected->Select(), "select a range");
     const auto selection = selection_of(*text);
-    expect(selection.start == 0 && selection.end == 5,
-           "the selection round-trips both endpoints");
+    expect(selection.start == 0 && selection.end == 5, "the selection round-trips both endpoints");
     if (selection.range) {
       expect(range_text(*selection.range) == L"Alpha", "the selection reads its own text");
       ok(selection.range->RemoveFromSelection(), "remove the selection");
@@ -383,17 +374,18 @@ void text_contract(IUIAutomation &automation, IUIAutomationElement &root,
     String wider(L"Alpha beta delta");
     ok(value->SetValue(wider.value), "edit the field through UIA");
   }
-  fixture.on_fltk([&] { fixture.single.insert_position(5); fixture.single.mark(5); });
-  const bool arrived = wait_for([&] {
-    return events->changes.load() > 0 && events->selections.load() > 0;
+  fixture.on_fltk([&] {
+    fixture.single.insert_position(5);
+    fixture.single.mark(5);
   });
+  const bool arrived =
+      wait_for([&] { return events->changes.load() > 0 && events->selections.load() > 0; });
   expect(arrived, "text and selection changes reach the client");
 }
 
 // --- case: ITextProvider2 ------------------------------------------------
 
-void text_pattern2(IUIAutomation &automation, IUIAutomationElement &root,
-                   Fixture &fixture) {
+void text_pattern2(IUIAutomation &automation, IUIAutomationElement &root, Fixture &fixture) {
   auto field = find(automation, root, L"Profile name");
   Ref<IUIAutomationTextPattern2> text;
   if (!ok(field->GetCurrentPatternAs(UIA_TextPattern2Id, IID_IUIAutomationTextPattern2,
@@ -403,7 +395,8 @@ void text_pattern2(IUIAutomation &automation, IUIAutomationElement &root,
     return;
   Ref<IUIAutomationTextPattern> base;
   expect(SUCCEEDED(text->QueryInterface(IID_IUIAutomationTextPattern,
-                                        reinterpret_cast<void **>(base.put()))) && base,
+                                        reinterpret_cast<void **>(base.put()))) &&
+             base,
          "TextPattern2 also serves the base Text pattern");
 
   fixture.single.take_focus();
@@ -434,8 +427,7 @@ void text_pattern2(IUIAutomation &automation, IUIAutomationElement &root,
       expect(wait_for([&] {
                BOOL reading{};
                Ref<IUIAutomationTextRange> ignored;
-               return SUCCEEDED(text->GetCaretRange(&reading, ignored.put())) &&
-                      reading == FALSE;
+               return SUCCEEDED(text->GetCaretRange(&reading, ignored.put())) && reading == FALSE;
              }),
              "an unfocused field has no active caret range");
     }
@@ -452,15 +444,17 @@ void text_pattern2(IUIAutomation &automation, IUIAutomationElement &root,
 void indexed_text(HWND hwnd) {
   // Both selection endpoints are outside the only visible run.
   Text sparse;
-  sparse.value = "\xf0\x9f\x99\x82" "e\xcc\x81" "xy";
+  sparse.value = "\xf0\x9f\x99\x82"
+                 "e\xcc\x81"
+                 "xy";
   sparse.anchor = 4;
   sparse.caret = 9;
   sparse.runs = {{7, 8, {0, 0, 8, 10}}};
   auto context = publish(hwnd, sparse, {0, 0, 10, 10});
   if (!context) return;
   const auto content = uia::text_info(context, 2);
-  expect(content && content->value == L"\U0001f642e\u0301xy" &&
-             content->anchor == 2 && content->caret == 6 && content->glyphs.empty(),
+  expect(content && content->value == L"\U0001f642e\u0301xy" && content->anchor == 2 &&
+             content->caret == 6 && content->glyphs.empty(),
          "text-only queries map offscreen selection without glyphs");
   const auto geometry = uia::text_info(context, 2, TextDetail::geometry);
   expect(geometry && geometry->glyphs.size() == 1 && geometry->glyphs[0].begin == 4 &&
@@ -517,8 +511,7 @@ void insertion_geometry(HWND hwnd) {
     text.caret_bounds = {24, 0, 1, 10};
     auto context = publish(hwnd, text, {0, 0, 24, 10});
     if (context)
-      expect(reveal(context, {3, 3}) == S_OK,
-             "a caret on the viewport's right edge is visible");
+      expect(reveal(context, {3, 3}) == S_OK, "a caret on the viewport's right edge is visible");
   }
   // A multiline newline ends its line: the insertion after it is on the next
   // line, which the newline's own box cannot describe.
@@ -581,8 +574,7 @@ void insertion_geometry(HWND hwnd) {
 
 // --- case: trailing-newline insertion through a real client ---------------
 
-void trailing_newline(IUIAutomation &automation, IUIAutomationElement &root,
-                      Fixture &fixture) {
+void trailing_newline(IUIAutomation &automation, IUIAutomationElement &root, Fixture &fixture) {
   // Two lines tall with "a\n": the caret on line 1 while a retained range names
   // the document end, which is on line 2.
   auto notes = find(automation, root, L"Notes");
@@ -597,7 +589,10 @@ void trailing_newline(IUIAutomation &automation, IUIAutomationElement &root,
   if (retained) {
     expect(retained->ScrollIntoView(TRUE) == static_cast<HRESULT>(UIA_E_NOTSUPPORTED),
            "a retained end range is not revealed while the caret is on line 1");
-    fixture.on_fltk([&] { fixture.two_line.insert_position(2); fixture.two_line.mark(2); });
+    fixture.on_fltk([&] {
+      fixture.two_line.insert_position(2);
+      fixture.two_line.mark(2);
+    });
     expect(wait_caret(*notes_text, 2), "the notes caret moves to the end");
     auto caret_end = end_point(*notes_text);
     if (caret_end)
@@ -622,7 +617,10 @@ void trailing_newline(IUIAutomation &automation, IUIAutomationElement &root,
     fixture.on_fltk([&] { before = fixture.one_line.insert_position(); });
     expect(before == 0, "a refused reveal leaves the caret untouched");
   }
-  fixture.on_fltk([&] { fixture.one_line.insert_position(4); fixture.one_line.mark(4); });
+  fixture.on_fltk([&] {
+    fixture.one_line.insert_position(4);
+    fixture.one_line.mark(4);
+  });
   expect(wait_caret(*tall_text, 4), "the tall notes caret moves to the last line");
   auto visible_end = end_point(*tall_text);
   if (visible_end)
@@ -639,8 +637,7 @@ void trailing_newline(IUIAutomation &automation, IUIAutomationElement &root,
     expect(range_text(*document).empty(), "an empty document reads no text");
     Ref<IUIAutomationTextRange> caret;
     if (ok(document->Clone(caret.put()), "clone the empty document") && caret)
-      expect(caret->ScrollIntoView(TRUE) == S_OK,
-             "an empty document reveals its own caret");
+      expect(caret->ScrollIntoView(TRUE) == S_OK, "an empty document reveals its own caret");
   }
 
   // A horizontally scrolled field refuses the collapsed range at offset 0.
@@ -681,8 +678,7 @@ void trailing_newline(IUIAutomation &automation, IUIAutomationElement &root,
   Ref<IUIAutomationTextRange> beginning;
   if (ok(line_document->Clone(beginning.put()), "clone the long line") && beginning) {
     int moved{};
-    ok(beginning->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Document, -1,
-                                     &moved),
+    ok(beginning->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Document, -1, &moved),
        "collapse the long line to its start");
     expect(beginning->ScrollIntoView(TRUE) == static_cast<HRESULT>(UIA_E_NOTSUPPORTED),
            "an offscreen insertion point is not reported as revealed");
@@ -771,8 +767,7 @@ void selection_kind_and_children(IUIAutomation &automation, IUIAutomationElement
   if (!text) return;
   SupportedTextSelection kind{SupportedTextSelection_None};
   if (ok(text->get_SupportedTextSelection(&kind), "read the supported selection"))
-    expect(kind == SupportedTextSelection_Single,
-           "a field supports one contiguous selection");
+    expect(kind == SupportedTextSelection_Single, "a field supports one contiguous selection");
   // A plain input embeds no child objects, so no element maps to a range in it.
   auto other = find(automation, root, L"Profile name");
   for (IUIAutomationElement *element : {field.get(), other.get()}) {
@@ -797,8 +792,7 @@ SystemCaret system_caret_of(const DWORD thread) {
   if (!GetGUIThreadInfo(thread, &info) || info.hwndCaret == nullptr) return {};
   POINT corners[2] = {{info.rcCaret.left, info.rcCaret.top},
                       {info.rcCaret.right, info.rcCaret.bottom}};
-  if (!ClientToScreen(info.hwndCaret, &corners[0]) ||
-      !ClientToScreen(info.hwndCaret, &corners[1]))
+  if (!ClientToScreen(info.hwndCaret, &corners[0]) || !ClientToScreen(info.hwndCaret, &corners[1]))
     return {};
   return {info.hwndCaret, {corners[0].x, corners[0].y, corners[1].x, corners[1].y}};
 }
@@ -815,8 +809,8 @@ std::optional<RECT> caret_box(IUIAutomationTextPattern2 &text) {
   double *values{};
   if (boxes->rgsabound[0].cElements >= 4 &&
       SUCCEEDED(SafeArrayAccessData(boxes, reinterpret_cast<void **>(&values)))) {
-    found = RECT{std::lround(values[0]), std::lround(values[1]),
-                 std::lround(values[0] + values[2]), std::lround(values[1] + values[3])};
+    found = RECT{std::lround(values[0]), std::lround(values[1]), std::lround(values[0] + values[2]),
+                 std::lround(values[1] + values[3])};
     SafeArrayUnaccessData(boxes);
   }
   SafeArrayDestroy(boxes);
@@ -938,11 +932,14 @@ int main(int argc, char **argv) {
           case_body();
           if (layerc::test::failures != before) std::cerr << "CASE FAILED: " << name << '\n';
         };
-        run("text_contract", [&] { text_contract(*client.automation.get(), *root.get(), fixture); });
-        run("text_pattern2", [&] { text_pattern2(*client.automation.get(), *root.get(), fixture); });
+        run("text_contract",
+            [&] { text_contract(*client.automation.get(), *root.get(), fixture); });
+        run("text_pattern2",
+            [&] { text_pattern2(*client.automation.get(), *root.get(), fixture); });
         run("indexed_text", [&] { indexed_text(fl_xid(&fixture.window)); });
         run("insertion_geometry", [&] { insertion_geometry(fl_xid(&fixture.window)); });
-        run("trailing_newline", [&] { trailing_newline(*client.automation.get(), *root.get(), fixture); });
+        run("trailing_newline",
+            [&] { trailing_newline(*client.automation.get(), *root.get(), fixture); });
         run("line_moves", [&] { line_moves(*client.automation.get(), *root.get()); });
         run("selection_kind_and_children",
             [&] { selection_kind_and_children(*client.automation.get(), *root.get()); });

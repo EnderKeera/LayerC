@@ -35,18 +35,12 @@ struct CalibrationProtocolError {
   std::string message;
 };
 
-using CalibrationRequestResult =
-    std::variant<CalibrationRequest, CalibrationProtocolError>;
-using CalibrationResponseResult =
-    std::variant<CalibrationResponse, CalibrationProtocolError>;
+using CalibrationRequestResult = std::variant<CalibrationRequest, CalibrationProtocolError>;
+using CalibrationResponseResult = std::variant<CalibrationResponse, CalibrationProtocolError>;
 
-[[nodiscard]] std::string
-encode_calibration_request(const CalibrationRequest &request);
-[[nodiscard]] CalibrationRequestResult
-decode_calibration_request(std::string_view source);
-[[nodiscard]] std::string
-encode_calibration_response(const CalibrationResponse &response);
-[[nodiscard]] CalibrationResponseResult
-decode_calibration_response(std::string_view source);
+[[nodiscard]] std::string encode_calibration_request(const CalibrationRequest &request);
+[[nodiscard]] CalibrationRequestResult decode_calibration_request(std::string_view source);
+[[nodiscard]] std::string encode_calibration_response(const CalibrationResponse &response);
+[[nodiscard]] CalibrationResponseResult decode_calibration_response(std::string_view source);
 
 } // namespace layerc::core

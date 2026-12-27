@@ -66,8 +66,8 @@ void registration_round_trips() {
          "the uninstall entry names the build and the launcher's uninstall command");
   DWORD size_kb = 0;
   DWORD bytes = sizeof(size_kb);
-  expect(RegGetValueW(HKEY_CURRENT_USER, keys.uninstall.c_str(), L"EstimatedSize",
-                      RRF_RT_REG_DWORD, nullptr, &size_kb, &bytes) == ERROR_SUCCESS &&
+  expect(RegGetValueW(HKEY_CURRENT_USER, keys.uninstall.c_str(), L"EstimatedSize", RRF_RT_REG_DWORD,
+                      nullptr, &size_kb, &bytes) == ERROR_SUCCESS &&
              size_kb == 12,
          "EstimatedSize is recorded in KiB");
   expect(launcher::win32::remove_uninstall_entry(keys) &&
@@ -99,13 +99,13 @@ void updates_require_explicit_opt_in() {
   expect(!launcher::win32::updates_enabled(keys), "updates are off when the preference is unset");
 
   const DWORD on = 1;
-  expect(RegSetValueExW(settings, L"Updates", 0, REG_DWORD,
-                        reinterpret_cast<const BYTE *>(&on), sizeof(on)) == ERROR_SUCCESS &&
+  expect(RegSetValueExW(settings, L"Updates", 0, REG_DWORD, reinterpret_cast<const BYTE *>(&on),
+                        sizeof(on)) == ERROR_SUCCESS &&
              launcher::win32::updates_enabled(keys),
          "Updates=1 opts in to update checks");
   const DWORD off = 0;
-  expect(RegSetValueExW(settings, L"Updates", 0, REG_DWORD,
-                        reinterpret_cast<const BYTE *>(&off), sizeof(off)) == ERROR_SUCCESS &&
+  expect(RegSetValueExW(settings, L"Updates", 0, REG_DWORD, reinterpret_cast<const BYTE *>(&off),
+                        sizeof(off)) == ERROR_SUCCESS &&
              !launcher::win32::updates_enabled(keys),
          "Updates=0 turns update checks off");
   expect(RegDeleteValueW(settings, L"Updates") == ERROR_SUCCESS &&
@@ -113,8 +113,8 @@ void updates_require_explicit_opt_in() {
          "deleting the preference restores the offline default");
 
   const wchar_t invalid[] = L"1";
-  expect(RegSetValueExW(settings, L"Updates", 0, REG_SZ,
-                        reinterpret_cast<const BYTE *>(invalid), sizeof(invalid)) == ERROR_SUCCESS &&
+  expect(RegSetValueExW(settings, L"Updates", 0, REG_SZ, reinterpret_cast<const BYTE *>(invalid),
+                        sizeof(invalid)) == ERROR_SUCCESS &&
              !launcher::win32::updates_enabled(keys),
          "a malformed preference does not enable network updates");
   RegCloseKey(settings);
@@ -149,8 +149,7 @@ struct CopyFixture {
     return result;
   }
   static void fill(const fs::path &folder, const std::string &version) {
-    for (const auto &name : names())
-      test::write_file(folder / name, name.string() + " " + version);
+    for (const auto &name : names()) test::write_file(folder / name, name.string() + " " + version);
   }
   static bool holds(const fs::path &folder, const std::string &version) {
     const auto files = names();
@@ -228,11 +227,11 @@ void runtime_files_in_use_are_replaced() {
   std::vector<HMODULE> images;
   for (const auto name : launcher::win32::launcher_runtime_files) {
     fs::copy_file(fs::path(system.data()) / L"version.dll", fixture.root / name);
-    images.push_back(LoadLibraryExW((fixture.root / name).c_str(), nullptr,
-                                    LOAD_LIBRARY_AS_IMAGE_RESOURCE));
+    images.push_back(
+        LoadLibraryExW((fixture.root / name).c_str(), nullptr, LOAD_LIBRARY_AS_IMAGE_RESOURCE));
     std::error_code error;
-    fs::copy_file(fixture.shipped / name, fixture.root / name,
-                  fs::copy_options::overwrite_existing, error);
+    fs::copy_file(fixture.shipped / name, fixture.root / name, fs::copy_options::overwrite_existing,
+                  error);
     expect(images.back() != nullptr && error, "a mapped image cannot be overwritten");
   }
   expect(launcher::win32::copy_launcher(fixture.source, fixture.installed).outcome ==
@@ -263,8 +262,8 @@ void failed_copies_keep_the_earlier_files() {
       // No FILE_SHARE_DELETE: the file can be read but not renamed.
       const auto held = open_for_reading(fixture.root / name, FILE_SHARE_READ);
       const auto result = launcher::win32::copy_launcher(fixture.source, fixture.installed);
-      expect(held.valid() && result.outcome == LauncherCopy::failed &&
-                 !result.message.empty() && kept(),
+      expect(held.valid() && result.outcome == LauncherCopy::failed && !result.message.empty() &&
+                 kept(),
              "a held " + name.string() + " keeps the earlier files");
     }
     {
@@ -297,12 +296,11 @@ void interrupted_copies_never_leave_a_launcher_without_its_runtime() {
       }
       fixture.fill(fixture.shipped, "v2");
       renames = 0;
-      const auto result = launcher::win32::copy_launcher(
-          fixture.source, fixture.installed, [&] { return renames++ != stop; });
+      const auto result = launcher::win32::copy_launcher(fixture.source, fixture.installed,
+                                                         [&] { return renames++ != stop; });
       if (result.outcome == LauncherCopy::copied) break;
       expect(!fs::exists(fixture.installed),
-             "an interrupted first install has no launcher yet, at rename " +
-                 std::to_string(stop));
+             "an interrupted first install has no launcher yet, at rename " + std::to_string(stop));
 
       launcher::win32::remove_launcher_leftovers(fixture.installed);
       expect(launcher::win32::copy_launcher(fixture.source, fixture.installed).outcome ==

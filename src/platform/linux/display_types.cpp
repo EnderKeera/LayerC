@@ -14,9 +14,8 @@
 
 namespace layerc::platform {
 
-const WindowSnapshot *match_window(const WindowScan &scan,
-                                      const layerc::core::GameMatch &match,
-                                      const std::uint64_t previous_window) {
+const WindowSnapshot *match_window(const WindowScan &scan, const layerc::core::GameMatch &match,
+                                   const std::uint64_t previous_window) {
   // Enumeration stays here; the matching rule and the foreground/previous
   // preference live in core::resolve_game_match. POSIX filesystems
   // compare case-sensitively, so the executable path stays byte-exact.
@@ -29,10 +28,8 @@ const WindowSnapshot *match_window(const WindowScan &scan,
                           .executable_path = snapshot.executable_path,
                           .class_name = snapshot.class_name,
                           .title = snapshot.title,
-                          .active = scan.active.has_value() &&
-                                  snapshot.window == *scan.active});
-    if (previous_window != 0 && snapshot.window == previous_window)
-      preferred = index;
+                          .active = scan.active.has_value() && snapshot.window == *scan.active});
+    if (previous_window != 0 && snapshot.window == previous_window) preferred = index;
   }
   const auto resolved = layerc::core::resolve_game_match(
       candidates, match, {.exact_path = true, .preferred = preferred});
@@ -43,7 +40,7 @@ std::string process_executable_path(std::uint32_t pid) {
   if (pid == 0) return {};
   char directory[64];
   std::snprintf(directory, sizeof(directory), "/proc/%u", pid);
-  struct stat info {};
+  struct stat info{};
   if (::lstat(directory, &info) != 0) return {};
   // Only same-UID PIDs (root may resolve any); everything else degrades to
   // title/class matching instead of leaking another user's executable path.
@@ -60,24 +57,19 @@ std::string process_executable_path(std::uint32_t pid) {
 
 std::string path_basename(const std::string_view path) {
   const auto slash = path.find_last_of('/');
-  return slash == std::string_view::npos ? std::string{path}
-                                         : std::string{path.substr(slash + 1)};
+  return slash == std::string_view::npos ? std::string{path} : std::string{path.substr(slash + 1)};
 }
 
 int dpi_from_geometry(const int width, const int height, const int mm_width,
                       const int mm_height) noexcept {
-  if (width <= 0 || height <= 0 || mm_width <= 0 || mm_height <= 0)
-    return baseline_dpi;
-  const double horizontal =
-      static_cast<double>(width) * 25.4 / static_cast<double>(mm_width);
-  const double vertical =
-      static_cast<double>(height) * 25.4 / static_cast<double>(mm_height);
+  if (width <= 0 || height <= 0 || mm_width <= 0 || mm_height <= 0) return baseline_dpi;
+  const double horizontal = static_cast<double>(width) * 25.4 / static_cast<double>(mm_width);
+  const double vertical = static_cast<double>(height) * 25.4 / static_cast<double>(mm_height);
   const int dpi = static_cast<int>(std::lround((horizontal + vertical) / 2.0));
   return std::clamp(dpi, min_dpi, max_dpi);
 }
 
-const Monitor *monitor_for_rect(const MonitorScan &scan, const int x,
-                                const int y, const int width,
+const Monitor *monitor_for_rect(const MonitorScan &scan, const int x, const int y, const int width,
                                 const int height) noexcept {
   if (scan.monitors.empty()) return nullptr;
   const Monitor *best = nullptr;
@@ -100,8 +92,8 @@ const Monitor *monitor_for_rect(const MonitorScan &scan, const int x,
   return &scan.monitors.front();
 }
 
-int monitor_dpi_for_rect(const MonitorScan &scan, const int x, const int y,
-                         const int width, const int height) noexcept {
+int monitor_dpi_for_rect(const MonitorScan &scan, const int x, const int y, const int width,
+                         const int height) noexcept {
   const auto *monitor = monitor_for_rect(scan, x, y, width, height);
   return monitor == nullptr ? baseline_dpi : monitor->dpi;
 }
@@ -110,8 +102,7 @@ int scaled_pixels(const int value, const int dpi) noexcept {
   return (value * dpi + baseline_dpi / 2) / baseline_dpi;
 }
 
-OverlayBar overlay_bar_from_presentation(
-    const layerc::core::ItemPresentation &item) {
+OverlayBar overlay_bar_from_presentation(const layerc::core::ItemPresentation &item) {
   OverlayBar result;
   result.label = item.label;
   result.remaining = item.remaining;
@@ -122,8 +113,7 @@ OverlayBar overlay_bar_from_presentation(
 
 OverlayRect panel_rect(const OverlayFrame &frame) {
   const int dpi = frame.dpi;
-  const auto geometry =
-      layerc::core::panel_geometry(frame.panel, frame.bars.size());
+  const auto geometry = layerc::core::panel_geometry(frame.panel, frame.bars.size());
   const int width = std::max(scaled_pixels(geometry.size.width, dpi), 1);
   const int height = std::max(scaled_pixels(geometry.size.height, dpi), 1);
   OverlayRect rect;
@@ -131,21 +121,18 @@ OverlayRect panel_rect(const OverlayFrame &frame) {
   rect.height = height;
   rect.x = frame.target.x +
            static_cast<int>(
-               std::lround(frame.panel.anchor_x *
-                           static_cast<double>(frame.target.width))) -
+               std::lround(frame.panel.anchor_x * static_cast<double>(frame.target.width))) -
            width / 2;
   rect.y = frame.target.y +
            static_cast<int>(
-               std::lround(frame.panel.anchor_y *
-                           static_cast<double>(frame.target.height))) -
+               std::lround(frame.panel.anchor_y * static_cast<double>(frame.target.height))) -
            height / 2;
   return rect;
 }
 
 namespace {
 
-[[nodiscard]] OverlayRect scaled_rect(const layerc::core::PanelRect &rect,
-                                      const int dpi) noexcept {
+[[nodiscard]] OverlayRect scaled_rect(const layerc::core::PanelRect &rect, const int dpi) noexcept {
   return {scaled_pixels(rect.left, dpi), scaled_pixels(rect.top, dpi),
           scaled_pixels(rect.width(), dpi), scaled_pixels(rect.height(), dpi)};
 }
@@ -156,9 +143,12 @@ void append_int(std::string &out, const int value) {
 
 [[nodiscard]] const char *op_name(const OverlayOpKind kind) noexcept {
   switch (kind) {
-  case OverlayOpKind::fill_rect: return "fill";
-  case OverlayOpKind::stroke_rect: return "stroke";
-  case OverlayOpKind::text: return "text";
+  case OverlayOpKind::fill_rect:
+    return "fill";
+  case OverlayOpKind::stroke_rect:
+    return "stroke";
+  case OverlayOpKind::text:
+    return "text";
   }
   return "fill";
 }
@@ -179,10 +169,10 @@ OverlayDisplayList build_overlay_display_list(const OverlayFrame &frame) {
   const auto text_color = bar_style ? panel.bar.text_color : palette.card_text;
   const bool show_text = !bar_style || panel.bar.show_text;
   const int font_px = scaled_pixels(overlay_font_dip, frame.dpi);
-  list.ops.push_back({OverlayOpKind::fill_rect,
-      {0, 0, list.bounds.width, list.bounds.height}, background, {}, 0});
-  list.ops.push_back({OverlayOpKind::stroke_rect,
-      {0, 0, list.bounds.width, list.bounds.height}, border, {}, 0});
+  list.ops.push_back(
+      {OverlayOpKind::fill_rect, {0, 0, list.bounds.width, list.bounds.height}, background, {}, 0});
+  list.ops.push_back(
+      {OverlayOpKind::stroke_rect, {0, 0, list.bounds.width, list.bounds.height}, border, {}, 0});
   const auto geometry = panel_geometry(panel, frame.bars.size());
   const auto push_rect = [&](const OverlayOpKind kind, const PanelRect &rect,
                              const std::uint32_t color) {
@@ -200,52 +190,53 @@ OverlayDisplayList build_overlay_display_list(const OverlayFrame &frame) {
         const auto shape = bar_geometry(panel, index, frame.bars.size(), bar.remaining);
         text_area = shape.outline;
         if (shape.fill.width() > 0 && shape.fill.height() > 0)
-          list.ops.push_back({OverlayOpKind::fill_rect,
-              {scaled_pixels(shape.fill.left, frame.dpi),
-               scaled_pixels(shape.fill.top, frame.dpi),
-               std::max(1, scaled_pixels(shape.fill.width(), frame.dpi)),
-               std::max(1, scaled_pixels(shape.fill.height(), frame.dpi))},
-              fill, {}, 0});
+          list.ops.push_back(
+              {OverlayOpKind::fill_rect,
+               {scaled_pixels(shape.fill.left, frame.dpi), scaled_pixels(shape.fill.top, frame.dpi),
+                std::max(1, scaled_pixels(shape.fill.width(), frame.dpi)),
+                std::max(1, scaled_pixels(shape.fill.height(), frame.dpi))},
+               fill,
+               {},
+               0});
       } else {
         const auto scaled = scaled_rect(text_area, frame.dpi);
         list.ops.push_back({OverlayOpKind::stroke_rect,
-            {scaled.x, scaled.y, std::max(1, scaled.width - 1) + 1,
-             std::max(1, scaled.height - 1) + 1}, border, {}, 0});
+                            {scaled.x, scaled.y, std::max(1, scaled.width - 1) + 1,
+                             std::max(1, scaled.height - 1) + 1},
+                            border,
+                            {},
+                            0});
       }
     } else {
-      const bool indicator_on = typed->kind == OverlayItemKind::indicator &&
-          !typed->unavailable && typed->active && typed->flash_on;
-      const bool fill_visible = !typed->unavailable &&
-          (typed->has_progress || indicator_on);
+      const bool indicator_on = typed->kind == OverlayItemKind::indicator && !typed->unavailable &&
+                                typed->active && typed->flash_on;
+      const bool fill_visible = !typed->unavailable && (typed->has_progress || indicator_on);
       if (bar_style) {
         const auto shape = bar_geometry(panel, index, frame.bars.size(),
-            typed->has_progress ? typed->remaining : 1.0);
+                                        typed->has_progress ? typed->remaining : 1.0);
         if (fill_visible) push_rect(OverlayOpKind::fill_rect, shape.fill, typed->color);
         push_rect(OverlayOpKind::stroke_rect, shape.outline, border);
         text_area = shape.text;
       } else {
-        if (indicator_on)
-          push_rect(OverlayOpKind::fill_rect, geometry.items[index], typed->color);
+        if (indicator_on) push_rect(OverlayOpKind::fill_rect, geometry.items[index], typed->color);
         push_rect(OverlayOpKind::stroke_rect, geometry.items[index], border);
         text_area = inset_panel_rect(geometry.items[index], overlay_metrics.card_text_inset);
       }
-      const auto layout = item_pip_layout(panel.style, text_area,
-          typed->unavailable ? 0U : typed->pips);
+      const auto layout =
+          item_pip_layout(panel.style, text_area, typed->unavailable ? 0U : typed->pips);
       for (std::size_t pip = 0; pip < layout.pips.size(); ++pip)
-        push_rect(pip < typed->filled_pips ? OverlayOpKind::fill_rect
-                                          : OverlayOpKind::stroke_rect,
+        push_rect(pip < typed->filled_pips ? OverlayOpKind::fill_rect : OverlayOpKind::stroke_rect,
                   layout.pips[pip], typed->color);
       text_area = layout.text;
     }
     if (show_text && !label.empty() && text_area.width() > 0 && text_area.height() > 0)
-      list.ops.push_back({OverlayOpKind::text, scaled_rect(text_area, frame.dpi),
-          text_color, label, font_px});
+      list.ops.push_back(
+          {OverlayOpKind::text, scaled_rect(text_area, frame.dpi), text_color, label, font_px});
   }
   return list;
 }
 
-void append_overlay_display_list_json(std::string &out,
-                                      const OverlayDisplayList &list) {
+void append_overlay_display_list_json(std::string &out, const OverlayDisplayList &list) {
   namespace json = layerc::core::json;
   out += "{\"x\":";
   append_int(out, list.bounds.x);

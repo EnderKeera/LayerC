@@ -18,8 +18,7 @@ namespace layerc::daemon {
 
 class OverlayWindow {
 public:
-  using DragCallback =
-      std::function<void(std::string_view, double, double, bool)>;
+  using DragCallback = std::function<void(std::string_view, double, double, bool)>;
   // Direct drag ended because another window took the pointer capture during
   // a drag. The overlay is already click-through again when this runs.
   using DirectDragLost = std::function<void(std::string_view)>;
@@ -36,12 +35,11 @@ public:
   void set_capture_exclusion(bool enabled);
   void update_snapshot(const layerc::core::Panel &panel,
                        std::span<const layerc::core::CooldownDefinition> cooldowns);
-  void set_session_override(std::optional<bool> visible,
-                            std::optional<std::string> text,
+  void set_session_override(std::optional<bool> visible, std::optional<std::string> text,
                             std::vector<layerc::core::ItemPresentationOverride> items = {});
   [[nodiscard]] bool sync_rows(const layerc::core::PanelPresentation &presentation);
-  void set_edit_mode(bool enabled, bool direct_drag, bool selected,
-                     DragCallback callback = {}, DirectDragLost lost = {});
+  void set_edit_mode(bool enabled, bool direct_drag, bool selected, DragCallback callback = {},
+                     DirectDragLost lost = {});
   [[nodiscard]] bool direct_drag() const noexcept { return direct_drag_; }
   [[nodiscard]] std::string_view panel_id() const noexcept { return panel_.id; }
   [[nodiscard]] bool created() const noexcept {
@@ -50,8 +48,7 @@ public:
   [[nodiscard]] bool screen_bounds(RECT &bounds) const noexcept;
   // The shared core presentation of this panel for one frame.
   [[nodiscard]] layerc::core::PanelPresentation
-  present(std::span<const layerc::core::CooldownState> states,
-          layerc::core::TimePoint now,
+  present(std::span<const layerc::core::CooldownState> states, layerc::core::TimePoint now,
           const layerc::core::AutomationRuntimeSnapshot *automation = nullptr,
           layerc::core::TimePoint epoch = {}) const;
   void hide();
@@ -59,8 +56,7 @@ public:
 
 private:
   friend struct OverlayWindowTestAccess;
-  static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam,
-                                      LPARAM lparam);
+  static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
   bool create_window();
   bool ensure_render_resources();
   void release_render_resources();
@@ -69,8 +65,7 @@ private:
   void update_dpi(UINT dpi);
   [[nodiscard]] LONG scaled(LONG value) const noexcept;
   void update_position(const RECT &target);
-  [[nodiscard]] bool
-  assign_rows(std::span<const layerc::core::CooldownDefinition> cooldowns);
+  [[nodiscard]] bool assign_rows(std::span<const layerc::core::CooldownDefinition> cooldowns);
   void set_direct_drag(bool enabled);
   void lose_direct_drag_capture();
   void update_drag(POINT screen_point, bool final);

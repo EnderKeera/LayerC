@@ -25,9 +25,12 @@ std::optional<LabelRoleHint> label_role_hint;
 bool is_painted_inactive_ink(const Fl_Color label, const EditorAppearance &appearance,
                              const std::optional<ContrastPalette> &contrast,
                              const EditorTokens &tokens) {
-  const auto matches = [label](const std::uint32_t ink) { return label == fl_inactive(fl_of(ink)); };
+  const auto matches = [label](const std::uint32_t ink) {
+    return label == fl_inactive(fl_of(ink));
+  };
   if (label == fl_inactive(FL_FOREGROUND_COLOR)) return true;
-  for (const auto ink : {tokens.text, tokens.secondary, tokens.subtext, tokens.verbose, tokens.on_accent})
+  for (const auto ink :
+       {tokens.text, tokens.secondary, tokens.subtext, tokens.verbose, tokens.on_accent})
     if (matches(ink)) return true;
 
   for (std::size_t index = 0; index < editor_role_count; ++index) {
@@ -50,8 +53,8 @@ void draw_normal_label(const Fl_Label *label, int x, int y, int w, int h, Fl_Ali
     role = EditorRole::toolbar;
   } else if (hint && hint->window == window) {
     const auto &box = hint->bounds;
-    if (w >= 0 && h >= 0 && x >= box.x && y >= box.y &&
-        x + w <= box.x + box.width && y + h <= box.y + box.height)
+    if (w >= 0 && h >= 0 && x >= box.x && y >= box.y && x + w <= box.x + box.width &&
+        y + h <= box.y + box.height)
       role = hint->role;
   }
   const auto color = static_cast<Fl_Color>(label->color);
@@ -84,7 +87,8 @@ std::optional<Fl_Color> disabled_label_ink(const Fl_Color label, const EditorRol
   const auto &contrast = editor_style_contrast_palette();
   const RoleOverride empty;
   const auto &overrides = contrast || role == EditorRole::count
-      ? empty : appearance.overrides[static_cast<std::size_t>(role)];
+                              ? empty
+                              : appearance.overrides[static_cast<std::size_t>(role)];
   if (!contrast && appearance.theme == EditorTheme::system && !overrides.disabled)
     return std::nullopt;
   const auto tokens = current_editor_tokens();

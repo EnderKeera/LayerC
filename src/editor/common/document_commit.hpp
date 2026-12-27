@@ -26,10 +26,10 @@ struct CommitOutcome {
 using ConfirmUpgrade = std::function<bool()>;
 
 // Validates the base profile and keeps the sidecar profile ids aligned.
-[[nodiscard]] std::optional<layerc::core::ProfileError> normalize_profile_bundle(
-    const layerc::core::GameProfile &profile,
-    std::optional<layerc::core::VisualProfile> &visual,
-    std::optional<layerc::core::AutomationProfile> &automation);
+[[nodiscard]] std::optional<layerc::core::ProfileError>
+normalize_profile_bundle(const layerc::core::GameProfile &profile,
+                         std::optional<layerc::core::VisualProfile> &visual,
+                         std::optional<layerc::core::AutomationProfile> &automation);
 
 // The shared commit pipeline for every frontend: normalize, refuse to
 // discard an unreadable module, obtain upgrade consent, then publish the base
@@ -38,10 +38,9 @@ using ConfirmUpgrade = std::function<bool()>;
 // supply a validated replacement without dropping the read-only module.
 [[nodiscard]] CommitOutcome
 commit_profile_bundle(const std::filesystem::path &path, ProfileBundle &bundle,
-                      const CommitOptions &options,
-                      const ConfirmUpgrade &confirm_upgrade,
-                      layerc::platform::ModuleIntent<layerc::core::CompanionProfile>
-                          companion = layerc::platform::KeepModule{},
+                      const CommitOptions &options, const ConfirmUpgrade &confirm_upgrade,
+                      layerc::platform::ModuleIntent<layerc::core::CompanionProfile> companion =
+                          layerc::platform::KeepModule{},
                       const layerc::platform::ProfileMutationPlanner &additional_mutations = {});
 
 // Commits a detached copy of the document's current values (the caller syncs
@@ -54,10 +53,9 @@ commit_profile_bundle(const std::filesystem::path &path, ProfileBundle &bundle,
 // refusal or failure leaves values, storage, path, history and dirty untouched.
 [[nodiscard]] CommitOutcome
 commit_document(ProfileDocument &document, const std::filesystem::path &path,
-                const CommitOptions &options,
-                const ConfirmUpgrade &confirm_upgrade,
-                layerc::platform::ModuleIntent<layerc::core::CompanionProfile>
-                    companion = layerc::platform::KeepModule{},
+                const CommitOptions &options, const ConfirmUpgrade &confirm_upgrade,
+                layerc::platform::ModuleIntent<layerc::core::CompanionProfile> companion =
+                    layerc::platform::KeepModule{},
                 const layerc::platform::ProfileMutationPlanner &additional_mutations = {},
                 const std::function<void(ProfileBundle &)> &candidate = {});
 
@@ -68,9 +66,8 @@ commit_document(ProfileDocument &document, const std::filesystem::path &path,
 
 // A new profile never lands on another id's file just because both ids
 // sanitize to the same name; an unreadable directory keeps the plain name.
-[[nodiscard]] std::filesystem::path
-default_profile_path(const std::filesystem::path &directory,
-                     const layerc::core::GameProfile &profile);
+[[nodiscard]] std::filesystem::path default_profile_path(const std::filesystem::path &directory,
+                                                         const layerc::core::GameProfile &profile);
 
 // "Profile write failed: <reason>" for a write_failed outcome.
 [[nodiscard]] std::string

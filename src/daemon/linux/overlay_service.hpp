@@ -30,13 +30,11 @@ public:
 
   // Rebuilds the panel list from the input sessions. A session whose window
   // is gone or hidden gets no overlay.
-  void refresh(std::span<InputSession> sessions,
-               const layerc::platform::WindowScan &scan,
+  void refresh(std::span<InputSession> sessions, const layerc::platform::WindowScan &scan,
                const layerc::platform::MonitorScan &monitors);
 
   // Paints every overlay from the sessions' current cooldown states.
-  void render(std::span<InputSession> sessions,
-              layerc::core::TimePoint now);
+  void render(std::span<InputSession> sessions, layerc::core::TimePoint now);
 
   // Armed while shown or retrying a demanded failed show; otherwise disarmed.
   [[nodiscard]] std::optional<layerc::core::TimePoint>
@@ -44,16 +42,14 @@ public:
 
   [[nodiscard]] std::size_t window_count() const noexcept;
   // Overlay windows of the session matching `profile_id` on `session_window`.
-  [[nodiscard]] std::size_t
-  window_count(std::string_view profile_id,
-               std::uint64_t session_window) const noexcept;
+  [[nodiscard]] std::size_t window_count(std::string_view profile_id,
+                                         std::uint64_t session_window) const noexcept;
   [[nodiscard]] std::vector<std::string> unavailable() const;
 
-  [[nodiscard]] layerc::runtime::ServiceReconcileResult reconcile(
-      const layerc::runtime::CapabilityDemand &demand) override;
+  [[nodiscard]] layerc::runtime::ServiceReconcileResult
+  reconcile(const layerc::runtime::CapabilityDemand &demand) override;
   void quiesce() noexcept override;
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override;
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override;
 
 private:
   struct Target {

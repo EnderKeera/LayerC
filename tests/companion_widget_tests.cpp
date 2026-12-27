@@ -23,8 +23,8 @@ struct ResourceCounts {
   std::atomic<int> cancel_revocations{};
 
   [[nodiscard]] bool released_once() const {
-    return closes == 1 && completions == 1 && request_revocations == 1 &&
-           close_revocations == 1 && cancel_revocations == 1;
+    return closes == 1 && completions == 1 && request_revocations == 1 && close_revocations == 1 &&
+           cancel_revocations == 1;
   }
 };
 
@@ -32,8 +32,7 @@ struct ResourceCounts {
 // Reentrant destruction probes ensure none of their cleanup runs under locks.
 struct ServiceResources {
   struct Revocations {
-    explicit Revocations(ResourceCounts &value,
-                         std::function<void()> callback = {})
+    explicit Revocations(ResourceCounts &value, std::function<void()> callback = {})
         : counts(value), on_revoke(std::move(callback)) {}
     ResourceCounts &counts;
     std::function<void()> on_revoke;
@@ -41,8 +40,7 @@ struct ServiceResources {
       ++counts.request_revocations;
       ++counts.close_revocations;
       ++counts.cancel_revocations;
-      if (on_revoke)
-        on_revoke();
+      if (on_revoke) on_revoke();
     }
   };
 
@@ -51,8 +49,7 @@ struct ServiceResources {
     revocations.reset();
     ++counts.closes;
     ++counts.completions;
-    if (on_close)
-      on_close();
+    if (on_close) on_close();
   }
   ResourceCounts &counts;
   std::unique_ptr<Revocations> revocations;
@@ -60,13 +57,11 @@ struct ServiceResources {
 };
 
 struct Service {
-  explicit Service(ResourceCounts &counts)
-      : owner(std::make_shared<ServiceResources>(counts)) {}
+  explicit Service(ResourceCounts &counts) : owner(std::make_shared<ServiceResources>(counts)) {}
   void start() {
     const auto resources = owner.resources();
     if (resources)
-      owner.install_revocations(
-          std::make_unique<ServiceResources::Revocations>(resources->counts));
+      owner.install_revocations(std::make_unique<ServiceResources::Revocations>(resources->counts));
   }
   void close() { owner.close(); }
   widget::ServiceSessionOwner<ServiceResources> owner;
@@ -82,8 +77,7 @@ using State = widget::SnapshotState<Service>;
 }
 
 void finish(State::Change change) {
-  if (change.retired)
-    change.retired->close();
+  if (change.retired) change.retired->close();
   change.notifications.deliver();
 }
 
@@ -95,8 +89,7 @@ struct Dispatcher {
     work();
   }
   void drain() {
-    while (!pending.empty())
-      run();
+    while (!pending.empty()) run();
   }
 };
 
@@ -112,14 +105,11 @@ void test_widget_connection_ownership() {
   a->start();
   const auto now = State::Clock::time_point{};
   const auto initial = state.publish(a, snapshot("A"), now);
-  if (!expect(initial.has_value(), "current connection can publish"))
-    return;
+  if (!expect(initial.has_value(), "current connection can publish")) return;
 
   // The request has already captured A before replacement, like a dispatched
   // App Service callback. It must not publish into B's hub later.
-  const auto dispatched_request = [&] {
-    return state.publish(a, snapshot("late A"), now);
-  };
+  const auto dispatched_request = [&] { return state.publish(a, snapshot("late A"), now); };
   finish(state.replace(b));
   b->start();
   const auto current = state.publish(b, snapshot("B"), now);
@@ -144,8 +134,7 @@ void test_widget_connection_ownership() {
   expect(state.session() == b && latest && latest->session_key == "B",
          "late concurrent close/cancel from A cannot retire or hide B");
   expect(a_counts.released_once(), "A resources and every revocation release once");
-  expect(b_counts.closes == 0 && b_counts.completions == 0 &&
-             b_counts.cancel_revocations == 0,
+  expect(b_counts.closes == 0 && b_counts.completions == 0 && b_counts.cancel_revocations == 0,
          "A cleanup cannot touch B resources");
 
   std::latch current_ready(2);
@@ -155,8 +144,7 @@ void test_widget_connection_ownership() {
     current_ready.count_down();
     current_release.wait();
     auto change = state.disconnect(b);
-    if (change.retired)
-      ++retirements;
+    if (change.retired) ++retirements;
     finish(std::move(change));
     b->close();
   };
@@ -194,44 +182,36 @@ void test_widget_service_registration_cleanup() {
     auto lease = a->owner.resources();
     registering.count_down();
     resume.wait();
-    auto revocations = std::make_unique<ServiceResources::Revocations>(
-        lease->counts, [&] {
-          revoked_outside_lock = !a->owner.resources() && state.session() == b;
-        });
+    auto revocations = std::make_unique<ServiceResources::Revocations>(lease->counts, [&] {
+      revoked_outside_lock = !a->owner.resources() && state.session() == b;
+    });
     a->owner.install_revocations(std::move(revocations));
   });
   registering.wait();
   finish(state.replace(b));
   b->start();
-  expect(!a->owner.resources() && a_counts.completions == 0 &&
-             a_counts.closes == 0,
+  expect(!a->owner.resources() && a_counts.completions == 0 && a_counts.closes == 0,
          "registration lease retains A's task and deferral through close");
   resume.count_down();
   registration.join();
-  expect(a_counts.released_once() && revoked_outside_lock &&
-             completed_outside_lock,
+  expect(a_counts.released_once() && revoked_outside_lock && completed_outside_lock,
          "late registration revokes and completes only A, outside locks");
   expect(state.session() == b && b_counts.closes == 0,
          "late registration never installs resources into B");
   finish(state.disconnect(b));
 
   ResourceCounts counts;
-  widget::ServiceSessionOwner<ServiceResources> owner(
-      std::make_shared<ServiceResources>(counts));
+  widget::ServiceSessionOwner<ServiceResources> owner(std::make_shared<ServiceResources>(counts));
   bool replacement_outside_lock{};
   owner.install_revocations(std::make_unique<ServiceResources::Revocations>(
-      counts, [&] {
-        replacement_outside_lock = static_cast<bool>(owner.resources());
-      }));
-  owner.install_revocations(
-      std::make_unique<ServiceResources::Revocations>(counts));
+      counts, [&] { replacement_outside_lock = static_cast<bool>(owner.resources()); }));
+  owner.install_revocations(std::make_unique<ServiceResources::Revocations>(counts));
   expect(replacement_outside_lock && counts.cancel_revocations == 1,
          "replaced registrations are revoked outside the owner mutex");
   owner.close();
   owner.close();
-  expect(counts.closes == 1 && counts.completions == 1 &&
-             counts.request_revocations == 2 && counts.close_revocations == 2 &&
-             counts.cancel_revocations == 2,
+  expect(counts.closes == 1 && counts.completions == 1 && counts.request_revocations == 2 &&
+             counts.close_revocations == 2 && counts.cancel_revocations == 2,
          "all registrations are owned, with one terminal deferral completion");
 
   ResourceCounts failed_counts;
@@ -239,8 +219,7 @@ void test_widget_service_registration_cleanup() {
   finish(state.replace(failed));
   try {
     const auto lease = failed->owner.resources();
-    const auto partial =
-        std::make_unique<ServiceResources::Revocations>(lease->counts);
+    const auto partial = std::make_unique<ServiceResources::Revocations>(lease->counts);
     throw std::runtime_error("controlled registration failure");
   } catch (const std::runtime_error &) {
     finish(state.disconnect(failed));
@@ -259,8 +238,8 @@ void test_widget_latest_state_delivery() {
   std::optional<State::Snapshot> rendered;
   auto subscription = state.subscribe(widget::latest_state_callback(
       [&] { return state.current(now); },
-      [&](auto work) { dispatcher.pending.emplace_back(std::move(work)); },
-      [] { return true; }, [&](auto value) { rendered = std::move(value); }));
+      [&](auto work) { dispatcher.pending.emplace_back(std::move(work)); }, [] { return true; },
+      [&](auto value) { rendered = std::move(value); }));
 
   // Pause the initial dispatcher operation until after a subsequent update.
   auto a = state.publish(service, snapshot("A"), now);
@@ -321,8 +300,7 @@ void test_widget_latest_state_delivery() {
   b->notifications.deliver();
   now = b->deadline;
   dispatcher.drain();
-  expect(!rendered,
-         "dispatcher freshness check hides stale data even before timer delivery");
+  expect(!rendered, "dispatcher freshness check hides stale data even before timer delivery");
 }
 
 void test_widget_owned_subscriptions() {
@@ -339,8 +317,8 @@ void test_widget_owned_subscriptions() {
     for (std::size_t slot = 0; slot < pages.size(); ++slot) {
       pages[slot] = state.subscribe(widget::latest_state_callback(
           [&] { return state.current(now); },
-          [&](auto work) { dispatcher.pending.emplace_back(std::move(work)); },
-          [] { return true; }, [&, slot](const auto &) { ++renders[slot]; }));
+          [&](auto work) { dispatcher.pending.emplace_back(std::move(work)); }, [] { return true; },
+          [&, slot](const auto &) { ++renders[slot]; }));
     }
     expect(state.subscriber_count() == baseline + pages.size(),
            "eight independently owned widget subscriptions register");
@@ -350,8 +328,7 @@ void test_widget_owned_subscriptions() {
     expect(state.subscriber_count() == baseline + pages.size() - 1U,
            "close immediately removes just its own subscription");
     dispatcher.drain();
-    expect(renders[0] == closed_renders,
-           "already-queued work cannot render after widget close");
+    expect(renders[0] == closed_renders, "already-queued work cannot render after widget close");
     const auto other_renders = renders[1];
     const auto publication = state.publish(service, snapshot("live"), now);
     auto captured = publication->notifications;
@@ -359,8 +336,7 @@ void test_widget_owned_subscriptions() {
     dispatcher.drain();
     expect(renders[0] == closed_renders && renders[1] == other_renders + 1,
            "closing one widget leaves the other seven usable");
-    for (auto &page : pages)
-      page.reset();
+    for (auto &page : pages) page.reset();
     captured.deliver();
     expect(dispatcher.pending.empty() && state.subscriber_count() == baseline,
            "captured notifications cannot dispatch after all widgets close");
@@ -371,8 +347,8 @@ void test_widget_owned_subscriptions() {
   bool alive = true;
   auto page = state.subscribe(widget::latest_state_callback(
       [&] { return state.current(now); },
-      [&](auto work) { dispatcher.pending.emplace_back(std::move(work)); },
-      [&] { return alive; }, [&](const auto &) { ++renders[0]; }));
+      [&](auto work) { dispatcher.pending.emplace_back(std::move(work)); }, [&] { return alive; },
+      [&](const auto &) { ++renders[0]; }));
   const auto before_death = renders[0];
   alive = false;
   dispatcher.drain();
@@ -383,9 +359,8 @@ void test_widget_owned_subscriptions() {
   page.reset();
 
   int healthy_calls{};
-  auto broken = state.subscribe([](auto) {
-    throw std::runtime_error("controlled closed-dispatcher failure");
-  });
+  auto broken = state.subscribe(
+      [](auto) { throw std::runtime_error("controlled closed-dispatcher failure"); });
   auto healthy = state.subscribe([&](auto) {
     // These accesses would deadlock if fan-out held the hub mutex.
     (void)state.current(now);

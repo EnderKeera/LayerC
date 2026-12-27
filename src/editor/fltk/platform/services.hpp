@@ -1,12 +1,12 @@
 #pragma once
 
-#include "automation_trace_client.hpp" // IWYU pragma: export
-#include "binding_capture.hpp" // IWYU pragma: export
-#include "daemon_link.hpp" // IWYU pragma: export
-#include "editor_appearance.hpp" // IWYU pragma: export
-#include "live_draft_client.hpp" // IWYU pragma: export
-#include "task_list.hpp" // IWYU pragma: export
-#include "layerc/platform/profile_store.hpp" // IWYU pragma: export
+#include "automation_trace_client.hpp"               // IWYU pragma: export
+#include "binding_capture.hpp"                       // IWYU pragma: export
+#include "daemon_link.hpp"                           // IWYU pragma: export
+#include "editor_appearance.hpp"                     // IWYU pragma: export
+#include "live_draft_client.hpp"                     // IWYU pragma: export
+#include "task_list.hpp"                             // IWYU pragma: export
+#include "layerc/platform/profile_store.hpp"         // IWYU pragma: export
 #include "layerc/platform/profile_visual_assets.hpp" // IWYU pragma: export
 
 #include <cstdint>
@@ -63,8 +63,7 @@ struct StandaloneLiveDraftsUnavailable {
 class StandaloneLiveDrafts {
 public:
   virtual ~StandaloneLiveDrafts() = default;
-  [[nodiscard]] virtual std::uint64_t publish(std::string profile_id,
-                                               std::string profile_json) = 0;
+  [[nodiscard]] virtual std::uint64_t publish(std::string profile_id, std::string profile_json) = 0;
   virtual void end() = 0;
   [[nodiscard]] virtual std::optional<LiveDraftUpdate> take_update() = 0;
 };
@@ -75,8 +74,7 @@ using StandaloneLiveDraftsResult =
 // Linux uses a standalone daemon lease. Other platforms report an explicit
 // unavailable result until their edit-session service is wired.
 [[nodiscard]] bool standalone_live_drafts() noexcept;
-[[nodiscard]] StandaloneLiveDraftsResult
-make_standalone_live_drafts(std::function<void()> ready);
+[[nodiscard]] StandaloneLiveDraftsResult make_standalone_live_drafts(std::function<void()> ready);
 
 [[nodiscard]] std::string_view folder_opener_name() noexcept;
 
@@ -91,8 +89,8 @@ void set_recycle_files_for_testing(RecycleFiles recycle);
 
 // A bounded, demand-opened scan. Matching excludes this editor's own process.
 [[nodiscard]] std::vector<TaskCandidate> scan_tasks(std::string &error);
-[[nodiscard]] std::optional<TaskCandidate>
-matching_task(const std::vector<TaskCandidate> &tasks, const core::GameMatch &match);
+[[nodiscard]] std::optional<TaskCandidate> matching_task(const std::vector<TaskCandidate> &tasks,
+                                                         const core::GameMatch &match);
 [[nodiscard]] bool task_matches(const TaskCandidate &task, const core::GameMatch &match);
 [[nodiscard]] bool window_picking_supported() noexcept;
 // Physical screen pixels, not FLTK's scaled event coordinates.
@@ -148,6 +146,7 @@ public:
   [[nodiscard]] bool mouse_input_inside(int x, int y, int w, int h) const;
   [[nodiscard]] std::optional<core::InputToken> mouse_button_token() const;
   [[nodiscard]] std::optional<core::InputToken> mouse_wheel_token() const;
+
 private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

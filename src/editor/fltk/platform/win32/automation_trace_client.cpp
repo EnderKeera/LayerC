@@ -12,8 +12,7 @@ namespace layerc::editor {
 // nothing here. The hub's worker does the I/O; these calls only touch its
 // relay under the hub's lock.
 struct AutomationTraceClient::Impl {
-  explicit Impl(DaemonHub &owner)
-      : hub(owner), subscription(owner.subscribe_trace()) {}
+  explicit Impl(DaemonHub &owner) : hub(owner), subscription(owner.subscribe_trace()) {}
 
   DaemonHub &hub;
   std::uint64_t subscription;
@@ -26,9 +25,7 @@ AutomationTraceClient::~AutomationTraceClient() {
   impl_->hub.unsubscribe_trace(impl_->subscription);
 }
 
-void AutomationTraceClient::request_poll() {
-  impl_->hub.poll_trace(impl_->subscription);
-}
+void AutomationTraceClient::request_poll() { impl_->hub.poll_trace(impl_->subscription); }
 
 std::optional<AutomationTraceUpdate> AutomationTraceClient::take_update() {
   return impl_->hub.take_trace(impl_->subscription);

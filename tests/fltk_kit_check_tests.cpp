@@ -40,7 +40,8 @@ public:
     return pixels_.valid() ? pixels_.at(x, y) : 0;
   }
 
-  void pixel(const std::string_view what, const int x, const int y, const std::uint32_t expected) const {
+  void pixel(const std::string_view what, const int x, const int y,
+             const std::uint32_t expected) const {
     const auto rgb = at(x, y);
     if (rgb != expected)
       expect(false, id_ + " " + std::string(what) + " at (" + std::to_string(x) + "," +
@@ -95,8 +96,8 @@ LabelSize label_size(const Fl_Widget &widget, const char *text, int width = 0) {
   return {width, height, fl_height()};
 }
 
-void pointer_state(Fl_Window &window, Fl_Widget &widget,
-                   const bool hot, const bool pressed, const bool inside = true) {
+void pointer_state(Fl_Window &window, Fl_Widget &widget, const bool hot, const bool pressed,
+                   const bool inside = true) {
   if (pressed) {
     Fl::e_x = inside ? widget.x() + widget.w() / 2 : widget.x() - 1;
     Fl::e_y = widget.y() + widget.h() / 2;
@@ -116,16 +117,17 @@ Palette palette(const editor::EditorAppearance &appearance) {
   constexpr auto role = editor::EditorRole::checkbox;
   const auto tokens = editor::current_editor_tokens();
   if (const auto &contrast = editor::editor_style_contrast_palette()) {
-    return {tokens, contrast->roles[static_cast<std::size_t>(role)],
-            tokens.border, tokens.divider, tokens.disabled, true};
+    return {tokens,          contrast->roles[static_cast<std::size_t>(role)],
+            tokens.border,   tokens.divider,
+            tokens.disabled, true};
   }
   const auto preset = editor::theme_role_colors(appearance, role);
-  const auto colors = preset.value_or(editor::RoleColors{
-      kit::rgb_of(FL_BACKGROUND_COLOR), kit::rgb_of(FL_FOREGROUND_COLOR),
-      kit::rgb_of(FL_SELECTION_COLOR)});
+  const auto colors = preset.value_or(editor::RoleColors{kit::rgb_of(FL_BACKGROUND_COLOR),
+                                                         kit::rgb_of(FL_FOREGROUND_COLOR),
+                                                         kit::rgb_of(FL_SELECTION_COLOR)});
   const auto disabled = preset ? tokens.disabled : kit::rgb_of(fl_inactive(FL_FOREGROUND_COLOR));
-  return {tokens, colors, editor::control_border(colors.fill),
-          preset ? tokens.divider : disabled, disabled, !preset};
+  return {tokens,   colors, editor::control_border(colors.fill), preset ? tokens.divider : disabled,
+          disabled, !preset};
 }
 
 void box_geometry(Probe &probe, const int x, const int y, const int size,
@@ -178,8 +180,10 @@ void check_states(PaintWindow &window, kit::CheckBox &check, kit::CheckBox &wrap
       {"drag-out", {.hot = true, .pressed = true}, hover_fill, hover_border, false},
       {"checked", {.checked = true}, t.accent, t.accent},
       {"checked-hot", {.checked = true, .hot = true}, checked_hot, checked_hot},
-      {"checked-pressed", {.checked = true, .hot = true, .pressed = true},
-       checked_pressed, checked_pressed},
+      {"checked-pressed",
+       {.checked = true, .hot = true, .pressed = true},
+       checked_pressed,
+       checked_pressed},
       {"disabled", {.enabled = false}, p.role.fill, p.divider},
       {"disabled-checked", {.checked = true, .enabled = false}, p.divider, p.divider},
   };
@@ -187,7 +191,10 @@ void check_states(PaintWindow &window, kit::CheckBox &check, kit::CheckBox &wrap
   const int x = check.x(), y = check.y() + (check.h() - size) / 2;
   for (const auto &c : cases) {
     check.value(c.state.checked);
-    if (c.state.enabled) check.activate(); else check.deactivate();
+    if (c.state.enabled)
+      check.activate();
+    else
+      check.deactivate();
     pointer_state(window, check, c.state.hot, c.state.pressed, c.inside);
     Fl::focus(nullptr);
     Probe probe(window, prefix + "check-" + c.name);
@@ -205,8 +212,7 @@ void check_states(PaintWindow &window, kit::CheckBox &check, kit::CheckBox &wrap
       const int lx = x + kit::check_label_offset();
       bool clear_gap = true, has_label_ink = false;
       for (int row = check.y(); row < check.y() + check.h(); ++row) {
-        for (int col = x + size; col < lx; ++col)
-          clear_gap &= probe.at(col, row) == t.background;
+        for (int col = x + size; col < lx; ++col) clear_gap &= probe.at(col, row) == t.background;
         for (int col = lx; col < x + check.w(); ++col)
           has_label_ink |= probe.at(col, row) != t.background;
       }
@@ -252,7 +258,8 @@ void radio_states(PaintWindow &window, kit::RadioButton &radio, const Palette &p
   const int dot_left = x + (size - dot) / 2;
   bool diameter = true;
   for (int col = x; col < x + size; ++col)
-    diameter &= (checked.at(col, y) != rest.at(col, y)) == (col >= dot_left && col < dot_left + dot);
+    diameter &=
+        (checked.at(col, y) != rest.at(col, y)) == (col >= dot_left && col < dot_left + dot);
   checked.check(diameter, "radio dot spans exactly gap_dialog pixels at the centre");
   checked.pixel("after-dot", dot_left + dot, y, t.input);
   radio.deactivate();
@@ -267,7 +274,8 @@ void radio_states(PaintWindow &window, kit::RadioButton &radio, const Palette &p
 } // namespace
 
 void fltk_kit_check_contracts() {
-  const layerc::test::EditorTestEnvironment store("layerc-kit-checks", layerc::test::EditorTestScope::widget);
+  const layerc::test::EditorTestEnvironment store("layerc-kit-checks",
+                                                  layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
   for (const int body : {12, 14}) {
     PaintWindow window(312, 172, "FLTK check paint fixture");

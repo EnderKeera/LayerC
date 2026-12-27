@@ -50,7 +50,8 @@ bool read_pair(sd_bus_message *message, int &first, int &second) {
       sd_bus_message_read(message, "(ii)", &a, &b) <= 0 ||
       sd_bus_message_exit_container(message) < 0)
     return false;
-  first = a; second = b;
+  first = a;
+  second = b;
   return true;
 }
 
@@ -68,19 +69,25 @@ bool read_string(sd_bus_message *message, const char *type, std::string &value) 
 
 } // namespace
 
-PortalRemote::~PortalRemote() { if (fd >= 0) ::close(fd); }
+PortalRemote::~PortalRemote() {
+  if (fd >= 0) ::close(fd);
+}
 PortalRemote::PortalRemote(PortalRemote &&other) noexcept { *this = std::move(other); }
 PortalRemote &PortalRemote::operator=(PortalRemote &&other) noexcept {
   if (&other == this) return *this;
   if (fd >= 0) ::close(fd);
   fd = std::exchange(other.fd, -1);
-  node = other.node; monitor = other.monitor; geometry = other.geometry;
+  node = other.node;
+  monitor = other.monitor;
+  geometry = other.geometry;
   return *this;
 }
 
 PortalScreencast::~PortalScreencast() { stop(); }
 bool PortalScreencast::take_changed() noexcept { return std::exchange(changed_, false); }
-std::optional<PortalRemote> PortalScreencast::take_remote() { return std::exchange(remote_, std::nullopt); }
+std::optional<PortalRemote> PortalScreencast::take_remote() {
+  return std::exchange(remote_, std::nullopt);
+}
 
 bool PortalScreencast::start(std::string profile_id) {
   if (wanted_) return profile_ == profile_id && reason_ != "portal_denied";
@@ -112,16 +119,17 @@ void PortalScreencast::release_handles() noexcept {
     if (bus_->connected() && !owner_.empty()) {
       const auto ignore = [](sd_bus_message *, const sd_bus_error *) {};
       if (!request_path_.empty())
-        (void)bus_->call(owner_.c_str(), request_path_.c_str(), request_interface,
-                        "Close", {}, ignore, guard_);
+        (void)bus_->call(owner_.c_str(), request_path_.c_str(), request_interface, "Close", {},
+                         ignore, guard_);
       if (!session_path_.empty())
-        (void)bus_->call(owner_.c_str(), session_path_.c_str(), session_interface,
-                        "Close", {}, ignore, guard_);
+        (void)bus_->call(owner_.c_str(), session_path_.c_str(), session_interface, "Close", {},
+                         ignore, guard_);
     }
     // A signal handler can cancel itself; actual slot release follows dispatch.
     bus_->defer_release(std::move(response_match_));
     bus_->defer_release(std::move(closed_match_));
-  } catch (...) {}
+  } catch (...) {
+  }
   request_path_.clear();
   session_path_.clear();
   remote_.reset();
@@ -157,15 +165,20 @@ void PortalScreencast::sync() {
     return;
   }
   const auto current = bus_->owner(portal_bus_name);
-  if (!owner_.empty() && bus_->owner_known(portal_bus_name) &&
-      (!current || *current != owner_))
+  if (!owner_.empty() && bus_->owner_known(portal_bus_name) && (!current || *current != owner_))
     fail("portal_owner_changed");
 }
 
 bool PortalScreencast::accept_reply(sd_bus_message *reply, const sd_bus_error *error) {
-  if (error) { fail("portal_unavailable"); return false; }
+  if (error) {
+    fail("portal_unavailable");
+    return false;
+  }
   const char *sender = sd_bus_message_get_sender(reply);
-  if (!sender || *sender != ':') { fail("portal_invalid_response"); return false; }
+  if (!sender || *sender != ':') {
+    fail("portal_invalid_response");
+    return false;
+  }
   const auto current = bus_->owner(portal_bus_name);
   if ((!owner_.empty() && owner_ != sender) ||
       (bus_->owner_known(portal_bus_name) && (!current || *current != sender))) {
@@ -182,19 +195,33 @@ void PortalScreencast::probe() {
   for (unsigned index = 0; index < names.size(); ++index) {
     // The well-known name deliberately permits standard portal activation.
     // Every later request targets the authenticated unique reply sender.
-    if (!bus_->get_property(portal_bus_name, portal_path, portal_screencast_interface, names[index],
-        [this, generation, index](sd_bus_message *reply, const sd_bus_error *error) {
-          if (generation != generation_ || !accept_reply(reply, error)) return;
-          std::uint32_t value{};
-          if (!read_u32(reply, value)) { fail("portal_invalid_response"); return; }
-          if (index == 0) version_ = value;
-          else if (index == 1) source_types_ = value;
-          else cursor_modes_ = value;
-          if (++properties_ != 3) return;
-          if (version_ < 4) { fail("portal_version"); return; }
-          if ((source_types_ & 3U) == 0) { fail("portal_sources_unavailable"); return; }
-          request(Step::create);
-        }, guard_)) {
+    if (!bus_->get_property(
+            portal_bus_name, portal_path, portal_screencast_interface, names[index],
+            [this, generation, index](sd_bus_message *reply, const sd_bus_error *error) {
+              if (generation != generation_ || !accept_reply(reply, error)) return;
+              std::uint32_t value{};
+              if (!read_u32(reply, value)) {
+                fail("portal_invalid_response");
+                return;
+              }
+              if (index == 0)
+                version_ = value;
+              else if (index == 1)
+                source_types_ = value;
+              else
+                cursor_modes_ = value;
+              if (++properties_ != 3) return;
+              if (version_ < 4) {
+                fail("portal_version");
+                return;
+              }
+              if ((source_types_ & 3U) == 0) {
+                fail("portal_sources_unavailable");
+                return;
+              }
+              request(Step::create);
+            },
+            guard_)) {
       fail("portal_unavailable");
       return;
     }
@@ -209,72 +236,96 @@ void PortalScreencast::request(const Step step) {
   bus_->defer_release(std::move(response_match_));
   response_match_ = bus_->add_match(
       "type='signal',sender='" + owner_ + "',path='" + expected +
-      "',interface='org.freedesktop.portal.Request',member='Response'",
+          "',interface='org.freedesktop.portal.Request',member='Response'",
       [this, generation, expected, step](sd_bus_message *message) {
         if (generation != generation_ || request_path_ != expected) return;
         sync();
         if (generation == generation_) response(step, message);
-      }, guard_);
-  if (!response_match_) { fail("portal_unavailable"); return; }
+      },
+      guard_);
+  if (!response_match_) {
+    fail("portal_unavailable");
+    return;
+  }
 
   // Tokens are single-use: consume the old token durably before SelectSources.
   restore_token_.clear();
   if (step == Step::select) {
     if (const auto previous = tokens_->token(profile_)) {
       restore_token_ = *previous;
-      if (!tokens_->replace(profile_, "")) { fail("portal_token_write_failed"); return; }
+      if (!tokens_->replace(profile_, "")) {
+        fail("portal_token_write_failed");
+        return;
+      }
     }
   }
-  const char *member = step == Step::create ? "CreateSession"
-                      : step == Step::select ? "SelectSources" : "Start";
-  if (!bus_->call(owner_.c_str(), portal_path, portal_screencast_interface, member,
-      [this, step, token](sd_bus_message *message) {
-        int result = 0;
-        if (step != Step::create)
-          result = sd_bus_message_append(message, step == Step::start ? "os" : "o",
-                                         session_path_.c_str(), "");
-        if (result >= 0) result = sd_bus_message_open_container(message, 'a', "{sv}");
-        if (result >= 0) result = option(message, "handle_token", "s", token.c_str());
-        if (step == Step::create && result >= 0) {
-          const auto session_token = session_path_.substr(session_path_.find_last_of('/') + 1);
-          result = option(message, "session_handle_token", "s", session_token.c_str());
-        }
-        if (step == Step::select) {
-          const std::uint32_t types = (source_types_ & 2U) ? 2U : 1U;
-          const std::uint32_t persistence = 2U, hidden = 1U;
-          const int multiple = 0;
-          if (result >= 0) result = option(message, "types", "u", &types);
-          if (result >= 0) result = option(message, "multiple", "b", &multiple);
-          if (result >= 0) result = option(message, "persist_mode", "u", &persistence);
-          if (result >= 0 && (cursor_modes_ & hidden)) result = option(message, "cursor_mode", "u", &hidden);
-          if (result >= 0 && !restore_token_.empty())
-            result = option(message, "restore_token", "s", restore_token_.c_str());
-        }
-        if (result >= 0) result = sd_bus_message_close_container(message);
-        return result;
-      }, [this, generation, expected](sd_bus_message *reply, const sd_bus_error *error) {
-        if (generation != generation_ || request_path_ != expected) return;
-        if (!accept_reply(reply, error)) return;
-        const char *path{};
-        if (sd_bus_message_read(reply, "o", &path) <= 0 || !path || expected != path)
-          fail("portal_invalid_response");
-      }, guard_))
+  const char *member = step == Step::create   ? "CreateSession"
+                       : step == Step::select ? "SelectSources"
+                                              : "Start";
+  if (!bus_->call(
+          owner_.c_str(), portal_path, portal_screencast_interface, member,
+          [this, step, token](sd_bus_message *message) {
+            int result = 0;
+            if (step != Step::create)
+              result = sd_bus_message_append(message, step == Step::start ? "os" : "o",
+                                             session_path_.c_str(), "");
+            if (result >= 0) result = sd_bus_message_open_container(message, 'a', "{sv}");
+            if (result >= 0) result = option(message, "handle_token", "s", token.c_str());
+            if (step == Step::create && result >= 0) {
+              const auto session_token = session_path_.substr(session_path_.find_last_of('/') + 1);
+              result = option(message, "session_handle_token", "s", session_token.c_str());
+            }
+            if (step == Step::select) {
+              const std::uint32_t types = (source_types_ & 2U) ? 2U : 1U;
+              const std::uint32_t persistence = 2U, hidden = 1U;
+              const int multiple = 0;
+              if (result >= 0) result = option(message, "types", "u", &types);
+              if (result >= 0) result = option(message, "multiple", "b", &multiple);
+              if (result >= 0) result = option(message, "persist_mode", "u", &persistence);
+              if (result >= 0 && (cursor_modes_ & hidden))
+                result = option(message, "cursor_mode", "u", &hidden);
+              if (result >= 0 && !restore_token_.empty())
+                result = option(message, "restore_token", "s", restore_token_.c_str());
+            }
+            if (result >= 0) result = sd_bus_message_close_container(message);
+            return result;
+          },
+          [this, generation, expected](sd_bus_message *reply, const sd_bus_error *error) {
+            if (generation != generation_ || request_path_ != expected) return;
+            if (!accept_reply(reply, error)) return;
+            const char *path{};
+            if (sd_bus_message_read(reply, "o", &path) <= 0 || !path || expected != path)
+              fail("portal_invalid_response");
+          },
+          guard_))
     fail("portal_unavailable");
 }
 
 void PortalScreencast::response(const Step step, sd_bus_message *message) {
   std::uint32_t code{};
-  if (sd_bus_message_read(message, "u", &code) <= 0) { fail("portal_invalid_response"); return; }
-  if (code != 0) { fail(code == 1 ? "portal_denied" : "portal_failed"); return; }
-  if (!parse_results(step, message)) { fail("portal_invalid_response"); return; }
+  if (sd_bus_message_read(message, "u", &code) <= 0) {
+    fail("portal_invalid_response");
+    return;
+  }
+  if (code != 0) {
+    fail(code == 1 ? "portal_denied" : "portal_failed");
+    return;
+  }
+  if (!parse_results(step, message)) {
+    fail("portal_invalid_response");
+    return;
+  }
   request_path_.clear();
   bus_->defer_release(std::move(response_match_));
   if (step == Step::create) {
     closed_match_ = bus_->add_match(
         "type='signal',sender='" + owner_ + "',path='" + session_path_ +
-        "',interface='org.freedesktop.portal.Session',member='Closed'",
+            "',interface='org.freedesktop.portal.Session',member='Closed'",
         [this](sd_bus_message *) { fail("portal_session_closed"); }, guard_);
-    if (!closed_match_) { fail("portal_unavailable"); return; }
+    if (!closed_match_) {
+      fail("portal_unavailable");
+      return;
+    }
     request(Step::select);
   } else if (step == Step::select) {
     request(Step::start);
@@ -309,19 +360,20 @@ bool PortalScreencast::parse_streams(sd_bus_message *message) {
       if (position || !read_pair(message, geometry.x, geometry.y)) return false;
       position = true;
     } else if (name == "size") {
-      if (size || !read_pair(message, geometry.width, geometry.height) ||
-          geometry.width <= 0 || geometry.height <= 0) return false;
+      if (size || !read_pair(message, geometry.width, geometry.height) || geometry.width <= 0 ||
+          geometry.height <= 0)
+        return false;
       size = true;
     } else if (name == "source_type") {
       if (!read_u32(message, type) || (type != 1 && type != 2)) return false;
-    } else if (sd_bus_message_skip(message, "v") < 0) return false;
+    } else if (sd_bus_message_skip(message, "v") < 0)
+      return false;
     if (sd_bus_message_exit_container(message) < 0) return false;
   }
   if (entered < 0 || sd_bus_message_exit_container(message) < 0 ||
       sd_bus_message_exit_container(message) < 0 ||
       sd_bus_message_enter_container(message, 'r', "ua{sv}") != 0 ||
-      sd_bus_message_exit_container(message) < 0 ||
-      sd_bus_message_exit_container(message) < 0)
+      sd_bus_message_exit_container(message) < 0 || sd_bus_message_exit_container(message) < 0)
     return false; // multiple=false: a second stream must not be silently guessed.
   stream_.monitor = type == 1;
   if (position && size) stream_.geometry = geometry;
@@ -345,10 +397,11 @@ bool PortalScreencast::parse_results(const Step step, sd_bus_message *message) {
       const char *signature{};
       // The portal specification deliberately uses a string for this path.
       // Retain object-path variant compatibility without relaxing identity.
-      if (found || sd_bus_message_peek_type(message, &type, &signature) <= 0 ||
-          type != 'v' || !signature ||
+      if (found || sd_bus_message_peek_type(message, &type, &signature) <= 0 || type != 'v' ||
+          !signature ||
           (std::string_view{signature} != "s" && std::string_view{signature} != "o") ||
-          !read_string(message, signature, value) || value != session_path_) return false;
+          !read_string(message, signature, value) || value != session_path_)
+        return false;
       found = true;
     } else if (step == Step::start && name == "streams") {
       if (found || !parse_streams(message)) return false;
@@ -356,7 +409,8 @@ bool PortalScreencast::parse_results(const Step step, sd_bus_message *message) {
     } else if (step == Step::start && name == "restore_token") {
       if (token_seen || !read_string(message, "s", restore_token_)) return false;
       token_seen = true;
-    } else if (sd_bus_message_skip(message, "v") < 0) return false;
+    } else if (sd_bus_message_skip(message, "v") < 0)
+      return false;
     if (sd_bus_message_exit_container(message) < 0) return false;
   }
   return entered == 0 && sd_bus_message_exit_container(message) >= 0 &&
@@ -365,26 +419,32 @@ bool PortalScreencast::parse_results(const Step step, sd_bus_message *message) {
 
 void PortalScreencast::open_remote() {
   const auto generation = generation_;
-  if (!bus_->call(owner_.c_str(), portal_path, portal_screencast_interface, "OpenPipeWireRemote",
-      [this](sd_bus_message *message) {
-        int result = sd_bus_message_append(message, "o", session_path_.c_str());
-        if (result >= 0) result = sd_bus_message_open_container(message, 'a', "{sv}");
-        if (result >= 0) result = sd_bus_message_close_container(message);
-        return result;
-      }, [this, generation](sd_bus_message *reply, const sd_bus_error *error) {
-        if (generation != generation_ || !accept_reply(reply, error)) return;
-        int fd{-1};
-        if (sd_bus_message_read(reply, "h", &fd) <= 0 || fd < 0) {
-          fail("portal_invalid_response");
-          return;
-        }
-        stream_.fd = ::fcntl(fd, F_DUPFD_CLOEXEC, 0);
-        if (stream_.fd < 0) { fail("portal_remote_failed"); return; }
-        remote_ = std::move(stream_);
-        ready_ = true;
-        reason_.clear();
-        changed_ = true;
-      }, guard_))
+  if (!bus_->call(
+          owner_.c_str(), portal_path, portal_screencast_interface, "OpenPipeWireRemote",
+          [this](sd_bus_message *message) {
+            int result = sd_bus_message_append(message, "o", session_path_.c_str());
+            if (result >= 0) result = sd_bus_message_open_container(message, 'a', "{sv}");
+            if (result >= 0) result = sd_bus_message_close_container(message);
+            return result;
+          },
+          [this, generation](sd_bus_message *reply, const sd_bus_error *error) {
+            if (generation != generation_ || !accept_reply(reply, error)) return;
+            int fd{-1};
+            if (sd_bus_message_read(reply, "h", &fd) <= 0 || fd < 0) {
+              fail("portal_invalid_response");
+              return;
+            }
+            stream_.fd = ::fcntl(fd, F_DUPFD_CLOEXEC, 0);
+            if (stream_.fd < 0) {
+              fail("portal_remote_failed");
+              return;
+            }
+            remote_ = std::move(stream_);
+            ready_ = true;
+            reason_.clear();
+            changed_ = true;
+          },
+          guard_))
     fail("portal_unavailable");
 }
 

@@ -38,8 +38,8 @@ struct LogicalRect {
 // geometry is `monitor`, clamped to the buffer. nullopt when the window does
 // not intersect the monitor (capture reports outside_output).
 [[nodiscard]] std::optional<capture::PixelBounds>
-monitor_crop(const LogicalRect &window, const LogicalRect &monitor,
-             std::uint32_t buffer_width, std::uint32_t buffer_height) noexcept;
+monitor_crop(const LogicalRect &window, const LogicalRect &monitor, std::uint32_t buffer_width,
+             std::uint32_t buffer_height) noexcept;
 
 // The whole window at buffer scale, with the origin of its monitor crop. A
 // partially visible window keeps whole-window coordinates: the crop is placed
@@ -51,9 +51,10 @@ struct WindowCanvas {
   std::uint32_t y{};
 };
 
-[[nodiscard]] std::optional<WindowCanvas>
-window_canvas(const LogicalRect &window, const LogicalRect &monitor,
-              std::uint32_t buffer_width, std::uint32_t buffer_height) noexcept;
+[[nodiscard]] std::optional<WindowCanvas> window_canvas(const LogicalRect &window,
+                                                        const LogicalRect &monitor,
+                                                        std::uint32_t buffer_width,
+                                                        std::uint32_t buffer_height) noexcept;
 
 // Samples `crop` (default: the whole buffer) at `quality`. With `canvas`, the
 // frame spans the whole window and `available_region` covers only the crop.

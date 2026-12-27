@@ -26,17 +26,14 @@ public:
     }
     // A shorter interval (e.g. a live-edit session just connected) pulls an
     // armed deadline in; a longer one never pushes a due check out.
-    if (!deadline_ || *deadline_ > now + *interval)
-      deadline_ = now + *interval;
-    if (*deadline_ <= now)
-      return layerc::core::Milliseconds{0};
+    if (!deadline_ || *deadline_ > now + *interval) deadline_ = now + *interval;
+    if (*deadline_ <= now) return layerc::core::Milliseconds{0};
     return std::chrono::ceil<layerc::core::Milliseconds>(*deadline_ - now);
   }
 
   // True once when the deadline has passed; the next wait_for re-arms it.
   [[nodiscard]] bool take_due(const layerc::core::TimePoint now) noexcept {
-    if (!deadline_ || now < *deadline_)
-      return false;
+    if (!deadline_ || now < *deadline_) return false;
     deadline_.reset();
     return true;
   }

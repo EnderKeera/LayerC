@@ -26,9 +26,7 @@ int gap() { return kit::metric(kit::Metric::gap_dialog); }
 int control_h() { return kit::metric(kit::Metric::control_height); }
 int row_pitch() { return kit::metric(kit::Metric::row_pitch); }
 
-bool shown(const Fl_Widget *widget) noexcept {
-  return widget != nullptr && widget->visible() != 0;
-}
+bool shown(const Fl_Widget *widget) noexcept { return widget != nullptr && widget->visible() != 0; }
 
 // The main window's authored button width, or more when the caption needs it.
 int button_w(const Fl_Button *button, const int logical) {
@@ -50,8 +48,7 @@ int check_w(const Fl_Check_Button *check) {
 
 void ProfilePage::place(RowFlow &flow) {
   const int toggle_w = button_w(advanced_, 132);
-  flow.place(title_, flow.x(), flow.y(), std::max(1, flow.width() - toggle_w - gap()),
-             control_h());
+  flow.place(title_, flow.x(), flow.y(), std::max(1, flow.width() - toggle_w - gap()), control_h());
   flow.place(advanced_, flow.x() + flow.width() - toggle_w, flow.y(), toggle_w, control_h());
   flow.skip(control_h() + kit::scaled(10));
 
@@ -94,8 +91,8 @@ int CooldownPage::list_minimum(const bool messages) const {
   int buttons = row_pitch() + control_h();
   if (messages && shown(remove_reason_))
     buttons += kit::scaled(4) +
-               wrapped_widget_text_height(remove_reason_, std::max(button_w(add_button_, 150),
-                                                                   button_w(remove_, 150)));
+               wrapped_widget_text_height(
+                   remove_reason_, std::max(button_w(add_button_, 150), button_w(remove_, 150)));
   return std::max(kit::scaled(84), buttons);
 }
 
@@ -115,8 +112,8 @@ void CooldownPage::place_list(const int x, const int y, const int width, const i
 
 void CooldownPage::place_fields(RowFlow &flow) {
   flow.heading(timing_heading_);
-  flow.label_column({cooldown_name_, duration_, active_duration_, binding_, cooldown_id_,
-                     charges_, retrigger_, recovery_, groups_},
+  flow.label_column({cooldown_name_, duration_, active_duration_, binding_, cooldown_id_, charges_,
+                     retrigger_, recovery_, groups_},
                     kit::metric(kit::Metric::timing_label));
   const int number_w = kit::scaled(80);
   // The full rows end where the pairs under them do, past the field cap.
@@ -131,15 +128,15 @@ void CooldownPage::place_fields(RowFlow &flow) {
   flow.skip(times.y() - flow.y());
   if (flow.commit()) {
     const int left = active_duration_->x() + active_duration_->w() + gap();
-    active_hint_->resize(left, active_duration_->y(),
-                         std::max(0, flow.x() + flow.width() - left), control_h());
+    active_hint_->resize(left, active_duration_->y(), std::max(0, flow.x() + flow.width() - left),
+                         control_h());
   }
   const int button_gap = gap();
   const int key_w = button_w(capture_key_, 100);
   const int hid_w = shown(capture_hid_) ? button_w(capture_hid_, 60) : 0;
   const int buttons_w = key_w + hid_w + (hid_w > 0 ? button_gap : 0);
   if (!capture_buttons_wrap(flow.width(), flow.label_width(), buttons_w, button_gap,
-                           kit::scaled(binding_field_floor))) {
+                            kit::scaled(binding_field_floor))) {
     flow.row_with_buttons(binding_, {{capture_key_, key_w}, {capture_hid_, hid_w}});
   } else {
     flow.row(binding_);
@@ -204,9 +201,8 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
   if (shown(panels_)) {
     const int button_width = std::max(button_w(add_button_, 88), button_w(remove_button_, 88));
     const int reserve = label_reserve(panels_);
-    const int list_h = std::max(row_pitch() + control_h(),
-                                2 * (kit::metric(kit::Metric::list_row) +
-                                     kit::metric(kit::Metric::outline)));
+    const int list_h = std::max(row_pitch() + control_h(), 2 * (kit::metric(kit::Metric::list_row) +
+                                                                kit::metric(kit::Metric::outline)));
     const int left = flow.x() + flow.width() - button_width;
     const int top = flow.y() + reserve;
     if (flow.commit()) kit::caption_above(*panels_);
@@ -236,9 +232,8 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
   const int left_min = swatch_w(0) + gap() + hex_w;
   const int right_min = swatch_w(1) + gap() + hex_w;
   const bool paired = !with_values || left_min + gap() + right_min <= flow.width();
-  const int left_w = paired && with_values
-                         ? std::clamp(half, left_min, flow.width() - gap() - right_min)
-                         : half;
+  const int left_w =
+      paired && with_values ? std::clamp(half, left_min, flow.width() - gap() - right_min) : half;
   for (std::size_t part = 0; part < color_buttons_.size(); ++part) {
     const bool right = paired && part % 2 == 1;
     const int offset = right ? left_w + gap() : 0;
@@ -252,8 +247,8 @@ void PanelPage::place(RowFlow &flow, const bool with_position) {
   const int show_w = check_w(show_text_);
   const int hide_w = check_w(hide_ready_);
   const int drag_w = check_w(direct_drag_);
-  const bool all_checks = shown(direct_drag_) &&
-                          show_w + hide_w + drag_w + 2 * gap() <= flow.width();
+  const bool all_checks =
+      shown(direct_drag_) && show_w + hide_w + drag_w + 2 * gap() <= flow.width();
   const bool one_row = all_checks || (show_w <= half && hide_w <= rest);
   flow.place(show_text_, flow.x(), flow.y(), std::min(show_w, flow.width()), control_h());
   if (!one_row) flow.skip(control_h());

@@ -10,8 +10,8 @@ namespace layerc::platform {
 // leaf (0700) and refuses an existing directory already open to others, so
 // a pre-planted permissive runtime directory is never adopted.
 enum class OwnedDirectoryPolicy { repair, require_private };
-[[nodiscard]] bool ensure_owned_directory(
-    const std::filesystem::path &path,
-    OwnedDirectoryPolicy policy = OwnedDirectoryPolicy::repair);
+[[nodiscard]] bool
+ensure_owned_directory(const std::filesystem::path &path,
+                       OwnedDirectoryPolicy policy = OwnedDirectoryPolicy::repair);
 
 } // namespace layerc::platform

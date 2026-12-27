@@ -14,8 +14,7 @@ namespace layerc::daemon {
 // The bus provider group owns only bus reports, overlay and portal transports.
 // One demanded session-bus connection and all PipeWire descriptors share the
 // daemon's EventLoop. No connection, thread or timer exists while idle.
-class BusProviders final : public DisplaySource, public OverlayBackend,
-                           public CaptureFactory {
+class BusProviders final : public DisplaySource, public OverlayBackend, public CaptureFactory {
 public:
   explicit BusProviders(layerc::platform::EventLoop &loop);
   ~BusProviders() override;
@@ -44,7 +43,8 @@ public:
   [[nodiscard]] OverlayBackend *overlay() override;
   [[nodiscard]] CaptureFactory *capture() override { return this; }
 
-  [[nodiscard]] bool show(std::string_view key, const layerc::platform::OverlayFrame &frame) override;
+  [[nodiscard]] bool show(std::string_view key,
+                          const layerc::platform::OverlayFrame &frame) override;
   void hide(std::string_view key) noexcept override;
   void retain(std::span<const std::string> keys) noexcept override;
   [[nodiscard]] std::vector<std::string> unavailable() const override;

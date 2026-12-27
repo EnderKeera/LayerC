@@ -14,7 +14,8 @@
 #include <vector>
 
 void editor_file_chooser_routing() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
 #ifdef _WIN32
   editor::WindowsWindowDecorator decorator;
@@ -24,13 +25,15 @@ void editor_file_chooser_routing() {
   unsigned native{}, prompts{};
   bool prerequisite = true;
   std::string title;
-  editor::set_native_file_presenter_for_test([&](const auto &request, const std::string &directory) {
-    ++native;
-    expect(prerequisite && request.title == title, "the native presenter receives the requested action after its prerequisite");
-    if (title == "Choose the game application")
-      expect(directory.empty(), "Browse application does not remember a directory");
-    return std::nullopt;
-  });
+  editor::set_native_file_presenter_for_test(
+      [&](const auto &request, const std::string &directory) {
+        ++native;
+        expect(prerequisite && request.title == title,
+               "the native presenter receives the requested action after its prerequisite");
+        if (title == "Choose the game application")
+          expect(directory.empty(), "Browse application does not remember a directory");
+        return std::nullopt;
+      });
   editor::set_file_prompt_observer_for_test([&](const auto &view, const auto stage) {
     ++prompts;
     expect(stage == FilePromptStage::shown_and_verified && view.window.label() &&
@@ -49,8 +52,9 @@ void editor_file_chooser_routing() {
     const auto previous = native, prompted = prompts;
     choose();
     if (editor::editor_capture_exclusion_requested())
-      expect(native == previous && prompts == prompted + 1,
-             "routing with exclusion on cannot reach the native presenter without the privacy prompt");
+      expect(
+          native == previous && prompts == prompted + 1,
+          "routing with exclusion on cannot reach the native presenter without the privacy prompt");
     else
       expect(native == previous + 1 && prompts == prompted,
              "routing with exclusion off calls the native presenter directly");
@@ -68,12 +72,15 @@ void editor_file_chooser_routing() {
     tab(app, editor::EditorAppTestAccess::profile_tab(app));
     if (auto *browse = find_button(*app.main_window(), "&Browse..."))
       run("Choose the game application", [&] { browse->do_callback(); });
-    else expect(false, "the Windows Profile page has the native Browse action");
+    else
+      expect(false, "the Windows Profile page has the native Browse action");
 #endif
     app.command(editor::EditorCommand::automation);
-    run("Load automation trace", [&] { automation_control<Fl_Button>(app, "Load trace...").do_callback(); });
+    run("Load automation trace",
+        [&] { automation_control<Fl_Button>(app, "Load trace...").do_callback(); });
     auto &view = automation_control<Fl_Choice>(app, "Automation view");
-    view.value(1); view.do_callback();
+    view.value(1);
+    view.do_callback();
     automation_control<Fl_Button>(app, "Add event").do_callback();
     run("Save automation trace", [&] {
       prerequisite = false;
@@ -104,7 +111,8 @@ struct TasksWindowTestAccess {
 } // namespace layerc::editor
 
 void calibration_confirms_separate_window_only_when_exclusion_requested() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   editor::WindowsWindowDecorator decorator;
   show(app);
@@ -114,9 +122,11 @@ void calibration_confirms_separate_window_only_when_exclusion_requested() {
     editor::set_editor_capture_exclusion(true);
     Answer cancel("Cancel", [&] {
       auto *modal = Fl::modal();
-      expect(modal && find_button(*modal, "Open calibration...") &&
-                 find_control(*modal, "Calibration opens in a separate window that screen capture can show."),
-             "calibration names the separate capturable window before proceeding");
+      expect(
+          modal && find_button(*modal, "Open calibration...") &&
+              find_control(*modal,
+                           "Calibration opens in a separate window that screen capture can show."),
+          "calibration names the separate capturable window before proceeding");
     });
     calibrate.do_callback();
     expect(cancel.delivered() && cancel.title() == "Open calibration" &&
@@ -135,8 +145,9 @@ void calibration_confirms_separate_window_only_when_exclusion_requested() {
     };
     calibrate.do_callback();
     auto *tasks = editor::EditorAppTestAccess::tasks_window(app);
-    if (!expect(!unexpected.delivered() && tasks && tasks->shown(),
-                "exclusion off proceeds into the ordinary calibration target selection without asking"))
+    if (!expect(
+            !unexpected.delivered() && tasks && tasks->shown(),
+            "exclusion off proceeds into the ordinary calibration target selection without asking"))
       return;
     expect(unedited(), "asking for a calibration target edits nothing");
 
@@ -150,9 +161,10 @@ void calibration_confirms_separate_window_only_when_exclusion_requested() {
       closed.window = reinterpret_cast<std::uintptr_t>(fl_xid(&gone));
       gone.hide();
     }
-    if (!expect(closed.window != 0 &&
-                    IsWindow(reinterpret_cast<HWND>(static_cast<std::uintptr_t>(closed.window))) == FALSE,
-                "the candidate's window has closed")) return;
+    if (!expect(closed.window != 0 && IsWindow(reinterpret_cast<HWND>(
+                                          static_cast<std::uintptr_t>(closed.window))) == FALSE,
+                "the candidate's window has closed"))
+      return;
     closed.title = "Fixture game";
     closed.executable_name = "fixture.exe";
     editor::TasksWindowTestAccess::provide(*tasks, closed);
@@ -179,7 +191,9 @@ void visual_page_history_and_cancel() {
   // Two files with one id make the store unreadable, so nothing opens.
   const auto copy = platform::profile_directory() / "same-id.json";
   std::error_code error;
-  if (!expect(std::filesystem::copy_file(fixture.path, copy, error), "store the same profile twice")) return;
+  if (!expect(std::filesystem::copy_file(fixture.path, copy, error),
+              "store the same profile twice"))
+    return;
   editor::EditorApp bare_app;
   bare_app.build();
   expect(!bare_app.session.has_document() &&
@@ -188,20 +202,24 @@ void visual_page_history_and_cancel() {
   expect(editor::EditorAppTestAccess::visual(bare_app)->group()->children() == 0,
          "Visual controls are created only once a document is open");
   std::filesystem::remove(copy, error);
-  editor::EditorApp app; show(app);
+  editor::EditorApp app;
+  show(app);
   expect(app.session.has_document(), "show opens the only private fixture");
   expect(editor::EditorAppTestAccess::visual(app)->group()->children() > 0,
          "Visual controls exist once a document is open");
   app.command(editor::EditorCommand::visual_page);
-  expect(editor::EditorAppTestAccess::visual(app)->group()->visible(), "View Visual opens the real page");
+  expect(editor::EditorAppTestAccess::visual(app)->group()->visible(),
+         "View Visual opens the real page");
   const auto profile = app.session.document().profile();
   const auto id = profile.cooldowns.front().id;
   auto seed = editor::CalibrationModel::open(profile, id, std::nullopt);
   expect(seed.has_value(), "visual seed uses the selected cooldown");
   auto built = seed->build_result(seed->initial_controls(), {});
-  expect(std::holds_alternative<core::VisualProfile>(built), "pixel calibration produces a valid module");
-  auto prepared = app.session.prepare_calibration(id, std::get<core::VisualProfile>(built), {},
-      [] { return editor::SharedObservationChoice::update_shared; });
+  expect(std::holds_alternative<core::VisualProfile>(built),
+         "pixel calibration produces a valid module");
+  auto prepared = app.session.prepare_calibration(id, std::get<core::VisualProfile>(built), {}, [] {
+    return editor::SharedObservationChoice::update_shared;
+  });
   auto *accepted = std::get_if<editor::AcceptedCalibration>(&prepared);
   expect(accepted != nullptr && !app.session.apply_calibration(std::move(*accepted)),
          "apply the validated visual draft");
@@ -227,7 +245,8 @@ void visual_page_history_and_cancel() {
   editor::EditorAppTestAccess::automation(app)->discard_pending();
   app.refresh();
   editor::EditorAppTestAccess::automation(app)->hide();
-  enabled.value(0); enabled.do_callback();
+  enabled.value(0);
+  enabled.do_callback();
   expect(!editor::find_visual_trigger(*app.session.document().visual(), id)->enabled,
          "Enabled updates the complete visual draft");
   app.command(editor::EditorCommand::undo);
@@ -240,7 +259,8 @@ void visual_page_history_and_cancel() {
     expect(remove.delivered() && remove.title() == "Remove visual trigger",
            "Remove has an explicit titled confirmation");
   }
-  expect(!app.session.document().visual(), "Remove erases the unreferenced observation and trigger");
+  expect(!app.session.document().visual(),
+         "Remove erases the unreferenced observation and trigger");
   expect(Fl::focus() == &visual_control<Fl_Button>(app, "Calibrate..."),
          "with nothing left to remove, the focus moves on to Calibrate");
   app.command(editor::EditorCommand::undo);
@@ -253,7 +273,8 @@ void visual_page_history_and_cancel() {
     expect(cancel.delivered(), "calibration Cancel belongs to the real modal");
   }
   expect(*app.session.document().visual() == before &&
-         std::string(editor::EditorAppTestAccess::status(app)->value()).find("Calibration cancelled") == 0,
+             std::string(editor::EditorAppTestAccess::status(app)->value())
+                     .find("Calibration cancelled") == 0,
          "Cancel preserves the complete unsaved visual draft and explains no writes");
 #else
   editor::CalibrationModel seed_for_cancel = std::move(*seed);
@@ -261,16 +282,18 @@ void visual_page_history_and_cancel() {
       .report = [&](editor::StatusKind kind, const std::string &text) { app.report(kind, text); },
       .resolve_target = [] { return std::optional<editor::TaskCandidate>{}; },
       .owner_window = reinterpret_cast<std::uintptr_t>(fl_xid(app.main_window())),
-      .wait = [](std::chrono::milliseconds) {
-        expect(false, "declining the target does not start the calibration pump");
-        return true;
-      },
+      .wait =
+          [](std::chrono::milliseconds) {
+            expect(false, "declining the target does not start the calibration pump");
+            return true;
+          },
   };
   const auto declined = editor::run_platform_calibration(
       host, app.session.document(), id, std::move(seed_for_cancel),
       [](const editor::CalibrationDraft &) -> editor::CalibrationAcceptance {
         return std::string("Unexpected Apply");
-      }, {});
+      },
+      {});
   expect(std::get<editor::CalibrationEnd>(declined) == editor::CalibrationEnd::reported &&
              *app.session.document().visual() == before,
          "Windows target cancellation never opens the helper or edits the draft");
@@ -279,19 +302,24 @@ void visual_page_history_and_cancel() {
   auto &isolated = visual_control<Fl_Check_Button>(app, "Isolate capture");
   {
     Answer accept("Isolate capture");
-    isolated.value(1); isolated.do_callback();
+    isolated.value(1);
+    isolated.do_callback();
     expect(accept.delivered(), "isolated capture is asked about first");
   }
   if constexpr (editor::windows_editor_keys) {
     expect(app.session.document().profile().visual_runtime == core::VisualRuntime::isolated &&
-               std::string_view(visual_control<Fl_Multiline_Output>(app,
-                   "Visual availability / preservation").value()).find("Job-bounded worker") != std::string_view::npos,
+               std::string_view(
+                   visual_control<Fl_Multiline_Output>(app, "Visual availability / preservation")
+                       .value())
+                       .find("Job-bounded worker") != std::string_view::npos,
            "Windows isolated runtime is retained and explains the worker");
   } else {
     expect(app.session.document().profile().visual_runtime == core::VisualRuntime::isolated &&
-            std::string(visual_control<Fl_Multiline_Output>(app,
-                "Visual availability / preservation").value()).find("Unavailable:") != std::string::npos,
-            "unsupported isolated runtime is retained with an explicit reason");
+               std::string(
+                   visual_control<Fl_Multiline_Output>(app, "Visual availability / preservation")
+                       .value())
+                       .find("Unavailable:") != std::string::npos,
+           "unsupported isolated runtime is retained with an explicit reason");
   }
   app.command(editor::EditorCommand::undo);
   expect(app.session.document().profile().visual_runtime == core::VisualRuntime::inline_process,
@@ -300,18 +328,23 @@ void visual_page_history_and_cancel() {
   editor::EditorAppTestAccess::window(app).hide();
 }
 void visual_remove_refuses_nested_selection_change() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
   app.command(editor::EditorCommand::add_cooldown);
   app.command(editor::EditorCommand::visual_page);
   const auto profile = app.session.document().profile();
   for (const auto &cooldown : profile.cooldowns) {
-    auto seed = editor::CalibrationModel::open(profile, cooldown.id, app.session.document().visual());
+    auto seed =
+        editor::CalibrationModel::open(profile, cooldown.id, app.session.document().visual());
     auto built = seed->build_result(seed->initial_controls(), {});
-    expect(std::holds_alternative<core::VisualProfile>(built), "seed each private visual assignment");
-    auto prepared = app.session.prepare_calibration(cooldown.id,
-        std::get<core::VisualProfile>(built), {},
-        [] { return editor::SharedObservationChoice::update_shared; });
+    expect(std::holds_alternative<core::VisualProfile>(built),
+           "seed each private visual assignment");
+    auto prepared =
+        app.session.prepare_calibration(cooldown.id, std::get<core::VisualProfile>(built), {}, [] {
+          return editor::SharedObservationChoice::update_shared;
+        });
     auto *accepted = std::get_if<editor::AcceptedCalibration>(&prepared);
     expect(accepted != nullptr && !app.session.apply_calibration(std::move(*accepted)),
            "apply each private assignment");
@@ -319,16 +352,21 @@ void visual_remove_refuses_nested_selection_change() {
   app.refresh();
   // The group follows the cooldown list's selection.
   auto *cooldowns = editor::EditorAppTestAccess::cooldowns(app);
-  const auto select = [&](const int row) { cooldowns->value(row); app.selection_changed(cooldowns); };
+  const auto select = [&](const int row) {
+    cooldowns->value(row);
+    app.selection_changed(cooldowns);
+  };
   select(1);
   const auto before = app.session.document().visual();
   {
     Answer answer("Remove trigger", [&] { select(2); });
     visual_control<Fl_Button>(app, "Remove trigger").do_callback();
-    expect(answer.delivered(), "a nested event changes selection inside the real Remove confirmation");
+    expect(answer.delivered(),
+           "a nested event changes selection inside the real Remove confirmation");
   }
   expect(app.session.document().visual() == before &&
-         std::string(editor::EditorAppTestAccess::status(app)->value()).find("Not removed:") == 0,
+             std::string(editor::EditorAppTestAccess::status(app)->value()).find("Not removed:") ==
+                 0,
          "confirmation for A cannot remove B after a nested selection change");
   {
     Answer answer("Remove trigger", [&] {
@@ -339,8 +377,9 @@ void visual_remove_refuses_nested_selection_change() {
     expect(answer.delivered(), "a nested event changes the document inside Remove confirmation");
   }
   expect(app.session.document().visual() == before &&
-         app.session.document().profile().name == "Nested document edit" &&
-         std::string(editor::EditorAppTestAccess::status(app)->value()).find("Not removed:") == 0,
+             app.session.document().profile().name == "Nested document edit" &&
+             std::string(editor::EditorAppTestAccess::status(app)->value()).find("Not removed:") ==
+                 0,
          "changed document refuses stale removal without discarding the nested edit");
   editor::EditorAppTestAccess::window(app).hide();
 }
@@ -390,8 +429,7 @@ void exercise_calibration(void *data) {
   auto *apply = control("&Apply calibration");
   expect(!apply->active(), "untouched calibration must disable Apply before any captured frame");
   apply->do_callback();
-  expect(Fl::modal() == modal &&
-             std::string(status.value()) == core::calibration_sampling_required,
+  expect(Fl::modal() == modal && std::string(status.value()) == core::calibration_sampling_required,
          "programmatic Apply cannot bypass unsampled refusal or dismiss the draft");
   {
     const std::function<editor::EditorStatusMark *(Fl_Group &)> find_mark =
@@ -408,41 +446,52 @@ void exercise_calibration(void *data) {
     expect(mark && mark->kind() == editor::StatusKind::failure,
            "the unsampled calibration refusal shows the failure mark");
   }
-  live.value(1); live.do_callback();
+  live.value(1);
+  live.do_callback();
   expect(!live.value() && std::string(status.value()).find("Unavailable:") == 0,
          "capture without acknowledgement is refused visibly");
   if (!probe.capture) {
     control("Rescan windows")->do_callback();
-    expect(!empty_target->active(), "LNX-05 a scan with no matching windows keeps the choice disabled");
+    expect(!empty_target->active(),
+           "LNX-05 a scan with no matching windows keeps the choice disabled");
     expect(std::string(status.value()).find("Unavailable:") == 0,
            "missing target has a visible unavailable reason");
-    control("&Cancel")->do_callback(); probe.delivered = true; return;
+    control("&Cancel")->do_callback();
+    probe.delivered = true;
+    return;
   }
   control("Rescan windows")->do_callback();
   auto &target = *dynamic_cast<Fl_Choice *>(control("Calibration target window"));
   expect(target.value() >= 0 && target.active() && target.take_focus(),
          "LNX-05 rescan enables the populated private target and keyboard focus");
-  auto &notice = *dynamic_cast<Fl_Check_Button *>(control(
-      "I acknowledge passive capture of the selected game window"));
-  notice.value(1); notice.do_callback();
+  auto &notice = *dynamic_cast<Fl_Check_Button *>(
+      control("I acknowledge passive capture of the selected game window"));
+  notice.value(1);
+  notice.do_callback();
   raise_calibration_target(probe.display, probe.window);
-  live.value(1); live.do_callback();
+  live.value(1);
+  live.do_callback();
   auto &preview = *dynamic_cast<editor::CalibrationPreview *>(control("Calibration preview"));
   expect(live.value() && preview.frame && preview.frame->view().valid(),
          "acknowledged real X11 capture produces a valid owned frame");
   if (!preview.frame || !preview.frame->view().valid()) {
-    control("&Cancel")->do_callback(); probe.delivered = true; return;
+    control("&Cancel")->do_callback();
+    probe.delivered = true;
+    return;
   }
   control("Capture reference")->do_callback();
   const bool staged =
-      std::string(dynamic_cast<Fl_Output *>(control("Template references"))->value()).find("1/") == 0;
+      std::string(dynamic_cast<Fl_Output *>(control("Template references"))->value()).find("1/") ==
+      0;
   expect(staged, "capture stages one structured template reference");
   if (!staged) {
-    control("&Cancel")->do_callback(); probe.delivered = true; return;
+    control("&Cancel")->do_callback();
+    probe.delivered = true;
+    return;
   }
-  expect(apply->active(),
-         "an evaluated captured frame enables Apply for the current predicate");
-  notice.value(0); notice.do_callback();
+  expect(apply->active(), "an evaluated captured frame enables Apply for the current predicate");
+  notice.value(0);
+  notice.do_callback();
   expect(!live.value() && std::string(status.value()).find("Stopped.") == 0,
          "withdrawing acknowledgement stops the capture session");
   control("&Apply calibration")->do_callback();
@@ -464,7 +513,11 @@ void calibration_mask_coalesced_pointer_strokes() {
   Fixture fixture;
   struct EventState {
     int x{Fl::e_x}, y{Fl::e_y}, key{Fl::e_keysym};
-    ~EventState() { Fl::e_x = x; Fl::e_y = y; Fl::e_keysym = key; }
+    ~EventState() {
+      Fl::e_x = x;
+      Fl::e_y = y;
+      Fl::e_keysym = key;
+    }
   } event_state;
   Fl_Window window(320, 320);
   editor::CalibrationPreview preview(0, 0, 320, 320);
@@ -475,13 +528,15 @@ void calibration_mask_coalesced_pointer_strokes() {
   image.alpha.assign(32 * 32, 255);
   preview.mask = &image;
   preview.painted = [&](const double x, const double y, const bool opaque) {
-    expect(editor::paint_template_mask(image, x, y, opaque), "paint valid source-image mask pixels");
+    expect(editor::paint_template_mask(image, x, y, opaque),
+           "paint valid source-image mask pixels");
   };
   const auto paint_rows = [&](const int tool) {
     preview.tool = tool;
     Fl::e_keysym = FL_Button + FL_LEFT_MOUSE;
     for (int row = 1; row < 32; row += 3) {
-      Fl::e_x = 1; Fl::e_y = row * 10 + 5;
+      Fl::e_x = 1;
+      Fl::e_y = row * 10 + 5;
       expect(preview.handle(FL_PUSH) == 1, "begin a mask brush stroke");
       Fl::e_x = 319;
       expect(preview.handle(FL_DRAG) == 1 && preview.handle(FL_RELEASE) == 1,
@@ -489,10 +544,12 @@ void calibration_mask_coalesced_pointer_strokes() {
     }
   };
   paint_rows(1);
-  expect(std::all_of(image.alpha.begin(), image.alpha.end(), [](const auto alpha) { return alpha == 0; }),
+  expect(std::all_of(image.alpha.begin(), image.alpha.end(),
+                     [](const auto alpha) { return alpha == 0; }),
          "sparse pointer events erase every pixel without holes between samples");
   paint_rows(2);
-  expect(std::all_of(image.alpha.begin(), image.alpha.end(), [](const auto alpha) { return alpha == 255; }),
+  expect(std::all_of(image.alpha.begin(), image.alpha.end(),
+                     [](const auto alpha) { return alpha == 255; }),
          "a fully erased draft remains repairable by the restore brush");
   // A region dragged before a resize must map to the same normalized
   // profile coordinates after it: image_bounds() letterboxes from the
@@ -502,9 +559,11 @@ void calibration_mask_coalesced_pointer_strokes() {
   preview.selected = [&regions](const core::NormalizedRegion region) { regions.push_back(region); };
   const auto drag_region = [&](const int x0, const int y0, const int x1, const int y1) {
     Fl::e_keysym = FL_Button + FL_LEFT_MOUSE;
-    Fl::e_x = x0; Fl::e_y = y0;
+    Fl::e_x = x0;
+    Fl::e_y = y0;
     expect(preview.handle(FL_PUSH) == 1, "begin a region drag at the resized preview");
-    Fl::e_x = x1; Fl::e_y = y1;
+    Fl::e_x = x1;
+    Fl::e_y = y1;
     expect(preview.handle(FL_DRAG) == 1 && preview.handle(FL_RELEASE) == 1,
            "finish a region drag at the resized preview");
   };
@@ -515,13 +574,16 @@ void calibration_mask_coalesced_pointer_strokes() {
   expect(regions.size() == 2 && regions[1] == regions[0],
          "the same normalized region is dragged before and after the preview resize");
   preview.resize(0, 0, 0, 0);
-  expect(preview.handle(FL_PUSH) == 0, "a collapsed preview refuses degenerate pointer coordinates");
+  expect(preview.handle(FL_PUSH) == 0,
+         "a collapsed preview refuses degenerate pointer coordinates");
 }
 
 #ifndef _WIN32
 void positioning_without_x11_shows_its_reason() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
   // The editor keeps its own connection; only a new discovery one fails.
   const layerc::test::ScopedEnvironment display("DISPLAY", "/nonexistent/layerc-display");
   expect(display.applied(), "discovery is pointed at a display that does not exist");
@@ -536,7 +598,8 @@ void positioning_without_x11_shows_its_reason() {
     for (int i = 0; i < group.children(); ++i) {
       const auto *child = group.child(i);
       if (child->visible() && child->label() &&
-          std::string_view(child->label()).starts_with("Window discovery: ")) return true;
+          std::string_view(child->label()).starts_with("Window discovery: "))
+        return true;
       const auto *nested = dynamic_cast<const Fl_Group *>(child);
       if (nested && names_fault(*nested)) return true;
     }
@@ -550,8 +613,10 @@ void positioning_without_x11_shows_its_reason() {
 }
 
 void calibration_unavailable_and_owned_capture() {
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; show(app);
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  show(app);
   expect(app.session.has_document(), "show opens the only private fixture");
   auto profile = app.session.document().profile();
   const auto id = profile.cooldowns.front().id;
@@ -584,25 +649,38 @@ void calibration_unavailable_and_owned_capture() {
     Window window{};
     X11Fixture() {
       expect(display != nullptr, "open only a disposable X11 fixture display");
-      const int origin_x = std::min(1100, std::max(0, DisplayWidth(display, DefaultScreen(display)) - 120));
-      const int origin_y = std::min(780, std::max(0, DisplayHeight(display, DefaultScreen(display)) - 100));
-      window = XCreateSimpleWindow(display, DefaultRootWindow(display), origin_x, origin_y, 120, 100, 0, 0, 0);
+      const int origin_x =
+          std::min(1100, std::max(0, DisplayWidth(display, DefaultScreen(display)) - 120));
+      const int origin_y =
+          std::min(780, std::max(0, DisplayHeight(display, DefaultScreen(display)) - 100));
+      window = XCreateSimpleWindow(display, DefaultRootWindow(display), origin_x, origin_y, 120,
+                                   100, 0, 0, 0);
       XStoreName(display, window, "Private calibration target");
-      XClassHint hint{const_cast<char *>("LayerCCalibrationFixture"), const_cast<char *>("LayerCCalibrationFixture")};
+      XClassHint hint{const_cast<char *>("LayerCCalibrationFixture"),
+                      const_cast<char *>("LayerCCalibrationFixture")};
       XSetClassHint(display, window, &hint);
       const unsigned long pid = static_cast<unsigned long>(::getpid());
-      XChangeProperty(display, window, XInternAtom(display, "_NET_WM_PID", False),
-                      XA_CARDINAL, 32, PropModeReplace, reinterpret_cast<const unsigned char *>(&pid), 1);
+      XChangeProperty(display, window, XInternAtom(display, "_NET_WM_PID", False), XA_CARDINAL, 32,
+                      PropModeReplace, reinterpret_cast<const unsigned char *>(&pid), 1);
       raise_calibration_target(display, window);
     }
-    ~X11Fixture() { if (display) { if (window) XDestroyWindow(display, window); XCloseDisplay(display); } }
+    ~X11Fixture() {
+      if (display) {
+        if (window) XDestroyWindow(display, window);
+        XCloseDisplay(display);
+      }
+    }
   } target;
-  profile.game.executable_name = std::filesystem::read_symlink("/proc/self/exe").filename().string();
+  profile.game.executable_name =
+      std::filesystem::read_symlink("/proc/self/exe").filename().string();
   profile.game.window_class = "LayerCCalibrationFixture";
   const auto with_fixture = open_fds();
   {
-    CalibrationProbe probe; probe.capture = true; probe.refuse_once = true;
-    probe.display = target.display; probe.window = target.window;
+    CalibrationProbe probe;
+    probe.capture = true;
+    probe.refuse_once = true;
+    probe.display = target.display;
+    probe.window = target.window;
     Fl::add_timeout(.01, exercise_calibration, &probe);
     auto seed = editor::CalibrationModel::open(profile, id, std::nullopt);
     int accepts{};
@@ -620,19 +698,21 @@ void calibration_unavailable_and_owned_capture() {
     };
     const auto result = editor::run_x11_calibration(fixture.path, std::move(*seed), accept);
     Fl::remove_timeout(exercise_calibration, &probe);
-    expect(probe.delivered && accepts == 2 && result &&
-               result->visual.observations.size() == 1 &&
+    expect(probe.delivered && accepts == 2 && result && result->visual.observations.size() == 1 &&
                result->visual.triggers.size() == 1,
            "real X11 calibration returns the typed accepted module");
     expect(result && !result->visual.observations.empty() &&
-               std::holds_alternative<core::TemplateState>(
-                   result->visual.observations.front()),
+               std::holds_alternative<core::TemplateState>(result->visual.observations.front()),
            "the accepted template calibration keeps its template observation");
   }
-  expect(open_fds() == with_fixture, "completed calibration releases capture and discovery connections");
+  expect(open_fds() == with_fixture,
+         "completed calibration releases capture and discovery connections");
   {
     struct IdentityProbe {
-      Display *display{}; Window window{}; int stage{}, attempts{}; bool delivered{};
+      Display *display{};
+      Window window{};
+      int stage{}, attempts{};
+      bool delivered{};
       static void run(void *data) {
         auto &probe = *static_cast<IdentityProbe *>(data);
         auto *modal = Fl::modal();
@@ -641,32 +721,41 @@ void calibration_unavailable_and_owned_capture() {
           return;
         }
         auto *live = dynamic_cast<Fl_Check_Button *>(find_control(*modal, "Live preview"));
-        auto *notice = dynamic_cast<Fl_Check_Button *>(find_control(*modal,
-            "I acknowledge passive capture of the selected game window"));
-        auto *preview = dynamic_cast<editor::CalibrationPreview *>(find_control(*modal, "Calibration preview"));
-        auto *status = dynamic_cast<Fl_Multiline_Output *>(find_control(*modal, "Capture / live match status"));
+        auto *notice = dynamic_cast<Fl_Check_Button *>(
+            find_control(*modal, "I acknowledge passive capture of the selected game window"));
+        auto *preview =
+            dynamic_cast<editor::CalibrationPreview *>(find_control(*modal, "Calibration preview"));
+        auto *status = dynamic_cast<Fl_Multiline_Output *>(
+            find_control(*modal, "Capture / live match status"));
         expect(live && notice && preview && status, "identity probe uses the real modal controls");
         if (probe.stage++ == 0) {
           find_control(*modal, "Rescan windows")->do_callback();
-          notice->value(1); notice->do_callback();
+          notice->value(1);
+          notice->do_callback();
           raise_calibration_target(probe.display, probe.window);
-          live->value(1); live->do_callback();
-          expect(live->value() && preview->frame, "identity test begins with available live capture");
+          live->value(1);
+          live->do_callback();
+          expect(live->value() && preview->frame,
+                 "identity test begins with available live capture");
           if (!preview->frame) {
-            find_control(*modal, "&Cancel")->do_callback(); probe.delivered = true; return;
+            find_control(*modal, "&Cancel")->do_callback();
+            probe.delivered = true;
+            return;
           }
           const auto property = XInternAtom(probe.display, "_LAYERC_TEST_CAPTURE_CHURN", False);
           for (unsigned long value = 0; value < 3000; ++value)
-            XChangeProperty(probe.display, probe.window, property, XA_CARDINAL, 32,
-                            PropModeReplace, reinterpret_cast<const unsigned char *>(&value), 1);
+            XChangeProperty(probe.display, probe.window, property, XA_CARDINAL, 32, PropModeReplace,
+                            reinterpret_cast<const unsigned char *>(&value), 1);
           XStoreName(probe.display, probe.window, "Changed calibration identity");
           XSync(probe.display, False);
-          Fl::add_timeout(.5, run, data); return;
+          Fl::add_timeout(.5, run, data);
+          return;
         }
         expect(!live->value() && !notice->value() && !preview->frame &&
                    std::string(status->value()).find("changed identity") != std::string::npos,
                "live identity invalidation clears the frame and requires renewed capture consent");
-        find_control(*modal, "&Cancel")->do_callback(); probe.delivered = true;
+        find_control(*modal, "&Cancel")->do_callback();
+        probe.delivered = true;
       }
     } probe{.display = target.display, .window = target.window};
     Fl::add_timeout(.01, IdentityProbe::run, &probe);
@@ -692,8 +781,10 @@ void calibration_unavailable_and_owned_capture() {
     auto &priority = automation_control<Fl_Input>(app, "Priority");
     priority.value("7");
     priority.do_callback();
-    CalibrationProbe probe; probe.capture = true;
-    probe.display = target.display; probe.window = target.window;
+    CalibrationProbe probe;
+    probe.capture = true;
+    probe.display = target.display;
+    probe.window = target.window;
     Fl::add_timeout(.01, exercise_calibration, &probe);
     visual_control<Fl_Button>(app, "Calibrate...").do_callback();
     Fl::remove_timeout(exercise_calibration, &probe);
@@ -701,7 +792,8 @@ void calibration_unavailable_and_owned_capture() {
     expect(probe.delivered && document.visual() && document.visual()->triggers.size() == 1 &&
                !app.session.has_unsaved_changes(),
            "the accepted calibration is applied and saved");
-    expect(document.automation() && document.automation()->automations.at(0).rules.at(0).priority == 0 &&
+    expect(document.automation() &&
+               document.automation()->automations.at(0).rules.at(0).priority == 0 &&
                editor::EditorAppTestAccess::automation(app)->has_pending() &&
                std::string_view(priority.value()) == "7",
            "saving the calibration leaves the automation text waiting");
@@ -738,13 +830,13 @@ void visual_text_fits_measured_heights() {
   expect(std::string_view(hint.value()).find(capture_route) != std::string_view::npos,
          "the advanced view names this platform's capture route while a display is connected");
   auto *duration = Access::active_duration(app);
-  const auto duration_name = duration ? editor::accessibility::accessible_name(*duration)
-                                      : std::optional<std::string>{};
+  const auto duration_name =
+      duration ? editor::accessibility::accessible_name(*duration) : std::optional<std::string>{};
   const auto *duration_caption =
       duration ? editor::accessibility::accessible_label(*duration) : nullptr;
   expect(duration_caption && duration_caption->visible_r() &&
-             std::string_view(duration_caption->label()) == "Active (s)" &&
-             duration_name && *duration_name == "Active duration (seconds; 0 = off)",
+             std::string_view(duration_caption->label()) == "Active (s)" && duration_name &&
+             *duration_name == "Active duration (seconds; 0 = off)",
          "Active duration has a short caption and keeps its full spoken name");
   const std::vector<Fl_Multiline_Output *> texts{&summary, &hint};
   struct LineProbe final : Fl_Multiline_Output {
@@ -796,8 +888,7 @@ void visual_text_fits_measured_heights() {
     isolated->do_callback();
     Fl::check();
     expect(isolated->value() == 1 &&
-               std::string_view(hint.value() ? hint.value() : "") != hint_before &&
-               fits(),
+               std::string_view(hint.value() ? hint.value() : "") != hint_before && fits(),
            "isolated visual texts fit after the hint actually changes");
     isolated->value(0);
     isolated->do_callback();
@@ -807,8 +898,7 @@ void visual_text_fits_measured_heights() {
   app.command(editor::EditorCommand::new_profile);
   Fl::check();
   expect(app.session.is_draft(), "the fresh profile is an unsaved draft");
-  expect(hint.value() && hint.value()[0] != '\0',
-         "the fresh-profile hint is present in the draft");
+  expect(hint.value() && hint.value()[0] != '\0', "the fresh-profile hint is present in the draft");
   expect(fits(), "draft visual texts fit in the fresh profile");
   for (auto *output : texts) output->textsize(14);
   app.relayout_main();

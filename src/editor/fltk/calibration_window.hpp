@@ -34,6 +34,7 @@ public:
   int tool{};
   std::function<void(layerc::core::NormalizedRegion)> selected;
   std::function<void(double, double, bool)> painted;
+
 private:
   [[nodiscard]] layerc::core::NormalizedRegion image_bounds() const;
   double start_x_{}, start_y_{};
@@ -42,10 +43,10 @@ private:
 
 // Seeded references load from the editor's owned, possibly unpublished bytes
 // first, then from the verified store.
-[[nodiscard]] std::optional<AcceptedCalibration> run_x11_calibration(
-    const std::filesystem::path &profile_path, CalibrationModel model,
-    const CalibrationAccept &accept,
-    std::span<const layerc::platform::EncodedTemplateAsset> owned = {},
-    Fl_Window *owner = nullptr, EditorAccessibility *accessibility = nullptr);
+[[nodiscard]] std::optional<AcceptedCalibration>
+run_x11_calibration(const std::filesystem::path &profile_path, CalibrationModel model,
+                    const CalibrationAccept &accept,
+                    std::span<const layerc::platform::EncodedTemplateAsset> owned = {},
+                    Fl_Window *owner = nullptr, EditorAccessibility *accessibility = nullptr);
 
 } // namespace layerc::editor

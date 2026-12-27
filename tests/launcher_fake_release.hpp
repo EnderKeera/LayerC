@@ -27,8 +27,7 @@ public:
                                    const std::size_t max_bytes) override {
     ++fetches[std::string(name)];
     const auto found = assets.find(name);
-    if (found == assets.end() || found->second.size() > max_bytes)
-      return std::nullopt;
+    if (found == assets.end() || found->second.size() > max_bytes) return std::nullopt;
     return found->second;
   }
 
@@ -41,10 +40,8 @@ public:
     manifest.sequence = sequence;
     manifest.commit = std::string(40, commit_digit);
     for (const auto &[path, contents] : files) {
-      manifest.files.push_back({.path = path,
-                                .module = "app",
-                                .size = contents.size(),
-                                .sha256 = sha(contents)});
+      manifest.files.push_back(
+          {.path = path, .module = "app", .size = contents.size(), .sha256 = sha(contents)});
       assets[sha(contents)] = contents;
     }
     assets[std::string(launcher::manifest_asset_name)] =
@@ -62,8 +59,7 @@ public:
 // Accepts exactly the signature FakeRelease::publish writes.
 class FakeVerifier final : public launcher::SignatureVerifier {
 public:
-  bool verify(const std::string_view manifest,
-              const std::string_view signature) override {
+  bool verify(const std::string_view manifest, const std::string_view signature) override {
     return signature == "sig:" + sha(manifest);
   }
 };

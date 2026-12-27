@@ -20,22 +20,19 @@ namespace {
 using namespace layerc::core;
 using namespace std::chrono_literals;
 
-const CooldownState &state_of(const std::vector<CooldownState> &states,
-                              const std::string_view id) {
+const CooldownState &state_of(const std::vector<CooldownState> &states, const std::string_view id) {
   for (const auto &state : states)
     if (state.id == id) return state;
   static const CooldownState missing{};
   return missing;
 }
 
-std::optional<TimePoint> active_until(CooldownEngine &engine,
-                                      const std::string_view id,
+std::optional<TimePoint> active_until(CooldownEngine &engine, const std::string_view id,
                                       const TimePoint now) {
   return state_of(engine.snapshot(now), id).active_until;
 }
 
-CooldownDefinition cooldown(std::string id, const Milliseconds duration,
-                            const Milliseconds active,
+CooldownDefinition cooldown(std::string id, const Milliseconds duration, const Milliseconds active,
                             const RetriggerPolicy retrigger = RetriggerPolicy::ignore,
                             const std::uint32_t charges = 1,
                             const RecoveryMode recovery = RecoveryMode::single) {
@@ -69,8 +66,7 @@ void test_cooldown_active_windows() {
   {
     const std::vector definitions{cooldown("dash", 5s, 2s)};
     CooldownEngine engine(definitions);
-    expect(!active_until(engine, "dash", start).has_value(),
-           "no trigger means no active window");
+    expect(!active_until(engine, "dash", start).has_value(), "no trigger means no active window");
     expect(engine.trigger("dash", start), "first trigger is accepted");
     const auto snapshot = engine.snapshot(start);
     expect(state_of(snapshot, "dash").active_until == start + 2s &&
@@ -78,17 +74,14 @@ void test_cooldown_active_windows() {
            "an accepted trigger arms the window for the active duration");
     expect(active_until(engine, "dash", start + 2s - 1ms) == start + 2s,
            "the window stays until its deadline");
-    expect(!engine.trigger("dash", start + 1s),
-           "an ignore retrigger while recharging is rejected");
+    expect(!engine.trigger("dash", start + 1s), "an ignore retrigger while recharging is rejected");
     expect(active_until(engine, "dash", start + 1s) == start + 2s,
            "a rejected trigger never touches the window");
-    expect(!active_until(engine, "dash", start + 2s).has_value(),
-           "exact expiry is inactive");
+    expect(!active_until(engine, "dash", start + 2s).has_value(), "exact expiry is inactive");
   }
 
   {
-    const std::vector definitions{
-        cooldown("dash", 5s, 2s, RetriggerPolicy::restart)};
+    const std::vector definitions{cooldown("dash", 5s, 2s, RetriggerPolicy::restart)};
     CooldownEngine engine(definitions);
     expect(engine.trigger("dash", start), "restart: first trigger");
     expect(engine.trigger("dash", start + 1s), "restart retrigger is accepted");
@@ -97,8 +90,8 @@ void test_cooldown_active_windows() {
   }
 
   {
-    const std::vector definitions{cooldown("dash", 5s, 2s, RetriggerPolicy::ignore,
-                                           3, RecoveryMode::parallel)};
+    const std::vector definitions{
+        cooldown("dash", 5s, 2s, RetriggerPolicy::ignore, 3, RecoveryMode::parallel)};
     CooldownEngine engine(definitions);
     expect(engine.trigger("dash", start) && engine.trigger("dash", start + 1s),
            "two charges are accepted");
@@ -122,16 +115,14 @@ void test_cooldown_active_windows() {
   {
     const std::vector definitions{cooldown("dash", 5s, 0ms)};
     CooldownEngine engine(definitions);
-    expect(engine.trigger("dash", start) &&
-               !active_until(engine, "dash", start).has_value(),
+    expect(engine.trigger("dash", start) && !active_until(engine, "dash", start).has_value(),
            "a zero active duration never arms");
   }
 
   {
     const std::vector definitions{cooldown("a", 5s, 2s), cooldown("b", 5s, 3s),
                                   cooldown("c", 5s, 4s)};
-    const std::vector groups{
-        group("chain", CooldownGroupMode::trigger_propagation, {"a", "b"})};
+    const std::vector groups{group("chain", CooldownGroupMode::trigger_propagation, {"a", "b"})};
     CooldownEngine engine(definitions, groups);
     const auto triggered = engine.trigger_with_propagation("a", start, 7);
     expect(triggered.size() == 2, "propagation accepts both members");
@@ -142,8 +133,7 @@ void test_cooldown_active_windows() {
            "each accepted propagated ID arms its own duration");
     expect(engine.trigger_with_propagation("b", start + 1s, 7).empty(),
            "one root origin triggers each owner once");
-    expect(active_until(engine, "b", start + 1s) == start + 3s,
-           "a claimed origin does not re-arm");
+    expect(active_until(engine, "b", start + 1s) == start + 3s, "a claimed origin does not re-arm");
     (void)engine.reduce("a", 1s, false, start + 1s);
     expect(active_until(engine, "a", start + 1s) == start + 2s,
            "reduction does not alter activity");
@@ -151,8 +141,7 @@ void test_cooldown_active_windows() {
 
   {
     const std::vector definitions{cooldown("a", 5s, 2s), cooldown("b", 5s, 3s)};
-    const std::vector groups{
-        group("pool", CooldownGroupMode::shared_pool, {"a", "b"})};
+    const std::vector groups{group("pool", CooldownGroupMode::shared_pool, {"a", "b"})};
     CooldownEngine engine(definitions, groups);
     expect(engine.trigger("a", start), "pooled member trigger");
     auto snapshot = engine.snapshot(start);
@@ -167,8 +156,7 @@ void test_cooldown_active_windows() {
            "a pool reset clears every member's window");
     const auto members = engine.trigger_group("pool", start + 1s);
     snapshot = engine.snapshot(start + 1s);
-    expect(members.size() == 2 &&
-               state_of(snapshot, "a").active_until == start + 3s &&
+    expect(members.size() == 2 && state_of(snapshot, "a").active_until == start + 3s &&
                state_of(snapshot, "b").active_until == start + 4s,
            "triggering the pool arms every member");
     expect(engine.reset_group("pool"), "group reset");
@@ -234,8 +222,8 @@ void test_cooldown_active_windows() {
     state.next_charge_at = start + 2'901ms;
     const CooldownDefinition dash = cooldown("dash", 5s, 0ms);
     expect(cooldown_status_text(dash, state, start) == "dash  3.0s  [1]" &&
-               cooldown_status_value(state, start) == "3.0s  [1]" &&
-               format_tenths(0ms) == "0.0s" && format_tenths(1ms) == "0.1s",
+               cooldown_status_value(state, start) == "3.0s  [1]" && format_tenths(0ms) == "0.0s" &&
+               format_tenths(1ms) == "0.1s",
            "status text bytes are unchanged");
   }
 }
@@ -257,8 +245,7 @@ void test_cooldown_active_session_and_diff() {
   AutomationRule rule;
   rule.id = "press";
   rule.event = AutomationEventKind::input_pressed;
-  rule.actions.push_back(
-      {.kind = AutomationActionKind::trigger_cooldown, .target = "dash"});
+  rule.actions.push_back({.kind = AutomationActionKind::trigger_cooldown, .target = "dash"});
   automation.automations.push_back(
       {.id = "auto", .name = "Auto", .enabled = true, .rules = {rule}});
 
@@ -271,10 +258,8 @@ void test_cooldown_active_session_and_diff() {
                           .fields = {}};
   {
     AutomationSession overflow(profile);
-    (void)overflow.start(accept_automation(automation, profile), {}, start,
-                         nullptr, false);
-    expect(!overflow.process(pressed, nullptr),
-           "an unrepresentable active window commits nothing");
+    (void)overflow.start(accept_automation(automation, profile), {}, start, nullptr, false);
+    expect(!overflow.process(pressed, nullptr), "an unrepresentable active window commits nothing");
     const auto after_overflow = overflow.snapshot(edge);
     expect(cooldown_ready(after_overflow.front()) &&
                after_overflow.front().available_charges == 1 &&
@@ -282,14 +267,12 @@ void test_cooldown_active_session_and_diff() {
            "session admission rejects the whole batch on active overflow");
   }
   AutomationSession session(profile);
-  (void)session.start(accept_automation(automation, profile), {}, start,
-                      nullptr, false);
+  (void)session.start(accept_automation(automation, profile), {}, start, nullptr, false);
   pressed.timestamp = start + 1s;
   pressed.origin_token = 42;
   (void)session.process(pressed, nullptr);
   const auto armed = session.snapshot(start + 1s);
-  expect(!cooldown_ready(armed.front()) &&
-             armed.front().active_until == start + 2s,
+  expect(!cooldown_ready(armed.front()) && armed.front().active_until == start + 2s,
          "an automation trigger arms the active window");
   expect(session.presentation_snapshot() != nullptr,
          "a running session exposes its presentation snapshot");

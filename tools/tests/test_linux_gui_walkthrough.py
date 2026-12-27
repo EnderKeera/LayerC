@@ -1,4 +1,5 @@
 """Target selection regressions; no display, process or store access."""
+
 import sys
 import unittest
 from pathlib import Path
@@ -13,8 +14,7 @@ from walkthrough import DAEMON, STATUS, Failure, Walk  # noqa: E402
 class ProfileRows(Walk):
     def __init__(self, labels: list[str]) -> None:
         self.tree = [{"role": "list", "name": "Profiles", "depth": 2}]
-        self.tree += [{"role": "list item", "name": label, "depth": 3}
-                      for label in labels]
+        self.tree += [{"role": "list item", "name": label, "depth": 3} for label in labels]
 
     def nodes(self, tree: object = None) -> list[dict[str, Any]]:
         return self.tree
@@ -73,8 +73,10 @@ class WalkthroughSelectionTests(unittest.TestCase):
 
     def test_other_lists_are_not_profile_candidates(self) -> None:
         rows = ProfileRows(["Fixture"])
-        rows.tree += [{"role": "list", "name": "Other", "depth": 2},
-                      {"role": "list item", "name": "Fixture", "depth": 3}]
+        rows.tree += [
+            {"role": "list", "name": "Other", "depth": 2},
+            {"role": "list item", "name": "Fixture", "depth": 3},
+        ]
         self.assertEqual(rows.row_of("Fixture"), 0)
 
     def test_same_name_copy_requires_the_original_id(self) -> None:
@@ -89,11 +91,16 @@ class TaskWindowTests(unittest.TestCase):
     def test_detected_tasks_uses_the_dialog_title_not_a_list_or_old_title(self) -> None:
         walk = ProfileRows([])
         self.assertTrue(walk.window_open(TASKS, [{"depth": 1, "name": "Detected tasks — LayerE"}]))
-        self.assertFalse(walk.window_open(TASKS, [
-            {"depth": 1, "name": "Detected Tasks — LayerE"},
-            {"depth": 2, "name": "Detected tasks — LayerE"},
-            {"depth": 2, "name": "Detected tasks"},
-        ]))
+        self.assertFalse(
+            walk.window_open(
+                TASKS,
+                [
+                    {"depth": 1, "name": "Detected Tasks — LayerE"},
+                    {"depth": 2, "name": "Detected tasks — LayerE"},
+                    {"depth": 2, "name": "Detected tasks"},
+                ],
+            )
+        )
 
 
 class SameNameTests(unittest.TestCase):
@@ -101,8 +108,12 @@ class SameNameTests(unittest.TestCase):
         walk = ProfileRows([])
         main = {"role": "button", "name": "Position on window", "depth": 3}
         dialog = {"role": "button", "name": "Position on window", "depth": 2}
-        nodes = [{"role": "frame", "name": "Fixture — LayerE", "depth": 1}, main,
-                 {"role": "frame", "name": TASKS, "depth": 1}, dialog]
+        nodes = [
+            {"role": "frame", "name": "Fixture — LayerE", "depth": 1},
+            main,
+            {"role": "frame", "name": TASKS, "depth": 1},
+            dialog,
+        ]
         found = Walk.find(walk, "button", "Position on window", walk.in_window(TASKS, nodes))
         self.assertIs(found, dialog)
         with self.assertRaises(Failure):
@@ -114,13 +125,21 @@ class PlacementFrameTests(unittest.TestCase):
     bounds = [1058, 233, 345, 160]
     game = {"width": 1100, "height": 650}
 
-    def inspect(self, *, region: list[int], runs: bool = False,
-                rgb: list[int] | None = None) -> dict[str, Any]:
+    def inspect(
+        self, *, region: list[int], runs: bool = False, rgb: list[int] | None = None
+    ) -> dict[str, Any]:
         if runs:
             if region == [1230, 233, 1, 160]:
-                return {"runs": [[233, 246, "ffffff"], [247, 247, "6e6e6e"],
-                                 [248, 301, "ffffff"], [302, 302, "6e6e6e"],
-                                 [303, 336, "ffffff"], [337, 378, "50bac8"]]}
+                return {
+                    "runs": [
+                        [233, 246, "ffffff"],
+                        [247, 247, "6e6e6e"],
+                        [248, 301, "ffffff"],
+                        [302, 302, "6e6e6e"],
+                        [303, 336, "ffffff"],
+                        [337, 378, "50bac8"],
+                    ]
+                }
             self.assertEqual(region, [1183, 247, 1, 146])
             return {"runs": [[247, 302, "6e6e6e"], [303, 336, "ffffff"]]}
         self.assertEqual(rgb, [110, 110, 110])
@@ -128,8 +147,7 @@ class PlacementFrameTests(unittest.TestCase):
         return {"count": 94, "meanX": 1229.5}
 
     def test_placement_uses_the_painted_frame_above_the_actual_size_bar(self) -> None:
-        self.assertEqual(placement_frame(self.inspect, self.bounds, self.game),
-                         (1183, 247, 94, 56))
+        self.assertEqual(placement_frame(self.inspect, self.bounds, self.game), (1183, 247, 94, 56))
 
     def test_placement_refuses_a_missing_or_mismatched_frame(self) -> None:
         with self.assertRaisesRegex(AssertionError, "top edge"):
@@ -150,14 +168,29 @@ class ScrollingWindow(Walk):
     def nodes(self) -> list[dict[str, Any]]:
         def content(role: str, name: str, y: int) -> dict[str, Any]:
             top = 30 + y - self.offset
-            return {"role": role, "name": name, "showing": 30 <= top < 530,
-                    "extents": [200, top, 100, 28]}
+            return {
+                "role": role,
+                "name": name,
+                "showing": 30 <= top < 530,
+                "extents": [200, top, 100, 28],
+            }
 
         strip = self.strip_y - (self.offset if self.strip_scrolls else 0)
-        return [{"role": "scroll bar", "name": "", "showing": True, "extents": [860, 30, 14, 500]},
-                content("entry", "Profile name", 40), content("check box", "Show text", 700),
-                *({"role": "text", "name": name, "showing": self.strip_showing, "text": name,
-                   "extents": [x, strip, 400, 28]} for x, name in ((10, STATUS), (420, DAEMON)))]
+        return [
+            {"role": "scroll bar", "name": "", "showing": True, "extents": [860, 30, 14, 500]},
+            content("entry", "Profile name", 40),
+            content("check box", "Show text", 700),
+            *(
+                {
+                    "role": "text",
+                    "name": name,
+                    "showing": self.strip_showing,
+                    "text": name,
+                    "extents": [x, strip, 400, 28],
+                }
+                for x, name in ((10, STATUS), (420, DAEMON))
+            ),
+        ]
 
     def act(self, op: str, label: str, **args: Any) -> None:
         self.actions.append((op, label, args))
@@ -173,7 +206,9 @@ class StatusStripTests(unittest.TestCase):
         strip = walk.status_strip(walk.nodes())
         end = walk.scroll_to_end("layout")
         self.assertEqual(walk.offset, walk.end)
-        self.assertEqual(walk.actions[0], ("scroll", "layout-scroll-0", {"x": 867, "y": 280, "steps": 10}))
+        self.assertEqual(
+            walk.actions[0], ("scroll", "layout-scroll-0", {"x": 867, "y": 280, "steps": 10})
+        )
         self.assertIsNone(walk.shown("entry", "Profile name", end))
         self.assertIsNotNone(walk.shown("check box", "Show text", end))
         self.assertEqual(walk.status_strip(end), strip)
@@ -187,7 +222,7 @@ class StatusStripTests(unittest.TestCase):
         self.assertFalse(walk.content_scrolls(walk.nodes()[1:]))
 
     def test_content_without_an_end_fails_after_bounded_scrolling(self) -> None:
-        walk = ScrollingWindow(end=10 ** 6)
+        walk = ScrollingWindow(end=10**6)
         with self.assertRaisesRegex(Failure, "did not reach the end"):
             walk.scroll_to_end("layout")
         self.assertEqual(len(walk.actions), 9)
@@ -242,8 +277,14 @@ class PlacedEditor(Walk):
 
     @staticmethod
     def place(x: int, y: int, width: int, height: int) -> dict[str, Any]:
-        return {"name": "LayerE", "x": x, "y": y, "width": width, "height": height,
-                "frame": [1, 1, 20, 5]}
+        return {
+            "name": "LayerE",
+            "x": x,
+            "y": y,
+            "width": width,
+            "height": height,
+            "frame": [1, 1, 20, 5],
+        }
 
     def capture(self, name: str) -> dict[str, Any]:
         self.shot = {"screen": [1920, 1000], "windows": [self.places[self.advanced]]}
@@ -259,8 +300,9 @@ class PlacedEditor(Walk):
     def until(self, predicate: Any, description: str, seconds: float = 0.0) -> Any:
         return super().until(predicate, description, seconds)
 
-    def editor_settles(self, wanted: Any, description: str, label: str,
-                       attempts: int = 1) -> dict[str, Any]:
+    def editor_settles(
+        self, wanted: Any, description: str, label: str, attempts: int = 1
+    ) -> dict[str, Any]:
         return super().editor_settles(wanted, description, label, attempts)
 
 
@@ -275,10 +317,13 @@ class AdvancedRoundTripTests(unittest.TestCase):
 
     def test_a_window_that_gets_shorter_fails(self) -> None:
         with self.assertRaisesRegex(Failure, "did not keep the window's height"):
-            PlacedEditor(self.basic, PlacedEditor.place(20, 20, 1400, 900)).advanced_round_trip("trip")
+            PlacedEditor(self.basic, PlacedEditor.place(20, 20, 1400, 900)).advanced_round_trip(
+                "trip"
+            )
 
     def test_controls_that_do_not_follow_the_setting_fail(self) -> None:
         for stuck, reason in ((True, "still shown"), (False, "not shown")):
+
             class StuckEditor(PlacedEditor):
                 def nodes(self, showing: bool = stuck) -> list[dict[str, Any]]:
                     return [{"role": "button", "name": "Add mouse", "showing": showing}]
@@ -288,8 +333,9 @@ class AdvancedRoundTripTests(unittest.TestCase):
 
     def test_old_geometry_can_arrive_before_each_resize(self) -> None:
         class SlowEditor(PlacedEditor):
-            def editor_settles(self, wanted: Any, description: str, label: str,
-                               attempts: int = 2) -> dict[str, Any]:
+            def editor_settles(
+                self, wanted: Any, description: str, label: str, attempts: int = 2
+            ) -> dict[str, Any]:
                 self.stale = True
                 return super().editor_settles(wanted, description, label, attempts)
 
@@ -305,7 +351,9 @@ class AdvancedRoundTripTests(unittest.TestCase):
     def test_a_title_bar_above_the_screen_fails(self) -> None:
         # The client area alone fits the screen exactly.
         with self.assertRaisesRegex(Failure, "title bar"):
-            PlacedEditor(self.basic, PlacedEditor.place(20, 0, 1400, 1000)).advanced_round_trip("trip")
+            PlacedEditor(self.basic, PlacedEditor.place(20, 0, 1400, 1000)).advanced_round_trip(
+                "trip"
+            )
 
     def test_a_window_that_stays_tall_or_moves_fails(self) -> None:
         for left in (self.advanced, PlacedEditor.place(20, 45, 1400, 937)):
@@ -319,24 +367,34 @@ class AdvancedRoundTripTests(unittest.TestCase):
 
 class ExportSummaryTests(unittest.TestCase):
     def test_import_review_rows_are_destination_labels(self) -> None:
-        dialog = ({"role": "dialog", "name": IMPORT}, [
-            {"role": "check box", "name": "First"},
-            {"role": "label", "name": "first.json — copy"},
-            {"role": "label", "name": "last.json — replace"},
-            {"role": "button", "name": "Cancel"},
-        ])
-        self.assertEqual(reviewed_destinations(dialog),
-                         ["first.json — copy", "last.json — replace"])
+        dialog = (
+            {"role": "dialog", "name": IMPORT},
+            [
+                {"role": "check box", "name": "First"},
+                {"role": "label", "name": "first.json — copy"},
+                {"role": "label", "name": "last.json — replace"},
+                {"role": "button", "name": "Cancel"},
+            ],
+        )
+        self.assertEqual(
+            reviewed_destinations(dialog), ["first.json — copy", "last.json — replace"]
+        )
 
     def test_other_dialogs_have_no_destinations(self) -> None:
-        dialog = ({"role": "dialog", "name": "Delete profile — LayerE"}, [
-            {"role": "label", "name": "first.json — copy"},
-        ])
+        dialog = (
+            {"role": "dialog", "name": "Delete profile — LayerE"},
+            [
+                {"role": "label", "name": "first.json — copy"},
+            ],
+        )
         self.assertEqual(reviewed_destinations(dialog), [])
 
     def test_no_summary_cannot_be_mistaken_for_two_profiles(self) -> None:
         self.assertEqual(reviewed_destinations(None), [])
-        self.assertEqual(reviewed_destinations(({}, [{"role": "label", "name": "Existing profile collision."} ])), [])
+        self.assertEqual(
+            reviewed_destinations(({}, [{"role": "label", "name": "Existing profile collision."}])),
+            [],
+        )
 
 
 if __name__ == "__main__":

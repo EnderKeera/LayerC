@@ -54,13 +54,10 @@ constexpr const char *kSocketInterface = "org.a11y.atspi.Socket";
 constexpr const char *kAccessibleInterface = "org.a11y.atspi.Accessible";
 constexpr const char *kApplicationInterface = "org.a11y.atspi.Application";
 constexpr const char *kCacheInterface = "org.a11y.atspi.Cache";
-constexpr const char *kPropertiesInterface =
-    "org.freedesktop.DBus.Properties";
+constexpr const char *kPropertiesInterface = "org.freedesktop.DBus.Properties";
 constexpr std::uint64_t kDeadlineUsec = 3000000;
 
-inline std::chrono::milliseconds ms(const long value) {
-  return std::chrono::milliseconds{value};
-}
+inline std::chrono::milliseconds ms(const long value) { return std::chrono::milliseconds{value}; }
 
 // --- recorded traffic -----------------------------------------------------
 
@@ -72,9 +69,7 @@ struct Signal {
   std::int32_t detail1{}, detail2{};
   char data{'u'};
 
-  [[nodiscard]] bool is_event() const {
-    return interface.rfind("org.a11y.atspi.Event.", 0) == 0;
-  }
+  [[nodiscard]] bool is_event() const { return interface.rfind("org.a11y.atspi.Event.", 0) == 0; }
   [[nodiscard]] bool is_cache() const { return interface == kCacheInterface; }
 };
 
@@ -134,8 +129,7 @@ public:
       return;
     }
     const char *address = nullptr;
-    if (sd_bus_get_address(bus_, &address) >= 0 && address != nullptr)
-      session_address_ = address;
+    if (sd_bus_get_address(bus_, &address) >= 0 && address != nullptr) session_address_ = address;
     if (!register_objects()) {
       sd_bus_flush_close_unref(bus_);
       bus_ = nullptr;
@@ -161,9 +155,7 @@ public:
 
   [[nodiscard]] bool is_open() const { return ok_; }
   [[nodiscard]] sd_bus *bus() const { return bus_; }
-  [[nodiscard]] const std::string &session_address() const {
-    return session_address_;
-  }
+  [[nodiscard]] const std::string &session_address() const { return session_address_; }
   [[nodiscard]] const std::string &reported_address() const {
     return reported_address_.empty() ? session_address_ : reported_address_;
   }
@@ -174,14 +166,12 @@ public:
     enabled_ = enabled;
     screen_reader_ = screen_reader;
     if (!ok_) return;
-    sd_bus_emit_properties_changed(bus_, kBusPath, kStatusInterface,
-                                   "IsEnabled", "ScreenReaderEnabled", nullptr);
+    sd_bus_emit_properties_changed(bus_, kBusPath, kStatusInterface, "IsEnabled",
+                                   "ScreenReaderEnabled", nullptr);
     sd_bus_flush(bus_);
   }
 
-  void set_reported_address(std::string address) {
-    reported_address_ = std::move(address);
-  }
+  void set_reported_address(std::string address) { reported_address_ = std::move(address); }
 
   // org.a11y.Bus answers GetAddress with a failure rather than an address.
   void set_address_error(const bool failing) { address_error_ = failing; }
@@ -198,12 +188,10 @@ public:
   }
 
   [[nodiscard]] int append_registered_events(sd_bus_message *reply) const {
-    int appended =
-        sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "(ss)");
+    int appended = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, "(ss)");
     for (const auto &listener : registered_) {
       if (appended < 0) break;
-      appended = sd_bus_message_append(reply, "(ss)", listener.bus.c_str(),
-                                       listener.event.c_str());
+      appended = sd_bus_message_append(reply, "(ss)", listener.bus.c_str(), listener.event.c_str());
     }
     if (appended >= 0) appended = sd_bus_message_close_container(reply);
     return appended;
@@ -253,8 +241,7 @@ public:
     sd_bus_message *reply = nullptr;
     int appended = sd_bus_message_new_method_return(held, &reply);
     if (appended >= 0) appended = append_registered_events(reply);
-    if (appended >= 0 &&
-        sd_bus_send(sd_bus_message_get_bus(held), reply, nullptr) < 0)
+    if (appended >= 0 && sd_bus_send(sd_bus_message_get_bus(held), reply, nullptr) < 0)
       appended = -EIO;
     sd_bus_message_unref(reply);
     sd_bus_message_unref(held);
@@ -267,9 +254,7 @@ public:
   void hold_address_replies(const bool hold) { hold_address_ = hold; }
 
   // How many GetAddress requests wait for release_address_replies().
-  [[nodiscard]] std::size_t held_address_requests() const {
-    return held_address_.size();
-  }
+  [[nodiscard]] std::size_t held_address_requests() const { return held_address_.size(); }
 
   // Returns true when the answer must wait for release_address_replies().
   bool hold_address(sd_bus_message *message) {
@@ -288,15 +273,13 @@ public:
       sd_bus_message *reply = nullptr;
       int built = 0;
       if (address_error_)
-        built = sd_bus_message_new_method_errorf(
-            request, &reply, SD_BUS_ERROR_FAILED,
-            "the accessibility bus is unavailable");
+        built = sd_bus_message_new_method_errorf(request, &reply, SD_BUS_ERROR_FAILED,
+                                                 "the accessibility bus is unavailable");
       else
         built = sd_bus_message_new_method_return(request, &reply);
       if (built >= 0 && !address_error_)
         built = sd_bus_message_append(reply, "s", reported_address().c_str());
-      if (built >= 0 &&
-          sd_bus_send(sd_bus_message_get_bus(request), reply, nullptr) < 0)
+      if (built >= 0 && sd_bus_send(sd_bus_message_get_bus(request), reply, nullptr) < 0)
         built = -EIO;
       if (built < 0) answered = false;
       sd_bus_message_unref(reply);
@@ -334,12 +317,9 @@ public:
   }
 
   // A listener appearing after the initial answer, on a chosen bus.
-  void announce_listener(const std::string &event) {
-    announce_listener_from("", event);
-  }
+  void announce_listener(const std::string &event) { announce_listener_from("", event); }
 
-  void announce_listener_from(const std::string &bus,
-                              const std::string &event) {
+  void announce_listener_from(const std::string &bus, const std::string &event) {
     registered_.push_back({bus, event});
     emit_listener("EventListenerRegistered", bus, event);
   }
@@ -351,8 +331,7 @@ public:
   void deregister_listener(const std::string &bus, const std::string &event) {
     std::erase_if(registered_, [&](const Registered &listener) {
       return listener.bus == bus &&
-             (event.empty() || listener.event == event ||
-              atspi::covers(event, listener.event));
+             (event.empty() || listener.event == event || atspi::covers(event, listener.event));
     });
     emit_listener("EventListenerDeregistered", bus, event);
   }
@@ -431,9 +410,8 @@ public:
       return result;
     }
     sd_bus_message *call = nullptr;
-    if (sd_bus_message_new_method_call(bus_, &call, destination.c_str(),
-                                       path.c_str(), interface.c_str(),
-                                       member.c_str()) < 0) {
+    if (sd_bus_message_new_method_call(bus_, &call, destination.c_str(), path.c_str(),
+                                       interface.c_str(), member.c_str()) < 0) {
       result.done = true;
       result.failed = true;
       result.error = "local/new_method_call";
@@ -446,8 +424,7 @@ public:
       result.error = "local/append";
       return result;
     }
-    const int started =
-        sd_bus_call_async(bus_, nullptr, call, on_reply, &result, kDeadlineUsec);
+    const int started = sd_bus_call_async(bus_, nullptr, call, on_reply, &result, kDeadlineUsec);
     sd_bus_message_unref(call);
     if (started < 0) {
       result.done = true;
@@ -463,24 +440,20 @@ public:
     return result;
   }
 
-  CallResult get(const std::string &path, const std::string &interface,
-                 const std::string &member) {
+  CallResult get(const std::string &path, const std::string &interface, const std::string &member) {
     return ask(embed_name_, path, interface, member);
   }
 
   CallResult property(const std::string &path, const std::string &interface,
                       const std::string &name) {
-    return ask(embed_name_, path, kPropertiesInterface, "Get",
-               [&](sd_bus_message *call) {
-                 return sd_bus_message_append(call, "ss", interface.c_str(),
-                                              name.c_str());
-               });
+    return ask(embed_name_, path, kPropertiesInterface, "Get", [&](sd_bus_message *call) {
+      return sd_bus_message_append(call, "ss", interface.c_str(), name.c_str());
+    });
   }
 
   // --- handlers (public: the vtables below call them) ---
 
-  static int on_reply(sd_bus_message *message, void *userdata,
-                      sd_bus_error *error) {
+  static int on_reply(sd_bus_message *message, void *userdata, sd_bus_error *error) {
     auto *result = static_cast<CallResult *>(userdata);
     if (sd_bus_message_is_method_error(message, nullptr)) {
       result->failed = true;
@@ -498,8 +471,7 @@ public:
     return 0;
   }
 
-  static int on_signal(sd_bus_message *message, void *userdata,
-                       sd_bus_error *) {
+  static int on_signal(sd_bus_message *message, void *userdata, sd_bus_error *) {
     static_cast<Harness *>(userdata)->record(message);
     return 1;
   }
@@ -519,12 +491,10 @@ public:
   [[nodiscard]] const std::string &deregistered() const { return deregistered_; }
 
 private:
-  void emit_listener(const char *member, const std::string &bus,
-                     const std::string &event) {
+  void emit_listener(const char *member, const std::string &bus, const std::string &event) {
     if (!ok_) return;
     sd_bus_message *message = nullptr;
-    if (sd_bus_message_new_signal(bus_, &message, kRegistryPath,
-                                  kRegistryInterface, member) < 0)
+    if (sd_bus_message_new_signal(bus_, &message, kRegistryPath, kRegistryInterface, member) < 0)
       return;
     if (sd_bus_message_append(message, "ss", bus.c_str(), event.c_str()) >= 0)
       sd_bus_send(bus_, message, nullptr);
@@ -537,23 +507,21 @@ private:
     // an accessibility registry answers in its place, so only the primary
     // owner result (1) is acceptable.
     if (sd_bus_request_name(bus_, kBusName, 0) != 1) return false;
-    if (sd_bus_add_object_vtable(bus_, &status_slot_, kBusPath,
-                                 kStatusInterface, kStatusVtable, this) < 0)
+    if (sd_bus_add_object_vtable(bus_, &status_slot_, kBusPath, kStatusInterface, kStatusVtable,
+                                 this) < 0)
       return false;
-    if (sd_bus_add_object_vtable(bus_, &address_slot_, kBusPath, kBusInterface,
-                                 kBusVtable, this) < 0)
+    if (sd_bus_add_object_vtable(bus_, &address_slot_, kBusPath, kBusInterface, kBusVtable, this) <
+        0)
       return false;
     if (sd_bus_request_name(bus_, kRegistryName, 0) != 1) return false;
     const std::string root{atspi::kRootPath};
-    if (sd_bus_add_object_vtable(bus_, &socket_slot_, root.c_str(),
-                                 kSocketInterface, kSocketVtable, this) < 0)
+    if (sd_bus_add_object_vtable(bus_, &socket_slot_, root.c_str(), kSocketInterface, kSocketVtable,
+                                 this) < 0)
       return false;
-    if (sd_bus_add_object_vtable(bus_, &registry_slot_, kRegistryPath,
-                                 kRegistryInterface, kRegistryVtable, this) < 0)
+    if (sd_bus_add_object_vtable(bus_, &registry_slot_, kRegistryPath, kRegistryInterface,
+                                 kRegistryVtable, this) < 0)
       return false;
-    if (sd_bus_add_match(bus_, &match_slot_, "type='signal'", on_signal,
-                         this) < 0)
-      return false;
+    if (sd_bus_add_match(bus_, &match_slot_, "type='signal'", on_signal, this) < 0) return false;
     sd_bus_set_method_call_timeout(bus_, kDeadlineUsec);
     return true;
   }
@@ -570,8 +538,7 @@ private:
       const char *previous = nullptr;
       const char *next = nullptr;
       if (sd_bus_message_read(message, "sss", &name, &previous, &next) >= 0)
-        owners_.push_back({name ? name : "", previous ? previous : "",
-                           next ? next : ""});
+        owners_.push_back({name ? name : "", previous ? previous : "", next ? next : ""});
       return;
     }
     Signal signal;
@@ -581,8 +548,7 @@ private:
     signal.member = memb;
     if (signal.is_event()) {
       const char *name = nullptr;
-      if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &name) >= 0 &&
-          name != nullptr)
+      if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &name) >= 0 && name != nullptr)
         signal.name = name;
       std::int32_t first = 0;
       std::int32_t second = 0;
@@ -598,18 +564,14 @@ private:
   static void read_data(sd_bus_message *message, Signal &signal) {
     char type = 0;
     const char *contents = nullptr;
-    if (sd_bus_message_peek_type(message, &type, &contents) <= 0 ||
-        type != SD_BUS_TYPE_VARIANT)
+    if (sd_bus_message_peek_type(message, &type, &contents) <= 0 || type != SD_BUS_TYPE_VARIANT)
       return;
-    if (sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, nullptr) <=
-        0)
-      return;
+    if (sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, nullptr) <= 0) return;
     if (sd_bus_message_peek_type(message, &type, nullptr) > 0) {
       signal.data = type;
       if (type == SD_BUS_TYPE_STRING) {
         const char *text = nullptr;
-        if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &text) >= 0 &&
-            text != nullptr)
+        if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &text) >= 0 && text != nullptr)
           signal.text = text;
       } else if (type == SD_BUS_TYPE_DOUBLE) {
         double value = 0.0;
@@ -620,8 +582,7 @@ private:
         if (sd_bus_message_read_basic(message, SD_BUS_TYPE_INT32, &value) >= 0)
           signal.detail2 = signal.detail2;
       } else if (type == SD_BUS_TYPE_STRUCT) {
-        if (sd_bus_message_enter_container(message, SD_BUS_TYPE_STRUCT, "so") >
-            0) {
+        if (sd_bus_message_enter_container(message, SD_BUS_TYPE_STRUCT, "so") > 0) {
           const char *name = nullptr;
           const char *path = nullptr;
           if (sd_bus_message_read(message, "so", &name, &path) >= 0) {
@@ -688,8 +649,8 @@ public:
       ::dup2(fds[1], STDOUT_FILENO);
       ::close(fds[0]);
       ::close(fds[1]);
-      ::execlp("dbus-daemon", "dbus-daemon", "--session", "--nofork",
-               "--print-address=1", static_cast<char *>(nullptr));
+      ::execlp("dbus-daemon", "dbus-daemon", "--session", "--nofork", "--print-address=1",
+               static_cast<char *>(nullptr));
       ::_exit(127);
     }
     ::close(fds[1]);
@@ -711,9 +672,7 @@ public:
   Daemon(const Daemon &) = delete;
   Daemon &operator=(const Daemon &) = delete;
 
-  [[nodiscard]] bool is_running() const {
-    return pid_ > 0 && !address_.empty();
-  }
+  [[nodiscard]] bool is_running() const { return pid_ > 0 && !address_.empty(); }
   [[nodiscard]] const std::string &address() const { return address_; }
 
   void stop() {
@@ -771,8 +730,7 @@ private:
     if (sd_bus_new(&bus_) < 0 ||
         // A client connection may only own names once it is marked as a bus
         // client; sd_bus_open_user() sets this on the connections it makes.
-        sd_bus_set_bus_client(bus_, 1) < 0 ||
-        sd_bus_set_address(bus_, address.c_str()) < 0 ||
+        sd_bus_set_bus_client(bus_, 1) < 0 || sd_bus_set_address(bus_, address.c_str()) < 0 ||
         sd_bus_start(bus_) < 0) {
       close();
       return;
@@ -782,9 +740,8 @@ private:
       return;
     }
     const std::string root{atspi::kRootPath};
-    if (sd_bus_add_object_vtable(bus_, &socket_slot_, root.c_str(),
-                                 kSocketInterface, kHostSocketVtable,
-                                 &state_) < 0) {
+    if (sd_bus_add_object_vtable(bus_, &socket_slot_, root.c_str(), kSocketInterface,
+                                 kHostSocketVtable, &state_) < 0) {
       close();
       return;
     }
@@ -806,14 +763,11 @@ private:
 [[nodiscard]] std::vector<std::string> reply_strings(sd_bus_message *message);
 [[nodiscard]] std::vector<Reference> reply_references(sd_bus_message *message);
 [[nodiscard]] std::optional<Reference> reply_reference(sd_bus_message *message);
-[[nodiscard]] std::optional<Reference>
-reply_variant_reference(sd_bus_message *message);
+[[nodiscard]] std::optional<Reference> reply_variant_reference(sd_bus_message *message);
 [[nodiscard]] std::size_t reply_relation_kinds(sd_bus_message *message);
 [[nodiscard]] std::size_t reply_cache_items(sd_bus_message *message);
-[[nodiscard]] bool contains(const std::vector<std::string> &values,
-                            const std::string_view wanted);
-[[nodiscard]] bool has_bit(const std::vector<std::uint32_t> &words,
-                           const atspi::State state);
+[[nodiscard]] bool contains(const std::vector<std::string> &values, const std::string_view wanted);
+[[nodiscard]] bool has_bit(const std::vector<std::uint32_t> &words, const atspi::State state);
 
 // --- bus requirements ------------------------------------------------------
 

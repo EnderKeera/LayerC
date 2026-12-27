@@ -25,13 +25,13 @@
 namespace {
 void expect_options_fit(const Fl_Choice &choice) {
   fl_font(choice.textfont(), choice.textsize());
-  const int available = choice.w() - editor::kit::metric(editor::kit::Metric::chevron_zone)
-                        - editor::kit::metric(editor::kit::Metric::swatch_inset);
+  const int available = choice.w() - editor::kit::metric(editor::kit::Metric::chevron_zone) -
+                        editor::kit::metric(editor::kit::Metric::swatch_inset);
   for (int n = 0; n < choice.size(); ++n) {
     if (const char *option = choice.text(n))
       if (!expect(available >= fl_width(option) - 0.5, "every option fits beside its chevron"))
-        std::fprintf(stderr, "%s: %s needs %.1f, available %d\n",
-                     choice.label(), option, fl_width(option), available);
+        std::fprintf(stderr, "%s: %s needs %.1f, available %d\n", choice.label(), option,
+                     fl_width(option), available);
   }
 }
 } // namespace
@@ -46,7 +46,8 @@ void automation_window_measured_layout() {
   Fl::check();
   auto *win = Access::automation_window(app);
   if (!expect(win != nullptr && Access::automation(app)->shown() && win->visible_r(),
-              "the automation window shows")) return;
+              "the automation window shows"))
+    return;
   // The page group is the measured AutomationContent: the group whose direct
   // children include the view choice.
   Fl_Group *content = nullptr;
@@ -64,7 +65,8 @@ void automation_window_measured_layout() {
     for (int i = 0; i < group->children(); ++i) find(group->child(i)->as_group());
   };
   find(win->as_group());
-  if (!expect(content != nullptr && view != nullptr, "the automation content group is found")) return;
+  if (!expect(content != nullptr && view != nullptr, "the automation content group is found"))
+    return;
   auto *layout = dynamic_cast<editor::kit::DialogContent *>(content);
   if (!expect(layout != nullptr, "the view provides measured dialog content")) return;
   const auto check_measurement = [&] {
@@ -77,10 +79,13 @@ void automation_window_measured_layout() {
     const int height = layout->height_for(width);
     expect(width > 0 && height > 0 && layout->minimum_width() == width &&
                layout->height_for(width) == height && view->x() == original + 1 &&
-               Fl::focus() == focus, "measurement is stable and leaves controls and focus untouched");
+               Fl::focus() == focus,
+           "measurement is stable and leaves controls and focus untouched");
     view->position(original, view->y());
   };
-  struct Rect { int x, y, w, h; };
+  struct Rect {
+    int x, y, w, h;
+  };
   const auto rects_overlap = [](const Rect &a, const Rect &b) {
     return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   };
@@ -101,9 +106,10 @@ void automation_window_measured_layout() {
             child->x() + child->w() > group->x() + group->w() ||
             child->y() + child->h() > group->y() + group->h()) {
           inside_ok = false;
-          std::fprintf(stderr, "outside parent (%s): \"%s\" at %d,%d %dx%d in group at %d,%d %dx%d\n",
-                       tag, child->label() ? child->label() : "", child->x(), child->y(),
-                       child->w(), child->h(), group->x(), group->y(), group->w(), group->h());
+          std::fprintf(stderr,
+                       "outside parent (%s): \"%s\" at %d,%d %dx%d in group at %d,%d %dx%d\n", tag,
+                       child->label() ? child->label() : "", child->x(), child->y(), child->w(),
+                       child->h(), group->x(), group->y(), group->w(), group->h());
         }
         if (child->x() < content->x() || child->y() < content->y() ||
             child->x() + child->w() > content->x() + content->w() ||
@@ -149,9 +155,9 @@ void automation_window_measured_layout() {
     Fl::check();
     check_measurement();
     expect(Access::automation(app)->shown() && win->visible_r(), "automation window stays shown");
-    check(v == 1 ? "automation simulation view: measured siblings do not overlap and stay inside"
-        : v == 2 ? "automation advanced view: measured siblings do not overlap and stay inside"
-                 : "automation live view: measured siblings do not overlap and stay inside");
+    check(v == 1   ? "automation simulation view: measured siblings do not overlap and stay inside"
+          : v == 2 ? "automation advanced view: measured siblings do not overlap and stay inside"
+                   : "automation live view: measured siblings do not overlap and stay inside");
   }
   Access::automation(app)->hide();
   Access::window(app).hide();
@@ -168,7 +174,9 @@ void main_window_three_slots() {
   // fltk_kit_metrics_tests edges() checks), so compare stored x/y directly.
   const auto abs_x = [](const Fl_Widget *widget) { return widget->x(); };
   const auto abs_y = [](const Fl_Widget *widget) { return widget->y(); };
-  struct Rect { int x, y, w, h; };
+  struct Rect {
+    int x, y, w, h;
+  };
   const auto rects_overlap = [](const Rect &a, const Rect &b) {
     return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   };
@@ -195,7 +203,10 @@ void main_window_three_slots() {
           const Rect ra{abs_x(wa), abs_y(wa), wa->w(), wa->h()};
           for (auto *wb : pages[b].second) {
             const Rect rb{abs_x(wb), abs_y(wb), wb->w(), wb->h()};
-            if (rects_overlap(ra, rb)) { overlap = true; break; }
+            if (rects_overlap(ra, rb)) {
+              overlap = true;
+              break;
+            }
           }
           if (overlap) break;
         }
@@ -205,7 +216,8 @@ void main_window_three_slots() {
                      editor::kit::metric(editor::kit::Metric::sidebar_max) +
                      editor::kit::metric(editor::kit::Metric::slot_min) * 3 +
                      editor::kit::metric(editor::kit::Metric::margin) * 4 +
-                     editor::kit::metric(editor::kit::Metric::gap_main) * 4 + editor::kit::scaled(100);
+                     editor::kit::metric(editor::kit::Metric::gap_main) * 4 +
+                     editor::kit::scaled(100);
   window.size(wide_w, editor::kit::scaled(800));
   Fl::check();
   expect(Access::preview(app) != nullptr && Access::preview(app)->visible_r(),
@@ -213,8 +225,7 @@ void main_window_three_slots() {
   editor::EditorAppTestAccess::show_page(app, Access::cooldown_tab(app));
   auto *visual_group = Access::visual(app)->group();
   auto *visual_summary = visual_group->children() > 0 ? visual_group->child(0) : nullptr;
-  expect(visual_summary != nullptr &&
-             abs_x(Access::cooldown_name(app)) < abs_x(visual_summary) &&
+  expect(visual_summary != nullptr && abs_x(Access::cooldown_name(app)) < abs_x(visual_summary) &&
              abs_x(visual_summary) < abs_x(Access::panel_name(app)),
          "the three slots run cooldown, visual, panel left to right");
   bool inside = true;
@@ -226,10 +237,12 @@ void main_window_three_slots() {
           abs_x(widget) + widget->w() > abs_x(page) + page->w() ||
           abs_y(widget) + widget->h() > abs_y(page) + page->h()) {
         inside = false;
-        std::fprintf(stderr, "outside extent: pageIndex %d page \"%s\" widget \"%s\" at %d,%d %dx%d page at %d,%d %dx%d\n",
+        std::fprintf(stderr,
+                     "outside extent: pageIndex %d page \"%s\" widget \"%s\" at %d,%d %dx%d page "
+                     "at %d,%d %dx%d\n",
                      i, page->label() ? page->label() : "", widget->label() ? widget->label() : "",
-                     abs_x(widget), abs_y(widget), widget->w(), widget->h(), abs_x(page), abs_y(page),
-                     page->w(), page->h());
+                     abs_x(widget), abs_y(widget), widget->w(), widget->h(), abs_x(page),
+                     abs_y(page), page->w(), page->h());
       }
     }
   }
@@ -241,7 +254,8 @@ void main_window_three_slots() {
   window.size(editor::kit::scaled(1030), window.h());
   Fl::check();
   auto *binding = Access::binding_output(app);
-  expect(binding && binding->visible_r() && binding->w() >= editor::kit::scaled(editor::binding_field_floor),
+  expect(binding && binding->visible_r() &&
+             binding->w() >= editor::kit::scaled(editor::binding_field_floor),
          "hidden HID capture leaves the binding readable in the compact layout");
   window.size(wide_w, window.h());
   app.set_advanced_shown(true);
@@ -254,8 +268,7 @@ void main_window_three_slots() {
          "the status strip stays under the scrolling content, at the window's bottom");
   const auto lists_show_three_rows = [&](const char *message) {
     const auto three_rows = [](Fl_Widget *list) {
-      if (list == nullptr)
-        return false;
+      if (list == nullptr) return false;
       int lw = 0, lh = 0;
       list->measure_label(lw, lh);
       return list->h() >= 3 * lh;
@@ -280,8 +293,7 @@ void main_window_three_slots() {
       const bool list = dynamic_cast<Fl_Browser_ *>(widget) != nullptr;
       auto *sub = list ? nullptr : widget->as_group();
       if (sub != nullptr)
-        for (int i = 0; i < sub->children(); ++i)
-          walk(sub->child(i));
+        for (int i = 0; i < sub->children(); ++i) walk(sub->child(i));
       const Rect rect{widget->x(), widget->y(), widget->w(), widget->h()};
       std::optional<Rect> drawn;
       if (const auto *caption = dynamic_cast<editor::kit::RowLabel *>(widget)) {
@@ -307,25 +319,19 @@ void main_window_three_slots() {
       }
       if (sub == nullptr || drawn) entries.push_back(Entry{widget, drawn, rect});
     };
-    for (int i = 0; i < content->children(); ++i)
-      walk(content->child(i));
+    for (int i = 0; i < content->children(); ++i) walk(content->child(i));
     const auto related = [](Fl_Widget *a, Fl_Widget *b) {
       for (Fl_Widget *p = b; p != nullptr; p = p->parent())
-        if (p == a)
-          return true;
+        if (p == a) return true;
       for (Fl_Widget *p = a; p != nullptr; p = p->parent())
-        if (p == b)
-          return true;
+        if (p == b) return true;
       return false;
     };
     for (const auto &entry : entries) {
-      if (!clear)
-        break;
-      if (!entry.label)
-        continue;
+      if (!clear) break;
+      if (!entry.label) continue;
       for (const auto &other : entries) {
-        if (&other == &entry || related(entry.widget, other.widget))
-          continue;
+        if (&other == &entry || related(entry.widget, other.widget)) continue;
         if (rects_overlap(*entry.label, other.rect) ||
             (other.label && rects_overlap(*entry.label, *other.label))) {
           clear = false;
@@ -343,10 +349,9 @@ void main_window_three_slots() {
     using editor::kit::Metric;
     using editor::kit::metric;
     using editor::kit::scaled;
-    const int opening = editor::main_three_slot_width(metric(Metric::margin),
-                                                      metric(Metric::sidebar_max),
-                                                      metric(Metric::gap_main),
-                                                      scaled(editor::main_opening_slot_width));
+    const int opening = editor::main_three_slot_width(
+        metric(Metric::margin), metric(Metric::sidebar_max), metric(Metric::gap_main),
+        scaled(editor::main_opening_slot_width));
     // Exercise a 1080p client synchronously, before a smaller test desktop
     // can clamp the window. Leave room for decorations and the taskbar.
     window.size(opening, 1000);
@@ -367,9 +372,9 @@ void main_window_three_slots() {
       expect(field->visible_r() && !field->readonly() &&
                  field->w() >= metric(Metric::color_hex_width),
              "each colour keeps a visible editable hex field");
-    expect(fill->y() == background->y() && border->y() == text->y() &&
-               fill->x() == border->x() && background->x() == text->x() &&
-               background->x() > fill->x() && border->y() == fill->y() + metric(Metric::row_pitch),
+    expect(fill->y() == background->y() && border->y() == text->y() && fill->x() == border->x() &&
+               background->x() == text->x() && background->x() > fill->x() &&
+               border->y() == fill->y() + metric(Metric::row_pitch),
            "the four colour edits form two ordered pairs");
     expect(Access::panels(app)->h() >= 2 * metric(Metric::list_row) &&
                Access::panels(app)->h() < 3 * metric(Metric::list_row) &&
@@ -390,9 +395,10 @@ void main_window_three_slots() {
   int laid_bottom = 0;
   for (int index = 0; index < content->children(); ++index) {
     const Fl_Widget *child = content->child(index);
-    if (!child->visible() || child == &content->scrollbar || child == &content->hscrollbar) continue;
-    laid_bottom = std::max(laid_bottom, child->y() + child->h() -
-                                            (content->y() - content->yposition()));
+    if (!child->visible() || child == &content->scrollbar || child == &content->hscrollbar)
+      continue;
+    laid_bottom =
+        std::max(laid_bottom, child->y() + child->h() - (content->y() - content->yposition()));
   }
   expect(content->xposition() >= 0 && content->yposition() >= 0,
          "relayout leaves the scroll positions non-negative");
@@ -402,7 +408,8 @@ void main_window_three_slots() {
     const Fl_Widget *marker = content->children() > 0 ? content->child(0) : nullptr;
     expect(marker != nullptr && marker->w() == 1 &&
                marker->h() == std::max(content->h(), editor::layout_main_window(app)) &&
-               marker->box() == FL_NO_BOX && (marker->label() == nullptr || *marker->label() == '\0') &&
+               marker->box() == FL_NO_BOX &&
+               (marker->label() == nullptr || *marker->label() == '\0') &&
                marker->x() == content->x() - content->xposition() &&
                marker->y() == content->y() - content->yposition(),
            "the scroll origin marker sits at the content origin after relayout");
@@ -434,26 +441,27 @@ void main_window_three_slots() {
     else
       content->position(0, 0);
     Fl::check();
-    const int inner_bottom = content->y() + content->h() -
-                             (content->hscrollbar.visible() ? content->hscrollbar.h() : 0);
-    expect(last->visible_r() && last->y() >= content->y() &&
-               last->y() + last->h() <= inner_bottom,
+    const int inner_bottom =
+        content->y() + content->h() - (content->hscrollbar.visible() ? content->hscrollbar.h() : 0);
+    expect(last->visible_r() && last->y() >= content->y() && last->y() + last->h() <= inner_bottom,
            "Show bar text is in view at 1200x800, after scrolling when the screen is short");
     expect(outcome->y() == strip_y, "scrolling never moves the status strip");
   }
-  window.size(editor::kit::metric(editor::kit::Metric::preview_from) - editor::kit::scaled(50), editor::kit::scaled(800));
+  window.size(editor::kit::metric(editor::kit::Metric::preview_from) - editor::kit::scaled(50),
+              editor::kit::scaled(800));
   Fl::check();
   expect(Access::preview(app) == nullptr || !Access::preview(app)->visible_r(),
          "the preview hides at 900 px wide");
   editor::EditorAppTestAccess::show_page(app, Access::panel_tab(app));
   Fl_Widget *position_button = Access::position_button(app);
   auto *panel_group = Access::panel_tab(app);
-  expect(position_button != nullptr && position_button->visible_r() &&
-             panel_group->contains(position_button) &&
-             abs_x(position_button) >= abs_x(panel_group) && abs_y(position_button) >= abs_y(panel_group) &&
-             abs_x(position_button) + position_button->w() <= abs_x(panel_group) + panel_group->w() &&
-             abs_y(position_button) + position_button->h() <= abs_y(panel_group) + panel_group->h(),
-         "Position on window stays inside the panel group at 900 px wide");
+  expect(
+      position_button != nullptr && position_button->visible_r() &&
+          panel_group->contains(position_button) && abs_x(position_button) >= abs_x(panel_group) &&
+          abs_y(position_button) >= abs_y(panel_group) &&
+          abs_x(position_button) + position_button->w() <= abs_x(panel_group) + panel_group->w() &&
+          abs_y(position_button) + position_button->h() <= abs_y(panel_group) + panel_group->h(),
+      "Position on window stays inside the panel group at 900 px wide");
   lists_show_three_rows("cooldown and panel lists each show at least three rows at 900 px wide");
   label_rects_clear("no visible label overlaps another widget or label at 900 px wide");
   for (const int width : {880, 1000, 1100, 1200}) {
@@ -520,14 +528,13 @@ void list_reason_and_wide_strip() {
     const int vw = window.w();
     const int margin = editor::kit::metric(editor::kit::Metric::margin);
     const int gap_main = editor::kit::metric(editor::kit::Metric::gap_main);
-    const int sidebar_w = std::clamp(vw / 5,
-                                     editor::kit::metric(editor::kit::Metric::sidebar_min),
+    const int sidebar_w = std::clamp(vw / 5, editor::kit::metric(editor::kit::Metric::sidebar_min),
                                      editor::kit::metric(editor::kit::Metric::sidebar_max));
     const int detail_left = margin + sidebar_w + gap_main;
     const int slot_w3 = editor::main_slot_width(vw, margin, detail_left, gap_main);
-    const bool wide = editor::main_layout_wide(vw, slot_w3,
-                                       editor::kit::metric(editor::kit::Metric::preview_from),
-                                       editor::kit::metric(editor::kit::Metric::slot_min));
+    const bool wide = editor::main_layout_wide(
+        vw, slot_w3, editor::kit::metric(editor::kit::Metric::preview_from),
+        editor::kit::metric(editor::kit::Metric::slot_min));
     if (wide)
       expect(Access::preview_strip_height(app) == strip_h,
              "the compact wide launch shows the Actual size strip");
@@ -568,17 +575,15 @@ void list_reason_and_wide_strip() {
     Answer remove_answer("Remove");
     remove->do_callback();
     Fl::check();
-    expect(remove_answer.delivered(),
-           "removing the added cooldown asks for confirmation");
+    expect(remove_answer.delivered(), "removing the added cooldown asks for confirmation");
   }
-  expect(app.session.document().profile().cooldowns.size() == 1 &&
-             list_meets_preview() && reason_beside_list(),
+  expect(app.session.document().profile().cooldowns.size() == 1 && list_meets_preview() &&
+             reason_beside_list(),
          "the reason returns under Remove at one cooldown");
   expect(preview && preview->visible_r() && preview->h() >= 2 * strip_h,
          "the wide preview holds twice the Actual size strip");
   auto *position = Access::position_button(app);
-  expect(position && position->visible_r(),
-         "position controls stay visible in the wide layout");
+  expect(position && position->visible_r(), "position controls stay visible in the wide layout");
   window.hide();
 }
 
@@ -647,7 +652,8 @@ struct MainWindow {
     int x = 0, y = 0, w = 0, h = 0;
     Fl::screen_work_area(x, y, w, h, window.screen_num());
     const int side = std::max(0, window.decorated_w() - window.w()) / 2;
-    const int height = std::min(room(), std::max(full_height(), scaled(editor::main_client_min_height)));
+    const int height =
+        std::min(room(), std::max(full_height(), scaled(editor::main_client_min_height)));
     window.resize(x + w - side - window.w(), y + h - side - height, window.w(), height);
     return bounds();
   }
@@ -694,7 +700,8 @@ void press(Fl_Window &window, const char letter, const int modifiers) {
   char *const text = Fl::e_text;
   // FLTK swaps the letter's case in place for its second try.
   char typed[]{letter, '\0'};
-  Fl::e_keysym = Fl::e_original_keysym = letter >= 'A' && letter <= 'Z' ? letter - 'A' + 'a' : letter;
+  Fl::e_keysym = Fl::e_original_keysym =
+      letter >= 'A' && letter <= 'Z' ? letter - 'A' + 'a' : letter;
   Fl::e_state = modifiers;
   Fl::e_text = typed;
   Fl::e_length = 1;
@@ -741,8 +748,7 @@ void strip_tooltip_follows_the_message() {
   expect(Fl_Tooltip::current() == strip && tip() == "Second message",
          "the same message again leaves the tooltip and its text alone");
   main.app.report(StatusKind::information, "C:\\Users\\me@corp");
-  expect(tip() == "C:\\Users\\me@@corp" &&
-             std::string_view(strip->value()) == "C:\\Users\\me@corp",
+  expect(tip() == "C:\\Users\\me@@corp" && std::string_view(strip->value()) == "C:\\Users\\me@corp",
          "the tooltip escapes '@' for FLTK while the value keeps the message as it is");
   Fl_Tooltip::current(nullptr);
 }
@@ -753,7 +759,8 @@ void tooltips_survive_a_new_reason() {
   editor::accessibility::describe_with_tooltip(button, "First reason");
   const char *const shown = button.tooltip();
   Fl_Tooltip::current(&button);
-  if (!expect(Fl_Tooltip::current() == &button, "the button's tooltip can be the current one")) return;
+  if (!expect(Fl_Tooltip::current() == &button, "the button's tooltip can be the current one"))
+    return;
   editor::accessibility::describe_with_tooltip(button, "First reason");
   expect(button.tooltip() == shown && Fl_Tooltip::current() == &button,
          "the same reason again keeps the text the open tooltip points at");
@@ -967,7 +974,8 @@ void restored_window_fits_what_changed_while_maximized() {
       std::cout << "Not applicable: the work area leaves advanced settings no more height\n";
       return;
     }
-    if (!expect(restored.h >= needed, "a restored window shows what was added while it was maximized"))
+    if (!expect(restored.h >= needed,
+                "a restored window shows what was added while it was maximized"))
       std::cerr << (opened_maximized ? "opened maximized: " : "maximized later: ") << chosen
                 << " became " << restored << ", needs " << needed << '\n';
     main.app.set_advanced_shown(false);
@@ -1049,7 +1057,8 @@ void text_size_cycles_return_the_window() {
   for (int round = 1; round <= 2; ++round) {
     (void)at(115);
     const Bounds large = at(130);
-    expect(!roomy || pixels(large.x) < first_left, "larger text moves the window back onto the screen");
+    expect(!roomy || pixels(large.x) < first_left,
+           "larger text moves the window back onto the screen");
     (void)at(100);
     returned("the first text size puts the window back");
   }
@@ -1097,7 +1106,8 @@ void text_size_cycle_returns_the_shortcuts_window() {
     const int first = dialog->h();
     if (height_at(130) >= first)
       std::cout << "Not applicable: the shortcuts fit this screen at 130 %\n";
-    expect(height_at(100) == first, "the shortcuts window gets back the height larger text cost it");
+    expect(height_at(100) == first,
+           "the shortcuts window gets back the height larger text cost it");
   });
   editor::show_shortcuts_dialog(main.window);
   expect(ok.delivered(), "OK closes the shortcuts window");
@@ -1155,9 +1165,10 @@ void plain_letters_are_not_access_keys() {
                            static_cast<Fl_Widget *>(Access::advanced_button(main.app))}) {
     // FLTK tries an unused letter again in the other case, so both cases of a
     // label's letter count: "Add coo&ldown" and "&Show text".
-    for (const auto &[letter, modifiers] :
-         {std::pair{'l', 0}, std::pair{'L', FL_SHIFT}, std::pair{'s', 0}, std::pair{'S', FL_SHIFT}}) {
-      if (!expect(focus->take_focus() && Fl::focus() == focus, "the control takes the focus")) return;
+    for (const auto &[letter, modifiers] : {std::pair{'l', 0}, std::pair{'L', FL_SHIFT},
+                                            std::pair{'s', 0}, std::pair{'S', FL_SHIFT}}) {
+      if (!expect(focus->take_focus() && Fl::focus() == focus, "the control takes the focus"))
+        return;
       const auto before = profile();
       press(main.window, letter, modifiers);
       expect(profile() == before,
@@ -1233,7 +1244,8 @@ void missing_application_lets_advanced_close() {
   expect(app.session.document().profile().name != "Draft",
          "a draft without an application does not take the edit");
   app.set_advanced_shown(false);
-  expect(!app.advanced_shown(), "the missing application, always shown, lets advanced settings close");
+  expect(!app.advanced_shown(),
+         "the missing application, always shown, lets advanced settings close");
   app.set_advanced_shown(true);
   type(*Access::fill(app), "zzz");
   app.set_advanced_shown(false);
@@ -1407,7 +1419,9 @@ void scale_change_restores_minimum_window() {
   } restore{window.screen_num(), Fl::screen_scale(window.screen_num())};
   const int floor_w = editor::kit::scaled(editor::main_client_min_width);
   const int floor_h = editor::kit::scaled(editor::main_client_min_height);
-  struct Area { int x{}, y{}, w{}, h{}; };
+  struct Area {
+    int x{}, y{}, w{}, h{};
+  };
   const auto work_area = [&] {
     Area area;
     Fl::screen_work_area(area.x, area.y, area.w, area.h, restore.screen);
@@ -1447,7 +1461,8 @@ void scale_change_restores_minimum_window() {
            std::string(what) + ": the window grows back to its minimum size (" +
                std::to_string(window.w()) + "x" + std::to_string(window.h()) + ", floor " +
                std::to_string(range_w) + "x" + std::to_string(range_h) + ", stacked rows " +
-               std::to_string(window.stacked_height()) + " of " + std::to_string(available_h) + ")");
+               std::to_string(window.stacked_height()) + " of " + std::to_string(available_h) +
+               ")");
     expect(window.w() <= available_w + 1 && window.h() <= available_h + 1,
            std::string(what) + ": the window stays within the work area");
     return area;
@@ -1455,8 +1470,9 @@ void scale_change_restores_minimum_window() {
 
   // Leave the 880 x 560 floor room, then leave it less than its width.
   const auto start = work_area();
-  const float roomy = restore.scale * std::min(static_cast<float>(start.w) / (1.25F * static_cast<float>(floor_w)),
-                                               static_cast<float>(start.h) / (1.35F * static_cast<float>(floor_h)));
+  const float roomy =
+      restore.scale * std::min(static_cast<float>(start.w) / (1.25F * static_cast<float>(floor_w)),
+                               static_cast<float>(start.h) / (1.35F * static_cast<float>(floor_h)));
   const auto roomy_area = regrows_at(roomy == restore.scale ? roomy * 0.9F : roomy, "roomy screen");
   if (!expect(roomy_area.w > floor_w && roomy_area.h > floor_h && window.w() >= floor_w &&
                   window.h() >= floor_h,

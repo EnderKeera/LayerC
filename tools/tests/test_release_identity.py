@@ -20,8 +20,11 @@ BUILD_ACTION = ROOT / ".github" / "actions" / "build-package" / "action.yml"
 
 def job_text(name: str) -> str:
     text = WORKFLOW.read_text(encoding="utf-8")
-    match = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)",
-                      text, flags=re.MULTILINE | re.DOTALL)
+    match = re.search(
+        rf"^  {re.escape(name)}:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)",
+        text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
     assert match, f"release.yml has no {name} job"
     return match.group(1)
 
@@ -32,15 +35,23 @@ class ReleaseIdentityTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
 
-    def tree(self, version="2.8.0", prerelease="", kind=None, title=None,
-             entry_version=None, channel="rolling"):
+    def tree(
+        self,
+        version="2.8.0",
+        prerelease="",
+        kind=None,
+        title=None,
+        entry_version=None,
+        channel="rolling",
+    ):
         name = f"{version}-{prerelease}" if prerelease else version
         kind = kind or ("development" if prerelease else "stable")
         (self.root / "CMakeLists.txt").write_text(
             f"project(LayerC VERSION {version} LANGUAGES C CXX)\n"
             f'set(LAYERC_PRERELEASE "{prerelease}")\n'
             f'set(LAYERC_UPDATE_CHANNEL "{channel}" CACHE STRING "tag")\n',
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         for relative in subject._METAINFO:
             path = self.root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -48,9 +59,12 @@ class ReleaseIdentityTests(unittest.TestCase):
                 "<component><releases>"
                 f'<release version="{entry_version or version}" type="{kind}"/>'
                 '<release version="2.7.2" type="stable"/>'
-                "</releases></component>", encoding="utf-8")
+                "</releases></component>",
+                encoding="utf-8",
+            )
         (self.root / subject._NOTES).write_text(
-            f"# LayerC {title or name}\n\nNotes.\n", encoding="utf-8")
+            f"# LayerC {title or name}\n\nNotes.\n", encoding="utf-8"
+        )
 
     def check(self, tag):
         return subject.check_release(self.root, tag, "rolling")
@@ -61,18 +75,26 @@ class ReleaseIdentityTests(unittest.TestCase):
 
     def test_final_release_moves_the_feed(self):
         self.tree()
-        self.assertEqual(self.check("v2.8.0").outputs(),
-                         "name=2.8.0\nprerelease=false\nsequence=2008000\n")
+        self.assertEqual(
+            self.check("v2.8.0").outputs(), "name=2.8.0\nprerelease=false\nsequence=2008000\n"
+        )
 
     def test_preview_is_a_prerelease(self):
         self.tree(prerelease="preview.1")
-        self.assertEqual(self.check("v2.8.0-preview.1").outputs(),
-                         "name=2.8.0-preview.1\nprerelease=true\nsequence=2008000\n")
+        self.assertEqual(
+            self.check("v2.8.0-preview.1").outputs(),
+            "name=2.8.0-preview.1\nprerelease=true\nsequence=2008000\n",
+        )
 
     def test_the_tag_must_be_the_declared_name(self):
         self.tree(prerelease="preview.2")
-        for tag in ("v2.8.0", "v2.8.0-preview.1", "v2.8.0-preview.20",
-                    "2.8.0-preview.2", "v2.8.0-preview.2\n"):
+        for tag in (
+            "v2.8.0",
+            "v2.8.0-preview.1",
+            "v2.8.0-preview.20",
+            "2.8.0-preview.2",
+            "v2.8.0-preview.2\n",
+        ):
             with self.subTest(tag=tag):
                 self.refuse(tag, "is not version 2.8.0-preview.2")
 
@@ -122,23 +144,31 @@ class ReleaseIdentityTests(unittest.TestCase):
         self.tree(prerelease="preview.1")
         output = self.root / "output"
         output.write_bytes(b"earlier=1\n")
-        command = [sys.executable, str(MODULE_PATH), "--root", str(self.root),
-                   "--channel", "rolling", "--output", str(output), "--tag"]
+        command = [
+            sys.executable,
+            str(MODULE_PATH),
+            "--root",
+            str(self.root),
+            "--channel",
+            "rolling",
+            "--output",
+            str(output),
+            "--tag",
+        ]
         refused = subprocess.run([*command, "v2.8.0"], capture_output=True, text=True)
         self.assertEqual(refused.returncode, 1)
         self.assertIn("::error::tag v2.8.0", refused.stdout)
         self.assertEqual(output.read_bytes(), b"earlier=1\n")
-        passed = subprocess.run([*command, "v2.8.0-preview.1"], capture_output=True,
-                                text=True)
+        passed = subprocess.run([*command, "v2.8.0-preview.1"], capture_output=True, text=True)
         self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
-        self.assertEqual(output.read_bytes(),
-                         b"earlier=1\nname=2.8.0-preview.1\nprerelease=true\n"
-                         b"sequence=2008000\n")
+        self.assertEqual(
+            output.read_bytes(),
+            b"earlier=1\nname=2.8.0-preview.1\nprerelease=true\nsequence=2008000\n",
+        )
 
     def test_this_tree_is_releasable(self):
         identity = subject.declared_identity(ROOT)
-        self.assertEqual(
-            subject.check_release(ROOT, f"v{identity.name}", "rolling"), identity)
+        self.assertEqual(subject.check_release(ROOT, f"v{identity.name}", "rolling"), identity)
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
@@ -154,10 +184,13 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
     def test_the_signing_key_and_feed_stay_in_the_guarded_jobs(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        self.assertEqual(text.count("secrets.LAYERC_UPDATE_SIGNING_KEY"),
-                         job_text("sign-update").count("secrets.LAYERC_UPDATE_SIGNING_KEY"))
-        self.assertEqual(text.count("gh release upload"),
-                         job_text("publish-update").count("gh release upload"))
+        self.assertEqual(
+            text.count("secrets.LAYERC_UPDATE_SIGNING_KEY"),
+            job_text("sign-update").count("secrets.LAYERC_UPDATE_SIGNING_KEY"),
+        )
+        self.assertEqual(
+            text.count("gh release upload"), job_text("publish-update").count("gh release upload")
+        )
 
     def test_only_the_signing_job_uses_the_approval_environment(self):
         text = WORKFLOW.read_text(encoding="utf-8")
@@ -187,10 +220,12 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
     def test_the_release_is_marked_from_the_checked_identity(self):
         self.assertIn("tools/release_identity.py", job_text("version"))
-        self.assertIn("prerelease: ${{ needs.version.outputs.prerelease == 'true' }}",
-                      job_text("publish"))
-        self.assertIn("make_latest: ${{ needs.version.outputs.prerelease == 'false' }}",
-                      job_text("publish"))
+        self.assertIn(
+            "prerelease: ${{ needs.version.outputs.prerelease == 'true' }}", job_text("publish")
+        )
+        self.assertIn(
+            "make_latest: ${{ needs.version.outputs.prerelease == 'false' }}", job_text("publish")
+        )
 
 
 if __name__ == "__main__":

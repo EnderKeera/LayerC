@@ -69,8 +69,7 @@ struct EditorAccessibility::Impl {
   }
 };
 
-EditorAccessibility::EditorAccessibility(EditorApp &app)
-    : impl_(std::make_unique<Impl>(app)) {}
+EditorAccessibility::EditorAccessibility(EditorApp &app) : impl_(std::make_unique<Impl>(app)) {}
 EditorAccessibility::~EditorAccessibility() = default;
 
 AccessibilityStatus EditorAccessibility::status() const {

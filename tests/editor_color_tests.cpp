@@ -25,13 +25,10 @@ bool near(const double first, const double second, const double tolerance = 1e-9
 } // namespace
 
 void editor_color_contracts() {
-  expect(near(rgb_contrast_ratio(0x000000, 0xFFFFFF), 21.0),
-         "black on white is the maximum 21:1");
-  expect(near(rgb_contrast_ratio(0xDDBC17, 0x1F1F1F),
-              rgb_contrast_ratio(0x1F1F1F, 0xDDBC17)),
+  expect(near(rgb_contrast_ratio(0x000000, 0xFFFFFF), 21.0), "black on white is the maximum 21:1");
+  expect(near(rgb_contrast_ratio(0xDDBC17, 0x1F1F1F), rgb_contrast_ratio(0x1F1F1F, 0xDDBC17)),
          "the ratio is symmetric");
-  expect(near(rgb_contrast_ratio(0x4B7BEC, 0x4B7BEC), 1.0),
-         "a color against itself is 1:1");
+  expect(near(rgb_contrast_ratio(0x4B7BEC, 0x4B7BEC), 1.0), "a color against itself is 1:1");
 
   expect(near(rgb_hue_degrees(0x000000), 0.0) && near(rgb_hue_degrees(0x808080), 0.0) &&
              near(rgb_hue_degrees(0xFFFFFF), 0.0),
@@ -54,12 +51,25 @@ void editor_color_contracts() {
     };
     const double x = 1.0 - std::abs(std::fmod(sector, 2.0) - 1.0);
     double r{}, g{}, b{};
-    if (sector < 1.0) { r = 1; g = x; }
-    else if (sector < 2.0) { r = x; g = 1; }
-    else if (sector < 3.0) { g = 1; b = x; }
-    else if (sector < 4.0) { g = x; b = 1; }
-    else if (sector < 5.0) { r = x; b = 1; }
-    else { r = 1; b = x; }
+    if (sector < 1.0) {
+      r = 1;
+      g = x;
+    } else if (sector < 2.0) {
+      r = x;
+      g = 1;
+    } else if (sector < 3.0) {
+      g = 1;
+      b = x;
+    } else if (sector < 4.0) {
+      g = x;
+      b = 1;
+    } else if (sector < 5.0) {
+      r = x;
+      b = 1;
+    } else {
+      r = 1;
+      b = x;
+    }
     return (channel(r) << 16U) | (channel(g) << 8U) | channel(b);
   };
   for (const double inside : {44.0, -44.0}) {

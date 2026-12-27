@@ -69,9 +69,9 @@ struct WindowScan {
 // policy: every specified identity field must hold (byte-exact executable
 // path), the active window wins, and a previous window breaks background
 // ties so losing focus does not change an existing session's target.
-[[nodiscard]] const WindowSnapshot *
-match_window(const WindowScan &scan, const layerc::core::GameMatch &match,
-             std::uint64_t previous_window = 0);
+[[nodiscard]] const WindowSnapshot *match_window(const WindowScan &scan,
+                                                 const layerc::core::GameMatch &match,
+                                                 std::uint64_t previous_window = 0);
 
 // Resolved /proc/<pid>/exe for PIDs owned by the effective UID (root may read
 // any). Empty for every other case — the caller degrades to title/class.
@@ -108,17 +108,15 @@ struct MonitorScan {
 
 // Mean of the horizontal and vertical DPI, clamped; unknown physical size
 // (0 mm) yields the baseline.
-[[nodiscard]] int dpi_from_geometry(int width, int height, int mm_width,
-                                   int mm_height) noexcept;
+[[nodiscard]] int dpi_from_geometry(int width, int height, int mm_width, int mm_height) noexcept;
 
 // Largest-overlap monitor wins; the primary, then the first monitor, break
 // ties. An empty scan yields the baseline.
-[[nodiscard]] int monitor_dpi_for_rect(const MonitorScan &scan, int x, int y,
-                                      int width, int height) noexcept;
+[[nodiscard]] int monitor_dpi_for_rect(const MonitorScan &scan, int x, int y, int width,
+                                       int height) noexcept;
 
 // The largest-overlap monitor itself (same tie rules); nullptr when empty.
-[[nodiscard]] const Monitor *monitor_for_rect(const MonitorScan &scan, int x,
-                                              int y, int width,
+[[nodiscard]] const Monitor *monitor_for_rect(const MonitorScan &scan, int x, int y, int width,
                                               int height) noexcept;
 
 [[nodiscard]] int scaled_pixels(int value, int dpi) noexcept;
@@ -145,8 +143,7 @@ struct OverlayBar {
   bool operator==(const OverlayBar &) const = default;
 };
 
-[[nodiscard]] OverlayBar overlay_bar_from_presentation(
-    const layerc::core::ItemPresentation &item);
+[[nodiscard]] OverlayBar overlay_bar_from_presentation(const layerc::core::ItemPresentation &item);
 
 // Everything one overlay needs for one paint: the game window it is anchored
 // to (global coordinates), the panel, its bars and the monitor scale.
@@ -202,14 +199,12 @@ inline constexpr int overlay_font_dip = 13;
 // has always used (background, border, bar fills or item outlines, centred
 // labels; text only when the panel shows it). An empty or degenerate panel
 // yields zero-sized bounds and no ops.
-[[nodiscard]] OverlayDisplayList
-build_overlay_display_list(const OverlayFrame &frame);
+[[nodiscard]] OverlayDisplayList build_overlay_display_list(const OverlayFrame &frame);
 
 // Byte-stable JSON for one display list (core json::append_* only):
 // {"x":..,"y":..,"width":..,"height":..,"ops":[{"op":"fill"|"stroke"|"text",
 // "x":..,"y":..,"width":..,"height":..,"color":"#RRGGBB"[,"text":..,
 // "fontPx":..]}]}
-void append_overlay_display_list_json(std::string &out,
-                                      const OverlayDisplayList &list);
+void append_overlay_display_list_json(std::string &out, const OverlayDisplayList &list);
 
 } // namespace layerc::platform

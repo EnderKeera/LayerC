@@ -141,7 +141,8 @@ std::optional<Text> text_of(const Fl_Input_ &field, Advances advances) {
         text.runs.push_back({glyph.offset, glyph.end, {left + begin, line.top, 1, height}});
       } else {
         const double after = widths[index];
-        text.runs.push_back({glyph.offset, glyph.end,
+        text.runs.push_back({glyph.offset,
+                             glyph.end,
                              {left + begin, line.top, std::max(after - begin, 1.0), height}});
       }
     }

@@ -23,8 +23,10 @@ AutomationControls::Extent AutomationControls::place(const int x, const int y, c
   const int gap = kit::metric(kit::Metric::gap_dialog);
   const int control_h = kit::metric(kit::Metric::control_height);
   RowFlow flow(x, y, width, commit);
-  if (current_view == 0 && !basic_splits(width)) basic_columns(flow, true);
-  else flow.label_column({view, preset});
+  if (current_view == 0 && !basic_splits(width))
+    basic_columns(flow, true);
+  else
+    flow.label_column({view, preset});
   flow.row_with_buttons(view, {});
   flow.row_with_buttons(preset, {{create, 0}, {remove, 0}});
   place_reason(flow, create_reason);
@@ -32,10 +34,14 @@ AutomationControls::Extent AutomationControls::place(const int x, const int y, c
   const int top = flow.y();
   const auto view_layout = [&](const bool apply_layout) {
     switch (current_view) {
-    case 1: return place_simulation(x, top, width, apply_layout);
-    case 2: return place_advanced(x, top, width, apply_layout);
-    case 3: return place_live(x, top, width, apply_layout);
-    default: return place_basic(x, top, width, apply_layout);
+    case 1:
+      return place_simulation(x, top, width, apply_layout);
+    case 2:
+      return place_advanced(x, top, width, apply_layout);
+    case 3:
+      return place_live(x, top, width, apply_layout);
+    default:
+      return place_basic(x, top, width, apply_layout);
     }
   };
   const auto extent = view_layout(false);
@@ -84,15 +90,17 @@ bool AutomationControls::basic_splits(const int width) const {
   const int left_w = kit::metric(kit::Metric::slot_min);
   RowFlow probe(0, 0, left_w, false);
   place_basic_fields(probe, 0, false, false);
-  return width >= left_w + kit::metric(kit::Metric::gap_main) +
-                      std::max(left_w, probe.required_width());
+  return width >=
+         left_w + kit::metric(kit::Metric::gap_main) + std::max(left_w, probe.required_width());
 }
 
 // Every row of one column shares its label widths, so the fields line up. The
 // view's own two rows join them where nothing stands between.
 void AutomationControls::basic_columns(RowFlow &flow, const bool with_view) const {
-  if (with_view) flow.label_column({view, preset, name, palette, rule_id, source, action, value});
-  else flow.label_column({name, palette, rule_id, source, action, value});
+  if (with_view)
+    flow.label_column({view, preset, name, palette, rule_id, source, action, value});
+  else
+    flow.label_column({name, palette, rule_id, source, action, value});
   flow.right_labels({event, priority, target});
 }
 
@@ -185,16 +193,15 @@ void AutomationControls::place_state() const {
   // it, so the place comes from where the text is, and goes back the same way.
   // Before the first layout the area has no size, so there is no place to keep.
   const int first = state_scroll->y() + top;
-  const int seen = state_scroll->h() <= 0
-      ? 0
-      : std::clamp(first - state->y(), 0, std::max(0, top + tall - state_scroll->h()));
+  const int seen = state_scroll->h() <= 0 ? 0
+                                          : std::clamp(first - state->y(), 0,
+                                                       std::max(0, top + tall - state_scroll->h()));
   state_scroll->scroll_to(0, seen - top);
   state->resize(state_scroll->x() + gap, first - seen, width, tall);
   state_scroll->redraw();
 }
 
-AutomationControls::Extent AutomationControls::place_live(const int x, const int y,
-                                                          const int width,
+AutomationControls::Extent AutomationControls::place_live(const int x, const int y, const int width,
                                                           const bool commit) const {
   const int gap = kit::metric(kit::Metric::gap_dialog);
   RowFlow flow(x, y, width, commit);

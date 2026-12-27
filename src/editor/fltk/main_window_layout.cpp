@@ -29,9 +29,7 @@ using kit::metric;
 
 namespace {
 
-bool shown(const Fl_Widget *widget) noexcept {
-  return widget != nullptr && widget->visible() != 0;
-}
+bool shown(const Fl_Widget *widget) noexcept { return widget != nullptr && widget->visible() != 0; }
 
 void resize_group(Fl_Group *group, const int x, const int y, const int w, const int h) {
   if (group == nullptr) return;
@@ -84,20 +82,17 @@ struct MainMeasure {
 
   // Without `messages`, the height that no passing error or warning changes.
   // `bar` is the width a vertical scroll bar takes off the right side.
-  [[nodiscard]] static MainMeasure at(EditorApp &app, int width, int bar = 0,
-                                      bool messages = true);
+  [[nodiscard]] static MainMeasure at(EditorApp &app, int width, int bar = 0, bool messages = true);
   // The client height that shows all the content at one client width.
   [[nodiscard]] static int window_height(EditorApp &app, int width);
 };
 
-MainMeasure MainMeasure::at(EditorApp &app, const int width, const int bar,
-                            const bool messages) {
+MainMeasure MainMeasure::at(EditorApp &app, const int width, const int bar, const bool messages) {
   const int margin = metric(Metric::margin);
   const int gap_main = metric(Metric::gap_main);
   const int section_gap = metric(Metric::section_gap);
   MainMeasure m;
-  m.sidebar_w =
-      std::clamp(width / 5, metric(Metric::sidebar_min), metric(Metric::sidebar_max));
+  m.sidebar_w = std::clamp(width / 5, metric(Metric::sidebar_min), metric(Metric::sidebar_max));
   m.detail_left = margin + m.sidebar_w + gap_main;
   m.row_w = width - bar - m.detail_left - margin;
   if (m.row_w <= 0) return m;
@@ -123,8 +118,8 @@ MainMeasure MainMeasure::at(EditorApp &app, const int width, const int bar,
   if (shown(app.visual->group()))
     m.visual_h = measure(m.column_w, [&](RowFlow &f) { app.visual->place(f); });
   if (shown(app.binding_page_->group()))
-    m.bindings_h = section_gap +
-                   measure(m.column_w, [&](RowFlow &f) { app.binding_page_->place(f); });
+    m.bindings_h =
+        section_gap + measure(m.column_w, [&](RowFlow &f) { app.binding_page_->place(f); });
   // The look slot takes the division remainder. Even one pixel can decide
   // whether the colour pairs or the check boxes share a row.
   const int look_w = m.row_w - (m.wide ? 2 : m.two_columns ? 1 : 0) * (m.column_w + gap_main);
@@ -159,22 +154,19 @@ int MainMeasure::window_height(EditorApp &app, const int width) {
   if (!app.status_pane_) return 0;
   const int narrow_w = kit::scaled(main_client_min_width);
   const auto size = at(app, std::max(width, narrow_w));
-  const int sidebar_h =
-      sidebar_height(app.panel_page_->items().minimum_height(size.sidebar_w));
+  const int sidebar_h = sidebar_height(app.panel_page_->items().minimum_height(size.sidebar_w));
   return EditorMenus::bar_height() + app.status_pane_->height_for(width) +
          (width < narrow_w ? Fl::scrollbar_size() : 0) + std::max(size.needed_h, sidebar_h);
 }
 
 int layout_main_window(EditorApp &app) {
   Fl_Scroll *content = app.content;
-  if (content == nullptr || !app.status_pane_)
-    return 0;
+  if (content == nullptr || !app.status_pane_) return 0;
   // The menu strip and the scroll viewport share one body-scaled height, so
   // a body or Text size change keeps the strip and viewport consistent.
   const int window_w = app.window.w();
   const int bar_h = EditorMenus::bar_height();
-  if (app.menus != nullptr)
-    app.menus->bar().resize(0, 0, window_w, bar_h);
+  if (app.menus != nullptr) app.menus->bar().resize(0, 0, window_w, bar_h);
   StatusPane &status = *app.status_pane_;
   const int status_h = status.height_for(window_w);
   status.place(window_w, app.window.h());
@@ -195,8 +187,7 @@ int layout_main_window(EditorApp &app) {
   const int vh = content->h() - (content->w() < narrow_w ? Fl::scrollbar_size() : 0);
   const int track = Fl::scrollbar_size();
   auto size = MainMeasure::at(app, vw);
-  if (size.row_w <= 0)
-    return vh;
+  if (size.row_w <= 0) return vh;
   // The minimum width follows this height, so no passing message may change it.
   app.window.set_stacked_height(bar_h + metric(Metric::status_strip) +
                                 MainMeasure::at(app, narrow_w, 0, false).needed_h);
@@ -233,8 +224,7 @@ int layout_main_window(EditorApp &app) {
   const int list_bottom = settings_top - gap_main;
 
   // As tall as the content, so that scrolling reaches the margin at its end.
-  if (app.scroll_origin_ != nullptr)
-    app.scroll_origin_->resize(ox, oy, 1, content_h);
+  if (app.scroll_origin_ != nullptr) app.scroll_origin_->resize(ox, oy, 1, content_h);
 
   {
     const int x = margin + ox;
@@ -271,9 +261,12 @@ int layout_main_window(EditorApp &app) {
   const int third_w = detail_x + size.row_w - third_x;
   if (app.preview != nullptr) {
     panel.host_position(*content, size.wide ? app.preview : nullptr);
-    for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{app.preview_heading_, app.preview}) {
-      if (size.wide) widget->show();
-      else widget->hide();
+    for (Fl_Widget *widget :
+         std::initializer_list<Fl_Widget *>{app.preview_heading_, app.preview}) {
+      if (size.wide)
+        widget->show();
+      else
+        widget->hide();
     }
     if (size.wide) {
       const int half = third_w / 2;
@@ -408,10 +401,10 @@ EditorWindow::Room EditorWindow::measure_room() {
   room.w = std::max(1, width - frame.left - frame.right);
   room.h = std::max(1, height - frame.top - frame.bottom);
   // Room for three slots even beside the widest sidebar.
-  const int wide_w = std::max(
-      metric(Metric::preview_from),
-      main_three_slot_width(metric(Metric::margin), metric(Metric::sidebar_max),
-                            metric(Metric::gap_main), metric(Metric::slot_min)));
+  const int wide_w =
+      std::max(metric(Metric::preview_from),
+               main_three_slot_width(metric(Metric::margin), metric(Metric::sidebar_max),
+                                     metric(Metric::gap_main), metric(Metric::slot_min)));
   room.min_w = main_minimum_width(kit::scaled(main_client_min_width), stacked_height_, wide_w,
                                   room.w, room.h);
   room.min_h = std::min(room.h, kit::scaled(main_client_min_height));
@@ -452,8 +445,10 @@ void EditorWindow::fit_content(const bool afresh) {
     // Used once the window has its own bounds again. A maximized one that is
     // too short says nothing about them.
     const int needed = MainMeasure::window_height(app_, chosen_.w);
-    if (afresh) wanted_h_ = std::max(chosen_.h, needed);
-    else if (!visible()) wanted_h_ = std::max(wanted_h_, needed);
+    if (afresh)
+      wanted_h_ = std::max(chosen_.h, needed);
+    else if (!visible())
+      wanted_h_ = std::max(wanted_h_, needed);
     fit_restored_ = fit_restored_ || afresh || !visible();
     fitted_screen_ = -1;
     return;
@@ -497,8 +492,7 @@ void EditorWindow::check_viewport(void *data) {
   const bool changed = std::exchange(win.fit_restored_, false);
   if (changed)
     win.wanted_h_ = std::max(
-        win.wanted_h_,
-        MainMeasure::window_height(win.app_, std::max(win.chosen_.w, room.min_w)));
+        win.wanted_h_, MainMeasure::window_height(win.app_, std::max(win.chosen_.w, room.min_w)));
   if (!moved && !kept && room.min_w == fitted_min_w) return;
   // New content only widens a window that is now too narrow. One the user
   // spread over two screens stays as it is.

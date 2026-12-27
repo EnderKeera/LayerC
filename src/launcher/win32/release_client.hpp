@@ -14,8 +14,7 @@ namespace layerc::launcher::win32 {
 class BcryptSignatureVerifier final : public SignatureVerifier {
 public:
   explicit BcryptSignatureVerifier(const P256PublicKey &key) noexcept : key_(key) {}
-  [[nodiscard]] bool verify(std::string_view manifest,
-                            std::string_view der_signature) override;
+  [[nodiscard]] bool verify(std::string_view manifest, std::string_view der_signature) override;
 
 private:
   P256PublicKey key_;
@@ -37,14 +36,13 @@ public:
     std::chrono::milliseconds total{300'000};
   };
 
-  GitHubReleaseSource(std::wstring repository, std::wstring tag,
-                      Timeouts timeouts);
+  GitHubReleaseSource(std::wstring repository, std::wstring tag, Timeouts timeouts);
   ~GitHubReleaseSource() override;
   GitHubReleaseSource(const GitHubReleaseSource &) = delete;
   GitHubReleaseSource &operator=(const GitHubReleaseSource &) = delete;
 
-  [[nodiscard]] std::optional<std::string>
-  fetch(std::string_view asset_name, std::size_t max_bytes) override;
+  [[nodiscard]] std::optional<std::string> fetch(std::string_view asset_name,
+                                                 std::size_t max_bytes) override;
 
   // The last transport failure, for the launcher log ("" after a success).
   [[nodiscard]] const std::string &last_error() const noexcept { return last_error_; }

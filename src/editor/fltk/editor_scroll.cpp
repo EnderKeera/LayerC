@@ -37,8 +37,9 @@ void EditorScroll::follow_focus(void *data) {
   auto *focus = Fl::focus();
   if (self.focus_ && self.focus_->widget() == focus) return;
   self.focus_ = focus ? std::make_unique<Fl_Widget_Tracker>(focus) : nullptr;
-  if (focus && self.contains(focus) && focus != &self &&
-      focus != &self.scrollbar && focus != &self.hscrollbar) self.reveal(*focus);
+  if (focus && self.contains(focus) && focus != &self && focus != &self.scrollbar &&
+      focus != &self.hscrollbar)
+    self.reveal(*focus);
 }
 
 void EditorScroll::reveal(Fl_Widget &widget) {

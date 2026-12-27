@@ -13,11 +13,10 @@ namespace {
 
 // One module file per profile: `<dir>/<profile filename><suffix>` beside a
 // unified store, `<data dir>/<data_name>` in a split store.
-std::filesystem::path
-module_file_path(const std::filesystem::path &profile_path,
-                 const std::string_view unified_directory,
-                 const std::string_view unified_suffix,
-                 const std::string_view data_name) {
+std::filesystem::path module_file_path(const std::filesystem::path &profile_path,
+                                       const std::string_view unified_directory,
+                                       const std::string_view unified_suffix,
+                                       const std::string_view data_name) {
   if (!profile_roots_unified_targets(profile_layout_roots(profile_path))) {
     const auto data = profile_data_directory(profile_path);
     return data.empty() ? data : data / data_name;
@@ -30,8 +29,7 @@ module_file_path(const std::filesystem::path &profile_path,
 
 } // namespace
 
-std::filesystem::path
-profile_data_directory(const std::filesystem::path &profile_path) {
+std::filesystem::path profile_data_directory(const std::filesystem::path &profile_path) {
   const auto roots = profile_layout_roots(profile_path);
   if (profile_roots_unified_targets(roots)) return profile_path.parent_path();
   const auto filename = profile_path.filename();
@@ -39,8 +37,7 @@ profile_data_directory(const std::filesystem::path &profile_path) {
   return roots.data_profiles / profile_path.stem();
 }
 
-std::filesystem::path
-profile_visual_asset_directory(const std::filesystem::path &profile_path) {
+std::filesystem::path profile_visual_asset_directory(const std::filesystem::path &profile_path) {
   if (profile_path.empty()) return {};
   const auto roots = profile_layout_roots(profile_path);
   if (profile_roots_unified_targets(roots))
@@ -56,42 +53,35 @@ unified_visual_asset_directory(const std::filesystem::path &profile_directory) {
 
 std::filesystem::path visual_asset_file(const std::filesystem::path &directory,
                                         const std::string_view sha256) {
-  if (directory.empty() || !layerc::core::is_lowercase_sha256(sha256))
-    return {};
+  if (directory.empty() || !layerc::core::is_lowercase_sha256(sha256)) return {};
   return directory / (std::string(sha256) + ".png");
 }
 
-std::filesystem::path profile_visual_asset_path(
-    const std::filesystem::path &profile_path, const std::string_view sha256) {
-  return visual_asset_file(profile_visual_asset_directory(profile_path),
-                           sha256);
+std::filesystem::path profile_visual_asset_path(const std::filesystem::path &profile_path,
+                                                const std::string_view sha256) {
+  return visual_asset_file(profile_visual_asset_directory(profile_path), sha256);
 }
 
-std::filesystem::path
-module_sidecar_path(const std::filesystem::path &profile_path,
-                    const core::ModuleDescriptor &module) {
+std::filesystem::path module_sidecar_path(const std::filesystem::path &profile_path,
+                                          const core::ModuleDescriptor &module) {
   const std::string name(module.name);
   return module_file_path(profile_path, "_" + name, "", name + ".json");
 }
 
-std::filesystem::path
-visual_sidecar_path(const std::filesystem::path &profile_path) {
+std::filesystem::path visual_sidecar_path(const std::filesystem::path &profile_path) {
   return module_sidecar_path(profile_path, core::VisualModule::descriptor);
 }
 
-std::filesystem::path
-automation_sidecar_path(const std::filesystem::path &profile_path) {
+std::filesystem::path automation_sidecar_path(const std::filesystem::path &profile_path) {
   return module_sidecar_path(profile_path, core::AutomationModule::descriptor);
 }
 
-std::filesystem::path
-automation_state_path(const std::filesystem::path &profile_path) {
+std::filesystem::path automation_state_path(const std::filesystem::path &profile_path) {
   return module_file_path(profile_path, "_state", ".automation-state.json",
                           "automation-state.json");
 }
 
-std::filesystem::path
-companion_sidecar_path(const std::filesystem::path &profile_path) {
+std::filesystem::path companion_sidecar_path(const std::filesystem::path &profile_path) {
   return module_sidecar_path(profile_path, core::CompanionModule::descriptor);
 }
 
@@ -114,9 +104,8 @@ std::string canonical_profile_key(const std::filesystem::path &path) {
   auto encoded = path_to_utf8(normalized.lexically_normal());
   if (!encoded.has_value()) return {};
   // Native separators: keys keep the platform's spelling of the path.
-  std::ranges::replace(
-      *encoded, '/',
-      static_cast<char>(std::filesystem::path::preferred_separator));
+  std::ranges::replace(*encoded, '/',
+                       static_cast<char>(std::filesystem::path::preferred_separator));
   return layerc::core::try_casefold_utf8(*encoded).value_or(std::string{});
 }
 

@@ -14,39 +14,31 @@
 namespace layerc::platform {
 namespace {
 
-HANDLE make_event() {
-  return CreateEventW(nullptr, TRUE, FALSE, nullptr);
-}
+HANDLE make_event() { return CreateEventW(nullptr, TRUE, FALSE, nullptr); }
 
 // The peer is the opposite pipe end: LayerD's server for a client channel and
 // LayerE's client for a server channel.
-[[nodiscard]] bool peer_is_server(
-    const NamedPipeEditorDaemonChannel::Role role) noexcept {
+[[nodiscard]] bool peer_is_server(const NamedPipeEditorDaemonChannel::Role role) noexcept {
   return role == NamedPipeEditorDaemonChannel::Role::client;
 }
 
 } // namespace
 
 bool is_sibling_editor_process(const DWORD process_id) {
-  return process_id != 0 &&
-         is_sibling_process_image(process_id, layerc_editor_image_name);
+  return process_id != 0 && is_sibling_process_image(process_id, layerc_editor_image_name);
 }
 
-bool is_layerc_editor_process(const DWORD process_id,
-                              const DWORD authenticated_editor_id) {
+bool is_layerc_editor_process(const DWORD process_id, const DWORD authenticated_editor_id) {
   if (process_id == 0) return false;
-  if (authenticated_editor_id != 0 && process_id == authenticated_editor_id)
-    return true;
+  if (authenticated_editor_id != 0 && process_id == authenticated_editor_id) return true;
   return is_sibling_editor_process(process_id);
 }
 
-NamedPipeEditorDaemonChannel::NamedPipeEditorDaemonChannel(
-    const Role role, std::wstring pipe_name,
-    const DWORD expected_peer_process_id)
+NamedPipeEditorDaemonChannel::NamedPipeEditorDaemonChannel(const Role role, std::wstring pipe_name,
+                                                           const DWORD expected_peer_process_id)
     : role_(role), pipe_name_(std::move(pipe_name)),
-      expected_peer_process_id_(expected_peer_process_id),
-      connect_event_(make_event()), read_event_(make_event()),
-      write_event_(make_event()) {
+      expected_peer_process_id_(expected_peer_process_id), connect_event_(make_event()),
+      read_event_(make_event()), write_event_(make_event()) {
   connect_overlapped_.hEvent = connect_event_;
   read_overlapped_.hEvent = read_event_;
   write_overlapped_.hEvent = write_event_;
@@ -68,19 +60,17 @@ bool NamedPipeEditorDaemonChannel::create_server_pipe() {
   if (pipe_ != INVALID_HANDLE_VALUE) return true;
   PSECURITY_DESCRIPTOR descriptor{};
   if (ConvertStringSecurityDescriptorToSecurityDescriptorW(
-          L"D:P(A;;GA;;;OW)(A;;GA;;;SY)", SDDL_REVISION_1, &descriptor,
-          nullptr) == FALSE) {
+          L"D:P(A;;GA;;;OW)(A;;GA;;;SY)", SDDL_REVISION_1, &descriptor, nullptr) == FALSE) {
     set_error(GetLastError());
     return false;
   }
   SECURITY_ATTRIBUTES security{.nLength = sizeof(SECURITY_ATTRIBUTES),
                                .lpSecurityDescriptor = descriptor,
                                .bInheritHandle = FALSE};
-  pipe_ = CreateNamedPipeW(
-      pipe_name_.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
-      PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, 1,
-      static_cast<DWORD>(io_buffer_size), static_cast<DWORD>(io_buffer_size),
-      0, &security);
+  pipe_ = CreateNamedPipeW(pipe_name_.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+                           PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, 1,
+                           static_cast<DWORD>(io_buffer_size), static_cast<DWORD>(io_buffer_size),
+                           0, &security);
   LocalFree(descriptor);
   if (pipe_ == INVALID_HANDLE_VALUE) {
     set_error(GetLastError());
@@ -114,12 +104,11 @@ bool NamedPipeEditorDaemonChannel::connect_client() {
   const ULONGLONG now = GetTickCount64();
   if (now < next_client_attempt_) return false;
   next_client_attempt_ = now + 250;
-  pipe_ = CreateFileW(pipe_name_.c_str(), GENERIC_READ | GENERIC_WRITE, 0,
-                      nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+  pipe_ = CreateFileW(pipe_name_.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                      FILE_FLAG_OVERLAPPED, nullptr);
   if (pipe_ == INVALID_HANDLE_VALUE) {
     const DWORD error = GetLastError();
-    if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PIPE_BUSY)
-      set_error(error);
+    if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PIPE_BUSY) set_error(error);
     return false;
   }
   if (!authenticate_peer()) {
@@ -142,55 +131,43 @@ bool NamedPipeEditorDaemonChannel::authenticate_peer() {
   const std::wstring peer = server ? L"server" : L"client";
   switch (std::get<PeerFault>(verified)) {
   case PeerFault::identity:
-    last_error_ = L"Could not identify the " + product + L" live-channel " +
-                  peer + L".";
+    last_error_ = L"Could not identify the " + product + L" live-channel " + peer + L".";
     break;
   case PeerFault::unexpected:
     last_error_ = L"Rejected an unexpected live-channel " + peer + L" process.";
     break;
   case PeerFault::session:
-    last_error_ =
-        L"Rejected a live-channel " + peer + L" from another logon session.";
+    last_error_ = L"Rejected a live-channel " + peer + L" from another logon session.";
     break;
   case PeerFault::authenticate:
-    last_error_ = L"Could not authenticate the " + product +
-                  L" live-channel " + peer + L".";
+    last_error_ = L"Could not authenticate the " + product + L" live-channel " + peer + L".";
     break;
   case PeerFault::untrusted:
-    last_error_ = L"Rejected an untrusted " + product + L" live-channel " +
-                  peer + L".";
+    last_error_ = L"Rejected an untrusted " + product + L" live-channel " + peer + L".";
     break;
   }
   return false;
 }
 
-std::variant<NamedPipeEditorDaemonChannel::VerifiedPeer,
-             NamedPipeEditorDaemonChannel::PeerFault>
+std::variant<NamedPipeEditorDaemonChannel::VerifiedPeer, NamedPipeEditorDaemonChannel::PeerFault>
 NamedPipeEditorDaemonChannel::verify_peer() const {
   const bool server = peer_is_server(role_);
   ULONG peer_pid{};
-  const BOOL identified = server
-      ? GetNamedPipeServerProcessId(pipe_, &peer_pid)
-      : GetNamedPipeClientProcessId(pipe_, &peer_pid);
-  if (identified == FALSE || peer_pid == 0)
-    return PeerFault::identity;
+  const BOOL identified = server ? GetNamedPipeServerProcessId(pipe_, &peer_pid)
+                                 : GetNamedPipeClientProcessId(pipe_, &peer_pid);
+  if (identified == FALSE || peer_pid == 0) return PeerFault::identity;
   if (expected_peer_process_id_ != 0 && peer_pid != expected_peer_process_id_)
     return PeerFault::unexpected;
-  if (!same_session_as_current_process(peer_pid))
-    return PeerFault::session;
-  OwnedHandle peer_process(OpenProcess(
-      PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, peer_pid));
-  if (!peer_process.valid())
-    return PeerFault::authenticate;
+  if (!same_session_as_current_process(peer_pid)) return PeerFault::session;
+  OwnedHandle peer_process(
+      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, peer_pid));
+  if (!peer_process.valid()) return PeerFault::authenticate;
   const bool trusted_user = same_user_as_current_process(peer_process.get());
   const bool trusted_image =
-      expected_peer_process_id_ != 0 ||
-      (server ? is_sibling_process_image(peer_pid, L"layerd.exe")
-              : is_sibling_editor_process(peer_pid));
-  if (!trusted_user || !trusted_image)
-    return PeerFault::untrusted;
-  return VerifiedPeer{
-      peer_pid, std::shared_ptr<void>(peer_process.release(), CloseHandle)};
+      expected_peer_process_id_ != 0 || (server ? is_sibling_process_image(peer_pid, L"layerd.exe")
+                                                : is_sibling_editor_process(peer_pid));
+  if (!trusted_user || !trusted_image) return PeerFault::untrusted;
+  return VerifiedPeer{peer_pid, std::shared_ptr<void>(peer_process.release(), CloseHandle)};
 }
 
 void NamedPipeEditorDaemonChannel::complete_connection() {
@@ -221,8 +198,8 @@ void NamedPipeEditorDaemonChannel::disconnect(const DWORD error) {
     ++connection_epoch_;
     connection_changed_ = true;
   }
-  if (error != ERROR_SUCCESS && error != ERROR_BROKEN_PIPE &&
-      error != ERROR_PIPE_NOT_CONNECTED && error != ERROR_OPERATION_ABORTED)
+  if (error != ERROR_SUCCESS && error != ERROR_BROKEN_PIPE && error != ERROR_PIPE_NOT_CONNECTED &&
+      error != ERROR_OPERATION_ABORTED)
     set_error(error);
 }
 
@@ -247,8 +224,7 @@ void NamedPipeEditorDaemonChannel::close_handles() noexcept {
   }
 }
 
-bool NamedPipeEditorDaemonChannel::send(
-    const layerc::core::LiveMessage &message) {
+bool NamedPipeEditorDaemonChannel::send(const layerc::core::LiveMessage &message) {
   if (!connected_) {
     last_error_ = L"The live channel is not connected.";
     return false;
@@ -256,8 +232,8 @@ bool NamedPipeEditorDaemonChannel::send(
   auto encoded = layerc::core::encode_live_frame(message);
   const auto *frame = std::get_if<std::vector<std::byte>>(&encoded);
   if (frame == nullptr) {
-    last_error_ = layerc::platform::utf8_to_wide(
-        std::get<layerc::core::LiveProtocolError>(encoded).message);
+    last_error_ =
+        layerc::platform::utf8_to_wide(std::get<layerc::core::LiveProtocolError>(encoded).message);
     return false;
   }
   std::size_t queued = active_write_.size();
@@ -283,9 +259,9 @@ void NamedPipeEditorDaemonChannel::continue_write() {
     write_overlapped_ = {};
     write_overlapped_.hEvent = write_event_;
     DWORD written{};
-    const BOOL result = WriteFile(pipe_, active_write_.data(),
-                                  static_cast<DWORD>(active_write_.size()),
-                                  &written, &write_overlapped_);
+    const BOOL result =
+        WriteFile(pipe_, active_write_.data(), static_cast<DWORD>(active_write_.size()), &written,
+                  &write_overlapped_);
     if (result != FALSE) {
       if (written != active_write_.size()) {
         disconnect(ERROR_WRITE_FAULT);
@@ -330,15 +306,13 @@ void NamedPipeEditorDaemonChannel::start_read(
     read_overlapped_.hEvent = read_event_;
     DWORD read{};
     const BOOL result = ReadFile(pipe_, read_buffer_.data(),
-                                 static_cast<DWORD>(read_buffer_.size()), &read,
-                                 &read_overlapped_);
+                                 static_cast<DWORD>(read_buffer_.size()), &read, &read_overlapped_);
     if (result != FALSE) {
       if (read == 0) {
         disconnect(ERROR_BROKEN_PIPE);
         return;
       }
-      queue_decoded(decoder_.push(
-          std::span<const std::byte>(read_buffer_.data(), read)), messages);
+      queue_decoded(decoder_.push(std::span<const std::byte>(read_buffer_.data(), read)), messages);
       continue;
     }
     const DWORD error = GetLastError();
@@ -352,9 +326,7 @@ void NamedPipeEditorDaemonChannel::start_read(
 }
 
 bool NamedPipeEditorDaemonChannel::service_connect() {
-  if (!connect_pending_ ||
-      WaitForSingleObject(connect_event_, 0) != WAIT_OBJECT_0)
-    return true;
+  if (!connect_pending_ || WaitForSingleObject(connect_event_, 0) != WAIT_OBJECT_0) return true;
   DWORD transferred{};
   if (GetOverlappedResult(pipe_, &connect_overlapped_, &transferred, FALSE))
     complete_connection();
@@ -382,31 +354,26 @@ bool NamedPipeEditorDaemonChannel::service_read(
     std::vector<layerc::core::LiveMessageResult> &messages) {
   if (read_pending_ && WaitForSingleObject(read_event_, 0) == WAIT_OBJECT_0) {
     DWORD read{};
-    if (!GetOverlappedResult(pipe_, &read_overlapped_, &read, FALSE) ||
-        read == 0) {
+    if (!GetOverlappedResult(pipe_, &read_overlapped_, &read, FALSE) || read == 0) {
       disconnect(GetLastError());
       return false;
     }
     read_pending_ = false;
-    queue_decoded(decoder_.push(
-        std::span<const std::byte>(read_buffer_.data(), read)), messages);
+    queue_decoded(decoder_.push(std::span<const std::byte>(read_buffer_.data(), read)), messages);
   }
   start_read(messages);
   return connected_;
 }
 
-std::vector<layerc::core::LiveMessageResult>
-NamedPipeEditorDaemonChannel::poll() {
+std::vector<layerc::core::LiveMessageResult> NamedPipeEditorDaemonChannel::poll() {
   const auto epoch = connection_epoch_;
   std::vector<layerc::core::LiveMessageResult> messages;
   drain_messages(messages);
   const auto relisten_server = [&] {
-    if (role_ == Role::server && pipe_ == INVALID_HANDLE_VALUE)
-      (void)create_server_pipe();
+    if (role_ == Role::server && pipe_ == INVALID_HANDLE_VALUE) (void)create_server_pipe();
   };
   relisten_server();
-  if (role_ == Role::client && pipe_ == INVALID_HANDLE_VALUE)
-    (void)connect_client();
+  if (role_ == Role::client && pipe_ == INVALID_HANDLE_VALUE) (void)connect_client();
 
   (void)service_connect();
   if (!connected_) {
@@ -434,19 +401,16 @@ void NamedPipeEditorDaemonChannel::disconnect_peer() noexcept {
   disconnect(ERROR_REVISION_MISMATCH);
 }
 
-void NamedPipeEditorDaemonChannel::reset_connection() noexcept {
-  disconnect(ERROR_SUCCESS);
-}
+void NamedPipeEditorDaemonChannel::reset_connection() noexcept { disconnect(ERROR_SUCCESS); }
 
 std::function<bool()> NamedPipeEditorDaemonChannel::peer_exit_probe() const {
   if (!peer_process_) return {};
-  return [process = peer_process_] {
-    return WaitForSingleObject(process.get(), 0) == WAIT_OBJECT_0;
-  };
+  return
+      [process = peer_process_] { return WaitForSingleObject(process.get(), 0) == WAIT_OBJECT_0; };
 }
 
-std::size_t NamedPipeEditorDaemonChannel::wait_handles(
-    const std::span<HANDLE> output) const noexcept {
+std::size_t
+NamedPipeEditorDaemonChannel::wait_handles(const std::span<HANDLE> output) const noexcept {
   std::size_t count{};
   const auto append = [&](const bool pending, const HANDLE event) {
     if (!pending || event == nullptr || count >= output.size()) return;
@@ -458,8 +422,7 @@ std::size_t NamedPipeEditorDaemonChannel::wait_handles(
   // of stalling; issuing the next overlapped operation resets it.
   const bool read_deferred = connected_ && !read_pending_;
   const bool write_deferred =
-      connected_ && !write_pending_ &&
-      (!active_write_.empty() || !write_queue_.empty());
+      connected_ && !write_pending_ && (!active_write_.empty() || !write_queue_.empty());
   if (read_deferred) SetEvent(read_event_);
   if (write_deferred) SetEvent(write_event_);
   append(connect_pending_, connect_event_);

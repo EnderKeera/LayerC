@@ -20,6 +20,7 @@ public:
   void show_advanced(bool shown);
   void calibrate_task(const TaskCandidate &task);
   void place(RowFlow &flow);
+
 private:
   void ensure_impl();
   struct Impl;

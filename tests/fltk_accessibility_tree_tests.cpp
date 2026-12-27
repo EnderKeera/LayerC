@@ -41,8 +41,8 @@ using layerc::test::expect;
 constexpr int browser_rows = 5843;
 
 bool finite(const a11y::Bounds &bounds) {
-  return std::isfinite(bounds.left) && std::isfinite(bounds.top) &&
-         std::isfinite(bounds.width) && std::isfinite(bounds.height);
+  return std::isfinite(bounds.left) && std::isfinite(bounds.top) && std::isfinite(bounds.width) &&
+         std::isfinite(bounds.height);
 }
 
 struct Fixture {
@@ -201,16 +201,18 @@ void fltk_accessibility_tree_snapshots() {
   const auto slider_id = tree.id_for(fixture.slider);
   const auto list_id = tree.id_for(fixture.list);
   if (!expect(window_id != a11y::no_node && field_id != a11y::no_node &&
-                   button_id != a11y::no_node && slider_id != a11y::no_node &&
-                   list_id != a11y::no_node,
-               "every probe widget exported")) return;
+                  button_id != a11y::no_node && slider_id != a11y::no_node &&
+                  list_id != a11y::no_node,
+              "every probe widget exported"))
+    return;
   const auto *window_node = node_of(first, window_id);
   const auto *field_node = node_of(first, field_id);
   const auto *button_node = node_of(first, button_id);
   const auto *slider_node = node_of(first, slider_id);
   const auto *list_node = node_of(first, list_id);
   if (!expect(window_node && field_node && button_node && slider_node && list_node,
-               "every probe node is present")) return;
+              "every probe node is present"))
+    return;
   expect(window_node->parent == first.root, "a top-level window hangs off the application");
   expect(window_node->role == a11y::Role::window, "a window keeps its role");
   expect(field_node->role == a11y::Role::text_field, "an input keeps its role");
@@ -220,7 +222,8 @@ void fltk_accessibility_tree_snapshots() {
 
   // Registered names and descriptions win, actions and keybindings export.
   expect(field_node->name == "Source filter", "a registered name exports");
-  expect(field_node->description == "Filters the rules by source", "a registered description exports");
+  expect(field_node->description == "Filters the rules by source",
+         "a registered description exports");
   expect(field_node->actions.empty(), "a plain input has no action interface");
   expect(button_node->actions.size() == 1 && button_node->actions.front() == "activate",
          "a button exports its activation");
@@ -243,9 +246,9 @@ void fltk_accessibility_tree_snapshots() {
     return;
   const auto scale = static_cast<double>(Fl::screen_scale(fixture.window.screen_num()));
   expect(field_node->text->caret_bounds.left ==
-             origin->first + std::round(local_text->caret_bounds.left * scale) &&
+                 origin->first + std::round(local_text->caret_bounds.left * scale) &&
              field_node->text->caret_bounds.top ==
-             origin->second + std::round(local_text->caret_bounds.top * scale),
+                 origin->second + std::round(local_text->caret_bounds.top * scale),
          "the caret is in physical screen coordinates");
   expect(field_node->value == "alpha beta", "the field exports its string value");
   bool runs_inside = true;
@@ -276,7 +279,8 @@ void fltk_accessibility_tree_snapshots() {
   // A visible list exports every row, including the ones scrolled out of view.
   if (!expect(list_node->states.showing, "the visible page's browser is showing")) return;
   if (!expect(list_node->children.size() == static_cast<std::size_t>(browser_rows),
-               "a visible browser exports every row")) return;
+              "a visible browser exports every row"))
+    return;
   const auto first_row = list_node->children.front();
   const auto last_row = list_node->children.back();
   const auto *last_node = node_of(first, last_row);
@@ -306,7 +310,8 @@ void fltk_accessibility_tree_snapshots() {
   auto hidden = tree.snapshot();
   const auto *hidden_list = node_of(hidden, list_id);
   const auto *shown_label = widget_node(tree, hidden, fixture.other_label);
-  if (!expect(hidden_list != nullptr && shown_label != nullptr, "page widgets are exported")) return;
+  if (!expect(hidden_list != nullptr && shown_label != nullptr, "page widgets are exported"))
+    return;
   expect(hidden_list->children.empty(), "a hidden page's browser exports no rows");
   expect(tree.id_for(fixture.list) == list_id,
          "retiring rows does not retire their browser's widget identity");
@@ -320,7 +325,8 @@ void fltk_accessibility_tree_snapshots() {
   const auto *again_list = node_of(shown_again, list_id);
   if (!expect(again_list != nullptr, "the browser returns")) return;
   if (!expect(again_list->children.size() == static_cast<std::size_t>(browser_rows),
-               "the returning list exports every row again")) return;
+              "the returning list exports every row again"))
+    return;
   expect(again_list->children.front() != first_row, "a returning row gets a new id");
   expect(tree.id_for(fixture.list) == list_id, "the returning browser keeps its widget identity");
   expect(shown_again.nodes.find(first_row) == shown_again.nodes.end(),
@@ -372,7 +378,9 @@ void fltk_accessibility_actions() {
   layerc::test::require_fltk_x11();
 #endif
   const auto count = [](Fl_Widget *, void *data) { ++*static_cast<int *>(data); };
-  const auto turn = [] { for (int round = 0; round < 3; ++round) Fl::check(); };
+  const auto turn = [] {
+    for (int round = 0; round < 3; ++round) Fl::check();
+  };
 
   Fl_Window window(0, 0, 560, 420, "Action probe");
   Fl_Input field(20, 20, 220, 24, "Text");
@@ -498,8 +506,7 @@ void fltk_accessibility_actions() {
   (void)list.take_focus();
   const a11y::Target whole{&list, a11y::TargetKind::widget, 0};
   const a11y::Target current{&list, a11y::TargetKind::row, 2};
-  expect(a11y::focused(current) && !a11y::focused(whole),
-         "a focused list reports its current row");
+  expect(a11y::focused(current) && !a11y::focused(whole), "a focused list reports its current row");
   list.deselect();
   expect(list.value() == 0 && a11y::focused(whole) && !a11y::focused(current),
          "a focused list without a current row reports itself");
@@ -520,7 +527,8 @@ void fltk_accessibility_actions() {
 
   // Text offsets are UTF-8 byte offsets: "a\xe2\x82\xac" "b" is 61 e2 82 ac 62.
   const a11y::Target text_target{&field, a11y::TargetKind::widget, 0};
-  field.value("a\xe2\x82\xac" "b");
+  field.value("a\xe2\x82\xac"
+              "b");
   expect(!a11y::set_caret(text_target, 2), "a caret inside a code point is rejected");
   expect(!a11y::set_caret(text_target, 6), "a caret past the end is rejected");
   expect(a11y::set_caret(text_target, 4) && field.insert_position() == 4,
@@ -528,24 +536,31 @@ void fltk_accessibility_actions() {
   expect(a11y::select_text(text_target, 1, 4), "a selection on boundaries is accepted");
   expect(field.insert_position() == 4 && field.mark() == 1,
          "the selection reports its anchor and caret");
-  expect(!a11y::select_text(text_target, 1, 2), "a selection ending inside a code point is rejected");
+  expect(!a11y::select_text(text_target, 1, 2),
+         "a selection ending inside a code point is rejected");
 
-  field.value("a\xe2\x82\xac" "b");
+  field.value("a\xe2\x82\xac"
+              "b");
   int field_calls{};
   field.callback(count, &field_calls);
   expect(a11y::insert_text(text_target, 1, "X"), "an insertion on a boundary is accepted");
-  expect(std::string(field.value()) == "aX\xe2\x82\xac" "b", "an insertion lands immediately");
+  expect(std::string(field.value()) == "aX\xe2\x82\xac"
+                                       "b",
+         "an insertion lands immediately");
   expect(field.insert_position() == 2, "an insertion moves the caret past the text");
   expect(field_calls == 0, "an edit runs no callback inside the call");
   turn();
   expect(field_calls == 1, "an edit runs the field's callback from the loop");
   expect(a11y::delete_text(text_target, 1, 2), "a deletion on boundaries is accepted");
-  expect(std::string(field.value()) == "a\xe2\x82\xac" "b", "a deletion lands immediately");
+  expect(std::string(field.value()) == "a\xe2\x82\xac"
+                                       "b",
+         "a deletion lands immediately");
   expect(a11y::set_text(text_target, "plain"), "a whole value is accepted");
   expect(std::string(field.value()) == "plain", "a whole value lands immediately");
   turn();
   expect(field_calls == 3, "each edit calls back once");
-  field.value("a\xe2\x82\xac" "b");
+  field.value("a\xe2\x82\xac"
+              "b");
   expect(!a11y::insert_text(text_target, 2, "X"), "an insertion inside a code point is rejected");
   expect(!a11y::delete_text(text_target, 0, 9), "a deletion past the end is rejected");
   turn();
@@ -556,7 +571,8 @@ void fltk_accessibility_actions() {
              !a11y::delete_text(text_target, 0, 1),
          "a read-only field rejects every edit");
   turn();
-  expect(field_calls == 3 && std::string(field.value()) == "a\xe2\x82\xac" "b",
+  expect(field_calls == 3 && std::string(field.value()) == "a\xe2\x82\xac"
+                                                           "b",
          "a read-only field keeps its value");
   field.readonly(0);
   field.value("bad \xff byte");
@@ -591,9 +607,11 @@ void fltk_accessibility_actions_allow_closing_the_source() {
     Fl_Window window(300, 200, "Row action");
     auto list = std::make_unique<Fl_Hold_Browser>(20, 20, 240, 120);
     list->add("Row");
-    list->callback([](Fl_Widget *, void *owner) {
-      static_cast<std::unique_ptr<Fl_Hold_Browser> *>(owner)->reset();
-    }, &list);
+    list->callback(
+        [](Fl_Widget *, void *owner) {
+          static_cast<std::unique_ptr<Fl_Hold_Browser> *>(owner)->reset();
+        },
+        &list);
     window.end();
     window.show();
     Fl::check();
@@ -609,9 +627,9 @@ void fltk_accessibility_actions_allow_closing_the_source() {
     auto *page = new Fl_Group(20, 44, 240, 96, "Second");
     page->end();
     tabs->end();
-    tabs->callback([](Fl_Widget *, void *owner) {
-      static_cast<std::unique_ptr<Fl_Window> *>(owner)->reset();
-    }, &window);
+    tabs->callback(
+        [](Fl_Widget *, void *owner) { static_cast<std::unique_ptr<Fl_Window> *>(owner)->reset(); },
+        &window);
     window->end();
     window->show();
     Fl::check();
@@ -652,8 +670,7 @@ void fltk_accessibility_button_roles() {
          "a retyped round button is a radio button");
   expect(a11y::role_of(target(toggle)) == a11y::Role::check_box,
          "a round button that was not retyped stays a check box");
-  expect(a11y::role_of(target(check)) == a11y::Role::check_box,
-         "a check button is a check box");
+  expect(a11y::role_of(target(check)) == a11y::Role::check_box, "a check button is a check box");
 
   expect(a11y::states(target(radio)).checkable && a11y::states(target(retyped)).checkable,
          "every radio button is checkable");
@@ -748,8 +765,7 @@ void fltk_accessibility_expansion_and_scroll() {
            "a pane that does not overflow sideways reports no horizontal axis");
     expect(pane_node->scroll->vertical >= 0.0 && pane_node->scroll->vertical <= 100.0,
            "a pane publishes its vertical percentage");
-    expect(pane_node->scroll->vertical_view > 0.0 &&
-               pane_node->scroll->vertical_view < 100.0,
+    expect(pane_node->scroll->vertical_view > 0.0 && pane_node->scroll->vertical_view < 100.0,
            "a pane publishes the share of its content it shows");
   }
   const auto *tall_node = named(snapshot, "Tall");

@@ -56,7 +56,8 @@ void assign(std::string &target, const char *value) {
   const std::string_view text{value ? value : ""};
   // Oversized or invalid identity text is dropped rather than truncated
   // mid-character; matching then falls back to other fields.
-  target = text.size() <= text_limit && core::is_valid_utf8(text) ? std::string{text} : std::string{};
+  target =
+      text.size() <= text_limit && core::is_valid_utf8(text) ? std::string{text} : std::string{};
 }
 
 void remove(Owner &owner, Toplevel &toplevel) noexcept {
@@ -107,8 +108,7 @@ const zwlr_foreign_toplevel_handle_v1_listener handle_listener{
 };
 
 const zwlr_foreign_toplevel_manager_v1_listener manager_listener{
-    [](void *data, zwlr_foreign_toplevel_manager_v1 *,
-       zwlr_foreign_toplevel_handle_v1 *handle) {
+    [](void *data, zwlr_foreign_toplevel_manager_v1 *, zwlr_foreign_toplevel_handle_v1 *handle) {
       auto &owner = *static_cast<Owner *>(data);
       auto &toplevel = owner.toplevels.emplace_back();
       toplevel.owner = &owner;
@@ -160,9 +160,9 @@ void WaylandToplevels::sync(const WaylandConnection &connection) {
   }
   if (self.manager && self.manager_id == advertised->name) return;
   self.release();
-  self.manager = static_cast<zwlr_foreign_toplevel_manager_v1 *>(wl_registry_bind(
-      registry, advertised->name, &zwlr_foreign_toplevel_manager_v1_interface,
-      std::min(advertised->version, manager_version)));
+  self.manager = static_cast<zwlr_foreign_toplevel_manager_v1 *>(
+      wl_registry_bind(registry, advertised->name, &zwlr_foreign_toplevel_manager_v1_interface,
+                       std::min(advertised->version, manager_version)));
   if (!self.manager) return;
   self.manager_id = advertised->name;
   zwlr_foreign_toplevel_manager_v1_add_listener(self.manager, &manager_listener,
@@ -184,9 +184,7 @@ void WaylandToplevels::forget_outputs(const std::vector<const wl_output *> &outp
   impl_->changed = true;
 }
 
-bool WaylandToplevels::take_changed() noexcept {
-  return std::exchange(impl_->changed, false);
-}
+bool WaylandToplevels::take_changed() noexcept { return std::exchange(impl_->changed, false); }
 
 bool WaylandToplevels::available() const noexcept { return impl_->manager != nullptr; }
 

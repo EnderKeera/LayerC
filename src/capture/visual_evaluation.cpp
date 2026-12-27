@@ -4,8 +4,8 @@
 
 namespace layerc::capture {
 
-core::ObservationMeasurement evaluate_pixel_measurement(
-    const core::PixelRule &rule, const VisualEvaluationContext &context) {
+core::ObservationMeasurement evaluate_pixel_measurement(const core::PixelRule &rule,
+                                                        const VisualEvaluationContext &context) {
   const auto &capture = context.capture;
   auto availability = capture.availability;
   bool matched{};
@@ -13,9 +13,7 @@ core::ObservationMeasurement evaluate_pixel_measurement(
     if (!region_is_available(rule.region, *capture.frame)) {
       availability = core::CaptureAvailability::outside_output;
     } else {
-      matched =
-          core::evaluate_pixel_rule(rule, capture.frame->view(), context.quality)
-              .matched;
+      matched = core::evaluate_pixel_rule(rule, capture.frame->view(), context.quality).matched;
     }
   }
   return {.observation_id = rule.id,
@@ -25,23 +23,21 @@ core::ObservationMeasurement evaluate_pixel_measurement(
           .sampled_at = context.sampled_at};
 }
 
-core::ObservationMeasurement evaluate_template_measurement(
-    const core::TemplateState &state,
-    const std::span<const core::TemplateImage> references,
-    const bool assets_available, const VisualEvaluationContext &context,
-    core::CpuTemplateMatcher &matcher) {
+core::ObservationMeasurement
+evaluate_template_measurement(const core::TemplateState &state,
+                              const std::span<const core::TemplateImage> references,
+                              const bool assets_available, const VisualEvaluationContext &context,
+                              core::CpuTemplateMatcher &matcher) {
   const auto &capture = context.capture;
   auto availability = capture.availability;
   bool matched{};
   double confidence{};
   if (!assets_available || references.size() != state.references.size()) {
     availability = core::CaptureAvailability::unavailable;
-  } else if (availability == core::CaptureAvailability::available &&
-             capture.frame) {
-    const auto result = matcher.evaluate(state, references,
-                                         capture.frame->view(), context.quality,
-                                         capture.frame->available_region,
-                                         capture.frame->unavailable_regions);
+  } else if (availability == core::CaptureAvailability::available && capture.frame) {
+    const auto result =
+        matcher.evaluate(state, references, capture.frame->view(), context.quality,
+                         capture.frame->available_region, capture.frame->unavailable_regions);
     if (!result.search_region_available) {
       availability = core::CaptureAvailability::outside_output;
     } else {

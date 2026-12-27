@@ -60,7 +60,7 @@ private:
 // Paints a display list into an XRGB8888 buffer of `width` x `height` device
 // pixels at integer `scale` (ops are in logical panel-local pixels). Pure, so
 // the painter is verifiable without a compositor.
-void paint_overlay_display_list(const OverlayDisplayList &list, unsigned char *pixels,
-                                int width, int height, int stride, int scale);
+void paint_overlay_display_list(const OverlayDisplayList &list, unsigned char *pixels, int width,
+                                int height, int stride, int scale);
 
 } // namespace layerc::platform

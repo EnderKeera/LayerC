@@ -52,20 +52,24 @@ bool EditorApp::hide_tasks() {
 void EditorApp::restore_tasks() { show_tasks(); }
 
 void EditorApp::use_task(const TaskCandidate &task, const bool exact_path) {
-  if (!session.has_document()) { report(StatusKind::failure, "Open or create a profile first."); return; }
+  if (!session.has_document()) {
+    report(StatusKind::failure, "Open or create a profile first.");
+    return;
+  }
   TaskApplied applied;
   if (can_apply_task(task, exact_path)) {
     // The task replaces the Application field, even a cleared or
     // incomplete one; every other buffer is still validated.
-    const auto error = edit_fields([&](auto &profile) {
-      applied = apply_task(profile, task, exact_path, session.is_draft());
-    }, true);
+    const auto error = edit_fields(
+        [&](auto &profile) { applied = apply_task(profile, task, exact_path, session.is_draft()); },
+        true);
     changed(error);
     if (error) return;
     remember_tasks({task});
   } else {
-    applied = {StatusKind::failure, false,
-               "Could not read the requested executable. Choose another application or browse to it."};
+    applied = {
+        StatusKind::failure, false,
+        "Could not read the requested executable. Choose another application or browse to it."};
   }
   report(applied.kind, applied.status);
   if (tasks_window) tasks_window->set_message(applied.status);
@@ -134,12 +138,15 @@ std::optional<TaskCandidate> EditorApp::window_target(const TaskRequest request)
   if (matches == 1) {
     if (const auto target = matching_task(tasks, game)) return target;
   }
-  const char *action = request == TaskRequest::calibrate ? "Calibrate visual" : "Position on window";
-  const std::string reason = matches == 0
-      ? "No running window matches this profile. Start the game, or check the profile's "
-        "Application, then press Refresh."
-      : "Several windows match — select one, then " + std::string(action) + ".";
-  report(StatusKind::information, matches == 0 ? "No automatic match — select an eligible window in Detected tasks."
+  const char *action =
+      request == TaskRequest::calibrate ? "Calibrate visual" : "Position on window";
+  const std::string reason =
+      matches == 0
+          ? "No running window matches this profile. Start the game, or check the profile's "
+            "Application, then press Refresh."
+          : "Several windows match — select one, then " + std::string(action) + ".";
+  report(StatusKind::information,
+         matches == 0 ? "No automatic match — select an eligible window in Detected tasks."
                       : "Multiple windows match — select one in Detected tasks.");
   show_tasks(reason, request);
   return std::nullopt;
@@ -172,10 +179,10 @@ void EditorApp::position_on(const TaskCandidate &task) {
   if (tasks_window) tasks_window->hide();
   update_position_button();
   preview->redraw();
-  std::string text =
-      "Positioning on " + (task.title.empty() ? std::string("the window") : "\"" + task.title + "\"") +
-      " (" + std::to_string(task.width) + "x" + std::to_string(task.height) +
-      "): " + placement_drag_note();
+  std::string text = "Positioning on " +
+                     (task.title.empty() ? std::string("the window") : "\"" + task.title + "\"") +
+                     " (" + std::to_string(task.width) + "x" + std::to_string(task.height) +
+                     "): " + placement_drag_note();
   // On Wayland the geometry is the XWayland window's; the note names the
   // degraded path and LayerD's own window provider.
   if (const auto note = wayland_scope_note(query_daemon_status(), wayland_environment());

@@ -57,49 +57,92 @@ inline constexpr int status_glyph = 12;
 
 int base_value(const Metric metric) noexcept {
   switch (metric) {
-  case Metric::control_height: return win_control_height;
-  case Metric::combo_height: return win_combo_height;
-  case Metric::row_pitch: return win_row_pitch;
-  case Metric::list_row: return win_list_row;
-  case Metric::profile_row: return win_profile_row;
-  case Metric::heading_pitch: return win_heading_pitch;
-  case Metric::chevron_zone: return win_chevron_zone;
-  case Metric::status_strip: return win_status_strip;
-  case Metric::sidebar_min: return win_sidebar_min;
-  case Metric::sidebar_max: return win_sidebar_max;
-  case Metric::preview_from: return win_preview_from;
-  case Metric::slot_min: return win_slot_min;
-  case Metric::field_cap: return win_field_cap;
-  case Metric::timing_label: return win_timing_label;
-  case Metric::diagnostics_label: return win_diagnostics_label;
-  case Metric::diagnostics_details: return win_diagnostics_details;
-  case Metric::gap_dialog: return win_gap_dialog;
-  case Metric::margin: return win_margin;
-  case Metric::gap_main: return win_gap_main;
-  case Metric::section_gap: return win_section_gap;
-  case Metric::outline: return outline;
-  case Metric::focus_width: return focus_width;
-  case Metric::accent_rail: return accent_rail;
-  case Metric::list_text_inset: return list_text_inset;
-  case Metric::checkbox: return checkbox;
-  case Metric::swatch: return swatch;
-  case Metric::swatch_inset: return swatch_inset;
-  case Metric::palette_swatch_width: return palette_swatch_width;
-  case Metric::palette_swatch_height: return palette_swatch_height;
-  case Metric::palette_swatch_gap: return palette_swatch_gap;
-  case Metric::color_sample_width: return color_sample_width;
-  case Metric::color_sample_height: return color_sample_height;
-  case Metric::color_channel_width: return color_channel_width;
-  case Metric::color_hex_width: return color_hex_width;
-  case Metric::menu_item: return menu_item;
-  case Metric::scrollbar_track: return scrollbar_track;
-  case Metric::scrollbar_thumb: return scrollbar_thumb;
-  case Metric::tooltip_max: return tooltip_max;
-  case Metric::key_chip: return key_chip;
-  case Metric::key_chip_padding: return key_chip_padding;
-  case Metric::button_min_width: return button_min_width;
-  case Metric::button_text_pad: return button_text_pad;
-  case Metric::status_glyph: return status_glyph;
+  case Metric::control_height:
+    return win_control_height;
+  case Metric::combo_height:
+    return win_combo_height;
+  case Metric::row_pitch:
+    return win_row_pitch;
+  case Metric::list_row:
+    return win_list_row;
+  case Metric::profile_row:
+    return win_profile_row;
+  case Metric::heading_pitch:
+    return win_heading_pitch;
+  case Metric::chevron_zone:
+    return win_chevron_zone;
+  case Metric::status_strip:
+    return win_status_strip;
+  case Metric::sidebar_min:
+    return win_sidebar_min;
+  case Metric::sidebar_max:
+    return win_sidebar_max;
+  case Metric::preview_from:
+    return win_preview_from;
+  case Metric::slot_min:
+    return win_slot_min;
+  case Metric::field_cap:
+    return win_field_cap;
+  case Metric::timing_label:
+    return win_timing_label;
+  case Metric::diagnostics_label:
+    return win_diagnostics_label;
+  case Metric::diagnostics_details:
+    return win_diagnostics_details;
+  case Metric::gap_dialog:
+    return win_gap_dialog;
+  case Metric::margin:
+    return win_margin;
+  case Metric::gap_main:
+    return win_gap_main;
+  case Metric::section_gap:
+    return win_section_gap;
+  case Metric::outline:
+    return outline;
+  case Metric::focus_width:
+    return focus_width;
+  case Metric::accent_rail:
+    return accent_rail;
+  case Metric::list_text_inset:
+    return list_text_inset;
+  case Metric::checkbox:
+    return checkbox;
+  case Metric::swatch:
+    return swatch;
+  case Metric::swatch_inset:
+    return swatch_inset;
+  case Metric::palette_swatch_width:
+    return palette_swatch_width;
+  case Metric::palette_swatch_height:
+    return palette_swatch_height;
+  case Metric::palette_swatch_gap:
+    return palette_swatch_gap;
+  case Metric::color_sample_width:
+    return color_sample_width;
+  case Metric::color_sample_height:
+    return color_sample_height;
+  case Metric::color_channel_width:
+    return color_channel_width;
+  case Metric::color_hex_width:
+    return color_hex_width;
+  case Metric::menu_item:
+    return menu_item;
+  case Metric::scrollbar_track:
+    return scrollbar_track;
+  case Metric::scrollbar_thumb:
+    return scrollbar_thumb;
+  case Metric::tooltip_max:
+    return tooltip_max;
+  case Metric::key_chip:
+    return key_chip;
+  case Metric::key_chip_padding:
+    return key_chip_padding;
+  case Metric::button_min_width:
+    return button_min_width;
+  case Metric::button_text_pad:
+    return button_text_pad;
+  case Metric::status_glyph:
+    return status_glyph;
   }
   return 0;
 }
@@ -112,9 +155,9 @@ std::map<MetricsSubscription, std::shared_ptr<std::function<void()>>> subscriber
 
 int scaled_at(const int logical, const int body) noexcept {
   const double value = static_cast<double>(logical) * std::max(body, base_body) / base_body;
-  return static_cast<int>(std::lround(std::clamp(value,
-      static_cast<double>(std::numeric_limits<int>::min()),
-      static_cast<double>(std::numeric_limits<int>::max()))));
+  return static_cast<int>(
+      std::lround(std::clamp(value, static_cast<double>(std::numeric_limits<int>::min()),
+                             static_cast<double>(std::numeric_limits<int>::max()))));
 }
 
 int metric_at(const Metric metric, const int body) noexcept {
@@ -145,8 +188,6 @@ MetricsSubscription subscribe_metrics_changed(std::function<void()> callback) {
   return token;
 }
 
-void unsubscribe_metrics_changed(const MetricsSubscription token) {
-  subscribers.erase(token);
-}
+void unsubscribe_metrics_changed(const MetricsSubscription token) { subscribers.erase(token); }
 
 } // namespace layerc::editor::kit

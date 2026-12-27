@@ -23,8 +23,7 @@ const Node *editable_node(const ObjectSource &source, sd_bus_message *message,
   const Node *node = node_of_request(source, message, error);
   if (node == nullptr) return nullptr;
   if (!node->text || !exposes(source, *node, kEditableTextInterface)) {
-    sd_bus_error_setf(error, SD_BUS_ERROR_INVALID_ARGS, "%s is not editable",
-                      node->name.c_str());
+    sd_bus_error_setf(error, SD_BUS_ERROR_INVALID_ARGS, "%s is not editable", node->name.c_str());
     return nullptr;
   }
   return node;
@@ -36,16 +35,14 @@ std::size_t character_count(const std::string_view value) {
 
 // Characters are the protocol's unit and bytes the model's; every offset is
 // validated at a code-point boundary before it reaches the action layer.
-std::optional<std::size_t> byte_of(const std::string_view value,
-                                   const std::int32_t character) {
+std::optional<std::size_t> byte_of(const std::string_view value, const std::int32_t character) {
   if (character < 0 || static_cast<std::size_t>(character) > character_count(value))
     return std::nullopt;
-  return byte_offset(value, static_cast<std::size_t>(character))
-      .value_or(value.size());
+  return byte_offset(value, static_cast<std::size_t>(character)).value_or(value.size());
 }
 
-int get_version(sd_bus *, const char *path, const char *, const char *,
-                sd_bus_message *reply, void *data, sd_bus_error *error) {
+int get_version(sd_bus *, const char *path, const char *, const char *, sd_bus_message *reply,
+                void *data, sd_bus_error *error) {
   const auto &source = *static_cast<ObjectSource *>(data);
   const Node *node = node_at(source, path, error);
   if (!node) return -ENOENT;
@@ -54,19 +51,16 @@ int get_version(sd_bus *, const char *path, const char *, const char *,
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_UINT32, &version);
 }
 
-int set_text_contents(sd_bus_message *message, void *data,
-                      sd_bus_error *error) {
+int set_text_contents(sd_bus_message *message, void *data, sd_bus_error *error) {
   const auto &source = *static_cast<ObjectSource *>(data);
   const char *text = nullptr;
   if (sd_bus_message_read(message, "s", &text) < 0)
-    return sd_bus_error_setf(error, SD_BUS_ERROR_INVALID_ARGS,
-                             "SetTextContents needs text");
+    return sd_bus_error_setf(error, SD_BUS_ERROR_INVALID_ARGS, "SetTextContents needs text");
   const Node *node = editable_node(source, message, error);
   if (!node) return -ENOENT;
   const auto target = target_of(source, *node);
   if (!target) return -EPERM;
-  return reply_bool(message,
-                    a11y::set_text(*target, text != nullptr ? text : ""));
+  return reply_bool(message, a11y::set_text(*target, text != nullptr ? text : ""));
 }
 
 int insert_text(sd_bus_message *message, void *data, sd_bus_error *error) {
@@ -74,8 +68,8 @@ int insert_text(sd_bus_message *message, void *data, sd_bus_error *error) {
   std::int32_t offset = 0;
   std::int32_t length = 0;
   const char *text = nullptr;
-  if (sd_bus_message_read(message, "isi", &offset, &text, &length) <= 0 ||
-      text == nullptr || length < 0)
+  if (sd_bus_message_read(message, "isi", &offset, &text, &length) <= 0 || text == nullptr ||
+      length < 0)
     return sd_bus_error_set_const(error, SD_BUS_ERROR_INVALID_ARGS,
                                   "InsertText needs an offset, text and a nonnegative byte count");
   const Node *node = editable_node(source, message, error);
@@ -116,14 +110,11 @@ int refuse_copy(sd_bus_message *, void *, sd_bus_error *error) {
                                 "Accessible clipboard copy is not supported");
 }
 
-int refuse(sd_bus_message *message, void *, sd_bus_error *) {
-  return reply_bool(message, false);
-}
+int refuse(sd_bus_message *message, void *, sd_bus_error *) { return reply_bool(message, false); }
 
 const sd_bus_vtable kEditable[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_PROPERTY("version", "u", get_version, 0,
-                    SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_PROPERTY("version", "u", get_version, 0, SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_METHOD("SetTextContents", "s", "b", set_text_contents, 0),
     SD_BUS_METHOD("InsertText", "isi", "b", insert_text, 0),
     SD_BUS_METHOD("DeleteText", "ii", "b", delete_text, 0),
@@ -136,10 +127,9 @@ const sd_bus_vtable kEditable[] = {
 
 namespace detail {
 
-int editable_find(sd_bus *bus, const char *path, const char *interface,
-                  void *data, void **found, sd_bus_error *error) {
-  return interface_find(kEditableTextInterface, bus, path, interface, data,
-                        found, error);
+int editable_find(sd_bus *bus, const char *path, const char *interface, void *data, void **found,
+                  sd_bus_error *error) {
+  return interface_find(kEditableTextInterface, bus, path, interface, data, found, error);
 }
 
 const sd_bus_vtable *editable_vtable() { return kEditable; }

@@ -14,19 +14,17 @@ struct TraceExchange {
 };
 
 TraceExchange exchange(const core::TraceControlRequest &request) {
-  const auto call = platform::control_call(
-      platform::ControlCommand::trace, core::serialize_trace_control_request(request),
-      std::chrono::milliseconds(300));
+  const auto call = platform::control_call(platform::ControlCommand::trace,
+                                           core::serialize_trace_control_request(request),
+                                           std::chrono::milliseconds(300));
   if (!call.ok) {
     std::optional<core::TraceControlError> code;
-    if (!call.code.empty())
-      code = core::parse_enum_wire(core::trace_control_error_wire, call.code);
+    if (!call.code.empty()) code = core::parse_enum_wire(core::trace_control_error_wire, call.code);
     return {.update = {.reply = std::nullopt, .error = call.error}, .code = code};
   }
   auto reply = call.payload ? core::parse_trace_control_reply(*call.payload) : std::nullopt;
   if (!reply)
-    return {.update = {.reply = std::nullopt,
-                       .error = "LayerD returned an invalid trace payload"},
+    return {.update = {.reply = std::nullopt, .error = "LayerD returned an invalid trace payload"},
             .code = std::nullopt};
   return {.update = {.reply = std::move(reply), .error = {}}, .code = std::nullopt};
 }
@@ -53,10 +51,11 @@ struct AutomationTraceClient::Impl {
   void run() noexcept {
     try {
       for (;;) {
-        if (!worker.wait([&] { return pending; }, std::nullopt, [&] {
-              pending = false;
-              busy = true;
-            }))
+        if (!worker.wait([&] { return pending; }, std::nullopt,
+                         [&] {
+                           pending = false;
+                           busy = true;
+                         }))
           break;
         auto result = exchange(request);
         auto &received = result.update;

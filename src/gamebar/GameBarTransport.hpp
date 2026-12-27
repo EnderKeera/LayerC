@@ -39,11 +39,9 @@ public:
   [[nodiscard]] HANDLE wait_handle() const noexcept;
   [[nodiscard]] std::wstring last_error() const;
   [[nodiscard]] std::size_t resource_handle_count() const noexcept;
-  void complete_preference_update(std::uint64_t request_id,
-                                  bool accepted) noexcept;
+  void complete_preference_update(std::uint64_t request_id, bool accepted) noexcept;
 
-  inline static constexpr std::wstring_view app_service_name =
-      L"LayerC.GameBar.v1";
+  inline static constexpr std::wstring_view app_service_name = L"LayerC.GameBar.v1";
   inline static constexpr std::wstring_view package_name = L"LayerC.GameBar.v1";
   // Keep in sync with Package.appxmanifest Identity (Name, Publisher) and
   // the family derived by Windows from that identity.
@@ -53,10 +51,11 @@ public:
   inline static constexpr std::uint16_t package_major_version = core::product_version_major;
   inline static constexpr std::uint16_t package_minor_version = core::product_version_minor;
 
-  [[nodiscard]] static bool is_expected_package_identity(
-      std::wstring_view name, std::wstring_view publisher,
-      std::wstring_view family_name, std::uint16_t major,
-      std::uint16_t minor) noexcept;
+  [[nodiscard]] static bool is_expected_package_identity(std::wstring_view name,
+                                                         std::wstring_view publisher,
+                                                         std::wstring_view family_name,
+                                                         std::uint16_t major,
+                                                         std::uint16_t minor) noexcept;
   [[nodiscard]] static bool current_process_is_expected_package() noexcept;
 
 private:

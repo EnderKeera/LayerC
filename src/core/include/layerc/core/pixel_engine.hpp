@@ -22,8 +22,7 @@ struct RgbPixel {
 
 // Shared Rec. 709 luma coefficients used by the template matcher's sample
 // preparation and the pixel evaluator's brightness predicate.
-[[nodiscard]] inline double rgb_luminance(double red, double green,
-                                          double blue) noexcept {
+[[nodiscard]] inline double rgb_luminance(double red, double green, double blue) noexcept {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 [[nodiscard]] inline double rgb_luminance(const RgbPixel pixel) noexcept {
@@ -57,8 +56,8 @@ inline constexpr std::array<QualityProfile, 3> quality_profiles{{
     {std::numeric_limits<std::uint32_t>::max(), 0U, 512U, 8U * 1024U * 1024U},
 }};
 
-[[nodiscard]] constexpr const QualityProfile &quality_profile(
-    const CaptureQuality quality) noexcept {
+[[nodiscard]] constexpr const QualityProfile &
+quality_profile(const CaptureQuality quality) noexcept {
   return quality_profiles[static_cast<std::size_t>(quality)];
 }
 
@@ -70,8 +69,8 @@ struct PixelEvaluation {
   std::size_t sampled_pixels{};
 };
 
-[[nodiscard]] PixelEvaluation evaluate_pixel_rule(
-    const PixelRule &rule, PixelFrameView frame, CaptureQuality quality);
+[[nodiscard]] PixelEvaluation evaluate_pixel_rule(const PixelRule &rule, PixelFrameView frame,
+                                                  CaptureQuality quality);
 
 struct ObservationMeasurement {
   std::string observation_id;

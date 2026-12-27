@@ -14,8 +14,8 @@ constexpr auto appearance_load_error =
 
 static_assert(editor_role_count == static_cast<std::size_t>(platform::EditorControlRole::count));
 
-AppearanceLoad decode_appearance(
-    const platform::SettingReadResult<platform::EditorAppearanceSettings> &read) {
+AppearanceLoad
+decode_appearance(const platform::SettingReadResult<platform::EditorAppearanceSettings> &read) {
   if (read.failed()) return {{}, appearance_load_error};
   return {to_editor_appearance(read.value.value_or(platform::EditorAppearanceSettings{})), {}};
 }
@@ -23,13 +23,24 @@ AppearanceLoad decode_appearance(
 RoleContrastFailure role_measurement(const ContrastFailure &check) {
   auto pair = ContrastPairKind::text_fill;
   switch (check.pair) {
-  case ContrastPair::disabled_fill: pair = ContrastPairKind::disabled_fill; break;
-  case ContrastPair::text_hover: pair = ContrastPairKind::text_hover; break;
-  case ContrastPair::text_selection: pair = ContrastPairKind::text_selection; break;
-  case ContrastPair::text_fill: break;
+  case ContrastPair::disabled_fill:
+    pair = ContrastPairKind::disabled_fill;
+    break;
+  case ContrastPair::text_hover:
+    pair = ContrastPairKind::text_hover;
+    break;
+  case ContrastPair::text_selection:
+    pair = ContrastPairKind::text_selection;
+    break;
+  case ContrastPair::text_fill:
+    break;
   }
-  return {static_cast<EditorRole>(check.role), pair, check.ratio, {},
-          SurfacePart::fill, check.primary_button};
+  return {static_cast<EditorRole>(check.role),
+          pair,
+          check.ratio,
+          {},
+          SurfacePart::fill,
+          check.primary_button};
 }
 
 } // namespace
@@ -61,8 +72,9 @@ merge_editor_appearance(const EditorAppearance &appearance,
   for (std::size_t i = 0; i < appearance.overrides.size(); ++i) {
     const auto &source = appearance.overrides[i];
     auto &target = current.overrides[i];
-    target.fields &= ~(platform::editor_fill | platform::editor_text | platform::editor_border |
-                       platform::editor_hover | platform::editor_selection | platform::editor_disabled);
+    target.fields &=
+        ~(platform::editor_fill | platform::editor_text | platform::editor_border |
+          platform::editor_hover | platform::editor_selection | platform::editor_disabled);
     if (source.fill) target.fields |= platform::editor_fill;
     if (source.text) target.fields |= platform::editor_text;
     if (source.border) target.fields |= platform::editor_border;
@@ -80,8 +92,7 @@ merge_editor_appearance(const EditorAppearance &appearance,
 }
 
 StartupAppearance load_startup_appearance() {
-  if (!platform::migrate_editor_appearance())
-    return {{}, {{}, appearance_load_error}};
+  if (!platform::migrate_editor_appearance()) return {{}, {{}, appearance_load_error}};
   const auto read = platform::read_editor_appearance();
   return {read.value.value_or(platform::EditorAppearanceSettings{}), decode_appearance(read)};
 }
@@ -90,8 +101,8 @@ AppearanceLoad load_platform_appearance() {
   return decode_appearance(platform::read_editor_appearance());
 }
 
-std::optional<AppearanceSaveFailure>
-save_platform_appearance(const EditorAppearance &appearance, const bool replace_unreadable) {
+std::optional<AppearanceSaveFailure> save_platform_appearance(const EditorAppearance &appearance,
+                                                              const bool replace_unreadable) {
   const auto read = platform::read_editor_appearance();
   if (read.failed() && !replace_unreadable)
     return AppearanceSaveFailure{
@@ -100,8 +111,7 @@ save_platform_appearance(const EditorAppearance &appearance, const bool replace_
       appearance, read.value.value_or(platform::EditorAppearanceSettings{}));
   if (!platform::native_high_contrast())
     if (const auto failure = first_contrast_failure(merged))
-      return AppearanceSaveFailure{
-          "Appearance not saved: " + contrast_failure_text(*failure)};
+      return AppearanceSaveFailure{"Appearance not saved: " + contrast_failure_text(*failure)};
   if (!platform::write_editor_appearance(merged))
     return AppearanceSaveFailure{"Appearance not saved: Windows refused the setting."};
   return std::nullopt;
@@ -123,7 +133,7 @@ std::optional<RoleContrastFailure> shared_appearance_failure(const EditorAppeara
 }
 
 std::vector<RoleContrastFailure> shared_appearance_contrasts(const EditorAppearance &appearance,
-                                                            const RoleContrastFocus target) {
+                                                             const RoleContrastFocus target) {
   using namespace layerc::platform;
   std::uint32_t field{};
   if (target.part == &RoleOverride::fill) field = editor_fill;
@@ -136,8 +146,8 @@ std::vector<RoleContrastFailure> shared_appearance_contrasts(const EditorAppeara
   // registry on color changes; the actual Apply path still checks and merges it.
   const auto settings = merge_editor_appearance(appearance, {});
   std::vector<RoleContrastFailure> checks;
-  for (const auto &check : measured_native_role_contrasts(
-           settings, static_cast<EditorControlRole>(target.role), field))
+  for (const auto &check :
+       measured_native_role_contrasts(settings, static_cast<EditorControlRole>(target.role), field))
     checks.push_back(role_measurement(check));
   return checks;
 }
@@ -178,8 +188,8 @@ options_commit_error(const platform::SettingsCommitState state) noexcept {
 
 void notify_editor_options_reload() { (void)platform::signal_settings_reload(); }
 
-std::optional<std::string_view>
-commit_editor_options(const EditorOptions &options, void (*const reload)()) {
+std::optional<std::string_view> commit_editor_options(const EditorOptions &options,
+                                                      void (*const reload)()) {
   const auto written = platform::write_options_settings({
       .capture_exclusion = options.overlay_capture_exclusion,
       .editor_capture_exclusion = options.editor_capture_exclusion,

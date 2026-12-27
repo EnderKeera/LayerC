@@ -14,8 +14,8 @@ bool PipeWireCapture::start(PortalRemote remote) {
   monitor_ = remote.monitor;
   monitor_geometry_ = remote.geometry;
   const char *reason{};
-  native_ = layerc_pw_capture_new(std::exchange(remote.fd, -1), remote.node,
-                                  this, on_error, on_frame, &reason);
+  native_ = layerc_pw_capture_new(std::exchange(remote.fd, -1), remote.node, this, on_error,
+                                  on_frame, &reason);
   if (!native_) {
     reason_ = reason ? reason : "pipewire_start_failed";
     return false;
@@ -55,7 +55,8 @@ void PipeWireCapture::set_quality(const core::CaptureQuality quality) noexcept {
 }
 void PipeWireCapture::set_window(const LogicalRect window) noexcept {
   if (window_geometry_.x == window.x && window_geometry_.y == window.y &&
-      window_geometry_.width == window.width && window_geometry_.height == window.height) return;
+      window_geometry_.width == window.width && window_geometry_.height == window.height)
+    return;
   window_geometry_ = window;
   if (monitor_) {
     frame_.reset();
@@ -65,7 +66,10 @@ void PipeWireCapture::set_window(const LogicalRect window) noexcept {
 }
 void PipeWireCapture::set_sample_rate(const std::uint8_t rate) noexcept {
   const auto next = std::clamp<std::uint8_t>(rate, 1, 60);
-  if (next != sample_rate_) { sample_rate_ = next; next_frame_ = {}; }
+  if (next != sample_rate_) {
+    sample_rate_ = next;
+    next_frame_ = {};
+  }
 }
 
 void PipeWireCapture::on_error(void *userdata, const char *reason) noexcept {
@@ -73,14 +77,20 @@ void PipeWireCapture::on_error(void *userdata, const char *reason) noexcept {
   self.fatal_ = true;
   self.frame_.reset();
   self.health_.reset();
-  try { self.reason_ = reason ? reason : "pipewire_connection_lost"; } catch (...) {}
+  try {
+    self.reason_ = reason ? reason : "pipewire_connection_lost";
+  } catch (...) {
+  }
 }
 
 void PipeWireCapture::on_frame(void *userdata, const layerc_pw_frame *frame) noexcept {
   auto &self = *static_cast<PipeWireCapture *>(userdata);
   // Allocation/evaluation exceptions must not cross a C library callback.
-  try { if (frame && !self.fatal_) self.accept_frame(*frame); }
-  catch (...) { on_error(userdata, "pipewire_frame_failed"); }
+  try {
+    if (frame && !self.fatal_) self.accept_frame(*frame);
+  } catch (...) {
+    on_error(userdata, "pipewire_frame_failed");
+  }
 }
 
 void PipeWireCapture::accept_frame(const layerc_pw_frame &frame) {
@@ -112,7 +122,10 @@ void PipeWireCapture::accept_frame(const layerc_pw_frame &frame) {
     return;
   }
   const RawVideoFrame raw{{static_cast<const std::byte *>(frame.data), frame.size},
-                          frame.width, frame.height, frame.stride, formats[frame.format - 1]};
+                          frame.width,
+                          frame.height,
+                          frame.stride,
+                          formats[frame.format - 1]};
   frame_ = convert_video_frame(raw, quality_, crop, now, reason_, canvas);
   if (!frame_) {
     on_error(this, "pipewire_buffer_invalid");
@@ -131,11 +144,13 @@ void PipeWireCapture::dispatch(const std::span<const int> ready) {
 capture::CapturePoll PipeWireCapture::poll(const core::TimePoint now) {
   const bool stale = frame_ && now - frame_->captured_at > std::chrono::seconds(2);
   const bool available = frame_ && reason_.empty() && !stale;
-  auto result = health_.observe({
-      available ? core::CaptureAvailability::available : core::CaptureAvailability::unavailable,
-      core::CaptureBackendKind::pipewire_portal,
-      stale ? "stale_frames" : reason_.empty() && !frame_ ? "portal_pending" : reason_,
-      available ? frame_ : nullptr});
+  auto result = health_.observe(
+      {available ? core::CaptureAvailability::available : core::CaptureAvailability::unavailable,
+       core::CaptureBackendKind::pipewire_portal,
+       stale                        ? "stale_frames"
+       : reason_.empty() && !frame_ ? "portal_pending"
+                                    : reason_,
+       available ? frame_ : nullptr});
   // The grant relates frames to the user's chosen source, never to the
   // session's target window; monitor sources are cropped to that target.
   result.binding = monitor_ ? capture::CaptureTargetBinding::monitor_crop

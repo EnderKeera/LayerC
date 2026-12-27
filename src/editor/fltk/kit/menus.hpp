@@ -42,10 +42,11 @@ struct MenuRow {
 [[nodiscard]] int menu_row_width(MenuLabel label, const MenuRow &row, int &label_height);
 
 void paint_menu_strip(const EditorBounds &box, const MenuInk &ink);
-void paint_menu_title(const EditorBounds &box, const MenuInk &ink, MenuLabel label,
-                      bool enabled, MenuHighlight highlight);
+void paint_menu_title(const EditorBounds &box, const MenuInk &ink, MenuLabel label, bool enabled,
+                      MenuHighlight highlight);
 void paint_menu_frame(const EditorBounds &box, const MenuInk &ink);
-void paint_menu_row(const EditorBounds &box, const MenuInk &ink, MenuLabel label, const MenuRow &row);
+void paint_menu_row(const EditorBounds &box, const MenuInk &ink, MenuLabel label,
+                    const MenuRow &row);
 void paint_menu_divider(const EditorBounds &box, const MenuInk &ink);
 
 } // namespace kit

@@ -17,9 +17,7 @@ RecycleFiles &replacement() {
 
 bool recycle_bin_supported() noexcept { return true; }
 
-void set_recycle_files_for_testing(RecycleFiles recycle) {
-  replacement() = std::move(recycle);
-}
+void set_recycle_files_for_testing(RecycleFiles recycle) { replacement() = std::move(recycle); }
 
 bool recycle_files(const std::span<const std::filesystem::path> files) {
   if (replacement()) return replacement()(files);

@@ -70,9 +70,8 @@ public:
   bool dispatch();
 
   // Asynchronous method call; false when the message could not be queued.
-  bool call(const char *destination, const char *path, const char *interface,
-            const char *member, const BusAppend &append, BusReply reply,
-            const BusGuard &guard);
+  bool call(const char *destination, const char *path, const char *interface, const char *member,
+            const BusAppend &append, BusReply reply, const BusGuard &guard);
   // org.freedesktop.DBus.Properties.Get; `reply` receives the variant-bearing
   // reply positioned at its single argument.
   bool get_property(const char *destination, const char *path, const char *interface,
@@ -130,7 +129,6 @@ private:
 };
 
 // The handle path a portal Request uses for `token` on this connection.
-[[nodiscard]] std::string portal_request_path(std::string_view unique_name,
-                                              std::string_view token);
+[[nodiscard]] std::string portal_request_path(std::string_view unique_name, std::string_view token);
 
 } // namespace layerc::platform

@@ -41,16 +41,11 @@ struct CalibrationLayoutTestAccess {
   // Minimal valid model, seeded like the reference fixture's fresh attach.
   static void open(CalibrationWindow &window) {
     window.profile_ = fixture_profile();
-    window.model_ = layerc::editor::CalibrationModel::open(
-        window.profile_, "dash", std::nullopt);
-    if (window.model_)
-      window.model_->set_selection({0.0, 0.0, 1.0, 1.0});
+    window.model_ = layerc::editor::CalibrationModel::open(window.profile_, "dash", std::nullopt);
+    if (window.model_) window.model_->set_selection({0.0, 0.0, 1.0, 1.0});
   }
-  static void set_dialog(CalibrationWindow &window, const HWND dialog) {
-    window.dialog_ = dialog;
-  }
-  static bool start_timer(CalibrationWindow &window,
-                          decltype(&::SetTimer) set_timer) {
+  static void set_dialog(CalibrationWindow &window, const HWND dialog) { window.dialog_ = dialog; }
+  static bool start_timer(CalibrationWindow &window, decltype(&::SetTimer) set_timer) {
     window.set_timer_ = set_timer;
     return window.start_capture_timer();
   }
@@ -65,18 +60,14 @@ struct CalibrationLayoutTestAccess {
     window.initialize_controls();
     window.initializing_ = false;
   }
-  static INT_PTR forward(CalibrationWindow &window, const HWND dialog,
-                         const UINT message, const WPARAM wparam,
-                         const LPARAM lparam) {
+  static INT_PTR forward(CalibrationWindow &window, const HWND dialog, const UINT message,
+                         const WPARAM wparam, const LPARAM lparam) {
     return window.handle_message(dialog, message, wparam, lparam);
   }
   static HWND body(const CalibrationWindow &window) { return window.body(); }
-  static HWND viewport(const CalibrationWindow &window) {
-    return window.viewport_;
-  }
+  static HWND viewport(const CalibrationWindow &window) { return window.viewport_; }
   static HWND inner(const CalibrationWindow &window) { return window.inner_; }
-  static void layout(CalibrationWindow &window,
-                     const std::optional<SIZE> cap) {
+  static void layout(CalibrationWindow &window, const std::optional<SIZE> cap) {
     window.layout_dialog(cap);
   }
   static std::pair<int, int> scroll(const CalibrationWindow &window) {
@@ -85,14 +76,9 @@ struct CalibrationLayoutTestAccess {
   static void set_scroll(CalibrationWindow &window, const int x, const int y) {
     window.set_scroll(x, y);
   }
-  static int content_w(const CalibrationWindow &window) {
-    return window.content_w_;
-  }
-  static int content_h(const CalibrationWindow &window) {
-    return window.content_h_;
-  }
-  static layerc::editor::CalibrationControls read_controls(
-      const CalibrationWindow &window) {
+  static int content_w(const CalibrationWindow &window) { return window.content_w_; }
+  static int content_h(const CalibrationWindow &window) { return window.content_h_; }
+  static layerc::editor::CalibrationControls read_controls(const CalibrationWindow &window) {
     return window.controls();
   }
   static HBRUSH background_brush(const CalibrationWindow &window) {
@@ -120,37 +106,29 @@ using layerc::test::expect;
 
 struct TextScaleScope final {
   int previous = layerc::platform::native_text_scale();
-  explicit TextScaleScope(const int value) {
-    layerc::platform::set_native_text_scale(value);
-  }
+  explicit TextScaleScope(const int value) { layerc::platform::set_native_text_scale(value); }
   ~TextScaleScope() { layerc::platform::set_native_text_scale(previous); }
 };
 
 // Real dialog proc (no window subclass, no global): production stores the
 // owner in DWLP_USER on WM_INITDIALOG and forwards every later message to
 // CalibrationWindow::handle_message through the layout access struct.
-INT_PTR CALLBACK layout_dialog_proc(HWND handle, UINT message, WPARAM wparam,
-                                    LPARAM lparam) {
-  auto *owner = reinterpret_cast<CalibrationWindow *>(
-      GetWindowLongPtrW(handle, DWLP_USER));
+INT_PTR CALLBACK layout_dialog_proc(HWND handle, UINT message, WPARAM wparam, LPARAM lparam) {
+  auto *owner = reinterpret_cast<CalibrationWindow *>(GetWindowLongPtrW(handle, DWLP_USER));
   if (message == WM_INITDIALOG) {
     owner = reinterpret_cast<CalibrationWindow *>(lparam);
     SetWindowLongPtrW(handle, DWLP_USER, reinterpret_cast<LONG_PTR>(owner));
     return TRUE;
   }
-  return owner == nullptr
-             ? FALSE
-             : LayoutAccess::forward(*owner, handle, message, wparam, lparam);
+  return owner == nullptr ? FALSE : LayoutAccess::forward(*owner, handle, message, wparam, lparam);
 }
 
 // The owner CalibrationWindow must be declared before this guard so the
 // guard's DestroyWindow (WM_DESTROY) runs while the owner is still alive.
 struct StyledDialog final {
   explicit StyledDialog(CalibrationWindow &owner)
-      : handle(CreateDialogParamW(
-            GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_CALIBRATION),
-            nullptr, layout_dialog_proc,
-            reinterpret_cast<LPARAM>(&owner))) {}
+      : handle(CreateDialogParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_CALIBRATION),
+                                  nullptr, layout_dialog_proc, reinterpret_cast<LPARAM>(&owner))) {}
   ~StyledDialog() {
     if (handle != nullptr) DestroyWindow(handle);
   }
@@ -162,9 +140,7 @@ struct StyledDialog final {
 void save_dialog_bmp(const HWND dialog, const std::string_view name) {
   char *directory = nullptr;
   size_t length = 0;
-  if (_dupenv_s(&directory, &length, "LAYERC_CAL_SAMPLE_DIR") != 0 ||
-      directory == nullptr)
-    return;
+  if (_dupenv_s(&directory, &length, "LAYERC_CAL_SAMPLE_DIR") != 0 || directory == nullptr) return;
   const std::string dir(directory);
   free(directory);
   RECT client{};
@@ -175,8 +151,7 @@ void save_dialog_bmp(const HWND dialog, const std::string_view name) {
   HDC memory = CreateCompatibleDC(screen);
   HBITMAP bitmap = CreateCompatibleBitmap(screen, w, h);
   HGDIOBJ previous = SelectObject(memory, bitmap);
-  RedrawWindow(dialog, nullptr, nullptr,
-               RDW_ALLCHILDREN | RDW_INVALIDATE | RDW_UPDATENOW);
+  RedrawWindow(dialog, nullptr, nullptr, RDW_ALLCHILDREN | RDW_INVALIDATE | RDW_UPDATENOW);
   UpdateWindow(dialog);
   // Let the desktop composition settle, then repaint once more so the
   // capture never blends two frames of a just-moved window.
@@ -189,8 +164,7 @@ void save_dialog_bmp(const HWND dialog, const std::string_view name) {
     }
     Sleep(5);
   }
-  RedrawWindow(dialog, nullptr, nullptr,
-               RDW_ALLCHILDREN | RDW_INVALIDATE | RDW_UPDATENOW);
+  RedrawWindow(dialog, nullptr, nullptr, RDW_ALLCHILDREN | RDW_INVALIDATE | RDW_UPDATENOW);
   UpdateWindow(dialog);
   BitBlt(memory, 0, 0, w, h, screen, 0, 0, SRCCOPY);
   SelectObject(memory, previous);
@@ -201,8 +175,7 @@ void save_dialog_bmp(const HWND dialog, const std::string_view name) {
   info.bmiHeader.biPlanes = 1;
   info.bmiHeader.biBitCount = 32;
   std::vector<std::uint8_t> pixels(static_cast<size_t>(w) * h * 4);
-  GetDIBits(memory, bitmap, 0, static_cast<UINT>(h), pixels.data(), &info,
-            DIB_RGB_COLORS);
+  GetDIBits(memory, bitmap, 0, static_cast<UINT>(h), pixels.data(), &info, DIB_RGB_COLORS);
   DeleteObject(bitmap);
   DeleteDC(memory);
   ReleaseDC(dialog, screen);
@@ -212,11 +185,9 @@ void save_dialog_bmp(const HWND dialog, const std::string_view name) {
   std::filesystem::remove(path, remove_error);
   std::ofstream out(path, std::ios::binary);
   const std::uint32_t image_size = static_cast<std::uint32_t>(pixels.size());
-  BITMAPFILEHEADER header{static_cast<WORD>(0x4D42), 54 + image_size, 0, 0,
-                          54};
+  BITMAPFILEHEADER header{static_cast<WORD>(0x4D42), 54 + image_size, 0, 0, 54};
   out.write(reinterpret_cast<const char *>(&header), sizeof(header));
-  out.write(reinterpret_cast<const char *>(&info.bmiHeader),
-            sizeof(info.bmiHeader));
+  out.write(reinterpret_cast<const char *>(&info.bmiHeader), sizeof(info.bmiHeader));
   out.write(reinterpret_cast<const char *>(pixels.data()), image_size);
 }
 
@@ -290,16 +261,14 @@ void calibration_layout_viewport_contracts() {
   // DWLP_USER) while the owner is still alive, then the owner destructs.
   CalibrationWindow window({});
   StyledDialog dialog{window};
-  if (!expect(dialog.handle != nullptr, "the layout resource must load"))
-    return;
+  if (!expect(dialog.handle != nullptr, "the layout resource must load")) return;
   LayoutAccess::set_dialog(window, dialog.handle);
   const auto refuse = [](HWND, UINT_PTR, UINT, TIMERPROC) -> UINT_PTR {
     SetLastError(ERROR_NOT_ENOUGH_MEMORY);
     return 0;
   };
   expect(!LayoutAccess::start_timer(window, refuse) &&
-             window.response().error.starts_with(
-                 "calibration preview timer could not start: "),
+             window.response().error.starts_with("calibration preview timer could not start: "),
          "a calibration without its preview timer is refused with the reason");
   expect(LayoutAccess::start_timer(window, &::SetTimer),
          "the preview timer starts once Windows grants it");
@@ -309,8 +278,7 @@ void calibration_layout_viewport_contracts() {
   LayoutAccess::apply_default_palette(window);
   LayoutAccess::attach_preview(window);
   LayoutAccess::initialize_controls(window);
-  SetDlgItemTextW(dialog.handle, IDC_CAL_TARGET,
-                  L"fixture.exe \u2014 Research & notes");
+  SetDlgItemTextW(dialog.handle, IDC_CAL_TARGET, L"fixture.exe \u2014 Research & notes");
   LayoutAccess::layout(window, std::nullopt);
   ShowWindow(dialog.handle, SW_SHOWNOACTIVATE);
   const HWND body = LayoutAccess::body(window);
@@ -324,8 +292,8 @@ void calibration_layout_viewport_contracts() {
   expect(IsWindowVisible(viewport) && GetParent(viewport) == dialog.handle &&
              GetParent(inner) == viewport && GetParent(preview) == inner,
          "content lives in a visible inner content viewport");
-  expect((GetWindowLongPtrW(viewport, GWL_EXSTYLE) &
-          static_cast<LONG_PTR>(WS_EX_CONTROLPARENT)) != 0,
+  expect((GetWindowLongPtrW(viewport, GWL_EXSTYLE) & static_cast<LONG_PTR>(WS_EX_CONTROLPARENT)) !=
+             0,
          "the viewport is a control parent");
   save_dialog_bmp(dialog.handle, "calibration-default.bmp");
   const auto content_rect = [&](const HWND control) {
@@ -339,8 +307,7 @@ void calibration_layout_viewport_contracts() {
   RECT apply_rect{}, cancel_rect{};
   GetWindowRect(apply, &apply_rect);
   GetWindowRect(cancel, &cancel_rect);
-  expect(apply_rect.bottom == cancel_rect.bottom &&
-             GetParent(apply) == dialog.handle &&
+  expect(apply_rect.bottom == cancel_rect.bottom && GetParent(apply) == dialog.handle &&
              GetParent(cancel) == dialog.handle,
          "Apply and Cancel stay fixed on the dialog's bottom row");
   expect_styled_controls(dialog.handle, inner);
@@ -362,8 +329,7 @@ void calibration_layout_viewport_contracts() {
     for (std::size_t i = 0; i < siblings.size(); ++i) {
       const RECT rect = content_rect(siblings[i]);
       if (rect.left < inner_client.left || rect.top < inner_client.top ||
-          rect.right > inner_client.right ||
-          rect.bottom > inner_client.bottom) {
+          rect.right > inner_client.right || rect.bottom > inner_client.bottom) {
         contained = false;
         bad_id = GetDlgCtrlID(siblings[i]);
         bad_rect = rect;
@@ -371,21 +337,17 @@ void calibration_layout_viewport_contracts() {
       for (std::size_t j = i + 1; j < siblings.size(); ++j) {
         RECT both{};
         const RECT other = content_rect(siblings[j]);
-        if (IntersectRect(&both, &rect, &other))
-          overlaps = true;
+        if (IntersectRect(&both, &rect, &other)) overlaps = true;
       }
     }
-    expect(!overlaps,
-           "visible content controls do not overlap in " + std::string(label));
-    expect(contained,
-           "visible content controls stay margin-contained in " +
-               std::string(label) + " (control " + std::to_string(bad_id) +
-               " at " + std::to_string(bad_rect.left) + "," +
-               std::to_string(bad_rect.top) + " to " +
-               std::to_string(bad_rect.right) + "," +
-               std::to_string(bad_rect.bottom) + " in content " +
-               std::to_string(LayoutAccess::content_w(window)) + "x" +
-               std::to_string(LayoutAccess::content_h(window)) + ")");
+    expect(!overlaps, "visible content controls do not overlap in " + std::string(label));
+    expect(contained, "visible content controls stay margin-contained in " + std::string(label) +
+                          " (control " + std::to_string(bad_id) + " at " +
+                          std::to_string(bad_rect.left) + "," + std::to_string(bad_rect.top) +
+                          " to " + std::to_string(bad_rect.right) + "," +
+                          std::to_string(bad_rect.bottom) + " in content " +
+                          std::to_string(LayoutAccess::content_w(window)) + "x" +
+                          std::to_string(LayoutAccess::content_h(window)) + ")");
   };
   expect_visible_layout("the initial mode");
   const RECT preview_before = content_rect(preview);
@@ -394,21 +356,18 @@ void calibration_layout_viewport_contracts() {
                layerc::calibration::calibration_mode_index(
                    layerc::calibration::CalibrationMode::average_color),
                0);
-  SendMessageW(inner, WM_COMMAND,
-               MAKEWPARAM(IDC_CAL_PREDICATE, CBN_SELCHANGE),
+  SendMessageW(inner, WM_COMMAND, MAKEWPARAM(IDC_CAL_PREDICATE, CBN_SELCHANGE),
                reinterpret_cast<LPARAM>(predicate));
   expect_visible_layout("average-color mode");
   SendMessageW(predicate, CB_SETCURSEL,
                layerc::calibration::calibration_mode_index(
                    layerc::calibration::CalibrationMode::template_match),
                0);
-  SendMessageW(inner, WM_COMMAND,
-               MAKEWPARAM(IDC_CAL_PREDICATE, CBN_SELCHANGE),
+  SendMessageW(inner, WM_COMMAND, MAKEWPARAM(IDC_CAL_PREDICATE, CBN_SELCHANGE),
                reinterpret_cast<LPARAM>(predicate));
   const HWND group = GetDlgItem(body, IDC_CAL_TEMPLATE_GROUP);
   const RECT preview_after = content_rect(preview);
-  expect(group != nullptr && IsWindowVisible(group),
-         "template mode shows the template heading");
+  expect(group != nullptr && IsWindowVisible(group), "template mode shows the template heading");
   {
     // IDC_CAL_TEMPLATE_GROUP is now a static heading (same ID), not a
     // frame around the template controls: it sits above the buttons,
@@ -432,29 +391,24 @@ void calibration_layout_viewport_contracts() {
       intersects |= IntersectRect(&both, &heading_rect, &button_rect) != FALSE;
       column_contained &= within_column(button);
     }
-    for (const int id : {IDC_CAL_TEMPLATE_REFERENCES, IDC_CAL_CONFIDENCE_LABEL,
-                         IDC_CAL_CONFIDENCE, IDC_CAL_SCALE_LABEL,
-                         IDC_CAL_SCALE_TOLERANCE, IDC_CAL_TEMPLATE_HELP})
+    for (const int id : {IDC_CAL_TEMPLATE_REFERENCES, IDC_CAL_CONFIDENCE_LABEL, IDC_CAL_CONFIDENCE,
+                         IDC_CAL_SCALE_LABEL, IDC_CAL_SCALE_TOLERANCE, IDC_CAL_TEMPLATE_HELP})
       column_contained &= within_column(GetDlgItem(body, id));
-    expect(above_buttons && !intersects,
-           "template heading sits above the template buttons without "
-           "intersecting them (heading bottom=" +
-               std::to_string(heading_rect.bottom) + ")");
-    expect(column_contained,
-           "template heading and controls stay margin-contained in the "
-           "left column");
+    expect(above_buttons && !intersects, "template heading sits above the template buttons without "
+                                         "intersecting them (heading bottom=" +
+                                             std::to_string(heading_rect.bottom) + ")");
+    expect(column_contained, "template heading and controls stay margin-contained in the "
+                             "left column");
   }
   expect_visible_layout("template mode");
-  expect(preview_after.bottom - preview_after.top <
-             preview_before.bottom - preview_before.top,
+  expect(preview_after.bottom - preview_after.top < preview_before.bottom - preview_before.top,
          "template mode shrinks the preview " +
              std::to_string(preview_after.bottom - preview_after.top) + " < " +
              std::to_string(preview_before.bottom - preview_before.top));
   {
     const HWND references = GetDlgItem(body, IDC_CAL_TEMPLATE_REFERENCES);
     HDC const_dc = GetDC(dialog.handle);
-    const LRESULT brush = SendMessageW(inner, WM_CTLCOLORSTATIC,
-                                       reinterpret_cast<WPARAM>(const_dc),
+    const LRESULT brush = SendMessageW(inner, WM_CTLCOLORSTATIC, reinterpret_cast<WPARAM>(const_dc),
                                        reinterpret_cast<LPARAM>(references));
     ReleaseDC(dialog.handle, const_dc);
     expect(references != nullptr &&
@@ -474,8 +428,7 @@ void calibration_layout_viewport_contracts() {
                " timeout left=" + std::to_string(timeout_rect.left) + ")");
     {
       HDC const_dc = GetDC(keep);
-      const HFONT font =
-          reinterpret_cast<HFONT>(SendMessageW(keep, WM_GETFONT, 0, 0));
+      const HFONT font = reinterpret_cast<HFONT>(SendMessageW(keep, WM_GETFONT, 0, 0));
       const HGDIOBJ previous = font != nullptr ? SelectObject(const_dc, font) : nullptr;
       wchar_t caption[64]{};
       const int length = GetWindowTextW(keep, caption, 64);
@@ -485,9 +438,8 @@ void calibration_layout_viewport_contracts() {
       ReleaseDC(keep, const_dc);
       expect(font != nullptr && timeout_rect.left >= keep_rect.left + extent.cx + 20,
              "keep caption paint fits before Confirm (keep_w=" +
-                 std::to_string(keep_rect.right - keep_rect.left) +
-                 " extent=" + std::to_string(extent.cx) +
-                 " font=" + std::to_string(font != nullptr) + ")");
+                 std::to_string(keep_rect.right - keep_rect.left) + " extent=" +
+                 std::to_string(extent.cx) + " font=" + std::to_string(font != nullptr) + ")");
     }
   }
   {
@@ -497,8 +449,7 @@ void calibration_layout_viewport_contracts() {
     const RECT target_rect = content_rect(GetDlgItem(body, IDC_CAL_TARGET));
     const auto measured_width = [&](const HWND control) {
       HDC dc = GetDC(control);
-      const HFONT font =
-          reinterpret_cast<HFONT>(SendMessageW(control, WM_GETFONT, 0, 0));
+      const HFONT font = reinterpret_cast<HFONT>(SendMessageW(control, WM_GETFONT, 0, 0));
       const HGDIOBJ previous = font != nullptr ? SelectObject(dc, font) : nullptr;
       wchar_t caption[128]{};
       const int length = GetWindowTextW(control, caption, 128);
@@ -512,27 +463,23 @@ void calibration_layout_viewport_contracts() {
     bool combos_contained = true;
     bool labels_measured = true;
     for (const auto [label_id, combo_id] :
-         std::array<std::pair<int, int>, 5>{
-             {{IDC_CAL_PREDICATE_LABEL, IDC_CAL_PREDICATE},
-              {IDC_CAL_TRIGGER_LABEL, IDC_CAL_TRIGGER_MODE},
-              {IDC_CAL_UNAVAILABLE_LABEL, IDC_CAL_UNAVAILABLE},
-              {IDC_CAL_REPEAT_LABEL, IDC_CAL_REPEAT},
-              {IDC_CAL_QUALITY_LABEL, IDC_CAL_QUALITY}}}) {
+         std::array<std::pair<int, int>, 5>{{{IDC_CAL_PREDICATE_LABEL, IDC_CAL_PREDICATE},
+                                             {IDC_CAL_TRIGGER_LABEL, IDC_CAL_TRIGGER_MODE},
+                                             {IDC_CAL_UNAVAILABLE_LABEL, IDC_CAL_UNAVAILABLE},
+                                             {IDC_CAL_REPEAT_LABEL, IDC_CAL_REPEAT},
+                                             {IDC_CAL_QUALITY_LABEL, IDC_CAL_QUALITY}}}) {
       const HWND label = GetDlgItem(body, label_id);
       const HWND combo = GetDlgItem(body, combo_id);
       const RECT label_rect = content_rect(label);
       const RECT combo_rect = content_rect(combo);
       labels_clear &= label_rect.right <= combo_rect.left;
-      combos_contained &= combo_rect.left >= target_rect.left &&
-                          combo_rect.right <= target_rect.right;
-      labels_measured &= label_rect.right - label_rect.left + 2 >=
-                         measured_width(label);
+      combos_contained &=
+          combo_rect.left >= target_rect.left && combo_rect.right <= target_rect.right;
+      labels_measured &= label_rect.right - label_rect.left + 2 >= measured_width(label);
     }
     expect(labels_clear, "side labels clear their combos");
-    expect(combos_contained,
-           "side combos stay inside the right margin column");
-    expect(labels_measured,
-           "side label widths measure their caption text");
+    expect(combos_contained, "side combos stay inside the right margin column");
+    expect(labels_measured, "side label widths measure their caption text");
   }
   save_dialog_bmp(dialog.handle, "calibration-template.bmp");
   SetDlgItemTextW(body, IDC_CAL_CONFIDENCE, L"77");
@@ -540,22 +487,19 @@ void calibration_layout_viewport_contracts() {
   {
     TextScaleScope scale130{130};
     const int font_before = LayoutAccess::font_height(window);
-    LayoutAccess::refresh_font(
-        window, static_cast<int>(GetDpiForWindow(dialog.handle)));
+    LayoutAccess::refresh_font(window, static_cast<int>(GetDpiForWindow(dialog.handle)));
     const int font_after = LayoutAccess::font_height(window);
-    expect(font_after > font_before,
-           "refreshing the native font at 130 percent grows it (" +
-               std::to_string(font_before) + " -> " +
-               std::to_string(font_after) + ")");
+    expect(font_after > font_before, "refreshing the native font at 130 percent grows it (" +
+                                         std::to_string(font_before) + " -> " +
+                                         std::to_string(font_after) + ")");
     LayoutAccess::layout(window, SIZE{420, 320});
     LayoutAccess::set_scroll(window, 0, 40);
     const auto after = LayoutAccess::read_controls(window);
     expect(after == edited && after.confidence_percent == edited.confidence_percent &&
-               after.scale_percent == edited.scale_percent &&
-               after.predicate == edited.predicate,
+               after.scale_percent == edited.scale_percent && after.predicate == edited.predicate,
            "capped layout and scrolling preserve control values");
     const HWND quality = GetDlgItem(body, IDC_CAL_QUALITY);
-    EnableWindow(quality, TRUE);  // disabled for this mode; focus needs it
+    EnableWindow(quality, TRUE); // disabled for this mode; focus needs it
     SetFocus(quality);
     expect(GetFocus() == quality || IsChild(quality, GetFocus()),
            "the quality combo takes focus for the reveal check");
@@ -564,27 +508,22 @@ void calibration_layout_viewport_contracts() {
     // coordinates, where the visible band starts at the origin.
     RECT quality_rect{};
     GetWindowRect(quality, &quality_rect);
-    MapWindowPoints(nullptr, viewport,
-                    reinterpret_cast<POINT *>(&quality_rect), 2);
+    MapWindowPoints(nullptr, viewport, reinterpret_cast<POINT *>(&quality_rect), 2);
     RECT viewport_client{};
     GetClientRect(viewport, &viewport_client);
     const auto [scroll_x, scroll_y] = LayoutAccess::scroll(window);
     expect(scroll_y != 40,
-           "focus reveal adjusted vertical scroll from 40 to " +
-               std::to_string(scroll_y));
-    expect(quality_rect.left >= viewport_client.left &&
-               quality_rect.top >= viewport_client.top &&
+           "focus reveal adjusted vertical scroll from 40 to " + std::to_string(scroll_y));
+    expect(quality_rect.left >= viewport_client.left && quality_rect.top >= viewport_client.top &&
                quality_rect.right <= viewport_client.right &&
                quality_rect.bottom <= viewport_client.bottom,
            "keyboard focus reveals the quality combo on both axes in the "
            "viewport (mapped " +
-               std::to_string(quality_rect.left) + "," +
-               std::to_string(quality_rect.top) + " to " +
-               std::to_string(quality_rect.right) + "," +
-               std::to_string(quality_rect.bottom) + " in " +
-               std::to_string(viewport_client.right) + "x" +
-               std::to_string(viewport_client.bottom) + " at scroll " +
-               std::to_string(scroll_x) + "," + std::to_string(scroll_y) + ")");
+               std::to_string(quality_rect.left) + "," + std::to_string(quality_rect.top) + " to " +
+               std::to_string(quality_rect.right) + "," + std::to_string(quality_rect.bottom) +
+               " in " + std::to_string(viewport_client.right) + "x" +
+               std::to_string(viewport_client.bottom) + " at scroll " + std::to_string(scroll_x) +
+               "," + std::to_string(scroll_y) + ")");
     save_dialog_bmp(dialog.handle, "calibration-capped-right.bmp");
     const auto list_height = [&] {
       SendMessageW(quality, CB_SHOWDROPDOWN, TRUE, 0);
@@ -592,11 +531,10 @@ void calibration_layout_viewport_contracts() {
       COMBOBOXINFO info{};
       info.cbSize = sizeof(info);
       RECT list_rect{};
-      const int height =
-          GetComboBoxInfo(quality, &info) != FALSE && info.hwndList != nullptr &&
-                  GetWindowRect(info.hwndList, &list_rect) != FALSE
-              ? list_rect.bottom - list_rect.top
-              : 0;
+      const int height = GetComboBoxInfo(quality, &info) != FALSE && info.hwndList != nullptr &&
+                                 GetWindowRect(info.hwndList, &list_rect) != FALSE
+                             ? list_rect.bottom - list_rect.top
+                             : 0;
       SendMessageW(quality, CB_SHOWDROPDOWN, FALSE, 0);
       return height;
     };
@@ -605,30 +543,25 @@ void calibration_layout_viewport_contracts() {
     LayoutAccess::layout(window, SIZE{420, 320});
     const int after_list = list_height();
     expect(before_list > 0, "the dropdown list has height before scroll and refit");
-    expect(after_list == before_list,
-           "the full dropdown list height survives scroll and refit");
+    expect(after_list == before_list, "the full dropdown list height survives scroll and refit");
     expect(edited.confidence_percent == 77,
            "the edited confidence value reads back as integer 77 percent");
     {
-      EnableWindow(apply, TRUE);  // disabled until sampled; enable for the walk
+      EnableWindow(apply, TRUE); // disabled until sampled; enable for the walk
       std::vector<HWND> tab_order;
       for (HWND next = GetNextDlgTabItem(dialog.handle, nullptr, FALSE);
            next != nullptr &&
-           std::find(tab_order.begin(), tab_order.end(), next) ==
-               tab_order.end();
+           std::find(tab_order.begin(), tab_order.end(), next) == tab_order.end();
            next = GetNextDlgTabItem(dialog.handle, next, FALSE))
         tab_order.push_back(next);
       const auto tab_index = [&](const HWND target) {
-        return static_cast<int>(
-            std::find(tab_order.begin(), tab_order.end(), target) -
-            tab_order.begin());
+        return static_cast<int>(std::find(tab_order.begin(), tab_order.end(), target) -
+                                tab_order.begin());
       };
-      expect(tab_index(cancel) >= 0 &&
-                 tab_index(cancel) < static_cast<int>(tab_order.size()),
+      expect(tab_index(cancel) >= 0 && tab_index(cancel) < static_cast<int>(tab_order.size()),
              "Cancel is in the tab order before its end");
       expect(tab_index(preview) >= 0 && tab_index(preview) < tab_index(predicate) &&
-                 tab_index(predicate) < tab_index(apply) &&
-                 tab_index(apply) < tab_index(cancel),
+                 tab_index(predicate) < tab_index(apply) && tab_index(apply) < tab_index(cancel),
              "tab order walks preview, fields, then the fixed button row");
     }
     {

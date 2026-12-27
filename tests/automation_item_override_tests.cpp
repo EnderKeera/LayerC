@@ -50,8 +50,7 @@ GameProfile item_base() {
   OverlayItem opaque;
   opaque.id = "op";
   opaque.content = OpaqueOverlayItem{json::Value(json::Value::Object{
-      {"id", json::Value(std::string("op"))},
-      {"kind", json::Value(std::string("future"))}})};
+      {"id", json::Value(std::string("op"))}, {"kind", json::Value(std::string("future"))}})};
   typed.items = std::vector{cooldown_item("cd"), cooldown_item("cd2"), opaque};
   profile.panels.push_back(typed);
   Panel legacy;
@@ -82,8 +81,7 @@ AutomationProfile automation_with(std::vector<AutomationRule> rules) {
   return profile;
 }
 
-AutomationRule rule_on(std::string id, std::string source,
-                       std::vector<AutomationAction> actions,
+AutomationRule rule_on(std::string id, std::string source, std::vector<AutomationAction> actions,
                        const std::int32_t priority = 0) {
   AutomationRule rule;
   rule.id = std::move(id);
@@ -104,8 +102,7 @@ bool ends_with(const std::string &text, const std::string_view suffix) {
          text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
-AutomationEvent press(const std::string &source, const TimePoint at,
-                      const std::uint64_t origin) {
+AutomationEvent press(const std::string &source, const TimePoint at, const std::uint64_t origin) {
   return {.kind = AutomationEventKind::input_pressed,
           .timestamp = at,
           .source_id = source,
@@ -116,15 +113,14 @@ AutomationEvent press(const std::string &source, const TimePoint at,
 
 void test_automation_item_override_wire_and_validation() {
   const auto base = item_base();
-  const auto valid = automation_with({rule_on(
-      "set", "keyboard:1",
-      {overlay("warn", "cd", "color", AutomationValue(std::int64_t{0xFF0000})),
-       overlay("warn", "", "text", AutomationValue(std::string("Hot"))),
-       overlay("warn", "@legacy:0", "visible", AutomationValue(false), "legacy")})});
+  const auto valid = automation_with(
+      {rule_on("set", "keyboard:1",
+               {overlay("warn", "cd", "color", AutomationValue(std::int64_t{0xFF0000})),
+                overlay("warn", "", "text", AutomationValue(std::string("Hot"))),
+                overlay("warn", "@legacy:0", "visible", AutomationValue(false), "legacy")})});
   expect(error_of(valid, base).empty(), "item and panel scoped overrides validate");
   const auto encoded = serialize_automation_profile_json(valid);
-  expect(encoded.find("\"itemId\"") != std::string::npos,
-         "item-scoped actions serialize itemId");
+  expect(encoded.find("\"itemId\"") != std::string::npos, "item-scoped actions serialize itemId");
   const auto parsed = parse_automation_profile_json(encoded, base);
   const auto *round_trip = std::get_if<AutomationProfile>(&parsed);
   expect(round_trip != nullptr && *round_trip == valid &&
@@ -142,8 +138,8 @@ void test_automation_item_override_wire_and_validation() {
   trigger.target = "dash";
   trigger.item_id = "cd";
   wrong_action.automations.front().rules.front().actions = {trigger};
-  const auto rejected = parse_automation_profile_json(
-      serialize_automation_profile_json(wrong_action), base);
+  const auto rejected =
+      parse_automation_profile_json(serialize_automation_profile_json(wrong_action), base);
   const auto *rejected_error = std::get_if<AutomationError>(&rejected);
   expect(rejected_error != nullptr && ends_with(rejected_error->path, ".itemId") &&
              rejected_error->message == "only setOverlayOverride accepts itemId",
@@ -184,8 +180,7 @@ void test_automation_item_override_runtime() {
       {rule_on("set", "keyboard:1",
                {overlay("warn", "", "text", AutomationValue(std::string("Hot"))),
                 overlay("warn", "cd", "text", AutomationValue(std::string("Item"))),
-                overlay("warn", "cd2", "text", AutomationValue(std::string("Item2"))),
-                expiring}),
+                overlay("warn", "cd2", "text", AutomationValue(std::string("Item2"))), expiring}),
        rule_on("low", "keyboard:4",
                {overlay("low", "cd", "text", AutomationValue(std::string("Low")))}, -5),
        rule_on("high", "keyboard:4",
@@ -195,8 +190,7 @@ void test_automation_item_override_runtime() {
                {overlay("bad", "cd", "text", AutomationValue(std::string("x"))),
                 overlay("bad", "", "text", AutomationValue(std::string("Never")))})});
   AutomationSession session(base);
-  (void)session.start(accept_automation(automation, base), {}, start,
-                      nullptr, false);
+  (void)session.start(accept_automation(automation, base), {}, start, nullptr, false);
   (void)session.process(press("keyboard:1", start, 1), nullptr);
   const auto &overrides = session.runtime()->snapshot().overlay_overrides;
   expect(overrides.size() == 4, "one named layer holds panel and item properties");
@@ -208,15 +202,15 @@ void test_automation_item_override_runtime() {
          "the same name and property coexist across items and the panel");
 
   (void)session.poll(start + 600ms, nullptr);
-  resolved = resolve_panel_overrides(base.panels.front(),
-                                     session.runtime()->snapshot().overlay_overrides);
+  resolved =
+      resolve_panel_overrides(base.panels.front(), session.runtime()->snapshot().overlay_overrides);
   expect(resolved.items.size() == 2 && !resolved.items[0].color &&
              resolved.items[0].text == std::string("Item"),
          "item overrides expire individually");
 
   (void)session.process(press("keyboard:4", start + 700ms, 2), nullptr);
-  resolved = resolve_panel_overrides(base.panels.front(),
-                                     session.runtime()->snapshot().overlay_overrides);
+  resolved =
+      resolve_panel_overrides(base.panels.front(), session.runtime()->snapshot().overlay_overrides);
   expect(resolved.items[0].text == std::string("High"),
          "the highest-priority layer wins per item and property");
 
@@ -227,8 +221,7 @@ void test_automation_item_override_runtime() {
 
   const auto before = session.runtime()->snapshot().overlay_overrides;
   auto without_item = base;
-  without_item.panels.front().items->erase(
-      without_item.panels.front().items->begin());
+  without_item.panels.front().items->erase(without_item.panels.front().items->begin());
   session.reconfigure_profile(std::move(without_item), {}, start + 900ms);
   (void)session.process(press("keyboard:3", start + 900ms, 4), nullptr);
   expect(session.runtime()->snapshot().overlay_overrides == before,
@@ -236,12 +229,12 @@ void test_automation_item_override_runtime() {
   session.reconfigure_profile(base, {}, start + 900ms);
 
   PanelPresentationOverrides shown_overrides;
-  shown_overrides.items = resolve_panel_overrides(base.panels.front(),
-                                                  session.runtime()->snapshot().overlay_overrides)
-                              .items;
-  const auto shown = present_panel(base.panels.front(), base.cooldowns,
-                                   session.snapshot(start + 900ms), session.presentation_snapshot(),
-                                   shown_overrides, start + 900ms);
+  shown_overrides.items =
+      resolve_panel_overrides(base.panels.front(), session.runtime()->snapshot().overlay_overrides)
+          .items;
+  const auto shown =
+      present_panel(base.panels.front(), base.cooldowns, session.snapshot(start + 900ms),
+                    session.presentation_snapshot(), shown_overrides, start + 900ms);
   expect(shown.items.size() == 2 && shown.items[0].label == "High",
          "resolved item overrides feed presentation");
 }

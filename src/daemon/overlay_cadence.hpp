@@ -15,9 +15,9 @@ struct OverlayCadence {
 
 // Static items never poll. Countdown rows use 16 ms; flash-only frames wake at
 // their next core-computed edge. Hidden panels contribute no demand.
-[[nodiscard]] inline OverlayCadence overlay_cadence(
-    const std::span<const layerc::core::PanelPresentation> frames,
-    bool cooldown_running, const layerc::core::TimePoint now) {
+[[nodiscard]] inline OverlayCadence
+overlay_cadence(const std::span<const layerc::core::PanelPresentation> frames,
+                bool cooldown_running, const layerc::core::TimePoint now) {
   using namespace layerc::core;
   std::optional<TimePoint> next;
   for (const auto &frame : frames) {
@@ -26,8 +26,8 @@ struct OverlayCadence {
     for (const auto &item : frame.items) {
       if (item.unavailable) continue;
       cooldown_running = cooldown_running ||
-          (item.kind == OverlayItemKind::cooldown && !item.ready) ||
-          (item.kind == OverlayItemKind::timer && item.active);
+                         (item.kind == OverlayItemKind::cooldown && !item.ready) ||
+                         (item.kind == OverlayItemKind::timer && item.active);
     }
   }
   if (cooldown_running) return {true, Milliseconds{16}};

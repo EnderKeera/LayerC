@@ -29,8 +29,10 @@ public:
   LeaseWorker &operator=(const LeaseWorker &) = delete;
   void start(std::function<void()> body);
   void stop() noexcept; // idempotent: mark stopping, wake, join
-  template <typename F> bool submit(F &&mutate);          // under lock, then notify; false if stopping
-  template <typename F> decltype(auto) locked(F &&read);  // under lock
+  template <typename F>
+  bool submit(F &&mutate); // under lock, then notify; false if stopping
+  template <typename F>
+  decltype(auto) locked(F &&read); // under lock
   // Worker side: block until ready() (under lock), stop, or `until`; then run take() under lock.
   // Returns false once stopping (take() not run).
   template <typename Ready, typename Take>
@@ -43,7 +45,8 @@ private:
   std::thread thread_;
 };
 
-template <typename F> bool LeaseWorker::submit(F &&mutate) {
+template <typename F>
+bool LeaseWorker::submit(F &&mutate) {
   {
     const std::lock_guard lock(mutex_);
     if (stopping_) return false;
@@ -53,7 +56,8 @@ template <typename F> bool LeaseWorker::submit(F &&mutate) {
   return true;
 }
 
-template <typename F> decltype(auto) LeaseWorker::locked(F &&read) {
+template <typename F>
+decltype(auto) LeaseWorker::locked(F &&read) {
   static_assert(!std::is_reference_v<std::invoke_result_t<F>>,
                 "lease state must cross the mutex as a value");
   const std::lock_guard lock(mutex_);
@@ -65,8 +69,10 @@ bool LeaseWorker::wait(Ready &&ready, const std::optional<layerc::core::TimePoin
                        Take &&take) {
   std::unique_lock lock(mutex_);
   const auto wake = [&] { return stopping_ || ready(); };
-  if (until) condition_.wait_until(lock, *until, wake);
-  else condition_.wait(lock, wake);
+  if (until)
+    condition_.wait_until(lock, *until, wake);
+  else
+    condition_.wait(lock, wake);
   if (stopping_) return false;
   take();
   return true;

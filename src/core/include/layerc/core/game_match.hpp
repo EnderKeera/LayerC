@@ -58,7 +58,7 @@ struct GameMatchSelection {
 // preferred candidate, then poll order. Asking whether one window matches
 // is a one-candidate call. Nullopt when nothing is eligible.
 [[nodiscard]] std::optional<std::size_t>
-resolve_game_match(const std::vector<MatchCandidate> &candidates,
-                   const GameMatch &match, const GameMatchSelection &selection);
+resolve_game_match(const std::vector<MatchCandidate> &candidates, const GameMatch &match,
+                   const GameMatchSelection &selection);
 
 } // namespace layerc::core

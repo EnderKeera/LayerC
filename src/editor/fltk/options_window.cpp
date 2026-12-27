@@ -27,12 +27,15 @@ constexpr auto visual_label = "Enable &visual recognition";
 constexpr auto overlays_label = "Hide cooldown &overlays from screen capture and streams";
 constexpr auto editor_label = "Hide the &editor from screen capture";
 constexpr auto updates_label = "Install &updates when LayerC starts";
-constexpr auto visual_hint = "Watches configured screen regions only while a profile needs visual matching.";
-constexpr auto overlays_hint = "Screenshots, screen sharing and Magnifier cannot see a hidden window.";
+constexpr auto visual_hint =
+    "Watches configured screen regions only while a profile needs visual matching.";
+constexpr auto overlays_hint =
+    "Screenshots, screen sharing and Magnifier cannot see a hidden window.";
 constexpr auto capture_hint =
     "Hides the editor's own windows, but not the Windows file dialog, calibration, File Explorer "
     "or input-method candidate windows.";
-constexpr auto updates_hint = "The launcher checks GitHub for a signed release before it starts LayerD.";
+constexpr auto updates_hint =
+    "The launcher checks GitHub for a signed release before it starts LayerD.";
 
 std::string capture_hint_with_warning(const std::string_view warning) {
   if (warning.empty()) return capture_hint;
@@ -51,7 +54,8 @@ class OptionsWindow::Content final : public Fl_Group, public kit::DialogContent 
 public:
   Content(OptionsWindow &owner, const bool behavior) : Fl_Group(0, 0, 0, 0) {
     const int height = metric(Metric::control_height);
-    const auto changed = +[](Fl_Widget *, void *data) { static_cast<OptionsWindow *>(data)->changed_option(); };
+    const auto changed =
+        +[](Fl_Widget *, void *data) { static_cast<OptionsWindow *>(data)->changed_option(); };
     const auto choice = [&](const char *label, kit::RowLabel *&side) {
       auto *control = new EditorChoice(0, 0, 0, metric(Metric::combo_height));
       side = new kit::RowLabel(label, *control);
@@ -67,11 +71,13 @@ public:
     };
     interface_ = new kit::Heading("Interface");
     scale = choice("&Text size", scale_label_);
-    for (const int percent : text_scale_choices) scale->add((std::to_string(percent) + " %").c_str());
+    for (const int percent : text_scale_choices)
+      scale->add((std::to_string(percent) + " %").c_str());
     theme = choice("Theme &preset", theme_label_);
     for (const auto *name : theme_names) theme->add(name);
     customize_ = new Fl_Button(0, 0, 0, height, customize_label);
-    customize_->callback([](Fl_Widget *, void *data) { static_cast<OptionsWindow *>(data)->customize(); }, &owner);
+    customize_->callback(
+        [](Fl_Widget *, void *data) { static_cast<OptionsWindow *>(data)->customize(); }, &owner);
     view_ = new kit::Form;
     advanced = check(*view_, "&Show advanced settings");
     view_->hint(*advanced, "Ctrl+Shift+A also shows or hides advanced settings.");
@@ -85,9 +91,10 @@ public:
       overlays = check(*behavior_, overlays_label);
       behavior_->hint(*overlays, overlays_hint);
       editor = check(*behavior_, editor_label);
-      capture_hint_line = &behavior_->hint(*editor, capture_hint,
-          {capture_hint_with_warning(capture_exclusion_incomplete),
-           capture_hint_with_warning(capture_exclusion_not_cleared)});
+      capture_hint_line =
+          &behavior_->hint(*editor, capture_hint,
+                           {capture_hint_with_warning(capture_exclusion_incomplete),
+                            capture_hint_with_warning(capture_exclusion_not_cleared)});
       updates = check(*behavior_, updates_label);
       behavior_->hint(*updates, updates_hint);
       behavior_->end();
@@ -105,12 +112,16 @@ public:
   }
   int natural_width() const override {
     return std::max({view_->natural_width(), behavior_ ? behavior_->natural_width() : 0,
-                     column() + choice_width() + metric(Metric::gap_dialog) + kit::button_width(customize_label)});
+                     column() + choice_width() + metric(Metric::gap_dialog) +
+                         kit::button_width(customize_label)});
   }
   int height_for(const int width) const override {
     const int rows = stacked(width) ? 3 : 2;
-    int height = metric(Metric::heading_pitch) + rows * metric(Metric::row_pitch) + view_->height_for(width);
-    if (behavior_) height += metric(Metric::section_gap) + metric(Metric::heading_pitch) + behavior_->height_for(width);
+    int height =
+        metric(Metric::heading_pitch) + rows * metric(Metric::row_pitch) + view_->height_for(width);
+    if (behavior_)
+      height += metric(Metric::section_gap) + metric(Metric::heading_pitch) +
+                behavior_->height_for(width);
     return height;
   }
   void resize(const int x, const int y, const int w, const int h) override {
@@ -142,9 +153,12 @@ public:
   void select_theme(const EditorTheme value) {
     theme->value(static_cast<int>(std::ranges::find(themes, value) - themes.begin()));
   }
-  [[nodiscard]] int percent() const { return text_scale_choices[static_cast<std::size_t>(scale->value())]; }
+  [[nodiscard]] int percent() const {
+    return text_scale_choices[static_cast<std::size_t>(scale->value())];
+  }
   [[nodiscard]] EditorOptions options() const {
-    return {visual->value() != 0, overlays->value() != 0, editor->value() != 0, updates->value() != 0};
+    return {visual->value() != 0, overlays->value() != 0, editor->value() != 0,
+            updates->value() != 0};
   }
 
   EditorChoice *scale{}, *theme{};
@@ -153,7 +167,8 @@ public:
 
 private:
   int column() const {
-    return std::max(kit::text_width(scale_label_->label()), kit::text_width(theme_label_->label())) +
+    return std::max(kit::text_width(scale_label_->label()),
+                    kit::text_width(theme_label_->label())) +
            metric(Metric::gap_dialog);
   }
   static int choice_width() {
@@ -161,7 +176,8 @@ private:
            metric(Metric::chevron_zone) + metric(Metric::margin);
   }
   bool stacked(const int width) const {
-    return width < column() + choice_width() + metric(Metric::gap_dialog) + kit::button_width(customize_label);
+    return width < column() + choice_width() + metric(Metric::gap_dialog) +
+                       kit::button_width(customize_label);
   }
   kit::Heading *interface_{}, *behavior_heading_{};
   kit::RowLabel *scale_label_{}, *theme_label_{};
@@ -189,9 +205,11 @@ OptionsWindow::OptionsWindow(const EditorOptions &initial, const EditorAppearanc
     if (dialog.apply()) dialog.hide();
   });
   primary_button(*ok_);
-  auto *cancel = action("Cancel", [](Fl_Widget *, void *data) { static_cast<OptionsWindow *>(data)->hide(); });
+  auto *cancel =
+      action("Cancel", [](Fl_Widget *, void *data) { static_cast<OptionsWindow *>(data)->hide(); });
   dialog_actions(*ok_, *cancel);
-  apply_ = action("&Apply", [](Fl_Widget *, void *data) { (void)static_cast<OptionsWindow *>(data)->apply(); });
+  apply_ = action(
+      "&Apply", [](Fl_Widget *, void *data) { (void)static_cast<OptionsWindow *>(data)->apply(); });
   reset_draft();
   buttons.end();
   end();
@@ -223,7 +241,8 @@ void OptionsWindow::refresh_capture_warning() {
 void OptionsWindow::reset_draft() {
   draft_ = saved_appearance_;
   content_->select_theme(draft_.theme);
-  content_->scale->value(static_cast<int>(std::ranges::find(text_scale_choices, saved_scale_) - text_scale_choices.begin()));
+  content_->scale->value(static_cast<int>(std::ranges::find(text_scale_choices, saved_scale_) -
+                                          text_scale_choices.begin()));
   content_->advanced->value(saved_advanced_);
   if (content_->visual) {
     content_->visual->value(saved_options_.visual_recognition);
@@ -238,13 +257,16 @@ void OptionsWindow::changed_option() {
   draft_.theme = themes[static_cast<std::size_t>(content_->theme->value())];
   if (draft_ != saved_appearance_ || saved_scale_ != content_->percent() ||
       saved_advanced_ != (content_->advanced->value() != 0) ||
-      (content_->visual && saved_options_ != content_->options())) apply_->activate();
-  else apply_->deactivate();
+      (content_->visual && saved_options_ != content_->options()))
+    apply_->activate();
+  else
+    apply_->deactivate();
 }
 
 void OptionsWindow::customize() {
-  const auto chosen = edit_options_colors(draft_, *this, app_ ? *app_->main_window() : *this,
-      app_ ? app_->profiles : nullptr, app_ ? app_->preview : nullptr, app_ ? app_->accessibility_ptr() : nullptr);
+  const auto chosen = edit_options_colors(
+      draft_, *this, app_ ? *app_->main_window() : *this, app_ ? app_->profiles : nullptr,
+      app_ ? app_->preview : nullptr, app_ ? app_->accessibility_ptr() : nullptr);
   if (!chosen) return;
   draft_ = *chosen;
   content_->select_theme(draft_.theme);
@@ -259,8 +281,10 @@ bool OptionsWindow::apply() {
   const auto options = content_->visual ? content_->options() : saved_options_;
   const bool colors = draft_ != saved_appearance_;
   const bool replace = colors && app_ && !app_->appearance_error_.empty();
-  if (replace && !confirm_prompt(this, "Editor appearance",
-          app_->appearance_error_ + "\n" + appearance_replacement_prompt(), "Continue")) return false;
+  if (replace &&
+      !confirm_prompt(this, "Editor appearance",
+                      app_->appearance_error_ + "\n" + appearance_replacement_prompt(), "Continue"))
+    return false;
   if (advanced != saved_advanced_ && app_ && !app_->can_set_advanced_shown(advanced)) {
     message_prompt(this, title, app_->status_text_, StatusKind::failure);
     return false;
@@ -281,16 +305,19 @@ bool OptionsWindow::apply() {
       apply_editor_appearance(saved_appearance_, root, sidebar, preview);
       reapply_editor_desktop_appearance(root, sidebar, preview);
     }
-    if (!restored) error += " Some saved settings could not be restored. Check Options after restarting LayerE.";
+    if (!restored)
+      error += " Some saved settings could not be restored. Check Options after restarting LayerE.";
     if (failed_) failed_(error);
     return false;
   };
   if (colors) {
-    if (const auto failure = preview_options_appearance(draft_, *this, *ok_, root, sidebar, preview))
+    if (const auto failure =
+            preview_options_appearance(draft_, *this, *ok_, root, sidebar, preview))
       return fail(role_contrast_failure_text(*failure));
   }
   if (advanced != saved_advanced_) {
-    if (!save_editor_advanced_view(advanced)) return fail("Could not save the advanced-settings view preference.");
+    if (!save_editor_advanced_view(advanced))
+      return fail("Could not save the advanced-settings view preference.");
     wrote_view = true;
   }
   if (scale != saved_scale_) {
@@ -330,23 +357,27 @@ bool OptionsWindow::apply() {
 
 void show_options_dialog(EditorApp &app) {
   const bool behavior = editor_options_supported();
-  const auto loaded = behavior ? load_editor_options(editor_capture_exclusion_requested()) : EditorOptionsLoad{};
+  const auto loaded =
+      behavior ? load_editor_options(editor_capture_exclusion_requested()) : EditorOptionsLoad{};
   auto &owner = *app.main_window();
   int x = 0, y = 0, w = 0, h = 0;
   Fl::screen_work_area(x, y, w, h, owner.screen_num());
-  OptionsWindow dialog(loaded.options, app.appearance(), 0,
+  OptionsWindow dialog(
+      loaded.options, app.appearance(), 0,
       [](const EditorOptions &options) { return commit_editor_options(options); },
       apply_editor_options_live,
       [&app, &dialog](const std::string_view error) {
         app.report(StatusKind::warning, "Could not save the selected options.");
         message_prompt(&dialog, title, std::string(error), StatusKind::failure);
-      }, behavior, &app);
+      },
+      behavior, &app);
   dialog.screen_num(owner.screen_num());
   dialog.position(
       std::clamp(owner.x() + (owner.w() - dialog.w()) / 2, x, std::max(x, x + w - dialog.w())),
       std::clamp(owner.y() + (owner.h() - dialog.h()) / 2, y, std::max(y, y + h - dialog.h())));
   dialog.show();
-  if (!loaded.warning.empty()) message_prompt(&dialog, title, std::string(loaded.warning), StatusKind::warning);
+  if (!loaded.warning.empty())
+    message_prompt(&dialog, title, std::string(loaded.warning), StatusKind::warning);
   while (dialog.shown()) {
     Fl::wait();
     dialog.refresh_capture_warning();

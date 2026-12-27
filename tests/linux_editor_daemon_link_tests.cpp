@@ -43,8 +43,7 @@ using layerc::test::expect;
 class PrivateRuntime {
 public:
   PrivateRuntime()
-      : temp_("layerc-editor-link"),
-        runtime_("XDG_RUNTIME_DIR", temp_.path() / "runtime") {
+      : temp_("layerc-editor-link"), runtime_("XDG_RUNTIME_DIR", temp_.path() / "runtime") {
     std::filesystem::create_directories(temp_.path() / "runtime");
     (void)::chmod((temp_.path() / "runtime").c_str(), 0700);
   }
@@ -64,8 +63,7 @@ public:
     std::string warning;
     listener_ = control::ControlListener::open(error, warning);
     expect(listener_.has_value(), "the fixture daemon listens: " + error);
-    if (listener_)
-      thread_ = std::jthread([this](const std::stop_token stop) { serve(stop); });
+    if (listener_) thread_ = std::jthread([this](const std::stop_token stop) { serve(stop); });
   }
 
 private:
@@ -84,8 +82,8 @@ private:
         if (::poll(&client, 1, 50) <= 0) continue;
         const auto received = ::read(accepted.fd, chunk, sizeof(chunk));
         if (received <= 0) break;
-        decoder.feed(layerc::core::text_bytes(
-            std::string_view{chunk, static_cast<std::size_t>(received)}));
+        decoder.feed(
+            layerc::core::text_bytes(std::string_view{chunk, static_cast<std::size_t>(received)}));
         request = decoder.next_frame();
       }
       std::string error;
@@ -153,10 +151,9 @@ void wayland_status_and_scope_notes() {
          "an X11 session keeps the V2.6 summary and adds no scope note");
   status.display->session = runtime::DisplaySession::wayland;
   status.display->compositor = runtime::DisplayCompositor::wlroots;
-  status.display->providers.windows = {"x11_ewmh", runtime::DisplayProviderState::degraded,
-                                       {"xwayland_windows_only"}};
-  expect(status.summary() ==
-             "LayerD 2.7.0 \u2014 Wayland (wlroots), XWayland connected, 1 session",
+  status.display->providers.windows = {
+      "x11_ewmh", runtime::DisplayProviderState::degraded, {"xwayland_windows_only"}};
+  expect(status.summary() == "LayerD 2.7.0 \u2014 Wayland (wlroots), XWayland connected, 1 session",
          "a Wayland session names the compositor and the XWayland connection");
   const auto note = layerc::editor::wayland_scope_note(status, false);
   expect(note.starts_with("Wayland session: only XWayland windows are listed (degraded)") &&
@@ -180,8 +177,7 @@ void wayland_status_and_scope_notes() {
   running_without_display.running = true;
   const auto unreported = layerc::editor::wayland_scope_note(running_without_display, true);
   expect(unreported.ends_with("LayerD did not report a window provider."),
-         "a running daemon without display diagnostics says it did not report one: " +
-             unreported);
+         "a running daemon without display diagnostics says it did not report one: " + unreported);
 }
 
 void display_backend_choice() {
@@ -292,21 +288,19 @@ void save_mode_text_contracts() {
       {"Not saved: finish the invalid field first.",
        "Not autosaved: finish the invalid field first.", invalid, std::nullopt},
       {"Not saved: the profile format upgrade was declined.",
-       "Autosave paused \u2014 use Save to approve the profile format upgrade.",
-       declined, std::nullopt},
+       "Autosave paused \u2014 use Save to approve the profile format upgrade.", declined,
+       std::nullopt},
       {"Not saved: repair the invalid visual or automation settings first.",
-       "Not autosaved: repair the invalid visual or automation settings first.",
-       blocked, std::nullopt},
+       "Not autosaved: repair the invalid visual or automation settings first.", blocked,
+       std::nullopt},
       {"Saved. LayerD is not running; the change applies when it starts.",
-       "Autosaved. LayerD is not running; the change applies when it starts.", saved,
-       unavailable},
+       "Autosaved. LayerD is not running; the change applies when it starts.", saved, unavailable},
       {"Saved; LayerD's reload could not be confirmed.",
        "Autosaved; LayerD's reload could not be confirmed.", saved, failed_reload},
       {"Saved. LayerD is starting and will load the change.",
        "Autosaved. LayerD is starting and will load the change.", saved, starting},
       {"Saved. LayerD could not be started; start it to use the change.",
-       "Autosaved. LayerD could not be started; start it to use the change.", saved,
-       start_failed},
+       "Autosaved. LayerD could not be started; start it to use the change.", saved, start_failed},
       {"Not saved. Profile write failed: profile store I/O failed.",
        "Not autosaved. Profile write failed: profile store I/O failed.", failed, std::nullopt},
       {"Save unconfirmed: the files may already be on disk, but their durability "
@@ -315,15 +309,13 @@ void save_mode_text_contracts() {
        "could not be confirmed. These edits are kept; Save again.",
        unconfirmed, std::nullopt},
       {"Saved \u2014 LayerD acknowledged the reload request.",
-       "Autosaved \u2014 LayerD acknowledged the reload request.", saved,
-       acknowledged},
+       "Autosaved \u2014 LayerD acknowledged the reload request.", saved, acknowledged},
   }};
   for (const auto &item : cases) {
     const auto manual = save_report_text(item.commit, item.reload, SaveMode::manual);
     const auto autosave = save_report_text(item.commit, item.reload, SaveMode::autosave);
     expect(manual == item.manual, "the manual save text is byte-stable: " + manual);
-    expect(autosave == item.autosave,
-           "the autosave text is derived from the mode: " + autosave);
+    expect(autosave == item.autosave, "the autosave text is derived from the mode: " + autosave);
   }
   expect(save_report_text(failed, std::nullopt) ==
              save_report_text(failed, std::nullopt, SaveMode::manual),
@@ -346,8 +338,7 @@ void refused_contracts() {
 void lost_acknowledgement_is_uncertain() {
   const PrivateRuntime runtime;
   std::atomic<bool> requested{};
-  const FakeDaemon daemon([&](const std::string_view request)
-      -> std::optional<std::string> {
+  const FakeDaemon daemon([&](const std::string_view request) -> std::optional<std::string> {
     layerc::runtime::DaemonKernel kernel;
     const auto reply = layerc::daemon::handle_control_request(request, kernel);
     requested.store(reply.reload_requested);
@@ -388,8 +379,7 @@ void invalid_runtime_path_is_not_offline() {
   const auto path = control::control_socket_path(warning);
   expect(path.has_value(), "the malformed runtime fixture path resolves");
   if (!path) return;
-  expect(layerc::test::write_file(std::filesystem::path(*path).parent_path(),
-                                  "not a directory"),
+  expect(layerc::test::write_file(std::filesystem::path(*path).parent_path(), "not a directory"),
          "create a private non-directory path component");
   const auto status = layerc::editor::query_daemon_status();
   const auto reload = layerc::editor::request_daemon_reload();
@@ -408,7 +398,9 @@ void full_queue_is_bounded_and_not_unlinked() {
   if (!listener) return;
   struct Clients {
     std::vector<int> fds;
-    ~Clients() { for (const auto fd : fds) (void)::close(fd); }
+    ~Clients() {
+      for (const auto fd : fds) (void)::close(fd);
+    }
   } clients;
   const auto socket_path = control::control_socket_path(warning);
   ::sockaddr_un address{};
@@ -422,8 +414,7 @@ void full_queue_is_bounded_and_not_unlinked() {
     const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     expect(fd >= 0, "create an owned backlog fixture client");
     if (fd < 0) return;
-    if (::connect(fd, reinterpret_cast<const sockaddr *>(&address),
-                  sizeof(address)) != 0) {
+    if (::connect(fd, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) != 0) {
       full = errno == EAGAIN || errno == EWOULDBLOCK;
       (void)::close(fd);
       break;
@@ -433,31 +424,28 @@ void full_queue_is_bounded_and_not_unlinked() {
   expect(full, "the fixture fills its private listen queue");
   if (!full) return;
   auto begin = Clock::now();
-  const auto blocked = control::control_connect(
-      error, begin + std::chrono::milliseconds(50));
+  const auto blocked = control::control_connect(error, begin + std::chrono::milliseconds(50));
   expect(!blocked && error == "control connection timed out" &&
              Clock::now() - begin < std::chrono::seconds(1),
          "a full listen queue cannot indefinitely block the client");
   if (blocked) (void)::close(*blocked);
   const auto path = control::control_socket_path(warning);
   struct stat before{}, after{};
-  expect(path && ::lstat(path->c_str(), &before) == 0,
-         "the live socket inode is recorded");
+  expect(path && ::lstat(path->c_str(), &before) == 0, "the live socket inode is recorded");
   begin = Clock::now();
   const auto second = control::ControlListener::open(error, warning);
   expect(!second && Clock::now() - begin < std::chrono::seconds(2) &&
              error.find("leaving it intact") != std::string::npos,
          "a bounded stale probe refuses an uncertain live socket");
-  expect(path && ::lstat(path->c_str(), &after) == 0 &&
-             before.st_dev == after.st_dev && before.st_ino == after.st_ino,
+  expect(path && ::lstat(path->c_str(), &after) == 0 && before.st_dev == after.st_dev &&
+             before.st_ino == after.st_ino,
          "a full queue never causes live-socket unlink/replacement");
 }
 
 void commit_failure_text_contracts() {
   using layerc::editor::CommitResult;
   const auto failed = layerc::editor::save_report_text(
-      {CommitResult::write_failed, layerc::platform::ProfileWriteError::lock_busy},
-      std::nullopt);
+      {CommitResult::write_failed, layerc::platform::ProfileWriteError::lock_busy}, std::nullopt);
   expect(failed == "Not saved. Profile write failed: profile store is busy.",
          "a write failure names the store reason: " + failed);
   const auto unconfirmed = layerc::editor::save_report_text(
@@ -487,20 +475,25 @@ void live_draft_client_lease_and_ownership() {
   auto other = layerc::editor::make_new_profile();
   other.id = "other-profile";
   other.game.executable_name = "other.exe";
-  const std::vector<control::StoredProfile> stored{{"fixture.json", profile}, {"other.json", other}};
+  const std::vector<control::StoredProfile> stored{{"fixture.json", profile},
+                                                   {"other.json", other}};
   layerc::daemon::LiveDraftHost host; // used only by FakeDaemon's worker
   std::atomic<unsigned> ends{};
   std::atomic<bool> applied{};
   const FakeDaemon daemon([&](const std::string_view wire) {
     layerc::runtime::DaemonKernel kernel;
-    return layerc::daemon::handle_control_request(wire, kernel, {}, {},
-        [&](const layerc::core::LiveDraftRequest &request) -> layerc::daemon::DraftControlResult {
-          bool changed{};
-          auto result = host.handle(request, stored, layerc::core::MonotonicClock::now(), changed);
-          applied.store(host.active());
-          if (request.operation == layerc::core::LiveDraftOperation::end) ++ends;
-          return result;
-        }).response;
+    return layerc::daemon::handle_control_request(
+               wire, kernel, {}, {},
+               [&](const layerc::core::LiveDraftRequest &request)
+                   -> layerc::daemon::DraftControlResult {
+                 bool changed{};
+                 auto result =
+                     host.handle(request, stored, layerc::core::MonotonicClock::now(), changed);
+                 applied.store(host.active());
+                 if (request.operation == layerc::core::LiveDraftOperation::end) ++ends;
+                 return result;
+               })
+        .response;
   });
   {
     layerc::editor::LiveDraftClient client;
@@ -517,17 +510,20 @@ void live_draft_client_lease_and_ownership() {
       layerc::editor::LiveDraftClient second;
       second.publish(profile.id, layerc::core::serialize_profile_json(profile));
       const auto refused = wait_draft(second);
-      expect(refused && !refused->reply && refused->error.find("another editor owns") != std::string::npos,
+      expect(refused && !refused->reply &&
+                 refused->error.find("another editor owns") != std::string::npos,
              "a refused second owner retains the daemon's reason");
     }
     expect(applied.load(), "the second client's End never clears the first owner's lease");
     const auto renewed = wait_draft(client);
-    expect(renewed && renewed->reply && renewed->reply->state == layerc::core::LiveDraftState::renewed,
+    expect(renewed && renewed->reply &&
+               renewed->reply->state == layerc::core::LiveDraftState::renewed,
            "the active worker renews its lease on a monotonic deadline");
     profile.name = "Later edit";
     client.publish(profile.id, layerc::core::serialize_profile_json(profile));
     const auto later = wait_draft(client);
-    expect(later && later->reply && later->reply->revision == 2, "the next edit advances the client revision");
+    expect(later && later->reply && later->reply->revision == 2,
+           "the next edit advances the client revision");
     // A profile switch ends the first lease before publishing the second.
     client.publish(other.id, layerc::core::serialize_profile_json(other));
     auto switched = wait_draft(client);
@@ -556,13 +552,15 @@ void live_draft_client_invalid_ack_is_idle() {
   std::atomic<unsigned> requests{};
   const FakeDaemon daemon([&](std::string_view) {
     ++requests;
-    return control::encode_control_response(true, {}, layerc::core::serialize_live_draft_reply(
-        {999, layerc::core::LiveDraftState::applied}));
+    return control::encode_control_response(
+        true, {},
+        layerc::core::serialize_live_draft_reply({999, layerc::core::LiveDraftState::applied}));
   });
   layerc::editor::LiveDraftClient client;
   const auto sequence = client.publish("fixture", "{}");
   const auto update = wait_draft(client);
-  expect(update && !update->reply && update->error.find("invalid live draft acknowledgement") != std::string::npos,
+  expect(update && !update->reply &&
+             update->error.find("invalid live draft acknowledgement") != std::string::npos,
          "a mismatched revision cannot falsely acknowledge a draft");
   expect(sequence != 0 && update && update->sequence == sequence,
          "a failure names its publish, so the UI can ignore stale results");
@@ -589,8 +587,9 @@ void live_draft_client_shutdown_is_bounded() {
 void display_name_contracts() {
   layerc::editor::DaemonStatus status;
   status.error = "the LayerC daemon is not reachable: No such file or directory";
-  expect(status.summary().find("the LayerD is not reachable: No such file or directory") != std::string::npos &&
-         status.error == "the LayerC daemon is not reachable: No such file or directory",
+  expect(status.summary().find("the LayerD is not reachable: No such file or directory") !=
+                 std::string::npos &&
+             status.error == "the LayerC daemon is not reachable: No such file or directory",
          "summary names LayerD without altering the transport diagnostic");
   status.error = "LayerC daemon: permission denied";
   expect(status.summary().find("LayerD: permission denied") != std::string::npos,
@@ -605,7 +604,8 @@ void display_name_contracts() {
 }
 void short_state_contracts() {
   layerc::editor::DaemonStatus status;
-  expect(status.short_state() == "LayerD: status unavailable", "a failed query is not 'not running'");
+  expect(status.short_state() == "LayerD: status unavailable",
+         "a failed query is not 'not running'");
   status.socket_missing = true;
   expect(status.short_state() == "LayerD: not running", "an absent socket says so");
   status = {};
@@ -614,21 +614,19 @@ void short_state_contracts() {
   layerc::editor::CapabilityLine fault;
   fault.availability = layerc::runtime::CapabilityAvailability::unavailable;
   status.capabilities.push_back(fault);
-  expect(status.short_state() == "LayerD: connected, limited", "a missing capability shows in the short state");
+  expect(status.short_state() == "LayerD: connected, limited",
+         "a missing capability shows in the short state");
 }
 
 } // namespace
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(display_name_contracts),
-                 LAYERC_TEST_CASE(short_state_contracts),
-  LAYERC_TEST_CASE(offline_contracts),
-                 LAYERC_TEST_CASE(running_contracts),
+LAYERC_TEST_MAIN(LAYERC_TEST_CASE(display_name_contracts), LAYERC_TEST_CASE(short_state_contracts),
+                 LAYERC_TEST_CASE(offline_contracts), LAYERC_TEST_CASE(running_contracts),
                  LAYERC_TEST_CASE(wayland_status_and_scope_notes),
                  LAYERC_TEST_CASE(display_backend_choice),
                  LAYERC_TEST_CASE(wayland_desktop_is_not_any_compositor),
                  LAYERC_TEST_CASE(gtk_bridge_opt_out_is_temporary),
-                 LAYERC_TEST_CASE(save_mode_text_contracts),
-                 LAYERC_TEST_CASE(refused_contracts),
+                 LAYERC_TEST_CASE(save_mode_text_contracts), LAYERC_TEST_CASE(refused_contracts),
                  LAYERC_TEST_CASE(lost_acknowledgement_is_uncertain),
                  LAYERC_TEST_CASE(inspection_errors_are_not_offline),
                  LAYERC_TEST_CASE(invalid_runtime_path_is_not_offline),

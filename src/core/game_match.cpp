@@ -27,8 +27,7 @@ struct FoldedSide {
   return try_casefold_utf8(text);
 }
 
-void fold_into(std::optional<std::string> &slot, std::string_view text,
-               bool &usable) {
+void fold_into(std::optional<std::string> &slot, std::string_view text, bool &usable) {
   if (text.empty()) return;
   auto folded = fold_field(text);
   if (!folded.has_value()) {
@@ -39,8 +38,8 @@ void fold_into(std::optional<std::string> &slot, std::string_view text,
 }
 
 [[nodiscard]] FoldedSide fold_side(std::string_view name, std::string_view path,
-                                   std::string_view clazz,
-                                   std::string_view title, bool exact_path) {
+                                   std::string_view clazz, std::string_view title,
+                                   bool exact_path) {
   FoldedSide folded;
   fold_into(folded.name, name, folded.usable);
   if (!path.empty()) {
@@ -57,14 +56,13 @@ void fold_into(std::optional<std::string> &slot, std::string_view text,
 }
 
 [[nodiscard]] FoldedSide fold_match(const GameMatch &match, bool exact_path) {
-  return fold_side(match.executable_name, match.executable_path,
-                   match.window_class, match.window_title, exact_path);
+  return fold_side(match.executable_name, match.executable_path, match.window_class,
+                   match.window_title, exact_path);
 }
 
-[[nodiscard]] FoldedSide fold_candidate(const MatchCandidate &candidate,
-                                        bool exact_path) {
-  return fold_side(candidate.executable_name, candidate.executable_path,
-                   candidate.class_name, candidate.title, exact_path);
+[[nodiscard]] FoldedSide fold_candidate(const MatchCandidate &candidate, bool exact_path) {
+  return fold_side(candidate.executable_name, candidate.executable_path, candidate.class_name,
+                   candidate.title, exact_path);
 }
 
 [[nodiscard]] bool field_equals(const std::optional<std::string> &candidate,
@@ -81,34 +79,30 @@ void fold_into(std::optional<std::string> &slot, std::string_view text,
 }
 
 [[nodiscard]] bool has_identity(const FoldedSide &match) noexcept {
-  return match.name.has_value() || match.path.has_value() ||
-         match.clazz.has_value() || match.title.has_value();
+  return match.name.has_value() || match.path.has_value() || match.clazz.has_value() ||
+         match.title.has_value();
 }
 
-[[nodiscard]] bool folded_matches(const FoldedSide &candidate,
-                                  const FoldedSide &match) {
+[[nodiscard]] bool folded_matches(const FoldedSide &candidate, const FoldedSide &match) {
   // An empty matcher field is vacuous; a specified one must hold. No
   // executable-path presence guard: a pure title/class match must not
   // depend on the candidate carrying a path.
   return candidate.usable && field_equals(candidate.name, match.name) &&
-         field_equals(candidate.path, match.path) &&
-         field_contains(candidate.clazz, match.clazz) &&
+         field_equals(candidate.path, match.path) && field_contains(candidate.clazz, match.clazz) &&
          field_contains(candidate.title, match.title);
 }
 
 } // namespace
 
-std::optional<std::size_t>
-resolve_game_match(const std::vector<MatchCandidate> &candidates,
-                   const GameMatch &match, const GameMatchSelection &selection) {
+std::optional<std::size_t> resolve_game_match(const std::vector<MatchCandidate> &candidates,
+                                              const GameMatch &match,
+                                              const GameMatchSelection &selection) {
   if (candidates.empty()) return std::nullopt;
   if (match.global) {
-    if (selection.global == GlobalMatchPolicy::not_window_bound)
-      return std::nullopt;
+    if (selection.global == GlobalMatchPolicy::not_window_bound) return std::nullopt;
     const auto active = std::ranges::find_if(
         candidates, [](const MatchCandidate &candidate) { return candidate.active; });
-    return static_cast<std::size_t>(
-        active == candidates.end() ? 0 : active - candidates.begin());
+    return static_cast<std::size_t>(active == candidates.end() ? 0 : active - candidates.begin());
   }
   const FoldedSide folded_match = fold_match(match, selection.exact_path);
   if (!folded_match.usable || !has_identity(folded_match)) return std::nullopt;
@@ -117,11 +111,9 @@ resolve_game_match(const std::vector<MatchCandidate> &candidates,
   std::optional<std::size_t> best;
   int best_rank = 4;
   for (std::size_t index = 0; index < candidates.size(); ++index) {
-    if (!folded_matches(fold_candidate(candidates[index], selection.exact_path),
-                        folded_match))
+    if (!folded_matches(fold_candidate(candidates[index], selection.exact_path), folded_match))
       continue;
-    const int rank = (candidates[index].active ? 0 : 2) +
-                     (selection.preferred == index ? 0 : 1);
+    const int rank = (candidates[index].active ? 0 : 2) + (selection.preferred == index ? 0 : 1);
     if (rank < best_rank) {
       best = index;
       best_rank = rank;

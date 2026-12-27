@@ -10,23 +10,18 @@ using layerc::test::fltk_pixels::Pixels;
 namespace {
 void item_preview_layout(editor::PanelItemDialog &item) {
   editor::ItemPreview *preview = nullptr;
-  std::function<void(Fl_Group &)> find_preview =
-      [&](Fl_Group &group) {
-        for (int i = 0; i < group.children() && !preview; ++i) {
-          auto *child = group.child(i);
-          if (auto *candidate =
-                  dynamic_cast<editor::ItemPreview *>(child))
-            preview = candidate;
-          else if (auto *nested = child->as_group())
-            find_preview(*nested);
-        }
-      };
+  std::function<void(Fl_Group &)> find_preview = [&](Fl_Group &group) {
+    for (int i = 0; i < group.children() && !preview; ++i) {
+      auto *child = group.child(i);
+      if (auto *candidate = dynamic_cast<editor::ItemPreview *>(child))
+        preview = candidate;
+      else if (auto *nested = child->as_group())
+        find_preview(*nested);
+    }
+  };
   find_preview(item);
-  expect(preview != nullptr,
-         "the add overlay item dialog has a live preview well");
-  if (preview)
-    expect(!preview->paint().ops.empty(),
-           "the preview well paints the draft item");
+  expect(preview != nullptr, "the add overlay item dialog has a live preview well");
+  if (preview) expect(!preview->paint().ops.empty(), "the preview well paints the draft item");
   auto *kind = control<Fl_Choice>(item, "Item type");
   auto *custom = control<Fl_Check_Button>(item, "Custom label");
   std::function<Fl_Input *(Fl_Group &)> find_label_input;
@@ -34,8 +29,7 @@ void item_preview_layout(editor::PanelItemDialog &item) {
     for (int i = 0; i < group.children(); ++i) {
       auto *child = group.child(i);
       if (auto *input = dynamic_cast<Fl_Input *>(child);
-          input && input->label() &&
-          std::string(input->label()).find("label") != std::string::npos)
+          input && input->label() && std::string(input->label()).find("label") != std::string::npos)
         return input;
       if (auto *nested = child->as_group())
         if (auto *found = find_label_input(*nested)) return found;
@@ -65,36 +59,30 @@ void item_preview_layout(editor::PanelItemDialog &item) {
     Fl::check();
   }
   if (preview)
-    expect(editor::accessibility::accessible_description(*preview)
-               .find("Dash") != std::string::npos,
+    expect(editor::accessibility::accessible_description(*preview).find("Dash") !=
+               std::string::npos,
            "the preview description names the draft item");
-  expect(kind_y == (kind ? kind->y() : -1) &&
-             custom_y == (custom ? custom->y() : -1) &&
+  expect(kind_y == (kind ? kind->y() : -1) && custom_y == (custom ? custom->y() : -1) &&
              label_y == (label ? label->y() : -1),
          "nothing in the left column moves when the preview changes");
 }
 
 void item_preview_description(const core::GameProfile &profile) {
   const auto description_of = [&](const core::OverlayItem &current) {
-    editor::PanelItemDialog dialog(
-        profile, std::nullopt, current,
-        [](const auto &) { return std::nullopt; });
+    editor::PanelItemDialog dialog(profile, std::nullopt, current,
+                                   [](const auto &) { return std::nullopt; });
     dialog.show();
     Fl::check();
     const editor::ItemPreview *found = nullptr;
-    const std::function<void(Fl_Group &)> find_preview =
-        [&](Fl_Group &group) {
-          for (int i = 0; i < group.children(); ++i) {
-            auto *child = group.child(i);
-            if (auto *candidate =
-                    dynamic_cast<const editor::ItemPreview *>(child))
-              found = candidate;
-            if (auto *nested = child->as_group()) find_preview(*nested);
-          }
-        };
+    const std::function<void(Fl_Group &)> find_preview = [&](Fl_Group &group) {
+      for (int i = 0; i < group.children(); ++i) {
+        auto *child = group.child(i);
+        if (auto *candidate = dynamic_cast<const editor::ItemPreview *>(child)) found = candidate;
+        if (auto *nested = child->as_group()) find_preview(*nested);
+      }
+    };
     find_preview(dialog);
-    const auto text = found ? editor::accessibility::accessible_description(*found)
-                            : std::string{};
+    const auto text = found ? editor::accessibility::accessible_description(*found) : std::string{};
     dialog.hide();
     return text;
   };
@@ -121,8 +109,12 @@ void preview_text_stays_on_its_bar() {
   constexpr std::uint32_t backdrop = 0x202020;
   constexpr int left = 20, top = 40, bar_width = 360, bar_height = 30;
   editor::OverlayPreviewPaint paint;
-  paint.ops.push_back({.kind = editor::OverlayPreviewOp::Kind::text, .width = bar_width,
-                       .height = bar_height, .rgb = 0xffffff, .text = "Ready gyp", .font_px = 19});
+  paint.ops.push_back({.kind = editor::OverlayPreviewOp::Kind::text,
+                       .width = bar_width,
+                       .height = bar_height,
+                       .rgb = 0xffffff,
+                       .text = "Ready gyp",
+                       .font_px = 19});
   const auto ink_rows = [&](const double scale) {
     const Pixels pixels(400, 120, [&](Fl_Image_Surface &) {
       fl_color(fl_rgb_color(backdrop >> 16U, (backdrop >> 8U) & 0xffU, backdrop & 0xffU));
@@ -196,33 +188,30 @@ void item_preview_framing(const core::GameProfile &profile) {
       row.items->push_back(item_at(index, std::nullopt, std::nullopt));
     const auto draft = row.items->back();
     const auto now = std::chrono::steady_clock::now();
-    const auto staged = editor::stage_item_preview(
-        profile, std::nullopt, row, draft, true, 0, now, now, false);
+    const auto staged =
+        editor::stage_item_preview(profile, std::nullopt, row, draft, true, 0, now, now, false);
     expect(staged.draft_rect.has_value() && staged.width > kit::scaled(300),
            "a long card row stages the draft's own rectangle");
     editor::ItemPreview well(0, 0, 300, 150);
-    well.set_paint(staged.paint, staged.width, staged.height,
-                   staged.panel.anchor_x, staged.panel.anchor_y,
-                   staged.draft_rect);
+    well.set_paint(staged.paint, staged.width, staged.height, staged.panel.anchor_x,
+                   staged.panel.anchor_y, staged.draft_rect);
     const auto [left, top] = well.paint_origin();
     if (staged.draft_rect)
-      expect(left + staged.draft_rect->left >= 0 &&
-                 left + staged.draft_rect->right <= well.w() &&
+      expect(left + staged.draft_rect->left >= 0 && left + staged.draft_rect->right <= well.w() &&
                  left <= 0 && left + staged.width >= well.w(),
              "the last card of a long row is framed inside the 300 px "
              "well, which stays covered by the panel");
     editor::ItemPreview anchored(0, 0, 300, 150);
-    anchored.set_paint(staged.paint, staged.width, staged.height,
-                       staged.panel.anchor_x, staged.panel.anchor_y);
+    anchored.set_paint(staged.paint, staged.width, staged.height, staged.panel.anchor_x,
+                       staged.panel.anchor_y);
     expect(anchored.paint_origin().first == 0,
            "without a focus rectangle an oversized panel starts at the "
            "well's left edge (the old framing)");
   }
-  const auto description_for = [&](const core::Panel &panel,
-                                    const core::OverlayItem &current) {
+  const auto description_for = [&](const core::Panel &panel, const core::OverlayItem &current) {
     editor::PanelItemDialog dialog(
-        profile, std::nullopt, current,
-        [](const auto &) { return std::nullopt; }, nullptr, "", panel);
+        profile, std::nullopt, current, [](const auto &) { return std::nullopt; }, nullptr, "",
+        panel);
     dialog.show();
     Fl::check();
     const editor::ItemPreview *found = nullptr;
@@ -236,9 +225,7 @@ void item_preview_framing(const core::GameProfile &profile) {
       }
     };
     visit(dialog);
-    const auto text = found
-                          ? editor::accessibility::accessible_description(*found)
-                          : std::string{};
+    const auto text = found ? editor::accessibility::accessible_description(*found) : std::string{};
     dialog.hide();
     return text;
   };
@@ -247,11 +234,10 @@ void item_preview_framing(const core::GameProfile &profile) {
     core::Panel bars;
     bars.id = "framing-bars";
     bars.style = core::PanelStyle::bar;
-    bars.items = std::vector<core::OverlayItem>{
-        item_at(0, "Same", 0xF0F0F0U), item_at(1, "Same", 0x202020U)};
+    bars.items = std::vector<core::OverlayItem>{item_at(0, "Same", 0xF0F0F0U),
+                                                item_at(1, "Same", 0x202020U)};
     const auto text = description_for(bars, bars.items->back());
-    expect(text.find("Same") != std::string::npos &&
-               text.find("#F0F0F0") == std::string::npos,
+    expect(text.find("Same") != std::string::npos && text.find("#F0F0F0") == std::string::npos,
            "a duplicate label never reports the neighbouring item's fill");
     const auto first = description_for(bars, bars.items->front());
     expect(first.find("on the fill #F0F0F0") != std::string::npos,
@@ -263,8 +249,7 @@ void item_preview_framing(const core::GameProfile &profile) {
     quiet.id = "framing-quiet";
     quiet.style = core::PanelStyle::bar;
     quiet.bar.show_text = false;
-    quiet.items = std::vector<core::OverlayItem>{
-        item_at(0, std::nullopt, 0x2A3038U)};
+    quiet.items = std::vector<core::OverlayItem>{item_at(0, std::nullopt, 0x2A3038U)};
     const auto text = description_for(quiet, quiet.items->front());
     expect(text.find("Mark #2A3038 is only") != std::string::npos,
            "a low-contrast mark warns with the label turned off");
@@ -276,8 +261,8 @@ void item_dialog_opens_centred(const core::GameProfile &profile) {
   Fl::screen_work_area(area_x, area_y, area_w, area_h, 0);
   Fl_Window owner(area_x + area_w / 2 - 200, area_y + area_h / 2 - 150, 400, 300);
   owner.end();
-  editor::PanelItemDialog dialog(profile, std::nullopt, std::nullopt,
-                                 [](const auto &) { return std::nullopt; }, &owner);
+  editor::PanelItemDialog dialog(
+      profile, std::nullopt, std::nullopt, [](const auto &) { return std::nullopt; }, &owner);
   // A screen too small for the dialog keeps it on screen instead of centred.
   constexpr int frame_room = 80;
   expect((dialog.w() + frame_room > area_w ||
@@ -288,16 +273,15 @@ void item_dialog_opens_centred(const core::GameProfile &profile) {
 }
 
 void add_item_field_layout(const core::GameProfile &profile) {
-  editor::PanelItemDialog add_item(profile, std::nullopt, std::nullopt,
-                                   [](const auto &) { return std::nullopt; },
-                                   nullptr, "Panel \u201C@Test & Co\u201D \u00B7 card \u00B7 row");
+  editor::PanelItemDialog add_item(
+      profile, std::nullopt, std::nullopt, [](const auto &) { return std::nullopt; }, nullptr,
+      "Panel \u201C@Test & Co\u201D \u00B7 card \u00B7 row");
   add_item.show();
   Fl::check();
   auto *primary = control<Fl_Button>(add_item, "&Add item");
   auto *cancel = control<Fl_Button>(add_item, "&Cancel");
   expect(primary && cancel && primary->visible_r() && cancel->visible_r() &&
-             primary->x() < cancel->x() &&
-             primary->y() + primary->h() <= add_item.h() &&
+             primary->x() < cancel->x() && primary->y() + primary->h() <= add_item.h() &&
              cancel->y() + cancel->h() <= add_item.h(),
          "the add overlay item dialog keeps Add item before Cancel in a visible footer");
   bool literal_caption = false;
@@ -317,8 +301,7 @@ void add_item_field_layout(const core::GameProfile &profile) {
   const std::function<void(Fl_Group &)> find_curly = [&](Fl_Group &group) {
     for (int i = 0; i < group.children(); ++i) {
       auto *child = group.child(i);
-      if (auto *text = dynamic_cast<kit::WrappedText *>(child);
-          text && text->label()) {
+      if (auto *text = dynamic_cast<kit::WrappedText *>(child); text && text->label()) {
         const std::string_view label(text->label());
         if (label.find("\xE2\x80\x9C") != std::string_view::npos &&
             label.find("\xC2\xB7") != std::string_view::npos)
@@ -328,44 +311,40 @@ void add_item_field_layout(const core::GameProfile &profile) {
     }
   };
   find_curly(add_item);
-  expect(curly_caption,
-         "the panel caption keeps U+201C quotes and U+00B7 middle dots");
+  expect(curly_caption, "the panel caption keeps U+201C quotes and U+00B7 middle dots");
   auto *kind_choice = control<Fl_Choice>(add_item, "Item type");
   auto *source_choice = control<Fl_Choice>(add_item, "Source");
   auto *label_input = control<Fl_Input>(add_item, "Item label");
-  auto *maximum_input =
-      control<Fl_Input>(add_item, "Counter maximum (optional)");
+  auto *maximum_input = control<Fl_Input>(add_item, "Counter maximum (optional)");
   auto *display_choice = control<Fl_Choice>(add_item, "Counter display");
   auto *flash_input = control<Fl_Input>(add_item, "Flash Hz (0 = off)");
   auto *interval_input = control<Fl_Input>(add_item, "Preset seconds");
-  expect(kind_choice && source_choice && label_input && maximum_input &&
-             display_choice && flash_input && interval_input,
+  expect(kind_choice && source_choice && label_input && maximum_input && display_choice &&
+             flash_input && interval_input,
          "the add overlay item dialog exposes every labeled field");
-  if (kind_choice && source_choice && label_input && maximum_input &&
-      display_choice && flash_input && interval_input) {
+  if (kind_choice && source_choice && label_input && maximum_input && display_choice &&
+      flash_input && interval_input) {
     auto *show_choice = control<Fl_Choice>(add_item, "Show");
     auto *backdrop_choice = control<Fl_Choice>(add_item, "Backdrop");
     fl_font(FL_HELVETICA, kit::body());
     const auto check_side_label = [&](Fl_Widget *field, const bool shown) {
-      auto *row_label = dynamic_cast<kit::RowLabel *>(
-          editor::accessibility::accessible_label(*field));
+      auto *row_label =
+          dynamic_cast<kit::RowLabel *>(editor::accessibility::accessible_label(*field));
       bool ok = row_label && field->labeltype() == FL_NO_LABEL &&
                 std::string_view(row_label->label() ? row_label->label() : "") ==
                     std::string_view(field->label() ? field->label() : "") &&
-                (row_label->visible_r() != 0) == shown &&
-                (field->visible_r() != 0) == shown;
+                (row_label->visible_r() != 0) == shown && (field->visible_r() != 0) == shown;
       if (ok && shown) {
         int w = 0, h = 0;
         fl_measure(field->label(), w, h, FL_ALIGN_LEFT);
         ok = row_label->y() == field->y() && row_label->h() == field->h() &&
-             row_label->x() < field->x() &&
-             row_label->x() + row_label->w() <= field->x() && w <= row_label->w();
+             row_label->x() < field->x() && row_label->x() + row_label->w() <= field->x() &&
+             w <= row_label->w();
       }
       return ok;
     };
-    expect(!label_input->active_r() && check_side_label(label_input, true) &&
-               show_choice && backdrop_choice &&
-               check_side_label(show_choice, true) &&
+    expect(!label_input->active_r() && check_side_label(label_input, true) && show_choice &&
+               backdrop_choice && check_side_label(show_choice, true) &&
                check_side_label(backdrop_choice, true),
            "readable aligned left buddy labels sit beside their fields, "
            "including Show and Backdrop and a disabled Item label");
@@ -373,17 +352,15 @@ void add_item_field_layout(const core::GameProfile &profile) {
       kind_choice->value(kind_index);
       kind_choice->do_callback();
       Fl::check();
-      const bool ok = check_side_label(kind_choice, true) &&
-                      check_side_label(source_choice, true) &&
-                      check_side_label(label_input, true) &&
-                      check_side_label(maximum_input, kind_index == 3) &&
-                      check_side_label(display_choice, kind_index == 3) &&
-                      check_side_label(flash_input, kind_index == 4) &&
-                      check_side_label(interval_input, kind_index == 5);
-      std::vector<Fl_Widget *> shown_fields{kind_choice, source_choice, label_input,
-                                            show_choice, backdrop_choice};
-      if (kind_index == 3)
-        shown_fields.insert(shown_fields.end(), {maximum_input, display_choice});
+      const bool ok =
+          check_side_label(kind_choice, true) && check_side_label(source_choice, true) &&
+          check_side_label(label_input, true) && check_side_label(maximum_input, kind_index == 3) &&
+          check_side_label(display_choice, kind_index == 3) &&
+          check_side_label(flash_input, kind_index == 4) &&
+          check_side_label(interval_input, kind_index == 5);
+      std::vector<Fl_Widget *> shown_fields{kind_choice, source_choice, label_input, show_choice,
+                                            backdrop_choice};
+      if (kind_index == 3) shown_fields.insert(shown_fields.end(), {maximum_input, display_choice});
       if (kind_index == 4) shown_fields.push_back(flash_input);
       if (kind_index == 5) shown_fields.push_back(interval_input);
       std::string outside;
@@ -401,27 +378,20 @@ void add_item_field_layout(const core::GameProfile &profile) {
                  widget->y() + widget->h() <= bounds->y() + bounds->h();
         };
         if (!inside(a)) outside += " field:" + std::string(a->label() ? a->label() : "?");
-        if (!inside(buddy))
-          outside += " buddy:" + std::string(a->label() ? a->label() : "?");
+        if (!inside(buddy)) outside += " buddy:" + std::string(a->label() ? a->label() : "?");
         for (std::size_t j = i + 1; j < shown_fields.size(); ++j) {
           auto *b = shown_fields[j];
-          no_overlap = no_overlap && !(a->x() < b->x() + b->w() &&
-                                       b->x() < a->x() + a->w() &&
-                                       a->y() < b->y() + b->h() &&
-                                       b->y() < a->y() + a->h());
+          no_overlap = no_overlap && !(a->x() < b->x() + b->w() && b->x() < a->x() + a->w() &&
+                                       a->y() < b->y() + b->h() && b->y() < a->y() + a->h());
         }
       }
-      expect(ok,
-             "every field keeps a readable aligned left buddy label and "
-             "kind-conditional labels hide with their fields for kind " +
-                 std::to_string(kind_index));
-      expect(outside.empty(),
-             "every shown field and its buddy label stay inside the dialog "
-             "for kind " +
-                 std::to_string(kind_index) + outside);
-      expect(no_overlap,
-             "shown rows do not overlap for kind " +
-                 std::to_string(kind_index));
+      expect(ok, "every field keeps a readable aligned left buddy label and "
+                 "kind-conditional labels hide with their fields for kind " +
+                     std::to_string(kind_index));
+      expect(outside.empty(), "every shown field and its buddy label stay inside the dialog "
+                              "for kind " +
+                                  std::to_string(kind_index) + outside);
+      expect(no_overlap, "shown rows do not overlap for kind " + std::to_string(kind_index));
     }
     kind_choice->value(0);
     kind_choice->do_callback();
@@ -429,9 +399,8 @@ void add_item_field_layout(const core::GameProfile &profile) {
     core::OverlayItem edit_current;
     edit_current.id = "edit-row";
     edit_current.content = core::CooldownItem{profile.cooldowns.front().id};
-    editor::PanelItemDialog edit_item(
-        profile, std::nullopt, edit_current,
-        [](const auto &) { return std::nullopt; });
+    editor::PanelItemDialog edit_item(profile, std::nullopt, edit_current,
+                                      [](const auto &) { return std::nullopt; });
     edit_item.show();
     Fl::check();
     expect(check_side_label(control<Fl_Choice>(edit_item, "Item type"), true) &&
@@ -446,8 +415,7 @@ void add_item_field_layout(const core::GameProfile &profile) {
 }
 
 void preserved_color_edit_refusal(const core::GameProfile &profile) {
-  const std::function<Fl_Input *(Fl_Group &)> find_hex =
-      [&](Fl_Group &group) -> Fl_Input * {
+  const std::function<Fl_Input *(Fl_Group &)> find_hex = [&](Fl_Group &group) -> Fl_Input * {
     Fl_Input *found = nullptr;
     for (int i = 0; i < group.children(); ++i) {
       auto *child = group.child(i);
@@ -464,9 +432,10 @@ void preserved_color_edit_refusal(const core::GameProfile &profile) {
   current.content = core::CooldownItem{profile.cooldowns.front().id};
   current.extra_fields.emplace("color", core::json::Value(true));
   std::optional<editor::PanelItemDraft> saved;
-  editor::PanelItemDialog dialog(
-      profile, std::nullopt, current,
-      [&](const auto &draft) { saved = draft; return std::nullopt; });
+  editor::PanelItemDialog dialog(profile, std::nullopt, current, [&](const auto &draft) {
+    saved = draft;
+    return std::nullopt;
+  });
   dialog.show();
   Fl::check();
   auto *primary = control<Fl_Button>(dialog, "&Save item");
@@ -500,9 +469,11 @@ void preserved_color_edit_refusal(const core::GameProfile &profile) {
   std::string announced_text;
   editor::PanelItemDialog second(
       profile, std::nullopt, saved->item,
-      [&](const auto &draft) { saved_after = draft; return std::nullopt; },
-      nullptr, {}, {},
-      [&](Fl_Widget *, const std::string &message) { announced_text = message; });
+      [&](const auto &draft) {
+        saved_after = draft;
+        return std::nullopt;
+      },
+      nullptr, {}, {}, [&](Fl_Widget *, const std::string &message) { announced_text = message; });
   second.show();
   Fl::check();
   auto *primary2 = control<Fl_Button>(second, "&Save item");
@@ -541,23 +512,18 @@ void preserved_color_edit_refusal(const core::GameProfile &profile) {
     for (int i = 0; i < group.children(); ++i) {
       auto *child = group.child(i);
       if (child->visible_r() && child->label() &&
-          std::string_view(child->label()).find("non-RGB color data") !=
-              std::string_view::npos)
+          std::string_view(child->label()).find("non-RGB color data") != std::string_view::npos)
         status_label = child->label();
       if (auto *nested = child->as_group()) find_reason(*nested);
     }
   };
   find_reason(second);
   const bool announced = !status_label.empty();
-  expect(second.shown(),
-         "pinning an RGB colour over the preserved extension keeps the "
-         "edit dialog open");
-  expect(!saved_after,
-         "pinning an RGB colour over the preserved extension does not apply");
-  expect(Fl::focus() == use_fill2,
-         "the preserved-extension refusal focuses Use panel fill");
-  expect(announced,
-         "the preserved-extension refusal announces its reason inline");
+  expect(second.shown(), "pinning an RGB colour over the preserved extension keeps the "
+                         "edit dialog open");
+  expect(!saved_after, "pinning an RGB colour over the preserved extension does not apply");
+  expect(Fl::focus() == use_fill2, "the preserved-extension refusal focuses Use panel fill");
+  expect(announced, "the preserved-extension refusal announces its reason inline");
   expect(announced_text.find("non-RGB color data") != std::string::npos,
          "the refusal announces its reason through the Announce callback");
   expect(!status_label.empty() && status_label == announced_text,
@@ -567,8 +533,7 @@ void preserved_color_edit_refusal(const core::GameProfile &profile) {
   Fl::check();
   status_label.clear();
   find_reason(second);
-  expect(status_label.empty(),
-         "checking Use panel fill clears the stale conflict message");
+  expect(status_label.empty(), "checking Use panel fill clears the stale conflict message");
   primary2->do_callback();
   Fl::check();
   expect(saved_after && !saved_after->item.color &&
@@ -583,9 +548,10 @@ void edit_item_refusal(const core::GameProfile &profile) {
   bool applied = false;
   core::OverlayItem current;
   current.content = core::IndicatorItem{"flag", 1.0};
-  editor::PanelItemDialog edit_item(
-      profile, std::nullopt, current,
-      [&](const auto &) { applied = true; return std::nullopt; });
+  editor::PanelItemDialog edit_item(profile, std::nullopt, current, [&](const auto &) {
+    applied = true;
+    return std::nullopt;
+  });
   edit_item.show();
   Fl::check();
   auto *primary = control<Fl_Button>(edit_item, "&Save item");
@@ -596,15 +562,15 @@ void edit_item_refusal(const core::GameProfile &profile) {
     primary->do_callback();
     expect(edit_item.shown() && !applied,
            "a refused overlay item edit keeps the dialog open without applying");
-    expect(Fl::focus() == flash,
-           "a refused overlay item edit focuses the Flash Hz field");
+    expect(Fl::focus() == flash, "a refused overlay item edit focuses the Flash Hz field");
   }
   edit_item.hide();
 }
 } // namespace
 
 void fltk_kit_item_geometry() {
-  layerc::test::EditorTestEnvironment fixture("layerc-kit-item_geometry", layerc::test::EditorTestScope::widget);
+  layerc::test::EditorTestEnvironment fixture("layerc-kit-item_geometry",
+                                              layerc::test::EditorTestScope::widget);
   const auto profile = write_fixture();
   editor::install_editor_style();
   editor::PanelItemDialog item(profile, std::nullopt, std::nullopt,

@@ -62,7 +62,8 @@ void folder_launcher_preserves_arguments_and_exit_status() {
     return;
   editor::FolderOpener opener;
   for (const auto code : std::array{0, 7}) {
-    const auto script = std::string{"#!/bin/sh\nprintf '%s' \"$1\" > \"$LAYERC_TEST_FOLDER_LOG\"\nexit "} +
+    const auto script =
+        std::string{"#!/bin/sh\nprintf '%s' \"$1\" > \"$LAYERC_TEST_FOLDER_LOG\"\nexit "} +
         std::to_string(code) + "\n";
     if (!expect(test::write_file(program, script), "the private launcher is written")) return;
     std::filesystem::permissions(program, std::filesystem::perms::owner_all,
@@ -114,9 +115,8 @@ void windows_editor_platform_contracts() {
                "(headless X11 capture; Windows: layerc_windows_fltk_calibration_tests)\n";
 }
 #else
-LAYERC_TEST_MAIN(
-    LAYERC_TEST_CASE(process_identity_is_stable),
-    LAYERC_TEST_CASE(missing_folder_launcher_remains_idle),
-    LAYERC_TEST_CASE(folder_launcher_preserves_arguments_and_exit_status),
-    LAYERC_TEST_CASE(unavailable_calibration_has_a_fault_and_rejects_unknown_keys))
+LAYERC_TEST_MAIN(LAYERC_TEST_CASE(process_identity_is_stable),
+                 LAYERC_TEST_CASE(missing_folder_launcher_remains_idle),
+                 LAYERC_TEST_CASE(folder_launcher_preserves_arguments_and_exit_status),
+                 LAYERC_TEST_CASE(unavailable_calibration_has_a_fault_and_rejects_unknown_keys))
 #endif

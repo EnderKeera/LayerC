@@ -20,9 +20,9 @@ using layerc::core::ObservationMeasurement;
 using layerc::core::TimePoint;
 using layerc::platform::VisualAssetError;
 
-[[nodiscard]] InputSession *find_session(
-    const std::span<InputSession> sessions, const std::filesystem::path &path,
-    const std::uint64_t window) noexcept {
+[[nodiscard]] InputSession *find_session(const std::span<InputSession> sessions,
+                                         const std::filesystem::path &path,
+                                         const std::uint64_t window) noexcept {
   for (auto &session : sessions)
     if (session.window == window && session.source_path == path) return &session;
   return nullptr;
@@ -48,11 +48,10 @@ void VisualService::use_route(const CaptureRoute &route) noexcept {
   route_ = route;
 }
 
-void VisualService::refresh(
-    const std::span<InputSession> sessions,
-    const layerc::runtime::CapabilityDemand &demand,
-    const bool configuration_changed,
-    std::optional<std::span<const VisualConfiguration>> configurations) {
+void VisualService::refresh(const std::span<InputSession> sessions,
+                            const layerc::runtime::CapabilityDemand &demand,
+                            const bool configuration_changed,
+                            std::optional<std::span<const VisualConfiguration>> configurations) {
   struct Desired {
     CaptureQuality quality{CaptureQuality::low};
     std::vector<const InputSession *> sessions;
@@ -78,17 +77,16 @@ void VisualService::refresh(
   const auto stamps_for = [this](const std::filesystem::path &source_path,
                                  const layerc::core::VisualProfile &profile) {
     std::vector<AssetStamp> stamps;
-    for (const auto &state : layerc::core::observations_of<layerc::core::TemplateState>(profile.observations)) {
+    for (const auto &state :
+         layerc::core::observations_of<layerc::core::TemplateState>(profile.observations)) {
       if (!uses_template(profile, state.id)) continue;
       for (const auto &reference : state.references) {
         AssetStamp stamp;
         stamp.sha256 = reference.asset_sha256;
-        const auto path = layerc::platform::profile_visual_asset_path(
-            source_path, stamp.sha256);
+        const auto path = layerc::platform::profile_visual_asset_path(source_path, stamp.sha256);
         ++asset_checks_;
         if (const auto bytes = layerc::platform::read_template_asset_bytes(path))
-          stamp.contents_sha256 =
-              layerc::core::sha256(std::as_bytes(std::span(*bytes)));
+          stamp.contents_sha256 = layerc::core::sha256(std::as_bytes(std::span(*bytes)));
         stamps.push_back(std::move(stamp));
       }
     }
@@ -100,11 +98,10 @@ void VisualService::refresh(
   std::vector<VisualConfiguration> inferred;
   if (!configurations) {
     for (const auto &session : sessions)
-      if (session.visual_profile() &&
-          session.automation.profile().visual_runtime ==
-              layerc::core::VisualRuntime::inline_process)
-        inferred.push_back({session.source_path, session.automation.profile().id,
-                            *session.visual_profile()});
+      if (session.visual_profile() && session.automation.profile().visual_runtime ==
+                                          layerc::core::VisualRuntime::inline_process)
+        inferred.push_back(
+            {session.source_path, session.automation.profile().id, *session.visual_profile()});
     configurations = std::span<const VisualConfiguration>{inferred};
   }
   // Only a store reload hashes configured assets. Window/device scans rematch
@@ -114,8 +111,7 @@ void VisualService::refresh(
   std::set<std::filesystem::path> matched_paths;
   for (const auto &session : sessions) {
     if (!session.visual_profile() ||
-        session.automation.profile().visual_runtime !=
-            layerc::core::VisualRuntime::inline_process)
+        session.automation.profile().visual_runtime != layerc::core::VisualRuntime::inline_process)
       continue;
     matched_paths.insert(session.source_path);
   }
@@ -125,8 +121,7 @@ void VisualService::refresh(
     configured_paths.insert(source_path);
     const auto previous = evaluations_.find(source_path);
     const bool same_profile = previous != evaluations_.end() &&
-                              previous->second.profile_id ==
-                                  configuration.profile_id &&
+                              previous->second.profile_id == configuration.profile_id &&
                               previous->second.profile == profile;
     if (same_profile && !configuration_changed) continue;
     auto stamps = stamps_for(source_path, profile);
@@ -137,27 +132,26 @@ void VisualService::refresh(
     evaluation.profile_id = configuration.profile_id;
     evaluation.profile = profile;
     evaluation.asset_stamps = std::move(stamps);
-    for (const auto &state :
-         layerc::core::observations_of<layerc::core::TemplateState>(evaluation.profile.observations)) {
+    for (const auto &state : layerc::core::observations_of<layerc::core::TemplateState>(
+             evaluation.profile.observations)) {
       if (!uses_template(evaluation.profile, state.id)) continue;
       TemplateEvaluation loaded;
       loaded.state = state;
       loaded.assets_available = true;
       for (const auto &reference : state.references) {
         ++asset_loads_;
-        auto asset = layerc::platform::load_profile_template_asset(
-            source_path, reference.asset_sha256);
+        auto asset =
+            layerc::platform::load_profile_template_asset(source_path, reference.asset_sha256);
         auto *image = std::get_if<layerc::core::TemplateImage>(&asset);
         if (image == nullptr) {
           loaded.assets_available = false;
           const auto &error = std::get<VisualAssetError>(asset);
-          append_unique(evaluation.diagnostics,
-                        source_path.string() + ": " + error.message);
+          append_unique(evaluation.diagnostics, source_path.string() + ": " + error.message);
           loaded.references.clear();
           break;
         }
-        loaded.references.push_back(layerc::core::compact_template_image(
-            *image, evaluation.profile.quality));
+        loaded.references.push_back(
+            layerc::core::compact_template_image(*image, evaluation.profile.quality));
       }
       evaluation.templates.push_back(std::move(loaded));
     }
@@ -167,15 +161,13 @@ void VisualService::refresh(
   }
   std::size_t erased{};
   if (configuration_changed)
-    erased = std::erase_if(evaluations_, [&](const auto &entry) {
-      return !configured_paths.contains(entry.first);
-    });
+    erased = std::erase_if(
+        evaluations_, [&](const auto &entry) { return !configured_paths.contains(entry.first); });
   evaluations_changed = evaluations_changed || erased != 0;
   std::vector<std::string> retained_hashes;
   for (const auto &[path, evaluation] : evaluations_) {
     for (const auto &item : evaluation.templates)
-      for (const auto &image : item.references)
-        retained_hashes.push_back(image.asset_sha256);
+      for (const auto &image : item.references) retained_hashes.push_back(image.asset_sha256);
     if (matched_paths.contains(path))
       for (const auto &diagnostic : evaluation.diagnostics)
         append_unique(asset_diagnostics_, diagnostic);
@@ -200,20 +192,17 @@ void VisualService::refresh(
       target.capture->set_quality(target.quality);
       target.capture->set_sample_rate(entry.sample_rate);
     } else if (!entry.sessions.empty()) {
-      auto resolution =
-          resolve_capture(route_, entry.sessions.front()->automation.profile().id,
-                          window, target.quality, entry.sample_rate);
+      auto resolution = resolve_capture(route_, entry.sessions.front()->automation.profile().id,
+                                        window, target.quality, entry.sample_rate);
       target.capture = std::move(resolution.session);
       target.x11_window = resolution.x11_window;
       target.unavailable = std::move(resolution.unavailable);
     }
 
     for (const auto *session : entry.sessions)
-      if (const auto found = evaluations_.find(session->source_path);
-          found != evaluations_.end()) {
+      if (const auto found = evaluations_.find(session->source_path); found != evaluations_.end()) {
         auto &evaluation = found->second;
-        if (evaluation.last_target_window != 0 &&
-            evaluation.last_target_window != window)
+        if (evaluation.last_target_window != 0 && evaluation.last_target_window != window)
           evaluation.next_sample = {};
         evaluation.last_target_window = window;
         target.evaluations.push_back(&found->second);
@@ -223,21 +212,18 @@ void VisualService::refresh(
   targets_ = std::move(next);
 }
 
-std::vector<std::string>
-VisualService::poll(const std::span<InputSession> sessions,
-                       const TimePoint now) {
+std::vector<std::string> VisualService::poll(const std::span<InputSession> sessions,
+                                             const TimePoint now) {
   std::vector<std::string> triggered;
   capture_diagnostics_.clear();
   const auto due = [now](const Evaluation *evaluation) {
-    return evaluation->next_sample == TimePoint{} ||
-           now >= evaluation->next_sample;
+    return evaluation->next_sample == TimePoint{} || now >= evaluation->next_sample;
   };
   for (auto &target : targets_) {
     if (!std::ranges::any_of(target.evaluations, due) || !target.capture) continue;
 
     auto capture = target.capture->poll(now).result;
-    if (!capture.diagnostic.empty())
-      append_unique(capture_diagnostics_, capture.diagnostic);
+    if (!capture.diagnostic.empty()) append_unique(capture_diagnostics_, capture.diagnostic);
     for (auto *evaluation : target.evaluations) {
       if (!due(evaluation)) continue;
       std::vector<ObservationMeasurement> measurements;
@@ -245,41 +231,34 @@ VisualService::poll(const std::span<InputSession> sessions,
       // Shared synchronous evaluator (F9): ROI/error-to-measurement policy
       // lives in capture/visual_evaluation.hpp, not in this host loop.
       // sampled_at is the capture poll time, fixed before evaluation.
-      for (const auto &rule : layerc::core::observations_of<layerc::core::PixelRule>(
-               evaluation->profile.observations))
+      for (const auto &rule :
+           layerc::core::observations_of<layerc::core::PixelRule>(evaluation->profile.observations))
         measurements.push_back(layerc::capture::evaluate_pixel_measurement(
             rule, {capture, evaluation->profile.quality, now}));
       for (const auto &item : evaluation->templates)
         measurements.push_back(layerc::capture::evaluate_template_measurement(
             item.state, item.references, item.assets_available,
             {capture, evaluation->profile.quality, now}, template_matcher_));
-      if (auto *session = find_session(sessions, evaluation->source_path,
-                                       target.window)) {
+      if (auto *session = find_session(sessions, evaluation->source_path, target.window)) {
         auto accepted = session->feed_measurements(measurements, now);
-        triggered.insert(triggered.end(),
-                         std::make_move_iterator(accepted.begin()),
+        triggered.insert(triggered.end(), std::make_move_iterator(accepted.begin()),
                          std::make_move_iterator(accepted.end()));
       }
-      const auto rate = std::max<std::uint8_t>(1U,
-                                               evaluation->profile.sample_rate_hz);
-      evaluation->next_sample =
-          now + std::chrono::milliseconds(1'000 / rate);
+      const auto rate = std::max<std::uint8_t>(1U, evaluation->profile.sample_rate_hz);
+      evaluation->next_sample = now + std::chrono::milliseconds(1'000 / rate);
     }
   }
   return triggered;
 }
 
-std::optional<TimePoint>
-VisualService::next_deadline(const TimePoint now) const noexcept {
+std::optional<TimePoint> VisualService::next_deadline(const TimePoint now) const noexcept {
   std::optional<TimePoint> result;
   for (const auto &target : targets_) {
     // The same predicate poll() uses: a target without a capture session is
     // never sampleable, so it must not arm a deadline either.
     if (!target.capture) continue;
     for (const auto *evaluation : target.evaluations) {
-      const auto due = evaluation->next_sample == TimePoint{}
-                           ? now
-                           : evaluation->next_sample;
+      const auto due = evaluation->next_sample == TimePoint{} ? now : evaluation->next_sample;
       if (!result.has_value() || due < *result) result = due;
     }
   }
@@ -288,37 +267,31 @@ VisualService::next_deadline(const TimePoint now) const noexcept {
 
 std::vector<std::string> VisualService::unavailable() const {
   std::vector<std::string> result = asset_diagnostics_;
-  for (const auto &diagnostic : capture_diagnostics_)
-    append_unique(result, diagnostic);
+  for (const auto &diagnostic : capture_diagnostics_) append_unique(result, diagnostic);
   append_unique(result, fault_);
-  for (const auto &target : targets_)
-    append_unique(result, target.unavailable);
+  for (const auto &target : targets_) append_unique(result, target.unavailable);
   return result;
 }
 
 layerc::runtime::ServiceReconcileResult
-VisualService::reconcile(
-    const layerc::runtime::CapabilityDemand &demand) {
+VisualService::reconcile(const layerc::runtime::CapabilityDemand &demand) {
   if (!demand.required(layerc::runtime::Capability::visual))
     return layerc::runtime::ServiceReconcileResult::failed(
         "visual: service invoked without demand");
-  if (!route_.native && !route_.x11 &&
-      std::ranges::none_of(targets_, [](const Target &target) {
+  if (!route_.native && !route_.x11 && std::ranges::none_of(targets_, [](const Target &target) {
         return !target.unavailable.empty();
       }))
     // With no factory at all and nothing resolved, the service itself is the
     // fault. A target that already published its own route reason keeps that
     // reason instead of a generic one.
-    return layerc::runtime::ServiceReconcileResult::failed(
-        "visual: no X display for capture");
+    return layerc::runtime::ServiceReconcileResult::failed("visual: no X display for capture");
   fault_.clear();
   for (auto &target : targets_) {
     // A target without a capture session already published why; only a real
     // session can fail to start.
     if (!target.capture || target.capture->start()) continue;
     append_unique(capture_diagnostics_,
-                  "visual: capture could not start for window " +
-                      std::to_string(target.window));
+                  "visual: capture could not start for window " + std::to_string(target.window));
   }
   return {};
 }
@@ -331,8 +304,7 @@ void VisualService::quiesce() noexcept {
   fault_.clear();
 }
 
-layerc::runtime::RuntimeResourceStats
-VisualService::resources() const noexcept {
+layerc::runtime::RuntimeResourceStats VisualService::resources() const noexcept {
   layerc::runtime::RuntimeResourceStats result;
   for (const auto &target : targets_) {
     ++result.objects;
@@ -344,8 +316,7 @@ VisualService::resources() const noexcept {
       for (const auto &image : item.references) {
         ++result.decoded_assets;
         result.cache_bytes +=
-            image.pixels.size() * sizeof(layerc::core::RgbPixel) +
-            image.alpha.size();
+            image.pixels.size() * sizeof(layerc::core::RgbPixel) + image.alpha.size();
       }
   }
   result.cache_bytes += template_matcher_.prepared_cache_bytes();

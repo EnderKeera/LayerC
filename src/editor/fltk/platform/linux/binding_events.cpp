@@ -57,6 +57,7 @@ public:
   void show_gamepad(const std::string &text) {
     if (callbacks_.gamepad) callbacks_.gamepad(text);
   }
+
 private:
   FocusedBindingCallbacks callbacks_;
   std::unique_ptr<Fl_Widget_Tracker> target_;
@@ -82,7 +83,8 @@ private:
   int handle(XEvent &event);
   void select(bool enable);
   void refresh() {
-    if (auto devices = platform::query_input_devices(display_)) gamepads_ = platform::gamepad_ids(*devices);
+    if (auto devices = platform::query_input_devices(display_))
+      gamepads_ = platform::gamepad_ids(*devices);
   }
 
   CaptureOwner &owner_;
@@ -106,6 +108,7 @@ public:
   [[nodiscard]] std::string start();
   void stop();
   [[nodiscard]] std::optional<std::uint16_t> scan_code(std::uint32_t keycode);
+
 private:
   static void readable(int, void *data);
   void drain();
@@ -119,29 +122,31 @@ private:
 std::string KeyboardMapListener::start() {
   stop();
   if (native_wayland())
-    return "Keyboard: physical keys cannot be read in a native Wayland window; no token is guessed. "
+    return "Keyboard: physical keys cannot be read in a native Wayland window; no token is "
+           "guessed. "
            "Start LayerE with FLTK_BACKEND=x11 to capture them.";
   auto *shared = fl_x11_display();
   if (shared == nullptr)
     return "Keyboard: the X display is unavailable; mouse/gamepad capture is unchanged.";
   display_ = XOpenDisplay(DisplayString(shared));
   if (display_ == nullptr)
-    return "Keyboard: the physical-map connection is unavailable; mouse/gamepad capture is unchanged.";
+    return "Keyboard: the physical-map connection is unavailable; mouse/gamepad capture is "
+           "unchanged.";
   const int fd = ConnectionNumber(display_);
   if (!fltk_fd_watchable(fd)) {
     stop();
-    return "Keyboard: the physical-map connection is outside the range LayerE can watch; mouse/gamepad capture is unchanged.";
+    return "Keyboard: the physical-map connection is outside the range LayerE can watch; "
+           "mouse/gamepad capture is unchanged.";
   }
   int opcode{}, error{};
   int major = XkbMajorVersion, minor = XkbMinorVersion;
   bool subscribed{};
   {
     platform::X11ErrorTrap trap{display_};
-    subscribed = XkbQueryExtension(display_, &opcode, &event_base_, &error,
-                                   &major, &minor) != 0;
+    subscribed = XkbQueryExtension(display_, &opcode, &event_base_, &error, &major, &minor) != 0;
     if (subscribed) {
-      constexpr unsigned int events = XkbNewKeyboardNotifyMask |
-          XkbMapNotifyMask | XkbNamesNotifyMask;
+      constexpr unsigned int events =
+          XkbNewKeyboardNotifyMask | XkbMapNotifyMask | XkbNamesNotifyMask;
       subscribed = XkbSelectEvents(display_, XkbUseCoreKbd, events, events) != 0;
     }
     subscribed = trap.ok() && subscribed;
@@ -154,8 +159,9 @@ std::string KeyboardMapListener::start() {
   Fl::add_fd(fd, FL_READ, &KeyboardMapListener::readable, this);
   watching_ = true;
   drain(); // Xlib synchronous queries can buffer notices without fd readiness.
-  return keymap_.available() ? std::string{} :
-      "Keyboard: XKB physical key names are unavailable; no keyboard token will be guessed.";
+  return keymap_.available() ? std::string{}
+                             : "Keyboard: XKB physical key names are unavailable; no keyboard "
+                               "token will be guessed.";
 }
 
 void KeyboardMapListener::stop() {
@@ -186,7 +192,7 @@ void KeyboardMapListener::drain() {
       } else if (event.type == event_base_) {
         const auto &xkb = *reinterpret_cast<const XkbEvent *>(&event);
         changed = changed || xkb.any.xkb_type == XkbNewKeyboardNotify ||
-            xkb.any.xkb_type == XkbMapNotify || xkb.any.xkb_type == XkbNamesNotify;
+                  xkb.any.xkb_type == XkbMapNotify || xkb.any.xkb_type == XkbNamesNotify;
       }
     }
     if (!changed) return;
@@ -197,8 +203,7 @@ void KeyboardMapListener::drain() {
   }
 }
 
-std::optional<std::uint16_t>
-KeyboardMapListener::scan_code(const std::uint32_t keycode) {
+std::optional<std::uint16_t> KeyboardMapListener::scan_code(const std::uint32_t keycode) {
   drain(); // Refresh queued changes before converting a focused keypress.
   return keymap_.scan_code(keycode);
 }
@@ -231,7 +236,10 @@ void GamepadListener::stop() {
 
 void GamepadListener::select(const bool enable) {
   unsigned char mask[(XI_LASTEVENT + 7) / 8] = {};
-  if (enable) { XISetMask(mask, XI_RawButtonPress); XISetMask(mask, XI_HierarchyChanged); }
+  if (enable) {
+    XISetMask(mask, XI_RawButtonPress);
+    XISetMask(mask, XI_HierarchyChanged);
+  }
   XIEventMask event_mask{XIAllDevices, static_cast<int>(sizeof mask), mask};
   XISelectEvents(display_, DefaultRootWindow(display_), &event_mask, 1);
   XFlush(display_);
@@ -239,8 +247,11 @@ void GamepadListener::select(const bool enable) {
 }
 
 std::string GamepadListener::describe() const {
-  if (!unavailable_.empty()) return "Gamepad: " + unavailable_ + "; controller buttons cannot be captured.";
-  if (gamepads_.empty()) return "Gamepad: no gamepad-class XInput 2 device is visible; connect one to capture its buttons.";
+  if (!unavailable_.empty())
+    return "Gamepad: " + unavailable_ + "; controller buttons cannot be captured.";
+  if (gamepads_.empty())
+    return "Gamepad: no gamepad-class XInput 2 device is visible; connect one to capture its "
+           "buttons.";
   return "Gamepad: " + std::to_string(gamepads_.size()) +
          " gamepad-class device(s) visible; press a button while this dialog is focused.";
 }
@@ -266,15 +277,18 @@ int GamepadListener::handle(XEvent &event) {
     owner_.show_gamepad(describe());
     return 1;
   }
-  if (type != XI_RawButtonPress || std::ranges::find(gamepads_, deviceid) == gamepads_.end()) return 1;
+  if (type != XI_RawButtonPress || std::ranges::find(gamepads_, deviceid) == gamepads_.end())
+    return 1;
   ::Window focus{};
   int revert{};
   XGetInputFocus(display_, &focus, &revert);
   if (!owner_.shown() || focus != fl_xid(owner_.window())) return 1; // focused input only
   const auto token = platform::gamepad_button_token(gamepads_, deviceid, detail);
-  if (controller_token_valid(token)) owner_.record(token);
-  else owner_.show_status("Gamepad button " + std::to_string(detail) +
-                          " has no LayerC controller code (1-10, 13-18; first four gamepads).");
+  if (controller_token_valid(token))
+    owner_.record(token);
+  else
+    owner_.show_status("Gamepad button " + std::to_string(detail) +
+                       " has no LayerC controller code (1-10, 13-18; first four gamepads).");
   return 1;
 }
 } // namespace
@@ -293,8 +307,7 @@ FocusedBindingEvents::~FocusedBindingEvents() = default;
 void FocusedBindingEvents::start() {
   stop();
   impl_->owner.attach();
-  if (const auto error = impl_->keyboard.start(); !error.empty())
-    impl_->owner.show_status(error);
+  if (const auto error = impl_->keyboard.start(); !error.empty()) impl_->owner.show_status(error);
   (void)impl_->gamepad.start();
   impl_->owner.show_gamepad(impl_->gamepad.describe());
 }
@@ -319,8 +332,8 @@ FocusedKeyResult FocusedBindingEvents::keyboard_token() {
   return {Kind::key, core::InputToken{core::InputDevice::keyboard, *code, 0}};
 }
 
-bool FocusedBindingEvents::mouse_input_inside(const int x, const int y,
-                                              const int w, const int h) const {
+bool FocusedBindingEvents::mouse_input_inside(const int x, const int y, const int w,
+                                              const int h) const {
   return impl_->owner.shown() && Fl::event_inside(x, y, w, h) != 0;
 }
 
@@ -342,8 +355,7 @@ std::optional<core::InputToken> FocusedBindingEvents::mouse_button_token() const
 std::optional<core::InputToken> FocusedBindingEvents::mouse_wheel_token() const {
   const auto dy = Fl::event_dy();
   if (dy == 0) return std::nullopt;
-  return core::InputToken{core::InputDevice::mouse,
-                          static_cast<std::uint16_t>(dy < 0 ? 6 : 7), 0};
+  return core::InputToken{core::InputDevice::mouse, static_cast<std::uint16_t>(dy < 0 ? 6 : 7), 0};
 }
 
 } // namespace layerc::editor

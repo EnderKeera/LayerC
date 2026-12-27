@@ -44,11 +44,11 @@ public:
   // Moves the cursor to a reported JSON error; only for an explicit request.
   void select_json_error();
   void report_refusal(const std::string &reason);
-  [[nodiscard]] std::optional<std::string> read_pending(
-      const core::GameProfile &profile, std::optional<core::AutomationProfile> &graph);
+  [[nodiscard]] std::optional<std::string>
+  read_pending(const core::GameProfile &profile, std::optional<core::AutomationProfile> &graph);
   void stop();
-  [[nodiscard]] std::optional<SimulatorPanelPreview>
-  panel_preview(std::string_view panel_id) const;
+  [[nodiscard]] std::optional<SimulatorPanelPreview> panel_preview(std::string_view panel_id) const;
+
 private:
   struct Impl;
   EditorApp &app_;

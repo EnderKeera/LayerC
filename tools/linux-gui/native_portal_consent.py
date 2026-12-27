@@ -46,9 +46,7 @@ actions_log = []
 
 def record(operation, **details):
     actions_log.append(dict(operation=operation, **details))
-    (root / "actions.json").write_text(
-        json.dumps(actions_log, ensure_ascii=False, indent=2)
-    )
+    (root / "actions.json").write_text(json.dumps(actions_log, ensure_ascii=False, indent=2))
 
 
 def collect(in_shell=False):
@@ -242,9 +240,7 @@ try:
         parent = node.get_parent()
         selection = parent.get_selection_iface()
         index = next(
-            i
-            for i in range(parent.get_child_count())
-            if parent.get_child_at_index(i) == node
+            i for i in range(parent.get_child_count()) if parent.get_child_at_index(i) == node
         )
         if selection is not None and selection.select_child(index):
             record("native-atspi-select", name=row["name"], index=index)

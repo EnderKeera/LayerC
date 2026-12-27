@@ -82,6 +82,7 @@ public:
            "store only a private fixture");
   }
   std::filesystem::path path;
+
 private:
   layerc::test::EditorTestEnvironment temp_;
 };

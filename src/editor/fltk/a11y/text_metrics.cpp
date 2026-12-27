@@ -66,10 +66,9 @@ std::size_t common_prefix(std::string_view left, std::string_view right) {
 }
 
 Advances::const_iterator seek(const Advances &advances, std::size_t end) {
-  return std::lower_bound(advances.begin(), advances.end(), end,
-                          [](const Advance &advance, std::size_t value) {
-                            return advance.end < value;
-                          });
+  return std::lower_bound(
+      advances.begin(), advances.end(), end,
+      [](const Advance &advance, std::size_t value) { return advance.end < value; });
 }
 
 const Advance *find(const Advances &advances, std::size_t end) {
@@ -79,10 +78,9 @@ const Advance *find(const Advances &advances, std::size_t end) {
 }
 
 void insert(Advances &advances, std::size_t end, double width) {
-  const auto position = std::lower_bound(advances.begin(), advances.end(), end,
-                                         [](const Advance &advance, std::size_t value) {
-                                           return advance.end < value;
-                                         });
+  const auto position = std::lower_bound(
+      advances.begin(), advances.end(), end,
+      [](const Advance &advance, std::size_t value) { return advance.end < value; });
   if (position != advances.end() && position->end == end) {
     position->width = width;
     return;
@@ -183,9 +181,10 @@ const std::vector<double> &TextMetrics::line(const Fl_Input_ *field, int font, i
       own != fields.lines.end() && own->second.font == key) {
     line = &own->second;
   } else if (const auto shared = table.lines.find(expanded); shared != table.lines.end()) {
-    line = &fields.lines.insert_or_assign(std::string(expanded),
-                                          Line{key, shared->second.advances, impl.pass})
-                .first->second;
+    line =
+        &fields.lines
+             .insert_or_assign(std::string(expanded), Line{key, shared->second.advances, impl.pass})
+             .first->second;
   } else {
     line = &fields.lines.insert_or_assign(std::string(expanded), Line{key, {}, impl.pass})
                 .first->second;

@@ -26,12 +26,9 @@
 namespace layerc::editor {
 Fl_Menu_Bar &EditorMenus::bar() const { return *bar_; }
 
-int EditorMenus::bar_height() noexcept {
-  return kit::metric(kit::Metric::status_strip);
-}
+int EditorMenus::bar_height() noexcept { return kit::metric(kit::Metric::status_strip); }
 
-EditorMenus::EditorMenus(EditorApp &app, Fl_Window &window)
-    : app_(app), window_(window) {
+EditorMenus::EditorMenus(EditorApp &app, Fl_Window &window) : app_(app), window_(window) {
   bar_ = new EditorMenuBar(0, 0, window_.w(), bar_height());
   // A strip with a bottom divider; its drop-down menus keep a full outline.
   bar_->box(editor_menu_bar_box());
@@ -51,8 +48,8 @@ class RowMenuButton final : public Fl_Menu_Button, public EditorMenuReasons {
 public:
   RowMenuButton(const EditorApp &app, EditorMenuContext context, bool targeted)
       : Fl_Menu_Button(Fl::event_x(), Fl::event_y(), 0, 0),
-        guarded_(targeted && (context == EditorMenuContext::panels ||
-                              context == EditorMenuContext::cooldowns)),
+        guarded_(targeted &&
+                 (context == EditorMenuContext::panels || context == EditorMenuContext::cooldowns)),
         target_(guarded_ ? EditorRowTarget::selected(app, context) : std::nullopt) {}
 
   [[nodiscard]] bool current(const EditorApp &app) const {
@@ -79,12 +76,13 @@ std::string disabled_reason(const EditorApp &app, EditorCommand command) {
     if (!app.session.has_document()) return {};
     if (!app.advanced_shown()) return "Show advanced settings first.";
     return command == EditorCommand::delete_binding ? "Select a binding first."
-                                                     : "Select a cooldown first.";
+                                                    : "Select a cooldown first.";
   case EditorCommand::add_item:
   case EditorCommand::edit_item:
   case EditorCommand::remove_item:
     return app.item_action_reason(command);
-  default: return {};
+  default:
+    return {};
   }
 }
 
@@ -98,11 +96,11 @@ public:
 
   bool current(const EditorApp &app, EditorCommand command) {
     const auto *list = dynamic_cast<kit::ListBrowser *>(source.widget());
-    return list && list->active_r() && list->visible_r() &&
-           app.session.has_document() && app.session.edit_generation() == generation &&
-           panel_index && app.panel_index() == panel_index && app.selected_panel() == panel_id &&
-           (has_target ? row > 0 : command == EditorCommand::add_item) &&
-           list->value() == row && row <= list->size() && (row <= 0 || list->row_key(row) == key);
+    return list && list->active_r() && list->visible_r() && app.session.has_document() &&
+           app.session.edit_generation() == generation && panel_index &&
+           app.panel_index() == panel_index && app.selected_panel() == panel_id &&
+           (has_target ? row > 0 : command == EditorCommand::add_item) && list->value() == row &&
+           row <= list->size() && (row <= 0 || list->row_key(row) == key);
   }
 
 private:
@@ -118,10 +116,11 @@ private:
 
 void EditorMenus::invoke(Fl_Widget *widget, void *data) {
   auto &action = *static_cast<Action *>(data);
-  if (const auto *row = dynamic_cast<RowMenuButton *>(widget);
-      row && !row->current(*action.app)) return;
+  if (const auto *row = dynamic_cast<RowMenuButton *>(widget); row && !row->current(*action.app))
+    return;
   if (auto *guarded = dynamic_cast<PanelItemMenuButton *>(widget);
-      guarded && !guarded->current(*action.app, action.command)) return;
+      guarded && !guarded->current(*action.app, action.command))
+    return;
   if (auto *menu = dynamic_cast<Fl_Menu_ *>(widget)) {
     // A stale accessibility/test callback must obey this menu's disabled
     // entry, not just the global document state.
@@ -215,7 +214,7 @@ bool plain_character() {
   return character > ' ' && character != 0x7F &&
          (Fl::event_state() & (FL_CTRL | FL_ALT | FL_META)) == 0;
 }
-}
+} // namespace
 EditorWindow::EditorWindow(EditorApp &app, int width, int height, const char *title)
     : Fl_Double_Window(width, height, title), app_(app) {
   keyboard_owners().push_back(this);
@@ -273,8 +272,7 @@ bool EditorWindow::menu_key(int event) {
   return in_mode && bar->handle_keyboard_mode(key, modifiers);
 }
 bool EditorWindow::document_shortcut() {
-  return (!Fl::modal() || Fl::modal() == this) &&
-         (!Fl::grab() || Fl::grab() == this) &&
+  return (!Fl::modal() || Fl::modal() == this) && (!Fl::grab() || Fl::grab() == this) &&
          app_.handle_shortcut(Fl::event_key(), Fl::event_state());
 }
 // FLTK offers a key to the focused widget before its window, so a focused
@@ -336,13 +334,22 @@ int EditorWindow::dispatch(int event, Fl_Window *window) {
   if (window && (event == FL_KEYBOARD || event == FL_SHORTCUT)) key_window.emplace(window);
   const int result = Fl::handle_(event, window);
   switch (event) {
-  case FL_MOVE: case FL_ENTER: case FL_LEAVE: case FL_PUSH:
-  case FL_RELEASE: case FL_DRAG: case FL_HIDE: case FL_DEACTIVATE:
-  case FL_KEYBOARD: case FL_SHORTCUT: case FL_KEYUP:
-    kit::refresh_pointer_state(result && key_window
-        ? static_cast<Fl_Window *>(key_window->widget()) : nullptr);
+  case FL_MOVE:
+  case FL_ENTER:
+  case FL_LEAVE:
+  case FL_PUSH:
+  case FL_RELEASE:
+  case FL_DRAG:
+  case FL_HIDE:
+  case FL_DEACTIVATE:
+  case FL_KEYBOARD:
+  case FL_SHORTCUT:
+  case FL_KEYUP:
+    kit::refresh_pointer_state(result && key_window ? static_cast<Fl_Window *>(key_window->widget())
+                                                    : nullptr);
     break;
-  default: break;
+  default:
+    break;
   }
   // Windows answers one of these keys, left unused, with a menu mode of its own.
   // Without a native menu nothing shows, and the mode swallows the next keys.
@@ -351,8 +358,7 @@ int EditorWindow::dispatch(int event, Fl_Window *window) {
 }
 int EditorWindow::handle(int event) {
   // Esc in the editor ends Direct drag before FLTK's Esc-closes-window path.
-  if (event == FL_SHORTCUT && Fl::event_key() == FL_Escape && app_.cancel_direct_drag())
-    return 1;
+  if (event == FL_SHORTCUT && Fl::event_key() == FL_Escape && app_.cancel_direct_drag()) return 1;
   if (event == FL_SHORTCUT && document_shortcut()) return 1;
   return Fl_Double_Window::handle(event);
 }
@@ -364,21 +370,33 @@ void EditorMenus::configure_context(Fl_Menu_Button &menu, EditorMenuContext cont
   // Keep row labels short and access keys unique within each context.
   const auto context_label = [&](const EditorCommandSpec &spec) -> const char * {
     switch (spec.command) {
-    case EditorCommand::duplicate: return "&Duplicate";
-    case EditorCommand::rename_profile: return "R&ename";
+    case EditorCommand::duplicate:
+      return "&Duplicate";
+    case EditorCommand::rename_profile:
+      return "R&ename";
     case EditorCommand::toggle_enabled:
-      return app_.session.has_document() && app_.session.document().profile().enabled
-          ? "Turn &off" : "Turn &on";
-    case EditorCommand::delete_profile: return "De&lete...";
-    case EditorCommand::add_cooldown: return "&Add";
-    case EditorCommand::duplicate_cooldown: return "Dupli&cate";
-    case EditorCommand::rename_cooldown: return "Re&name";
-    case EditorCommand::delete_cooldown: return "Re&move...";
-    case EditorCommand::cooldown_groups: return "Edit gr&oups...";
-    case EditorCommand::delete_binding: return "&Remove";
-    case EditorCommand::add_panel: return "&Add";
-    case EditorCommand::delete_panel: return "&Remove...";
-    default: return spec.label;
+      return app_.session.has_document() && app_.session.document().profile().enabled ? "Turn &off"
+                                                                                      : "Turn &on";
+    case EditorCommand::delete_profile:
+      return "De&lete...";
+    case EditorCommand::add_cooldown:
+      return "&Add";
+    case EditorCommand::duplicate_cooldown:
+      return "Dupli&cate";
+    case EditorCommand::rename_cooldown:
+      return "Re&name";
+    case EditorCommand::delete_cooldown:
+      return "Re&move...";
+    case EditorCommand::cooldown_groups:
+      return "Edit gr&oups...";
+    case EditorCommand::delete_binding:
+      return "&Remove";
+    case EditorCommand::add_panel:
+      return "&Add";
+    case EditorCommand::delete_panel:
+      return "&Remove...";
+    default:
+      return spec.label;
     }
   };
   // Advertise scoped keys only in the contexts where they work.
@@ -390,8 +408,7 @@ void EditorMenus::configure_context(Fl_Menu_Button &menu, EditorMenuContext cont
     if (spec.command == EditorCommand::edit_item) return FL_F + 2;
     if (spec.command == EditorCommand::remove_item) return FL_Delete;
     for (const auto &binding : editor_list_shortcuts())
-      if (binding.command == spec.command && (binding.contexts & bit) != 0)
-        return binding.shortcut;
+      if (binding.command == spec.command && (binding.contexts & bit) != 0) return binding.shortcut;
     return spec.shortcut;
   };
   // An empty profile area offers only creating or importing a profile.
@@ -402,8 +419,8 @@ void EditorMenus::configure_context(Fl_Menu_Button &menu, EditorMenuContext cont
     if (empty_profiles && spec.command != EditorCommand::new_profile &&
         spec.command != EditorCommand::import_profiles)
       continue;
-    const bool available = command_enabled(app_, spec.command) &&
-                           (has_target || (spec.target_contexts & bit) == 0);
+    const bool available =
+        command_enabled(app_, spec.command) && (has_target || (spec.target_contexts & bit) == 0);
     int flags = available ? 0 : FL_MENU_INACTIVE;
     flags |= spec.menu_flags & FL_MENU_DIVIDER;
     if (spec.command == EditorCommand::save) flags |= FL_MENU_DIVIDER;
@@ -415,8 +432,7 @@ void EditorMenus::configure_context(Fl_Menu_Button &menu, EditorMenuContext cont
   }
 }
 void EditorMenus::popup(EditorMenuContext context, bool has_target,
-                        const std::optional<EditorBounds> anchor,
-                        kit::ListBrowser *const source) {
+                        const std::optional<EditorBounds> anchor, kit::ListBrowser *const source) {
   if (context == EditorMenuContext::panel_items && !source) return;
   // The temporary menu is a child of our window, never another application.
   auto *previous = Fl_Group::current();
@@ -436,18 +452,24 @@ void EditorMenus::popup(EditorMenuContext context, bool has_target,
 
 EditorEmptyState editor_empty_state(EditorMenuContext context) noexcept {
   switch (context) {
-  case EditorMenuContext::profiles: return {"No profiles", "Press + to create a profile."};
-  case EditorMenuContext::cooldowns: return {"No cooldowns", "Press Add cooldown to create one."};
-  case EditorMenuContext::bindings: return {"No bindings", "Press Add key or Add mouse to add one."};
-  case EditorMenuContext::panels: return {"No panels", "Press Add panel to create one."};
-  case EditorMenuContext::panel_items: return {"No items", "Choose an add action to begin."};
+  case EditorMenuContext::profiles:
+    return {"No profiles", "Press + to create a profile."};
+  case EditorMenuContext::cooldowns:
+    return {"No cooldowns", "Press Add cooldown to create one."};
+  case EditorMenuContext::bindings:
+    return {"No bindings", "Press Add key or Add mouse to add one."};
+  case EditorMenuContext::panels:
+    return {"No panels", "Press Add panel to create one."};
+  case EditorMenuContext::panel_items:
+    return {"No items", "Choose an add action to begin."};
   }
   return {"No items", "Choose an add action to begin."};
 }
 
 namespace {
 constexpr std::array empty_list_text{
-    PaintedText{FixedInk::secondary, PaintedGround::own_fill, PaintedPurpose::empty_list_title, true},
+    PaintedText{FixedInk::secondary, PaintedGround::own_fill, PaintedPurpose::empty_list_title,
+                true},
     PaintedText{FixedInk::subtext, PaintedGround::own_fill, PaintedPurpose::empty_list_hint, true}};
 } // namespace
 
@@ -457,15 +479,14 @@ std::span<const PaintedText> ContextBrowser::painted_text() const noexcept {
   return editor_empty_list_text();
 }
 
-void draw_editor_empty_state(const EditorBounds &bounds, EditorEmptyState copy,
-                             Fl_Font face, Fl_Fontsize size) {
+void draw_editor_empty_state(const EditorBounds &bounds, EditorEmptyState copy, Fl_Font face,
+                             Fl_Fontsize size) {
   if (bounds.width <= 16 || bounds.height <= 0) return;
   const auto old_color = fl_color();
   const auto old_face = fl_font();
   const auto old_size = fl_size();
   const auto ink = [](std::uint32_t rgb) {
-    return fl_rgb_color(static_cast<uchar>(rgb >> 16U),
-                        static_cast<uchar>(rgb >> 8U),
+    return fl_rgb_color(static_cast<uchar>(rgb >> 16U), static_cast<uchar>(rgb >> 8U),
                         static_cast<uchar>(rgb));
   };
   fl_font(face, size);
@@ -487,7 +508,8 @@ void draw_editor_empty_state(const EditorBounds &bounds, EditorEmptyState copy,
 ContextBrowser::ContextBrowser(int x, int y, int width, int height, const char *label,
                                EditorApp &app, EditorMenuContext context)
     : kit::ListBrowser(x, y, width, height, label,
-                       context == EditorMenuContext::profiles ? EditorRole::sidebar : EditorRole::list),
+                       context == EditorMenuContext::profiles ? EditorRole::sidebar
+                                                              : EditorRole::list),
       app_(app), context_(context) {
   tooltip(editor_empty_state(context_).hint);
 }
@@ -534,8 +556,8 @@ std::optional<kit::CheckRow> ContextBrowser::check_row(const int row) const {
       static_cast<std::size_t>(row) > rows.size())
     return std::nullopt;
   const auto &profile = rows[static_cast<std::size_t>(row - 1)].profile;
-  return kit::CheckRow{profile.name, profile.game.executable_name,
-                       profile.enabled ? "" : "Off", profile.enabled};
+  return kit::CheckRow{profile.name, profile.game.executable_name, profile.enabled ? "" : "Off",
+                       profile.enabled};
 }
 
 void ContextBrowser::toggle_row(const int row) {

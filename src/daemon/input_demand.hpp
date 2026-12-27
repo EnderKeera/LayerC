@@ -42,33 +42,27 @@ input_device_demand(const layerc::core::GameProfile &profile,
     }
   };
   for (const auto &binding : profile.bindings)
-    for (const auto &token : binding.chord.tokens)
-      request(token.device);
-  if (automation == nullptr)
-    return demand;
+    for (const auto &token : binding.chord.tokens) request(token.device);
+  if (automation == nullptr) return demand;
 
   for (const auto &entry : automation->automations) {
-    if (!entry.enabled)
-      continue;
+    if (!entry.enabled) continue;
     for (const auto &rule : entry.rules) {
       const bool press = rule.event == AutomationEventKind::input_pressed ||
                          rule.event == AutomationEventKind::input_released;
       // Value changes come from controller axes and HID controls only.
-      if (!press && rule.event != AutomationEventKind::input_value_changed)
-        continue;
-      constexpr std::array press_devices{
-          InputDevice::keyboard, InputDevice::mouse, InputDevice::controller};
+      if (!press && rule.event != AutomationEventKind::input_value_changed) continue;
+      constexpr std::array press_devices{InputDevice::keyboard, InputDevice::mouse,
+                                         InputDevice::controller};
       for (const auto device : press_devices) {
-        if (!press && device != InputDevice::controller)
-          continue;
+        if (!press && device != InputDevice::controller) continue;
         if (rule.source_filter.empty() ||
             layerc::core::source_filter_names_device(rule.source_filter, device))
           request(device);
       }
       // Generic HID sources always name a configured HID binding.
       if (!profile.hid_bindings.empty() &&
-          layerc::core::source_filter_names_device(rule.source_filter,
-                                                   InputDevice::generic_hid))
+          layerc::core::source_filter_names_device(rule.source_filter, InputDevice::generic_hid))
         request(InputDevice::generic_hid);
     }
   }

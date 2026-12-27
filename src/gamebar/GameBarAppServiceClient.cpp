@@ -16,30 +16,24 @@ namespace {
 using namespace winrt::Windows::ApplicationModel::AppService;
 using Link = GameBarTransportState::Link;
 
-void schedule_retry_locked(
-    const std::shared_ptr<GameBarTransportState> &state) {
-  if (state->link == Link::stopped || state->retry_timer != nullptr)
-    return;
+void schedule_retry_locked(const std::shared_ptr<GameBarTransportState> &state) {
+  if (state->link == Link::stopped || state->retry_timer != nullptr) return;
   const auto generation = state->generation;
   const auto delay = std::chrono::milliseconds(state->retry.delay_ms);
   state->retry.delay_ms = std::min(state->retry.delay_ms * 2U, 2'000U);
-  state->retry_timer =
-      winrt::Windows::System::Threading::ThreadPoolTimer::CreateTimer(
-          [weak_state = std::weak_ptr(state), generation](const auto &) {
-            const auto locked = weak_state.lock();
-            if (!locked)
-              return;
-            {
-              std::lock_guard lock(locked->mutex);
-              if (locked->link == Link::stopped ||
-                  locked->generation != generation)
-                return;
-              locked->retry_timer = nullptr;
-              locked->retry.ready = true;
-            }
-            raise_wake_event(locked);
-          },
-          delay);
+  state->retry_timer = winrt::Windows::System::Threading::ThreadPoolTimer::CreateTimer(
+      [weak_state = std::weak_ptr(state), generation](const auto &) {
+        const auto locked = weak_state.lock();
+        if (!locked) return;
+        {
+          std::lock_guard lock(locked->mutex);
+          if (locked->link == Link::stopped || locked->generation != generation) return;
+          locked->retry_timer = nullptr;
+          locked->retry.ready = true;
+        }
+        raise_wake_event(locked);
+      },
+      delay);
 }
 
 [[nodiscard]] bool connected(const GameBarTransportState &state) noexcept {
@@ -58,18 +52,15 @@ struct ClientResources {
 
 // Generation is bumped on every start/stop; connection_epoch is bumped on
 // every open. Callbacks must ignore completions from a torn-down cycle.
-[[nodiscard]] bool
-is_active_generation(const GameBarTransportState &state,
-                     const std::uint64_t generation) noexcept {
+[[nodiscard]] bool is_active_generation(const GameBarTransportState &state,
+                                        const std::uint64_t generation) noexcept {
   return state.link != Link::stopped && state.generation == generation;
 }
 
-[[nodiscard]] bool
-is_active_connection(const GameBarTransportState &state,
-                     const std::uint64_t generation,
-                     const std::uint64_t connection_epoch) noexcept {
-  return is_active_generation(state, generation) &&
-         state.connection_epoch == connection_epoch;
+[[nodiscard]] bool is_active_connection(const GameBarTransportState &state,
+                                        const std::uint64_t generation,
+                                        const std::uint64_t connection_epoch) noexcept {
+  return is_active_generation(state, generation) && state.connection_epoch == connection_epoch;
 }
 
 std::wstring hresult_message(const winrt::hresult code) {
@@ -82,15 +73,13 @@ std::wstring hresult_message(const winrt::hresult code) {
 
 std::wstring open_failure_message(const AppServiceConnectionStatus result,
                                   const winrt::hresult error_code) {
-  if (result == AppServiceConnectionStatus::Unknown)
-    return hresult_message(error_code);
+  if (result == AppServiceConnectionStatus::Unknown) return hresult_message(error_code);
   return L"Game Bar App Service open failed (status " +
          std::to_wstring(static_cast<unsigned>(result)) + L")";
 }
 
 winrt::fire_and_forget send_preference_response(AppServiceRequest request,
-                                                AppServiceDeferral deferral,
-                                                const bool accepted) {
+                                                AppServiceDeferral deferral, const bool accepted) {
   try {
     winrt::Windows::Foundation::Collections::ValueSet response;
     response.Insert(envelope::accepted_key, winrt::box_value(accepted));
@@ -112,19 +101,15 @@ ClientResources release_client_locked(GameBarTransportState &state) {
   for (auto &entry : state.preference_responses)
     resources.pending_responses.push_back(std::move(entry.second));
   state.preference_responses.clear();
-  if (state.link != Link::stopped)
-    state.enter(Link::idle);
+  if (state.link != Link::stopped) state.enter(Link::idle);
   return resources;
 }
 
 void cleanup_client(ClientResources resources) noexcept {
   try {
-    if (resources.retry_timer != nullptr)
-      resources.retry_timer.Cancel();
-    if (resources.open_operation != nullptr)
-      resources.open_operation.Cancel();
-    if (resources.send_operation != nullptr)
-      resources.send_operation.Cancel();
+    if (resources.retry_timer != nullptr) resources.retry_timer.Cancel();
+    if (resources.open_operation != nullptr) resources.open_operation.Cancel();
+    if (resources.send_operation != nullptr) resources.send_operation.Cancel();
     if (resources.connection != nullptr) {
       resources.connection.RequestReceived(resources.request_token);
       resources.connection.ServiceClosed(resources.closed_token);
@@ -132,63 +117,56 @@ void cleanup_client(ClientResources resources) noexcept {
   } catch (...) {
   }
   for (auto &response : resources.pending_responses)
-    send_preference_response(std::move(response.first),
-                             std::move(response.second), false);
+    send_preference_response(std::move(response.first), std::move(response.second), false);
 }
 
-[[nodiscard]] bool queue_preference_update(
-    const std::weak_ptr<GameBarTransportState> &weak_state,
-    const std::uint64_t generation, const std::uint64_t connection_epoch,
-    std::string utf8, AppServiceRequest request, AppServiceDeferral deferral) {
+[[nodiscard]] bool queue_preference_update(const std::weak_ptr<GameBarTransportState> &weak_state,
+                                           const std::uint64_t generation,
+                                           const std::uint64_t connection_epoch, std::string utf8,
+                                           AppServiceRequest request, AppServiceDeferral deferral) {
   const auto state = weak_state.lock();
-  if (!state)
-    return false;
+  if (!state) return false;
   {
     std::lock_guard lock(state->mutex);
-    if (!connected(*state) ||
-        !is_active_connection(*state, generation, connection_epoch) ||
+    if (!connected(*state) || !is_active_connection(*state, generation, connection_epoch) ||
         state->preference_updates.size() >= max_pending_preference_updates)
       return false;
     const auto request_id = state->next_preference_request_id++;
-    state->preference_updates.push_back(
-        {.request_id = request_id, .json = std::move(utf8)});
-    state->preference_responses.emplace(
-        request_id, std::pair{std::move(request), std::move(deferral)});
+    state->preference_updates.push_back({.request_id = request_id, .json = std::move(utf8)});
+    state->preference_responses.emplace(request_id,
+                                        std::pair{std::move(request), std::move(deferral)});
   }
   raise_wake_event(state);
   return true;
 }
 
 void handle_preference_request(std::weak_ptr<GameBarTransportState> weak_state,
-                               const std::uint64_t generation,
-                               const std::uint64_t connection_epoch,
+                               const std::uint64_t generation, const std::uint64_t connection_epoch,
                                AppServiceRequestReceivedEventArgs args) {
   const auto deferral = args.GetDeferral();
   try {
     const auto message = args.Request().Message();
-    const auto kind = winrt::unbox_value_or<winrt::hstring>(
-        message.TryLookup(envelope::kind_key), L"");
-    const auto json = winrt::unbox_value_or<winrt::hstring>(
-        message.TryLookup(envelope::json_key), L"");
+    const auto kind =
+        winrt::unbox_value_or<winrt::hstring>(message.TryLookup(envelope::kind_key), L"");
+    const auto json =
+        winrt::unbox_value_or<winrt::hstring>(message.TryLookup(envelope::json_key), L"");
     const auto utf8 = winrt::to_string(json);
     if (kind == envelope::preferences_kind && !utf8.empty() &&
         utf8.size() <= layerc::core::max_companion_sidecar_bytes &&
-        queue_preference_update(weak_state, generation, connection_epoch, utf8,
-                                args.Request(), deferral))
+        queue_preference_update(weak_state, generation, connection_epoch, utf8, args.Request(),
+                                deferral))
       return;
   } catch (...) {
   }
   send_preference_response(args.Request(), deferral, false);
 }
 
-void handle_service_closed(
-    const std::shared_ptr<GameBarTransportState> &state,
-    const std::uint64_t generation, const std::uint64_t connection_epoch,
-    const AppServiceClosedStatus status) {
+void handle_service_closed(const std::shared_ptr<GameBarTransportState> &state,
+                           const std::uint64_t generation, const std::uint64_t connection_epoch,
+                           const AppServiceClosedStatus status) {
   {
     std::lock_guard lock(state->mutex);
-    if (!is_active_connection(*state, generation, connection_epoch))
-      return;
+    if (!is_active_connection(*state, generation, connection_epoch)) return;
     state->retry.needed = true;
     ++state->connection_epoch; // Ignore a send completion from the closed link.
     state->enter(Link::idle, L"Game Bar App Service closed (status " +
@@ -198,14 +176,11 @@ void handle_service_closed(
 }
 
 void apply_open_result(const std::shared_ptr<GameBarTransportState> &state,
-                       const std::uint64_t generation,
-                       const std::uint64_t connection_epoch,
-                       const AppServiceConnectionStatus result,
-                       const winrt::hresult error_code) {
+                       const std::uint64_t generation, const std::uint64_t connection_epoch,
+                       const AppServiceConnectionStatus result, const winrt::hresult error_code) {
   {
     std::lock_guard lock(state->mutex);
-    if (!is_active_connection(*state, generation, connection_epoch))
-      return;
+    if (!is_active_connection(*state, generation, connection_epoch)) return;
     state->open_operation = nullptr;
     if (result == AppServiceConnectionStatus::Success) {
       state->retry.delay_ms = 100;
@@ -221,8 +196,7 @@ void apply_open_result(const std::shared_ptr<GameBarTransportState> &state,
 // A WinRT call on the active link threw: drop to idle and schedule a retry.
 // A superseded generation or connection epoch is left untouched.
 void fail_active_connection(const std::shared_ptr<GameBarTransportState> &state,
-                            const std::uint64_t generation,
-                            const std::uint64_t connection_epoch,
+                            const std::uint64_t generation, const std::uint64_t connection_epoch,
                             std::wstring message) {
   {
     std::lock_guard lock(state->mutex);
@@ -236,36 +210,29 @@ void fail_active_connection(const std::shared_ptr<GameBarTransportState> &state,
 
 void begin_open(const std::shared_ptr<GameBarTransportState> &state) {
   AppServiceConnection connection{nullptr};
-  winrt::Windows::Foundation::IAsyncOperation<AppServiceConnectionStatus>
-      operation{nullptr};
+  winrt::Windows::Foundation::IAsyncOperation<AppServiceConnectionStatus> operation{nullptr};
   std::uint64_t generation{};
   std::uint64_t connection_epoch{};
   try {
     {
       std::lock_guard lock(state->mutex);
-      if (state->link != Link::idle)
-        return;
+      if (state->link != Link::idle) return;
       generation = state->generation;
       connection_epoch = ++state->connection_epoch;
       connection = AppServiceConnection();
-      connection.AppServiceName(
-          winrt::hstring(GameBarTransport::app_service_name));
-      connection.PackageFamilyName(
-          winrt::hstring(GameBarTransport::package_family_name));
-      state->request_token = connection.RequestReceived(
-          [weak_state = std::weak_ptr(state), generation,
-           connection_epoch](const auto &, const auto &args) {
-            handle_preference_request(weak_state, generation, connection_epoch,
-                                      args);
+      connection.AppServiceName(winrt::hstring(GameBarTransport::app_service_name));
+      connection.PackageFamilyName(winrt::hstring(GameBarTransport::package_family_name));
+      state->request_token =
+          connection.RequestReceived([weak_state = std::weak_ptr(state), generation,
+                                      connection_epoch](const auto &, const auto &args) {
+            handle_preference_request(weak_state, generation, connection_epoch, args);
           });
-      state->closed_token = connection.ServiceClosed(
-          [weak_state = std::weak_ptr(state), generation,
-           connection_epoch](const auto &, const auto &args) {
+      state->closed_token =
+          connection.ServiceClosed([weak_state = std::weak_ptr(state), generation,
+                                    connection_epoch](const auto &, const auto &args) {
             const auto locked = weak_state.lock();
-            if (!locked)
-              return;
-            handle_service_closed(locked, generation, connection_epoch,
-                                  args.Status());
+            if (!locked) return;
+            handle_service_closed(locked, generation, connection_epoch, args.Status());
           });
       operation = connection.OpenAsync();
       state->connection = connection;
@@ -273,11 +240,9 @@ void begin_open(const std::shared_ptr<GameBarTransportState> &state) {
       state->enter(Link::opening);
     }
     operation.Completed([weak_state = std::weak_ptr(state), generation,
-                         connection_epoch](const auto &completed,
-                                           const auto status) {
+                         connection_epoch](const auto &completed, const auto status) {
       const auto locked = weak_state.lock();
-      if (!locked)
-        return;
+      if (!locked) return;
       AppServiceConnectionStatus result = AppServiceConnectionStatus::Unknown;
       winrt::hresult error_code{E_FAIL};
       if (status == winrt::Windows::Foundation::AsyncStatus::Completed) {
@@ -287,35 +252,28 @@ void begin_open(const std::shared_ptr<GameBarTransportState> &state) {
           error_code = error.code();
         }
       }
-      apply_open_result(locked, generation, connection_epoch, result,
-                        error_code);
+      apply_open_result(locked, generation, connection_epoch, result, error_code);
     });
   } catch (const winrt::hresult_error &error) {
-    fail_active_connection(state, generation, connection_epoch,
-                           std::wstring(error.message()));
+    fail_active_connection(state, generation, connection_epoch, std::wstring(error.message()));
   }
 }
 
 void apply_send_result(const std::shared_ptr<GameBarTransportState> &state,
-                       const std::uint64_t generation,
-                       const std::uint64_t connection_epoch,
-                       const bool transport_ok, const bool accepted,
-                       std::wstring error_text) {
+                       const std::uint64_t generation, const std::uint64_t connection_epoch,
+                       const bool transport_ok, const bool accepted, std::wstring error_text) {
   {
     std::lock_guard lock(state->mutex);
-    if (!is_active_connection(*state, generation, connection_epoch))
-      return;
+    if (!is_active_connection(*state, generation, connection_epoch)) return;
     state->send_operation = nullptr;
     if (!transport_ok) {
       state->retry.needed = true;
-      state->enter(Link::idle, error_text.empty()
-                                   ? L"Game Bar snapshot send failed"
-                                   : std::move(error_text));
+      state->enter(Link::idle,
+                   error_text.empty() ? L"Game Bar snapshot send failed" : std::move(error_text));
     } else if (!accepted) {
       // On rejection error_text carries the widget's optional reason.
       std::wstring message = L"Game Bar widget rejected a snapshot";
-      if (!error_text.empty())
-        message += L": " + error_text;
+      if (!error_text.empty()) message += L": " + error_text;
       state->enter(Link::connected, std::move(message));
     } else {
       state->enter(Link::connected, L"");
@@ -331,9 +289,7 @@ void begin_send(const std::shared_ptr<GameBarTransportState> &state) {
   std::uint64_t connection_epoch{};
   {
     std::lock_guard lock(state->mutex);
-    if (state->link != Link::connected ||
-        !state->pending_snapshot.has_value())
-      return;
+    if (state->link != Link::connected || !state->pending_snapshot.has_value()) return;
     generation = state->generation;
     connection_epoch = state->connection_epoch;
     connection = state->connection;
@@ -344,23 +300,18 @@ void begin_send(const std::shared_ptr<GameBarTransportState> &state) {
 
   try {
     winrt::Windows::Foundation::Collections::ValueSet message;
-    message.Insert(envelope::kind_key,
-                   winrt::box_value(envelope::snapshot_kind));
-    message.Insert(envelope::json_key,
-                   winrt::box_value(winrt::to_hstring(payload)));
+    message.Insert(envelope::kind_key, winrt::box_value(envelope::snapshot_kind));
+    message.Insert(envelope::json_key, winrt::box_value(winrt::to_hstring(payload)));
     const auto operation = connection.SendMessageAsync(message);
     {
       std::lock_guard lock(state->mutex);
-      if (!is_active_connection(*state, generation, connection_epoch))
-        return;
+      if (!is_active_connection(*state, generation, connection_epoch)) return;
       state->send_operation = operation;
     }
     operation.Completed([weak_state = std::weak_ptr(state), generation,
-                         connection_epoch](const auto &completed,
-                                           const auto status) {
+                         connection_epoch](const auto &completed, const auto status) {
       const auto locked = weak_state.lock();
-      if (!locked)
-        return;
+      if (!locked) return;
       bool transport_ok{};
       bool accepted{};
       std::wstring error_text;
@@ -370,22 +321,20 @@ void begin_send(const std::shared_ptr<GameBarTransportState> &state) {
           transport_ok = response.Status() == AppServiceResponseStatus::Success;
           if (transport_ok) {
             const auto reply = response.Message();
-            accepted = winrt::unbox_value_or<bool>(
-                reply.TryLookup(envelope::accepted_key), false);
+            accepted = winrt::unbox_value_or<bool>(reply.TryLookup(envelope::accepted_key), false);
             if (!accepted)
-              error_text = std::wstring(winrt::unbox_value_or<winrt::hstring>(
-                  reply.TryLookup(envelope::error_key), L""));
+              error_text = std::wstring(
+                  winrt::unbox_value_or<winrt::hstring>(reply.TryLookup(envelope::error_key), L""));
           }
         } catch (const winrt::hresult_error &error) {
           error_text = std::wstring(error.message());
         }
       }
-      apply_send_result(locked, generation, connection_epoch, transport_ok,
-                        accepted, std::move(error_text));
+      apply_send_result(locked, generation, connection_epoch, transport_ok, accepted,
+                        std::move(error_text));
     });
   } catch (const winrt::hresult_error &error) {
-    fail_active_connection(state, generation, connection_epoch,
-                           std::wstring(error.message()));
+    fail_active_connection(state, generation, connection_epoch, std::wstring(error.message()));
   }
 }
 
@@ -395,12 +344,10 @@ bool start_app_service(const std::shared_ptr<GameBarTransportState> &state) {
   {
     std::lock_guard lock(state->mutex);
     if (!GameBarTransport::current_process_is_expected_package()) {
-      state->enter(Link::stopped,
-                   L"Game Bar App Service is unavailable outside the full MSIX");
+      state->enter(Link::stopped, L"Game Bar App Service is unavailable outside the full MSIX");
       return false;
     }
-    if (state->link != Link::stopped)
-      return true;
+    if (state->link != Link::stopped) return true;
     const HRESULT apartment = RoInitialize(RO_INIT_MULTITHREADED);
     if (FAILED(apartment) && apartment != RPC_E_CHANGED_MODE) {
       state->enter(Link::stopped, L"WinRT apartment initialization failed");
@@ -426,15 +373,13 @@ bool start_app_service(const std::shared_ptr<GameBarTransportState> &state) {
   return true;
 }
 
-void stop_app_service(
-    const std::shared_ptr<GameBarTransportState> &state) noexcept {
+void stop_app_service(const std::shared_ptr<GameBarTransportState> &state) noexcept {
   ClientResources resources;
   bool uninitialize{};
   std::shared_ptr<GameBarWakeEvent> wake;
   {
     std::lock_guard lock(state->mutex);
-    if (state->link == GameBarTransportState::Link::stopped)
-      return;
+    if (state->link == GameBarTransportState::Link::stopped) return;
     ++state->generation;
     state->retry = {};
     state->pending_snapshot.reset();
@@ -452,8 +397,7 @@ void stop_app_service(
     winrt::clear_factory_cache();
     RoUninitialize();
   }
-  if (wake != nullptr && wake->handle != nullptr)
-    ResetEvent(wake->handle);
+  if (wake != nullptr && wake->handle != nullptr) ResetEvent(wake->handle);
 }
 
 std::vector<GameBarPreferenceUpdate>
@@ -466,8 +410,7 @@ poll_app_service(const std::shared_ptr<GameBarTransportState> &state) noexcept {
     std::lock_guard lock(state->mutex);
     if (state->wake_event != nullptr && state->wake_event->handle != nullptr)
       ResetEvent(state->wake_event->handle);
-    if (state->link == GameBarTransportState::Link::stopped)
-      return updates;
+    if (state->link == GameBarTransportState::Link::stopped) return updates;
     if (state->retry.needed) {
       state->retry.needed = false;
       failed_resources = release_client_locked(*state);
@@ -483,32 +426,25 @@ poll_app_service(const std::shared_ptr<GameBarTransportState> &state) noexcept {
       state->retry.ready = false;
       open = true;
     }
-    send = state->link == Link::connected &&
-           state->pending_snapshot.has_value();
+    send = state->link == Link::connected && state->pending_snapshot.has_value();
   }
-  if (failed_resources.has_value())
-    cleanup_client(std::move(*failed_resources));
-  if (open)
-    begin_open(state);
-  if (send)
-    begin_send(state);
+  if (failed_resources.has_value()) cleanup_client(std::move(*failed_resources));
+  if (open) begin_open(state);
+  if (send) begin_send(state);
   return updates;
 }
 
-void complete_preference_update(
-    const std::shared_ptr<GameBarTransportState> &state,
-    const std::uint64_t request_id, const bool accepted) noexcept {
+void complete_preference_update(const std::shared_ptr<GameBarTransportState> &state,
+                                const std::uint64_t request_id, const bool accepted) noexcept {
   std::optional<GameBarTransportState::PreferenceResponse> response;
   {
     std::lock_guard lock(state->mutex);
     const auto found = state->preference_responses.find(request_id);
-    if (found == state->preference_responses.end())
-      return;
+    if (found == state->preference_responses.end()) return;
     response = std::move(found->second);
     state->preference_responses.erase(found);
   }
-  send_preference_response(std::move(response->first),
-                           std::move(response->second), accepted);
+  send_preference_response(std::move(response->first), std::move(response->second), accepted);
 }
 
 } // namespace layerc::gamebar::detail

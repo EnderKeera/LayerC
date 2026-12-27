@@ -13,9 +13,8 @@ using layerc::test::expect;
 namespace runtime = layerc::runtime;
 
 bool has_line(const layerc::editor::RuntimeDiagnosticsView &view, const std::string &text) {
-  return std::ranges::any_of(view.lines, [&](const std::string &line) {
-    return line.find(text) != std::string::npos;
-  });
+  return std::ranges::any_of(
+      view.lines, [&](const std::string &line) { return line.find(text) != std::string::npos; });
 }
 
 void summary_states() {
@@ -25,13 +24,15 @@ void summary_states() {
   expect(offline.lines.size() == 4 && offline.lines[0] == "Connection: LayerD disconnected" &&
              offline.lines[3] == "Last error: LayerD is unavailable",
          "no snapshot keeps the four-line summary and names the unavailable daemon");
-  expect(offline.summary[0].kind == failure && std::string_view(offline.summary[0].status) == "Not connected." &&
+  expect(offline.summary[0].kind == failure &&
+             std::string_view(offline.summary[0].status) == "Not connected." &&
              offline.summary[1].unavailable && offline.summary[2].unavailable &&
              offline.summary[3].text == "LayerD is unavailable",
          "offline rows carry a failure kind, a status word and explicit unavailable values");
   const auto pending = runtime_diagnostics_view("", true, false);
   expect(pending.lines[0] == "Connection: LayerD connected; authentication pending" &&
-             pending.lines[1] == "Active profile: Unavailable" && pending.summary[0].kind == information,
+             pending.lines[1] == "Active profile: Unavailable" &&
+             pending.summary[0].kind == information,
          "an unauthenticated connection reports pending authentication");
   const auto waiting = runtime_diagnostics_view("", true, true);
   expect(waiting.lines[1] == "Active profile: Waiting for snapshot" &&
@@ -39,7 +40,8 @@ void summary_states() {
              waiting.summary[0].kind == success && waiting.summary[1].unavailable,
          "an authenticated connection without a snapshot waits for one");
   const auto invalid = runtime_diagnostics_view("{}", true, true);
-  expect(invalid.lines.size() == 4 && invalid.lines[3].starts_with("Last error: Invalid diagnostics snapshot (") &&
+  expect(invalid.lines.size() == 4 &&
+             invalid.lines[3].starts_with("Last error: Invalid diagnostics snapshot (") &&
              invalid.summary[3].text.starts_with("Invalid diagnostics snapshot ("),
          "an invalid snapshot is reported, never detailed");
 }
@@ -48,10 +50,14 @@ void windows_summary_and_linux_details() {
   runtime::RuntimeDiagnostics diagnostics;
   diagnostics.process.pid = 42;
   diagnostics.process.working_set_bytes = 12U * 1024U * 1024U;
-  diagnostics.sessions.push_back({.profile_id = "background", .source_key = {}, .window = 0x10,
-                                  .last_input_match = {}});
-  diagnostics.sessions.push_back({.profile_id = "fixture", .source_key = {}, .window = 0x2a,
-                                  .foreground = true, .overlay_windows = 1, .last_input_match = "dash"});
+  diagnostics.sessions.push_back(
+      {.profile_id = "background", .source_key = {}, .window = 0x10, .last_input_match = {}});
+  diagnostics.sessions.push_back({.profile_id = "fixture",
+                                  .source_key = {},
+                                  .window = 0x2a,
+                                  .foreground = true,
+                                  .overlay_windows = 1,
+                                  .last_input_match = "dash"});
   auto &overlay = diagnostics.services.emplace_back();
   overlay.capability = runtime::Capability::overlay;
   overlay.state = runtime::ServiceState::active;
@@ -64,8 +70,9 @@ void windows_summary_and_linux_details() {
   linux_status.x11.connected = true;
   linux_status.x11.xi2 = {.available = true, .major = 2, .minor = 4};
   linux_status.capabilities.push_back({.capability = runtime::Capability::visual,
-                                .availability = runtime::CapabilityAvailability::degraded,
-                                .reasons = {"profile_invalid"}, .diagnostics = {"bad region"}});
+                                       .availability = runtime::CapabilityAvailability::degraded,
+                                       .reasons = {"profile_invalid"},
+                                       .diagnostics = {"bad region"}});
   linux_status.sessions = diagnostics.sessions;
   const auto json = runtime::serialize_linux_status_json(diagnostics, linux_status);
 
@@ -75,12 +82,12 @@ void windows_summary_and_linux_details() {
              summary.lines[3] == "Last error: overlay lost" && !summary.retry_visual &&
              summary.summary[1].text == "fixture" && summary.summary[3].text == "overlay lost",
          "the summary picks the foreground session and the first reported error");
-  expect(has_line(summary, "process 42") &&
-             has_line(summary, "resident 12.0 MiB") && has_line(summary, "X11: connected") &&
-             has_line(summary, "XI2 2.4") &&
+  expect(has_line(summary, "process 42") && has_line(summary, "resident 12.0 MiB") &&
+             has_line(summary, "X11: connected") && has_line(summary, "XI2 2.4") &&
              has_line(summary, "visual: degraded (profile_invalid; bad region)") &&
              has_line(summary, "overlay: active, 1 consumer, 0 faults; last error: overlay lost") &&
-             has_line(summary, "fixture on window 0x2a, foreground, 1 overlay window; last input: dash") &&
+             has_line(summary,
+                      "fixture on window 0x2a, foreground, 1 overlay window; last input: dash") &&
              has_line(summary, "checkpoint failed") &&
              has_line(summary, "Overlay item diagnostics:") &&
              has_line(summary, "  profile typed, panel main, item future: unsupported item kind"),
@@ -91,11 +98,11 @@ void windows_summary_and_linux_details() {
   display.session = runtime::DisplaySession::wayland;
   display.compositor = runtime::DisplayCompositor::wlroots;
   display.desktop = "sway";
-  display.providers.windows = {"x11_ewmh", runtime::DisplayProviderState::degraded,
-                               {"xwayland_windows_only"}};
+  display.providers.windows = {
+      "x11_ewmh", runtime::DisplayProviderState::degraded, {"xwayland_windows_only"}};
   display.providers.monitors = {"wayland_output", runtime::DisplayProviderState::active, {}};
-  display.providers.capture = {"portal_screencast", runtime::DisplayProviderState::not_built,
-                               {"pipewire_not_built"}};
+  display.providers.capture = {
+      "portal_screencast", runtime::DisplayProviderState::not_built, {"pipewire_not_built"}};
   linux_status.display = display;
   const auto wayland = layerc::editor::runtime_diagnostics_view(
       runtime::serialize_linux_status_json(diagnostics, linux_status), true, true);
@@ -114,22 +121,22 @@ void worker_states_and_error_precedence() {
   };
   runtime::RuntimeDiagnostics diagnostics;
   diagnostics.settings.last_error = "settings";
-  expect(view(diagnostics).lines[3] == "Last error: settings", "settings errors are the last fallback");
+  expect(view(diagnostics).lines[3] == "Last error: settings",
+         "settings errors are the last fallback");
   diagnostics.gamebar.last_error = "gamebar";
   expect(view(diagnostics).lines[3] == "Last error: gamebar", "Game Bar errors precede settings");
   auto &service = diagnostics.services.emplace_back();
   service.capability = runtime::Capability::visual;
   service.last_error = "service";
   expect(view(diagnostics).lines[3] == "Last error: service", "service errors precede Game Bar");
-  diagnostics.overlay_faults = {
-      "profile typed, panel main, item gone: missing source"};
+  diagnostics.overlay_faults = {"profile typed, panel main, item gone: missing source"};
   expect(view(diagnostics).lines[3] == "Last error: service",
          "an overlay item warning never overrides a service error");
   diagnostics.services.clear();
   diagnostics.gamebar.last_error.clear();
   diagnostics.settings.last_error.clear();
   expect(view(diagnostics).lines[3] ==
-                 "Last error: profile typed, panel main, item gone: missing source",
+             "Last error: profile typed, panel main, item gone: missing source",
          "an overlay item warning is the compact last error when nothing else reports");
   diagnostics.helpers = {{.window = 1, .running = true, .last_error = {}},
                          {.window = 2, .running = true, .last_error = {}}};
@@ -154,8 +161,7 @@ void worker_states_and_error_precedence() {
   diagnostics.captures.emplace_back().health.availability =
       layerc::core::CaptureAvailability::unavailable;
   expect(view(diagnostics).retry_visual, "an unavailable capture offers retry");
-  diagnostics.captures.back().health.availability =
-      layerc::core::CaptureAvailability::available;
+  diagnostics.captures.back().health.availability = layerc::core::CaptureAvailability::available;
   expect(!view(diagnostics).retry_visual, "a working capture has nothing to retry");
 }
 } // namespace

@@ -98,8 +98,7 @@ void TraceRelay::append_packet(const std::string_view packet) {
   }
 }
 
-std::optional<AutomationTraceUpdate>
-TraceRelay::take_update(const std::uint64_t id) {
+std::optional<AutomationTraceUpdate> TraceRelay::take_update(const std::uint64_t id) {
   if (!current(id)) return std::nullopt;
   if (error_) {
     AutomationTraceUpdate update;
@@ -107,8 +106,7 @@ TraceRelay::take_update(const std::uint64_t id) {
     error_.reset();
     return update;
   }
-  if (finished_ || (!reset_pending_ && !gap_pending_ && events_.empty()))
-    return std::nullopt;
+  if (finished_ || (!reset_pending_ && !gap_pending_ && events_.empty())) return std::nullopt;
 
   core::TraceControlReply reply;
   reply.generation = subscriber_;
@@ -120,13 +118,10 @@ TraceRelay::take_update(const std::uint64_t id) {
   std::string encoded;
   std::size_t bytes = 64;
   while (!events_.empty()) {
-    auto entry =
-        core::make_automation_root_trace_entry(events_.front(), delivered_ + 1U);
+    auto entry = core::make_automation_root_trace_entry(events_.front(), delivered_ + 1U);
     encoded.clear();
     core::append_layerc_trace_entry(encoded, entry);
-    if (!entries.empty() &&
-        bytes + encoded.size() + 1U > core::trace_control_packet_bytes)
-      break;
+    if (!entries.empty() && bytes + encoded.size() + 1U > core::trace_control_packet_bytes) break;
     bytes += encoded.size() + 1U;
     entries.push_back(std::move(entry));
     events_.pop_front();

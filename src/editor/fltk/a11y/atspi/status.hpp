@@ -45,13 +45,10 @@ public:
   [[nodiscard]] StatusReport status() const { return last_; }
 
 private:
-  static int on_properties(sd_bus_message *message, void *data,
-                           sd_bus_error *error);
+  static int on_properties(sd_bus_message *message, void *data, sd_bus_error *error);
   static int on_owner(sd_bus_message *message, void *data, sd_bus_error *error);
-  static int on_answers(sd_bus_message *message, void *data,
-                        sd_bus_error *error);
-  static int on_address(sd_bus_message *message, void *data,
-                        sd_bus_error *error);
+  static int on_answers(sd_bus_message *message, void *data, sd_bus_error *error);
+  static int on_address(sd_bus_message *message, void *data, sd_bus_error *error);
 
   void probe();
   void ask_address();

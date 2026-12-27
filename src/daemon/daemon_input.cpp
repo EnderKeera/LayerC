@@ -29,14 +29,12 @@ void InputRuntime::set_raw_input(const bool keyboard, const bool mouse) noexcept
 // pass asks again without touching the other device.
 void InputRuntime::apply(RawInputUsage &usage) noexcept {
   usage.error = ERROR_SUCCESS;
-  if (usage.wanted == usage.registered)
-    return;
-  const RAWINPUTDEVICE device{
-      .usUsagePage = 0x01,
-      .usUsage = usage.usage,
-      .dwFlags = static_cast<DWORD>(
-          usage.wanted ? RIDEV_INPUTSINK | RIDEV_DEVNOTIFY : RIDEV_REMOVE),
-      .hwndTarget = usage.wanted ? window_ : nullptr};
+  if (usage.wanted == usage.registered) return;
+  const RAWINPUTDEVICE device{.usUsagePage = 0x01,
+                              .usUsage = usage.usage,
+                              .dwFlags = static_cast<DWORD>(
+                                  usage.wanted ? RIDEV_INPUTSINK | RIDEV_DEVNOTIFY : RIDEV_REMOVE),
+                              .hwndTarget = usage.wanted ? window_ : nullptr};
   if (platform_.register_raw_input(&device, 1, sizeof(device)) != FALSE) {
     usage.registered = usage.wanted;
     return;
@@ -47,27 +45,22 @@ void InputRuntime::apply(RawInputUsage &usage) noexcept {
 
 void InputRuntime::maintain() noexcept {
   for (auto *usage : {&raw_keyboard_, &raw_mouse_})
-    if (usage->registered != usage->wanted)
-      apply(*usage);
+    if (usage->registered != usage->wanted) apply(*usage);
 }
 
 std::string InputRuntime::fault() const {
   std::string result;
   const auto append = [&](const std::string_view what, const DWORD error) {
-    if (error == ERROR_SUCCESS)
-      return;
-    if (!result.empty())
-      result += "; ";
+    if (error == ERROR_SUCCESS) return;
+    if (!result.empty()) result += "; ";
     result += what;
     result += ": ";
-    result += layerc::platform::wide_to_utf8(
-        layerc::platform::windows_error_text(error));
+    result += layerc::platform::wide_to_utf8(layerc::platform::windows_error_text(error));
   };
   append(raw_keyboard_.wanted ? "keyboard Raw Input could not start"
                               : "keyboard Raw Input could not stop",
          raw_keyboard_.error);
-  append(raw_mouse_.wanted ? "mouse Raw Input could not start"
-                           : "mouse Raw Input could not stop",
+  append(raw_mouse_.wanted ? "mouse Raw Input could not start" : "mouse Raw Input could not stop",
          raw_mouse_.error);
   append("input polling timer could not start", poll_timer_.error());
   return result;
@@ -81,26 +74,19 @@ InputRuntime::reconcile(const layerc::runtime::CapabilityDemand &) {
                std::ranges::any_of(
                    session->automation.profile().hid_bindings, [](const auto &binding) {
                      return binding.allow_system_class &&
-                            layerc::core::is_system_keyboard_or_mouse(
-                                binding.device);
+                            layerc::core::is_system_keyboard_or_mouse(binding.device);
                    });
       });
   // Keyboard and mouse registration are independent demands. System-class HID
   // bindings sample both Raw Input streams directly.
   const bool needs_raw_keyboard =
-      needs_system_hid ||
-      std::ranges::any_of(sessions_.active_inputs,
-                          [](const Session *session) {
-                            return session != nullptr &&
-                                   session->uses_raw_keyboard;
-                          });
+      needs_system_hid || std::ranges::any_of(sessions_.active_inputs, [](const Session *session) {
+        return session != nullptr && session->uses_raw_keyboard;
+      });
   const bool needs_raw_mouse =
-      needs_system_hid ||
-      std::ranges::any_of(sessions_.active_inputs,
-                          [](const Session *session) {
-                            return session != nullptr &&
-                                   session->uses_raw_mouse;
-                          });
+      needs_system_hid || std::ranges::any_of(sessions_.active_inputs, [](const Session *session) {
+        return session != nullptr && session->uses_raw_mouse;
+      });
   set_raw_input(needs_raw_keyboard, needs_raw_mouse);
 
   const bool needs_polling =
@@ -112,8 +98,7 @@ InputRuntime::reconcile(const layerc::runtime::CapabilityDemand &) {
   } else if (poll_timer_.wanted()) {
     poll_timer_.stop();
     reset_controllers();
-    for (auto &session : sessions_.sessions)
-      session->clear_input_state();
+    for (auto &session : sessions_.sessions) session->clear_input_state();
   }
   // Degraded, not failed: a failure would take the working devices down too.
   if (auto reason = fault(); !reason.empty())
@@ -126,19 +111,16 @@ void InputRuntime::quiesce() noexcept {
   set_raw_input(false, false);
   reset_controllers();
   sessions_.input_foreground = nullptr;
-  for (auto &session : sessions_.sessions)
-    session->clear_input_state();
+  for (auto &session : sessions_.sessions) session->clear_input_state();
 }
 
-layerc::runtime::RuntimeResourceStats
-InputRuntime::resources() const noexcept {
+layerc::runtime::RuntimeResourceStats InputRuntime::resources() const noexcept {
   return {.timers = poll_timer_.running() ? 1U : 0U};
 }
 
 void InputRuntime::handle_raw_input(const HRAWINPUT handle) {
   UINT size{};
-  if (GetRawInputData(handle, RID_INPUT, nullptr, &size,
-                      sizeof(RAWINPUTHEADER)) != 0 ||
+  if (GetRawInputData(handle, RID_INPUT, nullptr, &size, sizeof(RAWINPUTHEADER)) != 0 ||
       size == 0) {
     return;
   }
@@ -149,8 +131,7 @@ void InputRuntime::handle_raw_input(const HRAWINPUT handle) {
     heap_buffer.resize(size);
     buffer = heap_buffer.data();
   }
-  if (GetRawInputData(handle, RID_INPUT, buffer, &size,
-                      sizeof(RAWINPUTHEADER)) != size) {
+  if (GetRawInputData(handle, RID_INPUT, buffer, &size, sizeof(RAWINPUTHEADER)) != size) {
     return;
   }
 
@@ -162,9 +143,8 @@ void InputRuntime::handle_raw_input(const HRAWINPUT handle) {
     if ((keyboard.Flags & RI_KEY_E0) != 0) {
       code = static_cast<std::uint16_t>(code | 0xE000U);
     }
-    emit_input(
-        {.token = {.device = layerc::core::InputDevice::keyboard, .code = code},
-         .pressed = (keyboard.Flags & RI_KEY_BREAK) == 0});
+    emit_input({.token = {.device = layerc::core::InputDevice::keyboard, .code = code},
+                .pressed = (keyboard.Flags & RI_KEY_BREAK) == 0});
   } else if (input.header.dwType == RIM_TYPEMOUSE) {
     const auto flags = input.data.mouse.usButtonFlags;
     const auto emit_button = [this, flags](const USHORT down, const USHORT up,
@@ -191,8 +171,7 @@ void InputRuntime::handle_raw_input(const HRAWINPUT handle) {
 }
 
 void InputRuntime::poll_input_devices() {
-  if (sessions_.active_inputs.empty())
-    return;
+  if (sessions_.active_inputs.empty()) return;
   if (GetAncestor(GetForegroundWindow(), GA_ROOT) != sessions_.input_foreground) {
     notifications_.sync_foreground_state();
     return;
@@ -203,17 +182,14 @@ void InputRuntime::poll_input_devices() {
     }
   }
   if (std::ranges::any_of(sessions_.active_inputs,
-                         [](const Session *session) {
-                           return session->uses_controller;
-                         })) {
+                          [](const Session *session) { return session->uses_controller; })) {
     poll_controllers();
   }
 }
 
 void InputRuntime::poll_global_keyboard(Session &session) {
   for (auto &key : session.global_keyboard) {
-    const bool pressed =
-        (GetAsyncKeyState(static_cast<int>(key.virtual_key)) & 0x8000) != 0;
+    const bool pressed = (GetAsyncKeyState(static_cast<int>(key.virtual_key)) & 0x8000) != 0;
     const bool was_pressed = key.pressed;
     key.pressed = pressed;
     if (pressed != was_pressed) {
@@ -253,9 +229,7 @@ void InputRuntime::poll_controllers() {
       return value < 0 ? static_cast<double>(value) / 32768.0
                        : static_cast<double>(value) / 32767.0;
     };
-    const auto trigger = [](const BYTE value) {
-      return static_cast<double>(value) / 255.0;
-    };
+    const auto trigger = [](const BYTE value) { return static_cast<double>(value) / 255.0; };
     struct AnalogAxis {
       const char *name;
       double value;
@@ -269,12 +243,10 @@ void InputRuntime::poll_controllers() {
         {"rightTrigger", trigger(state.Gamepad.bRightTrigger)},
     };
     for (auto *session : sessions_.active_inputs) {
-      if (session == nullptr || !session->automation.runtime())
-        continue;
+      if (session == nullptr || !session->automation.runtime()) continue;
       for (const auto &axis : axes)
         automation_.process_input_value(
-            *session, layerc::core::controller_axis_source_id(index, axis.name),
-            axis.value, now);
+            *session, layerc::core::controller_axis_source_id(index, axis.name), axis.value, now);
     }
     previous_state = state;
   }
@@ -283,28 +255,22 @@ void InputRuntime::poll_controllers() {
 void InputRuntime::emit_input(const layerc::core::InputEvent &event) {
   if (GetAncestor(GetForegroundWindow(), GA_ROOT) != sessions_.input_foreground)
     notifications_.sync_foreground_state();
-  if (sessions_.active_inputs.empty())
-    return;
-  for (auto *session : sessions_.active_inputs)
-    process_input(*session, event);
+  if (sessions_.active_inputs.empty()) return;
+  for (auto *session : sessions_.active_inputs) process_input(*session, event);
 }
 
-void InputRuntime::process_input(Session &session,
-                              const layerc::core::InputEvent &event) {
+void InputRuntime::process_input(Session &session, const layerc::core::InputEvent &event) {
   const auto now = layerc::core::MonotonicClock::now();
   const auto result = session.automation.feed_input(session.input, event, now);
-  if (result.changed)
-    overlays_.mark_dirty();
+  if (result.changed) overlays_.mark_dirty();
   if (result.matched)
-    session.last_input_match =
-        std::string(layerc::core::input_device_label(event.token.device)) + ":" +
-        std::to_string(event.token.code) +
-        (event.pressed ? ":press" : ":release");
+    session.last_input_match = std::string(layerc::core::input_device_label(event.token.device)) +
+                               ":" + std::to_string(event.token.code) +
+                               (event.pressed ? ":press" : ":release");
   if (!result.triggered.empty())
     notifications_.update_tooltip(L"LayerD - triggered " +
-                   layerc::platform::utf8_to_wide(result.triggered.back()));
-  if (session.automation.runtime())
-    automation_.after_step(session, now);
+                                  layerc::platform::utf8_to_wide(result.triggered.back()));
+  if (session.automation.runtime()) automation_.after_step(session, now);
 }
 
 } // namespace layerc::daemon

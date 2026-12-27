@@ -3,15 +3,12 @@
 namespace {
 void lazy_worker_and_absent_status() {
   const auto before = process_thread_count();
-  if (!layerc::test::expect(before.has_value(),
-                           "the process thread list is available"))
-    return;
+  if (!layerc::test::expect(before.has_value(), "the process thread list is available")) return;
   std::atomic<unsigned> starts{};
   std::atomic<unsigned> signals{};
   editor::DaemonHub hub(make_environment(private_pipe_name(), starts, signals));
   const auto after_construct = process_thread_count();
-  layerc::test::expect(after_construct == before,
-                       "constructing the hub starts no worker thread");
+  layerc::test::expect(after_construct == before, "constructing the hub starts no worker thread");
 
   const auto status = hub.status();
   layerc::test::expect(status.socket_missing && !status.running,
@@ -34,14 +31,13 @@ bool editor_reports(const editor::ReloadResult &result, const editor::StatusKind
 void absent_reload_starts_once_without_claiming_success() {
   layerc::test::TempDirectory temporary("layerc-p2b1-absent");
   const auto profile = make_committed_profile(temporary);
-  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written"))
-    return;
+  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written")) return;
   std::atomic<unsigned> starts{};
   std::atomic<unsigned> signals{};
   editor::DaemonHub hub(make_environment(private_pipe_name(), starts, signals));
   const auto result = hub.reload(profile);
-  layerc::test::expect(result.state == editor::ReloadState::starting &&
-                           starts == 1 && signals == 0 && !result.error.empty() &&
+  layerc::test::expect(result.state == editor::ReloadState::starting && starts == 1 &&
+                           signals == 0 && !result.error.empty() &&
                            editor_reports(result, editor::StatusKind::success, "is starting"),
                        "an absent daemon is started once but reload remains unconfirmed");
   auto environment = make_environment(private_pipe_name(), starts, signals);
@@ -51,38 +47,34 @@ void absent_reload_starts_once_without_claiming_success() {
   };
   editor::DaemonHub unstartable(std::move(environment));
   const auto failed = unstartable.reload(profile);
-  layerc::test::expect(failed.state == editor::ReloadState::start_failed &&
-                           starts == 2 && signals == 0 && !failed.error.empty() &&
-                           editor_reports(failed, editor::StatusKind::warning,
-                                          "could not be started"),
-                       "a daemon that cannot be started is a warning, not an offline save");
+  layerc::test::expect(
+      failed.state == editor::ReloadState::start_failed && starts == 2 && signals == 0 &&
+          !failed.error.empty() &&
+          editor_reports(failed, editor::StatusKind::warning, "could not be started"),
+      "a daemon that cannot be started is a warning, not an offline save");
 }
 
 void acknowledgement_confirms_committed_reload() {
   layerc::test::TempDirectory temporary("layerc-p2b1-ack");
   const auto profile = make_committed_profile(temporary);
-  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written"))
-    return;
+  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written")) return;
   FakeLayerD server(ReplyMode::acknowledge);
-  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
-    return;
+  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready")) return;
   std::atomic<unsigned> starts{};
   std::atomic<unsigned> signals{};
   editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals));
   const auto result = hub.reload(profile);
-  layerc::test::expect(result.state == editor::ReloadState::acknowledged &&
-                           starts == 0 && signals == 0,
+  layerc::test::expect(result.state == editor::ReloadState::acknowledged && starts == 0 &&
+                           signals == 0,
                        "only the matching LayerD acknowledgement confirms reload");
 }
 
 void error_reply_fails_with_layerd_text() {
   layerc::test::TempDirectory temporary("layerc-p2b1-error");
   const auto profile = make_committed_profile(temporary);
-  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written"))
-    return;
+  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written")) return;
   FakeLayerD server(ReplyMode::error);
-  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
-    return;
+  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready")) return;
   std::atomic<unsigned> starts{};
   std::atomic<unsigned> signals{};
   editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals));
@@ -95,11 +87,9 @@ void error_reply_fails_with_layerd_text() {
 void absent_reply_times_out_within_deadline() {
   layerc::test::TempDirectory temporary("layerc-p2b1-timeout");
   const auto profile = make_committed_profile(temporary);
-  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written"))
-    return;
+  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written")) return;
   FakeLayerD server(ReplyMode::silent);
-  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
-    return;
+  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready")) return;
   std::atomic<unsigned> starts{};
   std::atomic<unsigned> signals{};
   editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals, 300ms));
@@ -107,8 +97,7 @@ void absent_reply_times_out_within_deadline() {
   const auto result = hub.reload(profile);
   const auto elapsed = std::chrono::steady_clock::now() - began;
   layerc::test::expect(result.state == editor::ReloadState::failed &&
-                           result.error.find("deadline") != std::string::npos &&
-                           elapsed < 2s,
+                           result.error.find("deadline") != std::string::npos && elapsed < 2s,
                        "a missing reply fails within the monotonic deadline");
 }
 
@@ -116,18 +105,16 @@ void rejected_client_fails_and_signals_without_launching() {
   const DWORD process_id = GetCurrentProcessId();
   const DWORD refused_client = process_id == 1 ? 2 : process_id - 1;
   FakeLayerD server(ReplyMode::acknowledge, refused_client);
-  if (!layerc::test::expect(server.start(), "the private refusal pipe is ready"))
-    return;
+  if (!layerc::test::expect(server.start(), "the private refusal pipe is ready")) return;
   layerc::test::TempDirectory temporary("layerc-p2b1-refused");
   const auto profile = make_committed_profile(temporary);
-  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written"))
-    return;
+  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written")) return;
   std::atomic<unsigned> starts{};
   std::atomic<unsigned> signals{};
   editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals, 700ms));
   const auto result = hub.reload(profile);
-  layerc::test::expect(result.state == editor::ReloadState::failed &&
-                           !result.error.empty() && starts == 0 && signals == 1,
+  layerc::test::expect(result.state == editor::ReloadState::failed && !result.error.empty() &&
+                           starts == 0 && signals == 1,
                        "a refused peer fails, signals fallback and never launches");
 }
 
@@ -154,8 +141,7 @@ void nullopt_reload_reports_signal_and_unavailable_results() {
                            editor_reports(result, editor::StatusKind::success, "is not running"),
                        "a failed disk reload signal without a live pipe finds LayerD absent");
   FakeLayerD server(ReplyMode::acknowledge);
-  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
-    return;
+  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready")) return;
   environment = make_environment(server.pipe_name(), no_starts, failed_signals);
   environment.signal_reload = [] { return false; };
   editor::DaemonHub undelivered(std::move(environment));
@@ -168,15 +154,14 @@ void nullopt_reload_reports_signal_and_unavailable_results() {
 
 void status_reply_is_parsed_and_windows_summary_is_neutral() {
   FakeLayerD server(ReplyMode::acknowledge);
-  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
-    return;
+  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready")) return;
   std::atomic<unsigned> starts{};
   std::atomic<unsigned> signals{};
   editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals));
   const auto status = hub.status();
   const auto summary = status.summary();
-  layerc::test::expect(status.running && status.version == "test-build" &&
-                           status.sessions == 2 && status.capabilities.size() == 1 &&
+  layerc::test::expect(status.running && status.version == "test-build" && status.sessions == 2 &&
+                           status.capabilities.size() == 1 &&
                            status.capabilities.front().name == "overlay" &&
                            summary.find("LayerD test-build — 2 sessions") != std::string::npos &&
                            summary.find("X11") == std::string::npos,
@@ -185,15 +170,16 @@ void status_reply_is_parsed_and_windows_summary_is_neutral() {
 
 void visual_status_follows_layerd() {
   FakeLayerD server(ReplyMode::acknowledge);
-  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
-    return;
+  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready")) return;
   std::atomic<unsigned> starts{};
   std::atomic<unsigned> signals{};
   std::mutex mutex;
   std::condition_variable changed;
   editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals));
   hub.set_visual_listener([&] {
-    { std::lock_guard lock(mutex); }
+    {
+      std::lock_guard lock(mutex);
+    }
     changed.notify_all();
   });
   const auto becomes = [&](const std::string_view text) {
@@ -217,23 +203,20 @@ void visual_status_follows_layerd() {
 
 void held_connection_serves_later_requests_without_rehandshake() {
   FakeLayerD server(ReplyMode::acknowledge);
-  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
-    return;
+  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready")) return;
   std::atomic<unsigned> starts{};
   std::atomic<unsigned> signals{};
   editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals));
   const auto first = hub.status();
   const auto second = hub.status();
   layerc::test::expect(first.running && second.running && second.error.empty() &&
-                           server.wait_for_diagnostics(2, 1s) &&
-                           server.handshakes() == 1,
+                           server.wait_for_diagnostics(2, 1s) && server.handshakes() == 1,
                        "the authenticated connection is kept for the next request");
 }
 
 void second_editor_reports_a_busy_pipe() {
   FakeLayerD server(ReplyMode::acknowledge);
-  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
-    return;
+  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready")) return;
   std::atomic<unsigned> starts{};
   std::atomic<unsigned> signals{};
   editor::DaemonHub holder(make_environment(server.pipe_name(), starts, signals));
@@ -247,19 +230,17 @@ void second_editor_reports_a_busy_pipe() {
                        "a second editor reports the held pipe instead of a missing daemon");
   layerc::test::TempDirectory temporary("layerc-p2b1-busy");
   const auto profile = make_committed_profile(temporary);
-  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written"))
-    return;
+  if (!layerc::test::expect(profile.has_value(), "a committed profile fixture is written")) return;
   const auto reload = second.reload(profile);
   layerc::test::expect(reload.state == editor::ReloadState::failed &&
-                           reload.error.find("busy") != std::string::npos &&
-                           starts == 0 && signals == 1,
+                           reload.error.find("busy") != std::string::npos && starts == 0 &&
+                           signals == 1,
                        "a busy pipe signals the disk reload but never claims it was applied");
 }
 
 void shutdown_joins_with_a_pending_status_demand() {
   FakeLayerD server(ReplyMode::silent);
-  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
-    return;
+  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready")) return;
   std::atomic<unsigned> starts{};
   std::atomic<unsigned> signals{};
   editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals, 2s));
@@ -267,13 +248,11 @@ void shutdown_joins_with_a_pending_status_demand() {
   auto result = result_promise.get_future();
   std::thread caller([&] { result_promise.set_value(hub.status()); });
   const bool request_received = server.wait_for_diagnostics(1, 1s);
-  layerc::test::expect(request_received,
-                       "the fake daemon received the pending status demand");
+  layerc::test::expect(request_received, "the fake daemon received the pending status demand");
   const auto began = std::chrono::steady_clock::now();
   hub.shutdown();
   const bool unblocked = result.wait_for(1s) == std::future_status::ready;
-  layerc::test::expect(unblocked &&
-                           std::chrono::steady_clock::now() - began < 1s,
+  layerc::test::expect(unblocked && std::chrono::steady_clock::now() - began < 1s,
                        "shutdown fails the pending caller and joins promptly");
   caller.join();
   if (unblocked) {
@@ -315,64 +294,64 @@ void reload_backstop_matches_worker_deadline() {
   expire_locked(state, sent);
   const auto &reply = std::get<editor::ReloadResult>(*sent.result);
   layerc::test::expect(reply.state == editor::ReloadState::failed &&
-                           reply.error == "LayerD did not confirm the profile reload before the deadline.",
+                           reply.error ==
+                               "LayerD did not confirm the profile reload before the deadline.",
                        "a sent reload expires as unconfirmed, not unavailable");
 }
 } // namespace
 
-using layerc::test::daemon_link::hub_trace_subscribe_acknowledges_with_reset;
-using layerc::test::daemon_link::hub_trace_receives_a_push_while_idle_connected;
-using layerc::test::daemon_link::hub_trace_unsubscribe_stops_later_pushes;
-using layerc::test::daemon_link::unconfirmed_unsubscribe_closes_the_trace_connection;
 using layerc::test::daemon_link::absent_trace_retries_three_times_without_starting_layerd;
-using layerc::test::daemon_link::trace_subscribe_error_retries_with_layerd_text;
 using layerc::test::daemon_link::disconnected_trace_resubscribes_with_a_gap;
+using layerc::test::daemon_link::editor_image_allowlist_is_exact;
+using layerc::test::daemon_link::hub_discarded_drag_release_uses_reconnect_or_peer_exit;
+using layerc::test::daemon_link::hub_edit_direct_drag_off_needs_an_answer;
+using layerc::test::daemon_link::hub_edit_disconnect_and_shutdown;
+using layerc::test::daemon_link::hub_edit_expires_without_server;
+using layerc::test::daemon_link::hub_edit_heartbeats_and_multiplexes;
+using layerc::test::daemon_link::hub_enable_enqueued_during_release_publication;
+using layerc::test::daemon_link::hub_end_survives_wake_failure;
+using layerc::test::daemon_link::hub_follows_a_layerd_that_was_away;
+using layerc::test::daemon_link::hub_retry_visual_and_automation_replies;
+using layerc::test::daemon_link::hub_trace_receives_a_push_while_idle_connected;
+using layerc::test::daemon_link::hub_trace_subscribe_acknowledges_with_reset;
+using layerc::test::daemon_link::hub_trace_unsubscribe_stops_later_pushes;
+using layerc::test::daemon_link::hub_unsent_off_keeps_idle_session_until_capable_reconnect;
 using layerc::test::daemon_link::shutdown_while_trace_is_held_reports_an_error;
 using layerc::test::daemon_link::status_reload_and_trace_continue_on_one_held_connection;
-using layerc::test::daemon_link::hub_edit_heartbeats_and_multiplexes;
-using layerc::test::daemon_link::hub_edit_direct_drag_off_needs_an_answer;
-using layerc::test::daemon_link::hub_enable_enqueued_during_release_publication;
-using layerc::test::daemon_link::hub_unsent_off_keeps_idle_session_until_capable_reconnect;
-using layerc::test::daemon_link::hub_discarded_drag_release_uses_reconnect_or_peer_exit;
-using layerc::test::daemon_link::hub_end_survives_wake_failure;
-using layerc::test::daemon_link::hub_edit_expires_without_server;
-using layerc::test::daemon_link::hub_follows_a_layerd_that_was_away;
-using layerc::test::daemon_link::hub_edit_disconnect_and_shutdown;
-using layerc::test::daemon_link::editor_image_allowlist_is_exact;
-using layerc::test::daemon_link::hub_retry_visual_and_automation_replies;
+using layerc::test::daemon_link::trace_subscribe_error_retries_with_layerd_text;
+using layerc::test::daemon_link::unconfirmed_unsubscribe_closes_the_trace_connection;
 
-LAYERC_TEST_MAIN(
-    LAYERC_TEST_CASE(worker_fault_reaches_every_request),
-    LAYERC_TEST_CASE(reload_backstop_matches_worker_deadline),
-    LAYERC_TEST_CASE(hub_retry_visual_and_automation_replies),
-    LAYERC_TEST_CASE(lazy_worker_and_absent_status),
-    LAYERC_TEST_CASE(absent_reload_starts_once_without_claiming_success),
-    LAYERC_TEST_CASE(acknowledgement_confirms_committed_reload),
-    LAYERC_TEST_CASE(error_reply_fails_with_layerd_text),
-    LAYERC_TEST_CASE(absent_reply_times_out_within_deadline),
-    LAYERC_TEST_CASE(rejected_client_fails_and_signals_without_launching),
-    LAYERC_TEST_CASE(nullopt_reload_reports_signal_and_unavailable_results),
-    LAYERC_TEST_CASE(status_reply_is_parsed_and_windows_summary_is_neutral),
-    LAYERC_TEST_CASE(visual_status_follows_layerd),
-    LAYERC_TEST_CASE(held_connection_serves_later_requests_without_rehandshake),
-    LAYERC_TEST_CASE(second_editor_reports_a_busy_pipe),
-    LAYERC_TEST_CASE(shutdown_joins_with_a_pending_status_demand),
-    LAYERC_TEST_CASE(hub_trace_subscribe_acknowledges_with_reset),
-    LAYERC_TEST_CASE(hub_trace_receives_a_push_while_idle_connected),
-    LAYERC_TEST_CASE(hub_trace_unsubscribe_stops_later_pushes),
-    LAYERC_TEST_CASE(unconfirmed_unsubscribe_closes_the_trace_connection),
-    LAYERC_TEST_CASE(absent_trace_retries_three_times_without_starting_layerd),
-    LAYERC_TEST_CASE(trace_subscribe_error_retries_with_layerd_text),
-    LAYERC_TEST_CASE(disconnected_trace_resubscribes_with_a_gap),
-    LAYERC_TEST_CASE(shutdown_while_trace_is_held_reports_an_error),
-    LAYERC_TEST_CASE(status_reload_and_trace_continue_on_one_held_connection),
-    LAYERC_TEST_CASE(hub_edit_heartbeats_and_multiplexes),
-    LAYERC_TEST_CASE(hub_edit_direct_drag_off_needs_an_answer),
-    LAYERC_TEST_CASE(hub_enable_enqueued_during_release_publication),
-    LAYERC_TEST_CASE(hub_unsent_off_keeps_idle_session_until_capable_reconnect),
-    LAYERC_TEST_CASE(hub_discarded_drag_release_uses_reconnect_or_peer_exit),
-    LAYERC_TEST_CASE(hub_end_survives_wake_failure),
-    LAYERC_TEST_CASE(hub_edit_expires_without_server),
-    LAYERC_TEST_CASE(hub_follows_a_layerd_that_was_away),
-    LAYERC_TEST_CASE(hub_edit_disconnect_and_shutdown),
-    LAYERC_TEST_CASE(editor_image_allowlist_is_exact))
+LAYERC_TEST_MAIN(LAYERC_TEST_CASE(worker_fault_reaches_every_request),
+                 LAYERC_TEST_CASE(reload_backstop_matches_worker_deadline),
+                 LAYERC_TEST_CASE(hub_retry_visual_and_automation_replies),
+                 LAYERC_TEST_CASE(lazy_worker_and_absent_status),
+                 LAYERC_TEST_CASE(absent_reload_starts_once_without_claiming_success),
+                 LAYERC_TEST_CASE(acknowledgement_confirms_committed_reload),
+                 LAYERC_TEST_CASE(error_reply_fails_with_layerd_text),
+                 LAYERC_TEST_CASE(absent_reply_times_out_within_deadline),
+                 LAYERC_TEST_CASE(rejected_client_fails_and_signals_without_launching),
+                 LAYERC_TEST_CASE(nullopt_reload_reports_signal_and_unavailable_results),
+                 LAYERC_TEST_CASE(status_reply_is_parsed_and_windows_summary_is_neutral),
+                 LAYERC_TEST_CASE(visual_status_follows_layerd),
+                 LAYERC_TEST_CASE(held_connection_serves_later_requests_without_rehandshake),
+                 LAYERC_TEST_CASE(second_editor_reports_a_busy_pipe),
+                 LAYERC_TEST_CASE(shutdown_joins_with_a_pending_status_demand),
+                 LAYERC_TEST_CASE(hub_trace_subscribe_acknowledges_with_reset),
+                 LAYERC_TEST_CASE(hub_trace_receives_a_push_while_idle_connected),
+                 LAYERC_TEST_CASE(hub_trace_unsubscribe_stops_later_pushes),
+                 LAYERC_TEST_CASE(unconfirmed_unsubscribe_closes_the_trace_connection),
+                 LAYERC_TEST_CASE(absent_trace_retries_three_times_without_starting_layerd),
+                 LAYERC_TEST_CASE(trace_subscribe_error_retries_with_layerd_text),
+                 LAYERC_TEST_CASE(disconnected_trace_resubscribes_with_a_gap),
+                 LAYERC_TEST_CASE(shutdown_while_trace_is_held_reports_an_error),
+                 LAYERC_TEST_CASE(status_reload_and_trace_continue_on_one_held_connection),
+                 LAYERC_TEST_CASE(hub_edit_heartbeats_and_multiplexes),
+                 LAYERC_TEST_CASE(hub_edit_direct_drag_off_needs_an_answer),
+                 LAYERC_TEST_CASE(hub_enable_enqueued_during_release_publication),
+                 LAYERC_TEST_CASE(hub_unsent_off_keeps_idle_session_until_capable_reconnect),
+                 LAYERC_TEST_CASE(hub_discarded_drag_release_uses_reconnect_or_peer_exit),
+                 LAYERC_TEST_CASE(hub_end_survives_wake_failure),
+                 LAYERC_TEST_CASE(hub_edit_expires_without_server),
+                 LAYERC_TEST_CASE(hub_follows_a_layerd_that_was_away),
+                 LAYERC_TEST_CASE(hub_edit_disconnect_and_shutdown),
+                 LAYERC_TEST_CASE(editor_image_allowlist_is_exact))

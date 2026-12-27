@@ -19,7 +19,7 @@ poll_app_service(const std::shared_ptr<GameBarTransportState> &) noexcept {
   return {};
 }
 
-void complete_preference_update(const std::shared_ptr<GameBarTransportState> &,
-                                std::uint64_t, bool) noexcept {}
+void complete_preference_update(const std::shared_ptr<GameBarTransportState> &, std::uint64_t,
+                                bool) noexcept {}
 
 } // namespace layerc::gamebar::detail

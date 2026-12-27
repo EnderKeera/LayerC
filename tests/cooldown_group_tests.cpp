@@ -75,15 +75,12 @@ IdSet runtime_events(const AutomationActionKind action, const std::string &targe
       {.id = "parity", .name = "Parity", .enabled = true, .rules = {rule}});
   const auto groups = parity_groups();
   const CooldownEngine engine(parity_definitions(), groups);
-  AutomationRuntime runtime(accept_automation(profile, parity_base()), {},
-                            engine.group_topology(),
+  AutomationRuntime runtime(accept_automation(profile, parity_base()), {}, engine.group_topology(),
                             [] { return TimePoint{}; });
   expect(runtime.cooldown_groups().data() == engine.group_topology().groups().data(),
          "engine and runtime share definitions rather than deep-copying them");
   const auto result = runtime.process(
-      {.kind = AutomationEventKind::input_pressed,
-       .timestamp = TimePoint{},
-       .source_id = "key"});
+      {.kind = AutomationEventKind::input_pressed, .timestamp = TimePoint{}, .source_id = "key"});
   IdSet ids;
   for (const auto &event : result.derived_events)
     if (event.kind == kind) ids.insert(event.source_id);
@@ -116,20 +113,17 @@ void test_cooldown_group_engine_runtime_parity() {
 
   for (const auto &definition : definitions) {
     CooldownEngine engine(definitions, groups);
-    const auto triggered =
-        engine.trigger_with_propagation(definition.id, TimePoint{}, 1);
+    const auto triggered = engine.trigger_with_propagation(definition.id, TimePoint{}, 1);
     expect(IdSet(triggered.begin(), triggered.end()) ==
-               runtime_events(AutomationActionKind::trigger_cooldown,
-                              definition.id,
+               runtime_events(AutomationActionKind::trigger_cooldown, definition.id,
                               AutomationEventKind::cooldown_triggered),
            "trigger_cooldown parity: " + definition.id);
 
     auto spent = spent_engine();
     expect(ready_ids(spent).empty(), "parity fixture spends every owner");
     expect(spent.reset(definition.id), "reset accepts a defined cooldown");
-    expect(ready_ids(spent) ==
-               runtime_events(AutomationActionKind::reset_cooldown,
-                              definition.id, AutomationEventKind::cooldown_ready),
+    expect(ready_ids(spent) == runtime_events(AutomationActionKind::reset_cooldown, definition.id,
+                                              AutomationEventKind::cooldown_ready),
            "reset_cooldown parity: " + definition.id);
   }
 
@@ -143,19 +137,16 @@ void test_cooldown_group_engine_runtime_parity() {
 
     auto spent = spent_engine();
     expect(spent.reset_group(group.id), "reset_group accepts a defined group");
-    expect(ready_ids(spent) ==
-               runtime_events(AutomationActionKind::reset_group, group.id,
-                              AutomationEventKind::cooldown_ready),
+    expect(ready_ids(spent) == runtime_events(AutomationActionKind::reset_group, group.id,
+                                              AutomationEventKind::cooldown_ready),
            "reset_group parity: " + group.id);
   }
 
   // Engine staging and reconciliation do not invalidate the runtime's
   // immutable topology. Only explicit runtime reconciliation changes its view.
   CooldownEngine engine(definitions, groups);
-  const auto empty_graph = accept_automation({.profile_id = "parity"},
-                                             parity_base());
-  AutomationRuntime runtime(empty_graph, {}, engine.group_topology(),
-                            [] { return TimePoint{}; });
+  const auto empty_graph = accept_automation({.profile_id = "parity"}, parity_base());
+  AutomationRuntime runtime(empty_graph, {}, engine.group_topology(), [] { return TimePoint{}; });
   const auto staged = engine;
   expect(staged.group_topology().groups().data() == runtime.cooldown_groups().data(),
          "staging an engine shares immutable group storage");
@@ -170,11 +161,9 @@ void test_cooldown_group_engine_runtime_parity() {
          "runtime reconciliation adopts the engine's new storage without copying");
 
   const CooldownGroupTopology topology(groups);
-  expect(topology.group_trigger_members("pool-de") ==
-             std::vector<std::string>{"d", "e"},
+  expect(topology.group_trigger_members("pool-de") == std::vector<std::string>{"d", "e"},
          "a shared pool trigger never propagates");
-  expect(topology.group_reset_members("reach-cd") ==
-             std::vector<std::string>{"c", "d", "e"},
+  expect(topology.group_reset_members("reach-cd") == std::vector<std::string>{"c", "d", "e"},
          "resetting a group restores the whole pool of a pooled member");
 }
 
@@ -186,12 +175,10 @@ void test_cooldown_owner_resolution_is_pure() {
              pooled->id == "pool-de" && pooled->duration == 2s,
          "a pooled cooldown resolves to its pool owner");
   const auto standalone = topology.owner(definitions, "a");
-  expect(standalone.has_value() &&
-             standalone->kind == CooldownOwnerKind::cooldown &&
+  expect(standalone.has_value() && standalone->kind == CooldownOwnerKind::cooldown &&
              standalone->duration == 1s,
          "a standalone cooldown resolves to itself");
-  expect(!topology.owner(definitions, "missing").has_value(),
-         "an unknown cooldown has no owner");
+  expect(!topology.owner(definitions, "missing").has_value(), "an unknown cooldown has no owner");
 
   // diff_profiles must not throw on definitions a CooldownEngine rejects.
   GameProfile before;

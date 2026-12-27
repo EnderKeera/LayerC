@@ -17,6 +17,7 @@ from pathlib import Path
 
 DEFAULT_POLICY = Path(__file__).with_name("test-gates.json")
 
+
 @dataclass(frozen=True)
 class Gate:
     """One gate's suites. Optional suites run only where registered."""
@@ -27,8 +28,14 @@ class Gate:
     optional: frozenset[str] = field(default_factory=frozenset)
     allow_skip: frozenset[str] = field(default_factory=frozenset)
 
-def load_gate(policy: Path, name: str, *, require_all: bool = False,
-              require_optional_prefix: str | None = None) -> Gate:
+
+def load_gate(
+    policy: Path,
+    name: str,
+    *,
+    require_all: bool = False,
+    require_optional_prefix: str | None = None,
+) -> Gate:
     document = json.loads(policy.read_text(encoding="utf-8"))
     gates = document["gates"]
     if name not in gates:
@@ -48,13 +55,20 @@ def load_gate(policy: Path, name: str, *, require_all: bool = False,
     if not gate.allow_skip <= gate.required | gate.optional:
         raise ValueError(f"gate {name!r} allows skips for suites outside the gate")
     if require_optional_prefix is not None:
-        promoted = frozenset(suite for suite in gate.optional
-                             if suite.startswith(require_optional_prefix))
+        promoted = frozenset(
+            suite for suite in gate.optional if suite.startswith(require_optional_prefix)
+        )
         if not require_optional_prefix or not promoted:
-            raise ValueError(f"gate {name!r} has no optional suites matching "
-                             f"{require_optional_prefix!r}")
-        gate = Gate(gate.name, gate.required | promoted, gate.label,
-                    gate.optional - promoted, gate.allow_skip - promoted)
+            raise ValueError(
+                f"gate {name!r} has no optional suites matching {require_optional_prefix!r}"
+            )
+        gate = Gate(
+            gate.name,
+            gate.required | promoted,
+            gate.label,
+            gate.optional - promoted,
+            gate.allow_skip - promoted,
+        )
     if require_all:
         # Required integration gates cannot lose an optional transport or skip.
         return Gate(gate.name, gate.required | gate.optional, label=gate.label)
@@ -66,7 +80,8 @@ def registered_names(path: Path, labels: tuple[str, ...] = ()) -> set[str]:
     tests = document.get("tests", [])
     if labels:
         tests = [
-            test for test in tests
+            test
+            for test in tests
             if any(
                 prop.get("name") == "LABELS"
                 and any(label in prop.get("value", []) for label in labels)
@@ -92,16 +107,13 @@ def skip_reason(case: ET.Element) -> str:
     """The lines a skipped suite printed about why, from its captured output."""
     output = case.findtext("system-out") or ""
     return " | ".join(
-        line.strip() for line in output.splitlines()
-        if line.lstrip().lower().startswith("skip")
+        line.strip() for line in output.splitlines() if line.lstrip().lower().startswith("skip")
     )
 
 
 def validate(registration: Path, junit: Path, gate: Gate) -> dict[str, object]:
     registered = registered_names(registration)
-    labelled = (
-        registered_names(registration, (gate.label,)) if gate.label else registered
-    )
+    labelled = registered_names(registration, (gate.label,)) if gate.label else registered
     expected = gate.required | (gate.optional & registered)
     counts, cases = junit_details(junit)
     missing = sorted(gate.required - registered)
@@ -111,20 +123,18 @@ def validate(registration: Path, junit: Path, gate: Gate) -> dict[str, object]:
     unexpected = sorted(cases.keys() - expected)
     unregistered = sorted(cases.keys() - registered)
     unexpected_skips = sorted(
-        name for name, case in cases.items()
+        name
+        for name, case in cases.items()
         if case.find("skipped") is not None and name not in gate.allow_skip
     )
     not_run = sorted(
-        name for name, case in cases.items()
-        if case.get("status") in ("notrun", "disabled")
+        name for name, case in cases.items() if case.get("status") in ("notrun", "disabled")
     )
     problems: list[str] = []
     if missing:
         problems.append("required tests are not registered: " + ", ".join(missing))
     if unlabelled:
-        problems.append(
-            f"gate suites lack the {gate.label} label: " + ", ".join(unlabelled)
-        )
+        problems.append(f"gate suites lack the {gate.label} label: " + ", ".join(unlabelled))
     if unlisted:
         problems.append(
             f"registered {gate.label or 'suites'} not in the {gate.name} gate policy: "
@@ -151,8 +161,7 @@ def validate(registration: Path, junit: Path, gate: Gate) -> dict[str, object]:
         problems.append("tests did not run: " + ", ".join(not_run))
     if counts["failures"] or counts["errors"]:
         problems.append(
-            f"CTest XML contains {counts['failures']} failure(s) and "
-            f"{counts['errors']} error(s)"
+            f"CTest XML contains {counts['failures']} failure(s) and {counts['errors']} error(s)"
         )
     return {
         **counts,
@@ -160,7 +169,8 @@ def validate(registration: Path, junit: Path, gate: Gate) -> dict[str, object]:
         "required": sorted(gate.required),
         "optionalRun": sorted(gate.optional & cases.keys()),
         "allowedSkips": sorted(
-            name for name in gate.allow_skip
+            name
+            for name in gate.allow_skip
             if name in cases and cases[name].find("skipped") is not None
         ),
         "missingRequired": missing,
@@ -178,17 +188,27 @@ def main() -> int:
     parser.add_argument("--gate", required=True)
     parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY)
     parser.add_argument("--report", required=True, type=Path)
-    parser.add_argument("--require-all", action="store_true",
-                        help="Require optional suites too, and reject every skip")
-    parser.add_argument("--require-optional-prefix",
-                        help="Require optional suites with this name prefix; reject their skips")
+    parser.add_argument(
+        "--require-all",
+        action="store_true",
+        help="Require optional suites too, and reject every skip",
+    )
+    parser.add_argument(
+        "--require-optional-prefix",
+        help="Require optional suites with this name prefix; reject their skips",
+    )
     args = parser.parse_args()
 
     try:
         report = validate(
-            args.registration, args.junit,
-            load_gate(args.policy, args.gate, require_all=args.require_all,
-                      require_optional_prefix=args.require_optional_prefix)
+            args.registration,
+            args.junit,
+            load_gate(
+                args.policy,
+                args.gate,
+                require_all=args.require_all,
+                require_optional_prefix=args.require_optional_prefix,
+            ),
         )
     except (OSError, ValueError, KeyError, ET.ParseError) as error:
         report = {

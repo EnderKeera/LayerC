@@ -35,9 +35,7 @@ void CALLBACK on_timer(HWND, UINT, const UINT_PTR id, DWORD) {
 
 } // namespace
 
-void steady_wake_fault_for_test(const SteadyWakeFault fault) noexcept {
-  fault_for_test = fault;
-}
+void steady_wake_fault_for_test(const SteadyWakeFault fault) noexcept { fault_for_test = fault; }
 
 bool steady_wake_add(const double seconds, Fl_Timeout_Handler handler, void *data) {
   steady_wake_remove(handler, data);
@@ -46,7 +44,8 @@ bool steady_wake_add(const double seconds, Fl_Timeout_Handler handler, void *dat
     return true;
   }
   const auto ms = static_cast<UINT>(std::clamp(std::ceil(seconds * 1000.0),
-      static_cast<double>(USER_TIMER_MINIMUM), static_cast<double>(USER_TIMER_MAXIMUM)));
+                                               static_cast<double>(USER_TIMER_MINIMUM),
+                                               static_cast<double>(USER_TIMER_MAXIMUM)));
   const auto id = SetTimer(nullptr, 0, ms, on_timer);
   if (id == 0) return false;
   if (fault_for_test != SteadyWakeFault::none) { // SetTimer is both stages here

@@ -45,8 +45,7 @@ std::string overlay_contrast_line(const std::uint32_t fill, const std::uint32_t 
     if (!pairs.empty())
       line += " " + pairs + "; aim for " + minimum_text(overlay_text_minimum) + ":1.";
   }
-  if (const double ratio = rgb_contrast_ratio(border, background);
-      ratio < overlay_mark_minimum)
+  if (const double ratio = rgb_contrast_ratio(border, background); ratio < overlay_mark_minimum)
     line += " Border is " + ratio_text(ratio) + " on Background; aim for " +
             minimum_text(overlay_mark_minimum) + ":1.";
   return line.empty() ? line : "Low contrast." + line;

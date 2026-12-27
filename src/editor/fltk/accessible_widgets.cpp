@@ -15,8 +15,8 @@ struct Entry {
   // Set by describe_with; the hint is read on every request, never copied.
   std::unique_ptr<Fl_Widget_Tracker> hint;
   std::unique_ptr<Fl_Widget_Tracker> label;
-  std::string name;        // empty: the widget names itself
-  std::string description; // used while no hint is registered
+  std::string name;               // empty: the widget names itself
+  std::string description;        // used while no hint is registered
   std::optional<a11y::Role> role; // set for controls FLTK cannot classify
 };
 
@@ -48,9 +48,8 @@ Entry &entry_for(Fl_Widget &control) {
 void drop_if_empty(const Entry &entry) {
   if (!entry.name.empty() || !entry.description.empty() || entry.hint || entry.label || entry.role)
     return;
-  std::erase_if(entries(), [&](const std::unique_ptr<Entry> &candidate) {
-    return candidate.get() == &entry;
-  });
+  std::erase_if(entries(),
+                [&](const std::unique_ptr<Entry> &candidate) { return candidate.get() == &entry; });
 }
 
 // A hint reads its own words: a field its value, anything else its label.
@@ -102,9 +101,7 @@ Fl_Widget *accessible_label(const Fl_Widget &control) {
   return entry && entry->label ? entry->label->widget() : nullptr;
 }
 
-void set_accessible_role(Fl_Widget &control, a11y::Role role) {
-  entry_for(control).role = role;
-}
+void set_accessible_role(Fl_Widget &control, a11y::Role role) { entry_for(control).role = role; }
 
 std::optional<a11y::Role> accessible_role(const Fl_Widget &control) {
   const auto *entry = lookup(&control);
@@ -127,8 +124,7 @@ std::string accessible_description(const Fl_Widget &control) {
   return hint != nullptr ? hint_text(*hint) : std::string();
 }
 
-std::string color_button_name(const std::string_view label,
-                              const std::string_view hex) {
+std::string color_button_name(const std::string_view label, const std::string_view hex) {
   std::string name;
   name.reserve(label.size() + hex.size() + 8);
   for (std::size_t index = 0; index < label.size(); ++index) {
@@ -143,8 +139,8 @@ std::string color_button_name(const std::string_view label,
     }
   }
   // An ellipsis opens a chooser; the name says the words, not the dots.
-  for (const std::string_view ellipsis : {std::string_view("..."),
-                                          std::string_view("\xE2\x80\xA6")})
+  for (const std::string_view ellipsis :
+       {std::string_view("..."), std::string_view("\xE2\x80\xA6")})
     if (name.ends_with(ellipsis)) {
       name.erase(name.size() - ellipsis.size());
       break;

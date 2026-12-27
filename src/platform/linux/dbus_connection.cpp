@@ -125,8 +125,8 @@ std::optional<core::TimePoint> BusConnection::next_deadline() const noexcept {
   if (sd_bus_get_timeout(bus_, &usec) < 0 || usec == std::numeric_limits<std::uint64_t>::max())
     return std::nullopt;
   // sd-bus reports CLOCK_MONOTONIC, the steady_clock epoch on Linux.
-  return core::TimePoint{std::chrono::duration_cast<core::MonotonicClock::duration>(
-      std::chrono::microseconds{usec})};
+  return core::TimePoint{
+      std::chrono::duration_cast<core::MonotonicClock::duration>(std::chrono::microseconds{usec})};
 }
 
 bool BusConnection::dispatch() {
@@ -215,9 +215,8 @@ void BusConnection::prune_calls() noexcept {
   }
 }
 
-bool BusConnection::get_property(const char *destination, const char *path,
-                                 const char *interface, const char *property, BusReply reply,
-                                 const BusGuard &guard) {
+bool BusConnection::get_property(const char *destination, const char *path, const char *interface,
+                                 const char *property, BusReply reply, const BusGuard &guard) {
   return call(
       destination, path, "org.freedesktop.DBus.Properties", "Get",
       [&](sd_bus_message *message) {
@@ -261,7 +260,8 @@ void BusConnection::watch_name(const std::string &name) {
   // between the two can be missed.
   watch.match = add_match(
       "type='signal',sender='org.freedesktop.DBus',path='/org/freedesktop/DBus',"
-      "interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='" + name + "'",
+      "interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='" +
+          name + "'",
       [this](sd_bus_message *signal) {
         const char *changed{};
         const char *previous{};

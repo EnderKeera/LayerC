@@ -11,37 +11,30 @@
 
 namespace layerc::core {
 namespace {
-bool validate_automation_cooldown_effect(
-    const AutomationEffect &effect,
-    const std::span<const CooldownDefinition> cooldowns_,
-    const std::span<const CooldownGroup> groups) {
-  if (effect_domain(effect.kind) != AutomationEffectDomain::cooldown_engine)
-    return false;
+bool validate_automation_cooldown_effect(const AutomationEffect &effect,
+                                         const std::span<const CooldownDefinition> cooldowns_,
+                                         const std::span<const CooldownGroup> groups) {
+  if (effect_domain(effect.kind) != AutomationEffectDomain::cooldown_engine) return false;
   if (effect.kind == AutomationActionKind::trigger_group ||
       effect.kind == AutomationActionKind::reset_group)
-    return std::ranges::any_of(groups, [&](const CooldownGroup &group) {
-      return group.id == effect.target;
-    });
+    return std::ranges::any_of(
+        groups, [&](const CooldownGroup &group) { return group.id == effect.target; });
   return std::ranges::any_of(
-      cooldowns_, [&](const CooldownDefinition &cooldown) {
-        return cooldown.id == effect.target;
-      });
+      cooldowns_, [&](const CooldownDefinition &cooldown) { return cooldown.id == effect.target; });
 }
 } // namespace
 
-bool validate_session_effect(
-    const AutomationEffect &effect, const std::span<const Panel> panels,
-    const std::span<const CooldownDefinition> cooldowns_,
-    const std::span<const CooldownGroup> groups) {
+bool validate_session_effect(const AutomationEffect &effect, const std::span<const Panel> panels,
+                             const std::span<const CooldownDefinition> cooldowns_,
+                             const std::span<const CooldownGroup> groups) {
   if (automation_effect_error(effect)) return false;
   switch (effect_domain(effect.kind)) {
   case AutomationEffectDomain::overlay:
     if (effect.kind != AutomationActionKind::set_overlay_override) return true;
     return std::ranges::any_of(panels, [&](const Panel &panel) {
-             return panel.id == effect.target &&
-                    (effect.item_id.empty() ||
-                     panel_item_targetable(panel, effect.item_id));
-           });
+      return panel.id == effect.target &&
+             (effect.item_id.empty() || panel_item_targetable(panel, effect.item_id));
+    });
   case AutomationEffectDomain::cooldown_engine:
     return validate_automation_cooldown_effect(effect, cooldowns_, groups);
   case AutomationEffectDomain::internal:
@@ -52,10 +45,8 @@ bool validate_session_effect(
 }
 
 namespace {
-bool apply_validated_cooldown_effect(CooldownEngine &cooldowns,
-                                      const AutomationEffect &effect,
-                                      const TimePoint now,
-                                      const std::uint64_t origin_token) {
+bool apply_validated_cooldown_effect(CooldownEngine &cooldowns, const AutomationEffect &effect,
+                                     const TimePoint now, const std::uint64_t origin_token) {
   switch (effect.kind) {
   case AutomationActionKind::trigger_cooldown:
     (void)cooldowns.trigger_with_propagation(effect.target, now, origin_token);
@@ -69,9 +60,8 @@ bool apply_validated_cooldown_effect(CooldownEngine &cooldowns,
   case AutomationActionKind::reduce_cooldown_next:
   case AutomationActionKind::reduce_cooldown_all: {
     const auto duration = as_duration(effect.value);
-    (void)cooldowns.reduce(
-        effect.target, *duration,
-        effect.kind == AutomationActionKind::reduce_cooldown_all, now);
+    (void)cooldowns.reduce(effect.target, *duration,
+                           effect.kind == AutomationActionKind::reduce_cooldown_all, now);
     return true;
   }
   case AutomationActionKind::trigger_group:
@@ -86,35 +76,30 @@ bool apply_validated_cooldown_effect(CooldownEngine &cooldowns,
 }
 } // namespace
 
-bool commit_automation_cooldown_effects(
-    CooldownEngine &engine, const std::span<const AutomationEffect> effects,
-    const TimePoint now,
-    const std::uint64_t origin_token) {
+bool commit_automation_cooldown_effects(CooldownEngine &engine,
+                                        const std::span<const AutomationEffect> effects,
+                                        const TimePoint now, const std::uint64_t origin_token) {
   // The complete winning set passed session admission before this callback.
   // Stage the engine so an application failure cannot publish a partial batch.
   auto staged = engine;
   for (const auto &effect : effects) {
-    if (effect_domain(effect.kind) !=
-        AutomationEffectDomain::cooldown_engine)
-      continue;
-    if (!apply_validated_cooldown_effect(staged, effect, now, origin_token))
-      return false;
+    if (effect_domain(effect.kind) != AutomationEffectDomain::cooldown_engine) continue;
+    if (!apply_validated_cooldown_effect(staged, effect, now, origin_token)) return false;
   }
   engine = std::move(staged);
   return true;
 }
 
 namespace {
-std::optional<TimePoint> next_automation_deadline(
-    const AutomationRuntime &runtime, const std::span<const CooldownState> cooldowns_,
-    const std::optional<TimePoint> checkpoint) {
+std::optional<TimePoint> next_automation_deadline(const AutomationRuntime &runtime,
+                                                  const std::span<const CooldownState> cooldowns_,
+                                                  const std::optional<TimePoint> checkpoint) {
   auto next = checkpoint;
   const auto include = [&](const std::optional<TimePoint> due) {
     if (due && (!next || *due < *next)) next = due;
   };
   include(runtime.next_deadline());
-  for (const auto &state : cooldowns_)
-    include(state.next_charge_at);
+  for (const auto &state : cooldowns_) include(state.next_charge_at);
   return next;
 }
 
@@ -123,18 +108,16 @@ struct ReadyTransitions {
   std::vector<std::string> groups;
 };
 
-ReadyTransitions poll_automation_ready_transitions(
-    AutomationSessionEdges &edges,
-    const std::span<const CooldownState> snapshot,
-    const std::span<const CooldownGroup> groups) {
+ReadyTransitions poll_automation_ready_transitions(AutomationSessionEdges &edges,
+                                                   const std::span<const CooldownState> snapshot,
+                                                   const std::span<const CooldownGroup> groups) {
   ReadyTransitions ready;
   std::map<std::string, bool, std::less<>> ready_by_id;
   for (const auto &state : snapshot) {
     const bool is_ready = cooldown_ready(state);
     ready_by_id[state.id] = is_ready;
     const auto previous = edges.cooldown_ready.find(state.id);
-    if (previous != edges.cooldown_ready.end() && !previous->second &&
-        is_ready)
+    if (previous != edges.cooldown_ready.end() && !previous->second && is_ready)
       ready.cooldowns_.push_back(state.id);
   }
   // Groups read from this poll's local map (assigned to edges only at the
@@ -143,12 +126,11 @@ ReadyTransitions poll_automation_ready_transitions(
   // the per-poll allocation stays proportional on the 2 ms budget.
   std::map<std::string, bool, std::less<>> group_ready;
   for (const auto &group : groups) {
-    const bool is_ready =
-        !group.cooldown_ids.empty() &&
-        std::ranges::all_of(group.cooldown_ids, [&](const std::string &id) {
-          const auto found = ready_by_id.find(id);
-          return found != ready_by_id.end() && found->second;
-        });
+    const bool is_ready = !group.cooldown_ids.empty() &&
+                          std::ranges::all_of(group.cooldown_ids, [&](const std::string &id) {
+                            const auto found = ready_by_id.find(id);
+                            return found != ready_by_id.end() && found->second;
+                          });
     group_ready[group.id] = is_ready;
     const auto previous = edges.group_ready.find(group.id);
     if (previous != edges.group_ready.end() && !previous->second && is_ready)
@@ -159,7 +141,6 @@ ReadyTransitions poll_automation_ready_transitions(
   return ready;
 }
 
-
 std::atomic_uint64_t origin_sequence{1};
 
 void append(SessionFeedResult &to, SessionFeedResult from) {
@@ -169,12 +150,10 @@ void append(SessionFeedResult &to, SessionFeedResult from) {
 }
 } // namespace
 
-std::vector<std::string>
-AutomationRuntimeHealth::lines(const std::string_view source) const {
+std::vector<std::string> AutomationRuntimeHealth::lines(const std::string_view source) const {
   std::vector<std::string> result;
   const std::string prefix(source);
-  if (rejected)
-    result.push_back(prefix + ": automation profile rejected: " + *rejected);
+  if (rejected) result.push_back(prefix + ": automation profile rejected: " + *rejected);
   if (runtime_error) result.push_back(prefix + ": " + *runtime_error);
   for (const auto &[id, error] : runtime_faults)
     result.push_back(prefix + ": automation fault: " + id + ": " + error);
@@ -182,23 +161,21 @@ AutomationRuntimeHealth::lines(const std::string_view source) const {
 }
 
 AutomationSession::AutomationSession(GameProfile matched)
-    : profile_(std::move(matched)),
-      cooldowns_(profile_.cooldowns, profile_.cooldown_groups) {
+    : profile_(std::move(matched)), cooldowns_(profile_.cooldowns, profile_.cooldown_groups) {
   snapshot_buffer_.reserve(profile_.cooldowns.size());
 }
 
-void AutomationSession::reconfigure_profile(
-    GameProfile matched, const std::span<const std::string> reset_cooldown_ids,
-    const TimePoint now) {
-  cooldowns_.reconfigure(matched.cooldowns, reset_cooldown_ids, now,
-                        matched.cooldown_groups);
+void AutomationSession::reconfigure_profile(GameProfile matched,
+                                            const std::span<const std::string> reset_cooldown_ids,
+                                            const TimePoint now) {
+  cooldowns_.reconfigure(matched.cooldowns, reset_cooldown_ids, now, matched.cooldown_groups);
   profile_ = std::move(matched);
   snapshot_buffer_.clear();
   snapshot_buffer_.reserve(profile_.cooldowns.size());
 }
 
-void AutomationSession::configure_visual(
-    const std::optional<VisualProfile> &visual, const bool enabled) {
+void AutomationSession::configure_visual(const std::optional<VisualProfile> &visual,
+                                         const bool enabled) {
   if (!visual) {
     visual_triggers_.reset();
     return;
@@ -219,33 +196,33 @@ std::uint64_t AutomationSession::next_origin() noexcept {
   return origin_sequence.fetch_add(1, std::memory_order_relaxed);
 }
 
-AutomationEvent AutomationSession::event(const AutomationEventKind kind,
-                                         std::string source, const TimePoint now,
+AutomationEvent AutomationSession::event(const AutomationEventKind kind, std::string source,
+                                         const TimePoint now,
                                          const std::optional<std::uint64_t> origin) {
-  return {.kind = kind, .timestamp = now, .source_id = std::move(source),
-          .origin_token = origin.value_or(next_origin()), .fields = {}};
+  return {.kind = kind,
+          .timestamp = now,
+          .source_id = std::move(source),
+          .origin_token = origin.value_or(next_origin()),
+          .fields = {}};
 }
 
 bool AutomationSession::start(ValidatedAutomationProfile automation,
-                              AutomationPersistentValues values,
-                              const TimePoint now, AutomationSessionSink *sink,
-                              const bool trace_enabled, AutomationRuntime::ClockReader clock) {
+                              AutomationPersistentValues values, const TimePoint now,
+                              AutomationSessionSink *sink, const bool trace_enabled,
+                              AutomationRuntime::ClockReader clock) {
   if (!clock) clock = std::chrono::steady_clock::now;
   automation_rejection_.reset();
   automation_runtime_ = std::make_unique<AutomationRuntime>(
-      std::move(automation), std::move(values), cooldowns_.group_topology(),
-      std::move(clock));
+      std::move(automation), std::move(values), cooldowns_.group_topology(), std::move(clock));
   automation_runtime_->set_trace_enabled(trace_enabled);
   (void)poll_ready(now, false, sink);
   return process(event(AutomationEventKind::session_started, {}, now), sink);
 }
 
-void AutomationSession::reconfigure_automation(
-    ValidatedAutomationProfile automation) {
+void AutomationSession::reconfigure_automation(ValidatedAutomationProfile automation) {
   if (!automation_runtime_) return;
   automation_rejection_.reset();
-  automation_runtime_->reconfigure(std::move(automation),
-                                   cooldowns_.group_topology());
+  automation_runtime_->reconfigure(std::move(automation), cooldowns_.group_topology());
 }
 
 void AutomationSession::reject_automation(AutomationError error) {
@@ -253,8 +230,7 @@ void AutomationSession::reject_automation(AutomationError error) {
 }
 
 AutomationRuntimeHealth AutomationSession::health() const {
-  auto result = automation_runtime_ ? automation_runtime_->health()
-                                    : AutomationRuntimeHealth{};
+  auto result = automation_runtime_ ? automation_runtime_->health() : AutomationRuntimeHealth{};
   result.rejected = automation_rejection_;
   return result;
 }
@@ -268,8 +244,7 @@ bool AutomationSession::stop(const TimePoint now, AutomationSessionSink *sink) {
   return changed;
 }
 
-bool AutomationSession::process(const AutomationEvent &value,
-                                AutomationSessionSink *sink) {
+bool AutomationSession::process(const AutomationEvent &value, AutomationSessionSink *sink) {
   if (!automation_runtime_) return false;
   const auto result = automation_runtime_->process(
       value,
@@ -280,20 +255,18 @@ bool AutomationSession::process(const AutomationEvent &value,
              effect.kind == AutomationActionKind::trigger_group) &&
             !cooldowns_.can_arm_active(value.timestamp))
           return false;
-        return validate_session_effect(effect, profile_.panels,
-                                          profile_.cooldowns,
-                                          profile_.cooldown_groups);
+        return validate_session_effect(effect, profile_.panels, profile_.cooldowns,
+                                       profile_.cooldown_groups);
       },
       [&](const std::span<const AutomationEffect> effects) {
-        return commit_automation_cooldown_effects(
-            cooldowns_, effects, value.timestamp, value.origin_token);
+        return commit_automation_cooldown_effects(cooldowns_, effects, value.timestamp,
+                                                  value.origin_token);
       });
   (void)poll_ready(value.timestamp, false, sink);
   if (sink != nullptr) {
     sink->on_result(result);
     if (automation_runtime_->persistent_dirty())
-      sink->on_persistent_change(
-          automation_runtime_->persistent_values(), value.timestamp);
+      sink->on_persistent_change(automation_runtime_->persistent_values(), value.timestamp);
   }
   return result.committed &&
          std::ranges::any_of(result.effects, [](const AutomationEffect &effect) {
@@ -305,8 +278,8 @@ bool AutomationSession::poll_ready(const TimePoint now, const bool emit,
                                    AutomationSessionSink *sink) {
   if (!automation_runtime_) return false;
   cooldowns_.snapshot(now, snapshot_buffer_);
-  const auto ready = poll_automation_ready_transitions(
-      automation_runtime_->edges(), snapshot_buffer_, profile_.cooldown_groups);
+  const auto ready = poll_automation_ready_transitions(automation_runtime_->edges(),
+                                                       snapshot_buffer_, profile_.cooldown_groups);
   bool changed{};
   if (emit) {
     for (const auto &id : ready.cooldowns_)
@@ -317,8 +290,8 @@ bool AutomationSession::poll_ready(const TimePoint now, const bool emit,
   return changed;
 }
 
-SessionFeedResult AutomationSession::trigger(
-    const std::string_view id, const TimePoint now, AutomationSessionSink *sink) {
+SessionFeedResult AutomationSession::trigger(const std::string_view id, const TimePoint now,
+                                             AutomationSessionSink *sink) {
   SessionFeedResult result;
   if (blocks_all_triggers()) return result;
   const auto origin = next_origin();
@@ -327,29 +300,29 @@ SessionFeedResult AutomationSession::trigger(
   for (const auto &triggered : result.triggered) {
     if (visual_triggers_) visual_triggers_->on_cooldown_triggered(triggered);
     if (automation_runtime_)
-      result.changed = process(event(AutomationEventKind::cooldown_triggered,
-                                     triggered, now, origin), sink) || result.changed;
+      result.changed =
+          process(event(AutomationEventKind::cooldown_triggered, triggered, now, origin), sink) ||
+          result.changed;
   }
   return result;
 }
 
-SessionFeedResult AutomationSession::trigger_requests(
-    const std::span<const VisualTriggerRequest> requests, const TimePoint now,
-    AutomationSessionSink *sink) {
+SessionFeedResult
+AutomationSession::trigger_requests(const std::span<const VisualTriggerRequest> requests,
+                                    const TimePoint now, AutomationSessionSink *sink) {
   SessionFeedResult result;
-  for (const auto &request : requests)
-    append(result, trigger(request.cooldown_id, now, sink));
+  for (const auto &request : requests) append(result, trigger(request.cooldown_id, now, sink));
   return result;
 }
 
-SessionFeedResult AutomationSession::feed_input(
-    InputMatcher &matcher, const InputEvent &input, const TimePoint now,
-    AutomationSessionSink *sink) {
+SessionFeedResult AutomationSession::feed_input(InputMatcher &matcher, const InputEvent &input,
+                                                const TimePoint now, AutomationSessionSink *sink) {
   SessionFeedResult result;
   if (automation_runtime_) {
     result.changed = process(event(input.pressed ? AutomationEventKind::input_pressed
-                                                  : AutomationEventKind::input_released,
-                                   input_source_id(input.token), now), sink);
+                                                 : AutomationEventKind::input_released,
+                                   input_source_id(input.token), now),
+                             sink);
   }
   for (const auto &id : matcher.process(input)) {
     result.matched = true;
@@ -364,18 +337,17 @@ SessionFeedResult AutomationSession::feed_input(
   return result;
 }
 
-std::optional<AutomationEvent>
-AutomationSession::input_value_event(std::string source, double value,
-                                     const TimePoint now, const bool momentary) {
+std::optional<AutomationEvent> AutomationSession::input_value_event(std::string source,
+                                                                    double value,
+                                                                    const TimePoint now,
+                                                                    const bool momentary) {
   if (!automation_runtime_ || !std::isfinite(value)) return std::nullopt;
   const auto &automation_profile = automation_runtime_->profile();
-  const bool demanded = std::ranges::any_of(
-      automation_profile.automations, [&](const auto &automation) {
-        return automation.enabled &&
-               std::ranges::any_of(automation.rules, [&](const auto &rule) {
+  const bool demanded =
+      std::ranges::any_of(automation_profile.automations, [&](const auto &automation) {
+        return automation.enabled && std::ranges::any_of(automation.rules, [&](const auto &rule) {
                  return rule.event == AutomationEventKind::input_value_changed &&
-                        (rule.source_filter.empty() ||
-                         rule.source_filter == source);
+                        (rule.source_filter.empty() || rule.source_filter == source);
                });
       });
   if (!demanded) return std::nullopt;
@@ -396,44 +368,40 @@ AutomationSession::input_value_event(std::string source, double value,
       edges.input_values.emplace(std::move(source), value);
       return std::nullopt;
     }
-    if (std::abs(value - previous->second) < settings.change_threshold)
-      return std::nullopt;
+    if (std::abs(value - previous->second) < settings.change_threshold) return std::nullopt;
     previous_value = previous->second;
     previous->second = value;
   }
   edges.input_emitted[source] = now;
-  auto changed =
-      event(AutomationEventKind::input_value_changed, std::move(source), now);
-  changed.fields.emplace(automation_event_field::previous,
-                         AutomationValue(previous_value));
+  auto changed = event(AutomationEventKind::input_value_changed, std::move(source), now);
+  changed.fields.emplace(automation_event_field::previous, AutomationValue(previous_value));
   changed.fields.emplace(automation_event_field::value, AutomationValue(value));
   return changed;
 }
 
-SessionFeedResult AutomationSession::feed_measurements(
-    const std::span<const ObservationMeasurement> measurements,
-    const TimePoint now, AutomationSessionSink *sink) {
+SessionFeedResult
+AutomationSession::feed_measurements(const std::span<const ObservationMeasurement> measurements,
+                                     const TimePoint now, AutomationSessionSink *sink) {
   if (!visual_triggers_ || blocks_all_triggers()) return {};
   cooldowns_.snapshot(now, snapshot_buffer_);
   SessionFeedResult result;
   if (automation_runtime_) {
     for (const auto &measurement : measurements) {
-      auto observation = event(AutomationEventKind::visual_observation,
-                               measurement.observation_id, now);
+      auto observation =
+          event(AutomationEventKind::visual_observation, measurement.observation_id, now);
       observation.fields.emplace(
           automation_event_field::available,
-          AutomationValue(measurement.availability ==
-                          CaptureAvailability::available));
+          AutomationValue(measurement.availability == CaptureAvailability::available));
       observation.fields.emplace(automation_event_field::matched,
                                  AutomationValue(measurement.matched));
-      observation.fields.emplace(
-          automation_event_field::confidence,
-          AutomationValue(ConfidenceValue{measurement.confidence}));
+      observation.fields.emplace(automation_event_field::confidence,
+                                 AutomationValue(ConfidenceValue{measurement.confidence}));
       result.changed = process(observation, sink) || result.changed;
     }
   }
-  append(result, trigger_requests(visual_triggers_->on_measurements(
-      measurements, snapshot_buffer_, now), now, sink));
+  append(result,
+         trigger_requests(visual_triggers_->on_measurements(measurements, snapshot_buffer_, now),
+                          now, sink));
   return result;
 }
 
@@ -448,14 +416,14 @@ bool AutomationSession::poll(const TimePoint now, AutomationSessionSink *sink) {
 
 bool AutomationSession::sync_persistent_to(AutomationSession &sibling) const {
   if (!automation_runtime_ || !automation_runtime_->persistent_dirty() ||
-      !sibling.automation_runtime_) return false;
-  sibling.automation_runtime_->apply_persistent_values(
-      automation_runtime_->persistent_values());
+      !sibling.automation_runtime_)
+    return false;
+  sibling.automation_runtime_->apply_persistent_values(automation_runtime_->persistent_values());
   return true;
 }
 
-std::optional<TimePoint> AutomationSession::next_deadline(
-    const TimePoint now, const std::optional<TimePoint> checkpoint) {
+std::optional<TimePoint>
+AutomationSession::next_deadline(const TimePoint now, const std::optional<TimePoint> checkpoint) {
   if (!automation_runtime_) return checkpoint;
   cooldowns_.snapshot(now, snapshot_buffer_);
   return next_automation_deadline(*automation_runtime_, snapshot_buffer_, checkpoint);

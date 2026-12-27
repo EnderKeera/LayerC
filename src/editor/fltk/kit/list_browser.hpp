@@ -68,8 +68,7 @@ public:
   [[nodiscard]] bool type(std::string_view text, Clock::time_point now);
   // The matching entry of 0 to count - 1, or -1. `current` is -1 for none. The
   // search goes past the end and on from the start.
-  [[nodiscard]] int find(int current, int count,
-                         const std::function<std::string(int)> &name) const;
+  [[nodiscard]] int find(int current, int count, const std::function<std::string(int)> &name) const;
   void reset() { prefix_.clear(); }
 
 private:
@@ -86,8 +85,8 @@ public:
   [[nodiscard]] EditorRole appearance_role() const noexcept { return role_; }
   [[nodiscard]] int row_at(int x, int y) const;
   [[nodiscard]] std::optional<EditorBounds> row_bounds(int row) const;
-  [[nodiscard]] std::optional<EditorBounds>
-  row_bounds(int row, const std::vector<int> &tops) const override;
+  [[nodiscard]] std::optional<EditorBounds> row_bounds(int row,
+                                                       const std::vector<int> &tops) const override;
   [[nodiscard]] std::vector<int> row_tops() const override;
   [[nodiscard]] std::optional<bool> row_checked(int row) const override;
   // The full text shown as a tooltip while the pointer is over a cut row.

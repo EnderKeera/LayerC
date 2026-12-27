@@ -15,7 +15,6 @@ namespace layerc::core {
 // Strict decode: nullopt on misaligned length, out-of-alphabet bytes, or
 // misplaced/non-canonical padding (padding only in the final group, with
 // zeroed trailing bits).
-[[nodiscard]] std::optional<std::string>
-base64_decode(std::string_view source);
+[[nodiscard]] std::optional<std::string> base64_decode(std::string_view source);
 
 } // namespace layerc::core

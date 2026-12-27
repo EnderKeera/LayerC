@@ -27,15 +27,11 @@ struct RuntimeInstanceChanges {
 
 class RuntimeInstanceTracker {
 public:
-  [[nodiscard]] RuntimeInstanceChanges
-  reconcile(std::vector<RuntimeInstanceKey> desired);
-  [[nodiscard]] std::vector<RuntimeInstanceKey>
-  foreground(WindowId window) const;
+  [[nodiscard]] RuntimeInstanceChanges reconcile(std::vector<RuntimeInstanceKey> desired);
+  [[nodiscard]] std::vector<RuntimeInstanceKey> foreground(WindowId window) const;
   [[nodiscard]] bool contains(const RuntimeInstanceKey &key) const;
   void erase_profile(const std::string &profile_key);
-  [[nodiscard]] std::span<const RuntimeInstanceKey> active() const noexcept {
-    return active_;
-  }
+  [[nodiscard]] std::span<const RuntimeInstanceKey> active() const noexcept { return active_; }
   [[nodiscard]] std::size_t size() const noexcept { return active_.size(); }
 
 private:

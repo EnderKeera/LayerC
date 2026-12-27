@@ -6,10 +6,8 @@
 
 namespace layerc::core {
 
-bool is_system_keyboard_or_mouse(
-    const HidDeviceSelector &selector) noexcept {
-  return selector.usage_page == 0x01U &&
-         (selector.usage == 0x02U || selector.usage == 0x06U);
+bool is_system_keyboard_or_mouse(const HidDeviceSelector &selector) noexcept {
+  return selector.usage_page == 0x01U && (selector.usage == 0x02U || selector.usage == 0x06U);
 }
 
 void compact_hid_bindings(GameProfile &profile) {
@@ -30,7 +28,8 @@ void compact_hid_bindings(GameProfile &profile) {
   for (std::size_t i{}; i < profile.hid_bindings.size(); ++i) {
     const auto &hid = profile.hid_bindings[i];
     if (hid.extra_fields.empty() && hid.device_extra_fields.empty() &&
-        hid.control_extra_fields.empty()) continue;
+        hid.control_extra_fields.empty())
+      continue;
     remap[i] = compacted.size();
     compacted.push_back(hid);
   }
@@ -40,7 +39,8 @@ void compact_hid_bindings(GameProfile &profile) {
       const auto original = token;
       if (token.device != InputDevice::generic_hid) {
         if (const auto extra = binding.token_extra_fields.find(original);
-            extra != binding.token_extra_fields.end()) token_fields.emplace(token, extra->second);
+            extra != binding.token_extra_fields.end())
+          token_fields.emplace(token, extra->second);
         continue;
       }
       const auto old_index = static_cast<std::size_t>(token.code - 1U);
@@ -50,17 +50,17 @@ void compact_hid_bindings(GameProfile &profile) {
       }
       token.code = static_cast<std::uint16_t>(remap[old_index] + 1U);
       if (const auto extra = binding.token_extra_fields.find(original);
-          extra != binding.token_extra_fields.end()) token_fields.emplace(token, extra->second);
+          extra != binding.token_extra_fields.end())
+        token_fields.emplace(token, extra->second);
     }
     binding.token_extra_fields = std::move(token_fields);
   }
   profile.hid_bindings = std::move(compacted);
 }
 
-std::optional<bool>
-evaluate_hid_control(const HidControlBinding &binding,
-                     const HidControlSample &sample,
-                     HidControlState &state) noexcept {
+std::optional<bool> evaluate_hid_control(const HidControlBinding &binding,
+                                         const HidControlSample &sample,
+                                         HidControlState &state) noexcept {
   if (!sample.available || sample.logical_max < sample.logical_min) {
     state = {};
     return std::nullopt;
@@ -90,20 +90,17 @@ evaluate_hid_control(const HidControlBinding &binding,
     break;
   case HidActivationMode::axis_positive:
   case HidActivationMode::axis_negative: {
-    const auto range =
-        static_cast<double>(sample.logical_max) - sample.logical_min;
+    const auto range = static_cast<double>(sample.logical_max) - sample.logical_min;
     if (range <= 0.0 || sample.relative) {
       state = {};
       return std::nullopt;
     }
-    const double normalized = std::clamp(
-        (static_cast<double>(sample.value) - sample.logical_min) / range, 0.0,
-        1.0);
+    const double normalized =
+        std::clamp((static_cast<double>(sample.value) - sample.logical_min) / range, 0.0, 1.0);
     const double threshold = std::clamp(binding.threshold, 0.0, 1.0);
     const double hysteresis = std::clamp(binding.hysteresis, 0.0, 0.49);
     if (binding.activation == HidActivationMode::axis_positive)
-      pressed = state.pressed ? normalized >= threshold - hysteresis
-                              : normalized >= threshold;
+      pressed = state.pressed ? normalized >= threshold - hysteresis : normalized >= threshold;
     else
       pressed = state.pressed ? normalized <= 1.0 - threshold + hysteresis
                               : normalized <= 1.0 - threshold;

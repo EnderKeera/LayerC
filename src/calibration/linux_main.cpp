@@ -30,29 +30,24 @@ struct Options {
 };
 
 [[noreturn]] void usage() {
-  std::fputs(
-      "usage: layercal snapshot <x11-window-id> "
-      "[--quality low|balanced|exact] "
-      "[--region <x> <y> <width> <height>] [--json]\n"
-      "       --region values are normalized fractions of the window (0..1)\n",
-      stderr);
+  std::fputs("usage: layercal snapshot <x11-window-id> "
+             "[--quality low|balanced|exact] "
+             "[--region <x> <y> <width> <height>] [--json]\n"
+             "       --region values are normalized fractions of the window (0..1)\n",
+             stderr);
   std::exit(2);
 }
 
-[[nodiscard]] bool parse_window(const std::string_view text,
-                                std::uint64_t &value) noexcept {
+[[nodiscard]] bool parse_window(const std::string_view text, std::uint64_t &value) noexcept {
   int base = 10;
   auto first = text.data();
-  if (text.size() > 2 && text[0] == '0' &&
-      (text[1] == 'x' || text[1] == 'X')) {
+  if (text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
     base = 16;
     first += 2;
   }
   if (first == text.data() + text.size()) return false;
-  const auto [tail, error] =
-      std::from_chars(first, text.data() + text.size(), value, base);
-  return error == std::errc{} && tail == text.data() + text.size() &&
-         value != 0;
+  const auto [tail, error] = std::from_chars(first, text.data() + text.size(), value, base);
+  return error == std::errc{} && tail == text.data() + text.size() && value != 0;
 }
 
 [[nodiscard]] bool parse_number(const char *text, double &value) noexcept {
@@ -67,8 +62,7 @@ struct Options {
   if (argc < 3 || std::string_view{argv[1]} != "snapshot") usage();
   Options options;
   if (!parse_window(argv[2], options.window.opaque)) {
-    std::fputs("layercal: x11-window-id must be a nonzero decimal or hex XID\n",
-               stderr);
+    std::fputs("layercal: x11-window-id must be a nonzero decimal or hex XID\n", stderr);
     usage();
   }
 
@@ -83,8 +77,8 @@ struct Options {
         std::fputs("layercal: --quality requires a value\n", stderr);
         usage();
       }
-      const auto quality = layerc::core::parse_enum_wire(
-          layerc::core::capture_quality_wire, std::string_view{argv[index]});
+      const auto quality = layerc::core::parse_enum_wire(layerc::core::capture_quality_wire,
+                                                         std::string_view{argv[index]});
       if (!quality) {
         std::fprintf(stderr,
                      "layercal: unknown --quality '%s' (expected low, "
@@ -96,8 +90,7 @@ struct Options {
       continue;
     }
     if (argument == "--region") {
-      if (index + 4 >= argc ||
-          !parse_number(argv[index + 1], options.region.x) ||
+      if (index + 4 >= argc || !parse_number(argv[index + 1], options.region.x) ||
           !parse_number(argv[index + 2], options.region.y) ||
           !parse_number(argv[index + 3], options.region.width) ||
           !parse_number(argv[index + 4], options.region.height)) {
@@ -113,25 +106,22 @@ struct Options {
     usage();
   }
   if (!layerc::core::valid_normalized_region(options.region)) {
-    std::fputs("layercal: region must be finite, nonempty, and within 0..1\n",
-               stderr);
+    std::fputs("layercal: region must be finite, nonempty, and within 0..1\n", stderr);
     std::exit(2);
   }
   return options;
 }
 
-[[nodiscard]] std::string ppm_header(const std::uint32_t width,
-                                     const std::uint32_t height) {
-  return "P6\n" + std::to_string(width) + " " + std::to_string(height) +
-         "\n255\n";
+[[nodiscard]] std::string ppm_header(const std::uint32_t width, const std::uint32_t height) {
+  return "P6\n" + std::to_string(width) + " " + std::to_string(height) + "\n255\n";
 }
 
 [[nodiscard]] bool write_ppm(const layerc::capture::CaptureFrame &frame) {
   static_assert(sizeof(layerc::core::RgbPixel) == 3);
   const auto header = ppm_header(frame.width, frame.height);
   return std::fwrite(header.data(), 1, header.size(), stdout) == header.size() &&
-         std::fwrite(frame.pixels.data(), sizeof(layerc::core::RgbPixel),
-                     frame.pixels.size(), stdout) == frame.pixels.size() &&
+         std::fwrite(frame.pixels.data(), sizeof(layerc::core::RgbPixel), frame.pixels.size(),
+                     stdout) == frame.pixels.size() &&
          std::fflush(stdout) == 0;
 }
 
@@ -144,34 +134,29 @@ struct Options {
 template <typename Table, typename Enum>
 [[nodiscard]] Value wire_name(const Table &table, const Enum value,
                               const std::string_view fallback) {
-  return Value(std::string(
-      layerc::core::enum_wire_name(table, value).value_or(fallback)));
+  return Value(std::string(layerc::core::enum_wire_name(table, value).value_or(fallback)));
 }
 
-void write_metadata(const Options &options,
-                    const layerc::capture::CapturePoll &poll,
+void write_metadata(const Options &options, const layerc::capture::CapturePoll &poll,
                     const layerc::runtime::RuntimeResourceStats &resources) {
   const auto *frame = poll.result.frame.get();
   const std::uint32_t width = frame == nullptr ? 0U : frame->width;
   const std::uint32_t height = frame == nullptr ? 0U : frame->height;
   const auto header = ppm_header(width, height);
   const std::uint64_t snapshot_bytes =
-      frame == nullptr
-          ? 0U
-          : static_cast<std::uint64_t>(header.size()) +
-                static_cast<std::uint64_t>(frame->pixels.size()) * 3U;
+      frame == nullptr ? 0U
+                       : static_cast<std::uint64_t>(header.size()) +
+                             static_cast<std::uint64_t>(frame->pixels.size()) * 3U;
 
   const auto &region = options.region;
   const auto pixels = layerc::core::to_pixel_bounds(region, width, height);
   const Value metadata(Value::Object{
       {"schemaVersion", integer(1)},
       {"window", Value(std::to_string(options.window.opaque))},
-      {"quality", wire_name(layerc::core::capture_quality_wire,
-                            options.quality, "balanced")},
-      {"availability", wire_name(layerc::core::capture_availability_wire,
-                                 poll.result.availability, "unavailable")},
-      {"backend", wire_name(layerc::core::capture_backend_wire,
-                            poll.result.backend, "none")},
+      {"quality", wire_name(layerc::core::capture_quality_wire, options.quality, "balanced")},
+      {"availability",
+       wire_name(layerc::core::capture_availability_wire, poll.result.availability, "unavailable")},
+      {"backend", wire_name(layerc::core::capture_backend_wire, poll.result.backend, "none")},
       {"width", integer(width)},
       {"height", integer(height)},
       {"region", layerc::core::normalized_region_value(region)},
@@ -181,11 +166,9 @@ void write_metadata(const Options &options,
                                           {"bottom", integer(pixels.bottom)}})},
       {"snapshot", Value(Value::Object{{"format", Value(std::string("ppm"))},
                                        {"bytes", integer(snapshot_bytes)}})},
-      {"resources",
-       Value(Value::Object{
-           {"captureSessions", integer(resources.capture_sessions)},
-           {"objects", integer(resources.objects)},
-           {"cacheBytes", integer(resources.cache_bytes)}})},
+      {"resources", Value(Value::Object{{"captureSessions", integer(resources.capture_sessions)},
+                                        {"objects", integer(resources.objects)},
+                                        {"cacheBytes", integer(resources.cache_bytes)}})},
       {"diagnostic", Value(poll.result.diagnostic)}});
   std::string out;
   layerc::core::json::append_value(out, metadata);
@@ -204,22 +187,19 @@ int main(const int argc, char **argv) {
     return 1;
   }
 
-  layerc::platform::X11CaptureSession session(*display, options.window,
-                                               options.quality);
+  layerc::platform::X11CaptureSession session(*display, options.window, options.quality);
   (void)session.start();
   const auto poll = session.poll(layerc::core::MonotonicClock::now());
   const bool available =
-      poll.result.availability == CaptureAvailability::available &&
-      poll.result.frame != nullptr;
+      poll.result.availability == CaptureAvailability::available && poll.result.frame != nullptr;
   if (options.json) {
     write_metadata(options, poll, session.resources());
     return available ? 0 : 1;
   }
   if (!available) {
     std::fprintf(stderr, "layercal: %s\n",
-                 poll.result.diagnostic.empty()
-                     ? "capture is unavailable"
-                     : poll.result.diagnostic.c_str());
+                 poll.result.diagnostic.empty() ? "capture is unavailable"
+                                                : poll.result.diagnostic.c_str());
     return 1;
   }
   if (!write_ppm(*poll.result.frame)) {

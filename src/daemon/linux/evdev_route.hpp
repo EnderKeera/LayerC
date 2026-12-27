@@ -17,8 +17,7 @@ namespace layerc::daemon {
 
 // Stable status tokens for evdev reasons: the text before the first ':' (the
 // device path and errno text stay in diagnostics), deduplicated in order.
-[[nodiscard]] std::vector<std::string>
-evdev_reason_tokens(std::span<const std::string> reasons);
+[[nodiscard]] std::vector<std::string> evdev_reason_tokens(std::span<const std::string> reasons);
 
 // The daemon's passive evdev input source on the one EventLoop. Devices open
 // only between open() and close(), which the input service drives from
@@ -69,11 +68,10 @@ public:
   [[nodiscard]] bool input_open() const noexcept override { return attached(); }
   [[nodiscard]] std::vector<std::string>
   input_unavailable(const InputDeviceNeeds needed) const override {
-    return unavailable({.keyboard = needed.keyboard, .mouse = needed.mouse,
-                        .gamepad = needed.gamepad});
+    return unavailable(
+        {.keyboard = needed.keyboard, .mouse = needed.mouse, .gamepad = needed.gamepad});
   }
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  input_resources() const noexcept override {
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats input_resources() const noexcept override {
     return resources();
   }
   [[nodiscard]] std::string_view input_name() const noexcept override { return "evdev"; }
@@ -97,8 +95,7 @@ private:
 // Provider-row status of the passive input route. It reads the same ordered
 // selection the route binds and never opens, closes or mutates a source.
 [[nodiscard]] InputRouteStatus input_route_status(const EvdevInputRoute &evdev,
-                                                  const PassiveInputSource *xi2,
-                                                  bool prefer_evdev,
+                                                  const PassiveInputSource *xi2, bool prefer_evdev,
                                                   InputDeviceNeeds needed);
 
 } // namespace layerc::daemon

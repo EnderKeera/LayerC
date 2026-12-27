@@ -9,8 +9,8 @@
 
 namespace layerc::editor::a11y::uia {
 namespace {
-void property(IRawElementProviderSimple *provider, PROPERTYID id,
-               const std::string &before, const std::string &after) {
+void property(IRawElementProviderSimple *provider, PROPERTYID id, const std::string &before,
+              const std::string &after) {
   if (before == after) return;
   const auto old_text = core::try_utf8_to_wide(before);
   const auto new_text = core::try_utf8_to_wide(after);
@@ -43,12 +43,12 @@ void real(IRawElementProviderSimple *provider, PROPERTYID id, double before, dou
 }
 
 using Notify = HRESULT(WINAPI *)(IRawElementProviderSimple *, NotificationKind,
-                                  NotificationProcessing, BSTR, BSTR);
+                                 NotificationProcessing, BSTR, BSTR);
 Notify notification_function() {
   static const auto function = [] {
     const auto module = GetModuleHandleW(L"uiautomationcore.dll");
-    const auto procedure = module == nullptr ? nullptr
-        : GetProcAddress(module, "UiaRaiseNotificationEvent");
+    const auto procedure =
+        module == nullptr ? nullptr : GetProcAddress(module, "UiaRaiseNotificationEvent");
     Notify result{};
     static_assert(sizeof(result) == sizeof(procedure));
     std::memcpy(&result, &procedure, sizeof(result));
@@ -58,8 +58,8 @@ Notify notification_function() {
 }
 } // namespace
 
-void raise_changes(const std::shared_ptr<Context> &context,
-                     const Snapshot &before, const Snapshot &after) {
+void raise_changes(const std::shared_ptr<Context> &context, const Snapshot &before,
+                   const Snapshot &after) {
   if (!UiaClientsAreListening() || !context->connected.load()) return;
   for (const auto &[id, current] : after.nodes) {
     const auto old = before.nodes.find(id);
@@ -67,13 +67,13 @@ void raise_changes(const std::shared_ptr<Context> &context,
     if (provider == nullptr) continue;
     if (old == before.nodes.end() || old->second.children != current.children)
       (void)UiaRaiseStructureChangedEvent(provider, StructureChangeType_ChildrenInvalidated,
-                                           nullptr, 0);
+                                          nullptr, 0);
     if (old != before.nodes.end()) {
       property(provider, UIA_NamePropertyId, old->second.name, current.name);
       property(provider, UIA_HelpTextPropertyId, old->second.description, current.description);
       property(provider, UIA_ValueValuePropertyId,
-          old->second.text ? old->second.text->value : old->second.value,
-          current.text ? current.text->value : current.value);
+               old->second.text ? old->second.text->value : old->second.value,
+               current.text ? current.text->value : current.value);
       if (current.text && old->second.text) {
         if (current.text->value != old->second.text->value)
           (void)UiaRaiseAutomationEvent(provider, UIA_Text_TextChangedEventId);
@@ -105,13 +105,11 @@ void raise_changes(const std::shared_ptr<Context> &context,
           selected_item(current) && !selected_item(old->second))
         (void)UiaRaiseAutomationEvent(provider, UIA_SelectionItem_ElementSelectedEventId);
     }
-    if (current.states.focused &&
-        (old == before.nodes.end() || !old->second.states.focused))
+    if (current.states.focused && (old == before.nodes.end() || !old->second.states.focused))
       (void)UiaRaiseAutomationEvent(provider, UIA_AutomationFocusChangedEventId);
     provider->Release();
   }
-  if (!after.announcement.empty() &&
-      before.announcement_sequence != after.announcement_sequence) {
+  if (!after.announcement.empty() && before.announcement_sequence != after.announcement_sequence) {
     auto *root = make_provider(context, after.root);
     const auto notify = notification_function();
     const auto text = core::try_utf8_to_wide(after.announcement);
@@ -119,8 +117,8 @@ void raise_changes(const std::shared_ptr<Context> &context,
       auto message = SysAllocStringLen(text->data(), static_cast<UINT>(text->size()));
       auto activity = SysAllocString(L"LayerE status");
       if (message != nullptr && activity != nullptr)
-        (void)notify(root, NotificationKind_Other,
-                       NotificationProcessing_ImportantMostRecent, message, activity);
+        (void)notify(root, NotificationKind_Other, NotificationProcessing_ImportantMostRecent,
+                     message, activity);
       SysFreeString(message);
       SysFreeString(activity);
     }

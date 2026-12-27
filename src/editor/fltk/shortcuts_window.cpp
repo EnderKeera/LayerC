@@ -35,7 +35,8 @@ std::vector<kit::KeyChip> chips(std::string_view keys) {
   while (!keys.empty()) {
     // A spaced slash separates alternatives; a terminal + or / is a key.
     const auto split = keys.find_first_of("+ ");
-    if (split != std::string_view::npos && split != 0 && split + 1 < keys.size() && keys[split] == '+') {
+    if (split != std::string_view::npos && split != 0 && split + 1 < keys.size() &&
+        keys[split] == '+') {
       result.push_back({keys.substr(0, split), before});
       keys.remove_prefix(split + 1);
       before = Separator::plus;
@@ -63,8 +64,9 @@ public:
   [[nodiscard]] int keys_width() const { return kit::measure_key_chip(chips_); }
   [[nodiscard]] int action_width() const { return kit::text_width(action_.c_str()); }
   [[nodiscard]] int height_for(int width, int keys_width) const {
-    return std::max(metric(Metric::control_height),
-                    kit::wrapped_height(action_.c_str(), width - keys_width - metric(Metric::margin)));
+    return std::max(
+        metric(Metric::control_height),
+        kit::wrapped_height(action_.c_str(), width - keys_width - metric(Metric::margin)));
   }
 
   void layout(int x, int y, int w, int h, int keys_width) {
@@ -138,11 +140,13 @@ public:
     apply_editor_window_appearance(*this);
 
     const auto work = work_area();
-    fit(work, {owner.x() + owner.w() / 2, owner.y() + owner.h() / 2,
-               kit::scaled(920), work.height}, true);
+    fit(work, {owner.x() + owner.w() / 2, owner.y() + owner.h() / 2, kit::scaled(920), work.height},
+        true);
     show();
     refit();
-    subscription_ = kit::subscribe_metrics_changed([this] { if (shown()) refit(); });
+    subscription_ = kit::subscribe_metrics_changed([this] {
+      if (shown()) refit();
+    });
     Fl::add_check(check_area, this);
     ok.take_focus();
   }
@@ -158,7 +162,8 @@ public:
       return;
     }
     // Dragging one edge keeps what the other direction still wants.
-    fit(work_area(), {x, y, w == this->w() ? wanted_width_ : w, h == this->h() ? wanted_height_ : h});
+    fit(work_area(),
+        {x, y, w == this->w() ? wanted_width_ : w, h == this->h() ? wanted_height_ : h});
   }
 
   int handle(int event) override {
@@ -169,13 +174,26 @@ public:
     const int end = std::max(0, rows_->h() - view);
     int next = current;
     switch (Fl::event_key()) {
-    case FL_Down: next += metric(Metric::control_height); break;
-    case FL_Up: next -= metric(Metric::control_height); break;
-    case FL_Page_Down: next += view; break;
-    case FL_Page_Up: next -= view; break;
-    case FL_Home: next = 0; break;
-    case FL_End: next = end; break;
-    default: return DialogWindow::handle(event);
+    case FL_Down:
+      next += metric(Metric::control_height);
+      break;
+    case FL_Up:
+      next -= metric(Metric::control_height);
+      break;
+    case FL_Page_Down:
+      next += view;
+      break;
+    case FL_Page_Up:
+      next -= view;
+      break;
+    case FL_Home:
+      next = 0;
+      break;
+    case FL_End:
+      next = end;
+      break;
+    default:
+      return DialogWindow::handle(event);
     }
     scroll_->scroll_to(scroll_->xposition(), std::clamp(next, 0, end));
     return 1;
@@ -207,8 +225,8 @@ private:
 
   [[nodiscard]] int layout_rows(int width, int keys_width, bool place) {
     const int gutter = 2 * metric(Metric::margin);
-    const bool split = width >= 2 * (keys_width + metric(Metric::margin) +
-                                     metric(Metric::timing_label)) + gutter;
+    const bool split =
+        width >= 2 * (keys_width + metric(Metric::margin) + metric(Metric::timing_label)) + gutter;
     if (split) width = (width - gutter) / 2;
     int x = rows_->x(), y = rows_->y(), bottom = y;
     for (int i = 0; i < rows_->children(); ++i) {
@@ -224,8 +242,8 @@ private:
         y += height;
       } else {
         if (y != rows_->y()) y += metric(Metric::gap_dialog);
-        const int height = child == hint_ ? kit::wrapped_height(wheel_hint, width)
-                                         : metric(Metric::heading_pitch);
+        const int height =
+            child == hint_ ? kit::wrapped_height(wheel_hint, width) : metric(Metric::heading_pitch);
         if (place) {
           child->labelsize(kit::body());
           child->resize(x, y, width, height);
@@ -252,7 +270,8 @@ private:
       }
     const int max_width = std::max(1, work.width - 2 * work.side);
     const int text_min = keys_width + margin + std::min(action_width, metric(Metric::timing_label));
-    const int min_width = std::min(max_width, std::max(text_min + track, buttons_->width()) + 2 * margin);
+    const int min_width =
+        std::min(max_width, std::max(text_min + track, buttons_->width()) + 2 * margin);
     const int width = std::clamp(target.width, min_width, max_width);
     const int content = std::max(1, width - 2 * margin);
     int row_width = std::max(content, text_min);
@@ -275,17 +294,19 @@ private:
     const int y = center ? target.y - height / 2 : target.y;
     const int edge_x = work.x + work.side, edge_y = work.y + work.top;
     size_range(min_width, min_height);
-    Fl_Double_Window::resize(std::clamp(x, edge_x, std::max(edge_x, work.x + work.width - work.side - width)),
-                             std::clamp(y, edge_y, std::max(edge_y, work.y + work.height - work.side - height)),
-                             width, height);
+    Fl_Double_Window::resize(
+        std::clamp(x, edge_x, std::max(edge_x, work.x + work.width - work.side - width)),
+        std::clamp(y, edge_y, std::max(edge_y, work.y + work.height - work.side - height)), width,
+        height);
 
     const int scroll_x = scroll_->xposition(), scroll_y = scroll_->yposition();
     scroll_->scroll_to(0, 0);
     scroll_->resize(margin, margin, content, view_height);
     rows_->resize(margin, margin, row_width, row_height);
     (void)layout_rows(row_width, keys_width, true);
-    scroll_->scroll_to(std::clamp(scroll_x, 0, std::max(0, row_width - content + (vertical ? track : 0))),
-                       std::clamp(scroll_y, 0, std::max(0, row_height - view_height + (horizontal ? track : 0))));
+    scroll_->scroll_to(
+        std::clamp(scroll_x, 0, std::max(0, row_width - content + (vertical ? track : 0))),
+        std::clamp(scroll_y, 0, std::max(0, row_height - view_height + (horizontal ? track : 0))));
     buttons_->resize(margin, margin + view_height + gap, content, action_height);
     redraw();
     fitting_ = false;

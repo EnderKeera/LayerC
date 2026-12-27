@@ -35,7 +35,8 @@ namespace {
 using kit::metric;
 using kit::Metric;
 constexpr auto wrapped = FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP | FL_ALIGN_CLIP;
-constexpr auto shared_hint = "Shared pools own timing and charges. Propagation groups use each member's settings.";
+constexpr auto shared_hint =
+    "Shared pools own timing and charges. Propagation groups use each member's settings.";
 constexpr EditorEmptyState no_groups{"No groups", "Press Add group to create one."};
 constexpr int preferred_width = 640;
 constexpr std::size_t visible_member_rows = 4;
@@ -100,8 +101,8 @@ struct CooldownGroupsDialog::GroupsContent final : Fl_Group, kit::DialogContent 
   [[nodiscard]] Fl_Group &group() override { return *this; }
   void finish() override { form_->finish(); }
   [[nodiscard]] int minimum_width() const override {
-    const int right = std::max(form_->label_column() + metric(Metric::field_cap),
-                               members_minimum());
+    const int right =
+        std::max(form_->label_column() + metric(Metric::field_cap), members_minimum());
     int width = left_width() + metric(Metric::section_gap) + right;
     if (refused())
       width = std::max(width, metric(Metric::status_glyph) + metric(Metric::gap_dialog) +
@@ -143,7 +144,8 @@ private:
     while (!remaining.empty()) {
       const auto space = remaining.find(' ');
       const auto word = remaining.substr(0, space);
-      width = std::max(width, static_cast<int>(std::ceil(fl_width(word.data(), static_cast<int>(word.size())))));
+      width = std::max(
+          width, static_cast<int>(std::ceil(fl_width(word.data(), static_cast<int>(word.size())))));
       if (space == std::string_view::npos) break;
       remaining.remove_prefix(space + 1);
     }
@@ -190,7 +192,8 @@ private:
     const int inner_w = members_inner_width(right_w);
     const int form_h = form_->height_for(right_w);
     int members_view = labels_.empty()
-        ? 0 : members_height(inner_w, std::min(visible_member_rows, labels_.size()));
+                           ? 0
+                           : members_height(inner_w, std::min(visible_member_rows, labels_.size()));
     fl_font(FL_HELVETICA, kit::body());
     const int caption = kit::caption_height();
     int right_h = form_h + gap + caption + members_view;
@@ -198,8 +201,9 @@ private:
     int left_h = browser_h + caption + gap + control;
     const int status_left = metric(Metric::status_glyph) + gap;
     const int status_h = refused()
-        ? std::max(metric(Metric::status_glyph), kit::wrapped_height(status_text_.c_str(), w - status_left))
-        : 0;
+                             ? std::max(metric(Metric::status_glyph),
+                                        kit::wrapped_height(status_text_.c_str(), w - status_left))
+                             : 0;
     int body_h = std::max(left_h, right_h);
     if (layout) {
       // The extra body height goes to the groups list and the members
@@ -237,9 +241,8 @@ private:
           checks_[i]->resize(right_x, members_y + offset, inner_w, height);
           offset += height + row_gap();
         }
-        members_scroll_->scroll_to(
-            std::clamp(prior_x, 0, std::max(0, inner_w - right_w)),
-            std::clamp(prior_y, 0, std::max(0, all_h - members_view)));
+        members_scroll_->scroll_to(std::clamp(prior_x, 0, std::max(0, inner_w - right_w)),
+                                   std::clamp(prior_y, 0, std::max(0, all_h - members_view)));
       } else {
         members_scroll_->resize(right_x, y + form_h + gap + caption, right_w, 0);
       }
@@ -262,38 +265,43 @@ private:
 
 CooldownGroupsDialog::CooldownGroupsDialog(EditorSession &session, Fl_Window *owner,
                                            EditorAccessibility *a11y)
-    : DialogWindow(1, 1, "Cooldown groups — LayerE"),
-      session_(session), source_(session.document().profile()),
-      staged_(source_.cooldown_groups), a11y_(a11y) {
+    : DialogWindow(1, 1, "Cooldown groups — LayerE"), session_(session),
+      source_(session.document().profile()), staged_(source_.cooldown_groups), a11y_(a11y) {
   content_ = new GroupsContent(source_.cooldowns);
   groups = content_->groups_;
-  id = content_->id_; name = content_->name_;
-  duration = content_->duration_; charges = content_->charges_;
-  mode = content_->mode_; recovery = content_->recovery_; retrigger = content_->retrigger_;
+  id = content_->id_;
+  name = content_->name_;
+  duration = content_->duration_;
+  charges = content_->charges_;
+  mode = content_->mode_;
+  recovery = content_->recovery_;
+  retrigger = content_->retrigger_;
   for (auto *check : content_->checks_) {
     members.push_back(check);
-    check->callback([](Fl_Widget *, void *self) {
-      static_cast<CooldownGroupsDialog *>(self)->clear_error();
-    }, this);
+    check->callback(
+        [](Fl_Widget *, void *self) { static_cast<CooldownGroupsDialog *>(self)->clear_error(); },
+        this);
   }
-  groups->callback([](Fl_Widget *, void *self) {
-    static_cast<CooldownGroupsDialog *>(self)->select();
-  }, this);
-  content_->add_->callback([](Fl_Widget *, void *self) {
-    static_cast<CooldownGroupsDialog *>(self)->add();
-  }, this);
-  content_->remove_->callback([](Fl_Widget *, void *self) {
-    static_cast<CooldownGroupsDialog *>(self)->remove();
-  }, this);
-  mode->callback([](Fl_Widget *, void *self) {
-    auto &dialog = *static_cast<CooldownGroupsDialog *>(self);
-    dialog.clear_error();
-    const bool shared = dialog.mode->value() == 1;
-    for (Fl_Widget *field : std::array<Fl_Widget *, 4>{dialog.duration,
-         dialog.charges, dialog.recovery, dialog.retrigger}) {
-      if (shared) field->activate(); else field->deactivate();
-    }
-  }, this);
+  groups->callback(
+      [](Fl_Widget *, void *self) { static_cast<CooldownGroupsDialog *>(self)->select(); }, this);
+  content_->add_->callback(
+      [](Fl_Widget *, void *self) { static_cast<CooldownGroupsDialog *>(self)->add(); }, this);
+  content_->remove_->callback(
+      [](Fl_Widget *, void *self) { static_cast<CooldownGroupsDialog *>(self)->remove(); }, this);
+  mode->callback(
+      [](Fl_Widget *, void *self) {
+        auto &dialog = *static_cast<CooldownGroupsDialog *>(self);
+        dialog.clear_error();
+        const bool shared = dialog.mode->value() == 1;
+        for (Fl_Widget *field : std::array<Fl_Widget *, 4>{dialog.duration, dialog.charges,
+                                                           dialog.recovery, dialog.retrigger}) {
+          if (shared)
+            field->activate();
+          else
+            field->deactivate();
+        }
+      },
+      this);
   auto &buttons = *new kit::ButtonRow;
   const int control = metric(Metric::control_height);
   auto *save = new Fl_Button(0, 0, 0, control, "&Save groups");
@@ -302,7 +310,8 @@ CooldownGroupsDialog::CooldownGroupsDialog(EditorSession &session, Fl_Window *ow
   buttons.action(cancel);
   buttons.end();
   end();
-  save->callback([](Fl_Widget *, void *self) { static_cast<CooldownGroupsDialog *>(self)->apply(); }, this);
+  save->callback(
+      [](Fl_Widget *, void *self) { static_cast<CooldownGroupsDialog *>(self)->apply(); }, this);
   cancel.callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
   callback([](Fl_Widget *window, void *) { window->hide(); });
   primary_button(*save);
@@ -363,7 +372,8 @@ Fl_Widget *CooldownGroupsDialog::field_for_error(const core::ProfileError &error
     return nullptr;
   const auto start = close + 2;
   const auto end = error.path.find_first_of(".[", start);
-  const auto key = error.path.substr(start, end == std::string::npos ? std::string::npos : end - start);
+  const auto key =
+      error.path.substr(start, end == std::string::npos ? std::string::npos : end - start);
   if (key == "id") return id;
   if (key == "name") return name;
   if (key == "durationMs") return duration;
@@ -385,14 +395,17 @@ void CooldownGroupsDialog::fill_list() {
   content_->groups_->set_empty_state(staged_.empty() ? &no_groups : nullptr);
 }
 void CooldownGroupsDialog::load() {
-  const bool selected = selected_ >= 0 &&
-      static_cast<std::size_t>(selected_) < staged_.size();
-  for (Fl_Widget *field : std::array<Fl_Widget *, 7>{id, name, mode, duration,
-       charges, recovery, retrigger}) {
-    if (selected) field->activate(); else field->deactivate();
+  const bool selected = selected_ >= 0 && static_cast<std::size_t>(selected_) < staged_.size();
+  for (Fl_Widget *field :
+       std::array<Fl_Widget *, 7>{id, name, mode, duration, charges, recovery, retrigger}) {
+    if (selected)
+      field->activate();
+    else
+      field->deactivate();
   }
   auto &remove_group = *content_->remove_;
-  if (selected) remove_group.activate();
+  if (selected)
+    remove_group.activate();
   else {
     // Removing the last group disables the button that has the focus.
     if (Fl::focus() == &remove_group) content_->add_->take_focus();
@@ -401,44 +414,54 @@ void CooldownGroupsDialog::load() {
   accessibility::describe_with_tooltip(remove_group, selected ? "" : "Add a group first.");
   for (auto *member : members) {
     member->value(0);
-    if (selected) member->activate(); else member->deactivate();
+    if (selected)
+      member->activate();
+    else
+      member->deactivate();
   }
   if (!selected) {
-    id->value(""); name->value(""); duration->value(""); charges->value("");
+    id->value("");
+    name->value("");
+    duration->value("");
+    charges->value("");
     return;
   }
   const auto &group = staged_[static_cast<std::size_t>(selected_)];
-  id->value(group.id.c_str()); name->value(group.name.c_str());
+  id->value(group.id.c_str());
+  name->value(group.name.c_str());
   mode->value(group.mode == core::CooldownGroupMode::shared_pool ? 1 : 0);
-  duration->value(format_seconds(group.duration.count() > 0
-      ? group.duration : core::Milliseconds(5000)).c_str());
+  duration->value(
+      format_seconds(group.duration.count() > 0 ? group.duration : core::Milliseconds(5000))
+          .c_str());
   charges->value(std::to_string(group.max_charges).c_str());
   recovery->value(static_cast<int>(group.recovery));
   retrigger->value(static_cast<int>(group.retrigger));
   for (std::size_t i{}; i < members.size(); ++i)
-    members[i]->value(std::ranges::find(group.cooldown_ids, source_.cooldowns[i].id)
-                     != group.cooldown_ids.end());
+    members[i]->value(std::ranges::find(group.cooldown_ids, source_.cooldowns[i].id) !=
+                      group.cooldown_ids.end());
   mode->do_callback();
 }
 bool CooldownGroupsDialog::read_fields() {
   if (selected_ < 0) return true;
   auto candidate = staged_[static_cast<std::size_t>(selected_)];
-  candidate.id = id->value(); candidate.name = name->value();
+  candidate.id = id->value();
+  candidate.name = name->value();
   candidate.mode = mode->value() == 1 ? core::CooldownGroupMode::shared_pool
-                                     : core::CooldownGroupMode::trigger_propagation;
+                                      : core::CooldownGroupMode::trigger_propagation;
   candidate.cooldown_ids.clear();
   for (std::size_t i{}; i < members.size(); ++i)
     if (members[i]->value()) candidate.cooldown_ids.push_back(source_.cooldowns[i].id);
   if (candidate.mode == core::CooldownGroupMode::shared_pool) {
     const auto seconds = parse_duration_seconds(duration->value());
-    const auto count = parse_count(charges->value(), core::min_cooldown_charges,
-                                   core::max_cooldown_charges);
+    const auto count =
+        parse_count(charges->value(), core::min_cooldown_charges, core::max_cooldown_charges);
     if (!seconds || !count) {
       show_error("Group seconds and charges must be complete values within the profile limits.",
                  seconds ? charges : duration);
       return false;
     }
-    candidate.duration = *seconds; candidate.max_charges = *count;
+    candidate.duration = *seconds;
+    candidate.max_charges = *count;
     candidate.recovery = static_cast<core::RecoveryMode>(recovery->value());
     candidate.retrigger = static_cast<core::RetriggerPolicy>(retrigger->value());
   }
@@ -455,48 +478,60 @@ bool CooldownGroupsDialog::read_fields() {
 }
 void CooldownGroupsDialog::select() {
   const int next = groups->value() - 1;
-  if (!read_fields()) { groups->value(selected_ + 1); return; }
-  selected_ = next; fill_list(); load();
+  if (!read_fields()) {
+    groups->value(selected_ + 1);
+    return;
+  }
+  selected_ = next;
+  fill_list();
+  load();
 }
 void CooldownGroupsDialog::add() {
   if (!read_fields()) return;
   if (source_.cooldowns.empty() || staged_.size() >= core::max_cooldown_groups) {
-    show_error("A group needs a cooldown; the profile permits at most 64 groups."); return;
+    show_error("A group needs a cooldown; the profile permits at most 64 groups.");
+    return;
   }
   std::size_t suffix{1};
   std::string fresh;
-  do { fresh = "group-" + std::to_string(suffix++); }
-  while (std::ranges::find(staged_, fresh, &core::CooldownGroup::id) != staged_.end());
-  staged_.push_back({.id = fresh, .name = "New group",
-      .cooldown_ids = {source_.cooldowns.front().id}, .duration = core::Milliseconds(5000)});
+  do {
+    fresh = "group-" + std::to_string(suffix++);
+  } while (std::ranges::find(staged_, fresh, &core::CooldownGroup::id) != staged_.end());
+  staged_.push_back({.id = fresh,
+                     .name = "New group",
+                     .cooldown_ids = {source_.cooldowns.front().id},
+                     .duration = core::Milliseconds(5000)});
   selected_ = static_cast<int>(staged_.size()) - 1;
-  fill_list(); load();
+  fill_list();
+  load();
 }
 void CooldownGroupsDialog::remove() {
   if (selected_ < 0) return;
   staged_.erase(staged_.begin() + selected_);
   selected_ = staged_.empty() ? -1 : std::min(selected_, static_cast<int>(staged_.size()) - 1);
   clear_error();
-  fill_list(); load();
+  fill_list();
+  load();
 }
 void CooldownGroupsDialog::apply() {
   if (!read_fields()) return;
   if (!session_.has_document() || session_.document().profile().id != source_.id ||
       session_.document().profile().cooldowns != source_.cooldowns ||
       session_.document().profile().cooldown_groups != source_.cooldown_groups) {
-    show_error("The profile changed while this dialog was open. Cancel and reopen it."); return;
+    show_error("The profile changed while this dialog was open. Cancel and reopen it.");
+    return;
   }
   session_.end_text_edit();
   auto candidate = session_.document().profile();
   candidate.cooldown_groups = staged_;
   if (const auto error = core::validate_profile(candidate)) {
-    show_error(cooldown_group_error_text(*error, candidate.cooldown_groups), field_for_error(*error));
+    show_error(cooldown_group_error_text(*error, candidate.cooldown_groups),
+               field_for_error(*error));
     return;
   }
-  if (const auto error = session_.edit([&](auto &profile) {
-        profile.cooldown_groups = staged_;
-      })) {
-    show_error(*error); return;
+  if (const auto error = session_.edit([&](auto &profile) { profile.cooldown_groups = staged_; })) {
+    show_error(*error);
+    return;
   }
   applied = true;
   hide();

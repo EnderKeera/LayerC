@@ -50,8 +50,7 @@ using layerc::platform::OverlayFrame;
 using layerc::platform::OverlayOp;
 using layerc::platform::OverlayOpKind;
 
-[[nodiscard]] layerc::core::AutomationExpression
-literal(AutomationValue value) {
+[[nodiscard]] layerc::core::AutomationExpression literal(AutomationValue value) {
   layerc::core::AutomationExpression expression;
   expression.kind = layerc::core::ExpressionKind::literal;
   expression.literal = std::move(value);
@@ -59,8 +58,7 @@ literal(AutomationValue value) {
 }
 
 [[nodiscard]] ItemPresentation row(std::string item_id, std::string label,
-                                   const OverlayItemKind kind,
-                                   const std::uint32_t color) {
+                                   const OverlayItemKind kind, const std::uint32_t color) {
   ItemPresentation result;
   result.item_id = std::move(item_id);
   result.name = result.item_id;
@@ -70,10 +68,10 @@ literal(AutomationValue value) {
   return result;
 }
 
-[[nodiscard]] OverlayFrame paint_frame(
-    std::vector<ItemPresentation> rows,
-    const layerc::core::PanelStyle style = layerc::core::PanelStyle::bar,
-    const std::uint32_t width = 320, const std::uint32_t height = 48) {
+[[nodiscard]] OverlayFrame
+paint_frame(std::vector<ItemPresentation> rows,
+            const layerc::core::PanelStyle style = layerc::core::PanelStyle::bar,
+            const std::uint32_t width = 320, const std::uint32_t height = 48) {
   OverlayFrame frame;
   frame.target = {20, 30, 800, 600};
   frame.panel.id = "typed";
@@ -90,20 +88,16 @@ literal(AutomationValue value) {
   return frame;
 }
 
-[[nodiscard]] bool has_op(const OverlayDisplayList &list,
-                          const OverlayOpKind kind,
+[[nodiscard]] bool has_op(const OverlayDisplayList &list, const OverlayOpKind kind,
                           const std::uint32_t color) {
-  return std::ranges::any_of(list.ops, [&](const OverlayOp &op) {
-    return op.kind == kind && op.rgb == color;
-  });
+  return std::ranges::any_of(
+      list.ops, [&](const OverlayOp &op) { return op.kind == kind && op.rgb == color; });
 }
 
-[[nodiscard]] const OverlayOp *find_op(const OverlayDisplayList &list,
-                                       const OverlayOpKind kind,
+[[nodiscard]] const OverlayOp *find_op(const OverlayDisplayList &list, const OverlayOpKind kind,
                                        const std::uint32_t color) {
-  const auto found = std::ranges::find_if(list.ops, [&](const OverlayOp &op) {
-    return op.kind == kind && op.rgb == color;
-  });
+  const auto found = std::ranges::find_if(
+      list.ops, [&](const OverlayOp &op) { return op.kind == kind && op.rgb == color; });
   return found == list.ops.end() ? nullptr : &*found;
 }
 
@@ -118,18 +112,18 @@ literal(AutomationValue value) {
   OverlayItem low;
   low.id = "low";
   low.label = "Minimum";
-  low.content = layerc::core::CounterItem{"minimum", std::nullopt,
-                                          layerc::core::CounterDisplay::number};
+  low.content =
+      layerc::core::CounterItem{"minimum", std::nullopt, layerc::core::CounterDisplay::number};
   OverlayItem high;
   high.id = "high";
   high.label = "Maximum";
-  high.content = layerc::core::CounterItem{"maximum", std::nullopt,
-                                           layerc::core::CounterDisplay::number};
+  high.content =
+      layerc::core::CounterItem{"maximum", std::nullopt, layerc::core::CounterDisplay::number};
   OverlayItem missing;
   missing.id = "missing";
   missing.label = "Missing";
-  missing.content = layerc::core::CounterItem{"absent", std::nullopt,
-                                               layerc::core::CounterDisplay::number};
+  missing.content =
+      layerc::core::CounterItem{"absent", std::nullopt, layerc::core::CounterDisplay::number};
   panel.items = std::vector<OverlayItem>{low, high, missing};
   return panel;
 }
@@ -139,90 +133,76 @@ void paint_contracts() {
 
   const auto panel = typed_profile_panel();
   AutomationRuntimeSnapshot values;
-  values.variables.emplace(
-      "minimum", AutomationValue(std::numeric_limits<std::int64_t>::min()));
-  values.variables.emplace(
-      "maximum", AutomationValue(std::numeric_limits<std::int64_t>::max()));
+  values.variables.emplace("minimum", AutomationValue(std::numeric_limits<std::int64_t>::min()));
+  values.variables.emplace("maximum", AutomationValue(std::numeric_limits<std::int64_t>::max()));
   layerc::core::PanelPresentationOverrides overrides;
   overrides.items.push_back({.item_id = "low", .color = 0U});
   const auto presentation = layerc::core::present_panel(
       panel, std::span<const layerc::core::CooldownDefinition>{},
-      std::span<const layerc::core::CooldownState>{}, &values, overrides,
-      TimePoint{});
+      std::span<const layerc::core::CooldownState>{}, &values, overrides, TimePoint{});
   expect(presentation.items.size() == 3,
          "mixed typed rows retain source order including unavailable rows");
   if (presentation.items.size() == 3) {
-    expect(presentation.items[0].label ==
-               "Minimum  -9223372036854775808" &&
+    expect(presentation.items[0].label == "Minimum  -9223372036854775808" &&
                presentation.items[0].value_text == "-9223372036854775808",
            "negative integer-extreme counter text is preserved exactly");
-    expect(presentation.items[1].label ==
-               "Maximum  9223372036854775807" &&
+    expect(presentation.items[1].label == "Maximum  9223372036854775807" &&
                presentation.items[1].value_text == "9223372036854775807",
            "positive integer-extreme counter text is preserved exactly");
-    expect(presentation.items[2].unavailable &&
-               presentation.items[2].value_text == "Unavailable" &&
+    expect(presentation.items[2].unavailable && presentation.items[2].value_text == "Unavailable" &&
                !presentation.items[2].has_progress,
            "missing counter sources remain unavailable without progress");
-    expect(presentation.items[0].color == 0U,
-           "an explicit item accent may be black");
+    expect(presentation.items[0].color == 0U, "an explicit item accent may be black");
   }
 
   OverlayFrame extreme_frame;
   extreme_frame.target = {0, 0, 800, 600};
   extreme_frame.panel = panel;
   for (const auto &item : presentation.items)
-    extreme_frame.bars.push_back(
-        layerc::platform::overlay_bar_from_presentation(item));
-  const auto extreme_list =
-      layerc::platform::build_overlay_display_list(extreme_frame);
-  expect(std::ranges::any_of(extreme_list.ops, [](const OverlayOp &op) {
-           return op.kind == OverlayOpKind::text &&
-                  op.text == "Minimum  -9223372036854775808";
-         }) &&
-             std::ranges::any_of(extreme_list.ops, [](const OverlayOp &op) {
-               return op.kind == OverlayOpKind::text &&
-                      op.text == "Maximum  9223372036854775807";
-             }),
+    extreme_frame.bars.push_back(layerc::platform::overlay_bar_from_presentation(item));
+  const auto extreme_list = layerc::platform::build_overlay_display_list(extreme_frame);
+  expect(std::ranges::any_of(extreme_list.ops,
+                             [](const OverlayOp &op) {
+                               return op.kind == OverlayOpKind::text &&
+                                      op.text == "Minimum  -9223372036854775808";
+                             }) &&
+             std::ranges::any_of(extreme_list.ops,
+                                 [](const OverlayOp &op) {
+                                   return op.kind == OverlayOpKind::text &&
+                                          op.text == "Maximum  9223372036854775807";
+                                 }),
          "the display adapter copies complete integer-extreme row labels");
   expect(!has_op(extreme_list, OverlayOpKind::fill_rect, 0U) &&
              !has_op(extreme_list, OverlayOpKind::fill_rect, panel.bar.fill_color),
          "number-only and unavailable rows fabricate no progress fill");
 
-  auto cooldown = row("cooldown", "Dash  5.0s", OverlayItemKind::cooldown,
-                      0xD04A36U);
+  auto cooldown = row("cooldown", "Dash  5.0s", OverlayItemKind::cooldown, 0xD04A36U);
   cooldown.remaining = 0.5;
   cooldown.ready = false;
-  auto timer = row("timer", "Pulse  2.5s", OverlayItemKind::timer,
-                   0xE56B44U);
+  auto timer = row("timer", "Pulse  2.5s", OverlayItemKind::timer, 0xE56B44U);
   timer.remaining = 0.5;
   timer.ready = false;
   timer.active = true;
-  auto counter = row("pips", "Charge  2/4", OverlayItemKind::counter,
-                     0x38A97CU);
+  auto counter = row("pips", "Charge  2/4", OverlayItemKind::counter, 0x38A97CU);
   counter.has_progress = false;
   counter.pips = 4;
   counter.filled_pips = 2;
-  auto active_indicator = row("power", "Power", OverlayItemKind::indicator,
-                               0U);
+  auto active_indicator = row("power", "Power", OverlayItemKind::indicator, 0U);
   active_indicator.has_progress = false;
   active_indicator.active = true;
   active_indicator.ready = false;
-  auto unavailable_row = row("lost", "Lost  Unavailable",
-                             OverlayItemKind::counter, 0x123456U);
+  auto unavailable_row = row("lost", "Lost  Unavailable", OverlayItemKind::counter, 0x123456U);
   unavailable_row.unavailable = true;
   unavailable_row.has_progress = false;
   unavailable_row.pips = 8;
   unavailable_row.filled_pips = 8;
   const auto mixed = layerc::platform::build_overlay_display_list(
-      paint_frame({cooldown, timer, counter, active_indicator,
-                   unavailable_row}));
+      paint_frame({cooldown, timer, counter, active_indicator, unavailable_row}));
   expect(mixed.ops.size() <= 2 + 5 * 11 &&
              has_op(mixed, OverlayOpKind::fill_rect, cooldown.color) &&
              has_op(mixed, OverlayOpKind::fill_rect, timer.color) &&
              has_op(mixed, OverlayOpKind::fill_rect, 0U) &&
-             !has_op(mixed, OverlayOpKind::fill_rect,
-                     unavailable_row.color),
+             !has_op(mixed, OverlayOpKind::fill_rect, unavailable_row.color),
          "mixed cooldown, timer, counter, indicator and unavailable rows paint by kind");
 
   auto indicator = row("indicator", "Power", OverlayItemKind::indicator, 0U);
@@ -230,27 +210,21 @@ void paint_contracts() {
   indicator.ready = false;
   indicator.flash_on = true;
   indicator.has_progress = false;
-  const auto on = layerc::platform::build_overlay_display_list(
-      paint_frame({indicator}));
+  const auto on = layerc::platform::build_overlay_display_list(paint_frame({indicator}));
   indicator.flash_on = false;
-  const auto off = layerc::platform::build_overlay_display_list(
-      paint_frame({indicator}));
-  expect(on.bounds == off.bounds,
-         "indicator flash phases retain identical overlay bounds");
+  const auto off = layerc::platform::build_overlay_display_list(paint_frame({indicator}));
+  expect(on.bounds == off.bounds, "indicator flash phases retain identical overlay bounds");
   const auto text = [](const OverlayDisplayList &list) -> const OverlayOp * {
-    const auto found = std::ranges::find_if(list.ops, [](const OverlayOp &op) {
-      return op.kind == OverlayOpKind::text;
-    });
+    const auto found = std::ranges::find_if(
+        list.ops, [](const OverlayOp &op) { return op.kind == OverlayOpKind::text; });
     return found == list.ops.end() ? nullptr : &*found;
   };
   const auto *on_text = text(on);
   const auto *off_text = text(off);
-  expect(on_text != nullptr && off_text != nullptr &&
-             on_text->text == "Power" && off_text->text == "Power" &&
-             on_text->rect == off_text->rect,
+  expect(on_text != nullptr && off_text != nullptr && on_text->text == "Power" &&
+             off_text->text == "Power" && on_text->rect == off_text->rect,
          "indicator flash phases preserve label content and geometry");
-  expect(has_op(on, OverlayOpKind::fill_rect, 0U) &&
-             !has_op(off, OverlayOpKind::fill_rect, 0U),
+  expect(has_op(on, OverlayOpKind::fill_rect, 0U) && !has_op(off, OverlayOpKind::fill_rect, 0U),
          "an active indicator paints its black accent only in the on phase");
 
   auto empty_pips = row("empty", "0/4", OverlayItemKind::counter, 0xA13377U);
@@ -258,39 +232,32 @@ void paint_contracts() {
   empty_pips.pips = 4;
   empty_pips.filled_pips = 0;
   const auto pip_frame = paint_frame({empty_pips});
-  const auto pip_area = layerc::core::bar_geometry(
-      pip_frame.panel, 0, 1, 1.0).text;
-  const auto layout = layerc::core::item_pip_layout(
-      pip_frame.panel.style, pip_area, empty_pips.pips);
-  const auto pip_list =
-      layerc::platform::build_overlay_display_list(pip_frame);
-  const auto empty_strokes = static_cast<std::size_t>(std::ranges::count_if(
-      pip_list.ops, [&](const OverlayOp &op) {
-        return op.kind == OverlayOpKind::stroke_rect &&
-               op.rgb == empty_pips.color;
+  const auto pip_area = layerc::core::bar_geometry(pip_frame.panel, 0, 1, 1.0).text;
+  const auto layout =
+      layerc::core::item_pip_layout(pip_frame.panel.style, pip_area, empty_pips.pips);
+  const auto pip_list = layerc::platform::build_overlay_display_list(pip_frame);
+  const auto empty_strokes =
+      static_cast<std::size_t>(std::ranges::count_if(pip_list.ops, [&](const OverlayOp &op) {
+        return op.kind == OverlayOpKind::stroke_rect && op.rgb == empty_pips.color;
       }));
   expect(layout.pips.size() == 4 && empty_strokes == layout.pips.size() &&
              !has_op(pip_list, OverlayOpKind::fill_rect, empty_pips.color),
          "empty pips remain outlines and never fabricate filled values");
 
-  auto clamped_pips = row("clamped", "8/32", OverlayItemKind::counter,
-                          0xA13377U);
+  auto clamped_pips = row("clamped", "8/32", OverlayItemKind::counter, 0xA13377U);
   clamped_pips.has_progress = false;
   clamped_pips.pips = 32;
   clamped_pips.filled_pips = 32;
-  const auto clamped_area = layerc::core::bar_geometry(
-      pip_frame.panel, 0, 1, 1.0).text;
-  expect(layerc::core::item_pip_layout(pip_frame.panel.style, clamped_area,
-                                       clamped_pips.pips).pips.size() ==
-             layerc::core::max_counter_pips,
+  const auto clamped_area = layerc::core::bar_geometry(pip_frame.panel, 0, 1, 1.0).text;
+  expect(layerc::core::item_pip_layout(pip_frame.panel.style, clamped_area, clamped_pips.pips)
+                 .pips.size() == layerc::core::max_counter_pips,
          "pip geometry clamps authored counts to eight");
 
   std::vector<ItemPresentation> full_rows;
   full_rows.reserve(layerc::core::max_overlay_items_per_panel);
-  for (std::size_t index = 0;
-       index < layerc::core::max_overlay_items_per_panel; ++index) {
-    auto item = row("counter-" + std::to_string(index), "Count  4/8",
-                    OverlayItemKind::counter, 0x38A97CU);
+  for (std::size_t index = 0; index < layerc::core::max_overlay_items_per_panel; ++index) {
+    auto item =
+        row("counter-" + std::to_string(index), "Count  4/8", OverlayItemKind::counter, 0x38A97CU);
     item.remaining = 0.5;
     item.has_progress = true;
     item.pips = layerc::core::max_counter_pips;
@@ -298,31 +265,24 @@ void paint_contracts() {
     full_rows.push_back(std::move(item));
   }
   const auto full_frame = paint_frame(std::move(full_rows));
-  const auto full_list =
-      layerc::platform::build_overlay_display_list(full_frame);
-  expect(full_list.ops.size() == 354,
-         "32 rows with eight pips emit exactly 354 operations");
+  const auto full_list = layerc::platform::build_overlay_display_list(full_frame);
+  expect(full_list.ops.size() == 354, "32 rows with eight pips emit exactly 354 operations");
 
   for (const int dpi : {96, 144, 192}) {
     for (const auto &[width, height] :
          {std::pair{std::uint32_t{320}, std::uint32_t{48}},
-          std::pair{layerc::core::min_bar_width,
-                    layerc::core::min_bar_height}}) {
-      auto item = row("geometry", "Count  4/8", OverlayItemKind::counter,
-                      0x38A97CU);
+          std::pair{layerc::core::min_bar_width, layerc::core::min_bar_height}}) {
+      auto item = row("geometry", "Count  4/8", OverlayItemKind::counter, 0x38A97CU);
       item.remaining = 0.5;
       item.pips = 8;
       item.filled_pips = 4;
-      auto frame = paint_frame({item}, layerc::core::PanelStyle::bar, width,
-                               height);
+      auto frame = paint_frame({item}, layerc::core::PanelStyle::bar, width, height);
       frame.dpi = dpi;
-      const auto list =
-          layerc::platform::build_overlay_display_list(frame);
-      expect(list.ops.size() <= 354,
-             "typed geometry remains within the 354-operation cap");
+      const auto list = layerc::platform::build_overlay_display_list(frame);
+      expect(list.ops.size() <= 354, "typed geometry remains within the 354-operation cap");
       for (const auto &op : list.ops)
-        expect(op.rect.width > 0 && op.rect.height > 0 && op.rect.x >= 0 &&
-                   op.rect.y >= 0 && op.rect.x + op.rect.width <= list.bounds.width &&
+        expect(op.rect.width > 0 && op.rect.height > 0 && op.rect.x >= 0 && op.rect.y >= 0 &&
+                   op.rect.x + op.rect.width <= list.bounds.width &&
                    op.rect.y + op.rect.height <= list.bounds.height,
                "paint primitives stay positive and inside list bounds");
     }
@@ -340,15 +300,11 @@ public:
     frames.push_back({std::string(key), frame});
     return !fail_show;
   }
-  void hide(std::string_view key) noexcept override {
-    hidden.emplace_back(key);
-  }
+  void hide(std::string_view key) noexcept override { hidden.emplace_back(key); }
   void retain(std::span<const std::string> keys) noexcept override {
     retained.emplace_back(keys.begin(), keys.end());
   }
-  [[nodiscard]] std::vector<std::string> unavailable() const override {
-    return {};
-  }
+  [[nodiscard]] std::vector<std::string> unavailable() const override { return {}; }
 
   bool fail_show{};
   std::vector<CapturedFrame> frames;
@@ -356,8 +312,7 @@ public:
   std::vector<std::vector<std::string>> retained;
 };
 
-[[nodiscard]] layerc::platform::WindowScan scan_for(
-    const std::uint64_t window = 42) {
+[[nodiscard]] layerc::platform::WindowScan scan_for(const std::uint64_t window = 42) {
   layerc::platform::WindowScan scan;
   scan.authoritative = true;
   scan.active = window;
@@ -382,7 +337,7 @@ public:
 }
 
 [[nodiscard]] AutomationProfile counter_defaults(const std::string_view id,
-                                                  const std::int64_t count) {
+                                                 const std::int64_t count) {
   AutomationProfile profile;
   profile.profile_id = id;
   profile.variables.push_back({.id = "count",
@@ -391,32 +346,29 @@ public:
   return profile;
 }
 
-void start_service(layerc::daemon::OverlayService &service,
-                   CaptureBackend &backend,
+void start_service(layerc::daemon::OverlayService &service, CaptureBackend &backend,
                    std::span<layerc::daemon::InputSession> sessions,
                    const layerc::platform::WindowScan &scan) {
   service.use_backend(&backend);
   service.refresh(sessions, scan, {});
   layerc::runtime::CapabilityDemand demand;
   demand.set(layerc::runtime::Capability::overlay, 1);
-  layerc::test::expect(
-      service.reconcile(demand).status ==
-          layerc::runtime::ServiceReconcileStatus::ok,
-      "a demanded capture backend reconciles");
+  layerc::test::expect(service.reconcile(demand).status ==
+                           layerc::runtime::ServiceReconcileStatus::ok,
+                       "a demanded capture backend reconciles");
 }
 
-[[nodiscard]] const ItemPresentation *find_item(
-    const OverlayFrame &frame, const std::string_view item_id) {
+[[nodiscard]] const ItemPresentation *find_item(const OverlayFrame &frame,
+                                                const std::string_view item_id) {
   const auto found = std::ranges::find_if(frame.bars, [&](const OverlayBar &bar) {
     return bar.presentation && bar.presentation->item_id == item_id;
   });
   return found == frame.bars.end() ? nullptr : &*found->presentation;
 }
 
-[[nodiscard]] AutomationAction item_override(
-    std::string item_id, std::string name, std::string property,
-    AutomationValue value, const std::optional<layerc::core::Milliseconds> expiry =
-                               std::nullopt) {
+[[nodiscard]] AutomationAction
+item_override(std::string item_id, std::string name, std::string property, AutomationValue value,
+              const std::optional<layerc::core::Milliseconds> expiry = std::nullopt) {
   AutomationAction action;
   action.kind = AutomationActionKind::set_overlay_override;
   action.target = "main";
@@ -424,8 +376,7 @@ void start_service(layerc::daemon::OverlayService &service,
   action.property = std::move(property);
   action.item_id = std::move(item_id);
   action.value = literal(std::move(value));
-  if (expiry)
-    action.secondary = literal(AutomationValue(layerc::core::DurationValue{*expiry}));
+  if (expiry) action.secondary = literal(AutomationValue(layerc::core::DurationValue{*expiry}));
   return action;
 }
 
@@ -438,8 +389,7 @@ void start_service(layerc::daemon::OverlayService &service,
   AutomationAction create_timer;
   create_timer.kind = AutomationActionKind::create_timer;
   create_timer.target = "pulse";
-  create_timer.value = literal(
-      AutomationValue(layerc::core::DurationValue{5000ms}));
+  create_timer.value = literal(AutomationValue(layerc::core::DurationValue{5000ms}));
 
   layerc::core::AutomationRule startup;
   startup.id = "startup";
@@ -453,10 +403,8 @@ void start_service(layerc::daemon::OverlayService &service,
   const auto expiry = std::optional{500ms};
   override_rule.actions = {
       item_override("count", "emphasis", "visible", AutomationValue(true), expiry),
-      item_override("count", "emphasis", "text",
-                    AutomationValue(std::string("Boosted")), expiry),
-      item_override("count", "emphasis", "color",
-                    AutomationValue(std::int64_t{0}), expiry),
+      item_override("count", "emphasis", "text", AutomationValue(std::string("Boosted")), expiry),
+      item_override("count", "emphasis", "color", AutomationValue(std::int64_t{0}), expiry),
       item_override("pulse", "emphasis", "visible", AutomationValue(false), expiry)};
 
   AutomationAction clear;
@@ -475,8 +423,7 @@ void start_service(layerc::daemon::OverlayService &service,
   return profile;
 }
 
-[[nodiscard]] AutomationEvent input_event(const AutomationEventKind kind,
-                                          const TimePoint at,
+[[nodiscard]] AutomationEvent input_event(const AutomationEventKind kind, const TimePoint at,
                                           const std::string_view source) {
   return {.kind = kind,
           .timestamp = at,
@@ -495,14 +442,12 @@ void service_contracts() {
   panel.items->front().id = "count";
   panel.items->front().label = "Count";
   panel.items->front().content =
-      layerc::core::CounterItem{"count", 10.0,
-                                layerc::core::CounterDisplay::number};
+      layerc::core::CounterItem{"count", 10.0, layerc::core::CounterDisplay::number};
   auto base = game_profile("defaults", panel);
   auto declared = counter_defaults(base.id, 5);
   layerc::daemon::ConfiguredProfile bundle;
   bundle.source = {.path = temp.path() / "defaults.json", .profile = base};
-  bundle.presentation_defaults =
-      layerc::core::automation_default_snapshot(declared);
+  bundle.presentation_defaults = layerc::core::automation_default_snapshot(declared);
   std::vector<layerc::daemon::InputSession> sessions;
   sessions.emplace_back(bundle, 42, persistence);
   sessions.back().active = true;
@@ -524,38 +469,33 @@ void service_contracts() {
 
   sessions.front().presentation_defaults.reset();
   service.render(sessions, now + 1ms);
-  const auto *unavailable = backend.frames.empty()
-      ? nullptr : find_item(backend.frames.back().frame, "count");
+  const auto *unavailable =
+      backend.frames.empty() ? nullptr : find_item(backend.frames.back().frame, "count");
   expect(unavailable != nullptr && unavailable->unavailable &&
              unavailable->label == "Count  Unavailable",
          "a null defaults snapshot leaves automation-bound items unavailable");
   expect(!service.next_render_deadline(now + 1ms).has_value(),
          "an unavailable static provider has no periodic deadline");
 
-  sessions.front().presentation_defaults =
-      layerc::core::automation_default_snapshot(declared);
-  sessions.front().presentation_defaults->variables["count"] =
-      AutomationValue(std::int64_t{0});
+  sessions.front().presentation_defaults = layerc::core::automation_default_snapshot(declared);
+  sessions.front().presentation_defaults->variables["count"] = AutomationValue(std::int64_t{0});
   service.render(sessions, now + 2ms);
   expect(!backend.hidden.empty() && !service.next_render_deadline(now + 2ms),
          "a hidden ready provider hides without polling");
 
-  sessions.front().presentation_defaults->variables["count"] =
-      AutomationValue(std::int64_t{5});
+  sessions.front().presentation_defaults->variables["count"] = AutomationValue(std::int64_t{5});
   backend.fail_show = true;
   service.render(sessions, now + 3ms);
   const auto retry = service.next_render_deadline(now + 3ms);
-  expect(retry.has_value() && *retry == now + 3ms +
-                                         layerc::daemon::overlay_repaint_interval,
+  expect(retry.has_value() && *retry == now + 3ms + layerc::daemon::overlay_repaint_interval,
          "a failed demanded show retries after 100 ms");
   backend.fail_show = false;
   service.render(sessions, now + 3ms + layerc::daemon::overlay_repaint_interval);
-  expect(service.window_count() == 1 &&
-             !service.next_render_deadline(now + 103ms).has_value(),
+  expect(service.window_count() == 1 && !service.next_render_deadline(now + 103ms).has_value(),
          "a recovered static provider disarms its retry and polling deadlines");
   service.quiesce();
-  expect(!service.next_render_deadline(now + 103ms).has_value() &&
-             !backend.retained.empty() && backend.retained.back().empty(),
+  expect(!service.next_render_deadline(now + 103ms).has_value() && !backend.retained.empty() &&
+             backend.retained.back().empty(),
          "quiesce releases surfaces and disarms every deadline");
 
   const auto make_flash_deadline = [&](const double flash_hz,
@@ -578,10 +518,8 @@ void service_contracts() {
     defaults.variables.front().type = AutomationValueType::boolean;
     defaults.variables.front().default_value = AutomationValue(true);
     layerc::daemon::ConfiguredProfile flash_bundle;
-    flash_bundle.source = {.path = flash_temp.path() / "flash.json",
-                           .profile = flash_base};
-    flash_bundle.presentation_defaults =
-        layerc::core::automation_default_snapshot(defaults);
+    flash_bundle.source = {.path = flash_temp.path() / "flash.json", .profile = flash_base};
+    flash_bundle.presentation_defaults = layerc::core::automation_default_snapshot(defaults);
     std::vector<layerc::daemon::InputSession> flash_sessions;
     flash_sessions.emplace_back(flash_bundle, 42, flash_persistence);
     flash_sessions.back().active = true;
@@ -592,15 +530,11 @@ void service_contracts() {
     start_service(flash_service, flash_backend, flash_sessions, scan);
     flash_service.render(flash_sessions, phase_start);
     const auto deadline = flash_service.next_render_deadline(phase_start);
-    expect(deadline.has_value() && *deadline == phase_start + expected,
-           label);
+    expect(deadline.has_value() && *deadline == phase_start + expected, label);
   };
-  make_flash_deadline(0.5, 1000ms,
-                      "0.5 Hz indicators schedule their exact 1000 ms edge");
-  make_flash_deadline(3.0, 167ms,
-                      "3 Hz indicators schedule their exact 167 ms edge");
-  make_flash_deadline(4.0, 167ms,
-                      "4 Hz indicators are capped at the 3 Hz 167 ms edge");
+  make_flash_deadline(0.5, 1000ms, "0.5 Hz indicators schedule their exact 1000 ms edge");
+  make_flash_deadline(3.0, 167ms, "3 Hz indicators schedule their exact 167 ms edge");
+  make_flash_deadline(4.0, 167ms, "4 Hz indicators are capped at the 3 Hz 167 ms edge");
 
   layerc::test::TempDirectory live_temp{"layerc-typed-overlay-live"};
   layerc::platform::AutomationPersistence live_persistence;
@@ -609,8 +543,7 @@ void service_contracts() {
   OverlayItem count;
   count.id = "count";
   count.label = "Count";
-  count.content = layerc::core::CounterItem{"count", 10.0,
-                                            layerc::core::CounterDisplay::number};
+  count.content = layerc::core::CounterItem{"count", 10.0, layerc::core::CounterDisplay::number};
   OverlayItem pulse;
   pulse.id = "pulse";
   pulse.label = "Pulse";
@@ -623,20 +556,15 @@ void service_contracts() {
   live_panel.items->push_back(pulse);
   live_panel.items->push_back(active);
   auto live_base = game_profile("live", live_panel);
-  live_base.cooldowns.push_back({.id = "dash",
-                                 .name = "Dash",
-                                 .duration = 60s,
-                                 .active_duration = 5s});
+  live_base.cooldowns.push_back(
+      {.id = "dash", .name = "Dash", .duration = 60s, .active_duration = 5s});
   auto automation = live_automation(live_base.id);
   layerc::daemon::ConfiguredProfile live_bundle;
-  live_bundle.source = {.path = live_temp.path() / "live.json",
-                        .profile = live_base};
-  auto &automation_sidecar =
-      live_bundle.modules.get<layerc::core::AutomationModule>();
+  live_bundle.source = {.path = live_temp.path() / "live.json", .profile = live_base};
+  auto &automation_sidecar = live_bundle.modules.get<layerc::core::AutomationModule>();
   automation_sidecar.profile = automation;
   automation_sidecar.state = layerc::platform::ModuleSidecarState::valid;
-  live_bundle.presentation_defaults =
-      layerc::core::automation_default_snapshot(automation);
+  live_bundle.presentation_defaults = layerc::core::automation_default_snapshot(automation);
   std::vector<layerc::daemon::InputSession> live_sessions;
   live_sessions.emplace_back(live_bundle, 42, live_persistence);
   live_sessions.back().active = true;
@@ -652,9 +580,8 @@ void service_contracts() {
   const auto *live_count = find_item(live_backend.frames.back().frame, "count");
   const auto *live_pulse = find_item(live_backend.frames.back().frame, "pulse");
   const auto *live_active = find_item(live_backend.frames.back().frame, "active");
-  expect(live_count != nullptr && live_count->label == "Count  7/10" &&
-             live_pulse != nullptr && live_pulse->active &&
-             live_active != nullptr && live_active->active,
+  expect(live_count != nullptr && live_count->label == "Count  7/10" && live_pulse != nullptr &&
+             live_pulse->active && live_active != nullptr && live_active->active,
          "live variable, automation timer and cooldown active timer reach frames");
   const auto active_deadline = live_service.next_render_deadline(live_now);
   expect(active_deadline.has_value() &&
@@ -663,15 +590,13 @@ void service_contracts() {
 
   const auto press_at = live_now + 10ms;
   expect(live_sessions.front().automation.process(
-             input_event(AutomationEventKind::input_pressed, press_at,
-                         "keyboard:1")),
+             input_event(AutomationEventKind::input_pressed, press_at, "keyboard:1")),
          "item-scoped override actions commit to the live snapshot");
   live_service.render(live_sessions, press_at);
   const auto &overridden_frame = live_backend.frames.back().frame;
   const auto *overridden_count = find_item(overridden_frame, "count");
   expect(overridden_count != nullptr && overridden_count->label == "Boosted" &&
-             overridden_count->color == 0U &&
-             find_item(overridden_frame, "pulse") == nullptr,
+             overridden_count->color == 0U && find_item(overridden_frame, "pulse") == nullptr,
          "visible, text and black-color item overrides reach the immutable frame");
 
   const auto expired_at = press_at + 600ms;
@@ -686,12 +611,10 @@ void service_contracts() {
 
   const auto clear_press_at = expired_at + 1ms;
   (void)live_sessions.front().automation.process(
-      input_event(AutomationEventKind::input_pressed, clear_press_at,
-                  "keyboard:1"));
+      input_event(AutomationEventKind::input_pressed, clear_press_at, "keyboard:1"));
   const auto clear_at = clear_press_at + 1ms;
   (void)live_sessions.front().automation.process(
-      input_event(AutomationEventKind::input_released, clear_at,
-                  "keyboard:1"));
+      input_event(AutomationEventKind::input_released, clear_at, "keyboard:1"));
   live_service.render(live_sessions, clear_at);
   const auto &cleared_frame = live_backend.frames.back().frame;
   const auto *cleared_count = find_item(cleared_frame, "count");
@@ -713,8 +636,7 @@ void registry_epoch_contracts() {
   panel.name = "Main";
   profile.panels.push_back(panel);
   const auto path = temp.path() / "profile.json";
-  const layerc::platform::StoredProfile initial{.path = path,
-                                                .profile = profile};
+  const layerc::platform::StoredProfile initial{.path = path, .profile = profile};
   layerc::daemon::SessionRegistry registry;
   registry.configure(std::span{&initial, 1});
   const auto scan = scan_for(42);
@@ -725,8 +647,7 @@ void registry_epoch_contracts() {
          "a newly admitted registry session uses its supplied monotonic epoch");
 
   profile.name = "Reloaded Profile";
-  const layerc::platform::StoredProfile replacement{.path = path,
-                                                     .profile = profile};
+  const layerc::platform::StoredProfile replacement{.path = path, .profile = profile};
   registry.configure(std::span{&replacement, 1});
   const auto second_now = first_now + 5s;
   registry.refresh(scan, second_now);
@@ -740,14 +661,12 @@ void registry_epoch_contracts() {
   moved_scan.windows.push_back(std::move(old_window));
   const auto third_now = second_now + 5s;
   registry.refresh(moved_scan, third_now);
-  expect(registry.session_count() == 1 &&
-             registry.sessions().front().window == 99 &&
+  expect(registry.session_count() == 1 && registry.sessions().front().window == 99 &&
              registry.sessions().front().presentation_epoch == third_now,
          "a different target receives a new injected presentation epoch");
 }
 
-[[nodiscard]] unsigned long allocate_pixel(Display *raw,
-                                           const std::uint32_t rgb) {
+[[nodiscard]] unsigned long allocate_pixel(Display *raw, const std::uint32_t rgb) {
   XColor color{};
   color.red = static_cast<unsigned short>(((rgb >> 16U) & 0xFFU) * 257U);
   color.green = static_cast<unsigned short>(((rgb >> 8U) & 0xFFU) * 257U);
@@ -759,8 +678,7 @@ void registry_epoch_contracts() {
 }
 
 [[nodiscard]] OverlayFrame x11_pixel_frame() {
-  auto timer = row("timer", "Timer  2.5s", OverlayItemKind::timer,
-                   0xE56B44U);
+  auto timer = row("timer", "Timer  2.5s", OverlayItemKind::timer, 0xE56B44U);
   timer.remaining = 0.5;
   timer.ready = false;
   timer.active = true;
@@ -770,14 +688,12 @@ void registry_epoch_contracts() {
   counter.ready = false;
   counter.pips = 4;
   counter.filled_pips = 2;
-  auto indicator = row("indicator", "Power", OverlayItemKind::indicator,
-                       0x39B86BU);
+  auto indicator = row("indicator", "Power", OverlayItemKind::indicator, 0x39B86BU);
   indicator.has_progress = false;
   indicator.active = true;
   indicator.ready = false;
   indicator.flash_on = true;
-  auto frame = paint_frame({timer, counter, indicator},
-                           layerc::core::PanelStyle::bar, 360, 48);
+  auto frame = paint_frame({timer, counter, indicator}, layerc::core::PanelStyle::bar, 360, 48);
   frame.target = {20, 20, 800, 600};
   frame.panel.bar.show_text = true;
   return frame;
@@ -790,41 +706,35 @@ void check_typed_x11_pixels() {
   if (!expect(display.has_value(), "X11 display opens for typed paint")) return;
   auto *raw = reinterpret_cast<Display *>(display->raw());
   auto surface = layerc::platform::X11OverlayWindow::create(*display, error);
-  if (!expect(surface.has_value(), "typed X11 surface has verified Shape input"))
-    return;
+  if (!expect(surface.has_value(), "typed X11 surface has verified Shape input")) return;
 
   auto frame = x11_pixel_frame();
-  const auto first_list =
-      layerc::platform::build_overlay_display_list(frame);
+  const auto first_list = layerc::platform::build_overlay_display_list(frame);
   const auto timer_fill = find_op(first_list, OverlayOpKind::fill_rect, 0xE56B44U);
   expect(timer_fill != nullptr, "active typed timer has a color-resolved fill op");
   const auto geometry = layerc::core::panel_geometry(frame.panel, frame.bars.size());
   const auto pip_layout = layerc::core::item_pip_layout(
-      frame.panel.style,
-      layerc::core::bar_geometry(frame.panel, 1, frame.bars.size(), 1.0).text,
+      frame.panel.style, layerc::core::bar_geometry(frame.panel, 1, frame.bars.size(), 1.0).text,
       4);
-  expect(pip_layout.pips.size() == 4,
-         "the X11 counter frame resolves four pips");
+  expect(pip_layout.pips.size() == 4, "the X11 counter frame resolves four pips");
   const auto xid = surface->window();
   expect(surface->update(frame), "typed timer/counter/indicator frame paints");
   expect(surface->window() == xid && surface->input_rectangle_count() == 0,
          "typed updates preserve XID and the empty input Shape");
 
   XSync(raw, False);
-  XImage *image = XGetImage(raw, static_cast<::Window>(xid), 0, 0,
-                            static_cast<unsigned int>(first_list.bounds.width),
-                            static_cast<unsigned int>(first_list.bounds.height),
-                            AllPlanes, ZPixmap);
+  XImage *image = XGetImage(
+      raw, static_cast<::Window>(xid), 0, 0, static_cast<unsigned int>(first_list.bounds.width),
+      static_cast<unsigned int>(first_list.bounds.height), AllPlanes, ZPixmap);
   expect(image != nullptr, "typed paint pixels can be read back");
   if (image != nullptr) {
     const auto timer_pixel = allocate_pixel(raw, 0xE56B44U);
     const auto background_pixel = allocate_pixel(raw, frame.panel.bar.background_color);
-    const int timer_sample_x = timer_fill != nullptr
-        ? timer_fill->rect.x + std::max(1, timer_fill->rect.width / 4) : 0;
-    const int timer_sample_y = timer_fill != nullptr
-        ? timer_fill->rect.y + timer_fill->rect.height / 2 : 0;
-    expect(timer_fill != nullptr &&
-               XGetPixel(image, timer_sample_x, timer_sample_y) == timer_pixel,
+    const int timer_sample_x =
+        timer_fill != nullptr ? timer_fill->rect.x + std::max(1, timer_fill->rect.width / 4) : 0;
+    const int timer_sample_y =
+        timer_fill != nullptr ? timer_fill->rect.y + timer_fill->rect.height / 2 : 0;
+    expect(timer_fill != nullptr && XGetPixel(image, timer_sample_x, timer_sample_y) == timer_pixel,
            "active timer fill pixels use its resolved color");
     const auto &timer_outline = geometry.items.front();
     const int empty_x = timer_outline.right - 4;
@@ -834,14 +744,12 @@ void check_typed_x11_pixels() {
     if (pip_layout.pips.size() == 4) {
       const auto &filled = pip_layout.pips.front();
       const auto &empty = pip_layout.pips[2];
-      expect(XGetPixel(image, filled.left + filled.width() / 2,
-                       filled.top + filled.height() / 2) ==
+      expect(XGetPixel(image, filled.left + filled.width() / 2, filled.top + filled.height() / 2) ==
                  BlackPixel(raw, DefaultScreen(raw)),
              "a filled black counter pip resolves to black pixels");
-      expect(XGetPixel(image, empty.left, empty.top) ==
-                     BlackPixel(raw, DefaultScreen(raw)) &&
-                 XGetPixel(image, empty.left + empty.width() / 2,
-                           empty.top + empty.height() / 2) == background_pixel,
+      expect(XGetPixel(image, empty.left, empty.top) == BlackPixel(raw, DefaultScreen(raw)) &&
+                 XGetPixel(image, empty.left + empty.width() / 2, empty.top + empty.height() / 2) ==
+                     background_pixel,
              "an empty counter pip is a black outline, not a filled value");
     }
     const auto &indicator_rect = geometry.items[2];
@@ -862,18 +770,21 @@ void check_typed_x11_pixels() {
   counter.filled_pips = 3;
   auto &indicator = *changed.bars[2].presentation;
   indicator.flash_on = false;
-  const auto changed_list =
-      layerc::platform::build_overlay_display_list(changed);
-  expect(std::ranges::any_of(changed_list.ops, [](const OverlayOp &op) {
-           return op.kind == OverlayOpKind::text && op.text == "Timer  1.2s";
-         }) && std::ranges::any_of(changed_list.ops, [](const OverlayOp &op) {
-           return op.kind == OverlayOpKind::text && op.text == "Count  3/4";
-         }),
+  const auto changed_list = layerc::platform::build_overlay_display_list(changed);
+  expect(std::ranges::any_of(changed_list.ops,
+                             [](const OverlayOp &op) {
+                               return op.kind == OverlayOpKind::text && op.text == "Timer  1.2s";
+                             }) &&
+             std::ranges::any_of(changed_list.ops,
+                                 [](const OverlayOp &op) {
+                                   return op.kind == OverlayOpKind::text && op.text == "Count  3/4";
+                                 }),
          "updated typed labels come from the resolved presentation");
   expect(changed_list.bounds == first_list.bounds &&
-             std::ranges::any_of(changed_list.ops, [](const OverlayOp &op) {
-               return op.kind == OverlayOpKind::text && op.text == "Power";
-             }),
+             std::ranges::any_of(changed_list.ops,
+                                 [](const OverlayOp &op) {
+                                   return op.kind == OverlayOpKind::text && op.text == "Power";
+                                 }),
          "indicator phase updates preserve bounds and label");
   expect(!has_op(changed_list, OverlayOpKind::fill_rect, 0x39B86BU),
          "the indicator off phase removes only its accent fill");
@@ -883,27 +794,23 @@ void check_typed_x11_pixels() {
   XSync(raw, False);
   image = XGetImage(raw, static_cast<::Window>(xid), 0, 0,
                     static_cast<unsigned int>(changed_list.bounds.width),
-                    static_cast<unsigned int>(changed_list.bounds.height),
-                    AllPlanes, ZPixmap);
+                    static_cast<unsigned int>(changed_list.bounds.height), AllPlanes, ZPixmap);
   expect(image != nullptr, "updated typed paint pixels can be read back");
   if (image != nullptr) {
-    const int shorter_fill_x = timer_fill != nullptr
-        ? timer_fill->rect.x + 120 : 0;
-    const int shorter_fill_y = timer_fill != nullptr
-        ? timer_fill->rect.y + timer_fill->rect.height / 2 : 0;
+    const int shorter_fill_x = timer_fill != nullptr ? timer_fill->rect.x + 120 : 0;
+    const int shorter_fill_y =
+        timer_fill != nullptr ? timer_fill->rect.y + timer_fill->rect.height / 2 : 0;
     const auto background_pixel = allocate_pixel(raw, changed.panel.bar.background_color);
     expect(timer_fill != nullptr &&
                XGetPixel(image, shorter_fill_x, shorter_fill_y) == background_pixel,
            "a timer value update shrinks its painted progress region");
     const auto &third_pip = pip_layout.pips[2];
     expect(XGetPixel(image, third_pip.left + third_pip.width() / 2,
-                     third_pip.top + third_pip.height() / 2) ==
-               BlackPixel(raw, DefaultScreen(raw)),
+                     third_pip.top + third_pip.height() / 2) == BlackPixel(raw, DefaultScreen(raw)),
            "a counter value update fills the next pip");
     const auto &indicator_rect = geometry.items[2];
     expect(XGetPixel(image, indicator_rect.left + 5,
-                     indicator_rect.top + indicator_rect.height() / 2) ==
-               background_pixel,
+                     indicator_rect.top + indicator_rect.height() / 2) == background_pixel,
            "an indicator off phase leaves the accent area unfilled");
     XDestroyImage(image);
   }
@@ -918,19 +825,19 @@ void check_exposure_dispatch(const bool with_input) {
   if (with_input &&
       !expect(provider.open_input(error), "XI2 passive input opens for exposure path"))
     return;
-  auto *backend = static_cast<layerc::daemon::X11OverlayBackend *>(
-      provider.overlay());
+  auto *backend = static_cast<layerc::daemon::X11OverlayBackend *>(provider.overlay());
   if (!expect(backend != nullptr, "X11 provider exposes its overlay backend")) return;
 
   auto frame = paint_frame({[] {
-    auto item = row("count", "Count  2/4", OverlayItemKind::counter, 0U);
-    item.has_progress = false;
-    item.active = true;
-    item.ready = false;
-    item.pips = 4;
-    item.filled_pips = 2;
-    return item;
-  }()}, layerc::core::PanelStyle::bar, 260, 48);
+                             auto item = row("count", "Count  2/4", OverlayItemKind::counter, 0U);
+                             item.has_progress = false;
+                             item.active = true;
+                             item.ready = false;
+                             item.pips = 4;
+                             item.filled_pips = 2;
+                             return item;
+                           }()},
+                           layerc::core::PanelStyle::bar, 260, 48);
   frame.panel.bar.background_color = 0x272D35U;
   frame.target = {10, 10, 500, 400};
   const std::string key = with_input ? "static-input" : "static-closed";
@@ -946,13 +853,11 @@ void check_exposure_dispatch(const bool with_input) {
   XEvent synthetic{};
   synthetic.type = Expose;
   synthetic.xexpose.window = xid;
-  expect(!provider.tracker().observe(synthetic) &&
-             provider.tracker().take_overlay_exposed() &&
+  expect(!provider.tracker().observe(synthetic) && provider.tracker().take_overlay_exposed() &&
              !provider.tracker().take_overlay_exposed(),
          "an ignored overlay Expose requests repaint once without discovery");
   synthetic.xexpose.window = DefaultRootWindow(raw);
-  expect(!provider.tracker().observe(synthetic) &&
-             !provider.tracker().take_overlay_exposed(),
+  expect(!provider.tracker().observe(synthetic) && !provider.tracker().take_overlay_exposed(),
          "a foreign Expose never requests overlay repaint");
 
   XWindowAttributes attributes{};
@@ -962,14 +867,13 @@ void check_exposure_dispatch(const bool with_input) {
              static_cast<unsigned int>(attributes.height), True);
   XSync(raw, False);
   const auto exposed = provider.dispatch_pending();
-  expect(exposed.repaint_requested && exposed.events.empty() &&
-             !exposed.windows_changed && !exposed.devices_changed,
-         with_input
-             ? "input-open dispatch carries only a repaint request"
-             : "input-closed dispatch carries only a repaint request");
+  expect(exposed.repaint_requested && exposed.events.empty() && !exposed.windows_changed &&
+             !exposed.devices_changed,
+         with_input ? "input-open dispatch carries only a repaint request"
+                    : "input-closed dispatch carries only a repaint request");
   const auto drained = provider.dispatch_pending();
-  expect(!drained.repaint_requested && drained.events.empty() &&
-             !drained.windows_changed && !drained.devices_changed,
+  expect(!drained.repaint_requested && drained.events.empty() && !drained.windows_changed &&
+             !drained.devices_changed,
          "a second drained exposure pass has no repaint or other work");
 
   expect(backend->show(key, frame), "the same static frame repaints after exposure");
@@ -978,20 +882,16 @@ void check_exposure_dispatch(const bool with_input) {
          "exposure repaint preserves the owned window XID");
   int shape_count = -1;
   int shape_order = 0;
-  XRectangle *shapes = XShapeGetRectangles(raw, xid, ShapeInput,
-                                           &shape_count, &shape_order);
+  XRectangle *shapes = XShapeGetRectangles(raw, xid, ShapeInput, &shape_count, &shape_order);
   if (shapes != nullptr) XFree(shapes);
-  expect(shape_count == 0,
-         "exposure repaint preserves the verified empty input Shape");
+  expect(shape_count == 0, "exposure repaint preserves the verified empty input Shape");
 
   const auto list = layerc::platform::build_overlay_display_list(frame);
   const auto area = layerc::core::bar_geometry(frame.panel, 0, 1, 1.0).text;
   const auto pips = layerc::core::item_pip_layout(frame.panel.style, area, 4);
   XSync(raw, False);
-  XImage *image = XGetImage(raw, xid, 0, 0,
-                            static_cast<unsigned int>(list.bounds.width),
-                            static_cast<unsigned int>(list.bounds.height),
-                            AllPlanes, ZPixmap);
+  XImage *image = XGetImage(raw, xid, 0, 0, static_cast<unsigned int>(list.bounds.width),
+                            static_cast<unsigned int>(list.bounds.height), AllPlanes, ZPixmap);
   expect(image != nullptr, "exposure repaint pixels can be read back");
   if (image != nullptr && pips.pips.size() == 4) {
     expect(XGetPixel(image, pips.pips.front().left + pips.pips.front().width() / 2,

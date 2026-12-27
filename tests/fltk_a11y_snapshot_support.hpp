@@ -34,32 +34,27 @@ inline const a11y::Node *find(a11y::FltkTree &tree, const a11y::Snapshot &snapsh
   for (const auto &[id, node] : snapshot.nodes) {
     (void)node;
     const auto target = tree.target(id);
-    if (!target || target->widget != &widget || target->kind != kind ||
-        target->index != index)
+    if (!target || target->widget != &widget || target->kind != kind || target->index != index)
       continue;
     if (const auto *found = lookup(snapshot, id)) return found;
   }
   return nullptr;
 }
 
-inline const a11y::Node *child(const a11y::Snapshot &snapshot,
-                               const a11y::Node &parent, const std::size_t index) {
-  return index < parent.children.size() ? lookup(snapshot, parent.children[index])
-                                        : nullptr;
+inline const a11y::Node *child(const a11y::Snapshot &snapshot, const a11y::Node &parent,
+                               const std::size_t index) {
+  return index < parent.children.size() ? lookup(snapshot, parent.children[index]) : nullptr;
 }
 
 inline Bounds bounds(const a11y::Node *node) {
-  return node ? Bounds{node->bounds.left, node->bounds.top, node->bounds.width,
-                       node->bounds.height}
+  return node ? Bounds{node->bounds.left, node->bounds.top, node->bounds.width, node->bounds.height}
               : Bounds{};
 }
 
 inline bool showing(const a11y::Node *node) { return node && node->states.showing; }
 inline bool focused(const a11y::Node *node) { return node && node->states.focused; }
 inline bool selected(const a11y::Node *node) { return node && node->states.selected; }
-inline bool enabled(const a11y::Node *node) {
-  return node && !node->states.disabled;
-}
+inline bool enabled(const a11y::Node *node) { return node && !node->states.disabled; }
 
 // Runs the node's own action the way a screen reader would.
 inline bool activate(a11y::FltkTree &tree, const a11y::Node *node) {

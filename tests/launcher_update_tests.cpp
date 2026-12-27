@@ -48,17 +48,16 @@ public:
       return std::find(paths.begin(), paths.end(), path) != paths.end();
     };
     return contains(flushed_directories, staging) &&
-           std::all_of(required_files.begin(), required_files.end(),
-                       [&](const auto &path) {
-                         return contains(flushed_files, path) &&
-                                contains(flushed_directories, path.parent_path());
-                       });
+           std::all_of(required_files.begin(), required_files.end(), [&](const auto &path) {
+             return contains(flushed_files, path) &&
+                    contains(flushed_directories, path.parent_path());
+           });
   }
 
   bool ready_for_activation() const {
     return payload_flushed() && payload_published &&
-           std::find(flushed_directories.begin(), flushed_directories.end(),
-                     destination) != flushed_directories.end();
+           std::find(flushed_directories.begin(), flushed_directories.end(), destination) !=
+               flushed_directories.end();
   }
 
   bool flush_file(const fs::path &path) override {
@@ -70,31 +69,27 @@ public:
 
   bool flush_directory(const fs::path &path) override {
     events.push_back("directory:" + path.lexically_relative(root).generic_string());
-    if (path == failed_directory || !UpdateDurability::flush_directory(path))
-      return false;
+    if (path == failed_directory || !UpdateDurability::flush_directory(path)) return false;
     flushed_directories.push_back(path);
     return true;
   }
 
-  platform::DurablePublishOutcome publish_directory(
-      const fs::path &from, const fs::path &to) override {
+  platform::DurablePublishOutcome publish_directory(const fs::path &from,
+                                                    const fs::path &to) override {
     events.push_back("publish:" + to.lexically_relative(root).generic_string());
-    if (from == staging && refuse_publication)
-      return platform::DurablePublishOutcome::failed;
+    if (from == staging && refuse_publication) return platform::DurablePublishOutcome::failed;
     const auto outcome = UpdateDurability::publish_directory(from, to);
     if (outcome != platform::DurablePublishOutcome::published_durable) return outcome;
     if (from == staging) {
       payload_published = true;
-      if (unconfirm_publication)
-        return platform::DurablePublishOutcome::published_unconfirmed;
+      if (unconfirm_publication) return platform::DurablePublishOutcome::published_unconfirmed;
     }
-    if (from == destination && crash_after_parking && payload_flushed())
-      throw SimulatedCrash{};
+    if (from == destination && crash_after_parking && payload_flushed()) throw SimulatedCrash{};
     return outcome;
   }
 
-  launcher::ActivationOutcome publish_activation(
-      const launcher::InstallLayout &layout, const std::string_view record) override {
+  launcher::ActivationOutcome publish_activation(const launcher::InstallLayout &layout,
+                                                 const std::string_view record) override {
     // Model process loss only at the actual durability boundary, not at an
     // arbitrary activation call. Without that boundary this crash test must fail.
     if (crash_before_activation && ready_for_activation()) throw SimulatedCrash{};
@@ -138,8 +133,7 @@ constexpr std::string_view build_a_id = "10-aaaaaaaaaaaa";
 constexpr std::string_view build_b_id = "11-bbbbbbbbbbbb";
 constexpr std::string_view build_c_id = "12-cccccccccccc";
 
-bool activation_is(const launcher::InstallLayout &layout,
-                   const std::string_view current_id,
+bool activation_is(const launcher::InstallLayout &layout, const std::string_view current_id,
                    const std::optional<std::string_view> previous_id = std::nullopt) {
   const auto bytes = test::read_file(layout.activation_file());
   if (!bytes) return false;
@@ -148,23 +142,20 @@ bool activation_is(const launcher::InstallLayout &layout,
   if (record == nullptr || !record->is_object()) return false;
   const auto *current = record->find("current");
   const auto *previous = record->find("previous");
-  return current != nullptr && current->is_string() &&
-         current->as_string() == current_id && previous != nullptr &&
-         (previous_id ? previous->is_string() &&
-                            previous->as_string() == *previous_id
+  return current != nullptr && current->is_string() && current->as_string() == current_id &&
+         previous != nullptr &&
+         (previous_id ? previous->is_string() && previous->as_string() == *previous_id
                       : previous->is_null());
 }
 
-const std::map<std::string, std::string> build_one{
-    {"layerd.exe", "daemon v1"},
-    {"layere.exe", "editor v1"},
-    {"licenses/miniz/LICENSE", "license"}};
+const std::map<std::string, std::string> build_one{{"layerd.exe", "daemon v1"},
+                                                   {"layere.exe", "editor v1"},
+                                                   {"licenses/miniz/LICENSE", "license"}};
 
-const std::map<std::string, std::string> build_two{
-    {"layerd.exe", "daemon v2"},
-    {"layere.exe", "editor v1"},
-    {"layerw.exe", "worker v2"},
-    {"licenses/miniz/LICENSE", "license"}};
+const std::map<std::string, std::string> build_two{{"layerd.exe", "daemon v2"},
+                                                   {"layere.exe", "editor v1"},
+                                                   {"layerw.exe", "worker v2"},
+                                                   {"licenses/miniz/LICENSE", "license"}};
 
 void fresh_install_and_up_to_date() {
   Fixture fixture;
@@ -173,16 +164,15 @@ void fresh_install_and_up_to_date() {
   const auto first = fixture.update();
   const auto *installed = report(first);
   expect(installed && installed->result == launcher::UpdateResult::installed &&
-             installed->build_id == "10-aaaaaaaaaaaa" &&
-             installed->downloaded_files == 3 && installed->reused_files == 0,
+             installed->build_id == "10-aaaaaaaaaaaa" && installed->downloaded_files == 3 &&
+             installed->reused_files == 0,
          "a fresh install downloads every file");
   expect(fixture.active("layerd.exe") == "daemon v1" &&
              fixture.active("licenses/miniz/LICENSE") == "license",
          "installed files are reachable through the active build");
   expect(activation_is(fixture.layout, build_a_id),
          "the first activation record names one current build");
-  expect(!fs::exists(fixture.layout.staging_directory()),
-         "staging is removed after an install");
+  expect(!fs::exists(fixture.layout.staging_directory()), "staging is removed after an install");
 
   const auto second = fixture.update();
   const auto *same = report(second);
@@ -197,22 +187,19 @@ void delta_update_reuses_unchanged_files() {
   fixture.release.publish(10, 'a', build_one);
   (void)fixture.update();
 
-  fixture.release.publish(11, 'b',
-                          {{"layerd.exe", "daemon v2"},
-                           {"layere.exe", "editor v1"},
-                           {"layerw.exe", "worker v2"}});
+  fixture.release.publish(
+      11, 'b',
+      {{"layerd.exe", "daemon v2"}, {"layere.exe", "editor v1"}, {"layerw.exe", "worker v2"}});
   const auto result = fixture.update();
   const auto *delta = report(result);
   expect(delta && delta->downloaded_files == 2 && delta->reused_files == 1 &&
              delta->downloaded_bytes == 18,
          "only changed and new files are downloaded");
-  expect(fixture.release.downloads("editor v1") == 1,
-         "an unchanged file is not downloaded again");
-  expect(fixture.active("layerd.exe") == "daemon v2" &&
-             fixture.active("layere.exe") == "editor v1" &&
-             fixture.active("layerw.exe") == "worker v2" &&
-             !fixture.active("licenses/miniz/LICENSE"),
-         "the new build has exactly the new file set");
+  expect(fixture.release.downloads("editor v1") == 1, "an unchanged file is not downloaded again");
+  expect(
+      fixture.active("layerd.exe") == "daemon v2" && fixture.active("layere.exe") == "editor v1" &&
+          fixture.active("layerw.exe") == "worker v2" && !fixture.active("licenses/miniz/LICENSE"),
+      "the new build has exactly the new file set");
   expect(fs::exists(fixture.layout.build_directory("10-aaaaaaaaaaaa")),
          "the previous build is kept for rollback");
 
@@ -229,8 +216,7 @@ void rejected_releases_leave_the_install_untouched() {
   (void)fixture.update();
   const auto activation = test::read_file(fixture.layout.activation_file());
 
-  const auto expect_refused = [&](launcher::UpdateStage stage,
-                                  const std::string &message) {
+  const auto expect_refused = [&](launcher::UpdateStage stage, const std::string &message) {
     const auto result = fixture.update();
     const auto *failure = error(result);
     expect(failure && failure->stage == stage, message);
@@ -241,34 +227,29 @@ void rejected_releases_leave_the_install_untouched() {
 
   fixture.release.publish(11, 'b', {{"layerd.exe", "daemon v2"}});
   fixture.release.assets[std::string(launcher::signature_asset_name)] = "forged";
-  expect_refused(launcher::UpdateStage::verify_signature,
-                 "a bad signature is refused");
+  expect_refused(launcher::UpdateStage::verify_signature, "a bad signature is refused");
 
   fixture.release.publish(11, 'b', {{"layerd.exe", "daemon v2"}});
   fixture.release.assets[sha("daemon v2")] = "daemon v2 but tampered";
   expect_refused(launcher::UpdateStage::fetch_file,
                  "a file larger than its manifest size is refused");
   fixture.release.assets[sha("daemon v2")] = "daemon vX";
-  expect_refused(launcher::UpdateStage::verify_file,
-                 "a file with the wrong hash is refused");
+  expect_refused(launcher::UpdateStage::verify_file, "a file with the wrong hash is refused");
   expect(!fs::exists(fixture.layout.build_directory("11-bbbbbbbbbbbb")),
          "a refused build never reaches app/");
 
   fixture.release.assets.erase(sha("daemon v2"));
-  expect_refused(launcher::UpdateStage::fetch_file,
-                 "a missing file asset is refused");
+  expect_refused(launcher::UpdateStage::fetch_file, "a missing file asset is refused");
 
   fixture.release.publish(9, 'c', build_one);
-  expect_refused(launcher::UpdateStage::check_sequence,
-                 "an older build is refused as a rollback");
+  expect_refused(launcher::UpdateStage::check_sequence, "an older build is refused as a rollback");
 
   fixture.release.publish(10, 'd', build_one);
   expect_refused(launcher::UpdateStage::check_sequence,
                  "the same sequence for another commit is refused");
 
   fixture.release.publish(11, 'e', build_one, "beta");
-  expect_refused(launcher::UpdateStage::check_channel,
-                 "another channel's release is refused");
+  expect_refused(launcher::UpdateStage::check_channel, "another channel's release is refused");
 
   fixture.release.assets.clear();
   expect_refused(launcher::UpdateStage::fetch_manifest,
@@ -283,8 +264,7 @@ void damaged_installs_are_repaired() {
   // A reused file that no longer matches is downloaded again.
   const auto build = fixture.layout.build_directory("10-aaaaaaaaaaaa");
   test::write_file(build / "layere.exe", "corrupted");
-  fixture.release.publish(11, 'b',
-                          {{"layerd.exe", "daemon v2"}, {"layere.exe", "editor v1"}});
+  fixture.release.publish(11, 'b', {{"layerd.exe", "daemon v2"}, {"layere.exe", "editor v1"}});
   const auto result = fixture.update();
   const auto *repaired = report(result);
   expect(repaired && repaired->downloaded_files == 2 && repaired->reused_files == 0 &&
@@ -295,13 +275,13 @@ void damaged_installs_are_repaired() {
   fs::remove(fixture.layout.activation_file());
   test::write_file(fixture.layout.current_file(), "../escape\n");
   test::write_file(fixture.layout.previous_file(), "10-aaaaaaaaaaaa\n");
-  expect(std::holds_alternative<launcher::UpdateError>(
-             launcher::read_installed_build(fixture.layout)),
-         "a traversal in the build pointer is reported as damage");
+  expect(
+      std::holds_alternative<launcher::UpdateError>(launcher::read_installed_build(fixture.layout)),
+      "a traversal in the build pointer is reported as damage");
   const auto reinstall = fixture.update();
   const auto *fresh = report(reinstall);
-  expect(fresh && fresh->result == launcher::UpdateResult::installed &&
-             fresh->reused_files == 0 && fixture.active("layerd.exe") == "daemon v2" &&
+  expect(fresh && fresh->result == launcher::UpdateResult::installed && fresh->reused_files == 0 &&
+             fixture.active("layerd.exe") == "daemon v2" &&
              activation_is(fixture.layout, build_b_id, build_a_id),
          "a damaged install is repaired with a full download");
   expect(fs::exists(fixture.layout.build_directory("10-aaaaaaaaaaaa")),
@@ -319,8 +299,7 @@ void damaged_installs_are_repaired() {
 
 void rollback_switches_to_the_kept_build() {
   Fixture fixture;
-  expect(launcher::rollback(fixture.layout).has_value(),
-         "rollback without a previous build fails");
+  expect(launcher::rollback(fixture.layout).has_value(), "rollback without a previous build fails");
 
   fixture.release.publish(10, 'a', build_one);
   (void)fixture.update();
@@ -343,9 +322,8 @@ void rollback_switches_to_the_kept_build() {
 
 void payload_flush_failure_never_publishes_activation() {
   // Exercise downloaded bytes, copy_file reuse, nested reuse and the manifest.
-  for (const std::string_view path :
-       {"layerd.exe", "layere.exe", "layerw.exe", "licenses/miniz/LICENSE",
-        ".layerc-manifest.json"}) {
+  for (const std::string_view path : {"layerd.exe", "layere.exe", "layerw.exe",
+                                      "licenses/miniz/LICENSE", ".layerc-manifest.json"}) {
     Fixture fixture;
     fixture.release.publish(10, 'a', build_one);
     expect(report(fixture.update()) != nullptr, "install the durability baseline");
@@ -375,9 +353,10 @@ void directory_flush_failure_never_publishes_activation() {
     const auto activation = test::read_file(fixture.layout.activation_file());
     fixture.release.publish(11, 'b', build_two);
     RecordingDurability durability(fixture.layout, "11-bbbbbbbbbbbb", build_two);
-    durability.failed_directory = point == "nested" ? durability.staging / "licenses/miniz"
-        : point == "staged" ? durability.staging
-        : point == "app" ? fixture.layout.app_directory() : durability.destination;
+    durability.failed_directory = point == "nested"   ? durability.staging / "licenses/miniz"
+                                  : point == "staged" ? durability.staging
+                                  : point == "app"    ? fixture.layout.app_directory()
+                                                      : durability.destination;
 
     const auto result = fixture.update(durability);
     expect(error(result) && durability.activation_writes == 0 &&
@@ -466,14 +445,17 @@ void happy_path_flushes_payload_before_activation() {
              !fs::exists(fixture.layout.staging_directory()),
          "only the complete durable payload permits one activation record");
   const auto index = [&](const std::string &event) {
-    return static_cast<std::size_t>(std::find(durability.events.begin(),
-        durability.events.end(), event) - durability.events.begin());
+    return static_cast<std::size_t>(
+        std::find(durability.events.begin(), durability.events.end(), event) -
+        durability.events.begin());
   };
   const auto published = index("publish:app/11-bbbbbbbbbbbb");
   const auto activation = index("activation");
   for (const auto &path : durability.required_files) {
     expect(index("file:" + path.lexically_relative(durability.root).generic_string()) < published &&
-               index("directory:" + path.parent_path().lexically_relative(durability.root).generic_string()) < published,
+               index("directory:" +
+                     path.parent_path().lexically_relative(durability.root).generic_string()) <
+                   published,
            "every file and containing directory is flushed before build publication");
   }
   expect(published < index("directory:app/11-bbbbbbbbbbbb") &&
@@ -492,7 +474,8 @@ void same_id_repair_crash_recovers_parked_build() {
   // An unreadable installed manifest takes the existing full-repair path even
   // when the release ID is unchanged; the old daemon is still usable offline.
   expect(test::write_file(fixture.layout.build_directory("10-aaaaaaaaaaaa") /
-                             std::string(launcher::installed_manifest_name), "damaged"),
+                              std::string(launcher::installed_manifest_name),
+                          "damaged"),
          "damage the manifest to require a same-ID repair");
   auto repaired_files = build_one;
   repaired_files["layerd.exe"] = "daemon repaired";
@@ -510,11 +493,11 @@ void same_id_repair_crash_recovers_parked_build() {
   expect(crashed && durability.payload_flushed() && durability.activation_writes == 0 &&
              fs::exists(parked) && !fs::exists(durability.destination),
          "same-ID replacement parks the old build rather than deleting it");
-  expect(fixture.active("layerd.exe") == "daemon v1" &&
-             fs::exists(durability.destination) && !fs::exists(parked),
+  expect(fixture.active("layerd.exe") == "daemon v1" && fs::exists(durability.destination) &&
+             !fs::exists(parked),
          "offline lookup restores the parked active build after process loss");
-  expect(test::read_file(durability.destination /
-                            std::string(launcher::installed_manifest_name)) == "damaged",
+  expect(test::read_file(durability.destination / std::string(launcher::installed_manifest_name)) ==
+             "damaged",
          "recovery restores the old directory without inventing a new manifest");
   expect(report(fixture.update()) != nullptr && fixture.active("layerd.exe") == "daemon repaired",
          "same-ID repair can retry successfully after recovery");
@@ -528,9 +511,9 @@ void der_signatures_convert_strictly() {
   namespace vectors = test::signature_vectors;
   const auto der = vectors::from_hex(vectors::der_signature_hex);
   const auto raw = launcher::ecdsa_der_to_p1363(der);
-  const auto expected = vectors::from_hex(
-      "2be7f4422158e0b32e62a30cdee250d70dcf940ce5644d7b181d5dedbdc28004"
-      "d467b8d33d16a765d9b0dc7e3476fc8a1c2b8c29648f8eaac289d34acac6cdbb");
+  const auto expected =
+      vectors::from_hex("2be7f4422158e0b32e62a30cdee250d70dcf940ce5644d7b181d5dedbdc28004"
+                        "d467b8d33d16a765d9b0dc7e3476fc8a1c2b8c29648f8eaac289d34acac6cdbb");
   expect(raw && std::equal(raw->begin(), raw->end(), expected.begin(),
                            [](std::uint8_t left, char right) {
                              return left == static_cast<std::uint8_t>(right);
@@ -538,16 +521,15 @@ void der_signatures_convert_strictly() {
          "an openssl DER signature converts to r||s with the sign byte dropped");
 
   // Short r and s are left-padded to 32 bytes.
-  const auto short_values = launcher::ecdsa_der_to_p1363(
-      vectors::from_hex("3006020101020102"));
+  const auto short_values = launcher::ecdsa_der_to_p1363(vectors::from_hex("3006020101020102"));
   expect(short_values && (*short_values)[31] == 1 && (*short_values)[63] == 2 &&
              (*short_values)[0] == 0,
          "short integers are left-padded");
 
   for (const std::string_view bad :
-       {"", "3006020101020102ff", "3106020101020102", "3007020101020102",
-        "3006020181020102", "300702020001020102", "3006020100020102",
-        "30050201010201", "3003020101", "30810602010102010200"}) {
+       {"", "3006020101020102ff", "3106020101020102", "3007020101020102", "3006020181020102",
+        "300702020001020102", "3006020100020102", "30050201010201", "3003020101",
+        "30810602010102010200"}) {
     expect(!launcher::ecdsa_der_to_p1363(vectors::from_hex(bad)),
            "malformed DER is rejected: " + std::string(bad));
   }
@@ -555,14 +537,14 @@ void der_signatures_convert_strictly() {
   expect(!launcher::ecdsa_der_to_p1363(vectors::from_hex(too_wide)),
          "an integer wider than a coordinate is rejected");
 
-  const auto key = launcher::parse_p256_public_key_hex(
-      "  " + std::string(vectors::public_key_hex) + "\n");
+  const auto key =
+      launcher::parse_p256_public_key_hex("  " + std::string(vectors::public_key_hex) + "\n");
   expect(key && (*key)[0] == 0x64 && (*key)[63] == 0x57,
          "the uncompressed public key parses without its 04 prefix");
   expect(!launcher::parse_p256_public_key_hex("") &&
              !launcher::parse_p256_public_key_hex(vectors::public_key_hex.substr(2)) &&
-             !launcher::parse_p256_public_key_hex(
-                 "05" + std::string(vectors::public_key_hex.substr(2))) &&
+             !launcher::parse_p256_public_key_hex("05" +
+                                                  std::string(vectors::public_key_hex.substr(2))) &&
              !launcher::parse_p256_public_key_hex(
                  std::string(vectors::public_key_hex.substr(0, 128)) + "zz"),
          "missing, compressed-marker, short, or non-hex keys are rejected");
@@ -599,8 +581,7 @@ void rollback_rejects_a_damaged_candidate() {
   (void)fixture.update();
   fixture.release.publish(11, 'b', {{"layerd.exe", "daemon v2"}});
   (void)fixture.update();
-  const auto previous_daemon =
-      fixture.layout.build_directory(build_a_id) / "layerd.exe";
+  const auto previous_daemon = fixture.layout.build_directory(build_a_id) / "layerd.exe";
 
   fs::remove(previous_daemon);
   expect(launcher::rollback(fixture.layout).has_value() &&
@@ -646,8 +627,7 @@ void activation_publication_boundary_for_updates() {
              "a rejected update leaves its original rollback target available");
     } else {
       const auto installed = launcher::read_installed_build(fixture.layout);
-      const auto *build =
-          std::get_if<std::optional<launcher::InstalledBuild>>(&installed);
+      const auto *build = std::get_if<std::optional<launcher::InstalledBuild>>(&installed);
       expect(build && *build && (*build)->id == build_c_id &&
                  activation_is(fixture.layout, build_c_id, build_b_id) &&
                  fixture.active("layerd.exe") == "daemon v3",
@@ -721,12 +701,10 @@ void install_writer_lock_covers_publication_and_recovery() {
     ++checkpoints;
     const auto competing_update = fixture.update();
     const auto *update_failure = error(competing_update);
-    expect(update_failure &&
-               update_failure->stage == launcher::UpdateStage::read_installed,
+    expect(update_failure && update_failure->stage == launcher::UpdateStage::read_installed,
            "a second update cannot enter the active install transaction");
     const auto competing_rollback = launcher::rollback(fixture.layout);
-    expect(competing_rollback &&
-               competing_rollback->stage == launcher::UpdateStage::read_installed,
+    expect(competing_rollback && competing_rollback->stage == launcher::UpdateStage::read_installed,
            "rollback cannot enter the active install transaction");
     const auto competing_read = launcher::read_installed_build(fixture.layout);
     expect(std::holds_alternative<launcher::UpdateError>(competing_read) &&
@@ -749,15 +727,12 @@ void parked_current_build_is_recovered() {
   Fixture fixture;
   fixture.release.publish(10, 'a', build_one);
   (void)fixture.update();
-  const auto parked =
-      fixture.layout.build_directory(build_a_id).concat(".old");
+  const auto parked = fixture.layout.build_directory(build_a_id).concat(".old");
   fs::rename(fixture.layout.build_directory(build_a_id), parked);
-  test::write_file(fixture.layout.staging_directory() /
-                       std::string(build_a_id) / "partial",
+  test::write_file(fixture.layout.staging_directory() / std::string(build_a_id) / "partial",
                    "unfinished replacement");
   const auto installed = launcher::read_installed_build(fixture.layout);
-  const auto *build =
-      std::get_if<std::optional<launcher::InstalledBuild>>(&installed);
+  const auto *build = std::get_if<std::optional<launcher::InstalledBuild>>(&installed);
   expect(build && *build && (*build)->id == build_a_id &&
              fixture.active("layerd.exe") == "daemon v1",
          "an interrupted same-ID replacement restores the parked current build");
@@ -777,19 +752,18 @@ void the_running_launchers_build_is_kept() {
     Fixture fixture;
     update_from_damaged_build(fixture, running);
     fixture.release.publish(11, 'b', build_two);
-    expect(report(fixture.update()) != nullptr &&
-               activation_is(fixture.layout, build_b_id) &&
+    expect(report(fixture.update()) != nullptr && activation_is(fixture.layout, build_b_id) &&
                fs::exists(fixture.layout.build_directory(build_a_id) / "layerd.exe") == running,
            running ? "an update keeps the build its launcher runs from"
                    : "an update deletes an unusable build that nothing runs from");
   }
   Fixture repaired;
   update_from_damaged_build(repaired, true);
-  expect(report(repaired.update()) != nullptr &&
-             fs::exists(repaired.layout.build_directory(build_a_id).concat(".old") /
-                        "layerd.exe") &&
-             repaired.active("layerd.exe") == "daemon v1",
-         "a repair keeps the replaced files its launcher runs from");
+  expect(
+      report(repaired.update()) != nullptr &&
+          fs::exists(repaired.layout.build_directory(build_a_id).concat(".old") / "layerd.exe") &&
+          repaired.active("layerd.exe") == "daemon v1",
+      "a repair keeps the replaced files its launcher runs from");
 }
 
 // The launcher that made the first repair ran from the files it parked, so they

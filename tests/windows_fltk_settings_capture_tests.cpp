@@ -15,14 +15,16 @@ void capture_exclusion_on_existing_and_new_windows() {
   first.end();
   first.show();
   editor::set_editor_capture_exclusion(true);
-  expect(has_affinity(first, platform::capture_exclusion_affinity), "turning on immediately excludes a shown window");
+  expect(has_affinity(first, platform::capture_exclusion_affinity),
+         "turning on immediately excludes a shown window");
   Fl_Double_Window later(220, 100, "Later capture fixture");
   later.end();
   later.show();
   expect(wait_for([&] { return has_affinity(later, platform::capture_exclusion_affinity); }),
          "first paint excludes a later window");
   editor::set_editor_capture_exclusion(false);
-  expect(has_affinity(first, WDA_NONE) && has_affinity(later, WDA_NONE), "turning off clears both affinities");
+  expect(has_affinity(first, WDA_NONE) && has_affinity(later, WDA_NONE),
+         "turning off clears both affinities");
   Fl_Double_Window last(220, 100, "Capturable fixture");
   last.end();
   last.show();
@@ -57,17 +59,24 @@ void capture_exclusion_failure_and_recovery() {
   app.build();
   app.show();
   auto *const status = editor::EditorAppTestAccess::status(app);
-  decorator.set_warning_reporter([&](std::string_view warning) { app.set_capture_exclusion_warning(warning); });
-  editor::OptionsWindow dialog({}, app.appearance(), 640,
-      [](const editor::EditorOptions &options) { return editor::commit_editor_options(options, count_reload); },
+  decorator.set_warning_reporter(
+      [&](std::string_view warning) { app.set_capture_exclusion_warning(warning); });
+  editor::OptionsWindow dialog(
+      {}, app.appearance(), 640,
+      [](const editor::EditorOptions &options) {
+        return editor::commit_editor_options(options, count_reload);
+      },
       [&](const editor::EditorOptions &options) {
         editor::apply_editor_options_live(options);
         app.report(editor::StatusKind::success, "Options saved.");
-      }, [](std::string_view) { expect(false, "the settings write succeeds"); });
-  auto *const capture = dynamic_cast<Fl_Check_Button *>(child(dialog, "Hide the &editor from screen capture"));
+      },
+      [](std::string_view) { expect(false, "the settings write succeeds"); });
+  auto *const capture =
+      dynamic_cast<Fl_Check_Button *>(child(dialog, "Hide the &editor from screen capture"));
   auto *const visual = dynamic_cast<Fl_Check_Button *>(child(dialog, "Enable &visual recognition"));
   auto *const apply = child(dialog, "&Apply");
-  if (!expect(status && capture && visual && apply, "Options fixture exposes settings and status")) return;
+  if (!expect(status && capture && visual && apply, "Options fixture exposes settings and status"))
+    return;
   const auto warning = [] { return editor::editor_capture_exclusion_warning(); };
   using platform::BoolSetting;
   auto &main = *app.main_window();
@@ -83,8 +92,8 @@ void capture_exclusion_failure_and_recovery() {
              platform::read_bool_setting(BoolSetting::editor_capture_exclusion).value == true &&
              platform::read_bool_setting(BoolSetting::visual_recognition).value == false,
          "Options persists both preferences despite failing to hide one window");
-  expect(has_affinity(main, platform::capture_exclusion_affinity) && has_affinity(dialog, WDA_NONE) &&
-             warning() == editor::capture_exclusion_incomplete,
+  expect(has_affinity(main, platform::capture_exclusion_affinity) &&
+             has_affinity(dialog, WDA_NONE) && warning() == editor::capture_exclusion_incomplete,
          "successful affinity on the main window does not hide the dialog's refusal");
   const auto visible_warning = [&](std::string_view text) {
     const auto hint = std::string(expected_capture_hint) + "\n" + std::string(text);
@@ -103,7 +112,9 @@ void capture_exclusion_failure_and_recovery() {
          "an apparent setter success is not enough without matching readback");
   AffinityProbe::result = AffinityProbe::Result::allow;
   InvalidateRect(AffinityProbe::window, nullptr, FALSE);
-  expect(wait_for([&] { return warning().empty() && has_affinity(dialog, platform::capture_exclusion_affinity); }),
+  expect(wait_for([&] {
+           return warning().empty() && has_affinity(dialog, platform::capture_exclusion_affinity);
+         }),
          "a later paint retries previously failed affinity without changing the preference");
   dialog.refresh_capture_warning();
   expect(std::string_view(status->value()) == "Unrelated outcome." &&
@@ -121,7 +132,8 @@ void capture_exclusion_failure_and_recovery() {
          "clearing the preference reports failure until every managed window is capturable");
   AffinityProbe::result = AffinityProbe::Result::allow;
   editor::set_editor_capture_exclusion(false);
-  expect(warning().empty() && has_affinity(dialog, WDA_NONE), "an explicit retry verifies clearing affinity");
+  expect(warning().empty() && has_affinity(dialog, WDA_NONE),
+         "an explicit retry verifies clearing affinity");
   dialog.hide();
 
   editor::set_editor_capture_exclusion(true);
@@ -134,6 +146,7 @@ void capture_exclusion_failure_and_recovery() {
              std::string_view(status->value()).starts_with(warning()),
          "a newly shown unprotected window reports a fault without reapplying Options");
   later.hide();
-  expect(wait_for([&] { return warning().empty(); }) && has_affinity(main, platform::capture_exclusion_affinity),
+  expect(wait_for([&] { return warning().empty(); }) &&
+             has_affinity(main, platform::capture_exclusion_affinity),
          "closing the unprotected window clears its fault without unprotecting the main window");
 }

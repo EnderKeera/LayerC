@@ -8,9 +8,9 @@ namespace {
 constexpr std::uint32_t scan_limit = 64;
 
 TaskCandidate candidate(const platform::X11WindowSnapshot &window) {
-  return {window.window, window.title, window.class_name, window.executable_name,
-          window.executable_path, window.pid, window.width, window.height, window.active,
-          window.hidden};
+  return {window.window,          window.title, window.class_name, window.executable_name,
+          window.executable_path, window.pid,   window.width,      window.height,
+          window.active,          window.hidden};
 }
 
 platform::X11WindowSnapshot snapshot(const TaskCandidate &task) {
@@ -51,8 +51,8 @@ std::optional<TaskCandidate> task_at_screen_point(int, int) { return std::nullop
 
 std::optional<TaskCandidate> task_under_cursor() { return std::nullopt; }
 
-std::unique_ptr<PickCaptureWatch>
-watch_pick_capture(std::uintptr_t, PickCaptureTimer, std::function<void()>) {
+std::unique_ptr<PickCaptureWatch> watch_pick_capture(std::uintptr_t, PickCaptureTimer,
+                                                     std::function<void()>) {
   return nullptr;
 }
 
@@ -66,8 +66,7 @@ std::optional<TaskCandidate> matching_task(const std::vector<TaskCandidate> &tas
   platform::X11WindowScan scan;
   scan.authoritative = true;
   for (const auto &task : tasks)
-    if (!task.pid || *task.pid != current_process_id())
-      scan.windows.push_back(snapshot(task));
+    if (!task.pid || *task.pid != current_process_id()) scan.windows.push_back(snapshot(task));
   const auto *found = platform::match_window(scan, match);
   if (found == nullptr) return std::nullopt;
   return candidate(*found);

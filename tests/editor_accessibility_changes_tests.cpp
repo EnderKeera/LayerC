@@ -61,9 +61,7 @@ std::vector<ChangeKind> kinds(const std::vector<Change> &changes) {
 
 const Change *first(const std::vector<Change> &changes, const ChangeKind kind) {
   const auto found = std::find_if(changes.begin(), changes.end(),
-                                  [kind](const Change &change) {
-                                    return change.kind == kind;
-                                  });
+                                  [kind](const Change &change) { return change.kind == kind; });
   return found == changes.end() ? nullptr : &*found;
 }
 
@@ -73,8 +71,7 @@ void empty_before_is_additions_only() {
   expect(out.size() == 4, "a first tree reports every node once");
   expect(kinds(out) == std::vector<ChangeKind>(4, ChangeKind::node_added),
          "a first tree reports additions only");
-  expect(out[0].node == 1 && out[0].role == Role::window &&
-             out[0].index == no_index,
+  expect(out[0].node == 1 && out[0].role == Role::window && out[0].index == no_index,
          "root addition carries role and no index");
   expect(out[2].node == 3 && out[2].parent == 2 && out[2].index == 0,
          "field addition carries its parent and index");
@@ -95,12 +92,10 @@ void structure_changes_keep_order() {
   after.nodes.at(2).children = {5, 3}; // Toggle first, field reordered.
   after.nodes.at(1).children = {2};
   const auto out = changes(before, after);
-  expect(kinds(out) == std::vector<ChangeKind>({ChangeKind::node_removed,
-                                                ChangeKind::node_added,
-                                                ChangeKind::child_removed,
-                                                ChangeKind::child_removed,
-                                                ChangeKind::child_added,
-                                                ChangeKind::child_added}),
+  expect(kinds(out) ==
+             std::vector<ChangeKind>({ChangeKind::node_removed, ChangeKind::node_added,
+                                      ChangeKind::child_removed, ChangeKind::child_removed,
+                                      ChangeKind::child_added, ChangeKind::child_added}),
          "structure reports removals, additions, then parent-child changes");
   expect(out[0].node == 4 && out[0].parent == 2 && out[0].index == 1,
          "removed node keeps its old parent and index");
@@ -108,8 +103,8 @@ void structure_changes_keep_order() {
          "added node carries its new index and role");
   expect(out[2].node == 4 && out[2].parent == 2 && out[2].index == 1,
          "child removal reports the old index");
-  expect(out[3].node == 3 && out[3].index == 0 && out[4].node == 5 &&
-             out[4].index == 0 && out[5].node == 3 && out[5].index == 1,
+  expect(out[3].node == 3 && out[3].index == 0 && out[4].node == 5 && out[4].index == 0 &&
+             out[5].node == 3 && out[5].index == 1,
          "a reordered child is removed at its old index and added at its new one");
 }
 
@@ -125,18 +120,15 @@ void properties_and_states_in_order() {
   field.states.mixed = true;
   field.states.visible = false;
   const auto out = changes(before, after);
-  expect(kinds(out) == std::vector<ChangeKind>({ChangeKind::name_changed,
-                                                ChangeKind::description_changed,
-                                                ChangeKind::value_changed,
-                                                ChangeKind::state_changed,
-                                                ChangeKind::state_changed,
-                                                ChangeKind::state_changed,
-                                                ChangeKind::state_changed}),
+  expect(kinds(out) ==
+             std::vector<ChangeKind>({ChangeKind::name_changed, ChangeKind::description_changed,
+                                      ChangeKind::value_changed, ChangeKind::state_changed,
+                                      ChangeKind::state_changed, ChangeKind::state_changed,
+                                      ChangeKind::state_changed}),
          "properties precede states in declared state order");
   expect(out[0].previous == "Profile name" && out[0].text == "Name",
          "name change carries both strings");
-  expect(out[2].previous.empty() && out[2].text == "value" &&
-             !out[2].from_text,
+  expect(out[2].previous.empty() && out[2].text == "value" && !out[2].from_text,
          "value change prefers Node::value");
   expect(out[3].state == StateKey::focusable && !out[3].state_value,
          "focusable flip reports the new flag");
@@ -152,32 +144,28 @@ void text_value_and_spans() {
   Snapshot after = before;
   after.nodes.at(3).text->value = "Caf\xc3\xa9s";
   auto out = changes(before, after);
-  expect(kinds(out) == std::vector<ChangeKind>({ChangeKind::value_changed,
-                                                ChangeKind::text_inserted}),
+  expect(kinds(out) ==
+             std::vector<ChangeKind>({ChangeKind::value_changed, ChangeKind::text_inserted}),
          "text value change is followed by the inserted span");
-  expect(out[0].from_text && out[0].previous == "Caf\xc3\xa9" &&
-             out[0].text == "Caf\xc3\xa9s",
+  expect(out[0].from_text && out[0].previous == "Caf\xc3\xa9" && out[0].text == "Caf\xc3\xa9s",
          "value change falls back to Text::value");
-  expect(out[1].offset == 5 && out[1].text == "s",
-         "insertion offset is a UTF-8 byte offset");
+  expect(out[1].offset == 5 && out[1].text == "s", "insertion offset is a UTF-8 byte offset");
 
   after = before;
   after.nodes.at(3).text->value = "Caf\xc3\xa8"; // cafe, e-grave.
   out = changes(before, after);
-  expect(kinds(out) == std::vector<ChangeKind>({ChangeKind::value_changed,
-                                                ChangeKind::text_deleted,
+  expect(kinds(out) == std::vector<ChangeKind>({ChangeKind::value_changed, ChangeKind::text_deleted,
                                                 ChangeKind::text_inserted}),
          "replacements delete then insert at one offset");
   expect(out[1].offset == 3 && out[1].previous == "\xc3\xa9",
          "deletion snaps back to the code point boundary");
-  expect(out[2].offset == 3 && out[2].text == "\xc3\xa8",
-         "insertion shares the snapped offset");
+  expect(out[2].offset == 3 && out[2].text == "\xc3\xa8", "insertion shares the snapped offset");
 
   after = before;
   after.nodes.at(3).text->value = "Caf"; // Truncation.
   out = changes(before, after);
-  expect(out.size() == 2 && out[1].kind == ChangeKind::text_deleted &&
-             out[1].offset == 3 && out[1].previous == "\xc3\xa9",
+  expect(out.size() == 2 && out[1].kind == ChangeKind::text_deleted && out[1].offset == 3 &&
+             out[1].previous == "\xc3\xa9",
          "truncation deletes the trailing code point");
 }
 
@@ -187,20 +175,18 @@ void caret_and_selection() {
   after.nodes.at(3).text->caret = 5;
   after.nodes.at(3).text->anchor = 5;
   auto out = changes(before, after);
-  expect(kinds(out) == std::vector<ChangeKind>({ChangeKind::caret_moved,
-                                                 ChangeKind::text_selection_changed}),
+  expect(kinds(out) ==
+             std::vector<ChangeKind>({ChangeKind::caret_moved, ChangeKind::text_selection_changed}),
          "a collapsed caret move reports both caret and selection");
   expect(out[0].offset == 5, "caret event carries the new byte offset");
-  expect(out[1].anchor == 5 && out[1].caret == 5,
-         "selection event carries anchor and caret");
+  expect(out[1].anchor == 5 && out[1].caret == 5, "selection event carries anchor and caret");
 
   after = before;
   after.nodes.at(3).text->anchor = 1;
   out = changes(before, after);
   expect(kinds(out) == std::vector<ChangeKind>({ChangeKind::text_selection_changed}),
          "an anchor-only change reports the selection");
-  expect(out[0].anchor == 1 && out[0].caret == 3,
-         "selection event keeps the caret");
+  expect(out[0].anchor == 1 && out[0].caret == 3, "selection event keeps the caret");
 }
 
 void range_value_is_distinct_from_text_value() {
@@ -223,8 +209,7 @@ void container_selection_tracks_chosen_children() {
   after.nodes.at(4).states.selected = true;
   auto out = changes(before, after);
   const auto *selection = first(out, ChangeKind::container_selection_changed);
-  expect(selection && selection->node == 2 &&
-             !first(out, ChangeKind::text_selection_changed),
+  expect(selection && selection->node == 2 && !first(out, ChangeKind::text_selection_changed),
          "list selection notifies the parent, not the row or the text field");
 
   before = after;
@@ -254,9 +239,9 @@ void focus_reports_one_node() {
   after.nodes.at(3).states.focused = true;
   after.nodes.at(4).states.focused = true;
   auto out = changes(before, after);
-  expect(kinds(out) == std::vector<ChangeKind>({ChangeKind::state_changed,
-                                                ChangeKind::state_changed,
-                                                ChangeKind::focus_moved}),
+  expect(kinds(out) ==
+             std::vector<ChangeKind>(
+                 {ChangeKind::state_changed, ChangeKind::state_changed, ChangeKind::focus_moved}),
          "focus follows per-node state flips");
   expect(out.back().node == 4, "the last focused node in reading order wins");
 
@@ -278,8 +263,8 @@ void windows_activate_and_deactivate() {
   Snapshot after = before;
   after.nodes.at(1).states.active = false;
   auto out = changes(before, after);
-  expect(kinds(out) == std::vector<ChangeKind>({ChangeKind::state_changed,
-                                                ChangeKind::window_deactivated}),
+  expect(kinds(out) ==
+             std::vector<ChangeKind>({ChangeKind::state_changed, ChangeKind::window_deactivated}),
          "deactivating the window reports the window event");
   expect(out.back().node == 1, "window event names the window");
 
@@ -297,10 +282,8 @@ void windows_activate_and_deactivate() {
   out = changes(dialog_before, dialog_after);
   const auto activated = first(out, ChangeKind::window_activated);
   const auto deactivated = first(out, ChangeKind::window_deactivated);
-  expect(activated != nullptr && activated->node == 5,
-         "an active dialog activates");
-  expect(deactivated != nullptr && deactivated->node == 1,
-         "the window it replaces deactivates");
+  expect(activated != nullptr && activated->node == 5, "an active dialog activates");
+  expect(deactivated != nullptr && deactivated->node == 1, "the window it replaces deactivates");
 
   after = before;
   after.nodes.erase(1);
@@ -318,8 +301,8 @@ void announcements_are_occurrences() {
   after.announcement_sequence = before.announcement_sequence + 1;
   after.announcement_source = 3;
   auto out = changes(before, after);
-  expect(out.size() == 1 && out[0].kind == ChangeKind::announced &&
-             out[0].node == 3 && out[0].text == "Profile saved",
+  expect(out.size() == 1 && out[0].kind == ChangeKind::announced && out[0].node == 3 &&
+             out[0].text == "Profile saved",
          "a new announcement sequence reports the message and source");
 
   before.announcement_sequence = after.announcement_sequence;
@@ -338,16 +321,14 @@ void geometry_changes_are_silent() {
   after.nodes.at(3).bounds = {1.0, 2.0, 3.0, 4.0};
   after.nodes.at(3).text->runs.push_back(TextRun{0, 1, {1.0, 2.0, 3.0, 4.0}});
   after.nodes.at(3).text->caret_bounds = {5.0, 6.0, 7.0, 8.0};
-  expect(changes(before, after).empty(),
-         "bounds and caret geometry produce no events");
+  expect(changes(before, after).empty(), "bounds and caret geometry produce no events");
 }
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(empty_before_is_additions_only),
                  LAYERC_TEST_CASE(structure_changes_keep_order),
                  LAYERC_TEST_CASE(properties_and_states_in_order),
-                 LAYERC_TEST_CASE(text_value_and_spans),
-                 LAYERC_TEST_CASE(caret_and_selection),
+                 LAYERC_TEST_CASE(text_value_and_spans), LAYERC_TEST_CASE(caret_and_selection),
                  LAYERC_TEST_CASE(range_value_is_distinct_from_text_value),
                  LAYERC_TEST_CASE(container_selection_tracks_chosen_children),
                  LAYERC_TEST_CASE(focus_reports_one_node),

@@ -17,12 +17,13 @@ void drafts_and_history() {
          "an untouched new draft has nothing to save");
   expect(!session.edit([](auto &profile) { profile.game.executable_name = "draft.exe"; }),
          "give the draft a valid matching executable");
-  expect(session.is_draft() && session.has_unsaved_changes(), "the first edit makes the draft unsaved");
+  expect(session.is_draft() && session.has_unsaved_changes(),
+         "the first edit makes the draft unsaved");
   expect(!session.edit([](auto &profile) { profile.name = "Draft"; }, true) &&
              !session.edit([](auto &profile) { profile.name = "Draft typed"; }, true),
          "successive text edits coalesce");
-  expect(session.undo() && session.document().profile().name == "New Profile" &&
-             session.redo() && session.document().profile().name == "Draft typed",
+  expect(session.undo() && session.document().profile().name == "New Profile" && session.redo() &&
+             session.document().profile().name == "Draft typed",
          "one undo and redo restore a coalesced text edit");
   session.end_text_edit();
   expect(!session.edit([](auto &profile) { profile.name = "Saved name"; }, true),
@@ -41,8 +42,7 @@ void drafts_and_history() {
          "a second New gets an unused profile identity");
   expect(!session.edit([](auto &profile) { profile.game.executable_name = "next.exe"; }),
          "the next draft is valid");
-  expect(session.save([] { return true; }).saved() &&
-             session.profiles().profiles.size() == 2,
+  expect(session.save([] { return true; }).saved() && session.profiles().profiles.size() == 2,
          "saving a new draft never replaces the previous New profile");
 }
 
@@ -98,9 +98,9 @@ void mutation_candidates_and_preservation() {
   std::string panel;
   expect(!session.edit([&](auto &profile) { panel = editor::add_panel(profile); }),
          "add another panel");
-  expect(!session.edit([&](auto &profile) {
-           (void)editor::set_panel_member(profile, panel, added, false);
-         }), "panel membership is editable");
+  expect(!session.edit(
+             [&](auto &profile) { (void)editor::set_panel_member(profile, panel, added, false); }),
+         "panel membership is editable");
   expect(session.remove_cooldown("ability").has_value() &&
              session.document().profile().cooldowns.front().id == "ability",
          "an automation dependency refuses a destructive cooldown edit");
@@ -114,7 +114,8 @@ void mutation_candidates_and_preservation() {
          "unedited controller bindings and all read-only modules survive Save");
   const auto original_id = session.document().profile().id;
   if (!expect(!session.duplicate_current() && session.is_draft(),
-              "a complete profile can be duplicated")) return;
+              "a complete profile can be duplicated"))
+    return;
   const auto copy_id = session.document().profile().id;
   expect(!session.edit([](auto &profile) { profile.name = "Edited copy"; }),
          "a duplicate with preserved modules remains editable before its first Save");
@@ -141,9 +142,10 @@ void save_and_delete_failures() {
   const auto original = layerc::test::read_file(fixture.path);
   session.new_profile();
   expect(!session.edit([&](auto &profile) {
-           profile = fixture.profile;
-           profile.name = "Cannot overwrite";
-         }), "prepare a draft with a colliding identity");
+    profile = fixture.profile;
+    profile.name = "Cannot overwrite";
+  }),
+         "prepare a draft with a colliding identity");
   const auto collision = session.save([] { return true; });
   expect(!collision.saved() &&
              collision.commit.write_error == platform::ProfileWriteError::target_exists &&
@@ -164,8 +166,7 @@ void save_and_delete_failures() {
          "confirmed deletion removes the saved base");
   for (const auto &desc : core::ProfileModuleTable::descriptors) {
     const auto paths = platform::sidecar_paths(fixture.path, desc.kind);
-    expect(!std::filesystem::exists(paths.primary) &&
-               !std::filesystem::exists(paths.backup) &&
+    expect(!std::filesystem::exists(paths.primary) && !std::filesystem::exists(paths.backup) &&
                !std::filesystem::exists(paths.marker),
            "deletion removes every module file, backup and marker atomically");
   }
@@ -236,9 +237,8 @@ void delete_takes_every_profile_file() {
   });
   const auto outcome = session.delete_current();
   expect(outcome.ok && !session.has_document() && session.profiles().profiles.empty() &&
-             std::ranges::none_of(candidates, [](const auto &file) {
-               return std::filesystem::exists(file);
-             }),
+             std::ranges::none_of(candidates,
+                                  [](const auto &file) { return std::filesystem::exists(file); }),
          "a delete leaves no file of the profile behind");
   if (editor::recycle_bin_supported()) {
     expect(handed_over.size() == 1 && recycled == expected &&
@@ -263,8 +263,7 @@ void failed_recycle_keeps_a_complete_copy() {
   const auto store_and_delete = [&](const editor::RecycleFiles &recycle) {
     fixture.store(true);
     session.rescan();
-    if (!expect(!session.open(0), "open the profile to delete"))
-      return editor::OperationOutcome{};
+    if (!expect(!session.open(0), "open the profile to delete")) return editor::OperationOutcome{};
     const BinReplacement bin(recycle);
     return session.delete_current();
   };
@@ -281,8 +280,7 @@ void failed_recycle_keeps_a_complete_copy() {
          "a refused move warns and says where the copy is");
   const auto copy = load(first / fixture.path.filename());
   expect(!session.has_document() && !std::filesystem::exists(fixture.path) &&
-             session.profiles().profiles.empty() && copy &&
-             copy->profile.name == "Copy: kept" &&
+             session.profiles().profiles.empty() && copy && copy->profile.name == "Copy: kept" &&
              copy->modules.get<core::VisualModule>().usable() &&
              copy->modules.get<core::AutomationModule>().usable() &&
              copy->modules.get<core::CompanionModule>().usable(),
@@ -290,23 +288,22 @@ void failed_recycle_keeps_a_complete_copy() {
 
   // One file taken, then the shell gives up.
   std::size_t left{};
-  const auto partial =
-      store_and_delete([&](const std::span<const std::filesystem::path> files) {
-        std::error_code error;
-        std::filesystem::remove(files.front() / fixture.path.filename(), error);
-        left = files_below(files.front()).size();
-        return false;
-      });
+  const auto partial = store_and_delete([&](const std::span<const std::filesystem::path> files) {
+    std::error_code error;
+    std::filesystem::remove(files.front() / fixture.path.filename(), error);
+    left = files_below(files.front()).size();
+    return false;
+  });
   expect(partial.ok && left != 0 && !std::filesystem::exists(fixture.path) &&
-             std::filesystem::exists(deleted / "Copy_ kept-2") && load(first / fixture.path.filename()),
+             std::filesystem::exists(deleted / "Copy_ kept-2") &&
+             load(first / fixture.path.filename()),
          "a move that stopped after one file affects only its own copy");
 
   // The shell took everything but reported a failure: nothing is kept.
-  const auto emptied =
-      store_and_delete([](const std::span<const std::filesystem::path> files) {
-        (void)BinReplacement::remove_all(files);
-        return false;
-      });
+  const auto emptied = store_and_delete([](const std::span<const std::filesystem::path> files) {
+    (void)BinReplacement::remove_all(files);
+    return false;
+  });
   expect(emptied.ok && emptied.text.starts_with("Profile deleted."),
          "no copy is promised where none is left");
 }
@@ -331,8 +328,8 @@ void new_cooldown_defaults_and_keys() {
   };
   // The starting profile uses 0x12. These take 0x13 inside a chord; the mouse
   // binding shares the number 0x14 but not the key.
-  profile.bindings.push_back({"ability", {{{InputDevice::keyboard, 0x1D, 0},
-                                            {InputDevice::keyboard, 0x13, 0}}}});
+  profile.bindings.push_back(
+      {"ability", {{{InputDevice::keyboard, 0x1D, 0}, {InputDevice::keyboard, 0x13, 0}}}});
   profile.bindings.push_back({"ability", {{{InputDevice::mouse, 0x14, 0}}}});
   const auto first = editor::add_cooldown(profile);
   const auto added = profile.cooldowns.back();
@@ -425,8 +422,7 @@ void enablement_and_invalid_modules() {
   expect(session.set_enabled(0, false, [] { return true; }).ok &&
              !session.document().profile().enabled && !session.has_unsaved_changes(),
          "disablement publishes only the saved profile and refreshes cleanliness");
-  expect(!session.edit([](auto &profile) { profile.name = "Pending"; }),
-         "prepare pending edits");
+  expect(!session.edit([](auto &profile) { profile.name = "Pending"; }), "prepare pending edits");
   expect(!session.set_enabled(0, true, [] { return true; }).ok &&
              !load(fixture.path)->profile.enabled && session.document().dirty(),
          "enablement cannot silently publish or discard pending edits");
@@ -435,7 +431,8 @@ void enablement_and_invalid_modules() {
          "enablement succeeds from the saved baseline");
   const auto bad = platform::visual_sidecar_path(fixture.path);
   std::filesystem::remove(platform::recovery_backup_path(bad));
-  expect(layerc::test::write_file(bad, "{broken"), "inject invalid module evidence without a usable backup");
+  expect(layerc::test::write_file(bad, "{broken"),
+         "inject invalid module evidence without a usable backup");
   expect(!session.open_path(fixture.path), "an invalid module does not hide the base");
   expect(session.duplicate_current().has_value() && !session.is_draft(),
          "duplication refuses to drop an unreadable module");
@@ -469,26 +466,27 @@ void reviewed_import_export() {
              std::holds_alternative<editor::LoadedTrace>(editor::read_trace_file(trace)),
          "automation trace save and load use the converted path");
   const auto original = layerc::test::read_file(fixture.path);
-  expect(!session.export_pack(fixture.path, {0}).ok &&
-             !session.export_json(fixture.path, 0).ok &&
+  expect(!session.export_pack(fixture.path, {0}).ok && !session.export_json(fixture.path, 0).ok &&
              layerc::test::read_file(fixture.path) == original,
          "export cannot bypass the store transaction by overwriting a live profile");
   auto result = session.plan_import(pack);
   auto *plan = std::get_if<editor::ImportPlan>(&result);
   if (!expect(plan && plan->rows.size() == 1 && plan->rows.front().collides,
-              "a pack preview shows the colliding profile")) return;
+              "a pack preview shows the colliding profile"))
+    return;
   plan->rows.front().action = bundle::ImportAction::skip;
   expect(!session.import_pack(*plan).ok,
          "changing an import action requires a new complete preview");
   if (!expect(!session.review_import(*plan) && session.import_pack(*plan).ok &&
                   session.profiles().profiles.size() == 1 &&
                   layerc::test::read_file(fixture.path) == original,
-              "a reviewed skip publishes nothing")) return;
+              "a reviewed skip publishes nothing"))
+    return;
   result = session.plan_import(pack);
   plan = std::get_if<editor::ImportPlan>(&result);
-  if (!expect(plan && session.import_pack(*plan).ok &&
-                  session.profiles().profiles.size() == 2,
-              "a reviewed copy keeps the existing profile")) return;
+  if (!expect(plan && session.import_pack(*plan).ok && session.profiles().profiles.size() == 2,
+              "a reviewed copy keeps the existing profile"))
+    return;
   result = session.plan_import(json);
   plan = std::get_if<editor::ImportPlan>(&result);
   if (!expect(plan != nullptr, "plain validated JSON uses the same reviewed importer")) return;
@@ -522,13 +520,13 @@ void import_destination_race_and_invalid_json() {
   auto raced = fixture.profile;
   raced.id = "another-writer";
   expect(platform::write_profile_file(*plan->reviewed.front().expected_target,
-             core::serialize_profile_json(raced)).ok(),
+                                      core::serialize_profile_json(raced))
+             .ok(),
          "another writer occupies the reviewed destination");
   expect(!session.import_pack(*plan).ok,
          "a moved copy destination is rejected, never silently rebound at commit");
   session.rescan();
-  expect(session.profiles().profiles.size() == 2,
-         "the failed import publishes no partial copy");
+  expect(session.profiles().profiles.size() == 2, "the failed import publishes no partial copy");
   const auto broken = fixture.external / "broken.json";
   expect(layerc::test::write_file(broken, "{broken"), "write an invalid import");
   expect(std::holds_alternative<std::string>(session.plan_import(broken)) &&
@@ -545,32 +543,36 @@ void automation_candidates_history_and_recovery() {
   const auto initial = session.document().automation();
   const auto disk = layerc::test::read_file(platform::automation_sidecar_path(fixture.path));
   expect(!session.edit_automation([](auto &graph) -> std::optional<std::string> {
-           graph->automations.front().name = "Edited automation";
-           return std::nullopt;
-         }) && session.has_unsaved_changes() && session.can_undo(),
+    graph->automations.front().name = "Edited automation";
+    return std::nullopt;
+  }) && session.has_unsaved_changes() &&
+             session.can_undo(),
          "accepted automation edits enter shared document history");
   const auto edited = session.document().automation();
   expect(layerc::test::read_file(platform::automation_sidecar_path(fixture.path)) == disk,
          "automation editing never publishes before explicit Save");
   expect(session.edit_automation([](auto &graph) -> std::optional<std::string> {
-           graph->profile_id = "wrong";
-           return std::nullopt;
-         }).has_value() && session.document().automation() == edited,
+                  graph->profile_id = "wrong";
+                  return std::nullopt;
+                })
+                 .has_value() &&
+             session.document().automation() == edited,
          "validate the complete module identity before accepting a candidate");
   expect(session.edit_automation([](auto &graph) -> std::optional<std::string> {
-           graph.reset();
-           return "refused";
-         }).has_value() && session.document().automation() == edited,
+                  graph.reset();
+                  return "refused";
+                })
+                 .has_value() &&
+             session.document().automation() == edited,
          "a callback refusal cannot partially remove the module");
-  expect(!session.edit_automation([](auto &) -> std::optional<std::string> {
-           return std::nullopt;
-         }), "a no-op module edit is accepted without new history");
+  expect(
+      !session.edit_automation([](auto &) -> std::optional<std::string> { return std::nullopt; }),
+      "a no-op module edit is accepted without new history");
   expect(session.undo() && session.document().automation() == initial &&
              !session.has_unsaved_changes() && session.redo() &&
              session.document().automation() == edited,
          "module undo and redo cross the saved baseline correctly");
-  expect(session.document().profile() == base &&
-             session.save([] { return true; }).saved(),
+  expect(session.document().profile() == base && session.save([] { return true; }).saved(),
          "editing automation does not alter the base and saves durably");
   const auto reopened = load(fixture.path);
   expect(reopened && reopened->modules.get<core::AutomationModule>().usable() &&
@@ -579,17 +581,19 @@ void automation_candidates_history_and_recovery() {
              reopened->modules.get<core::CompanionModule>().usable(),
          "automation round-trip keeps unrelated modules intact");
   expect(!session.edit_automation([](auto &graph) -> std::optional<std::string> {
-           graph.reset();
-           return std::nullopt;
-         }) && session.document().automation_state() == platform::ModuleSidecarState::absent,
+    graph.reset();
+    return std::nullopt;
+  }) && session.document().automation_state() == platform::ModuleSidecarState::absent,
          "an explicit removal updates the sidecar intent");
-  expect(session.undo() && session.document().automation_state() == platform::ModuleSidecarState::valid &&
-             session.redo() && session.document().automation_state() == platform::ModuleSidecarState::absent,
+  expect(session.undo() &&
+             session.document().automation_state() == platform::ModuleSidecarState::valid &&
+             session.redo() &&
+             session.document().automation_state() == platform::ModuleSidecarState::absent,
          "history restores the module state as well as its value");
   expect(session.save([] { return true; }).saved(), "save the removal intent");
   const auto removed = load(fixture.path);
   expect(removed && removed->modules.get<core::AutomationModule>().state() ==
-                         platform::ModuleSidecarState::absent,
+                        platform::ModuleSidecarState::absent,
          "the durable tombstone deactivates automation while retaining recovery bytes");
   fixture.store(true);
   const auto bad = platform::automation_sidecar_path(fixture.path);
@@ -598,10 +602,12 @@ void automation_candidates_history_and_recovery() {
          "load unreadable automation with no recovery copy");
   bool called{};
   expect(session.edit_automation([&](auto &graph) -> std::optional<std::string> {
-           called = true;
-           graph.reset();
-           return std::nullopt;
-         }).has_value() && !called && session.document().has_unreadable_module(),
+                  called = true;
+                  graph.reset();
+                  return std::nullopt;
+                })
+                 .has_value() &&
+             !called && session.document().has_unreadable_module(),
          "an unreadable module cannot become an implicit deletion intent");
   const auto blocked = session.save([] { return true; });
   expect(!blocked.saved() && !blocked.reload &&
@@ -613,8 +619,8 @@ void field_parser_contracts() {
   expect(editor::parse_anchor("0.25") == 0.25 && !editor::parse_anchor("nan") &&
              !editor::parse_anchor("1.01") && !editor::parse_anchor("0.2junk"),
          "anchor parsing requires a complete finite normalized value");
-  expect(editor::parse_rgb("#aB12ef") == 0xAB12EFU &&
-             !editor::parse_rgb("#fff") && !editor::parse_rgb("#zzzzzz"),
+  expect(editor::parse_rgb("#aB12ef") == 0xAB12EFU && !editor::parse_rgb("#fff") &&
+             !editor::parse_rgb("#zzzzzz"),
          "RGB values are exact six-digit hexadecimal colors");
   expect(editor::parse_count("8", 1, 8) == 8U && !editor::parse_count("9", 1, 8) &&
              !editor::parse_count("1x", 1, 8),
@@ -627,8 +633,8 @@ void field_parser_contracts() {
          "integer fields refuse out-of-range input instead of wrapping it");
   expect(editor::parse_rgb("FFFFFF") == 0xFFFFFFU && editor::parse_rgb("#FFFFFF") == 0xFFFFFFU,
          "RGB values reach their maximum with or without the leading #");
-  for (const auto *text : {"", "#", "-FFFFF", "+FFFFF", " FFFFF", "FFFFF ", "#-FFFFF",
-                           "#+FFFFF", "# FFFFF", "#FFFFF "})
+  for (const auto *text : {"", "#", "-FFFFF", "+FFFFF", " FFFFF", "FFFFF ", "#-FFFFF", "#+FFFFF",
+                           "# FFFFF", "#FFFFF "})
     expect(!editor::parse_rgb(text),
            "RGB fields refuse signed, padded or empty text: '" + std::string(text) + "'");
   const auto profile = editor::make_new_profile();
@@ -652,7 +658,7 @@ void companion_cooldown_removal_refused() {
   profile.cooldowns.push_back(second);
   // Removing either cooldown must leave a valid binding for the other.
   profile.bindings.push_back({.cooldown_id = second.id,
-      .chord = core::InputChord{{{core::InputDevice::keyboard, 0x13, 0}}}});
+                              .chord = core::InputChord{{{core::InputDevice::keyboard, 0x13, 0}}}});
   core::Panel second_panel;
   second_panel.id = "second-panel";
   second_panel.name = "Second panel";
@@ -672,8 +678,7 @@ void companion_cooldown_removal_refused() {
   visual.profile_id = profile.id;
   expect(platform::write_profile_bundle(
              fixture.path, profile,
-             platform::ProfileModuleIntents{visual, platform::RemoveModule{},
-                                            companion})
+             platform::ProfileModuleIntents{visual, platform::RemoveModule{}, companion})
              .ok(),
          "store a companion mapped to the one-cooldown first panel");
   editor::EditorSession session(fixture.directory);
@@ -684,13 +689,10 @@ void companion_cooldown_removal_refused() {
   const auto companion_path = platform::companion_sidecar_path(fixture.path);
   const auto base_bytes = layerc::test::read_file(fixture.path);
   const auto companion_bytes = layerc::test::read_file(companion_path);
-  if (!expect(base_bytes && companion_bytes,
-              "capture durable bytes before the removal")) return;
+  if (!expect(base_bytes && companion_bytes, "capture durable bytes before the removal")) return;
   const auto refused = session.remove_cooldown("ability");
-  expect(refused &&
-             refused->find("companion") != std::string::npos &&
-             session.document().profile() == before &&
-             session.can_undo() == can_undo &&
+  expect(refused && refused->find("companion") != std::string::npos &&
+             session.document().profile() == before && session.can_undo() == can_undo &&
              session.edit_generation() == generation &&
              layerc::test::read_file(fixture.path) == base_bytes &&
              layerc::test::read_file(companion_path) == companion_bytes,
@@ -705,20 +707,15 @@ void companion_cooldown_removal_refused() {
              session.document().profile().cooldowns.size() == 1 &&
              session.document().profile().cooldowns.front().id == "ability",
          "only the second bar and its cooldown are gone");
-  expect(session.save([] { return true; }).saved(),
-         "save the accepted removal");
+  expect(session.save([] { return true; }).saved(), "save the accepted removal");
   const auto reopened = load(fixture.path);
-  expect(reopened &&
-             reopened->modules.get<core::CompanionModule>().usable() &&
-             *reopened->modules.get<core::CompanionModule>().profile() ==
-                 companion &&
-             reopened->profile.panels.size() == 1 &&
-             reopened->profile.cooldowns.size() == 1,
+  expect(reopened && reopened->modules.get<core::CompanionModule>().usable() &&
+             *reopened->modules.get<core::CompanionModule>().profile() == companion &&
+             reopened->profile.panels.size() == 1 && reopened->profile.cooldowns.size() == 1,
          "R5: save/reopen retains the companion mapping");
   editor::EditorSession reopened_session(fixture.directory);
   expect(!reopened_session.open_path(fixture.path) &&
-             reopened_session.document().profile() ==
-                 session.document().profile(),
+             reopened_session.document().profile() == session.document().profile(),
          "a fresh session reopens the retained companion bundle");
 }
 // Calibration is prepared once into a typed value: preparation is inert and
@@ -756,42 +753,44 @@ void change_listener_contracts() {
   const auto profile_id = session.document().profile().id;
   const auto visual_profile_id = profile_id;
   notifications = 0;
-  expect(session.edit([](auto &profile) { profile.cooldowns.front().duration =
-                                             core::Milliseconds(0); }).has_value() &&
+  expect(session.edit([](auto &profile) {
+                  profile.cooldowns.front().duration = core::Milliseconds(0);
+                })
+                 .has_value() &&
              notifications == 0,
          "a refused edit notifies nobody");
   notifications = 0;
-  expect(!session.edit_visual([visual_profile_id = profile_id](
-                                  auto &visual) -> std::optional<std::string> {
-           if (!visual) {
-             core::PixelRule rule;
-             rule.id = "ready";
-             rule.name = "Ready";
-             visual = core::VisualProfile{};
-             visual->profile_id = visual_profile_id;
-             visual->observations.push_back(rule);
-           }
-           std::get<core::PixelRule>(visual->observations.front()).name = "Notified rule";
-           return std::nullopt;
-         }).has_value() &&
+  expect(!session.edit_visual([visual_profile_id =
+                                   profile_id](auto &visual) -> std::optional<std::string> {
+                   if (!visual) {
+                     core::PixelRule rule;
+                     rule.id = "ready";
+                     rule.name = "Ready";
+                     visual = core::VisualProfile{};
+                     visual->profile_id = visual_profile_id;
+                     visual->observations.push_back(rule);
+                   }
+                   std::get<core::PixelRule>(visual->observations.front()).name = "Notified rule";
+                   return std::nullopt;
+                 })
+                 .has_value() &&
              notifications == 1 && observed_generation == advance(),
          "an accepted visual edit notifies once");
   notifications = 0;
-  expect(!session.edit_automation([profile_id = profile_id](
-                                      auto &automation) -> std::optional<std::string> {
-           core::AutomationDefinition definition;
-           definition.id = "automation-1";
-           if (!automation) automation = core::AutomationProfile{};
-           automation->profile_id = profile_id;
-           automation->automations.push_back(definition);
-           return std::nullopt;
-         }).has_value() &&
+  expect(!session.edit_automation(
+                     [profile_id = profile_id](auto &automation) -> std::optional<std::string> {
+                       core::AutomationDefinition definition;
+                       definition.id = "automation-1";
+                       if (!automation) automation = core::AutomationProfile{};
+                       automation->profile_id = profile_id;
+                       automation->automations.push_back(definition);
+                       return std::nullopt;
+                     })
+                 .has_value() &&
              notifications == 1 && observed_generation == advance(),
          "an accepted automation edit notifies once");
   notifications = 0;
-  expect(!session.edit([](auto &profile) {
-           profile.name = profile.name;
-         }).has_value() &&
+  expect(!session.edit([](auto &profile) { profile.name = profile.name; }).has_value() &&
              notifications == 0,
          "an unchanged edit notifies nobody");
   notifications = 0;
@@ -800,8 +799,7 @@ void change_listener_contracts() {
   notifications = 0;
   expect(session.redo() && notifications == 1 && observed_generation == advance(),
          "redo notifies once");
-  const auto blocked =
-      platform::recovery_backup_path(session.document().path());
+  const auto blocked = platform::recovery_backup_path(session.document().path());
   std::filesystem::remove_all(blocked);
   std::filesystem::create_directory(blocked);
   notifications = 0;
@@ -818,14 +816,11 @@ void change_listener_contracts() {
   notifications = 0;
   session.new_profile();
   expect(notifications == 1 && observed_generation == advance(), "new notifies once");
-  expect(!session.edit([](auto &profile) {
-           profile.game.executable_name = "fixture.exe";
-         }),
+  expect(!session.edit([](auto &profile) { profile.game.executable_name = "fixture.exe"; }),
          "give the fresh draft a matching executable");
   notifications = 0;
   const auto duplicated = session.duplicate_current();
-  expect(!duplicated.has_value() && notifications == 1 &&
-             observed_generation == advance(),
+  expect(!duplicated.has_value() && notifications == 1 && observed_generation == advance(),
          "duplicate notifies once: notifications=" + std::to_string(notifications) +
              " error=" + duplicated.value_or("-"));
   session.set_change_listener({});
@@ -835,23 +830,19 @@ void change_listener_contracts() {
   expect(notifications == 0, "a cleared listener is never called");
 }
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(drafts_and_history),
-                 LAYERC_TEST_CASE(profile_rows_survive_rescan),
-                 LAYERC_TEST_CASE(mutation_candidates_and_preservation),
-                 LAYERC_TEST_CASE(save_and_delete_failures),
-                 LAYERC_TEST_CASE(delete_takes_every_profile_file),
-                 LAYERC_TEST_CASE(failed_recycle_keeps_a_complete_copy),
-                 LAYERC_TEST_CASE(new_cooldown_defaults_and_keys),
-                 LAYERC_TEST_CASE(enablement_follows_the_file),
-                 LAYERC_TEST_CASE(enablement_and_invalid_modules),
-                 LAYERC_TEST_CASE(reviewed_import_export),
-                 LAYERC_TEST_CASE(change_listener_contracts),
-                 LAYERC_TEST_CASE(import_destination_race_and_invalid_json),
-                 LAYERC_TEST_CASE(automation_candidates_history_and_recovery),
-                 LAYERC_TEST_CASE(visual_candidates_history_and_recovery),
-                 LAYERC_TEST_CASE(duplicate_templates_retains_bytes_and_commits_atomically),
-                 LAYERC_TEST_CASE(calibration_assets_publish_with_bundle_and_survive_undo),
-                 LAYERC_TEST_CASE(calibration_prepare_is_inert_and_accepts_once),
-                 LAYERC_TEST_CASE(calibration_assets_and_stale_tokens),
-                 LAYERC_TEST_CASE(companion_cooldown_removal_refused),
-                 LAYERC_TEST_CASE(field_parser_contracts))
+LAYERC_TEST_MAIN(
+    LAYERC_TEST_CASE(drafts_and_history), LAYERC_TEST_CASE(profile_rows_survive_rescan),
+    LAYERC_TEST_CASE(mutation_candidates_and_preservation),
+    LAYERC_TEST_CASE(save_and_delete_failures), LAYERC_TEST_CASE(delete_takes_every_profile_file),
+    LAYERC_TEST_CASE(failed_recycle_keeps_a_complete_copy),
+    LAYERC_TEST_CASE(new_cooldown_defaults_and_keys), LAYERC_TEST_CASE(enablement_follows_the_file),
+    LAYERC_TEST_CASE(enablement_and_invalid_modules), LAYERC_TEST_CASE(reviewed_import_export),
+    LAYERC_TEST_CASE(change_listener_contracts),
+    LAYERC_TEST_CASE(import_destination_race_and_invalid_json),
+    LAYERC_TEST_CASE(automation_candidates_history_and_recovery),
+    LAYERC_TEST_CASE(visual_candidates_history_and_recovery),
+    LAYERC_TEST_CASE(duplicate_templates_retains_bytes_and_commits_atomically),
+    LAYERC_TEST_CASE(calibration_assets_publish_with_bundle_and_survive_undo),
+    LAYERC_TEST_CASE(calibration_prepare_is_inert_and_accepts_once),
+    LAYERC_TEST_CASE(calibration_assets_and_stale_tokens),
+    LAYERC_TEST_CASE(companion_cooldown_removal_refused), LAYERC_TEST_CASE(field_parser_contracts))

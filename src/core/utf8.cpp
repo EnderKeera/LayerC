@@ -32,10 +32,8 @@ bool decode_next(const std::string_view text, std::size_t &index,
     codepoint = (codepoint << 6U) | (byte & 0x3FU);
   }
 
-  if ((length == 2 && codepoint < 0x80U) ||
-      (length == 3 && codepoint < 0x800U) ||
-      (length == 4 && codepoint < 0x10000U) ||
-      (codepoint >= 0xD800U && codepoint <= 0xDFFFU) ||
+  if ((length == 2 && codepoint < 0x80U) || (length == 3 && codepoint < 0x800U) ||
+      (length == 4 && codepoint < 0x10000U) || (codepoint >= 0xD800U && codepoint <= 0xDFFFU) ||
       codepoint > 0x10FFFFU) {
     return false;
   }
@@ -77,15 +75,12 @@ void append_utf8(std::string &output, const std::uint32_t codepoint) {
     output.push_back(static_cast<char>(0x80U | (codepoint & 0x3FU)));
   } else if (codepoint <= 0xFFFFU) {
     output.push_back(static_cast<char>(0xE0U | (codepoint >> 12U)));
-    output.push_back(
-        static_cast<char>(0x80U | ((codepoint >> 6U) & 0x3FU)));
+    output.push_back(static_cast<char>(0x80U | ((codepoint >> 6U) & 0x3FU)));
     output.push_back(static_cast<char>(0x80U | (codepoint & 0x3FU)));
   } else {
     output.push_back(static_cast<char>(0xF0U | (codepoint >> 18U)));
-    output.push_back(
-        static_cast<char>(0x80U | ((codepoint >> 12U) & 0x3FU)));
-    output.push_back(
-        static_cast<char>(0x80U | ((codepoint >> 6U) & 0x3FU)));
+    output.push_back(static_cast<char>(0x80U | ((codepoint >> 12U) & 0x3FU)));
+    output.push_back(static_cast<char>(0x80U | ((codepoint >> 6U) & 0x3FU)));
     output.push_back(static_cast<char>(0x80U | (codepoint & 0x3FU)));
   }
 }
@@ -148,13 +143,11 @@ std::optional<std::string> try_wide_to_utf8(const std::wstring_view text) {
         if (++index >= text.size()) return std::nullopt;
         const auto low = static_cast<std::uint32_t>(text[index]);
         if (low < 0xDC00U || low > 0xDFFFU) return std::nullopt;
-        codepoint = 0x10000U + ((codepoint - 0xD800U) << 10U) +
-                    (low - 0xDC00U);
+        codepoint = 0x10000U + ((codepoint - 0xD800U) << 10U) + (low - 0xDC00U);
       } else if (codepoint >= 0xDC00U && codepoint <= 0xDFFFU) {
         return std::nullopt;
       }
-    } else if ((codepoint >= 0xD800U && codepoint <= 0xDFFFU) ||
-               codepoint > 0x10FFFFU) {
+    } else if ((codepoint >= 0xD800U && codepoint <= 0xDFFFU) || codepoint > 0x10FFFFU) {
       return std::nullopt;
     }
     detail::append_utf8(output, codepoint);
@@ -174,14 +167,12 @@ std::optional<std::string> try_casefold_utf8(const std::string_view text) {
   return output;
 }
 
-std::string slugify(const std::string_view text,
-                    const std::string_view fallback) {
+std::string slugify(const std::string_view text, const std::string_view fallback) {
   std::string output;
   bool last_dash{};
   for (const char character : text) {
-    const char lower = character >= 'A' && character <= 'Z'
-                           ? static_cast<char>(character - 'A' + 'a')
-                           : character;
+    const char lower =
+        character >= 'A' && character <= 'Z' ? static_cast<char>(character - 'A' + 'a') : character;
     if ((lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9')) {
       output.push_back(lower);
       last_dash = false;
@@ -190,8 +181,7 @@ std::string slugify(const std::string_view text,
       last_dash = true;
     }
   }
-  while (!output.empty() && output.back() == '-')
-    output.pop_back();
+  while (!output.empty() && output.back() == '-') output.pop_back();
   return output.empty() ? std::string(fallback) : output;
 }
 

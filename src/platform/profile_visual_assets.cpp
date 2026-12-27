@@ -32,9 +32,10 @@ TemplateImageResult decode_owned_template(const EncodedTemplateAsset &asset) {
 }
 } // namespace
 
-TemplateAssetSnapshotResult snapshot_profile_template_assets(
-    const std::filesystem::path &profile_path, const layerc::core::VisualProfile &visual,
-    const std::span<const EncodedTemplateAsset> retained) {
+TemplateAssetSnapshotResult
+snapshot_profile_template_assets(const std::filesystem::path &profile_path,
+                                 const layerc::core::VisualProfile &visual,
+                                 const std::span<const EncodedTemplateAsset> retained) {
   std::vector<EncodedTemplateAsset> assets;
   std::optional<std::string> fault;
   const auto snapshot = [&](std::vector<ProfileFileMutation> &) -> ProfileWriteResult {
@@ -43,11 +44,13 @@ TemplateAssetSnapshotResult snapshot_profile_template_assets(
       if (!state) continue;
       for (const auto &reference : state->references) {
         if (std::ranges::find(assets, reference.asset_sha256,
-                              &EncodedTemplateAsset::asset_sha256) != assets.end()) continue;
+                              &EncodedTemplateAsset::asset_sha256) != assets.end())
+          continue;
         EncodedTemplateAsset asset{.asset_sha256 = reference.asset_sha256, .bytes = {}};
         const auto owned = std::ranges::find(retained, reference.asset_sha256,
-                                            &EncodedTemplateAsset::asset_sha256);
-        if (owned != retained.end()) asset.bytes = owned->bytes;
+                                             &EncodedTemplateAsset::asset_sha256);
+        if (owned != retained.end())
+          asset.bytes = owned->bytes;
         else {
           const auto bytes = read_template_asset_bytes(
               profile_visual_asset_path(profile_path, reference.asset_sha256));
@@ -59,7 +62,8 @@ TemplateAssetSnapshotResult snapshot_profile_template_assets(
           asset.bytes.assign(contents.begin(), contents.end());
         }
         if (auto error = validate_encoded_template(asset)) {
-          fault = std::move(*error); return {ProfileWriteError::invalid_input};
+          fault = std::move(*error);
+          return {ProfileWriteError::invalid_input};
         }
         assets.push_back(std::move(asset));
       }
@@ -68,31 +72,30 @@ TemplateAssetSnapshotResult snapshot_profile_template_assets(
   };
   std::vector<ProfileFileMutation> unused;
   const auto result = profile_path.empty()
-      ? snapshot(unused) : commit_profile_transaction(profile_path.parent_path(), snapshot);
-  if (!result)
-    return VisualAssetError{fault.value_or(profile_write_error_text(*result.failure))};
+                          ? snapshot(unused)
+                          : commit_profile_transaction(profile_path.parent_path(), snapshot);
+  if (!result) return VisualAssetError{fault.value_or(profile_write_error_text(*result.failure))};
   return assets;
 }
 
-ProfileWriteResult plan_profile_template_copies(
-    const std::filesystem::path &profile_path, const std::span<const EncodedTemplateAsset> assets,
-    std::vector<ProfileFileMutation> &mutations) {
+ProfileWriteResult plan_profile_template_copies(const std::filesystem::path &profile_path,
+                                                const std::span<const EncodedTemplateAsset> assets,
+                                                std::vector<ProfileFileMutation> &mutations) {
   for (const auto &asset : assets) {
     if (validate_encoded_template(asset)) return {ProfileWriteError::invalid_input};
     const auto destination = profile_visual_asset_path(profile_path, asset.asset_sha256);
     if (destination.empty()) return {ProfileWriteError::invalid_input};
-    if (std::ranges::none_of(mutations, [&](const auto &mutation) {
-          return mutation.target == destination;
-        }))
+    if (std::ranges::none_of(mutations,
+                             [&](const auto &mutation) { return mutation.target == destination; }))
       mutations.push_back({.target = destination, .contents = asset.bytes});
   }
   return {};
 }
 
-TemplateAssetSnapshotResult prepare_profile_template_assets(
-    const std::filesystem::path &profile_path,
-    const std::span<const layerc::core::TemplateImage> images,
-    const std::span<const EncodedTemplateAsset> owned) {
+TemplateAssetSnapshotResult
+prepare_profile_template_assets(const std::filesystem::path &profile_path,
+                                const std::span<const layerc::core::TemplateImage> images,
+                                const std::span<const EncodedTemplateAsset> owned) {
   if (images.size() > layerc::core::max_template_references)
     return VisualAssetError{"too many template assets in one calibration"};
   std::vector<EncodedTemplateAsset> prepared;
@@ -114,8 +117,8 @@ TemplateAssetSnapshotResult prepare_profile_template_assets(
     }
     // Valid RGBA files may have other compression or ancillary metadata. Keep
     // their encoded identity only when those bytes decode to these pixels.
-    const auto owner = std::ranges::find(owned, image.asset_sha256,
-                                         &EncodedTemplateAsset::asset_sha256);
+    const auto owner =
+        std::ranges::find(owned, image.asset_sha256, &EncodedTemplateAsset::asset_sha256);
     auto existing = owner != owned.end() ? decode_owned_template(*owner)
                     : profile_path.empty()
                         ? TemplateImageResult{VisualAssetError{
@@ -130,17 +133,14 @@ TemplateAssetSnapshotResult prepare_profile_template_assets(
   return prepared;
 }
 
-TemplateImageResult
-load_profile_template_asset(const std::filesystem::path &profile_path,
-                            const std::string_view sha256) {
-  return verified_template_from_bytes(
-      profile_visual_asset_path(profile_path, sha256), sha256);
+TemplateImageResult load_profile_template_asset(const std::filesystem::path &profile_path,
+                                                const std::string_view sha256) {
+  return verified_template_from_bytes(profile_visual_asset_path(profile_path, sha256), sha256);
 }
 
-TemplateImageResult
-load_profile_template_asset(const std::filesystem::path &profile_path,
-                            const std::string_view sha256,
-                            const std::span<const EncodedTemplateAsset> owned) {
+TemplateImageResult load_profile_template_asset(const std::filesystem::path &profile_path,
+                                                const std::string_view sha256,
+                                                const std::span<const EncodedTemplateAsset> owned) {
   const auto owner = std::ranges::find(owned, sha256, &EncodedTemplateAsset::asset_sha256);
   if (owner == owned.end()) return load_profile_template_asset(profile_path, sha256);
   auto image = decode_owned_template(*owner);

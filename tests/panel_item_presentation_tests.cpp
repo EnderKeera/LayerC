@@ -53,8 +53,7 @@ AutomationRuntimeSnapshot snapshot_with(const std::string &id, AutomationValue v
 }
 
 PanelPresentation present_one(const OverlayItem &source,
-                              const AutomationRuntimeSnapshot *automation,
-                              const TimePoint now,
+                              const AutomationRuntimeSnapshot *automation, const TimePoint now,
                               const PanelPresentationOverrides &overrides = {}) {
   const std::vector<CooldownDefinition> none;
   return present_panel(typed_panel({source}), none, {}, automation, overrides, now);
@@ -102,8 +101,8 @@ void test_panel_item_presentation_rows() {
          "typed cooldown rows match the legacy status text");
   const auto *up = row(shown, "up");
   expect(up != nullptr && up->kind == OverlayItemKind::timer && up->active &&
-             up->remaining_time == 1s && up->remaining == 0.5 &&
-             up->label == "Dash up  1.0s" && up->value_text == "1.0s" && up->cooldown_id == "dash",
+             up->remaining_time == 1s && up->remaining == 0.5 && up->label == "Dash up  1.0s" &&
+             up->value_text == "1.0s" && up->cooldown_id == "dash",
          "cooldown-active timers count down their own window");
   const auto *quiet = row(shown, "quiet");
   expect(quiet != nullptr && quiet->label == "Q!" && quiet->color == 0xABCDEFU &&
@@ -160,8 +159,8 @@ void test_panel_item_presentation_rows() {
   Panel two;
   two.cooldown_ids = {"dash", "blink"};
   expect(panel_item_targetable(two, "@legacy:1") && !panel_item_targetable(two, "@legacy:2") &&
-             !panel_item_targetable(two, "@legacy:01") &&
-             panel_item_targetable(panel, "cd") && !panel_item_targetable(panel, "unknown") &&
+             !panel_item_targetable(two, "@legacy:01") && panel_item_targetable(panel, "cd") &&
+             !panel_item_targetable(panel, "unknown") &&
              !panel_item_targetable(panel, "@legacy:0") && !panel_item_targetable(panel, "nope"),
          "only known typed items and existing legacy rows are targetable");
 
@@ -176,14 +175,15 @@ void test_panel_item_presentation_rows() {
   profile.panels.push_back(typed_panel({
       item("cd", CooldownItem{"dash"}),
       item("gone", CooldownItem{"vanished"}),
-      item("future", OpaqueOverlayItem{json::Value(json::Value::Object{
-          {"id", json::Value(std::string("future"))},
-          {"kind", json::Value(std::string("hologram"))}})}),
+      item("future", OpaqueOverlayItem{json::Value(
+                         json::Value::Object{{"id", json::Value(std::string("future"))},
+                                             {"kind", json::Value(std::string("hologram"))}})}),
       item("timer", AutomationTimerItem{"undeclared-timer"}),
       item("stacks", CounterItem{"stacks", std::nullopt, CounterDisplay::number}),
   }));
   std::string opaque_before;
-  json::append_value(opaque_before, std::get<OpaqueOverlayItem>((*profile.panels.front().items)[2].content).value);
+  json::append_value(opaque_before,
+                     std::get<OpaqueOverlayItem>((*profile.panels.front().items)[2].content).value);
   const auto faults = overlay_item_diagnostics(profile, &timers, start + 1s);
   const auto has_fault = [&](const std::string_view text) {
     return std::ranges::any_of(
@@ -193,15 +193,19 @@ void test_panel_item_presentation_rows() {
              has_fault("profile diag, panel main, item gone: missing source") &&
              has_fault("profile diag, panel main, item stacks: source has incompatible type"),
          "helper diagnostics name profile, panel and item and distinguish kinds");
-  expect(std::ranges::none_of(faults, [](const std::string &line) {
-           return line.find(", item cd:") != std::string::npos;
-         }) &&
-             std::ranges::any_of(faults, [](const std::string &line) {
-               return line.find(", item timer: missing source") != std::string::npos;
-             }),
+  expect(std::ranges::none_of(faults,
+                              [](const std::string &line) {
+                                return line.find(", item cd:") != std::string::npos;
+                              }) &&
+             std::ranges::any_of(faults,
+                                 [](const std::string &line) {
+                                   return line.find(", item timer: missing source") !=
+                                          std::string::npos;
+                                 }),
          "a valid row reports nothing while an undeclared timer is a warning");
   std::string opaque_after;
-  json::append_value(opaque_after, std::get<OpaqueOverlayItem>((*profile.panels.front().items)[2].content).value);
+  json::append_value(opaque_after,
+                     std::get<OpaqueOverlayItem>((*profile.panels.front().items)[2].content).value);
   expect(row(present_panel(profile.panels.front(), definitions, states, &timers, {}, start + 1s),
              "future") == nullptr &&
              opaque_before == opaque_after,
@@ -230,9 +234,13 @@ void test_panel_item_presentation_values() {
   // Automation timers.
   AutomationRuntimeSnapshot timers;
   timers.declared_timer_ids = {"other", "rage"};
-  timers.timers.push_back({.id = "rage", .owner_automation = "a", .due = now + 750ms,
-                           .interval = 3s, .repeating = false});
-  auto shown = present_one(item("t", AutomationTimerItem{"rage"}, std::string("Rage")), &timers, now);
+  timers.timers.push_back({.id = "rage",
+                           .owner_automation = "a",
+                           .due = now + 750ms,
+                           .interval = 3s,
+                           .repeating = false});
+  auto shown =
+      present_one(item("t", AutomationTimerItem{"rage"}, std::string("Rage")), &timers, now);
   expect(shown.items.front().active && shown.items.front().remaining == 0.25 &&
              shown.items.front().label == "Rage  0.8s" && shown.next_wakeup == now + 750ms &&
              shown.visible,
@@ -275,7 +283,8 @@ void test_panel_item_presentation_values() {
   value = counter(AutomationValue(std::int64_t{9}), 5.0);
   expect(value.value_text == "9/5" && value.remaining == 1.0, "overflowing values clamp the fill");
   value = counter(AutomationValue(2.5), 10.0);
-  expect(value.value_text == "2.5/10" && value.remaining == 0.25, "number counters use core formatting");
+  expect(value.value_text == "2.5/10" && value.remaining == 0.25,
+         "number counters use core formatting");
   value = counter(AutomationValue(std::int64_t{0}));
   expect(!value.active && value.ready, "a zero counter is inactive");
   value = counter(AutomationValue(std::int64_t{3}), 8.0, CounterDisplay::pips);
@@ -283,8 +292,8 @@ void test_panel_item_presentation_values() {
          "pips fill the integer value");
   value = counter(AutomationValue(std::int64_t{-7}), 4.0, CounterDisplay::pips);
   expect(value.pips == 4 && value.filled_pips == 0, "negative pip values fill nothing");
-  value = counter(AutomationValue(std::numeric_limits<std::int64_t>::max()), 4.0,
-                  CounterDisplay::pips);
+  value =
+      counter(AutomationValue(std::numeric_limits<std::int64_t>::max()), 4.0, CounterDisplay::pips);
   expect(value.filled_pips == 4, "huge pip values fill every pip");
   value = counter(AutomationValue(1.5), 4.0, CounterDisplay::pips);
   expect(value.unavailable && value.unavailable_reason == ItemUnavailableReason::wrong_type &&
@@ -296,7 +305,8 @@ void test_panel_item_presentation_values() {
   value = counter(AutomationValue(std::numeric_limits<double>::infinity()));
   expect(value.unavailable, "nonfinite counters are unavailable");
   const AutomationRuntimeSnapshot empty;
-  shown = present_one(item("c", CounterItem{"missing", std::nullopt, CounterDisplay::number}), &empty, now);
+  shown = present_one(item("c", CounterItem{"missing", std::nullopt, CounterDisplay::number}),
+                      &empty, now);
   expect(shown.items.front().unavailable &&
              shown.items.front().unavailable_reason == ItemUnavailableReason::missing_source,
          "an undeclared variable is a missing source");
@@ -315,7 +325,8 @@ void test_panel_item_presentation_values() {
              indicator(AutomationValue(std::int64_t{-1}), 0.0, now).items.front().active &&
              !indicator(AutomationValue(0.0), 0.0, now).items.front().active &&
              !indicator(AutomationValue(std::numeric_limits<double>::quiet_NaN()), 0.0, now)
-                  .items.front().active &&
+                  .items.front()
+                  .active &&
              indicator(AutomationValue(std::string("x")), 0.0, now).items.front().unavailable,
          "indicator truth: boolean, nonzero finite numbers, other types unavailable");
   auto flash = indicator(AutomationValue(true), 0.0, now + 123ms);
@@ -363,14 +374,14 @@ void test_panel_item_presentation_values() {
   {
     auto colored = item("c", CounterItem{"stacks", std::nullopt, CounterDisplay::number});
     colored.color = 0x60B0FFU;
-    auto panel = typed_panel({colored, item("plain", CounterItem{"stacks", std::nullopt,
-                                                                CounterDisplay::number})});
+    auto panel = typed_panel(
+        {colored, item("plain", CounterItem{"stacks", std::nullopt, CounterDisplay::number})});
     panel.bar.fill_color = 0x112233U;
     const auto stacks = snapshot_with("stacks", AutomationValue(std::int64_t{1}));
     const std::vector<CooldownDefinition> none;
     auto colors = present_panel(panel, none, {}, &stacks, {}, now);
-    expect(row(colors, "c") && row(colors, "c")->color == 0x60B0FFU &&
-               row(colors, "plain") && row(colors, "plain")->color == 0x112233U,
+    expect(row(colors, "c") && row(colors, "c")->color == 0x60B0FFU && row(colors, "plain") &&
+               row(colors, "plain")->color == 0x112233U,
            "an item color replaces the fill; an unset one keeps it");
     PanelPresentationOverrides tint;
     tint.items = {{.item_id = "c", .color = 0xABCDEFU}};
@@ -409,9 +420,8 @@ void test_panel_item_presentation_values() {
   disabled_rule.actions = {rage};
   AutomationProfile graph;
   graph.profile_id = "declared";
-  graph.automations = {
-      {.id = "live", .name = "Live", .enabled = true, .rules = {enabled}},
-      {.id = "off", .name = "Off", .enabled = false, .rules = {disabled_rule}}};
+  graph.automations = {{.id = "live", .name = "Live", .enabled = true, .rules = {enabled}},
+                       {.id = "off", .name = "Off", .enabled = false, .rules = {disabled_rule}}};
   const auto defaults = automation_default_snapshot(graph);
   expect(defaults.declared_timer_ids == std::vector<std::string>{"other", "rage"} &&
              defaults.timers.empty(),

@@ -23,7 +23,8 @@ void paint_fill(const EditorBounds &box, const std::uint32_t fill) {
 // and Xlib drivers truncate.
 int device_edge(const int logical, const float scale) {
 #ifdef FLTK_USE_CAIRO
-  return static_cast<int>(std::ceil(std::round(logical * static_cast<double>(scale) * 256.0) / 256.0 - 0.5));
+  return static_cast<int>(
+      std::ceil(std::round(logical * static_cast<double>(scale) * 256.0) / 256.0 - 0.5));
 #else
   const int edge = static_cast<int>(static_cast<float>(std::abs(logical)) * scale + 0.001F);
   return logical < 0 ? -edge : edge;
@@ -32,7 +33,8 @@ int device_edge(const int logical, const float scale) {
 
 void paint_outline(const EditorBounds &box, const std::uint32_t color, const int width) {
   for (int inset = 0; inset < width && 2 * inset < std::min(box.width, box.height); ++inset)
-    paint_rect({box.x + inset, box.y + inset, box.width - 2 * inset, box.height - 2 * inset}, color);
+    paint_rect({box.x + inset, box.y + inset, box.width - 2 * inset, box.height - 2 * inset},
+               color);
 }
 
 RoleColors control_role_colors(const EditorAppearance &appearance,
@@ -43,8 +45,9 @@ RoleColors control_role_colors(const EditorAppearance &appearance,
   if (contrast) return contrast->roles[index];
   if (const auto colors = theme_role_colors(appearance, role)) return *colors;
   const auto &item = appearance.overrides[index];
-  const auto fill = role == EditorRole::edit ? tokens.input
-      : role == EditorRole::button ? tokens.panel : tokens.background;
+  const auto fill = role == EditorRole::edit     ? tokens.input
+                    : role == EditorRole::button ? tokens.panel
+                                                 : tokens.background;
   return {item.fill.value_or(fill), item.text.value_or(tokens.text),
           item.selection.value_or(tokens.selection)};
 }
@@ -56,8 +59,8 @@ PrimaryFills painted_primary_fills(const ControlInk &ink) {
 
 ControlInk default_button_ink(const EditorAppearance &appearance,
                               const std::optional<ContrastPalette> &contrast) {
-  const auto colors = control_role_colors(appearance, contrast,
-      editor_style_tokens(appearance, contrast), EditorRole::button);
+  const auto colors = control_role_colors(
+      appearance, contrast, editor_style_tokens(appearance, contrast), EditorRole::button);
   return control_ink(appearance, contrast, EditorRole::button, colors.fill);
 }
 
@@ -83,33 +86,45 @@ Fl_Color fl_of(const std::uint32_t rgb) {
 namespace {
 
 ControlInk resolve_control_ink(const EditorAppearance &appearance,
-                               const std::optional<ContrastPalette> &contrast, const EditorRole role,
-                               const std::optional<std::uint32_t> fill) {
+                               const std::optional<ContrastPalette> &contrast,
+                               const EditorRole role, const std::optional<std::uint32_t> fill) {
   auto tokens = editor_style_tokens(appearance, contrast);
   const bool system = !contrast && appearance.theme == EditorTheme::system;
   const bool state_outline = system || contrast.has_value();
   if (system) tokens.disabled = rgb_of(fl_inactive(FL_FOREGROUND_COLOR));
   const auto colors = control_role_colors(appearance, contrast, tokens, role);
-  const auto button = role == EditorRole::button ? colors
-      : control_role_colors(appearance, contrast, tokens, EditorRole::button);
-  const auto window = role == EditorRole::window ? colors
-      : control_role_colors(appearance, contrast, tokens, EditorRole::window);
+  const auto button = role == EditorRole::button
+                          ? colors
+                          : control_role_colors(appearance, contrast, tokens, EditorRole::button);
+  const auto window = role == EditorRole::window
+                          ? colors
+                          : control_role_colors(appearance, contrast, tokens, EditorRole::window);
   const RoleOverride empty;
   const auto &overrides = contrast || role == EditorRole::count
-      ? empty : appearance.overrides[static_cast<std::size_t>(role)];
+                              ? empty
+                              : appearance.overrides[static_cast<std::size_t>(role)];
   const auto parts = role_state_colors(role, tokens, overrides);
   const auto rest_fill = fill.value_or(colors.fill);
   const auto border = contrast ? (rest_fill == tokens.accent ? tokens.accent : tokens.border)
                                : overrides.border.value_or(control_border(rest_fill));
-  return {.fill = rest_fill, .text = colors.text, .border = border, .hover = parts.hover,
-          .pressed = tokens.pressed, .disabled = parts.disabled,
+  return {.fill = rest_fill,
+          .text = colors.text,
+          .border = border,
+          .hover = parts.hover,
+          .pressed = tokens.pressed,
+          .disabled = parts.disabled,
           .divider = system ? tokens.disabled : tokens.divider,
-          .accent = tokens.accent, .on_accent = tokens.on_accent, .background = window.fill,
+          .accent = tokens.accent,
+          .on_accent = tokens.on_accent,
+          .background = window.fill,
           .input = tokens.input,
           .primary_hover = contrast ? tokens.accent : rgb_blend(tokens.accent, button.text, 40),
           .primary_pressed = contrast ? tokens.accent : rgb_blend(tokens.accent, button.fill, 60),
-          .button_fill = button.fill, .primary_focus = state_outline ? tokens.on_accent : tokens.text,
-          .secondary = tokens.secondary, .state_outline = state_outline, .hover_override = parts.hover_override};
+          .button_fill = button.fill,
+          .primary_focus = state_outline ? tokens.on_accent : tokens.text,
+          .secondary = tokens.secondary,
+          .state_outline = state_outline,
+          .hover_override = parts.hover_override};
 }
 
 } // namespace
@@ -121,8 +136,8 @@ ControlInk control_ink(const EditorAppearance &appearance,
 }
 
 ControlInk control_ink(const EditorRole role, const std::uint32_t rest_fill) {
-  return control_ink(current_editor_style_appearance(), editor_style_contrast_palette(),
-                     role, rest_fill);
+  return control_ink(current_editor_style_appearance(), editor_style_contrast_palette(), role,
+                     rest_fill);
 }
 
 ControlInk control_ink(const EditorRole role) {
@@ -185,15 +200,21 @@ void paint_button(const EditorBounds &box, const ControlState state, const Contr
   auto border = ink.border;
   if (state.primary) {
     const auto fills = painted_primary_fills(ink);
-    fill = !state.enabled ? ink.button_fill : state.pressed ? fills.pressed
-                                      : state.hot ? fills.hover : fills.rest;
+    fill = !state.enabled  ? ink.button_fill
+           : state.pressed ? fills.pressed
+           : state.hot     ? fills.hover
+                           : fills.rest;
     border = ink.accent;
   } else if (state.enabled) {
-    if (state.pressed) fill = ink.state_outline ? ink.fill : ink.pressed;
-    else if (state.hot) fill = painted_neutral_hover_fill(ink);
+    if (state.pressed)
+      fill = ink.state_outline ? ink.fill : ink.pressed;
+    else if (state.hot)
+      fill = painted_neutral_hover_fill(ink);
   }
-  if (!state.enabled) border = ink.divider;
-  else if (ink.state_outline && (state.hot || state.pressed)) border = ink.accent;
+  if (!state.enabled)
+    border = ink.divider;
+  else if (ink.state_outline && (state.hot || state.pressed))
+    border = ink.accent;
   paint_fill(box, fill);
   if (state.enabled && state.focused)
     paint_focus_ring(box, focus_ring_color(ink, state.primary));
@@ -203,19 +224,25 @@ void paint_button(const EditorBounds &box, const ControlState state, const Contr
 
 void paint_field(const EditorBounds &box, const ControlState state, const ControlInk &ink) {
   paint_fill(box, ink.fill);
-  if (state.enabled && state.focused) paint_focus_ring(box, ink.accent);
-  else paint_control_outline(box, state.enabled ? ink.border : ink.divider);
+  if (state.enabled && state.focused)
+    paint_focus_ring(box, ink.accent);
+  else
+    paint_control_outline(box, state.enabled ? ink.border : ink.divider);
 }
 
 void paint_dropdown(const EditorBounds &box, const ControlState state, const ControlInk &ink,
                     Fl_Label value) {
   const bool hot = state.enabled && (state.hot || state.open);
   const auto fill = !state.enabled ? ink.background
-      : hot ? painted_neutral_hover_fill(ink) : ink.fill;
+                    : hot          ? painted_neutral_hover_fill(ink)
+                                   : ink.fill;
   paint_fill(box, fill);
-  if (state.enabled && (state.focused || state.open)) paint_focus_ring(box, ink.accent);
-  else paint_control_outline(box, !state.enabled ? ink.divider
-      : hot && ink.state_outline ? ink.accent : ink.border);
+  if (state.enabled && (state.focused || state.open))
+    paint_focus_ring(box, ink.accent);
+  else
+    paint_control_outline(box, !state.enabled             ? ink.divider
+                               : hot && ink.state_outline ? ink.accent
+                                                          : ink.border);
 
   const auto text = fl_of(state.enabled ? ink.text : ink.disabled);
   const int zone = metric(Metric::chevron_zone);

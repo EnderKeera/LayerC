@@ -11,10 +11,14 @@ using Event = OnWindowEditEvent;
 
 Event::EndReason end_reason(const LiveEditEndReason reason) noexcept {
   switch (reason) {
-  case LiveEditEndReason::connection_lost: return Event::EndReason::connection_lost;
-  case LiveEditEndReason::daemon_error: return Event::EndReason::daemon_error;
-  case LiveEditEndReason::daemon_ended: return Event::EndReason::daemon_ended;
-  case LiveEditEndReason::target_closed: return Event::EndReason::target_closed;
+  case LiveEditEndReason::connection_lost:
+    return Event::EndReason::connection_lost;
+  case LiveEditEndReason::daemon_error:
+    return Event::EndReason::daemon_error;
+  case LiveEditEndReason::daemon_ended:
+    return Event::EndReason::daemon_ended;
+  case LiveEditEndReason::target_closed:
+    return Event::EndReason::target_closed;
   case LiveEditEndReason::direct_drag_unconfirmed:
     return Event::EndReason::direct_drag_unconfirmed;
   }
@@ -58,10 +62,10 @@ void HubEditDriver::begin(HubEditCommand command, LiveEditSession *session,
   clear();
   id_ = command.id;
   payload_ = std::move(command.payload);
-  const auto target =
-      reinterpret_cast<HWND>(static_cast<std::uintptr_t>(command.window));
+  const auto target = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(command.window));
   if (auto refusal = target_refusal(target); !refusal.empty()) {
-    finish({.kind = Event::Kind::ended, .reason = Event::EndReason::unavailable,
+    finish({.kind = Event::Kind::ended,
+            .reason = Event::EndReason::unavailable,
             .text = std::move(refusal)});
     return;
   }
@@ -69,12 +73,13 @@ void HubEditDriver::begin(HubEditCommand command, LiveEditSession *session,
   std::string reason;
   session = open ? open(started, reason) : nullptr;
   if (session == nullptr) {
-    finish({.kind = Event::Kind::ended, .reason = Event::EndReason::unavailable,
+    finish({.kind = Event::Kind::ended,
+            .reason = Event::EndReason::unavailable,
             .text = reason.empty() ? "The LayerD link is unavailable." : reason});
     return;
   }
-  const auto begun = session->request_begin(
-      target, live_payload(payload_), started ? await_started_ms : await_running_ms);
+  const auto begun = session->request_begin(target, live_payload(payload_),
+                                            started ? await_started_ms : await_running_ms);
   if (begun == LiveEditBegin::started) {
     editing_ = true;
     emit_(id_, {.kind = Event::Kind::started});
@@ -109,8 +114,8 @@ void HubEditDriver::apply(HubEditCommand command, LiveEditSession *session,
   case HubEditCommand::Kind::select_panel:
     // Only LayerD's outline depends on it, so an unsent one ends nothing.
     if (editing_ && session != nullptr)
-      (void)session->send_in_session({.type = core::LiveMessageType::select_panel,
-                                      .panel_id = std::move(command.panel_id)});
+      (void)session->send_in_session(
+          {.type = core::LiveMessageType::select_panel, .panel_id = std::move(command.panel_id)});
     return;
   case HubEditCommand::Kind::direct_drag:
     // A request that cannot be sent stops the session, never a silent loss.
@@ -133,12 +138,16 @@ void HubEditDriver::apply_step(const LiveEditStep &step, LiveEditSession &sessio
   if (editing_) {
     if (step.session_acknowledged) emit_(id_, {.kind = Event::Kind::acknowledged});
     for (const auto &anchor : step.anchors)
-      emit_(id_, {.kind = Event::Kind::anchor, .panel_id = anchor.panel_id,
-                  .x = anchor.x, .y = anchor.y, .final = anchor.final});
+      emit_(id_, {.kind = Event::Kind::anchor,
+                  .panel_id = anchor.panel_id,
+                  .x = anchor.x,
+                  .y = anchor.y,
+                  .final = anchor.final});
     if (step.direct_drag_ended) emit_(id_, {.kind = Event::Kind::direct_drag_ended});
     if (step.direct_drag_off) emit_(id_, {.kind = Event::Kind::direct_drag_off});
     if (step.ended) {
-      finish({.kind = Event::Kind::ended, .reason = end_reason(step.ended->reason),
+      finish({.kind = Event::Kind::ended,
+              .reason = end_reason(step.ended->reason),
               .text = step.ended->text});
       return;
     }
@@ -166,7 +175,8 @@ void HubEditDriver::connection_discarded(std::string reason) {
     finish({.kind = Event::Kind::ended, .reason = Event::EndReason::connection_lost});
     return;
   }
-  finish({.kind = Event::Kind::ended, .reason = Event::EndReason::unavailable,
+  finish({.kind = Event::Kind::ended,
+          .reason = Event::EndReason::unavailable,
           .text = std::move(reason)});
 }
 

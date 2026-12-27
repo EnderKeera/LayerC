@@ -22,8 +22,7 @@ public:
   void stop() noexcept override;
   void configure(std::vector<VisualEvaluationRequest> requests,
                  layerc::core::CaptureQuality quality) override;
-  void set_excluded_screen_rects(
-      std::span<const RECT> rectangles) override;
+  void set_excluded_screen_rects(std::span<const RECT> rectangles) override;
   void retry() override;
   [[nodiscard]] VisualCaptureSnapshot snapshot() const override;
   [[nodiscard]] VisualCaptureHostStatus status() const override;
@@ -34,16 +33,13 @@ public:
 private:
   struct RunState;
   void apply_pending_configuration(RunState &state);
-  void evaluate_requests(
-      RunState &state, const layerc::capture::CapturePollResult &result,
-      layerc::core::TimePoint now);
-  void publish_latest(const RunState &state,
-                      layerc::capture::CapturePollResult result);
+  void evaluate_requests(RunState &state, const layerc::capture::CapturePollResult &result,
+                         layerc::core::TimePoint now);
+  void publish_latest(const RunState &state, layerc::capture::CapturePollResult result);
   void run();
 
   HWND window_{};
-  std::atomic<layerc::core::CaptureQuality> quality_{
-      layerc::core::CaptureQuality::balanced};
+  std::atomic<layerc::core::CaptureQuality> quality_{layerc::core::CaptureQuality::balanced};
   HANDLE snapshot_event_{}; // non-owning, owned by VisualService
   std::atomic_bool stopping_{};
   std::atomic_uint8_t sample_rate_hz_{10};

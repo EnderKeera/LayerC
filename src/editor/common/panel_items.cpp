@@ -21,7 +21,8 @@ const CooldownDefinition *cooldown(const GameProfile &profile, const std::string
 }
 const std::string *variable_source(const OverlayItem &item) {
   if (const auto *counter = std::get_if<CounterItem>(&item.content)) return &counter->variable;
-  if (const auto *indicator = std::get_if<IndicatorItem>(&item.content)) return &indicator->variable;
+  if (const auto *indicator = std::get_if<IndicatorItem>(&item.content))
+    return &indicator->variable;
   return nullptr;
 }
 bool timer_declared(const AutomationProfile &graph, const std::string_view id) {
@@ -51,9 +52,10 @@ Error source_error(const GameProfile &profile, const Graph &graph, const Overlay
   const auto *id = variable_source(item);
   if (!id) return ItemEditError{"Unsupported item kinds cannot be edited."};
   const auto found = std::ranges::find(graph->variables, *id, &AutomationVariable::id);
-  if (found == graph->variables.end()) return ItemEditError{"Select a declared automation variable."};
-  const bool numeric = found->type == AutomationValueType::integer ||
-                       found->type == AutomationValueType::number;
+  if (found == graph->variables.end())
+    return ItemEditError{"Select a declared automation variable."};
+  const bool numeric =
+      found->type == AutomationValueType::integer || found->type == AutomationValueType::number;
   if (const auto *counter = std::get_if<CounterItem>(&item.content)) {
     if (!numeric) return ItemEditError{"A counter needs an integer or number variable."};
     if (counter->display == CounterDisplay::pips &&
@@ -71,7 +73,8 @@ Error new_id(const Panel &panel, const ItemIdSource &ids, std::string &out) {
   for (unsigned attempt = 0; attempt < 64; ++attempt) {
     auto candidate = ids();
     if (!candidate.empty() && !candidate.starts_with("@legacy:") &&
-        std::ranges::none_of(*panel.items, [&](const auto &item) { return item.id == candidate; })) {
+        std::ranges::none_of(*panel.items,
+                             [&](const auto &item) { return item.id == candidate; })) {
       out = std::move(candidate);
       return {};
     }
@@ -80,7 +83,8 @@ Error new_id(const Panel &panel, const ItemIdSource &ids, std::string &out) {
 }
 Error promote(GameProfile &profile, Graph &graph, const std::size_t panel_index,
               const ItemIdSource &ids) {
-  if (panel_index >= profile.panels.size()) return ItemEditError{"The selected panel no longer exists."};
+  if (panel_index >= profile.panels.size())
+    return ItemEditError{"The selected panel no longer exists."};
   auto &panel = profile.panels[panel_index];
   if (panel.items) return {};
   panel.items.emplace();
@@ -94,7 +98,8 @@ Error promote(GameProfile &profile, Graph &graph, const std::size_t panel_index,
     for (auto &automation : graph->automations)
       for (auto &rule : automation.rules)
         for (auto &action : rule.actions)
-          if (action.kind == AutomationActionKind::set_overlay_override && action.target == panel.id)
+          if (action.kind == AutomationActionKind::set_overlay_override &&
+              action.target == panel.id)
             for (std::size_t index = 0; index < panel.items->size(); ++index)
               if (action.item_id == "@legacy:" + std::to_string(index)) {
                 action.item_id = (*panel.items)[index].id;
@@ -171,61 +176,77 @@ std::string item_display_name(const core::GameProfile &profile, const core::Over
     const auto *source = cooldown(profile, id);
     return source ? source->name : id;
   }
-  if (const auto *timer = std::get_if<core::AutomationTimerItem>(&item.content)) return timer->timer_id;
+  if (const auto *timer = std::get_if<core::AutomationTimerItem>(&item.content))
+    return timer->timer_id;
   if (const auto *id = variable_source(item)) return *id;
   return item.id;
 }
 std::string item_kind_text(const core::OverlayItem &item) {
   switch (item.content.index()) {
-  case 0: return "Cooldown";
-  case 1: return "Timer (automation)";
-  case 2: return "Timer (active)";
-  case 3: return "Counter";
-  case 4: return "Indicator";
-  default: return "Unsupported kind";
+  case 0:
+    return "Cooldown";
+  case 1:
+    return "Timer (automation)";
+  case 2:
+    return "Timer (active)";
+  case 3:
+    return "Counter";
+  case 4:
+    return "Indicator";
+  default:
+    return "Unsupported kind";
   }
 }
-std::optional<ItemEditError> promote_panel_items(core::GameProfile &profile,
-    Graph &graph, const std::size_t panel, const ItemIdSource &ids) {
+std::optional<ItemEditError> promote_panel_items(core::GameProfile &profile, Graph &graph,
+                                                 const std::size_t panel, const ItemIdSource &ids) {
   return edit_items(profile, graph, panel, ids, [](auto &, auto &, auto &) -> Error { return {}; });
 }
-std::optional<ItemEditError> add_panel_item(core::GameProfile &profile,
-    Graph &graph, const std::size_t panel, core::OverlayItem item, const ItemIdSource &ids) {
-  return edit_items(profile, graph, panel, ids, [&](auto &base, auto &automation, auto &target) -> Error {
-    if (auto error = source_error(base, automation, item)) return error;
-    if (auto error = new_id(target, ids, item.id)) return error;
-    target.items->push_back(std::move(item));
-    return {};
-  });
+std::optional<ItemEditError> add_panel_item(core::GameProfile &profile, Graph &graph,
+                                            const std::size_t panel, core::OverlayItem item,
+                                            const ItemIdSource &ids) {
+  return edit_items(profile, graph, panel, ids,
+                    [&](auto &base, auto &automation, auto &target) -> Error {
+                      if (auto error = source_error(base, automation, item)) return error;
+                      if (auto error = new_id(target, ids, item.id)) return error;
+                      target.items->push_back(std::move(item));
+                      return {};
+                    });
 }
-std::optional<ItemEditError> update_panel_item(core::GameProfile &profile,
-    Graph &graph, const std::size_t panel, const std::size_t index,
-    core::OverlayItem item, const ItemIdSource &ids) {
-  return edit_items(profile, graph, panel, ids, [&](auto &base, auto &automation, auto &target) -> Error {
-    if (index >= target.items->size()) return ItemEditError{"The selected item no longer exists."};
-    const auto &old = (*target.items)[index];
-    if (!core::overlay_item_kind(old)) return ItemEditError{"Unsupported item kinds cannot be edited."};
-    if (old.content != item.content)
-      if (auto error = source_error(base, automation, item)) return error;
-    item.id = old.id;
-    (*target.items)[index] = std::move(item);
-    return {};
-  });
+std::optional<ItemEditError> update_panel_item(core::GameProfile &profile, Graph &graph,
+                                               const std::size_t panel, const std::size_t index,
+                                               core::OverlayItem item, const ItemIdSource &ids) {
+  return edit_items(profile, graph, panel, ids,
+                    [&](auto &base, auto &automation, auto &target) -> Error {
+                      if (index >= target.items->size())
+                        return ItemEditError{"The selected item no longer exists."};
+                      const auto &old = (*target.items)[index];
+                      if (!core::overlay_item_kind(old))
+                        return ItemEditError{"Unsupported item kinds cannot be edited."};
+                      if (old.content != item.content)
+                        if (auto error = source_error(base, automation, item)) return error;
+                      item.id = old.id;
+                      (*target.items)[index] = std::move(item);
+                      return {};
+                    });
 }
-std::optional<ItemEditError> remove_panel_item(core::GameProfile &profile,
-    Graph &graph, const std::size_t panel, const std::size_t index, const ItemIdSource &ids) {
-  return edit_items(profile, graph, panel, ids, [&](auto &, auto &automation, auto &target) -> Error {
-    if (index >= target.items->size()) return ItemEditError{"The selected item no longer exists."};
-    if (auto error = removal_dependencies(target, (*target.items)[index], automation)) return error;
-    if (target.items->size() == 1)
-      return ItemEditError{"A panel needs at least one item; delete the panel instead."};
-    target.items->erase(target.items->begin() + static_cast<std::ptrdiff_t>(index));
-    return {};
-  });
+std::optional<ItemEditError> remove_panel_item(core::GameProfile &profile, Graph &graph,
+                                               const std::size_t panel, const std::size_t index,
+                                               const ItemIdSource &ids) {
+  return edit_items(
+      profile, graph, panel, ids, [&](auto &, auto &automation, auto &target) -> Error {
+        if (index >= target.items->size())
+          return ItemEditError{"The selected item no longer exists."};
+        if (auto error = removal_dependencies(target, (*target.items)[index], automation))
+          return error;
+        if (target.items->size() == 1)
+          return ItemEditError{"A panel needs at least one item; delete the panel instead."};
+        target.items->erase(target.items->begin() + static_cast<std::ptrdiff_t>(index));
+        return {};
+      });
 }
-std::optional<ItemEditError> move_panel_item(core::GameProfile &profile,
-    Graph &graph, const std::size_t panel, const std::size_t from,
-    const std::size_t to, const ItemIdSource &ids) {
+std::optional<ItemEditError> move_panel_item(core::GameProfile &profile, Graph &graph,
+                                             const std::size_t panel, const std::size_t from,
+                                             const std::size_t to, const ItemIdSource &ids) {
   return edit_items(profile, graph, panel, ids, [&](auto &, auto &, auto &target) -> Error {
     auto &items = *target.items;
     if (from >= items.size() || to >= items.size()) return ItemEditError{"Invalid item move."};
@@ -235,66 +256,75 @@ std::optional<ItemEditError> move_panel_item(core::GameProfile &profile,
     return {};
   });
 }
-std::variant<TimerPresetResult, ItemEditError> add_automation_timer_preset(
-    core::GameProfile &profile, Graph &graph, const std::size_t panel,
-    const std::string_view cooldown_id, const core::Milliseconds interval,
-    std::optional<std::string> label, const ItemIdSource &ids,
-    const std::optional<std::uint32_t> color) {
-  if (!cooldown(profile, cooldown_id)) return ItemEditError{"The selected cooldown no longer exists."};
+std::variant<TimerPresetResult, ItemEditError>
+add_automation_timer_preset(core::GameProfile &profile, Graph &graph, const std::size_t panel,
+                            const std::string_view cooldown_id, const core::Milliseconds interval,
+                            std::optional<std::string> label, const ItemIdSource &ids,
+                            const std::optional<std::uint32_t> color) {
+  if (!cooldown(profile, cooldown_id))
+    return ItemEditError{"The selected cooldown no longer exists."};
   if (interval < core::min_automation_timer_interval || interval > core::max_cooldown_duration)
     return ItemEditError{"Timer interval must be from 50 ms to the maximum cooldown duration."};
   if (graph && !core::validate_automation_profile(*graph, profile).message.empty())
     return ItemEditError{"Repair the automation module first."};
   TimerPresetResult result;
-  const auto error = edit_items(profile, graph, panel, ids,
-      [&](auto &base, auto &automation, auto &target) -> Error {
-    if (!automation) {
-      automation.emplace();
-      automation->profile_id = base.id;
-    }
-    result.timer_id = next_unique_id(std::string(cooldown_id) + "-active", [&](std::string_view id) {
-      return timer_declared(*automation, id) ||
-          std::ranges::any_of(automation->variables, [&](const auto &v) { return v.id == id; });
-    });
-    result.automation_id = next_unique_id(std::string(cooldown_id) + "-timer", [&](std::string_view id) {
-      return std::ranges::any_of(automation->automations, [&](const auto &a) { return a.id == id; });
-    });
-    core::AutomationAction create;
-    create.kind = core::AutomationActionKind::create_timer;
-    create.target = result.timer_id;
-    create.value = core::expr::literal(core::AutomationValue(core::DurationValue{interval}));
-    core::AutomationRule rule;
-    rule.id = "start-timer";
-    rule.event = core::AutomationEventKind::cooldown_triggered;
-    rule.source_filter = cooldown_id;
-    rule.actions.push_back(std::move(create));
-    automation->automations.push_back({.id = result.automation_id,
-        .name = "Cooldown active timer", .enabled = true, .rules = {std::move(rule)}});
-    core::OverlayItem item;
-    if (auto id_error = new_id(target, ids, item.id)) return id_error;
-    result.item_id = item.id;
-    item.label = std::move(label);
-    item.color = color;
-    item.content = core::AutomationTimerItem{result.timer_id};
-    target.items->push_back(std::move(item));
-    return {};
-  });
+  const auto error = edit_items(
+      profile, graph, panel, ids, [&](auto &base, auto &automation, auto &target) -> Error {
+        if (!automation) {
+          automation.emplace();
+          automation->profile_id = base.id;
+        }
+        result.timer_id =
+            next_unique_id(std::string(cooldown_id) + "-active", [&](std::string_view id) {
+              return timer_declared(*automation, id) ||
+                     std::ranges::any_of(automation->variables,
+                                         [&](const auto &v) { return v.id == id; });
+            });
+        result.automation_id =
+            next_unique_id(std::string(cooldown_id) + "-timer", [&](std::string_view id) {
+              return std::ranges::any_of(automation->automations,
+                                         [&](const auto &a) { return a.id == id; });
+            });
+        core::AutomationAction create;
+        create.kind = core::AutomationActionKind::create_timer;
+        create.target = result.timer_id;
+        create.value = core::expr::literal(core::AutomationValue(core::DurationValue{interval}));
+        core::AutomationRule rule;
+        rule.id = "start-timer";
+        rule.event = core::AutomationEventKind::cooldown_triggered;
+        rule.source_filter = cooldown_id;
+        rule.actions.push_back(std::move(create));
+        automation->automations.push_back({.id = result.automation_id,
+                                           .name = "Cooldown active timer",
+                                           .enabled = true,
+                                           .rules = {std::move(rule)}});
+        core::OverlayItem item;
+        if (auto id_error = new_id(target, ids, item.id)) return id_error;
+        result.item_id = item.id;
+        item.label = std::move(label);
+        item.color = color;
+        item.content = core::AutomationTimerItem{result.timer_id};
+        target.items->push_back(std::move(item));
+        return {};
+      });
   return error ? std::variant<TimerPresetResult, ItemEditError>(*error)
                : std::variant<TimerPresetResult, ItemEditError>(std::move(result));
 }
-std::optional<std::string> item_variable_removal_error(
-    const core::GameProfile &profile, const Graph &before, const Graph &after) {
+std::optional<std::string> item_variable_removal_error(const core::GameProfile &profile,
+                                                       const Graph &before, const Graph &after) {
   if (!before) return {};
   std::string dependencies;
   for (const auto &variable : before->variables) {
-    if (after && std::ranges::any_of(after->variables,
-        [&](const auto &candidate) { return candidate.id == variable.id; })) continue;
+    if (after && std::ranges::any_of(after->variables, [&](const auto &candidate) {
+          return candidate.id == variable.id;
+        }))
+      continue;
     for (const auto &panel : profile.panels)
       if (panel.items)
         for (const auto &item : *panel.items)
           if (const auto *id = variable_source(item); id && *id == variable.id)
-            dependencies += "\n- Panel '" + panel.id + "', item '" + item.id +
-                            "': variable '" + variable.id + "'";
+            dependencies += "\n- Panel '" + panel.id + "', item '" + item.id + "': variable '" +
+                            variable.id + "'";
   }
   if (dependencies.empty()) return {};
   return "Remove these variable dependencies first:" + dependencies;

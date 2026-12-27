@@ -27,12 +27,9 @@ namespace layerc::calibration {
 
 class CalibrationWindow {
 public:
-  explicit CalibrationWindow(layerc::core::CalibrationRequest request,
-                             DWORD editor_process = 0);
+  explicit CalibrationWindow(layerc::core::CalibrationRequest request, DWORD editor_process = 0);
   int run(HINSTANCE instance, int show_command);
-  [[nodiscard]] const layerc::core::CalibrationResponse &response() const {
-    return response_;
-  }
+  [[nodiscard]] const layerc::core::CalibrationResponse &response() const { return response_; }
 
 private:
   friend struct CalibrationWindowTestAccess;
@@ -51,8 +48,7 @@ private:
   static constexpr UINT_PTR capture_timer = 1;
   decltype(&::SetTimer) set_timer_{&::SetTimer};
   static INT_PTR CALLBACK dialog_proc(HWND, UINT, WPARAM, LPARAM);
-  static LRESULT CALLBACK preview_proc(HWND, UINT, WPARAM, LPARAM, UINT_PTR,
-                                       DWORD_PTR);
+  static LRESULT CALLBACK preview_proc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
   INT_PTR handle_message(HWND, UINT, WPARAM, LPARAM);
   [[nodiscard]] bool handle_command(WPARAM wparam);
   LRESULT handle_preview(HWND, UINT, WPARAM, LPARAM);
@@ -61,8 +57,7 @@ private:
   [[nodiscard]] bool start_capture_timer();
   // Closes the dialog for the user and lets LayerE come to the front.
   void close_dialog(INT_PTR result);
-  void apply_palette(
-      const layerc::platform::EditorAppearanceSettings &appearance);
+  void apply_palette(const layerc::platform::EditorAppearanceSettings &appearance);
   void initialize_controls();
   void update_control_enablement();
   void update_capture();
@@ -74,10 +69,9 @@ private:
   void sample_target_color();
   void capture_template_reference();
   void import_template_reference();
-  [[nodiscard]] std::optional<layerc::core::TemplateImage>
-  captured_reference_image() const;
-  [[nodiscard]] bool append_template_reference(
-      const layerc::platform::ImportedTemplateAsset &asset);
+  [[nodiscard]] std::optional<layerc::core::TemplateImage> captured_reference_image() const;
+  [[nodiscard]] bool
+  append_template_reference(const layerc::platform::ImportedTemplateAsset &asset);
   void clear_template_references();
   void toggle_template_mask_editing();
   [[nodiscard]] bool finish_template_mask_editing();
@@ -88,8 +82,7 @@ private:
   void refresh_apply_readiness();
   bool apply();
 
-  [[nodiscard]] int integer_control(int id, int fallback, int minimum,
-                                    int maximum) const;
+  [[nodiscard]] int integer_control(int id, int fallback, int minimum, int maximum) const;
   void set_control_text(int id, std::wstring_view text);
   [[nodiscard]] RECT preview_image_rect() const;
   // The one adapter between the dialog and the shared model's controls.
@@ -105,13 +98,10 @@ private:
   void set_scroll(int scroll_x, int scroll_y);
   [[nodiscard]] bool ensure_viewport();
   void refresh_native_font(int dpi);
-  static LRESULT CALLBACK viewport_proc(HWND window, UINT message,
-                                        WPARAM wparam, LPARAM lparam,
-                                        UINT_PTR subclass_id,
-                                        DWORD_PTR reference);
-  static LRESULT CALLBACK control_subclass_proc(HWND window, UINT message,
-                                                WPARAM wparam, LPARAM lparam,
-                                                UINT_PTR subclass_id,
+  static LRESULT CALLBACK viewport_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam,
+                                        UINT_PTR subclass_id, DWORD_PTR reference);
+  static LRESULT CALLBACK control_subclass_proc(HWND window, UINT message, WPARAM wparam,
+                                                LPARAM lparam, UINT_PTR subclass_id,
                                                 DWORD_PTR reference);
   [[nodiscard]] layerc::editor::CalibrationControls controls() const;
   [[nodiscard]] CalibrationMode mode() const;

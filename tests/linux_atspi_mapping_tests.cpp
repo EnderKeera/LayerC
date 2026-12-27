@@ -18,8 +18,7 @@ bool has(const StateSet &bits, const State state) {
   return (bits[number / 32] & (1U << (number % 32))) != 0U;
 }
 
-bool exposes(const std::vector<std::string_view> &names,
-             const std::string_view name) {
+bool exposes(const std::vector<std::string_view> &names, const std::string_view name) {
   return std::find(names.begin(), names.end(), name) != names.end();
 }
 
@@ -29,37 +28,35 @@ void every_role_has_a_code_and_name() {
     std::uint32_t code;
     std::string_view name;
   };
-  const Expected expected[] = {
-      {Role::application, 75, "application"},
-      {Role::window, 23, "frame"},
-      {Role::dialog, 16, "dialog"},
-      {Role::button, 43, "push button"},
-      {Role::check_box, 7, "check box"},
-      {Role::radio_button, 44, "radio button"},
-      {Role::text_field, 79, "entry"},
-      {Role::number_field, 52, "spin button"},
-      {Role::drop_down, 11, "combo box"},
-      {Role::list, 31, "list"},
-      {Role::list_row, 32, "list item"},
-      {Role::menu_bar, 34, "menu bar"},
-      {Role::menu, 33, "menu"},
-      {Role::menu_item, 35, "menu item"},
-      {Role::check_menu_item, 8, "check menu item"},
-      {Role::radio_menu_item, 45, "radio menu item"},
-      {Role::tab_list, 38, "page tab list"},
-      {Role::tab, 37, "page tab"},
-      {Role::scroll_bar, 48, "scroll bar"},
-      {Role::slider, 51, "slider"},
-      {Role::scroll_pane, 49, "scroll pane"},
-      {Role::canvas, 6, "canvas"},
-      {Role::label, 29, "label"},
-      {Role::status, 54, "status bar"},
-      {Role::image, 27, "image"},
-      {Role::group, 39, "panel"}};
+  const Expected expected[] = {{Role::application, 75, "application"},
+                               {Role::window, 23, "frame"},
+                               {Role::dialog, 16, "dialog"},
+                               {Role::button, 43, "push button"},
+                               {Role::check_box, 7, "check box"},
+                               {Role::radio_button, 44, "radio button"},
+                               {Role::text_field, 79, "entry"},
+                               {Role::number_field, 52, "spin button"},
+                               {Role::drop_down, 11, "combo box"},
+                               {Role::list, 31, "list"},
+                               {Role::list_row, 32, "list item"},
+                               {Role::menu_bar, 34, "menu bar"},
+                               {Role::menu, 33, "menu"},
+                               {Role::menu_item, 35, "menu item"},
+                               {Role::check_menu_item, 8, "check menu item"},
+                               {Role::radio_menu_item, 45, "radio menu item"},
+                               {Role::tab_list, 38, "page tab list"},
+                               {Role::tab, 37, "page tab"},
+                               {Role::scroll_bar, 48, "scroll bar"},
+                               {Role::slider, 51, "slider"},
+                               {Role::scroll_pane, 49, "scroll pane"},
+                               {Role::canvas, 6, "canvas"},
+                               {Role::label, 29, "label"},
+                               {Role::status, 54, "status bar"},
+                               {Role::image, 27, "image"},
+                               {Role::group, 39, "panel"}};
   expect(std::size(expected) == 26, "the table covers every Role");
   for (const auto &entry : expected) {
-    expect(role_code(entry.role) == entry.code,
-           "role code matches for " + std::string(entry.name));
+    expect(role_code(entry.role) == entry.code, "role code matches for " + std::string(entry.name));
     expect(role_name(entry.role) == entry.name,
            "role name matches at code " + std::to_string(entry.code));
   }
@@ -74,8 +71,7 @@ void text_fields_refine_their_role() {
   expect(role_code(field) == role_text && role_name(field) == "text",
          "a read-only text field is text");
   field.states.password = true;
-  expect(role_code(field) == role_password_text &&
-             role_name(field) == "password text",
+  expect(role_code(field) == role_password_text && role_name(field) == "password text",
          "a masked text field is password text");
   field.role = Role::button;
   expect(role_code(field) == 43 && role_name(field) == "push button",
@@ -87,12 +83,9 @@ void state_bits_follow_the_model() {
   auto bits = state_bits(node);
   expect(has(bits, State::enabled) && has(bits, State::sensitive),
          "enabled and sensitive default on");
-  expect(has(bits, State::showing) && has(bits, State::visible),
-         "showing and visible default on");
-  expect(!has(bits, State::focused) && !has(bits, State::checked),
-         "unset flags stay clear");
-  expect(!has(bits, State::single_line) && !has(bits, State::multi_line),
-         "line states need text");
+  expect(has(bits, State::showing) && has(bits, State::visible), "showing and visible default on");
+  expect(!has(bits, State::focused) && !has(bits, State::checked), "unset flags stay clear");
+  expect(!has(bits, State::single_line) && !has(bits, State::multi_line), "line states need text");
 
   node.states.disabled = true;
   bits = state_bits(node);
@@ -114,25 +107,21 @@ void state_bits_follow_the_model() {
   expect(has(bits, State::checkable) && has(bits, State::checked),
          "checkable and checked follow the model");
   expect(has(bits, State::indeterminate), "mixed is indeterminate");
-  expect(has(bits, State::focusable) && has(bits, State::focused),
-         "focus states follow the model");
+  expect(has(bits, State::focusable) && has(bits, State::focused), "focus states follow the model");
   expect(has(bits, State::selectable) && has(bits, State::selected),
          "selection states follow the model");
-  expect(has(bits, State::modal) && has(bits, State::active) &&
-             has(bits, State::resizable),
+  expect(has(bits, State::modal) && has(bits, State::active) && has(bits, State::resizable),
          "window states follow the model");
 
   node = Node{};
   node.states.expanded = true;
   bits = state_bits(node);
-  expect(has(bits, State::expanded) && has(bits, State::expandable) &&
-             !has(bits, State::collapsed),
+  expect(has(bits, State::expanded) && has(bits, State::expandable) && !has(bits, State::collapsed),
          "an expanded node is expandable");
   node.states.expanded = false;
   node.states.collapsed = true;
   bits = state_bits(node);
-  expect(has(bits, State::collapsed) && has(bits, State::expandable) &&
-             !has(bits, State::expanded),
+  expect(has(bits, State::collapsed) && has(bits, State::expandable) && !has(bits, State::expanded),
          "a collapsed node is expandable");
 }
 
@@ -159,39 +148,30 @@ void text_states_follow_the_model() {
 }
 
 void state_event_names_match_at_spi() {
-  expect(state_names(StateKey::focused) ==
-             std::vector<std::string_view>{"focused"},
+  expect(state_names(StateKey::focused) == std::vector<std::string_view>{"focused"},
          "focus reports the focused name");
-  expect(state_names(StateKey::checked) ==
-             std::vector<std::string_view>{"checked"},
+  expect(state_names(StateKey::checked) == std::vector<std::string_view>{"checked"},
          "checks report the checked name");
-  expect(state_names(StateKey::mixed) ==
-             std::vector<std::string_view>{"indeterminate"},
+  expect(state_names(StateKey::mixed) == std::vector<std::string_view>{"indeterminate"},
          "mixed reports indeterminate");
-  expect(state_names(StateKey::disabled) ==
-             std::vector<std::string_view>{"enabled", "sensitive"},
+  expect(state_names(StateKey::disabled) == std::vector<std::string_view>{"enabled", "sensitive"},
          "disabling reports both enabled names");
-  expect(!state_value_matches(StateKey::disabled),
-         "disabling reports the negated value");
-  expect(state_value_matches(StateKey::checked),
-         "other flags report the model value");
-  expect(state_names(StateKey::password).empty(),
-         "masking changes the role, not a state");
+  expect(!state_value_matches(StateKey::disabled), "disabling reports the negated value");
+  expect(state_value_matches(StateKey::checked), "other flags report the model value");
+  expect(state_names(StateKey::password).empty(), "masking changes the role, not a state");
 }
 
 void interfaces_follow_the_node() {
   Node root;
   root.role = Role::application;
-  expect(interfaces(root, true) ==
-             std::vector<std::string_view>{"org.a11y.atspi.Accessible",
-                                           "org.a11y.atspi.Application"},
+  expect(interfaces(root, true) == std::vector<std::string_view>{"org.a11y.atspi.Accessible",
+                                                                 "org.a11y.atspi.Application"},
          "the root is the application");
 
   Node group;
   group.role = Role::group;
   expect(interfaces(group, false) ==
-             std::vector<std::string_view>{"org.a11y.atspi.Accessible",
-                                           "org.a11y.atspi.Component"},
+             std::vector<std::string_view>{"org.a11y.atspi.Accessible", "org.a11y.atspi.Component"},
          "a fully clipped group retains its component");
 
   Node list;
@@ -202,12 +182,9 @@ void interfaces_follow_the_node() {
   list.range = Range{};
   list.states.editable = true;
   expect(interfaces(list, false) ==
-             std::vector<std::string_view>{"org.a11y.atspi.Accessible",
-                                           "org.a11y.atspi.Component",
-                                           "org.a11y.atspi.Action",
-                                           "org.a11y.atspi.Text",
-                                           "org.a11y.atspi.EditableText",
-                                           "org.a11y.atspi.Value",
+             std::vector<std::string_view>{"org.a11y.atspi.Accessible", "org.a11y.atspi.Component",
+                                           "org.a11y.atspi.Action", "org.a11y.atspi.Text",
+                                           "org.a11y.atspi.EditableText", "org.a11y.atspi.Value",
                                            "org.a11y.atspi.Selection"},
          "a full node exposes every matching interface");
 
@@ -240,32 +217,28 @@ void utf8_offsets_translate_both_ways() {
   expect(char_offset(value, 4) == 2 && char_offset(value, 5) == 3,
          "the end offset is the character count");
   expect(!char_offset(value, 6), "a byte offset past the end is rejected");
-  expect(byte_offset(value, 0) == 0 && byte_offset(value, 1) == 1 &&
-             byte_offset(value, 2) == 4 && byte_offset(value, 3) == 5,
+  expect(byte_offset(value, 0) == 0 && byte_offset(value, 1) == 1 && byte_offset(value, 2) == 4 &&
+             byte_offset(value, 3) == 5,
          "character offsets map back to byte offsets");
   expect(!byte_offset(value, 4), "a character offset past the end is rejected");
   const std::string invalid = "\xc3";
-  expect(!char_offset(invalid, 1) && !byte_offset(invalid, 0),
-         "invalid UTF-8 is rejected");
+  expect(!char_offset(invalid, 1) && !byte_offset(invalid, 0), "invalid UTF-8 is rejected");
 }
 
 void boundaries_follow_reading_units() {
   const std::string text = "alpha beta. gamma\nsecond line";
   auto boundary = boundary_at(text, 6, Granularity::character);
-  expect(boundary && boundary->start == 6 && boundary->end == 7 &&
-             boundary->text == "b",
+  expect(boundary && boundary->start == 6 && boundary->end == 7 && boundary->text == "b",
          "character granularity returns one character");
   boundary = boundary_at(text, 5, Granularity::character);
   expect(boundary && boundary->text == " ", "spaces are characters too");
   boundary = boundary_at(text, 6, Granularity::word);
-  expect(boundary && boundary->start == 6 && boundary->end == 10 &&
-             boundary->text == "beta",
+  expect(boundary && boundary->start == 6 && boundary->end == 10 && boundary->text == "beta",
          "word granularity returns the whole word");
   boundary = boundary_at(text, 5, Granularity::word);
   expect(boundary && boundary->text == " ", "separator runs are words");
   boundary = boundary_at(text, 0, Granularity::sentence);
-  expect(boundary && boundary->start == 0 && boundary->end == 11 &&
-             boundary->text == "alpha beta.",
+  expect(boundary && boundary->start == 0 && boundary->end == 11 && boundary->text == "alpha beta.",
          "a sentence ends after its terminator");
   boundary = boundary_at(text, 12, Granularity::sentence);
   expect(boundary && boundary->start == 12 && boundary->end == 29,
@@ -285,29 +258,23 @@ void boundaries_follow_reading_units() {
   expect(boundary && boundary->start == 5 && boundary->end == 5 && boundary->text.empty(),
          "nothing follows the last newline");
   boundary = boundary_at(text, 18, Granularity::line);
-  expect(boundary && boundary->text == "second line",
-         "the last line runs to the end");
+  expect(boundary && boundary->text == "second line", "the last line runs to the end");
   boundary = boundary_at(text, 18, Granularity::paragraph);
-  expect(boundary && boundary->text == "second line",
-         "paragraphs are lines in this model");
+  expect(boundary && boundary->text == "second line", "paragraphs are lines in this model");
   boundary = boundary_at(text, text.size(), Granularity::character);
-  expect(boundary && boundary->start == 29 && boundary->end == 29 &&
-             boundary->text.empty(),
+  expect(boundary && boundary->start == 29 && boundary->end == 29 && boundary->text.empty(),
          "the end offset is an empty boundary");
-  expect(!boundary_at(text, 30, Granularity::line),
-         "an offset past the end is rejected");
+  expect(!boundary_at(text, 30, Granularity::line), "an offset past the end is rejected");
 
   const std::string multibyte = "a\xe2\x82\xac"
                                 "b";
   boundary = boundary_at(multibyte, 1, Granularity::character);
-  expect(boundary && boundary->start == 1 && boundary->end == 2 &&
-             boundary->text == "\xe2\x82\xac",
+  expect(boundary && boundary->start == 1 && boundary->end == 2 && boundary->text == "\xe2\x82\xac",
          "a character boundary holds the whole code point");
   boundary = boundary_at(multibyte, 1, Granularity::word);
   expect(boundary && boundary->start == 0 && boundary->end == 3,
          "non-ASCII characters join the word");
-  expect(!boundary_at("\xc3", 0, Granularity::word),
-         "invalid UTF-8 is rejected");
+  expect(!boundary_at("\xc3", 0, Granularity::word), "invalid UTF-8 is rejected");
 }
 
 // --- registrations carry the registry's spelling --------------------------
@@ -317,21 +284,18 @@ void registrations_are_compared_in_the_registry_spelling() {
          "a component starts with a capital letter");
   expect(canonical_event("Object:TextChanged:") == "Object:TextChanged",
          "the registry's trailing separator is dropped");
-  expect(canonical_event("focus:") == "Focus",
-         "a one-component registration keeps its component");
+  expect(canonical_event("focus:") == "Focus", "a one-component registration keeps its component");
   expect(canonical_event("object:property-change:accessible-name") ==
              "Object:PropertyChange:AccessibleName",
          "a hyphen is dropped and capitalizes the letter after it");
-  expect(canonical_event("object:state-changed:focused") ==
-             "Object:StateChanged:Focused",
+  expect(canonical_event("object:state-changed:focused") == "Object:StateChanged:Focused",
          "each detail component is spelled the same way");
-  for (const char *name : {"Object:TextChanged", "object:text-changed",
-                           "Object:StateChanged:Focused"})
+  for (const char *name :
+       {"Object:TextChanged", "object:text-changed", "Object:StateChanged:Focused"})
     expect(canonical_event(canonical_event(name)) == canonical_event(name),
            "canonicalizing its own output changes nothing");
   expect(canonical_event("").empty(), "an empty registration is nothing");
-  expect(canonical_event(":").empty(),
-         "a registration with no component is nothing");
+  expect(canonical_event(":").empty(), "a registration with no component is nothing");
   expect(canonical_event("object::text-changed") == "Object",
          "comparison stops at the first empty component");
 }
@@ -347,28 +311,24 @@ void coverage_follows_the_registered_components() {
          "an unrelated registration does not cover the event");
   expect(!covers("Object:StateChanged:Focused", "object:state-changed"),
          "a more specific pattern does not cover its base event");
-  expect(covers("", "object:text-changed:insert"),
-         "the empty pattern covers everything");
-  expect(covers("Focus:", "focus:"),
-         "a trailing separator is not a component");
+  expect(covers("", "object:text-changed:insert"), "the empty pattern covers everything");
+  expect(covers("Focus:", "focus:"), "a trailing separator is not a component");
   expect(covers("Window:Create", "window:create"),
          "casing alone never separates a pattern from its event");
 }
 
 void listener_registrations_select_their_events() {
-  const std::vector<Listener> registry{{ ":1.50", "Object:TextChanged:" },
-                                       { ":1.50", "Object:TextCaretMoved:" },
-                                       { ":1.51", "Focus" }};
+  const std::vector<Listener> registry{
+      {":1.50", "Object:TextChanged:"}, {":1.50", "Object:TextCaretMoved:"}, {":1.51", "Focus"}};
   expect(listens(registry, "object:text-changed:insert"),
          "a registry-spelled registration selects its text event");
   expect(listens(registry, "object:text-caret-moved"),
          "a registry-spelled registration selects its caret event");
-  expect(listens(registry, "focus:"),
-         "a registry-spelled registration selects its focus event");
-  const std::vector<Listener> nameless{{ ":1.60", "" }, { ":1.61", ":" }};
+  expect(listens(registry, "focus:"), "a registry-spelled registration selects its focus event");
+  const std::vector<Listener> nameless{{":1.60", ""}, {":1.61", ":"}};
   expect(!listens(nameless, "object:text-changed:insert"),
          "a registration that names nothing selects nothing");
-  const std::vector<Listener> unrelated{{ ":1.62", "Window:Create" }};
+  const std::vector<Listener> unrelated{{":1.62", "Window:Create"}};
   expect(!listens(unrelated, "object:text-changed:insert"),
          "an unrelated registration selects nothing");
   expect(!listens({}, "focus:"), "no registration selects nothing");

@@ -25,7 +25,7 @@ NEW_SHA = "2" * 40
 API = "repos/{owner}/{repo}/"
 
 FAKE_GH = textwrap.dedent(
-    r'''
+    r"""
     #!/usr/bin/env python3
     import hashlib, json, os, shutil, sys
     from pathlib import Path
@@ -181,7 +181,7 @@ FAKE_GH = textwrap.dedent(
         save()
     else:
         reject()
-    '''
+    """
 ).lstrip()
 
 
@@ -233,23 +233,39 @@ class PublishRollingTests(unittest.TestCase):
 
     def publish_old(self, extra=()):
         old = b"old package bytes"
-        self.save_state({
-            "release": {"assets": [], "title": "LayerC rolling build",
-                        "prerelease": True,
-                        "body": notes(OLD_SHA, hashlib.sha256(old).hexdigest())},
-            "tag": OLD_SHA, "next_id": 1})
+        self.save_state(
+            {
+                "release": {
+                    "assets": [],
+                    "title": "LayerC rolling build",
+                    "prerelease": True,
+                    "body": notes(OLD_SHA, hashlib.sha256(old).hexdigest()),
+                },
+                "tag": OLD_SHA,
+                "next_id": 1,
+            }
+        )
         self.add_asset(CANONICAL, old)
         for name, data in extra:
             self.add_asset(name, data)
 
     def run_script(self, *args, sha=NEW_SHA, **env):
-        environment = dict(os.environ, PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}",
-                           FAKE_GH_STATE=str(self.state_root), **env)
+        environment = dict(
+            os.environ,
+            PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}",
+            FAKE_GH_STATE=str(self.state_root),
+            **env,
+        )
         environment.pop("GITHUB_SHA", None)
         if sha is not None:
             environment["GITHUB_SHA"] = sha
-        return subprocess.run(["bash", str(SCRIPT), *args], env=environment,
-                              capture_output=True, text=True, timeout=60)
+        return subprocess.run(
+            ["bash", str(SCRIPT), *args],
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
 
     def assert_verified(self, sha, data):
         result = self.run_script("--verify")
@@ -266,8 +282,12 @@ class PublishRollingTests(unittest.TestCase):
         self.assert_verified(NEW_SHA, self.package)
 
     def test_promotion_replaces_strays_moves_tag_and_commits_notes(self):
-        self.publish_old(extra=[("layerc-2.5.0-windows-x64.zip", b"stray"),
-                                (f"layerc-windows-x64.{OLD_SHA}.staged", b"stale")])
+        self.publish_old(
+            extra=[
+                ("layerc-2.5.0-windows-x64.zip", b"stray"),
+                (f"layerc-windows-x64.{OLD_SHA}.staged", b"stale"),
+            ]
+        )
         result = self.run_script(str(self.input))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_verified(NEW_SHA, self.package)
@@ -323,8 +343,10 @@ class PublishRollingTests(unittest.TestCase):
         initial = self.snapshot()
         self.assertEqual(self.run_script(str(self.input)).returncode, 0)
         operations = self.state()["log"]
-        self.assertEqual(operations, ["delete_asset", "upload", "delete_asset",
-                                      "rename_asset", "move_tag", "edit"])
+        self.assertEqual(
+            operations,
+            ["delete_asset", "upload", "delete_asset", "rename_asset", "move_tag", "edit"],
+        )
         seen = {}
         for operation in operations:
             seen[operation] = seen.get(operation, 0) + 1
@@ -346,13 +368,15 @@ class PublishRollingTests(unittest.TestCase):
                     # Only the untouched previous publication may verify.
                     self.assertEqual(state["tag"], OLD_SHA)
                     self.assertIn(OLD_SHA, state["release"]["body"])
-                    self.assertNotIn(hashlib.sha256(self.package).hexdigest(),
-                                     state["release"]["body"])
+                    self.assertNotIn(
+                        hashlib.sha256(self.package).hexdigest(), state["release"]["body"]
+                    )
                 recovered = self.run_script(str(self.input))
                 self.assertEqual(recovered.returncode, 0, recovered.stderr)
                 self.assert_verified(NEW_SHA, self.package)
-                self.assertFalse(any(a["name"].endswith(".staged")
-                                     for a in self.state()["release"]["assets"]))
+                self.assertFalse(
+                    any(a["name"].endswith(".staged") for a in self.state()["release"]["assets"])
+                )
 
 
 if __name__ == "__main__":

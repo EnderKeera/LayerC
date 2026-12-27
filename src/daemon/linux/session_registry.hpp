@@ -40,8 +40,7 @@ struct ConfiguredProfile {
   std::optional<layerc::core::AutomationRuntimeSnapshot> presentation_defaults;
 
   // Sidecars whose definitions are enabled; invalid ones contribute nothing.
-  [[nodiscard]] const std::optional<layerc::core::VisualProfile> &
-  visual_profile() const noexcept {
+  [[nodiscard]] const std::optional<layerc::core::VisualProfile> &visual_profile() const noexcept {
     return modules.get<layerc::core::VisualModule>().profile;
   }
   [[nodiscard]] const std::optional<layerc::core::AutomationProfile> &
@@ -74,12 +73,10 @@ struct InputSession {
   layerc::platform::ProfileModuleSidecars modules;
   std::optional<layerc::core::AutomationRuntimeSnapshot> presentation_defaults;
   layerc::core::TimePoint presentation_epoch{layerc::core::MonotonicClock::now()};
-  [[nodiscard]] std::optional<layerc::core::VisualProfile> &
-  visual_profile() noexcept {
+  [[nodiscard]] std::optional<layerc::core::VisualProfile> &visual_profile() noexcept {
     return modules.get<layerc::core::VisualModule>().profile;
   }
-  [[nodiscard]] const std::optional<layerc::core::VisualProfile> &
-  visual_profile() const noexcept {
+  [[nodiscard]] const std::optional<layerc::core::VisualProfile> &visual_profile() const noexcept {
     return modules.get<layerc::core::VisualModule>().profile;
   }
   bool invalid_automation_sidecar{};
@@ -93,11 +90,11 @@ struct InputSession {
 
   // Cooldown ids the event actually triggered (a chord that is not yet
   // complete, or a cooldown still running, yields nothing).
+  [[nodiscard]] std::vector<std::string> feed(const layerc::core::InputEvent &event,
+                                              layerc::core::TimePoint now);
   [[nodiscard]] std::vector<std::string>
-  feed(const layerc::core::InputEvent &event, layerc::core::TimePoint now);
-  [[nodiscard]] std::vector<std::string> feed_measurements(
-      std::span<const layerc::core::ObservationMeasurement> measurements,
-      layerc::core::TimePoint now);
+  feed_measurements(std::span<const layerc::core::ObservationMeasurement> measurements,
+                    layerc::core::TimePoint now);
   void poll_automation(layerc::core::TimePoint now);
   [[nodiscard]] std::optional<layerc::core::TimePoint>
   next_automation_deadline(layerc::core::TimePoint now);
@@ -118,29 +115,26 @@ public:
   // Rebuilds sessions from configured profiles that resolve in the scan. A
   // global profile follows the active window; an unmatched profile has none.
   void refresh(const layerc::platform::WindowScan &scan,
-               layerc::core::TimePoint now =
-                   layerc::core::MonotonicClock::now());
+               layerc::core::TimePoint now = layerc::core::MonotonicClock::now());
 
   // Final shutdown runs session-stopping rules; capability release does not.
   void stop_sessions(layerc::core::TimePoint now);
 
-  [[nodiscard]] std::size_t session_count() const noexcept {
-    return sessions_.size();
-  }
+  [[nodiscard]] std::size_t session_count() const noexcept { return sessions_.size(); }
   [[nodiscard]] std::span<InputSession> sessions() noexcept { return sessions_; }
-  [[nodiscard]] std::span<const InputSession> sessions() const noexcept {
-    return sessions_;
+  [[nodiscard]] std::span<const InputSession> sessions() const noexcept { return sessions_; }
+  [[nodiscard]] std::span<const VisualConfiguration> visual_configurations() const noexcept {
+    return visual_configurations_;
   }
-  [[nodiscard]] std::span<const VisualConfiguration>
-  visual_configurations() const noexcept { return visual_configurations_; }
-  [[nodiscard]] std::vector<layerc::runtime::SessionCapabilityRequest>
-  session_requests() const;
+  [[nodiscard]] std::vector<layerc::runtime::SessionCapabilityRequest> session_requests() const;
 
   [[nodiscard]] std::size_t automation_count() const noexcept;
   // Unsaved values of profiles that no longer have a session.
   [[nodiscard]] std::size_t pending_checkpoint_count() const;
   [[nodiscard]] const layerc::platform::AutomationPersistence &
-  automation_persistence() const noexcept { return persistence_; }
+  automation_persistence() const noexcept {
+    return persistence_;
+  }
   // True when a pending checkpoint completes and capability demand changes.
   [[nodiscard]] bool poll_automation(layerc::core::TimePoint now);
   // Capability quiesce: write every pending value without ending sessions.

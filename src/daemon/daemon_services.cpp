@@ -20,8 +20,7 @@ DaemonApp::~DaemonApp() {
 DaemonApp::DaemonApp() : runtime_kernel_(runtime_services()) {}
 
 void DaemonApp::stop_runtime_services() noexcept {
-  if (shutting_down_)
-    return;
+  if (shutting_down_) return;
   shutting_down_ = true;
   live_edit_host_.quiesce();
   runtime_kernel_.services().set_resource_ledger({});
@@ -33,8 +32,7 @@ void DaemonApp::stop_runtime_services() noexcept {
 // directly.
 layerc::runtime::RuntimeServiceRegistry DaemonApp::runtime_services() noexcept {
   layerc::runtime::RuntimeServiceRegistry services{};
-  const auto serve = [&](const Capability capability,
-                         layerc::runtime::IRuntimeService &service) {
+  const auto serve = [&](const Capability capability, layerc::runtime::IRuntimeService &service) {
     services[static_cast<std::size_t>(capability)] = &service;
   };
   serve(Capability::input, input_runtime_);
@@ -47,24 +45,18 @@ layerc::runtime::RuntimeServiceRegistry DaemonApp::runtime_services() noexcept {
   return services;
 }
 
-
-
 void DaemonApp::reconcile_runtime_services() {
-  if (shutting_down_)
-    return;
-  runtime_kernel_.services().set_resource_ledger(
-      live_edit_host_.resources());
+  if (shutting_down_) return;
+  runtime_kernel_.services().set_resource_ledger(live_edit_host_.resources());
   (void)runtime_kernel_.reconcile(session_coordinator_.runtime_demand());
 }
 
 void DaemonApp::sync_foreground_state() {
-  if (!shutting_down_)
-    session_coordinator_.sync_foreground_state();
+  if (!shutting_down_) session_coordinator_.sync_foreground_state();
 }
 
 bool DaemonApp::reload_profiles_if_requested() {
-  if (!reload_event_.valid() ||
-      WaitForSingleObject(reload_event_.get(), 0) != WAIT_OBJECT_0) {
+  if (!reload_event_.valid() || WaitForSingleObject(reload_event_.get(), 0) != WAIT_OBJECT_0) {
     return false;
   }
   ResetEvent(reload_event_.get());

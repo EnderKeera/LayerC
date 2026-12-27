@@ -24,6 +24,5 @@ using CalibrationAcceptance = std::variant<AcceptedCalibration, std::string>;
 // Runs on Apply with the complete typed draft before the dialog closes. A
 // returned reason is shown and the dialog keeps the draft open for correction;
 // only an accepted value closes the dialog.
-using CalibrationAccept =
-    std::function<CalibrationAcceptance(const CalibrationDraft &)>;
+using CalibrationAccept = std::function<CalibrationAcceptance(const CalibrationDraft &)>;
 } // namespace layerc::editor

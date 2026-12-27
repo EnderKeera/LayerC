@@ -40,8 +40,7 @@ locate_pending(const AutomationPendingBase &base,
 // As merge_pending_fields(), for the automation's own fields alone.
 [[nodiscard]] std::optional<std::string>
 merge_automation_fields(std::optional<layerc::core::AutomationProfile> &graph,
-                        const AutomationPendingBase &base,
-                        const AutomationPendingFields &typed);
+                        const AutomationPendingBase &base, const AutomationPendingFields &typed);
 // Those fields are in the document now, so the base takes them.
 void accept_automation_fields(AutomationPendingBase &base, const AutomationPendingFields &typed);
 // After Undo or another change to graph: whichever of the two the user has not
@@ -53,16 +52,13 @@ void follow_automation_fields(AutomationPendingBase &base, AutomationPendingFiel
 // others stay. Returns the refusal; the caller then drops graph.
 [[nodiscard]] std::optional<std::string>
 merge_pending_fields(std::optional<layerc::core::AutomationProfile> &graph,
-                     const AutomationPendingBase &base,
-                     const AutomationPendingFields &typed);
+                     const AutomationPendingBase &base, const AutomationPendingFields &typed);
 
 // Replaces graph with the parsed text, unless graph changed since the base:
 // the text holds the whole graph and would undo that change. A parse error
 // also fills json_error.
-[[nodiscard]] std::optional<std::string>
-replace_with_pending_json(std::optional<layerc::core::AutomationProfile> &graph,
-                          const AutomationPendingBase &base,
-                          const layerc::core::GameProfile &profile,
-                          std::string_view text, JsonErrorLocation &json_error);
+[[nodiscard]] std::optional<std::string> replace_with_pending_json(
+    std::optional<layerc::core::AutomationProfile> &graph, const AutomationPendingBase &base,
+    const layerc::core::GameProfile &profile, std::string_view text, JsonErrorLocation &json_error);
 
 } // namespace layerc::editor

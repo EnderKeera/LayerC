@@ -82,7 +82,10 @@ struct X11StatusSnapshot {
   bool operator==(const X11StatusSnapshot &) const = default;
 };
 enum class CapabilityAvailability : std::uint8_t {
-  unavailable, degraded, active, inactive,
+  unavailable,
+  degraded,
+  active,
+  inactive,
 };
 inline constexpr std::array capability_availability_wire{
     core::EnumWireEntry{CapabilityAvailability::unavailable, "unavailable"},
@@ -92,8 +95,7 @@ inline constexpr std::array capability_availability_wire{
 };
 [[nodiscard]] constexpr std::string_view
 availability_name(CapabilityAvailability availability) noexcept {
-  return core::enum_wire_name(capability_availability_wire, availability)
-      .value_or("unavailable");
+  return core::enum_wire_name(capability_availability_wire, availability).value_or("unavailable");
 }
 struct CapabilityStatus {
   Capability capability{};
@@ -153,14 +155,11 @@ struct LinuxStatusSnapshot {
 };
 
 // Adapts native Linux probes to the shared typed diagnostics serializer.
-[[nodiscard]] std::string serialize_linux_status_json(
-    const RuntimeDiagnostics &diagnostics, const LinuxStatusSnapshot &linux);
+[[nodiscard]] std::string serialize_linux_status_json(const RuntimeDiagnostics &diagnostics,
+                                                      const LinuxStatusSnapshot &linux);
 
-using RuntimeDiagnosticsResult =
-    std::variant<RuntimeDiagnostics, core::json::FieldError>;
-[[nodiscard]] std::string
-serialize_runtime_diagnostics_json(const RuntimeDiagnostics &diagnostics);
-[[nodiscard]] RuntimeDiagnosticsResult
-parse_runtime_diagnostics_json(std::string_view source);
+using RuntimeDiagnosticsResult = std::variant<RuntimeDiagnostics, core::json::FieldError>;
+[[nodiscard]] std::string serialize_runtime_diagnostics_json(const RuntimeDiagnostics &diagnostics);
+[[nodiscard]] RuntimeDiagnosticsResult parse_runtime_diagnostics_json(std::string_view source);
 
 } // namespace layerc::runtime

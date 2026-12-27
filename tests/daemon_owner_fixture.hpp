@@ -41,11 +41,10 @@ struct LiveEditHostTestAccess {
   }
   static void expire_lease(LiveEditHost &host) {
     host.session_->last_heartbeat = layerc::core::MonotonicClock::now() -
-        layerc::core::live_edit_lease - layerc::core::Milliseconds{1};
+                                    layerc::core::live_edit_lease - layerc::core::Milliseconds{1};
   }
   static void renew_lease(LiveEditHost &host) {
-    if (host.session_)
-      host.session_->last_heartbeat = layerc::core::MonotonicClock::now();
+    if (host.session_) host.session_->last_heartbeat = layerc::core::MonotonicClock::now();
   }
   static auto &channel(LiveEditHost &host) { return *host.channel_; }
 };
@@ -53,8 +52,7 @@ struct LiveEditHostTestAccess {
 // Reaches the private presentation-timer owner with a caller-supplied
 // message-only window; no transport, package resource or input is involved.
 struct CompanionHostTestAccess {
-  static void schedule(CompanionHost &host,
-                       const std::optional<layerc::core::TimePoint> next,
+  static void schedule(CompanionHost &host, const std::optional<layerc::core::TimePoint> next,
                        const layerc::core::TimePoint now) {
     host.schedule_publication(next, now);
   }
@@ -71,8 +69,7 @@ using layerc::runtime::ServiceReconcileStatus;
 
 inline std::wstring disposable_pipe_name() {
   static unsigned sequence{};
-  return L"\\\\.\\pipe\\LayerC.OwnerTest." +
-         std::to_wstring(GetCurrentProcessId()) + L"." +
+  return L"\\\\.\\pipe\\LayerC.OwnerTest." + std::to_wstring(GetCurrentProcessId()) + L"." +
          std::to_wstring(++sequence);
 }
 
@@ -86,16 +83,14 @@ class OwnerFixture final : public SessionControl,
                            public RuntimeDiagnosticsSource,
                            public OverlayEventSink {
 public:
-  explicit OwnerFixture(std::wstring pipe = disposable_pipe_name(),
-                        const DWORD expected_editor = 0)
-      : live(sessions, *this, overlays, captures, automation, *this, *this,
-             std::move(pipe), expected_editor),
+  explicit OwnerFixture(std::wstring pipe = disposable_pipe_name(), const DWORD expected_editor = 0)
+      : live(sessions, *this, overlays, captures, automation, *this, *this, std::move(pipe),
+             expected_editor),
         overlays(*this, sessions, live, window, *this, companion, captures),
         input(sessions, window, hid, automation, overlays, *this),
         hid(sessions, window, input, automation, *this),
-        captures(sessions, live, overlays, automation, *this),
-        isolated(captures), automation(sessions, live, overlays, window),
-        companion(sessions, *this, *this, window) {}
+        captures(sessions, live, overlays, automation, *this), isolated(captures),
+        automation(sessions, live, overlays, window), companion(sessions, *this, *this, window) {}
 
   ~OwnerFixture() {
     live.quiesce();
@@ -114,9 +109,7 @@ public:
     ++updates;
   }
   void refresh_game_windows() override { ++refreshes; }
-  [[nodiscard]] std::vector<Session *> foreground_sessions() const override {
-    return foreground;
-  }
+  [[nodiscard]] std::vector<Session *> foreground_sessions() const override { return foreground; }
   void sync_foreground_state() override { ++foreground_syncs; }
   void reconcile_runtime_services() override { ++reconciliations; }
   void update_tooltip(const std::wstring &value) override { tooltip = value; }
@@ -162,22 +155,22 @@ inline layerc::core::GameProfile input_profile() {
   return profile;
 }
 
-inline Session &add_session(OwnerFixture &fixture,
-                     layerc::core::GameProfile profile) {
+inline Session &add_session(OwnerFixture &fixture, layerc::core::GameProfile profile) {
   SessionInit init;
   init.profile = std::move(profile);
   init.source_key = "owner-source";
-  fixture.sessions.sessions.push_back(
-      std::make_unique<Session>(std::move(init)));
+  fixture.sessions.sessions.push_back(std::make_unique<Session>(std::move(init)));
   return *fixture.sessions.sessions.back();
 }
 
 class MessageWindow final {
 public:
   MessageWindow()
-      : handle(CreateWindowExW(0, L"STATIC", L"LayerC owner test", 0, 0, 0, 0, 0,
-                               HWND_MESSAGE, nullptr, nullptr, nullptr)) {}
-  ~MessageWindow() { if (handle) DestroyWindow(handle); }
+      : handle(CreateWindowExW(0, L"STATIC", L"LayerC owner test", 0, 0, 0, 0, 0, HWND_MESSAGE,
+                               nullptr, nullptr, nullptr)) {}
+  ~MessageWindow() {
+    if (handle) DestroyWindow(handle);
+  }
   MessageWindow(const MessageWindow &) = delete;
   MessageWindow &operator=(const MessageWindow &) = delete;
   HWND handle;

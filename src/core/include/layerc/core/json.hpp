@@ -13,12 +13,13 @@
 namespace layerc::core::json {
 
 inline constexpr std::size_t maximum_nesting_depth = 128;
-inline constexpr std::string_view value_count_limit_error =
-    "maximum JSON value count exceeded";
+inline constexpr std::string_view value_count_limit_error = "maximum JSON value count exceeded";
 // Counts every JSON value, including the root and containers, not object keys.
 // Exhaustion is reported before constructing the next value.
 
-namespace detail { class Parser; }
+namespace detail {
+class Parser;
+}
 
 class Value {
   // Only the parser can create this: its spelling has passed JSON grammar
@@ -33,13 +34,14 @@ class Value {
     std::string source;
     bool operator==(const ParsedNumber &) const = default;
   };
+
 public:
   using Array = std::vector<Value>;
   using Object = std::map<std::string, Value, std::less<>>;
   // The public alternatives remain source-compatible; complex payloads are
   // immutable and shared internally.
-  using Storage = std::variant<std::nullptr_t, bool, std::int64_t, double,
-                               std::string, Array, Object, ParsedNumber, ParsedInteger>;
+  using Storage = std::variant<std::nullptr_t, bool, std::int64_t, double, std::string, Array,
+                               Object, ParsedNumber, ParsedInteger>;
 
   Value(const Value &) = default;
   Value &operator=(const Value &other) noexcept;
@@ -70,10 +72,10 @@ public:
   [[nodiscard]] std::int64_t as_integer() const;
   [[nodiscard]] double as_number() const;
   [[nodiscard]] std::string_view number_source() const noexcept;
-  [[nodiscard]] const std::string& as_string() const;
-  [[nodiscard]] const Array& as_array() const;
-  [[nodiscard]] const Object& as_object() const;
-  [[nodiscard]] const Value* find(std::string_view key) const;
+  [[nodiscard]] const std::string &as_string() const;
+  [[nodiscard]] const Array &as_array() const;
+  [[nodiscard]] const Object &as_object() const;
+  [[nodiscard]] const Value *find(std::string_view key) const;
 
   bool operator==(const Value &other) const;
 
@@ -84,8 +86,8 @@ private:
   using SharedObject = std::shared_ptr<const Object>;
   using SharedNumber = std::shared_ptr<const ParsedNumber>;
   using SharedInteger = std::shared_ptr<const ParsedInteger>;
-  using SharedStorage = std::variant<std::nullptr_t, bool, std::int64_t, double,
-      SharedString, SharedArray, SharedObject, SharedNumber, SharedInteger>;
+  using SharedStorage = std::variant<std::nullptr_t, bool, std::int64_t, double, SharedString,
+                                     SharedArray, SharedObject, SharedNumber, SharedInteger>;
   Value(std::int64_t value, std::string source);
   Value(double value, std::string source);
   // Shared complex payloads are immutable; equality remains value-based.
@@ -111,8 +113,7 @@ void append_quoted(std::string &output, std::string_view text);
 void append_color_quoted(std::string &output, std::uint32_t color);
 [[nodiscard]] std::string color_text(std::uint32_t color);
 // Inverse of color_text: "#RRGGBB" in either hex case, otherwise nullopt.
-[[nodiscard]] std::optional<std::uint32_t>
-parse_color_text(std::string_view text) noexcept;
+[[nodiscard]] std::optional<std::uint32_t> parse_color_text(std::string_view text) noexcept;
 // Appends "true" or "false" for a boolean field. Shared by the serializers so
 // the spelling stays byte-stable in one place.
 void append_bool(std::string &output, bool value);
@@ -125,8 +126,7 @@ void append_value(std::string &output, const Value &value, unsigned indent = 0);
 // False leaves output unchanged. Preflight allocates no formatted containers;
 // successful output is byte-identical to append_value with the same indent.
 [[nodiscard]] bool append_value_bounded(std::string &output, const Value &value,
-                                        std::size_t max_output_bytes,
-                                        unsigned indent = 0);
+                                        std::size_t max_output_bytes, unsigned indent = 0);
 // Invalid source is returned unchanged so an editor never discards an error.
 [[nodiscard]] std::string format(std::string_view source);
 
@@ -147,4 +147,4 @@ private:
   bool first_{true};
 };
 
-}  // namespace layerc::core::json
+} // namespace layerc::core::json

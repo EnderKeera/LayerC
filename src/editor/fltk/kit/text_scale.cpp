@@ -50,7 +50,8 @@ int text_scale_shortcut(const int event) {
   // A key can arrive in the middle of a change; it counts from the step before it.
   const auto current =
       std::ranges::find(text_scale_choices, next_text_scale.value_or(applied_text_scale));
-  const bool simple_plus = Fl::option(Fl::OPTION_SIMPLE_ZOOM_SHORTCUT) &&
+  const bool simple_plus =
+      Fl::option(Fl::OPTION_SIMPLE_ZOOM_SHORTCUT) &&
       (Fl::event_state() & (FL_META | FL_ALT | FL_CTRL | FL_SHIFT)) == FL_COMMAND &&
       Fl::event_key() == '=';
   auto next = current;
@@ -134,8 +135,10 @@ void select_editor_text_scale(const int percent) {
     const bool saved = save_platform_text_scale(choice);
     kit::apply_text_scale(choice);
     if (!reporter) continue;
-    if (saved) (*reporter)(StatusKind::success, "Text size " + std::to_string(choice) + " %.");
-    else (*reporter)(StatusKind::warning, "Could not save the text size.");
+    if (saved)
+      (*reporter)(StatusKind::success, "Text size " + std::to_string(choice) + " %.");
+    else
+      (*reporter)(StatusKind::warning, "Could not save the text size.");
   }
   selecting_text_scale = false;
 }

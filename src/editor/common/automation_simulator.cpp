@@ -24,14 +24,11 @@ void for_each_list_item(const std::string_view text, Visit &&visit) {
   std::size_t cursor{};
   while (cursor < text.size()) {
     const auto end = text.find(';', cursor);
-    const auto item = text.substr(
-        cursor, end == std::string_view::npos ? std::string_view::npos
-                                              : end - cursor);
-    if (!visit(item) || end == std::string_view::npos)
-      return;
+    const auto item =
+        text.substr(cursor, end == std::string_view::npos ? std::string_view::npos : end - cursor);
+    if (!visit(item) || end == std::string_view::npos) return;
     cursor = end + 1U;
-    while (cursor < text.size() && text[cursor] == ' ')
-      ++cursor;
+    while (cursor < text.size() && text[cursor] == ' ') ++cursor;
   }
 }
 
@@ -43,9 +40,8 @@ constexpr char field_syntax_message[] =
 AutomationSimulator::AutomationSimulator() = default;
 AutomationSimulator::~AutomationSimulator() = default;
 
-AutomationSimulator::Reset
-AutomationSimulator::reset(const std::string_view graph_json,
-                           const core::GameProfile &profile) {
+AutomationSimulator::Reset AutomationSimulator::reset(const std::string_view graph_json,
+                                                      const core::GameProfile &profile) {
   runtime_.reset();
   cooldowns_.reset();
   base_profile_.reset();
@@ -56,24 +52,21 @@ AutomationSimulator::reset(const std::string_view graph_json,
   const auto parsed = core::parse_automation_profile_json(graph_json, profile);
   const auto *graph = std::get_if<core::AutomationProfile>(&parsed);
   if (graph == nullptr)
-    return {.error = "Simulator reset failed: " +
-                     std::get<core::AutomationError>(parsed).describe(),
+    return {.error =
+                "Simulator reset failed: " + std::get<core::AutomationError>(parsed).describe(),
             .seeded = std::nullopt};
   // The parser already validated against this base profile; the runtime still
   // only accepts the accepted value, never the editable graph.
-  auto validated =
-      core::ValidatedAutomationProfile::validate(*graph, profile);
+  auto validated = core::ValidatedAutomationProfile::validate(*graph, profile);
   if (const auto *error = std::get_if<core::AutomationError>(&validated))
-    return {.error = "Simulator reset failed: " + error->describe(),
-            .seeded = std::nullopt};
+    return {.error = "Simulator reset failed: " + error->describe(), .seeded = std::nullopt};
   runtime_ = std::make_unique<core::AutomationRuntime>(
       std::get<core::ValidatedAutomationProfile>(std::move(validated)),
-      core::AutomationPersistentValues{},
-      core::CooldownGroupTopology(profile.cooldown_groups), [] { return core::TimePoint{}; });
+      core::AutomationPersistentValues{}, core::CooldownGroupTopology(profile.cooldown_groups),
+      [] { return core::TimePoint{}; });
   runtime_->set_trace_enabled(true);
   base_profile_ = profile;
-  cooldowns_ = std::make_unique<core::CooldownEngine>(
-      profile.cooldowns, profile.cooldown_groups);
+  cooldowns_ = std::make_unique<core::CooldownEngine>(profile.cooldowns, profile.cooldown_groups);
   cooldowns_->snapshot(presentation_time_, cooldown_states_);
   Reset result;
   if (seed_empty_ && events_.empty()) {
@@ -88,40 +81,38 @@ AutomationSimulator::reset(const std::string_view graph_json,
 }
 
 bool AutomationSimulator::step(const std::string_view breakpoint_rule) {
-  if (!runtime_ || index_ >= events_.size())
-    return false;
+  if (!runtime_ || index_ >= events_.size()) return false;
   const auto &event = events_[index_++];
   last_step_.emplace();
   auto &report = *last_step_;
   report.root = event;
   const auto evaluate = [&](const core::AutomationEvent &root) {
-    const auto before = runtime_->trace().empty()
-                            ? std::uint64_t{}
-                            : runtime_->trace().back().sequence;
+    const auto before =
+        runtime_->trace().empty() ? std::uint64_t{} : runtime_->trace().back().sequence;
     if (root.timestamp >= presentation_time_) {
       presentation_time_ = root.timestamp;
       cooldowns_->update(presentation_time_);
     }
-    auto result = runtime_->process(root,
+    auto result = runtime_->process(
+        root,
         [&](const core::AutomationEffect &effect) {
           if ((effect.kind == core::AutomationActionKind::trigger_cooldown ||
                effect.kind == core::AutomationActionKind::trigger_group) &&
               !cooldowns_->can_arm_active(root.timestamp))
             return false;
           return core::validate_session_effect(effect, base_profile_->panels,
-              base_profile_->cooldowns, base_profile_->cooldown_groups);
+                                               base_profile_->cooldowns,
+                                               base_profile_->cooldown_groups);
         },
         [&](const std::span<const core::AutomationEffect> effects) {
-          return core::commit_automation_cooldown_effects(
-              *cooldowns_, effects, root.timestamp, root.origin_token);
+          return core::commit_automation_cooldown_effects(*cooldowns_, effects, root.timestamp,
+                                                          root.origin_token);
         });
     for (const auto &entry : runtime_->trace())
-      if (entry.sequence > before &&
-          entry.phase != core::automation_trace_root_phase)
+      if (entry.sequence > before && entry.phase != core::automation_trace_root_phase)
         report.trace.push_back(entry);
     if (result.committed) {
-      report.effects.insert(report.effects.end(), result.effects.begin(),
-                            result.effects.end());
+      report.effects.insert(report.effects.end(), result.effects.begin(), result.effects.end());
       report.derived.insert(report.derived.end(), result.derived_events.begin(),
                             result.derived_events.end());
     }
@@ -137,38 +128,35 @@ bool AutomationSimulator::step(const std::string_view breakpoint_rule) {
   if (event.timestamp >= presentation_time_) {
     cooldowns_->update(event.timestamp);
     if (event.kind == core::AutomationEventKind::cooldown_triggered)
-      (void)cooldowns_->trigger_with_propagation(
-          event.source_id, event.timestamp, event.origin_token);
+      (void)cooldowns_->trigger_with_propagation(event.source_id, event.timestamp,
+                                                 event.origin_token);
     else if (event.kind == core::AutomationEventKind::group_triggered)
-      (void)cooldowns_->trigger_group(
-          event.source_id, event.timestamp, event.origin_token);
+      (void)cooldowns_->trigger_group(event.source_id, event.timestamp, event.origin_token);
   }
   const auto result = evaluate(event);
   cooldowns_->snapshot(presentation_time_, cooldown_states_);
   bool keep_playing = result.committed;
   if (!result.committed)
-    report.rejection = result.error
-                           ? result.error->describe()
-                           : std::string("The root event was rejected.");
+    report.rejection =
+        result.error ? result.error->describe() : std::string("The root event was rejected.");
   if (!breakpoint_rule.empty() &&
-      std::any_of(report.trace.begin(), report.trace.end(), [&](const auto &entry) {
-        return entry.rule_id == breakpoint_rule;
-      }))
+      std::any_of(report.trace.begin(), report.trace.end(),
+                  [&](const auto &entry) { return entry.rule_id == breakpoint_rule; }))
     keep_playing = false;
   return keep_playing && index_ < events_.size();
 }
 
 std::variant<core::AutomationEvent, std::string>
-AutomationSimulator::add_event(const core::AutomationEventKind kind,
-                               std::string source_id,
+AutomationSimulator::add_event(const core::AutomationEventKind kind, std::string source_id,
                                const std::string_view fields) {
   if (events_.size() >= core::max_automation_trace_entries)
     return std::string("Simulator event limit reached. Load a smaller trace.");
   core::AutomationEvent event;
   event.kind = kind;
   event.source_id = std::move(source_id);
-  const auto next_time = events_.empty() ? std::optional{core::TimePoint{}}
-      : core::automation_time_after(events_.back().timestamp, 100ms);
+  const auto next_time = events_.empty()
+                             ? std::optional{core::TimePoint{}}
+                             : core::automation_time_after(events_.back().timestamp, 100ms);
   if (!next_time) return std::string("Simulator event timestamp limit reached.");
   event.timestamp = *next_time;
   event.origin_token = events_.size() + 1U;
@@ -187,16 +175,15 @@ AutomationSimulator::add_event(const core::AutomationEventKind kind,
       return false;
     }
     if (colon != std::string_view::npos) {
-      const auto declared = core::parse_automation_value_type_name(
-          item.substr(colon + 1U, equal - colon - 1U));
+      const auto declared =
+          core::parse_automation_value_type_name(item.substr(colon + 1U, equal - colon - 1U));
       if (!declared.has_value() || (defined_type && type != *declared)) {
         refusal = "Unsupported synthetic field type for this event.";
         return false;
       }
       type = *declared;
     }
-    const auto parsed =
-        core::parse_automation_value_json(item.substr(equal + 1U), type);
+    const auto parsed = core::parse_automation_value_json(item.substr(equal + 1U), type);
     const auto *value = std::get_if<core::AutomationValue>(&parsed);
     if (value == nullptr) {
       refusal = std::get<core::AutomationError>(parsed).describe();
@@ -205,8 +192,7 @@ AutomationSimulator::add_event(const core::AutomationEventKind kind,
     event.fields.emplace(std::string(name), *value);
     return true;
   });
-  if (refusal)
-    return *refusal;
+  if (refusal) return *refusal;
   events_.push_back(event);
   return event;
 }
@@ -245,8 +231,7 @@ void append_step_report(std::string &output, const SimulatorStepReport &report) 
   if (report.rejection) detail("Rejected: " + *report.rejection);
   for (const auto &entry : report.trace) {
     if (entry.phase == core::automation_trace_root_phase) continue;
-    detail(entry.automation_id + "/" + entry.rule_id + ": " + entry.phase + " " +
-           entry.detail);
+    detail(entry.automation_id + "/" + entry.rule_id + ": " + entry.phase + " " + entry.detail);
   }
   for (const auto &effect : report.effects) {
     std::string line = "Effect: " + std::string(action_label(effect.kind));
@@ -262,8 +247,7 @@ void append_step_report(std::string &output, const SimulatorStepReport &report) 
     if (!event.source_id.empty()) line += " " + event.source_id;
     detail(line);
   }
-  if (report.trace.empty() && report.effects.empty() && report.derived.empty() &&
-      !report.rejection)
+  if (report.trace.empty() && report.effects.empty() && report.derived.empty() && !report.rejection)
     detail("Nothing matched this event.");
   if (count > 32U) output += "\n  and " + std::to_string(count - 32U) + " more";
 }
@@ -273,30 +257,25 @@ void append_step_report(std::string &output, const SimulatorStepReport &report) 
 std::optional<SimulatorPanelPreview>
 AutomationSimulator::panel_preview(const std::string_view panel_id) const {
   if (!runtime_ || !base_profile_) return std::nullopt;
-  const auto source = std::ranges::find(
-      base_profile_->panels, panel_id, &core::Panel::id);
+  const auto source = std::ranges::find(base_profile_->panels, panel_id, &core::Panel::id);
   if (source == base_profile_->panels.end()) return std::nullopt;
   const auto &snapshot = runtime_->snapshot();
-  const auto resolved = core::resolve_panel_overrides(
-      *source, snapshot.overlay_overrides);
+  const auto resolved = core::resolve_panel_overrides(*source, snapshot.overlay_overrides);
   core::PanelPresentationOverrides overrides;
   overrides.visible = resolved.visible;
   overrides.text = resolved.text;
   overrides.edit_mode = true;
   overrides.items = resolved.items;
   return SimulatorPanelPreview{resolved.panel,
-      core::present_panel(resolved.panel, base_profile_->cooldowns,
-          cooldown_states_, &snapshot, overrides, presentation_time_)};
+                               core::present_panel(resolved.panel, base_profile_->cooldowns,
+                                                   cooldown_states_, &snapshot, overrides,
+                                                   presentation_time_)};
 }
 
-std::string
-AutomationSimulator::describe(const std::string_view assertions) const {
-  std::string output = "Events: " + std::to_string(index_) + "/" +
-                       std::to_string(events_.size());
-  if (!runtime_)
-    return output + "\nReset the simulator to compile the current graph.";
-  output += "    Timers: " + std::to_string(runtime_->snapshot().timers.size()) +
-            "\nVariables:";
+std::string AutomationSimulator::describe(const std::string_view assertions) const {
+  std::string output = "Events: " + std::to_string(index_) + "/" + std::to_string(events_.size());
+  if (!runtime_) return output + "\nReset the simulator to compile the current graph.";
+  output += "    Timers: " + std::to_string(runtime_->snapshot().timers.size()) + "\nVariables:";
   for (const auto &[id, value] : runtime_->snapshot().variables)
     output += " " + id + "=" + core::automation_value_json(value) + ";";
   if (last_step_) append_step_report(output, *last_step_);
@@ -310,10 +289,12 @@ AutomationSimulator::describe(const std::string_view assertions) const {
       output += "\n- " + panel.name + "/" + item.item_id + ": " + item.label;
       ++shown;
     }
-    if (shown == 64) { output += "\n(Preview limited to 64 rows.)"; break; }
+    if (shown == 64) {
+      output += "\n(Preview limited to 64 rows.)";
+      break;
+    }
   }
-  if (assertions.empty())
-    return output;
+  if (assertions.empty()) return output;
   bool all_passed = true;
   for_each_list_item(assertions, [&](const std::string_view item) {
     const auto equal = item.find('=');
@@ -323,14 +304,13 @@ AutomationSimulator::describe(const std::string_view assertions) const {
     }
     const auto id = std::string(item.substr(0, equal));
     const auto &variables = runtime_->profile().variables;
-    const auto declaration =
-        std::ranges::find(variables, id, &core::AutomationVariable::id);
+    const auto declaration = std::ranges::find(variables, id, &core::AutomationVariable::id);
     if (declaration == variables.end()) {
       all_passed = false;
       return false;
     }
-    const auto expected = core::parse_automation_value_json(
-        item.substr(equal + 1U), declaration->type);
+    const auto expected =
+        core::parse_automation_value_json(item.substr(equal + 1U), declaration->type);
     const auto *value = std::get_if<core::AutomationValue>(&expected);
     const auto actual = runtime_->snapshot().variables.find(id);
     if (value == nullptr || actual == runtime_->snapshot().variables.end() ||
@@ -352,49 +332,40 @@ std::chrono::milliseconds simulator_interval(const int speed) noexcept {
   }
 }
 
-std::variant<LoadedTrace, TraceLoadError>
-read_trace_file(const std::filesystem::path &path) {
-  const TraceLoadError unreadable{
-      .message = "The trace could not be read or exceeds 4 MiB.",
-      .invalid = false};
+std::variant<LoadedTrace, TraceLoadError> read_trace_file(const std::filesystem::path &path) {
+  const TraceLoadError unreadable{.message = "The trace could not be read or exceeds 4 MiB.",
+                                  .invalid = false};
   std::error_code error;
   const auto size = std::filesystem::file_size(path, error);
-  if (error || size > core::max_automation_trace_bytes)
-    return unreadable;
+  if (error || size > core::max_automation_trace_bytes) return unreadable;
   std::ifstream input(path, std::ios::binary);
-  if (!input)
-    return unreadable;
+  if (!input) return unreadable;
   std::string text(static_cast<std::size_t>(size), '\0');
   input.read(text.data(), static_cast<std::streamsize>(text.size()));
-  if (input.gcount() != static_cast<std::streamsize>(text.size()))
-    return unreadable;
+  if (input.gcount() != static_cast<std::streamsize>(text.size())) return unreadable;
   auto parsed = core::parse_layerc_trace(text, max_trace_import_json_values);
   if (auto *events = std::get_if<std::vector<core::AutomationEvent>>(&parsed))
     return LoadedTrace{.text = std::move(text), .events = std::move(*events)};
   const auto &parse_error = std::get<core::AutomationError>(parsed);
   if (parse_error.message == core::json::value_count_limit_error)
-    return TraceLoadError{
-        .message = "Trace import resource limit exceeded (131072 JSON values); "
-                   "the current trace and profile were not changed.",
-        .invalid = false};
+    return TraceLoadError{.message = "Trace import resource limit exceeded (131072 JSON values); "
+                                     "the current trace and profile were not changed.",
+                          .invalid = false};
   return TraceLoadError{.message = parse_error.describe(), .invalid = true};
 }
 
-bool write_trace_file(const std::filesystem::path &path,
-                      const std::string_view text) {
+bool write_trace_file(const std::filesystem::path &path, const std::string_view text) {
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   output.write(text.data(), static_cast<std::streamsize>(text.size()));
   output.flush();
   return static_cast<bool>(output);
 }
 
-std::string
-trace_from_events(const std::span<const core::AutomationEvent> events) {
+std::string trace_from_events(const std::span<const core::AutomationEvent> events) {
   std::vector<core::AutomationTraceEntry> entries;
   entries.reserve(events.size());
   for (std::size_t index{}; index < events.size(); ++index)
-    entries.push_back(
-        core::make_automation_root_trace_entry(events[index], index + 1U));
+    entries.push_back(core::make_automation_root_trace_entry(events[index], index + 1U));
   return core::export_layerc_trace(entries);
 }
 
@@ -402,20 +373,16 @@ std::string LiveTraceLog::append_packet(const std::string_view packet) {
   const auto parsed = core::parse_layerc_trace(packet);
   const auto *events = std::get_if<std::vector<core::AutomationEvent>>(&parsed);
   if (events == nullptr)
-    return "Rejected malformed LayerD trace: " +
-           std::get<core::AutomationError>(parsed).describe();
+    return "Rejected malformed LayerD trace: " + std::get<core::AutomationError>(parsed).describe();
   const std::size_t incoming = std::min(events->size(), max_events);
   const std::size_t retained = max_events - incoming;
   if (events_.size() > retained)
-    events_.erase(events_.begin(),
-                  events_.end() - static_cast<std::ptrdiff_t>(retained));
-  events_.insert(events_.end(),
-                 events->end() - static_cast<std::ptrdiff_t>(incoming),
+    events_.erase(events_.begin(), events_.end() - static_cast<std::ptrdiff_t>(retained));
+  events_.insert(events_.end(), events->end() - static_cast<std::ptrdiff_t>(incoming),
                  events->end());
   text_ = std::string(packet);
   return "Live trace events: " + std::to_string(events_.size()) +
-         "\nLast authenticated packet: " + std::to_string(packet.size()) +
-         " bytes";
+         "\nLast authenticated packet: " + std::to_string(packet.size()) + " bytes";
 }
 
 void LiveTraceLog::clear() {
@@ -427,16 +394,13 @@ void LiveTraceLog::record(const core::AutomationEvent &event) {
   // The caller may pass an event already in this log. Copy before eviction.
   auto copy = event;
   if (events_.size() >= max_events)
-    events_.erase(events_.begin(),
-                  events_.end() - static_cast<std::ptrdiff_t>(max_events - 1U));
+    events_.erase(events_.begin(), events_.end() - static_cast<std::ptrdiff_t>(max_events - 1U));
   events_.push_back(std::move(copy));
 }
 
-void LiveTraceLog::assign(std::vector<core::AutomationEvent> events,
-                          std::string text) {
+void LiveTraceLog::assign(std::vector<core::AutomationEvent> events, std::string text) {
   if (events.size() > max_events)
-    events.erase(events.begin(),
-                 events.end() - static_cast<std::ptrdiff_t>(max_events));
+    events.erase(events.begin(), events.end() - static_cast<std::ptrdiff_t>(max_events));
   events_ = std::move(events);
   text_ = std::move(text);
 }

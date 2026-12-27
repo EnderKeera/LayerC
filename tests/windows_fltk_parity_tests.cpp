@@ -26,8 +26,8 @@ public:
     // A volatile key takes only volatile children, and the settings store asks
     // for a lasting one, so its key has to exist already.
     HKEY software{}, settings{};
-    const bool created = create(key_, L"Software", software) &&
-                         create(software, L"LayerC", settings);
+    const bool created =
+        create(key_, L"Software", software) && create(software, L"LayerC", settings);
     if (settings) RegCloseKey(settings);
     if (software) RegCloseKey(software);
     redirected_ = created && RegOverridePredefKey(HKEY_CURRENT_USER, key_) == ERROR_SUCCESS;
@@ -71,9 +71,9 @@ public:
       return RegisterClassW(&value);
     }();
     if (window_class != 0)
-      window_ = CreateWindowExW(0, L"LayerC.ParityTests", L"Placement fixture", WS_OVERLAPPEDWINDOW,
-                                x, y, width, height, nullptr, nullptr, GetModuleHandleW(nullptr),
-                                nullptr);
+      window_ =
+          CreateWindowExW(0, L"LayerC.ParityTests", L"Placement fixture", WS_OVERLAPPEDWINDOW, x, y,
+                          width, height, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     expect(window_ != nullptr, "create a plain test window");
   }
   ~TestWindow() {
@@ -182,7 +182,8 @@ void unusable_data() {
   std::array<std::byte, sizeof(WINDOWPLACEMENT) + 4> bytes{};
   bytes.fill(std::byte{0xAB});
   const std::span<const std::byte> all(bytes);
-  if (store(all.first(sizeof(WINDOWPLACEMENT)))) expect_refused("garbage of the right size is refused");
+  if (store(all.first(sizeof(WINDOWPLACEMENT))))
+    expect_refused("garbage of the right size is refused");
 
   const TestWindow source(60, 70, 640, 400);
   const auto valid = source.placement();
@@ -208,17 +209,14 @@ void system_details() {
   constexpr std::string_view prefix = "Windows 10.0 build ";
   const auto details = editor::editor_system_details();
   const auto build = details.starts_with(prefix) ? details.substr(prefix.size()) : std::string{};
-  expect(!build.empty() && build.front() != '0' && std::ranges::all_of(build, [](const char digit) {
-           return digit >= '0' && digit <= '9';
-         }),
-         "the system line names the real Windows version and build: " + details);
+  expect(
+      !build.empty() && build.front() != '0' &&
+          std::ranges::all_of(build, [](const char digit) { return digit >= '0' && digit <= '9'; }),
+      "the system line names the real Windows version and build: " + details);
 }
 } // namespace
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(place_round_trip),
-                 LAYERC_TEST_CASE(maximized_round_trip),
-                 LAYERC_TEST_CASE(minimized_windows),
-                 LAYERC_TEST_CASE(nothing_stored),
-                 LAYERC_TEST_CASE(unusable_data),
-                 LAYERC_TEST_CASE(place_off_every_monitor),
+LAYERC_TEST_MAIN(LAYERC_TEST_CASE(place_round_trip), LAYERC_TEST_CASE(maximized_round_trip),
+                 LAYERC_TEST_CASE(minimized_windows), LAYERC_TEST_CASE(nothing_stored),
+                 LAYERC_TEST_CASE(unusable_data), LAYERC_TEST_CASE(place_off_every_monitor),
                  LAYERC_TEST_CASE(system_details))

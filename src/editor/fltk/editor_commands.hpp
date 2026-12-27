@@ -15,17 +15,53 @@ class EditorApp;
 // Menu order is the table order: the bar, the context menus, the shortcut
 // dispatch and the help all read this one list.
 enum class EditorCommand {
-  new_profile, duplicate, rename_profile, toggle_enabled, delete_profile,
-  save, save_as, import_profiles, export_json, export_pack, open_folder, close,
-  undo, redo, rename,
-  add_cooldown, duplicate_cooldown, rename_cooldown, delete_cooldown, cooldown_groups,
-  add_item, edit_item, move_item_up, move_item_down, remove_item,
+  new_profile,
+  duplicate,
+  rename_profile,
+  toggle_enabled,
+  delete_profile,
+  save,
+  save_as,
+  import_profiles,
+  export_json,
+  export_pack,
+  open_folder,
+  close,
+  undo,
+  redo,
+  rename,
+  add_cooldown,
+  duplicate_cooldown,
+  rename_cooldown,
+  delete_cooldown,
+  cooldown_groups,
+  add_item,
+  edit_item,
+  move_item_up,
+  move_item_down,
+  remove_item,
   split_bars,
-  add_keyboard, add_mouse, capture_binding, capture_hid_binding, delete_binding,
-  add_panel, delete_panel, panel_colors, position,
-  profile_page, cooldown_page, binding_page, panel_page, visual_page,
+  add_keyboard,
+  add_mouse,
+  capture_binding,
+  capture_hid_binding,
+  delete_binding,
+  add_panel,
+  delete_panel,
+  panel_colors,
+  position,
+  profile_page,
+  cooldown_page,
+  binding_page,
+  panel_page,
+  visual_page,
   advanced_view,
-  options, automation, tasks, diagnostics, shortcuts_help, about,
+  options,
+  automation,
+  tasks,
+  diagnostics,
+  shortcuts_help,
+  about,
   count
 };
 
@@ -43,8 +79,8 @@ struct EditorRowTarget {
   std::uint64_t generation;
   std::string id;
 
-  [[nodiscard]] static std::optional<EditorRowTarget>
-  selected(const EditorApp &app, EditorMenuContext context);
+  [[nodiscard]] static std::optional<EditorRowTarget> selected(const EditorApp &app,
+                                                               EditorMenuContext context);
   [[nodiscard]] bool current(const EditorApp &app) const;
   bool operator==(const EditorRowTarget &) const = default;
 };
@@ -61,13 +97,13 @@ inline constexpr const char *profile_loaded_status =
 
 struct EditorCommandSpec {
   EditorCommand command;
-  const char *menu_path;     // nullptr when not in the menu bar
-  const char *label;         // menu/help label with '&' mnemonics
-  int shortcut;              // 0 = none
-  int alternate_shortcut;    // e.g. Ctrl+Y for redo; 0 = none; listed in help
-  int menu_flags;            // FL_MENU_DIVIDER etc.
-  unsigned contexts;         // bitmask of EditorMenuContext rows offering it
-  unsigned target_contexts;  // contexts where it needs a right-clicked row
+  const char *menu_path;    // nullptr when not in the menu bar
+  const char *label;        // menu/help label with '&' mnemonics
+  int shortcut;             // 0 = none
+  int alternate_shortcut;   // e.g. Ctrl+Y for redo; 0 = none; listed in help
+  int menu_flags;           // FL_MENU_DIVIDER etc.
+  unsigned contexts;        // bitmask of EditorMenuContext rows offering it
+  unsigned target_contexts; // contexts where it needs a right-clicked row
   bool (*enabled)(const EditorApp &);
   void (*run)(EditorApp &);
 };

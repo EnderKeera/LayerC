@@ -12,9 +12,8 @@
 
 namespace layerc::platform {
 
-[[nodiscard]] inline std::optional<std::string>
-read_durable_text(const std::filesystem::path &path,
-                  const std::size_t maximum_bytes) {
+[[nodiscard]] inline std::optional<std::string> read_durable_text(const std::filesystem::path &path,
+                                                                  const std::size_t maximum_bytes) {
   auto result = read_durable_file(path, maximum_bytes);
   if (!result.has_value()) return std::nullopt;
   return layerc::core::as_text(*result);

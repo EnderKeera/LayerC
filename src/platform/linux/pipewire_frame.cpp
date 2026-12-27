@@ -18,9 +18,10 @@ using capture::sampled_coordinate;
 
 } // namespace
 
-std::optional<capture::PixelBounds>
-monitor_crop(const LogicalRect &window, const LogicalRect &monitor,
-             const std::uint32_t buffer_width, const std::uint32_t buffer_height) noexcept {
+std::optional<capture::PixelBounds> monitor_crop(const LogicalRect &window,
+                                                 const LogicalRect &monitor,
+                                                 const std::uint32_t buffer_width,
+                                                 const std::uint32_t buffer_height) noexcept {
   if (window.width <= 0 || window.height <= 0 || monitor.width <= 0 || monitor.height <= 0 ||
       buffer_width == 0 || buffer_height == 0)
     return std::nullopt;
@@ -30,17 +31,16 @@ monitor_crop(const LogicalRect &window, const LogicalRect &monitor,
   const std::int64_t bottom = top + window.height;
   if (right <= 0 || bottom <= 0 || left >= monitor.width || top >= monitor.height)
     return std::nullopt;
-  capture::PixelBounds bounds{scale(left, monitor.width, buffer_width),
-                              scale(top, monitor.height, buffer_height),
-                              scale(right, monitor.width, buffer_width),
-                              scale(bottom, monitor.height, buffer_height)};
+  capture::PixelBounds bounds{
+      scale(left, monitor.width, buffer_width), scale(top, monitor.height, buffer_height),
+      scale(right, monitor.width, buffer_width), scale(bottom, monitor.height, buffer_height)};
   if (bounds.right <= bounds.left || bounds.bottom <= bounds.top) return std::nullopt;
   return bounds;
 }
 
-std::optional<WindowCanvas>
-window_canvas(const LogicalRect &window, const LogicalRect &monitor,
-              const std::uint32_t buffer_width, const std::uint32_t buffer_height) noexcept {
+std::optional<WindowCanvas> window_canvas(const LogicalRect &window, const LogicalRect &monitor,
+                                          const std::uint32_t buffer_width,
+                                          const std::uint32_t buffer_height) noexcept {
   if (window.width <= 0 || window.height <= 0 || monitor.width <= 0 || monitor.height <= 0 ||
       buffer_width == 0 || buffer_height == 0)
     return std::nullopt;
@@ -63,9 +63,8 @@ window_canvas(const LogicalRect &window, const LogicalRect &monitor,
 
 std::shared_ptr<const capture::CaptureFrame>
 convert_video_frame(const RawVideoFrame &raw, const core::CaptureQuality quality,
-                    std::optional<capture::PixelBounds> crop,
-                    const core::TimePoint captured_at, std::string &error,
-                    const std::optional<WindowCanvas> canvas) {
+                    std::optional<capture::PixelBounds> crop, const core::TimePoint captured_at,
+                    std::string &error, const std::optional<WindowCanvas> canvas) {
   if (raw.width == 0 || raw.height == 0) {
     error = "pipewire: empty video buffer";
     return nullptr;
@@ -92,14 +91,14 @@ convert_video_frame(const RawVideoFrame &raw, const core::CaptureQuality quality
     error = "pipewire: crop is outside the window canvas";
     return nullptr;
   }
-  const auto [width, height] = capture::capture_sample_dimensions(placed.width, placed.height,
-                                                                  quality);
+  const auto [width, height] =
+      capture::capture_sample_dimensions(placed.width, placed.height, quality);
   if (width == 0 || height == 0) {
     error = "pipewire: sampled dimensions are empty";
     return nullptr;
   }
-  const bool rgb_order = raw.format == VideoPixelFormat::rgbx ||
-                         raw.format == VideoPixelFormat::rgba;
+  const bool rgb_order =
+      raw.format == VideoPixelFormat::rgbx || raw.format == VideoPixelFormat::rgba;
   auto frame = std::make_shared<capture::CaptureFrame>();
   frame->width = width;
   frame->height = height;

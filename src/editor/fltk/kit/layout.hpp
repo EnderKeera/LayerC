@@ -18,7 +18,9 @@ class Fl_Check_Button;
 class Fl_Input_;
 class Fl_Window;
 
-namespace layerc::editor { class EditorScroll; }
+namespace layerc::editor {
+class EditorScroll;
+}
 
 namespace layerc::editor::kit {
 
@@ -102,8 +104,7 @@ public:
   RowLabel &field_row(const char *label, Fl_Widget &control,
                       std::optional<int> logical_width = std::nullopt);
   void check_row(Fl_Check_Button &button);
-  Fl_Box &hint(Fl_Widget &owner, const char *text,
-               std::initializer_list<std::string> reserve = {});
+  Fl_Box &hint(Fl_Widget &owner, const char *text, std::initializer_list<std::string> reserve = {});
   void gap_row(Metric metric);
 
   [[nodiscard]] int label_column() const;
@@ -182,8 +183,8 @@ private:
   std::optional<WorkArea> fitted_area_;
   MetricsSubscription subscription_{};
   bool fitting_{};
-  int user_width_{}; // Client width the user chose; 0 = natural width.
-  int grown_viewport_height_{}; // User-grown viewport height; 0 = fitted height.
+  int user_width_{};                     // Client width the user chose; 0 = natural width.
+  int grown_viewport_height_{};          // User-grown viewport height; 0 = fitted height.
   int fitted_width_{}, fitted_height_{}; // Client size set by the last refit.
 };
 

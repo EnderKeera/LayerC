@@ -42,9 +42,8 @@ struct EventQuery {
   std::string interface, member, name;
 };
 
-[[nodiscard]] std::optional<Signal> find_event(const Harness &harness,
-                                              std::size_t mark,
-                                              const EventQuery &query);
+[[nodiscard]] std::optional<Signal> find_event(const Harness &harness, std::size_t mark,
+                                               const EventQuery &query);
 bool wait_event(Harness &harness, std::size_t mark, const EventQuery &query,
                 std::chrono::milliseconds limit);
 

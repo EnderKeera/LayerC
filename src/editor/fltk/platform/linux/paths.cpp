@@ -12,9 +12,7 @@
 
 namespace layerc::editor {
 
-std::uint32_t current_process_id() noexcept {
-  return static_cast<std::uint32_t>(::getpid());
-}
+std::uint32_t current_process_id() noexcept { return static_cast<std::uint32_t>(::getpid()); }
 
 // Naming a key needs the display server; the editor uses its own names.
 std::string keyboard_key_name(std::uint16_t) { return {}; }
@@ -39,8 +37,8 @@ AppearanceLoad load_platform_appearance() {
   return load_editor_appearance(editor_appearance_path());
 }
 
-std::optional<AppearanceSaveFailure>
-save_platform_appearance(const EditorAppearance &appearance, bool) {
+std::optional<AppearanceSaveFailure> save_platform_appearance(const EditorAppearance &appearance,
+                                                              bool) {
   if (const auto error = save_editor_appearance(editor_appearance_path(), appearance))
     return AppearanceSaveFailure{*error};
   return std::nullopt;
@@ -54,7 +52,8 @@ std::optional<RoleContrastFailure> shared_appearance_failure(const EditorAppeara
   return std::nullopt;
 }
 
-std::vector<RoleContrastFailure> shared_appearance_contrasts(const EditorAppearance &, RoleContrastFocus) {
+std::vector<RoleContrastFailure> shared_appearance_contrasts(const EditorAppearance &,
+                                                             RoleContrastFocus) {
   return {};
 }
 
@@ -88,7 +87,8 @@ std::string_view editor_product_line() noexcept { return "Linux editor"; }
 std::string editor_system_details() { return {}; }
 
 const char *visual_tab_note() noexcept {
-  return "Calibrate a matching target in Visual trigger calibrates X11 recognition; Game Bar companion data are preserved.";
+  return "Calibrate a matching target in Visual trigger calibrates X11 recognition; Game Bar "
+         "companion data are preserved.";
 }
 
 const char *placement_drag_note() noexcept {

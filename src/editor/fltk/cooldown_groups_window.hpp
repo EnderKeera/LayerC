@@ -29,6 +29,7 @@ public:
   Fl_Choice *mode{}, *recovery{}, *retrigger{};
   std::vector<Fl_Check_Button *> members;
   bool applied{};
+
 private:
   struct GroupsContent;
   EditorSession &session_;

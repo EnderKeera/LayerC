@@ -10,8 +10,7 @@ bool basic_match(const layerc::platform::HidRawDevice &device,
   return device.info.dwVendorId == selector.vendor_id &&
          device.info.dwProductId == selector.product_id &&
          device.info.dwVersionNumber == selector.version &&
-         device.info.usUsagePage == selector.usage_page &&
-         device.info.usUsage == selector.usage &&
+         device.info.usUsagePage == selector.usage_page && device.info.usUsage == selector.usage &&
          device.descriptor_hash == selector.descriptor_hash;
 }
 
@@ -19,11 +18,9 @@ bool basic_match(const layerc::platform::HidRawDevice &device,
 HANDLE resolve_by_serial(const HidResolver::DeviceMap &devices,
                          const layerc::core::HidDeviceSelector &selector) {
   const auto serial_match = [&](const auto &entry) {
-    return basic_match(entry.second, selector) &&
-           entry.second.serial == selector.serial;
+    return basic_match(entry.second, selector) && entry.second.serial == selector.serial;
   };
-  if (std::ranges::count_if(devices, serial_match) != 1U)
-    return {};
+  if (std::ranges::count_if(devices, serial_match) != 1U) return {};
   const auto found = std::ranges::find_if(devices, serial_match);
   return found == devices.end() ? HANDLE{} : found->first;
 }
@@ -42,37 +39,31 @@ HANDLE resolve_by_stable_slot(const HidResolver::DeviceMap &devices,
 
 // Unassigned selectors bind (and persist a stable slot) only when exactly one
 // matching device is connected.
-HANDLE resolve_unique_candidate(
-    const HidResolver::DeviceMap &devices,
-    const layerc::core::HidDeviceSelector &selector) {
+HANDLE resolve_unique_candidate(const HidResolver::DeviceMap &devices,
+                                const layerc::core::HidDeviceSelector &selector) {
   std::vector<const layerc::platform::HidRawDevice *> candidates;
   for (const auto &[unused, candidate] : devices) {
     (void)unused;
     if (basic_match(candidate, selector)) candidates.push_back(&candidate);
   }
-  if (candidates.size() != 1U)
-    return {};
-  (void)layerc::platform::assign_hid_stable_slot(selector,
-                                                 candidates.front()->path);
+  if (candidates.size() != 1U) return {};
+  (void)layerc::platform::assign_hid_stable_slot(selector, candidates.front()->path);
   return candidates.front()->handle;
 }
 
 } // namespace
 
-bool HidResolver::resolves_to(
-    const layerc::platform::HidRawDevice &device,
-    const layerc::core::HidDeviceSelector &selector,
-    const DeviceMap &devices) {
+bool HidResolver::resolves_to(const layerc::platform::HidRawDevice &device,
+                              const layerc::core::HidDeviceSelector &selector,
+                              const DeviceMap &devices) {
   if (!basic_match(device, selector)) return false;
-  const auto cached =
-      std::ranges::find(resolutions_, selector, &Resolution::selector);
+  const auto cached = std::ranges::find(resolutions_, selector, &Resolution::selector);
   if (cached != resolutions_.end()) return cached->handle == device.handle;
 
   HANDLE resolved{};
   if (!selector.serial.empty())
     resolved = resolve_by_serial(devices, selector);
-  else if (const auto mapped =
-               layerc::platform::read_hid_stable_slot(selector))
+  else if (const auto mapped = layerc::platform::read_hid_stable_slot(selector))
     resolved = resolve_by_stable_slot(devices, selector, *mapped);
   else
     resolved = resolve_unique_candidate(devices, selector);
@@ -80,8 +71,7 @@ bool HidResolver::resolves_to(
   return resolved == device.handle;
 }
 
-void HidResolver::retain(
-    const std::span<const layerc::core::HidDeviceSelector> selectors) {
+void HidResolver::retain(const std::span<const layerc::core::HidDeviceSelector> selectors) {
   std::erase_if(resolutions_, [&](const auto &resolution) {
     return std::ranges::find(selectors, resolution.selector) == selectors.end();
   });

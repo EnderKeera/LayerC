@@ -24,11 +24,10 @@ using JoinRunningEditor = std::function<platform::RunningEditor(platform::Single
 using StartupAlert = std::function<void(const char *)>;
 // The exit code when this start must end because of the single-instance guard,
 // or nothing when the editor may start and holds the guard.
-[[nodiscard]] std::optional<int> single_instance_exit(platform::SingleInstanceGuard &guard, bool smoke,
-                                                      const JoinRunningEditor &join,
+[[nodiscard]] std::optional<int> single_instance_exit(platform::SingleInstanceGuard &guard,
+                                                      bool smoke, const JoinRunningEditor &join,
                                                       const StartupAlert &alert);
 
-[[nodiscard]] int run_windows_editor(HINSTANCE instance,
-                                     std::wstring_view command_line);
+[[nodiscard]] int run_windows_editor(HINSTANCE instance, std::wstring_view command_line);
 
 } // namespace layerc::editor

@@ -17,8 +17,7 @@
 
 namespace layerc::platform {
 
-inline constexpr wchar_t live_edit_pipe_name[] =
-    L"\\\\.\\pipe\\LayerC.LayerD.LiveEdit.v3";
+inline constexpr wchar_t live_edit_pipe_name[] = L"\\\\.\\pipe\\LayerC.LayerD.LiveEdit.v3";
 
 // The only editor image LayerD trusts beside itself.
 inline constexpr wchar_t layerc_editor_image_name[] = L"layere.exe";
@@ -28,20 +27,17 @@ inline constexpr wchar_t layerc_editor_image_name[] = L"layere.exe";
 
 // True for the authenticated live-edit peer or a sibling LayerC editor image.
 // The product image names stay at the authentication / launch boundary.
-[[nodiscard]] bool is_layerc_editor_process(DWORD process_id,
-                                            DWORD authenticated_editor_id);
+[[nodiscard]] bool is_layerc_editor_process(DWORD process_id, DWORD authenticated_editor_id);
 
 class NamedPipeEditorDaemonChannel final {
 public:
   enum class Role { server, client };
 
-  explicit NamedPipeEditorDaemonChannel(
-      Role role, std::wstring pipe_name = live_edit_pipe_name,
-      DWORD expected_peer_process_id = 0);
+  explicit NamedPipeEditorDaemonChannel(Role role, std::wstring pipe_name = live_edit_pipe_name,
+                                        DWORD expected_peer_process_id = 0);
   ~NamedPipeEditorDaemonChannel();
   NamedPipeEditorDaemonChannel(const NamedPipeEditorDaemonChannel &) = delete;
-  NamedPipeEditorDaemonChannel &
-  operator=(const NamedPipeEditorDaemonChannel &) = delete;
+  NamedPipeEditorDaemonChannel &operator=(const NamedPipeEditorDaemonChannel &) = delete;
 
   [[nodiscard]] bool connected() const noexcept { return connected_; }
   [[nodiscard]] bool send(const layerc::core::LiveMessage &message);
@@ -50,14 +46,9 @@ public:
   void disconnect_peer() noexcept;
   void reset_connection() noexcept;
   [[nodiscard]] std::function<bool()> peer_exit_probe() const;
-  [[nodiscard]] std::size_t
-  wait_handles(std::span<HANDLE> output) const noexcept;
-  [[nodiscard]] DWORD peer_process_id() const noexcept {
-    return peer_process_id_;
-  }
-  [[nodiscard]] const std::wstring &last_error() const noexcept {
-    return last_error_;
-  }
+  [[nodiscard]] std::size_t wait_handles(std::span<HANDLE> output) const noexcept;
+  [[nodiscard]] DWORD peer_process_id() const noexcept { return peer_process_id_; }
+  [[nodiscard]] const std::wstring &last_error() const noexcept { return last_error_; }
   [[nodiscard]] std::uint32_t resource_handle_count() const noexcept {
     return static_cast<std::uint32_t>(pipe_ != INVALID_HANDLE_VALUE) +
            static_cast<std::uint32_t>(connect_event_ != nullptr) +

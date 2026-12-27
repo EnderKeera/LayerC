@@ -11,8 +11,7 @@ namespace layerc::editor::a11y::atspi {
 
 // sd-bus' reply callback type. sd_bus_error is an untagged struct typedef, so
 // the type only exists in the systemd header and every user includes it.
-using ReplyHandler = int (*)(sd_bus_message *message, void *userdata,
-                             sd_bus_error *error);
+using ReplyHandler = int (*)(sd_bus_message *message, void *userdata, sd_bus_error *error);
 
 // One sd-bus connection driven by the FLTK event loop: the socket joins
 // Fl::add_fd and sd-bus' own dispatch deadline uses SteadyTimeout, so every
@@ -84,8 +83,7 @@ private:
 // owns the slot and must unref it once the reply has been handled: unreffing a
 // pending slot cancels the call, so its handler never runs. Without one the
 // call is floating and sd-bus releases the slot when it finishes.
-[[nodiscard]] bool call_async(LoopBus &loop, sd_bus_message *message,
-                              std::uint64_t timeout_usec, ReplyHandler reply,
-                              void *userdata, sd_bus_slot **slot = nullptr);
+[[nodiscard]] bool call_async(LoopBus &loop, sd_bus_message *message, std::uint64_t timeout_usec,
+                              ReplyHandler reply, void *userdata, sd_bus_slot **slot = nullptr);
 
 } // namespace layerc::editor::a11y::atspi

@@ -33,7 +33,7 @@ enum class TransactionCut : std::uint8_t {
 
 struct TransactionFault {
   TransactionCut cut{TransactionCut::none};
-  std::size_t step{1}; // one-based, for stage_written and published
+  std::size_t step{1};          // one-based, for stage_written and published
   std::size_t refuse_publish{}; // one-based operation that fails to publish
   bool refuse_retire{};         // the rename to the retired name fails
   bool refuse_journal_removal{};
@@ -43,7 +43,6 @@ struct TransactionFault {
 // the process had ended there, and reports io_failed.
 [[nodiscard]] ProfileWriteResult
 run_profile_transaction_with_fault(const ProfileTransactionScope &scope,
-                                   const ProfileMutationPlan &plan,
-                                   const TransactionFault &fault);
+                                   const ProfileMutationPlan &plan, const TransactionFault &fault);
 
 } // namespace layerc::platform

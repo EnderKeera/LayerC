@@ -1,4 +1,5 @@
 """Read-only idle probe, confined to the runner-owned LayerE process."""
+
 import json
 import os
 import select
@@ -7,8 +8,15 @@ from pathlib import Path
 
 from sample import cpu_seconds, memory
 
-ADVANCED_VIEWS = ("json", "simulator", "trace-stopped", "calibration-stopped",
-                  "autosave-stopped", "live-draft-active", "diagnostics-open")
+ADVANCED_VIEWS = (
+    "json",
+    "simulator",
+    "trace-stopped",
+    "calibration-stopped",
+    "autosave-stopped",
+    "live-draft-active",
+    "diagnostics-open",
+)
 SAMPLE_SECONDS = 60.0
 SAMPLE_INTERVAL = 0.25
 # The editor must share the bridge's private roots, not only its display.
@@ -26,12 +34,22 @@ def read_identity(evidence):
         raise RuntimeError("owned-editor identity is not an object")
     pid, start, nonce = identity.get("pid"), identity.get("startTime"), identity.get("nonce")
     executable = sampler.get("executable")
-    if (isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0
-            or not isinstance(start, str) or not start.isascii() or not start.isdigit()
-            or not isinstance(nonce, str) or not nonce or nonce != sampler.get("nonce")
-            or pid != sampler.get("applicationPid")
-            or start != sampler.get("applicationStartTime") or sampler.get("passed") is not True
-            or not isinstance(executable, str) or Path(executable).name != "layere"):
+    if (
+        isinstance(pid, bool)
+        or not isinstance(pid, int)
+        or pid <= 0
+        or not isinstance(start, str)
+        or not start.isascii()
+        or not start.isdigit()
+        or not isinstance(nonce, str)
+        or not nonce
+        or nonce != sampler.get("nonce")
+        or pid != sampler.get("applicationPid")
+        or start != sampler.get("applicationStartTime")
+        or sampler.get("passed") is not True
+        or not isinstance(executable, str)
+        or Path(executable).name != "layere"
+    ):
         raise RuntimeError("editor identity does not match its owned sampler")
     return pid, start, nonce, executable
 
@@ -47,16 +65,24 @@ def verify_editor(pid, start, executable, display, profiles):
         geteuid = getattr(os, "geteuid", None)
         if not callable(geteuid) or proc.stat().st_uid != geteuid():
             raise RuntimeError("editor PID is not owned by this user")
-        if start_time(pid) != start or \
-                (proc / "exe").resolve(strict=True) != Path(executable).resolve(strict=True):
+        if start_time(pid) != start or (proc / "exe").resolve(strict=True) != Path(
+            executable
+        ).resolve(strict=True):
             raise RuntimeError("editor process identity changed")
-        environment = dict(item.split(b"=", 1) for item in (proc / "environ").read_bytes().split(b"\0")
-                           if b"=" in item)
+        environment = dict(
+            item.split(b"=", 1)
+            for item in (proc / "environ").read_bytes().split(b"\0")
+            if b"=" in item
+        )
         expected = {name: os.environ[name] for name in PRIVATE_ROOTS}
-        if (environment.get(b"DISPLAY") != os.fsencode(display)
-                or expected["XDG_CONFIG_HOME"] != str(profiles.parent.parent)
-                or any(environment.get(os.fsencode(name)) != os.fsencode(value)
-                       for name, value in expected.items())):
+        if (
+            environment.get(b"DISPLAY") != os.fsencode(display)
+            or expected["XDG_CONFIG_HOME"] != str(profiles.parent.parent)
+            or any(
+                environment.get(os.fsencode(name)) != os.fsencode(value)
+                for name, value in expected.items()
+            )
+        ):
             raise RuntimeError("editor does not belong to this private GUI session")
     except (OSError, KeyError, IndexError, ValueError) as error:
         raise RuntimeError("cannot confirm the owned editor process") from error
@@ -99,12 +125,18 @@ def measure_editor(evidence, display, profiles, deadline):
         cpu = cpu_seconds(pid) - initial
         if exited(pidfd) or start_time(pid) != start:
             raise RuntimeError("owned editor exited during resource sampling")
-        return {"process": "layere", "pid": pid, "startTime": start, "nonce": nonce,
-                "idleSeconds": round(elapsed, 3),
-                "idleCpuPercent": round(100 * cpu / elapsed, 4),
-                "peakIdleUssBytes": max(s["ussBytes"] for s in samples),
-                "peakIdlePssBytes": max(s["pssBytes"] for s in samples),
-                "peakIdleRssBytes": max(s["rssBytes"] for s in samples), "samples": samples}
+        return {
+            "process": "layere",
+            "pid": pid,
+            "startTime": start,
+            "nonce": nonce,
+            "idleSeconds": round(elapsed, 3),
+            "idleCpuPercent": round(100 * cpu / elapsed, 4),
+            "peakIdleUssBytes": max(s["ussBytes"] for s in samples),
+            "peakIdlePssBytes": max(s["pssBytes"] for s in samples),
+            "peakIdleRssBytes": max(s["rssBytes"] for s in samples),
+            "samples": samples,
+        }
     except OSError as error:
         raise RuntimeError("cannot sample the owned editor process") from error
     finally:

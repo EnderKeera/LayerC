@@ -32,8 +32,7 @@ namespace layerc::daemon {
 // input resources. Sources outlive the service.
 class InputService final : public layerc::runtime::IRuntimeService {
 public:
-  explicit InputService(SessionRegistry &registry) noexcept
-      : registry_(registry) {}
+  explicit InputService(SessionRegistry &registry) noexcept : registry_(registry) {}
 
   void use_sources(std::span<PassiveInputSource *const> ordered);
   void release() noexcept;
@@ -41,11 +40,10 @@ public:
   [[nodiscard]] DisplayDispatch poll(std::span<const int> ready);
   [[nodiscard]] std::vector<std::string> unavailable() const;
 
-  [[nodiscard]] layerc::runtime::ServiceReconcileResult reconcile(
-      const layerc::runtime::CapabilityDemand &demand) override;
+  [[nodiscard]] layerc::runtime::ServiceReconcileResult
+  reconcile(const layerc::runtime::CapabilityDemand &demand) override;
   void quiesce() noexcept override;
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override;
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override;
 
   void feed(std::span<const layerc::core::InputEvent> events, DisplayDispatch &result);
 
@@ -56,14 +54,12 @@ private:
 
 class AutomationService final : public layerc::runtime::IRuntimeService {
 public:
-  explicit AutomationService(SessionRegistry &registry) noexcept
-      : registry_(registry) {}
+  explicit AutomationService(SessionRegistry &registry) noexcept : registry_(registry) {}
 
-  [[nodiscard]] layerc::runtime::ServiceReconcileResult reconcile(
-      const layerc::runtime::CapabilityDemand &demand) override;
+  [[nodiscard]] layerc::runtime::ServiceReconcileResult
+  reconcile(const layerc::runtime::CapabilityDemand &demand) override;
   void quiesce() noexcept override;
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override;
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override;
 
 private:
   SessionRegistry &registry_;

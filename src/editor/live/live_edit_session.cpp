@@ -22,39 +22,33 @@ using layerc::core::LiveMessageType;
 [[nodiscard]] bool has_release_proof_capability(std::string_view capabilities) {
   while (!capabilities.empty()) {
     const auto comma = capabilities.find(',');
-    if (capabilities.substr(0, comma) == layerc::core::live_release_proof_capability)
-      return true;
+    if (capabilities.substr(0, comma) == layerc::core::live_release_proof_capability) return true;
     if (comma == std::string_view::npos) break;
     capabilities.remove_prefix(comma + 1);
   }
   return false;
 }
 
-void stamp_revision(LiveMessage &message,
-                    const layerc::core::ProfileRevision revision) {
+void stamp_revision(LiveMessage &message, const layerc::core::ProfileRevision revision) {
   message.revision = revision;
 }
 
 } // namespace
 
-PipeLiveEditTransport::PipeLiveEditTransport(
-    std::wstring pipe_name, const DWORD expected_server_process_id)
-    : channel_(layerc::platform::NamedPipeEditorDaemonChannel::Role::client,
-               std::move(pipe_name), expected_server_process_id) {}
+PipeLiveEditTransport::PipeLiveEditTransport(std::wstring pipe_name,
+                                             const DWORD expected_server_process_id)
+    : channel_(layerc::platform::NamedPipeEditorDaemonChannel::Role::client, std::move(pipe_name),
+               expected_server_process_id) {}
 
 std::vector<layerc::core::LiveMessageResult> PipeLiveEditTransport::poll() {
   return channel_.poll();
 }
 
-bool PipeLiveEditTransport::take_connection_changed() {
-  return channel_.take_connection_changed();
-}
+bool PipeLiveEditTransport::take_connection_changed() { return channel_.take_connection_changed(); }
 
 bool PipeLiveEditTransport::connected() const { return channel_.connected(); }
 
-bool PipeLiveEditTransport::send(const LiveMessage &message) {
-  return channel_.send(message);
-}
+bool PipeLiveEditTransport::send(const LiveMessage &message) { return channel_.send(message); }
 
 void PipeLiveEditTransport::reset() { channel_.reset_connection(); }
 
@@ -62,8 +56,8 @@ std::function<bool()> PipeLiveEditTransport::peer_exit_probe() const {
   return channel_.peer_exit_probe();
 }
 
-LiveEditSession::LiveEditSession(std::unique_ptr<LiveEditTransport> transport,
-                                 Clock clock, TargetUsable target_usable)
+LiveEditSession::LiveEditSession(std::unique_ptr<LiveEditTransport> transport, Clock clock,
+                                 TargetUsable target_usable)
     : transport_(std::move(transport)), clock_(std::move(clock)),
       target_usable_(std::move(target_usable)) {}
 
@@ -75,9 +69,7 @@ bool live_target_usable(const HWND target) {
 
 bool LiveEditSession::connected() const { return transport_->connected(); }
 
-bool LiveEditSession::send(const LiveMessage &message) {
-  return transport_->send(message);
-}
+bool LiveEditSession::send(const LiveMessage &message) { return transport_->send(message); }
 
 void LiveEditSession::clear_release() {
   releasing_.clear();
@@ -115,11 +107,11 @@ void LiveEditSession::adopt_release(DirectDragRelease release) {
 
 void LiveEditSession::finish_session(const bool notify_daemon, const bool force_reset) {
   const bool potentially_armed = session_id_ != 0 && may_be_armed();
-  const bool should_send = session_id_ != 0 && authenticated_ &&
-                           (notify_daemon || potentially_armed);
+  const bool should_send =
+      session_id_ != 0 && authenticated_ && (notify_daemon || potentially_armed);
   const bool send_failed = should_send && !send({.type = LiveMessageType::end_edit,
-                                               .revision = revision_,
-                                               .edit_session = session_id_});
+                                                 .revision = revision_,
+                                                 .edit_session = session_id_});
   retire_session(false);
   if (force_reset || (potentially_armed && send_failed)) reset_for_release();
 }
@@ -128,8 +120,10 @@ void LiveEditSession::retire_session(const bool proven) {
   if (session_id_ != 0 && may_be_armed() && !proven) {
     if (!release_pending()) release_deadline_ = clock_() + release_reset_ms;
     if (peer_exit_probe_) release_probe_ = peer_exit_probe_;
-    if (authenticated_ && connected()) releasing_.push_back(session_id_);
-    else reconnect_proof_needed_ = true;
+    if (authenticated_ && connected())
+      releasing_.push_back(session_id_);
+    else
+      reconnect_proof_needed_ = true;
   }
   armed_ = false;
   disarm_revision_ = 0;
@@ -143,9 +137,8 @@ void LiveEditSession::retire_session(const bool proven) {
   live_profile_due_ = 0;
 }
 
-void LiveEditSession::handle_message(
-    const LiveMessage &message, LiveEditStep &step,
-    const std::function<bool(std::string_view)> &panel_known) {
+void LiveEditSession::handle_message(const LiveMessage &message, LiveEditStep &step,
+                                     const std::function<bool(std::string_view)> &panel_known) {
   if (message.type == LiveMessageType::acknowledgement) {
     if (!authenticated_) {
       const auto expected = layerc::core::package_identity("LayerD") + ";";
@@ -155,8 +148,8 @@ void LiveEditSession::handle_message(
       }
       if (!connected()) return;
       authenticated_ = true;
-      release_proof_capable_ = has_release_proof_capability(
-          std::string_view(message.text).substr(expected.size()));
+      release_proof_capable_ =
+          has_release_proof_capability(std::string_view(message.text).substr(expected.size()));
       peer_exit_probe_ = transport_->peer_exit_probe();
       if (reconnect_proof_needed_ && release_proof_capable_) clear_release();
       step.authenticated_now = true;
@@ -180,8 +173,7 @@ void LiveEditSession::handle_message(
     step.session_acknowledged = true;
     return;
   }
-  if (message.type == LiveMessageType::error ||
-      message.type == LiveMessageType::end_edit) {
+  if (message.type == LiveMessageType::error || message.type == LiveMessageType::end_edit) {
     const bool ended = message.type == LiveMessageType::end_edit;
     const bool proven = release_proof_capable_ &&
                         (ended || message.text == layerc::core::live_edit_session_inactive);
@@ -190,10 +182,12 @@ void LiveEditSession::handle_message(
       return;
     }
     if (session_id_ != 0 && message.edit_session == session_id_) {
-      step.ended = LiveEditEnd{ended ? LiveEditEndReason::daemon_ended
-                                    : LiveEditEndReason::daemon_error, message.text};
-      if (proven || ended) retire_session(proven);
-      else finish_session(true);
+      step.ended = LiveEditEnd{
+          ended ? LiveEditEndReason::daemon_ended : LiveEditEndReason::daemon_error, message.text};
+      if (proven || ended)
+        retire_session(proven);
+      else
+        finish_session(true);
     } else if (!ended) {
       step.forwarded.push_back(message);
     }
@@ -205,22 +199,20 @@ void LiveEditSession::handle_message(
         layerc::core::RevisionDecision::accept)
       return;
     if (!std::isfinite(message.anchor_x) || !std::isfinite(message.anchor_y) ||
-        message.anchor_x < 0.0 || message.anchor_x > 1.0 ||
-        message.anchor_y < 0.0 || message.anchor_y > 1.0)
+        message.anchor_x < 0.0 || message.anchor_x > 1.0 || message.anchor_y < 0.0 ||
+        message.anchor_y > 1.0)
       return;
     if (panel_known && !panel_known(message.panel_id)) return;
     // Only an accepted anchor advances the peer revision.
     peer_revision_ = message.revision;
-    step.anchors.push_back(LiveEditAnchor{message.panel_id, message.anchor_x,
-                                          message.anchor_y, message.final});
+    step.anchors.push_back(
+        LiveEditAnchor{message.panel_id, message.anchor_x, message.anchor_y, message.final});
     return;
   }
   if (message.type == LiveMessageType::set_direct_drag) {
     // Only LayerD's own end of Direct drag is meaningful in this direction;
     // it shares the anchor revision order, so a stale one is ignored.
-    if (session_id_ == 0 || message.edit_session != session_id_ ||
-        message.direct_drag)
-      return;
+    if (session_id_ == 0 || message.edit_session != session_id_ || message.direct_drag) return;
     if (layerc::core::revision_decision(message.revision, peer_revision_) !=
         layerc::core::RevisionDecision::accept)
       return;
@@ -234,8 +226,8 @@ void LiveEditSession::handle_message(
   step.forwarded.push_back(message);
 }
 
-LiveEditStep LiveEditSession::poll(
-    const std::function<bool(std::string_view panel_id)> &panel_known) {
+LiveEditStep
+LiveEditSession::poll(const std::function<bool(std::string_view panel_id)> &panel_known) {
   LiveEditStep step;
   auto results = transport_->poll();
   if (transport_->take_connection_changed()) {
@@ -258,8 +250,7 @@ LiveEditStep LiveEditSession::poll(
   }
 
   for (const auto &result : results) {
-    if (const auto *error =
-            std::get_if<layerc::core::LiveProtocolError>(&result)) {
+    if (const auto *error = std::get_if<layerc::core::LiveProtocolError>(&result)) {
       step.protocol_errors.push_back(*error);
       continue;
     }
@@ -292,9 +283,8 @@ LiveEditStep LiveEditSession::poll(
       step.ended = LiveEditEnd{LiveEditEndReason::target_closed, {}};
       (void)end(true);
     } else {
-      (void)send({.type = LiveMessageType::heartbeat,
-                  .revision = revision_,
-                  .edit_session = session_id_});
+      (void)send(
+          {.type = LiveMessageType::heartbeat, .revision = revision_, .edit_session = session_id_});
     }
   }
 
@@ -305,14 +295,15 @@ LiveEditStep LiveEditSession::poll(
   }
 
   if (release_pending()) {
-    if (release_peer_exited()) clear_release();
-    else if (clock_() >= release_deadline_) reset_for_release();
+    if (release_peer_exited())
+      clear_release();
+    else if (clock_() >= release_deadline_)
+      reset_for_release();
   }
 
   // Poll at frame rate only while a session exchanges drags and heartbeats;
   // an idle connection needs no more than the reconnect cadence.
-  const UINT desired_interval =
-      transport_->connected() && session_id_ != 0 ? 16U : 100U;
+  const UINT desired_interval = transport_->connected() && session_id_ != 0 ? 16U : 100U;
   if (desired_interval != timer_interval_) {
     timer_interval_ = desired_interval;
     step.timer_interval = timer_interval_;
@@ -320,8 +311,7 @@ LiveEditStep LiveEditSession::poll(
   return step;
 }
 
-LiveEditBegin LiveEditSession::request_begin(const HWND target,
-                                             LiveEditBeginPayload payload,
+LiveEditBegin LiveEditSession::request_begin(const HWND target, LiveEditBeginPayload payload,
                                              const ULONGLONG await_ms) {
   if (editing()) (void)end(true);
   if (transport_->connected() && authenticated_) {
@@ -354,8 +344,7 @@ std::optional<ULONGLONG> LiveEditSession::next_due() const {
     if (!due || wait < *due) due = wait;
   };
   if (pending_target_ != nullptr) consider(pending_deadline_);
-  if (authenticated_ && session_id_ != 0)
-    consider(last_heartbeat_send_ + heartbeat_interval_ms);
+  if (authenticated_ && session_id_ != 0) consider(last_heartbeat_send_ + heartbeat_interval_ms);
   if (pending_live_profile_) consider(live_profile_due_);
   if (session_id_ != 0 && disarm_revision_ != 0) consider(disarm_deadline_);
   if (release_pending()) {
@@ -388,8 +377,7 @@ bool LiveEditSession::send_live_profile(std::string profile_json) {
                .profile_json = std::move(profile_json)});
 }
 
-bool LiveEditSession::send_anchor(const std::string_view panel_id,
-                                  const double x, const double y,
+bool LiveEditSession::send_anchor(const std::string_view panel_id, const double x, const double y,
                                   const bool final) {
   if (session_id_ == 0) return false;
   const ULONGLONG now = clock_();
@@ -427,8 +415,7 @@ bool LiveEditSession::send_direct_drag(const bool enabled) {
   return true;
 }
 
-bool LiveEditSession::publish_committed(std::string profile_key,
-                                        std::string profile_json) {
+bool LiveEditSession::publish_committed(std::string profile_key, std::string profile_json) {
   advance_revision();
   if (!transport_->connected() || !authenticated_) return false;
   return send({.type = LiveMessageType::committed_profile,

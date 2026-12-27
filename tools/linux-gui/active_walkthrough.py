@@ -5,6 +5,7 @@ All mutations use the existing real-input bridge and production editor. The
 continuous sampler is independently owned by the runner; this client only
 records monotonic operation brackets and checked semantic outcomes.
 """
+
 import argparse
 import json
 import sys
@@ -23,12 +24,20 @@ EXPECTED = {
     "visual-template-calibration": "PNG decode/capture, alpha-mask work, four references and durable hashes.",
     "active-template-matching": "Loaded template references are evaluated against live X11 frames.",
 }
-START = {"simulator-playing": "simulator-play", "trace-enabled": "trace-recording",
-         "pixel-live": "x11-capture", "template-cancel-import-open": "template-processing",
-         "template-match-live": "template-matching"}
-END = {"simulator-paused": "simulator-play", "trace-departed": "trace-recording",
-       "pixel-frozen": "x11-capture", "template-applied": "template-processing",
-       "template-match-frozen": "template-matching"}
+START = {
+    "simulator-playing": "simulator-play",
+    "trace-enabled": "trace-recording",
+    "pixel-live": "x11-capture",
+    "template-cancel-import-open": "template-processing",
+    "template-match-live": "template-matching",
+}
+END = {
+    "simulator-paused": "simulator-play",
+    "trace-departed": "trace-recording",
+    "pixel-frozen": "x11-capture",
+    "template-applied": "template-processing",
+    "template-match-frozen": "template-matching",
+}
 
 
 class ActiveWalk(Walk):
@@ -40,13 +49,18 @@ class ActiveWalk(Walk):
         if label in START:
             name = START[label]
             check(name not in self.windows, "duplicate active-operation start: " + name)
-            self.windows[name] = {"start": time.monotonic(), "verified": False,
-                                  "screenshots": [self.shot["relative"]]}
+            self.windows[name] = {
+                "start": time.monotonic(),
+                "verified": False,
+                "screenshots": [self.shot["relative"]],
+            }
         result = super().act(op, label, **args)
         if label in END:
             name = END[label]
-            check(name in self.windows and "end" not in self.windows[name],
-                  "missing or duplicate active-operation start: " + name)
+            check(
+                name in self.windows and "end" not in self.windows[name],
+                "missing or duplicate active-operation start: " + name,
+            )
             self.windows[name].update(end=time.monotonic())
             self.windows[name]["screenshots"].append(self.shot["relative"])
         return result
@@ -63,8 +77,10 @@ class ActiveWalk(Walk):
         self.key("Home", label + "-list-home")
         for index in range(matches[0]):
             self.key("Down", label + f"-list-down-{index}")
-        check(self.text("Profile ID (read-only)") == profile["id"],
-              "keyboard selection did not open the representative fixture")
+        check(
+            self.text("Profile ID (read-only)") == profile["id"],
+            "keyboard selection did not open the representative fixture",
+        )
 
     @capture_layout
     def case_active_template_matching(self):
@@ -86,10 +102,16 @@ def main():
         walk.capture("active-start")
         walk.show_advanced("active-advanced")
         profiles = walk.state()["profiles"]
-        check(len(profiles) == 20 and all(isinstance(p.get("json"), dict)
-              and len(p["json"].get("cooldowns", [])) == 10
-              and len(p["json"].get("panels", [])) == 2 for p in profiles),
-              "active workload did not load exactly 20 profiles x 10 cooldowns x 2 panels")
+        check(
+            len(profiles) == 20
+            and all(
+                isinstance(p.get("json"), dict)
+                and len(p["json"].get("cooldowns", [])) == 10
+                and len(p["json"].get("panels", [])) == 2
+                for p in profiles
+            ),
+            "active workload did not load exactly 20 profiles x 10 cooldowns x 2 panels",
+        )
         fixture = {"profiles": 20, "cooldownsEach": 10, "panelsEach": 2}
     except Exception as error:  # noqa: BLE001 -- failure must survive teardown
         failed = f"representative fixture: {type(error).__name__}: {error}"
@@ -109,16 +131,34 @@ def main():
         cases.append(record)
         print(f"{record['status']}: {name}: {record['observed']}", flush=True)
     if failed is None:
-        if set(walk.windows) != set(REQUIRED_WINDOWS) or any("end" not in w for w in walk.windows.values()):
+        if set(walk.windows) != set(REQUIRED_WINDOWS) or any(
+            "end" not in w for w in walk.windows.values()
+        ):
             failed = "active workload did not bracket every required running operation"
         else:
             for window in walk.windows.values():
                 window["verified"] = True
-    (args.out / "cases.json").write_text(json.dumps({"cases": cases, "deferred": {},
-        "notes": walk.notes}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    (args.out / "active-windows.json").write_text(json.dumps({"passed": failed is None,
-        "error": failed, "fixture": fixture, "windows": walk.windows}, indent=2,
-        ensure_ascii=False) + "\n", encoding="utf-8")
+    (args.out / "cases.json").write_text(
+        json.dumps(
+            {"cases": cases, "deferred": {}, "notes": walk.notes}, indent=2, ensure_ascii=False
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (args.out / "active-windows.json").write_text(
+        json.dumps(
+            {
+                "passed": failed is None,
+                "error": failed,
+                "fixture": fixture,
+                "windows": walk.windows,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     return 0 if failed is None else 1
 
 

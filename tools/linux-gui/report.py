@@ -10,6 +10,7 @@ intended, and cleanup left nothing behind. Manifests are authoritative:
 missing, duplicate, unexpected or malformed evidence is a failure, never a
 skip, and missing measurements never default to zero.
 """
+
 import json
 import math
 import sys
@@ -29,7 +30,11 @@ REPRESENTATIVE = {"idleUssBytes": 32 * MIB, "startupPeakUssBytes": 32 * MIB, "id
 # A selected worst-case document is not the empty, no-selection idle scenario.
 # Its entire sampled lifetime, including startup and settling, uses the 48 MiB
 # boundary-workload peak bound. Empty/representative ceilings remain unchanged.
-BOUNDARY_DOCUMENT = {"idleUssBytes": 48 * MIB, "startupPeakUssBytes": 48 * MIB, "idleCpuPercent": 0.2}
+BOUNDARY_DOCUMENT = {
+    "idleUssBytes": 48 * MIB,
+    "startupPeakUssBytes": 48 * MIB,
+    "idleCpuPercent": 0.2,
+}
 CYCLE_COUNT, CYCLE_DRIFT = 100, 2 * MIB
 OWNED_ROLES = ("wm", "fixture", "daemon", "sampler", "bridge", "outer-xvfb")
 # Wayland mode: sway replaces Xvfb and Openbox; a native foot window is owned.
@@ -62,8 +67,13 @@ def is_true(value):
 def number(source, key, failures, label):
     value = source.get(key) if isinstance(source, dict) else None
     try:
-        finite = isinstance(value, (int, float)) and not isinstance(value, bool) \
-            and math.isfinite(value) and value >= 0 and value < 2**63
+        finite = (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(value)
+            and value >= 0
+            and value < 2**63
+        )
     except OverflowError:
         finite = False
     if not finite:
@@ -100,8 +110,12 @@ def check_cases(out, failures, expected=EXPECTED):
         failures.append(f"unexpected case records: {unexpected}")
     if missing:
         failures.append(f"required cases missing: {', '.join(missing)}")
-    bad = [name for name in expected if name in seen and (
-        not is_true(seen[name].get("required")) or seen[name].get("status") != "pass")]
+    bad = [
+        name
+        for name in expected
+        if name in seen
+        and (not is_true(seen[name].get("required")) or seen[name].get("status") != "pass")
+    ]
     if bad:
         failures.append(f"required cases not passed: {', '.join(bad)}")
     statuses = {name: case.get("status") for name, case in seen.items() if isinstance(case, dict)}
@@ -115,9 +129,15 @@ def check_automation_resources(out, startup, failures):
     startup = startup if isinstance(startup, dict) else {}
     owner = startup.get("applicationPid")
     owner_start, owner_nonce = startup.get("applicationStartTime"), startup.get("nonce")
-    if (isinstance(owner, bool) or not isinstance(owner, int) or owner <= 0
-            or not isinstance(owner_start, str) or not owner_start
-            or not isinstance(owner_nonce, str) or not owner_nonce):
+    if (
+        isinstance(owner, bool)
+        or not isinstance(owner, int)
+        or owner <= 0
+        or not isinstance(owner_start, str)
+        or not owner_start
+        or not isinstance(owner_nonce, str)
+        or not owner_nonce
+    ):
         failures.append("automation resources: startup evidence names no owned editor")
         owner = owner_start = owner_nonce = None
     for view in ADVANCED_VIEWS:
@@ -127,21 +147,37 @@ def check_automation_resources(out, startup, failures):
             failures.append(f"{label}: resource evidence is missing")
             continue
         pid = report.get("pid")
-        if (owner is None or report.get("process") != "layere" or isinstance(pid, bool)
-                or not isinstance(pid, int) or pid != owner
-                or report.get("startTime") != owner_start or report.get("nonce") != owner_nonce):
+        if (
+            owner is None
+            or report.get("process") != "layere"
+            or isinstance(pid, bool)
+            or not isinstance(pid, int)
+            or pid != owner
+            or report.get("startTime") != owner_start
+            or report.get("nonce") != owner_nonce
+        ):
             failures.append(f"{label}: sample does not belong to the owned editor")
-        observed = {key: number(report, key, failures, label) for key in
-                    ("peakIdleUssBytes", "peakIdlePssBytes", "peakIdleRssBytes",
-                     "idleCpuPercent", "idleSeconds")}
+        observed = {
+            key: number(report, key, failures, label)
+            for key in (
+                "peakIdleUssBytes",
+                "peakIdlePssBytes",
+                "peakIdleRssBytes",
+                "idleCpuPercent",
+                "idleSeconds",
+            )
+        }
         for key, limit in targets.items():
             if observed[key] is not None and observed[key] > limit:
                 failures.append(f"{label}: resource target exceeded: {key}")
         if observed["idleSeconds"] is not None and observed["idleSeconds"] < MIN_IDLE_SECONDS:
             failures.append(f"{label}: idle window shorter than {MIN_IDLE_SECONDS} s")
         samples = report.get("samples")
-        if (not isinstance(samples, list) or len(samples) < MIN_WINDOW_SAMPLES
-                or not all(isinstance(sample, dict) for sample in samples)):
+        if (
+            not isinstance(samples, list)
+            or len(samples) < MIN_WINDOW_SAMPLES
+            or not all(isinstance(sample, dict) for sample in samples)
+        ):
             failures.append(f"{label}: memory samples are missing or too few")
         else:
             previous = first = None
@@ -161,16 +197,20 @@ def check_automation_resources(out, startup, failures):
                         peaks[key] = max(peaks[key], value)
             span = previous - first if first is not None and previous is not None else 0
             if span < MIN_IDLE_SECONDS - WINDOW_SLACK or (
-                    observed["idleSeconds"] is not None
-                    and abs(observed["idleSeconds"] - span) > WINDOW_SLACK):
+                observed["idleSeconds"] is not None
+                and abs(observed["idleSeconds"] - span) > WINDOW_SLACK
+            ):
                 failures.append(f"{label}: samples do not cover the reported idle window")
-            for field, key in (("peakIdleUssBytes", "ussBytes"),
-                               ("peakIdlePssBytes", "pssBytes"),
-                               ("peakIdleRssBytes", "rssBytes")):
+            for field, key in (
+                ("peakIdleUssBytes", "ussBytes"),
+                ("peakIdlePssBytes", "pssBytes"),
+                ("peakIdleRssBytes", "rssBytes"),
+            ):
                 if observed[field] is not None and observed[field] != peaks[key]:
                     failures.append(f"{label}: {field} does not match its samples")
         observations[view] = observed
     return {"targets": targets, "observed": observations}
+
 
 def check_cycles(out, failures):
     report = load(out / "cycles.json")
@@ -184,16 +224,30 @@ def check_cycles(out, failures):
         failures.append(f"cycle USS target not met: {report.get('error') or drift}")
     if not is_true(report.get("passed")):
         failures.append(f"cycle run failed: {report.get('error')}")
-    return {k: report.get(k) for k in ("cycles", "baselineUssBytes", "finalUssBytes",
-                                       "driftBytes", "continuingUpwardTrend")}
+    return {
+        k: report.get(k)
+        for k in (
+            "cycles",
+            "baselineUssBytes",
+            "finalUssBytes",
+            "driftBytes",
+            "continuingUpwardTrend",
+        )
+    }
+
 
 def main():
     out = Path(sys.argv[1])
     try:
         return evaluate(out)
     except Exception as error:  # noqa: BLE001 -- malformed evidence must still fail visibly
-        result = {"mode": sys.argv[2], "passed": False,
-                  "failures": [f"report could not evaluate the evidence: {type(error).__name__}: {error}"]}
+        result = {
+            "mode": sys.argv[2],
+            "passed": False,
+            "failures": [
+                f"report could not evaluate the evidence: {type(error).__name__}: {error}"
+            ],
+        }
         (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
         print(f"FAIL: {out}\n  - {result['failures'][0]}")
         return 1
@@ -206,9 +260,13 @@ def evaluate(out):
     setup_error = sys.argv[9] if len(sys.argv) > 9 else ""
     failures = [setup_error] if setup_error else []
 
-    cleanup = {"ownedProcessesJoined": joined, "leftoverProcesses": leftovers.split(),
-               "displayLocksRemoved": not lock_left, "sandboxRemoved": sandbox_removed,
-               "staleOwnLocksRemoved": stale_locks.split()}
+    cleanup = {
+        "ownedProcessesJoined": joined,
+        "leftoverProcesses": leftovers.split(),
+        "displayLocksRemoved": not lock_left,
+        "sandboxRemoved": sandbox_removed,
+        "staleOwnLocksRemoved": stale_locks.split(),
+    }
     (out / "cleanup.json").write_text(json.dumps(cleanup, indent=2) + "\n")
     if not joined or not sandbox_removed or leftovers.strip() or lock_left:
         failures.append("cleanup left owned resources behind")
@@ -222,8 +280,13 @@ def evaluate(out):
         if name == "outer-session" or name.startswith("xvfb-attempt-"):
             continue  # Session exit is reported below; retried attempts only need their locks gone.
         code = status.get("code") if isinstance(status, dict) else None
-        if not isinstance(status, dict) or status.get("state") not in ("stopped", "exited") \
-                or isinstance(code, bool) or not isinstance(code, int) or code != 0:
+        if (
+            not isinstance(status, dict)
+            or status.get("state") not in ("stopped", "exited")
+            or isinstance(code, bool)
+            or not isinstance(code, int)
+            or code != 0
+        ):
             failures.append(f"owned process {name} ended abnormally: {status}")
 
     targets = resource_targets(mode)
@@ -233,10 +296,12 @@ def evaluate(out):
         failures.append("editor resource evidence is missing")
     else:
         startup_kib = number(startup, "peakUssKiB", failures, "startup")
-        observed = {"idleUssBytes": number(idle, "peakIdleUssBytes", failures, "idle"),
-                    "startupPeakUssBytes": None if startup_kib is None else startup_kib * 1024,
-                    "idleCpuPercent": number(idle, "idleCpuPercent", failures, "idle"),
-                    "idleSeconds": number(idle, "idleSeconds", failures, "idle")}
+        observed = {
+            "idleUssBytes": number(idle, "peakIdleUssBytes", failures, "idle"),
+            "startupPeakUssBytes": None if startup_kib is None else startup_kib * 1024,
+            "idleCpuPercent": number(idle, "idleCpuPercent", failures, "idle"),
+            "idleSeconds": number(idle, "idleSeconds", failures, "idle"),
+        }
         resources["observed"] = observed
         for key, limit in targets.items():
             if observed[key] is not None and observed[key] > limit:
@@ -248,10 +313,14 @@ def evaluate(out):
 
     result: dict[str, object] = {
         "mode": mode,
-        "evidenceClass": "automated private headless-sway session (XWayland)" if mode == "wayland"
+        "evidenceClass": "automated private headless-sway session (XWayland)"
+        if mode == "wayland"
         else "automated private-Xvfb session",
-        "host": host_class(out), "sessionExit": session_exit,
-        "resources": resources, "ownership": ownership}
+        "host": host_class(out),
+        "sessionExit": session_exit,
+        "resources": resources,
+        "ownership": ownership,
+    }
     if mode == "walkthrough":
         statuses, deferred = check_cases(out, failures)
         if statuses is not None:
@@ -274,6 +343,7 @@ def evaluate(out):
     elif mode == "limits":
         from limits_walkthrough import EXPECTED as LIMIT_EXPECTED
         from limit_resources import evaluate as evaluate_limits
+
         statuses, deferred = check_cases(out, failures, LIMIT_EXPECTED)
         if statuses is not None:
             result["cases"], result["deferred"] = statuses, deferred
@@ -285,8 +355,10 @@ def evaluate(out):
         result["fixture"] = "representative: 20 profiles x 10 cooldowns x 2 panels"
         result["cycles"] = check_cycles(out, failures)
     else:
-        result["note"] = ("Agent session: actions.jsonl and shots/ record the agent's "
-                          "coverage; this run makes no scripted case claims.")
+        result["note"] = (
+            "Agent session: actions.jsonl and shots/ record the agent's "
+            "coverage; this run makes no scripted case claims."
+        )
     if session_exit != 0 and not any("required cases" in f or "cycle" in f for f in failures):
         failures.append(f"session exited with status {session_exit}")
     result.update(passed=not failures, failures=failures)

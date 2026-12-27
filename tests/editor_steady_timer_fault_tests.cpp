@@ -47,7 +47,8 @@ using Clock = Timer::Clock;
 using Access = editor::EditorAppTestAccess;
 using editor::SteadyWakeFault;
 
-constexpr std::string_view timer_warning = "System timers unavailable — autosave and refreshes retry when LayerE next handles events.";
+constexpr std::string_view timer_warning =
+    "System timers unavailable — autosave and refreshes retry when LayerE next handles events.";
 
 // A toolkit queue of one-shots that refuses positive delays the way a failed
 // OS wake does. Zero delays are always accepted, as the real scheduler posts
@@ -89,7 +90,10 @@ public:
   void deliver_zero() {
     std::vector<Call> due;
     for (auto it = calls_.begin(); it != calls_.end();) {
-      if (it->delay > 0.0) { ++it; continue; }
+      if (it->delay > 0.0) {
+        ++it;
+        continue;
+      }
       due.push_back(*it);
       it = calls_.erase(it);
     }
@@ -103,9 +107,8 @@ private:
   std::vector<Call> calls_;
 
   static void drop(Fl_Timeout_Handler handler, void *data) {
-    std::erase_if(active_->calls_, [&](const Call &call) {
-      return call.handler == handler && call.data == data;
-    });
+    std::erase_if(active_->calls_,
+                  [&](const Call &call) { return call.handler == handler && call.data == data; });
   }
   static bool add(const double delay, Fl_Timeout_Handler handler, void *data) {
     drop(handler, data);
@@ -195,6 +198,7 @@ public:
            "store only a private fixture");
   }
   std::filesystem::path path;
+
 private:
   layerc::test::EditorTestEnvironment temp_;
 };
@@ -251,15 +255,16 @@ void linux_fd_range_refuses_unwatchable_descriptors() {
   const auto before = open_descriptors();
   editor::fltk_fd_limit_for_test(0);
   expect(!editor::fltk_fd_watchable(0), "the test limit rejects ordinary descriptors");
-  expect(!editor::steady_wake_add(0.08, handler, &calls) &&
-             !editor::steady_wake_armed(handler, &calls) && !Fl::has_timeout(handler, &calls) &&
-             open_descriptors() == before,
-         "an unwatchable timerfd is closed instead of registered or replaced by a wall-clock timeout");
+  expect(
+      !editor::steady_wake_add(0.08, handler, &calls) &&
+          !editor::steady_wake_armed(handler, &calls) && !Fl::has_timeout(handler, &calls) &&
+          open_descriptors() == before,
+      "an unwatchable timerfd is closed instead of registered or replaced by a wall-clock timeout");
   {
     auto drafts = editor::make_standalone_live_drafts([] {});
     const auto *unavailable = std::get_if<editor::StandaloneLiveDraftsUnavailable>(&drafts);
     expect(unavailable && unavailable->reason ==
-               "the live draft notification is outside the range LayerE can watch",
+                              "the live draft notification is outside the range LayerE can watch",
            "live drafts report an unwatchable notification instead of watching it");
   }
   editor::fltk_fd_limit_for_test(std::nullopt);
@@ -275,8 +280,7 @@ void linux_fd_range_refuses_unwatchable_descriptors() {
 // C: a refused timeout is owed, retried on loop passes and delivered through
 // the toolkit, never from the retry check.
 void steady_timeout_retries_refused_wakes() {
-  if (!expect(!editor::steady_timers_failing() && !retry_listed(), "timers start healthy"))
-    return;
+  if (!expect(!editor::steady_timers_failing() && !retry_listed(), "timers start healthy")) return;
   RefusingQueue queue;
   FaultLog log;
   editor::set_steady_timer_fault_handler(&FaultLog::note, &log);
@@ -285,8 +289,8 @@ void steady_timeout_retries_refused_wakes() {
     Timer timer([&] { ++fired; }, RefusingQueue::now, RefusingQueue::scheduler());
     queue.refuse(true);
     timer.start(1s);
-    expect(!timer.pending() && timer.owed() && editor::steady_timers_failing() &&
-               retry_listed() && queue.size() == 0,
+    expect(!timer.pending() && timer.owed() && editor::steady_timers_failing() && retry_listed() &&
+               queue.size() == 0,
            "a refused wake is owed and listed for retry with nothing queued");
     expect(log.calls == 0, "the fault is reported after the operation, not inside it");
     Fl::check();
@@ -551,6 +555,7 @@ void steady_timers_wait_out_native_modal_loops() {
          "back in FLTK both owners run once at or after their deadline");
   restore_healthy_timers();
 #else
-  std::cout << "Not applicable on Linux: this case exercises the Win32 native modal message loop.\n";
+  std::cout
+      << "Not applicable on Linux: this case exercises the Win32 native modal message loop.\n";
 #endif
 }

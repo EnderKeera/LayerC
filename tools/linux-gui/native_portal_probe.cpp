@@ -14,7 +14,8 @@ int main(int argc, char **argv) {
   const auto *runtime = std::getenv("XDG_RUNTIME_DIR");
   if (!owned || std::string_view{owned} != "1" || !runtime ||
       std::string_view{runtime}.find("/layerc-consent.") == std::string_view::npos ||
-      std::getenv("DISPLAY")) return 64;
+      std::getenv("DISPLAY"))
+    return 64;
   using namespace layerc::platform;
   const std::filesystem::path root{argv[1]};
   EventLoop loop;
@@ -42,7 +43,10 @@ int main(int argc, char **argv) {
     }
     if (std::filesystem::exists(root / "cancel")) {
       portal.stop();
-      for (int i{}; i != 10; ++i) { (void)loop.poll_once(20); bus.dispatch(); }
+      for (int i{}; i != 10; ++i) {
+        (void)loop.poll_once(20);
+        bus.dispatch();
+      }
       std::cout << "{\"clientCancelled\":true,\"ready\":false}" << std::endl;
       return 0;
     }

@@ -19,17 +19,17 @@ namespace layerc::test::atspi_fixture {
 // a list and a radio group. Cases address nodes by their labels.
 struct RichFixture {
   Fl_Window *window{};
-  Fl_Button *button{};           // "Apply"
-  Fl_Input *name{};              // "Name"
-  Fl_Secret_Input *passcode{};   // "Passcode"
-  Fl_Input *reference{};         // "Reference", read-only
-  Fl_Multiline_Input *notes{};   // "Notes"
-  Fl_Value_Slider *level{};      // "Level"
-  Fl_Group *mode{};              // "Mode", radio group
+  Fl_Button *button{};         // "Apply"
+  Fl_Input *name{};            // "Name"
+  Fl_Secret_Input *passcode{}; // "Passcode"
+  Fl_Input *reference{};       // "Reference", read-only
+  Fl_Multiline_Input *notes{}; // "Notes"
+  Fl_Value_Slider *level{};    // "Level"
+  Fl_Group *mode{};            // "Mode", radio group
   Fl_Radio_Button *alpha{};
   Fl_Radio_Button *beta{};
-  Fl_Hold_Browser *items{};      // "Items"
-  Fl_Box *label{};               // "Static"
+  Fl_Hold_Browser *items{}; // "Items"
+  Fl_Box *label{};          // "Static"
   FltkTree tree;
 
   RichFixture() {
@@ -88,8 +88,7 @@ inline std::optional<double> parse_double(sd_bus_message *message) {
   return value;
 }
 
-inline std::optional<std::pair<std::int32_t, std::int32_t>>
-parse_pair(sd_bus_message *message) {
+inline std::optional<std::pair<std::int32_t, std::int32_t>> parse_pair(sd_bus_message *message) {
   std::int32_t first = 0;
   std::int32_t second = 0;
   if (message == nullptr || sd_bus_message_read(message, "ii", &first, &second) <= 0)
@@ -98,19 +97,16 @@ parse_pair(sd_bus_message *message) {
 }
 
 // Component sends a struct, while Text sends four separate outputs.
-inline std::optional<layerc::editor::a11y::Bounds>
-parse_rect(sd_bus_message *message, const char *signature) {
+inline std::optional<layerc::editor::a11y::Bounds> parse_rect(sd_bus_message *message,
+                                                              const char *signature) {
   std::int32_t x = 0;
   std::int32_t y = 0;
   std::int32_t width = 0;
   std::int32_t height = 0;
-  if (message == nullptr ||
-      sd_bus_message_read(message, signature, &x, &y, &width, &height) <= 0)
+  if (message == nullptr || sd_bus_message_read(message, signature, &x, &y, &width, &height) <= 0)
     return std::nullopt;
-  return layerc::editor::a11y::Bounds{static_cast<double>(x),
-                                      static_cast<double>(y),
-                                      static_cast<double>(width),
-                                      static_cast<double>(height)};
+  return layerc::editor::a11y::Bounds{static_cast<double>(x), static_cast<double>(y),
+                                      static_cast<double>(width), static_cast<double>(height)};
 }
 
 // A (text, start, end) reply, the deprecated text methods' shape.
@@ -125,15 +121,13 @@ inline std::optional<TextSpan> parse_span(sd_bus_message *message) {
   const char *text = nullptr;
   std::int32_t start = 0;
   std::int32_t end = 0;
-  if (sd_bus_message_read(message, "sii", &text, &start, &end) < 0)
-    return std::nullopt;
+  if (sd_bus_message_read(message, "sii", &text, &start, &end) < 0) return std::nullopt;
   return TextSpan{text != nullptr ? text : "", start, end};
 }
 
 // A double held in a property variant.
 inline std::optional<double> variant_double(sd_bus_message *message) {
-  if (message == nullptr ||
-      sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, "d") < 0)
+  if (message == nullptr || sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, "d") < 0)
     return std::nullopt;
   double value = 0.0;
   if (sd_bus_message_read(message, "d", &value) < 0) return std::nullopt;
@@ -143,8 +137,7 @@ inline std::optional<double> variant_double(sd_bus_message *message) {
 
 // An int held in a property variant.
 inline std::optional<std::int32_t> variant_int(sd_bus_message *message) {
-  if (message == nullptr ||
-      sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, "i") < 0)
+  if (message == nullptr || sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, "i") < 0)
     return std::nullopt;
   std::int32_t value = 0;
   if (sd_bus_message_read(message, "i", &value) < 0) return std::nullopt;
@@ -156,12 +149,10 @@ inline std::optional<std::int32_t> variant_int(sd_bus_message *message) {
 
 // The object path of the first node whose accessible name matches, walking the
 // published tree the way a client does.
-[[nodiscard]] std::optional<std::string>
-node_path_named(Harness &harness, std::string_view name);
+[[nodiscard]] std::optional<std::string> node_path_named(Harness &harness, std::string_view name);
 
 // The published order and paths of one container's children.
-[[nodiscard]] std::vector<Reference> children_of(Harness &harness,
-                                               const std::string &path);
+[[nodiscard]] std::vector<Reference> children_of(Harness &harness, const std::string &path);
 
 // Spins until the application has embedded; every case needs it first.
 [[nodiscard]] bool embed(Harness &harness, const atspi::Adaptor &adaptor);

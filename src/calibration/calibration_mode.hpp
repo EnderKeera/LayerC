@@ -22,11 +22,8 @@ struct CalibrationModeSpec {
 };
 
 [[nodiscard]] std::span<const CalibrationModeSpec> calibration_modes() noexcept;
-[[nodiscard]] CalibrationMode
-calibration_mode_from_index(std::ptrdiff_t index) noexcept;
-[[nodiscard]] std::size_t
-calibration_mode_index(CalibrationMode mode) noexcept;
-[[nodiscard]] const CalibrationModeSpec &
-calibration_mode_spec(CalibrationMode mode) noexcept;
+[[nodiscard]] CalibrationMode calibration_mode_from_index(std::ptrdiff_t index) noexcept;
+[[nodiscard]] std::size_t calibration_mode_index(CalibrationMode mode) noexcept;
+[[nodiscard]] const CalibrationModeSpec &calibration_mode_spec(CalibrationMode mode) noexcept;
 
 } // namespace layerc::calibration

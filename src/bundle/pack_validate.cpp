@@ -38,21 +38,17 @@ namespace {
 
 using ArchiveValidationResult = std::variant<EntryMap, PackError>;
 
-ArchiveValidationResult
-validate_archive_entries(const std::span<const std::byte> archive) {
+ArchiveValidationResult validate_archive_entries(const std::span<const std::byte> archive) {
   mz_zip_archive zip{};
   if (!mz_zip_reader_init_mem(&zip, archive.data(), archive.size(), 0))
     return PackError{"file is not a valid ZIP archive"};
-  const auto close_zip = [](mz_zip_archive *archive) {
-    (void)mz_zip_reader_end(archive);
-  };
-  std::unique_ptr<mz_zip_archive, decltype(close_zip)> zip_guard{&zip,
-                                                                 close_zip};
+  const auto close_zip = [](mz_zip_archive *archive) { (void)mz_zip_reader_end(archive); };
+  std::unique_ptr<mz_zip_archive, decltype(close_zip)> zip_guard{&zip, close_zip};
   if (mz_zip_is_zip64(&zip)) return PackError{"ZIP64 packs are not supported"};
   const auto count = mz_zip_reader_get_num_files(&zip);
   if (count == 0 || count > max_pack_entries)
-    return PackError{"pack must contain between 1 and " +
-                     std::to_string(max_pack_entries) + " entries"};
+    return PackError{"pack must contain between 1 and " + std::to_string(max_pack_entries) +
+                     " entries"};
 
   EntryMap entries;
   std::set<std::string, std::less<>> folded_paths;
@@ -61,41 +57,33 @@ validate_archive_entries(const std::span<const std::byte> archive) {
     mz_zip_archive_file_stat stat{};
     if (!mz_zip_reader_file_stat(&zip, index, &stat))
       return PackError{"pack central directory is invalid"};
-    if (stat.m_is_directory)
-      return PackError{"directory entries are not allowed"};
+    if (stat.m_is_directory) return PackError{"directory entries are not allowed"};
     if (stat.m_is_encrypted || !stat.m_is_supported)
       return PackError{"encrypted or unsupported ZIP entries are not allowed"};
     const auto unix_mode = (stat.m_external_attr >> 16U) & 0170000U;
     constexpr mz_uint32 reparse_point_attribute = 0x00000400U;
-    if (unix_mode == 0120000U ||
-        (stat.m_external_attr & reparse_point_attribute) != 0U)
+    if (unix_mode == 0120000U || (stat.m_external_attr & reparse_point_attribute) != 0U)
       return PackError{"symlink or reparse entries are not allowed"};
-    const auto filename_size =
-        mz_zip_reader_get_filename(&zip, index, nullptr, 0);
+    const auto filename_size = mz_zip_reader_get_filename(&zip, index, nullptr, 0);
     if (filename_size <= 1U || filename_size > 4096U)
       return PackError{"pack entry name is empty or too long"};
     std::string path(static_cast<std::size_t>(filename_size) - 1U, '\0');
-    if (mz_zip_reader_get_filename(&zip, index, path.data(), filename_size) !=
-        filename_size)
+    if (mz_zip_reader_get_filename(&zip, index, path.data(), filename_size) != filename_size)
       return PackError{"pack entry name could not be read"};
-    if (!safe_entry_path(path))
-      return PackError{"unsafe pack entry path: " + path};
+    if (!safe_entry_path(path)) return PackError{"unsafe pack entry path: " + path};
     const auto folded = core::try_casefold_utf8(path);
     if (!folded.has_value() || !folded_paths.insert(*folded).second)
       return PackError{"duplicate or case-colliding pack entry: " + path};
     if (stat.m_uncomp_size > max_pack_bytes ||
         total_uncompressed > max_pack_bytes - stat.m_uncomp_size)
-      return PackError{"pack expands beyond " +
-                       detail::size_limit_text(max_pack_bytes)};
+      return PackError{"pack expands beyond " + detail::size_limit_text(max_pack_bytes)};
     total_uncompressed += stat.m_uncomp_size;
     std::vector<std::byte> bytes(static_cast<std::size_t>(stat.m_uncomp_size));
-    if (!mz_zip_reader_extract_to_mem(&zip, index, bytes.data(), bytes.size(),
-                                      0))
+    if (!mz_zip_reader_extract_to_mem(&zip, index, bytes.data(), bytes.size(), 0))
       return PackError{"pack entry failed CRC or decompression: " + path};
     entries.emplace(std::move(path), std::move(bytes));
   }
-  if (!mz_zip_validate_archive(&zip, 0))
-    return PackError{"ZIP archive validation failed"};
+  if (!mz_zip_validate_archive(&zip, 0)) return PackError{"ZIP archive validation failed"};
   return entries;
 }
 
@@ -104,13 +92,11 @@ validate_archive_entries(const std::span<const std::byte> archive) {
 namespace {
 
 // The declared entry exists with exactly the declared size and SHA-256.
-const std::vector<std::byte> *verified_entry(const EntryMap &entries,
-                                             const std::string_view path,
+const std::vector<std::byte> *verified_entry(const EntryMap &entries, const std::string_view path,
                                              const std::uint64_t size,
                                              const std::string_view hash) {
   const auto found = entries.find(path);
-  if (found == entries.end() || found->second.size() != size ||
-      core::sha256(found->second) != hash)
+  if (found == entries.end() || found->second.size() != size || core::sha256(found->second) != hash)
     return nullptr;
   return &found->second;
 }
@@ -126,46 +112,45 @@ struct SourceDocument {
 enum class SourceError { fields, entry, json, schema };
 using SourceResult = std::variant<SourceDocument, SourceError>;
 
-SourceResult read_source_descriptor(
-    const json::Value &value, const std::string &path, const EntryMap &entries,
-    std::set<std::string, std::less<>> &declared_paths, json::Reader &fields,
-    const std::uint32_t max_schema, const std::size_t max_bytes,
-    const bool module) {
-  if (!fields.exact_fields(value,
-                           module ? std::initializer_list<std::string_view>{
-                                        "kind", "path", "schemaVersion", "size", "sha256"}
-                                  : std::initializer_list<std::string_view>{
-                                        "path", "schemaVersion", "size", "sha256"},
-                           path))
+SourceResult read_source_descriptor(const json::Value &value, const std::string &path,
+                                    const EntryMap &entries,
+                                    std::set<std::string, std::less<>> &declared_paths,
+                                    json::Reader &fields, const std::uint32_t max_schema,
+                                    const std::size_t max_bytes, const bool module) {
+  if (!fields.exact_fields(
+          value,
+          module
+              ? std::initializer_list<std::string_view>{"kind", "path", "schemaVersion", "size",
+                                                        "sha256"}
+              : std::initializer_list<std::string_view>{"path", "schemaVersion", "size", "sha256"},
+          path))
     return SourceError::fields;
-  const auto name = fields.string(value, "path", path, json::Required::yes,
-                                  json::EmptyString::allow);
-  const auto schema = fields.unsigned_integer(value, "schemaVersion", path,
-                                               UINT64_MAX, json::Required::yes);
-  const auto size = fields.unsigned_integer(value, "size", path, UINT64_MAX,
-                                             json::Required::yes);
-  const auto hash = fields.string(value, "sha256", path, json::Required::yes,
-                                  json::EmptyString::allow);
-  if (!name || !schema || *schema < 1U || *schema > max_schema || !size ||
-      *size > max_bytes || !hash || !core::is_lowercase_sha256(*hash))
+  const auto name =
+      fields.string(value, "path", path, json::Required::yes, json::EmptyString::allow);
+  const auto schema =
+      fields.unsigned_integer(value, "schemaVersion", path, UINT64_MAX, json::Required::yes);
+  const auto size = fields.unsigned_integer(value, "size", path, UINT64_MAX, json::Required::yes);
+  const auto hash =
+      fields.string(value, "sha256", path, json::Required::yes, json::EmptyString::allow);
+  if (!name || !schema || *schema < 1U || *schema > max_schema || !size || *size > max_bytes ||
+      !hash || !core::is_lowercase_sha256(*hash))
     return SourceError::fields;
   const auto *entry = verified_entry(entries, *name, *size, *hash);
-  if (entry == nullptr || !declared_paths.insert(*name).second)
-    return SourceError::entry;
+  if (entry == nullptr || !declared_paths.insert(*name).second) return SourceError::entry;
   auto text = as_text(*entry);
   auto parsed = json::parse(text);
   auto *root = std::get_if<json::Value>(&parsed);
   if (!root) return SourceError::json;
-  if (fields.unsigned_integer(*root, "schemaVersion", path + ".document",
-                              UINT32_MAX, json::Required::yes) != *schema)
+  if (fields.unsigned_integer(*root, "schemaVersion", path + ".document", UINT32_MAX,
+                              json::Required::yes) != *schema)
     return SourceError::schema;
-  return SourceDocument{std::move(text), std::move(*root),
-                        static_cast<std::uint32_t>(*schema)};
+  return SourceDocument{std::move(text), std::move(*root), static_cast<std::uint32_t>(*schema)};
 }
 
-PackValidationResult validate_profile_descriptors(
-    const core::json::Value &profile_values, const EntryMap &entries,
-    ValidatedPack pack, std::set<std::string, std::less<>> declared_paths) {
+PackValidationResult
+validate_profile_descriptors(const core::json::Value &profile_values, const EntryMap &entries,
+                             ValidatedPack pack,
+                             std::set<std::string, std::less<>> declared_paths) {
   json::Reader fields;
   const auto invalid = [&](std::string message) {
     if (!fields.ok()) message += ": " + fields.error().describe();
@@ -175,38 +160,41 @@ PackValidationResult validate_profile_descriptors(
   std::size_t profile_index{};
   for (const auto &value : profile_values.as_array()) {
     const auto descriptor_path = "$.profiles[" + std::to_string(profile_index++) + "]";
-    if (!fields.exact_fields(value,
-                      {"id", "suggestedFilename", "base", "modules", "assets"}, descriptor_path))
-      return invalid(
-          "profile descriptor has unknown or missing fields");
-    const auto id = fields.string(value, "id", descriptor_path, json::Required::yes, json::EmptyString::allow);
-    const auto suggested = fields.string(value, "suggestedFilename", descriptor_path, json::Required::yes, json::EmptyString::allow);
+    if (!fields.exact_fields(value, {"id", "suggestedFilename", "base", "modules", "assets"},
+                             descriptor_path))
+      return invalid("profile descriptor has unknown or missing fields");
+    const auto id =
+        fields.string(value, "id", descriptor_path, json::Required::yes, json::EmptyString::allow);
+    const auto suggested = fields.string(value, "suggestedFilename", descriptor_path,
+                                         json::Required::yes, json::EmptyString::allow);
     const auto *base = fields.field(value, "base", descriptor_path, json::Required::yes);
     const auto *modules = fields.field(value, "modules", descriptor_path, json::Required::yes);
     const auto *references = fields.field(value, "assets", descriptor_path, json::Required::yes);
     if (!id.has_value() || id->empty() || !profile_ids.insert(*id).second ||
-        !suggested.has_value() || suggested->empty() ||
-        !safe_entry_path(*suggested) || base == nullptr || modules == nullptr ||
-        !modules->is_array() || references == nullptr ||
+        !suggested.has_value() || suggested->empty() || !safe_entry_path(*suggested) ||
+        base == nullptr || modules == nullptr || !modules->is_array() || references == nullptr ||
         !references->is_array())
       return invalid("profile descriptor identity is invalid");
-    auto base_source = read_source_descriptor(
-        *base, descriptor_path + ".base", entries, declared_paths, fields,
-        core::profile_schema_version, core::max_profile_json_bytes, false);
+    auto base_source =
+        read_source_descriptor(*base, descriptor_path + ".base", entries, declared_paths, fields,
+                               core::profile_schema_version, core::max_profile_json_bytes, false);
     if (const auto *error = std::get_if<SourceError>(&base_source)) {
       switch (*error) {
-      case SourceError::fields: return invalid("base profile descriptor fields are invalid");
-      case SourceError::entry: return invalid("base profile size, hash, or path mismatch");
-      case SourceError::json: return invalid("base profile JSON is invalid");
-      case SourceError::schema: return invalid("base profile schema does not match manifest");
+      case SourceError::fields:
+        return invalid("base profile descriptor fields are invalid");
+      case SourceError::entry:
+        return invalid("base profile size, hash, or path mismatch");
+      case SourceError::json:
+        return invalid("base profile JSON is invalid");
+      case SourceError::schema:
+        return invalid("base profile schema does not match manifest");
       }
     }
     auto &base_source_value = std::get<SourceDocument>(base_source);
     const auto parsed_profile = core::parse_profile_value(base_source_value.root);
     const auto *profile = std::get_if<core::GameProfile>(&parsed_profile);
     if (profile == nullptr || profile->id != *id)
-      return invalid(
-          "base profile is invalid or has a mismatched ID");
+      return invalid("base profile is invalid or has a mismatched ID");
 
     PackProfile item;
     item.suggested_filename = *suggested;
@@ -214,8 +202,7 @@ PackValidationResult validate_profile_descriptors(
     item.profile = *profile;
     std::map<std::string, std::uint32_t, std::less<>> packed_schemas;
     if (modules->as_array().size() > kSidecars.size())
-      return invalid(
-          "at most one visual, automation, and companion module are supported");
+      return invalid("at most one visual, automation, and companion module are supported");
     std::set<std::string, std::less<>> module_kinds;
     std::size_t module_index{};
     for (const auto &module : modules->as_array()) {
@@ -227,20 +214,24 @@ PackValidationResult validate_profile_descriptors(
         return invalid("unsupported or invalid module descriptor");
       const auto desc = sidecar_desc_for_kind(*module_kind);
       if (!desc) return invalid("unsupported or invalid module descriptor");
-      auto module_source = read_source_descriptor(
-          module, module_descriptor_path, entries, declared_paths, fields,
-          desc->max_schema, desc->max_bytes, true);
+      auto module_source =
+          read_source_descriptor(module, module_descriptor_path, entries, declared_paths, fields,
+                                 desc->max_schema, desc->max_bytes, true);
       if (const auto *error = std::get_if<SourceError>(&module_source)) {
         switch (*error) {
-        case SourceError::fields: return invalid("unsupported or invalid module descriptor");
-        case SourceError::entry: return invalid("module size, hash, or path mismatch");
-        case SourceError::json: return invalid("module JSON is invalid");
-        case SourceError::schema: return invalid("module schema does not match manifest");
+        case SourceError::fields:
+          return invalid("unsupported or invalid module descriptor");
+        case SourceError::entry:
+          return invalid("module size, hash, or path mismatch");
+        case SourceError::json:
+          return invalid("module JSON is invalid");
+        case SourceError::schema:
+          return invalid("module schema does not match manifest");
         }
       }
       auto &module_source_value = std::get<SourceDocument>(module_source);
-      const bool parsed_sidecar = detail::visit_sidecar(
-          item, *desc, [&](auto &payload, const auto &traits) {
+      const bool parsed_sidecar =
+          detail::visit_sidecar(item, *desc, [&](auto &payload, const auto &traits) {
             using Traits = std::remove_cvref_t<decltype(traits)>;
             using SidecarProfile = typename Traits::Profile;
             auto parsed = Traits::parse(module_source_value.root, *profile);
@@ -250,40 +241,34 @@ PackValidationResult validate_profile_descriptors(
                                                     .profile = *sidecar};
             return true;
           });
-      if (!parsed_sidecar)
-        return invalid(std::string(desc->name) + " module is invalid");
-      packed_schemas[std::string(*module_kind)] =
-          module_source_value.schema;
+      if (!parsed_sidecar) return invalid(std::string(desc->name) + " module is invalid");
+      packed_schemas[std::string(*module_kind)] = module_source_value.schema;
     }
     for (const auto &desc : kSidecars) {
       if (base_source_value.schema < desc.pack_agreement_from_profile_schema) continue;
-      const auto declared = std::ranges::find(profile->modules, desc.kind,
-                                               &core::ProfileModule::kind);
+      const auto declared =
+          std::ranges::find(profile->modules, desc.kind, &core::ProfileModule::kind);
       const bool declares = declared != profile->modules.end();
       const auto packed = packed_schemas.find(std::string(desc.name));
       const bool has_packed = packed != packed_schemas.end();
-      if (declares != has_packed ||
-          (declares && declared->schema_version != packed->second))
-        return pack_error<PackValidationResult>(std::string("base ") +
-                                  std::string(desc.name) +
-                                  " metadata disagrees with pack modules");
+      if (declares != has_packed || (declares && declared->schema_version != packed->second))
+        return pack_error<PackValidationResult>(std::string("base ") + std::string(desc.name) +
+                                                " metadata disagrees with pack modules");
     }
     std::set<std::string, std::less<>> declared_references;
     for (const auto &reference : references->as_array()) {
-      if (!reference.is_string() ||
-          !core::is_lowercase_sha256(reference.as_string()) ||
+      if (!reference.is_string() || !core::is_lowercase_sha256(reference.as_string()) ||
           !declared_references.insert(reference.as_string()).second ||
           !pack.assets.contains(reference.as_string()))
-        return pack_error<PackValidationResult>(
-            "profile contains an invalid asset reference");
+        return pack_error<PackValidationResult>("profile contains an invalid asset reference");
       item.asset_sha256.push_back(reference.as_string());
     }
-    const auto actual_references = item.module<core::VisualModule>().has_value()
-        ? core::VisualModule::assets(item.module<core::VisualModule>()->profile)
-        : std::vector<std::string>{};
+    const auto actual_references =
+        item.module<core::VisualModule>().has_value()
+            ? core::VisualModule::assets(item.module<core::VisualModule>()->profile)
+            : std::vector<std::string>{};
     if (actual_references != item.asset_sha256)
-      return pack_error<PackValidationResult>(
-          "manifest assets do not match visual references");
+      return pack_error<PackValidationResult>("manifest assets do not match visual references");
     pack.profiles.push_back(std::move(item));
   }
 
@@ -301,16 +286,15 @@ PackValidationResult detail::canonicalize_pack_assets(ValidatedPack pack) {
     const auto *data = reinterpret_cast<const std::uint8_t *>(asset.bytes.data());
     auto canonical = platform::canonical_template_png({data, asset.bytes.size()});
     if (const auto *error = std::get_if<platform::VisualAssetError>(&canonical))
-      return pack_error<PackValidationResult>(
-          "asset is not a usable template PNG (" + error->message + "): " + hash);
+      return pack_error<PackValidationResult>("asset is not a usable template PNG (" +
+                                              error->message + "): " + hash);
     auto &bytes = std::get<std::vector<std::uint8_t>>(canonical);
     std::vector<std::byte> stored(bytes.size());
     std::transform(bytes.begin(), bytes.end(), stored.begin(),
                    [](const std::uint8_t byte) { return std::byte{byte}; });
     auto digest = core::sha256(stored);
     if (digest != hash) renamed.emplace(hash, digest);
-    assets.insert_or_assign(digest,
-                            PackAsset{.sha256 = digest, .bytes = std::move(stored)});
+    assets.insert_or_assign(digest, PackAsset{.sha256 = digest, .bytes = std::move(stored)});
   }
   pack.assets = std::move(assets);
   if (renamed.empty()) return pack;
@@ -321,20 +305,19 @@ PackValidationResult detail::canonicalize_pack_assets(ValidatedPack pack) {
       // Two sources can canonicalize to one asset; keep the first reference.
       std::set<std::string, std::less<>> seen;
       std::erase_if(state.references, [&](core::TemplateReference &reference) {
-        if (const auto found = renamed.find(reference.asset_sha256);
-            found != renamed.end())
+        if (const auto found = renamed.find(reference.asset_sha256); found != renamed.end())
           reference.asset_sha256 = found->second;
         return !seen.insert(reference.asset_sha256).second;
       });
     }
-    item.module<core::VisualModule>()->json = core::serialize_visual_profile_json(item.module<core::VisualModule>()->profile);
+    item.module<core::VisualModule>()->json =
+        core::serialize_visual_profile_json(item.module<core::VisualModule>()->profile);
     item.asset_sha256 = core::VisualModule::assets(item.module<core::VisualModule>()->profile);
   }
   return pack;
 }
 
-PackValidationResult
-validate_profile_pack(const std::filesystem::path &source) {
+PackValidationResult validate_profile_pack(const std::filesystem::path &source) {
   const auto archive = platform::read_durable_file(source, max_pack_bytes);
   if (!archive.has_value())
     return PackError{"pack could not be read or exceeds " +
@@ -342,8 +325,7 @@ validate_profile_pack(const std::filesystem::path &source) {
   return detail::validate_pack_archive(*archive);
 }
 
-PackValidationResult
-detail::validate_pack_archive(const std::span<const std::byte> archive_bytes) {
+PackValidationResult detail::validate_pack_archive(const std::span<const std::byte> archive_bytes) {
   json::Reader fields;
   const auto invalid = [&](std::string message) {
     if (!fields.ok()) message += ": " + fields.error().describe();
@@ -362,24 +344,24 @@ detail::validate_pack_archive(const std::span<const std::byte> archive_bytes) {
   const auto parsed_manifest = core::json::parse(manifest_source);
   const auto *manifest = std::get_if<core::json::Value>(&parsed_manifest);
   if (manifest == nullptr || !manifest->is_object() ||
-      !fields.exact_fields(*manifest, {"schemaVersion", "kind", "producerVersion",
-                                "profiles", "assets"}, "$"))
+      !fields.exact_fields(*manifest,
+                           {"schemaVersion", "kind", "producerVersion", "profiles", "assets"}, "$"))
     return invalid("manifest root is invalid or has unknown fields");
-  const auto manifest_schema = fields.unsigned_integer(*manifest, "schemaVersion", "$", UINT64_MAX, json::Required::yes);
-  const auto kind = fields.string(*manifest, "kind", "$", json::Required::yes, json::EmptyString::allow);
-  const auto producer = fields.string(*manifest, "producerVersion", "$", json::Required::yes, json::EmptyString::allow);
+  const auto manifest_schema =
+      fields.unsigned_integer(*manifest, "schemaVersion", "$", UINT64_MAX, json::Required::yes);
+  const auto kind =
+      fields.string(*manifest, "kind", "$", json::Required::yes, json::EmptyString::allow);
+  const auto producer = fields.string(*manifest, "producerVersion", "$", json::Required::yes,
+                                      json::EmptyString::allow);
   const auto *profile_values = fields.field(*manifest, "profiles", "$", json::Required::yes);
   const auto *asset_values = fields.field(*manifest, "assets", "$", json::Required::yes);
-  if (manifest_schema != 1U || kind != "layerc-profile-pack" ||
-      !producer.has_value() || profile_values == nullptr ||
-      !profile_values->is_array() || asset_values == nullptr ||
+  if (manifest_schema != 1U || kind != "layerc-profile-pack" || !producer.has_value() ||
+      profile_values == nullptr || !profile_values->is_array() || asset_values == nullptr ||
       !asset_values->is_array())
-    return invalid(
-        "manifest identity or collection fields are invalid");
-  if (profile_values->as_array().empty() ||
-      profile_values->as_array().size() > max_pack_profiles)
-    return invalid("manifest must declare between 1 and " +
-                   std::to_string(max_pack_profiles) + " profiles");
+    return invalid("manifest identity or collection fields are invalid");
+  if (profile_values->as_array().empty() || profile_values->as_array().size() > max_pack_profiles)
+    return invalid("manifest must declare between 1 and " + std::to_string(max_pack_profiles) +
+                   " profiles");
 
   ValidatedPack pack;
   pack.producer_version = *producer;
@@ -388,26 +370,25 @@ detail::validate_pack_archive(const std::span<const std::byte> archive_bytes) {
   for (const auto &value : asset_values->as_array()) {
     const auto descriptor_path = "$.assets[" + std::to_string(asset_index++) + "]";
     if (!fields.exact_fields(value, {"sha256", "path", "size"}, descriptor_path))
-      return invalid(
-          "asset descriptor has unknown or missing fields");
-    const auto hash = fields.string(value, "sha256", descriptor_path, json::Required::yes, json::EmptyString::allow);
-    const auto path = fields.string(value, "path", descriptor_path, json::Required::yes, json::EmptyString::allow);
-    const auto size = fields.unsigned_integer(value, "size", descriptor_path, UINT64_MAX, json::Required::yes);
-    if (!hash.has_value() || !core::is_lowercase_sha256(*hash) ||
-        !path.has_value() || !size.has_value() ||
-        *size > max_pack_asset_bytes || *path != "assets/" + *hash + ".png")
+      return invalid("asset descriptor has unknown or missing fields");
+    const auto hash = fields.string(value, "sha256", descriptor_path, json::Required::yes,
+                                    json::EmptyString::allow);
+    const auto path = fields.string(value, "path", descriptor_path, json::Required::yes,
+                                    json::EmptyString::allow);
+    const auto size =
+        fields.unsigned_integer(value, "size", descriptor_path, UINT64_MAX, json::Required::yes);
+    if (!hash.has_value() || !core::is_lowercase_sha256(*hash) || !path.has_value() ||
+        !size.has_value() || *size > max_pack_asset_bytes || *path != "assets/" + *hash + ".png")
       return invalid("asset descriptor is invalid");
     const auto *entry = verified_entry(entries, *path, *size, *hash);
-    if (entry == nullptr)
-      return invalid("asset size or SHA-256 mismatch: " + *hash);
+    if (entry == nullptr) return invalid("asset size or SHA-256 mismatch: " + *hash);
     if (!declared_paths.insert(*path).second ||
-        !pack.assets.emplace(*hash, PackAsset{.sha256 = *hash, .bytes = *entry})
-             .second)
+        !pack.assets.emplace(*hash, PackAsset{.sha256 = *hash, .bytes = *entry}).second)
       return invalid("duplicate asset declaration: " + *hash);
   }
 
-  auto validated = validate_profile_descriptors(
-      *profile_values, entries, std::move(pack), std::move(declared_paths));
+  auto validated = validate_profile_descriptors(*profile_values, entries, std::move(pack),
+                                                std::move(declared_paths));
   if (auto *checked = std::get_if<ValidatedPack>(&validated))
     return detail::canonicalize_pack_assets(std::move(*checked));
   return validated;

@@ -23,17 +23,16 @@ public:
   virtual ~UpdateDurability() = default;
   [[nodiscard]] virtual bool flush_file(const std::filesystem::path &path);
   [[nodiscard]] virtual bool flush_directory(const std::filesystem::path &path);
-  [[nodiscard]] virtual platform::DurablePublishOutcome publish_directory(
-      const std::filesystem::path &from, const std::filesystem::path &to);
+  [[nodiscard]] virtual platform::DurablePublishOutcome
+  publish_directory(const std::filesystem::path &from, const std::filesystem::path &to);
   // Stages the complete activation record and atomically replaces
   // activation.json. Called only after the named build is durable.
-  [[nodiscard]] virtual ActivationOutcome
-  publish_activation(const InstallLayout &layout, std::string_view record);
+  [[nodiscard]] virtual ActivationOutcome publish_activation(const InstallLayout &layout,
+                                                             std::string_view record);
 };
 
 [[nodiscard]] std::variant<UpdateReport, UpdateError>
-apply_update_impl(const InstallLayout &layout, std::string_view channel,
-                  ReleaseSource &source, SignatureVerifier &verifier,
-                  UpdateDurability &durability);
+apply_update_impl(const InstallLayout &layout, std::string_view channel, ReleaseSource &source,
+                  SignatureVerifier &verifier, UpdateDurability &durability);
 
 } // namespace layerc::launcher

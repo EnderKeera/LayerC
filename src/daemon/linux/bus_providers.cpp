@@ -24,7 +24,7 @@ namespace runtime = layerc::runtime;
 using State = runtime::DisplayProviderState;
 using Compositor = runtime::DisplayCompositor;
 using Source = platform::WindowReportSource;
-}
+} // namespace
 
 struct BusProviders::Impl {
   struct Session;
@@ -48,7 +48,7 @@ struct BusProviders::Impl {
 
   [[nodiscard]] Compositor compositor() const {
     return detect_compositor(desktop, bus.owner(platform::kwin_bus_name).has_value(),
-        bus.owner(platform::gnome_shell_bus_name).has_value(), false, false);
+                             bus.owner(platform::gnome_shell_bus_name).has_value(), false, false);
   }
   [[nodiscard]] std::optional<Source> source() const {
     if (compositor() == Compositor::kwin) return Source::kwin;
@@ -75,7 +75,7 @@ struct BusProviders::Impl {
     const auto selected = source();
     if (!selected) return "foreign_toplevel";
     return std::string{platform::window_report_source_name(*selected)} + ":" +
-        bus.owner(platform::window_report_bus_name(*selected)).value_or("");
+           bus.owner(platform::window_report_bus_name(*selected)).value_or("");
   }
   void sync_providers() {
     const auto selected = compositor();
@@ -109,13 +109,17 @@ struct BusProviders::Impl::Session final : VisualCaptureSession {
 #endif
         window(target), profile(id) {
 #ifndef LAYERC_HAVE_PIPEWIRE
-    (void)quality; (void)rate;
+    (void)quality;
+    (void)rate;
 #else
     pipewire.set_sample_rate(rate);
 #endif
     owner->captures.insert(this);
   }
-  ~Session() override { stop(); owner->captures.erase(this); }
+  ~Session() override {
+    stop();
+    owner->captures.erase(this);
+  }
 
   bool start() override {
     if (started) return fault.empty();
@@ -196,26 +200,27 @@ struct BusProviders::Impl::Session final : VisualCaptureSession {
     return changed;
   }
   layerc::capture::CapturePoll poll(core::TimePoint now) override {
-    if (!fault.empty()) return layerc::capture::normalize_capture_poll(window,
-        {core::CaptureAvailability::unavailable, core::CaptureBackendKind::pipewire_portal, fault});
+    if (!fault.empty())
+      return layerc::capture::normalize_capture_poll(
+          window, {core::CaptureAvailability::unavailable,
+                   core::CaptureBackendKind::pipewire_portal, fault});
 #ifdef LAYERC_HAVE_PIPEWIRE
     auto result = pipewire.poll(now);
     if (!portal.reason().empty() && portal.reason() != "portal_pending") {
-      result = layerc::capture::normalize_capture_poll(window,
-          {core::CaptureAvailability::unavailable, core::CaptureBackendKind::pipewire_portal,
-           portal.reason()});
+      result = layerc::capture::normalize_capture_poll(
+          window, {core::CaptureAvailability::unavailable,
+                   core::CaptureBackendKind::pipewire_portal, portal.reason()});
     }
     return result;
 #else
     (void)now;
-    return layerc::capture::normalize_capture_poll(window,
-        {core::CaptureAvailability::unavailable, core::CaptureBackendKind::pipewire_portal,
-         "pipewire_not_built"});
+    return layerc::capture::normalize_capture_poll(
+        window, {core::CaptureAvailability::unavailable, core::CaptureBackendKind::pipewire_portal,
+                 "pipewire_not_built"});
 #endif
   }
   [[nodiscard]] runtime::DisplayProviderStatus status() {
-    return portal_capture_status(
-        started, poll(core::MonotonicClock::now()).result);
+    return portal_capture_status(started, poll(core::MonotonicClock::now()).result);
   }
   runtime::RuntimeResourceStats resources() const noexcept override {
     runtime::RuntimeResourceStats result;
@@ -237,14 +242,23 @@ void BusProviders::Impl::shutdown() noexcept {
     shell.stop();
     // Drain only queued writes, not reply timeouts, on the blocking host loop.
     // Never sd_bus_flush here: it can block on a congested socket.
-    if (bus.outgoing_pending()) close_at = core::MonotonicClock::now() + std::chrono::seconds{5};
-    else { bus.close(); close_at.reset(); }
-  } catch (...) { bus.close(); close_at.reset(); }
+    if (bus.outgoing_pending())
+      close_at = core::MonotonicClock::now() + std::chrono::seconds{5};
+    else {
+      bus.close();
+      close_at.reset();
+    }
+  } catch (...) {
+    bus.close();
+    close_at.reset();
+  }
 }
 
-BusProviders::BusProviders(platform::EventLoop &loop)
-    : impl_(std::make_shared<Impl>(loop)) {}
-BusProviders::~BusProviders() { stop(); impl_->bus.close(); }
+BusProviders::BusProviders(platform::EventLoop &loop) : impl_(std::make_shared<Impl>(loop)) {}
+BusProviders::~BusProviders() {
+  stop();
+  impl_->bus.close();
+}
 
 void BusProviders::configure(bool tracking, std::string_view desktop, bool configuration_changed) {
   auto &host = *impl_;
@@ -282,8 +296,10 @@ void BusProviders::want_overlay(bool wanted) {
 bool BusProviders::dispatch(std::span<const int> ready) {
   auto &host = *impl_;
   (void)host.bus.dispatch();
-  if (host.close_at && (!host.bus.outgoing_pending() || core::MonotonicClock::now() >= *host.close_at)) {
-    host.bus.close(); host.close_at.reset();
+  if (host.close_at &&
+      (!host.bus.outgoing_pending() || core::MonotonicClock::now() >= *host.close_at)) {
+    host.bus.close();
+    host.close_at.reset();
   }
   if (host.tracking && !host.stopped) host.sync_providers();
   bool changed = host.bus.take_owners_changed();
@@ -304,7 +320,10 @@ void BusProviders::present() {
   if (!host.bridge.available()) return;
   std::vector<platform::GnomePanel> panels;
   panels.reserve(host.panels.size());
-  for (const auto &[key, panel] : host.panels) { (void)key; panels.push_back(panel); }
+  for (const auto &[key, panel] : host.panels) {
+    (void)key;
+    panels.push_back(panel);
+  }
   (void)host.bridge.present(panels);
 }
 void BusProviders::stop() noexcept {
@@ -316,24 +335,29 @@ std::optional<core::TimePoint> BusProviders::next_deadline() const noexcept {
   return core::earliest_deadline(impl_->close_at, impl_->bus.next_deadline());
 }
 bool BusProviders::connected() const noexcept { return impl_->bus.connected(); }
-bool BusProviders::kwin_owner() const { return impl_->bus.owner(platform::kwin_bus_name).has_value(); }
-bool BusProviders::gnome_owner() const { return impl_->bus.owner(platform::gnome_shell_bus_name).has_value(); }
+bool BusProviders::kwin_owner() const {
+  return impl_->bus.owner(platform::kwin_bus_name).has_value();
+}
+bool BusProviders::gnome_owner() const {
+  return impl_->bus.owner(platform::gnome_shell_bus_name).has_value();
+}
 
 std::optional<runtime::DisplayProviderStatus> BusProviders::window_provider() const {
   const auto selected = impl_->source();
   if (!selected) return std::nullopt;
   const char *name = *selected == Source::kwin ? "kwin_dbus" : "gnome_shell";
-  if (!impl_->tracking) return runtime::DisplayProviderStatus{name, State::inactive, {"not_demanded"}};
+  if (!impl_->tracking)
+    return runtime::DisplayProviderStatus{name, State::inactive, {"not_demanded"}};
   std::string reason = impl_->bus.reason();
   if (reason.empty()) reason = impl_->shell.reason();
   if (reason.empty()) reason = impl_->shell.report_error(*selected);
   const auto reported = impl_->scan();
   if (reason.empty() && !reported) {
-    reason = *selected == Source::kwin && !impl_->kwin.reason().empty()
-        ? impl_->kwin.reason() : "window_reports_pending";
+    reason = *selected == Source::kwin && !impl_->kwin.reason().empty() ? impl_->kwin.reason()
+                                                                        : "window_reports_pending";
   }
-  return runtime::DisplayProviderStatus{name,
-      reported ? reason.empty() ? State::active : State::degraded : State::unavailable,
+  return runtime::DisplayProviderStatus{
+      name, reported ? reason.empty() ? State::active : State::degraded : State::unavailable,
       reason.empty() ? std::vector<std::string>{} : std::vector<std::string>{reason}};
 }
 std::optional<runtime::DisplayProviderStatus> BusProviders::overlay_provider() const {
@@ -343,8 +367,8 @@ std::optional<runtime::DisplayProviderStatus> BusProviders::overlay_provider() c
   if (!impl_->bridge.available())
     return runtime::DisplayProviderStatus{"gnome_shell", State::unavailable, unavailable()};
   // Rejected panels degrade the overlay without disabling the healthy transport.
-  std::string reason = impl_->rejected.empty() ? impl_->bridge.reason()
-                                               : std::string{"gnome_frame_too_large"};
+  std::string reason =
+      impl_->rejected.empty() ? impl_->bridge.reason() : std::string{"gnome_frame_too_large"};
   if (reason.empty()) return runtime::DisplayProviderStatus{"gnome_shell", State::active, {}};
   return runtime::DisplayProviderStatus{"gnome_shell", State::degraded, {std::move(reason)}};
 }
@@ -360,19 +384,24 @@ runtime::DisplayProviderStatus BusProviders::capture_provider() const {
   for (auto *session : impl_->captures) {
     if (!session->started) continue;
     const auto current = session->status();
-    if (!demanded) { result = current; demanded = true; continue; }
+    if (!demanded) {
+      result = current;
+      demanded = true;
+      continue;
+    }
     // Retain every failure instead of masking it with another working stream.
-    if (current.state == State::unavailable) result.state = State::unavailable;
-    else if (current.state == State::degraded && result.state == State::active) result.state = State::degraded;
+    if (current.state == State::unavailable)
+      result.state = State::unavailable;
+    else if (current.state == State::degraded && result.state == State::active)
+      result.state = State::degraded;
     for (const auto &reason : current.reasons)
-      if (std::ranges::find(result.reasons, reason) == result.reasons.end()) result.reasons.push_back(reason);
+      if (std::ranges::find(result.reasons, reason) == result.reasons.end())
+        result.reasons.push_back(reason);
   }
   return result;
 #endif
 }
-bool BusProviders::has_windows() const {
-  return impl_->scan().has_value();
-}
+bool BusProviders::has_windows() const { return impl_->scan().has_value(); }
 platform::WindowScan BusProviders::windows() const { return impl_->windows(); }
 bool BusProviders::has_monitors() const { return false; }
 platform::MonitorScan BusProviders::monitors() const { return {}; }
@@ -383,10 +412,14 @@ bool BusProviders::show(std::string_view key, const platform::OverlayFrame &fram
   if (!impl_->bridge.available()) return false;
   // Enforce whole-frame bounds before committing the replacement panel.
   auto panels = impl_->panels;
-  panels.insert_or_assign(std::string{key}, platform::GnomePanel{std::string{key},
-                          platform::build_overlay_display_list(frame)});
+  panels.insert_or_assign(
+      std::string{key},
+      platform::GnomePanel{std::string{key}, platform::build_overlay_display_list(frame)});
   std::vector<platform::GnomePanel> proposed;
-  for (const auto &[id, panel] : panels) { (void)id; proposed.push_back(panel); }
+  for (const auto &[id, panel] : panels) {
+    (void)id;
+    proposed.push_back(panel);
+  }
   if (!platform::build_gnome_overlay_frame(proposed)) {
     // Reject atomically: the accepted panels and the transport stay intact,
     // and the failure stays visible until this panel fits or goes away.
@@ -407,7 +440,8 @@ void BusProviders::hide(std::string_view key) noexcept {
       impl_->rejected.erase(found);
       impl_->dirty = true;
     }
-  } catch (...) {}
+  } catch (...) {
+  }
 }
 void BusProviders::retain(std::span<const std::string> keys) noexcept {
   const auto gone = [&](const std::string &key) {
@@ -419,15 +453,16 @@ void BusProviders::retain(std::span<const std::string> keys) noexcept {
 std::vector<std::string> BusProviders::unavailable() const {
   if (!impl_->bus.reason().empty()) return {impl_->bus.reason()};
   return impl_->bridge.reason().empty() ? std::vector<std::string>{}
-                                      : std::vector<std::string>{impl_->bridge.reason()};
+                                        : std::vector<std::string>{impl_->bridge.reason()};
 }
 std::optional<std::uint64_t> BusProviders::x11_window(std::uint64_t id) const {
   const auto target = impl_->window(id);
   return target ? target->x11_window : std::nullopt;
 }
-std::unique_ptr<VisualCaptureSession> BusProviders::create_capture(
-    std::string_view profile_id, core::WindowId window, core::CaptureQuality quality,
-    std::uint8_t sample_rate) {
+std::unique_ptr<VisualCaptureSession> BusProviders::create_capture(std::string_view profile_id,
+                                                                   core::WindowId window,
+                                                                   core::CaptureQuality quality,
+                                                                   std::uint8_t sample_rate) {
   return std::make_unique<Impl::Session>(impl_, profile_id, window, quality, sample_rate);
 }
 

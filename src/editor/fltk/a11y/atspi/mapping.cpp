@@ -17,27 +17,19 @@ struct RoleEntry {
 // AT-SPI role names are the atk-bridge spellings, so a by-name client mapping
 // keeps working.
 constexpr RoleEntry roles[] = {
-    {75, "application"},      {23, "frame"},
-    {16, "dialog"},           {43, "push button"},
-    {7, "check box"},         {44, "radio button"},
-    {79, "entry"},            {52, "spin button"},
-    {11, "combo box"},        {31, "list"},
-    {32, "list item"},        {34, "menu bar"},
-    {33, "menu"},             {35, "menu item"},
-    {8, "check menu item"},   {45, "radio menu item"},
-    {38, "page tab list"},    {37, "page tab"},
-    {48, "scroll bar"},       {51, "slider"},
-    {49, "scroll pane"},      {6, "canvas"},
-    {29, "label"},            {54, "status bar"},
-    {27, "image"},            {39, "panel"}};
+    {75, "application"},   {23, "frame"},        {16, "dialog"},         {43, "push button"},
+    {7, "check box"},      {44, "radio button"}, {79, "entry"},          {52, "spin button"},
+    {11, "combo box"},     {31, "list"},         {32, "list item"},      {34, "menu bar"},
+    {33, "menu"},          {35, "menu item"},    {8, "check menu item"}, {45, "radio menu item"},
+    {38, "page tab list"}, {37, "page tab"},     {48, "scroll bar"},     {51, "slider"},
+    {49, "scroll pane"},   {6, "canvas"},        {29, "label"},          {54, "status bar"},
+    {27, "image"},         {39, "panel"}};
 constexpr std::size_t role_count = 26;
 static_assert(std::size(roles) == role_count, "one entry per Role");
 static_assert(static_cast<std::size_t>(Role::group) == role_count - 1,
               "Role order decides the table order");
 
-constexpr RoleEntry role_entry(const Role role) {
-  return roles[static_cast<std::size_t>(role)];
-}
+constexpr RoleEntry role_entry(const Role role) { return roles[static_cast<std::size_t>(role)]; }
 
 void add(StateSet &bits, const State state, const bool present) {
   if (!present) return;
@@ -56,9 +48,7 @@ bool is_word(const char byte) {
          (value >= 'A' && value <= 'Z') || value == '_';
 }
 
-bool is_terminator(const char byte) {
-  return byte == '.' || byte == '!' || byte == '?';
-}
+bool is_terminator(const char byte) { return byte == '.' || byte == '!' || byte == '?'; }
 
 using Starts = std::vector<std::size_t>;
 
@@ -67,8 +57,7 @@ std::optional<Starts> starts_of(const std::string_view value) {
   Starts starts;
   starts.reserve(value.size() + 1);
   for (std::size_t index = 0; index < value.size(); ++index) {
-    if ((static_cast<unsigned char>(value[index]) & 0xc0U) != 0x80U)
-      starts.push_back(index);
+    if ((static_cast<unsigned char>(value[index]) & 0xc0U) != 0x80U) starts.push_back(index);
   }
   starts.push_back(value.size()); // Sentinel: one past the last character.
   return starts;
@@ -81,17 +70,14 @@ std::vector<Span> spans(const std::string_view value, const Starts &starts,
   const std::size_t count = starts.size() - 1;
   std::vector<Span> spans;
   if (granularity == Granularity::character) {
-    for (std::size_t index = 0; index < count; ++index)
-      spans.emplace_back(index, index + 1);
+    for (std::size_t index = 0; index < count; ++index) spans.emplace_back(index, index + 1);
     return spans;
   }
   if (granularity == Granularity::word) {
     std::size_t begin = 0;
     while (begin < count) {
       std::size_t end = begin + 1;
-      while (end < count && is_word(value[starts[end]]) ==
-                                is_word(value[starts[begin]]))
-        ++end;
+      while (end < count && is_word(value[starts[end]]) == is_word(value[starts[begin]])) ++end;
       spans.emplace_back(begin, end);
       begin = end;
     }
@@ -101,9 +87,8 @@ std::vector<Span> spans(const std::string_view value, const Starts &starts,
     std::size_t begin = 0;
     std::size_t index = 0;
     while (index < count) {
-      const bool ends =
-          is_terminator(value[starts[index]]) &&
-          (index + 1 == count || is_space(value[starts[index + 1]]));
+      const bool ends = is_terminator(value[starts[index]]) &&
+                        (index + 1 == count || is_space(value[starts[index + 1]]));
       if (!ends) {
         ++index;
         continue;
@@ -127,9 +112,8 @@ std::vector<Span> spans(const std::string_view value, const Starts &starts,
   return spans;
 }
 
-std::optional<Boundary> span_at(const std::string_view value,
-                                const Starts &starts, const std::size_t character,
-                                const Granularity granularity) {
+std::optional<Boundary> span_at(const std::string_view value, const Starts &starts,
+                                const std::size_t character, const Granularity granularity) {
   const std::size_t count = starts.size() - 1;
   if (character > count) return std::nullopt;
   const auto candidates = spans(value, starts, granularity);
@@ -147,8 +131,7 @@ std::optional<Boundary> span_at(const std::string_view value,
   if (found == nullptr) return std::nullopt;
   return Boundary{found->first, found->second,
                   std::string(value.substr(starts[found->first],
-                                           starts[found->second] -
-                                               starts[found->first]))};
+                                           starts[found->second] - starts[found->first]))};
 }
 
 } // namespace
@@ -203,27 +186,45 @@ StateSet state_bits(const Node &node) {
 
 std::vector<std::string_view> state_names(const StateKey key) {
   switch (key) {
-  case StateKey::focused: return {"focused"};
-  case StateKey::focusable: return {"focusable"};
-  case StateKey::selected: return {"selected"};
-  case StateKey::selectable: return {"selectable"};
-  case StateKey::checked: return {"checked"};
-  case StateKey::mixed: return {"indeterminate"};
-  case StateKey::expanded: return {"expanded"};
-  case StateKey::collapsed: return {"collapsed"};
-  case StateKey::disabled: return {"enabled", "sensitive"};
-  case StateKey::read_only: return {"read-only"};
-  case StateKey::modal: return {"modal"};
-  case StateKey::showing: return {"showing"};
+  case StateKey::focused:
+    return {"focused"};
+  case StateKey::focusable:
+    return {"focusable"};
+  case StateKey::selected:
+    return {"selected"};
+  case StateKey::selectable:
+    return {"selectable"};
+  case StateKey::checked:
+    return {"checked"};
+  case StateKey::mixed:
+    return {"indeterminate"};
+  case StateKey::expanded:
+    return {"expanded"};
+  case StateKey::collapsed:
+    return {"collapsed"};
+  case StateKey::disabled:
+    return {"enabled", "sensitive"};
+  case StateKey::read_only:
+    return {"read-only"};
+  case StateKey::modal:
+    return {"modal"};
+  case StateKey::showing:
+    return {"showing"};
   case StateKey::password:
     // Masking changes the role (entry to password text), not a state.
     return {};
-  case StateKey::visible: return {"visible"};
-  case StateKey::active: return {"active"};
-  case StateKey::resizable: return {"resizable"};
-  case StateKey::editable: return {"editable"};
-  case StateKey::multi_line: return {"multi-line"};
-  case StateKey::checkable: return {"checkable"};
+  case StateKey::visible:
+    return {"visible"};
+  case StateKey::active:
+    return {"active"};
+  case StateKey::resizable:
+    return {"resizable"};
+  case StateKey::editable:
+    return {"editable"};
+  case StateKey::multi_line:
+    return {"multi-line"};
+  case StateKey::checkable:
+    return {"checkable"};
   }
   return {};
 }
@@ -246,14 +247,13 @@ std::vector<std::string_view> interfaces(const Node &node, const bool is_root) {
       names.emplace_back("org.a11y.atspi.EditableText");
   }
   if (node.range) names.emplace_back("org.a11y.atspi.Value");
-  if (node.role == Role::list || node.role == Role::tab_list ||
-      node.role == Role::drop_down || node.role == Role::menu)
+  if (node.role == Role::list || node.role == Role::tab_list || node.role == Role::drop_down ||
+      node.role == Role::menu)
     names.emplace_back("org.a11y.atspi.Selection");
   return names;
 }
 
-std::optional<std::size_t> char_offset(const std::string_view value,
-                                       const std::size_t byte) {
+std::optional<std::size_t> char_offset(const std::string_view value, const std::size_t byte) {
   const auto starts = starts_of(value);
   if (!starts || byte > value.size()) return std::nullopt;
   const auto found = std::lower_bound(starts->begin(), starts->end(), byte);
@@ -261,15 +261,13 @@ std::optional<std::size_t> char_offset(const std::string_view value,
   return static_cast<std::size_t>(found - starts->begin());
 }
 
-std::optional<std::size_t> byte_offset(const std::string_view value,
-                                       const std::size_t character) {
+std::optional<std::size_t> byte_offset(const std::string_view value, const std::size_t character) {
   const auto starts = starts_of(value);
   if (!starts || character >= starts->size()) return std::nullopt;
   return (*starts)[character];
 }
 
-std::optional<Boundary> boundary_at(const std::string_view value,
-                                    const std::size_t character,
+std::optional<Boundary> boundary_at(const std::string_view value, const std::size_t character,
                                     const Granularity granularity) {
   const auto starts = starts_of(value);
   if (!starts) return std::nullopt;

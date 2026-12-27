@@ -62,8 +62,7 @@ def declared_identity(root: Path) -> ReleaseIdentity:
     version = _only_match(r"^project\(LayerC VERSION (\S+) ", cmake, "the version")
     if not re.fullmatch(rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}", version):
         raise ReleaseIdentityError(f"{version} is not major.minor.patch")
-    prerelease = _only_match(
-        r'^set\(LAYERC_PRERELEASE "([^"]*)"\)', cmake, "LAYERC_PRERELEASE")
+    prerelease = _only_match(r'^set\(LAYERC_PRERELEASE "([^"]*)"\)', cmake, "LAYERC_PRERELEASE")
     if prerelease and not re.fullmatch(r"preview\.[1-9][0-9]*", prerelease):
         raise ReleaseIdentityError(f'"{prerelease}" is not empty or preview.<n>')
     major, minor, patch = (int(part) for part in version.split("."))
@@ -79,15 +78,18 @@ def _check_metainfo(root: Path, identity: ReleaseIdentity) -> None:
     expected = "development" if identity.prerelease else "stable"
     for relative in _METAINFO:
         document = ElementTree.parse(root / relative)
-        entries = [entry for entry in document.iterfind("./releases/release")
-                   if entry.get("version") == identity.version]
+        entries = [
+            entry
+            for entry in document.iterfind("./releases/release")
+            if entry.get("version") == identity.version
+        ]
         if len(entries) != 1:
-            raise ReleaseIdentityError(
-                f"{relative} needs one {identity.version} release entry")
+            raise ReleaseIdentityError(f"{relative} needs one {identity.version} release entry")
         # AppStream reads an entry without a type as stable.
         if entries[0].get("type", "stable") != expected:
             raise ReleaseIdentityError(
-                f"{relative}: the {identity.version} entry must be type {expected}")
+                f"{relative}: the {identity.version} entry must be type {expected}"
+            )
 
 
 def _check_notes(root: Path, identity: ReleaseIdentity) -> None:

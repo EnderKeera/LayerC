@@ -30,8 +30,8 @@ std::string bounded_read(const std::filesystem::path &path, const std::size_t li
   bytes.resize(static_cast<std::size_t>(input.gcount()));
   return bytes;
 }
-void number(std::string &out, core::json::Join &join,
-            const std::string_view name, const std::size_t value) {
+void number(std::string &out, core::json::Join &join, const std::string_view name,
+            const std::size_t value) {
   join(out);
   core::json::append_quoted(out, name);
   out += ':';
@@ -54,8 +54,7 @@ void limits() {
   number(out, join, "stringBytes", core::max_automation_string_bytes);
   number(out, join, "traceEntries", core::max_automation_trace_entries);
   number(out, join, "traceBytes", core::max_automation_trace_bytes);
-  number(out, join, "traceImportJsonValues",
-         layerc::editor::max_trace_import_json_values);
+  number(out, join, "traceImportJsonValues", layerc::editor::max_trace_import_json_values);
   number(out, join, "pixelRules", core::max_pixel_rules);
   number(out, join, "templateStates", core::max_template_states);
   number(out, join, "referencesPerTemplate", core::max_template_references);
@@ -72,8 +71,7 @@ void rejected(const std::string_view path, const std::string_view message) {
   std::cout << out << '\n';
 }
 int inspect_trace(const std::filesystem::path &path) {
-  auto result = core::parse_layerc_trace(
-      bounded_read(path, core::max_automation_trace_bytes));
+  auto result = core::parse_layerc_trace(bounded_read(path, core::max_automation_trace_bytes));
   if (const auto *error = std::get_if<core::AutomationError>(&result)) {
     rejected(error->path, error->message);
     return 2;
@@ -90,8 +88,8 @@ int inspect_trace(const std::filesystem::path &path) {
 int compare_automation(const std::filesystem::path &base_path,
                        const std::filesystem::path &before_path,
                        const std::filesystem::path &after_path) {
-  const auto base_result = core::parse_profile_json(
-      bounded_read(base_path, core::max_profile_json_bytes));
+  const auto base_result =
+      core::parse_profile_json(bounded_read(base_path, core::max_profile_json_bytes));
   const auto *base = std::get_if<core::GameProfile>(&base_result);
   if (base == nullptr) {
     const auto &error = std::get<core::ProfileError>(base_result);
@@ -110,8 +108,7 @@ int compare_automation(const std::filesystem::path &base_path,
   }
   const bool equivalent = std::get<core::AutomationProfile>(before_result) ==
                           std::get<core::AutomationProfile>(after_result);
-  std::cout << "{\"accepted\":true,\"equivalent\":"
-            << (equivalent ? "true" : "false") << "}\n";
+  std::cout << "{\"accepted\":true,\"equivalent\":" << (equivalent ? "true" : "false") << "}\n";
   return equivalent ? 0 : 2;
 }
 
@@ -195,14 +192,16 @@ int main(const int argc, char **argv) {
     if (argc == 3 && std::string_view(argv[1]) == "--trace") {
       return inspect_trace(argv[2]);
     }
-    if ((argc == 3 && (std::string_view(argv[1]) == "--profile" ||
-                       std::string_view(argv[1]) == "--history")) ||
+    if ((argc == 3 &&
+         (std::string_view(argv[1]) == "--profile" || std::string_view(argv[1]) == "--history")) ||
         (argc == 4 && (std::string_view(argv[1]) == "--automation" ||
                        std::string_view(argv[1]) == "--visual"))) {
-      return inspect(argv[1], argv[2], argc == 4
-          ? std::optional<std::filesystem::path>{argv[3]} : std::nullopt);
+      return inspect(argv[1], argv[2],
+                     argc == 4 ? std::optional<std::filesystem::path>{argv[3]} : std::nullopt);
     }
-    throw std::runtime_error("expected --limits, --profile/--history/--trace PATH, --automation/--visual BASE MODULE or --compare-automation BASE BEFORE AFTER");
+    throw std::runtime_error(
+        "expected --limits, --profile/--history/--trace PATH, --automation/--visual BASE MODULE or "
+        "--compare-automation BASE BEFORE AFTER");
   } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
     return 1;

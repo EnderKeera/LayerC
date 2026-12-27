@@ -49,8 +49,7 @@ void test_bounded_file_read_statuses() {
   const layerc::test::TempDirectory temporary("layerc-store-test");
   const auto path = temporary.path() / "bounded-read.bin";
   expect(write_file(path, "abcde"), "bounded-read fixture should be written");
-  const auto missing = layerc::platform::read_durable_file(
-      temporary.path() / "missing.bin", 4U);
+  const auto missing = layerc::platform::read_durable_file(temporary.path() / "missing.bin", 4U);
   const auto oversized = layerc::platform::read_durable_file(path, 4U);
   const auto successful = layerc::platform::read_durable_file(path, 5U);
   expect(missing.status == layerc::platform::FileReadStatus::missing &&
@@ -65,34 +64,28 @@ std::string profile_json(std::string id) {
   profile.id = std::move(id);
   profile.name = profile.id;
   profile.game.executable_name = "game.exe";
-  profile.cooldowns.push_back(
-      {.id = "dash", .name = "Dash", .duration = std::chrono::seconds(5)});
-  profile.panels.push_back({.id = "main",
-                            .name = "Main",
-                            .bar = {},
-                            .cooldown_ids = {"dash"}});
+  profile.cooldowns.push_back({.id = "dash", .name = "Dash", .duration = std::chrono::seconds(5)});
+  profile.panels.push_back({.id = "main", .name = "Main", .bar = {}, .cooldown_ids = {"dash"}});
   profile.bindings.push_back(
       {.cooldown_id = "dash",
-       .chord = {.tokens = {{.device = layerc::core::InputDevice::keyboard,
-                             .code = 30}}}});
+       .chord = {.tokens = {{.device = layerc::core::InputDevice::keyboard, .code = 30}}}});
   return layerc::core::serialize_profile_json(profile);
 }
 
-layerc::platform::ProfileStoreRoots roots_under(
-    const std::filesystem::path &root) {
+layerc::platform::ProfileStoreRoots roots_under(const std::filesystem::path &root) {
   return {.config_profiles = root / "config" / "layerc" / "profiles",
           .data_profiles = root / "data" / "layerc" / "profiles",
           .store = root / "data" / "layerc" / "store"};
 }
 
 bool owner_only_directory(const std::filesystem::path &path) {
-  struct stat status {};
+  struct stat status{};
   return ::lstat(path.c_str(), &status) == 0 && S_ISDIR(status.st_mode) &&
          (status.st_mode & 0777) == 0700 && status.st_uid == ::geteuid();
 }
 
 bool owner_only_file(const std::filesystem::path &path) {
-  struct stat status {};
+  struct stat status{};
   return ::lstat(path.c_str(), &status) == 0 && S_ISREG(status.st_mode) &&
          (status.st_mode & 0777) == 0600 && status.st_uid == ::geteuid();
 }
@@ -109,15 +102,13 @@ std::size_t stage_file_count(const std::filesystem::path &directory) {
 void test_xdg_roots_and_permissions() {
   const auto fallback = layerc::platform::profile_store_roots_from(
       "/home/tester", "relative-config", "relative-data");
-  expect(fallback.config_profiles ==
-             "/home/tester/.config/layerc/profiles" &&
-             fallback.data_profiles ==
-                 "/home/tester/.local/share/layerc/profiles" &&
+  expect(fallback.config_profiles == "/home/tester/.config/layerc/profiles" &&
+             fallback.data_profiles == "/home/tester/.local/share/layerc/profiles" &&
              fallback.store == "/home/tester/.local/share/layerc/store",
          "relative XDG roots should use absolute HOME fallbacks");
 
-  const auto overridden = layerc::platform::profile_store_roots_from(
-      "/home/tester", "/config", "/data");
+  const auto overridden =
+      layerc::platform::profile_store_roots_from("/home/tester", "/config", "/data");
   expect(overridden.config_profiles == "/config/layerc/profiles" &&
              overridden.data_profiles == "/data/layerc/profiles" &&
              overridden.store == "/data/layerc/store",
@@ -132,8 +123,7 @@ void test_xdg_roots_and_permissions() {
   expect(owner_only_directory(roots.config_profiles.parent_path()) &&
              owner_only_directory(roots.config_profiles) &&
              owner_only_directory(roots.data_profiles.parent_path()) &&
-             owner_only_directory(roots.data_profiles) &&
-             owner_only_directory(roots.store),
+             owner_only_directory(roots.data_profiles) && owner_only_directory(roots.store),
          "LayerC XDG directories should be owner-only");
 
   const auto outside = temporary.path() / "outside";
@@ -152,18 +142,15 @@ void test_profile_directory_scan_resolves_ids() {
   const auto profiles = temporary.path() / "profiles";
   std::error_code error;
   std::filesystem::create_directories(profiles / "nested", error);
-  expect(!error && write_file(profiles / "Friendly Name.JSON",
-                              profile_json("actual-id")) &&
-             write_file(profiles / "nested" / "ignored.json",
-                        profile_json("nested-id")) &&
+  expect(!error && write_file(profiles / "Friendly Name.JSON", profile_json("actual-id")) &&
+             write_file(profiles / "nested" / "ignored.json", profile_json("nested-id")) &&
              write_file(profiles / "broken.json", "not json"),
          "profile scan fixtures should be written");
 
   const auto scan = layerc::platform::scan_profile_directory(profiles);
   const auto *resolved = scan.find("actual-id");
-  expect(scan.error.empty() && !scan.faults.empty() &&
-             !scan.warning_text().empty() && resolved != nullptr &&
-             resolved->path.filename() == "Friendly Name.JSON" &&
+  expect(scan.error.empty() && !scan.faults.empty() && !scan.warning_text().empty() &&
+             resolved != nullptr && resolved->path.filename() == "Friendly Name.JSON" &&
              scan.find("nested-id") == nullptr,
          "profile scan should casefold JSON extensions, warn on invalid data, "
          "stay top-level, and resolve parsed ids");
@@ -171,16 +158,13 @@ void test_profile_directory_scan_resolves_ids() {
   expect(write_file(profiles / "duplicate.json", profile_json("actual-id")),
          "duplicate profile fixture should be written");
   const auto duplicate = layerc::platform::scan_profile_directory(profiles);
-  expect(duplicate.error.find("duplicate profile id 'actual-id'") !=
-             std::string::npos,
+  expect(duplicate.error.find("duplicate profile id 'actual-id'") != std::string::npos,
          "profile scan should reject duplicate parsed ids explicitly");
 
   const auto not_directory = temporary.path() / "not-a-directory";
-  expect(write_file(not_directory, "fixture"),
-         "non-directory scan fixture should be written");
+  expect(write_file(not_directory, "fixture"), "non-directory scan fixture should be written");
   const auto failed = layerc::platform::scan_profile_directory(not_directory);
-  expect(!failed.error.empty(),
-         "profile scan should report directory enumeration failure");
+  expect(!failed.error.empty(), "profile scan should report directory enumeration failure");
 }
 
 void test_transaction_parameter_lifetimes() {
@@ -216,56 +200,47 @@ void test_transaction_validation_and_locking() {
          "transaction roots should be created");
 
   const layerc::platform::ProfileFileMutation outside = {
-      .target = temporary.path() / "outside.json",
-      .contents = owned_bytes("x")};
-  expect(layerc::platform::commit_profile_transaction(roots,
-                                                      std::span(&outside, 1))
-                 .failure == layerc::platform::ProfileWriteError::scope_rejected,
+      .target = temporary.path() / "outside.json", .contents = owned_bytes("x")};
+  expect(layerc::platform::commit_profile_transaction(roots, std::span(&outside, 1)).failure ==
+             layerc::platform::ProfileWriteError::scope_rejected,
          "transaction targets outside config/data roots should be rejected");
   expect(layerc::platform::commit_profile_transaction(
              roots, std::span<const layerc::platform::ProfileFileMutation>{})
                  .failure == layerc::platform::ProfileWriteError::invalid_input,
          "an empty transaction should report invalid input");
   const layerc::platform::ProfileFileMutation create = {
-      .target = roots.config_profiles / "create-only.json",
-      .contents = owned_bytes("first")};
-  expect(static_cast<bool>(layerc::platform::commit_profile_transaction(
-             roots, std::span(&create, 1))),
-         "the first create-only write should publish");
+      .target = roots.config_profiles / "create-only.json", .contents = owned_bytes("first")};
+  expect(
+      static_cast<bool>(layerc::platform::commit_profile_transaction(roots, std::span(&create, 1))),
+      "the first create-only write should publish");
   auto create_again = create;
   create_again.must_be_absent = true;
-  expect(layerc::platform::commit_profile_transaction(
-             roots, std::span(&create_again, 1))
-                 .failure == layerc::platform::ProfileWriteError::target_exists,
+  expect(layerc::platform::commit_profile_transaction(roots, std::span(&create_again, 1)).failure ==
+             layerc::platform::ProfileWriteError::target_exists,
          "a create-only write over an existing file should report target_exists");
   const layerc::platform::ProfileFileMutation traversal = {
-      .target = roots.config_profiles / ".." / "escape.json",
-      .contents = owned_bytes("x")};
-  expect(!layerc::platform::commit_profile_transaction(
-             roots, std::span(&traversal, 1)),
+      .target = roots.config_profiles / ".." / "escape.json", .contents = owned_bytes("x")};
+  expect(!layerc::platform::commit_profile_transaction(roots, std::span(&traversal, 1)),
          "transaction traversal should be rejected");
 
   const auto symlink_parent = roots.data_profiles / "linked";
   std::error_code error;
   std::filesystem::create_directory(temporary.path() / "outside-data", error);
-  std::filesystem::create_directory_symlink(temporary.path() / "outside-data",
-                                            symlink_parent, error);
-  const layerc::platform::ProfileFileMutation escaped = {
-      .target = symlink_parent / "asset.bin", .contents = owned_bytes("x")};
-  expect(!error && !layerc::platform::commit_profile_transaction(
-                       roots, std::span(&escaped, 1)),
+  std::filesystem::create_directory_symlink(temporary.path() / "outside-data", symlink_parent,
+                                            error);
+  const layerc::platform::ProfileFileMutation escaped = {.target = symlink_parent / "asset.bin",
+                                                         .contents = owned_bytes("x")};
+  expect(!error && !layerc::platform::commit_profile_transaction(roots, std::span(&escaped, 1)),
          "transaction symlink escape should be rejected");
 
   const auto target = roots.config_profiles / "locked.json";
-  const layerc::platform::ProfileFileMutation mutation = {
-      .target = target, .contents = owned_bytes("new")};
+  const layerc::platform::ProfileFileMutation mutation = {.target = target,
+                                                          .contents = owned_bytes("new")};
   const auto lock_path = roots.store / "lock";
   const int lock = ::open(lock_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-  expect(lock >= 0 && ::flock(lock, LOCK_EX | LOCK_NB) == 0,
-         "test should acquire the store lock");
-  expect(layerc::platform::commit_profile_transaction(roots,
-                                                      std::span(&mutation, 1))
-                 .failure == layerc::platform::ProfileWriteError::lock_busy,
+  expect(lock >= 0 && ::flock(lock, LOCK_EX | LOCK_NB) == 0, "test should acquire the store lock");
+  expect(layerc::platform::commit_profile_transaction(roots, std::span(&mutation, 1)).failure ==
+             layerc::platform::ProfileWriteError::lock_busy,
          "a second writer should not bypass the store lock");
   if (lock >= 0) {
     (void)::flock(lock, LOCK_UN);
@@ -286,26 +261,22 @@ void test_corrupt_journal_self_heals() {
   expect(layerc::platform::recover_profile_transactions(roots).ok(),
          "recovery should survive an unparseable journal");
   bool quarantined{};
-  for (std::filesystem::directory_iterator iterator(roots.store /
-                                                     "transactions"),
-       end;
+  for (std::filesystem::directory_iterator iterator(roots.store / "transactions"), end;
        iterator != end; ++iterator)
-    quarantined = quarantined ||
-                  iterator->path().filename().string().find(".corrupt-") !=
-                      std::string::npos;
+    quarantined =
+        quarantined || iterator->path().filename().string().find(".corrupt-") != std::string::npos;
   expect(quarantined, "unparseable journals should be quarantined, not "
-                       "deleted, preserving the only record of the "
-                       "half-published transaction");
+                      "deleted, preserving the only record of the "
+                      "half-published transaction");
   expect(!std::filesystem::exists(transaction),
          "the original corrupt directory should be renamed aside");
   expect(layerc::platform::recover_profile_transactions(roots).ok(),
          "a second recovery should leave quarantined evidence alone");
 
   const auto target = roots.config_profiles / "recovered.json";
-  const layerc::platform::ProfileFileMutation mutation = {
-      .target = target, .contents = owned_bytes("committed")};
-  expect(layerc::platform::commit_profile_transaction(roots,
-                                                       std::span(&mutation, 1)) &&
+  const layerc::platform::ProfileFileMutation mutation = {.target = target,
+                                                          .contents = owned_bytes("committed")};
+  expect(layerc::platform::commit_profile_transaction(roots, std::span(&mutation, 1)) &&
              read_file(target) == "committed",
          "a later transaction should commit after corrupt recovery");
 }
@@ -319,8 +290,7 @@ void test_precreated_stage_symlink_is_rejected() {
   std::error_code error;
   std::filesystem::create_symlink(victim, stage, error);
   const auto replacement = owned_bytes("replaced");
-  expect(!error &&
-             !layerc::platform::create_durable_file(stage, replacement) &&
+  expect(!error && !layerc::platform::create_durable_file(stage, replacement) &&
              read_file(victim) == "untouched",
          "durable create should reject a precreated stage symlink");
 }
@@ -344,28 +314,21 @@ void test_concurrent_create_only_has_one_winner() {
       if (::read(gate[0], &token, 1) != 1) _exit(2);
       ::close(gate[0]);
       const layerc::platform::ProfileFileMutation mutation = {
-          .target = target,
-          .contents = owned_bytes(contents[index]),
-          .must_be_absent = true};
-      _exit(layerc::platform::commit_profile_transaction(
-                roots, std::span(&mutation, 1))
-                ? 0
-                : 1);
+          .target = target, .contents = owned_bytes(contents[index]), .must_be_absent = true};
+      _exit(layerc::platform::commit_profile_transaction(roots, std::span(&mutation, 1)) ? 0 : 1);
     }
   }
   ::close(gate[0]);
   const char tokens[] = {'a', 'b'};
-  const bool started = ::write(gate[1], tokens, sizeof(tokens)) ==
-                       static_cast<ssize_t>(sizeof(tokens));
+  const bool started =
+      ::write(gate[1], tokens, sizeof(tokens)) == static_cast<ssize_t>(sizeof(tokens));
   ::close(gate[1]);
 
   std::array<int, 2> statuses{};
   bool waited = started;
   for (std::size_t index{}; index < children.size(); ++index)
     waited = children[index] > 0 &&
-             ::waitpid(children[index], &statuses[index], 0) ==
-                 children[index] &&
-             waited;
+             ::waitpid(children[index], &statuses[index], 0) == children[index] && waited;
 
   std::size_t winners{};
   std::optional<std::size_t> winner;
@@ -375,8 +338,7 @@ void test_concurrent_create_only_has_one_winner() {
       winner = index;
     }
   }
-  expect(waited && winners == 1 && winner.has_value() &&
-             read_file(target) == contents[*winner],
+  expect(waited && winners == 1 && winner.has_value() && read_file(target) == contents[*winner],
          "concurrent create-only writers should preserve exactly one winner");
 }
 
@@ -390,23 +352,20 @@ void test_cross_root_publish_and_recovery() {
   const auto visual = roots.data_profiles / "game" / "visual.json";
   const auto automation = roots.data_profiles / "game" / "automation.json";
   const std::array mutations{
-      layerc::platform::ProfileFileMutation{
-          .target = profile, .contents = owned_bytes("new-profile")},
-      layerc::platform::ProfileFileMutation{
-          .target = visual, .contents = owned_bytes("new-visual")},
-      layerc::platform::ProfileFileMutation{
-          .target = automation, .contents = owned_bytes("new-automation")},
+      layerc::platform::ProfileFileMutation{.target = profile,
+                                            .contents = owned_bytes("new-profile")},
+      layerc::platform::ProfileFileMutation{.target = visual,
+                                            .contents = owned_bytes("new-visual")},
+      layerc::platform::ProfileFileMutation{.target = automation,
+                                            .contents = owned_bytes("new-automation")},
   };
 
-  for (std::size_t publish_count = 1; publish_count <= mutations.size();
-       ++publish_count) {
-    expect(write_file(profile, "old-profile") &&
-               write_file(visual, "old-visual") &&
+  for (std::size_t publish_count = 1; publish_count <= mutations.size(); ++publish_count) {
+    expect(write_file(profile, "old-profile") && write_file(visual, "old-visual") &&
                write_file(automation, "old-automation"),
            "baseline files should be reset");
-    expect(!layerc::platform::linux_testing::
-               commit_profile_transaction_fail_after_publish(
-                   roots, mutations, publish_count),
+    expect(!layerc::platform::linux_testing::commit_profile_transaction_fail_after_publish(
+               roots, mutations, publish_count),
            "fault injection should interrupt the transaction");
     expect(std::filesystem::exists(roots.store / "transactions"),
            "faulted transactions should retain a data-root journal");
@@ -420,8 +379,7 @@ void test_cross_root_publish_and_recovery() {
 
     expect(layerc::platform::recover_profile_transactions(roots).ok(),
            "faulted cross-root transaction should recover");
-    expect(read_file(profile) == "old-profile" &&
-               read_file(visual) == "old-visual" &&
+    expect(read_file(profile) == "old-profile" && read_file(visual) == "old-visual" &&
                read_file(automation) == "old-automation",
            "recovery should restore the complete prior profile");
     expect(!std::filesystem::exists(roots.store / "transactions"),
@@ -430,8 +388,7 @@ void test_cross_root_publish_and_recovery() {
 
   expect(layerc::platform::commit_profile_transaction(roots, mutations).ok(),
          "cross-root transaction should commit");
-  expect(read_file(profile) == "new-profile" &&
-             read_file(visual) == "new-visual" &&
+  expect(read_file(profile) == "new-profile" && read_file(visual) == "new-visual" &&
              read_file(automation) == "new-automation",
          "successful transaction should publish data first and profile last");
 }
@@ -442,8 +399,8 @@ void test_directory_durability_failures() {
   expect(layerc::platform::ensure_profile_store_roots(roots),
          "durability fixture roots should be created");
   const auto target = roots.config_profiles / "durable.json";
-  const layerc::platform::ProfileFileMutation mutation{
-      .target = target, .contents = owned_bytes("new")};
+  const layerc::platform::ProfileFileMutation mutation{.target = target,
+                                                       .contents = owned_bytes("new")};
   fault_target = target;
   fault_ancestor = roots.store.parent_path();
   const auto inject = [](const DirectoryFault fault, const int remaining = -1) {
@@ -452,12 +409,12 @@ void test_directory_durability_failures() {
     injected_failures = 0;
   };
 
-  for (const auto fault : {DirectoryFault::backup, DirectoryFault::transactions,
-                           DirectoryFault::ancestor}) {
+  for (const auto fault :
+       {DirectoryFault::backup, DirectoryFault::transactions, DirectoryFault::ancestor}) {
     expect(write_file(target, "old"), "reset pre-publication fixture");
     inject(fault);
-    const bool committed = layerc::platform::commit_profile_transaction(
-        roots, std::span{&mutation, 1}).ok();
+    const bool committed =
+        layerc::platform::commit_profile_transaction(roots, std::span{&mutation, 1}).ok();
     directory_fault = DirectoryFault::none;
     expect(!committed && injected_failures > 0 && read_file(target) == "old",
            "a failed backup or ancestor barrier prevents target publication");
@@ -467,20 +424,19 @@ void test_directory_durability_failures() {
 
   expect(write_file(target, "old"), "reset publication fixture");
   inject(DirectoryFault::target);
-  const bool committed = layerc::platform::commit_profile_transaction(
-      roots, std::span{&mutation, 1}).ok();
+  const bool committed =
+      layerc::platform::commit_profile_transaction(roots, std::span{&mutation, 1}).ok();
   directory_fault = DirectoryFault::none;
   expect(!committed && injected_failures >= 2 && read_file(target) == "new" &&
              std::filesystem::exists(roots.store / "transactions"),
          "persistent publication fsync failure reports failure and retains evidence");
-  expect(layerc::platform::recover_profile_transactions(roots) &&
-             read_file(target) == "old" &&
+  expect(layerc::platform::recover_profile_transactions(roots) && read_file(target) == "old" &&
              layerc::platform::recover_profile_transactions(roots),
          "unacknowledged publication recovers the old document idempotently");
 
   inject(DirectoryFault::target, 1);
-  const bool retried = layerc::platform::commit_profile_transaction(
-      roots, std::span{&mutation, 1}).ok();
+  const bool retried =
+      layerc::platform::commit_profile_transaction(roots, std::span{&mutation, 1}).ok();
   directory_fault = DirectoryFault::none;
   expect(retried && injected_failures == 1 && read_file(target) == "new" &&
              !std::filesystem::exists(roots.store / "transactions"),
@@ -488,8 +444,8 @@ void test_directory_durability_failures() {
 
   expect(write_file(target, "old"), "reset commit-marker fixture");
   inject(DirectoryFault::commit);
-  const bool marker_confirmed = layerc::platform::commit_profile_transaction(
-      roots, std::span{&mutation, 1}).ok();
+  const bool marker_confirmed =
+      layerc::platform::commit_profile_transaction(roots, std::span{&mutation, 1}).ok();
   expect(!marker_confirmed && injected_failures > 0 &&
              std::filesystem::exists(roots.store / "transactions"),
          "an unconfirmed commit marker retains evidence");
@@ -497,8 +453,7 @@ void test_directory_durability_failures() {
              std::filesystem::exists(roots.store / "transactions"),
          "recovery also retains evidence while the commit flush keeps failing");
   directory_fault = DirectoryFault::none;
-  expect(layerc::platform::recover_profile_transactions(roots) &&
-             read_file(target) == "new" &&
+  expect(layerc::platform::recover_profile_transactions(roots) && read_file(target) == "new" &&
              layerc::platform::recover_profile_transactions(roots),
          "confirmed committed recovery keeps new bytes and is idempotent");
 }
@@ -510,25 +465,21 @@ void test_directory_durability_failures() {
 extern "C" int __real_fsync(int descriptor);
 extern "C" int __wrap_fsync(const int descriptor) {
   if (directory_fault != DirectoryFault::none && failures_remaining != 0) {
-    struct stat status {};
+    struct stat status{};
     if (::fstat(descriptor, &status) == 0 && S_ISDIR(status.st_mode)) {
       std::array<char, 4096> buffer{};
       const auto fd_path = "/proc/self/fd/" + std::to_string(descriptor);
-      const auto length = ::readlink(fd_path.c_str(), buffer.data(),
-                                     buffer.size() - 1);
+      const auto length = ::readlink(fd_path.c_str(), buffer.data(), buffer.size() - 1);
       if (length > 0) {
         const std::filesystem::path directory{
             std::string(buffer.data(), static_cast<std::size_t>(length))};
         std::error_code error;
         const bool fail =
-            (directory_fault == DirectoryFault::backup &&
-             directory.filename() == "backup") ||
+            (directory_fault == DirectoryFault::backup && directory.filename() == "backup") ||
             (directory_fault == DirectoryFault::transactions &&
              directory.filename() == "transactions") ||
-            (directory_fault == DirectoryFault::ancestor &&
-             directory == fault_ancestor) ||
-            (directory_fault == DirectoryFault::target &&
-             directory == fault_target.parent_path() &&
+            (directory_fault == DirectoryFault::ancestor && directory == fault_ancestor) ||
+            (directory_fault == DirectoryFault::target && directory == fault_target.parent_path() &&
              read_file(fault_target) == "new") ||
             (directory_fault == DirectoryFault::commit &&
              std::filesystem::exists(directory / "committed", error));
@@ -562,8 +513,7 @@ void test_profile_path_avoids_sanitized_collisions() {
              write_file(profiles / "evil-2.json", "not json"),
          "sanitized-collision fixtures should be written");
   const auto scan = layerc::platform::scan_profile_directory(profiles);
-  expect(scan.error.empty() &&
-             scan.path_for(profiles, "../evil") == profiles / "Evil.json" &&
+  expect(scan.error.empty() && scan.path_for(profiles, "../evil") == profiles / "Evil.json" &&
              scan.path_for(profiles, "evil") == profiles / "evil-3.json" &&
              scan.path_for(profiles, "fresh") == profiles / "fresh.json",
          "store paths keep an id's own file and never reuse another file's "
@@ -583,7 +533,8 @@ int main() {
       {"test_xdg_roots_and_permissions", test_xdg_roots_and_permissions},
       {"test_bounded_file_read_statuses", test_bounded_file_read_statuses},
       {"test_profile_directory_scan_resolves_ids", test_profile_directory_scan_resolves_ids},
-      {"test_profile_path_avoids_sanitized_collisions", test_profile_path_avoids_sanitized_collisions},
+      {"test_profile_path_avoids_sanitized_collisions",
+       test_profile_path_avoids_sanitized_collisions},
       {"test_transaction_parameter_lifetimes", test_transaction_parameter_lifetimes},
       {"test_transaction_validation_and_locking", test_transaction_validation_and_locking},
       {"test_corrupt_journal_self_heals", test_corrupt_journal_self_heals},

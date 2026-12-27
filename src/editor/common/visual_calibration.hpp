@@ -30,8 +30,7 @@ struct CalibrationControls {
   CalibrationPredicate predicate{CalibrationPredicate::average_color};
   int tolerance{16};
   int threshold{128};
-  layerc::core::BrightnessComparison comparison{
-      layerc::core::BrightnessComparison::above};
+  layerc::core::BrightnessComparison comparison{layerc::core::BrightnessComparison::above};
   int minimum_percent{50};
   int confidence_percent{90};
   int scale_percent{5};
@@ -39,8 +38,7 @@ struct CalibrationControls {
   layerc::core::PixelRepeatPolicy repeat{layerc::core::PixelRepeatPolicy::edge};
   std::uint8_t sample_rate_hz{10};
   layerc::core::CaptureQuality quality{layerc::core::CaptureQuality::balanced};
-  layerc::core::VisualTriggerMode trigger_mode{
-      layerc::core::VisualTriggerMode::pixel_only};
+  layerc::core::VisualTriggerMode trigger_mode{layerc::core::VisualTriggerMode::pixel_only};
   bool keep_input{};
   int timeout_ms{500};
   layerc::core::CaptureUnavailablePolicy unavailable{
@@ -55,8 +53,8 @@ using layerc::core::template_from_selection;
 
 // Paints a round brush into the alpha mask at normalized image coordinates:
 // opaque restores pixels, transparent excludes them from matching.
-[[nodiscard]] bool paint_template_mask(layerc::core::TemplateImage &image,
-                                       double x, double y, bool opaque);
+[[nodiscard]] bool paint_template_mask(layerc::core::TemplateImage &image, double x, double y,
+                                       bool opaque);
 
 class CalibrationModel final {
 public:
@@ -66,22 +64,15 @@ public:
   open(const layerc::core::GameProfile &profile, std::string_view cooldown_id,
        const std::optional<layerc::core::VisualProfile> &existing);
 
-  [[nodiscard]] const layerc::core::GameProfile &profile() const noexcept {
-    return profile_;
-  }
-  [[nodiscard]] const layerc::core::VisualTrigger &trigger() const noexcept {
-    return trigger_;
-  }
+  [[nodiscard]] const layerc::core::GameProfile &profile() const noexcept { return profile_; }
+  [[nodiscard]] const layerc::core::VisualTrigger &trigger() const noexcept { return trigger_; }
   [[nodiscard]] const layerc::core::NormalizedRegion &selection() const noexcept {
     return selection_;
   }
-  [[nodiscard]] const std::vector<layerc::core::TemplateReference> &
-  references() const noexcept {
+  [[nodiscard]] const std::vector<layerc::core::TemplateReference> &references() const noexcept {
     return template_state_.references;
   }
-  [[nodiscard]] std::uint32_t target_color() const noexcept {
-    return target_color_;
-  }
+  [[nodiscard]] std::uint32_t target_color() const noexcept { return target_color_; }
   // The controls that reproduce the seeded assignment.
   [[nodiscard]] const CalibrationControls &initial_controls() const noexcept {
     return initial_controls_;
@@ -91,11 +82,9 @@ public:
   void set_target_color(std::uint32_t color) noexcept { target_color_ = color; }
   // The average color inside the selection, or nullopt with no pixels.
   [[nodiscard]] std::optional<std::uint32_t>
-  sample_color(layerc::core::PixelFrameView frame,
-               layerc::core::CaptureQuality quality) const;
+  sample_color(layerc::core::PixelFrameView frame, layerc::core::CaptureQuality quality) const;
 
-  [[nodiscard]] layerc::core::PixelRule
-  pixel_rule(const CalibrationControls &controls) const;
+  [[nodiscard]] layerc::core::PixelRule pixel_rule(const CalibrationControls &controls) const;
   [[nodiscard]] layerc::core::TemplateState
   template_state(const CalibrationControls &controls) const;
 
@@ -103,8 +92,7 @@ public:
   [[nodiscard]] bool add_reference(const layerc::core::TemplateReference &reference);
   // Replaces the newest reference after its mask changed; false when that
   // duplicates an earlier one.
-  [[nodiscard]] bool
-  replace_last_reference(const layerc::core::TemplateReference &reference);
+  [[nodiscard]] bool replace_last_reference(const layerc::core::TemplateReference &reference);
   void clear_references() noexcept { template_state_.references.clear(); }
 
   // The one-observation, one-trigger result for the selected cooldown, or

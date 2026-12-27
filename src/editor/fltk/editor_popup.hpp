@@ -33,6 +33,7 @@ class EditorMenuReasons : public a11y::MenuItemDescriptions {
 public:
   void set_item_description(const void *action, std::string_view reason);
   [[nodiscard]] std::string_view menu_item_description(int index) const override;
+
 private:
   std::unordered_map<const void *, std::string> reasons_;
 };
@@ -45,8 +46,10 @@ public:
   void leave_keyboard_mode(bool restore_focus);
   [[nodiscard]] bool handle_keyboard_mode(int key, int modifiers);
   int handle(int event) override;
+
 protected:
   void draw() override;
+
 private:
   int hot_title_{-1};
   int keyboard_title_{-1};

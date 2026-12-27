@@ -42,12 +42,12 @@ constexpr double kNoScroll = -1.0;
 #ifdef UIA_ScrollPatternNoScroll
 static_assert(kNoScroll == UIA_ScrollPatternNoScroll);
 #endif
-using layerc::test::expect;
 using layerc::editor::a11y::FltkTree;
 using layerc::editor::a11y::PopupMenus;
 using layerc::editor::a11y::set_popup_menus;
 using layerc::editor::a11y::uia::Adaptor;
 using layerc::editor::accessibility::set_accessible_name;
+using layerc::test::expect;
 using layerc::test::uia::Apartment;
 using layerc::test::uia::Client;
 using layerc::test::uia::find;
@@ -70,7 +70,8 @@ public:
       *result = static_cast<IUIAutomationPropertyChangedEventHandler *>(this);
     else if (IsEqualIID(iid, IID_IUIAutomationEventHandler))
       *result = static_cast<IUIAutomationEventHandler *>(this);
-    else return E_NOINTERFACE;
+    else
+      return E_NOINTERFACE;
     AddRef();
     return S_OK;
   }
@@ -80,8 +81,8 @@ public:
     if (remaining == 0) delete this;
     return remaining;
   }
-  HRESULT STDMETHODCALLTYPE HandlePropertyChangedEvent(IUIAutomationElement *sender,
-                                                       PROPERTYID id, VARIANT) override {
+  HRESULT STDMETHODCALLTYPE HandlePropertyChangedEvent(IUIAutomationElement *sender, PROPERTYID id,
+                                                       VARIANT) override {
     int process{};
     if (sender == nullptr || FAILED(sender->get_CurrentProcessId(&process)) ||
         static_cast<DWORD>(process) != GetCurrentProcessId())
@@ -115,6 +116,7 @@ public:
   mutable std::mutex mutex;
   std::vector<PROPERTYID> properties;
   std::vector<EVENTID> events;
+
 private:
   std::atomic<ULONG> references_{1};
 };
@@ -255,7 +257,8 @@ struct Fixture {
   }
   ~Fixture() { FakePopups::reset(); }
   // Runs fn on the FLTK thread: a client thread never touches widgets directly.
-  template <class Fn> void on_fltk(Fn fn) {
+  template <class Fn>
+  void on_fltk(Fn fn) {
     struct Task {
       Fn fn;
       std::atomic<bool> done{};
@@ -274,11 +277,13 @@ struct Fixture {
     if (task->done.load()) delete task;
   }
   void close_from_client() {
-    Fl::awake([](void *data) {
-      auto &self = *static_cast<Fixture *>(data);
-      self.window.hide();
-      self.closed.store(true);
-    }, this);
+    Fl::awake(
+        [](void *data) {
+          auto &self = *static_cast<Fixture *>(data);
+          self.window.hide();
+          self.closed.store(true);
+        },
+        this);
   }
 };
 
@@ -293,20 +298,21 @@ struct CloseOnExit {
 
 // Bounded polling: every action lands from FLTK's loop, so the test waits for the
 // published value it asked for instead of sleeping a fixed period.
-template <typename Done> bool wait(Done done, int milliseconds = 3000) {
+template <typename Done>
+bool wait(Done done, int milliseconds = 3000) {
   return layerc::test::uia::wait_for(done, milliseconds);
 }
 
-inline std::string text_of(const std::wstring &wide) {
-  return layerc::test::uia::ascii_of(wide);
-}
+inline std::string text_of(const std::wstring &wide) { return layerc::test::uia::ascii_of(wide); }
 
 // Subscribes for the property and event ids the pattern cases watch, and drops
 // every handler on the way out.
 struct Subscription {
   IUIAutomation *automation{};
   ::EventLog *log{};
-  ~Subscription() { if (automation != nullptr) automation->RemoveAllEventHandlers(); }
+  ~Subscription() {
+    if (automation != nullptr) automation->RemoveAllEventHandlers();
+  }
   bool add(IUIAutomationElement &root, const PROPERTYID *properties, int count) {
     SAFEARRAY *ids = SafeArrayCreateVector(VT_I4, 0, static_cast<ULONG>(count));
     if (ids == nullptr) return false;
@@ -317,12 +323,12 @@ struct Subscription {
         return false;
       }
     }
-    const auto subscribed = automation->AddPropertyChangedEventHandler(
-        &root, TreeScope_Descendants, nullptr, log, ids);
+    const auto subscribed =
+        automation->AddPropertyChangedEventHandler(&root, TreeScope_Descendants, nullptr, log, ids);
     SafeArrayDestroy(ids);
     if (!ok(subscribed, "subscribe property changes")) return false;
-    return ok(automation->AddAutomationEventHandler(UIA_SelectionItem_ElementSelectedEventId,
-                                                    &root, TreeScope_Descendants, nullptr, log),
+    return ok(automation->AddAutomationEventHandler(UIA_SelectionItem_ElementSelectedEventId, &root,
+                                                    TreeScope_Descendants, nullptr, log),
               "subscribe selection events");
   }
 };

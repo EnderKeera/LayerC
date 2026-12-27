@@ -43,32 +43,48 @@ public:
   static int compositor_version() noexcept { return std::min(6, wl_compositor_interface.version); }
   static int output_version() noexcept { return std::min(4, wl_output_interface.version); }
   using Announcements = std::vector<std::pair<std::string, int>>;
-  explicit Server(const InvalidGlobal invalid = InvalidGlobal::none, const Announcements &extra = {}) {
+  explicit Server(const InvalidGlobal invalid = InvalidGlobal::none,
+                  const Announcements &extra = {}) {
     int sockets[2]{-1, -1};
     if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets) != 0) return;
     display_ = wl_display_create();
-    if (!display_) { ::close(sockets[0]); ::close(sockets[1]); return; }
+    if (!display_) {
+      ::close(sockets[0]);
+      ::close(sockets[1]);
+      return;
+    }
     if (!wl_client_create(display_, sockets[0])) {
-      ::close(sockets[0]); ::close(sockets[1]); return;
+      ::close(sockets[0]);
+      ::close(sockets[1]);
+      return;
     }
     client_ = sockets[1];
     const auto bind = [](wl_client *client, void *, std::uint32_t version, std::uint32_t id) {
       (void)wl_resource_create(client, &wl_compositor_interface, static_cast<int>(version), id);
     };
-    auto *compositor = wl_global_create(display_, &wl_compositor_interface, compositor_version(), nullptr, bind);
+    auto *compositor =
+        wl_global_create(display_, &wl_compositor_interface, compositor_version(), nullptr, bind);
     output_ = wl_global_create(display_, &wl_output_interface, output_version(), nullptr, bind);
     static const wl_interface layer_shell{"zwlr_layer_shell_v1", 4, 0, nullptr, 0, nullptr};
-    static const wl_interface foreign_toplevel{"zwlr_foreign_toplevel_manager_v1", 3, 0, nullptr, 0, nullptr};
+    static const wl_interface foreign_toplevel{
+        "zwlr_foreign_toplevel_manager_v1", 3, 0, nullptr, 0, nullptr};
     auto *layer = wl_global_create(display_, &layer_shell, 4, nullptr, bind);
     auto *toplevel = wl_global_create(display_, &foreign_toplevel, 3, nullptr, bind);
-    if (!expect(compositor && output_ && layer && toplevel, "create supported-version fixture globals")) return;
+    if (!expect(compositor && output_ && layer && toplevel,
+                "create supported-version fixture globals"))
+      return;
     static const wl_interface empty{"", 1, 0, nullptr, 0, nullptr};
     static const wl_interface bad_utf8{"invalid-\xFF", 1, 0, nullptr, 0, nullptr};
     static const wl_interface zero{"invalid_zero", 1, 0, nullptr, 0, nullptr};
-    const auto *invalid_interface = invalid == InvalidGlobal::empty ? &empty :
-        invalid == InvalidGlobal::utf8 ? &bad_utf8 : invalid == InvalidGlobal::zero ? &zero : nullptr;
-    if (invalid_interface && !expect(wl_global_create(display_, invalid_interface,
-        invalid == InvalidGlobal::zero ? 0 : 1, nullptr, bind) != nullptr, "create malformed test announcement")) return;
+    const auto *invalid_interface = invalid == InvalidGlobal::empty  ? &empty
+                                    : invalid == InvalidGlobal::utf8 ? &bad_utf8
+                                    : invalid == InvalidGlobal::zero ? &zero
+                                                                     : nullptr;
+    if (invalid_interface &&
+        !expect(wl_global_create(display_, invalid_interface,
+                                 invalid == InvalidGlobal::zero ? 0 : 1, nullptr, bind) != nullptr,
+                "create malformed test announcement"))
+      return;
     // Extra announcements share one interface description per name, whose
     // version is the highest announced for it.
     std::map<std::string, int> highest;
@@ -81,7 +97,8 @@ public:
     }
     for (const auto &[name, version] : extra)
       if (!expect(wl_global_create(display_, described.at(name), version, nullptr, bind) != nullptr,
-                  "create extra test announcement")) return;
+                  "create extra test announcement"))
+        return;
     ready_ = true;
     thread_ = std::jthread([this](const std::stop_token stop) {
       while (!stop.stop_requested()) {
@@ -94,17 +111,24 @@ public:
       }
     });
   }
-  ~Server() { disconnect(); if (client_ >= 0) ::close(client_); }
+  ~Server() {
+    disconnect();
+    if (client_ >= 0) ::close(client_);
+  }
   [[nodiscard]] int take_fd() noexcept { return ready_ ? std::exchange(client_, -1) : -1; }
   void remove_output() noexcept { remove_output_ = true; }
   void disconnect() {
-    if (thread_.joinable()) { thread_.request_stop(); thread_.join(); }
+    if (thread_.joinable()) {
+      thread_.request_stop();
+      thread_.join();
+    }
     if (display_) {
       wl_display_destroy_clients(display_);
       wl_display_destroy(display_);
       display_ = nullptr;
     }
   }
+
 private:
   wl_display *display_{};
   wl_global *output_{};
@@ -116,7 +140,8 @@ private:
   std::jthread thread_;
 };
 
-template <class Predicate> bool eventually(Predicate predicate) {
+template <class Predicate>
+bool eventually(Predicate predicate) {
   const auto deadline = layerc::core::MonotonicClock::now() + std::chrono::seconds{2};
   do {
     if (predicate()) return true;
@@ -131,19 +156,32 @@ void registry_removal_and_loss() {
   if (!expect(fd >= 0, "create private Wayland server")) return;
   ScopedEnvironment socket("WAYLAND_SOCKET", std::to_string(fd));
   layerc::platform::WaylandConnection connection;
-  if (!expect(connection.open() && connection.status().connected, "connect and complete registry handshake")) return;
-  expect(connection.status().globals.at("wl_compositor") == static_cast<std::uint32_t>(Server::compositor_version()) &&
-         connection.status().globals.at("wl_output") == static_cast<std::uint32_t>(Server::output_version()),
+  if (!expect(connection.open() && connection.status().connected,
+              "connect and complete registry handshake"))
+    return;
+  expect(connection.status().globals.at("wl_compositor") ==
+                 static_cast<std::uint32_t>(Server::compositor_version()) &&
+             connection.status().globals.at("wl_output") ==
+                 static_cast<std::uint32_t>(Server::output_version()),
          "registry preserves advertised interface versions");
-  expect(!connection.has_pending_events() && !connection.dispatch(), "idle transport creates no polling work");
+  expect(!connection.has_pending_events() && !connection.dispatch(),
+         "idle transport creates no polling work");
   server.remove_output();
-  expect(eventually([&] { (void)connection.dispatch(); return !connection.status().globals.contains("wl_output"); }),
+  expect(eventually([&] {
+           (void)connection.dispatch();
+           return !connection.status().globals.contains("wl_output");
+         }),
          "global removal invalidates the registry snapshot");
   server.disconnect();
-  expect(eventually([&] { (void)connection.dispatch(); return !connection.status().connected; }) &&
-         connection.status().reason == "wayland_connection_lost" &&
-         connection.fd() == -1 && !connection.raw(), "peer loss closes transport with a visible stable reason");
-  expect(!connection.has_pending_events() && !connection.dispatch(), "connection loss is terminal without retry polling");
+  expect(eventually([&] {
+           (void)connection.dispatch();
+           return !connection.status().connected;
+         }) &&
+             connection.status().reason == "wayland_connection_lost" && connection.fd() == -1 &&
+             !connection.raw(),
+         "peer loss closes transport with a visible stable reason");
+  expect(!connection.has_pending_events() && !connection.dispatch(),
+         "connection loss is terminal without retry polling");
 }
 void malformed_registry_does_not_poison_status() {
   for (const auto invalid : {Server::InvalidGlobal::empty, Server::InvalidGlobal::utf8}) {
@@ -153,7 +191,7 @@ void malformed_registry_does_not_poison_status() {
     ScopedEnvironment socket("WAYLAND_SOCKET", std::to_string(fd));
     layerc::platform::WaylandConnection connection;
     expect(!connection.open() && connection.status().reason == "wayland_invalid_global" &&
-           connection.status().globals.empty() && !connection.raw(),
+               connection.status().globals.empty() && !connection.raw(),
            "malformed announcement rejects and releases its connection");
     layerc::runtime::RuntimeDiagnostics diagnostics;
     diagnostics.linux_extension.emplace();
@@ -183,19 +221,20 @@ void registry_bounds_are_explicit() {
   {
     const auto connection = open(repeated);
     expect(connection->status().connected && connection->status().reason.empty() &&
-           connection->status().globals.contains("layerc_test_repeated") &&
-           connection->status().globals.at("layerc_test_repeated") == 9,
+               connection->status().globals.contains("layerc_test_repeated") &&
+               connection->status().globals.at("layerc_test_repeated") == 9,
            "many instances of one interface keep the highest late version");
   }
   Server::Announcements distinct;
-  for (int index = 0; index < 129; ++index) distinct.emplace_back("layerc_test_" + std::to_string(index), 1);
+  for (int index = 0; index < 129; ++index)
+    distinct.emplace_back("layerc_test_" + std::to_string(index), 1);
   const Server::Announcements instances(1100, {"layerc_test_repeated", 1});
   const std::array<const Server::Announcements *, 2> overflowing{&distinct, &instances};
   for (const auto *extra : overflowing) {
     const auto connection = open(*extra);
     expect(!connection->status().connected &&
-           connection->status().reason == "wayland_too_many_globals" &&
-           connection->status().globals.empty() && !connection->raw(),
+               connection->status().reason == "wayland_too_many_globals" &&
+               connection->status().globals.empty() && !connection->raw(),
            "exceeding a registry bound is a visible fault, not a truncated snapshot");
   }
 }
@@ -204,17 +243,19 @@ void malformed_wire_announcement(const bool send_sync) {
   // malformed event over a private raw protocol peer instead.
   std::array<int, 2> sockets{-1, -1};
   if (!expect(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets.data()) == 0,
-              "create private zero-version peer")) return;
+              "create private zero-version peer"))
+    return;
   const auto child = ::fork();
   if (child == 0) {
     ::close(sockets[0]);
     ::alarm(3); // Even an unexpectedly stalled client cannot strand waitpid.
     std::array<std::uint32_t, 6> requests{};
     if (::recv(sockets[1], requests.data(), sizeof(requests), MSG_WAITALL) !=
-        static_cast<ssize_t>(sizeof(requests))) ::_exit(1);
+        static_cast<ssize_t>(sizeof(requests)))
+      ::_exit(1);
     std::array<std::uint32_t, 12> reply{};
     reply[0] = requests[2]; // registry id from get_registry
-    reply[1] = 36u << 16u; // global event: header, id, string and version
+    reply[1] = 36u << 16u;  // global event: header, id, string and version
     reply[2] = 1;
     reply[3] = sizeof("invalid_zero");
     std::memcpy(reply.data() + 4, "invalid_zero", sizeof("invalid_zero"));
@@ -230,7 +271,8 @@ void malformed_wire_announcement(const bool send_sync) {
     const auto deadline = layerc::core::MonotonicClock::now() + std::chrono::seconds{2};
     for (;;) {
       const auto remaining = std::chrono::duration_cast<layerc::core::Milliseconds>(
-          deadline - layerc::core::MonotonicClock::now()).count();
+                                 deadline - layerc::core::MonotonicClock::now())
+                                 .count();
       if (remaining <= 0) ::_exit(2);
       pollfd watch{sockets[1], POLLIN, 0};
       const int ready = ::poll(&watch, 1, static_cast<int>(remaining));
@@ -244,14 +286,17 @@ void malformed_wire_announcement(const bool send_sync) {
     }
   }
   ::close(sockets[1]);
-  if (!expect(child > 0, "fork disposable malformed protocol peer")) { ::close(sockets[0]); return; }
+  if (!expect(child > 0, "fork disposable malformed protocol peer")) {
+    ::close(sockets[0]);
+    return;
+  }
   ScopedEnvironment socket("WAYLAND_SOCKET", std::to_string(sockets[0]));
   layerc::platform::WaylandConnection connection;
   const auto start = layerc::core::MonotonicClock::now();
   expect(!connection.open(layerc::core::Milliseconds{1000}) &&
-         connection.status().reason == "wayland_invalid_global" &&
-         connection.status().globals.empty() && !connection.raw() &&
-         layerc::core::MonotonicClock::now() - start < std::chrono::milliseconds{900},
+             connection.status().reason == "wayland_invalid_global" &&
+             connection.status().globals.empty() && !connection.raw() &&
+             layerc::core::MonotonicClock::now() - start < std::chrono::milliseconds{900},
          "malformed registry rejects immediately, with or without a sync reply");
   int status{};
   expect(::waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0,
@@ -276,8 +321,9 @@ void seam_connection_lifecycle() {
   adapters.start(loop, status, diagnostics);
   adapters.refresh({}, true, kernel, status, diagnostics);
   expect(status.display && status.display->session == layerc::runtime::DisplaySession::wayland &&
-         status.display->compositor == layerc::runtime::DisplayCompositor::wlroots &&
-         !loop.poll_once(0).any(), "seam detects paired wlroots globals and the idle connection does not wake");
+             status.display->compositor == layerc::runtime::DisplayCompositor::wlroots &&
+             !loop.poll_once(0).any(),
+         "seam detects paired wlroots globals and the idle connection does not wake");
   // Without the native lane the provider is not built; with it, this fake
   // registry advertises layer-shell but no wl_shm, so it stays unavailable.
   const auto &overlay = status.display->providers.overlay;
@@ -288,10 +334,12 @@ void seam_connection_lifecycle() {
          "no native overlay is claimed without every required global");
   server.disconnect();
   expect(eventually([&] {
-    const auto result = adapters.dispatch({});
-    if (result.windows_changed) adapters.refresh({}, false, kernel, status, diagnostics);
-    return status.display && status.display->session == layerc::runtime::DisplaySession::none;
-  }), "explicit Wayland loses its session rather than switching to another backend");
+           const auto result = adapters.dispatch({});
+           if (result.windows_changed) adapters.refresh({}, false, kernel, status, diagnostics);
+           return status.display &&
+                  status.display->session == layerc::runtime::DisplaySession::none;
+         }),
+         "explicit Wayland loses its session rather than switching to another backend");
   expect(!loop.poll_once(0).any() && !adapters.has_pending_events(),
          "lost fd is unregistered before blocking with no stale-ready busy loop");
   kernel.quiesce();
@@ -312,32 +360,37 @@ void forced_loss_drains_xwayland_queue() {
   adapters.start(loop, status, diagnostics);
   adapters.refresh({}, true, kernel, status, diagnostics);
   if (!expect(status.x11.connected && status.display &&
-              status.display->session == layerc::runtime::DisplaySession::wayland,
+                  status.display->session == layerc::runtime::DisplaySession::wayland,
               "forced Wayland has a degraded XWayland connection")) {
-    kernel.quiesce(); return;
+    kernel.quiesce();
+    return;
   }
   server.disconnect();
   expect(eventually([&] {
-    (void)loop.poll_once(0);
-    const auto result = adapters.dispatch(loop.ready_fds());
-    if (result.windows_changed) adapters.refresh({}, false, kernel, status, diagnostics);
-    return status.display->session == layerc::runtime::DisplaySession::none;
-  }), "Wayland loss never selects the live X11 session under an explicit override");
+           (void)loop.poll_once(0);
+           const auto result = adapters.dispatch(loop.ready_fds());
+           if (result.windows_changed) adapters.refresh({}, false, kernel, status, diagnostics);
+           return status.display->session == layerc::runtime::DisplaySession::none;
+         }),
+         "Wayland loss never selects the live X11 session under an explicit override");
 
   std::string error;
   auto writer = layerc::platform::X11Display::open(error);
-  if (!expect(writer.has_value(), "open disposable X11 property writer")) { kernel.quiesce(); return; }
+  if (!expect(writer.has_value(), "open disposable X11 property writer")) {
+    kernel.quiesce();
+    return;
+  }
   auto *raw = writer->raw();
   const auto property = XInternAtom(raw, "_LAYERC_TEST_LOSS_QUEUE", False);
   const unsigned long value = 1;
-  XChangeProperty(raw, static_cast<::Window>(writer->root()), property, XA_CARDINAL,
-                  32, PropModeReplace, reinterpret_cast<const unsigned char *>(&value), 1);
+  XChangeProperty(raw, static_cast<::Window>(writer->root()), property, XA_CARDINAL, 32,
+                  PropModeReplace, reinterpret_cast<const unsigned char *>(&value), 1);
   XSync(raw, False);
   expect(eventually([&] { return adapters.has_pending_events(); }),
          "root event is buffered even though the selected session is now headless");
   (void)adapters.dispatch_pending();
   expect(!adapters.has_pending_events() && !loop.poll_once(0).any() &&
-         adapters.session_count() == 0,
+             adapters.session_count() == 0,
          "unselected XWayland is drained without retaining sessions or busy-loop work");
   XDeleteProperty(raw, static_cast<::Window>(writer->root()), property);
   XSync(raw, False);

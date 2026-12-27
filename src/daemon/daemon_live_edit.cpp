@@ -16,8 +16,8 @@ layerc::runtime::ServiceReconcileResult
 LiveEditHost::reconcile(const layerc::runtime::CapabilityDemand &) {
   if (channel_ == nullptr) {
     channel_ = std::make_unique<layerc::platform::NamedPipeEditorDaemonChannel>(
-        layerc::platform::NamedPipeEditorDaemonChannel::Role::server,
-        pipe_name_, expected_editor_process_id_);
+        layerc::platform::NamedPipeEditorDaemonChannel::Role::server, pipe_name_,
+        expected_editor_process_id_);
     if (!channel_->last_error().empty()) {
       const auto reason = layerc::platform::wide_to_utf8(channel_->last_error());
       channel_.reset();
@@ -43,26 +43,21 @@ layerc::runtime::RuntimeResourceStats LiveEditHost::resources() const noexcept {
   layerc::runtime::RuntimeResourceStats result{
       .handles = channel_ != nullptr ? channel_->resource_handle_count() : 0U};
   if (session_ != nullptr)
-    result += {
-        .windows = static_cast<std::uint32_t>(session_->overlays.window_count()),
-        .objects = static_cast<std::uint32_t>(session_->overlays.object_count())};
+    result += {.windows = static_cast<std::uint32_t>(session_->overlays.window_count()),
+               .objects = static_cast<std::uint32_t>(session_->overlays.object_count())};
   return result;
 }
 
-bool LiveEditHost::send_authenticated(
-    const layerc::core::LiveMessage &message) {
-  return authenticated_ && channel_ != nullptr && channel_->connected() &&
-         channel_->send(message);
+bool LiveEditHost::send_authenticated(const layerc::core::LiveMessage &message) {
+  return authenticated_ && channel_ != nullptr && channel_->connected() && channel_->send(message);
 }
 
 void LiveEditHost::set_capture_exclusion(const bool enabled) {
-  if (session_ != nullptr)
-    session_->overlays.set_capture_exclusion(enabled);
+  if (session_ != nullptr) session_->overlays.set_capture_exclusion(enabled);
 }
 
 void LiveEditHost::send_reply(const layerc::core::LiveMessageType type,
-                                const layerc::core::LiveMessage &request,
-                                std::string text) {
+                              const layerc::core::LiveMessage &request, std::string text) {
   const layerc::core::LiveMessage reply{.type = type,
                                         .revision = request.revision,
                                         .edit_session = request.edit_session,
@@ -73,8 +68,7 @@ void LiveEditHost::send_reply(const layerc::core::LiveMessageType type,
 }
 
 void LiveEditHost::poll() {
-  if (stopped_ || channel_ == nullptr)
-    return;
+  if (stopped_ || channel_ == nullptr) return;
   auto results = channel_->poll();
   const bool connection_changed = channel_->take_connection_changed();
   if (connection_changed) {
@@ -84,19 +78,16 @@ void LiveEditHost::poll() {
   }
 
   for (auto &result : results) {
-    if (const auto *error =
-            std::get_if<layerc::core::LiveProtocolError>(&result)) {
+    if (const auto *error = std::get_if<layerc::core::LiveProtocolError>(&result)) {
       layerc::core::LiveMessage request;
-      send_reply(layerc::core::LiveMessageType::error, request,
-                      error->message);
+      send_reply(layerc::core::LiveMessageType::error, request, error->message);
       continue;
     }
     handle_message(std::get<layerc::core::LiveMessage>(result));
   }
 
-  if (session_ != nullptr &&
-      layerc::core::MonotonicClock::now() - session_->last_heartbeat >
-          layerc::core::live_edit_lease) {
+  if (session_ != nullptr && layerc::core::MonotonicClock::now() - session_->last_heartbeat >
+                                 layerc::core::live_edit_lease) {
     end_session("edit lease expired");
   }
   update_overlays();
@@ -113,11 +104,10 @@ void LiveEditHost::handle_message(const layerc::core::LiveMessage &message) {
     }
     authenticated_ = true;
     auto capabilities = layerc::core::package_identity("LayerD") +
-        ";live-profile,mirrored-drag,direct-drag,lease-v1,"
-        "visual-status-v1,diagnostics-v1,automation-trace-v1,";
+                        ";live-profile,mirrored-drag,direct-drag,lease-v1,"
+                        "visual-status-v1,diagnostics-v1,automation-trace-v1,";
     capabilities.append(layerc::core::live_release_proof_capability);
-    send_reply(LiveMessageType::acknowledgement, message,
-               std::move(capabilities));
+    send_reply(LiveMessageType::acknowledgement, message, std::move(capabilities));
     (void)channel_->send({
         .type = LiveMessageType::runtime_status,
         .text = layerc::platform::wide_to_utf8(captures_.status()),
@@ -130,34 +120,28 @@ void LiveEditHost::handle_message(const layerc::core::LiveMessage &message) {
   }
   if (message.type == LiveMessageType::diagnostics_request) {
     send_reply(LiveMessageType::diagnostics_reply, message,
-                    diagnostics_.runtime_diagnostics_json());
+               diagnostics_.runtime_diagnostics_json());
     return;
   }
   if (message.type == LiveMessageType::retry_visual) {
     captures_.retry();
     notifications_.reconcile_runtime_services();
-    send_reply(LiveMessageType::acknowledgement, message,
-                    "visual runtime retry requested");
+    send_reply(LiveMessageType::acknowledgement, message, "visual runtime retry requested");
     return;
   }
   if (message.type == LiveMessageType::automation_trace_subscribe ||
       message.type == LiveMessageType::automation_trace_unsubscribe) {
-    automation_.set_trace_subscribed(
-        message.type == LiveMessageType::automation_trace_subscribe);
+    automation_.set_trace_subscribed(message.type == LiveMessageType::automation_trace_subscribe);
     send_reply(LiveMessageType::acknowledgement, message,
-                    automation_.trace_subscribed()
-                        ? "automation trace subscribed"
-                        : "automation trace unsubscribed");
+               automation_.trace_subscribed() ? "automation trace subscribed"
+                                              : "automation trace unsubscribed");
     return;
   }
   if (message.type == LiveMessageType::retry_automation) {
-    const bool retried =
-        automation_.retry(message.profile_key, message.text);
-    send_reply(retried ? LiveMessageType::acknowledgement
-                            : LiveMessageType::error,
-                    message,
-                    retried ? "automation retry requested"
-                            : "matching automation session was not found");
+    const bool retried = automation_.retry(message.profile_key, message.text);
+    send_reply(retried ? LiveMessageType::acknowledgement : LiveMessageType::error, message,
+               retried ? "automation retry requested"
+                       : "matching automation session was not found");
     return;
   }
   if (message.type == LiveMessageType::committed_profile) {
@@ -175,15 +159,13 @@ void LiveEditHost::handle_message(const layerc::core::LiveMessage &message) {
     return;
   }
   session_->last_heartbeat = layerc::core::MonotonicClock::now();
-  if (layerc::core::revision_decision(message.revision,
-                                      session_->revision) ==
+  if (layerc::core::revision_decision(message.revision, session_->revision) ==
       layerc::core::RevisionDecision::stale) {
     send_reply(LiveMessageType::error, message, "stale edit revision");
     return;
   }
 
-  if (message.type == LiveMessageType::heartbeat)
-    return;
+  if (message.type == LiveMessageType::heartbeat) return;
   if (message.type == LiveMessageType::end_edit) {
     end_session("editor ended session");
     return;
@@ -192,8 +174,7 @@ void LiveEditHost::handle_message(const layerc::core::LiveMessage &message) {
     const auto parsed = layerc::core::parse_profile_json(message.profile_json);
     const auto *profile = std::get_if<layerc::core::GameProfile>(&parsed);
     if (profile == nullptr) {
-      send_reply(LiveMessageType::error, message,
-                      "live profile is invalid");
+      send_reply(LiveMessageType::error, message, "live profile is invalid");
       return;
     }
     session_->profile = *profile;
@@ -220,10 +201,9 @@ void LiveEditHost::handle_message(const layerc::core::LiveMessage &message) {
   }
   if (message.type == LiveMessageType::anchor_changed) {
     const auto panel =
-        std::ranges::find_if(session_->profile.panels,
-                             [&](const layerc::core::Panel &candidate) {
-                               return candidate.id == message.panel_id;
-                             });
+        std::ranges::find_if(session_->profile.panels, [&](const layerc::core::Panel &candidate) {
+          return candidate.id == message.panel_id;
+        });
     if (panel == session_->profile.panels.end()) {
       send_reply(LiveMessageType::error, message, "unknown panel id");
       return;
@@ -236,48 +216,38 @@ void LiveEditHost::handle_message(const layerc::core::LiveMessage &message) {
   }
 }
 
-void LiveEditHost::handle_committed_profile(
-    const layerc::core::LiveMessage &message) {
+void LiveEditHost::handle_committed_profile(const layerc::core::LiveMessage &message) {
   using layerc::core::LiveMessageType;
   const auto parsed = layerc::core::parse_profile_json(message.profile_json);
   const auto *profile = std::get_if<layerc::core::GameProfile>(&parsed);
   const auto &key = message.profile_key;
   if (profile == nullptr || key.empty()) {
-    send_reply(LiveMessageType::error, message,
-                    "committed profile is invalid");
+    send_reply(LiveMessageType::error, message, "committed profile is invalid");
     return;
   }
   const auto current = std::ranges::find_if(
-      sessions_.sources,
-      [&](const ProfileSource &source) { return source.key == key; });
+      sessions_.sources, [&](const ProfileSource &source) { return source.key == key; });
   if (current != sessions_.sources.end()) {
-    const auto decision = layerc::core::revision_decision(message.revision,
-                                                          current->revision);
+    const auto decision = layerc::core::revision_decision(message.revision, current->revision);
     const bool duplicate_match =
-        decision == layerc::core::RevisionDecision::duplicate &&
-        *profile == current->profile;
-    if (decision == layerc::core::RevisionDecision::stale ||
-        duplicate_match) {
+        decision == layerc::core::RevisionDecision::duplicate && *profile == current->profile;
+    if (decision == layerc::core::RevisionDecision::stale || duplicate_match) {
       if (*profile == current->profile) {
-        send_reply(LiveMessageType::acknowledgement, message,
-                        "profile already applied");
+        send_reply(LiveMessageType::acknowledgement, message, "profile already applied");
         return;
       }
-      send_reply(LiveMessageType::error, message,
-                      "stale committed profile revision");
+      send_reply(LiveMessageType::error, message, "stale committed profile revision");
       return;
     }
   }
   control_.apply_profile_update(key, *profile, message.revision);
-  if (session_ != nullptr &&
-      session_->source_key == key &&
+  if (session_ != nullptr && session_->source_key == key &&
       message.revision >= session_->revision) {
     session_->profile = *profile;
     session_->revision = message.revision;
     rebuild_overlays();
   }
-  send_reply(LiveMessageType::acknowledgement, message,
-                  "profile applied");
+  send_reply(LiveMessageType::acknowledgement, message, "profile applied");
 }
 
 void LiveEditHost::handle_begin_edit(const layerc::core::LiveMessage &message) {
@@ -285,27 +255,23 @@ void LiveEditHost::handle_begin_edit(const layerc::core::LiveMessage &message) {
   const auto parsed = layerc::core::parse_profile_json(message.profile_json);
   const auto *profile = std::get_if<layerc::core::GameProfile>(&parsed);
   const auto &source_key = message.profile_key;
-  const auto target = reinterpret_cast<HWND>(
-      static_cast<std::uintptr_t>(message.target_window));
+  const auto target = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(message.target_window));
   DWORD target_process_id{};
-  if (target != nullptr)
-    GetWindowThreadProcessId(target, &target_process_id);
+  if (target != nullptr) GetWindowThreadProcessId(target, &target_process_id);
   // Reject own/editor processes and invalid targets before opening a session.
-  if (profile == nullptr || message.edit_session == 0 || source_key.empty() ||
-      target == nullptr || !IsWindow(target) || IsIconic(target) ||
-      target_process_id == 0 || target_process_id == GetCurrentProcessId() ||
+  if (profile == nullptr || message.edit_session == 0 || source_key.empty() || target == nullptr ||
+      !IsWindow(target) || IsIconic(target) || target_process_id == 0 ||
+      target_process_id == GetCurrentProcessId() ||
       target_process_id == channel_->peer_process_id()) {
-    send_reply(LiveMessageType::error, message,
-                    "edit target or profile is invalid");
+    send_reply(LiveMessageType::error, message, "edit target or profile is invalid");
     return;
   }
   begin_session(message, *profile);
-  send_reply(LiveMessageType::acknowledgement, message,
-                  "edit session started");
+  send_reply(LiveMessageType::acknowledgement, message, "edit session started");
 }
 
 void LiveEditHost::begin_session(const layerc::core::LiveMessage &message,
-                                   layerc::core::GameProfile profile) {
+                                 layerc::core::GameProfile profile) {
   end_session();
   auto session = std::make_unique<EditSession>();
   session->id = message.edit_session;
@@ -313,8 +279,7 @@ void LiveEditHost::begin_session(const layerc::core::LiveMessage &message,
   session->source_key = message.profile_key;
   session->profile = std::move(profile);
   session->selected_panel = message.panel_id;
-  session->target = reinterpret_cast<HWND>(
-      static_cast<std::uintptr_t>(message.target_window));
+  session->target = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(message.target_window));
   session->last_heartbeat = layerc::core::MonotonicClock::now();
   session_ = std::move(session);
   rebuild_overlays();
@@ -323,8 +288,7 @@ void LiveEditHost::begin_session(const layerc::core::LiveMessage &message,
 }
 
 void LiveEditHost::rebuild_overlays() {
-  if (session_ == nullptr)
-    return;
+  if (session_ == nullptr) return;
   auto &session = *session_;
   session.preview_states.clear();
   session.preview_states.reserve(session.profile.cooldowns.size());
@@ -340,21 +304,18 @@ void LiveEditHost::rebuild_overlays() {
   const OverlayEditMode edit_mode{
       .direct_drag = session.direct_drag,
       .selected_panel = session.selected_panel,
-      .drag_callback = [this](const std::string_view id, const double x,
-                              const double y, const bool final) {
-        on_direct_anchor(id, x, y, final);
-      },
+      .drag_callback = [this](const std::string_view id, const double x, const double y,
+                              const bool final) { on_direct_anchor(id, x, y, final); },
       .direct_drag_lost = [this](std::string_view) { on_direct_drag_lost(); }};
   session.overlays.rebuild(session.profile, overlays_.capture_exclusion(), &edit_mode);
   update_overlays();
 }
 
 void LiveEditHost::update_overlays() {
-  if (session_ == nullptr)
-    return;
+  if (session_ == nullptr) return;
   auto &session = *session_;
-  if (session.target == nullptr || !IsWindow(session.target) ||
-      !IsWindowVisible(session.target) || IsIconic(session.target)) {
+  if (session.target == nullptr || !IsWindow(session.target) || !IsWindowVisible(session.target) ||
+      IsIconic(session.target)) {
     end_session("target closed or minimized");
     return;
   }
@@ -364,17 +325,14 @@ void LiveEditHost::update_overlays() {
   session.overlays.render_for(session.target, session.preview_states, now);
 }
 
-void LiveEditHost::on_direct_anchor(const std::string_view panel_id,
-                                 const double anchor_x, const double anchor_y,
-                                 const bool final) {
-  if (session_ == nullptr)
-    return;
-  const auto panel = std::ranges::find_if(
-      session_->profile.panels, [&](const layerc::core::Panel &candidate) {
+void LiveEditHost::on_direct_anchor(const std::string_view panel_id, const double anchor_x,
+                                    const double anchor_y, const bool final) {
+  if (session_ == nullptr) return;
+  const auto panel =
+      std::ranges::find_if(session_->profile.panels, [&](const layerc::core::Panel &candidate) {
         return candidate.id == panel_id;
       });
-  if (panel == session_->profile.panels.end())
-    return;
+  if (panel == session_->profile.panels.end()) return;
   panel->anchor_x = anchor_x;
   panel->anchor_y = anchor_y;
   if (session_->selected_panel != panel_id) {
@@ -396,12 +354,10 @@ void LiveEditHost::on_direct_anchor(const std::string_view panel_id,
 // An overlay could not keep pointer capture. Direct drag ends for the whole
 // session, so no rebuild re-arms it and the editor shows click-through editing.
 void LiveEditHost::on_direct_drag_lost() {
-  if (session_ == nullptr || !session_->direct_drag)
-    return;
+  if (session_ == nullptr || !session_->direct_drag) return;
   session_->direct_drag = false;
   rebuild_overlays();
-  if (session_ == nullptr)
-    return;
+  if (session_ == nullptr) return;
   ++session_->outbound_revision;
   (void)send_authenticated({
       .type = layerc::core::LiveMessageType::set_direct_drag,
@@ -412,8 +368,7 @@ void LiveEditHost::on_direct_drag_lost() {
 }
 
 void LiveEditHost::end_session(const std::string_view reason) {
-  if (session_ == nullptr)
-    return;
+  if (session_ == nullptr) return;
   const bool reply = !reason.empty() && authenticated_ && channel_->connected();
   layerc::core::LiveMessage ended;
   if (reply) {
@@ -423,11 +378,8 @@ void LiveEditHost::end_session(const std::string_view reason) {
   }
   session_->overlays.hide();
   session_.reset();
-  if (reply)
-    send_reply(layerc::core::LiveMessageType::end_edit, ended,
-               std::string(reason));
-  if (stopped_)
-    return;
+  if (reply) send_reply(layerc::core::LiveMessageType::end_edit, ended, std::string(reason));
+  if (stopped_) return;
   notifications_.sync_foreground_state();
   overlays_.mark_dirty();
   if (!reason.empty())

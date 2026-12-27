@@ -7,9 +7,10 @@ namespace platform = layerc::platform;
 namespace runtime = layerc::runtime;
 
 namespace layerc::test::daemon_link {
-std::vector<editor::OnWindowEditEvent> wait_for_edit_event(
-    editor::DaemonHub &hub, const std::uint64_t id, const editor::OnWindowEditEvent::Kind kind,
-    const std::chrono::milliseconds timeout = 2s) {
+std::vector<editor::OnWindowEditEvent>
+wait_for_edit_event(editor::DaemonHub &hub, const std::uint64_t id,
+                    const editor::OnWindowEditEvent::Kind kind,
+                    const std::chrono::milliseconds timeout = 2s) {
   std::vector<editor::OnWindowEditEvent> events;
   const auto deadline = std::chrono::steady_clock::now() + timeout;
   do {
@@ -43,12 +44,15 @@ void hub_edit_heartbeats_and_multiplexes() {
   if (!expect(events.size() == 4 && events[0].kind == Kind::awaiting &&
                   events[1].kind == Kind::started && events[2].kind == Kind::acknowledged &&
                   events[3].kind == Kind::anchor && events[3].final && events[3].x == .2,
-              "begin, acknowledgement and pushed anchor arrive in order")) return;
+              "begin, acknowledgement and pushed anchor arrive in order"))
+    return;
   const auto received = server.edit_packets();
   expect(!received.empty() && received.front().message.type == Type::begin_edit &&
-             received.front().message.target_window == reinterpret_cast<std::uintptr_t>(GetDesktopWindow()) &&
+             received.front().message.target_window ==
+                 reinterpret_cast<std::uintptr_t>(GetDesktopWindow()) &&
              received.front().message.profile_key == "position-profile" &&
-             received.front().message.panel_id == "bar" && received.front().message.profile_json == "{}",
+             received.front().message.panel_id == "bar" &&
+             received.front().message.profile_json == "{}",
          "private LayerD receives the begin payload");
   expect(hub.status().running, "status answers while editing");
   layerc::test::TempDirectory temporary("layerc-p2h-edit-reload");
@@ -64,11 +68,13 @@ void hub_edit_heartbeats_and_multiplexes() {
   std::optional<std::chrono::steady_clock::time_point> previous;
   for (const auto &packet : server.edit_packets()) {
     if (packet.message.type != Type::heartbeat) continue;
-    if (previous) expect(packet.received - *previous <= 300ms, "heartbeat intervals are at most 300 ms");
+    if (previous)
+      expect(packet.received - *previous <= 300ms, "heartbeat intervals are at most 300 ms");
     previous = packet.received;
   }
   hub.end_edit(id, true);
-  if (!expect(server.wait_for_edit_packets(Type::end_edit, 1, 1s), "manual end reaches LayerD")) return;
+  if (!expect(server.wait_for_edit_packets(Type::end_edit, 1, 1s), "manual end reaches LayerD"))
+    return;
   const auto idle_packets = server.edit_packets().size();
   const auto idle_notifications = notifications.load();
   std::this_thread::sleep_for(350ms);
@@ -90,22 +96,23 @@ void hub_edit_direct_drag_off_needs_an_answer() {
     std::atomic<unsigned> starts{}, signals{};
     editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals));
     const auto id = begin_on_desktop(hub);
-    if (!expect(!wait_for_edit_event(hub, id, Event::Kind::anchor).empty(),
-                "the edit starts")) return;
+    if (!expect(!wait_for_edit_event(hub, id, Event::Kind::anchor).empty(), "the edit starts"))
+      return;
     expect(hub.direct_drag_released(), "a session that has not enabled Direct drag is released");
     hub.edit_direct_drag(id, true);
     expect(!hub.direct_drag_released(), "an enqueued enable makes Direct drag unreleased");
     hub.edit_direct_drag(id, false);
     if (!expect(server.wait_for_edit_packets(Type::set_direct_drag, 2, 1s),
-                "both Direct drag requests reach LayerD")) return;
+                "both Direct drag requests reach LayerD"))
+      return;
     expect(!hub.direct_drag_released(), "sending off does not release before its answer");
     if (answers) {
       server.hold_off_ack(false);
       const auto events = wait_for_edit_event(hub, id, Event::Kind::direct_drag_off);
-      expect(hub.direct_drag_released() && !events.empty() && events.back().kind == Event::Kind::direct_drag_off &&
-                 std::ranges::none_of(events, [](const Event &event) {
-                   return event.kind == Event::Kind::ended;
-                 }),
+      expect(hub.direct_drag_released() && !events.empty() &&
+                 events.back().kind == Event::Kind::direct_drag_off &&
+                 std::ranges::none_of(
+                     events, [](const Event &event) { return event.kind == Event::Kind::ended; }),
              "LayerD's answer confirms the off and keeps the edit");
       hub.end_edit(id, true);
       expect(server.wait_for_edit_packets(Type::end_edit, 1, 1s), "the edit then ends normally");
@@ -116,7 +123,8 @@ void hub_edit_direct_drag_off_needs_an_answer() {
                     events.back().reason == Event::EndReason::direct_drag_unconfirmed,
                 "an unanswered off ends the edit as unconfirmed") ||
         !expect(server.wait_for_edit_packets(Type::end_edit, 1, 1s),
-                "the hub tells LayerD the edit ended")) return;
+                "the hub tells LayerD the edit ended"))
+      return;
     const auto packets = server.edit_packets().size();
     std::this_thread::sleep_for(350ms);
     expect(server.edit_packets().size() == packets && !hub.direct_drag_released(),
@@ -161,12 +169,16 @@ void hub_unsent_off_keeps_idle_session_until_capable_reconnect() {
   if (!expect(server.start(), "private fake LayerD listens")) return;
   std::atomic<unsigned> starts{}, signals{}, carries{}, forgets{};
   editor::DaemonHub hub(make_environment(server.pipe_name(), starts, signals));
-  editor::DaemonHubTestAccess::on_release_carried(hub, [&](editor::DirectDragRelease &) { ++carries; });
+  editor::DaemonHubTestAccess::on_release_carried(hub,
+                                                  [&](editor::DirectDragRelease &) { ++carries; });
   const auto id = begin_on_desktop(hub);
-  if (!expect(!wait_for_edit_event(hub, id, Event::Kind::anchor).empty(), "the edit starts")) return;
+  if (!expect(!wait_for_edit_event(hub, id, Event::Kind::anchor).empty(), "the edit starts"))
+    return;
   hub.edit_direct_drag(id, true);
-  if (!expect(server.wait_for_edit_packets(Type::set_direct_drag, 1, 1s) && server.pause_reads(true),
-              "LayerD receives the enable, then stops draining the pipe")) return;
+  if (!expect(server.wait_for_edit_packets(Type::set_direct_drag, 1, 1s) &&
+                  server.pause_reads(true),
+              "LayerD receives the enable, then stops draining the pipe"))
+    return;
   server.release_proof_capability(false);
   // Final anchors neither coalesce nor throttle. Fill the pipe and queue,
   // then use smaller frames to fill the space that would fit the short off.
@@ -182,18 +194,23 @@ void hub_unsent_off_keeps_idle_session_until_capable_reconnect() {
   if (!expect(!events.empty() && events.back().kind == Event::Kind::ended &&
                   events.back().reason == Event::EndReason::direct_drag_unsent &&
                   !hub.direct_drag_released(),
-              "a full channel makes off unsent without treating the drag as released")) return;
+              "a full channel makes off unsent without treating the drag as released"))
+    return;
   const bool reconnected = server.pause_reads(false) && server.wait_for_disconnect(2s) &&
-                          until([&] { return server.handshakes() >= 2; }) && hub.status().running;
+                           until([&] { return server.handshakes() >= 2; }) && hub.status().running;
   expect(carries == 0, "the idle worker polls a pending release without discarding its session");
-  if (!expect(reconnected, "the reset closes the pipe and the idle hub authenticates again")) return;
+  if (!expect(reconnected, "the reset closes the pipe and the idle hub authenticates again"))
+    return;
   expect(!hub.direct_drag_released(), "an ack without release-proof-v1 does not release");
   server.release_proof_capability(true);
-  hub.set_visual_listener([&] { if (hub.visual_status().empty()) ++forgets; });
+  hub.set_visual_listener([&] {
+    if (hub.visual_status().empty()) ++forgets;
+  });
   expect(server.disconnect_client() && until([&] { return hub.direct_drag_released(); }, 3s) &&
              server.handshakes() >= 3 && starts == 0,
          "only the fresh capable handshake releases the drag after an unsent off");
-  expect(forgets == 1 && until([&] { return hub.visual_status() == FakeLayerD::greeting_visual_status; }),
+  expect(forgets == 1 &&
+             until([&] { return hub.visual_status() == FakeLayerD::greeting_visual_status; }),
          "a session kept for its release still forgets the lost connection's visual state");
 }
 
@@ -214,18 +231,24 @@ void hub_discarded_drag_release_uses_reconnect_or_peer_exit() {
     if (!expect(!wait_for_edit_event(hub, id, Kind::anchor).empty(), "the edit starts")) return;
     hub.edit_direct_drag(id, true);
     if (!expect(server.wait_for_edit_packets(core::LiveMessageType::set_direct_drag, 1, 1s),
-                "the first connection carried an enable")) return;
+                "the first connection carried an enable"))
+      return;
     const auto trace = hub.subscribe_trace();
-    if (!expect(wait_for_trace_update(hub, trace).has_value(), "trace subscribes while editing")) return;
+    if (!expect(wait_for_trace_update(hub, trace).has_value(), "trace subscribes while editing"))
+      return;
     hub.unsubscribe_trace(trace);
-    if (!expect(server.wait_for_trace_unsubscribes(1, 1s), "trace unsubscribe awaits an answer")) return;
+    if (!expect(server.wait_for_trace_unsubscribes(1, 1s), "trace unsubscribe awaits an answer"))
+      return;
     server.stop();
-    if (!expect(until([&] { return carries.load() != 0; }), "discarding the connection carries its armed release")) return;
+    if (!expect(until([&] { return carries.load() != 0; }),
+                "discarding the connection carries its armed release"))
+      return;
     expect(!until([&] { return hub.direct_drag_released(); }, 350ms),
            "a carried release keeps Pick unavailable with no session or live pipe");
     if (peer_exits) {
       exited = true;
-      expect(until([&] { return hub.direct_drag_released(); }) && server.handshakes() == 1 && starts == 0,
+      expect(until([&] { return hub.direct_drag_released(); }) && server.handshakes() == 1 &&
+                 starts == 0,
              "the carried peer-exit probe releases without a handshake or launch");
     } else {
       expect(server.start() && until([&] { return hub.direct_drag_released(); }) &&
@@ -246,11 +269,13 @@ void hub_end_survives_wake_failure() {
   const auto id = begin_on_desktop(hub);
   if (!expect(!wait_for_edit_event(hub, id, Kind::anchor).empty() &&
                   server.wait_for_edit_packets(Type::heartbeat, 1, 1s),
-              "the edit is sending heartbeats before the wake failure")) return;
+              "the edit is sending heartbeats before the wake failure"))
+    return;
   editor::DaemonHubTestAccess::fail_edit_wake(hub);
   hub.end_edit(id, true);
   if (!expect(server.wait_for_edit_packets(Type::end_edit, 1, 1s),
-              "an end whose wake failed still ends the driver session")) return;
+              "an end whose wake failed still ends the driver session"))
+    return;
   const auto count = server.edit_packets().size();
   std::this_thread::sleep_for(350ms);
   expect(server.edit_packets().size() == count, "a failed end wake leaves no more heartbeats");
@@ -310,7 +335,8 @@ void hub_edit_disconnect_and_shutdown() {
   auto events = wait_for_edit_event(hub, first, Event::Kind::anchor);
   if (!expect(!events.empty() && events.back().kind == Event::Kind::anchor,
               "the first connection acknowledges and pushes an anchor") ||
-      !expect(server.disconnect_client(), "force disconnect only on the private pipe")) return;
+      !expect(server.disconnect_client(), "force disconnect only on the private pipe"))
+    return;
   events = wait_for_edit_event(hub, first, Event::Kind::ended);
   expect(!events.empty() && events.back().kind == Event::Kind::ended &&
              events.back().reason == Event::EndReason::connection_lost,
@@ -318,7 +344,8 @@ void hub_edit_disconnect_and_shutdown() {
   const auto next = begin_on_desktop(hub);
   events = wait_for_edit_event(hub, next, Event::Kind::anchor);
   if (!expect(!events.empty() && events.back().kind == Event::Kind::anchor,
-              "a new edit begins on a fresh connection")) return;
+              "a new edit begins on a fresh connection"))
+    return;
   const auto before = server.disconnects();
   hub.shutdown();
   // The end_edit is best-effort: a frame read in the poll that sees the close
@@ -328,10 +355,9 @@ void hub_edit_disconnect_and_shutdown() {
 }
 
 void editor_image_allowlist_is_exact() {
-  layerc::test::expect(
-      std::wstring_view(platform::layerc_editor_image_name) == L"layere.exe" &&
-          !platform::is_sibling_editor_process(GetCurrentProcessId()),
-      "LayerD trusts only layere.exe beside it, not another image there");
+  layerc::test::expect(std::wstring_view(platform::layerc_editor_image_name) == L"layere.exe" &&
+                           !platform::is_sibling_editor_process(GetCurrentProcessId()),
+                       "LayerD trusts only layere.exe beside it, not another image there");
 }
 
 void hub_retry_visual_and_automation_replies() {
@@ -355,8 +381,7 @@ void hub_retry_visual_and_automation_replies() {
                automation.text == (accepts ? "automation retry requested" : "test retry refused"),
            "automation retry preserves the correlated reply");
     const auto packets = server.retry_packets();
-    expect(packets.size() == 2 &&
-               packets[0].type == core::LiveMessageType::retry_visual &&
+    expect(packets.size() == 2 && packets[0].type == core::LiveMessageType::retry_visual &&
                packets[1].type == core::LiveMessageType::retry_automation &&
                packets[1].profile_key == platform::canonical_profile_key(profile->path) &&
                packets[1].text == "test-automation" && server.handshakes() == 1,
@@ -364,7 +389,8 @@ void hub_retry_visual_and_automation_replies() {
   }
   editor::DaemonHub absent(make_environment(private_pipe_name(), starts, signals));
   expect(absent.retry_visual().state == daemon_unavailable &&
-             absent.retry_automation(profile->path, "test-automation").state == daemon_unavailable &&
+             absent.retry_automation(profile->path, "test-automation").state ==
+                 daemon_unavailable &&
              starts == 0 && signals == 0,
          "retry never launches or signals LayerD when its private pipe is absent");
 }

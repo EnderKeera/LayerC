@@ -18,6 +18,7 @@ constexpr int shift_step_multiplier = 10;
 class NumberErrorLine final : public Fl_Box {
 public:
   using Fl_Box::Fl_Box;
+
 private:
   void draw() override {
     const int glyph = metric(Metric::status_glyph);
@@ -50,7 +51,8 @@ int NumberField::error_height() const {
 
 void NumberField::add_error_line() {
   // The diagnostic is one body line below the field, with room only while it shows.
-  error_line_ = new NumberErrorLine(x(), y() + h(), w(), FL_NORMAL_SIZE + metric(Metric::outline) * 2);
+  error_line_ =
+      new NumberErrorLine(x(), y() + h(), w(), FL_NORMAL_SIZE + metric(Metric::outline) * 2);
   error_line_->labelsize(FL_NORMAL_SIZE);
   error_line_->hide();
 }
@@ -62,7 +64,10 @@ bool NumberField::error(const std::string_view message) {
   const bool moved = current.empty() != message.empty();
   const std::string text(message);
   error_line_->copy_label(text.c_str());
-  if (text.empty()) error_line_->hide(); else error_line_->show();
+  if (text.empty())
+    error_line_->hide();
+  else
+    error_line_->show();
   std::string description = tooltip() ? tooltip() : "";
   if (!text.empty()) {
     if (!description.empty()) description += ". ";
@@ -75,8 +80,11 @@ bool NumberField::error(const std::string_view message) {
 int NumberField::handle(const int event) {
   if (Fl::focus() == this && active_r() && !readonly()) {
     const int key = Fl::event_key();
-    const std::int64_t steps = event == FL_KEYDOWN ? (key == FL_Up ? 1 : key == FL_Down ? -1 : 0)
-        : event == FL_MOUSEWHEEL ? -static_cast<std::int64_t>(Fl::event_dy()) : 0;
+    const std::int64_t steps = event == FL_KEYDOWN      ? (key == FL_Up     ? 1
+                                                           : key == FL_Down ? -1
+                                                                            : 0)
+                               : event == FL_MOUSEWHEEL ? -static_cast<std::int64_t>(Fl::event_dy())
+                                                        : 0;
     if (steps != 0) {
       step_by(steps * (Fl::event_shift() ? shift_step_multiplier : 1));
       return 1;
@@ -98,7 +106,7 @@ void NumberField::step_by(const std::int64_t steps) {
     const auto parsed = std::from_chars(text.data(), text.data() + text.size(), number);
     if (parsed.ec == std::errc{} && std::isfinite(number)) {
       const auto bounded = std::clamp(number * scale(), static_cast<double>(domain_.step_minimum),
-                                     static_cast<double>(domain_.maximum));
+                                      static_cast<double>(domain_.maximum));
       units = std::llround(bounded / static_cast<double>(domain_.step)) * domain_.step;
     }
   }
@@ -116,7 +124,7 @@ std::optional<a11y::Range> NumberField::number_range() const {
     units = duration->count();
   } else {
     const auto whole = parse_count(value(), static_cast<std::uint32_t>(domain_.minimum),
-                                  static_cast<std::uint32_t>(domain_.maximum));
+                                   static_cast<std::uint32_t>(domain_.maximum));
     if (!whole) return std::nullopt;
     units = *whole;
   }
@@ -133,8 +141,8 @@ bool NumberField::replace_number(const double number) {
 }
 
 bool NumberField::replace_units(const std::int64_t units) {
-  const auto replacement = domain_.seconds ? format_seconds(core::Milliseconds(units))
-                                            : std::to_string(units);
+  const auto replacement =
+      domain_.seconds ? format_seconds(core::Milliseconds(units)) : std::to_string(units);
   return value(replacement.c_str()) != 0;
 }
 

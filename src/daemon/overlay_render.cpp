@@ -17,27 +17,26 @@ namespace {
 
 using layerc::platform::native_color_ref;
 
-template <typename Handle> void delete_gdi_object(Handle &object) {
+template <typename Handle>
+void delete_gdi_object(Handle &object) {
   if (object != nullptr) {
     DeleteObject(object);
     object = nullptr;
   }
 }
 
-void draw_rounded_rectangle(HDC dc, const RECT &rectangle, const int radius,
-                            HBRUSH brush, HPEN pen) {
+void draw_rounded_rectangle(HDC dc, const RECT &rectangle, const int radius, HBRUSH brush,
+                            HPEN pen) {
   const HGDIOBJ previous_brush = SelectObject(dc, brush);
   const HGDIOBJ previous_pen = SelectObject(dc, pen);
-  RoundRect(dc, rectangle.left, rectangle.top, rectangle.right,
-            rectangle.bottom, radius, radius);
+  RoundRect(dc, rectangle.left, rectangle.top, rectangle.right, rectangle.bottom, radius, radius);
   SelectObject(dc, previous_pen);
   SelectObject(dc, previous_brush);
 }
 
 void draw_label(HDC dc, const std::wstring &label, RECT &rectangle) {
   DrawTextW(dc, label.c_str(), static_cast<int>(label.size()), &rectangle,
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
-                DT_NOPREFIX);
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 }
 
 } // namespace
@@ -72,26 +71,22 @@ bool OverlayWindow::ensure_render_resources() {
 
   const bool is_bar = panel_.style == layerc::core::PanelStyle::bar;
   const auto &palette = layerc::core::overlay_palette;
-  const auto background_color =
-      is_bar ? panel_.bar.background_color : palette.card_background;
+  const auto background_color = is_bar ? panel_.bar.background_color : palette.card_background;
   const auto border_color = is_bar ? panel_.bar.border_color : palette.card_border;
   const auto fill_color = is_bar ? panel_.bar.fill_color : border_color;
   const auto text_color = is_bar ? panel_.bar.text_color : palette.card_text;
 
-  font_ =
-      CreateFontW(font_height, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-                  DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                  CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+  font_ = CreateFontW(font_height, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                      OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                      DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
   window_brush_ = CreateSolidBrush(native_color_ref(palette.window_backdrop));
   panel_brush_ = CreateSolidBrush(native_color_ref(background_color));
   fill_brush_ = CreateSolidBrush(native_color_ref(fill_color));
-  border_pen_ =
-      CreatePen(PS_SOLID, std::max(1L, scaled(1)), native_color_ref(border_color));
+  border_pen_ = CreatePen(PS_SOLID, std::max(1L, scaled(1)), native_color_ref(border_color));
   text_color_ = native_color_ref(text_color);
 
-  const bool ready = font_ != nullptr && window_brush_ != nullptr &&
-                     panel_brush_ != nullptr && fill_brush_ != nullptr &&
-                     border_pen_ != nullptr;
+  const bool ready = font_ != nullptr && window_brush_ != nullptr && panel_brush_ != nullptr &&
+                     fill_brush_ != nullptr && border_pen_ != nullptr;
   if (!ready) {
     release_render_resources();
   }
@@ -99,8 +94,7 @@ bool OverlayWindow::ensure_render_resources() {
 }
 
 void OverlayWindow::release_render_resources() {
-  if (buffer_dc_ != nullptr && previous_bitmap_ != nullptr &&
-      previous_bitmap_ != HGDI_ERROR) {
+  if (buffer_dc_ != nullptr && previous_bitmap_ != nullptr && previous_bitmap_ != HGDI_ERROR) {
     SelectObject(buffer_dc_, previous_bitmap_);
   }
   previous_bitmap_ = nullptr;
@@ -141,8 +135,9 @@ void OverlayWindow::render(const layerc::core::PanelPresentation &presentation) 
   };
   const auto null_pen = static_cast<HPEN>(GetStockObject(NULL_PEN));
   const HPEN selection_pen = edit_selected_
-      ? CreatePen(PS_SOLID, overlay_metrics.edit_selection_width,
-                  native_color_ref(overlay_palette.edit_selection)) : nullptr;
+                                 ? CreatePen(PS_SOLID, overlay_metrics.edit_selection_width,
+                                             native_color_ref(overlay_palette.edit_selection))
+                                 : nullptr;
   const HPEN visible_border = selection_pen != nullptr ? selection_pen : border_pen_;
   const auto color_brush = [&](const std::uint32_t color) {
     auto [entry, inserted] = row_brushes_.try_emplace(color, nullptr);
@@ -158,8 +153,7 @@ void OverlayWindow::render(const layerc::core::PanelPresentation &presentation) 
       const RECT rect = scaled_rect(layout.pips[pip]);
       const bool filled = pip < shown.filled_pips;
       draw_rounded_rectangle(buffer_dc_, rect, std::max(1L, scaled(2)),
-          filled ? brush : panel_brush_,
-          filled ? null_pen : pen);
+                             filled ? brush : panel_brush_, filled ? null_pen : pen);
     }
     DeleteObject(pen);
   };
@@ -171,8 +165,8 @@ void OverlayWindow::render(const layerc::core::PanelPresentation &presentation) 
       row.label = shown.label;
     }
     const HBRUSH brush = color_brush(shown.color);
-    const bool indicator_on = shown.kind == OverlayItemKind::indicator &&
-                               !shown.unavailable && shown.active && shown.flash_on;
+    const bool indicator_on = shown.kind == OverlayItemKind::indicator && !shown.unavailable &&
+                              shown.active && shown.flash_on;
     const bool fill_visible = !shown.unavailable && (shown.has_progress || indicator_on);
     const double progress = shown.has_progress ? shown.remaining : 1.0;
     if (panel_.style == PanelStyle::bar) {
@@ -181,35 +175,40 @@ void OverlayWindow::render(const layerc::core::PanelPresentation &presentation) 
       const int radius = std::max(1L, scaled(shape.corner_radius));
       if (!shape.grouped) {
         if (bar.right - bar.left != last_region_width_) {
-          const HRGN region = CreateRoundRectRgn(
-              bar.left, bar.top, bar.right, bar.bottom, radius, radius);
+          const HRGN region =
+              CreateRoundRectRgn(bar.left, bar.top, bar.right, bar.bottom, radius, radius);
           if (region != nullptr) {
-            if (SetWindowRgn(window_, region, TRUE) == 0) DeleteObject(region);
-            else last_region_width_ = bar.right - bar.left;
+            if (SetWindowRgn(window_, region, TRUE) == 0)
+              DeleteObject(region);
+            else
+              last_region_width_ = bar.right - bar.left;
           }
         }
-        draw_rounded_rectangle(buffer_dc_, bar, radius,
-                               fill_visible ? brush : panel_brush_, visible_border);
+        draw_rounded_rectangle(buffer_dc_, bar, radius, fill_visible ? brush : panel_brush_,
+                               visible_border);
       } else {
         draw_rounded_rectangle(buffer_dc_, bar, radius, panel_brush_, visible_border);
         const RECT fill = scaled_rect(shape.fill);
         if (fill_visible && fill.right > fill.left && fill.bottom > fill.top)
-          draw_rounded_rectangle(buffer_dc_, fill,
-              std::max(1L, scaled(shape.fill_radius)), brush, null_pen);
+          draw_rounded_rectangle(buffer_dc_, fill, std::max(1L, scaled(shape.fill_radius)), brush,
+                                 null_pen);
       }
       const auto layout = item_pip_layout(PanelStyle::bar, shape.text, shown.pips);
       draw_pips(layout, shown, brush);
       RECT text = scaled_rect(layout.text);
-      if (panel_.bar.show_text && text.right > text.left) draw_label(buffer_dc_, row.wide_label, text);
+      if (panel_.bar.show_text && text.right > text.left)
+        draw_label(buffer_dc_, row.wide_label, text);
     } else {
       const RECT item = scaled_rect(geometry.items[index]);
       draw_rounded_rectangle(buffer_dc_, item, std::max(1L, scaled(overlay_metrics.fill_radius)),
                              indicator_on ? brush : panel_brush_, visible_border);
-      const auto layout = item_pip_layout(PanelStyle::card,
+      const auto layout = item_pip_layout(
+          PanelStyle::card,
           inset_panel_rect(geometry.items[index], overlay_metrics.card_text_inset), shown.pips);
       draw_pips(layout, shown, brush);
       RECT text = scaled_rect(layout.text);
-      if (panel_.bar.show_text && text.right > text.left) draw_label(buffer_dc_, row.wide_label, text);
+      if (panel_.bar.show_text && text.right > text.left)
+        draw_label(buffer_dc_, row.wide_label, text);
     }
   }
 

@@ -21,6 +21,7 @@ void paint_tick(const EditorBounds &square, std::uint32_t color);
 class CheckBox final : public Fl_Check_Button {
 public:
   using Fl_Check_Button::Fl_Check_Button;
+
 private:
   void draw() override;
 };
@@ -28,6 +29,7 @@ private:
 class RadioButton final : public Fl_Round_Button {
 public:
   using Fl_Round_Button::Fl_Round_Button;
+
 private:
   void draw() override;
 };

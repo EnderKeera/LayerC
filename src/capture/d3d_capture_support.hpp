@@ -20,8 +20,7 @@ struct D3dDevice {
   std::string description;
 };
 
-[[nodiscard]] bool create_hardware_device(IDXGIAdapter *adapter,
-                                          D3dDevice &output,
+[[nodiscard]] bool create_hardware_device(IDXGIAdapter *adapter, D3dDevice &output,
                                           std::string &error);
 
 class TextureReadback {
@@ -30,10 +29,8 @@ public:
   read(D3dDevice &device, ID3D11Texture2D *texture, const D3D11_BOX &source,
        std::uint32_t destination_width, std::uint32_t destination_height,
        std::uint32_t destination_x, std::uint32_t destination_y,
-       const core::NormalizedRegion &available_region,
-       OutputRotation rotation, core::CaptureQuality quality,
-       core::TimePoint captured_at,
-       std::string &error);
+       const core::NormalizedRegion &available_region, OutputRotation rotation,
+       core::CaptureQuality quality, core::TimePoint captured_at, std::string &error);
   void reset();
 
 private:

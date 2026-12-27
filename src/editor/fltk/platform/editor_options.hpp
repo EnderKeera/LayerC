@@ -26,7 +26,8 @@ void select_editor_text_scale(int percent);
 [[nodiscard]] EditorOptionsLoad load_editor_options(bool editor_capture_exclusion);
 void notify_editor_options_reload();
 [[nodiscard]] std::optional<std::string_view>
-commit_editor_options(const EditorOptions &options, void (*reload)() = notify_editor_options_reload);
+commit_editor_options(const EditorOptions &options,
+                      void (*reload)() = notify_editor_options_reload);
 
 [[nodiscard]] int current_editor_text_scale() noexcept;
 // Options > Show advanced settings. Missing or unreadable means hidden; neither

@@ -61,15 +61,12 @@ inline constexpr std::uint32_t role_password_text = 40;
 [[nodiscard]] bool state_value_matches(StateKey key);
 
 // Interfaces a node exposes, as org.a11y.atspi.* names in a stable order.
-[[nodiscard]] std::vector<std::string_view> interfaces(const Node &node,
-                                                       bool is_root);
+[[nodiscard]] std::vector<std::string_view> interfaces(const Node &node, bool is_root);
 
 // Model offsets are UTF-8 bytes; AT-SPI offsets are characters (code points).
 // Both directions reject invalid UTF-8 and offsets that split a character.
-[[nodiscard]] std::optional<std::size_t> char_offset(std::string_view value,
-                                                     std::size_t byte);
-[[nodiscard]] std::optional<std::size_t> byte_offset(std::string_view value,
-                                                     std::size_t character);
+[[nodiscard]] std::optional<std::size_t> char_offset(std::string_view value, std::size_t byte);
+[[nodiscard]] std::optional<std::size_t> byte_offset(std::string_view value, std::size_t character);
 
 enum class Granularity { character, word, sentence, line, paragraph };
 
@@ -83,8 +80,7 @@ struct Boundary {
 // non-ASCII character, versus everything else); sentences end after '.', '!'
 // or '?' followed by whitespace or the end of the text; lines split on '\n';
 // paragraphs are lines in this model.
-[[nodiscard]] std::optional<Boundary>
-boundary_at(std::string_view value, std::size_t character,
-            Granularity granularity);
+[[nodiscard]] std::optional<Boundary> boundary_at(std::string_view value, std::size_t character,
+                                                  Granularity granularity);
 
 } // namespace layerc::editor::a11y::atspi

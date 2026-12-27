@@ -44,8 +44,7 @@ bool collection_is_free(const USHORT page, const USHORT usage) {
     return false;
   if (count == 0) return true;
   std::vector<RAWINPUTDEVICE> devices(count);
-  const UINT read = GetRegisteredRawInputDevices(devices.data(), &count,
-                                                  sizeof(RAWINPUTDEVICE));
+  const UINT read = GetRegisteredRawInputDevices(devices.data(), &count, sizeof(RAWINPUTDEVICE));
   if (read == static_cast<UINT>(-1) || read > devices.size()) return false;
   return std::ranges::none_of(std::span(devices).first(read), [&](const auto &entry) {
     return entry.usUsagePage == page && entry.usUsage == usage;
@@ -67,14 +66,13 @@ public:
 
   HidDeviceRows rescan(const bool include_system,
                        const std::optional<std::size_t> selected) override {
-    const auto path = selected && *selected < devices_.size() ? devices_[*selected].path
-                                                              : std::wstring{};
+    const auto path =
+        selected && *selected < devices_.size() ? devices_[*selected].path : std::wstring{};
     HidDeviceRows rows{.names = list(include_system), .selected = std::nullopt};
     if (path.empty()) return rows;
     const auto found = std::ranges::find_if(
         devices_, [&](const auto &device) { return same_path(device.path, path); });
-    if (found != devices_.end())
-      rows.selected = static_cast<std::size_t>(found - devices_.begin());
+    if (found != devices_.end()) rows.selected = static_cast<std::size_t>(found - devices_.begin());
     return rows;
   }
 
@@ -115,10 +113,8 @@ public:
       return "Could not listen for HID input in this dialog.";
 
     hwnd_ = window;
-    const RAWINPUTDEVICE entry{.usUsagePage = page,
-                               .usUsage = usage,
-                               .dwFlags = RIDEV_DEVNOTIFY,
-                               .hwndTarget = window};
+    const RAWINPUTDEVICE entry{
+        .usUsagePage = page, .usUsage = usage, .dwFlags = RIDEV_DEVNOTIFY, .hwndTarget = window};
     // Foreground delivery only, without changing normal keyboard/mouse events.
     if (RegisterRawInputDevices(&entry, 1, sizeof(entry)) == FALSE) {
       stop();
@@ -144,13 +140,12 @@ public:
     update_ = {};
   }
 
-  std::optional<std::string>
-  assign_slot(const core::HidDeviceSelector &selector, const bool replace) override {
+  std::optional<std::string> assign_slot(const core::HidDeviceSelector &selector,
+                                         const bool replace) override {
     if (!captured_) return "Capture the control again before saving its slot.";
     auto identity = captured_->selector;
     identity.stable_slot = selector.stable_slot;
-    if (identity != selector)
-      return "The selected slot no longer refers to the captured device.";
+    if (identity != selector) return "The selected slot no longer refers to the captured device.";
     const auto current = platform::enumerate_raw_hid_devices();
     if (std::ranges::none_of(current, [&](const auto &device) {
           return same_path(device.path, captured_->path) &&
@@ -193,8 +188,8 @@ private:
   // Windows broadcasts this to every top-level window, so nothing has to be
   // registered while no capture runs.
   static LRESULT CALLBACK watch_procedure(const HWND window, const UINT message,
-                                          const WPARAM wparam, const LPARAM lparam,
-                                          UINT_PTR, const DWORD_PTR data) {
+                                          const WPARAM wparam, const LPARAM lparam, UINT_PTR,
+                                          const DWORD_PTR data) {
     auto &self = *reinterpret_cast<WinHidBindingCapture *>(data);
     if (message == WM_NCDESTROY)
       self.unwatch();
@@ -216,14 +211,12 @@ private:
 
   void report(const HRAWINPUT handle) {
     UINT size{};
-    if (!device_ ||
-        GetRawInputData(handle, RID_INPUT, nullptr, &size, raw_header_bytes) != 0 ||
+    if (!device_ || GetRawInputData(handle, RID_INPUT, nullptr, &size, raw_header_bytes) != 0 ||
         size < raw_header_bytes || size > max_raw_input_bytes)
       return;
 
     std::vector<std::byte> bytes(size);
-    const UINT read = GetRawInputData(handle, RID_INPUT, bytes.data(), &size,
-                                     raw_header_bytes);
+    const UINT read = GetRawInputData(handle, RID_INPUT, bytes.data(), &size, raw_header_bytes);
     if (read < raw_header_bytes || read != bytes.size()) return;
     RAWINPUT input{};
     std::memcpy(&input.header, bytes.data(), sizeof(input.header));
@@ -241,13 +234,12 @@ private:
       DWORD report_size{}, report_count{};
       std::memcpy(&report_size, bytes.data() + size_offset, sizeof(report_size));
       std::memcpy(&report_count, bytes.data() + count_offset, sizeof(report_count));
-      auto payload = std::span<const std::byte>(bytes).first(input.header.dwSize).subspan(data_offset);
-      if (report_size == 0 || report_count == 0 ||
-          report_count > payload.size() / report_size)
+      auto payload =
+          std::span<const std::byte>(bytes).first(input.header.dwSize).subspan(data_offset);
+      if (report_size == 0 || report_count == 0 || report_count > payload.size() / report_size)
         return;
       for (DWORD i = 0; i < report_count && !inferred; ++i) {
-        const auto report = payload.subspan(static_cast<std::size_t>(i) * report_size,
-                                            report_size);
+        const auto report = payload.subspan(static_cast<std::size_t>(i) * report_size, report_size);
         const auto id = platform::effective_hid_report_id(*device_, report);
         if (const auto baseline = baselines_.find(id); baseline != baselines_.end()) {
           inferred = platform::infer_hid_control(*device_, report, baseline->second);
@@ -258,8 +250,8 @@ private:
       }
     } else {
       constexpr auto data_offset = offsetof(RAWINPUT, data);
-      const auto data_size = input.header.dwType == RIM_TYPEKEYBOARD
-                                 ? sizeof(RAWKEYBOARD) : sizeof(RAWMOUSE);
+      const auto data_size =
+          input.header.dwType == RIM_TYPEKEYBOARD ? sizeof(RAWKEYBOARD) : sizeof(RAWMOUSE);
       if (input.header.dwSize < data_offset + data_size) return;
       std::memcpy(&input.data, bytes.data() + data_offset, data_size);
       // A release of the key or mouse button used to start capture is not
@@ -271,7 +263,8 @@ private:
           return;
       } else {
         constexpr USHORT release_flags = RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_UP |
-            RI_MOUSE_MIDDLE_BUTTON_UP | RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_UP;
+                                         RI_MOUSE_MIDDLE_BUTTON_UP | RI_MOUSE_BUTTON_4_UP |
+                                         RI_MOUSE_BUTTON_5_UP;
         input.data.mouse.usButtonFlags &= static_cast<USHORT>(~release_flags);
       }
       inferred = platform::infer_hid_control(*device_, input);
@@ -282,7 +275,8 @@ private:
       // has been processed and keep the callback alive if capture stops.
       if (first_baseline) {
         if (const auto notify = update_)
-          notify({.listening = true, .control = std::nullopt,
+          notify({.listening = true,
+                  .control = std::nullopt,
                   .text = "Idle baseline captured. Move or press one control."});
       }
       return;
@@ -290,14 +284,14 @@ private:
     auto &binding = inferred->binding;
     binding.allow_system_class = core::is_system_keyboard_or_mouse(binding.device);
     captured_ = Captured{device_->path, binding.device};
-    finish({.listening = false, .control = std::move(binding),
+    finish({.listening = false,
+            .control = std::move(binding),
             .text = "Captured " + platform::wide_to_utf8(inferred->description) +
                     ". Review the slot and values, then use the binding."});
   }
 
-  static LRESULT CALLBACK procedure(const HWND window, const UINT message,
-                                    const WPARAM wparam, const LPARAM lparam,
-                                    UINT_PTR, const DWORD_PTR data) {
+  static LRESULT CALLBACK procedure(const HWND window, const UINT message, const WPARAM wparam,
+                                    const LPARAM lparam, UINT_PTR, const DWORD_PTR data) {
     auto &self = *reinterpret_cast<WinHidBindingCapture *>(data);
     if (message == WM_NCDESTROY) {
       self.stop();
@@ -306,11 +300,13 @@ private:
                (message == WM_ACTIVATEAPP && wparam == 0) ||
                (message == WM_SHOWWINDOW && wparam == 0) ||
                (message == WM_SIZE && wparam == SIZE_MINIMIZED)) {
-      self.finish({.listening = false, .control = std::nullopt,
+      self.finish({.listening = false,
+                   .control = std::nullopt,
                    .text = "Capture stopped when the dialog lost focus. Press Capture to retry."});
-    } else if (message == WM_INPUT_DEVICE_CHANGE && wparam == GIDC_REMOVAL &&
-               self.device_ && self.device_->handle == reinterpret_cast<HANDLE>(lparam)) {
-      self.finish({.listening = false, .control = std::nullopt,
+    } else if (message == WM_INPUT_DEVICE_CHANGE && wparam == GIDC_REMOVAL && self.device_ &&
+               self.device_->handle == reinterpret_cast<HANDLE>(lparam)) {
+      self.finish({.listening = false,
+                   .control = std::nullopt,
                    .text = "The selected device was disconnected. Refresh the device list."});
     } else if (message == WM_INPUT && GET_RAWINPUT_CODE_WPARAM(wparam) == RIM_INPUT &&
                focused(window)) {

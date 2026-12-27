@@ -75,8 +75,8 @@ void storage_import_and_retention() {
   expect(masked_asset && masked_asset->reference.asset_sha256 != canonical.sha256 &&
              read_file(path) == std::optional<std::string>(canonical.bytes),
          "mask edits create a distinct asset without collecting history references");
-  const auto copy = platform::store_profile_template_asset(
-      fixture.path.parent_path() / "copy.json", image);
+  const auto copy =
+      platform::store_profile_template_asset(fixture.path.parent_path() / "copy.json", image);
   const auto *copied = std::get_if<platform::ImportedTemplateAsset>(&copy);
   expect(copied && copied->path != path && read_file(copied->path) == read_file(path),
          "split-store profiles have independent asset namespaces");
@@ -122,7 +122,8 @@ void invalid_and_unsafe_destinations() {
   std::filesystem::create_directory_symlink(outside_dir, asset.parent_path());
   expect(std::holds_alternative<platform::VisualAssetError>(
              platform::store_profile_template_asset(fixture.path, image)) &&
-             read_file(outside_dir / asset.filename()) == std::optional<std::string>(canonical.bytes),
+             read_file(outside_dir / asset.filename()) ==
+                 std::optional<std::string>(canonical.bytes),
          "an identical file through a symlink parent is also refused");
 }
 
@@ -159,8 +160,7 @@ void complete_batch_refusal_and_retry() {
   const auto result = platform::store_profile_template_assets(fixture.path, batch);
   const auto *stored = std::get_if<std::vector<platform::ImportedTemplateAsset>>(&result);
   expect(stored && stored->size() == 2 && std::filesystem::exists(first_path) &&
-             std::filesystem::exists(second_path) &&
-             !std::filesystem::exists(fixture.path) &&
+             std::filesystem::exists(second_path) && !std::filesystem::exists(fixture.path) &&
              !std::filesystem::exists(platform::visual_sidecar_path(fixture.path)),
          "retry publishes the complete valid asset batch without publishing document drafts");
   auto mismatch = second;
@@ -177,10 +177,10 @@ void retained_encoded_identity_and_complete_batch() {
   Fixture fixture;
   const auto &canonical = layerc::test::canonical_template_png_fixture();
   // Valid ancillary metadata keeps the same pixels but a distinct encoded identity.
-  const std::array<std::uint8_t, 27> metadata{
-      0x00U, 0x00U, 0x00U, 0x0fU, 0x74U, 0x45U, 0x58U, 0x74U, 0x6fU,
-      0x72U, 0x69U, 0x67U, 0x69U, 0x6eU, 0x00U, 0x70U, 0x6fU, 0x72U,
-      0x74U, 0x61U, 0x62U, 0x6cU, 0x65U, 0x39U, 0x6aU, 0x79U, 0x61U};
+  const std::array<std::uint8_t, 27> metadata{0x00U, 0x00U, 0x00U, 0x0fU, 0x74U, 0x45U, 0x58U,
+                                              0x74U, 0x6fU, 0x72U, 0x69U, 0x67U, 0x69U, 0x6eU,
+                                              0x00U, 0x70U, 0x6fU, 0x72U, 0x74U, 0x61U, 0x62U,
+                                              0x6cU, 0x65U, 0x39U, 0x6aU, 0x79U, 0x61U};
   auto original = canonical.bytes;
   original.insert(original.end() - 12, metadata.begin(), metadata.end());
   const std::vector<std::uint8_t> original_bytes(original.begin(), original.end());
@@ -223,7 +223,8 @@ void retained_encoded_identity_and_complete_batch() {
          "every retained identity is verified before a new asset can be published");
   const std::array mixed{fresh, retained};
   const auto mixed_result = platform::store_profile_template_assets(fixture.path, mixed);
-  const auto *mixed_stored = std::get_if<std::vector<platform::ImportedTemplateAsset>>(&mixed_result);
+  const auto *mixed_stored =
+      std::get_if<std::vector<platform::ImportedTemplateAsset>>(&mixed_result);
   expect(mixed_stored && mixed_stored->size() == 2 &&
              mixed_stored->at(1).reference.asset_sha256 == digest &&
              std::filesystem::exists(fresh_path) &&
@@ -256,8 +257,7 @@ void ownership_and_crash_recovery() {
          "a hash-mismatched plain asset is durably repaired");
   const auto interrupted = layerc::core::text_bytes("interrupted");
   const std::array mutations{platform::ProfileFileMutation{
-      .target = asset,
-      .contents = std::vector<std::byte>(interrupted.begin(), interrupted.end())}};
+      .target = asset, .contents = std::vector<std::byte>(interrupted.begin(), interrupted.end())}};
   expect(!platform::linux_testing::commit_profile_transaction_fail_after_publish(
              platform::profile_store_roots(), mutations, 1) &&
              read_file(asset) == std::optional<std::string>("interrupted"),

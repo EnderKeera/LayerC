@@ -23,9 +23,9 @@
 #include <vector>
 
 namespace {
+using layerc::platform::WaylandKeymap;
 using layerc::test::expect;
 using layerc::test::ScopedEnvironment;
-using layerc::platform::WaylandKeymap;
 
 // Threads belong only to this fixture; the product reads its connection on
 // the daemon's single EventLoop.
@@ -58,7 +58,10 @@ public:
     });
   }
   ~SeatServer() {
-    if (thread_.joinable()) { thread_.request_stop(); thread_.join(); }
+    if (thread_.joinable()) {
+      thread_.request_stop();
+      thread_.join();
+    }
     if (display_) {
       wl_display_destroy_clients(display_);
       wl_display_destroy(display_);
@@ -125,8 +128,8 @@ private:
           if (!keyboard) return;
           static const struct wl_keyboard_interface keyboard_implementation{
               [](wl_client *, wl_resource *released) { wl_resource_destroy(released); }};
-          wl_resource_set_implementation(keyboard, &keyboard_implementation, &server,
-              [](wl_resource *gone) {
+          wl_resource_set_implementation(
+              keyboard, &keyboard_implementation, &server, [](wl_resource *gone) {
                 auto &owner = *static_cast<SeatServer *>(wl_resource_get_user_data(gone));
                 std::erase(owner.keyboards_, gone);
               });
@@ -156,7 +159,8 @@ private:
   std::jthread thread_;
 };
 
-template <class Predicate> bool eventually(Predicate predicate) {
+template <class Predicate>
+bool eventually(Predicate predicate) {
   const auto deadline = layerc::core::MonotonicClock::now() + std::chrono::seconds{2};
   do {
     if (predicate()) return true;
@@ -189,8 +193,8 @@ void seat_keymap_lifecycle() {
     (void)connection.dispatch();
     return keymap.text() && *keymap.text() == expected;
   };
-  expect(eventually([&] { return text_is("xkb_keymap { fixture 1 };"); }) && keymap.take_changed() &&
-             !keymap.take_changed(),
+  expect(eventually([&] { return text_is("xkb_keymap { fixture 1 };"); }) &&
+             keymap.take_changed() && !keymap.take_changed(),
          "the seat keyboard's XKB keymap arrives once");
 
   server.send_keymap("ignored", WL_KEYBOARD_KEYMAP_FORMAT_NO_KEYMAP);
@@ -205,7 +209,11 @@ void seat_keymap_lifecycle() {
          "a layout change replaces the keymap");
 
   server.set_keyboard(false);
-  expect(eventually([&] { (void)connection.dispatch(); return !keymap.text(); }) && keymap.take_changed(),
+  expect(eventually([&] {
+           (void)connection.dispatch();
+           return !keymap.text();
+         }) &&
+             keymap.take_changed(),
          "losing the keyboard capability drops the keymap");
   server.set_keyboard(true);
   expect(eventually([&] { return text_is("xkb_keymap { fixture 2 };"); }) && keymap.take_changed(),

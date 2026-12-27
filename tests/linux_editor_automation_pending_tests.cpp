@@ -22,14 +22,17 @@ void select_view(editor::EditorApp &app, const int index) {
   view.value(index);
   view.do_callback();
 }
-template <typename Field> void type(Field &field, const std::string &text) {
+template <typename Field>
+void type(Field &field, const std::string &text) {
   field.value(text.c_str());
   field.do_callback();
 }
 void press(editor::EditorApp &app, const char *button) {
   automation_control<Fl_Button>(app, button).do_callback();
 }
-Fl_Input &priority_of(editor::EditorApp &app) { return automation_control<Fl_Input>(app, "Priority"); }
+Fl_Input &priority_of(editor::EditorApp &app) {
+  return automation_control<Fl_Input>(app, "Priority");
+}
 Fl_Multiline_Input &json_of(editor::EditorApp &app) {
   return automation_control<Fl_Multiline_Input>(app, "Advanced automation JSON");
 }
@@ -50,8 +53,9 @@ bool open_with_rule(editor::EditorApp &app) {
   automation_control<Fl_Choice>(app, "Starter preset").value(1);
   press(app, "New automation");
   const auto &graph = app.session.document().automation();
-  return expect(graph && graph->automations.size() == 1 && graph->automations[0].rules.size() == 1 &&
-                    priority_of(app).active_r() && app.save() && !pending(app),
+  return expect(graph && graph->automations.size() == 1 &&
+                    graph->automations[0].rules.size() == 1 && priority_of(app).active_r() &&
+                    app.save() && !pending(app),
                 "the fixture has one saved rule, selected");
 }
 int stored_priority(editor::EditorApp &app) {
@@ -70,7 +74,8 @@ std::string renamed_json(editor::EditorApp &app, const char *name) {
 }
 
 void typing_waits_for_apply_or_save() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   const auto sidecar = platform::automation_sidecar_path(fixture.path);
@@ -126,7 +131,8 @@ bool file_has(const std::filesystem::path &path, const std::string_view text) {
 }
 
 void refused_automation_text_still_saves_the_main_fields() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   const auto sidecar = platform::automation_sidecar_path(fixture.path);
@@ -139,7 +145,8 @@ void refused_automation_text_still_saves_the_main_fields() {
   rename_profile(app, "Kept by Save");
   expect(Access::autosave_pending(app) && !file_has(fixture.path, "Kept by Save"),
          "the main window's edit still waits for autosave");
-  expect(!app.save() && file_has(fixture.path, "Kept by Save") && !app.session.has_unsaved_changes(),
+  expect(!app.save() && file_has(fixture.path, "Kept by Save") &&
+             !app.session.has_unsaved_changes(),
          "a Save refused by automation text still saves the main window's edit");
   const std::string_view status = Access::status(app)->value();
   expect(status.starts_with("Not saved. ") && contains(status, "Invalid automation JSON") &&
@@ -153,7 +160,8 @@ void refused_automation_text_still_saves_the_main_fields() {
 
 // Calibration ends with this Save.
 void save_without_automation_leaves_the_text() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   auto &priority = priority_of(app);
@@ -161,15 +169,16 @@ void save_without_automation_leaves_the_text() {
     type(priority, text);
     const auto name = std::string("Saved over ") + text;
     rename_profile(app, name.c_str());
-    expect(app.save(false) && file_has(fixture.path, name) && stored_priority(app) == 0 && pending(app) &&
-               std::string(priority.value()) == text,
+    expect(app.save(false) && file_has(fixture.path, name) && stored_priority(app) == 0 &&
+               pending(app) && std::string(priority.value()) == text,
            name + ": the profile is saved and the text still waits");
   }
   Access::window(app).hide();
 }
 
 void enabled_and_name_need_no_apply() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   auto &enabled = automation_control<Fl_Check_Button>(app, "Automation enabled");
@@ -187,7 +196,8 @@ void enabled_and_name_need_no_apply() {
   };
   const bool was = stored().enabled;
   click();
-  expect(stored().enabled != was && !pending(app) && row_is_current() && Access::autosave_pending(app),
+  expect(stored().enabled != was && !pending(app) && row_is_current() &&
+             Access::autosave_pending(app),
          "Automation enabled counts at once, in the graph and in its row");
   app.command(Command::undo);
   expect(stored().enabled == was && (enabled.value() != 0) == was, "the click is one undo step");
@@ -235,7 +245,8 @@ void enabled_and_name_need_no_apply() {
 }
 
 void undo_behind_a_typed_name_shows_afterwards() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   auto &name = automation_control<Fl_Input>(app, "Automation name");
@@ -256,11 +267,13 @@ void undo_behind_a_typed_name_shows_afterwards() {
 }
 
 void autosave_waits_for_calibration() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   show(app);
   drain_autosave(app);
-  if (!expect(app.begin_calibration() && !Fl::modal(), "calibration starts without a modal window")) return;
+  if (!expect(app.begin_calibration() && !Fl::modal(), "calibration starts without a modal window"))
+    return;
   rename_profile(app, "Typed meanwhile");
   using Clock = std::chrono::steady_clock;
   for (const auto end = Clock::now() + std::chrono::milliseconds(900); Clock::now() < end;)
@@ -274,7 +287,8 @@ void autosave_waits_for_calibration() {
 }
 
 void applying_equal_text_clears_the_mark() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   auto &priority = priority_of(app);
@@ -282,7 +296,8 @@ void applying_equal_text_clears_the_mark() {
   const auto marked = [&] { return contains(Access::window(app).label(), "*"); };
   expect(!marked(), "the saved profile has no mark");
   type(priority, same);
-  expect(pending(app) && marked(), "typed text marks the title, even when it equals the stored one");
+  expect(pending(app) && marked(),
+         "typed text marks the title, even when it equals the stored one");
   Answer apply("Apply changes");
   Access::automation(app)->close();
   expect(apply.delivered() && !Access::automation(app)->shown() && !pending(app) && !marked() &&
@@ -293,7 +308,8 @@ void applying_equal_text_clears_the_mark() {
 }
 
 void declined_save_as_applies_nothing() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   const auto sidecar = platform::automation_sidecar_path(fixture.path);
@@ -302,9 +318,11 @@ void declined_save_as_applies_nothing() {
   type(priority, "6");
   const auto generation = app.session.edit_generation();
   const auto untouched = [&] {
-    return app.session.document().path() == fixture.path && app.session.edit_generation() == generation &&
-           stored_priority(app) == 0 && pending(app) && std::string(priority.value()) == "6" &&
-           layerc::test::read_file(sidecar) == stored && app.session.profiles().profiles.size() == 1;
+    return app.session.document().path() == fixture.path &&
+           app.session.edit_generation() == generation && stored_priority(app) == 0 &&
+           pending(app) && std::string(priority.value()) == "6" &&
+           layerc::test::read_file(sidecar) == stored &&
+           app.session.profiles().profiles.size() == 1;
   };
   {
     Answer cancel("Cancel");
@@ -333,7 +351,8 @@ void declined_save_as_applies_nothing() {
     Answer unasked("Cancel");
     app.command(Command::save_as);
     expect(!unasked.delivered() && app.session.document().path() == fixture.path &&
-               stored_priority(app) == 0 && pending(app) && std::string(priority.value()) == "bad" &&
+               stored_priority(app) == 0 && pending(app) &&
+               std::string(priority.value()) == "bad" &&
                contains(Access::status(app)->value(), "Priority must be a whole number."),
            std::string("text that cannot be saved is refused before the name is asked: ") +
                Access::status(app)->value());
@@ -342,7 +361,8 @@ void declined_save_as_applies_nothing() {
 }
 
 void save_as_checks_item_variables_before_the_name() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   const auto declared = app.session.edit_automation([](auto &graph) -> std::optional<std::string> {
@@ -372,7 +392,8 @@ void save_as_checks_item_variables_before_the_name() {
 }
 
 void main_window_works_over_pending_text() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   select_view(app, 2);
@@ -395,7 +416,8 @@ void main_window_works_over_pending_text() {
 }
 
 void apply_keeps_newer_changes() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   type(automation_control<Fl_Input>(app, "Automation name"), "Typed");
@@ -428,7 +450,8 @@ void apply_keeps_newer_changes() {
 }
 
 void simulator_runs_pending_text() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   auto &automation = *Access::automation(app);
@@ -480,7 +503,8 @@ void simulator_runs_pending_text() {
 }
 
 void close_asks_only_about_pending_text() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   auto &automation = *Access::automation(app);
@@ -520,7 +544,8 @@ void close_asks_only_about_pending_text() {
 }
 
 void selecting_another_row_asks_first() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   auto &nodes = automation_control<Fl_Hold_Browser>(app, "Rules and actions");
@@ -544,7 +569,8 @@ void selecting_another_row_asks_first() {
 }
 
 void leaving_the_profile_asks_about_pending_text() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   auto &priority = priority_of(app);
@@ -579,7 +605,8 @@ void leaving_the_profile_asks_about_pending_text() {
 }
 
 void commands_that_keep_the_profile_keep_the_text() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   if (!open_with_rule(app)) return;
   type(priority_of(app), "6");
@@ -602,7 +629,8 @@ void commands_that_keep_the_profile_keep_the_text() {
 }
 
 void unavailable_buttons_say_why() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   show(app);
   app.command(Command::automation);
@@ -646,14 +674,16 @@ void unavailable_buttons_say_why() {
   type(json_of(app), "{");
   select_view(app, 0);
   expect(!priority_of(app).active_r() &&
-             explained(add, "The JSON has unapplied changes; apply them, or close and discard them, "
-                            "to edit here."),
+             explained(add,
+                       "The JSON has unapplied changes; apply them, or close and discard them, "
+                       "to edit here."),
          "pending JSON holds the Basic view");
   Access::window(app).hide();
 }
 
 void unreadable_module_disables_new_automation() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   const auto sidecar = platform::automation_sidecar_path(fixture.path);
   std::error_code error;
   std::filesystem::create_directories(sidecar.parent_path(), error);
@@ -670,7 +700,8 @@ void unreadable_module_disables_new_automation() {
 }
 
 void fields_keep_their_hints() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   show(app);
   app.command(Command::automation);
@@ -694,7 +725,8 @@ void fields_keep_their_hints() {
 }
 
 void recording_ends_with_the_profile() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorApp app;
   show(app);
   app.command(Command::automation);

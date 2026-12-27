@@ -17,14 +17,12 @@
 namespace layerc::editor::a11y::atspi {
 namespace detail {
 
-const Node *node_at(const ObjectSource &source, const char *path,
-                    sd_bus_error *error) {
+const Node *node_at(const ObjectSource &source, const char *path, sd_bus_error *error) {
   const auto id = node_id_of(path ? path : "", source.root);
   if (id) {
     if (const Node *node = find_node(source, *id)) return node;
   }
-  sd_bus_error_setf(error, SD_BUS_ERROR_UNKNOWN_OBJECT, "Unknown object '%s'",
-                    path ? path : "");
+  sd_bus_error_setf(error, SD_BUS_ERROR_UNKNOWN_OBJECT, "Unknown object '%s'", path ? path : "");
   return nullptr;
 }
 
@@ -54,8 +52,7 @@ namespace {
 const Node *window_of(const ObjectSource &source, const Node &node) {
   const Node *current = &node;
   while (current != nullptr) {
-    if (current->role == Role::window || current->role == Role::dialog)
-      return current;
+    if (current->role == Role::window || current->role == Role::dialog) return current;
     if (current->id == source.root || !current->parent) return nullptr;
     current = find_node(source, current->parent);
   }
@@ -151,29 +148,25 @@ int reply_double(sd_bus_message *message, const double value) {
   return reply_basic(message, SD_BUS_TYPE_DOUBLE, &value);
 }
 
-std::optional<Target> target_of(const ObjectSource &source,
-                                const Node &node) {
+std::optional<Target> target_of(const ObjectSource &source, const Node &node) {
   if (source.tree == nullptr) return std::nullopt;
   return source.tree->target(node.id);
 }
 
-bool exposes(const ObjectSource &source, const Node &node,
-             const std::string_view interface) {
+bool exposes(const ObjectSource &source, const Node &node, const std::string_view interface) {
   const auto names = accessible_interfaces(source, node);
   return std::find(names.begin(), names.end(), interface) != names.end();
 }
 
-int interface_find(const char *wanted, sd_bus *, const char *path,
-                   const char *interface, void *data, void **found,
-                   sd_bus_error *error) {
+int interface_find(const char *wanted, sd_bus *, const char *path, const char *interface,
+                   void *data, void **found, sd_bus_error *error) {
   auto *source = static_cast<ObjectSource *>(data);
   if (!source) return 0;
   if (interface && std::string{interface} != wanted) return 0;
   const auto id = node_id_of(path ? path : "", source->root);
   const Node *node = id ? find_node(*source, *id) : nullptr;
   if (!node) {
-    sd_bus_error_setf(error, SD_BUS_ERROR_UNKNOWN_OBJECT, "Unknown object '%s'",
-                      path ? path : "");
+    sd_bus_error_setf(error, SD_BUS_ERROR_UNKNOWN_OBJECT, "Unknown object '%s'", path ? path : "");
     return -ENOENT;
   }
   if (!exposes(*source, *node, wanted)) return 0;
@@ -190,12 +183,10 @@ std::string node_path(const NodeId id, const NodeId root) {
   return std::string{kAccessiblePrefix} + "/" + std::to_string(id);
 }
 
-std::optional<NodeId> node_id_of(const std::string_view path,
-                                 const NodeId root) {
+std::optional<NodeId> node_id_of(const std::string_view path, const NodeId root) {
   if (path == kRootPath) return root;
   if (path.size() <= kAccessiblePrefix.size() + 1) return std::nullopt;
-  if (path.substr(0, kAccessiblePrefix.size()) != kAccessiblePrefix)
-    return std::nullopt;
+  if (path.substr(0, kAccessiblePrefix.size()) != kAccessiblePrefix) return std::nullopt;
   if (path[kAccessiblePrefix.size()] != '/') return std::nullopt;
   NodeId id = 0;
   for (const char digit : path.substr(kAccessiblePrefix.size() + 1)) {
@@ -214,28 +205,23 @@ const Node *find_node(const ObjectSource &source, const NodeId id) {
   return found == source.snapshot->nodes.end() ? nullptr : &found->second;
 }
 
-int append_reference(sd_bus_message *message, const std::string_view name,
-                     const NodeId id, const NodeId root) {
-  int appended = sd_bus_message_open_container(message, SD_BUS_TYPE_STRUCT,
-                                               "so");
+int append_reference(sd_bus_message *message, const std::string_view name, const NodeId id,
+                     const NodeId root) {
+  int appended = sd_bus_message_open_container(message, SD_BUS_TYPE_STRUCT, "so");
   const std::string text{name};
   if (appended >= 0)
-    appended =
-        sd_bus_message_append_basic(message, SD_BUS_TYPE_STRING, text.c_str());
+    appended = sd_bus_message_append_basic(message, SD_BUS_TYPE_STRING, text.c_str());
   if (appended >= 0) {
     const std::string path = node_path(id, root);
-    appended = sd_bus_message_append_basic(message, SD_BUS_TYPE_OBJECT_PATH,
-                                           path.c_str());
+    appended = sd_bus_message_append_basic(message, SD_BUS_TYPE_OBJECT_PATH, path.c_str());
   }
   if (appended >= 0) appended = sd_bus_message_close_container(message);
   return appended;
 }
 
 int append_null_reference(sd_bus_message *message) {
-  int appended = sd_bus_message_open_container(message, SD_BUS_TYPE_STRUCT,
-                                               "so");
-  if (appended >= 0)
-    appended = sd_bus_message_append_basic(message, SD_BUS_TYPE_STRING, "");
+  int appended = sd_bus_message_open_container(message, SD_BUS_TYPE_STRUCT, "so");
+  if (appended >= 0) appended = sd_bus_message_append_basic(message, SD_BUS_TYPE_STRING, "");
   if (appended >= 0)
     appended = sd_bus_message_append_basic(message, SD_BUS_TYPE_OBJECT_PATH,
                                            std::string{kNullPath}.c_str());
@@ -243,22 +229,20 @@ int append_null_reference(sd_bus_message *message) {
   return appended;
 }
 
-int append_desktop_reference(sd_bus_message *message,
-                             const ObjectSource &source) {
-  int appended = sd_bus_message_open_container(message, SD_BUS_TYPE_STRUCT,
-                                               "so");
+int append_desktop_reference(sd_bus_message *message, const ObjectSource &source) {
+  int appended = sd_bus_message_open_container(message, SD_BUS_TYPE_STRUCT, "so");
   if (appended >= 0)
-    appended = sd_bus_message_append_basic(
-        message, SD_BUS_TYPE_STRING, source.desktop_name.c_str());
+    appended =
+        sd_bus_message_append_basic(message, SD_BUS_TYPE_STRING, source.desktop_name.c_str());
   if (appended >= 0)
-    appended = sd_bus_message_append_basic(
-        message, SD_BUS_TYPE_OBJECT_PATH, source.desktop_path.c_str());
+    appended =
+        sd_bus_message_append_basic(message, SD_BUS_TYPE_OBJECT_PATH, source.desktop_path.c_str());
   if (appended >= 0) appended = sd_bus_message_close_container(message);
   return appended;
 }
 
-void append_parent_reference(sd_bus_message *message,
-                             const ObjectSource &source, const Node &node) {
+void append_parent_reference(sd_bus_message *message, const ObjectSource &source,
+                             const Node &node) {
   if (node.id == source.root) {
     append_desktop_reference(message, source);
   } else if (!node.parent) {
@@ -268,8 +252,7 @@ void append_parent_reference(sd_bus_message *message,
   }
 }
 
-std::vector<std::string_view> accessible_interfaces(
-    const ObjectSource &source, const Node &node) {
+std::vector<std::string_view> accessible_interfaces(const ObjectSource &source, const Node &node) {
   const bool is_root = node.id == source.root;
   auto names = interfaces(node, is_root);
   // FLTK radio groups are plain groups; their selection lives in the children,
@@ -279,8 +262,8 @@ std::vector<std::string_view> accessible_interfaces(
   return names;
 }
 
-void append_cache_item(sd_bus_message *message, const ObjectSource &source,
-                       const NodeId id, const Node &node) {
+void append_cache_item(sd_bus_message *message, const ObjectSource &source, const NodeId id,
+                       const Node &node) {
   append_reference(message, source.unique_name, id, source.root);
   append_reference(message, source.unique_name, source.root, source.root);
   append_parent_reference(message, source, node);
@@ -298,40 +281,32 @@ void append_cache_item(sd_bus_message *message, const ObjectSource &source,
   sd_bus_message_append_basic(message, SD_BUS_TYPE_STRING, node.name.c_str());
   const std::uint32_t role = role_code(node);
   sd_bus_message_append_basic(message, SD_BUS_TYPE_UINT32, &role);
-  sd_bus_message_append_basic(message, SD_BUS_TYPE_STRING,
-                              node.description.c_str());
+  sd_bus_message_append_basic(message, SD_BUS_TYPE_STRING, node.description.c_str());
   const StateSet states = state_bits(node);
   sd_bus_message_append_array(message, SD_BUS_TYPE_UINT32, states.data(),
                               states.size() * sizeof(std::uint32_t));
 }
 
-void add_accessible_object(sd_bus *bus, ObjectSource *source,
-                           sd_bus_slot **slot) {
-  sd_bus_add_fallback_vtable(bus, slot, kAccessiblePrefix.data(),
-                             kAccessibleInterface, accessible_vtable(),
-                             accessible_find, source);
+void add_accessible_object(sd_bus *bus, ObjectSource *source, sd_bus_slot **slot) {
+  sd_bus_add_fallback_vtable(bus, slot, kAccessiblePrefix.data(), kAccessibleInterface,
+                             accessible_vtable(), accessible_find, source);
 }
 
-void add_application_object(sd_bus *bus, ObjectSource *source,
-                            sd_bus_slot **slot) {
-  sd_bus_add_fallback_vtable(bus, slot, kAccessiblePrefix.data(),
-                             kApplicationInterface, application_vtable(),
-                             application_find, source);
+void add_application_object(sd_bus *bus, ObjectSource *source, sd_bus_slot **slot) {
+  sd_bus_add_fallback_vtable(bus, slot, kAccessiblePrefix.data(), kApplicationInterface,
+                             application_vtable(), application_find, source);
 }
 
 void add_cache_object(sd_bus *bus, ObjectSource *source, sd_bus_slot **slot) {
-  sd_bus_add_fallback_vtable(bus, slot, std::string{kCachePath}.c_str(),
-                             kCacheInterface, cache_vtable(), cache_find,
-                             source);
+  sd_bus_add_fallback_vtable(bus, slot, std::string{kCachePath}.c_str(), kCacheInterface,
+                             cache_vtable(), cache_find, source);
 }
 
-void add_interface_objects(sd_bus *bus, ObjectSource *source,
-                           sd_bus_slot **slots) {
+void add_interface_objects(sd_bus *bus, ObjectSource *source, sd_bus_slot **slots) {
   struct Entry {
     const char *name;
     const sd_bus_vtable *(*vtable)();
-    int (*find)(sd_bus *, const char *, const char *, void *, void **,
-                sd_bus_error *);
+    int (*find)(sd_bus *, const char *, const char *, void *, void **, sd_bus_error *);
   };
   static constexpr std::array<Entry, kInterfaceObjects> entries{{
       {kComponentInterface, component_vtable, component_find},
@@ -343,9 +318,8 @@ void add_interface_objects(sd_bus *bus, ObjectSource *source,
   }};
   for (std::size_t i = 0; i < entries.size(); ++i) {
     slots[i] = nullptr;
-    sd_bus_add_fallback_vtable(bus, &slots[i], kAccessiblePrefix.data(),
-                               entries[i].name, entries[i].vtable(),
-                               entries[i].find, source);
+    sd_bus_add_fallback_vtable(bus, &slots[i], kAccessiblePrefix.data(), entries[i].name,
+                               entries[i].vtable(), entries[i].find, source);
   }
 }
 

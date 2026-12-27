@@ -99,10 +99,8 @@ enum class ReplyMode { acknowledge, error, silent, silent_trace_unsubscribe };
 
 class FakeLayerD final {
 public:
-  explicit FakeLayerD(const ReplyMode mode,
-                      const DWORD expected_client_pid = GetCurrentProcessId())
-      : pipe_name_(private_pipe_name()), mode_(mode),
-        expected_client_pid_(expected_client_pid),
+  explicit FakeLayerD(const ReplyMode mode, const DWORD expected_client_pid = GetCurrentProcessId())
+      : pipe_name_(private_pipe_name()), mode_(mode), expected_client_pid_(expected_client_pid),
         stop_event_(CreateEventW(nullptr, TRUE, FALSE, nullptr)),
         work_event_(CreateEventW(nullptr, FALSE, FALSE, nullptr)),
         diagnostics_json_(test_diagnostics_json()) {}
@@ -129,9 +127,7 @@ public:
     return ready_cv_.wait_for(lock, 2s, [this] { return ready_; }) && pipe_ready_;
   }
 
-  [[nodiscard]] const std::wstring &pipe_name() const noexcept {
-    return pipe_name_;
-  }
+  [[nodiscard]] const std::wstring &pipe_name() const noexcept { return pipe_name_; }
 
   [[nodiscard]] bool wait_for_diagnostics(const std::size_t count,
                                           const std::chrono::milliseconds timeout) {
@@ -159,22 +155,18 @@ public:
     (void)SetEvent(work_event_);
   }
 
-  [[nodiscard]] bool wait_for_trace_subscribes(
-      const std::size_t count, const std::chrono::milliseconds timeout) {
+  [[nodiscard]] bool wait_for_trace_subscribes(const std::size_t count,
+                                               const std::chrono::milliseconds timeout) {
     std::unique_lock lock(mutex_);
     return request_cv_.wait_for(lock, timeout,
-                                [this, count] {
-                                  return trace_subscribe_count_ >= count;
-                                });
+                                [this, count] { return trace_subscribe_count_ >= count; });
   }
 
-  [[nodiscard]] bool wait_for_trace_unsubscribes(
-      const std::size_t count, const std::chrono::milliseconds timeout) {
+  [[nodiscard]] bool wait_for_trace_unsubscribes(const std::size_t count,
+                                                 const std::chrono::milliseconds timeout) {
     std::unique_lock lock(mutex_);
     return request_cv_.wait_for(lock, timeout,
-                                [this, count] {
-                                  return trace_unsubscribe_count_ >= count;
-                                });
+                                [this, count] { return trace_unsubscribe_count_ >= count; });
   }
 
   [[nodiscard]] std::size_t trace_subscribe_count() {
@@ -188,8 +180,7 @@ public:
   }
 
   [[nodiscard]] bool push_trace(std::string packet) {
-    return push({.type = core::LiveMessageType::automation_trace_event,
-                 .text = std::move(packet)});
+    return push({.type = core::LiveMessageType::automation_trace_event, .text = std::move(packet)});
   }
 
   [[nodiscard]] bool push_visual_status(std::string text) {
@@ -252,9 +243,8 @@ private:
     return work_event_ != nullptr && SetEvent(work_event_) != FALSE;
   }
 
-  void reply(platform::NamedPipeEditorDaemonChannel &channel,
-             const core::LiveMessage &request, const core::LiveMessageType type,
-             std::string text = {}) {
+  void reply(platform::NamedPipeEditorDaemonChannel &channel, const core::LiveMessage &request,
+             const core::LiveMessageType type, std::string text = {}) {
     core::LiveMessage message;
     message.type = type;
     message.revision = request.revision;
@@ -263,8 +253,7 @@ private:
     (void)channel.send(message);
   }
 
-  void handle(platform::NamedPipeEditorDaemonChannel &channel,
-              const core::LiveMessage &message) {
+  void handle(platform::NamedPipeEditorDaemonChannel &channel, const core::LiveMessage &message) {
     if (message.type == core::LiveMessageType::handshake) {
       {
         std::lock_guard lock(mutex_);
@@ -273,8 +262,8 @@ private:
       reply(channel, message, core::LiveMessageType::acknowledgement,
             core::package_identity("LayerD") + ";" +
                 (release_proof_ ? std::string(core::live_release_proof_capability) : "test"));
-      (void)channel.send({.type = core::LiveMessageType::runtime_status,
-                          .text = greeting_visual_status});
+      (void)channel.send(
+          {.type = core::LiveMessageType::runtime_status, .text = greeting_visual_status});
       return;
     }
     if (message.type == core::LiveMessageType::diagnostics_request) {
@@ -284,8 +273,7 @@ private:
       }
       request_cv_.notify_all();
       if (mode_ != ReplyMode::silent)
-        reply(channel, message, core::LiveMessageType::diagnostics_reply,
-              diagnostics_json_);
+        reply(channel, message, core::LiveMessageType::diagnostics_reply, diagnostics_json_);
       return;
     }
     if (message.type == core::LiveMessageType::automation_trace_subscribe) {
@@ -295,11 +283,9 @@ private:
       }
       request_cv_.notify_all();
       if (mode_ == ReplyMode::error) {
-        reply(channel, message, core::LiveMessageType::error,
-              "test trace subscribe rejected");
+        reply(channel, message, core::LiveMessageType::error, "test trace subscribe rejected");
       } else if (mode_ != ReplyMode::silent) {
-        reply(channel, message, core::LiveMessageType::acknowledgement,
-              "trace subscribed");
+        reply(channel, message, core::LiveMessageType::acknowledgement, "trace subscribed");
       }
       return;
     }
@@ -310,8 +296,7 @@ private:
       }
       request_cv_.notify_all();
       if (mode_ != ReplyMode::silent_trace_unsubscribe)
-        reply(channel, message, core::LiveMessageType::acknowledgement,
-              "trace unsubscribed");
+        reply(channel, message, core::LiveMessageType::acknowledgement, "trace unsubscribed");
       return;
     }
     if (message.type == core::LiveMessageType::retry_visual ||
@@ -324,8 +309,8 @@ private:
         reply(channel, message, core::LiveMessageType::error, "test retry refused");
       else if (mode_ != ReplyMode::silent)
         reply(channel, message, core::LiveMessageType::acknowledgement,
-              message.type == core::LiveMessageType::retry_visual
-                  ? "visual runtime retry requested" : "automation retry requested");
+              message.type == core::LiveMessageType::retry_visual ? "visual runtime retry requested"
+                                                                  : "automation retry requested");
       return;
     }
     if (message.edit_session != 0) {
@@ -337,34 +322,36 @@ private:
       // Like LayerD, answer an applied Direct drag off; a silent LayerD never does.
       if (message.type == core::LiveMessageType::set_direct_drag && !message.direct_drag &&
           mode_ != ReplyMode::silent) {
-        if (hold_off_ack_) held_off_ = message;
-        else reply(channel, message, core::LiveMessageType::acknowledgement,
-                   std::string(core::live_direct_drag_off_ack));
+        if (hold_off_ack_)
+          held_off_ = message;
+        else
+          reply(channel, message, core::LiveMessageType::acknowledgement,
+                std::string(core::live_direct_drag_off_ack));
       }
       if (message.type == core::LiveMessageType::begin_edit) {
         reply(channel, message, core::LiveMessageType::acknowledgement);
         (void)channel.send({.type = core::LiveMessageType::anchor_changed,
                             .revision = message.revision + 1,
-                            .edit_session = message.edit_session, .panel_id = message.panel_id,
-                            .anchor_x = .2, .anchor_y = .3, .final = true});
+                            .edit_session = message.edit_session,
+                            .panel_id = message.panel_id,
+                            .anchor_x = .2,
+                            .anchor_y = .3,
+                            .final = true});
       }
       return;
     }
     if (message.type != core::LiveMessageType::committed_profile) return;
     if (mode_ == ReplyMode::silent) return;
     if (mode_ == ReplyMode::error) {
-      reply(channel, message, core::LiveMessageType::error,
-            "test reload rejected");
+      reply(channel, message, core::LiveMessageType::error, "test reload rejected");
     } else {
-      reply(channel, message, core::LiveMessageType::acknowledgement,
-            "profile applied");
+      reply(channel, message, core::LiveMessageType::acknowledgement, "profile applied");
     }
   }
 
   void serve() {
     auto channel = std::make_unique<platform::NamedPipeEditorDaemonChannel>(
-        platform::NamedPipeEditorDaemonChannel::Role::server, pipe_name_,
-        expected_client_pid_);
+        platform::NamedPipeEditorDaemonChannel::Role::server, pipe_name_, expected_client_pid_);
     const bool pipe_ready = WaitNamedPipeW(pipe_name_.c_str(), 1000) != FALSE;
     {
       std::lock_guard lock(mutex_);
@@ -419,11 +406,9 @@ private:
       std::array<HANDLE, 5> handles{};
       handles[0] = stop_event_;
       handles[1] = work_event_;
-      const auto pipe_count = channel->wait_handles(
-          std::span<HANDLE>(handles).subspan(2));
+      const auto pipe_count = channel->wait_handles(std::span<HANDLE>(handles).subspan(2));
       const DWORD count = static_cast<DWORD>(pipe_count + 2U);
-      const DWORD waited =
-          WaitForMultipleObjects(count, handles.data(), FALSE, INFINITE);
+      const DWORD waited = WaitForMultipleObjects(count, handles.data(), FALSE, INFINITE);
       if (waited == WAIT_OBJECT_0 || waited == WAIT_FAILED) break;
     }
   }
@@ -456,9 +441,10 @@ private:
   std::string diagnostics_json_;
 };
 
-inline editor::DaemonHubEnvironment make_environment(
-    std::wstring pipe_name, std::atomic<unsigned> &starts,
-    std::atomic<unsigned> &signals, const std::chrono::milliseconds timeout = 2s) {
+inline editor::DaemonHubEnvironment make_environment(std::wstring pipe_name,
+                                                     std::atomic<unsigned> &starts,
+                                                     std::atomic<unsigned> &signals,
+                                                     const std::chrono::milliseconds timeout = 2s) {
   editor::DaemonHubEnvironment environment;
   environment.pipe_name = std::move(pipe_name);
   environment.expected_server_process_id = GetCurrentProcessId();
@@ -482,9 +468,9 @@ make_committed_profile(layerc::test::TempDirectory &temporary) {
   return editor::CommittedProfile{path, std::string(json)};
 }
 
-inline std::optional<editor::AutomationTraceUpdate> wait_for_trace_update(
-    editor::DaemonHub &hub, const std::uint64_t id,
-    const std::chrono::milliseconds timeout = 2s) {
+inline std::optional<editor::AutomationTraceUpdate>
+wait_for_trace_update(editor::DaemonHub &hub, const std::uint64_t id,
+                      const std::chrono::milliseconds timeout = 2s) {
   const auto deadline = std::chrono::steady_clock::now() + timeout;
   while (std::chrono::steady_clock::now() < deadline) {
     if (auto update = hub.take_trace(id)) return update;

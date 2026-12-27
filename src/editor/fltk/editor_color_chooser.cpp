@@ -32,8 +32,8 @@ constexpr int rows = count / columns;
 static_assert(count % columns == 0);
 constexpr std::array field_names{"&Red", "&Green", "&Blue", "He&x"};
 constexpr char custom_hint[] = "0 to 255 each, or #RRGGBB. Up and Down step a value.";
-constexpr Fl_Align wrapped_left = FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_TOP |
-                                  FL_ALIGN_WRAP | FL_ALIGN_CLIP;
+constexpr Fl_Align wrapped_left =
+    FL_ALIGN_INSIDE | FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_WRAP | FL_ALIGN_CLIP;
 
 struct CheckLine {
   StatusKind kind;
@@ -41,9 +41,10 @@ struct CheckLine {
 };
 
 std::vector<CheckLine> check_lines(std::vector<ColorCheck> checks) {
-  std::stable_sort(checks.begin(), checks.end(), [](const ColorCheck &left, const ColorCheck &right) {
-    return left.ratio / left.minimum < right.ratio / right.minimum;
-  });
+  std::stable_sort(checks.begin(), checks.end(),
+                   [](const ColorCheck &left, const ColorCheck &right) {
+                     return left.ratio / left.minimum < right.ratio / right.minimum;
+                   });
   std::vector<CheckLine> lines;
   for (const auto &check : checks) {
     const bool below = check.ratio < check.minimum;
@@ -70,8 +71,9 @@ class Palette final : public Fl_Group {
         : Fl_Button(0, 0, 0, metric(Metric::palette_swatch_height)), group_(group), index_(index) {
       type(FL_RADIO_BUTTON);
       const auto &color = color_palette[static_cast<std::size_t>(index_)];
-      accessibility::set_accessible_name(*this, std::string(color.name) + " " +
-          format_rgb(color.value) + ", " + std::to_string(index_ + 1) + " of " + std::to_string(count));
+      accessibility::set_accessible_name(
+          *this, std::string(color.name) + " " + format_rgb(color.value) + ", " +
+                     std::to_string(index_ + 1) + " of " + std::to_string(count));
       callback([](Fl_Widget *widget, void *) {
         auto &self = *static_cast<Swatch *>(widget);
         self.group_.choose(self.index_);
@@ -83,13 +85,26 @@ class Palette final : public Fl_Group {
           !Fl::event_state(FL_SHIFT | FL_CTRL | FL_ALT | FL_META)) {
         int next = index_;
         switch (Fl::event_key()) {
-        case FL_Left: --next; break;
-        case FL_Right: ++next; break;
-        case FL_Up: next -= columns; break;
-        case FL_Down: next += columns; break;
-        case FL_Home: next = 0; break;
-        case FL_End: next = count - 1; break;
-        default: return Fl_Button::handle(event);
+        case FL_Left:
+          --next;
+          break;
+        case FL_Right:
+          ++next;
+          break;
+        case FL_Up:
+          next -= columns;
+          break;
+        case FL_Down:
+          next += columns;
+          break;
+        case FL_Home:
+          next = 0;
+          break;
+        case FL_End:
+          next = count - 1;
+          break;
+        default:
+          return Fl_Button::handle(event);
         }
         if (next >= 0 && next < count && next != index_) group_.choose(next);
         return 1;
@@ -106,13 +121,15 @@ class Palette final : public Fl_Group {
       const int edge = metric(Metric::outline);
       if (value()) {
         const int outer = edge + metric(Metric::focus_width);
-        kit::paint_focus_ring({x() - outer, y() - outer, w() + 2 * outer, h() + 2 * outer}, ink.accent);
+        kit::paint_focus_ring({x() - outer, y() - outer, w() + 2 * outer, h() + 2 * outer},
+                              ink.accent);
       }
       if (Fl::focus() == this && visible_focus() && Fl::visible_focus()) {
         // On an authored chip the ring is surrounded by the sample color,
         // not chrome. Switch to the sample's contrasting ink when needed.
         const auto focus = rgb_contrast_ratio(ink.accent, rgb) >= overlay_mark_minimum
-            ? ink.accent : rgb_on_accent(rgb);
+                               ? ink.accent
+                               : rgb_on_accent(rgb);
         kit::paint_focus_ring({x() + edge, y() + edge, w() - 2 * edge, h() - 2 * edge}, focus);
       }
     }
@@ -172,7 +189,8 @@ public:
     const int edge = padding();
     for (int i = 0; i < count; ++i)
       swatches_[static_cast<std::size_t>(i)]->resize(x + edge + i % columns * (chip_w + gap),
-          y + edge + i / columns * (chip_h + gap), chip_w, chip_h);
+                                                     y + edge + i / columns * (chip_h + gap),
+                                                     chip_w, chip_h);
   }
 
 private:
@@ -196,6 +214,7 @@ public:
   InkLabel(const char *label, FixedInk ink) : Fl_Box(0, 0, 0, 0, label), ink_(ink) {
     align(wrapped_left);
   }
+
 private:
   void draw() override {
     fl_font(labelfont(), kit::body());
@@ -212,7 +231,8 @@ public:
   void set(ColorSample sample) {
     sample_ = std::move(sample);
     copy_label(name_.c_str());
-    std::string description = sample_.text_label.empty() ? sample_.note : "Text " + format_rgb(sample_.text);
+    std::string description =
+        sample_.text_label.empty() ? sample_.note : "Text " + format_rgb(sample_.text);
     if (!description.empty()) description += ", ";
     description += "fill " + format_rgb(sample_.fill);
     if (sample_.border) description += ", border " + format_rgb(*sample_.border);
@@ -248,7 +268,8 @@ public:
 
 private:
   void draw() override {
-    kit::paint_status_glyph(kind_, x(), y() + (fl_height_for_body() - metric(Metric::status_glyph)) / 2);
+    kit::paint_status_glyph(kind_, x(),
+                            y() + (fl_height_for_body() - metric(Metric::status_glyph)) / 2);
     fl_color(kit::fl_of(kit::control_ink(EditorRole::window, kit::rgb_of(window()->color())).text));
     fl_draw(label(), x() + inset(), y(), w() - inset(), h(), wrapped_left, nullptr, 0);
   }
@@ -263,7 +284,8 @@ private:
 class ColorFields final : public Fl_Group, public kit::DialogContent {
 public:
   ColorFields(const ColorChoice &choice, std::function<void()> refresh)
-      : Fl_Group(0, 0, 0, 0), choice_(choice), refresh_(std::move(refresh)), candidate_(choice.initial) {
+      : Fl_Group(0, 0, 0, 0), choice_(choice), refresh_(std::move(refresh)),
+        candidate_(choice.initial) {
     target_ = heading(choice_.target.c_str());
     location_ = new InkLabel(nullptr, FixedInk::secondary);
     location_->copy_label(choice_.location.c_str());
@@ -280,9 +302,11 @@ public:
       labels_[i] = new kit::RowLabel(field_names[i], field);
       fields->insert(*labels_[i], &field);
       field.when(FL_WHEN_CHANGED);
-      field.callback([](Fl_Widget *widget, void *data) {
-        static_cast<ColorFields *>(data)->edit(*static_cast<Fl_Input *>(widget));
-      }, this);
+      field.callback(
+          [](Fl_Widget *widget, void *data) {
+            static_cast<ColorFields *>(data)->edit(*static_cast<Fl_Input *>(widget));
+          },
+          this);
     }
     fields->end();
     hint_ = new InkLabel(custom_hint, FixedInk::subtext);
@@ -300,7 +324,8 @@ public:
   [[nodiscard]] Fl_Group &group() override { return *this; }
   [[nodiscard]] int minimum_width() const override {
     const int samples = 2 * metric(Metric::color_sample_width) + metric(Metric::gap_main);
-    return std::max({Palette::width(), samples, column_width(0) + metric(Metric::gap_main) + column_width(1)});
+    return std::max(
+        {Palette::width(), samples, column_width(0) + metric(Metric::gap_main) + column_width(1)});
   }
   [[nodiscard]] int height_for(int width) const override { return layout(x(), y(), width, false); }
   void resize(int x, int y, int w, int h) override {
@@ -325,12 +350,14 @@ private:
   }
 
   int label_width(std::size_t column) const {
-    return std::max(kit::text_width(field_names[column]), kit::text_width(field_names[column + 2])) +
+    return std::max(kit::text_width(field_names[column]),
+                    kit::text_width(field_names[column + 2])) +
            metric(Metric::gap_dialog);
   }
 
   int column_width(std::size_t column) const {
-    return label_width(column) + metric(column ? Metric::color_hex_width : Metric::color_channel_width);
+    return label_width(column) +
+           metric(column ? Metric::color_hex_width : Metric::color_channel_width);
   }
 
   int layout(int x, int y, int width, bool place) const {
@@ -362,8 +389,8 @@ private:
         labels_[i]->resize(left, field_top, label, h);
         auto &field = input(i);
         field.textsize(kit::body());
-        field.resize(left + label, field_top, metric(i == 3 ? Metric::color_hex_width :
-                                                           Metric::color_channel_width), h);
+        field.resize(left + label, field_top,
+                     metric(i == 3 ? Metric::color_hex_width : Metric::color_channel_width), h);
       }
     }
     top += pitch + h + gap;
@@ -373,7 +400,8 @@ private:
     const int sample_h = metric(Metric::color_sample_height);
     if (place) {
       const int right = x + sample_w + metric(Metric::gap_main);
-      current_title_->labelsize(kit::body()); next_title_->labelsize(kit::body());
+      current_title_->labelsize(kit::body());
+      next_title_->labelsize(kit::body());
       current_title_->resize(x, top, sample_w, line);
       next_title_->resize(right, top, sample_w, line);
       current_->resize(x, top + line, sample_w, sample_h);
@@ -410,8 +438,8 @@ private:
         return;
       }
     }
-    const std::string_view message = hex ? "Hex must be #RRGGBB." :
-                                          "Red, Green and Blue must each be from 0 to 255.";
+    const std::string_view message =
+        hex ? "Hex must be #RRGGBB." : "Red, Green and Blue must each be from 0 to 255.";
     if (message == error_) return;
     error_ = message;
     show_lines(true);
@@ -472,10 +500,14 @@ private:
 
 class ColorDialog final : public kit::DialogWindow {
 public:
-  ColorDialog(Fl_Window &owner, const ColorChoice &choice) : DialogWindow(1, 1, "Choose color — LayerE") {
+  ColorDialog(Fl_Window &owner, const ColorChoice &choice)
+      : DialogWindow(1, 1, "Choose color — LayerE") {
     accessibility::set_accessible_role(*this, a11y::Role::dialog);
     fields_ = new ColorFields(choice, [this] {
-      if (fields_->valid()) ok_->activate(); else ok_->deactivate();
+      if (fields_->valid())
+        ok_->activate();
+      else
+        ok_->deactivate();
       frame_->refit();
       redraw();
     });
@@ -541,38 +573,43 @@ ColorChoice overlay_color_choice(const OverlayColorChoice colors, const OverlayC
   constexpr std::array values{&OverlayColorChoice::fill, &OverlayColorChoice::background,
                               &OverlayColorChoice::border, &OverlayColorChoice::text};
   const auto index = static_cast<std::size_t>(part);
-  return {names[index], std::move(location), colors.*values[index], [colors, part, member = values[index]](
-              std::uint32_t candidate) {
-    auto next = colors;
-    next.*member = candidate;
-    ColorPreview view{{part == OverlayColorPart::background || part == OverlayColorPart::border
-                           ? next.background : next.fill,
-                       next.text, next.border}, {}};
-    const auto add = [&](const char *name, std::uint32_t partner, double minimum) {
-      view.checks.push_back({name, rgb_contrast_ratio(candidate, partner), minimum, false});
-    };
-    switch (part) {
-    case OverlayColorPart::fill:
-      if (next.show_text) add("Text", next.text, overlay_text_minimum);
-      break;
-    case OverlayColorPart::background:
-      if (next.show_text) add("Text", next.text, overlay_text_minimum);
-      add("Border", next.border, overlay_mark_minimum);
-      break;
-    case OverlayColorPart::border: add("Background", next.background, overlay_mark_minimum); break;
-    case OverlayColorPart::text:
-      if (next.show_text) {
-        add("Fill", next.fill, overlay_text_minimum);
-        add("Background", next.background, overlay_text_minimum);
-      }
-      break;
-    }
-    if (!next.show_text) {
-      view.sample.text_label.clear();
-      view.sample.note = "Text is off";
-    }
-    return view;
-  }};
+  return {names[index], std::move(location), colors.*values[index],
+          [colors, part, member = values[index]](std::uint32_t candidate) {
+            auto next = colors;
+            next.*member = candidate;
+            ColorPreview view{
+                {part == OverlayColorPart::background || part == OverlayColorPart::border
+                     ? next.background
+                     : next.fill,
+                 next.text, next.border},
+                {}};
+            const auto add = [&](const char *name, std::uint32_t partner, double minimum) {
+              view.checks.push_back({name, rgb_contrast_ratio(candidate, partner), minimum, false});
+            };
+            switch (part) {
+            case OverlayColorPart::fill:
+              if (next.show_text) add("Text", next.text, overlay_text_minimum);
+              break;
+            case OverlayColorPart::background:
+              if (next.show_text) add("Text", next.text, overlay_text_minimum);
+              add("Border", next.border, overlay_mark_minimum);
+              break;
+            case OverlayColorPart::border:
+              add("Background", next.background, overlay_mark_minimum);
+              break;
+            case OverlayColorPart::text:
+              if (next.show_text) {
+                add("Fill", next.fill, overlay_text_minimum);
+                add("Background", next.background, overlay_text_minimum);
+              }
+              break;
+            }
+            if (!next.show_text) {
+              view.sample.text_label.clear();
+              view.sample.note = "Text is off";
+            }
+            return view;
+          }};
 }
 
 } // namespace layerc::editor

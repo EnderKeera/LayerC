@@ -34,12 +34,31 @@ NOTICES = (
 # fails the check, so a new redistributable (msvcp140_1.dll, concrt140.dll,
 # libstdc++-6.dll) cannot pass as part of Windows. Add only what Windows 10
 # installs itself.
-SYSTEM_DLLS = frozenset((
-    "advapi32.dll", "bcrypt.dll", "comctl32.dll", "comdlg32.dll", "d3d11.dll", "dwmapi.dll",
-    "dxgi.dll", "gdi32.dll", "gdiplus.dll", "hid.dll", "kernel32.dll", "ole32.dll",
-    "oleaut32.dll", "shell32.dll", "ucrtbase.dll", "uiautomationcore.dll", "user32.dll",
-    "uxtheme.dll", "winhttp.dll", "ws2_32.dll", "xinput9_1_0.dll",
-))
+SYSTEM_DLLS = frozenset(
+    (
+        "advapi32.dll",
+        "bcrypt.dll",
+        "comctl32.dll",
+        "comdlg32.dll",
+        "d3d11.dll",
+        "dwmapi.dll",
+        "dxgi.dll",
+        "gdi32.dll",
+        "gdiplus.dll",
+        "hid.dll",
+        "kernel32.dll",
+        "ole32.dll",
+        "oleaut32.dll",
+        "shell32.dll",
+        "ucrtbase.dll",
+        "uiautomationcore.dll",
+        "user32.dll",
+        "uxtheme.dll",
+        "winhttp.dll",
+        "ws2_32.dll",
+        "xinput9_1_0.dll",
+    )
+)
 # API sets, which Windows resolves itself; api-ms-win-crt-* is the Universal CRT.
 SYSTEM_PREFIXES = ("api-ms-win-", "ext-ms-")
 
@@ -59,22 +78,23 @@ class _Image:
         self.data = data
         if data[:2] != b"MZ":
             raise ImageError("not a Windows program")
-        header, = self._unpack("<I", 0x3C)
-        if data[header:header + 4] != b"PE\0\0":
+        (header,) = self._unpack("<I", 0x3C)
+        if data[header : header + 4] != b"PE\0\0":
             raise ImageError("no PE header")
         machine, sections, optional_size = self._unpack("<HH12xH2x", header + 4)
         optional = header + 24
-        magic, = self._unpack("<H", optional)
+        (magic,) = self._unpack("<H", optional)
         if machine != 0x8664 or magic != 0x20B:
             raise ImageError("not an x64 image")
         if optional_size < 112:
             raise ImageError("truncated image")
-        count, = self._unpack("<I", optional + 108)
+        (count,) = self._unpack("<I", optional + 108)
         self._directories = optional + 112
         self._directory_count = min(count, (optional_size - 112) // 8)
         table = optional + optional_size
-        self._sections = [self._unpack("<IIII", table + 40 * index + 8)
-                          for index in range(sections)]
+        self._sections = [
+            self._unpack("<IIII", table + 40 * index + 8) for index in range(sections)
+        ]
 
     def _unpack(self, layout: str, offset: int) -> tuple[int, ...]:
         try:
@@ -90,7 +110,7 @@ class _Image:
 
     def _name(self, address: int) -> str:
         start = self._offset(address)
-        raw, end, _ = self.data[start:start + MAX_NAME_BYTES + 1].partition(b"\0")
+        raw, end, _ = self.data[start : start + MAX_NAME_BYTES + 1].partition(b"\0")
         if not raw or not end or not all(0x20 < byte < 0x7F for byte in raw):
             raise ImageError("unreadable library name")
         return raw.decode("ascii")
@@ -102,8 +122,11 @@ class _Image:
         if address == 0:
             return []
         found: list[tuple[int, ...]] = []
-        while any(entry := self._unpack(
-                layout, self._offset(address + struct.calcsize(layout) * len(found)))):
+        while any(
+            entry := self._unpack(
+                layout, self._offset(address + struct.calcsize(layout) * len(found))
+            )
+        ):
             if len(found) == MAX_IMPORTS:
                 raise ImageError("unterminated import table")
             found.append(entry)
@@ -182,8 +205,10 @@ def check(package: Path) -> list[str]:
     for suffix, expected in ((".exe", PROGRAMS), (".dll", RUNTIME)):
         found = sorted(name for name in names if name.lower().endswith(suffix))
         if found != sorted(expected):
-            failures.append(f"{suffix} files are {', '.join(found) or 'missing'}; "
-                            f"expected {', '.join(expected)}")
+            failures.append(
+                f"{suffix} files are {', '.join(found) or 'missing'}; "
+                f"expected {', '.join(expected)}"
+            )
     empty = sorted(entry.filename for entry in files if entry.file_size == 0)
     if empty:
         failures.append(f"empty files: {', '.join(empty)}")

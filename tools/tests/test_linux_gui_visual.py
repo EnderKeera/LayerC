@@ -1,4 +1,5 @@
 """Nested modal and preview-coordinate guards; no display, process or store access."""
+
 import importlib
 import sys
 import unittest
@@ -20,8 +21,10 @@ class Dialogs(Walk):
 
 
 def dialog(name, active=False, focused=False, showing=True):
-    return [{"depth": 1, "role": "dialog", "name": name, "active": active, "showing": showing},
-            {"depth": 2, "role": "button", "name": name + " button", "focused": focused}]
+    return [
+        {"depth": 1, "role": "dialog", "name": name, "active": active, "showing": showing},
+        {"depth": 2, "role": "button", "name": name + " button", "focused": focused},
+    ]
 
 
 class DialogSelectionTests(unittest.TestCase):
@@ -44,8 +47,10 @@ class DialogSelectionTests(unittest.TestCase):
         self.assertIsNone(Dialogs([]).dialog())
 
     def test_ambiguous_stack_is_refused_not_guessed(self):
-        for nodes in (dialog("A") + dialog("B"),
-                      dialog("A", active=True) + dialog("B", active=True)):
+        for nodes in (
+            dialog("A") + dialog("B"),
+            dialog("A", active=True) + dialog("B", active=True),
+        ):
             with self.subTest(nodes=nodes), self.assertRaisesRegex(Failure, "multiple dialogs"):
                 Dialogs(nodes).dialog()
 
@@ -58,8 +63,14 @@ class CalibrationAccessTests(unittest.TestCase):
 
             def nodes(self):
                 visible = bool(self.events)
-                return [{"role": "button", "name": "Calibrate...", "showing": visible,
-                         "extents": [10, 20, 40, 30] if visible else [0, 0, 0, 0]}]
+                return [
+                    {
+                        "role": "button",
+                        "name": "Calibrate...",
+                        "showing": visible,
+                        "extents": [10, 20, 40, 30] if visible else [0, 0, 0, 0],
+                    }
+                ]
 
             def key(self, combo, label):
                 self.events.append(combo)
@@ -93,8 +104,9 @@ class Preview(VisualWalk):
 class PreviewCoordinateTests(unittest.TestCase):
     def test_region_drag_uses_observed_client_aspect(self):
         for width, height, expected in (
-                (1100, 650, {"x": 155, "y": 100, "to_x": 595, "to_y": 360}),
-                (400, 300, {"x": 202, "y": 100, "to_x": 548, "to_y": 360})):
+            (1100, 650, {"x": 155, "y": 100, "to_x": 595, "to_y": 360}),
+            (400, 300, {"x": 202, "y": 100, "to_x": 548, "to_y": 360}),
+        ):
             with self.subTest(width=width, height=height):
                 preview = Preview(width, height)
                 preview.visual_preview_drag("region", (0, 0), (1, 1))
@@ -103,8 +115,9 @@ class PreviewCoordinateTests(unittest.TestCase):
     def test_imported_square_mask_has_its_own_aspect(self):
         preview = Preview(1100, 650)
         preview.visual_preview_drag("mask", (0, 0), (1, 1), mask=True)
-        self.assertEqual(preview.actions, [("drag", {"x": 245, "y": 100,
-                                                    "to_x": 505, "to_y": 360})])
+        self.assertEqual(
+            preview.actions, [("drag", {"x": 245, "y": 100, "to_x": 505, "to_y": 360})]
+        )
 
     def test_empty_fixture_cannot_receive_input(self):
         preview = Preview(1100, 0)
@@ -112,10 +125,18 @@ class PreviewCoordinateTests(unittest.TestCase):
             preview.visual_preview_drag("region", (0, 0), (1, 1))
         self.assertEqual(preview.actions, [])
 
+
 class CaptureFixture(VisualWalk):
     def __init__(self, modal=(20, 50, 1060, 720), moves=True):
-        self.owner = {"id": 8, "name": "LayerE", "frame": [1, 1, 20, 5],
-                      "x": 20, "y": 20, "width": 1100, "height": 975}
+        self.owner = {
+            "id": 8,
+            "name": "LayerE",
+            "frame": [1, 1, 20, 5],
+            "x": 20,
+            "y": 20,
+            "width": 1100,
+            "height": 975,
+        }
         self.shot = {"screen": [1600, 1000], "windows": [self.owner]}
         self.geometry = {"id": 7, "x": 40, "y": 60, "width": 1100, "height": 650}
         self.modal, self.moves, self.actions = modal, moves, []
@@ -135,17 +156,22 @@ class CaptureFixture(VisualWalk):
                 target["x"] += 1
                 target["y"] += 20
 
+
 class CaptureFixtureTests(unittest.TestCase):
     def test_controlled_pattern_is_exposed_before_capture(self):
         fixture = CaptureFixture()
         fixture.visual_prepare_fixture("capture")
-        self.assertEqual(fixture.actions, [("set_geometry", {
-            "window": 7, "x": 1176, "y": 40, "width": 400, "height": 300})])
+        self.assertEqual(
+            fixture.actions,
+            [("set_geometry", {"window": 7, "x": 1176, "y": 40, "width": 400, "height": 300})],
+        )
 
     def test_obscured_or_unmoved_fixture_is_refused(self):
-        for fixture, reason in ((CaptureFixture(modal=(1100, 20, 500, 800)), "obscured"),
-                                (CaptureFixture(moves=False), "restore"),
-                                (CaptureFixture(modal=None), "dialog")):
+        for fixture, reason in (
+            (CaptureFixture(modal=(1100, 20, 500, 800)), "obscured"),
+            (CaptureFixture(moves=False), "restore"),
+            (CaptureFixture(modal=None), "dialog"),
+        ):
             with self.subTest(reason=reason), self.assertRaisesRegex(AssertionError, reason):
                 fixture.visual_prepare_fixture("capture")
 
@@ -171,7 +197,8 @@ class CaptureFixtureTests(unittest.TestCase):
         fixture.owner["width"] = 1400
         move = fixture.act
         fixture.act = lambda op, label, **args: move(
-            op, label, **{**args, "width": max(args["width"], 1321)})
+            op, label, **{**args, "width": max(args["width"], 1321)}
+        )
         ran = []
         with self.assertRaisesRegex(AssertionError, "minimum width beside"):
             visual.capture_layout(ran.append)(fixture)
@@ -194,26 +221,38 @@ class CaptureFixtureTests(unittest.TestCase):
     def test_shared_fixture_uses_a_visual_module_descriptor(self):
         import ast
 
-        source = (Path(__file__).parents[1] / "linux-editor-gui-tests.sh").read_text(encoding="utf-8")
-        marker = "python3 - \"$profiles\" \"$GUI_MODE\" \"$here/linux-gui\" \"$out\" <<'PY'\n"
+        source = (Path(__file__).parents[1] / "linux-editor-gui-tests.sh").read_text(
+            encoding="utf-8"
+        )
+        marker = 'python3 - "$profiles" "$GUI_MODE" "$here/linux-gui" "$out" <<\'PY\'\n'
         self.assertEqual(source.count(marker), 1, "shared fixture heredoc must be unique")
         program = source.split(marker, 1)[1].split("\nPY\n", 1)[0]
-        updates = [node for node in ast.walk(ast.parse(program))
-                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                   and isinstance(node.func.value, ast.Name)
-                   and node.func.value.id == "shared" and node.func.attr == "update"]
+        updates = [
+            node
+            for node in ast.walk(ast.parse(program))
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "shared"
+            and node.func.attr == "update"
+        ]
         self.assertEqual(len(updates), 1)
         modules = next(keyword.value for keyword in updates[0].keywords if keyword.arg == "modules")
         self.assertEqual(ast.literal_eval(modules), [{"kind": "visual", "schemaVersion": 2}])
         enabled = next(keyword.value for keyword in updates[0].keywords if keyword.arg == "enabled")
-        self.assertFalse(ast.literal_eval(enabled), "preservation fixture must not compete for the game")
+        self.assertFalse(
+            ast.literal_eval(enabled), "preservation fixture must not compete for the game"
+        )
 
 
 class ProfileFixtureSelectionTests(unittest.TestCase):
     def index(self, names, expected=None, fixture="GUI fixture"):
         locate = importlib.import_module("a11y_check").profile_fixture_index
-        return locate([name + "  —  lctest.exe" for name in names],
-                      names if expected is None else expected, fixture)
+        return locate(
+            [name + "  —  lctest.exe" for name in names],
+            names if expected is None else expected,
+            fixture,
+        )
 
     def test_authored_name_whitespace_is_preserved(self):
         self.assertEqual(self.index(["GUI fixture "], fixture="GUI fixture "), 0)
@@ -232,8 +271,11 @@ class ProfileFixtureSelectionTests(unittest.TestCase):
 
     def test_missing_extra_or_duplicated_rows_are_refused(self):
         expected = ["GUI fixture", "Shared fixture"]
-        for names in (["GUI fixture"], ["GUI fixture", "Shared fixture", "Extra"],
-                      ["GUI fixture", "GUI fixture"]):
+        for names in (
+            ["GUI fixture"],
+            ["GUI fixture", "Shared fixture", "Extra"],
+            ["GUI fixture", "GUI fixture"],
+        ):
             with self.subTest(names=names), self.assertRaisesRegex(AssertionError, "profile rows"):
                 self.index(names, expected)
 

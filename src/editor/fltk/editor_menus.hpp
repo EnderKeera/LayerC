@@ -26,8 +26,8 @@ struct EditorEmptyState {
   const char *hint;
 };
 [[nodiscard]] EditorEmptyState editor_empty_state(EditorMenuContext context) noexcept;
-void draw_editor_empty_state(const EditorBounds &bounds, EditorEmptyState copy,
-                             Fl_Font face, Fl_Fontsize size);
+void draw_editor_empty_state(const EditorBounds &bounds, EditorEmptyState copy, Fl_Font face,
+                             Fl_Fontsize size);
 [[nodiscard]] std::span<const PaintedText> editor_empty_list_text() noexcept;
 
 // Context-menu keyboard detection and anchor shared by the list browsers:
@@ -47,10 +47,13 @@ public:
   [[nodiscard]] bool shortcut(int key, int modifiers);
   void configure_context(Fl_Menu_Button &menu, EditorMenuContext context, bool has_target);
   void popup(EditorMenuContext context, bool has_target,
-             std::optional<EditorBounds> anchor = std::nullopt,
-             kit::ListBrowser *source = nullptr);
+             std::optional<EditorBounds> anchor = std::nullopt, kit::ListBrowser *source = nullptr);
+
 private:
-  struct Action { EditorApp *app{}; EditorCommand command{}; };
+  struct Action {
+    EditorApp *app{};
+    EditorCommand command{};
+  };
   std::array<Action, static_cast<std::size_t>(EditorCommand::count)> actions_{};
   EditorApp &app_;
   Fl_Window &window_;
@@ -82,11 +85,16 @@ public:
   // `afresh` starts again from the size and place the user or the opening chose,
   // so the window can shrink; otherwise it only grows.
   void fit_content(bool afresh);
+
 private:
   EditorApp &app_;
-  struct Bounds { int x{}, y{}, w{}, h{}; };
+  struct Bounds {
+    int x{}, y{}, w{}, h{};
+  };
   // The client areas the work area allows, and the smallest usable one.
-  struct Room { int x{}, y{}, w{}, h{}, min_w{}, min_h{}; };
+  struct Room {
+    int x{}, y{}, w{}, h{}, min_w{}, min_h{};
+  };
   static void check_viewport(void *data);
   // Shows its own bounds: not minimized, maximized or full screen.
   [[nodiscard]] bool in_place();
@@ -124,8 +132,8 @@ private:
 // right-clicking empty space never silently targets the previous selection.
 class ContextBrowser final : public kit::ListBrowser, public PaintedTextSource {
 public:
-  ContextBrowser(int x, int y, int width, int height, const char *label,
-                 EditorApp &app, EditorMenuContext context);
+  ContextBrowser(int x, int y, int width, int height, const char *label, EditorApp &app,
+                 EditorMenuContext context);
   // The hint on how to fill the list is its tooltip only while it is empty.
   void clear();
   void add(const char *text);
@@ -134,9 +142,11 @@ public:
   // A profile row's check box turns the profile on or off without opening it.
   void toggle_row(int row) override;
   int handle(int event) override;
+
 protected:
   void draw() override;
   [[nodiscard]] std::optional<kit::CheckRow> check_row(int row) const override;
+
 private:
   EditorApp &app_;
   EditorMenuContext context_;

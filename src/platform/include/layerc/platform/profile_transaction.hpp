@@ -34,18 +34,27 @@ enum class ProfileWriteError {
   owner_retired,
 };
 
-[[nodiscard]] constexpr const char *profile_write_error_text(
-    const ProfileWriteError error) noexcept {
+[[nodiscard]] constexpr const char *
+profile_write_error_text(const ProfileWriteError error) noexcept {
   switch (error) {
-  case ProfileWriteError::invalid_input: return "invalid profile data or destination";
-  case ProfileWriteError::resource_limit: return "profile resource limit exceeded";
-  case ProfileWriteError::scope_rejected: return "profile store scope rejected";
-  case ProfileWriteError::lock_busy: return "profile store is busy";
-  case ProfileWriteError::recovery_blocked: return "profile recovery is blocked";
-  case ProfileWriteError::target_exists: return "profile already exists";
-  case ProfileWriteError::io_failed: return "profile store I/O failed";
-  case ProfileWriteError::durability_unconfirmed: return "profile write durability is unconfirmed";
-  case ProfileWriteError::owner_retired: return "profile no longer owns this data";
+  case ProfileWriteError::invalid_input:
+    return "invalid profile data or destination";
+  case ProfileWriteError::resource_limit:
+    return "profile resource limit exceeded";
+  case ProfileWriteError::scope_rejected:
+    return "profile store scope rejected";
+  case ProfileWriteError::lock_busy:
+    return "profile store is busy";
+  case ProfileWriteError::recovery_blocked:
+    return "profile recovery is blocked";
+  case ProfileWriteError::target_exists:
+    return "profile already exists";
+  case ProfileWriteError::io_failed:
+    return "profile store I/O failed";
+  case ProfileWriteError::durability_unconfirmed:
+    return "profile write durability is unconfirmed";
+  case ProfileWriteError::owner_retired:
+    return "profile no longer owns this data";
   }
   return "unknown profile write failure";
 }
@@ -107,24 +116,21 @@ public:
   ProfileMutationPlan(std::vector<ProfileFileMutation> mutations)
       : planner_(constant(std::move(mutations))) {}
   template <typename Mutations>
-    requires std::is_convertible_v<const Mutations &,
-                                   std::span<const ProfileFileMutation>>
+    requires std::is_convertible_v<const Mutations &, std::span<const ProfileFileMutation>>
   ProfileMutationPlan(const Mutations &mutations)
       : ProfileMutationPlan(std::vector<ProfileFileMutation>(
             std::span<const ProfileFileMutation>(mutations).begin(),
             std::span<const ProfileFileMutation>(mutations).end())) {}
 
-  [[nodiscard]] ProfileWriteResult
-  operator()(std::vector<ProfileFileMutation> &mutations) const {
+  [[nodiscard]] ProfileWriteResult operator()(std::vector<ProfileFileMutation> &mutations) const {
     if (!planner_) return {ProfileWriteError::invalid_input};
     return planner_(mutations);
   }
 
 private:
-  static ProfileMutationPlanner
-  constant(std::vector<ProfileFileMutation> mutations) {
-    return [mutations = std::move(mutations)](std::vector<ProfileFileMutation> &out)
-               -> ProfileWriteResult {
+  static ProfileMutationPlanner constant(std::vector<ProfileFileMutation> mutations) {
+    return [mutations =
+                std::move(mutations)](std::vector<ProfileFileMutation> &out) -> ProfileWriteResult {
       if (mutations.empty()) return {ProfileWriteError::invalid_input};
       out.assign(mutations.begin(), mutations.end());
       return {};
@@ -137,16 +143,14 @@ private:
 // The one locked entry point: resolve the scope, acquire writer ownership,
 // recover prior journals, plan, then publish behind one durable recovery
 // journal. No profile reload should be signaled until it succeeds.
-[[nodiscard]] ProfileWriteResult
-commit_profile_transaction(const ProfileTransactionScope &scope,
-                           const ProfileMutationPlan &plan);
+[[nodiscard]] ProfileWriteResult commit_profile_transaction(const ProfileTransactionScope &scope,
+                                                            const ProfileMutationPlan &plan);
 
 // Rolls back uncommitted journals and removes completed transaction residue
 // (commit_profile_transaction with an empty plan). Safe to call at every
 // LayerD and LayerE startup. A finished transaction is renamed to
 // `<name>.retired` before its files are deleted and is never replayed, so
 // leftovers of one never block a writer.
-[[nodiscard]] ProfileWriteResult
-recover_profile_transactions(const ProfileTransactionScope &scope);
+[[nodiscard]] ProfileWriteResult recover_profile_transactions(const ProfileTransactionScope &scope);
 
 } // namespace layerc::platform

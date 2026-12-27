@@ -62,10 +62,11 @@ struct Session {
   void clear_input_state();
   void rebuild_input_configuration();
   void set_capture_exclusion(bool enabled);
-  void apply_profile(const layerc::core::GameProfile &updated,
-                     bool capture_exclusion, layerc::core::TimePoint now);
+  void apply_profile(const layerc::core::GameProfile &updated, bool capture_exclusion,
+                     layerc::core::TimePoint now);
   void apply_modules(const ProfileModules &updated, bool visual_enabled);
-  template <typename Module> void configure_module(bool visual_enabled);
+  template <typename Module>
+  void configure_module(bool visual_enabled);
   [[nodiscard]] bool has_enabled_automations() const noexcept;
   [[nodiscard]] bool has_active_visual_rules() const noexcept;
   [[nodiscard]] bool is_global() const noexcept { return automation.profile().game.global; }

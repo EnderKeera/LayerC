@@ -19,18 +19,30 @@ using Clock = std::chrono::steady_clock;
 
 struct Request final {
   struct Status {};
-  struct Reload { std::optional<CommittedProfile> profile; };
-  struct Retry { core::LiveMessage message; };
-  struct Trace { bool subscribe; std::uint64_t id; };
+  struct Reload {
+    std::optional<CommittedProfile> profile;
+  };
+  struct Retry {
+    core::LiveMessage message;
+  };
+  struct Trace {
+    bool subscribe;
+    std::uint64_t id;
+  };
   using Operation = std::variant<Status, Reload, Retry, Trace>;
   // A trace has no waiting caller; its result goes to the relay instead.
   using Result = std::variant<DaemonStatus, ReloadResult, DaemonCommandResult, std::monostate>;
 
-  Request(Operation op, Clock::time_point due)
-      : operation(std::move(op)), deadline(due) {}
+  Request(Operation op, Clock::time_point due) : operation(std::move(op)), deadline(due) {}
 
-  template <class T> bool is() const noexcept { return std::holds_alternative<T>(operation); }
-  template <class T> const T &get() const { return std::get<T>(operation); }
+  template <class T>
+  bool is() const noexcept {
+    return std::holds_alternative<T>(operation);
+  }
+  template <class T>
+  const T &get() const {
+    return std::get<T>(operation);
+  }
 
   // Only the worker changes the transport state. All terminal transitions
   // (including shutdown and the caller backstop) hold State::mutex.
@@ -45,8 +57,7 @@ void fail_worker_locked(DaemonHub::State &state, std::string reason);
 void expire_locked(DaemonHub::State &state, Request &request);
 
 void open_connection(const DaemonHubEnvironment &environment,
-                     std::unique_ptr<LiveEditSession> &session,
-                     PipeLiveEditTransport *&transport,
+                     std::unique_ptr<LiveEditSession> &session, PipeLiveEditTransport *&transport,
                      std::optional<DirectDragRelease> &carried);
 void carry_session_release(DaemonHub::State &state, LiveEditSession &session,
                            std::optional<DirectDragRelease> &carried);
@@ -57,9 +68,8 @@ void reconnect_for_release(const DaemonHubEnvironment &environment,
 void publish_drag_release(DaemonHub::State &state, std::uint64_t swapped_seq,
                           const LiveEditSession *session, bool carried);
 
-std::optional<std::string> start_worker_locked(
-    const std::shared_ptr<DaemonHub::State> &state,
-    const DaemonHubEnvironment &environment);
+std::optional<std::string> start_worker_locked(const std::shared_ptr<DaemonHub::State> &state,
+                                               const DaemonHubEnvironment &environment);
 
 } // namespace daemon_hub_detail
 

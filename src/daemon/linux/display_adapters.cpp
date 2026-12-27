@@ -29,17 +29,25 @@ namespace {
 namespace runtime = layerc::runtime;
 using State = runtime::DisplayProviderState;
 
-runtime::DisplayProviderStatus provider_from_capability(
-    const LinuxStatusSnapshot &status, const runtime::Capability capability,
-    const char *name, const char *fallback) {
+runtime::DisplayProviderStatus provider_from_capability(const LinuxStatusSnapshot &status,
+                                                        const runtime::Capability capability,
+                                                        const char *name, const char *fallback) {
   runtime::DisplayProviderStatus result{name, State::unavailable, {}};
-  const auto row = std::ranges::find(status.capabilities, capability, &CapabilityStatus::capability);
+  const auto row =
+      std::ranges::find(status.capabilities, capability, &CapabilityStatus::capability);
   if (row != status.capabilities.end()) {
     switch (row->availability) {
-    case CapabilityAvailability::active: result.state = State::active; break;
-    case CapabilityAvailability::degraded: result.state = State::degraded; break;
-    case CapabilityAvailability::inactive: result.state = State::inactive; break;
-    case CapabilityAvailability::unavailable: break;
+    case CapabilityAvailability::active:
+      result.state = State::active;
+      break;
+    case CapabilityAvailability::degraded:
+      result.state = State::degraded;
+      break;
+    case CapabilityAvailability::inactive:
+      result.state = State::inactive;
+      break;
+    case CapabilityAvailability::unavailable:
+      break;
     }
     result.reasons = row->reasons;
   }
@@ -51,7 +59,8 @@ runtime::DisplayProviderStatus provider_from_capability(
 }
 void degrade_capability(LinuxStatusSnapshot &status, runtime::Capability capability,
                         const char *reason) {
-  const auto row = std::ranges::find(status.capabilities, capability, &CapabilityStatus::capability);
+  const auto row =
+      std::ranges::find(status.capabilities, capability, &CapabilityStatus::capability);
   if (row == status.capabilities.end()) return;
   if (row->availability == CapabilityAvailability::active)
     row->availability = CapabilityAvailability::degraded;
@@ -137,8 +146,8 @@ struct DisplayAdapters::Impl {
       facts.bus_present = bus != nullptr;
       if (bus) {
         facts.reports = bus->has_windows();
-        const auto compositor = detect_compositor(display.desktop,
-            bus->kwin_owner(), bus->gnome_owner(), false, false);
+        const auto compositor =
+            detect_compositor(display.desktop, bus->kwin_owner(), bus->gnome_owner(), false, false);
         if (compositor == runtime::DisplayCompositor::kwin)
           facts.bus_windows_row = ProviderId::kwin_dbus;
         if (compositor == runtime::DisplayCompositor::gnome)
@@ -235,11 +244,13 @@ struct DisplayAdapters::Impl {
 #endif
   }
   enum class Slot { windows, monitors, input, overlay, capture };
-  runtime::DisplayProviderStatus health(const ProviderId id, const Slot slot,
-      const bool serving, const LinuxStatusSnapshot &status, const RouteFacts &facts) const {
+  runtime::DisplayProviderStatus health(const ProviderId id, const Slot slot, const bool serving,
+                                        const LinuxStatusSnapshot &status,
+                                        const RouteFacts &facts) const {
     const auto name = std::string{provider_name(id)};
     switch (id) {
-    case ProviderId::x11_ewmh: case ProviderId::x11_randr:
+    case ProviderId::x11_ewmh:
+    case ProviderId::x11_randr:
       return {name, State::active, {}};
     case ProviderId::x11_xi2:
       return provider_from_capability(status, runtime::Capability::input, name.c_str(), nullptr);
@@ -258,12 +269,14 @@ struct DisplayAdapters::Impl {
       break;
     case ProviderId::wlr_layer_shell:
       if (serving)
-        return provider_from_capability(status, runtime::Capability::overlay, name.c_str(), nullptr);
+        return provider_from_capability(status, runtime::Capability::overlay, name.c_str(),
+                                        nullptr);
       if (native) return native->overlay_provider();
       break;
 #endif
 #ifdef LAYERC_HAVE_BUS_PROVIDERS
-    case ProviderId::kwin_dbus: case ProviderId::gnome_shell:
+    case ProviderId::kwin_dbus:
+    case ProviderId::gnome_shell:
       if (bus) {
         const auto row = slot == Slot::overlay ? bus->overlay_provider() : bus->window_provider();
         if (row) return *row;
@@ -273,14 +286,16 @@ struct DisplayAdapters::Impl {
       if (bus) return bus->capture_provider();
       break;
 #endif
-    default: break;
+    default:
+      break;
     }
     (void)slot;
     (void)serving;
     return {name, State::not_built, {"native_provider_not_built"}};
   }
   runtime::DisplayProviderStatus publish_slot(const RouteSlot &plan, const Slot slot,
-      const LinuxStatusSnapshot &status, const RouteFacts &facts) const {
+                                              const LinuxStatusSnapshot &status,
+                                              const RouteFacts &facts) const {
     auto row = health(plan.row, slot, plan.serving == plan.row, status, facts);
     row.name = provider_name(plan.row);
     row.reasons.insert(row.reasons.end(), plan.reasons.begin(), plan.reasons.end());
@@ -288,7 +303,8 @@ struct DisplayAdapters::Impl {
     for (const auto candidate : plan.shadowed) {
       const auto unavailable = health(candidate, slot, false, status, facts);
       if (unavailable.state == State::unavailable)
-        row.reasons.insert(row.reasons.end(), unavailable.reasons.begin(), unavailable.reasons.end());
+        row.reasons.insert(row.reasons.end(), unavailable.reasons.begin(),
+                           unavailable.reasons.end());
     }
     return row;
   }
@@ -301,32 +317,40 @@ struct DisplayAdapters::Impl {
     const auto plan = resolve_display_route(facts);
     value.session = facts.session;
     if (value.session == runtime::DisplaySession::wayland)
-      value.compositor = detect_compositor(value.desktop,
+      value.compositor =
+          detect_compositor(value.desktop,
 #ifdef LAYERC_HAVE_BUS_PROVIDERS
-          bus && bus->kwin_owner(), bus && bus->gnome_owner(),
+                            bus && bus->kwin_owner(), bus && bus->gnome_owner(),
 #else
-          false, false,
+                            false, false,
 #endif
-          value.wayland.globals.contains("zwlr_layer_shell_v1"),
-          value.wayland.globals.contains("zwlr_foreign_toplevel_manager_v1"));
-    else value.compositor = runtime::DisplayCompositor::unknown;
+                            value.wayland.globals.contains("zwlr_layer_shell_v1"),
+                            value.wayland.globals.contains("zwlr_foreign_toplevel_manager_v1"));
+    else
+      value.compositor = runtime::DisplayCompositor::unknown;
 
     if (plan.session_none != SessionNoneRows::not_applicable) {
       const auto missing = [](ProviderId id, const char *reason) {
-        return runtime::DisplayProviderStatus{std::string{provider_name(id)}, State::not_built, {reason}};
+        return runtime::DisplayProviderStatus{
+            std::string{provider_name(id)}, State::not_built, {reason}};
       };
       if (plan.session_none == SessionNoneRows::forced_x11_not_built) {
-        value.providers = {missing(plan.windows.row, "x11_not_built"),
-            missing(plan.monitors.row, "x11_not_built"), missing(plan.input.row, "x11_not_built"),
-            missing(plan.overlay.row, "x11_not_built"), missing(plan.capture.row, "x11_not_built")};
+        value.providers = {
+            missing(plan.windows.row, "x11_not_built"), missing(plan.monitors.row, "x11_not_built"),
+            missing(plan.input.row, "x11_not_built"), missing(plan.overlay.row, "x11_not_built"),
+            missing(plan.capture.row, "x11_not_built")};
       } else if (plan.session_none == SessionNoneRows::forced_x11_unavailable) {
-        const runtime::DisplayProviderStatus absent{"none", State::unavailable, {status.x11.reason}};
+        const runtime::DisplayProviderStatus absent{
+            "none", State::unavailable, {status.x11.reason}};
         value.providers = {absent, absent, absent, absent, absent};
       } else {
 #ifdef LAYERC_HAVE_WAYLAND_PROVIDERS
         const auto lost = [&](ProviderId id) {
-          return runtime::DisplayProviderStatus{std::string{provider_name(id)}, State::unavailable,
-              {value.wayland.reason.empty() ? std::string{"session_unavailable"} : value.wayland.reason}};
+          return runtime::DisplayProviderStatus{std::string{provider_name(id)},
+                                                State::unavailable,
+                                                {value.wayland.reason.empty()
+                                                     ? std::string{"session_unavailable"}
+                                                     : value.wayland.reason}};
         };
         value.providers.windows = lost(plan.windows.row);
         value.providers.monitors = lost(plan.monitors.row);
@@ -339,7 +363,8 @@ struct DisplayAdapters::Impl {
         if (facts.input_route.built && facts.input_selection == InputSelection::evdev &&
             !facts.input_route.evdev_attached)
           value.providers.input = {"evdev", State::unavailable, {"session_unavailable"}};
-        else value.providers.input = evdev_provider(facts.input_route, facts.input_selection);
+        else
+          value.providers.input = evdev_provider(facts.input_route, facts.input_selection);
         value.providers.capture = missing(plan.capture.row, "native_provider_not_built");
       }
     } else {
@@ -351,7 +376,8 @@ struct DisplayAdapters::Impl {
     }
     for (const auto &degradation : plan.degradations)
       degrade_capability(status, degradation.capability, degradation.reason.c_str());
-    value.reasons.insert(value.reasons.end(), plan.display_reasons.begin(), plan.display_reasons.end());
+    value.reasons.insert(value.reasons.end(), plan.display_reasons.begin(),
+                         plan.display_reasons.end());
     status.display = std::move(value);
   }
 };
@@ -367,12 +393,15 @@ void DisplayAdapters::start(layerc::platform::EventLoop &loop, LinuxStatusSnapsh
   impl_->evdev.attach(loop);
   auto &display = impl_->display;
   const auto *backend = std::getenv("LAYERC_DISPLAY_BACKEND");
-  display.override_backend = display_backend(backend ? std::string_view{backend} : std::string_view{});
+  display.override_backend =
+      display_backend(backend ? std::string_view{backend} : std::string_view{});
   const auto *desktop = std::getenv("XDG_CURRENT_DESKTOP");
   if (desktop) {
     const std::string_view value{desktop};
-    if (value.size() <= 512 && layerc::core::is_valid_utf8(value)) display.desktop = value;
-    else display.reasons.emplace_back("invalid_desktop");
+    if (value.size() <= 512 && layerc::core::is_valid_utf8(value))
+      display.desktop = value;
+    else
+      display.reasons.emplace_back("invalid_desktop");
   }
   if (display.override_backend != runtime::DisplayBackend::x11 &&
       display.override_backend != runtime::DisplayBackend::invalid) {
@@ -421,11 +450,12 @@ void DisplayAdapters::configure_input(const InputOptions &options) {
   impl_->evdev.configure(options);
 }
 void DisplayAdapters::refresh(std::span<const layerc::platform::StoredProfile> profiles,
-    bool configuration_changed, layerc::runtime::DaemonKernel &kernel,
-    LinuxStatusSnapshot &status, std::vector<std::string> &diagnostics) {
+                              bool configuration_changed, layerc::runtime::DaemonKernel &kernel,
+                              LinuxStatusSnapshot &status, std::vector<std::string> &diagnostics) {
 #ifdef LAYERC_HAVE_BUS_PROVIDERS
   if (impl_->bus) {
-    const bool tracking = impl_->selected() == runtime::DisplaySession::wayland &&
+    const bool tracking =
+        impl_->selected() == runtime::DisplaySession::wayland &&
         std::ranges::any_of(profiles, [](const auto &profile) { return profile.profile.enabled; });
     impl_->bus->configure(tracking, impl_->display.desktop, configuration_changed);
   }
@@ -490,7 +520,8 @@ DisplayDispatch DisplayAdapters::dispatch_pending() {
   return result;
 }
 bool DisplayAdapters::render(layerc::core::TimePoint now) {
-  const bool changed = impl_->selected() != runtime::DisplaySession::none && impl_->engine.render(now);
+  const bool changed =
+      impl_->selected() != runtime::DisplaySession::none && impl_->engine.render(now);
 #ifdef LAYERC_HAVE_BUS_PROVIDERS
   if (impl_->bus) impl_->bus->present();
 #endif
@@ -509,18 +540,22 @@ void DisplayAdapters::stop_sessions(layerc::core::TimePoint now) {
   if (impl_->bus) impl_->bus->stop();
 #endif
 }
-std::optional<layerc::core::TimePoint> DisplayAdapters::next_deadline(layerc::core::TimePoint now) const {
+std::optional<layerc::core::TimePoint>
+DisplayAdapters::next_deadline(layerc::core::TimePoint now) const {
   auto next = impl_->engine.next_deadline(now);
 #ifdef LAYERC_HAVE_BUS_PROVIDERS
   if (impl_->bus) next = layerc::core::earliest_deadline(next, impl_->bus->next_deadline());
 #endif
   return next;
 }
-std::size_t DisplayAdapters::session_count() const noexcept { return impl_->engine.session_count(); }
+std::size_t DisplayAdapters::session_count() const noexcept {
+  return impl_->engine.session_count();
+}
 std::vector<layerc::runtime::SessionDiagnostics> DisplayAdapters::session_diagnostics() const {
   return impl_->engine.session_diagnostics();
 }
-TraceControlResult DisplayAdapters::trace_request(const layerc::core::TraceControlRequest &request) {
+TraceControlResult
+DisplayAdapters::trace_request(const layerc::core::TraceControlRequest &request) {
   return impl_->engine.trace_request(request);
 }
 } // namespace layerc::daemon

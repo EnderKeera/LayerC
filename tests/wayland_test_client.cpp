@@ -37,8 +37,7 @@ void destroy(Shm &shm) noexcept {
   if (shm.data) munmap(std::exchange(shm.data, nullptr), shm.size);
 }
 
-bool allocate(wl_shm *shm, int width, int height, int stride, std::uint32_t format,
-              Shm &result) {
+bool allocate(wl_shm *shm, int width, int height, int stride, std::uint32_t format, Shm &result) {
   // Screencopy sizes come from the compositor; bound them like the product.
   if (width <= 0 || height <= 0 || width > 8192 || height > 8192 || stride < width * 4 ||
       stride > 8192 * 4)
@@ -161,8 +160,8 @@ struct WaylandTestClient::Impl {
 namespace {
 
 const wl_output_listener output_listener{
-    [](void *, wl_output *, std::int32_t, std::int32_t, std::int32_t, std::int32_t,
-       std::int32_t, const char *, const char *, std::int32_t) {},
+    [](void *, wl_output *, std::int32_t, std::int32_t, std::int32_t, std::int32_t, std::int32_t,
+       const char *, const char *, std::int32_t) {},
     [](void *, wl_output *, std::uint32_t, std::int32_t, std::int32_t, std::int32_t) {},
     [](void *, wl_output *) {},
     [](void *, wl_output *, std::int32_t) {},
@@ -176,8 +175,7 @@ const xdg_wm_base_listener wm_listener{
     [](void *, xdg_wm_base *wm, std::uint32_t serial) { xdg_wm_base_pong(wm, serial); }};
 
 const wl_pointer_listener pointer_listener{
-    [](void *data, wl_pointer *, std::uint32_t, wl_surface *surface, wl_fixed_t x,
-       wl_fixed_t y) {
+    [](void *data, wl_pointer *, std::uint32_t, wl_surface *surface, wl_fixed_t x, wl_fixed_t y) {
       auto &self = *static_cast<WaylandTestClient::Impl *>(data);
       self.focus = surface;
       self.pointer_x = wl_fixed_to_double(x);
@@ -353,8 +351,8 @@ std::optional<WaylandPixels> WaylandTestClient::capture(const std::string &outpu
   } capture;
   capture.self = &self;
   static const zwlr_screencopy_frame_v1_listener frame_listener{
-      [](void *data, zwlr_screencopy_frame_v1 *frame, std::uint32_t format,
-         std::uint32_t width, std::uint32_t height, std::uint32_t stride) {
+      [](void *data, zwlr_screencopy_frame_v1 *frame, std::uint32_t format, std::uint32_t width,
+         std::uint32_t height, std::uint32_t stride) {
         auto &state = *static_cast<Capture *>(data);
         state.format = format;
         state.width = static_cast<int>(width);
@@ -388,8 +386,8 @@ std::optional<WaylandPixels> WaylandTestClient::capture(const std::string &outpu
   if (done && capture.ready) {
     WaylandPixels pixels{capture.width, capture.height, {}};
     pixels.rgb.reserve(static_cast<std::size_t>(capture.width) * capture.height);
-    const bool bgr = capture.format == WL_SHM_FORMAT_XBGR8888 ||
-                     capture.format == WL_SHM_FORMAT_ABGR8888;
+    const bool bgr =
+        capture.format == WL_SHM_FORMAT_XBGR8888 || capture.format == WL_SHM_FORMAT_ABGR8888;
     for (int y = 0; y < capture.height; ++y) {
       const int row = capture.y_invert ? capture.height - 1 - y : y;
       const auto *line = static_cast<const unsigned char *>(capture.shm.data) +
@@ -397,8 +395,7 @@ std::optional<WaylandPixels> WaylandTestClient::capture(const std::string &outpu
       for (int x = 0; x < capture.width; ++x) {
         std::uint32_t value{};
         std::memcpy(&value, line + static_cast<std::size_t>(x) * 4, sizeof(value));
-        if (bgr)
-          value = ((value & 0xFF) << 16) | (value & 0xFF00) | ((value >> 16) & 0xFF);
+        if (bgr) value = ((value & 0xFF) << 16) | (value & 0xFF00) | ((value >> 16) & 0xFF);
         pixels.rgb.push_back(value & 0xFFFFFF);
       }
     }
@@ -415,11 +412,9 @@ std::optional<WaylandPointerPress> WaylandTestClient::click(const int x, const i
   if (!self.virtual_pointer) return std::nullopt;
   self.press.reset();
   const auto time = [&] { return self.time_ms += 16; };
-  zwlr_virtual_pointer_v1_motion_absolute(self.virtual_pointer, time(),
-                                          static_cast<std::uint32_t>(x),
-                                          static_cast<std::uint32_t>(y),
-                                          static_cast<std::uint32_t>(layout_width),
-                                          static_cast<std::uint32_t>(layout_height));
+  zwlr_virtual_pointer_v1_motion_absolute(
+      self.virtual_pointer, time(), static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y),
+      static_cast<std::uint32_t>(layout_width), static_cast<std::uint32_t>(layout_height));
   zwlr_virtual_pointer_v1_frame(self.virtual_pointer);
   (void)self.pump_until([&] { return false; }, 100);
   zwlr_virtual_pointer_v1_button(self.virtual_pointer, time(), BTN_LEFT,

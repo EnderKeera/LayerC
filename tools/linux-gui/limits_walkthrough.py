@@ -4,6 +4,7 @@
 The runner owns the editor and continuous sampler. This client records operation
 brackets and semantic outcomes only; a passing client is not a resource verdict.
 """
+
 import argparse
 import json
 import os
@@ -38,11 +39,14 @@ def contains_authored(expected, actual):
     if json_kind(expected) != json_kind(actual):
         return False
     if isinstance(expected, dict):
-        return all(key in actual and contains_authored(value, actual[key])
-                   for key, value in expected.items())
+        return all(
+            key in actual and contains_authored(value, actual[key])
+            for key, value in expected.items()
+        )
     if isinstance(expected, list):
-        return len(expected) == len(actual) and all(contains_authored(a, b)
-            for a, b in zip(expected, actual, strict=True))
+        return len(expected) == len(actual) and all(
+            contains_authored(a, b) for a, b in zip(expected, actual, strict=True)
+        )
     return expected == actual
 
 
@@ -53,17 +57,32 @@ def verify_automation_preserved(out, probe):
     check(not retained.exists(), "module comparator artifact already exists")
     shutil.copy2(probe, retained)
     check(digest(retained) == probe_sha, "module comparator changed during capture")
-    code, verdict = command([retained, "--compare-automation", out / "profile-before.json",
-                             out / "module-before.json", out / "module-after.json"],
-                            out / "module-preservation")
-    check(digest(probe) == digest(retained) == probe_sha,
-          "module comparator changed during comparison")
-    receipt = {"probeSha256": probe_sha, "beforeSha256": digest(out / "module-before.json"),
-               "afterSha256": digest(out / "module-after.json"),
-               "exit": code, "verdict": verdict}
+    code, verdict = command(
+        [
+            retained,
+            "--compare-automation",
+            out / "profile-before.json",
+            out / "module-before.json",
+            out / "module-after.json",
+        ],
+        out / "module-preservation",
+    )
+    check(
+        digest(probe) == digest(retained) == probe_sha,
+        "module comparator changed during comparison",
+    )
+    receipt = {
+        "probeSha256": probe_sha,
+        "beforeSha256": digest(out / "module-before.json"),
+        "afterSha256": digest(out / "module-after.json"),
+        "exit": code,
+        "verdict": verdict,
+    }
     write_json(out / "module-preservation.json", receipt)
-    check(code == 0 and verdict == {"accepted": True, "equivalent": True},
-          "successful base edit changed authored automation values")
+    check(
+        code == 0 and verdict == {"accepted": True, "equivalent": True},
+        "successful base edit changed authored automation values",
+    )
     return receipt
 
 
@@ -88,7 +107,10 @@ class LimitsWalk(Walk):
         return result
 
     def retain_module(self, module, phase):
-        check(os.environ.get("GUI_MODE") == "limits", "module capture requires the private limits runner")
+        check(
+            os.environ.get("GUI_MODE") == "limits",
+            "module capture requires the private limits runner",
+        )
         kind = self.selection["case"]["kind"]
         source = Path(os.environ["XDG_DATA_HOME"]) / "layerc/profiles/fixture" / (kind + ".json")
         target = self.out / ("module-" + phase + ".json")
@@ -99,11 +121,16 @@ class LimitsWalk(Walk):
     def case_boundary_open(self):
         self.focus("LayerE", "boundary-focused")
         self.row(0, "boundary-selected")
-        check(self.text("Profile ID (read-only)") == self.selection["profileId"],
-              "selection did not open the frozen boundary profile")
+        check(
+            self.text("Profile ID (read-only)") == self.selection["profileId"],
+            "selection did not open the frozen boundary profile",
+        )
         self.original = self.profile()[0]
-        check(self.original["sha256"] == self.selection["profileSha256"]
-              and isinstance(self.original.get("json"), dict), "boundary base changed before opening")
+        check(
+            self.original["sha256"] == self.selection["profileSha256"]
+            and isinstance(self.original.get("json"), dict),
+            "boundary base changed before opening",
+        )
         kind = self.selection["case"]["kind"]
         if kind == "automation":
             self.original_module = self.automation_module()
@@ -116,8 +143,10 @@ class LimitsWalk(Walk):
             self.open_automation("boundary-trace")
             self.automation_choice("Automation view", 1, "boundary-simulator")
         if self.original_module is not None:
-            check(self.original_module["sha256"] == self.selection["case"]["sha256"],
-                  "editor did not load the exact frozen sidecar")
+            check(
+                self.original_module["sha256"] == self.selection["case"]["sha256"],
+                "editor did not load the exact frozen sidecar",
+            )
             self.retain_module(self.original_module, "before")
         return {"profileSha256": self.original["sha256"], "kind": kind}
 
@@ -126,30 +155,54 @@ class LimitsWalk(Walk):
         self.choose("Load automation trace", str(path), label)
         # The recovery may reload exactly the same trace and therefore display
         # the same success text; requiring a changed string would falsely fail.
-        prefix = "Trace loaded as simulator roots." if accepted else "Trace import resource limit exceeded"
-        return self.until(lambda nodes: (value := self.find("text", "Save / reload outcome", nodes)
-                          .get("text", "")).startswith(prefix) and value,
-                          "trace import did not expose its expected visible outcome", seconds=30)
+        prefix = (
+            "Trace loaded as simulator roots."
+            if accepted
+            else "Trace import resource limit exceeded"
+        )
+        return self.until(
+            lambda nodes: (
+                (
+                    value := self.find("text", "Save / reload outcome", nodes).get("text", "")
+                ).startswith(prefix)
+                and value
+            ),
+            "trace import did not expose its expected visible outcome",
+            seconds=30,
+        )
 
     def case_boundary_operation(self):
         record = self.selection["case"]
         if record["kind"] == "trace":
             previous = self.text("Simulator state")
             accepted = record["editorOperationAccepted"]
-            outcome = self.load_trace(self.selection["inputPath"], "boundary-trace-loaded", accepted)
+            outcome = self.load_trace(
+                self.selection["inputPath"], "boundary-trace-loaded", accepted
+            )
             if accepted:
                 check("loaded" in outcome.lower(), "valid bounded trace was not loaded: " + outcome)
-                check("Events: 0/" + str(record["roots"]) in self.text("Simulator state"),
-                      "import did not retain the expected root-event count")
+                check(
+                    "Events: 0/" + str(record["roots"]) in self.text("Simulator state"),
+                    "import did not retain the expected root-event count",
+                )
             else:
-                check("Trace import resource limit exceeded (131072 JSON values)" in outcome,
-                      "excessive allocation did not expose the declared refusal reason: " + outcome)
-                check(self.text("Simulator state") == previous,
-                      "resource refusal replaced the current simulator")
-            check(self.profile()[0]["sha256"] == self.original["sha256"],
-                  "trace import modified the authored profile")
-            self.operation = {"accepted": accepted, "outcome": outcome,
-                              "sourceSha256": digest(self.selection["inputPath"])}
+                check(
+                    "Trace import resource limit exceeded (131072 JSON values)" in outcome,
+                    "excessive allocation did not expose the declared refusal reason: " + outcome,
+                )
+                check(
+                    self.text("Simulator state") == previous,
+                    "resource refusal replaced the current simulator",
+                )
+            check(
+                self.profile()[0]["sha256"] == self.original["sha256"],
+                "trace import modified the authored profile",
+            )
+            self.operation = {
+                "accepted": accepted,
+                "outcome": outcome,
+                "sourceSha256": digest(self.selection["inputPath"]),
+            }
         else:
             if record["kind"] == "automation":
                 self.close_automation("boundary-automation")
@@ -158,55 +211,87 @@ class LimitsWalk(Walk):
             check(type(capacity) is int and capacity == 50, "unexpected reviewed history capacity")
             for index in range(capacity):
                 # Same UTF-8 byte length as 'Limit document': grow history, not input size.
-                self.type_into("entry", "Profile name", f"Bound {index:08d}",
-                               f"boundary-name-{index}")
+                self.type_into(
+                    "entry", "Profile name", f"Bound {index:08d}", f"boundary-name-{index}"
+                )
                 self.key("Tab", f"boundary-edit-ended-{index}")
             before = self.text("Save / reload outcome")
             self.key("ctrl+s", "boundary-save")
-            outcome = self.until(lambda nodes: (value := self.find("text", "Save / reload outcome", nodes)
-                                 .get("text", "")) != before and value,
-                                 "boundary save produced no visible outcome", seconds=30)
+            outcome = self.until(
+                lambda nodes: (
+                    (value := self.find("text", "Save / reload outcome", nodes).get("text", ""))
+                    != before
+                    and value
+                ),
+                "boundary save produced no visible outcome",
+                seconds=30,
+            )
             saved = self.profile()[0]
             accepted = "acknowledged" in outcome
             preservation = None
             if accepted:
                 expected = dict(self.original["json"], name=f"Bound {capacity - 1:08d}")
-                check(contains_authored(expected, saved.get("json")),
-                      "successful save lost authored/unknown profile values")
+                check(
+                    contains_authored(expected, saved.get("json")),
+                    "successful save lost authored/unknown profile values",
+                )
                 private_base = Path(os.environ["XDG_CONFIG_HOME"]) / "layerc/profiles/fixture.json"
-                check(private_base.stat().st_size <= self.selection["compiledLimits"]["profileBytes"],
-                      "successful save produced an unreadable oversized base profile")
+                check(
+                    private_base.stat().st_size <= self.selection["compiledLimits"]["profileBytes"],
+                    "successful save produced an unreadable oversized base profile",
+                )
                 if self.original_module is not None:
-                    current = (self.automation_module() if record["kind"] == "automation"
-                               else self.visual_module())
+                    current = (
+                        self.automation_module()
+                        if record["kind"] == "automation"
+                        else self.visual_module()
+                    )
                     if not isinstance(current, dict):
                         raise ValueError("saved module disappeared")
                     self.retain_module(current, "after")
                     if record["kind"] == "automation":
                         preservation = verify_automation_preserved(
-                            self.out, Path(os.environ["GUI_BUILD"]) / "layerc_editor_resource_probe")
+                            self.out, Path(os.environ["GUI_BUILD"]) / "layerc_editor_resource_probe"
+                        )
                     else:
-                        check(contains_authored(self.original_module["json"], current.get("json")),
-                              "successful base edit lost authored sidecar values")
+                        check(
+                            contains_authored(self.original_module["json"], current.get("json")),
+                            "successful base edit lost authored sidecar values",
+                        )
             else:
-                check("resource limit" in outcome.lower(),
-                      "boundary save failed without a declared resource reason: " + outcome)
-                check(saved["sha256"] == self.original["sha256"],
-                      "resource refusal changed the durable base")
+                check(
+                    "resource limit" in outcome.lower(),
+                    "boundary save failed without a declared resource reason: " + outcome,
+                )
+                check(
+                    saved["sha256"] == self.original["sha256"],
+                    "resource refusal changed the durable base",
+                )
                 if self.original_module is not None:
-                    current = (self.automation_module() if record["kind"] == "automation"
-                               else self.visual_module())
+                    current = (
+                        self.automation_module()
+                        if record["kind"] == "automation"
+                        else self.visual_module()
+                    )
                     if not isinstance(current, dict):
                         raise ValueError("refused operation lost its module")
                     self.retain_module(current, "after")
-                    check(current["sha256"] == self.original_module["sha256"],
-                          "resource refusal changed the durable sidecar")
-            self.operation = {"accepted": accepted, "outcome": outcome,
-                              "historyEdits": capacity, "durableProfileSha256": saved["sha256"]}
+                    check(
+                        current["sha256"] == self.original_module["sha256"],
+                        "resource refusal changed the durable sidecar",
+                    )
+            self.operation = {
+                "accepted": accepted,
+                "outcome": outcome,
+                "historyEdits": capacity,
+                "durableProfileSha256": saved["sha256"],
+            }
             if preservation is not None:
                 self.operation["sidecarPreservation"] = preservation
-        check(digest(self.selection["inputPath"]) == record["sha256"],
-              "boundary operation changed the frozen authored input")
+        check(
+            digest(self.selection["inputPath"]) == record["sha256"],
+            "boundary operation changed the frozen authored input",
+        )
         return self.operation
 
     def case_boundary_recovery(self):
@@ -214,10 +299,15 @@ class LimitsWalk(Walk):
             inputs = Path(self.selection["inputPath"]).parent.parent
             _, record, source = load_case(inputs, "traces:trace-entries-limit")
             outcome = self.load_trace(source, "boundary-recovery-trace")
-            check("loaded" in outcome.lower() and "Events: 0/" + str(record["roots"])
-                  in self.text("Simulator state"), "valid trace did not recover after boundary import")
-            check(self.profile()[0]["sha256"] == self.original["sha256"],
-                  "trace recovery changed the saved profile")
+            check(
+                "loaded" in outcome.lower()
+                and "Events: 0/" + str(record["roots"]) in self.text("Simulator state"),
+                "valid trace did not recover after boundary import",
+            )
+            check(
+                self.profile()[0]["sha256"] == self.original["sha256"],
+                "trace recovery changed the saved profile",
+            )
             self.close_automation("boundary-trace")
         else:
             self.key("ctrl+n", "boundary-recovery-new")
@@ -227,9 +317,18 @@ class LimitsWalk(Walk):
             self.type_into("entry", "Profile name", "Resource recovery", "boundary-recovery-name")
             self.type_into("entry", "Application", "lctest.exe", "boundary-recovery-game")
             outcome = self.save("boundary-recovery-saved")
-            check("acknowledged" in outcome, "valid save did not recover after boundary operation: " + outcome)
-            check(any(isinstance(row.get("json"), dict) and row["json"].get("name") == "Resource recovery"
-                      for row in self.state()["profiles"]), "recovery save did not produce a valid profile")
+            check(
+                "acknowledged" in outcome,
+                "valid save did not recover after boundary operation: " + outcome,
+            )
+            check(
+                any(
+                    isinstance(row.get("json"), dict)
+                    and row["json"].get("name") == "Resource recovery"
+                    for row in self.state()["profiles"]
+                ),
+                "recovery save did not produce a valid profile",
+            )
         return {"outcome": outcome, "recovered": True}
 
 
@@ -260,12 +359,26 @@ def main():
             row["seconds"] = time.monotonic() - started
         cases.append(row)
         print(f"{row['status']}: {name}: {row['observed']}", flush=True)
-    fixture = {"boundaryCase": selection["case"]["caseId"],
-               "inputsManifestSha256": selection["inputsManifestSha256"]}
-    (args.out / "cases.json").write_text(json.dumps({"cases": cases, "deferred": {}}, indent=2) + "\n")
-    (args.out / "limit-windows.json").write_text(json.dumps({"passed": failed is None,
-        "fixture": fixture, "windows": walk.windows, "operation": walk.operation,
-        "error": failed}, indent=2) + "\n")
+    fixture = {
+        "boundaryCase": selection["case"]["caseId"],
+        "inputsManifestSha256": selection["inputsManifestSha256"],
+    }
+    (args.out / "cases.json").write_text(
+        json.dumps({"cases": cases, "deferred": {}}, indent=2) + "\n"
+    )
+    (args.out / "limit-windows.json").write_text(
+        json.dumps(
+            {
+                "passed": failed is None,
+                "fixture": fixture,
+                "windows": walk.windows,
+                "operation": walk.operation,
+                "error": failed,
+            },
+            indent=2,
+        )
+        + "\n"
+    )
     return 0 if failed is None else 1
 
 

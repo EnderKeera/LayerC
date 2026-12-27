@@ -20,6 +20,7 @@ re-parented here when orphaned and stopped through pidfds as well.
 STATE_PREFIX.pid receives the child PID once it is spawned. STATE_PREFIX.status
 is written last: {"state": "stopped"|"exited"|"failed", "code": N}.
 """
+
 import contextlib
 import json
 import os
@@ -99,7 +100,7 @@ def stop_adopted(leader, seconds):
                 os.waitpid(pid, os.WNOHANG)
         if time.monotonic() > deadline - seconds / 2:
             escalated = True
-        time.sleep(.05)
+        time.sleep(0.05)
     return adopted_children(leader)
 
 
@@ -128,7 +129,7 @@ def stop_child(child, pidfd, group):
                 os.killpg(child.pid, signum)
             until = time.monotonic() + seconds
             while group_members(child.pid) and time.monotonic() < until:
-                time.sleep(.05)
+                time.sleep(0.05)
         else:
             if wait_exit(pidfd, 0):
                 break
@@ -178,19 +179,27 @@ def main():
     try:
         if group:
             import ctypes
+
             libc = ctypes.CDLL(None, use_errno=True)
             if libc.prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
                 raise OSError("cannot become a child subreaper")
-        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, close_fds=True,
-                                 start_new_session=group, preexec_fn=unblock_in_child)
+        child = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            close_fds=True,
+            start_new_session=group,
+            preexec_fn=unblock_in_child,
+        )
         injected = os.environ.get("OWNED_TEST_FAIL_PIDFD")
         if injected in ("1", "all"):
             # Test-only fault injection: let descendants start, then fail this
             # ("1") or every later ("all") pidfd acquisition.
             time.sleep(1)
             if injected == "all":
+
                 def unavailable(*_):
                     raise OSError("injected persistent pidfd failure")
+
                 os.pidfd_open = unavailable
             raise OSError("injected pidfd acquisition failure")
         pidfd = os.pidfd_open(child.pid)

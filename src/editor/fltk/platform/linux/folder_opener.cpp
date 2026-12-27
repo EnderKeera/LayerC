@@ -18,9 +18,7 @@ struct FolderOpener::Impl {
 FolderOpener::FolderOpener() = default;
 FolderOpener::~FolderOpener() { stop(); }
 
-bool FolderOpener::running() const noexcept {
-  return impl_ && impl_->child > 0;
-}
+bool FolderOpener::running() const noexcept { return impl_ && impl_->child > 0; }
 
 bool FolderOpener::start(const std::filesystem::path &directory) {
   if (running()) return false;
@@ -34,8 +32,8 @@ bool FolderOpener::start(const std::filesystem::path &directory) {
   int result = posix_spawnattr_setsigmask(&attributes, &none);
   if (result == 0) result = posix_spawnattr_setsigdefault(&attributes, &all);
   if (result == 0)
-    result = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSID |
-        POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+    result = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGMASK |
+                                                       POSIX_SPAWN_SETSIGDEF);
   if (result != 0) {
     posix_spawnattr_destroy(&attributes);
     return false;
@@ -46,8 +44,7 @@ bool FolderOpener::start(const std::filesystem::path &directory) {
     return false;
   }
   result = posix_spawn_file_actions_addopen(&files, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-  if (result == 0)
-    result = posix_spawn_file_actions_addclosefrom_np(&files, STDERR_FILENO + 1);
+  if (result == 0) result = posix_spawn_file_actions_addclosefrom_np(&files, STDERR_FILENO + 1);
   char program[] = "xdg-open";
   std::array<char *, 3> argv{program, const_cast<char *>(path.c_str()), nullptr};
   pid_t child{};

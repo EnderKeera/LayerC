@@ -10,40 +10,48 @@ void visual_candidates_history_and_recovery() {
   const auto initial = session.document().visual();
   const auto disk = layerc::test::read_file(platform::visual_sidecar_path(fixture.path));
   expect(!session.edit_visual([](auto &visual) -> std::optional<std::string> {
-           std::get<core::PixelRule>(visual->observations.front()).name = "Edited observation";
-           return std::nullopt;
-         }) && session.has_unsaved_changes() && session.can_undo(),
+    std::get<core::PixelRule>(visual->observations.front()).name = "Edited observation";
+    return std::nullopt;
+  }) && session.has_unsaved_changes() &&
+             session.can_undo(),
          "visual edits are one validated history transaction");
   const auto edited = session.document().visual();
   expect(layerc::test::read_file(platform::visual_sidecar_path(fixture.path)) == disk,
          "visual editing never publishes until an explicit Save");
   expect(session.edit_visual([](auto &visual) -> std::optional<std::string> {
-           visual->profile_id = "wrong";
-           return std::nullopt;
-         }).has_value() && session.document().visual() == edited,
+                  visual->profile_id = "wrong";
+                  return std::nullopt;
+                })
+                 .has_value() &&
+             session.document().visual() == edited,
          "invalid candidates leave the whole document unchanged");
   expect(session.edit_visual([](auto &visual) -> std::optional<std::string> {
-           visual.reset();
-           return "refused";
-         }).has_value() && session.document().visual() == edited,
+                  visual.reset();
+                  return "refused";
+                })
+                 .has_value() &&
+             session.document().visual() == edited,
          "a refused callback cannot partially remove the visual module");
   expect(session.undo() && session.document().visual() == initial &&
              !session.has_unsaved_changes() && session.redo() &&
              session.document().visual() == edited,
          "visual undo/redo cross the saved baseline without altering the base");
   expect(session.document().profile() == base && session.document().automation() == automation &&
-             session.save([] { return true; }).saved(), "save the accepted visual edit");
+             session.save([] { return true; }).saved(),
+         "save the accepted visual edit");
   const auto reopened = load(fixture.path);
   expect(reopened && reopened->modules.get<core::VisualModule>().optional_profile() == edited &&
              reopened->modules.get<core::AutomationModule>().optional_profile() == automation &&
              reopened->modules.get<core::CompanionModule>().usable(),
          "visual round-trip preserves the unrelated modules");
   expect(!session.edit_visual([](auto &visual) -> std::optional<std::string> {
-           visual.reset();
-           return std::nullopt;
-         }) && session.document().visual_state() == platform::ModuleSidecarState::absent &&
-             session.undo() && session.document().visual_state() == platform::ModuleSidecarState::valid &&
-             session.redo() && session.document().visual_state() == platform::ModuleSidecarState::absent,
+    visual.reset();
+    return std::nullopt;
+  }) && session.document().visual_state() == platform::ModuleSidecarState::absent &&
+             session.undo() &&
+             session.document().visual_state() == platform::ModuleSidecarState::valid &&
+             session.redo() &&
+             session.document().visual_state() == platform::ModuleSidecarState::absent,
          "module removals and history keep the visual sidecar state synchronized");
   expect(session.save([] { return true; }).saved(), "save the explicit removal intent");
   const auto removed = load(fixture.path);
@@ -59,10 +67,12 @@ void visual_candidates_history_and_recovery() {
   const auto diagnostic = session.document().visual_error();
   bool called{};
   expect(session.edit_visual([&](auto &visual) -> std::optional<std::string> {
-           called = true;
-           visual.reset();
-           return std::nullopt;
-         }).has_value() && !called && session.document().has_unreadable_module(),
+                  called = true;
+                  visual.reset();
+                  return std::nullopt;
+                })
+                 .has_value() &&
+             !called && session.document().has_unreadable_module(),
          "ordinary editing never converts unreadable data to removal");
   const auto invalid_calibration =
       session.prepare_calibration("ability", core::VisualProfile{}, {}, {});
@@ -79,13 +89,11 @@ void visual_candidates_history_and_recovery() {
   auto prepared_repair = session.prepare_calibration("ability", *visual, {}, {});
   auto *accepted_repair = std::get_if<editor::AcceptedCalibration>(&prepared_repair);
   expect(accepted_repair != nullptr, "a valid repair calibration prepares");
-  expect(accepted_repair &&
-             !session.apply_calibration(std::move(*accepted_repair)) &&
+  expect(accepted_repair && !session.apply_calibration(std::move(*accepted_repair)) &&
              session.document().visual_state() == platform::ModuleSidecarState::valid &&
              session.document().dirty() && session.undo() &&
              session.document().has_unreadable_module() &&
-             session.document().visual_error() == diagnostic &&
-             !session.has_unsaved_changes(),
+             session.document().visual_error() == diagnostic && !session.has_unsaved_changes(),
          "undoing an unsaved calibration repair restores the unreadable state and diagnostic");
   const auto blocked = session.save([] { return true; });
   expect(!blocked.saved() && !blocked.reload &&
@@ -96,7 +104,8 @@ void visual_candidates_history_and_recovery() {
   {
 #ifdef _WIN32
     platform::OwnedHandle lock(CreateFileW(bad.c_str(), GENERIC_READ,
-        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+                                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
     if (!expect(lock.valid(), "prevent replacement of the disposable visual sidecar")) return;
 #else
     const auto scope = platform::profile_transaction_scope(fixture.directory);
@@ -109,24 +118,28 @@ void visual_candidates_history_and_recovery() {
                layerc::test::read_file(bad) == std::optional<std::string>("{broken"),
            "failed repair Save keeps the draft and original bytes without reload");
   }
-  expect(session.save([] { return true; }).saved(), "the explicit calibration repair saves durably");
-  expect(session.undo() && session.document().visual_state() == platform::ModuleSidecarState::absent &&
+  expect(session.save([] { return true; }).saved(),
+         "the explicit calibration repair saves durably");
+  expect(session.undo() &&
+             session.document().visual_state() == platform::ModuleSidecarState::absent &&
              !session.document().has_unreadable_module() && session.redo(),
          "after commit undo is a normal editable removal, never a stale invalid flag");
   expect(!session.set_visual_runtime(core::VisualRuntime::isolated) &&
              session.document().profile().visual_runtime == core::VisualRuntime::isolated &&
-             session.undo() && session.document().profile().visual_runtime == core::VisualRuntime::inline_process,
+             session.undo() &&
+             session.document().profile().visual_runtime == core::VisualRuntime::inline_process,
          "visual runtime choice is a validated base-profile history edit");
   expect(session.set_visual_runtime(static_cast<core::VisualRuntime>(255)).has_value(),
          "unknown visual runtime values are refused");
 }
 
 void duplicate_templates_retains_bytes_and_commits_atomically() {
-  Fixture fixture; fixture.store(true);
+  Fixture fixture;
+  fixture.store(true);
   const auto &canonical = layerc::test::canonical_template_png_fixture();
-  const std::array<std::uint8_t, 27> metadata{
-      0, 0, 0, 15, 0x74, 0x45, 0x58, 0x74, 0x6f, 0x72, 0x69, 0x67, 0x69,
-      0x6e, 0, 0x70, 0x6f, 0x72, 0x74, 0x61, 0x62, 0x6c, 0x65, 0x39, 0x6a, 0x79, 0x61};
+  const std::array<std::uint8_t, 27> metadata{0,    0,    0,    15,   0x74, 0x45, 0x58, 0x74, 0x6f,
+                                              0x72, 0x69, 0x67, 0x69, 0x6e, 0,    0x70, 0x6f, 0x72,
+                                              0x74, 0x61, 0x62, 0x6c, 0x65, 0x39, 0x6a, 0x79, 0x61};
   auto original = canonical.bytes;
   original.insert(original.end() - 12, metadata.begin(), metadata.end());
   const auto digest = core::sha256(std::as_bytes(std::span(original)));
@@ -134,24 +147,31 @@ void duplicate_templates_retains_bytes_and_commits_atomically() {
   const auto second = platform::profile_visual_asset_path(fixture.path, digest);
   std::filesystem::create_directories(first.parent_path());
   expect(layerc::test::write_file(first, canonical.bytes) &&
-             layerc::test::write_file(second, original), "prepare two encoded identities");
+             layerc::test::write_file(second, original),
+         "prepare two encoded identities");
   editor::EditorSession session(fixture.directory);
   expect(!session.open_path(fixture.path), "open the source bundle");
   expect(!session.edit_visual([&](auto &visual) -> std::optional<std::string> {
-    core::TemplateState state; state.id = "ready"; state.name = "Ready";
+    core::TemplateState state;
+    state.id = "ready";
+    state.name = "Ready";
     state.references = {{canonical.sha256}, {digest}};
-    visual->observations.front() = state; return std::nullopt;
-  }) && session.save([] { return true; }).saved(), "save valid template references");
+    visual->observations.front() = state;
+    return std::nullopt;
+  }) && session.save([] { return true; }).saved(),
+         "save valid template references");
   const auto source_visual = session.document().visual();
   std::filesystem::remove(second);
   expect(session.duplicate_current().has_value() && !session.is_draft() &&
              session.document().visual() == source_visual,
          "a missing winning reference refuses duplication without replacing the document");
   expect(layerc::test::write_file(second, original) && !session.duplicate_current() &&
-             session.is_draft(), "a complete duplicate retains both encoded asset identities");
+             session.is_draft(),
+         "a complete duplicate retains both encoded asset identities");
   // A second unsaved duplication must use owned bytes, not an empty source path.
   expect(!session.duplicate_current(), "a duplicate draft can itself be duplicated");
-  const auto destination = editor::default_profile_path(fixture.directory, session.document().profile());
+  const auto destination =
+      editor::default_profile_path(fixture.directory, session.document().profile());
   const auto copied_first = platform::profile_visual_asset_path(destination, canonical.sha256);
   const auto copied_second = platform::profile_visual_asset_path(destination, digest);
   std::filesystem::remove_all(first.parent_path());
@@ -186,15 +206,16 @@ void duplicate_templates_retains_bytes_and_commits_atomically() {
          "retry atomically saves original encoded bytes independently of the deleted source");
   session.close_document();
   expect(!session.open_path(destination), "reopen the duplicate from its own namespace");
-  for (const auto &reference : std::get<core::TemplateState>(
-           session.document().visual()->observations.front()).references)
+  for (const auto &reference :
+       std::get<core::TemplateState>(session.document().visual()->observations.front()).references)
     expect(std::holds_alternative<core::TemplateImage>(
                platform::load_profile_template_asset(destination, reference.asset_sha256)),
            "every reopened template resolves without access to the source assets");
 }
 
 void calibration_assets_publish_with_bundle_and_survive_undo() {
-  Fixture fixture; fixture.store(true);
+  Fixture fixture;
+  fixture.store(true);
   const auto &canonical = layerc::test::canonical_template_png_fixture();
   auto image = layerc::test::checker_template_image();
   image.asset_sha256 = canonical.sha256;
@@ -221,12 +242,10 @@ void calibration_assets_publish_with_bundle_and_survive_undo() {
   const auto update = [] { return editor::SharedObservationChoice::update_shared; };
   auto prepared_calibration =
       session.prepare_calibration("ability", *visual, std::span(&image, 1), update);
-  auto *accepted_calibration =
-      std::get_if<editor::AcceptedCalibration>(&prepared_calibration);
+  auto *accepted_calibration = std::get_if<editor::AcceptedCalibration>(&prepared_calibration);
   expect(accepted_calibration != nullptr,
          "a typed template calibration prepares without publishing");
-  expect(accepted_calibration &&
-             !session.apply_calibration(std::move(*accepted_calibration)) &&
+  expect(accepted_calibration && !session.apply_calibration(std::move(*accepted_calibration)) &&
              session.owned_template_assets().size() == 1 && !std::filesystem::exists(asset),
          "applying a calibration owns its assets and still publishes nothing");
   expect(std::holds_alternative<core::TemplateImage>(platform::load_profile_template_asset(
@@ -237,19 +256,20 @@ void calibration_assets_publish_with_bundle_and_survive_undo() {
   expect(session.undo() && session.owned_template_assets().size() == 1,
          "an undone calibration keeps its bytes while redo can restore it");
   expect(!session.edit_visual([](auto &candidate) -> std::optional<std::string> {
-           std::get<core::PixelRule>(candidate->observations.front()).name = "New branch";
-           return std::nullopt;
-         }) && session.owned_template_assets().empty(),
+    std::get<core::PixelRule>(candidate->observations.front()).name = "New branch";
+    return std::nullopt;
+  }) && session.owned_template_assets().empty(),
          "an edit that discards the redo branch releases unreachable owned bytes");
   auto again = session.prepare_calibration("ability", *visual, std::span(&image, 1), update);
   auto *accepted_again = std::get_if<editor::AcceptedCalibration>(&again);
   expect(accepted_again && !session.apply_calibration(std::move(*accepted_again)) &&
              session.owned_template_assets().size() == 1,
-          "the calibration applies again with fresh owned bytes");
+         "the calibration applies again with fresh owned bytes");
   {
 #ifdef _WIN32
     platform::OwnedHandle lock(CreateFileW(sidecar.c_str(), GENERIC_READ,
-        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+                                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
     if (!expect(lock.valid(), "prevent replacement of the disposable visual sidecar")) return;
 #else
     const auto scope = platform::profile_transaction_scope(fixture.directory);
@@ -272,14 +292,17 @@ void calibration_assets_publish_with_bundle_and_survive_undo() {
              session.owned_template_assets().size() == 1,
          "a duplicate owns its source template bytes");
   expect(!session.edit_visual([](auto &candidate) -> std::optional<std::string> {
-           candidate.reset();
-           return std::nullopt;
-         }), "remove the duplicate's visual module before its first Save");
-  const auto destination = editor::default_profile_path(fixture.directory, session.document().profile());
+    candidate.reset();
+    return std::nullopt;
+  }),
+         "remove the duplicate's visual module before its first Save");
+  const auto destination =
+      editor::default_profile_path(fixture.directory, session.document().profile());
   const auto copied = platform::profile_visual_asset_path(destination, canonical.sha256);
   expect(session.save([] { return true; }).saved() &&
 #ifdef _WIN32
-             copied == asset && layerc::test::read_file(copied) == std::optional<std::string>(canonical.bytes) &&
+             copied == asset &&
+             layerc::test::read_file(copied) == std::optional<std::string>(canonical.bytes) &&
 #else
              !std::filesystem::exists(copied) &&
 #endif
@@ -299,11 +322,11 @@ void calibration_prepare_is_inert_and_accepts_once() {
   editor::EditorSession session(fixture.directory);
   expect(!session.open(0), "open the shared-observation calibration fixture");
   expect(!session.edit([](auto &profile) {
-           auto second = profile.cooldowns.front();
-           second.id = "other";
-           second.name = "Other";
-           profile.cooldowns.push_back(second);
-         }),
+    auto second = profile.cooldowns.front();
+    second.id = "other";
+    second.name = "Other";
+    profile.cooldowns.push_back(second);
+  }),
          "add a cooldown that shares the observation");
   core::VisualProfile shared;
   shared.schema_version = 2;
@@ -316,17 +339,17 @@ void calibration_prepare_is_inert_and_accepts_once() {
   shared.triggers.push_back({.cooldown_id = "ability", .observation_id = "shared"});
   shared.triggers.push_back({.cooldown_id = "other", .observation_id = "shared"});
   expect(!session.edit_visual([&](auto &visual) -> std::optional<std::string> {
-           visual = shared;
-           return std::nullopt;
-         }),
+    visual = shared;
+    return std::nullopt;
+  }),
          "install one observation referenced by two cooldowns");
   auto model = editor::CalibrationModel::open(session.document().profile(), "ability",
                                               session.document().visual());
   expect(model.has_value(), "seed the shared-observation calibration");
   auto built = model->build_result(model->initial_controls(), {});
   const auto *calibration = std::get_if<core::VisualProfile>(&built);
-  if (!expect(calibration != nullptr,
-              "the shared calibration builds one observation and trigger")) return;
+  if (!expect(calibration != nullptr, "the shared calibration builds one observation and trigger"))
+    return;
   const auto before_profile = session.document().profile();
   const auto before_visual = session.document().visual();
   const auto before_generation = session.edit_generation();
@@ -341,23 +364,19 @@ void calibration_prepare_is_inert_and_accepts_once() {
   };
   auto prepared = session.prepare_calibration("ability", *calibration, {}, chooser);
   auto *accepted = std::get_if<editor::AcceptedCalibration>(&prepared);
-  expect(accepted != nullptr && choices == 1,
-         "preparation asks the shared choice exactly once");
+  expect(accepted != nullptr && choices == 1, "preparation asks the shared choice exactly once");
   expect(session.document().profile() == before_profile &&
              session.document().visual() == before_visual &&
-             session.edit_generation() == before_generation &&
-             session.can_undo() == before_undo &&
+             session.edit_generation() == before_generation && session.can_undo() == before_undo &&
              session.owned_template_assets().size() == before_assets &&
              layerc::test::read_file(sidecar) == before_bytes,
          "preparation changes no document, history, owned bytes or store file");
   const auto cancelled = session.prepare_calibration(
-      "ability", *calibration, {},
-      [] { return editor::SharedObservationChoice::cancel; });
+      "ability", *calibration, {}, [] { return editor::SharedObservationChoice::cancel; });
   expect(std::get_if<std::string>(&cancelled) != nullptr &&
              session.document().profile() == before_profile &&
              session.document().visual() == before_visual &&
-             session.edit_generation() == before_generation &&
-             session.can_undo() == before_undo &&
+             session.edit_generation() == before_generation && session.can_undo() == before_undo &&
              session.owned_template_assets().size() == before_assets &&
              layerc::test::read_file(sidecar) == before_bytes,
          "a cancelled shared choice changes no document, history, bytes or file");
@@ -384,13 +403,12 @@ void calibration_prepare_is_inert_and_accepts_once() {
              session.edit_generation() == before_generation + 1,
          "applying the accepted value asks nothing again and records one edit");
   const auto applied = session.document().visual();
-  expect(applied && applied->observations.size() == 2 &&
-             applied->triggers.size() == 2 &&
+  expect(applied && applied->observations.size() == 2 && applied->triggers.size() == 2 &&
              layerc::core::find_observation(*applied, "shared") != nullptr &&
              layerc::core::find_observation(*applied, "shared-2") != nullptr,
          "cloning keeps the shared observation and adds this cooldown's own");
-  expect(session.undo() && session.document().visual() == before_visual &&
-             session.redo() && session.document().visual() == applied,
+  expect(session.undo() && session.document().visual() == before_visual && session.redo() &&
+             session.document().visual() == applied,
          "one undo and redo restore the whole calibration module");
 }
 
@@ -411,15 +429,16 @@ void calibration_assets_and_stale_tokens() {
   controls.predicate = editor::CalibrationPredicate::template_match;
   auto built = model->build_result(controls, std::vector<core::TemplateImage>{image});
   const auto *visual = std::get_if<core::VisualProfile>(&built);
-  if (!expect(visual != nullptr, "a template calibration builds one observation and trigger")) return;
+  if (!expect(visual != nullptr, "a template calibration builds one observation and trigger"))
+    return;
   const auto asset = platform::profile_visual_asset_path(fixture.path, canonical.sha256);
   const auto generation = session.edit_generation();
   auto prepared = session.prepare_calibration("ability", *visual, std::span(&image, 1), {});
   auto *accepted = std::get_if<editor::AcceptedCalibration>(&prepared);
   expect(accepted != nullptr && accepted->assets.size() == 1 &&
              accepted->assets.front().asset_sha256 == canonical.sha256 &&
-             session.owned_template_assets().empty() &&
-             session.edit_generation() == generation && !std::filesystem::exists(asset),
+             session.owned_template_assets().empty() && session.edit_generation() == generation &&
+             !std::filesystem::exists(asset),
          "preparation owns canonical bytes without publishing or mutating the document");
   auto missing = image;
   missing.asset_sha256 = std::string(64, 'f');
@@ -427,8 +446,7 @@ void calibration_assets_and_stale_tokens() {
   const auto refused_assets =
       session.prepare_calibration("ability", *visual, std::span(&missing, 1), {});
   expect(std::get_if<std::string>(&refused_assets) != nullptr &&
-             session.owned_template_assets().empty() &&
-             session.edit_generation() == generation &&
+             session.owned_template_assets().empty() && session.edit_generation() == generation &&
              session.document().visual() == before_refusal_visual,
          "an unavailable template asset refuses preparation without ownership");
   auto stale = session.prepare_calibration("ability", *visual, std::span(&image, 1), {});
@@ -440,8 +458,7 @@ void calibration_assets_and_stale_tokens() {
   const auto edited_visual = session.document().visual();
   expect(stale_accepted &&
              session.apply_calibration(std::move(*stale_accepted)) ==
-                 std::optional<std::string>(
-                     "The active document changed during calibration.") &&
+                 std::optional<std::string>("The active document changed during calibration.") &&
              session.edit_generation() == edited_generation &&
              session.document().visual() == edited_visual &&
              session.owned_template_assets().empty(),
@@ -452,8 +469,7 @@ void calibration_assets_and_stale_tokens() {
   expect(!session.open_path(fixture.path), "reopen the calibration document");
   expect(closed_accepted &&
              session.apply_calibration(std::move(*closed_accepted)) ==
-                 std::optional<std::string>(
-                     "The active document changed during calibration.") &&
+                 std::optional<std::string>("The active document changed during calibration.") &&
              session.owned_template_assets().empty(),
          "a reopened document rejects the old generation token");
   auto drafted = session.prepare_calibration("ability", *visual, std::span(&image, 1), {});
@@ -461,8 +477,7 @@ void calibration_assets_and_stale_tokens() {
   session.new_profile();
   expect(drafted_accepted &&
              session.apply_calibration(std::move(*drafted_accepted)) ==
-                 std::optional<std::string>(
-                     "The active document changed during calibration.") &&
+                 std::optional<std::string>("The active document changed during calibration.") &&
              session.owned_template_assets().empty(),
          "a new draft rejects a token prepared for the saved path");
   expect(!session.open_path(fixture.path), "reopen the saved profile for the invalid result");
@@ -473,22 +488,18 @@ void calibration_assets_and_stale_tokens() {
   const auto before_corrupt_generation = session.edit_generation();
   const auto before_corrupt_visual = session.document().visual();
   const auto error = session.apply_calibration(std::move(*corrupted_accepted));
-  expect(error && !error->empty() &&
-             session.edit_generation() == before_corrupt_generation &&
+  expect(error && !error->empty() && session.edit_generation() == before_corrupt_generation &&
              session.document().visual() == before_corrupt_visual &&
-             session.owned_template_assets().empty() &&
-             !std::filesystem::exists(asset),
+             session.owned_template_assets().empty() && !std::filesystem::exists(asset),
          "final validation refuses a corrupted accepted value before asset append");
   // An identical recalibration is a success, not an error: nothing changes and
   // no new step or bytes are adopted.
-  auto applied_once =
-      session.prepare_calibration("ability", *visual, std::span(&image, 1), {});
+  auto applied_once = session.prepare_calibration("ability", *visual, std::span(&image, 1), {});
   auto *applied_once_accepted = std::get_if<editor::AcceptedCalibration>(&applied_once);
   if (!expect(applied_once_accepted != nullptr, "prepare the baseline recalibration")) return;
   expect(!session.apply_calibration(std::move(*applied_once_accepted)),
          "the baseline recalibration applies");
-  auto again_prepared =
-      session.prepare_calibration("ability", *visual, std::span(&image, 1), {});
+  auto again_prepared = session.prepare_calibration("ability", *visual, std::span(&image, 1), {});
   auto *again_accepted = std::get_if<editor::AcceptedCalibration>(&again_prepared);
   if (!expect(again_accepted != nullptr, "prepare the identical recalibration")) return;
   const auto before_identical_generation = session.edit_generation();

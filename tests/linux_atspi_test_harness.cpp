@@ -6,16 +6,15 @@ namespace layerc::test::atspi_fixture {
 
 // --- harness object implementations --------------------------------------
 
-static int get_is_enabled(sd_bus *, const char *, const char *, const char *,
-                           sd_bus_message *reply, void *data, sd_bus_error *) {
+static int get_is_enabled(sd_bus *, const char *, const char *, const char *, sd_bus_message *reply,
+                          void *data, sd_bus_error *) {
   const auto *harness = static_cast<const Harness *>(data);
   harness->note_status_read();
   int value = harness->enabled() ? 1 : 0;
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_BOOLEAN, &value);
 }
 
-static int get_screen_reader(sd_bus *, const char *, const char *,
-                             const char *,
+static int get_screen_reader(sd_bus *, const char *, const char *, const char *,
                              sd_bus_message *reply, void *data, sd_bus_error *) {
   int value = static_cast<const Harness *>(data)->screen_reader() ? 1 : 0;
   return sd_bus_message_append_basic(reply, SD_BUS_TYPE_BOOLEAN, &value);
@@ -28,8 +27,7 @@ static int bus_get_address(sd_bus_message *message, void *data, sd_bus_error *) 
   if (harness->address_error())
     return sd_bus_reply_method_errorf(message, SD_BUS_ERROR_FAILED,
                                       "the accessibility bus is unavailable");
-  return sd_bus_reply_method_return(message, "s",
-                                    harness->reported_address().c_str());
+  return sd_bus_reply_method_return(message, "s", harness->reported_address().c_str());
 }
 
 static int socket_embed(sd_bus_message *message, void *data, sd_bus_error *) {
@@ -83,20 +81,17 @@ static int registry_deregister(sd_bus_message *message, void *data, sd_bus_error
 
 const sd_bus_vtable Harness::kStatusVtable[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_PROPERTY("IsEnabled", "b", get_is_enabled, 0,
-                    SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("IsEnabled", "b", get_is_enabled, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("ScreenReaderEnabled", "b", get_screen_reader, 0,
                     SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_VTABLE_END};
 
 const sd_bus_vtable Harness::kBusVtable[] = {
-    SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("GetAddress", "", "s", bus_get_address, 0),
+    SD_BUS_VTABLE_START(0), SD_BUS_METHOD("GetAddress", "", "s", bus_get_address, 0),
     SD_BUS_VTABLE_END};
 
 const sd_bus_vtable Harness::kSocketVtable[] = {
-    SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("Embed", "(so)", "(so)", socket_embed, 0),
+    SD_BUS_VTABLE_START(0), SD_BUS_METHOD("Embed", "(so)", "(so)", socket_embed, 0),
     SD_BUS_VTABLE_END};
 
 const sd_bus_vtable Harness::kRegistryVtable[] = {
@@ -131,8 +126,7 @@ int host_socket_embed(sd_bus_message *message, void *data, sd_bus_error *) {
 }
 
 const sd_bus_vtable kHostSocketVtable[] = {
-    SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("Embed", "(so)", "(so)", host_socket_embed, 0),
+    SD_BUS_VTABLE_START(0), SD_BUS_METHOD("Embed", "(so)", "(so)", host_socket_embed, 0),
     SD_BUS_VTABLE_END};
 
 // Owns org.a11y.atspi.Registry and the socket root on a bus the test controls.
@@ -141,11 +135,9 @@ const sd_bus_vtable kHostSocketVtable[] = {
 
 std::optional<std::string> variant_text(sd_bus_message *message) {
   if (message == nullptr) return std::nullopt;
-  if (sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, "s") < 0)
-    return std::nullopt;
+  if (sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, "s") < 0) return std::nullopt;
   const char *text = nullptr;
-  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &text) < 0 ||
-      text == nullptr)
+  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &text) < 0 || text == nullptr)
     return std::nullopt;
   sd_bus_message_exit_container(message);
   return std::string{text};
@@ -154,8 +146,7 @@ std::optional<std::string> variant_text(sd_bus_message *message) {
 std::optional<std::string> reply_text(sd_bus_message *message) {
   if (message == nullptr) return std::nullopt;
   const char *text = nullptr;
-  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &text) < 0 ||
-      text == nullptr)
+  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &text) < 0 || text == nullptr)
     return std::nullopt;
   return std::string{text};
 }
@@ -163,23 +154,20 @@ std::optional<std::string> reply_text(sd_bus_message *message) {
 std::optional<std::uint32_t> reply_u32(sd_bus_message *message) {
   if (message == nullptr) return std::nullopt;
   std::uint32_t value = 0;
-  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_UINT32, &value) < 0)
-    return std::nullopt;
+  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_UINT32, &value) < 0) return std::nullopt;
   return value;
 }
 
 std::optional<std::int32_t> reply_i32(sd_bus_message *message) {
   if (message == nullptr) return std::nullopt;
   std::int32_t value = 0;
-  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_INT32, &value) < 0)
-    return std::nullopt;
+  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_INT32, &value) < 0) return std::nullopt;
   return value;
 }
 
 std::vector<std::uint32_t> reply_u32_array(sd_bus_message *message) {
   std::vector<std::uint32_t> values;
-  if (message == nullptr ||
-      sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "u") < 0)
+  if (message == nullptr || sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "u") < 0)
     return values;
   std::uint32_t value = 0;
   while (sd_bus_message_read_basic(message, SD_BUS_TYPE_UINT32, &value) > 0)
@@ -190,8 +178,7 @@ std::vector<std::uint32_t> reply_u32_array(sd_bus_message *message) {
 
 std::vector<std::string> reply_strings(sd_bus_message *message) {
   std::vector<std::string> values;
-  if (message == nullptr ||
-      sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "s") < 0)
+  if (message == nullptr || sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "s") < 0)
     return values;
   const char *text = nullptr;
   while (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &text) > 0)
@@ -202,8 +189,7 @@ std::vector<std::string> reply_strings(sd_bus_message *message) {
 
 std::vector<Reference> reply_references(sd_bus_message *message) {
   std::vector<Reference> values;
-  if (message == nullptr ||
-      sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "(so)") < 0)
+  if (message == nullptr || sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "(so)") < 0)
     return values;
   while (sd_bus_message_enter_container(message, SD_BUS_TYPE_STRUCT, "so") > 0) {
     const char *name = nullptr;
@@ -217,8 +203,7 @@ std::vector<Reference> reply_references(sd_bus_message *message) {
 }
 
 std::optional<Reference> reply_reference(sd_bus_message *message) {
-  if (message == nullptr ||
-      sd_bus_message_enter_container(message, SD_BUS_TYPE_STRUCT, "so") < 0)
+  if (message == nullptr || sd_bus_message_enter_container(message, SD_BUS_TYPE_STRUCT, "so") < 0)
     return std::nullopt;
   const char *name = nullptr;
   const char *path = nullptr;
@@ -239,9 +224,7 @@ std::optional<Reference> reply_variant_reference(sd_bus_message *message) {
 std::size_t reply_relation_kinds(sd_bus_message *message) {
   std::size_t count = 0;
   if (message == nullptr) return count;
-  if (sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "ua(so)") <
-      0)
-    return count;
+  if (sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "ua(so)") < 0) return count;
   while (sd_bus_message_skip(message, "ua(so)") > 0) ++count;
   sd_bus_message_exit_container(message);
   return count;
@@ -249,34 +232,28 @@ std::size_t reply_relation_kinds(sd_bus_message *message) {
 
 std::size_t reply_cache_items(sd_bus_message *message) {
   std::size_t count = 0;
-  if (message == nullptr)
-    return count;
+  if (message == nullptr) return count;
   if (sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY,
                                      std::string{atspi::kCacheItem}.c_str()) < 0)
     return count;
   char type = 0;
-  while (sd_bus_message_peek_type(message, &type, nullptr) > 0 &&
-         type == SD_BUS_TYPE_STRUCT &&
-         sd_bus_message_skip(message, std::string{atspi::kCacheItem}.c_str()) >
-             0) {
+  while (sd_bus_message_peek_type(message, &type, nullptr) > 0 && type == SD_BUS_TYPE_STRUCT &&
+         sd_bus_message_skip(message, std::string{atspi::kCacheItem}.c_str()) > 0) {
     ++count;
   }
   sd_bus_message_exit_container(message);
   return count;
 }
 
-[[nodiscard]] bool contains(const std::vector<std::string> &values,
-                            const std::string_view wanted) {
+[[nodiscard]] bool contains(const std::vector<std::string> &values, const std::string_view wanted) {
   for (const auto &value : values)
     if (value == wanted) return true;
   return false;
 }
 
-[[nodiscard]] bool has_bit(const std::vector<std::uint32_t> &words,
-                           const atspi::State state) {
+[[nodiscard]] bool has_bit(const std::vector<std::uint32_t> &words, const atspi::State state) {
   const auto number = static_cast<std::size_t>(state);
-  return number / 32 < words.size() &&
-         (words[number / 32] & (1U << (number % 32))) != 0U;
+  return number / 32 < words.size() && (words[number / 32] & (1U << (number % 32))) != 0U;
 }
 
 void require_session_bus() {
@@ -304,8 +281,8 @@ std::size_t reachable_objects(Harness &harness) {
     queue.pop_back();
     if (contains(seen, path)) continue;
     seen.push_back(path);
-    const auto children = reply_references(
-        harness.get(path, kAccessibleInterface, "GetChildren").reply);
+    const auto children =
+        reply_references(harness.get(path, kAccessibleInterface, "GetChildren").reply);
     for (const auto &child : children) queue.push_back(child.path);
   }
   return seen.size();
@@ -326,34 +303,28 @@ std::optional<Signal> find_event(const Harness &harness, const std::size_t mark,
 
 bool wait_event(Harness &harness, const std::size_t mark, const EventQuery &query,
                 const std::chrono::milliseconds limit) {
-  return harness.spin_until(
-      [&] { return find_event(harness, mark, query).has_value(); }, limit);
+  return harness.spin_until([&] { return find_event(harness, mark, query).has_value(); }, limit);
 }
 
-std::optional<std::string> node_path_named(Harness &harness,
-                                           const std::string_view name) {
+std::optional<std::string> node_path_named(Harness &harness, const std::string_view name) {
   std::vector<std::string> queue{std::string{atspi::kRootPath}};
   for (std::size_t i = 0; i < queue.size(); ++i) {
     const std::string path = queue[i];
-    const auto label = variant_text(
-        harness.property(path, kAccessibleInterface, "Name").reply);
+    const auto label = variant_text(harness.property(path, kAccessibleInterface, "Name").reply);
     if (label && *label == name) return path;
-    for (const auto &child : children_of(harness, path))
-      queue.push_back(child.path);
+    for (const auto &child : children_of(harness, path)) queue.push_back(child.path);
   }
   return std::nullopt;
 }
 
 std::vector<Reference> children_of(Harness &harness, const std::string &path) {
-  return reply_references(
-      harness.get(path, kAccessibleInterface, "GetChildren").reply);
+  return reply_references(harness.get(path, kAccessibleInterface, "GetChildren").reply);
 }
 
 bool embed(Harness &harness, const atspi::Adaptor &adaptor) {
   (void)adaptor;
-  return harness.spin_until(
-      [&] { return harness.embeds() > 0 && harness.registered_calls() > 0; },
-      ms(3000));
+  return harness.spin_until([&] { return harness.embeds() > 0 && harness.registered_calls() > 0; },
+                            ms(3000));
 }
 
 } // namespace layerc::test::atspi_fixture

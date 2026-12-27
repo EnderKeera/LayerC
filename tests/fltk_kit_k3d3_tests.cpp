@@ -106,11 +106,15 @@ void tooltip_popup(Fl_Widget &anchor, const std::string &name) {
   Fl::check();
   const auto *const target = Fl_Tooltip::current();
   auto *popup = Fl_Tooltip::current_window();
-  if (expect(popup && popup->shown() && target == &anchor, name + " shows the actual FLTK tooltip")) {
-    expect(popup->w() <= metric(Metric::tooltip_max), name + " long tooltip fits the outer width cap");
+  if (expect(popup && popup->shown() && target == &anchor,
+             name + " shows the actual FLTK tooltip")) {
+    expect(popup->w() <= metric(Metric::tooltip_max),
+           name + " long tooltip fits the outer width cap");
     fl_font(Fl_Tooltip::font(), Fl_Tooltip::size());
-    expect(popup->h() > fl_height() + 2 * Fl_Tooltip::margin_height(), name + " long tooltip wraps");
-    const Pixels pixels(popup->w(), popup->h(), [&](Fl_Image_Surface &surface) { surface.draw(popup); });
+    expect(popup->h() > fl_height() + 2 * Fl_Tooltip::margin_height(),
+           name + " long tooltip wraps");
+    const Pixels pixels(popup->w(), popup->h(),
+                        [&](Fl_Image_Surface &surface) { surface.draw(popup); });
     const int margin = Fl_Tooltip::margin_width();
     expect(pixels.at(margin / 2, popup->h() / 2) == kit::rgb_of(Fl_Tooltip::color()),
            name + " tooltip paints the fill inside its margin");
@@ -124,10 +128,14 @@ void legacy_status_glyph(const StatusKind kind, const int x, const int y, const 
   const auto tokens = editor::current_editor_tokens();
   const auto color = [&] {
     switch (kind) {
-    case StatusKind::failure: return kit::fl_of(tokens.no);
-    case StatusKind::warning: return kit::fl_of(tokens.warning);
-    case StatusKind::success: return kit::fl_of(tokens.yes);
-    default: return kit::fl_of(tokens.accent_2);
+    case StatusKind::failure:
+      return kit::fl_of(tokens.no);
+    case StatusKind::warning:
+      return kit::fl_of(tokens.warning);
+    case StatusKind::success:
+      return kit::fl_of(tokens.yes);
+    default:
+      return kit::fl_of(tokens.accent_2);
     }
   }();
   const int unit = std::max(1, size / 6);
@@ -151,8 +159,7 @@ void legacy_status_glyph(const StatusKind kind, const int x, const int y, const 
     break;
   default:
     for (int dot = 0; dot < 3; ++dot)
-      fl_rectf(x + unit + dot * (size - 2 * unit) / 2 - unit / 2, middle - unit / 2,
-               unit, unit);
+      fl_rectf(x + unit + dot * (size - 2 * unit) / 2 - unit / 2, middle - unit / 2, unit, unit);
     break;
   }
   fl_line_style(FL_SOLID, 0);
@@ -188,7 +195,8 @@ void status_contract(const std::string &name) {
       kit::paint_status_glyph(kind, (extent - size) / 2, mark_top);
     });
     expect(widget.matches(centered, 0, extent),
-           name + " EditorStatusMark delegates to kit::paint_status_glyph, kind " + std::to_string(i));
+           name + " EditorStatusMark delegates to kit::paint_status_glyph, kind " +
+               std::to_string(i));
   }
 }
 
@@ -216,7 +224,8 @@ void chips_contract(const std::string &name, std::span<const kit::KeyChip> keys,
   int x = left;
   for (std::size_t i = 0; i < keys.size(); ++i) {
     const int right = x + label_width(keys[i].key) + 2 * pad - 1;
-    expect(actual.at(x, top) == tokens.border && actual.at(right, top + height - 1) == tokens.border &&
+    expect(actual.at(x, top) == tokens.border &&
+               actual.at(right, top + height - 1) == tokens.border &&
                actual.at(x + 1, top + height / 2) == tokens.panel,
            name + " key has a 1 px border, panel fill and measured size");
     x = right + 1;
@@ -230,7 +239,8 @@ void chips_contract(const std::string &name, std::span<const kit::KeyChip> keys,
       const int baseline = top + (height - fl_height()) / 2 + fl_height() - fl_descent();
       fl_draw(sep.data(), static_cast<int>(sep.size()), x + sep_pad, baseline);
     });
-    expect(actual.matches(reference, x, x + sep_width), name + " separator is unframed secondary ink");
+    expect(actual.matches(reference, x, x + sep_width),
+           name + " separator is unframed secondary ink");
     x += sep_width;
   }
   expect(actual.at(left + width, top) == tokens.background &&
@@ -272,7 +282,8 @@ void fltk_kit_k3d3_contracts() {
                         std::string(editor::theme_name(theme)) + "-" + std::to_string(body);
       const auto preset = editor::theme_role_colors(appearance, EditorRole::toolbar);
       tooltip_ink(preset.value_or(editor::RoleColors{kit::rgb_of(FL_BACKGROUND_COLOR),
-                                                   kit::rgb_of(FL_FOREGROUND_COLOR), 0}), name);
+                                                     kit::rgb_of(FL_FOREGROUND_COLOR), 0}),
+                  name);
       tooltip_metrics(name);
       tooltip_popup(anchor, name);
       status_contract(name);
@@ -293,8 +304,10 @@ void fltk_kit_k3d3_contracts() {
 #ifdef _WIN32
   layerc::platform::set_native_high_contrast_override(true);
   apply(custom);
-  const auto contrast = layerc::platform::high_contrast_colors(layerc::platform::EditorControlRole::toolbar);
+  const auto contrast =
+      layerc::platform::high_contrast_colors(layerc::platform::EditorControlRole::toolbar);
   tooltip_ink({layerc::platform::native_rgb_value(contrast.fill),
-               layerc::platform::native_rgb_value(contrast.text), 0}, "Windows contrast seam");
+               layerc::platform::native_rgb_value(contrast.text), 0},
+              "Windows contrast seam");
 #endif
 }

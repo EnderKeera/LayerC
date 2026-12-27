@@ -44,10 +44,9 @@ constexpr const char *kListenerRemoved =
     "type='signal',sender='org.a11y.atspi.Registry',"
     "path='/org/a11y/atspi/registry',interface='org.a11y.atspi.Registry',"
     "member='EventListenerDeregistered'";
-constexpr const char *kRegistryOwner =
-    "type='signal',sender='org.freedesktop.DBus',"
-    "interface='org.freedesktop.DBus',member='NameOwnerChanged',"
-    "arg0='org.a11y.atspi.Registry'";
+constexpr const char *kRegistryOwner = "type='signal',sender='org.freedesktop.DBus',"
+                                       "interface='org.freedesktop.DBus',member='NameOwnerChanged',"
+                                       "arg0='org.a11y.atspi.Registry'";
 
 [[nodiscard]] std::string error_text(const int code) {
   return std::string{std::strerror(code < 0 ? -code : code)};
@@ -81,9 +80,7 @@ struct WalkGuard {
 };
 
 struct Adaptor::Impl {
-  explicit Impl(FltkTree &exported) : tree(exported) {
-    source.tree = &tree;
-  }
+  explicit Impl(FltkTree &exported) : tree(exported) { source.tree = &tree; }
 
   ~Impl() { shutdown(); }
 
@@ -100,8 +97,7 @@ struct Adaptor::Impl {
   // Marks the published generation stale; the action layer calls it after a
   // step took effect, which must not walk inside the notification.
   static void on_action_changed(void *data);
-  static int on_request(sd_bus_message *message, void *data,
-                        sd_bus_error *error);
+  static int on_request(sd_bus_message *message, void *data, sd_bus_error *error);
   void embed();
   void ask_registered_events();
   void add_listener(std::string bus, const std::string &event);
@@ -114,14 +110,10 @@ struct Adaptor::Impl {
   void on_refresh_timer();
   static void on_a11y_failed(void *data);
   static void on_bus_loss(void *data);
-  static int on_embedded(sd_bus_message *message, void *data,
-                         sd_bus_error *error);
-  static int on_registered(sd_bus_message *message, void *data,
-                           sd_bus_error *error);
-  static int on_listener(sd_bus_message *message, void *data,
-                         sd_bus_error *error);
-  static int on_registry_owner(sd_bus_message *message, void *data,
-                               sd_bus_error *error);
+  static int on_embedded(sd_bus_message *message, void *data, sd_bus_error *error);
+  static int on_registered(sd_bus_message *message, void *data, sd_bus_error *error);
+  static int on_listener(sd_bus_message *message, void *data, sd_bus_error *error);
+  static int on_registry_owner(sd_bus_message *message, void *data, sd_bus_error *error);
 
   FltkTree &tree;
   Model model;
@@ -216,8 +208,7 @@ void Adaptor::Impl::start() {
     return;
   }
   watch = std::make_unique<StatusWatch>();
-  watch->start(*session,
-               [this](const StatusReport &report) { on_status(report); });
+  watch->start(*session, [this](const StatusReport &report) { on_status(report); });
 }
 
 void Adaptor::Impl::shutdown() {
@@ -245,12 +236,11 @@ void Adaptor::Impl::update_status() {
     break;
   case StatusState::on:
     if (!a11y || a11y->failed()) {
-      next = {StatusState::unavailable,
-              !bus_fault.empty()
-                  ? bus_fault
-                  : (a11y ? a11y->failure()
-                          : std::string{"the accessibility bus is not "
-                                        "connected"})};
+      next = {StatusState::unavailable, !bus_fault.empty()
+                                            ? bus_fault
+                                            : (a11y ? a11y->failure()
+                                                    : std::string{"the accessibility bus is not "
+                                                                  "connected"})};
     } else if (!registry_fault.empty()) {
       next = {StatusState::unavailable, registry_fault};
     } else if (!rejection.empty()) {
@@ -286,8 +276,7 @@ void Adaptor::Impl::on_status(const StatusReport &report) {
       // names the real cause instead of a generic "not connected".
       std::string why = std::move(open_fault);
       close_a11y();
-      bus_fault = why.empty() ? "the accessibility bus is not connected"
-                              : std::move(why);
+      bus_fault = why.empty() ? "the accessibility bus is not connected" : std::move(why);
     }
   } else {
     close_a11y();
@@ -366,12 +355,9 @@ bool Adaptor::Impl::add_matches() {
     open_fault = "the accessibility bus refused the request watch";
     return false;
   }
-  if (sd_bus_add_match(a11y->bus(), &listener_slot, kListenerAdded, on_listener,
-                       this) < 0 ||
-      sd_bus_add_match(a11y->bus(), &listener_gone_slot, kListenerRemoved,
-                       on_listener, this) < 0 ||
-      sd_bus_add_match(a11y->bus(), &owner_slot, kRegistryOwner,
-                       on_registry_owner, this) < 0) {
+  if (sd_bus_add_match(a11y->bus(), &listener_slot, kListenerAdded, on_listener, this) < 0 ||
+      sd_bus_add_match(a11y->bus(), &listener_gone_slot, kListenerRemoved, on_listener, this) < 0 ||
+      sd_bus_add_match(a11y->bus(), &owner_slot, kRegistryOwner, on_registry_owner, this) < 0) {
     open_fault = "the accessibility bus refused the registry watches";
     return false;
   }
@@ -392,12 +378,10 @@ void Adaptor::Impl::close_a11y() {
   if (a11y) {
     if (!a11y->failed() && !source.unique_name.empty()) {
       sd_bus_message *message = nullptr;
-      if (sd_bus_message_new_method_call(a11y->bus(), &message, kRegistryName,
-                                         kRegistryPath, kRegistryInterface,
-                                         "DeregisterApplication") >= 0) {
+      if (sd_bus_message_new_method_call(a11y->bus(), &message, kRegistryName, kRegistryPath,
+                                         kRegistryInterface, "DeregisterApplication") >= 0) {
         const char *unique = source.unique_name.c_str();
-        if (sd_bus_message_append_basic(message, SD_BUS_TYPE_STRING, unique) >=
-            0)
+        if (sd_bus_message_append_basic(message, SD_BUS_TYPE_STRING, unique) >= 0)
           sd_bus_send(a11y->bus(), message, nullptr);
         sd_bus_message_unref(message);
       }
@@ -453,8 +437,7 @@ NodeId Adaptor::Impl::announcement_node(const Snapshot &snapshot) const {
   // As the legacy bridge did: a source that is not exported speaks from the
   // active window, and with no window active, from the application.
   for (const auto &[id, node] : snapshot.nodes)
-    if (id != snapshot.root && node.parent == snapshot.root && node.states.active)
-      return id;
+    if (id != snapshot.root && node.parent == snapshot.root && node.states.active) return id;
   return snapshot.root;
 }
 
@@ -503,8 +486,7 @@ void Adaptor::Impl::on_bus_loss(void *data) {
   impl->bus_loss_armed = false;
   const std::string reason = impl->a11y ? impl->a11y->failure() : std::string{};
   impl->close_a11y();
-  impl->bus_fault = reason.empty() ? "the accessibility bus connection failed"
-                                   : reason;
+  impl->bus_fault = reason.empty() ? "the accessibility bus connection failed" : reason;
   impl->update_status();
 }
 
@@ -546,8 +528,7 @@ void Adaptor::Impl::refresh() {
   }
   rejection.clear();
   const bool baseline = snapshots == 0;
-  const std::vector<Change> differences =
-      baseline ? std::vector<Change>{} : changes(before, next);
+  const std::vector<Change> differences = baseline ? std::vector<Change>{} : changes(before, next);
   ++snapshots;
   served = std::move(next);
   source.snapshot = &served;
@@ -556,8 +537,7 @@ void Adaptor::Impl::refresh() {
   // The first snapshot is what clients fetch through Cache.GetItems; only
   // later differences are announced as events.
   if (!baseline)
-    emit_events(*a11y, source, before, served, differences,
-                listeners_known ? &listeners : nullptr);
+    emit_events(*a11y, source, before, served, differences, listeners_known ? &listeners : nullptr);
 }
 
 // --- requests -------------------------------------------------------------
@@ -566,9 +546,7 @@ void Adaptor::Impl::ensure_current() {
   if (!a11y || a11y->failed() || walking) return;
   // A listener-less client that polls in a tight loop pays at most one walk per
   // interval, plus one for each action of its own that took effect.
-  if (!actions_dirty &&
-      std::chrono::steady_clock::now() - last_walk < kRefreshInterval)
-    return;
+  if (!actions_dirty && std::chrono::steady_clock::now() - last_walk < kRefreshInterval) return;
   refresh();
 }
 
@@ -576,11 +554,9 @@ void Adaptor::Impl::on_action_changed(void *data) {
   static_cast<Impl *>(data)->actions_dirty = true;
 }
 
-int Adaptor::Impl::on_request(sd_bus_message *message, void *data,
-                              sd_bus_error *) {
+int Adaptor::Impl::on_request(sd_bus_message *message, void *data, sd_bus_error *) {
   auto *impl = static_cast<Impl *>(data);
-  if (sd_bus_message_is_method_call(message, nullptr, nullptr) > 0)
-    impl->ensure_current();
+  if (sd_bus_message_is_method_call(message, nullptr, nullptr) > 0) impl->ensure_current();
   return 0;
 }
 
@@ -590,14 +566,13 @@ void Adaptor::Impl::embed() {
   if (!a11y || a11y->failed()) return;
   sd_bus_message *call = nullptr;
   if (sd_bus_message_new_method_call(a11y->bus(), &call, kRegistryName,
-                                     std::string{kRootPath}.c_str(),
-                                     kSocketInterface, "Embed") < 0) {
+                                     std::string{kRootPath}.c_str(), kSocketInterface,
+                                     "Embed") < 0) {
     registry_fault = "the registry call could not be built";
     update_status();
     return;
   }
-  if (append_reference(call, source.unique_name, source.root, source.root) <
-      0) {
+  if (append_reference(call, source.unique_name, source.root, source.root) < 0) {
     sd_bus_message_unref(call);
     registry_fault = "the registry call could not be built";
     update_status();
@@ -609,14 +584,12 @@ void Adaptor::Impl::embed() {
   update_status();
 }
 
-int Adaptor::Impl::on_embedded(sd_bus_message *message, void *data,
-                               sd_bus_error *) {
+int Adaptor::Impl::on_embedded(sd_bus_message *message, void *data, sd_bus_error *) {
   auto *impl = static_cast<Impl *>(data);
   impl->embed_pending = false;
   const char *sender = sd_bus_message_get_sender(message);
   const std::string answered = sender ? sender : "";
-  if (impl->owner_appeared && !impl->registry_owner.empty() &&
-      answered != impl->registry_owner) {
+  if (impl->owner_appeared && !impl->registry_owner.empty() && answered != impl->registry_owner) {
     // Not the answer of the registry that is there now.
     impl->embed();
     return 0;
@@ -625,8 +598,7 @@ int Adaptor::Impl::on_embedded(sd_bus_message *message, void *data,
     // Nobody listening is not a refusal: accessibility stays on until a
     // registry exists, which announce themselves with an owner change.
     if (!registry_missing(message)) {
-      impl->registry_fault =
-          "the registry did not accept the application: " + error_name(message);
+      impl->registry_fault = "the registry did not accept the application: " + error_name(message);
       impl->update_status();
     }
     return 0;
@@ -639,11 +611,9 @@ int Adaptor::Impl::on_embedded(sd_bus_message *message, void *data,
   }
   const char *name = nullptr;
   const char *path = nullptr;
-  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &name) >= 0 &&
-      name)
+  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &name) >= 0 && name)
     impl->source.desktop_name = name;
-  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_OBJECT_PATH, &path) >= 0 &&
-      path)
+  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_OBJECT_PATH, &path) >= 0 && path)
     impl->source.desktop_path = path;
   sd_bus_message_exit_container(message);
   impl->update_status();
@@ -653,21 +623,17 @@ int Adaptor::Impl::on_embedded(sd_bus_message *message, void *data,
 void Adaptor::Impl::ask_registered_events() {
   if (!a11y || a11y->failed()) return;
   sd_bus_message *call = nullptr;
-  if (sd_bus_message_new_method_call(a11y->bus(), &call, kRegistryName,
-                                     kRegistryPath, kRegistryInterface,
-                                     "GetRegisteredEvents") < 0)
+  if (sd_bus_message_new_method_call(a11y->bus(), &call, kRegistryName, kRegistryPath,
+                                     kRegistryInterface, "GetRegisteredEvents") < 0)
     return;
   if (!call_async(*a11y, call, kCallDeadlineUsec, on_registered, this)) return;
 }
 
-int Adaptor::Impl::on_registered(sd_bus_message *message, void *data,
-                                 sd_bus_error *) {
+int Adaptor::Impl::on_registered(sd_bus_message *message, void *data, sd_bus_error *) {
   auto *impl = static_cast<Impl *>(data);
   if (sd_bus_message_is_method_error(message, nullptr)) return 0;
-  if (sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "(ss)") < 0)
-    return 0;
-  while (sd_bus_message_enter_container(message, SD_BUS_TYPE_STRUCT, "ss") >
-         0) {
+  if (sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "(ss)") < 0) return 0;
+  while (sd_bus_message_enter_container(message, SD_BUS_TYPE_STRUCT, "ss") > 0) {
     const char *bus = nullptr;
     const char *event = nullptr;
     if (sd_bus_message_read(message, "ss", &bus, &event) < 0) break;
@@ -684,29 +650,25 @@ int Adaptor::Impl::on_registered(sd_bus_message *message, void *data,
 // Registrations are kept in the registry's spelling, so its answer
 // ("Object:TextChanged:") and its signal ("Object:TextChanged") for the same
 // registration are one listener.
-void Adaptor::Impl::add_listener(std::string bus,
-                                 const std::string &event) {
+void Adaptor::Impl::add_listener(std::string bus, const std::string &event) {
   std::string canonical = canonical_event(event);
   if (canonical.empty()) return;
-  const auto known = std::find_if(
-      listeners.begin(), listeners.end(), [&](const Listener &listener) {
+  const auto known =
+      std::find_if(listeners.begin(), listeners.end(), [&](const Listener &listener) {
         return listener.bus == bus && listener.event == canonical;
       });
-  if (known == listeners.end())
-    listeners.push_back(Listener{std::move(bus), std::move(canonical)});
+  if (known == listeners.end()) listeners.push_back(Listener{std::move(bus), std::move(canonical)});
 }
 
 // The registry withdraws every registration of the bus that the pattern
 // covers; an empty pattern is a listener that left the bus.
-void Adaptor::Impl::remove_listener(const std::string &bus,
-                                    const std::string &event) {
+void Adaptor::Impl::remove_listener(const std::string &bus, const std::string &event) {
   std::erase_if(listeners, [&](const Listener &listener) {
     return listener.bus == bus && covers(event, listener.event);
   });
 }
 
-int Adaptor::Impl::on_listener(sd_bus_message *message, void *data,
-                               sd_bus_error *) {
+int Adaptor::Impl::on_listener(sd_bus_message *message, void *data, sd_bus_error *) {
   auto *impl = static_cast<Impl *>(data);
   const char *bus = nullptr;
   const char *event = nullptr;
@@ -721,14 +683,12 @@ int Adaptor::Impl::on_listener(sd_bus_message *message, void *data,
   return 0;
 }
 
-int Adaptor::Impl::on_registry_owner(sd_bus_message *message, void *data,
-                                     sd_bus_error *) {
+int Adaptor::Impl::on_registry_owner(sd_bus_message *message, void *data, sd_bus_error *) {
   auto *impl = static_cast<Impl *>(data);
   const char *name = nullptr;
   const char *previous = nullptr;
   const char *next = nullptr;
-  if (sd_bus_message_read(message, "sss", &name, &previous, &next) < 0)
-    return 0;
+  if (sd_bus_message_read(message, "sss", &name, &previous, &next) < 0) return 0;
   if (!next || !*next) {
     // The registry left; a new one announces itself before it can listen.
     impl->listeners.clear();
@@ -750,9 +710,7 @@ int Adaptor::Impl::on_registry_owner(sd_bus_message *message, void *data,
 
 // --- the public surface ---------------------------------------------------
 
-Adaptor::Adaptor(FltkTree &tree) : impl_(std::make_unique<Impl>(tree)) {
-  impl_->start();
-}
+Adaptor::Adaptor(FltkTree &tree) : impl_(std::make_unique<Impl>(tree)) { impl_->start(); }
 
 Adaptor::~Adaptor() = default;
 
@@ -774,9 +732,7 @@ void Adaptor::announce(Fl_Widget *source, std::string text) {
 
 std::uint64_t Adaptor::snapshot_count() const { return impl_->snapshots; }
 
-bool Adaptor::connected() const {
-  return impl_->a11y != nullptr && !impl_->a11y->failed();
-}
+bool Adaptor::connected() const { return impl_->a11y != nullptr && !impl_->a11y->failed(); }
 
 bool Adaptor::watching() const { return impl_->check_registered; }
 

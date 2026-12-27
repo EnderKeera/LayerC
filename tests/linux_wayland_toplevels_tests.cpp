@@ -24,7 +24,10 @@ struct Output {
 void bind_output(wl_client *client, void *data, std::uint32_t version, std::uint32_t id) {
   auto &output = *static_cast<Output *>(data);
   output.resource = wl_resource_create(client, &wl_output_interface, static_cast<int>(version), id);
-  if (!output.resource) { wl_client_post_no_memory(client); return; }
+  if (!output.resource) {
+    wl_client_post_no_memory(client);
+    return;
+  }
   wl_output_send_geometry(output.resource, output.x, output.y, 0, 0, WL_OUTPUT_SUBPIXEL_UNKNOWN,
                           "fixture", "monitor", WL_OUTPUT_TRANSFORM_NORMAL);
   wl_output_send_mode(output.resource, WL_OUTPUT_MODE_CURRENT, output.width, output.height, 60000);
@@ -36,7 +39,10 @@ void bind_manager(wl_client *client, void *data, std::uint32_t version, std::uin
   auto *manager = wl_resource_create(client, &zwlr_foreign_toplevel_manager_v1_interface, v, id);
   auto &handle = *static_cast<wl_resource **>(data);
   handle = wl_resource_create(client, &zwlr_foreign_toplevel_handle_v1_interface, v, 0);
-  if (!manager || !handle) { wl_client_post_no_memory(client); return; }
+  if (!manager || !handle) {
+    wl_client_post_no_memory(client);
+    return;
+  }
   static const struct zwlr_foreign_toplevel_manager_v1_interface requests{
       [](wl_client *, wl_resource *resource) {
         zwlr_foreign_toplevel_manager_v1_send_finished(resource);
@@ -65,11 +71,14 @@ void toplevel_outputs_apply_on_done() {
   if (!expect(server != nullptr, "create private toplevel display")) return;
   auto *left_global = wl_global_create(server.get(), &wl_output_interface, 2, &left, bind_output);
   auto *right_global = wl_global_create(server.get(), &wl_output_interface, 2, &right, bind_output);
-  auto *manager = wl_global_create(server.get(), &zwlr_foreign_toplevel_manager_v1_interface,
-                                   3, &handle, bind_manager);
-  if (!expect(left_global && right_global && manager, "advertise two outputs and toplevel manager")) return;
+  auto *manager = wl_global_create(server.get(), &zwlr_foreign_toplevel_manager_v1_interface, 3,
+                                   &handle, bind_manager);
+  if (!expect(left_global && right_global && manager, "advertise two outputs and toplevel manager"))
+    return;
   int sockets[2];
-  if (!expect(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets) == 0, "create socketpair")) return;
+  if (!expect(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets) == 0,
+              "create socketpair"))
+    return;
   if (!expect(wl_client_create(server.get(), sockets[0]) != nullptr, "create fixture client")) {
     ::close(sockets[0]);
     ::close(sockets[1]);
@@ -101,14 +110,19 @@ void toplevel_outputs_apply_on_done() {
   if (!expect(wl_event_loop_dispatch(loop, 0) >= 0, "dispatch provider bind requests")) return;
   deliver();
   if (!expect(handle && left.resource && right.resource && monitors.scan().monitors.size() == 2,
-              "both output geometries and the handle are ready")) return;
+              "both output geometries and the handle are ready"))
+    return;
   const auto placed = [&](const Output &output) {
     const auto scan = toplevels.scan(monitors);
     if (!scan.authoritative || scan.windows.size() != 1) return false;
     const auto &w = scan.windows.front();
-    return w.x == output.x && w.y == output.y && w.width == output.width && w.height == output.height;
+    return w.x == output.x && w.y == output.y && w.width == output.width &&
+           w.height == output.height;
   };
-  const auto done = [&] { zwlr_foreign_toplevel_handle_v1_send_done(handle); deliver(); };
+  const auto done = [&] {
+    zwlr_foreign_toplevel_handle_v1_send_done(handle);
+    deliver();
+  };
   const Output nowhere{};
   expect(toplevels.take_changed() && placed(nowhere), "ready window has no entered output");
 
@@ -123,13 +137,15 @@ void toplevel_outputs_apply_on_done() {
   expect(!toplevels.take_changed() && placed(left), "repeated enter without leave is idempotent");
   zwlr_foreign_toplevel_handle_v1_send_output_enter(handle, right.resource);
   done();
-  expect(toplevels.take_changed() && placed(left), "the first of two entered outputs still places the window");
+  expect(toplevels.take_changed() && placed(left),
+         "the first of two entered outputs still places the window");
   zwlr_foreign_toplevel_handle_v1_send_output_leave(handle, left.resource);
   deliver();
   expect(placed(left), "output_leave preserves geometry before done");
   expect(!toplevels.take_changed(), "output_leave is silent before done");
   done();
-  expect(toplevels.take_changed() && placed(right), "done moves the window to the remaining entered output");
+  expect(toplevels.take_changed() && placed(right),
+         "done moves the window to the remaining entered output");
 
   // Current is [right, left]; reorder pending to [left, right]. After unplug,
   // done must see equal lists: retaining right in either buffer is observable.
@@ -146,8 +162,10 @@ void toplevel_outputs_apply_on_done() {
   const auto removed = monitors.take_removed();
   if (!expect(removed.size() == 1, "unplug destroys one output proxy")) return;
   toplevels.forget_outputs(removed);
-  expect(toplevels.take_changed() && placed(left), "unplug immediately places the window on the surviving output");
+  expect(toplevels.take_changed() && placed(left),
+         "unplug immediately places the window on the surviving output");
   done();
-  expect(!toplevels.take_changed() && placed(left), "done does not restore or reannounce the destroyed output");
+  expect(!toplevels.take_changed() && placed(left),
+         "done does not restore or reannounce the destroyed output");
 }
 } // namespace layerc::test

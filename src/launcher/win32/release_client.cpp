@@ -87,10 +87,8 @@ bool BcryptSignatureVerifier::verify(const std::string_view manifest,
   const AlgorithmHandle sha256(BCRYPT_SHA256_ALGORITHM);
   if (sha256.get() == nullptr ||
       !BCRYPT_SUCCESS(BCryptHash(
-          sha256.get(), nullptr, 0,
-          reinterpret_cast<PUCHAR>(const_cast<char *>(manifest.data())),
-          static_cast<ULONG>(manifest.size()), digest.data(),
-          static_cast<ULONG>(digest.size()))))
+          sha256.get(), nullptr, 0, reinterpret_cast<PUCHAR>(const_cast<char *>(manifest.data())),
+          static_cast<ULONG>(manifest.size()), digest.data(), static_cast<ULONG>(digest.size()))))
     return false;
 
   std::array<UCHAR, sizeof(BCRYPT_ECCKEY_BLOB) + std::tuple_size_v<P256PublicKey>> blob{};
@@ -102,14 +100,13 @@ bool BcryptSignatureVerifier::verify(const std::string_view manifest,
   const AlgorithmHandle ecdsa(BCRYPT_ECDSA_P256_ALGORITHM);
   KeyHandle key;
   if (ecdsa.get() == nullptr ||
-      !BCRYPT_SUCCESS(BCryptImportKeyPair(ecdsa.get(), nullptr, BCRYPT_ECCPUBLIC_BLOB,
-                                          key.put(), blob.data(),
-                                          static_cast<ULONG>(blob.size()), 0)))
+      !BCRYPT_SUCCESS(BCryptImportKeyPair(ecdsa.get(), nullptr, BCRYPT_ECCPUBLIC_BLOB, key.put(),
+                                          blob.data(), static_cast<ULONG>(blob.size()), 0)))
     return false;
   auto raw = *signature;
-  return BCRYPT_SUCCESS(BCryptVerifySignature(
-      key.get(), nullptr, digest.data(), static_cast<ULONG>(digest.size()),
-      raw.data(), static_cast<ULONG>(raw.size()), 0));
+  return BCRYPT_SUCCESS(BCryptVerifySignature(key.get(), nullptr, digest.data(),
+                                              static_cast<ULONG>(digest.size()), raw.data(),
+                                              static_cast<ULONG>(raw.size()), 0));
 }
 
 struct GitHubReleaseSource::Handles {
@@ -122,9 +119,8 @@ GitHubReleaseSource::GitHubReleaseSource(std::wstring repository, std::wstring t
     : handles_(std::make_unique<Handles>()), repository_(std::move(repository)),
       tag_(std::move(tag)), deadline_(std::chrono::steady_clock::now() + timeouts.total) {
   // Automatic proxy discovery honours the user's system proxy settings.
-  handles_->session.reset(
-      WinHttpOpen(L"LayerC-Launcher/1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                  WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+  handles_->session.reset(WinHttpOpen(L"LayerC-Launcher/1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
   if (handles_->session.get() == nullptr) {
     last_error_ = win32_message("WinHttpOpen");
     return;
@@ -136,20 +132,19 @@ GitHubReleaseSource::GitHubReleaseSource(std::wstring repository, std::wstring t
   DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
 #ifdef WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3
   protocols |= WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
-  if (!WinHttpSetOption(handles_->session.get(), WINHTTP_OPTION_SECURE_PROTOCOLS,
-                        &protocols, sizeof(protocols)))
+  if (!WinHttpSetOption(handles_->session.get(), WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols,
+                        sizeof(protocols)))
     protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
 #endif
   // Fail closed: without the protocol policy no request is ever sent.
-  if (!WinHttpSetOption(handles_->session.get(), WINHTTP_OPTION_SECURE_PROTOCOLS,
-                        &protocols, sizeof(protocols))) {
+  if (!WinHttpSetOption(handles_->session.get(), WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols,
+                        sizeof(protocols))) {
     last_error_ = win32_message("requiring TLS 1.2 or newer");
     return;
   }
-  handles_->connection.reset(WinHttpConnect(
-      handles_->session.get(), L"github.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
-  if (handles_->connection.get() == nullptr)
-    last_error_ = win32_message("WinHttpConnect");
+  handles_->connection.reset(
+      WinHttpConnect(handles_->session.get(), L"github.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
+  if (handles_->connection.get() == nullptr) last_error_ = win32_message("WinHttpConnect");
 }
 
 GitHubReleaseSource::~GitHubReleaseSource() = default;
@@ -164,11 +159,11 @@ std::optional<std::string> GitHubReleaseSource::fetch(const std::string_view ass
                                                       const std::size_t max_bytes) {
   if (handles_->connection.get() == nullptr) return std::nullopt;
   if (past_deadline()) return std::nullopt;
-  const auto path = L"/" + repository_ + L"/releases/download/" + tag_ + L"/" +
-                    widen_ascii(asset_name);
-  const InternetHandle request(WinHttpOpenRequest(
-      handles_->connection.get(), L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
-      WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
+  const auto path =
+      L"/" + repository_ + L"/releases/download/" + tag_ + L"/" + widen_ascii(asset_name);
+  const InternetHandle request(
+      WinHttpOpenRequest(handles_->connection.get(), L"GET", path.c_str(), nullptr,
+                         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
   if (request.get() == nullptr) {
     last_error_ = win32_message("WinHttpOpenRequest");
     return std::nullopt;
@@ -184,16 +179,15 @@ std::optional<std::string> GitHubReleaseSource::fetch(const std::string_view ass
     return std::nullopt;
   }
 
-  if (!WinHttpSendRequest(request.get(), WINHTTP_NO_ADDITIONAL_HEADERS, 0,
-                          WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+  if (!WinHttpSendRequest(request.get(), WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA,
+                          0, 0, 0) ||
       !WinHttpReceiveResponse(request.get(), nullptr)) {
     last_error_ = win32_message("the HTTPS request");
     return std::nullopt;
   }
   DWORD status = 0;
   DWORD status_size = sizeof(status);
-  if (!WinHttpQueryHeaders(request.get(),
-                           WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+  if (!WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                            WINHTTP_HEADER_NAME_BY_INDEX, &status, &status_size,
                            WINHTTP_NO_HEADER_INDEX) ||
       status != 200) {
@@ -205,8 +199,7 @@ std::optional<std::string> GitHubReleaseSource::fetch(const std::string_view ass
   std::vector<char> chunk(64 * 1024);
   while (true) {
     DWORD read = 0;
-    if (!WinHttpReadData(request.get(), chunk.data(), static_cast<DWORD>(chunk.size()),
-                         &read)) {
+    if (!WinHttpReadData(request.get(), chunk.data(), static_cast<DWORD>(chunk.size()), &read)) {
       last_error_ = win32_message("reading the response");
       return std::nullopt;
     }

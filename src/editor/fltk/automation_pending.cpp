@@ -8,9 +8,8 @@
 namespace layerc::editor {
 namespace core = layerc::core;
 
-AutomationSelection
-locate_pending(const AutomationPendingBase &base,
-               const std::optional<core::AutomationProfile> &graph) {
+AutomationSelection locate_pending(const AutomationPendingBase &base,
+                                   const std::optional<core::AutomationProfile> &graph) {
   const auto was = clamp_selection(base.graph, base.selection);
   if (was.automation < 0 || !graph) return {};
   const auto &before = base.graph->automations[static_cast<std::size_t>(was.automation)];
@@ -35,8 +34,8 @@ locate_pending(const AutomationPendingBase &base,
       rule->actions[index].target == old_action.target)
     now.action = was.action;
   else if (std::ranges::count(rule->actions, old_action) == 1)
-    now.action = static_cast<int>(std::ranges::find(rule->actions, old_action) -
-                                  rule->actions.begin());
+    now.action =
+        static_cast<int>(std::ranges::find(rule->actions, old_action) - rule->actions.begin());
   return now;
 }
 
@@ -48,8 +47,7 @@ bool automation_fields_pending(const AutomationPendingBase &base,
   return typed.name != before.name || typed.enabled != before.enabled;
 }
 
-bool node_fields_pending(const AutomationPendingBase &base,
-                         const AutomationPendingFields &typed) {
+bool node_fields_pending(const AutomationPendingBase &base, const AutomationPendingFields &typed) {
   const auto was = clamp_selection(base.graph, base.selection);
   if (was.rule < 0) return false;
   const auto old = automation_node_fields(*base.graph, was);
@@ -60,10 +58,9 @@ bool node_fields_pending(const AutomationPendingBase &base,
          now.value != old.value || now.repeating != old.repeating;
 }
 
-std::optional<std::string>
-merge_automation_fields(std::optional<core::AutomationProfile> &graph,
-                        const AutomationPendingBase &base,
-                        const AutomationPendingFields &typed) {
+std::optional<std::string> merge_automation_fields(std::optional<core::AutomationProfile> &graph,
+                                                   const AutomationPendingBase &base,
+                                                   const AutomationPendingFields &typed) {
   const auto was = clamp_selection(base.graph, base.selection);
   if (was.automation < 0) return "Select an automation first.";
   const auto now = locate_pending(base, graph);
@@ -95,10 +92,9 @@ void follow_automation_fields(AutomationPendingBase &base, AutomationPendingFiel
   if (typed.enabled == before.enabled) typed.enabled = before.enabled = item.enabled;
 }
 
-std::optional<std::string>
-merge_pending_fields(std::optional<core::AutomationProfile> &graph,
-                     const AutomationPendingBase &base,
-                     const AutomationPendingFields &typed) {
+std::optional<std::string> merge_pending_fields(std::optional<core::AutomationProfile> &graph,
+                                                const AutomationPendingBase &base,
+                                                const AutomationPendingFields &typed) {
   if (auto refusal = merge_automation_fields(graph, base, typed)) return refusal;
   const auto was = clamp_selection(base.graph, base.selection);
   const auto now = locate_pending(base, graph);
@@ -124,11 +120,11 @@ merge_pending_fields(std::optional<core::AutomationProfile> &graph,
                                       fields.value == advanced_expression_text);
 }
 
-std::optional<std::string>
-replace_with_pending_json(std::optional<core::AutomationProfile> &graph,
-                          const AutomationPendingBase &base,
-                          const core::GameProfile &profile, const std::string_view text,
-                          JsonErrorLocation &json_error) {
+std::optional<std::string> replace_with_pending_json(std::optional<core::AutomationProfile> &graph,
+                                                     const AutomationPendingBase &base,
+                                                     const core::GameProfile &profile,
+                                                     const std::string_view text,
+                                                     JsonErrorLocation &json_error) {
   auto parsed = core::parse_automation_profile_json(text, profile);
   if (const auto *failure = std::get_if<core::AutomationError>(&parsed)) {
     json_error = locate_json_error(text, *failure);

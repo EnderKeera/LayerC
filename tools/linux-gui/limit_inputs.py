@@ -5,6 +5,7 @@ This is test-only. Core verdicts describe the file format. The editor may refuse
 an otherwise valid operation under its explicitly reported allocation policy.
 Neither a parser verdict nor this preparation script is GUI/resource evidence.
 """
+
 import argparse
 import hashlib
 import json
@@ -18,18 +19,29 @@ from trace_limit_fixtures import write_trace_fixtures
 
 # Required family inventory is independent of the generators' returned rows.
 # Removing a workload must fail qualification, not shrink its own denominator.
-REQUIRED_GUI_CASES = frozenset({
-    "profiles:baseline", "profiles:opaque-string-byte-limit",
-    "profiles:opaque-array-byte-limit", "profiles:opaque-object-byte-limit",
-    "profiles:opaque-depth-byte-limit", "profiles:cooldowns-byte-limit",
-    "profiles:panels-byte-limit", "profiles:bindings-byte-limit",
-    "modules:automation-rules-variables-limit", "modules:automation-actions-limit",
-    "modules:automation-depth-limit", "modules:automation-nodes-limit",
-    "modules:automation-collection-string-limit", "modules:automation-byte-limit",
-    "modules:visual-observation-reference-limit", "traces:trace-entries-limit",
-    "traces:trace-fields-byte-limit", "traces:trace-opaque-array-byte-limit",
-    "traces:trace-opaque-string-byte-limit",
-})
+REQUIRED_GUI_CASES = frozenset(
+    {
+        "profiles:baseline",
+        "profiles:opaque-string-byte-limit",
+        "profiles:opaque-array-byte-limit",
+        "profiles:opaque-object-byte-limit",
+        "profiles:opaque-depth-byte-limit",
+        "profiles:cooldowns-byte-limit",
+        "profiles:panels-byte-limit",
+        "profiles:bindings-byte-limit",
+        "modules:automation-rules-variables-limit",
+        "modules:automation-actions-limit",
+        "modules:automation-depth-limit",
+        "modules:automation-nodes-limit",
+        "modules:automation-collection-string-limit",
+        "modules:automation-byte-limit",
+        "modules:visual-observation-reference-limit",
+        "traces:trace-entries-limit",
+        "traces:trace-fields-byte-limit",
+        "traces:trace-opaque-array-byte-limit",
+        "traces:trace-opaque-string-byte-limit",
+    }
+)
 
 
 def digest(path):
@@ -41,8 +53,9 @@ def write_json(path, value):
 
 
 def command(argv, output):
-    result = subprocess.run([str(arg) for arg in argv], capture_output=True,
-                            timeout=90, check=False)
+    result = subprocess.run(
+        [str(arg) for arg in argv], capture_output=True, timeout=90, check=False
+    )
     output.with_suffix(".stdout").write_bytes(result.stdout)
     output.with_suffix(".stderr").write_bytes(result.stderr)
     output.with_suffix(".command.json").write_text(json.dumps([str(arg) for arg in argv]) + "\n")
@@ -62,7 +75,11 @@ def create(build, output):
     probe = build / "layerc_editor_resource_probe"
     helper_sha = digest(probe)
     code, limits = command([probe, "--limits"], output / "compiled-limits")
-    if code != 0 or not limits or any(type(value) is not int or value <= 0 for value in limits.values()):
+    if (
+        code != 0
+        or not limits
+        or any(type(value) is not int or value <= 0 for value in limits.values())
+    ):
         raise ValueError("compiled limits are missing or invalid")
     if limits.get("traceImportJsonValues") != 131072:
         raise ValueError("compiled editor trace-import policy is not the reviewed policy")
@@ -88,24 +105,38 @@ def create(build, output):
                 argv = [probe, "--trace", source]
             code, verdict = command(argv, output / (group + "-" + record["id"]))
             accepted = record["expectedAccepted"]
-            if type(accepted) is not bool or verdict.get("accepted") is not accepted \
-                    or code != (0 if accepted else 2):
+            if (
+                type(accepted) is not bool
+                or verdict.get("accepted") is not accepted
+                or code != (0 if accepted else 2)
+            ):
                 raise ValueError("compiled verdict disagrees with candidate: " + record["caseId"])
             record["validator"] = verdict
-            record["editorOperationAccepted"] = accepted and record["id"] != "trace-opaque-array-byte-limit"
+            record["editorOperationAccepted"] = (
+                accepted and record["id"] != "trace-opaque-array-byte-limit"
+            )
             records.append(record)
     required = [row["caseId"] for row in records if row["expectedAccepted"]]
     if len(required) != len(REQUIRED_GUI_CASES) or set(required) != REQUIRED_GUI_CASES:
         raise ValueError("required boundary-family inventory was omitted, duplicated or changed")
     if digest(probe) != helper_sha:
         raise ValueError("validator executable changed while deriving inputs")
-    sources = (Path(__file__), Path(__file__).with_name("limit_fixtures.py"),
-               Path(__file__).with_name("module_limit_fixtures.py"),
-               Path(__file__).with_name("trace_limit_fixtures.py"))
-    manifest = {"schema": 1, "passed": True, "limits": limits, "validatorSha256": helper_sha,
-                "sources": {path.name: digest(path) for path in sources}, "cases": records,
-                "requiredGuiCases": required,
-                "scope": "Core format boundaries only. GUI selection, observed peaks, operation refusal, preservation and recovery must be measured separately. No existing budget is changed."}
+    sources = (
+        Path(__file__),
+        Path(__file__).with_name("limit_fixtures.py"),
+        Path(__file__).with_name("module_limit_fixtures.py"),
+        Path(__file__).with_name("trace_limit_fixtures.py"),
+    )
+    manifest = {
+        "schema": 1,
+        "passed": True,
+        "limits": limits,
+        "validatorSha256": helper_sha,
+        "sources": {path.name: digest(path) for path in sources},
+        "cases": records,
+        "requiredGuiCases": required,
+        "scope": "Core format boundaries only. GUI selection, observed peaks, operation refusal, preservation and recovery must be measured separately. No existing budget is changed.",
+    }
     write_json(output / "manifest.json", manifest)
     return manifest
 
@@ -118,9 +149,12 @@ def validate_case_inventory(manifest):
     ids = [row.get("caseId") for row in rows]
     if any(not isinstance(value, str) for value in ids) or len(ids) != len(set(ids)):
         raise ValueError("duplicate or malformed compiled boundary case identity")
-    if any(type(row.get("expectedAccepted")) is not bool
-           or not isinstance(row.get("validator"), dict)
-           or row["validator"].get("accepted") is not row["expectedAccepted"] for row in rows):
+    if any(
+        type(row.get("expectedAccepted")) is not bool
+        or not isinstance(row.get("validator"), dict)
+        or row["validator"].get("accepted") is not row["expectedAccepted"]
+        for row in rows
+    ):
         raise ValueError("compiled boundary verdict differs from its expected format outcome")
     accepted = {row["caseId"] for row in rows if row["expectedAccepted"]}
     if accepted != REQUIRED_GUI_CASES:
@@ -133,11 +167,18 @@ def load_case(inputs, case_id):
         manifest = json.loads((inputs / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, UnicodeError) as error:
         raise ValueError("cannot read the frozen input manifest") from error
-    if not isinstance(manifest, dict) or manifest.get("schema") != 1 or manifest.get("passed") is not True:
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("schema") != 1
+        or manifest.get("passed") is not True
+    ):
         raise ValueError("input set has no successful compiled qualification")
     required = manifest.get("requiredGuiCases")
-    if not isinstance(required, list) or len(required) != len(REQUIRED_GUI_CASES) \
-            or set(required) != REQUIRED_GUI_CASES:
+    if (
+        not isinstance(required, list)
+        or len(required) != len(REQUIRED_GUI_CASES)
+        or set(required) != REQUIRED_GUI_CASES
+    ):
         raise ValueError("frozen input set is missing a required boundary family")
     validate_case_inventory(manifest)
     matches = [row for row in manifest["cases"] if row["caseId"] == case_id]
@@ -148,8 +189,12 @@ def load_case(inputs, case_id):
     if relative.is_absolute() or ".." in relative.parts or len(relative.parts) != 2:
         raise ValueError("unsafe frozen input path")
     source = inputs.joinpath(*relative.parts)
-    if source.is_symlink() or not source.is_file() or source.stat().st_size != record["bytes"] \
-            or digest(source) != record["sha256"]:
+    if (
+        source.is_symlink()
+        or not source.is_file()
+        or source.stat().st_size != record["bytes"]
+        or digest(source) != record["sha256"]
+    ):
         raise ValueError("frozen input bytes changed")
     return manifest, record, source
 
@@ -171,11 +216,17 @@ def prepare(inputs, case_id, profiles, evidence):
             (sidecars / (kind + ".json")).write_bytes(source.read_bytes())
         profile_bytes = wire(profile)
     (profiles / "fixture.json").write_bytes(profile_bytes)
-    selection = {"schema": 1, "case": record, "compiledLimits": manifest["limits"],
-                 "inputsManifestSha256": digest(Path(inputs) / "manifest.json"),
-                 "inputPath": str(source.resolve()), "profileSha256": digest(profiles / "fixture.json"),
-                 "profileId": "limit", "profileName": "Limit document",
-                 "scope": "One cold-start selected boundary document; external harness/validator memory is not editor USS."}
+    selection = {
+        "schema": 1,
+        "case": record,
+        "compiledLimits": manifest["limits"],
+        "inputsManifestSha256": digest(Path(inputs) / "manifest.json"),
+        "inputPath": str(source.resolve()),
+        "profileSha256": digest(profiles / "fixture.json"),
+        "profileId": "limit",
+        "profileName": "Limit document",
+        "scope": "One cold-start selected boundary document; external harness/validator memory is not editor USS.",
+    }
     # Keep the exact inputs with the bundle so offline verification never needs
     # the original host paths or a rerun of the derivation.
     selection["inputArtifact"] = "limit-input" + source.suffix
@@ -201,11 +252,20 @@ def main():
     args = parser.parse_args()
     if args.command == "create":
         value = create(args.build, args.out)
-        print(json.dumps({"passed": value["passed"], "coreCases": len(value["cases"]),
-                          "requiredGuiCases": value["requiredGuiCases"]}))
+        print(
+            json.dumps(
+                {
+                    "passed": value["passed"],
+                    "coreCases": len(value["cases"]),
+                    "requiredGuiCases": value["requiredGuiCases"],
+                }
+            )
+        )
     else:
         value = prepare(args.inputs, args.case, args.profiles, args.evidence)
-        print(json.dumps({"caseId": value["case"]["caseId"], "profileSha256": value["profileSha256"]}))
+        print(
+            json.dumps({"caseId": value["case"]["caseId"], "profileSha256": value["profileSha256"]})
+        )
 
 
 if __name__ == "__main__":

@@ -11,7 +11,8 @@ namespace layerc::editor {
 // nullopt so startup can warn. Neither case writes the file.
 [[nodiscard]] std::optional<int> read_linux_text_scale();
 
-[[nodiscard]] inline kit::TextScaleShortcuts start_editor_text_scale(kit::TextScaleShortcuts::Reporter report) {
+[[nodiscard]] inline kit::TextScaleShortcuts
+start_editor_text_scale(kit::TextScaleShortcuts::Reporter report) {
   return kit::TextScaleShortcuts(std::move(report), read_linux_text_scale());
 }
 

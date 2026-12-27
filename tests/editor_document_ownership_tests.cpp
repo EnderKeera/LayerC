@@ -29,8 +29,7 @@ class IsolatedStore {
 public:
   IsolatedStore()
       : temp_("layerc-document-ownership"),
-        profiles_("LAYERC_PROFILE_DIR", temp_.path() / "profiles"),
-        home_("HOME", temp_.path()),
+        profiles_("LAYERC_PROFILE_DIR", temp_.path() / "profiles"), home_("HOME", temp_.path()),
         config_("XDG_CONFIG_HOME", temp_.path() / "config"),
         data_("XDG_DATA_HOME", temp_.path() / "data") {
     directory_ = layerc::platform::profile_directory();
@@ -38,9 +37,7 @@ public:
     std::filesystem::create_directories(directory_, error);
     expect(!error && !directory_.empty(), "an isolated document store exists");
   }
-  [[nodiscard]] const std::filesystem::path &directory() const noexcept {
-    return directory_;
-  }
+  [[nodiscard]] const std::filesystem::path &directory() const noexcept { return directory_; }
 
 private:
   layerc::test::TempDirectory temp_;
@@ -66,22 +63,19 @@ void saved_content_equivalence() {
   const auto saved = fixture_profile();
   ProfileDocument document;
   document.open("/disposable/saved.json", loaded(saved));
-  expect(!document.dirty() && !document.can_undo(),
-         "an opened document is clean with no history");
-  expect(document.edit_profile([&](GameProfile &candidate) {
-           candidate.name = "Renamed";
-         }, layerc::editor::DocumentChangeKind::immediate).accepted() &&
+  expect(!document.dirty() && !document.can_undo(), "an opened document is clean with no history");
+  expect(document.edit_profile([&](GameProfile &candidate) { candidate.name = "Renamed"; },
+                               layerc::editor::DocumentChangeKind::immediate)
+                 .accepted() &&
              document.dirty() && document.can_undo(),
          "one accepted edit is dirty and one undo step");
-  expect(document.edit_profile([&](GameProfile &candidate) {
-           candidate.name = saved.name;
-         }, layerc::editor::DocumentChangeKind::immediate).accepted() &&
+  expect(document.edit_profile([&](GameProfile &candidate) { candidate.name = saved.name; },
+                               layerc::editor::DocumentChangeKind::immediate)
+                 .accepted() &&
              !document.dirty(),
          "a new edit restoring the saved content is clean");
-  expect(document.undo() && document.dirty(),
-         "undoing the restoring edit is dirty again");
-  expect(document.undo() && !document.dirty(),
-         "an undo path back to the saved content is clean");
+  expect(document.undo() && document.dirty(), "undoing the restoring edit is dirty again");
+  expect(document.undo() && !document.dirty(), "an undo path back to the saved content is clean");
 }
 
 // 2. Draft origins.
@@ -91,23 +85,23 @@ void draft_origins() {
   fresh.start_draft(profile, DraftOrigin::fresh);
   expect(!fresh.dirty() && !fresh.can_undo() && fresh.path().empty(),
          "a fresh draft starts clean and detached");
-  expect(fresh.edit_profile([&](GameProfile &candidate) {
-           candidate.name = "Edited";
-         }, layerc::editor::DocumentChangeKind::text).accepted() &&
+  expect(fresh.edit_profile([&](GameProfile &candidate) { candidate.name = "Edited"; },
+                            layerc::editor::DocumentChangeKind::text)
+                 .accepted() &&
              fresh.dirty(),
          "editing a fresh draft makes it dirty");
-  expect(fresh.edit_profile([&](GameProfile &candidate) {
-           candidate.name = profile.name;
-         }, layerc::editor::DocumentChangeKind::text).accepted() &&
+  expect(fresh.edit_profile([&](GameProfile &candidate) { candidate.name = profile.name; },
+                            layerc::editor::DocumentChangeKind::text)
+                 .accepted() &&
              fresh.dirty(),
-         "editing a fresh draft back to its start stays dirty (a draft edit forgets the saved snapshot)");
+         "editing a fresh draft back to its start stays dirty (a draft edit forgets the saved "
+         "snapshot)");
   expect(fresh.undo() && fresh.dirty(),
          "undoing a draft edit stays dirty until the draft is committed");
 
   ProfileDocument copy;
   copy.start_draft(profile, DraftOrigin::copy);
-  expect(copy.dirty() && !copy.can_undo(),
-         "an untouched copy draft is dirty by construction");
+  expect(copy.dirty() && !copy.can_undo(), "an untouched copy draft is dirty by construction");
   auto bundle = copy.bundle();
   copy.accept_commit("/disposable/copy.json", std::move(bundle));
   expect(!copy.dirty() && copy.path() == std::filesystem::path("/disposable/copy.json") &&
@@ -120,24 +114,25 @@ void draft_origins() {
 void calibration_repair_round_trip() {
   const auto profile = fixture_profile();
   auto bundle = loaded(profile);
-  bundle.modules.get<layerc::core::VisualModule>() =
-      layerc::platform::VisualSidecarLoad::invalid(
-          {.path = "$", .message = "fixture invalid sidecar"}, {});
+  bundle.modules.get<layerc::core::VisualModule>() = layerc::platform::VisualSidecarLoad::invalid(
+      {.path = "$", .message = "fixture invalid sidecar"}, {});
   ProfileDocument document;
   document.open("/disposable/unreadable.json", std::move(bundle));
   const auto diagnostic = document.visual_error();
   expect(document.visual_state() == layerc::platform::ModuleSidecarState::invalid &&
              !document.visual() && !document.dirty(),
          "an unreadable visual module opens preserved and clean");
-  expect(document.edit_visual([](auto &visual) -> std::optional<std::string> {
-           visual = layerc::core::VisualProfile{};
-           return std::nullopt;
-         }, layerc::editor::DocumentChangeKind::immediate).status ==
-             ModuleEditStatus::blocked,
+  expect(document.edit_visual(
+                     [](auto &visual) -> std::optional<std::string> {
+                       visual = layerc::core::VisualProfile{};
+                       return std::nullopt;
+                     },
+                     layerc::editor::DocumentChangeKind::immediate)
+                 .status == ModuleEditStatus::blocked,
          "ordinary editing cannot replace the unreadable module");
 
-  auto model = layerc::editor::CalibrationModel::open(profile, profile.cooldowns.front().id,
-                                                      std::nullopt);
+  auto model =
+      layerc::editor::CalibrationModel::open(profile, profile.cooldowns.front().id, std::nullopt);
   if (!expect(model.has_value(), "the calibration model seeds")) return;
   auto built = model->build_result(model->initial_controls(), {});
   const auto *repaired = std::get_if<layerc::core::VisualProfile>(&built);
@@ -192,16 +187,13 @@ void commit_refusals_and_candidate() {
       document, document.path(), {}, nullptr, layerc::platform::KeepModule{},
       layerc::platform::ProfileMutationPlanner{},
       [&](ProfileBundle &bundle) { bundle.profile.name = "Candidate"; });
-  expect(candidate.ok() && !document.dirty() &&
-             document.profile().name == "Candidate" &&
+  expect(candidate.ok() && !document.dirty() && document.profile().name == "Candidate" &&
              document.path() == before_path && document.can_undo(),
          "a successful candidate commit records one step and rebases (result " +
              std::to_string(static_cast<int>(candidate.result)) + ", write_error " +
-             std::to_string(candidate.write_error
-                                ? static_cast<int>(*candidate.write_error)
-                                : -1) + ")");
-  expect(document.undo() && document.dirty() &&
-             document.profile().name != "Candidate",
+             std::to_string(candidate.write_error ? static_cast<int>(*candidate.write_error) : -1) +
+             ")");
+  expect(document.undo() && document.dirty() && document.profile().name != "Candidate",
          "undoing a candidate commit is dirty again");
   const auto after_undo = document.profile();
   const auto failed_candidate = layerc::editor::commit_document(
@@ -227,7 +219,8 @@ static_assert(std::is_same_v<decltype(std::declval<ProfileDocument &>().path()),
                              const std::filesystem::path &>);
 static_assert(std::is_same_v<decltype(std::declval<ProfileDocument &>().history()),
                              const layerc::editor::EditorProfileHistory &>);
-template <class T> concept HasDirtySetter = requires(T &document) { document.set_dirty(true); };
+template <class T>
+concept HasDirtySetter = requires(T &document) { document.set_dirty(true); };
 static_assert(!HasDirtySetter<ProfileDocument>);
 
 void editor_document_ownership_contracts() {

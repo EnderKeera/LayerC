@@ -22,7 +22,9 @@
 #include <vector>
 
 namespace layerc::core {
-namespace json { class Value; }
+namespace json {
+class Value;
+}
 
 inline constexpr std::size_t max_automation_json_bytes = 256U * 1024U;
 // A runtime keeps at most this many trace entries and drops the oldest
@@ -58,9 +60,8 @@ struct ConfidenceValue {
 };
 
 struct AutomationValue {
-  using Storage =
-      std::variant<std::nullptr_t, bool, std::int64_t, double, DurationValue,
-                   ConfidenceValue, std::string, AutomationList, AutomationMap>;
+  using Storage = std::variant<std::nullptr_t, bool, std::int64_t, double, DurationValue,
+                               ConfidenceValue, std::string, AutomationList, AutomationMap>;
   Storage storage{};
 
   AutomationValue() = default;
@@ -87,23 +88,21 @@ enum class AutomationValueType : std::uint8_t {
 [[nodiscard]] constexpr bool
 automation_value_type_compatible(const AutomationValueType actual,
                                  const AutomationValueType expected) noexcept {
-  return actual == expected || (actual == AutomationValueType::integer &&
-                                expected == AutomationValueType::number);
+  return actual == expected ||
+         (actual == AutomationValueType::integer && expected == AutomationValueType::number);
 }
 // The sole declared promotion, applied once to evaluated action values.
-[[nodiscard]] bool
-normalize_automation_value(AutomationValue &value,
-                           AutomationValueType expected) noexcept;
+[[nodiscard]] bool normalize_automation_value(AutomationValue &value,
+                                              AutomationValueType expected) noexcept;
 
 [[nodiscard]] std::string automation_value_json(const AutomationValue &);
 // Interprets a duration-typed or non-negative integer value as a duration
 // only when it is representable by the native monotonic clock.
-[[nodiscard]] std::optional<Milliseconds>
-as_duration(const AutomationValue &value) noexcept;
+[[nodiscard]] std::optional<Milliseconds> as_duration(const AutomationValue &value) noexcept;
 // Checked non-negative milliseconds conversion and addition. Also used with
 // an epoch base to import trace timestamps without overflowing duration_cast.
-[[nodiscard]] std::optional<TimePoint>
-automation_time_after(TimePoint base, Milliseconds duration) noexcept;
+[[nodiscard]] std::optional<TimePoint> automation_time_after(TimePoint base,
+                                                             Milliseconds duration) noexcept;
 
 enum class AutomationEventKind : std::uint8_t {
   input_pressed,
@@ -151,29 +150,22 @@ struct AutomationEventFieldSpec {
 // Fields every event exposes: sourceId is the event's source, and ageMs is
 // recorded by replay (zero for live events).
 inline constexpr std::array automation_common_event_fields{
-    AutomationEventFieldSpec{automation_event_field::source_id,
-                             AutomationValueType::string},
-    AutomationEventFieldSpec{automation_event_field::age_ms,
-                             AutomationValueType::duration}};
+    AutomationEventFieldSpec{automation_event_field::source_id, AutomationValueType::string},
+    AutomationEventFieldSpec{automation_event_field::age_ms, AutomationValueType::duration}};
 
 namespace detail {
 inline constexpr std::array input_value_fields{
-    AutomationEventFieldSpec{automation_event_field::previous,
-                             AutomationValueType::number},
-    AutomationEventFieldSpec{automation_event_field::value,
-                             AutomationValueType::number}};
+    AutomationEventFieldSpec{automation_event_field::previous, AutomationValueType::number},
+    AutomationEventFieldSpec{automation_event_field::value, AutomationValueType::number}};
 inline constexpr std::array visual_observation_fields{
-    AutomationEventFieldSpec{automation_event_field::available,
-                             AutomationValueType::boolean},
-    AutomationEventFieldSpec{automation_event_field::matched,
-                             AutomationValueType::boolean},
-    AutomationEventFieldSpec{automation_event_field::confidence,
-                             AutomationValueType::confidence}};
+    AutomationEventFieldSpec{automation_event_field::available, AutomationValueType::boolean},
+    AutomationEventFieldSpec{automation_event_field::matched, AutomationValueType::boolean},
+    AutomationEventFieldSpec{automation_event_field::confidence, AutomationValueType::confidence}};
 inline constexpr std::array variable_changed_fields{
     AutomationEventFieldSpec{automation_event_field::old_value, std::nullopt},
     AutomationEventFieldSpec{automation_event_field::value, std::nullopt}};
-inline constexpr std::array timer_fired_fields{AutomationEventFieldSpec{
-    automation_event_field::late_by, AutomationValueType::duration}};
+inline constexpr std::array timer_fired_fields{
+    AutomationEventFieldSpec{automation_event_field::late_by, AutomationValueType::duration}};
 } // namespace detail
 
 // The fields one event kind carries beyond the common ones.
@@ -194,8 +186,7 @@ automation_event_fields(const AutomationEventKind kind) noexcept {
 }
 
 [[nodiscard]] constexpr const AutomationEventFieldSpec *
-find_automation_event_field(const AutomationEventKind kind,
-                            const std::string_view name) noexcept {
+find_automation_event_field(const AutomationEventKind kind, const std::string_view name) noexcept {
   for (const auto &field : automation_common_event_fields)
     if (field.name == name) return &field;
   for (const auto &field : automation_event_fields(kind))
@@ -228,16 +219,14 @@ inline constexpr std::array automation_value_type_wire{
     EnumWireEntry{AutomationValueType::list, "list"},
     EnumWireEntry{AutomationValueType::map, "map"}};
 
-[[nodiscard]] inline std::string_view
-automation_event_name(const AutomationEventKind kind) {
+[[nodiscard]] inline std::string_view automation_event_name(const AutomationEventKind kind) {
   return enum_wire_name(automation_event_wire, kind).value_or("sessionStarted");
 }
 
 // Canonical presentation order; kept as a derived array for editor indices.
 inline constexpr auto automation_event_kinds = [] {
   std::array<AutomationEventKind, automation_event_wire.size()> kinds{};
-  for (std::size_t i = 0; i < kinds.size(); ++i)
-    kinds[i] = automation_event_wire[i].value;
+  for (std::size_t i = 0; i < kinds.size(); ++i) kinds[i] = automation_event_wire[i].value;
   return kinds;
 }();
 
@@ -246,8 +235,7 @@ parse_automation_event_name(const std::string_view name) {
   return parse_enum_wire(automation_event_wire, name);
 }
 
-[[nodiscard]] inline std::string_view
-automation_value_type_name(const AutomationValueType type) {
+[[nodiscard]] inline std::string_view automation_value_type_name(const AutomationValueType type) {
   return enum_wire_name(automation_value_type_wire, type).value_or("null");
 }
 
@@ -255,7 +243,6 @@ automation_value_type_name(const AutomationValueType type) {
 parse_automation_value_type_name(const std::string_view name) {
   return parse_enum_wire(automation_value_type_wire, name);
 }
-
 
 enum class ExpressionKind : std::uint8_t {
   literal,
@@ -285,9 +272,8 @@ namespace expr {
 [[nodiscard]] inline AutomationExpression variable(std::string id) {
   return {.kind = ExpressionKind::variable, .reference = std::move(id)};
 }
-[[nodiscard]] inline AutomationExpression
-binary(std::string operation, AutomationExpression left,
-       AutomationExpression right) {
+[[nodiscard]] inline AutomationExpression binary(std::string operation, AutomationExpression left,
+                                                 AutomationExpression right) {
   return {.kind = ExpressionKind::binary,
           .operation = std::move(operation),
           .arguments = {std::move(left), std::move(right)}};
@@ -380,94 +366,61 @@ struct AutomationActionSpec {
 };
 
 inline constexpr std::array automation_action_specs{
-    AutomationActionSpec{AutomationActionKind::set_variable, "setVariable",
-                         "Set variable",
-                         AutomationEffectDomain::internal,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::variable_any,
-                         ActionValuePolicy::match_variable},
-    AutomationActionSpec{AutomationActionKind::increment_variable,
-                         "incrementVariable", "Increment variable",
-                         AutomationEffectDomain::internal,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::variable_numeric,
+    AutomationActionSpec{AutomationActionKind::set_variable, "setVariable", "Set variable",
+                         AutomationEffectDomain::internal, ActionSecondaryPolicy::none,
+                         ActionTargetRole::variable_any, ActionValuePolicy::match_variable},
+    AutomationActionSpec{AutomationActionKind::increment_variable, "incrementVariable",
+                         "Increment variable", AutomationEffectDomain::internal,
+                         ActionSecondaryPolicy::none, ActionTargetRole::variable_numeric,
                          ActionValuePolicy::match_numeric_variable},
-    AutomationActionSpec{AutomationActionKind::append_list, "appendList",
-                         "Append list",
+    AutomationActionSpec{AutomationActionKind::append_list, "appendList", "Append list",
+                         AutomationEffectDomain::internal, ActionSecondaryPolicy::none,
+                         ActionTargetRole::variable_list, ActionValuePolicy::any},
+    AutomationActionSpec{AutomationActionKind::set_map_entry, "setMapEntry", "Set map entry",
                          AutomationEffectDomain::internal,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::variable_list,
+                         ActionSecondaryPolicy::required_string_key, ActionTargetRole::variable_map,
                          ActionValuePolicy::any},
-    AutomationActionSpec{AutomationActionKind::set_map_entry, "setMapEntry",
-                         "Set map entry",
-                         AutomationEffectDomain::internal,
-                         ActionSecondaryPolicy::required_string_key,
-                         ActionTargetRole::variable_map,
-                         ActionValuePolicy::any},
-    AutomationActionSpec{AutomationActionKind::erase_map_entry, "eraseMapEntry",
-                         "Erase map entry",
-                         AutomationEffectDomain::internal,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::variable_map,
-                         ActionValuePolicy::string_key},
-    AutomationActionSpec{AutomationActionKind::trigger_cooldown,
-                         "triggerCooldown", "Trigger cooldown",
-                         AutomationEffectDomain::cooldown_engine,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::cooldown, ActionValuePolicy::none},
-    AutomationActionSpec{AutomationActionKind::reset_cooldown, "resetCooldown",
-                         "Reset cooldown",
-                         AutomationEffectDomain::cooldown_engine,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::cooldown, ActionValuePolicy::none},
-    AutomationActionSpec{AutomationActionKind::reduce_cooldown_next,
-                         "reduceCooldownNext", "Reduce next recovery",
-                         AutomationEffectDomain::cooldown_engine,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::cooldown,
-                         ActionValuePolicy::duration_or_integer},
-    AutomationActionSpec{AutomationActionKind::reduce_cooldown_all,
-                         "reduceCooldownAll", "Reduce all recoveries",
-                         AutomationEffectDomain::cooldown_engine,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::cooldown,
-                         ActionValuePolicy::duration_or_integer},
-    AutomationActionSpec{AutomationActionKind::refund_cooldown,
-                         "refundCooldown", "Refund cooldown",
-                         AutomationEffectDomain::cooldown_engine,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::cooldown, ActionValuePolicy::none},
-    AutomationActionSpec{AutomationActionKind::trigger_group, "triggerGroup",
-                         "Trigger group",
-                         AutomationEffectDomain::cooldown_engine,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::cooldown_group,
+    AutomationActionSpec{AutomationActionKind::erase_map_entry, "eraseMapEntry", "Erase map entry",
+                         AutomationEffectDomain::internal, ActionSecondaryPolicy::none,
+                         ActionTargetRole::variable_map, ActionValuePolicy::string_key},
+    AutomationActionSpec{AutomationActionKind::trigger_cooldown, "triggerCooldown",
+                         "Trigger cooldown", AutomationEffectDomain::cooldown_engine,
+                         ActionSecondaryPolicy::none, ActionTargetRole::cooldown,
                          ActionValuePolicy::none},
-    AutomationActionSpec{AutomationActionKind::reset_group, "resetGroup",
-                         "Reset group",
-                         AutomationEffectDomain::cooldown_engine,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::cooldown_group,
-                         ActionValuePolicy::none},
-    AutomationActionSpec{AutomationActionKind::create_timer, "createTimer",
-                         "Create timer", AutomationEffectDomain::internal,
-                         ActionSecondaryPolicy::none,
-                         ActionTargetRole::timer_id,
-                         ActionValuePolicy::duration_or_integer, true},
-    AutomationActionSpec{AutomationActionKind::cancel_timer, "cancelTimer",
-                         "Cancel timer", AutomationEffectDomain::internal,
-                         ActionSecondaryPolicy::none,
+    AutomationActionSpec{AutomationActionKind::reset_cooldown, "resetCooldown", "Reset cooldown",
+                         AutomationEffectDomain::cooldown_engine, ActionSecondaryPolicy::none,
+                         ActionTargetRole::cooldown, ActionValuePolicy::none},
+    AutomationActionSpec{AutomationActionKind::reduce_cooldown_next, "reduceCooldownNext",
+                         "Reduce next recovery", AutomationEffectDomain::cooldown_engine,
+                         ActionSecondaryPolicy::none, ActionTargetRole::cooldown,
+                         ActionValuePolicy::duration_or_integer},
+    AutomationActionSpec{AutomationActionKind::reduce_cooldown_all, "reduceCooldownAll",
+                         "Reduce all recoveries", AutomationEffectDomain::cooldown_engine,
+                         ActionSecondaryPolicy::none, ActionTargetRole::cooldown,
+                         ActionValuePolicy::duration_or_integer},
+    AutomationActionSpec{AutomationActionKind::refund_cooldown, "refundCooldown", "Refund cooldown",
+                         AutomationEffectDomain::cooldown_engine, ActionSecondaryPolicy::none,
+                         ActionTargetRole::cooldown, ActionValuePolicy::none},
+    AutomationActionSpec{AutomationActionKind::trigger_group, "triggerGroup", "Trigger group",
+                         AutomationEffectDomain::cooldown_engine, ActionSecondaryPolicy::none,
+                         ActionTargetRole::cooldown_group, ActionValuePolicy::none},
+    AutomationActionSpec{AutomationActionKind::reset_group, "resetGroup", "Reset group",
+                         AutomationEffectDomain::cooldown_engine, ActionSecondaryPolicy::none,
+                         ActionTargetRole::cooldown_group, ActionValuePolicy::none},
+    AutomationActionSpec{AutomationActionKind::create_timer, "createTimer", "Create timer",
+                         AutomationEffectDomain::internal, ActionSecondaryPolicy::none,
+                         ActionTargetRole::timer_id, ActionValuePolicy::duration_or_integer, true},
+    AutomationActionSpec{AutomationActionKind::cancel_timer, "cancelTimer", "Cancel timer",
+                         AutomationEffectDomain::internal, ActionSecondaryPolicy::none,
                          ActionTargetRole::timer_id, ActionValuePolicy::none},
-    AutomationActionSpec{
-        AutomationActionKind::set_overlay_override, "setOverlayOverride",
-        "Set overlay override", AutomationEffectDomain::overlay,
-        ActionSecondaryPolicy::optional_duration, ActionTargetRole::panel,
-        ActionValuePolicy::overlay_property, false, true, true, true},
-    AutomationActionSpec{
-        AutomationActionKind::clear_overlay_override, "clearOverlayOverride",
-        "Clear overlay override", AutomationEffectDomain::overlay,
-        ActionSecondaryPolicy::none, ActionTargetRole::override_name,
-        ActionValuePolicy::none},
+    AutomationActionSpec{AutomationActionKind::set_overlay_override, "setOverlayOverride",
+                         "Set overlay override", AutomationEffectDomain::overlay,
+                         ActionSecondaryPolicy::optional_duration, ActionTargetRole::panel,
+                         ActionValuePolicy::overlay_property, false, true, true, true},
+    AutomationActionSpec{AutomationActionKind::clear_overlay_override, "clearOverlayOverride",
+                         "Clear overlay override", AutomationEffectDomain::overlay,
+                         ActionSecondaryPolicy::none, ActionTargetRole::override_name,
+                         ActionValuePolicy::none},
 };
 static_assert(automation_action_specs.size() == automation_action_kind_count);
 
@@ -481,8 +434,7 @@ automation_action_spec(const AutomationActionKind kind) noexcept {
 [[nodiscard]] constexpr std::optional<std::string_view>
 automation_action_name(const AutomationActionKind kind) noexcept {
   const auto *spec = automation_action_spec(kind);
-  return spec == nullptr ? std::nullopt
-                         : std::optional<std::string_view>(spec->wire_name);
+  return spec == nullptr ? std::nullopt : std::optional<std::string_view>(spec->wire_name);
 }
 
 [[nodiscard]] constexpr std::optional<AutomationActionKind>
@@ -548,9 +500,8 @@ struct AutomationVariable {
 
 // The one rule for accepting a stored value into a persistent variable:
 // runtime start, sibling/state application, and the state file share it.
-[[nodiscard]] bool
-automation_persistent_value_accepted(const AutomationVariable &variable,
-                                     const AutomationValue &value) noexcept;
+[[nodiscard]] bool automation_persistent_value_accepted(const AutomationVariable &variable,
+                                                        const AutomationValue &value) noexcept;
 
 struct ContinuousInputSettings {
   double deadzone{0.15};
@@ -570,43 +521,32 @@ struct AutomationProfile {
 
 // True when at least one enabled automation has a rule to evaluate: the one
 // demand rule both daemons use to start an automation runtime.
-[[nodiscard]] inline bool
-has_enabled_automations(const AutomationProfile &profile) noexcept {
+[[nodiscard]] inline bool has_enabled_automations(const AutomationProfile &profile) noexcept {
   return std::ranges::any_of(profile.automations, [](const auto &automation) {
     return automation.enabled && !automation.rules.empty();
   });
 }
 
 using AutomationError = DocumentError;
-using AutomationProfileResult =
-    std::variant<AutomationProfile, AutomationError>;
-using AutomationValueParseResult =
-    std::variant<AutomationValue, AutomationError>;
+using AutomationProfileResult = std::variant<AutomationProfile, AutomationError>;
+using AutomationValueParseResult = std::variant<AutomationValue, AutomationError>;
 [[nodiscard]] AutomationValueParseResult
-parse_automation_value_json(std::string_view source,
-                            AutomationValueType expected_type);
+parse_automation_value_json(std::string_view source, AutomationValueType expected_type);
 
 [[nodiscard]] AutomationProfileResult
-parse_automation_profile_json(std::string_view source,
-                              const GameProfile &base_profile);
+parse_automation_profile_json(std::string_view source, const GameProfile &base_profile);
 // For a bounded document already accepted by json::parse (including UTF-8).
-[[nodiscard]] AutomationProfileResult parse_automation_profile_value(
-    const json::Value &root, const GameProfile &base_profile);
-[[nodiscard]] AutomationError
-validate_automation_profile(const AutomationProfile &profile,
-                            const GameProfile &base_profile);
-[[nodiscard]] std::string
-serialize_automation_profile_json(const AutomationProfile &profile);
-using AutomationPersistentValues =
-    std::map<std::string, AutomationValue, std::less<>>;
-using AutomationStateResult =
-    std::variant<AutomationPersistentValues, AutomationError>;
-[[nodiscard]] AutomationStateResult
-parse_automation_state_json(std::string_view source,
-                            const AutomationProfile &profile);
-[[nodiscard]] std::string
-serialize_automation_state_json(const AutomationProfile &profile,
-                                const AutomationPersistentValues &values);
+[[nodiscard]] AutomationProfileResult
+parse_automation_profile_value(const json::Value &root, const GameProfile &base_profile);
+[[nodiscard]] AutomationError validate_automation_profile(const AutomationProfile &profile,
+                                                          const GameProfile &base_profile);
+[[nodiscard]] std::string serialize_automation_profile_json(const AutomationProfile &profile);
+using AutomationPersistentValues = std::map<std::string, AutomationValue, std::less<>>;
+using AutomationStateResult = std::variant<AutomationPersistentValues, AutomationError>;
+[[nodiscard]] AutomationStateResult parse_automation_state_json(std::string_view source,
+                                                                const AutomationProfile &profile);
+[[nodiscard]] std::string serialize_automation_state_json(const AutomationProfile &profile,
+                                                          const AutomationPersistentValues &values);
 
 struct AutomationTimer {
   std::string id;
@@ -627,11 +567,9 @@ struct EffectOrder {
 // Canonical winner ordering: highest priority wins, ties break by automation
 // order, then rule order. Shared by runtime effects and overlay overrides so
 // platforms cannot pick different winners for equal-priority rules.
-[[nodiscard]] constexpr bool
-effect_order_precedes(const EffectOrder &left,
-                      const EffectOrder &right) noexcept {
-  if (left.priority != right.priority)
-    return left.priority > right.priority;
+[[nodiscard]] constexpr bool effect_order_precedes(const EffectOrder &left,
+                                                   const EffectOrder &right) noexcept {
+  if (left.priority != right.priority) return left.priority > right.priority;
   if (left.automation_order != right.automation_order)
     return left.automation_order < right.automation_order;
   return left.rule_order < right.rule_order;
@@ -651,9 +589,8 @@ struct OverlayPropertyOverride {
   bool operator==(const OverlayPropertyOverride &) const = default;
 };
 
-[[nodiscard]] inline bool overlay_override_precedes(
-    const OverlayPropertyOverride &left,
-    const OverlayPropertyOverride &right) noexcept {
+[[nodiscard]] inline bool overlay_override_precedes(const OverlayPropertyOverride &left,
+                                                    const OverlayPropertyOverride &right) noexcept {
   return effect_order_precedes(left.order, right.order);
 }
 
@@ -666,8 +603,7 @@ struct ResolvedPanelOverrides;
 // Where an overlay property applies: the whole panel, one item, or both.
 inline constexpr std::uint8_t overlay_scope_panel = 1U;
 inline constexpr std::uint8_t overlay_scope_item = 2U;
-[[nodiscard]] constexpr std::uint8_t
-overlay_item_kind_bit(const OverlayItemKind kind) noexcept {
+[[nodiscard]] constexpr std::uint8_t overlay_item_kind_bit(const OverlayItemKind kind) noexcept {
   return static_cast<std::uint8_t>(1U << static_cast<unsigned>(kind));
 }
 inline constexpr std::uint8_t overlay_all_item_kinds =
@@ -691,15 +627,12 @@ struct OverlayPropertySpec {
   void (*apply_item)(ItemPresentationOverride &, const AutomationValue &){};
 };
 
-[[nodiscard]] constexpr bool
-overlay_property_in_scope(const OverlayPropertySpec &spec,
-                          const bool item_scope) noexcept {
-  return (spec.scopes & (item_scope ? overlay_scope_item
-                                    : overlay_scope_panel)) != 0U;
+[[nodiscard]] constexpr bool overlay_property_in_scope(const OverlayPropertySpec &spec,
+                                                       const bool item_scope) noexcept {
+  return (spec.scopes & (item_scope ? overlay_scope_item : overlay_scope_panel)) != 0U;
 }
 
-[[nodiscard]] const OverlayPropertySpec *
-find_overlay_property(std::string_view name) noexcept;
+[[nodiscard]] const OverlayPropertySpec *find_overlay_property(std::string_view name) noexcept;
 [[nodiscard]] bool overlay_value_valid(const OverlayPropertySpec &spec,
                                        const AutomationValue &value) noexcept;
 
@@ -707,28 +640,22 @@ find_overlay_property(std::string_view name) noexcept;
 // This is a hint, not validation: durations prefer duration over integer;
 // absent/unconstrained values and unresolved variables have no hint.
 [[nodiscard]] inline std::optional<AutomationValueType>
-automation_action_value_type(const AutomationAction &action,
-                             const AutomationProfile &profile,
+automation_action_value_type(const AutomationAction &action, const AutomationProfile &profile,
                              const bool normalization_only = false) {
   const auto *spec = automation_action_spec(action.kind);
-  if (spec == nullptr)
-    return std::nullopt;
+  if (spec == nullptr) return std::nullopt;
   switch (spec->value) {
   case ActionValuePolicy::match_variable:
   case ActionValuePolicy::match_numeric_variable: {
     const auto variable =
-        std::ranges::find(profile.variables, action.target,
-                          &AutomationVariable::id);
-    return variable == profile.variables.end()
-               ? std::nullopt
-               : std::optional<AutomationValueType>(variable->type);
+        std::ranges::find(profile.variables, action.target, &AutomationVariable::id);
+    return variable == profile.variables.end() ? std::nullopt
+                                               : std::optional<AutomationValueType>(variable->type);
   }
   case ActionValuePolicy::string_key:
-    return normalization_only ? std::nullopt
-                              : std::optional(AutomationValueType::string);
+    return normalization_only ? std::nullopt : std::optional(AutomationValueType::string);
   case ActionValuePolicy::duration_or_integer:
-    return normalization_only ? std::nullopt
-                              : std::optional(AutomationValueType::duration);
+    return normalization_only ? std::nullopt : std::optional(AutomationValueType::duration);
   case ActionValuePolicy::overlay_property: {
     const auto *property = find_overlay_property(action.property);
     return property == nullptr ? std::optional(AutomationValueType::integer)
@@ -752,8 +679,7 @@ struct ResolvedPanelOverrides {
   std::vector<ItemPresentationOverride> items{};
 };
 [[nodiscard]] ResolvedPanelOverrides
-resolve_panel_overrides(const Panel &base,
-                        std::span<const OverlayPropertyOverride> overrides);
+resolve_panel_overrides(const Panel &base, std::span<const OverlayPropertyOverride> overrides);
 
 struct AutomationEffect {
   AutomationActionKind kind{AutomationActionKind::set_variable};
@@ -830,11 +756,8 @@ struct AutomationSessionEdges {
 class ValidatedAutomationProfile {
 public:
   using Result = std::variant<ValidatedAutomationProfile, AutomationError>;
-  [[nodiscard]] static Result validate(AutomationProfile profile,
-                                       const GameProfile &base);
-  [[nodiscard]] const AutomationProfile &profile() const noexcept {
-    return profile_;
-  }
+  [[nodiscard]] static Result validate(AutomationProfile profile, const GameProfile &base);
+  [[nodiscard]] const AutomationProfile &profile() const noexcept { return profile_; }
   bool operator==(const ValidatedAutomationProfile &) const = default;
 
 private:
@@ -861,8 +784,7 @@ public:
   using EffectValidator = std::function<bool(const AutomationEffect &)>;
   // The complete, prevalidated winning set is committed in one call so an
   // adapter can stage its own mutable state and publish atomically.
-  using EffectCommitter =
-      std::function<bool(std::span<const AutomationEffect>)>;
+  using EffectCommitter = std::function<bool(std::span<const AutomationEffect>)>;
 
   // Clock injection permits deterministic budget tests; production uses the
   // monotonic clock. The reader is cooperative, not callback preemption.
@@ -893,9 +815,9 @@ public:
   // so whether a charge was actually consumed is decided by the daemon-side
   // committer (its own trigger paths emit engine-derived events with real
   // origin tokens).
-  [[nodiscard]] AutomationEvaluationResult
-  process(const AutomationEvent &event, const EffectValidator &validator = {},
-          const EffectCommitter &committer = {});
+  [[nodiscard]] AutomationEvaluationResult process(const AutomationEvent &event,
+                                                   const EffectValidator &validator = {},
+                                                   const EffectCommitter &committer = {});
   // Pure collection of due timer firings, ordered oldest deadline first.
   // The firing is consumed only when process() commits its transaction:
   // unprocessed or rejected firings stay due for the next poll.
@@ -908,8 +830,7 @@ public:
   [[nodiscard]] std::optional<TimePoint> next_deadline() const noexcept;
   // Native sessions pass the engine's immutable topology handle; no second
   // group-definition copy or borrowed lifetime is held by the runtime.
-  void reconfigure(ValidatedAutomationProfile profile,
-                   CooldownGroupTopology cooldown_groups = {});
+  void reconfigure(ValidatedAutomationProfile profile, CooldownGroupTopology cooldown_groups = {});
   void apply_persistent_values(const AutomationPersistentValues &values);
   void retry(std::string_view automation_id);
   // A value copy of the faults this runtime currently owns; reconfiguration,
@@ -928,7 +849,6 @@ private:
   std::unique_ptr<Impl> impl_;
 };
 
-
 struct AutomationReplayAssertion {
   std::string variable_id;
   AutomationValue expected;
@@ -939,27 +859,22 @@ struct AutomationReplayResult {
   std::vector<std::string> failures;
   AutomationRuntimeSnapshot final_state;
 };
-[[nodiscard]] AutomationReplayResult replay_automation_events(
-    const ValidatedAutomationProfile &profile,
-    std::span<const AutomationEvent> events,
-    std::span<const AutomationReplayAssertion> assertions = {},
-    std::span<const CooldownGroup> cooldown_groups = {});
+[[nodiscard]] AutomationReplayResult
+replay_automation_events(const ValidatedAutomationProfile &profile,
+                         std::span<const AutomationEvent> events,
+                         std::span<const AutomationReplayAssertion> assertions = {},
+                         std::span<const CooldownGroup> cooldown_groups = {});
 // Records one external event as a replay root (for example, simulator input).
-[[nodiscard]] AutomationTraceEntry
-make_automation_root_trace_entry(const AutomationEvent &event,
-                                std::uint64_t sequence);
-[[nodiscard]] std::string
-export_layerc_trace(std::span<const AutomationTraceEntry> entries);
+[[nodiscard]] AutomationTraceEntry make_automation_root_trace_entry(const AutomationEvent &event,
+                                                                    std::uint64_t sequence);
+[[nodiscard]] std::string export_layerc_trace(std::span<const AutomationTraceEntry> entries);
 // One entry exactly as export_layerc_trace writes it, so a transport can
 // size trace chunks without re-encoding whole documents.
-void append_layerc_trace_entry(std::string &output,
-                               const AutomationTraceEntry &entry);
-using AutomationTraceParseResult =
-    std::variant<std::vector<AutomationEvent>, AutomationError>;
-[[nodiscard]] AutomationTraceParseResult
-parse_layerc_trace(std::string_view source);
+void append_layerc_trace_entry(std::string &output, const AutomationTraceEntry &entry);
+using AutomationTraceParseResult = std::variant<std::vector<AutomationEvent>, AutomationError>;
+[[nodiscard]] AutomationTraceParseResult parse_layerc_trace(std::string_view source);
 // Optional caller allocation budget; not a change to the trace format limits.
-[[nodiscard]] AutomationTraceParseResult
-parse_layerc_trace(std::string_view source, std::size_t max_json_values);
+[[nodiscard]] AutomationTraceParseResult parse_layerc_trace(std::string_view source,
+                                                            std::size_t max_json_values);
 
 } // namespace layerc::core

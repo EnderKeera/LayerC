@@ -22,13 +22,12 @@ public:
         GetLastError() != ERROR_INSUFFICIENT_BUFFER || size == 0)
       return false;
     storage_.resize(size);
-    if (InitializeProcThreadAttributeList(list(), 1, 0, &size) == FALSE)
-      return false;
+    if (InitializeProcThreadAttributeList(list(), 1, 0, &size) == FALSE) return false;
     initialized_ = true;
     inherited_.assign(handles.begin(), handles.end());
     return UpdateProcThreadAttribute(list(), 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                                     inherited_.data(), inherited_.size() * sizeof(HANDLE),
-                                     nullptr, nullptr) != FALSE;
+                                     inherited_.data(), inherited_.size() * sizeof(HANDLE), nullptr,
+                                     nullptr) != FALSE;
   }
   [[nodiscard]] LPPROC_THREAD_ATTRIBUTE_LIST list() noexcept {
     return reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage_.data());
@@ -74,8 +73,7 @@ void BoundedHelper::terminate(const UINT exit_code) const noexcept {
 }
 
 std::variant<BoundedHelper, HelperLaunchError>
-launch_bounded_helper(const std::filesystem::path &image,
-                      const std::wstring &command,
+launch_bounded_helper(const std::filesystem::path &image, const std::wstring &command,
                       const HelperLaunchOptions &options) {
   AttributeList attributes;
   const bool inherit = !options.inherited_handles.empty();
@@ -84,15 +82,13 @@ launch_bounded_helper(const std::filesystem::path &image,
 
   BoundedHelper child;
   child.job.reset(CreateJobObjectW(nullptr, nullptr));
-  if (!child.job.valid())
-    return HelperLaunchError{HelperLaunchStep::create_job, GetLastError()};
+  if (!child.job.valid()) return HelperLaunchError{HelperLaunchStep::create_job, GetLastError()};
   JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-  limits.BasicLimitInformation.LimitFlags =
-      JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | options.job_flags;
+  limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | options.job_flags;
   limits.BasicLimitInformation.ActiveProcessLimit = options.active_process_limit;
   limits.ProcessMemoryLimit = options.process_memory_limit;
-  if (SetInformationJobObject(child.job.get(), JobObjectExtendedLimitInformation,
-                              &limits, sizeof(limits)) == FALSE)
+  if (SetInformationJobObject(child.job.get(), JobObjectExtendedLimitInformation, &limits,
+                              sizeof(limits)) == FALSE)
     return HelperLaunchError{HelperLaunchStep::set_limits, GetLastError()};
 
   std::vector<wchar_t> mutable_command(command.begin(), command.end());
@@ -101,12 +97,11 @@ launch_bounded_helper(const std::filesystem::path &image,
   startup.StartupInfo.cb = inherit ? sizeof(startup) : sizeof(STARTUPINFOW);
   startup.lpAttributeList = inherit ? attributes.list() : nullptr;
   PROCESS_INFORMATION process_info{};
-  const DWORD flags = options.creation_flags | CREATE_SUSPENDED |
-                      (inherit ? EXTENDED_STARTUPINFO_PRESENT : 0);
+  const DWORD flags =
+      options.creation_flags | CREATE_SUSPENDED | (inherit ? EXTENDED_STARTUPINFO_PRESENT : 0);
   if (CreateProcessW(image.c_str(), mutable_command.data(), nullptr, nullptr,
-                     inherit ? TRUE : FALSE, flags, nullptr,
-                     image.parent_path().c_str(), &startup.StartupInfo,
-                     &process_info) == FALSE)
+                     inherit ? TRUE : FALSE, flags, nullptr, image.parent_path().c_str(),
+                     &startup.StartupInfo, &process_info) == FALSE)
     return HelperLaunchError{HelperLaunchStep::create_process, GetLastError()};
   child.process.reset(process_info.hProcess);
   OwnedHandle thread(process_info.hThread);
@@ -117,8 +112,7 @@ launch_bounded_helper(const std::filesystem::path &image,
   };
   bool assigned{};
   try {
-    if (options.fail_assignment_for_test &&
-        options.fail_assignment_for_test(child.process.get())) {
+    if (options.fail_assignment_for_test && options.fail_assignment_for_test(child.process.get())) {
       SetLastError(ERROR_ACCESS_DENIED);
     } else {
       assigned = AssignProcessToJobObject(child.job.get(), child.process.get()) != FALSE;
@@ -126,8 +120,7 @@ launch_bounded_helper(const std::filesystem::path &image,
   } catch (...) {
     return fail(HelperLaunchStep::assign_job, ERROR_ACCESS_DENIED);
   }
-  if (!assigned)
-    return fail(HelperLaunchStep::assign_job, GetLastError());
+  if (!assigned) return fail(HelperLaunchStep::assign_job, GetLastError());
   try {
     if (options.validate_suspended &&
         !options.validate_suspended(child.process.get(), child.process_id))

@@ -65,19 +65,20 @@ public:
     slot.panel_id = "main";
     companion.slots.push_back(slot);
     expect(platform::write_profile_bundle(
-               path, profile, platform::ProfileModuleIntents{visual, automation, companion}).ok(),
+               path, profile, platform::ProfileModuleIntents{visual, automation, companion})
+               .ok(),
            "store all three modules under the existing durable writer");
   }
   std::filesystem::path directory, path, external;
   core::GameProfile profile;
+
 private:
   layerc::test::EditorTestEnvironment temp_;
 };
 
 inline std::optional<platform::ProfileBundleLoad> load(const std::filesystem::path &path) {
   auto result = platform::load_profile_bundle(path);
-  if (auto *loaded = std::get_if<platform::ProfileBundleLoad>(&result))
-    return std::move(*loaded);
+  if (auto *loaded = std::get_if<platform::ProfileBundleLoad>(&result)) return std::move(*loaded);
   return std::nullopt;
 }
 } // namespace

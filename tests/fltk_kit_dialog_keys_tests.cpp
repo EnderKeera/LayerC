@@ -78,7 +78,8 @@ void fltk_kit_dialog_keys_contracts() {
   };
   press(line, FL_Enter);
   press(line, FL_KP_Enter);
-  expect(accepted == 2 && !cancelled, "both Enter keys invoke the primary from a single-line input");
+  expect(accepted == 2 && !cancelled,
+         "both Enter keys invoke the primary from a single-line input");
   press(multi, FL_Enter);
   press(multi, FL_KP_Enter);
   expect(std::string_view(multi.value()) == "\n\n" && accepted == 2,
@@ -86,7 +87,8 @@ void fltk_kit_dialog_keys_contracts() {
   press(browser, FL_Enter);
   expect(rows == 1 && accepted == 2, "a browser keeps Enter to activate its row");
   press(output, FL_Enter);
-  expect(accepted == 3 && !*output.value(), "read-only multiline output lets Enter reach the primary");
+  expect(accepted == 3 && !*output.value(),
+         "read-only multiline output lets Enter reach the primary");
   press(cancel, FL_Enter);
   expect(accepted == 3 && cancelled == 1, "focused Cancel is the push button activated by Enter");
   ok.deactivate();
@@ -124,6 +126,7 @@ void fltk_kit_dialog_keys_contracts() {
     expect(sibling_calls == 1 && cancelled == 2, "an open sibling has its own cancel action");
   }
   press(line, FL_Enter);
-  expect(accepted == 4 && sibling_calls == 1, "destroying the sibling leaves the original actions intact");
+  expect(accepted == 4 && sibling_calls == 1,
+         "destroying the sibling leaves the original actions intact");
   window.hide();
 }

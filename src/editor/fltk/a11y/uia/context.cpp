@@ -6,8 +6,7 @@ std::atomic<ULONG_PTR> next_cookie{1};
 }
 
 Context::Context(const HWND handle)
-    : window(handle),
-      message(RegisterWindowMessageW(L"LayerC.FLTK.Accessibility.Action.v1")),
+    : window(handle), message(RegisterWindowMessageW(L"LayerC.FLTK.Accessibility.Action.v1")),
       cookie(next_cookie.fetch_add(1)) {}
 
 HRESULT Context::dispatch(Action action) {
@@ -23,9 +22,9 @@ HRESULT Context::dispatch(Action action) {
     requests_.emplace(token, request);
   }
   DWORD_PTR ignored{};
-  const bool sent = SendMessageTimeoutW(
-      window, message, static_cast<WPARAM>(token), static_cast<LPARAM>(cookie),
-      SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000, &ignored) != 0;
+  const bool sent =
+      SendMessageTimeoutW(window, message, static_cast<WPARAM>(token), static_cast<LPARAM>(cookie),
+                          SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000, &ignored) != 0;
   const std::lock_guard lock(mutex_);
   requests_.erase(token);
   if (!connected.load()) return UIA_E_ELEMENTNOTAVAILABLE;
@@ -65,7 +64,10 @@ void Context::prune(const Snapshot &snapshot) {
   {
     const std::lock_guard lock(providers_mutex_);
     for (auto it = providers_.begin(); it != providers_.end();) {
-      if (snapshot.nodes.contains(it->first)) { ++it; continue; }
+      if (snapshot.nodes.contains(it->first)) {
+        ++it;
+        continue;
+      }
       auto current = it++;
       retired.insert(providers_.extract(current));
     }
@@ -80,12 +82,12 @@ void Context::prune(const Snapshot &snapshot) {
 bool Context::touch() {
   if (!connected.load()) return false;
   last_touch.store(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                       std::chrono::steady_clock::now().time_since_epoch()).count());
+                       std::chrono::steady_clock::now().time_since_epoch())
+                       .count());
   return true;
 }
 
-std::optional<Node> node(const std::shared_ptr<Context> &context,
-                         const NodeId id) {
+std::optional<Node> node(const std::shared_ptr<Context> &context, const NodeId id) {
   if (!context->touch()) return std::nullopt;
   return context->model.read(id);
 }

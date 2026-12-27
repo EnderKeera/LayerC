@@ -24,14 +24,12 @@ std::size_t draw_calls = 0;
 constexpr int smallest_preview_text = 5;
 
 std::array<std::uint32_t, 3> backdrop_stops(const PreviewBackdropKind kind) {
-  return kind == PreviewBackdropKind::bright ? preview_backdrop_bright
-                                             : preview_backdrop_dark;
+  return kind == PreviewBackdropKind::bright ? preview_backdrop_bright : preview_backdrop_dark;
 }
 
 unsigned char blend(const unsigned from, const unsigned to, const double at) {
-  const auto value = static_cast<long>(
-      std::lround(static_cast<double>(from) +
-                  (static_cast<double>(to) - static_cast<double>(from)) * at));
+  const auto value = static_cast<long>(std::lround(
+      static_cast<double>(from) + (static_cast<double>(to) - static_cast<double>(from)) * at));
   return static_cast<unsigned char>(std::clamp(value, 0L, 255L));
 }
 
@@ -48,8 +46,8 @@ Fl_Color backdrop_color(const PreviewBackdropKind kind, const double at) {
 
 } // namespace
 
-void draw_preview_backdrop(const PreviewBackdropKind kind, const int x,
-                           const int y, const int w, const int h) {
+void draw_preview_backdrop(const PreviewBackdropKind kind, const int x, const int y, const int w,
+                           const int h) {
   if (w <= 0 || h <= 0) return;
   for (int row = 0; row < h; ++row) {
     const double at = h == 1 ? 0.0 : static_cast<double>(row) / (h - 1);
@@ -58,8 +56,7 @@ void draw_preview_backdrop(const PreviewBackdropKind kind, const int x,
 }
 
 OverlayPreviewTextPlan preview_text_plan(const OverlayPreviewTextBound bound,
-                                         const std::string &text,
-                                         const int w) {
+                                         const std::string &text, const int w) {
   OverlayPreviewTextPlan plan;
   if (bound == OverlayPreviewTextBound::clip || fl_width(text.c_str()) <= w) {
     plan.text = text;
@@ -75,9 +72,7 @@ OverlayPreviewTextPlan preview_text_plan(const OverlayPreviewTextBound bound,
     return plan;
   }
   std::size_t count = text.size();
-  while (count > 0 &&
-         fl_width((text.substr(0, count) + ellipsis).c_str()) > w)
-    --count;
+  while (count > 0 && fl_width((text.substr(0, count) + ellipsis).c_str()) > w) --count;
   while (count > 0 && count < text.size() &&
          (static_cast<unsigned char>(text[count]) & 0xC0U) == 0x80U)
     --count;
@@ -87,41 +82,39 @@ OverlayPreviewTextPlan preview_text_plan(const OverlayPreviewTextBound bound,
   return plan;
 }
 
-bool preview_text_is_cut(const OverlayPreviewPaint &paint,
-                         const OverlayPreviewOp &op, const double scale) {
-  const Fl_Font face = paint.face == OverlayPreviewFace::monospace
-                           ? FL_COURIER
-                           : FL_HELVETICA_BOLD;
+bool preview_text_is_cut(const OverlayPreviewPaint &paint, const OverlayPreviewOp &op,
+                         const double scale) {
+  const Fl_Font face = paint.face == OverlayPreviewFace::monospace ? FL_COURIER : FL_HELVETICA_BOLD;
   fl_font(face, std::max(smallest_preview_text, static_cast<int>(op.font_px * scale)));
-  return preview_text_plan(paint.text_bound, op.text,
-                           std::max(op.width, 1))
-      .cut;
+  return preview_text_plan(paint.text_bound, op.text, std::max(op.width, 1)).cut;
 }
 
-void draw_overlay_paint(const OverlayPreviewPaint &paint, const int left,
-                        const int top, const double scale) {
+void draw_overlay_paint(const OverlayPreviewPaint &paint, const int left, const int top,
+                        const double scale) {
   ++draw_calls;
-  const Fl_Font face = paint.face == OverlayPreviewFace::monospace
-                           ? FL_COURIER
-                           : FL_HELVETICA_BOLD;
+  const Fl_Font face = paint.face == OverlayPreviewFace::monospace ? FL_COURIER : FL_HELVETICA_BOLD;
   for (const auto &op : paint.ops) {
     const int op_left = left + static_cast<int>(op.x * scale);
     const int op_top = top + static_cast<int>(op.y * scale);
     const int width = std::max(1, static_cast<int>(op.width * scale));
     const int height = std::max(1, static_cast<int>(op.height * scale));
-    const int radius = op.radius > 0
-        ? std::min({std::max(1, static_cast<int>(std::lround(op.radius * scale))),
-                    width / 2, height / 2})
-        : 0;
+    const int radius =
+        op.radius > 0 ? std::min({std::max(1, static_cast<int>(std::lround(op.radius * scale))),
+                                  width / 2, height / 2})
+                      : 0;
     fl_color(rgb(op.rgb));
     switch (op.kind) {
     case OverlayPreviewOp::Kind::fill:
-      if (radius > 0) fl_rounded_rectf(op_left, op_top, width, height, radius);
-      else fl_rectf(op_left, op_top, width, height);
+      if (radius > 0)
+        fl_rounded_rectf(op_left, op_top, width, height, radius);
+      else
+        fl_rectf(op_left, op_top, width, height);
       break;
     case OverlayPreviewOp::Kind::stroke:
-      if (radius > 0) fl_rounded_rect(op_left, op_top, width, height, radius);
-      else kit::paint_rect({op_left, op_top, width, height}, op.rgb);
+      if (radius > 0)
+        fl_rounded_rect(op_left, op_top, width, height, radius);
+      else
+        kit::paint_rect({op_left, op_top, width, height}, op.rgb);
       break;
     case OverlayPreviewOp::Kind::text: {
       // Text shrinks with its bar. Below a readable size it would only smear
@@ -136,8 +129,7 @@ void draw_overlay_paint(const OverlayPreviewPaint &paint, const int left,
       const int box_h = std::max(height, 1);
       const auto plan = preview_text_plan(paint.text_bound, op.text, box_w);
       if (plan.clipped) fl_push_clip(op_left, op_top, box_w, box_h);
-      fl_draw(plan.text.c_str(), op_left, op_top, box_w, box_h,
-              FL_ALIGN_INSIDE | FL_ALIGN_CENTER);
+      fl_draw(plan.text.c_str(), op_left, op_top, box_w, box_h, FL_ALIGN_INSIDE | FL_ALIGN_CENTER);
       if (plan.clipped) fl_pop_clip();
       break;
     }

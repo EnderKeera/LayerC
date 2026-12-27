@@ -31,16 +31,14 @@ public:
   // Launches layerw.exe suspended, binds Job limits, validates package path
   // and session, resumes, and completes the nonce hello. Remains
   // kill-on-close: terminate() or the Job handle teardown ends the helper.
-  [[nodiscard]] bool launch(HWND window, const std::atomic_bool &stopping,
-                            std::string &error);
+  [[nodiscard]] bool launch(HWND window, const std::atomic_bool &stopping, std::string &error);
   void terminate(DWORD exit_code) noexcept;
   void close() noexcept;
   [[nodiscard]] HANDLE pipe() const noexcept;
   [[nodiscard]] DWORD process_id() const noexcept;
 
 private:
-  [[nodiscard]] bool connect_and_authenticate(std::string_view nonce,
-                                              std::string &error);
+  [[nodiscard]] bool connect_and_authenticate(std::string_view nonce, std::string &error);
 
   mutable std::mutex mutex_;
   platform::BoundedHelper child_;
@@ -61,26 +59,24 @@ public:
   [[nodiscard]] VisualCaptureSnapshot snapshot() const;
   // Runs until stop, pipe failure, or protocol error. Publishes only
   // accepted (non-duplicate) snapshots.
-  void run(HANDLE pipe, const std::atomic_bool &stopping,
-           std::atomic_uint64_t &last_progress_ms, HANDLE snapshot_event,
-           std::string &error);
+  void run(HANDLE pipe, const std::atomic_bool &stopping, std::atomic_uint64_t &last_progress_ms,
+           HANDLE snapshot_event, std::string &error);
 
 private:
   // Returns false on pipe/protocol failure (error is filled).
-  [[nodiscard]] bool exchange_configuration(
-      HANDLE pipe, std::uint64_t &applied_revision,
-      std::atomic_uint64_t &last_progress_ms, std::string &error);
+  [[nodiscard]] bool exchange_configuration(HANDLE pipe, std::uint64_t &applied_revision,
+                                            std::atomic_uint64_t &last_progress_ms,
+                                            std::string &error);
   [[nodiscard]] bool poll_snapshot(HANDLE pipe, std::uint64_t &packet_sequence,
-                                   std::atomic_uint64_t &last_progress_ms,
-                                   HANDLE snapshot_event, std::string &error);
+                                   std::atomic_uint64_t &last_progress_ms, HANDLE snapshot_event,
+                                   std::string &error);
 
   mutable std::mutex mutex_;
   std::uint64_t configuration_revision_{};
   bool retry_requested_{};
   std::vector<VisualEvaluationRequest> requests_;
   std::vector<RECT> exclusions_;
-  layerc::core::CaptureQuality capture_quality_{
-      layerc::core::CaptureQuality::balanced};
+  layerc::core::CaptureQuality capture_quality_{layerc::core::CaptureQuality::balanced};
   VisualCaptureSnapshot latest_;
   IsolatedSnapshotValidator snapshot_validator_;
 };
@@ -96,8 +92,7 @@ public:
   void stop() noexcept override;
   void configure(std::vector<VisualEvaluationRequest> requests,
                  layerc::core::CaptureQuality capture_quality) override;
-  void set_excluded_screen_rects(
-      std::span<const RECT> rectangles) override;
+  void set_excluded_screen_rects(std::span<const RECT> rectangles) override;
   void maintain() override;
   void retry() override;
 

@@ -16,25 +16,20 @@ PanelGeometry panel_geometry(const Panel &panel, const std::size_t item_count) {
     const auto width = static_cast<int>(panel.bar.width);
     const auto height = static_cast<int>(panel.bar.height);
     result.size = {metrics.padding * 2 + width,
-                   metrics.padding * 2 +
-                       static_cast<int>(sizing_count) * height +
+                   metrics.padding * 2 + static_cast<int>(sizing_count) * height +
                        static_cast<int>(sizing_count - 1) * metrics.spacing};
     for (std::size_t index = 0; index < item_count; ++index) {
-      const int top = metrics.padding +
-                      static_cast<int>(index) * (height + metrics.spacing);
-      result.items.push_back(
-          {metrics.padding, top, metrics.padding + width, top + height});
+      const int top = metrics.padding + static_cast<int>(index) * (height + metrics.spacing);
+      result.items.push_back({metrics.padding, top, metrics.padding + width, top + height});
     }
     return result;
   }
 
   const auto extent = overlay_grid_extent(panel.layout, sizing_count);
   result.size = {
-      metrics.padding * 2 +
-          static_cast<int>(extent.columns) * metrics.card_item_width +
+      metrics.padding * 2 + static_cast<int>(extent.columns) * metrics.card_item_width +
           static_cast<int>(extent.columns - 1) * metrics.spacing,
-      metrics.padding * 2 +
-          static_cast<int>(extent.rows) * metrics.card_item_height +
+      metrics.padding * 2 + static_cast<int>(extent.rows) * metrics.card_item_height +
           static_cast<int>(extent.rows - 1) * metrics.spacing,
   };
   for (std::size_t index = 0; index < item_count; ++index) {
@@ -47,14 +42,12 @@ PanelGeometry panel_geometry(const Panel &panel, const std::size_t item_count) {
       column = index % extent.columns;
       row = index / extent.columns;
     }
-    const int left = metrics.padding +
-                     static_cast<int>(column) *
-                         (metrics.card_item_width + metrics.spacing);
-    const int top = metrics.padding +
-                    static_cast<int>(row) *
-                        (metrics.card_item_height + metrics.spacing);
-    result.items.push_back({left, top, left + metrics.card_item_width,
-                            top + metrics.card_item_height});
+    const int left =
+        metrics.padding + static_cast<int>(column) * (metrics.card_item_width + metrics.spacing);
+    const int top =
+        metrics.padding + static_cast<int>(row) * (metrics.card_item_height + metrics.spacing);
+    result.items.push_back(
+        {left, top, left + metrics.card_item_width, top + metrics.card_item_height});
   }
   return result;
 }
@@ -71,20 +64,17 @@ BarGeometry bar_geometry(const Panel &panel, const std::size_t item_index,
   result.corner_radius = metrics.corner_radius;
   result.fill_radius = metrics.fill_radius;
   if (!grouped) {
-    const int visible_width = std::max(
-        1, static_cast<int>(std::lround(track.width() * bounded_progress)));
-    result.outline = {track.left, track.top, track.left + visible_width,
-                      track.bottom};
+    const int visible_width =
+        std::max(1, static_cast<int>(std::lround(track.width() * bounded_progress)));
+    result.outline = {track.left, track.top, track.left + visible_width, track.bottom};
     result.fill = result.outline;
   } else {
     result.outline = track;
     const int available = std::max(0, track.width() - metrics.bar_inset * 2);
-    const int fill_width = static_cast<int>(
-        std::lround(static_cast<double>(available) * bounded_progress));
-    result.fill = {track.left + metrics.bar_inset,
-                   track.top + metrics.bar_inset,
-                   track.left + metrics.bar_inset + fill_width,
-                   track.bottom - metrics.bar_inset};
+    const int fill_width =
+        static_cast<int>(std::lround(static_cast<double>(available) * bounded_progress));
+    result.fill = {track.left + metrics.bar_inset, track.top + metrics.bar_inset,
+                   track.left + metrics.bar_inset + fill_width, track.bottom - metrics.bar_inset};
   }
   result.text = inset_panel_rect(result.outline, 0);
   result.text.left += metrics.bar_text_inset_h;

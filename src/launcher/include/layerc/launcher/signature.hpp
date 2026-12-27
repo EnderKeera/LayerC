@@ -18,13 +18,11 @@ using P256PublicKey = std::array<std::uint8_t, 2 * p256_coordinate_bytes>;
 
 // Strict DER: short-form lengths, minimal positive INTEGERs no wider than a
 // coordinate, and no trailing bytes. Anything else is rejected, not repaired.
-[[nodiscard]] std::optional<P256Signature>
-ecdsa_der_to_p1363(std::string_view der) noexcept;
+[[nodiscard]] std::optional<P256Signature> ecdsa_der_to_p1363(std::string_view der) noexcept;
 
 // Accepts the uncompressed point as 130 hex digits beginning with "04"
 // (the last 65 bytes of `openssl ec -pubout -outform DER`), either case,
 // surrounding whitespace ignored. An empty string means no key is built in.
-[[nodiscard]] std::optional<P256PublicKey>
-parse_p256_public_key_hex(std::string_view hex) noexcept;
+[[nodiscard]] std::optional<P256PublicKey> parse_p256_public_key_hex(std::string_view hex) noexcept;
 
 } // namespace layerc::launcher

@@ -13,10 +13,13 @@
 
 namespace layerc::test::uia {
 
-template <typename T> class Ref {
+template <typename T>
+class Ref {
 public:
   Ref() = default;
-  ~Ref() { if (value_) value_->Release(); }
+  ~Ref() {
+    if (value_) value_->Release();
+  }
   Ref(const Ref &) = delete;
   Ref &operator=(const Ref &) = delete;
   Ref(Ref &&other) noexcept : value_(std::exchange(other.value_, nullptr)) {}
@@ -56,21 +59,22 @@ struct String {
 struct Apartment {
   explicit Apartment(const DWORD model = COINIT_MULTITHREADED)
       : result{CoInitializeEx(nullptr, model)} {}
-  ~Apartment() { if (SUCCEEDED(result)) CoUninitialize(); }
+  ~Apartment() {
+    if (SUCCEEDED(result)) CoUninitialize();
+  }
   HRESULT result;
 };
 
 inline bool ok(const HRESULT result, const char *message) {
   if (FAILED(result))
-    std::cerr << message << ": HRESULT=" << std::hex
-              << static_cast<unsigned long>(result) << std::dec << '\n';
+    std::cerr << message << ": HRESULT=" << std::hex << static_cast<unsigned long>(result)
+              << std::dec << '\n';
   return expect(SUCCEEDED(result), message);
 }
 
 template <typename Predicate>
 bool wait_for(Predicate done, const int milliseconds = 3000) {
-  const auto deadline =
-      std::chrono::steady_clock::now() + std::chrono::milliseconds(milliseconds);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(milliseconds);
   while (std::chrono::steady_clock::now() < deadline) {
     if (done()) return true;
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -85,8 +89,7 @@ struct Client {
   Ref<IUIAutomation> automation;
   Client() {
     if (!ok(apartment.result, "initialize client MTA")) return;
-    if (!ok(CoCreateInstance(CLSID_CUIAutomation8, nullptr, CLSCTX_INPROC_SERVER,
-                             IID_IUIAutomation,
+    if (!ok(CoCreateInstance(CLSID_CUIAutomation8, nullptr, CLSCTX_INPROC_SERVER, IID_IUIAutomation,
                              reinterpret_cast<void **>(automation.put())),
             "create real IUIAutomation client"))
       return;
@@ -102,21 +105,19 @@ struct Client {
   [[nodiscard]] Ref<IUIAutomationElement> root(const HWND hwnd) {
     Ref<IUIAutomationElement> element;
     if (static_cast<bool>(automation))
-      ok(automation->ElementFromHandle(hwnd, element.put()),
-         "client finds FLTK HWND");
+      ok(automation->ElementFromHandle(hwnd, element.put()), "client finds FLTK HWND");
     return element;
   }
 };
 
-inline Ref<IUIAutomationElement> find(IUIAutomation &automation,
-                                      IUIAutomationElement &root,
+inline Ref<IUIAutomationElement> find(IUIAutomation &automation, IUIAutomationElement &root,
                                       const wchar_t *name) {
   VARIANT value{};
   value.vt = VT_BSTR;
   value.bstrVal = SysAllocString(name);
   Ref<IUIAutomationCondition> condition;
-  const auto result = automation.CreatePropertyCondition(
-      UIA_NamePropertyId, value, condition.put());
+  const auto result =
+      automation.CreatePropertyCondition(UIA_NamePropertyId, value, condition.put());
   VariantClear(&value);
   Ref<IUIAutomationElement> element;
   if (ok(result, "build name condition") && condition)
@@ -127,28 +128,24 @@ inline Ref<IUIAutomationElement> find(IUIAutomation &automation,
 }
 
 template <typename Pattern>
-inline bool pattern(IUIAutomationElement &element, const PATTERNID id,
-                    REFIID iid, Ref<Pattern> &out) {
-  return ok(element.GetCurrentPatternAs(id, iid,
-                                        reinterpret_cast<void **>(out.put())),
+inline bool pattern(IUIAutomationElement &element, const PATTERNID id, REFIID iid,
+                    Ref<Pattern> &out) {
+  return ok(element.GetCurrentPatternAs(id, iid, reinterpret_cast<void **>(out.put())),
             "read a published pattern") &&
          out;
 }
 
 template <typename Pattern>
-inline bool has_pattern(IUIAutomationElement &element, const PATTERNID id,
-                        REFIID iid) {
+inline bool has_pattern(IUIAutomationElement &element, const PATTERNID id, REFIID iid) {
   Ref<Pattern> probe;
-  return SUCCEEDED(element.GetCurrentPatternAs(
-             id, iid, reinterpret_cast<void **>(probe.put()))) &&
+  return SUCCEEDED(element.GetCurrentPatternAs(id, iid, reinterpret_cast<void **>(probe.put()))) &&
          probe;
 }
 
 [[nodiscard]] inline std::string ascii_of(const std::wstring &wide) {
   std::string text;
   text.reserve(wide.size());
-  for (const auto unit : wide)
-    text += unit < 128 ? static_cast<char>(unit) : '?';
+  for (const auto unit : wide) text += unit < 128 ? static_cast<char>(unit) : '?';
   return text;
 }
 

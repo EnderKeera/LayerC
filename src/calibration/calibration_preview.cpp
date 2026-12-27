@@ -17,8 +17,7 @@ namespace {
 
 } // namespace
 
-void CapturePreview::set_frame(
-    std::shared_ptr<const layerc::capture::CaptureFrame> frame) {
+void CapturePreview::set_frame(std::shared_ptr<const layerc::capture::CaptureFrame> frame) {
   frame_ = std::move(frame);
   pixels_.clear();
   if (frame_) {
@@ -34,30 +33,23 @@ void CapturePreview::clear_frame() {
   invalidate();
 }
 
-RECT CapturePreview::image_rect(std::uint32_t source_width,
-                                std::uint32_t source_height) const {
+RECT CapturePreview::image_rect(std::uint32_t source_width, std::uint32_t source_height) const {
   RECT client{};
-  if (window_ != nullptr)
-    GetClientRect(window_, &client);
+  if (window_ != nullptr) GetClientRect(window_, &client);
   if (source_width == 0 || source_height == 0) {
     source_width = frame_ ? frame_->width : 0;
     source_height = frame_ ? frame_->height : 0;
   }
-  if (source_width == 0 || source_height == 0)
-    return client;
+  if (source_width == 0 || source_height == 0) return client;
 
-  const double source_aspect =
-      static_cast<double>(source_width) / source_height;
-  const double client_aspect =
-      static_cast<double>(client.right) / std::max<LONG>(1, client.bottom);
+  const double source_aspect = static_cast<double>(source_width) / source_height;
+  const double client_aspect = static_cast<double>(client.right) / std::max<LONG>(1, client.bottom);
   if (client_aspect > source_aspect) {
-    const auto display_width =
-        static_cast<LONG>(std::lround(client.bottom * source_aspect));
+    const auto display_width = static_cast<LONG>(std::lround(client.bottom * source_aspect));
     const auto left = (client.right - display_width) / 2;
     return {left, 0, left + display_width, client.bottom};
   }
-  const auto display_height =
-      static_cast<LONG>(std::lround(client.right / source_aspect));
+  const auto display_height = static_cast<LONG>(std::lround(client.right / source_aspect));
   const auto top = (client.bottom - display_height) / 2;
   return {0, top, client.right, top + display_height};
 }
@@ -68,8 +60,7 @@ void CapturePreview::begin_drag(const POINT point) noexcept {
 }
 
 void CapturePreview::invalidate(const bool erase) const noexcept {
-  if (window_ != nullptr)
-    InvalidateRect(window_, nullptr, erase ? TRUE : FALSE);
+  if (window_ != nullptr) InvalidateRect(window_, nullptr, erase ? TRUE : FALSE);
 }
 
 void MaskEditor::begin(layerc::core::TemplateImage &image) {
@@ -86,8 +77,7 @@ void MaskEditor::finish() noexcept {
 }
 
 void MaskEditor::refresh(const layerc::core::TemplateImage &image) {
-  if (!editing_)
-    return;
+  if (!editing_) return;
   pixels_.resize(image.pixels.size());
   for (std::uint32_t y = 0; y < image.height; ++y) {
     for (std::uint32_t x = 0; x < image.width; ++x) {
@@ -105,9 +95,8 @@ void MaskEditor::refresh(const layerc::core::TemplateImage &image) {
 
 bool MaskEditor::update(layerc::core::TemplateImage &image, const POINT point,
                         const RECT image_bounds, const bool opaque) {
-  if (!editing_ || point.x < image_bounds.left ||
-      point.x >= image_bounds.right || point.y < image_bounds.top ||
-      point.y >= image_bounds.bottom)
+  if (!editing_ || point.x < image_bounds.left || point.x >= image_bounds.right ||
+      point.y < image_bounds.top || point.y >= image_bounds.bottom)
     return false;
 
   // The shared model paints the brush; the adapter only maps the dialog point

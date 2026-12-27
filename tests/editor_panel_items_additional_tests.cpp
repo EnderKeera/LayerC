@@ -27,7 +27,9 @@ void sync_and_typed_removal() {
   auto profile = base();
   profile.panels.front().cooldown_ids.clear();
   profile.panels.front().items = std::vector<OverlayItem>{
-      {.id = "counter", .content = CounterItem{.variable = "stacks", .max = std::nullopt, .display = CounterDisplay::number}}};
+      {.id = "counter",
+       .content = CounterItem{
+           .variable = "stacks", .max = std::nullopt, .display = CounterDisplay::number}}};
   sync_bar_panels(profile);
   expect(profile.panels.size() == 1 && profile.panels[0].items->size() == 2 &&
              profile.panels[0].items->front().id == "counter" &&
@@ -42,20 +44,24 @@ void sync_and_typed_removal() {
   auto other = profile.cooldowns.front();
   other.id = "other";
   profile.cooldowns.push_back(other);
-  profile.bindings.push_back({.cooldown_id = "other",
-      .chord = InputChord{{{InputDevice::keyboard, 0x13, 0}}}});
+  profile.bindings.push_back(
+      {.cooldown_id = "other", .chord = InputChord{{{InputDevice::keyboard, 0x13, 0}}}});
   AutomationProfile graph;
   graph.profile_id = profile.id;
-  graph.variables.push_back({.id = "stacks", .type = AutomationValueType::integer,
-                            .default_value = AutomationValue(std::int64_t{3})});
+  graph.variables.push_back({.id = "stacks",
+                             .type = AutomationValueType::integer,
+                             .default_value = AutomationValue(std::int64_t{3})});
   ProfileDocument document;
   document.start_draft(profile, DraftOrigin::fresh, {}, graph);
   const auto error = document.remove_cooldown("ability");
   if (!expect(!error, error ? error->message : "typed cooldown removal succeeds")) return;
   expect(document.profile().panels.front().items->front().id == "counter" &&
-             std::ranges::none_of(*document.profile().panels.front().items, [](const auto &item) {
-               return std::holds_alternative<CooldownActiveTimerItem>(item.content);
-             }), "cooldown deletion prunes both cooldown kinds but keeps unrelated typed rows");
+             std::ranges::none_of(*document.profile().panels.front().items,
+                                  [](const auto &item) {
+                                    return std::holds_alternative<CooldownActiveTimerItem>(
+                                        item.content);
+                                  }),
+         "cooldown deletion prunes both cooldown kinds but keeps unrelated typed rows");
 }
 void atomic_refusals() {
   const auto profile = base();
@@ -66,20 +72,24 @@ void atomic_refusals() {
   ProfileDocument document;
   document.open({}, std::move(loaded));
   bool called = false;
-  const auto blocked = document.edit_profile_and_automation([&](auto &, auto &) -> std::optional<std::string> {
-    called = true;
-    return {};
-  }, DocumentChangeKind::immediate);
-  expect(blocked.status == ModuleEditStatus::blocked && !called &&
-             document.profile() == profile && document.has_unreadable_module() && !document.dirty(),
+  const auto blocked = document.edit_profile_and_automation(
+      [&](auto &, auto &) -> std::optional<std::string> {
+        called = true;
+        return {};
+      },
+      DocumentChangeKind::immediate);
+  expect(blocked.status == ModuleEditStatus::blocked && !called && document.profile() == profile &&
+             document.has_unreadable_module() && !document.dirty(),
          "atomic item edits preserve unreadable automation and never invoke their mutation");
   document.start_draft(profile, DraftOrigin::fresh);
-  const auto invalid = document.edit_profile_and_automation([](auto &p, auto &a) -> std::optional<std::string> {
-    p.name = "Must not leak";
-    a.emplace();
-    a->profile_id = "different-profile";
-    return {};
-  }, DocumentChangeKind::immediate);
+  const auto invalid = document.edit_profile_and_automation(
+      [](auto &p, auto &a) -> std::optional<std::string> {
+        p.name = "Must not leak";
+        a.emplace();
+        a->profile_id = "different-profile";
+        return {};
+      },
+      DocumentChangeKind::immediate);
   expect(invalid.status == ModuleEditStatus::invalid && document.profile() == profile &&
              !document.automation() && !document.dirty() && !document.can_undo(),
          "invalid combined candidates change neither value nor history");
@@ -94,8 +104,9 @@ void preset_collisions() {
   auto profile = base();
   AutomationProfile initial;
   initial.profile_id = profile.id;
-  initial.variables.push_back({.id = "ability-active", .type = AutomationValueType::integer,
-                              .default_value = AutomationValue(std::int64_t{1})});
+  initial.variables.push_back({.id = "ability-active",
+                               .type = AutomationValueType::integer,
+                               .default_value = AutomationValue(std::int64_t{1})});
   AutomationAction action;
   action.kind = AutomationActionKind::create_timer;
   action.target = "reserved";
@@ -107,7 +118,8 @@ void preset_collisions() {
   initial.automations.push_back({.id = "ability-timer", .name = "Keep unchanged", .rules = {rule}});
   std::optional<AutomationProfile> graph = initial;
   const auto next = ids();
-  const auto result = add_automation_timer_preset(profile, graph, 0, "ability", Milliseconds{50}, {}, next);
+  const auto result =
+      add_automation_timer_preset(profile, graph, 0, "ability", Milliseconds{50}, {}, next);
   const auto *added = std::get_if<TimerPresetResult>(&result);
   if (!expect(added != nullptr, "50 ms timer preset is accepted at the exact lower bound")) return;
   expect(added->timer_id != "ability-active" && added->automation_id != "ability-timer" &&
@@ -137,8 +149,8 @@ GameProfile typed_grouped_profile() {
   second.id = "other";
   second.name = "Other";
   profile.cooldowns.push_back(second);
-  profile.bindings.push_back({.cooldown_id = "other",
-      .chord = InputChord{{{InputDevice::keyboard, 0x13, 0}}}});
+  profile.bindings.push_back(
+      {.cooldown_id = "other", .chord = InputChord{{{InputDevice::keyboard, 0x13, 0}}}});
   OverlayItem first;
   first.id = "row-a";
   first.content = CooldownItem{"ability"};
@@ -162,16 +174,13 @@ void typed_split_contracts() {
   expect(can_split_grouped_bar(profile.panels.front()),
          "an all-cooldown typed bar can split despite a stale legacy vector");
   const auto first = split_grouped_bars(profile, 240);
-  expect(first == 0U && profile.panels.size() == 2 &&
-             profile.panels[0].items && *profile.panels[0].items ==
-                 std::vector<OverlayItem>{first_item} &&
-             profile.panels[1].items && *profile.panels[1].items ==
-                 std::vector<OverlayItem>{second_item} &&
-             profile.panels[0].cooldown_ids.empty() &&
-             profile.panels[1].cooldown_ids.empty(),
+  expect(first == 0U && profile.panels.size() == 2 && profile.panels[0].items &&
+             *profile.panels[0].items == std::vector<OverlayItem>{first_item} &&
+             profile.panels[1].items &&
+             *profile.panels[1].items == std::vector<OverlayItem>{second_item} &&
+             profile.panels[0].cooldown_ids.empty() && profile.panels[1].cooldown_ids.empty(),
          "typed split preserves every item, clears the legacy vector");
-  expect(profile.panels[0].id == "main-ability" &&
-             profile.panels[1].id == "main-other" &&
+  expect(profile.panels[0].id == "main-ability" && profile.panels[1].id == "main-other" &&
              std::abs(profile.panels[0].anchor_y - 0.70) < 1e-9 &&
              std::abs(profile.panels[1].anchor_y - 0.80) < 1e-9 &&
              profile.panels[0].bar.height == 18,
@@ -180,8 +189,7 @@ void typed_split_contracts() {
   auto duplicated = typed_grouped_profile();
   duplicated.panels.front().items->at(1).content = CooldownItem{"ability"};
   expect(can_split_grouped_bar(duplicated.panels.front()) &&
-             split_grouped_bars(duplicated, 240) == 0U &&
-             duplicated.panels.size() == 2 &&
+             split_grouped_bars(duplicated, 240) == 0U && duplicated.panels.size() == 2 &&
              duplicated.panels[0].id == "main-ability" &&
              duplicated.panels[1].id == "main-ability-2",
          "duplicate typed cooldown sources split with unique panel ids");
@@ -190,16 +198,15 @@ void typed_split_contracts() {
   mixed.panels.front().items->at(1).content =
       CounterItem{.variable = "stacks", .max = std::nullopt, .display = CounterDisplay::number};
   const auto mixed_before = mixed;
-  expect(!can_split_grouped_bar(mixed.panels.front()) &&
-             !split_grouped_bars(mixed, 240) && mixed == mixed_before,
+  expect(!can_split_grouped_bar(mixed.panels.front()) && !split_grouped_bars(mixed, 240) &&
+             mixed == mixed_before,
          "a mixed typed panel is left untouched");
   auto opaque = typed_grouped_profile();
-  opaque.panels.front().items->at(1).content =
-      OpaqueOverlayItem{json::Value(json::Value::Object{
-          {"kind", json::Value(std::string("future-kind"))}})};
+  opaque.panels.front().items->at(1).content = OpaqueOverlayItem{
+      json::Value(json::Value::Object{{"kind", json::Value(std::string("future-kind"))}})};
   const auto opaque_before = opaque;
-  expect(!can_split_grouped_bar(opaque.panels.front()) &&
-             !split_grouped_bars(opaque, 240) && opaque == opaque_before,
+  expect(!can_split_grouped_bar(opaque.panels.front()) && !split_grouped_bars(opaque, 240) &&
+             opaque == opaque_before,
          "an opaque typed panel is left untouched");
   auto single = typed_grouped_profile();
   single.panels.front().items->pop_back();
@@ -207,13 +214,11 @@ void typed_split_contracts() {
          "a single typed cooldown item cannot split");
   auto card = typed_grouped_profile();
   card.panels.front().style = PanelStyle::card;
-  expect(!can_split_grouped_bar(card.panels.front()),
-         "a typed card panel cannot split");
+  expect(!can_split_grouped_bar(card.panels.front()), "a typed card panel cannot split");
   // Legacy panels keep the existing predicate behavior.
   auto legacy = base();
   legacy.panels.front().cooldown_ids.push_back("stale-copy");
-  expect(can_split_grouped_bar(legacy.panels.front()),
-         "a grouped legacy bar can split");
+  expect(can_split_grouped_bar(legacy.panels.front()), "a grouped legacy bar can split");
 }
 
 void typed_split_history_contracts() {
@@ -228,11 +233,11 @@ void typed_split_history_contracts() {
         return std::string("refused by test");
       },
       DocumentChangeKind::immediate);
-  expect(refused.status == ModuleEditStatus::refused &&
-             document.profile() == before && !document.can_undo(),
+  expect(refused.status == ModuleEditStatus::refused && document.profile() == before &&
+             !document.can_undo(),
          "a refused split changes neither the profile nor history");
   const CompanionProfile companion{.profile_id = before.id,
-                                    .slots = {{.slot_index = 0, .panel_id = "main"}}};
+                                   .slots = {{.slot_index = 0, .panel_id = "main"}}};
   expect(!validate_companion_profile(companion, before),
          "the companion module is valid for the grouped profile");
   const auto blocked = document.edit_profile_and_automation(
@@ -252,8 +257,7 @@ void typed_split_history_contracts() {
         return {};
       },
       DocumentChangeKind::immediate);
-  expect(applied.accepted() && document.profile().panels.size() == 2 &&
-             document.can_undo(),
+  expect(applied.accepted() && document.profile().panels.size() == 2 && document.can_undo(),
          "an accepted typed split is one edit");
   expect(document.undo() && document.profile() == before,
          "one Undo restores the grouped typed panel");

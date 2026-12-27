@@ -41,10 +41,10 @@ using layerc::daemon::InputSelection;
 EvdevDeviceBits keyboard_bits() {
   EvdevDeviceBits bits;
   bits.name = "Synthetic keyboard";
-  for (const unsigned key : {KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H,
-                             KEY_I, KEY_J, KEY_K, KEY_L, KEY_M, KEY_N, KEY_O, KEY_P,
-                             KEY_Q, KEY_R, KEY_S, KEY_T, KEY_U, KEY_V, KEY_W, KEY_X,
-                             KEY_Y, KEY_Z, KEY_SPACE, KEY_ENTER})
+  for (const unsigned key :
+       {KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G,     KEY_H,    KEY_I, KEY_J,
+        KEY_K, KEY_L, KEY_M, KEY_N, KEY_O, KEY_P, KEY_Q,     KEY_R,    KEY_S, KEY_T,
+        KEY_U, KEY_V, KEY_W, KEY_X, KEY_Y, KEY_Z, KEY_SPACE, KEY_ENTER})
     bits.keys.set(key);
   return bits;
 }
@@ -66,8 +66,8 @@ public:
   bool passive_flags{true};
   int probe(const int fd, const std::filesystem::path &path, EvdevDeviceBits &bits) override {
     const int flags = ::fcntl(fd, F_GETFL);
-    passive_flags = passive_flags && (flags & O_ACCMODE) == O_RDONLY &&
-                    (flags & O_NONBLOCK) != 0 && (::fcntl(fd, F_GETFD) & FD_CLOEXEC) != 0;
+    passive_flags = passive_flags && (flags & O_ACCMODE) == O_RDONLY && (flags & O_NONBLOCK) != 0 &&
+                    (::fcntl(fd, F_GETFD) & FD_CLOEXEC) != 0;
     const auto found = entries.find(path.filename().string());
     if (found == entries.end()) return ENOTTY;
     bits = found->second.bits;
@@ -122,7 +122,10 @@ struct Fixture {
 
   Fixture() { std::filesystem::create_directories(devices); }
   ~Fixture() {
-    for (const auto &[name, fd] : writers) { (void)name; ::close(fd); }
+    for (const auto &[name, fd] : writers) {
+      (void)name;
+      ::close(fd);
+    }
   }
   [[nodiscard]] InputOptions options(InputSelection selection = InputSelection::evdev) const {
     return {.selection = selection, .device_dir = devices, .backend = backend};
@@ -167,7 +170,8 @@ struct Engine {
 
   [[nodiscard]] bool start(Fixture &fixture, const InputOptions &options) {
     const auto roots = layerc::platform::profile_store_roots();
-    if (!expect(layerc::platform::ensure_profile_store_roots(roots), "isolated store")) return false;
+    if (!expect(layerc::platform::ensure_profile_store_roots(roots), "isolated store"))
+      return false;
     auto profile = fixture_profile();
     if (!expect(profile.has_value(), "fixture profile parses")) return false;
     stored = {roots.config_profiles / "evdev.json", std::move(*profile)};
@@ -177,8 +181,8 @@ struct Engine {
     route.attach(fixture.loop);
     route.configure(options);
     // No X display in this fixture: the route boundary supplies evdev only when opted in.
-    sources = layerc::daemon::select_input_sources(route.enabled() ? &route : nullptr,
-                                                   nullptr, false);
+    sources =
+        layerc::daemon::select_input_sources(route.enabled() ? &route : nullptr, nullptr, false);
     service.use_sources(sources);
     return expect(registry.session_count() == 1 &&
                       demand.required(layerc::runtime::Capability::input),
@@ -188,7 +192,8 @@ struct Engine {
   [[nodiscard]] bool selected() const { return !sources.empty() && sources.front() == &route; }
   [[nodiscard]] std::vector<std::string> tokens() const {
     return layerc::daemon::input_route_status(route, nullptr, false,
-        layerc::daemon::needed_devices(registry.sessions())).evdev_reasons;
+                                              layerc::daemon::needed_devices(registry.sessions()))
+        .evdev_reasons;
   }
 };
 
@@ -199,12 +204,10 @@ void test_opt_out_never_opens() {
   if (!engine.start(fixture, fixture.options(InputSelection::automatic))) return;
   const auto result = engine.service.reconcile(engine.demand);
   expect(!ok(result), "without the opt-in and without X there is no input source");
-  expect(!engine.selected() && !engine.route.attached() &&
-             engine.service.resources().handles == 0,
+  expect(!engine.selected() && !engine.route.attached() && engine.service.resources().handles == 0,
          "no device is opened without the opt-in");
   expect(!fixture.loop.poll_once(0).fd, "no descriptor was registered");
-  expect(engine.sources.empty() && !engine.route.enabled(),
-         "the route reports no opt-in");
+  expect(engine.sources.empty() && !engine.route.enabled(), "the route reports no opt-in");
 }
 
 void test_opted_in_stream_and_hotplug() {
@@ -261,8 +264,7 @@ void test_permission_denied_reason() {
   Engine engine;
   if (!engine.start(fixture, fixture.options())) return;
   const auto result = engine.service.reconcile(engine.demand);
-  expect(!ok(result) && !engine.route.attached() &&
-             engine.service.resources().handles == 0,
+  expect(!ok(result) && !engine.route.attached() && engine.service.resources().handles == 0,
          "a route that can read no device is released, not kept open");
   expect(engine.selected() && !engine.route.attached() &&
              engine.tokens() == std::vector<std::string>{"evdev_permission_denied"},
@@ -328,5 +330,4 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(test_opt_out_never_opens),
                  LAYERC_TEST_CASE(test_opted_in_stream_and_hotplug),
                  LAYERC_TEST_CASE(test_permission_denied_reason),
                  LAYERC_TEST_CASE(test_missing_class_reasons),
-                 LAYERC_TEST_CASE(test_keymap_replacement),
-                 LAYERC_TEST_CASE(test_reason_tokens))
+                 LAYERC_TEST_CASE(test_keymap_replacement), LAYERC_TEST_CASE(test_reason_tokens))

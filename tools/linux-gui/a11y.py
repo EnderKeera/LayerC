@@ -4,6 +4,7 @@
 Runs out of process so an absent or wedged accessibility bus cannot stall the
 bridge. Reports `available: false` with a reason instead of guessing.
 """
+
 import json
 import os
 import sys
@@ -13,7 +14,12 @@ MAX_NODES = 400
 MAX_DEPTH = 8
 MAX_TEXT = 400
 # Multi-line views whose full text the walkthrough verifies.
-LONG_TEXT = ("Advanced automation JSON", "Runtime diagnostics", "Simulator state", "Options — LayerE")
+LONG_TEXT = (
+    "Advanced automation JSON",
+    "Runtime diagnostics",
+    "Simulator state",
+    "Options — LayerE",
+)
 
 BRIDGE_ACTIVE = "Accessibility: AT-SPI bridge active"
 FAULT_LINES = ("Accessibility:", "Accessibility unavailable:")
@@ -26,20 +32,25 @@ def accessibility_fault(labels):
     so no line at all is the normal case. This is not evidence for the bridge:
     a broken one could not export its own fault. The exported tree is.
     """
-    return next((text for text in labels
-                 if text.startswith(FAULT_LINES) and text != BRIDGE_ACTIVE), None)
+    return next(
+        (text for text in labels if text.startswith(FAULT_LINES) and text != BRIDGE_ACTIVE), None
+    )
 
 
 def describe_one(node):
     import pyatspi  # noqa: PLC0415 -- imported only after the bus check
+
     states = node.getState()
-    item = {"role": node.getRoleName(), "name": node.name,
-            "focused": states.contains(pyatspi.STATE_FOCUSED),
-            "selected": states.contains(pyatspi.STATE_SELECTED),
-            "enabled": states.contains(pyatspi.STATE_ENABLED),
-            "showing": states.contains(pyatspi.STATE_SHOWING),
-            "active": states.contains(pyatspi.STATE_ACTIVE),
-            "modal": states.contains(pyatspi.STATE_MODAL)}
+    item = {
+        "role": node.getRoleName(),
+        "name": node.name,
+        "focused": states.contains(pyatspi.STATE_FOCUSED),
+        "selected": states.contains(pyatspi.STATE_SELECTED),
+        "enabled": states.contains(pyatspi.STATE_ENABLED),
+        "showing": states.contains(pyatspi.STATE_SHOWING),
+        "active": states.contains(pyatspi.STATE_ACTIVE),
+        "modal": states.contains(pyatspi.STATE_MODAL),
+    }
     if states.contains(pyatspi.STATE_CHECKED):
         item["checked"] = True
     try:
@@ -108,8 +119,15 @@ def main():
     names = [app.name for app in apps if app is not None]
     editor = next((app for app in apps if app is not None and "layere" in app.name.lower()), None)
     if editor is None:
-        print(json.dumps({"available": False, "applications": names,
-                          "reason": "LayerE exposes no accessibility tree on this bus"}))
+        print(
+            json.dumps(
+                {
+                    "available": False,
+                    "applications": names,
+                    "reason": "LayerE exposes no accessibility tree on this bus",
+                }
+            )
+        )
         return 0
     tree = describe(editor, 0, [MAX_NODES])
     print(json.dumps({"available": True, "applications": names, "tree": tree}))

@@ -83,8 +83,10 @@ public:
   void set(StatusKind kind, const char *word) {
     kind_ = kind;
     label(word);
-    if (word) show();
-    else hide();
+    if (word)
+      show();
+    else
+      hide();
   }
 
   [[nodiscard]] int preferred_width() const {
@@ -94,11 +96,14 @@ public:
 
   [[nodiscard]] std::span<const PaintedText> painted_text() const noexcept override {
     // The connection or worker can change state without another Apply.
-    static constexpr std::array inks{
-        PaintedText{FixedInk::yes, PaintedGround::beneath, PaintedPurpose::diagnostics_status, false},
-        PaintedText{FixedInk::no, PaintedGround::beneath, PaintedPurpose::diagnostics_status, false},
-        PaintedText{FixedInk::warning, PaintedGround::beneath, PaintedPurpose::diagnostics_status, false},
-        PaintedText{FixedInk::accent_2, PaintedGround::beneath, PaintedPurpose::diagnostics_status, false}};
+    static constexpr std::array inks{PaintedText{FixedInk::yes, PaintedGround::beneath,
+                                                 PaintedPurpose::diagnostics_status, false},
+                                     PaintedText{FixedInk::no, PaintedGround::beneath,
+                                                 PaintedPurpose::diagnostics_status, false},
+                                     PaintedText{FixedInk::warning, PaintedGround::beneath,
+                                                 PaintedPurpose::diagnostics_status, false},
+                                     PaintedText{FixedInk::accent_2, PaintedGround::beneath,
+                                                 PaintedPurpose::diagnostics_status, false}};
     return inks;
   }
 
@@ -125,9 +130,10 @@ public:
   }
 
   [[nodiscard]] std::span<const PaintedText> painted_text() const noexcept override {
-    static constexpr std::array inks{
-        PaintedText{FixedInk::secondary, PaintedGround::own_fill, PaintedPurpose::diagnostics_empty_title, false},
-        PaintedText{FixedInk::subtext, PaintedGround::own_fill, PaintedPurpose::diagnostics_empty_hint, false}};
+    static constexpr std::array inks{PaintedText{FixedInk::secondary, PaintedGround::own_fill,
+                                                 PaintedPurpose::diagnostics_empty_title, false},
+                                     PaintedText{FixedInk::subtext, PaintedGround::own_fill,
+                                                 PaintedPurpose::diagnostics_empty_hint, false}};
     return inks;
   }
 
@@ -149,8 +155,8 @@ private:
     fl_color(kit::fl_of(tokens.secondary));
     fl_draw(empty_title, x() + padding, top, width, title_height, align, nullptr, 0);
     fl_color(kit::fl_of(tokens.subtext));
-    fl_draw(empty_hint, x() + padding, top + title_height + padding / 2,
-            width, hint_height, align, nullptr, 0);
+    fl_draw(empty_hint, x() + padding, top + title_height + padding / 2, width, hint_height, align,
+            nullptr, 0);
     if (Fl::focus() == this && visible_focus() && Fl::visible_focus())
       draw_editor_focus(x(), y(), w(), h());
   }
@@ -189,13 +195,15 @@ public:
     if (!copy_text.empty()) {
       auto &copy = *new Fl_Button(0, 0, 0, control, "&Copy details");
       buttons_->leading(copy);
-      copy.callback([](Fl_Widget *widget, void *data) {
-        auto &self = *static_cast<TextDialog *>(data);
-        const auto &details = self.copy_text_;
-        Fl::copy(details.c_str(), static_cast<int>(details.size()), 1);
-        self.copied_ = true;
-        widget->window()->hide();
-      }, this);
+      copy.callback(
+          [](Fl_Widget *widget, void *data) {
+            auto &self = *static_cast<TextDialog *>(data);
+            const auto &details = self.copy_text_;
+            Fl::copy(details.c_str(), static_cast<int>(details.size()), 1);
+            self.copied_ = true;
+            widget->window()->hide();
+          },
+          this);
     }
     auto &close = *new Fl_Button(0, 0, 0, control, "Close");
     buttons_->action(close);
@@ -229,7 +237,8 @@ public:
   void resize(int x, int y, int width, int height) override {
     if (fitting_ || !shown() || (w() == width && h() == height))
       Fl_Double_Window::resize(x, y, width, height);
-    else fit(work_area(*this), x, y, width, height);
+    else
+      fit(work_area(*this), x, y, width, height);
   }
 
   [[nodiscard]] bool copied() const noexcept { return copied_; }
@@ -254,13 +263,16 @@ private:
     const int control = metric(Metric::control_height);
     const int chrome = 2 * margin + gap + control;
     const int max_width = std::max(2 * margin + 1, work.width - 2 * work.side);
-    const int min_width = std::min(max_width, 2 * margin + std::max(buttons_->width(),
-        kit::text_width(label()) + metric(Metric::button_text_pad)));
+    const int min_width = std::min(
+        max_width, 2 * margin + std::max(buttons_->width(), kit::text_width(label()) +
+                                                                metric(Metric::button_text_pad)));
     const int width = std::clamp(requested_width, min_width, max_width);
     const int max_height = std::max(chrome + 1, work.height - work.top - work.side);
     output_->textsize(kit::body());
-    const int min_height = std::min(max_height, chrome + std::max(control, text_height(max_width - 2 * margin)));
-    const int height = std::clamp(requested_height > 0 ? requested_height : chrome + text_height(width - 2 * margin),
+    const int min_height =
+        std::min(max_height, chrome + std::max(control, text_height(max_width - 2 * margin)));
+    const int height = std::clamp(requested_height > 0 ? requested_height
+                                                       : chrome + text_height(width - 2 * margin),
                                   min_height, max_height);
     if (!requested_height) {
       x -= width / 2;
@@ -268,9 +280,10 @@ private:
     }
     const int left = work.x + work.side, top = work.y + work.top;
     size_range(min_width, min_height, max_width, max_height);
-    Fl_Double_Window::resize(std::clamp(x, left, std::max(left, work.x + work.width - width - work.side)),
-                             std::clamp(y, top, std::max(top, work.y + work.height - height - work.side)),
-                             width, height);
+    Fl_Double_Window::resize(
+        std::clamp(x, left, std::max(left, work.x + work.width - width - work.side)),
+        std::clamp(y, top, std::max(top, work.y + work.height - height - work.side)), width,
+        height);
     output_->resize(margin, margin, width - 2 * margin, height - chrome);
     buttons_->resize(margin, height - margin - control, width - 2 * margin, control);
     redraw();
@@ -306,10 +319,12 @@ public:
     scroll_->scrollbar.hide();
     scroll_->hscrollbar.hide();
     content_ = new Fl_Group(0, 0, 0, 0);
-    intro_ = new DiagnosticLabel("LayerD’s health and a one-time snapshot. Nothing is kept after this window closes.",
-                                FixedInk::subtext, PaintedPurpose::diagnostics_intro);
+    intro_ = new DiagnosticLabel(
+        "LayerD’s health and a one-time snapshot. Nothing is kept after this window closes.",
+        FixedInk::subtext, PaintedPurpose::diagnostics_intro);
     for (auto &row : rows_) {
-      row.label = new DiagnosticLabel(nullptr, FixedInk::secondary, PaintedPurpose::diagnostics_label);
+      row.label =
+          new DiagnosticLabel(nullptr, FixedInk::secondary, PaintedPurpose::diagnostics_label);
       row.status = new StatusWord;
       row.value = new DiagnosticValue;
     }
@@ -338,18 +353,21 @@ public:
 
     buttons_ = new kit::ButtonRow;
     auto *refresh = new Fl_Button(0, 0, 0, control, "&Refresh snapshot");
-    refresh->callback([](Fl_Widget *, void *data) { static_cast<DiagnosticsWindow *>(data)->refresh(); },
-                      &owner);
+    refresh->callback(
+        [](Fl_Widget *, void *data) { static_cast<DiagnosticsWindow *>(data)->refresh(); }, &owner);
     buttons_->leading(*refresh);
     retry_ = new Fl_Button(0, 0, 0, control, "Retry &visual");
-    retry_->callback([](Fl_Widget *, void *data) { static_cast<DiagnosticsWindow *>(data)->retry_visual(); },
-                     &owner);
+    retry_->callback(
+        [](Fl_Widget *, void *data) { static_cast<DiagnosticsWindow *>(data)->retry_visual(); },
+        &owner);
     buttons_->leading(*retry_);
     copy_ = new Fl_Button(0, 0, 0, control, "&Copy raw JSON");
-    copy_->callback([](Fl_Widget *, void *data) {
-      const auto &json = static_cast<DiagnosticsWindow *>(data)->raw_json();
-      if (!json.empty()) Fl::copy(json.data(), static_cast<int>(json.size()), 1);
-    }, &owner);
+    copy_->callback(
+        [](Fl_Widget *, void *data) {
+          const auto &json = static_cast<DiagnosticsWindow *>(data)->raw_json();
+          if (!json.empty()) Fl::copy(json.data(), static_cast<int>(json.size()), 1);
+        },
+        &owner);
     buttons_->leading(*copy_);
     close_ = new Fl_Button(0, 0, 0, control, "Close");
     buttons_->action(*close_);
@@ -358,12 +376,15 @@ public:
 
     primary_button(*close_);
     dialog_actions(*close_, *close_);
-    const auto close = +[](Fl_Widget *, void *data) { static_cast<DiagnosticsWindow *>(data)->hide(); };
+    const auto close =
+        +[](Fl_Widget *, void *data) { static_cast<DiagnosticsWindow *>(data)->hide(); };
     close_->callback(close, &owner);
     callback(close, &owner);
     resizable(scroll_);
     set_non_modal();
-    metrics_ = kit::subscribe_metrics_changed([this] { if (shown()) refit(); });
+    metrics_ = kit::subscribe_metrics_changed([this] {
+      if (shown()) refit();
+    });
     Fl::add_check(check_area, this);
   }
 
@@ -383,8 +404,8 @@ public:
     close_->take_focus();
   }
 
-  void update(const RuntimeDiagnosticsView &view, const std::string &snapshot,
-              bool can_retry, bool select_summary) {
+  void update(const RuntimeDiagnosticsView &view, const std::string &snapshot, bool can_retry,
+              bool select_summary) {
     for (std::size_t i = 0; i < rows_.size(); ++i) {
       auto &row = rows_[i];
       const auto &data = view.summary[i];
@@ -394,12 +415,17 @@ public:
       row.value->unavailable(data.unavailable);
     }
     if (snapshot.empty() || select_summary) summary_->setonly();
-    for (auto *button : {static_cast<Fl_Button *>(summary_), static_cast<Fl_Button *>(raw_), copy_}) {
-      if (snapshot.empty()) button->deactivate();
-      else button->activate();
+    for (auto *button :
+         {static_cast<Fl_Button *>(summary_), static_cast<Fl_Button *>(raw_), copy_}) {
+      if (snapshot.empty())
+        button->deactivate();
+      else
+        button->activate();
     }
-    if (can_retry) retry_->show();
-    else retry_->hide();
+    if (can_retry)
+      retry_->show();
+    else
+      retry_->hide();
     empty_ = snapshot.empty();
     summary_text_ = join_details(view);
     raw_text_ = !empty_ ? core::json::format(snapshot) : std::string{};
@@ -460,7 +486,9 @@ private:
       const int value_space = std::min(label_width, kit::text_width(row.value->label()));
       const bool beside = status_width == 0 || status_width + gap + value_space <= value_width;
       const int inset = beside && status_width != 0 ? status_width + gap : 0;
-      const int word_height = row.status->label() ? kit::wrapped_height(row.status->label(), std::max(1, value_width)) : 0;
+      const int word_height =
+          row.status->label() ? kit::wrapped_height(row.status->label(), std::max(1, value_width))
+                              : 0;
       const int value_height = kit::wrapped_height(row.value->label(), value_width - inset);
       const int label_height = kit::wrapped_height(row.label->label(), label_width);
       put(*row.label, x, label_width, label_height);
@@ -507,7 +535,8 @@ private:
     const int form_min = std::max(metric(Metric::diagnostics_label) + gap + value_min,
                                   radio_width(*summary_) + gap + radio_width(*raw_));
     const int width_cap = std::max(1, work.width - 2 * work.side);
-    const int width_min = std::min(width_cap, 2 * padding + std::max(buttons_->width(), form_min + track));
+    const int width_min =
+        std::min(width_cap, 2 * padding + std::max(buttons_->width(), form_min + track));
     const int width = std::clamp(requested_width, width_min, width_cap);
     const int height_cap = std::max(chrome + 1, work.height - work.top - work.side);
     const int height_min = std::min(height_cap, chrome + metric(Metric::row_pitch) + details_min);
@@ -526,16 +555,18 @@ private:
     const int room = std::max(0, view_height - (horizontal ? track : 0) - natural);
     const int left = work.x + work.side, top = work.y + work.top;
     size_range(width_min, height_min);
-    Fl_Double_Window::resize(std::clamp(x, left, std::max(left, work.x + work.width - width - work.side)),
-                             std::clamp(y, top, std::max(top, work.y + work.height - height - work.side)),
-                             width, height);
+    Fl_Double_Window::resize(
+        std::clamp(x, left, std::max(left, work.x + work.width - width - work.side)),
+        std::clamp(y, top, std::max(top, work.y + work.height - height - work.side)), width,
+        height);
     const int old_x = scroll_->xposition(), old_y = scroll_->yposition();
     scroll_->scroll_to(0, 0);
     scroll_->resize(padding, padding, view_width, view_height);
     content_->resize(padding, padding, form_width, natural + room);
     (void)layout_contents(padding, padding, form_width, details_min + room, true);
-    scroll_->scroll_to(std::clamp(old_x, 0, std::max(0, form_width - view_width + (vertical ? track : 0))),
-                       std::clamp(old_y, 0, std::max(0, natural + room - view_height + (horizontal ? track : 0))));
+    scroll_->scroll_to(
+        std::clamp(old_x, 0, std::max(0, form_width - view_width + (vertical ? track : 0))),
+        std::clamp(old_y, 0, std::max(0, natural + room - view_height + (horizontal ? track : 0))));
     buttons_->resize(padding, padding + view_height + gap, view_width, control);
     details_->textsize(kit::body());
     redraw();
@@ -590,15 +621,19 @@ void DiagnosticsWindow::refresh() {
   auto view = runtime_diagnostics_view(raw_json_, status.running, status.running);
   auto &last_error = view.summary.back().text;
   if (!status.running) {
-    if (raw_json_.empty()) last_error = status.summary();
-    else last_error += "\n" + status.summary();
+    if (raw_json_.empty())
+      last_error = status.summary();
+    else
+      last_error += "\n" + status.summary();
   } else if (!status.error.empty())
     last_error += "\nStatus problem: " + status.error;
   if (view.lines.size() == view.summary.size() && !raw_json_.empty())
     view.lines.push_back(last_error);
   if (!retry_outcome_.empty()) {
-    if (raw_json_.empty()) last_error += "\n" + retry_outcome_;
-    else view.lines.push_back(retry_outcome_);
+    if (raw_json_.empty())
+      last_error += "\n" + retry_outcome_;
+    else
+      view.lines.push_back(retry_outcome_);
   }
   window_->update(view, raw_json_, daemon_retry_supported() && status.running && view.retry_visual,
                   !retry_outcome_.empty());
@@ -607,8 +642,9 @@ void DiagnosticsWindow::refresh() {
 
 void DiagnosticsWindow::retry_visual() {
   const auto result = retry_();
-  retry_outcome_ = (result.state == DaemonCommandState::acknowledged
-                        ? "Visual retry: " : "Visual retry failed: ") + result.text;
+  retry_outcome_ = (result.state == DaemonCommandState::acknowledged ? "Visual retry: "
+                                                                     : "Visual retry failed: ") +
+                   result.text;
   refresh();
 }
 
@@ -627,14 +663,16 @@ bool show_about_dialog(Fl_Window &owner, const std::string &daemon_summary,
   constexpr const char *build = "debug";
 #endif
   const std::string version(layerc::core::release_name);
-  const std::string text =
-      "LayerE " + version + " — " + std::string(editor_product_line()) + "\n\n"
-      "Creates and edits cooldown overlay profiles. " + std::string(about_input_promise()) +
-      "\n\n"
-      "Source and releases: github.com/EnderKeera/LayerC";
+  const std::string text = "LayerE " + version + " — " + std::string(editor_product_line()) +
+                           "\n\n"
+                           "Creates and edits cooldown overlay profiles. " +
+                           std::string(about_input_promise()) +
+                           "\n\n"
+                           "Source and releases: github.com/EnderKeera/LayerC";
   const auto system = editor_system_details();
-  const std::string details = "LayerE " + version + " (" + build + " build), FLTK " +
-      std::to_string(Fl::api_version()) + ", display scale " +
+  const std::string details =
+      "LayerE " + version + " (" + build + " build), FLTK " + std::to_string(Fl::api_version()) +
+      ", display scale " +
       std::to_string(static_cast<int>(Fl::screen_scale(owner.screen_num()) * 100.0F + 0.5F)) +
       " %, text size " + std::to_string(current_editor_text_scale()) + " %\n" +
       (system.empty() ? "" : system + "\n") + accessibility + "\n" + daemon_summary;

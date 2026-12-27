@@ -19,8 +19,7 @@ public:
     void *data{};
 
     void invoke() const {
-      if (expect(handler != nullptr, "the fake scheduler has a callback to deliver"))
-        handler(data);
+      if (expect(handler != nullptr, "the fake scheduler has a callback to deliver")) handler(data);
     }
   };
 
@@ -32,8 +31,7 @@ public:
   void advance(Timer::Clock::duration elapsed) { now_ += elapsed; }
   [[nodiscard]] bool pending() const { return call_.handler != nullptr; }
   [[nodiscard]] bool waiting_for(std::chrono::milliseconds delay) const {
-    return pending() &&
-        std::abs(call_.delay - std::chrono::duration<double>(delay).count()) < 1e-8;
+    return pending() && std::abs(call_.delay - std::chrono::duration<double>(delay).count()) < 1e-8;
   }
   [[nodiscard]] Call take() { return std::exchange(call_, {}); }
   [[nodiscard]] Call queued() const { return call_; }
@@ -76,7 +74,8 @@ void linux_editor_steady_timeout() {
     const auto due = queue.take();
     due.invoke();
     due.invoke();
-    expect(fired == 1 && !timer.pending() && !queue.pending(), "the due callback fires exactly once");
+    expect(fired == 1 && !timer.pending() && !queue.pending(),
+           "the due callback fires exactly once");
 
     timer.start(10ms);
     const auto cancelled = queue.queued();
@@ -115,8 +114,7 @@ void steady_wake_delivers_on_monotonic_deadline() {
   expect(editor::steady_wake_armed(handler, &state), "positive delay armed an OS wake");
   expect(!Fl::has_timeout(handler, &state), "no wall-clock FLTK timeout while waiting");
   wait_until(started + 3s, [&] { return state.calls != 0; });
-  expect(state.calls == 1 && state.fired_at - started >= 64ms &&
-             state.fired_at - started <= 1080ms,
+  expect(state.calls == 1 && state.fired_at - started >= 64ms && state.fired_at - started <= 1080ms,
          "the 80 ms wake fired once within one tick early and one second late");
   expect(!editor::steady_wake_armed(handler, &state) && !Fl::has_timeout(handler, &state),
          "delivery leaves neither an OS wake nor a posted deferral");
@@ -125,7 +123,8 @@ void steady_wake_delivers_on_monotonic_deadline() {
   editor::steady_wake_remove(handler, &state);
   wait_until(Timer::Clock::now() + 250ms, [] { return false; });
   expect(state.calls == 1 && !editor::steady_wake_armed(handler, &state) &&
-             !Fl::has_timeout(handler, &state), "remove cancels a waiting OS wake");
+             !Fl::has_timeout(handler, &state),
+         "remove cancels a waiting OS wake");
 
   expect(editor::steady_wake_add(0.15, handler, &state) &&
              editor::steady_wake_add(0.05, handler, &state),
@@ -134,13 +133,16 @@ void steady_wake_delivers_on_monotonic_deadline() {
          "replacement waits outside the wall-clock queue");
   wait_until(Timer::Clock::now() + 250ms, [] { return false; });
   expect(state.calls == 2 && !editor::steady_wake_armed(handler, &state) &&
-             !Fl::has_timeout(handler, &state), "only the replacement wakes the handler");
+             !Fl::has_timeout(handler, &state),
+         "only the replacement wakes the handler");
 
   expect(editor::steady_wake_add(0.0, handler, &state), "a zero delay is accepted");
   expect(!editor::steady_wake_armed(handler, &state) && Fl::has_timeout(handler, &state) &&
-             state.calls == 2, "zero delay posts to FLTK without an OS wait");
+             state.calls == 2,
+         "zero delay posts to FLTK without an OS wait");
   Fl::wait(0.05);
-  expect(state.calls == 3 && !Fl::has_timeout(handler, &state), "zero delay runs on the next FLTK wait");
+  expect(state.calls == 3 && !Fl::has_timeout(handler, &state),
+         "zero delay runs on the next FLTK wait");
   expect(editor::steady_wake_add(0.0, handler, &state), "a zero delay is accepted again");
   editor::steady_wake_remove(handler, &state);
   Fl::wait(0.05);
@@ -162,7 +164,8 @@ void steady_timeout_default_uses_monotonic_wake() {
   const auto start = Timer::Clock::now();
   timer->start(60ms);
   expect(timer->pending() && editor::steady_wake_armed(handler, data) &&
-             !Fl::has_timeout(handler, data), "the default scheduler arms a monotonic OS wake");
+             !Fl::has_timeout(handler, data),
+         "the default scheduler arms a monotonic OS wake");
   while (fired == 0 && Timer::Clock::now() < start + 3s) Fl::wait(0.05);
   expect(fired == 1 && fired_at >= start + 60ms && !timer->pending() && idle(),
          "the default timeout fires only once at or after the steady deadline");
@@ -199,13 +202,15 @@ void linux_editor_autosave_steady_deadline() {
   queue.advance(100ms);
   queue.take().invoke();
   expect(queue.waiting_for(300ms) && layerc::test::read_file(fixture.path) == original &&
-             app.session.has_unsaved_changes(), "an early toolkit wake does not save");
+             app.session.has_unsaved_changes(),
+         "an early toolkit wake does not save");
   queue.advance(300ms);
   const auto due = queue.take();
   due.invoke();
   const auto saved = layerc::test::read_file(fixture.path);
   expect(saved && saved->find("Monotonic autosave edit") != std::string::npos &&
-             !app.session.has_unsaved_changes() && !Access::autosave_pending(app) && !queue.pending(),
+             !app.session.has_unsaved_changes() && !Access::autosave_pending(app) &&
+             !queue.pending(),
          "at 400 ms the debounced edit saves and leaves no second callback");
   due.invoke();
   expect(layerc::test::read_file(fixture.path) == saved && !queue.pending(),
@@ -228,7 +233,8 @@ void linux_editor_autosave_steady_deadline() {
   queue.advance(100ms);
   queue.take().invoke();
   expect(!Access::autosave_pending(app) && !queue.pending() &&
-             layerc::test::read_file(fixture.path) == saved, "a hidden main window cancels without saving");
+             layerc::test::read_file(fixture.path) == saved,
+         "a hidden main window cancels without saving");
 
   app.main_window()->show();
   edit_name("Explicit close autosave edit");
@@ -262,7 +268,8 @@ void linux_editor_playback_steady_deadline() {
   auto *state = find_control<Fl_Multiline_Output>(page, "Simulator state");
   auto *play = find_button(page, "Pla&y");
   if (!expect(play && state && std::string_view(state->value()).starts_with("Events: 0/1"),
-              "the playback fixture starts with an unplayed root")) return;
+              "the playback fixture starts with an unplayed root"))
+    return;
 
   const auto interval = editor::simulator_interval(1);
   play->do_callback();
@@ -270,7 +277,8 @@ void linux_editor_playback_steady_deadline() {
   queue.advance(interval / 2);
   queue.take().invoke();
   expect(std::string_view(state->value()).starts_with("Events: 0/1") &&
-             queue.waiting_for(interval - interval / 2), "an early wake does not advance playback");
+             queue.waiting_for(interval - interval / 2),
+         "an early wake does not advance playback");
   queue.advance(interval - interval / 2);
   queue.take().invoke();
   expect(std::string_view(state->value()).starts_with("Events: 1/1") &&
@@ -280,7 +288,8 @@ void linux_editor_playback_steady_deadline() {
 }
 
 void linux_editor_cooldown_group_dialog_transactions() {
-  Fixture fixture; fixture.store();
+  Fixture fixture;
+  fixture.store();
   editor::EditorSession session(fixture.path.parent_path());
   expect(!session.open(0), "open the private group fixture");
   const auto original = session.document().profile();
@@ -295,7 +304,9 @@ void linux_editor_cooldown_group_dialog_transactions() {
     return nullptr;
   };
   {
-    editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
+    editor::CooldownGroupsDialog dialog(session);
+    dialog.show();
+    Fl::check();
     auto *save_button = find_button(dialog, "&Save groups");
     auto *cancel_button = find_button(dialog, "&Cancel");
     expect(save_button && cancel_button && save_button->x() < cancel_button->x() &&
@@ -306,8 +317,11 @@ void linux_editor_cooldown_group_dialog_transactions() {
     expect(!remove_group->active() &&
                editor::accessibility::accessible_description(*remove_group) == "Add a group first.",
            "without a group, Remove group is off and says why");
-    const auto *empty_list = dynamic_cast<editor::EmptyStateList<editor::kit::ListBrowser> *>(dialog.groups);
-    const auto list_says = [&] { return editor::accessibility::accessible_description(*dialog.groups); };
+    const auto *empty_list =
+        dynamic_cast<editor::EmptyStateList<editor::kit::ListBrowser> *>(dialog.groups);
+    const auto list_says = [&] {
+      return editor::accessibility::accessible_description(*dialog.groups);
+    };
     expect(empty_list && empty_list->empty_state() &&
                std::string_view(empty_list->empty_state()->title) == "No groups" &&
                list_says() == "Press Add group to create one.",
@@ -321,9 +335,11 @@ void linux_editor_cooldown_group_dialog_transactions() {
     remove_group->do_callback();
     expect(!remove_group->active() && Fl::focus() == add_group,
            "removing the last group turns Remove group off and moves the focus to Add group");
-    expect(empty_list->empty_state() != nullptr, "removing the last group brings the empty text back");
+    expect(empty_list->empty_state() != nullptr,
+           "removing the last group brings the empty text back");
     add_group->do_callback();
-    dialog.mode->value(1); dialog.mode->do_callback();
+    dialog.mode->value(1);
+    dialog.mode->do_callback();
     dialog.duration->value("nan");
     save_button->do_callback();
     expect(dialog.shown() && !dialog.applied && session.document().profile() == original,
@@ -332,8 +348,10 @@ void linux_editor_cooldown_group_dialog_transactions() {
     expect(mark && mark->visible_r() && mark->kind() == editor::StatusKind::failure &&
                Fl::focus() == dialog.duration,
            "the refusal shows the failure mark and focuses the offending seconds field");
-    dialog.duration->value("2.5"); dialog.charges->value("3");
-    dialog.recovery->value(1); dialog.retrigger->value(1);
+    dialog.duration->value("2.5");
+    dialog.charges->value("3");
+    dialog.recovery->value(1);
+    dialog.retrigger->value(1);
     dialog.name->value("Shared charges");
     save_button->do_callback();
     expect(dialog.applied, "valid complete group edit applies");
@@ -345,13 +363,16 @@ void linux_editor_cooldown_group_dialog_transactions() {
              grouped.cooldown_groups.front().recovery == core::RecoveryMode::sequential &&
              grouped.cooldown_groups.front().retrigger == core::RetriggerPolicy::restart,
          "the group dialog edits shared timing, charges, recovery and retrigger");
-  expect(session.undo() && session.document().profile() == original &&
-             session.redo() && session.document().profile() == grouped,
+  expect(session.undo() && session.document().profile() == original && session.redo() &&
+             session.document().profile() == grouped,
          "the entire group dialog is one undoable session edit");
   {
-    editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
+    editor::CooldownGroupsDialog dialog(session);
+    dialog.show();
+    Fl::check();
     find_button(dialog, "&Add group")->do_callback();
-    dialog.mode->value(1); dialog.mode->do_callback();
+    dialog.mode->value(1);
+    dialog.mode->do_callback();
     find_button(dialog, "&Save groups")->do_callback();
     expect(dialog.shown() && !dialog.applied && session.document().profile() == grouped,
            "overlapping shared pools are refused without changing the document");
@@ -361,9 +382,12 @@ void linux_editor_cooldown_group_dialog_transactions() {
   }
   expect(!session.edit([](auto &profile) {
     profile.cooldown_groups.front().extra_fields.emplace("future", core::json::Value(true));
-  }), "add opaque group metadata to the fixture");
+  }),
+         "add opaque group metadata to the fixture");
   {
-    editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
+    editor::CooldownGroupsDialog dialog(session);
+    dialog.show();
+    Fl::check();
     dialog.name->value("Renamed group");
     find_button(dialog, "&Save groups")->do_callback();
     expect(dialog.applied &&
@@ -371,7 +395,9 @@ void linux_editor_cooldown_group_dialog_transactions() {
            "group field edits retain opaque metadata");
   }
   {
-    editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
+    editor::CooldownGroupsDialog dialog(session);
+    dialog.show();
+    Fl::check();
     find_button(dialog, "&Remove group")->do_callback();
     find_button(dialog, "&Save groups")->do_callback();
     expect(dialog.applied && session.document().profile().cooldown_groups.empty(),
@@ -379,42 +405,56 @@ void linux_editor_cooldown_group_dialog_transactions() {
   }
   {
     const auto before = session.document().profile();
-    editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
+    editor::CooldownGroupsDialog dialog(session);
+    dialog.show();
+    Fl::check();
     find_button(dialog, "&Add group")->do_callback();
-    dialog.mode->value(1); dialog.mode->do_callback();
+    dialog.mode->value(1);
+    dialog.mode->do_callback();
     dialog.duration->value("nan");
     find_button(dialog, "&Save groups")->do_callback();
     auto *mark = find_group_mark(dialog);
     expect(dialog.shown() && mark && mark->visible_r() && Fl::focus() == dialog.duration,
            "the seconds refusal is showing with its field focused");
-    dialog.mode->value(0); dialog.mode->do_callback();
+    dialog.mode->value(0);
+    dialog.mode->do_callback();
     expect(dialog.shown() && !dialog.applied && mark && !mark->visible_r(),
            "a later successful edit clears the refusal");
     find_button(dialog, "&Cancel")->do_callback();
-    expect(session.document().profile() == before, "the cleared refusal never changed the document");
+    expect(session.document().profile() == before,
+           "the cleared refusal never changed the document");
   }
   {
     const auto before = session.document().profile();
-    editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
+    editor::CooldownGroupsDialog dialog(session);
+    dialog.show();
+    Fl::check();
     find_button(dialog, "&Add group")->do_callback();
     find_button(dialog, "&Add group")->do_callback();
-    dialog.mode->value(1); dialog.mode->do_callback();
-    dialog.groups->value(1); dialog.groups->do_callback();
-    dialog.mode->value(1); dialog.mode->do_callback();
+    dialog.mode->value(1);
+    dialog.mode->do_callback();
+    dialog.groups->value(1);
+    dialog.groups->do_callback();
+    dialog.mode->value(1);
+    dialog.mode->do_callback();
     find_button(dialog, "&Save groups")->do_callback();
     auto *mark = find_group_mark(dialog);
     expect(dialog.shown() && !dialog.applied && mark && mark->visible_r() &&
                session.document().profile() == before,
-           "an overlap reported in the unselected group refuses in place without changing the document");
+           "an overlap reported in the unselected group refuses in place without changing the "
+           "document");
     expect(Fl::focus() != dialog.members.front(),
            "an error in another group does not focus this group's member field");
     find_button(dialog, "&Cancel")->do_callback();
   }
   {
-    editor::CooldownGroupsDialog dialog(session); dialog.show(); Fl::check();
+    editor::CooldownGroupsDialog dialog(session);
+    dialog.show();
+    Fl::check();
     find_button(dialog, "&Add group")->do_callback();
     dialog.name->value("@b Raid");
-    dialog.groups->value(1); dialog.groups->do_callback();
+    dialog.groups->value(1);
+    dialog.groups->do_callback();
     const char *text = dialog.groups->text(1);
     expect(text && std::string(text).starts_with("@b Raid ("),
            "the groups browser shows a leading '@' in a group name literally");
@@ -450,7 +490,9 @@ void linux_editor_export_profile_checklist() {
     return nullptr;
   };
   {
-    editor::ExportSelectionDialog dialog(entries, 1); dialog.show(); Fl::check();
+    editor::ExportSelectionDialog dialog(entries, 1);
+    dialog.show();
+    Fl::check();
     expect(dialog.profiles.size() == 3 && dialog.profiles[1]->value() &&
                !dialog.profiles[0]->value(),
            "the export checklist defaults to the selected saved profile");
@@ -458,9 +500,11 @@ void linux_editor_export_profile_checklist() {
     auto *cancel_button = find_button(dialog, "&Cancel");
     if (!expect(export_button && cancel_button && export_button->x() < cancel_button->x() &&
                     export_button->y() == cancel_button->y(),
-                "the export footer orders Export before Cancel on one row")) return;
+                "the export footer orders Export before Cancel on one row"))
+      return;
     auto *mark = find_mark(dialog);
-    if (!expect(mark && !mark->visible_r(), "the status mark is hidden until an export refusal")) return;
+    if (!expect(mark && !mark->visible_r(), "the status mark is hidden until an export refusal"))
+      return;
     auto *select_none = find_button(dialog, "Select &none");
     if (!expect(select_none != nullptr, "the export checklist has Select none")) return;
     select_none->do_callback();
@@ -469,7 +513,8 @@ void linux_editor_export_profile_checklist() {
     expect(mark->visible_r() && mark->kind() == editor::StatusKind::failure &&
                find_label(dialog, "Select at least one saved profile.") != nullptr,
            "the refusal shows the failure mark and its reason in place");
-    dialog.profiles[0]->value(1); dialog.profiles[0]->do_callback();
+    dialog.profiles[0]->value(1);
+    dialog.profiles[0]->do_callback();
     expect(dialog.shown() && !mark->visible_r(), "checking a profile clears the refusal");
     dialog.profiles[2]->value(1);
     export_button->do_callback();
@@ -477,15 +522,19 @@ void linux_editor_export_profile_checklist() {
            "the export checklist accepts an arbitrary noncontiguous subset");
   }
   {
-    editor::ExportSelectionDialog dialog(entries, 1); dialog.show(); Fl::check();
+    editor::ExportSelectionDialog dialog(entries, 1);
+    dialog.show();
+    Fl::check();
     auto *select_none = find_button(dialog, "Select &none");
     auto *export_button = find_button(dialog, "&Export");
     auto *select_all = find_button(dialog, "Select &all");
-    if (!expect(select_none && export_button && select_all, "the export checklist has its buttons")) return;
+    if (!expect(select_none && export_button && select_all, "the export checklist has its buttons"))
+      return;
     select_none->do_callback();
     export_button->do_callback();
     auto *mark = find_mark(dialog);
-    if (!expect(dialog.shown() && mark && mark->visible_r(), "the empty export refusal is showing")) return;
+    if (!expect(dialog.shown() && mark && mark->visible_r(), "the empty export refusal is showing"))
+      return;
     select_all->do_callback();
     expect(std::ranges::all_of(dialog.profiles, [](auto *item) { return item->value(); }) &&
                !mark->visible_r(),
@@ -501,10 +550,11 @@ void linux_editor_export_profile_checklist() {
     literal[1].profile.id = "line-2";
     literal[2].profile.name = "Plain";
     literal[2].profile.id = "plain-3";
-    editor::ExportSelectionDialog dialog(literal, 0); dialog.show(); Fl::check();
+    editor::ExportSelectionDialog dialog(literal, 0);
+    dialog.show();
+    Fl::check();
     const auto at_name = editor::accessibility::accessible_name(*dialog.profiles[0]);
-    expect(at_name && *at_name == "Raid @ home & away (raid-1)" &&
-               dialog.profiles[0]->label() &&
+    expect(at_name && *at_name == "Raid @ home & away (raid-1)" && dialog.profiles[0]->label() &&
                std::string(dialog.profiles[0]->label()) == "Raid @@ home & away (raid-1)",
            "'@' and '&' in a profile name stay literal text, never symbol or mnemonic syntax");
     const auto control_name = editor::accessibility::accessible_name(*dialog.profiles[1]);
@@ -520,12 +570,17 @@ void linux_editor_system_theme_restores_tab_class_colors() {
   Fl_Window window(400, 300);
   Fl_Tabs tabs(0, 0, 400, 300);
   Fl_Group first(0, 25, 400, 275, "First");
-  Fl_Hold_Browser list(10, 60, 100, 100); first.end();
-  Fl_Group second(0, 25, 400, 275, "Second"); second.end();
-  tabs.end(); window.end();
-  editor::EditorAppearance themed; themed.theme = editor::EditorTheme::teal;
+  Fl_Hold_Browser list(10, 60, 100, 100);
+  first.end();
+  Fl_Group second(0, 25, 400, 275, "Second");
+  second.end();
+  tabs.end();
+  window.end();
+  editor::EditorAppearance themed;
+  themed.theme = editor::EditorTheme::teal;
   editor::apply_editor_appearance(themed, window);
-  editor::EditorAppearance system; system.theme = editor::EditorTheme::system;
+  editor::EditorAppearance system;
+  system.theme = editor::EditorTheme::system;
   editor::apply_editor_appearance(system, window);
   // Earlier cases may have shown the (Graphite) default; System restores
   // FLTK's startup palette, which these now hold.
@@ -545,9 +600,12 @@ void linux_editor_system_theme_restores_tab_class_colors() {
 
 void panel_contrast_line_follows_colors() {
   using Access = editor::EditorAppTestAccess;
-  Fixture fixture; fixture.store();
-  editor::EditorApp app; app.build();
-  Access::window(app).show(); Fl::check();
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app;
+  app.build();
+  Access::window(app).show();
+  Fl::check();
   auto *panel = Access::panel_tab(app);
   if (!expect(panel, "the Panels page exists")) return;
   Access::show_page(app, panel);
@@ -558,11 +616,16 @@ void panel_contrast_line_follows_colors() {
   expect(panels->value() == 1, "the Panels page opens on its first panel");
   Fl_Input *fields[]{Access::fill(app), Access::background(app), Access::border(app),
                      Access::text_color(app)};
-  if (!expect(fields[0] && fields[1] && fields[2] && fields[3], "all four panel colour fields exist")) return;
+  if (!expect(fields[0] && fields[1] && fields[2] && fields[3],
+              "all four panel colour fields exist"))
+    return;
   const auto type = [&](const char *fill, const char *background, const char *border,
                         const char *text) {
     const char *values[]{fill, background, border, text};
-    for (std::size_t i = 0; i < 4; ++i) { fields[i]->value(values[i]); app.field_changed(fields[i]); }
+    for (std::size_t i = 0; i < 4; ++i) {
+      fields[i]->value(values[i]);
+      app.field_changed(fields[i]);
+    }
   };
   const auto described = [&](const std::string &text) {
     return std::ranges::all_of(fields, [&](const Fl_Input *field) {
@@ -571,7 +634,8 @@ void panel_contrast_line_follows_colors() {
   };
   auto *show_text = Access::show_text(app);
   if (!expect(show_text != nullptr, "the Show bar text checkbox exists")) return;
-  show_text->value(1); app.field_changed(show_text);
+  show_text->value(1);
+  app.field_changed(show_text);
   type("#606060", "#5A5A5A", "#646464", "#707070");
   const std::string faint =
       "Low contrast. Text is 1.2:1 on Fill and 1.3:1 on Background; aim for 4.5:1. "
@@ -600,11 +664,10 @@ void panel_contrast_line_follows_colors() {
       int measured_w = line->w(), measured_h = 0;
       fl_measure(faint.c_str(), measured_w, measured_h, 1);
       expect(group && group->w() == slot_min && place.y() == measure.y() &&
-                 line->y() + line->h() <= group->y() + group->h() &&
-                 line->visible() && line->label() && faint == line->label() &&
-                 measured_w <= line->w() && measured_h <= line->h() &&
-                 mark && mark->y() == line->y() && mark->h() == fl_height() &&
-                 mark->x() + mark->w() <= line->x(),
+                 line->y() + line->h() <= group->y() + group->h() && line->visible() &&
+                 line->label() && faint == line->label() && measured_w <= line->w() &&
+                 measured_h <= line->h() && mark && mark->y() == line->y() &&
+                 mark->h() == fl_height() && mark->x() + mark->w() <= line->x(),
              what);
     };
     editor::kit::set_body(12);
@@ -624,7 +687,8 @@ void panel_contrast_line_follows_colors() {
     expect(line->visible() && line->label() && faint == line->label() && described(faint),
            "restoring body and text scale keeps the exact warning and descriptions");
   }
-  fields[0]->value("#12"); app.field_changed(fields[0]);
+  fields[0]->value("#12");
+  app.field_changed(fields[0]);
   expect(line->visible() && line->label() && faint == line->label(),
          "an unparsable colour keeps the last line");
   type("#141414", "#141414", "#FFFFFF", "#FFFFFF");

@@ -8,8 +8,7 @@ namespace layerc::platform {
 // Numeric XKB/X11 keysyms -> profile Win32 VKs. Exact copy of the XI2 table:
 // ASCII letters (uppercased), digits, F1-F24, navigation/keypad, modifiers,
 // locks, and unshifted OEM punctuation. No X11 headers or connection required.
-[[nodiscard]] std::optional<std::uint16_t>
-keysym_to_vk(std::uint32_t keysym) noexcept;
+[[nodiscard]] std::optional<std::uint16_t> keysym_to_vk(std::uint32_t keysym) noexcept;
 
 // Exact current XI2 button_to_mouse_code results, NOT a new mouse numbering:
 // LEFT -> X1 -> 1; MIDDLE -> X2 -> 2; RIGHT -> X3 -> 3;

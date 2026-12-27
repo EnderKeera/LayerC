@@ -105,8 +105,8 @@ void paint_overlay_display_list(const OverlayDisplayList &list, unsigned char *p
                                 const int scale) {
   // CAIRO_FORMAT_RGB24 is native-endian 32-bit xRGB, which is
   // WL_SHM_FORMAT_XRGB8888 on the little-endian hosts LayerC supports.
-  auto *target = cairo_image_surface_create_for_data(pixels, CAIRO_FORMAT_RGB24, width,
-                                                     height, stride);
+  auto *target =
+      cairo_image_surface_create_for_data(pixels, CAIRO_FORMAT_RGB24, width, height, stride);
   auto *cairo = cairo_create(target);
   cairo_set_source_rgb(cairo, 0, 0, 0);
   cairo_paint(cairo);
@@ -137,8 +137,7 @@ void paint_overlay_display_list(const OverlayDisplayList &list, unsigned char *p
       cairo_save(cairo);
       cairo_rectangle(cairo, x, y, w, h);
       cairo_clip(cairo);
-      cairo_select_font_face(cairo, "monospace", CAIRO_FONT_SLANT_NORMAL,
-                             CAIRO_FONT_WEIGHT_NORMAL);
+      cairo_select_font_face(cairo, "monospace", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
       cairo_set_font_size(cairo, op.font_px);
       cairo_text_extents_t extents{};
       cairo_text_extents(cairo, op.text.c_str(), &extents);
@@ -240,9 +239,9 @@ struct WaylandOverlay::Impl {
     }
     auto *pool = wl_shm_create_pool(shm, fd, static_cast<std::int32_t>(size));
     close(fd);
-    auto *proxy = pool ? wl_shm_pool_create_buffer(pool, 0, width, height, stride,
-                                                   WL_SHM_FORMAT_XRGB8888)
-                       : nullptr;
+    auto *proxy =
+        pool ? wl_shm_pool_create_buffer(pool, 0, width, height, stride, WL_SHM_FORMAT_XRGB8888)
+             : nullptr;
     if (pool) wl_shm_pool_destroy(pool);
     if (!proxy) {
       munmap(data, size);
@@ -314,14 +313,13 @@ void WaylandOverlay::sync(const WaylandConnection &connection) {
     if (self.compositor) self.compositor_id = compositor->name;
   }
   if (shm) {
-    self.shm = static_cast<wl_shm *>(
-        wl_registry_bind(registry, shm->name, &wl_shm_interface, 1));
+    self.shm = static_cast<wl_shm *>(wl_registry_bind(registry, shm->name, &wl_shm_interface, 1));
     if (self.shm) self.shm_id = shm->name;
   }
   if (shell) {
-    self.shell = static_cast<zwlr_layer_shell_v1 *>(wl_registry_bind(
-        registry, shell->name, &zwlr_layer_shell_v1_interface,
-        std::min(shell->version, layer_shell_version)));
+    self.shell = static_cast<zwlr_layer_shell_v1 *>(
+        wl_registry_bind(registry, shell->name, &zwlr_layer_shell_v1_interface,
+                         std::min(shell->version, layer_shell_version)));
     if (self.shell) self.shell_id = shell->name;
   }
   self.changed = true;
@@ -372,8 +370,7 @@ bool WaylandOverlay::present(const std::string_view key, const OverlayDisplayLis
   const bool moved = surface.margin_left != left || surface.margin_top != top;
   if (!surface.requested || resized || moved) {
     zwlr_layer_surface_v1_set_margin(surface.layer, top, 0, 0, left);
-    zwlr_layer_surface_v1_set_size(surface.layer,
-                                   static_cast<std::uint32_t>(list.bounds.width),
+    zwlr_layer_surface_v1_set_size(surface.layer, static_cast<std::uint32_t>(list.bounds.width),
                                    static_cast<std::uint32_t>(list.bounds.height));
     surface.margin_left = left;
     surface.margin_top = top;

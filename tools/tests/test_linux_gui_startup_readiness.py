@@ -1,4 +1,5 @@
 """Readiness transport controls: no actual processes, display, bus or production data."""
+
 import errno
 import json
 from pathlib import Path
@@ -17,8 +18,12 @@ class ReadinessTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.path = Path(temporary.name) / "startup.json"
         self.identity = (12345, "67890", "a" * 32)
-        self.good = dict(passed=True, applicationPid=self.identity[0],
-                         applicationStartTime=self.identity[1], nonce=self.identity[2])
+        self.good = dict(
+            passed=True,
+            applicationPid=self.identity[0],
+            applicationStartTime=self.identity[1],
+            nonce=self.identity[2],
+        )
 
     def publish(self, report):
         self.path.write_text(json.dumps(report), encoding="utf-8")
@@ -27,8 +32,12 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(announced(self.path, {}))
 
     def test_exact_ready_line(self):
-        for text, expected in (("", False), ("already ready\n", False),
-                               ("unready\n", False), ("start\nready\n", True)):
+        for text, expected in (
+            ("", False),
+            ("already ready\n", False),
+            ("unready\n", False),
+            ("start\nready\n", True),
+        ):
             with self.subTest(text=text):
                 self.path.write_text(text, encoding="utf-8")
                 self.assertIs(announced(self.path, {}), expected)
@@ -40,8 +49,9 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(announced(log, report))
         self.assertNotIn("passed", report)
         self.assertTrue(announced(log, report))
-        self.assertEqual(report, {"sampleCount": 35, "peakUssKiB": 28064,
-                                  "readinessLogNoDataRetries": 1})
+        self.assertEqual(
+            report, {"sampleCount": 35, "peakUssKiB": 28064, "readinessLogNoDataRetries": 1}
+        )
 
     def test_repeated_no_data_never_announces_readiness(self):
         log = Mock()
@@ -78,8 +88,11 @@ class ReadinessTests(unittest.TestCase):
                     verify_report(self.path, *self.identity)
 
     def test_each_identity_component_is_required(self):
-        for key, value in (("applicationPid", 54321), ("applicationStartTime", "67891"),
-                           ("nonce", "b" * 32)):
+        for key, value in (
+            ("applicationPid", 54321),
+            ("applicationStartTime", "67891"),
+            ("nonce", "b" * 32),
+        ):
             with self.subTest(key=key):
                 self.publish(dict(self.good, **{key: value}))
                 with self.assertRaisesRegex(ValueError, "identity mismatch"):

@@ -50,7 +50,8 @@ void begin_toggle_and_preview_drag() {
   if (!fixture.build()) return;
   auto &app = fixture.app();
   auto *const drag = Access::direct_drag(app);
-  if (!expect(Access::position_button(app) && drag && !drag->active() && !drag->value(), "Direct Drag starts disabled and off"))
+  if (!expect(Access::position_button(app) && drag && !drag->active() && !drag->value(),
+              "Direct Drag starts disabled and off"))
     return;
   fixture.start();
   const auto &begin = fixture.edit.begin;
@@ -68,7 +69,8 @@ void begin_toggle_and_preview_drag() {
   drag->do_callback();
   drag->value(0);
   drag->do_callback();
-  expect(fixture.edit.direct_drag == std::vector<bool>{true, false}, "Direct Drag sends both toggle values");
+  expect(fixture.edit.direct_drag == std::vector<bool>{true, false},
+         "Direct Drag sends both toggle values");
   expect(std::string_view(Access::status(app)->value()) ==
              "Turning Direct drag off. Waiting for LayerD to confirm.",
          "turning Direct Drag off waits for LayerD instead of claiming it is off");
@@ -95,12 +97,14 @@ void begin_toggle_and_preview_drag() {
   if (!expect(preview_event(preview, FL_PUSH, path->from_x, path->from_y) &&
                   preview_event(preview, FL_DRAG, path->x, path->y) &&
                   preview_event(preview, FL_RELEASE, path->x, path->y),
-              "the preview handles the real drag callbacks")) return;
+              "the preview handles the real drag callbacks"))
+    return;
   expect(fixture.edit.anchors == std::vector<AnchorSend>{{panel_id, moved.x, moved.y, false},
-                                                       {panel_id, moved.x, moved.y, true}},
+                                                         {panel_id, moved.x, moved.y, true}},
          "drag sends a non-final anchor then a final anchor at release");
-  expect(fixture.edit.profiles.size() == 1 && fixture.edit.profiles.back() ==
-             core::serialize_profile_json(app.session.document().profile()),
+  expect(fixture.edit.profiles.size() == 1 &&
+             fixture.edit.profiles.back() ==
+                 core::serialize_profile_json(app.session.document().profile()),
          "the accepted drag also publishes the live profile");
   Access::position_button(app)->do_callback();
   expect(!app.placement_active() && !drag->active() && !drag->value() &&
@@ -125,7 +129,8 @@ void lost_release_ends_a_preview_drag() {
   if (!expect(preview_event(preview, FL_PUSH, path->from_x, path->from_y) &&
                   preview_event(preview, FL_DRAG, path->x + 9, path->y + 9) &&
                   preview_event(preview, FL_DRAG, path->x, path->y) && at_moved(),
-              "the panel follows the drag")) return;
+              "the panel follows the drag"))
+    return;
   Fl::pushed(&preview);
   expect(preview_event(preview, FL_DRAG, path->x + 40, path->y + 20, false) == 1 && at_moved() &&
              Fl::pushed() == nullptr && !fixture.edit.anchors.empty() &&
@@ -149,22 +154,28 @@ void incoming_anchor_and_accepted_edit() {
   fixture.started();
   const auto original = fixture.panel();
   const auto generation = app.session.edit_generation();
-  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = original.id,
-                            .x = .2, .y = .3, .text = {}});
+  fixture.edit.deliver(
+      app, {.kind = Event::Kind::anchor, .panel_id = original.id, .x = .2, .y = .3, .text = {}});
   const auto preview = Access::preview_panel(app, fixture.panel());
   expect(preview.panel.anchor_x == .2 && preview.panel.anchor_y == .3 &&
-             fixture.panel().anchor_x == original.anchor_x && fixture.panel().anchor_y == original.anchor_y &&
+             fixture.panel().anchor_x == original.anchor_x &&
+             fixture.panel().anchor_y == original.anchor_y &&
              app.session.edit_generation() == generation && !app.session.can_undo() &&
              fixture.edit.anchors.empty() && fixture.edit.profiles.empty(),
          "non-final anchor only changes the painted preview");
-  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = original.id,
-                            .x = .4, .y = .6, .final = true, .text = {}});
+  fixture.edit.deliver(app, {.kind = Event::Kind::anchor,
+                             .panel_id = original.id,
+                             .x = .4,
+                             .y = .6,
+                             .final = true,
+                             .text = {}});
   expect(fixture.panel().anchor_x == .4 && fixture.panel().anchor_y == .6 &&
              app.session.edit_generation() == generation + 1 && fixture.edit.anchors.empty(),
          "final anchor commits once without echoing an anchor");
   app.command(editor::EditorCommand::undo);
   expect(!app.session.can_undo() && app.session.can_redo() &&
-             fixture.panel().anchor_x == original.anchor_x && fixture.panel().anchor_y == original.anchor_y &&
+             fixture.panel().anchor_x == original.anchor_x &&
+             fixture.panel().anchor_y == original.anchor_y &&
              Access::preview_panel(app, fixture.panel()).panel.anchor_x == original.anchor_x,
          "one undo restores the document and preview with no stale temporary anchor");
   Access::show_page(app, Access::panel_tab(app));
@@ -173,7 +184,8 @@ void incoming_anchor_and_accepted_edit() {
   name->value("Renamed panel");
   name->do_callback();
   expect(fixture.panel().name == "Renamed panel" && fixture.edit.profiles.size() == 1 &&
-             fixture.edit.profiles.back() == core::serialize_profile_json(app.session.document().profile()),
+             fixture.edit.profiles.back() ==
+                 core::serialize_profile_json(app.session.document().profile()),
          "accepted field edit publishes the latest live JSON");
 }
 
@@ -187,7 +199,8 @@ void remote_anchor_keeps_pending_buffers_on_their_panel() {
   app.command(editor::EditorCommand::add_panel);
   const auto &added = app.session.document().profile().panels;
   if (!expect(added.size() == 2 && app.selected_panel() == added.back().id,
-              "Add panel selects the second panel")) return;
+              "Add panel selects the second panel"))
+    return;
   const auto second_id = added.back().id;
   const auto panel_by_id = [&](const std::string &id) -> const core::Panel & {
     for (const auto &panel : app.session.document().profile().panels)
@@ -202,7 +215,8 @@ void remote_anchor_keeps_pending_buffers_on_their_panel() {
   panels->value(1);
   app.selection_changed(panels);
   if (!expect(app.selected_panel() == first.id && second.name == "Second",
-              "the first panel is selected with distinct values")) return;
+              "the first panel is selected with distinct values"))
+    return;
   fixture.start();
   fixture.started();
 
@@ -210,12 +224,16 @@ void remote_anchor_keeps_pending_buffers_on_their_panel() {
   width->value("1");
   width->do_callback();
   expect(Access::pending(app), "an invalid width leaves the first panel's buffers pending");
-  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = second_id,
-                            .x = .15, .y = .2, .text = {}});
+  fixture.edit.deliver(
+      app, {.kind = Event::Kind::anchor, .panel_id = second_id, .x = .15, .y = .2, .text = {}});
   expect(app.selected_panel() == first.id,
          "a remote drag of another panel keeps the pending selection");
-  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = second_id,
-                            .x = .25, .y = .35, .final = true, .text = {}});
+  fixture.edit.deliver(app, {.kind = Event::Kind::anchor,
+                             .panel_id = second_id,
+                             .x = .25,
+                             .y = .35,
+                             .final = true,
+                             .text = {}});
   expect(panel_by_id(second_id).anchor_x == .25 && panel_by_id(second_id).anchor_y == .35 &&
              app.selected_panel() == first.id,
          "the other panel's final anchor commits without changing the selection");
@@ -230,8 +248,12 @@ void remote_anchor_keeps_pending_buffers_on_their_panel() {
 
   width->value("1");
   width->do_callback();
-  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = first.id,
-                            .x = .7, .y = .8, .final = true, .text = {}});
+  fixture.edit.deliver(app, {.kind = Event::Kind::anchor,
+                             .panel_id = first.id,
+                             .x = .7,
+                             .y = .8,
+                             .final = true,
+                             .text = {}});
   width->value("310");
   width->do_callback();
   expect(panel_by_id(first.id).anchor_x == .7 && panel_by_id(first.id).anchor_y == .8 &&
@@ -256,18 +278,22 @@ void profile_id_edit_ends_live_session() {
   drag->value(1);
   drag->do_callback();
   if (!expect(app.placement_active() && fixture.edit.direct_drag == std::vector<bool>{true},
-              "Direct drag is on inside the live session")) return;
+              "Direct drag is on inside the live session"))
+    return;
   const auto original = fixture.panel();
   auto *const id = Access::profile_id(app);
   id->value("position-renamed");
   id->do_callback();
-  expect(app.session.document().profile().id == "position-renamed" &&
-             !app.placement_active() && fixture.edit.end == std::vector<bool>{true} &&
-             !drag->active() && !drag->value() &&
+  expect(app.session.document().profile().id == "position-renamed" && !app.placement_active() &&
+             fixture.edit.end == std::vector<bool>{true} && !drag->active() && !drag->value() &&
              std::string_view(Access::position_button(app)->label()) == "&Position on window",
          "an accepted Profile ID edit ends the session, notifies LayerD and turns Direct drag off");
-  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = original.id,
-                            .x = .9, .y = .9, .final = true, .text = {}});
+  fixture.edit.deliver(app, {.kind = Event::Kind::anchor,
+                             .panel_id = original.id,
+                             .x = .9,
+                             .y = .9,
+                             .final = true,
+                             .text = {}});
   expect(fixture.panel().anchor_x == original.anchor_x &&
              fixture.panel().anchor_y == original.anchor_y,
          "a late anchor after the identity change is ignored");
@@ -281,28 +307,38 @@ void profile_id_edit_ends_live_session() {
 void end_reasons_and_expiry() {
   Fixture fixture;
   if (!fixture.build()) return;
-  struct EndCase { Event event; std::string_view text; editor::StatusKind status; };
+  struct EndCase {
+    Event event;
+    std::string_view text;
+    editor::StatusKind status;
+  };
   using Reason = Event::EndReason;
   using Kind = editor::StatusKind;
   const auto ended = [](Reason reason, std::string text = {}) -> Event {
     return {.reason = reason, .panel_id = {}, .text = std::move(text)};
   };
   const std::array<EndCase, 9> cases{{
-      {ended(Reason::connection_lost), "On-window editing ended — the LayerD connection closed.", Kind::warning},
+      {ended(Reason::connection_lost), "On-window editing ended — the LayerD connection closed.",
+       Kind::warning},
       {ended(Reason::daemon_error, "rejected"), "LayerD ended editing: rejected", Kind::failure},
       {ended(Reason::daemon_ended), "LayerD ended the on-window edit session.", Kind::information},
-      {ended(Reason::daemon_ended, "finished"), "LayerD ended editing: finished", Kind::information},
+      {ended(Reason::daemon_ended, "finished"), "LayerD ended editing: finished",
+       Kind::information},
       {ended(Reason::target_closed), "Edit target closed or minimized.", Kind::information},
-      {ended(Reason::unavailable, "missing pipe"), "On-window editing is unavailable: missing pipe", Kind::failure},
+      {ended(Reason::unavailable, "missing pipe"), "On-window editing is unavailable: missing pipe",
+       Kind::failure},
       {ended(Reason::direct_drag_unsent),
-          "On-window editing ended — Direct drag off could not reach LayerD. "
-          "Pick window waits until LayerD confirms its panels are click-through.", Kind::warning},
+       "On-window editing ended — Direct drag off could not reach LayerD. "
+       "Pick window waits until LayerD confirms its panels are click-through.",
+       Kind::warning},
       {ended(Reason::direct_drag_unconfirmed),
-          "On-window editing ended — LayerD did not confirm Direct drag off. "
-          "Pick window waits until LayerD confirms its panels are click-through.", Kind::warning},
+       "On-window editing ended — LayerD did not confirm Direct drag off. "
+       "Pick window waits until LayerD confirms its panels are click-through.",
+       Kind::warning},
       {{.kind = Event::Kind::expired, .panel_id = {}, .text = {}},
-          "Live editing is unavailable: LayerD did not expose the live-edit "
-          "service. Exit the older LayerD from its tray icon, then try Position on window again.", Kind::failure},
+       "Live editing is unavailable: LayerD did not expose the live-edit "
+       "service. Exit the older LayerD from its tray icon, then try Position on window again.",
+       Kind::failure},
   }};
   for (const auto &[event, text, status] : cases) {
     fixture.start();
@@ -313,7 +349,8 @@ void end_reasons_and_expiry() {
     expect(!fixture.app().placement_active() && !drag->active() && !drag->value() &&
                std::string_view(Access::status(fixture.app())->value()) == text &&
                Access::status_kind(fixture.app()) == status && !fixture.edit.end.empty() &&
-               !fixture.edit.end.back(), text);
+               !fixture.edit.end.back(),
+           text);
   }
   expect(fixture.edit.end == std::vector<bool>(cases.size(), false),
          "peer-ended and expired sessions are detached once without notifying LayerD");
@@ -330,7 +367,8 @@ void ended_during_direct_drag_confirmation() {
   Access::set_direct_drag_confirmation(app, [&] {
     fixture.edit.deliver(app, {.kind = Event::Kind::ended,
                                .reason = Event::EndReason::connection_lost,
-                               .panel_id = {}, .text = {}});
+                               .panel_id = {},
+                               .text = {}});
     return 1;
   });
   drag->value(1);
@@ -425,7 +463,9 @@ void direct_drag_terminal_paths() {
 
   struct Release {
     bool confirmed{};
-    Release() { editor::set_on_window_release_for_test([this] { return confirmed; }); }
+    Release() {
+      editor::set_on_window_release_for_test([this] { return confirmed; });
+    }
     ~Release() { editor::set_on_window_release_for_test({}); }
   } release;
   expect(enable(), "Direct drag turns on before an unconfirmed off");
@@ -433,9 +473,9 @@ void direct_drag_terminal_paths() {
   drag->do_callback();
   fixture.edit.deliver(app, {.kind = Event::Kind::ended,
                              .reason = Event::EndReason::direct_drag_unconfirmed,
-                             .panel_id = {}, .text = {}});
-  expect(!app.placement_active() && !drag->value() &&
-             fixture.edit.end == std::vector<bool>{false},
+                             .panel_id = {},
+                             .text = {}});
+  expect(!app.placement_active() && !drag->value() && fixture.edit.end == std::vector<bool>{false},
          "an unconfirmed off ends the edit");
   pick->do_callback();
   expect(!Fl::grab() && tasks->shown() && status() == refused,
@@ -507,8 +547,7 @@ struct PromptStep {
 // Bounded retries; the caller's rescue timeout hides a stuck modal.
 void prompt_step(void *data) {
   auto &step = *static_cast<PromptStep *>(data);
-  if (step.anchor && step.attempts == 0)
-    step.fixture->edit.deliver(*step.app, *step.anchor);
+  if (step.anchor && step.attempts == 0) step.fixture->edit.deliver(*step.app, *step.anchor);
   ++step.attempts;
   if (auto *modal = Fl::modal())
     if (auto *remove = find_labeled_button(*modal, "Remove")) {
@@ -542,8 +581,9 @@ PanelPair make_two_panel_fixture(Fixture &fixture) {
     second.duration = core::Milliseconds(3000);
     profile.cooldowns.push_back(second);
     // Removing either cooldown must leave a valid binding for the other.
-    profile.bindings.push_back({.cooldown_id = second.id,
-        .chord = core::InputChord{{{core::InputDevice::keyboard, 0x13, 0}}}});
+    profile.bindings.push_back(
+        {.cooldown_id = second.id,
+         .chord = core::InputChord{{{core::InputDevice::keyboard, 0x13, 0}}}});
     auto &bar = profile.panels.back();
     bar.style = core::PanelStyle::bar;
     bar.bar = editor::new_bar_appearance();
@@ -570,8 +610,8 @@ struct Baseline {
 };
 
 Baseline take_baseline(Fixture &fixture, editor::EditorApp &app) {
-  return {app.session.document().profile(), app.session.edit_generation(),
-          app.session.can_undo(), layerc::test::read_file(fixture.first())};
+  return {app.session.document().profile(), app.session.edit_generation(), app.session.can_undo(),
+          layerc::test::read_file(fixture.first())};
 }
 
 bool unchanged_since(Fixture &fixture, editor::EditorApp &app, const Baseline &base) {
@@ -612,9 +652,12 @@ void remove_prompts_keep_pinned_target_during_remote_drag() {
     Fl::remove_timeout(prompt_step, &step);
   };
   const auto anchor = [&](const bool final) {
-    return Event{.kind = Event::Kind::anchor, .panel_id = pair.b_id,
-                 .x = final ? .25 : .15, .y = final ? .35 : .2,
-                 .final = final, .text = {}};
+    return Event{.kind = Event::Kind::anchor,
+                 .panel_id = pair.b_id,
+                 .x = final ? .25 : .15,
+                 .y = final ? .35 : .2,
+                 .final = final,
+                 .text = {}};
   };
 
   {
@@ -650,7 +693,8 @@ void remove_prompts_keep_pinned_target_during_remote_drag() {
     select_panel_row(app, 1);
     app.panel_item_cooldown_selected(pair.a_cooldown);
     if (!expect(Access::selected_cooldown_id(app) == pair.a_cooldown,
-                "panel A's cooldown drives the cooldown selection")) return;
+                "panel A's cooldown drives the cooldown selection"))
+      return;
     const auto base = take_baseline(fixture, app);
     PromptStep step{&fixture, &app, anchor(false)};
     run_prompt(step, editor::EditorCommand::delete_cooldown);
@@ -706,7 +750,10 @@ struct PopupProbe {
     auto *owner = editor::popup_owner();
     auto *popup = Fl::grab();
     probe.ran = owner && popup;
-    if (!probe.ran) { probe.document.hide(); return; }
+    if (!probe.ran) {
+      probe.document.hide();
+      return;
+    }
     probe.inspect(*owner, *popup);
     if (Fl::grab() == popup) {
       const int key = Fl::e_keysym;
@@ -720,15 +767,14 @@ struct PopupProbe {
     Fl::add_timeout(0.0, run, this);
     Fl::add_timeout(5.0, rescue, this);
     open();
-    Fl::remove_timeout(run, this); Fl::remove_timeout(rescue, this);
+    Fl::remove_timeout(run, this);
+    Fl::remove_timeout(rescue, this);
   }
 };
 
 int popup_index(Fl_Menu_ &owner, const std::string_view text) {
   for (int index = 0; index + 1 < owner.size(); ++index)
-    if (stripped_label(owner.menu()[index].label()).find(text) !=
-        std::string::npos)
-      return index;
+    if (stripped_label(owner.menu()[index].label()).find(text) != std::string::npos) return index;
   return -1;
 }
 
@@ -747,12 +793,13 @@ void targeted_popups_reject_stale_remote_drag() {
     probe.track([&] { app.show_context_menu(context, true, editor::EditorBounds{70, 72, 0, 0}); });
   };
   const auto stale_pick = [&](const editor::EditorMenuContext context, const Event &event,
-                             const char *label) {
+                              const char *label) {
     probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
       fixture.edit.deliver(app, event);
       const auto index = popup_index(owner, "Remove");
       expect(index >= 0, label);
-      if (index >= 0) expect(editor::popup_pick(owner, index), "the tracked popup accepts the pick");
+      if (index >= 0)
+        expect(editor::popup_pick(owner, index), "the tracked popup accepts the pick");
     };
     open_menu(context);
   };
@@ -771,7 +818,12 @@ void targeted_popups_reject_stale_remote_drag() {
     app.panel_item_cooldown_selected(pair.a_cooldown);
     const auto base = take_baseline(fixture, app);
     stale_pick(editor::EditorMenuContext::cooldowns,
-               {.kind = Event::Kind::anchor, .panel_id = pair.b_id, .x = .25, .y = .35, .final = true, .text = {}},
+               {.kind = Event::Kind::anchor,
+                .panel_id = pair.b_id,
+                .x = .25,
+                .y = .35,
+                .final = true,
+                .text = {}},
                "the cooldown popup offers Remove (Re&move...)");
     auto expected = base.profile;
     anchor_panel(expected, pair.b_id, .25, .35);
@@ -789,7 +841,8 @@ void targeted_popups_reject_stale_remote_drag() {
       Fl::add_timeout(.05, prompt_step, &step);
       const auto index = popup_index(owner, "Remove");
       expect(index >= 0, "the panel popup offers Remove");
-      if (index >= 0) expect(editor::popup_pick(owner, index), "the tracked popup accepts the pick");
+      if (index >= 0)
+        expect(editor::popup_pick(owner, index), "the tracked popup accepts the pick");
     };
     open_menu(editor::EditorMenuContext::panels);
     Fl::remove_timeout(prompt_step, &step);
@@ -879,8 +932,8 @@ void escape_and_edit_end_reach_both_modes() {
              "a press on a bar starts a drag while Direct drag is on");
       expect(preview_event(preview, FL_DRAG, path->x, path->y) && preview.dragging(),
              "the drag goes on while the pointer moves");
-      expect(fixture.panel().anchor_x == path->moved.x && fixture.panel().anchor_y == path->moved.y &&
-                 fixture.panel() != original,
+      expect(fixture.panel().anchor_x == path->moved.x &&
+                 fixture.panel().anchor_y == path->moved.y && fixture.panel() != original,
              "the dragged bar follows the pointer");
       const int previous_key = Fl::e_keysym;
       Fl::e_keysym = FL_Escape;
@@ -906,12 +959,14 @@ void escape_and_edit_end_reach_both_modes() {
   const HWND main = fl_xid(app.main_window());
   pick->do_callback();
   if (!expect(Fl::grab() == app.main_window() && GetCapture() == main,
-              "Pick window holds the editor's capture during the edit")) return;
+              "Pick window holds the editor's capture during the edit"))
+    return;
   fixture.edit.deliver(app, {.kind = Event::Kind::ended,
                              .reason = Event::EndReason::target_closed,
-                             .panel_id = {}, .text = {}});
-  expect(!Fl::grab() && GetCapture() != main && Fl::event_dispatch() == prior &&
-             tasks->shown() && !app.placement_active(),
+                             .panel_id = {},
+                             .text = {}});
+  expect(!Fl::grab() && GetCapture() != main && Fl::event_dispatch() == prior && tasks->shown() &&
+             !app.placement_active(),
          "LayerD ending the edit cancels Pick window and gives back capture");
   expect(std::string_view(Access::status(app)->value()) == "Edit target closed or minimized.",
          "the end of the edit stays the reported status");
@@ -920,7 +975,8 @@ void escape_and_edit_end_reach_both_modes() {
   fixture.started();
   pick->do_callback();
   if (!expect(Fl::grab() == app.main_window() && GetCapture() == main,
-              "Pick window arms in the next edit")) return;
+              "Pick window arms in the next edit"))
+    return;
   auto *const profiles = Access::profiles(app);
   profiles->value(2);
   app.selection_changed(profiles);
@@ -955,8 +1011,12 @@ void panel_selection_reaches_layerd() {
   app.selection_changed(cooldowns);
   expect(app.selected_panel() == pair.a_id && sent == Sent{pair.b_id, pair.a_id},
          "a panel selected through its cooldown is sent too");
-  fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = pair.b_id,
-                            .x = .25, .y = .35, .final = true, .text = {}});
+  fixture.edit.deliver(app, {.kind = Event::Kind::anchor,
+                             .panel_id = pair.b_id,
+                             .x = .25,
+                             .y = .35,
+                             .final = true,
+                             .text = {}});
   expect(app.selected_panel() == pair.b_id && sent.size() == 2,
          "a selection that came from LayerD is not sent back");
   expect(Access::selected_cooldown_id(app) == pair.b_cooldown,
@@ -989,7 +1049,8 @@ void ended_positioning_keeps_the_window_shape() {
   expect(!app.preview_target() && step_is(1920), "the preview starts with the reference size");
   fixture.start();
   fixture.started();
-  expect(app.preview_target() && *app.preview_target() == fixture.task && step_is(fixture.task.width),
+  expect(app.preview_target() && *app.preview_target() == fixture.task &&
+             step_is(fixture.task.width),
          "positioning gives the preview the window's shape");
   Access::end_placement(app);
   expect(!app.placement_active() && app.preview_target() && step_is(fixture.task.width),
@@ -1016,9 +1077,14 @@ struct CalibrationStep {
     }
     step.ran = true;
     auto &app = step.fixture.app();
-    const auto drag = [&](const std::string &panel, const double x, const double y, const bool final) {
-      step.fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = panel,
-                                      .x = x, .y = y, .final = final, .text = {}});
+    const auto drag = [&](const std::string &panel, const double x, const double y,
+                          const bool final) {
+      step.fixture.edit.deliver(app, {.kind = Event::Kind::anchor,
+                                      .panel_id = panel,
+                                      .x = x,
+                                      .y = y,
+                                      .final = final,
+                                      .text = {}});
     };
     drag(step.pair.b_id, .1, .1, false);
     drag(step.pair.b_id, .15, .2, true);
@@ -1051,7 +1117,9 @@ void calibration_holds_direct_drag_anchors() {
   game.show();
   auto target = fixture.task;
   target.window = reinterpret_cast<std::uintptr_t>(fl_xid(&game));
-  CalibrationStep step{.fixture = fixture, .pair = pair, .target = target,
+  CalibrationStep step{.fixture = fixture,
+                       .pair = pair,
+                       .target = target,
                        .before = app.session.document().profile(),
                        .generation = app.session.edit_generation()};
   Fl::add_timeout(.02, CalibrationStep::run, &step);
@@ -1111,8 +1179,12 @@ void held_drags_stay_with_their_profile() {
     };
     bool held = false, done = false;
     WhileCalibrating step{.act = [&] {
-      fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = before.id,
-                                 .x = .6, .y = .65, .final = true, .text = {}});
+      fixture.edit.deliver(app, {.kind = Event::Kind::anchor,
+                                 .panel_id = before.id,
+                                 .x = .6,
+                                 .y = .65,
+                                 .final = true,
+                                 .text = {}});
       held = anchor_is(before.anchor_x, before.anchor_y);
       if (leaves)
         done = app.may_leave() && anchor_is(.6, .65) && !app.session.has_unsaved_changes();
@@ -1147,10 +1219,11 @@ void closing_main_window_closes_tool_windows_and_edit() {
   auto *diagnostics = Access::diagnostics(app);
   auto *tasks = Access::tasks_window(app);
   if (!expect(diagnostics && diagnostics->shown() && tasks && tasks->shown(),
-              "both tool windows are open")) return;
+              "both tool windows are open"))
+    return;
   app.main_window()->do_callback();
-  expect(!diagnostics->shown() && !tasks->shown() && !app.shown() &&
-             !Fl::first_window() && fixture.edit.end == std::vector<bool>{true},
+  expect(!diagnostics->shown() && !tasks->shown() && !app.shown() && !Fl::first_window() &&
+             fixture.edit.end == std::vector<bool>{true},
          "closing the main window closes both tools and notifies LayerD once");
 }
 
@@ -1162,8 +1235,8 @@ void preview_corner_frame_and_strip() {
          "the corner frames a 16:9 target centred at its own shape");
   // The Actual size strip reserves its height under the frame when it fits.
   const auto stripped = editor::preview_corner(0, 0, 320, 240, 1920, 1080, 10, 40);
-  expect(stripped.strip_height == 40 && stripped.strip_top == 190 &&
-             stripped.frame.height == 168 && stripped.frame.y == 16,
+  expect(stripped.strip_height == 40 && stripped.strip_top == 190 && stripped.frame.height == 168 &&
+             stripped.frame.y == 16,
          "the Actual size strip reserves its height under the frame");
   expect(editor::preview_corner(0, 0, 320, 240, 1920, 1080, 10, 120).strip_height == 120 &&
              editor::preview_corner(0, 0, 320, 240, 1920, 1080, 10, 121).strip_height == 0,
@@ -1185,7 +1258,8 @@ void switching_or_closing_profile_ends_edit() {
   profiles->value(2);
   app.selection_changed(profiles);
   expect(!app.placement_active() && app.session.document().profile().id == "position-next" &&
-             fixture.edit.end == std::vector<bool>{true}, "switching profiles notifies LayerD");
+             fixture.edit.end == std::vector<bool>{true},
+         "switching profiles notifies LayerD");
   fixture.start();
   fixture.started();
   app.session.close_document();
@@ -1200,25 +1274,24 @@ void expired_edit_cancels_an_armed_pick();
 void ended_edit_or_new_document_drops_a_remote_anchor();
 void local_drag_is_one_undo_step();
 
-LAYERC_TEST_MAIN(
-    LAYERC_TEST_CASE(expired_edit_cancels_an_armed_pick),
-    LAYERC_TEST_CASE(ended_edit_or_new_document_drops_a_remote_anchor),
-    LAYERC_TEST_CASE(local_drag_is_one_undo_step),
-    LAYERC_TEST_CASE(begin_toggle_and_preview_drag),
-    LAYERC_TEST_CASE(lost_release_ends_a_preview_drag),
-    LAYERC_TEST_CASE(incoming_anchor_and_accepted_edit),
-    LAYERC_TEST_CASE(remote_anchor_keeps_pending_buffers_on_their_panel),
-    LAYERC_TEST_CASE(profile_id_edit_ends_live_session),
-    LAYERC_TEST_CASE(end_reasons_and_expiry),
-    LAYERC_TEST_CASE(ended_during_direct_drag_confirmation),
-    LAYERC_TEST_CASE(direct_drag_terminal_paths),
-    LAYERC_TEST_CASE(escape_and_edit_end_reach_both_modes),
-    LAYERC_TEST_CASE(closing_main_window_closes_tool_windows_and_edit),
-    LAYERC_TEST_CASE(switching_or_closing_profile_ends_edit),
-    LAYERC_TEST_CASE(remove_prompts_keep_pinned_target_during_remote_drag),
-    LAYERC_TEST_CASE(targeted_popups_reject_stale_remote_drag),
-    LAYERC_TEST_CASE(panel_selection_reaches_layerd),
-    LAYERC_TEST_CASE(ended_positioning_keeps_the_window_shape),
-    LAYERC_TEST_CASE(calibration_holds_direct_drag_anchors),
-    LAYERC_TEST_CASE(held_drags_stay_with_their_profile),
-    LAYERC_TEST_CASE(preview_corner_frame_and_strip))
+LAYERC_TEST_MAIN(LAYERC_TEST_CASE(expired_edit_cancels_an_armed_pick),
+                 LAYERC_TEST_CASE(ended_edit_or_new_document_drops_a_remote_anchor),
+                 LAYERC_TEST_CASE(local_drag_is_one_undo_step),
+                 LAYERC_TEST_CASE(begin_toggle_and_preview_drag),
+                 LAYERC_TEST_CASE(lost_release_ends_a_preview_drag),
+                 LAYERC_TEST_CASE(incoming_anchor_and_accepted_edit),
+                 LAYERC_TEST_CASE(remote_anchor_keeps_pending_buffers_on_their_panel),
+                 LAYERC_TEST_CASE(profile_id_edit_ends_live_session),
+                 LAYERC_TEST_CASE(end_reasons_and_expiry),
+                 LAYERC_TEST_CASE(ended_during_direct_drag_confirmation),
+                 LAYERC_TEST_CASE(direct_drag_terminal_paths),
+                 LAYERC_TEST_CASE(escape_and_edit_end_reach_both_modes),
+                 LAYERC_TEST_CASE(closing_main_window_closes_tool_windows_and_edit),
+                 LAYERC_TEST_CASE(switching_or_closing_profile_ends_edit),
+                 LAYERC_TEST_CASE(remove_prompts_keep_pinned_target_during_remote_drag),
+                 LAYERC_TEST_CASE(targeted_popups_reject_stale_remote_drag),
+                 LAYERC_TEST_CASE(panel_selection_reaches_layerd),
+                 LAYERC_TEST_CASE(ended_positioning_keeps_the_window_shape),
+                 LAYERC_TEST_CASE(calibration_holds_direct_drag_anchors),
+                 LAYERC_TEST_CASE(held_drags_stay_with_their_profile),
+                 LAYERC_TEST_CASE(preview_corner_frame_and_strip))

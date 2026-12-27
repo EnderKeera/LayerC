@@ -29,12 +29,10 @@ struct AutomationRuntimeSnapshot;
 inline constexpr std::string_view legacy_item_id_prefix = "@legacy:";
 [[nodiscard]] std::string legacy_item_id(std::size_t index);
 // Canonical decimal only: no sign, no leading zero except "0", not empty.
-[[nodiscard]] std::optional<std::size_t>
-parse_legacy_item_index(std::string_view item_id) noexcept;
+[[nodiscard]] std::optional<std::size_t> parse_legacy_item_index(std::string_view item_id) noexcept;
 // Whether an item-scoped override may target `item_id` on `panel`: a known
 // typed item, or an existing legacy row. Opaque items are never targetable.
-[[nodiscard]] bool panel_item_targetable(const Panel &panel,
-                                         std::string_view item_id) noexcept;
+[[nodiscard]] bool panel_item_targetable(const Panel &panel, std::string_view item_id) noexcept;
 
 enum class ItemUnavailableReason : std::uint8_t {
   none,
@@ -115,21 +113,20 @@ struct PanelPresentationOverrides {
 // module is available, so automation-bound items are unavailable.
 [[nodiscard]] PanelPresentation
 present_panel(const Panel &panel, std::span<const CooldownDefinition> definitions,
-              std::span<const CooldownState> states,
-              const AutomationRuntimeSnapshot *automation,
+              std::span<const CooldownState> states, const AutomationRuntimeSnapshot *automation,
               const PanelPresentationOverrides &overrides, TimePoint now);
 // Without automation data: automation-bound items report unavailable.
-[[nodiscard]] PanelPresentation
-present_panel(const Panel &panel, std::span<const CooldownDefinition> definitions,
-              std::span<const CooldownState> states,
-              const PanelPresentationOverrides &overrides, TimePoint now);
+[[nodiscard]] PanelPresentation present_panel(const Panel &panel,
+                                              std::span<const CooldownDefinition> definitions,
+                                              std::span<const CooldownState> states,
+                                              const PanelPresentationOverrides &overrides,
+                                              TimePoint now);
 
 // On-demand, read-only diagnostics for preserved unsupported items and
 // unavailable known sources. Independent of visibility overrides; never starts
 // automation or mutates profiles. IDs identify the source profile/panel/item.
 [[nodiscard]] std::vector<std::string>
-overlay_item_diagnostics(const GameProfile &profile,
-                         const AutomationRuntimeSnapshot *automation,
+overlay_item_diagnostics(const GameProfile &profile, const AutomationRuntimeSnapshot *automation,
                          TimePoint now);
 
 } // namespace layerc::core

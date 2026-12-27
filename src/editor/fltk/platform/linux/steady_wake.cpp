@@ -44,9 +44,7 @@ void on_timer(const int fd, void *) {
 
 } // namespace
 
-void steady_wake_fault_for_test(const SteadyWakeFault fault) noexcept {
-  fault_for_test = fault;
-}
+void steady_wake_fault_for_test(const SteadyWakeFault fault) noexcept { fault_for_test = fault; }
 
 bool steady_wake_add(const double seconds, Fl_Timeout_Handler handler, void *data) {
   steady_wake_remove(handler, data);
@@ -65,8 +63,8 @@ bool steady_wake_add(const double seconds, Fl_Timeout_Handler handler, void *dat
   using namespace std::chrono;
   using Seconds = duration<double>;
   const auto max_delay = nanoseconds::max();
-  const auto delay = seconds < Seconds(max_delay).count()
-      ? ceil<nanoseconds>(Seconds(seconds)) : max_delay;
+  const auto delay =
+      seconds < Seconds(max_delay).count() ? ceil<nanoseconds>(Seconds(seconds)) : max_delay;
   const auto whole = duration_cast<std::chrono::seconds>(delay);
   itimerspec timer{};
   timer.it_value.tv_sec = static_cast<time_t>(whole.count());

@@ -79,9 +79,8 @@ public:
 
   // Sole full-queue dispatcher. The caller fans each event out to the
   // active input decoder and discovery observer before it is discarded.
-  static void dispatch_events(
-      struct _XDisplay *display,
-      const std::function<void(union _XEvent &)> &observer);
+  static void dispatch_events(struct _XDisplay *display,
+                              const std::function<void(union _XEvent &)> &observer);
 
   [[nodiscard]] struct _XDisplay *raw() const noexcept { return display_; }
 

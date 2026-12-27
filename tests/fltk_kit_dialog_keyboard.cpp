@@ -8,12 +8,15 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
       editor::CooldownGroupsDialog dialog(app.session);
       dialog.show();
       if (auto *add = control<Fl_Button>(dialog, "&Add group")) add->do_callback();
-      dialog.mode->value(1); dialog.mode->do_callback();
+      dialog.mode->value(1);
+      dialog.mode->do_callback();
       dialog.name->value("Keyboard group");
       close_by_key(dialog, dialog.name, key);
       const auto &groups = app.session.document().profile().cooldown_groups;
-      expect(dialog.applied == accept && (accept ? groups.size() == 1 && groups[0].name == "Keyboard group"
-                                               : groups.empty()), "only Enter commits the staged group");
+      expect(
+          dialog.applied == accept &&
+              (accept ? groups.size() == 1 && groups[0].name == "Keyboard group" : groups.empty()),
+          "only Enter commits the staged group");
     }
     {
       editor::ExportSelectionDialog dialog(app.session.profiles().profiles, 0);
@@ -25,23 +28,30 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
     {
       std::optional<core::OverlayItem> applied;
       editor::PanelItemDialog dialog(profile, {}, {}, [&](const auto &draft) {
-        applied = draft.item; return std::nullopt;
+        applied = draft.item;
+        return std::nullopt;
       });
       dialog.show();
       close_by_key(dialog, control<Fl_Check_Button>(dialog), key);
       expect(accept ? applied && std::get<core::CooldownItem>(applied->content).cooldown_id ==
-                                  profile.cooldowns.front().id : !applied,
+                                     profile.cooldowns.front().id
+                    : !applied,
              "only Enter applies the overlay item for the selected cooldown");
     }
     {
       std::optional<editor::EditorOptions> committed;
-      editor::OptionsWindow dialog({}, {}, 640, [&](const auto &value) {
-        committed = value; return std::nullopt;
-      }, [](const auto &) {}, {}, true);
+      editor::OptionsWindow dialog(
+          {}, {}, 640,
+          [&](const auto &value) {
+            committed = value;
+            return std::nullopt;
+          },
+          [](const auto &) {}, {}, true);
       dialog.show();
       auto *visual = control<Fl_Check_Button>(dialog, "Enable &visual recognition");
       if (expect(visual != nullptr, "Options has the visual recognition field")) {
-        visual->value(0); visual->do_callback();
+        visual->value(0);
+        visual->do_callback();
         close_by_key(dialog, visual, key);
         expect(accept ? committed && !committed->visual_recognition : !committed,
                "only Enter commits the edited option");
@@ -51,7 +61,8 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
       ModalProbe probe("Panel colors — LayerE", [&](Fl_Window &window) {
         auto *fill = control<Fl_Input>(window);
         auto *label = fill ? editor::accessibility::accessible_label(*fill) : nullptr;
-        if (expect(label && name(*label) == "Fill #RRGGBB", "Panel colors labels the first Hex field")) {
+        if (expect(label && name(*label) == "Fill #RRGGBB",
+                   "Panel colors labels the first Hex field")) {
           fill->value("#123456");
           close_by_key(window, fill, key);
         }
@@ -72,7 +83,10 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
         auto *theme = control<Fl_Choice>(window);
         auto *label = theme ? editor::accessibility::accessible_label(*theme) : nullptr;
         expect(label && name(*label) == "&Preset", "Appearance labels the Preset choice");
-        if (theme) { theme->value(static_cast<int>(editor::EditorTheme::system)); theme->do_callback(); }
+        if (theme) {
+          theme->value(static_cast<int>(editor::EditorTheme::system));
+          theme->do_callback();
+        }
         close_by_key(window, control<Fl_Input>(window), key);
       });
       const auto result = editor::edit_editor_appearance({}, *app.main_window(), nullptr, nullptr);
@@ -96,11 +110,11 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
           }
           return nullptr;
         };
-        const std::function<bool(Fl_Group &)> shows_failure =
-            [&shows_failure](Fl_Group &group) {
+        const std::function<bool(Fl_Group &)> shows_failure = [&shows_failure](Fl_Group &group) {
           for (int i = 0; i < group.children(); ++i) {
             auto *child = group.child(i);
-            if (auto *box = dynamic_cast<Fl_Box *>(child); box && box->label() &&
+            if (auto *box = dynamic_cast<Fl_Box *>(child);
+                box && box->label() &&
                 std::string(box->label()).find("Could not save") != std::string::npos)
               return true;
             if (auto *nested = dynamic_cast<Fl_Group *>(child))
@@ -111,7 +125,8 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
         auto *mark = find_mark(window);
         expect(window.shown() && mark && mark->kind() == editor::StatusKind::failure &&
                    shows_failure(window) && Fl::focus() == save,
-               "a failed appearance save stays open with the failure mark, its text, and focus on Save");
+               "a failed appearance save stays open with the failure mark, its text, and focus on "
+               "Save");
       });
       const auto result = editor::edit_editor_appearance(
           {}, *app.main_window(), nullptr, nullptr, nullptr,
@@ -135,7 +150,8 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
       });
       open();
     };
-    text_dialog("About LayerE", [&] { editor::show_about_dialog(*app.main_window(), "Offline", "Fixture"); });
+    text_dialog("About LayerE",
+                [&] { editor::show_about_dialog(*app.main_window(), "Offline", "Fixture"); });
     {
       ModalProbe probe("Keyboard shortcuts — LayerE", [&](Fl_Window &window) {
         auto *ok = control<Fl_Button>(window, "OK");
@@ -144,13 +160,16 @@ void dialog_key_outcomes(editor::EditorApp &app, const core::GameProfile &profil
       });
       app.command(editor::EditorCommand::shortcuts_help);
     }
-    text_dialog("Text fixture", [&] { editor::show_text_dialog(*app.main_window(), "Text fixture", "Read-only text"); });
+    text_dialog("Text fixture", [&] {
+      editor::show_text_dialog(*app.main_window(), "Text fixture", "Read-only text");
+    });
   }
 }
 } // namespace
 
 void fltk_kit_dialog_keyboard() {
-  layerc::test::EditorTestEnvironment fixture("layerc-kit-dialog_keyboard", layerc::test::EditorTestScope::widget);
+  layerc::test::EditorTestEnvironment fixture("layerc-kit-dialog_keyboard",
+                                              layerc::test::EditorTestScope::widget);
   const auto profile = write_fixture();
   editor::install_editor_style();
   editor::EditorApp app;

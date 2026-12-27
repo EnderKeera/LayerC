@@ -26,8 +26,8 @@ enum class InputSelection : std::uint8_t { automatic, evdev, invalid };
 // An unknown argument or flag value is a usage error: nullopt plus `error`.
 // An invalid environment value selects InputSelection::invalid (no evdev).
 [[nodiscard]] std::optional<InputSelection>
-parse_input_selection(std::span<const std::string_view> arguments,
-                      const char *environment, std::string &error);
+parse_input_selection(std::span<const std::string_view> arguments, const char *environment,
+                      std::string &error);
 
 struct InputOptions {
   InputSelection selection{InputSelection::automatic};
@@ -50,12 +50,11 @@ struct InputRouteStatus {
 
 // Pure selection policy; the booleans are successful connection probes, not
 // environment hints. Forced backends never silently fall back to another.
-[[nodiscard]] layerc::runtime::DisplayBackend
-display_backend(std::string_view value) noexcept;
-[[nodiscard]] layerc::runtime::DisplaySession select_display_session(
-    layerc::runtime::DisplayBackend backend, bool wayland, bool x11) noexcept;
-[[nodiscard]] layerc::runtime::DisplayCompositor detect_compositor(
-    std::string_view desktop, bool kwin_owner, bool gnome_owner,
-    bool layer_shell, bool foreign_toplevel) noexcept;
+[[nodiscard]] layerc::runtime::DisplayBackend display_backend(std::string_view value) noexcept;
+[[nodiscard]] layerc::runtime::DisplaySession
+select_display_session(layerc::runtime::DisplayBackend backend, bool wayland, bool x11) noexcept;
+[[nodiscard]] layerc::runtime::DisplayCompositor
+detect_compositor(std::string_view desktop, bool kwin_owner, bool gnome_owner, bool layer_shell,
+                  bool foreign_toplevel) noexcept;
 
 } // namespace layerc::daemon

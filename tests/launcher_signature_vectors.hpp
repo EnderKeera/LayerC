@@ -25,9 +25,7 @@ inline constexpr std::string_view der_signature_hex =
     "c6cdbb";
 
 inline std::string from_hex(const std::string_view hex) {
-  const auto digit = [](char value) {
-    return value <= '9' ? value - '0' : value - 'a' + 10;
-  };
+  const auto digit = [](char value) { return value <= '9' ? value - '0' : value - 'a' + 10; };
   std::string bytes;
   for (std::size_t index = 0; index + 1 < hex.size(); index += 2)
     bytes.push_back(static_cast<char>((digit(hex[index]) << 4) | digit(hex[index + 1])));

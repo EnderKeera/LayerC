@@ -20,8 +20,7 @@ inline constexpr std::array recovery{
     EnumWireEntry{RecoveryMode::parallel, "parallel"},
 };
 inline constexpr std::array group_mode{
-    EnumWireEntry{CooldownGroupMode::trigger_propagation,
-                  "triggerPropagation"},
+    EnumWireEntry{CooldownGroupMode::trigger_propagation, "triggerPropagation"},
     EnumWireEntry{CooldownGroupMode::shared_pool, "sharedPool"},
 };
 inline constexpr std::array panel_layout{

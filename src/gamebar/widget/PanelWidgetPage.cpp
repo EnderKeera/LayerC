@@ -40,9 +40,9 @@ UIElement row_view(const layerc::gamebar::widget::RowModel &item) {
 
   Grid heading;
   heading.ColumnSpacing(8);
-  for (const auto width : {GridLengthHelper::Auto(),
-                           GridLengthHelper::FromValueAndType(1.0, GridUnitType::Star),
-                           GridLengthHelper::Auto()}) {
+  for (const auto width :
+       {GridLengthHelper::Auto(), GridLengthHelper::FromValueAndType(1.0, GridUnitType::Star),
+        GridLengthHelper::Auto()}) {
     ColumnDefinition column;
     column.Width(width);
     heading.ColumnDefinitions().Append(column);
@@ -99,8 +99,7 @@ UIElement row_view(const layerc::gamebar::widget::RowModel &item) {
 PanelWidgetPage::PanelWidgetPage() {
   InitializeComponent();
   unloaded_ = Unloaded(auto_revoke, [weak = get_weak()](const auto &, const auto &) {
-    if (const auto self = weak.get())
-      self->cleanup();
+    if (const auto self = weak.get()) self->cleanup();
   });
 }
 
@@ -109,18 +108,14 @@ PanelWidgetPage::~PanelWidgetPage() { cleanup(); }
 void PanelWidgetPage::OnNavigatedTo(
     Windows::UI::Xaml::Navigation::NavigationEventArgs const &args) {
   cleanup();
-  widget_ = args.Parameter()
-                .try_as<Microsoft::Gaming::XboxGameBar::XboxGameBarWidget>();
-  if (widget_ == nullptr)
-    return;
+  widget_ = args.Parameter().try_as<Microsoft::Gaming::XboxGameBar::XboxGameBarWidget>();
+  if (widget_ == nullptr) return;
   const auto slot = panel_slot(widget_.AppExtensionId());
-  if (!slot.has_value())
-    return;
+  if (!slot.has_value()) return;
   slot_index_ = *slot;
 
   auto refresh = [weak = get_weak()](const auto &, const auto &) {
-    if (const auto self = weak.get())
-      self->apply_presentation();
+    if (const auto self = weak.get()) self->apply_presentation();
   };
   settings_ = widget_.SettingsClicked(
       auto_revoke, [weak = get_weak()](const auto &sender, const auto &args) {
@@ -133,19 +128,16 @@ void PanelWidgetPage::OnNavigatedTo(
   click_through_ = widget_.ClickThroughEnabledChanged(auto_revoke, refresh);
   closed_ = Windows::UI::Xaml::Window::Current().Closed(
       auto_revoke, [weak = get_weak()](const auto &, const auto &) {
-        if (const auto self = weak.get())
-          self->cleanup();
+        if (const auto self = weak.get()) self->cleanup();
       });
 
   subscription_ = layerc::gamebar::widget::subscribe_on_dispatcher(
-      Dispatcher(), get_weak(), [](const auto &self, auto snapshot) {
-        self->render(std::move(snapshot));
-      });
+      Dispatcher(), get_weak(),
+      [](const auto &self, auto snapshot) { self->render(std::move(snapshot)); });
   apply_presentation();
 }
 
-void PanelWidgetPage::OnNavigatedFrom(
-    Windows::UI::Xaml::Navigation::NavigationEventArgs const &) {
+void PanelWidgetPage::OnNavigatedFrom(Windows::UI::Xaml::Navigation::NavigationEventArgs const &) {
   cleanup();
 }
 
@@ -161,8 +153,7 @@ void PanelWidgetPage::cleanup() noexcept {
   snapshot_.reset();
 }
 
-void PanelWidgetPage::render(
-    std::optional<layerc::core::CompanionSessionSnapshot> snapshot) {
+void PanelWidgetPage::render(std::optional<layerc::core::CompanionSessionSnapshot> snapshot) {
   snapshot_ = std::move(snapshot);
   ItemsHost().Children().Clear();
   if (!snapshot_.has_value()) {
@@ -172,9 +163,8 @@ void PanelWidgetPage::render(
     return;
   }
 
-  const auto panel =
-      std::ranges::find(snapshot_->panels, slot_index_,
-                        &layerc::core::CompanionPanelSnapshot::slot_index);
+  const auto panel = std::ranges::find(snapshot_->panels, slot_index_,
+                                       &layerc::core::CompanionPanelSnapshot::slot_index);
   if (panel == snapshot_->panels.end()) {
     PanelTitle().Text(L"LayerC");
     StatusText().Text(L"No panel is assigned to this slot.");
@@ -182,22 +172,18 @@ void PanelWidgetPage::render(
     return;
   }
 
-  const auto descriptor =
-      std::ranges::find(snapshot_->available_panels, panel->panel_id,
-                        &layerc::core::CompanionAvailablePanel::panel_id);
+  const auto descriptor = std::ranges::find(snapshot_->available_panels, panel->panel_id,
+                                            &layerc::core::CompanionAvailablePanel::panel_id);
   PanelTitle().Text(winrt::to_hstring(
-      descriptor != snapshot_->available_panels.end() ? descriptor->name
-                                                      : panel->panel_id));
-  const auto model =
-      layerc::gamebar::widget::panel_model(*panel, snapshot_->snapshot_version);
+      descriptor != snapshot_->available_panels.end() ? descriptor->name : panel->panel_id));
+  const auto model = layerc::gamebar::widget::panel_model(*panel, snapshot_->snapshot_version);
   StatusText().Text(winrt::to_hstring(model.status));
   for (const auto &item : model.rows) ItemsHost().Children().Append(row_view(item));
   apply_presentation();
 }
 
 void PanelWidgetPage::apply_presentation() {
-  if (widget_ == nullptr)
-    return;
+  if (widget_ == nullptr) return;
   Root().RequestedTheme(widget_.RequestedTheme());
   widget_.PinningSupported(true);
   widget_.SettingsSupported(true);
@@ -205,26 +191,23 @@ void PanelWidgetPage::apply_presentation() {
   double sidecar_opacity = 1.0;
   bool allow_click_through = true;
   if (snapshot_.has_value()) {
-    const auto preference =
-        std::ranges::find(snapshot_->preferences, slot_index_,
-                          &layerc::core::CompanionSlotMapping::slot_index);
+    const auto preference = std::ranges::find(snapshot_->preferences, slot_index_,
+                                              &layerc::core::CompanionSlotMapping::slot_index);
     if (preference != snapshot_->preferences.end()) {
       sidecar_opacity = preference->opacity;
       allow_click_through = preference->click_through;
     }
   }
-  Root().Opacity(std::clamp(widget_.RequestedOpacity(), 0.0, 1.0) *
-                 sidecar_opacity);
-  Root().IsHitTestVisible(
-      !(allow_click_through && widget_.ClickThroughEnabled()));
+  Root().Opacity(std::clamp(widget_.RequestedOpacity(), 0.0, 1.0) * sidecar_opacity);
+  Root().IsHitTestVisible(!(allow_click_through && widget_.ClickThroughEnabled()));
   StatusText().Visibility(widget_.CompactModeEnabled() && snapshot_.has_value()
                               ? Windows::UI::Xaml::Visibility::Collapsed
                               : Windows::UI::Xaml::Visibility::Visible);
 }
 
-fire_and_forget PanelWidgetPage::open_settings(
-    Microsoft::Gaming::XboxGameBar::XboxGameBarWidget const &sender,
-    Windows::Foundation::IInspectable const &) {
+fire_and_forget
+PanelWidgetPage::open_settings(Microsoft::Gaming::XboxGameBar::XboxGameBarWidget const &sender,
+                               Windows::Foundation::IInspectable const &) {
   try {
     co_await sender.ActivateSettingsAsync();
   } catch (...) {

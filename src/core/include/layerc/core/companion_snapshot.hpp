@@ -35,10 +35,8 @@ struct CompanionSnapshotBuild {
 // version 1 wire. Oversized valid snapshots shed detail in the documented
 // order and count every omitted typed row.
 [[nodiscard]] CompanionSnapshotBuild build_companion_snapshot_report(
-    std::string_view profile_id, std::string_view session_key,
-    std::span<const Panel> panels,
-    std::span<const CooldownDefinition> definitions,
-    std::span<const CooldownState> states,
+    std::string_view profile_id, std::string_view session_key, std::span<const Panel> panels,
+    std::span<const CooldownDefinition> definitions, std::span<const CooldownState> states,
     const std::optional<CompanionProfile> &companion, TimePoint now,
     const CompanionPresentationInputs &presentation);
 
@@ -47,10 +45,8 @@ struct CompanionSnapshotBuild {
 // public IDs/labels (and legacy state defaults). Invalid data returns empty;
 // only valid oversize snapshots may drop detail to satisfy the wire bound.
 [[nodiscard]] std::string build_companion_snapshot(
-    std::string_view profile_id, std::string_view session_key,
-    std::span<const Panel> panels,
-    std::span<const CooldownDefinition> definitions,
-    std::span<const CooldownState> states,
+    std::string_view profile_id, std::string_view session_key, std::span<const Panel> panels,
+    std::span<const CooldownDefinition> definitions, std::span<const CooldownState> states,
     const std::optional<CompanionProfile> &companion = std::nullopt,
     TimePoint now = MonotonicClock::now());
 

@@ -64,14 +64,12 @@ enum class RowOrder { by_label, kept };
 // write goes through the shared durable store transactions.
 class EditorSession final {
 public:
-  explicit EditorSession(
-      std::filesystem::path directory = layerc::platform::profile_directory());
+  explicit EditorSession(std::filesystem::path directory = layerc::platform::profile_directory());
 
   void rescan(RowOrder order = RowOrder::by_label);
   // Rows are display/identity summaries only and must never be committed.
   // Opening loads a full bundle; saves and exports use full disk/document data.
-  [[nodiscard]] const layerc::platform::ProfileSummaryDirectoryScan &
-  profiles() const {
+  [[nodiscard]] const layerc::platform::ProfileSummaryDirectoryScan &profiles() const {
     return scan_;
   }
   [[nodiscard]] const std::filesystem::path &directory() const { return directory_; }
@@ -98,8 +96,7 @@ public:
   // Applies one edit to a copy of the profile; the complete candidate must
   // validate before it replaces the document. Text edits coalesce in history.
   [[nodiscard]] std::optional<std::string>
-  edit(const std::function<void(layerc::core::GameProfile &)> &change,
-       bool text_change = false);
+  edit(const std::function<void(layerc::core::GameProfile &)> &change, bool text_change = false);
   // Adds one HID descriptor and its chord, without replacing existing chords.
   // The local slot is written only after base and sidecar validation succeeds.
   [[nodiscard]] std::optional<std::string>
@@ -107,40 +104,37 @@ public:
                   const ProfileDocument::BeforeProfileAccept &assign_slot);
   // Typed-row edits can promote IDs and create/remap automation references.
   // Both values validate and enter history as one transaction.
-  [[nodiscard]] std::optional<std::string> edit_items(
-      const std::function<std::optional<std::string>(
-          core::GameProfile &, std::optional<core::AutomationProfile> &)> &change);
+  [[nodiscard]] std::optional<std::string>
+  edit_items(const std::function<std::optional<std::string>(
+                 core::GameProfile &, std::optional<core::AutomationProfile> &)> &change);
   // Edits a module copy, validates the complete result against the base, and
   // records one normal history transaction. Unreadable sidecars stay blocked.
-  [[nodiscard]] std::optional<std::string> edit_automation(
-      const std::function<std::optional<std::string>(
-          std::optional<layerc::core::AutomationProfile> &)> &change,
-      bool text_change = false, bool repair = false);
+  [[nodiscard]] std::optional<std::string>
+  edit_automation(const std::function<std::optional<std::string>(
+                      std::optional<layerc::core::AutomationProfile> &)> &change,
+                  bool text_change = false, bool repair = false);
   // Complete validated visual edits with shared undo/redo. Ordinary edits
   // cannot replace an unreadable sidecar; only explicit calibration can repair it.
   [[nodiscard]] std::optional<std::string> edit_visual(
-      const std::function<std::optional<std::string>(
-          std::optional<layerc::core::VisualProfile> &)> &change,
+      const std::function<std::optional<std::string>(std::optional<layerc::core::VisualProfile> &)>
+          &change,
       bool text_change = false);
   // Merges one typed calibration result and preflights its template bytes
   // without changing the document, history or owned bytes. The accepted value
   // carries the generation/path tokens the caller must return to apply it.
-  [[nodiscard]] CalibrationAcceptance prepare_calibration(
-      std::string_view cooldown_id,
-      const layerc::core::VisualProfile &calibration,
-      std::span<const layerc::core::TemplateImage> images,
-      const std::function<SharedObservationChoice()> &choose_shared) const;
+  [[nodiscard]] CalibrationAcceptance
+  prepare_calibration(std::string_view cooldown_id, const layerc::core::VisualProfile &calibration,
+                      std::span<const layerc::core::TemplateImage> images,
+                      const std::function<SharedObservationChoice()> &choose_shared) const;
   // Takes ownership of a prepared calibration's new template bytes; the next
   // Save publishes them with the profile and sidecars in one durable
   // transaction. Refuses a stale generation/path or an invalid module.
-  [[nodiscard]] std::optional<std::string>
-  apply_calibration(AcceptedCalibration accepted);
+  [[nodiscard]] std::optional<std::string> apply_calibration(AcceptedCalibration accepted);
   [[nodiscard]] const std::vector<layerc::platform::EncodedTemplateAsset> &
   owned_template_assets() const noexcept {
     return owned_assets_;
   }
-  [[nodiscard]] std::optional<std::string>
-  set_visual_runtime(layerc::core::VisualRuntime runtime);
+  [[nodiscard]] std::optional<std::string> set_visual_runtime(layerc::core::VisualRuntime runtime);
   // Removes a cooldown with its bindings, panel memberships and module
   // references, refusing when a group or rule still depends on it.
   [[nodiscard]] std::optional<std::string> remove_cooldown(std::string_view id);

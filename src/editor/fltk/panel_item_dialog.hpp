@@ -42,12 +42,10 @@ public:
   using Announce = std::function<void(Fl_Widget *, const std::string &)>;
   PanelItemDialog(const core::GameProfile &profile,
                   const std::optional<core::AutomationProfile> &automation,
-                  std::optional<core::OverlayItem> current, Apply apply,
-                  Fl_Window *owner = nullptr, std::string panel_caption = {},
-                  core::Panel panel = {}, Announce announce = {},
+                  std::optional<core::OverlayItem> current, Apply apply, Fl_Window *owner = nullptr,
+                  std::string panel_caption = {}, core::Panel panel = {}, Announce announce = {},
                   SteadyTimeout::Now now = &SteadyTimeout::Clock::now,
-                  SteadyTimeout::Scheduler scheduler = {steady_wake_add,
-                                                        steady_wake_remove});
+                  SteadyTimeout::Scheduler scheduler = {steady_wake_add, steady_wake_remove});
   ~PanelItemDialog() override;
   // Hiding stops the preview's motion; nothing stays armed while hidden.
   void hide() override;
@@ -109,8 +107,7 @@ private:
   Fl_Choice *show_{}, *backdrop_{};
   kit::RowLabel *kind_label_{}, *source_label_{}, *display_label_{};
   kit::RowLabel *show_label_{}, *backdrop_label_{};
-  kit::RowLabel *text_label_{}, *maximum_label_{}, *flash_label_{},
-      *interval_label_{};
+  kit::RowLabel *text_label_{}, *maximum_label_{}, *flash_label_{}, *interval_label_{};
   kit::WrappedText *status_{}, *caption_{};
   EditorStatusMark *status_mark_{};
   // Readability lines shown under the preview; the accessible description

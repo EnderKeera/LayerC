@@ -41,6 +41,7 @@ public:
     expect(removed == ERROR_SUCCESS || removed == ERROR_FILE_NOT_FOUND, "remove fixture key");
   }
   [[nodiscard]] bool ready() const { return settings_.applied() && profiles_.applied(); }
+
 private:
   static inline unsigned sequence_{};
   std::wstring key_;
@@ -58,8 +59,8 @@ Fl_Widget *find_widget(Fl_Group &root, const std::string_view label) {
   return nullptr;
 }
 
-int handle_event(Fl_Widget &widget, const int event, const int key = 0,
-                 const int modifiers = 0, const int dy = 0) {
+int handle_event(Fl_Widget &widget, const int event, const int key = 0, const int modifiers = 0,
+                 const int dy = 0) {
   const int prior_key = Fl::e_keysym, prior_state = Fl::e_state, prior_dy = Fl::e_dy;
   Fl::e_keysym = key;
   Fl::e_state = modifiers;
@@ -74,17 +75,20 @@ int handle_event(Fl_Widget &widget, const int event, const int key = 0,
 // Sends a key as Windows does, and says whether Windows answered it with its own
 // menu mode or context menu. The mode would wait for input, so a timer ends it.
 // `within` is a letter pressed and released while `key` is down, as in Alt+A.
-bool native_menu_answers(const HWND window, const bool system_key, const WPARAM key, const bool shift,
-                         const WPARAM within = 0) {
+bool native_menu_answers(const HWND window, const bool system_key, const WPARAM key,
+                         const bool shift, const WPARAM within = 0) {
   static bool answered;
   answered = false;
-  const HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, [](const int code, const WPARAM wparam, const LPARAM lparam) {
-    const auto &sent = *reinterpret_cast<const CWPSTRUCT *>(lparam);
-    if (code >= 0 && (sent.message == WM_ENTERMENULOOP || sent.message == WM_CONTEXTMENU ||
-                      (sent.message == WM_SYSCOMMAND && (sent.wParam & 0xFFF0) == SC_KEYMENU)))
-      answered = true;
-    return CallNextHookEx(nullptr, code, wparam, lparam);
-  }, nullptr, GetCurrentThreadId());
+  const HHOOK hook = SetWindowsHookExW(
+      WH_CALLWNDPROC,
+      [](const int code, const WPARAM wparam, const LPARAM lparam) {
+        const auto &sent = *reinterpret_cast<const CWPSTRUCT *>(lparam);
+        if (code >= 0 && (sent.message == WM_ENTERMENULOOP || sent.message == WM_CONTEXTMENU ||
+                          (sent.message == WM_SYSCOMMAND && (sent.wParam & 0xFFF0) == SC_KEYMENU)))
+          answered = true;
+        return CallNextHookEx(nullptr, code, wparam, lparam);
+      },
+      nullptr, GetCurrentThreadId());
   if (!expect(hook != nullptr, "watch the messages Windows sends")) return true;
   const UINT_PTR timer = SetTimer(nullptr, 0, 50, [](HWND, UINT, UINT_PTR, DWORD) { EndMenu(); });
   BYTE before[256]{}, keys[256]{};
@@ -94,12 +98,14 @@ bool native_menu_answers(const HWND window, const bool system_key, const WPARAM 
   (void)SetKeyboardState(keys);
   // Windows and FLTK both read from this bit that Alt is down.
   constexpr LPARAM alt_down = 0x20000000;
-  const LPARAM scan = static_cast<LPARAM>(MapVirtualKeyW(static_cast<UINT>(key), MAPVK_VK_TO_VSC)) << 16 | 1;
+  const LPARAM scan =
+      static_cast<LPARAM>(MapVirtualKeyW(static_cast<UINT>(key), MAPVK_VK_TO_VSC)) << 16 | 1;
   SendMessageW(window, system_key ? WM_SYSKEYDOWN : WM_KEYDOWN, key,
                key == VK_MENU ? scan | alt_down : scan);
   if (within != 0) {
     const LPARAM inner =
-        static_cast<LPARAM>(MapVirtualKeyW(static_cast<UINT>(within), MAPVK_VK_TO_VSC)) << 16 | alt_down | 1;
+        static_cast<LPARAM>(MapVirtualKeyW(static_cast<UINT>(within), MAPVK_VK_TO_VSC)) << 16 |
+        alt_down | 1;
     keys[key] = keys[within] = 0x80;
     (void)SetKeyboardState(keys);
     // TranslateMessage() has queued the character when the key arrives.
@@ -111,7 +117,8 @@ bool native_menu_answers(const HWND window, const bool system_key, const WPARAM 
     keys[key] = 0;
     (void)SetKeyboardState(keys);
   }
-  SendMessageW(window, system_key ? WM_SYSKEYUP : WM_KEYUP, key, scan | static_cast<LPARAM>(0xC0000000));
+  SendMessageW(window, system_key ? WM_SYSKEYUP : WM_KEYUP, key,
+               scan | static_cast<LPARAM>(0xC0000000));
   (void)SetKeyboardState(before);
   KillTimer(nullptr, timer);
   UnhookWindowsHookEx(hook);
@@ -144,15 +151,18 @@ void editor_tooltips_keys_and_menu() {
       std::pair{"Duration (seconds)", "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)"},
       std::pair{"Bar width", "Up / Down or the mouse wheel step 1 px (Shift: 10 px)"},
       std::pair{"Bar height", "Up / Down or the mouse wheel step 1 px (Shift: 10 px)"},
-      std::pair{"Local panel preview", "Drag the selected bar. Arrow keys nudge it one target pixel (Shift: ten)."},
+      std::pair{"Local panel preview",
+                "Drag the selected bar. Arrow keys nudge it one target pixel (Shift: ten)."},
   };
   for (const auto &[label, tip] : tips) {
     auto *widget = find_widget(window, label);
     // The capture note under the button joins its tooltip in the description,
     // and a tooltip that only repeats the spoken name is not read twice.
-    const auto described = std::string_view(label) == "Capture &key"
-        ? std::string(tip) + ". Capture reads only events in its focused editor dialog."
-        : std::string_view(label) == "−" ? std::string() : std::string(tip);
+    const auto described =
+        std::string_view(label) == "Capture &key"
+            ? std::string(tip) + ". Capture reads only events in its focused editor dialog."
+        : std::string_view(label) == "−" ? std::string()
+                                         : std::string(tip);
     expect(widget && widget->tooltip() && std::string_view(widget->tooltip()) == tip &&
                editor::a11y::description({widget, editor::a11y::TargetKind::widget}) == described,
            label);
@@ -163,26 +173,33 @@ void editor_tooltips_keys_and_menu() {
              keys[2].shortcut == (FL_SHIFT | (FL_F + 10)) && keys[3].shortcut == FL_Menu,
          "registry scopes both Delete commands and both context-menu keys");
   for (const auto &key : keys)
-    expect(std::ranges::any_of(help, [&](const auto &row) {
-      return row.group == editor::ShortcutGroup::list && row.keys == key.keys && row.action == key.label;
-    }), "keyboard help includes the scoped shortcut and its action");
+    expect(std::ranges::any_of(help,
+                               [&](const auto &row) {
+                                 return row.group == editor::ShortcutGroup::list &&
+                                        row.keys == key.keys && row.action == key.label;
+                               }),
+           "keyboard help includes the scoped shortcut and its action");
   auto *bar = dynamic_cast<Fl_Menu_Bar *>(window.child(0));
   if (!expect(bar, "main menu bar")) return;
   expect(!bar->find_item("&View") && bar->find_item("&Tools/&Options...") &&
              !bar->find_item("&Tools/A&ppearance...") && !bar->find_item("&Tools/LayerD &status"),
          "Options replaces the scattered settings and silent status command");
-  const editor::WindowsTextScaleShortcuts shortcuts([&](auto kind, auto text) { app.report(kind, std::move(text)); });
+  const editor::WindowsTextScaleShortcuts shortcuts(
+      [&](auto kind, auto text) { app.report(kind, std::move(text)); });
   editor::select_editor_text_scale(90);
-  expect(editor::current_editor_text_scale() == 90 && platform::read_editor_text_scale().value == 90,
+  expect(editor::current_editor_text_scale() == 90 &&
+             platform::read_editor_text_scale().value == 90,
          "the smaller text size persists on Windows");
   editor::select_editor_text_scale(100);
   app.show();
   app.command(editor::EditorCommand::new_profile);
-  auto *profiles = dynamic_cast<editor::ContextBrowser *>(editor::EditorAppTestAccess::profiles(app));
+  auto *profiles =
+      dynamic_cast<editor::ContextBrowser *>(editor::EditorAppTestAccess::profiles(app));
   auto *name = dynamic_cast<Fl_Input *>(find_widget(window, "Profile name"));
   if (!expect(profiles && name, "profile list and name edit")) return;
   name->take_focus();
-  expect(handle_event(*profiles, FL_KEYDOWN, FL_Delete) == 0, "Delete does not dispatch from a focused field");
+  expect(handle_event(*profiles, FL_KEYDOWN, FL_Delete) == 0,
+         "Delete does not dispatch from a focused field");
   profiles->take_focus();
   for (const auto &[key, mods] : {std::pair{FL_F + 10, FL_SHIFT}, std::pair{FL_Menu, 0}}) {
     bool opened{};
@@ -197,17 +214,21 @@ void editor_tooltips_keys_and_menu() {
   }
   name->take_focus();
   Fl::check();
-  expect(!native_menu_answers(fl_xid(&window), true, VK_F10, true) && Fl::focus() == name && !Fl::grab(),
+  expect(!native_menu_answers(fl_xid(&window), true, VK_F10, true) && Fl::focus() == name &&
+             !Fl::grab(),
          "Shift+F10 in a text field starts no menu mode that would swallow the next keys");
-  expect(!native_menu_answers(fl_xid(&window), false, VK_APPS, false) && Fl::focus() == name && !Fl::grab(),
+  expect(!native_menu_answers(fl_xid(&window), false, VK_APPS, false) && Fl::focus() == name &&
+             !Fl::grab(),
          "neither does the Menu key");
   // Proof that these messages do start the menu mode where nothing takes them.
   if (const HWND plain = CreateWindowExW(0, L"STATIC", L"plain", WS_OVERLAPPEDWINDOW, 0, 0, 200, 80,
                                          nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
       expect(plain != nullptr, "create a window without key handling")) {
     ShowWindow(plain, SW_SHOWNOACTIVATE);
-    expect(native_menu_answers(plain, true, VK_MENU, false), "Windows answers Alt alone with its menu mode");
-    expect(native_menu_answers(plain, true, VK_F10, false), "Windows answers F10 with its menu mode");
+    expect(native_menu_answers(plain, true, VK_MENU, false),
+           "Windows answers Alt alone with its menu mode");
+    expect(native_menu_answers(plain, true, VK_F10, false),
+           "Windows answers F10 with its menu mode");
     DestroyWindow(plain);
   }
   // A guard only: this also held before the editor took the release of Alt.
@@ -246,7 +267,9 @@ void stepped_fields_and_preview_nudge() {
   auto *height = dynamic_cast<Fl_Input *>(find_widget(window, "Bar height"));
   auto *preview = find_widget(window, "Local panel preview");
   if (!expect(field && width && height && preview, "Windows editor has all four controls")) return;
-  if (!switch_to(app, editor::EditorAppTestAccess::cooldown_tab(app)) || !expect(field->visible_r(), "valid draft can switch to Cooldowns")) return;
+  if (!switch_to(app, editor::EditorAppTestAccess::cooldown_tab(app)) ||
+      !expect(field->visible_r(), "valid draft can switch to Cooldowns"))
+    return;
   using namespace std::chrono_literals;
   const auto duration = [&] { return app.session.document().profile().cooldowns.front().duration; };
   const auto bar = [&] { return app.session.document().profile().panels.front(); };
@@ -261,12 +284,16 @@ void stepped_fields_and_preview_nudge() {
   expect(duration() == 4100ms, "each numeric step creates one undo entry");
   field->value("0.1");
   field->do_callback();
-  expect(handle_event(*field, FL_KEYDOWN, FL_Down) && duration() == 100ms, "Duration clamps at the lower bound");
-  if (!switch_to(app, editor::EditorAppTestAccess::panel_tab(app)) || !expect(width->visible_r(), "valid draft can switch to Panels")) return;
+  expect(handle_event(*field, FL_KEYDOWN, FL_Down) && duration() == 100ms,
+         "Duration clamps at the lower bound");
+  if (!switch_to(app, editor::EditorAppTestAccess::panel_tab(app)) ||
+      !expect(width->visible_r(), "valid draft can switch to Panels"))
+    return;
   const auto prior = bar();
   width->take_focus();
   (void)handle_event(*width, FL_KEYDOWN, FL_Right);
-  expect(bar().bar.width == prior.bar.width, "horizontal arrows remain text keys in the number field");
+  expect(bar().bar.width == prior.bar.width,
+         "horizontal arrows remain text keys in the number field");
   expect(handle_event(*width, FL_KEYDOWN, FL_Up) && bar().bar.width == prior.bar.width + 1,
          "bar width steps one pixel");
   height->take_focus();
@@ -274,7 +301,8 @@ void stepped_fields_and_preview_nudge() {
          "bar height steps one pixel with the wheel");
   height->value(std::to_string(layerc::core::max_bar_height).c_str());
   height->do_callback();
-  expect(handle_event(*height, FL_KEYDOWN, FL_Up) && bar().bar.height == layerc::core::max_bar_height,
+  expect(handle_event(*height, FL_KEYDOWN, FL_Up) &&
+             bar().bar.height == layerc::core::max_bar_height,
          "bar height clamps at the upper bound");
   // The preview corner shows only from `win-preview-from` wide; a narrower
   // window hides it (zero width), so widen the window before nudging. The
@@ -287,7 +315,8 @@ void stepped_fields_and_preview_nudge() {
   } restore{window.screen_num(), Fl::screen_scale(window.screen_num())};
   int work_x{}, work_y{}, work_w{}, work_h{};
   Fl::screen_work_area(work_x, work_y, work_w, work_h, restore.screen);
-  const float fit = std::min(static_cast<float>(work_w) / 1500.0F, static_cast<float>(work_h) / 1000.0F);
+  const float fit =
+      std::min(static_cast<float>(work_w) / 1500.0F, static_cast<float>(work_h) / 1000.0F);
   if (fit < 1.0F) {
     Fl::screen_scale(restore.screen, restore.scale * fit);
     Fl::check();
@@ -295,7 +324,8 @@ void stepped_fields_and_preview_nudge() {
   window.resize(window.x(), window.y(), std::max(window.w(), 1400), std::max(window.h(), 900));
   Fl::check();
   if (!expect(preview->visible_r() && preview->w() > 0 && preview->h() > 0,
-              "a wide window shows the preview corner")) return;
+              "a wide window shows the preview corner"))
+    return;
   expect(preview->take_focus(), "preview can take keyboard focus on Windows");
   const auto before = bar();
   expect(handle_event(*preview, FL_KEYDOWN, FL_Right) &&
@@ -306,7 +336,8 @@ void stepped_fields_and_preview_nudge() {
          "preview Shift+Up nudges ten target pixels");
   app.command(editor::EditorCommand::undo);
   expect(std::abs(bar().anchor_x - before.anchor_x - 1.0 / 1920) < 1e-9 &&
-             bar().anchor_y == before.anchor_y, "only the last nudge is undone");
+             bar().anchor_y == before.anchor_y,
+         "only the last nudge is undone");
   auto *anchor = dynamic_cast<Fl_Input *>(find_widget(window, "X (0–1)"));
   if (!expect(anchor, "panel X anchor field")) return;
   anchor->value("1");

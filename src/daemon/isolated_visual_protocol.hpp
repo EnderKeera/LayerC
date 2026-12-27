@@ -15,8 +15,7 @@
 namespace layerc::daemon {
 
 inline constexpr std::uint32_t isolated_visual_protocol_version = 3;
-inline constexpr std::size_t isolated_visual_max_message_bytes =
-    1024U * 1024U;
+inline constexpr std::size_t isolated_visual_max_message_bytes = 1024U * 1024U;
 inline constexpr std::uint32_t isolated_visual_heartbeat_ms = 1'000;
 inline constexpr std::uint32_t isolated_visual_watchdog_ms = 2'000;
 static_assert(isolated_visual_heartbeat_ms < isolated_visual_watchdog_ms);
@@ -25,8 +24,7 @@ static_assert(isolated_visual_heartbeat_ms < isolated_visual_watchdog_ms);
 // stay out of this wire; the bound comes from the core enumerator, not a magic
 // ordinal.
 inline constexpr std::uint8_t isolated_capture_backend_max =
-    static_cast<std::uint8_t>(
-        layerc::core::CaptureBackendKind::desktop_duplication);
+    static_cast<std::uint8_t>(layerc::core::CaptureBackendKind::desktop_duplication);
 
 // Wire policy (both ends ship in one package; packageVersion rejects any other
 // build, so there is no mixed-version compatibility path):
@@ -43,8 +41,7 @@ struct IsolatedProtocolError {
 
 struct IsolatedConfiguration {
   std::uint64_t sequence{};
-  layerc::core::CaptureQuality capture_quality{
-      layerc::core::CaptureQuality::balanced};
+  layerc::core::CaptureQuality capture_quality{layerc::core::CaptureQuality::balanced};
   std::vector<VisualEvaluationRequest> requests;
   std::vector<RECT> exclusions;
   // The user asked to try a lost capture again now. Other changes keep its
@@ -118,27 +115,22 @@ private:
   std::map<std::string, EvaluationSequence> evaluations_;
 };
 
-[[nodiscard]] std::string isolated_hello_json(std::string_view nonce,
-                                              std::string_view role,
+[[nodiscard]] std::string isolated_hello_json(std::string_view nonce, std::string_view role,
                                               std::uint32_t process_id);
-[[nodiscard]] IsolatedStatusResult
-validate_isolated_hello(std::string_view json, std::string_view nonce,
-                        std::string_view expected_role,
-                        std::uint32_t expected_process_id);
-[[nodiscard]] std::string
-encode_isolated_configuration(const IsolatedConfiguration &configuration);
+[[nodiscard]] IsolatedStatusResult validate_isolated_hello(std::string_view json,
+                                                           std::string_view nonce,
+                                                           std::string_view expected_role,
+                                                           std::uint32_t expected_process_id);
+[[nodiscard]] std::string encode_isolated_configuration(const IsolatedConfiguration &configuration);
 [[nodiscard]] std::string encode_isolated_poll(std::uint64_t sequence);
 // Single-parse entry for helper inbound packets (configure / waitSnapshot).
-[[nodiscard]] IsolatedInboundMessage
-decode_isolated_message(std::string_view json);
-[[nodiscard]] std::string
-encode_isolated_snapshot(std::uint64_t packet_sequence,
-                         const VisualCaptureSnapshot &snapshot);
+[[nodiscard]] IsolatedInboundMessage decode_isolated_message(std::string_view json);
+[[nodiscard]] std::string encode_isolated_snapshot(std::uint64_t packet_sequence,
+                                                   const VisualCaptureSnapshot &snapshot);
 [[nodiscard]] IsolatedSnapshotResult
-decode_isolated_snapshot(std::string_view json,
-                         std::uint64_t expected_packet_sequence);
+decode_isolated_snapshot(std::string_view json, std::uint64_t expected_packet_sequence);
 [[nodiscard]] std::string encode_isolated_ack(std::uint64_t sequence);
-[[nodiscard]] IsolatedStatusResult
-decode_isolated_ack(std::string_view json, std::uint64_t expected_sequence);
+[[nodiscard]] IsolatedStatusResult decode_isolated_ack(std::string_view json,
+                                                       std::uint64_t expected_sequence);
 
 } // namespace layerc::daemon

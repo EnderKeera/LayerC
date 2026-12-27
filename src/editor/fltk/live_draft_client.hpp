@@ -33,6 +33,7 @@ public:
   // Drains notify_fd() and returns the latest result, if any.
   [[nodiscard]] std::optional<LiveDraftUpdate> take_update();
   [[nodiscard]] int notify_fd() const noexcept;
+
 private:
   struct Impl;
   std::unique_ptr<Impl> impl_;

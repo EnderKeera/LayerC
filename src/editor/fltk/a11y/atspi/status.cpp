@@ -12,10 +12,9 @@ constexpr const char *kSessionProperties =
     "type='signal',sender='org.a11y.Bus',path='/org/a11y/bus',"
     "interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',"
     "arg0='org.a11y.Status'";
-constexpr const char *kSessionOwner =
-    "type='signal',sender='org.freedesktop.DBus',"
-    "interface='org.freedesktop.DBus',member='NameOwnerChanged',"
-    "arg0='org.a11y.Bus'";
+constexpr const char *kSessionOwner = "type='signal',sender='org.freedesktop.DBus',"
+                                      "interface='org.freedesktop.DBus',member='NameOwnerChanged',"
+                                      "arg0='org.a11y.Bus'";
 
 [[nodiscard]] const char *env_address() {
   const char *address = std::getenv("AT_SPI_BUS_ADDRESS");
@@ -58,13 +57,10 @@ void cancel(sd_bus_slot *&slot) { slot = sd_bus_slot_unref(slot); }
 // Reads IsEnabled and ScreenReaderEnabled out of a property dictionary; a
 // missing entry leaves its flag alone.
 void read_status(sd_bus_message *message, bool &enabled, bool &screen_reader) {
-  if (sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "{sv}") < 0)
-    return;
-  while (sd_bus_message_enter_container(message, SD_BUS_TYPE_DICT_ENTRY, "sv") >
-         0) {
+  if (sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "{sv}") < 0) return;
+  while (sd_bus_message_enter_container(message, SD_BUS_TYPE_DICT_ENTRY, "sv") > 0) {
     const char *key = nullptr;
-    if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &key) < 0)
-      break;
+    if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &key) < 0) break;
     int value = 0;
     if (sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, "b") > 0) {
       sd_bus_message_read_basic(message, SD_BUS_TYPE_BOOLEAN, &value);
@@ -97,13 +93,12 @@ void StatusWatch::start(LoopBus &session, StatusHandler report) {
     unavailable("the session bus is unavailable");
     return;
   }
-  if (sd_bus_add_match(session_->bus(), &owner_match_, kSessionOwner, on_owner,
-                       this) < 0) {
+  if (sd_bus_add_match(session_->bus(), &owner_match_, kSessionOwner, on_owner, this) < 0) {
     unavailable("the session bus refused the org.a11y.Bus watch");
     return;
   }
-  if (sd_bus_add_match(session_->bus(), &properties_match_,
-                       kSessionProperties, on_properties, this) < 0) {
+  if (sd_bus_add_match(session_->bus(), &properties_match_, kSessionProperties, on_properties,
+                       this) < 0) {
     unavailable("the session bus refused the org.a11y.Status watch");
     return;
   }
@@ -113,10 +108,8 @@ void StatusWatch::start(LoopBus &session, StatusHandler report) {
 void StatusWatch::probe() {
   if (!session_ || session_->failed() || probing_) return;
   sd_bus_message *call = nullptr;
-  if (sd_bus_message_new_method_call(session_->bus(), &call, "org.a11y.Bus",
-                                     "/org/a11y/bus",
-                                     "org.freedesktop.DBus.Properties",
-                                     "GetAll") < 0) {
+  if (sd_bus_message_new_method_call(session_->bus(), &call, "org.a11y.Bus", "/org/a11y/bus",
+                                     "org.freedesktop.DBus.Properties", "GetAll") < 0) {
     sd_bus_message_unref(call);
     unavailable("cannot query org.a11y.Status");
     return;
@@ -131,8 +124,7 @@ void StatusWatch::probe() {
   }
   cancel(call_slot_);
   probing_ = true;
-  if (!call_async(*session_, call, kQueryDeadlineUsec, on_answers, this,
-                  &call_slot_))
+  if (!call_async(*session_, call, kQueryDeadlineUsec, on_answers, this, &call_slot_))
     unavailable("cannot query org.a11y.Status");
 }
 
@@ -145,15 +137,13 @@ void StatusWatch::ask_address() {
   // rather than raced.
   cancel(address_slot_);
   sd_bus_message *call = nullptr;
-  if (sd_bus_message_new_method_call(session_->bus(), &call, "org.a11y.Bus",
-                                     "/org/a11y/bus", "org.a11y.Bus",
-                                     "GetAddress") < 0) {
+  if (sd_bus_message_new_method_call(session_->bus(), &call, "org.a11y.Bus", "/org/a11y/bus",
+                                     "org.a11y.Bus", "GetAddress") < 0) {
     unavailable("cannot ask org.a11y.Bus for an address");
     return;
   }
   sd_bus_message_set_auto_start(call, 0);
-  if (!call_async(*session_, call, kQueryDeadlineUsec, on_address, this,
-                  &address_slot_))
+  if (!call_async(*session_, call, kQueryDeadlineUsec, on_address, this, &address_slot_))
     unavailable("cannot ask org.a11y.Bus for an address");
 }
 
@@ -176,8 +166,7 @@ void StatusWatch::apply() {
 
 void StatusWatch::unavailable(std::string reason, std::string address) {
   probing_ = false;
-  publish(StatusReport{StatusState::unavailable, std::move(reason),
-                       std::move(address)});
+  publish(StatusReport{StatusState::unavailable, std::move(reason), std::move(address)});
 }
 
 void StatusWatch::read_status_reply(sd_bus_message *message) {
@@ -195,12 +184,10 @@ void StatusWatch::publish(StatusReport report) {
   if (report_) report_(last_);
 }
 
-int StatusWatch::on_properties(sd_bus_message *message, void *data,
-                               sd_bus_error *) {
+int StatusWatch::on_properties(sd_bus_message *message, void *data, sd_bus_error *) {
   auto *watch = static_cast<StatusWatch *>(data);
   const char *interface = nullptr;
-  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &interface) < 0)
-    return 0;
+  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &interface) < 0) return 0;
   if (!interface || std::string{interface} != "org.a11y.Status") return 0;
   read_status(message, watch->enabled_, watch->screen_reader_);
   watch->answered_ = true;
@@ -214,8 +201,7 @@ int StatusWatch::on_owner(sd_bus_message *message, void *data, sd_bus_error *) {
   const char *name = nullptr;
   const char *previous = nullptr;
   const char *next = nullptr;
-  if (sd_bus_message_read(message, "sss", &name, &previous, &next) < 0)
-    return 0;
+  if (sd_bus_message_read(message, "sss", &name, &previous, &next) < 0) return 0;
   if (!next || !*next) {
     // The bus went away; a Flatpak address survives it.
     watch->enabled_ = false;
@@ -246,16 +232,14 @@ int StatusWatch::on_owner(sd_bus_message *message, void *data, sd_bus_error *) {
   return 0;
 }
 
-int StatusWatch::on_answers(sd_bus_message *message, void *data,
-                            sd_bus_error *) {
+int StatusWatch::on_answers(sd_bus_message *message, void *data, sd_bus_error *) {
   auto *watch = static_cast<StatusWatch *>(data);
   // sd-bus holds its own reference for the duration of the callback.
   cancel(watch->call_slot_);
   watch->probing_ = false;
   if (sd_bus_message_is_method_error(message, nullptr)) {
     if (!missing_service(message)) {
-      watch->unavailable("org.a11y.Status cannot be read: " +
-                         error_name(message));
+      watch->unavailable("org.a11y.Status cannot be read: " + error_name(message));
       return 0;
     }
     if (const char *address = env_address()) {
@@ -280,8 +264,7 @@ int StatusWatch::on_answers(sd_bus_message *message, void *data,
   return 0;
 }
 
-int StatusWatch::on_address(sd_bus_message *message, void *data,
-                            sd_bus_error *) {
+int StatusWatch::on_address(sd_bus_message *message, void *data, sd_bus_error *) {
   auto *watch = static_cast<StatusWatch *>(data);
   // sd-bus holds its own reference for the duration of the callback.
   cancel(watch->address_slot_);
@@ -291,13 +274,12 @@ int StatusWatch::on_address(sd_bus_message *message, void *data,
       watch->publish(StatusReport{StatusState::off, {}, {}});
       return 0;
     }
-    watch->unavailable("org.a11y.Bus has no accessible bus: " +
-                       error_name(message));
+    watch->unavailable("org.a11y.Bus has no accessible bus: " + error_name(message));
     return 0;
   }
   const char *address = nullptr;
-  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &address) < 0 ||
-      !address || !*address) {
+  if (sd_bus_message_read_basic(message, SD_BUS_TYPE_STRING, &address) < 0 || !address ||
+      !*address) {
     watch->unavailable("org.a11y.Bus returned no address");
     return 0;
   }

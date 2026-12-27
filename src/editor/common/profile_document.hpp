@@ -24,9 +24,7 @@ enum class ModuleEditStatus { accepted, unchanged, blocked, refused, invalid };
 struct ModuleEditOutcome {
   ModuleEditStatus status{ModuleEditStatus::unchanged};
   std::string message;
-  [[nodiscard]] bool accepted() const noexcept {
-    return status == ModuleEditStatus::accepted;
-  }
+  [[nodiscard]] bool accepted() const noexcept { return status == ModuleEditStatus::accepted; }
 };
 
 struct CooldownRemovalError {
@@ -34,9 +32,8 @@ struct CooldownRemovalError {
 };
 
 // Shared panel normalization for adding and removing a cooldown.
-void sync_bar_panels(
-    layerc::core::GameProfile &profile,
-    std::optional<std::string_view> added = std::nullopt);
+void sync_bar_panels(layerc::core::GameProfile &profile,
+                     std::optional<std::string_view> added = std::nullopt);
 
 // Why a shared document commit stopped. Call sites map this to their own
 // status or dialog text so autosave, save, visual, and enablement keep
@@ -65,8 +62,7 @@ struct ProfileBundle {
   bool items_upgrade_needed{};
 };
 
-[[nodiscard]] ProfileBundle
-loaded_bundle(layerc::platform::ProfileBundleLoad loaded);
+[[nodiscard]] ProfileBundle loaded_bundle(layerc::platform::ProfileBundleLoad loaded);
 
 struct CommitOptions {
   // Prompt before a one-way legacy schema upgrade. When false, a required
@@ -96,42 +92,28 @@ enum class CommitRecord {
 // detached copy of one persistence flag outside this object.
 class ProfileDocument final {
 public:
-  [[nodiscard]] const layerc::core::GameProfile &profile() const noexcept {
-    return profile_;
-  }
+  [[nodiscard]] const layerc::core::GameProfile &profile() const noexcept { return profile_; }
 
-  [[nodiscard]] const std::optional<layerc::core::VisualProfile> &
-  visual() const noexcept {
+  [[nodiscard]] const std::optional<layerc::core::VisualProfile> &visual() const noexcept {
     return visual_.profile;
   }
 
-  [[nodiscard]] const std::optional<layerc::core::AutomationProfile> &
-  automation() const noexcept {
+  [[nodiscard]] const std::optional<layerc::core::AutomationProfile> &automation() const noexcept {
     return automation_.profile;
   }
 
-  [[nodiscard]] layerc::platform::ModuleSidecarState
-  visual_state() const noexcept {
+  [[nodiscard]] layerc::platform::ModuleSidecarState visual_state() const noexcept {
     return visual_.state;
   }
-  [[nodiscard]] const std::string &visual_error() const noexcept {
-    return visual_.diagnostic;
-  }
+  [[nodiscard]] const std::string &visual_error() const noexcept { return visual_.diagnostic; }
 
-  [[nodiscard]] layerc::platform::ModuleSidecarState
-  automation_state() const noexcept {
+  [[nodiscard]] layerc::platform::ModuleSidecarState automation_state() const noexcept {
     return automation_.state;
   }
 
-  [[nodiscard]] const std::filesystem::path &path() const noexcept {
-    return path_;
-  }
-  [[nodiscard]] bool legacy_base_schema() const noexcept {
-    return legacy_base_schema_;
-  }
-  [[nodiscard]] bool legacy_visual_schema() const noexcept {
-    return legacy_visual_schema_;
-  }
+  [[nodiscard]] const std::filesystem::path &path() const noexcept { return path_; }
+  [[nodiscard]] bool legacy_base_schema() const noexcept { return legacy_base_schema_; }
+  [[nodiscard]] bool legacy_visual_schema() const noexcept { return legacy_visual_schema_; }
   void acknowledge_upgrade() noexcept {
     if (requires_items_upgrade(profile_)) items_upgrade_acknowledged_ = true;
     upgrade_acknowledged_ = true;
@@ -140,16 +122,12 @@ public:
     return base_schema_below_items_ && !items_upgrade_acknowledged_ &&
            core::profile_serialization_schema(candidate) >= core::profile_schema_version;
   }
-  [[nodiscard]] bool upgrade_acknowledged() const noexcept {
-    return upgrade_acknowledged_;
-  }
+  [[nodiscard]] bool upgrade_acknowledged() const noexcept { return upgrade_acknowledged_; }
   // Persisted cleanliness is owned by the saved history, never a side flag.
   [[nodiscard]] bool dirty() const noexcept {
     return !history_.is_saved(profile_, visual_.profile, automation_.profile);
   }
-  [[nodiscard]] const EditorProfileHistory &history() const noexcept {
-    return history_;
-  }
+  [[nodiscard]] const EditorProfileHistory &history() const noexcept { return history_; }
 
   // Deletion is conservative: preflight reports every group/rule dependency.
   // The accepted removal is one recorded history transaction.
@@ -160,20 +138,17 @@ public:
 
   // An invalid module without a parsed profile (see ProfileBundle).
   [[nodiscard]] bool has_unreadable_module() const noexcept {
-    return (!visual_.profile &&
-            visual_.state == layerc::platform::ModuleSidecarState::invalid) ||
+    return (!visual_.profile && visual_.state == layerc::platform::ModuleSidecarState::invalid) ||
            (!automation_.profile &&
             automation_.state == layerc::platform::ModuleSidecarState::invalid);
   }
   // ---- F01 transitions: the document owns draft replacement, saved-path
   // transitions and snapshot application. Committed values replace the document
   // only through accept_commit, after the store accepted them.
-  void open(std::filesystem::path path,
-            layerc::platform::ProfileBundleLoad loaded);
+  void open(std::filesystem::path path, layerc::platform::ProfileBundleLoad loaded);
   void start_draft(layerc::core::GameProfile profile, DraftOrigin origin,
                    std::optional<layerc::core::VisualProfile> visual = std::nullopt,
-                   std::optional<layerc::core::AutomationProfile> automation =
-                       std::nullopt);
+                   std::optional<layerc::core::AutomationProfile> automation = std::nullopt);
   void close();
   void accept_commit(std::filesystem::path path, ProfileBundle committed,
                      CommitRecord record = CommitRecord::rebase);
@@ -191,26 +166,23 @@ public:
   // validated, changed candidate, before the document or history is changed.
   // It must not reenter the document and must leave no effects on refusal.
   using BeforeProfileAccept = std::function<std::optional<std::string>()>;
-  ModuleEditOutcome edit_profile(
-      const std::function<void(layerc::core::GameProfile &)> &edit,
-      DocumentChangeKind kind,
-      const layerc::core::CompanionProfile *companion = nullptr,
-      const BeforeProfileAccept &before_accept = {});
+  ModuleEditOutcome edit_profile(const std::function<void(layerc::core::GameProfile &)> &edit,
+                                 DocumentChangeKind kind,
+                                 const layerc::core::CompanionProfile *companion = nullptr,
+                                 const BeforeProfileAccept &before_accept = {});
   ModuleEditOutcome edit_visual(
-      const std::function<std::optional<std::string>(
-          std::optional<layerc::core::VisualProfile> &)> &edit,
+      const std::function<std::optional<std::string>(std::optional<layerc::core::VisualProfile> &)>
+          &edit,
       DocumentChangeKind kind);
-  ModuleEditOutcome edit_automation(
-      const std::function<std::optional<std::string>(
-          std::optional<layerc::core::AutomationProfile> &)> &edit,
-      DocumentChangeKind kind, bool repair = false);
+  ModuleEditOutcome edit_automation(const std::function<std::optional<std::string>(
+                                        std::optional<layerc::core::AutomationProfile> &)> &edit,
+                                    DocumentChangeKind kind, bool repair = false);
   ModuleEditOutcome edit_profile_and_automation(
       const std::function<std::optional<std::string>(
           core::GameProfile &, std::optional<core::AutomationProfile> &)> &edit,
       DocumentChangeKind kind, const core::CompanionProfile *companion = nullptr);
   // The only edit allowed to replace an unreadable visual module.
-  ModuleEditOutcome
-  replace_visual_from_calibration(layerc::core::VisualProfile visual);
+  ModuleEditOutcome replace_visual_from_calibration(layerc::core::VisualProfile visual);
   bool undo();
   bool redo();
   void end_text_coalescing() { history_.end_text_coalescing(); }
@@ -221,29 +193,30 @@ public:
             .visual = visual_.profile,
             .automation = automation_.profile,
             .unreadable_module = has_unreadable_module(),
-            .upgrade_needed = ((legacy_base_schema_ || legacy_visual_schema_) &&
-                               !upgrade_acknowledged_) || requires_items_upgrade(profile_),
+            .upgrade_needed =
+                ((legacy_base_schema_ || legacy_visual_schema_) && !upgrade_acknowledged_) ||
+                requires_items_upgrade(profile_),
             .items_upgrade_needed = requires_items_upgrade(profile_)};
   }
+
 private:
   // Value implementations of the recorded edits: they validate and replace a
   // candidate but never record history; the public overloads record once.
-  [[nodiscard]] ModuleEditOutcome edit_profile_value(
-      const std::function<void(layerc::core::GameProfile &)> &edit,
-      const layerc::core::CompanionProfile *companion,
-      const BeforeProfileAccept &before_accept);
+  [[nodiscard]] ModuleEditOutcome
+  edit_profile_value(const std::function<void(layerc::core::GameProfile &)> &edit,
+                     const layerc::core::CompanionProfile *companion,
+                     const BeforeProfileAccept &before_accept);
   [[nodiscard]] ModuleEditOutcome edit_visual_value(
-      const std::function<std::optional<std::string>(
-          std::optional<layerc::core::VisualProfile> &)> &edit);
-  [[nodiscard]] ModuleEditOutcome edit_automation_value(
-      const std::function<std::optional<std::string>(
-          std::optional<layerc::core::AutomationProfile> &)> &edit,
-      bool repair);
+      const std::function<std::optional<std::string>(std::optional<layerc::core::VisualProfile> &)>
+          &edit);
+  [[nodiscard]] ModuleEditOutcome
+  edit_automation_value(const std::function<std::optional<std::string>(
+                            std::optional<layerc::core::AutomationProfile> &)> &edit,
+                        bool repair);
 
   // Sidecar value, state, and error move together so no caller can leave a
   // valid state beside a stale error or an invalid state beside a value.
-  void set_visual(const layerc::platform::VisualSidecarLoad &loaded,
-                  const bool legacy) {
+  void set_visual(const layerc::platform::VisualSidecarLoad &loaded, const bool legacy) {
     visual_ = decltype(visual_)::from(loaded);
     legacy_visual_schema_ = legacy;
   }
@@ -274,7 +247,6 @@ enum class EnablementRefusal { dirty_open_document, unreadable, invalid_profile 
 // Selects the open edits or stored bundle without committing or changing history.
 [[nodiscard]] std::variant<ProfileBundle, EnablementRefusal>
 profile_enablement_bundle(const ProfileDocument &document, bool is_current,
-                          const std::filesystem::path &target,
-                          OpenDocumentEnablement policy);
+                          const std::filesystem::path &target, OpenDocumentEnablement policy);
 
 } // namespace layerc::editor

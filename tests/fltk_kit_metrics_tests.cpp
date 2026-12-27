@@ -7,11 +7,14 @@ namespace {
 namespace kit = layerc::editor::kit;
 using kit::Metric;
 using layerc::test::expect;
-}
+} // namespace
 
 void fltk_kit_metric_scaling() {
   constexpr std::array bodies{11, 12, 13, 14, 16};
-  struct Row { Metric metric; std::array<int, std::tuple_size_v<decltype(bodies)>> expected; };
+  struct Row {
+    Metric metric;
+    std::array<int, std::tuple_size_v<decltype(bodies)>> expected;
+  };
   constexpr std::array rows{
       Row{Metric::control_height, {26, 26, 28, 30, 35}},
       Row{Metric::combo_height, {23, 23, 25, 27, 31}},
@@ -30,7 +33,8 @@ void fltk_kit_metric_scaling() {
     }
   }
   expect(kit::scaled_at(480, 11) == 480 && kit::scaled_at(480, 14) == 560 &&
-             kit::scaled_at(110, 14) == 128, "dialog dimensions share the kit body and its floor");
+             kit::scaled_at(110, 14) == 128,
+         "dialog dimensions share the kit body and its floor");
   expect(kit::scaled_at(6, 13) == 7 && kit::scaled_at(-6, 13) == -7 &&
              kit::scaled(110) == kit::scaled_at(110, kit::body()),
          "dialog dimensions round half away from zero and use the current body");

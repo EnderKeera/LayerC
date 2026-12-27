@@ -15,14 +15,11 @@ using layerc::core::append_frame_header;
 using layerc::core::frame_header_bytes;
 using layerc::core::read_frame_header;
 
-bool write_all(const HANDLE pipe, const void *data, std::size_t size,
-               std::string &error) {
+bool write_all(const HANDLE pipe, const void *data, std::size_t size, std::string &error) {
   const auto *bytes = static_cast<const std::byte *>(data);
   while (size != 0) {
     DWORD written{};
-    if (WriteFile(pipe, bytes, io_chunk_size(size), &written, nullptr) ==
-            FALSE ||
-        written == 0) {
+    if (WriteFile(pipe, bytes, io_chunk_size(size), &written, nullptr) == FALSE || written == 0) {
       error = "framed pipe write failed";
       return false;
     }
@@ -32,13 +29,11 @@ bool write_all(const HANDLE pipe, const void *data, std::size_t size,
   return true;
 }
 
-bool read_all(const HANDLE pipe, void *data, std::size_t size,
-              std::string &error) {
+bool read_all(const HANDLE pipe, void *data, std::size_t size, std::string &error) {
   auto *bytes = static_cast<std::byte *>(data);
   while (size != 0) {
     DWORD read{};
-    if (ReadFile(pipe, bytes, io_chunk_size(size), &read, nullptr) == FALSE ||
-        read == 0) {
+    if (ReadFile(pipe, bytes, io_chunk_size(size), &read, nullptr) == FALSE || read == 0) {
       error = "framed pipe closed before its frame completed";
       return false;
     }
@@ -63,30 +58,26 @@ bool write_framed_pipe(const HANDLE pipe, const std::string_view payload,
     return false;
   }
   std::array<std::byte, frame_header_bytes> header{};
-  append_frame_header(header.data(),
-                      static_cast<std::uint32_t>(payload.size()));
+  append_frame_header(header.data(), static_cast<std::uint32_t>(payload.size()));
   return write_all(pipe, header.data(), header.size(), error) &&
          write_all(pipe, payload.data(), payload.size(), error);
 }
 
-FramedPipeRead read_framed_pipe(const HANDLE pipe,
-                                const std::size_t maximum_bytes) {
+FramedPipeRead read_framed_pipe(const HANDLE pipe, const std::size_t maximum_bytes) {
   FramedPipeRead result;
   if (pipe == nullptr || pipe == INVALID_HANDLE_VALUE) {
     result.error = "framed pipe handle is invalid";
     return result;
   }
   std::array<std::byte, frame_header_bytes> header{};
-  if (!read_all(pipe, header.data(), header.size(), result.error))
-    return result;
+  if (!read_all(pipe, header.data(), header.size(), result.error)) return result;
   const auto size = read_frame_header(header.data());
   if (size > maximum_bytes) {
     result.error = "framed pipe length exceeds its bounded limit";
     return result;
   }
   result.payload.resize(size);
-  if (!read_all(pipe, result.payload.data(), result.payload.size(),
-                result.error))
+  if (!read_all(pipe, result.payload.data(), result.payload.size(), result.error))
     result.payload.clear();
   return result;
 }

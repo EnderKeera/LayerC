@@ -69,6 +69,7 @@ public:
     if (worker_.joinable()) worker_.join();
     (void)expect(answered_, "fixture delivered its framed response");
   }
+
 private:
   std::optional<control::ControlListener> listener_;
   std::string error_;
@@ -76,7 +77,10 @@ private:
   std::jthread worker_; // joins before the listener and result fields die
 };
 
-struct CommandResult { int exit_code{-1}; std::string output; };
+struct CommandResult {
+  int exit_code{-1};
+  std::string output;
+};
 
 CommandResult run_status(bool json) {
   int output[2]{};
@@ -95,21 +99,27 @@ CommandResult run_status(bool json) {
   std::string command = "status";
   std::string option = "--json";
   std::string executable = LAYERC_TEST_LAYERCTL_PATH;
-  std::array<char *, 4> args{executable.data(), command.data(), json ? option.data() : nullptr, nullptr};
+  std::array<char *, 4> args{executable.data(), command.data(), json ? option.data() : nullptr,
+                             nullptr};
   pid_t child{};
-  const int spawned = ::posix_spawn(&child, executable.c_str(), &actions, nullptr, args.data(), environ);
+  const int spawned =
+      ::posix_spawn(&child, executable.c_str(), &actions, nullptr, args.data(), environ);
   (void)posix_spawn_file_actions_destroy(&actions);
   (void)::close(output[1]);
   if (spawned == 0) {
     std::array<char, 4096> bytes{};
     for (;;) {
       const auto count = ::read(output[0], bytes.data(), bytes.size());
-      if (count > 0) result.output.append(bytes.data(), static_cast<std::size_t>(count));
-      else if (count < 0 && errno == EINTR) continue;
-      else break;
+      if (count > 0)
+        result.output.append(bytes.data(), static_cast<std::size_t>(count));
+      else if (count < 0 && errno == EINTR)
+        continue;
+      else
+        break;
     }
     int status{};
-    while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+    while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {
+    }
     if (WIFEXITED(status)) result.exit_code = WEXITSTATUS(status);
   }
   (void)::close(output[0]);
@@ -123,7 +133,9 @@ void control_response_acceptance_contracts() {
   if (!expect(runtime.applied(), "response test runtime is private")) return;
   const std::string success = control::encode_control_response(true, {}, R"({"pid":42})");
   const std::vector<std::string> rejected{
-      "not json", R"({"ok":true})", R"({"proto":"LayerE","v":1,"ok":true})",
+      "not json",
+      R"({"ok":true})",
+      R"({"proto":"LayerE","v":1,"ok":true})",
       R"({"proto":"LayerC.Control","v":2,"ok":true})",
       R"({"proto":"LayerC.Control","v":1,"ok":"true"})",
       control::encode_control_response(false, "reload refused", {})};
@@ -136,7 +148,8 @@ void control_response_acceptance_contracts() {
                    "human and JSON CLI reject invalid or failed responses without success output");
     }
     ResponseFixture fixture(response);
-    (void)expect(!control::signal_profile_reload(), "reload notification rejects framed but unaccepted responses");
+    (void)expect(!control::signal_profile_reload(),
+                 "reload notification rejects framed but unaccepted responses");
     fixture.finish();
   }
   for (const bool json : {false, true}) {
@@ -152,19 +165,17 @@ void control_response_acceptance_contracts() {
   // A coded failure keeps its machine code, prose and payload through one parse,
   // while the legacy roundtrip still reports the daemon's prose alone.
   const std::string coded =
-      control::encode_control_response(false, "renamed presentation", R"({"cursor":7})",
-                                       "expired");
+      control::encode_control_response(false, "renamed presentation", R"({"cursor":7})", "expired");
   {
     const layerc::test::TempDirectory typed_root("layerc-response-typed");
     const layerc::test::ScopedEnvironment typed_runtime("XDG_RUNTIME_DIR", typed_root.path());
     (void)expect(typed_runtime.applied(), "typed response runtime is private");
     ResponseFixture failing(coded);
-    const auto call = control::control_call(control::ControlCommand::trace, "{}",
-                                            std::chrono::seconds(5));
+    const auto call =
+        control::control_call(control::ControlCommand::trace, "{}", std::chrono::seconds(5));
     failing.finish();
-    (void)expect(!call.ok && call.code == "expired" &&
-                     call.error == "renamed presentation" && call.payload &&
-                     call.payload->find("cursor") &&
+    (void)expect(!call.ok && call.code == "expired" && call.error == "renamed presentation" &&
+                     call.payload && call.payload->find("cursor") &&
                      call.payload->find("cursor")->as_integer() == 7,
                  "the typed call preserves code, prose and payload of a failure");
   }
@@ -190,15 +201,17 @@ void control_response_backpressure_contracts() {
   layerc::daemon::ControlService service;
   std::string error;
   std::string warning;
-  if (!expect(runtime.applied() && loop.valid() && service.start(error, warning), "backpressure service starts")) return;
+  if (!expect(runtime.applied() && loop.valid() && service.start(error, warning),
+              "backpressure service starts"))
+    return;
   service.attach(loop);
   layerc::runtime::DaemonKernel kernel;
   layerc::daemon::LinuxStatusSnapshot large;
   // Advertised extensions avoid repeating the connection reason in each
   // unavailable-extension row and accidentally exceeding the frame ceiling.
-  large.x11 = {true, {true, 2, 4}, {true, 1, 1}, {true, 1, 6},
-               {true, 0, 4}, {true, 1, 1}, {true, 6, 0}, true,
-               std::string(200000, 'x')};
+  large.x11 = {true,         {true, 2, 4}, {true, 1, 1},
+               {true, 1, 6}, {true, 0, 4}, {true, 1, 1},
+               {true, 6, 0}, true,         std::string(200000, 'x')};
   const auto response_bytes = layerc::daemon::status_payload_json(kernel, large).size();
   if (!expect(response_bytes > 64U * 1024U && response_bytes < control::control_frame_limit,
               "slow-reader fixture fits the frame ceiling and exceeds one write budget")) {
@@ -210,7 +223,8 @@ void control_response_backpressure_contracts() {
     const auto peer = control::control_connect(error);
     if (!peer.has_value()) return std::nullopt;
     (void)service.service(loop, {service.listener_fd()}, kernel);
-    if (!control::control_send_frame(*peer, control::encode_control_request(control::ControlCommand::status), error)) {
+    if (!control::control_send_frame(
+            *peer, control::encode_control_request(control::ControlCommand::status), error)) {
       (void)::close(*peer);
       return std::nullopt;
     }
@@ -224,16 +238,23 @@ void control_response_backpressure_contracts() {
     }
     const auto begin = Clock::now();
     (void)service.service(loop, loop.ready_fds(), kernel, large);
-    (void)expect(Clock::now() - begin < std::chrono::milliseconds(500) && service.client_count() == 1,
+    (void)expect(Clock::now() - begin < std::chrono::milliseconds(500) &&
+                     service.client_count() == 1,
                  "queued response never privately waits on a slow reader");
     return peer;
   };
   const auto slow = start_slow();
-  if (!expect(slow.has_value(), "slow reader connects")) { service.shutdown(loop); return; }
+  if (!expect(slow.has_value(), "slow reader connects")) {
+    service.shutdown(loop);
+    return;
+  }
   const auto quick = control::control_connect(error);
   if (expect(quick.has_value(), "second client connects despite backpressure")) {
     (void)service.service(loop, {service.listener_fd()}, kernel);
-    (void)expect(control::control_send_frame(*quick, control::encode_control_request(control::ControlCommand::reload), error), "second request writes");
+    (void)expect(
+        control::control_send_frame(
+            *quick, control::encode_control_request(control::ControlCommand::reload), error),
+        "second request writes");
     const auto deadline = Clock::now() + std::chrono::milliseconds(20);
     loop.set_deadline(deadline);
     bool timer_fired = false;
@@ -247,8 +268,9 @@ void control_response_backpressure_contracts() {
       (void)service.service(loop, loop.ready_fds(), kernel);
       std::array<char, 4096> bytes{};
       const auto count = ::read(*quick, bytes.data(), bytes.size());
-      if (count > 0) response.feed(layerc::core::text_bytes(
-          std::string_view{bytes.data(), static_cast<std::size_t>(count)}));
+      if (count > 0)
+        response.feed(layerc::core::text_bytes(
+            std::string_view{bytes.data(), static_cast<std::size_t>(count)}));
       if (!reply.has_value()) reply = response.next_frame();
     }
     const auto decoded = reply.has_value() ? control::decode_control_response(*reply)
@@ -258,15 +280,15 @@ void control_response_backpressure_contracts() {
     (void)::close(*quick);
   }
   // Resume reading: partial writes must retain the exact frame offset.
-  layerc::core::FrameDecoder response{control::control_frame_limit,
-                                      control::control_buffer_limit};
+  layerc::core::FrameDecoder response{control::control_frame_limit, control::control_buffer_limit};
   std::optional<std::string> reply;
   const auto limit = Clock::now() + std::chrono::seconds(2);
   while (Clock::now() < limit && !reply.has_value()) {
     std::array<char, 8192> bytes{};
     const auto count = ::read(*slow, bytes.data(), bytes.size());
-    if (count > 0) response.feed(layerc::core::text_bytes(
-        std::string_view{bytes.data(), static_cast<std::size_t>(count)}));
+    if (count > 0)
+      response.feed(layerc::core::text_bytes(
+          std::string_view{bytes.data(), static_cast<std::size_t>(count)}));
     reply = response.next_frame();
     (void)loop.poll_once(10);
     (void)service.service(loop, loop.ready_fds(), kernel, large);
@@ -280,7 +302,8 @@ void control_response_backpressure_contracts() {
   (void)::close(*slow);
   const auto expiring = start_slow();
   if (expect(expiring.has_value(), "expiring response fixture connects")) {
-    service.expire_clients(loop, Clock::now() + layerc::daemon::control_client_timeout + layerc::core::Milliseconds{1});
+    service.expire_clients(loop, Clock::now() + layerc::daemon::control_client_timeout +
+                                     layerc::core::Milliseconds{1});
     (void)expect(service.client_count() == 0 && !service.next_deadline().has_value(),
                  "queued response expires without waiting for peer reads");
     (void)::close(*expiring);
@@ -312,7 +335,10 @@ void control_server_identity_contracts() {
     const auto path = (directory / "control.sock").string();
     if (path.size() >= sizeof(address.sun_path)) _exit(3);
     std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
-    if (server < 0 || ::bind(server, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0 || ::listen(server, 1) != 0) _exit(4);
+    if (server < 0 ||
+        ::bind(server, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0 ||
+        ::listen(server, 1) != 0)
+      _exit(4);
     if (::write(ready[1], "x", 1) != 1) _exit(5);
     (void)::close(ready[1]);
     pollfd watch{server, POLLIN, 0};
@@ -338,8 +364,10 @@ void control_server_identity_contracts() {
       if (peer.has_value()) (void)::close(*peer);
     }
     int status{};
-    while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {}
-    (void)expect(WIFEXITED(status) && WEXITSTATUS(status) == 0, "foreign listener observed authenticated-client close without request bytes");
+    while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {
+    }
+    (void)expect(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+                 "foreign listener observed authenticated-client close without request bytes");
   }
   (void)::close(ready[0]);
 }

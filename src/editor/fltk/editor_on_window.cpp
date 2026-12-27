@@ -25,26 +25,32 @@ bool live_publish_allowed(const ProfileDocument &document) {
 StatusKind end_kind(const Event::EndReason reason) noexcept {
   switch (reason) {
   case Event::EndReason::daemon_error:
-  case Event::EndReason::unavailable: return StatusKind::failure;
+  case Event::EndReason::unavailable:
+    return StatusKind::failure;
   case Event::EndReason::connection_lost:
   case Event::EndReason::direct_drag_unsent:
-  case Event::EndReason::direct_drag_unconfirmed: return StatusKind::warning;
+  case Event::EndReason::direct_drag_unconfirmed:
+    return StatusKind::warning;
   case Event::EndReason::daemon_ended:
-  case Event::EndReason::target_closed: return StatusKind::information;
+  case Event::EndReason::target_closed:
+    return StatusKind::information;
   }
   return StatusKind::information;
 }
 
 std::string end_text(const Event &event) {
   switch (event.reason) {
-  case Event::EndReason::daemon_error: return "LayerD ended editing: " + event.text;
+  case Event::EndReason::daemon_error:
+    return "LayerD ended editing: " + event.text;
   case Event::EndReason::daemon_ended:
     return event.text.empty() ? "LayerD ended the on-window edit session."
                               : "LayerD ended editing: " + event.text;
   case Event::EndReason::connection_lost:
     return "On-window editing ended — the LayerD connection closed.";
-  case Event::EndReason::target_closed: return "Edit target closed or minimized.";
-  case Event::EndReason::unavailable: return "On-window editing is unavailable: " + event.text;
+  case Event::EndReason::target_closed:
+    return "Edit target closed or minimized.";
+  case Event::EndReason::unavailable:
+    return "On-window editing is unavailable: " + event.text;
   case Event::EndReason::direct_drag_unsent:
     return "On-window editing ended — Direct drag off could not reach LayerD. "
            "Pick window waits until LayerD confirms its panels are click-through.";
@@ -60,8 +66,8 @@ std::string end_text(const Event &event) {
 bool EditorApp::begin_on_window(const TaskCandidate &task) {
   const auto bundle = session.document().bundle();
   if (bundle.upgrade_needed) {
-    const bool approved = bundle.items_upgrade_needed ? confirm_items_profile_upgrade()
-                                                      : confirm_profile_upgrade();
+    const bool approved =
+        bundle.items_upgrade_needed ? confirm_items_profile_upgrade() : confirm_profile_upgrade();
     if (!approved) {
       report(StatusKind::failure,
              "On-window editing needs the profile format upgrade, which was not approved.");
@@ -79,9 +85,9 @@ bool EditorApp::begin_on_window(const TaskCandidate &task) {
   const auto selected = panel_index();
   on_window_panel_ = selected ? profile.panels[*selected].id : std::string{};
   on_window_->begin(task.window,
-      {.profile_key = platform::canonical_profile_key(session.document().path()),
-       .panel_id = on_window_panel_,
-       .profile_json = core::serialize_profile_json(profile)});
+                    {.profile_key = platform::canonical_profile_key(session.document().path()),
+                     .panel_id = on_window_panel_,
+                     .profile_json = core::serialize_profile_json(profile)});
   forget_direct_drag();
   on_window_live_ = true;
   on_window_started_ = false;
@@ -117,8 +123,7 @@ void EditorApp::on_window_event(const OnWindowEditEvent &event) {
            "Starting mirrored on-window editing; game overlay stays click-through.");
     return;
   case Event::Kind::acknowledged:
-    report(StatusKind::information, "Editing bars on the selected window.",
-           StatusVoice::silent);
+    report(StatusKind::information, "Editing bars on the selected window.", StatusVoice::silent);
     return;
   case Event::Kind::anchor: {
     const auto &panels = session.document().profile().panels;
@@ -138,8 +143,7 @@ void EditorApp::on_window_event(const OnWindowEditEvent &event) {
     // An off request already out is confirmed on its own; only Direct drag
     // still shown as on needs the end echoed, so a toggle crossing it in
     // flight cannot leave LayerD on.
-    if (!on_window_started_ || !on_window_ || !panel_page_ ||
-        !panel_page_->direct_drag_enabled())
+    if (!on_window_started_ || !on_window_ || !panel_page_ || !panel_page_->direct_drag_enabled())
       return;
     on_window_->direct_drag(false);
     direct_drag_disarming_ = true;
@@ -244,8 +248,7 @@ void EditorApp::end_on_window(const bool notify) {
 void EditorApp::publish_on_window() {
   if (!on_window_live_ || !on_window_ || !placement_active()) return;
   const auto &document = session.document();
-  if (!live_publish_allowed(document) || core::validate_profile(document.profile()))
-    return;
+  if (!live_publish_allowed(document) || core::validate_profile(document.profile())) return;
   on_window_->live_profile(core::serialize_profile_json(document.profile()));
 }
 
@@ -279,12 +282,15 @@ void EditorApp::direct_drag_changed(const bool enabled) {
   }
   if (enabled && !direct_drag_notice_shown_) {
     // 1 = Continue, matching the test hook's contract.
-    const int choice = confirm_direct_drag_for_test_ ? confirm_direct_drag_for_test_() :
-        confirm_prompt(&window, "Enable direct drag",
-                       "Direct drag temporarily lets LayerD receive clicks only inside visible "
-                       "bar rectangles. It uses no injection or game hooks, but anti-cheat "
-                       "compatibility cannot be guaranteed. Continue?",
-                       "Continue") ? 1 : 0;
+    const int choice =
+        confirm_direct_drag_for_test_ ? confirm_direct_drag_for_test_()
+        : confirm_prompt(&window, "Enable direct drag",
+                         "Direct drag temporarily lets LayerD receive clicks only inside visible "
+                         "bar rectangles. It uses no injection or game hooks, but anti-cheat "
+                         "compatibility cannot be guaranteed. Continue?",
+                         "Continue")
+            ? 1
+            : 0;
     if (!on_window_started_ || !on_window_ || !placement_active()) {
       if (panel_page_) panel_page_->show_direct_drag(false, false);
       return;
@@ -319,8 +325,7 @@ bool EditorApp::direct_drag_settled() const {
 }
 
 bool EditorApp::cancel_direct_drag() {
-  if (!on_window_started_ || !on_window_ || !panel_page_ ||
-      !panel_page_->direct_drag_enabled())
+  if (!on_window_started_ || !on_window_ || !panel_page_ || !panel_page_->direct_drag_enabled())
     return false;
   direct_drag_changed(false);
   return true;

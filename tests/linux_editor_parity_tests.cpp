@@ -46,7 +46,8 @@ TwoProfiles store_two() {
   profile.id = "a-first";
   profile.name = "A first";
   profile.game.executable_name = "first.exe";
-  const bool first = platform::write_profile_file(paths.a, core::serialize_profile_json(profile)).ok();
+  const bool first =
+      platform::write_profile_file(paths.a, core::serialize_profile_json(profile)).ok();
   profile.id = "b-second";
   profile.name = "B second";
   profile.game.executable_name = "second.exe";
@@ -140,7 +141,8 @@ editor::PlacementFrame preview_frame(editor::EditorApp &app) {
   const auto &preview = *Access::preview(app);
   return editor::preview_corner(preview.x(), preview.y(), preview.w(), preview.h(), 1920, 1080,
                                 editor::kit::metric(Metric::margin),
-                                Access::preview_strip_height(app)).frame;
+                                Access::preview_strip_height(app))
+      .frame;
 }
 
 const core::Panel &panel_of(const editor::EditorApp &app, const std::size_t index = 0) {
@@ -183,7 +185,11 @@ void store_profile(const Fixture &fixture, const core::GameProfile &profile) {
 // Holds the autosave timeout so that a test decides when it comes due.
 class HeldTimer final {
 public:
-  HeldTimer() { now_ = {}; handler_ = nullptr; data_ = nullptr; }
+  HeldTimer() {
+    now_ = {};
+    handler_ = nullptr;
+    data_ = nullptr;
+  }
   static editor::SteadyTimeout::Clock::time_point now() { return now_; }
   static editor::SteadyTimeout::Scheduler scheduler() { return {add, remove}; }
   [[nodiscard]] static bool waiting() { return handler_ != nullptr; }
@@ -317,7 +323,8 @@ void parity_untouched_new_profile_is_clean() {
   Answer prompt("Cancel");
   app.command(Command::new_profile);
   const std::string title = Access::window(app).label();
-  expect(app.session.is_draft() && title.find('*') == std::string::npos, "a new profile starts unmarked");
+  expect(app.session.is_draft() && title.find('*') == std::string::npos,
+         "a new profile starts unmarked");
   choose_profile(app, stored.b);
   expect(is_open(app, stored.b), "another profile opens over an untouched new one");
   app.command(Command::new_profile);
@@ -418,9 +425,10 @@ void parity_check_box_toggles_the_open_profile() {
   (void)send(*list, FL_RELEASE, points->check_x, points->y);
   const auto &document = app.session.document();
   const auto disk = profile_on_disk(stored.a);
-  expect(is_open(app, stored.a) && !document.profile().enabled && document.profile().name == "Renamed" &&
-             !app.session.has_unsaved_changes() && disk && !disk->enabled &&
-             list->row_checked(row_of(app, stored.a)) == false && !prompt.delivered(),
+  expect(is_open(app, stored.a) && !document.profile().enabled &&
+             document.profile().name == "Renamed" && !app.session.has_unsaved_changes() && disk &&
+             !disk->enabled && list->row_checked(row_of(app, stored.a)) == false &&
+             !prompt.delivered(),
          "the open profile is turned off, saved and stays open");
   app.command(Command::undo);
   expect(document.profile().enabled && document.profile().name == "Renamed",
@@ -468,8 +476,9 @@ void parity_check_box_keeps_the_list_scroll() {
     profile.id = "p" + std::to_string(100 + index);
     profile.name = "Profile " + std::to_string(100 + index);
     profile.game.executable_name = profile.id + ".exe";
-    stored = platform::write_profile_file(path_of(index), core::serialize_profile_json(profile)).ok() &&
-             stored;
+    stored =
+        platform::write_profile_file(path_of(index), core::serialize_profile_json(profile)).ok() &&
+        stored;
   }
   editor::EditorApp app;
   show(app);
@@ -555,8 +564,8 @@ void parity_profile_check_accessibility() {
       expect(false, "the other lists report their rows");
       continue;
     }
-    expect(other->size() > 0 && !rows->row_checked(1) &&
-               !editor::a11y::states(row).checkable && !editor::a11y::toggle(row) &&
+    expect(other->size() > 0 && !rows->row_checked(1) && !editor::a11y::states(row).checkable &&
+               !editor::a11y::toggle(row) &&
                editor::a11y::action_names(row) == std::vector<std::string>{"select"},
            "rows of the other lists have no check box");
   }
@@ -606,8 +615,9 @@ void parity_preview_drag_steps() {
   expect(moved.x == x && moved.y == y, "the pressed point stays under the pointer");
   (void)drag_event(app, FL_DRAG, start.x + 6, start.y + 2);
   (void)drag_event(app, FL_RELEASE, start.x + 6, start.y + 2);
-  expect(panel_of(app).anchor_x == original.anchor_x && panel_of(app).anchor_y == original.anchor_y &&
-             !app.session.can_undo() && !app.session.has_unsaved_changes(),
+  expect(panel_of(app).anchor_x == original.anchor_x &&
+             panel_of(app).anchor_y == original.anchor_y && !app.session.can_undo() &&
+             !app.session.has_unsaved_changes(),
          "a drag back to its start restores the exact anchor and leaves no undo step");
 
   (void)drag_event(app, FL_PUSH, start.x + 6, start.y + 2);
@@ -650,7 +660,8 @@ void parity_preview_small_bar_grab_area() {
   const auto size = core::panel_geometry(view.panel, view.presentation.items.size()).size;
   const int width = editor::kit::scaled(28), height = editor::kit::scaled(14);
   if (!expect(size.width * frame.scale < width - 6 && size.height * frame.scale < height - 4,
-              "the bar is drawn smaller than its grab area")) return;
+              "the bar is drawn smaller than its grab area"))
+    return;
   const auto centre = panel_centre(app);
   const auto grabs = [&](const int dx, const int dy) {
     (void)drag_event(app, FL_PUSH, centre.x + dx, centre.y + dy);
@@ -694,12 +705,13 @@ void parity_preview_covered_panels() {
   const auto centre = panel_centre(app, 2);
   // On the lower panel, and only in the grab area of the tiny one above it.
   const int beside = editor::kit::scaled(28) / 2 - 2;
-  if (!expect(size_of(2).width * scale / 2 < beside - 1 && size_of(1).width * scale / 2 > beside + 1 &&
-                  std::abs(panel_centre(app, 1).x - centre.x) <= 1 &&
-                  std::abs(panel_centre(app, 1).y - centre.y) <= 1,
-              "a tiny bar covers the middle of a larger one: half widths " +
-                  std::to_string(size_of(2).width * scale / 2) + " and " +
-                  std::to_string(size_of(1).width * scale / 2) + " around " + std::to_string(beside)))
+  if (!expect(
+          size_of(2).width * scale / 2 < beside - 1 && size_of(1).width * scale / 2 > beside + 1 &&
+              std::abs(panel_centre(app, 1).x - centre.x) <= 1 &&
+              std::abs(panel_centre(app, 1).y - centre.y) <= 1,
+          "a tiny bar covers the middle of a larger one: half widths " +
+              std::to_string(size_of(2).width * scale / 2) + " and " +
+              std::to_string(size_of(1).width * scale / 2) + " around " + std::to_string(beside)))
     return;
   auto *list = Access::panels(app);
   const auto taken = [&](const int row, const int dx) {
@@ -710,7 +722,8 @@ void parity_preview_covered_panels() {
     return app.selected_panel();
   };
   expect(taken(1, 0) == "tiny", "a press takes the panel drawn on top");
-  expect(taken(1, beside) == "below", "a panel under the pointer beats the grab area of a tiny one");
+  expect(taken(1, beside) == "below",
+         "a panel under the pointer beats the grab area of a tiny one");
   expect(taken(2, 0) == "below", "the selected panel can be dragged where another covers it");
   expect(taken(3, beside) == "tiny", "the selected tiny panel keeps its whole grab area");
   expect(panel_of(app).id == first && !app.session.has_unsaved_changes(),
@@ -783,7 +796,8 @@ void parity_hidden_preview_ends_drag() {
   (void)drag_event(app, FL_DRAG, start.x - 20, start.y - 10);
   const auto moved = panel_of(app);
   expect(Access::preview(app)->dragging() && moved != original, "the drag moves the panel");
-  window.resize(window.x(), window.y(), editor::kit::scaled(editor::main_client_min_width), window.h());
+  window.resize(window.x(), window.y(), editor::kit::scaled(editor::main_client_min_width),
+                window.h());
   window.clear_visible();
   expect(!Access::preview(app)->visible() && !Access::preview(app)->dragging() &&
              panel_of(app) == moved,
@@ -822,8 +836,9 @@ void parity_start_without_profiles() {
   Fixture fixture;
   editor::EditorApp app;
   show(app);
-  expect(app.session.is_draft() && !app.session.has_unsaved_changes() && Access::name(app)->active() &&
-             app.session.profiles().profiles.empty() && !std::filesystem::exists(fixture.path) &&
+  expect(app.session.is_draft() && !app.session.has_unsaved_changes() &&
+             Access::name(app)->active() && app.session.profiles().profiles.empty() &&
+             !std::filesystem::exists(fixture.path) &&
              status_of(app) == editor::new_profile_status &&
              Access::status_kind(app) == editor::StatusKind::information,
          "an empty store starts with a new profile, which is not saved yet");
@@ -858,13 +873,11 @@ void parity_failed_bin_keeps_a_copy() {
   show(app);
   choose_profile(app, stored.b);
   const auto before = layerc::test::read_file(stored.b);
-  const auto copy =
-      stored.b.parent_path() / "_deleted" / "B second-1" / stored.b.filename();
+  const auto copy = stored.b.parent_path() / "_deleted" / "B second-1" / stored.b.filename();
   const BinReplacement failing([](std::span<const std::filesystem::path>) { return false; });
   Answer remove("Delete");
   app.command(Command::delete_profile);
-  expect(remove.delivered() && is_open(app, stored.a) &&
-             !std::filesystem::exists(stored.b) &&
+  expect(remove.delivered() && is_open(app, stored.a) && !std::filesystem::exists(stored.b) &&
              layerc::test::read_file(copy) == before &&
              status_of(app).starts_with(
                  "Profile deleted, but its copy could not be moved to the Recycle Bin. "
@@ -915,8 +928,8 @@ void parity_delete_command_on_a_draft() {
     expect(keep.delivered() && !app.session.is_draft() && app.session.has_document() &&
                app.session.document().profile().game.executable_name == "draft.exe" &&
                std::filesystem::exists(app.session.document().path()) &&
-               app.session.profiles().profiles.size() == 3 &&
-               std::filesystem::exists(stored.a) && std::filesystem::exists(stored.b),
+               app.session.profiles().profiles.size() == 3 && std::filesystem::exists(stored.a) &&
+               std::filesystem::exists(stored.b),
            "Save keeps the draft as a profile and deletes nothing");
   }
   Access::window(app).hide();
@@ -970,7 +983,8 @@ void parity_main_minimum_on_window() {
   Fl::check();
   const int spread = window.w();
   if (!expect(spread > w - std::max(0, window.decorated_w() - spread),
-              "the window is wider than its screen has room for")) return;
+              "the window is wider than its screen has room for"))
+    return;
   for (const int height : {1, too_tall}) {
     window.set_stacked_height(height);
     Fl::check();

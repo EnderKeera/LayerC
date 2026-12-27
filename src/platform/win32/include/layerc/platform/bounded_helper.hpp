@@ -55,8 +55,7 @@ struct HelperLaunchOptions {
 // Never returns a running child without a kill-on-close Job. On every failure
 // after CreateProcessW, terminates and waits for the suspended child.
 [[nodiscard]] std::variant<BoundedHelper, HelperLaunchError>
-launch_bounded_helper(const std::filesystem::path &image,
-                      const std::wstring &command,
+launch_bounded_helper(const std::filesystem::path &image, const std::wstring &command,
                       const HelperLaunchOptions &options = {});
 
 } // namespace layerc::platform

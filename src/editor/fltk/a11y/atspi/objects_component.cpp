@@ -21,24 +21,20 @@ using namespace detail;
 constexpr std::uint32_t kLayerWidget = 3;
 constexpr std::uint32_t kLayerWindow = 7;
 
-std::int32_t rounded(const double value) {
-  return static_cast<std::int32_t>(std::lround(value));
-}
+std::int32_t rounded(const double value) { return static_cast<std::int32_t>(std::lround(value)); }
 
 bool contains(const Bounds &bounds, const double x, const double y) {
-  return x >= bounds.left && y >= bounds.top &&
-         x < bounds.left + bounds.width && y < bounds.top + bounds.height;
+  return x >= bounds.left && y >= bounds.top && x < bounds.left + bounds.width &&
+         y < bounds.top + bounds.height;
 }
 
 // The deepest showing descendant under the point. The node itself never
 // answers, like ATK's ref_accessible_at_point.
-NodeId find_at(const ObjectSource &source, const Node &parent, const double x,
-               const double y) {
+NodeId find_at(const ObjectSource &source, const Node &parent, const double x, const double y) {
   for (const NodeId child_id : parent.children) {
     const Node *child = find_node(source, child_id);
     if (child == nullptr || child->coordinate_root != parent.coordinate_root ||
-        !child->states.showing ||
-        child->bounds.width <= 0.0 || child->bounds.height <= 0.0)
+        !child->states.showing || child->bounds.width <= 0.0 || child->bounds.height <= 0.0)
       continue;
     if (!contains(child->bounds, x, y)) continue;
     const NodeId deeper = find_at(source, *child, x, y);
@@ -59,8 +55,8 @@ struct MenuHit {
 
 // An open pane lies outside the control that owns its entries, so pruning by
 // the parent's bounds misses it. The deepest pane is on top.
-void find_menu_entry(const ObjectSource &source, const Node &parent, const double x,
-                     const double y, const std::size_t depth, MenuHit &hit) {
+void find_menu_entry(const ObjectSource &source, const Node &parent, const double x, const double y,
+                     const std::size_t depth, MenuHit &hit) {
   for (const NodeId child_id : parent.children) {
     const Node *child = find_node(source, child_id);
     if (child == nullptr || child->coordinate_root != parent.coordinate_root ||
@@ -78,15 +74,14 @@ NodeId hit_test(const ObjectSource &source, const Node &node, const double x, co
   return entry.id != no_node ? entry.id : find_at(source, node, x, y);
 }
 
-const Node *request_node(const ObjectSource &source, sd_bus_message *message,
-                         sd_bus_error *error) {
+const Node *request_node(const ObjectSource &source, sd_bus_message *message, sd_bus_error *error) {
   return node_of_request(source, message, error);
 }
 
 // SPI_DBUS_COMPONENT_VERSION: GetAccessibleAtPoint is the second revision of
 // the interface, and every other method here exists in it.
-int get_version(sd_bus *, const char *path, const char *, const char *,
-                sd_bus_message *reply, void *data, sd_bus_error *error) {
+int get_version(sd_bus *, const char *path, const char *, const char *, sd_bus_message *reply,
+                void *data, sd_bus_error *error) {
   const auto &source = *static_cast<ObjectSource *>(data);
   if (!node_at(source, path, error)) return -ENOENT;
   const std::uint32_t version = 2;
@@ -103,13 +98,12 @@ int contains_point(sd_bus_message *message, void *data, sd_bus_error *error) {
                              "Contains needs x, y and a coordinate type");
   const Node *node = request_node(source, message, error);
   if (!node) return -ENOENT;
-  const auto point = model_point(source, *node, {static_cast<double>(x), static_cast<double>(y)},
-                                 coordinate);
+  const auto point =
+      model_point(source, *node, {static_cast<double>(x), static_cast<double>(y)}, coordinate);
   return reply_bool(message, point && contains(node->bounds, point->x, point->y));
 }
 
-int accessible_at_point(sd_bus_message *message, void *data,
-                        sd_bus_error *error) {
+int accessible_at_point(sd_bus_message *message, void *data, sd_bus_error *error) {
   const auto &source = *static_cast<ObjectSource *>(data);
   std::int32_t x = 0;
   std::int32_t y = 0;
@@ -119,15 +113,14 @@ int accessible_at_point(sd_bus_message *message, void *data,
                              "GetAccessibleAtPoint needs x, y and a coordinate");
   const Node *node = request_node(source, message, error);
   if (!node) return -ENOENT;
-  const auto point = model_point(source, *node, {static_cast<double>(x), static_cast<double>(y)},
-                                 coordinate);
+  const auto point =
+      model_point(source, *node, {static_cast<double>(x), static_cast<double>(y)}, coordinate);
   const NodeId found = point ? hit_test(source, *node, point->x, point->y) : no_node;
   sd_bus_message *reply = nullptr;
   if (sd_bus_message_new_method_return(message, &reply) < 0) return -ENOMEM;
-  const int appended =
-      found == no_node
-          ? append_null_reference(reply)
-          : append_reference(reply, source.unique_name, found, source.root);
+  const int appended = found == no_node
+                           ? append_null_reference(reply)
+                           : append_reference(reply, source.unique_name, found, source.root);
   if (appended < 0) {
     sd_bus_message_unref(reply);
     return -ENOMEM;
@@ -135,13 +128,11 @@ int accessible_at_point(sd_bus_message *message, void *data,
   return finish(message, reply);
 }
 
-std::optional<std::uint32_t> read_coordinate(sd_bus_message *message,
-                                             sd_bus_error *error,
+std::optional<std::uint32_t> read_coordinate(sd_bus_message *message, sd_bus_error *error,
                                              const char *method) {
   std::uint32_t coordinate = kCoordScreen;
   if (sd_bus_message_read(message, "u", &coordinate) < 0) {
-    sd_bus_error_setf(error, SD_BUS_ERROR_INVALID_ARGS,
-                      "%s needs a coordinate type", method);
+    sd_bus_error_setf(error, SD_BUS_ERROR_INVALID_ARGS, "%s needs a coordinate type", method);
     return std::nullopt;
   }
   return coordinate;
@@ -157,8 +148,8 @@ int get_extents(sd_bus_message *message, void *data, sd_bus_error *error) {
   sd_bus_message *reply = nullptr;
   if (sd_bus_message_new_method_return(message, &reply) < 0) return -ENOMEM;
   int appended = sd_bus_message_open_container(reply, SD_BUS_TYPE_STRUCT, "iiii");
-  const std::int32_t values[4] = {rounded(bounds.left), rounded(bounds.top),
-                                  rounded(bounds.width), rounded(bounds.height)};
+  const std::int32_t values[4] = {rounded(bounds.left), rounded(bounds.top), rounded(bounds.width),
+                                  rounded(bounds.height)};
   for (const std::int32_t value : values) {
     if (appended < 0) break;
     appended = sd_bus_message_append_basic(reply, SD_BUS_TYPE_INT32, &value);
@@ -183,8 +174,7 @@ int get_position(sd_bus_message *message, void *data, sd_bus_error *error) {
   const std::int32_t x = rounded(bounds.left);
   const std::int32_t y = rounded(bounds.top);
   int appended = sd_bus_message_append_basic(reply, SD_BUS_TYPE_INT32, &x);
-  if (appended >= 0)
-    appended = sd_bus_message_append_basic(reply, SD_BUS_TYPE_INT32, &y);
+  if (appended >= 0) appended = sd_bus_message_append_basic(reply, SD_BUS_TYPE_INT32, &y);
   if (appended < 0) {
     sd_bus_message_unref(reply);
     return -ENOMEM;
@@ -201,8 +191,7 @@ int get_size(sd_bus_message *message, void *data, sd_bus_error *error) {
   const std::int32_t width = rounded(node->bounds.width);
   const std::int32_t height = rounded(node->bounds.height);
   int appended = sd_bus_message_append_basic(reply, SD_BUS_TYPE_INT32, &width);
-  if (appended >= 0)
-    appended = sd_bus_message_append_basic(reply, SD_BUS_TYPE_INT32, &height);
+  if (appended >= 0) appended = sd_bus_message_append_basic(reply, SD_BUS_TYPE_INT32, &height);
   if (appended < 0) {
     sd_bus_message_unref(reply);
     return -ENOMEM;
@@ -214,8 +203,7 @@ int get_layer(sd_bus_message *message, void *data, sd_bus_error *error) {
   const auto &source = *static_cast<ObjectSource *>(data);
   const Node *node = request_node(source, message, error);
   if (!node) return -ENOENT;
-  const bool is_window =
-      node->role == Role::window || node->role == Role::dialog;
+  const bool is_window = node->role == Role::window || node->role == Role::dialog;
   return reply_uint32(message, is_window ? kLayerWindow : kLayerWidget);
 }
 
@@ -244,14 +232,11 @@ int grab_focus(sd_bus_message *message, void *data, sd_bus_error *error) {
 
 // The interface has no setters in this adaptor: every position, size and
 // scroll method answers false, exactly like a read-only component.
-int refuse(sd_bus_message *message, void *, sd_bus_error *) {
-  return reply_bool(message, false);
-}
+int refuse(sd_bus_message *message, void *, sd_bus_error *) { return reply_bool(message, false); }
 
 const sd_bus_vtable kComponent[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_PROPERTY("version", "u", get_version, 0,
-                    SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_PROPERTY("version", "u", get_version, 0, SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_METHOD("Contains", "iiu", "b", contains_point, 0),
     SD_BUS_METHOD("GetAccessibleAtPoint", "iiu", "(so)", accessible_at_point, 0),
     SD_BUS_METHOD("GetExtents", "u", "(iiii)", get_extents, 0),
@@ -272,10 +257,9 @@ const sd_bus_vtable kComponent[] = {
 
 namespace detail {
 
-int component_find(sd_bus *bus, const char *path, const char *interface,
-                   void *data, void **found, sd_bus_error *error) {
-  return interface_find(kComponentInterface, bus, path, interface, data, found,
-                        error);
+int component_find(sd_bus *bus, const char *path, const char *interface, void *data, void **found,
+                   sd_bus_error *error) {
+  return interface_find(kComponentInterface, bus, path, interface, data, found, error);
 }
 
 const sd_bus_vtable *component_vtable() { return kComponent; }

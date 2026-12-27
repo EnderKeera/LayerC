@@ -26,8 +26,7 @@ enum class Capability : std::uint8_t {
   count,
 };
 
-inline constexpr std::size_t capability_count =
-    static_cast<std::size_t>(Capability::count);
+inline constexpr std::size_t capability_count = static_cast<std::size_t>(Capability::count);
 
 inline constexpr std::array capability_wire{
     core::EnumWireEntry{Capability::input, "input"},
@@ -40,8 +39,7 @@ inline constexpr std::array capability_wire{
 };
 static_assert(capability_wire.size() == capability_count);
 
-[[nodiscard]] constexpr std::string_view
-capability_name(const Capability capability) noexcept {
+[[nodiscard]] constexpr std::string_view capability_name(const Capability capability) noexcept {
   return core::enum_wire_name(capability_wire, capability).value_or("unknown");
 }
 
@@ -62,8 +60,9 @@ public:
   // Selection and shared-window routing are decided once by the kernel's
   // demand calculation, then consumed unchanged by native capture owners.
   void add_visual_consumer(VisualConsumer consumer);
-  [[nodiscard]] std::span<const VisualConsumer>
-  visual_consumers() const noexcept { return visual_consumers_; }
+  [[nodiscard]] std::span<const VisualConsumer> visual_consumers() const noexcept {
+    return visual_consumers_;
+  }
   bool operator==(const CapabilityDemand &) const = default;
 
 private:
@@ -100,8 +99,7 @@ inline constexpr std::array service_state_wire{
     core::EnumWireEntry{ServiceState::faulted, "faulted"},
 };
 
-[[nodiscard]] constexpr std::string_view
-service_state_name(const ServiceState state) noexcept {
+[[nodiscard]] constexpr std::string_view service_state_name(const ServiceState state) noexcept {
   return core::enum_wire_name(service_state_wire, state).value_or("unknown");
 }
 
@@ -140,15 +138,13 @@ class IRuntimeService {
 public:
   virtual ~IRuntimeService() = default;
 
-  [[nodiscard]] virtual ServiceReconcileResult
-  reconcile(const CapabilityDemand &demand) = 0;
+  [[nodiscard]] virtual ServiceReconcileResult reconcile(const CapabilityDemand &demand) = 0;
   virtual void quiesce() noexcept = 0;
   [[nodiscard]] virtual RuntimeResourceStats resources() const noexcept = 0;
 };
 
 // Indexed by Capability: a service serves the capability of its slot.
-using RuntimeServiceRegistry =
-    std::array<IRuntimeService *, capability_count>;
+using RuntimeServiceRegistry = std::array<IRuntimeService *, capability_count>;
 
 class RuntimeServiceHost {
 public:
@@ -158,9 +154,8 @@ public:
   RuntimeServiceHost(const RuntimeServiceHost &) = delete;
   RuntimeServiceHost &operator=(const RuntimeServiceHost &) = delete;
 
-  [[nodiscard]] bool
-  reconcile(const CapabilityDemand &demand,
-            core::TimePoint now = core::MonotonicClock::now());
+  [[nodiscard]] bool reconcile(const CapabilityDemand &demand,
+                               core::TimePoint now = core::MonotonicClock::now());
   void quiesce_all(core::TimePoint now = core::MonotonicClock::now()) noexcept;
 
   // Resources without an independent demand lifecycle (for example an
@@ -172,8 +167,7 @@ public:
 
   [[nodiscard]] const IRuntimeService *find(Capability capability) const noexcept;
   [[nodiscard]] RuntimeServiceStats stats(Capability capability) const;
-  [[nodiscard]] std::array<RuntimeServiceStats, capability_count>
-  all_stats() const;
+  [[nodiscard]] std::array<RuntimeServiceStats, capability_count> all_stats() const;
   [[nodiscard]] RuntimeResourceStats aggregate_resources() const noexcept;
 
 private:

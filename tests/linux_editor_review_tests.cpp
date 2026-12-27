@@ -54,8 +54,7 @@ namespace a11y = layerc::editor::a11y;
 namespace a11y_snapshot = layerc::test::a11y_snapshot;
 using layerc::test::expect;
 // The node owning `widget`, or the row or menu item it publishes at `index`.
-const a11y::Node *find(a11y::FltkTree &tree, const a11y::Snapshot &snapshot,
-                       Fl_Widget &widget,
+const a11y::Node *find(a11y::FltkTree &tree, const a11y::Snapshot &snapshot, Fl_Widget &widget,
                        const a11y::TargetKind kind = a11y::TargetKind::widget,
                        const int index = 0) {
   return a11y_snapshot::find(tree, snapshot, widget, kind, index);
@@ -69,11 +68,15 @@ const a11y::Node *focused_node(const a11y::Snapshot &snapshot) {
   }
   return nullptr;
 }
-template <class T> T *control(Fl_Group &group, std::string_view name) {
+template <class T>
+T *control(Fl_Group &group, std::string_view name) {
   for (int i = 0; i < group.children(); ++i) {
     auto *child = group.child(i);
-    if (auto *typed = dynamic_cast<T *>(child); typed && child->visible_r() &&
-        editor::accessibility::accessible_name(*child).value_or(child->label() ? child->label() : "") == name) return typed;
+    if (auto *typed = dynamic_cast<T *>(child);
+        typed && child->visible_r() &&
+        editor::accessibility::accessible_name(*child).value_or(child->label() ? child->label()
+                                                                               : "") == name)
+      return typed;
     if (auto *nested = dynamic_cast<Fl_Group *>(child))
       if (auto *found = control<T>(*nested, name)) return found;
   }
@@ -84,16 +87,24 @@ public:
   explicit DuringModal(std::function<void(Fl_Window &)> callback) : callback_(std::move(callback)) {
     Fl::add_timeout(.01, run, this);
   }
-  ~DuringModal() { Fl::remove_timeout(run, this); expect(delivered_, "modal regression probe ran"); }
+  ~DuringModal() {
+    Fl::remove_timeout(run, this);
+    expect(delivered_, "modal regression probe ran");
+  }
+
 private:
   std::function<void(Fl_Window &)> callback_;
   int attempts_{};
   bool delivered_{};
   static void run(void *data) {
     auto &self = *static_cast<DuringModal *>(data);
-    if (auto *modal = Fl::modal()) { self.delivered_ = true; self.callback_(*modal); }
-    else if (++self.attempts_ < 100) Fl::repeat_timeout(.01, run, data);
-    else expect(false, "modal regression probe timed out");
+    if (auto *modal = Fl::modal()) {
+      self.delivered_ = true;
+      self.callback_(*modal);
+    } else if (++self.attempts_ < 100)
+      Fl::repeat_timeout(.01, run, data);
+    else
+      expect(false, "modal regression probe timed out");
   }
 };
 void key(int value) {
@@ -108,8 +119,13 @@ void scroll_focus_and_effective_extents() {
   Fl_Group canvas(0, 0, 900, 700);
   Fl_Input near_field(12, 12, 160, 28, "Near");
   Fl_Input far_field(680, 600, 160, 28, "Far");
-  canvas.end(); host.end(); window.resizable(host); window.end();
-  window.show(); near_field.take_focus(); Fl::check();
+  canvas.end();
+  host.end();
+  window.resizable(host);
+  window.end();
+  window.show();
+  near_field.take_focus();
+  Fl::check();
   a11y::FltkTree tree;
   auto snapshot = tree.snapshot();
   const a11y::Node *object = find(tree, snapshot, far_field);
@@ -123,12 +139,14 @@ void scroll_focus_and_effective_extents() {
   snapshot = tree.snapshot();
   object = a11y_snapshot::lookup(snapshot, far_id);
   const auto view = host.viewport();
-  expect(host.xposition() > 0 && host.yposition() > 0 && far_field.x() >= view.x && far_field.y() >= view.y &&
-             far_field.x() + far_field.w() <= view.x + view.width && far_field.y() + far_field.h() <= view.y + view.height,
+  expect(host.xposition() > 0 && host.yposition() > 0 && far_field.x() >= view.x &&
+             far_field.y() >= view.y && far_field.x() + far_field.w() <= view.x + view.width &&
+             far_field.y() + far_field.h() <= view.y + view.height,
          "LNX-01 a focus transition reveals the whole input on both axes, excluding scrollbars");
   expect(a11y_snapshot::showing(object) && a11y_snapshot::focused(object),
          "LNX-01 revealed input reports focused and showing");
-  host.scroll_to(host.xposition() + far_field.x() - host.viewport().x + far_field.w() / 2, host.yposition());
+  host.scroll_to(host.xposition() + far_field.x() - host.viewport().x + far_field.w() / 2,
+                 host.yposition());
   Fl::check();
   snapshot = tree.snapshot();
   object = a11y_snapshot::lookup(snapshot, far_id);
@@ -153,29 +171,34 @@ void popup_semantics_and_recovery() {
   bar.add("&Help/&Last", 0, callback, &invoked);
   bar.add("&View/&Size/&Small", 0, callback, &invoked);
   bar.add("&View/&Size/&Large", 0, callback, &invoked);
-  editor::EditorChoice choice(20, 80, 200, editor::kit::metric(editor::kit::Metric::combo_height), "Mode");
-  choice.add("One|Two|Three"); choice.value(0); choice.callback(callback, &invoked);
-  Fl_Button previous(20, 150, 150, editor::kit::metric(editor::kit::Metric::control_height), "Previous focus");
-  window.end(); window.show(); previous.take_focus(); Fl::check();
+  editor::EditorChoice choice(20, 80, 200, editor::kit::metric(editor::kit::Metric::combo_height),
+                              "Mode");
+  choice.add("One|Two|Three");
+  choice.value(0);
+  choice.callback(callback, &invoked);
+  Fl_Button previous(20, 150, 150, editor::kit::metric(editor::kit::Metric::control_height),
+                     "Previous focus");
+  window.end();
+  window.show();
+  previous.take_focus();
+  Fl::check();
   a11y::FltkTree tree;
   auto snapshot = tree.snapshot();
   const a11y::Node *first = find(tree, snapshot, bar, a11y::TargetKind::menu_item, 1);
   const a11y::Node *last = find(tree, snapshot, bar, a11y::TargetKind::menu_item, 3);
   const a11y::Node *previous_object = find(tree, snapshot, previous);
-  if (!expect(first && last && previous_object, "LNX-02 menu items and focus owner are exported")) return;
+  if (!expect(first && last && previous_object, "LNX-02 menu items and focus owner are exported"))
+    return;
   const auto first_id = first->id;
   const auto last_id = last->id;
   const auto previous_id = previous_object->id;
-  expect(!a11y_snapshot::showing(first) &&
-             a11y_snapshot::bounds(first) == a11y_snapshot::Bounds{},
+  expect(!a11y_snapshot::showing(first) && a11y_snapshot::bounds(first) == a11y_snapshot::Bounds{},
          "LNX-02 closed dropdown items have no onscreen rectangle");
   // Focus entering the first row, counted between snapshot passes. This sees
   // the model only; delivery of the focused-state event over the bus is
   // asserted in linux_editor_accessibility_popup_focus_events.
   int focus_events = 0;
-  a11y::NodeId observed_focus = focused_node(snapshot)
-                                    ? focused_node(snapshot)->id
-                                    : a11y::no_node;
+  a11y::NodeId observed_focus = focused_node(snapshot) ? focused_node(snapshot)->id : a11y::no_node;
   const auto sync = [&] {
     snapshot = tree.snapshot();
     const auto now = focused_node(snapshot);
@@ -188,7 +211,8 @@ void popup_semantics_and_recovery() {
   };
   {
     DuringModal probe([&](Fl_Window &) {
-      key(FL_Down); sync();
+      key(FL_Down);
+      sync();
       expect(a11y_snapshot::enabled(first) && a11y_snapshot::showing(first) &&
                  a11y_snapshot::focused(first) && a11y_snapshot::selected(first),
              "LNX-02 highlighted open item is enabled/showing/focused/selected");
@@ -197,7 +221,8 @@ void popup_semantics_and_recovery() {
       const auto one = a11y_snapshot::bounds(first), other = a11y_snapshot::bounds(last);
       expect(one[2] > 0 && one[3] > 0 && one[1] + one[3] <= other[1],
              "LNX-02 visible menu rows have distinct ordered extents");
-      key(FL_Down); sync();
+      key(FL_Down);
+      sync();
       expect(a11y_snapshot::focused(last) && !a11y_snapshot::focused(first) && focus_events == 1,
              "LNX-02 arrows skip disabled items and move focus into the first row once");
       key(FL_Escape);
@@ -210,11 +235,10 @@ void popup_semantics_and_recovery() {
          "LNX-02 Escape releases tracking, restores focus and invokes nothing");
   {
     DuringModal probe([&](Fl_Window &) {
-      key(FL_Down); sync();
-      const auto *one =
-          find(tree, snapshot, choice, a11y::TargetKind::menu_item, 0);
-      const auto *two =
-          find(tree, snapshot, choice, a11y::TargetKind::menu_item, 1);
+      key(FL_Down);
+      sync();
+      const auto *one = find(tree, snapshot, choice, a11y::TargetKind::menu_item, 0);
+      const auto *two = find(tree, snapshot, choice, a11y::TargetKind::menu_item, 1);
       expect(one && two && choice.value() == 0 && !a11y_snapshot::selected(one) &&
                  a11y_snapshot::selected(two) && a11y_snapshot::focused(two),
              "LNX-02 open choice selection follows highlight, not the committed value");
@@ -224,20 +248,27 @@ void popup_semantics_and_recovery() {
   }
   expect(choice.value() == 1 && invoked == 1, "LNX-02 choice commits once after tracking ends");
   {
-    DuringModal probe([&](Fl_Window &) { key(FL_Down); key(FL_Escape); });
+    DuringModal probe([&](Fl_Window &) {
+      key(FL_Down);
+      key(FL_Escape);
+    });
     editor::track_editor_popup(choice);
   }
-  expect(choice.value() == 1 && invoked == 1, "LNX-02 cancelled choice retains the committed value");
+  expect(choice.value() == 1 && invoked == 1,
+         "LNX-02 cancelled choice retains the committed value");
   {
     DuringModal probe([&](Fl_Window &) {
-      key(FL_Down); key(FL_Right); sync();
+      key(FL_Down);
+      key(FL_Right);
+      sync();
       const int small = static_cast<int>(bar.find_item("&View/&Size/&Small") - bar.menu());
       const auto *item = find(tree, snapshot, bar, a11y::TargetKind::menu_item, small);
       expect(item && a11y_snapshot::focused(item) && a11y_snapshot::showing(item),
              "LNX-02 keyboard reaches an owned nested submenu");
-      if (item) expect(a11y_snapshot::activate(tree, item),
-                       "LNX-02 accessible popup action queues a pick");
-      else key(FL_Escape);
+      if (item)
+        expect(a11y_snapshot::activate(tree, item), "LNX-02 accessible popup action queues a pick");
+      else
+        key(FL_Escape);
     });
     const int view = static_cast<int>(bar.find_item("&View") - bar.menu());
     editor::track_editor_popup(bar, view);
@@ -245,11 +276,13 @@ void popup_semantics_and_recovery() {
   expect(invoked == 2 && !editor::popup_owner() && !Fl::grab(),
          "LNX-02 deferred accessible pick closes the modal wait and invokes once");
   Fl_Group::current(&window);
-  Fl_Menu_Button context(0, 0, 0, 0); context.add("Action", 0, callback, &invoked);
+  Fl_Menu_Button context(0, 0, 0, 0);
+  context.add("Action", 0, callback, &invoked);
   Fl_Group::current(nullptr);
   {
     DuringModal probe([&](Fl_Window &) {
-      key(FL_Down); sync();
+      key(FL_Down);
+      sync();
       const auto *owner = find(tree, snapshot, context);
       const auto *item = find(tree, snapshot, context, a11y::TargetKind::menu_item, 0);
       expect(owner && item && a11y_snapshot::enabled(item) && a11y_snapshot::focused(item),
@@ -339,7 +372,10 @@ void shortcut_columns(Fl_Window &modal) {
     int action = keys, last_ink = keys;
     for (int x = keys; x < drawn.width(); ++x) {
       if (ink_column(drawn, x) != x) continue;
-      if (x - last_ink > column_gap) { action = x; break; }
+      if (x - last_ink > column_gap) {
+        action = x;
+        break;
+      }
       last_ink = x;
     }
     if (!expect(action > keys, "a clear gap separates keys and action in " + name)) return;
@@ -366,23 +402,26 @@ void text_dialog_layouts() {
     const bool shortcuts = std::string_view(modal.label()) == "Keyboard shortcuts — LayerE";
     if (!shortcuts) {
       auto *prose = control<editor::DialogProse>(modal, modal.label());
-      expect(prose && prose->readonly() && prose->box() == FL_FLAT_BOX && prose->color() == modal.color(),
+      expect(prose && prose->readonly() && prose->box() == FL_FLAT_BOX &&
+                 prose->color() == modal.color(),
              "selectable prose uses the plain dialog surface");
       if (prose) {
-        for (const auto theme : {editor::EditorTheme::dark, editor::EditorTheme::copper,
-                                 editor::EditorTheme::teal, editor::EditorTheme::plum,
-                                 editor::EditorTheme::system}) {
+        for (const auto theme :
+             {editor::EditorTheme::dark, editor::EditorTheme::copper, editor::EditorTheme::teal,
+              editor::EditorTheme::plum, editor::EditorTheme::system}) {
           editor::EditorAppearance appearance;
           appearance.theme = theme;
           editor::apply_editor_appearance(appearance, modal);
-          expect(editor::kit::rgb_of(prose->selection_color()) != editor::kit::rgb_of(prose->color()),
+          expect(editor::kit::rgb_of(prose->selection_color()) !=
+                     editor::kit::rgb_of(prose->color()),
                  "selected prose stands out from the dialog in every preset");
         }
         editor::apply_editor_appearance({}, modal);
       }
     }
     auto *close = control<Fl_Button>(modal, shortcuts ? "OK" : "Close");
-    if (!expect(close && editor::is_primary_button(*close), "dialog has a primary dismissal action")) {
+    if (!expect(close && editor::is_primary_button(*close),
+                "dialog has a primary dismissal action")) {
       modal.hide();
       return;
     }
@@ -406,15 +445,19 @@ void text_dialog_layouts() {
     for (const auto size : sizes) {
       modal.size(std::max(size[0], min_width), std::max(size[1], min_height));
 #else
-    XSizeHints hints{}; long supplied{};
-    expect(XGetWMNormalHints(fl_display, fl_xid(&modal), &hints, &supplied) && (hints.flags & PMinSize) &&
-               hints.min_width > width && hints.min_height > height,
+    XSizeHints hints{};
+    long supplied{};
+    expect(XGetWMNormalHints(fl_display, fl_xid(&modal), &hints, &supplied) &&
+               (hints.flags & PMinSize) && hints.min_width > width && hints.min_height > height,
            "LNX-03 measured minimum geometry is published to the window manager");
-    for (const auto size : {std::array{1400, 320}, std::array{static_cast<int>(hints.min_width), 850}, std::array{560, 400}}) {
+    for (const auto size :
+         {std::array{1400, 320}, std::array{static_cast<int>(hints.min_width), 850},
+          std::array{560, 400}}) {
       modal.size(std::max(size[0], static_cast<int>(hints.min_width)),
-                   std::max(size[1], static_cast<int>(hints.min_height)));
+                 std::max(size[1], static_cast<int>(hints.min_height)));
 #endif
-      expect(close->w() == width && close->h() == height && modal.w() - close->x() - close->w() == right &&
+      expect(close->w() == width && close->h() == height &&
+                 modal.w() - close->x() - close->w() == right &&
                  modal.h() - close->y() - close->h() == bottom,
              "LNX-03 resizing preserves fixed action dimensions and right/bottom anchors");
       if (auto *copy = control<Fl_Button>(modal, "&Copy details"))
@@ -448,11 +491,12 @@ void text_dialog_layouts() {
         const auto state = Fl::e_state;
         Fl::focus(ok);
         Fl::e_state = 0;
-        for (const auto &[key, at_top] : {std::pair{FL_Home, true}, std::pair{FL_End, false},
-                                         std::pair{FL_Home, true}}) {
+        for (const auto &[key, at_top] :
+             {std::pair{FL_Home, true}, std::pair{FL_End, false}, std::pair{FL_Home, true}}) {
           Fl::e_keysym = key;
           expect(modal.handle(FL_KEYDOWN) == 1 && (scroll->yposition() == 0) == at_top &&
-                     Fl::focus() == ok, "keyboard scroll keeps focus on OK");
+                     Fl::focus() == ok,
+                 "keyboard scroll keeps focus on OK");
         }
         Fl::e_keysym = keys;
         Fl::e_state = state;
@@ -461,8 +505,14 @@ void text_dialog_layouts() {
     });
     editor::show_shortcuts_dialog(owner);
   }
-  { DuringModal probe(inspect); editor::show_text_dialog(owner, "Options — LayerE", "Options content"); }
-  { DuringModal probe(inspect); editor::show_about_dialog(owner, "LayerD offline", "Accessibility fixture"); }
+  {
+    DuringModal probe(inspect);
+    editor::show_text_dialog(owner, "Options — LayerE", "Options content");
+  }
+  {
+    DuringModal probe(inspect);
+    editor::show_about_dialog(owner, "LayerD offline", "Accessibility fixture");
+  }
 }
 void named_color_chooser_and_roles() {
   Fl_Window owner(400, 250);
@@ -470,7 +520,9 @@ void named_color_chooser_and_roles() {
   Fl_Slider slider(10, 50, 200, 28, "Slider");
   Fl_Scrollbar scrollbar(10, 90, 200, 28, "Scrollbar");
   Fl_Button opener(10, 130, 120, 28, "Choose color...");
-  owner.end(); owner.show(); Fl::check();
+  owner.end();
+  owner.show();
+  Fl::check();
   a11y::FltkTree tree;
   auto snapshot = tree.snapshot();
   const auto *number_node = find(tree, snapshot, number);
@@ -482,15 +534,18 @@ void named_color_chooser_and_roles() {
              scrollbar_node->role == a11y::Role::scroll_bar,
          "LNX-04 concrete valuators have spin/slider/scrollbar roles");
   const auto choice = editor::overlay_color_choice({0x50BAC8, 0x202A31, 0x80D8E8, 0xF1F5F7, true},
-      editor::OverlayColorPart::fill, "panel fixture");
+                                                   editor::OverlayColorPart::fill, "panel fixture");
   {
     DuringModal probe([&](Fl_Window &modal) {
-      struct Close { Fl_Window &window; ~Close() { window.hide(); } } guard{modal};
+      struct Close {
+        Fl_Window &window;
+        ~Close() { window.hide(); }
+      } guard{modal};
       const auto field = [&](std::string_view label) {
         for (const auto &[id, node] : tree.snapshot().nodes) {
           if (node.name != label) continue;
-          if (auto target = tree.target(id); target && target->widget &&
-              modal.contains(target->widget))
+          if (auto target = tree.target(id);
+              target && target->widget && modal.contains(target->widget))
             if (auto *input = dynamic_cast<Fl_Input *>(target->widget)) return input;
         }
         return static_cast<Fl_Input *>(nullptr);
@@ -504,12 +559,13 @@ void named_color_chooser_and_roles() {
       auto *sky = control<Fl_Button>(modal, "Sky blue #5DADE2, 16 of 24");
       auto *ok = control<Fl_Button>(modal, "OK");
       if (!expect(red && green && blue && hex && palette && teal && sky && ok,
-                  "LNX-04 picker names its radio and value controls")) return;
+                  "LNX-04 picker names its radio and value controls"))
+        return;
       snapshot = tree.snapshot();
       const auto *group = find(tree, snapshot, *palette);
       const auto *swatch = find(tree, snapshot, *teal);
-      expect(group && group->children.size() == 24 &&
-                 swatch && swatch->role == a11y::Role::radio_button && swatch->states.checked &&
+      expect(group && group->children.size() == 24 && swatch &&
+                 swatch->role == a11y::Role::radio_button && swatch->states.checked &&
                  swatch->description.find("Text 2.0") != std::string::npos &&
                  swatch->description.find("won't save") == std::string::npos,
              "the named palette radio reports its own advisory contrast and checked state");
@@ -517,7 +573,8 @@ void named_color_chooser_and_roles() {
         const auto *node = find(tree, snapshot, *channel);
         expect(node && node->role == a11y::Role::number_field && node->range &&
                    node->range->minimum == 0 && node->range->maximum == 255 &&
-                   node->range->step == 1, "RGB channels expose their numeric domain");
+                   node->range->step == 1,
+               "RGB channels expose their numeric domain");
       }
       expect(hex->textfont() == FL_COURIER, "Hex uses the native mono face");
 
@@ -536,8 +593,9 @@ void named_color_chooser_and_roles() {
       bool each_own = before.size() == editor::color_palette.size();
       for (std::size_t i = 0; each_own && i < before.size(); ++i)
         each_own = before[i].starts_with("Text " +
-            editor::contrast_ratio_label(editor::rgb_contrast_ratio(editor::color_palette[i].value, 0xF1F5F7)) +
-            " needs ");
+                                         editor::contrast_ratio_label(editor::rgb_contrast_ratio(
+                                             editor::color_palette[i].value, 0xF1F5F7)) +
+                                         " needs ");
       expect(each_own, "each swatch describes the contrast of its own color");
       graphite->do_callback();
       expect(graphite->value() && before.size() > 1 && before[0] == "Text 15.0:1 needs 4.5:1" &&
@@ -552,9 +610,13 @@ void named_color_chooser_and_roles() {
 
       const auto send = [&](int symbol, int mods = 0) {
         const int key = Fl::e_keysym, state = Fl::e_state, len = Fl::e_length;
-        Fl::e_keysym = symbol; Fl::e_state = mods; Fl::e_length = 0;
+        Fl::e_keysym = symbol;
+        Fl::e_state = mods;
+        Fl::e_length = 0;
         Fl::handle(FL_KEYDOWN, &modal);
-        Fl::e_keysym = key; Fl::e_state = state; Fl::e_length = len;
+        Fl::e_keysym = key;
+        Fl::e_state = state;
+        Fl::e_length = len;
       };
       (void)teal->take_focus();
       send(FL_Right);
@@ -567,7 +629,8 @@ void named_color_chooser_and_roles() {
       expect(Fl::focus() == sky, "Shift+Tab returns to the active swatch");
 
       (void)hex->take_focus();
-      hex->value("#1"); hex->do_callback();
+      hex->value("#1");
+      hex->do_callback();
       snapshot = tree.snapshot();
       const auto *invalid = find(tree, snapshot, *hex);
       expect(invalid && invalid->description.find("Hex must be #RRGGBB.") != std::string::npos &&
@@ -575,7 +638,8 @@ void named_color_chooser_and_roles() {
              "invalid Hex explains itself, preserves the last valid RGB and disables OK");
       send(FL_KP_Enter);
       expect(modal.shown(), "invalid Hex cannot accept with Enter");
-      hex->value("#102030"); hex->do_callback();
+      hex->value("#102030");
+      hex->do_callback();
       (void)red->take_focus();
       send(FL_Up);
       expect(ok->active() && std::string_view(hex->value()) == "#112030",
@@ -587,24 +651,30 @@ void named_color_chooser_and_roles() {
            "LNX-04 cancel returns no color and restores the opener");
   }
   {
-    const auto textless = editor::overlay_color_choice(
-        {0x50BAC8, 0x202A31, 0x80D8E8, 0xF1F5F7, false}, editor::OverlayColorPart::fill,
-        "panel fixture");
+    const auto textless =
+        editor::overlay_color_choice({0x50BAC8, 0x202A31, 0x80D8E8, 0xF1F5F7, false},
+                                     editor::OverlayColorPart::fill, "panel fixture");
     DuringModal probe([](Fl_Window &modal) {
-      struct Close { Fl_Window &window; ~Close() { window.hide(); } } guard{modal};
+      struct Close {
+        Fl_Window &window;
+        ~Close() { window.hide(); }
+      } guard{modal};
       auto *palette = control<Fl_Group>(modal, "Palette");
       if (!expect(palette && palette->children() == 24, "the picker shows its palette")) return;
       bool silent = true;
       for (int i = 0; i < palette->children(); ++i)
-        silent = silent &&
-                 editor::accessibility::accessible_description(*palette->child(i)).empty();
+        silent =
+            silent && editor::accessibility::accessible_description(*palette->child(i)).empty();
       expect(silent, "swatches without contrast targets have no description");
     });
     expect(!editor::choose_color(opener, textless), "closing the picker returns no color");
   }
   {
     DuringModal probe([](Fl_Window &modal) {
-      if (auto *ok = control<Fl_Button>(modal, "OK")) ok->do_callback(); else modal.hide();
+      if (auto *ok = control<Fl_Button>(modal, "OK"))
+        ok->do_callback();
+      else
+        modal.hide();
     });
     expect(editor::choose_color(opener, choice) == 0x50BAC8,
            "an overlay warning never refuses the initial value");
@@ -625,18 +695,23 @@ void import_review_checks_destinations() {
   profile.id += "-other";
   const auto other = layerc::core::serialize_profile_json(profile);
   if (!expect(layerc::test::write_file(source, original) &&
-              layerc::test::write_file(existing, original) &&
-              layerc::test::write_file(collision, other), "seed separate ID and filename conflicts"))
+                  layerc::test::write_file(existing, original) &&
+                  layerc::test::write_file(collision, other),
+              "seed separate ID and filename conflicts"))
     return;
 
   editor::EditorSession session(directory);
   auto result = session.plan_import(source);
   auto *plan = std::get_if<editor::ImportPlan>(&result);
   if (!expect(plan && plan->rows.size() == 1 && plan->rows[0].collides,
-              "initial import offers the colliding row")) return;
+              "initial import offers the colliding row"))
+    return;
   Fl_Window owner(400, 250);
   Fl_Button opener(12, 12, 100, editor::kit::metric(editor::kit::Metric::control_height), "Opener");
-  owner.end(); owner.show(); opener.take_focus(); Fl::check();
+  owner.end();
+  owner.show();
+  opener.take_focus();
+  Fl::check();
   std::string reviewed_filename;
   {
     DuringModal probe([&](Fl_Window &modal) {
@@ -646,18 +721,21 @@ void import_review_checks_destinations() {
       auto *import = control<Fl_Button>(modal, "&Import");
       auto *check = control<editor::kit::CheckBox>(modal, profile.name);
       auto *action = control<editor::EditorChoice>(modal, "Action for " + profile.name);
-      if (!expect(all && none && review && import && check && action, "import exposes all review controls")) {
+      if (!expect(all && none && review && import && check && action,
+                  "import exposes all review controls")) {
         modal.hide();
         return;
       }
       a11y::FltkTree tree;
       const auto initial = tree.snapshot();
       const auto *row = find(tree, initial, *check);
-      expect(row && row->role == a11y::Role::check_box && row->states.checked &&
-                 row->name == profile.name && row->description == "Existing profile collision." &&
-                 Fl::focus() == check && action->value() == 0 && !import->active_r(),
-             "included row has its literal name, collision description, focus and safe Copy default");
-      const int wide = modal.w() + editor::kit::scaled(80), tall = modal.h() + editor::kit::scaled(120);
+      expect(
+          row && row->role == a11y::Role::check_box && row->states.checked &&
+              row->name == profile.name && row->description == "Existing profile collision." &&
+              Fl::focus() == check && action->value() == 0 && !import->active_r(),
+          "included row has its literal name, collision description, focus and safe Copy default");
+      const int wide = modal.w() + editor::kit::scaled(80),
+                tall = modal.h() + editor::kit::scaled(120);
       modal.size(wide, tall);
       expect(modal.w() == wide && modal.h() == tall, "the import review can be resized");
 
@@ -665,40 +743,49 @@ void import_review_checks_destinations() {
       expect(!check->value() && !action->active_r() && !review->active_r() && !import->active_r(),
              "empty selection disables every review and commit path");
       all->do_callback();
-      expect(check->value() && action->active_r() && review->active_r(), "Select all restores inclusion");
-      action->value(1); action->do_callback();
+      expect(check->value() && action->active_r() && review->active_r(),
+             "Select all restores inclusion");
+      action->value(1);
+      action->do_callback();
       review->do_callback();
       const auto failure = editor::accessibility::accessible_description(*import);
       expect(modal.shown() && !import->active_r() &&
                  failure.find("conflict with different files") != std::string::npos &&
                  failure.find("No files changed.") != std::string::npos,
              "ambiguous replacement is refused in place with an accessible explanation");
-      action->value(0); action->do_callback();
+      action->value(0);
+      action->do_callback();
       review->take_focus();
       review->do_callback();
       review->do_callback();
       reviewed_filename = plan->rows[0].filename;
       const auto destination = reviewed_filename + " — copy";
-      expect(modal.shown() && import->active_r() && reviewed_filename != collision.filename().string() &&
+      expect(modal.shown() && import->active_r() &&
+                 reviewed_filename != collision.filename().string() &&
                  control<Fl_Box>(modal, destination) &&
                  editor::accessibility::accessible_description(*check) == destination,
              "review twice shows the exact copy destination without accepting");
       expect(modal.w() == wide && modal.h() == tall, "reviewing keeps the size the user chose");
-      check->value(0); check->do_callback();
+      check->value(0);
+      check->do_callback();
       expect(!import->active_r() && !control<Fl_Box>(modal, destination),
              "changing a reviewed choice disables Import and removes the stale destination");
-      all->do_callback(); review->do_callback();
+      all->do_callback();
+      review->do_callback();
       const int old_key = Fl::e_keysym, old_state = Fl::e_state;
-      Fl::e_keysym = FL_Escape; Fl::e_state = 0;
+      Fl::e_keysym = FL_Escape;
+      Fl::e_state = 0;
       expect(modal.handle(FL_KEYDOWN) == 1 && !modal.shown(), "Escape cancels a reviewed import");
-      Fl::e_keysym = old_key; Fl::e_state = old_state;
+      Fl::e_keysym = old_key;
+      Fl::e_state = old_state;
       if (modal.shown()) modal.hide();
     });
     expect(!editor::review_profile_import(owner, session, *plan, nullptr) && Fl::focus() == &opener,
            "closed review restores its opener without accepting");
   }
   expect(!reviewed_filename.empty() && !std::filesystem::exists(directory / reviewed_filename) &&
-             layerc::test::read_file(existing) == original && layerc::test::read_file(collision) == other,
+             layerc::test::read_file(existing) == original &&
+             layerc::test::read_file(collision) == other,
          "failed, previewed, and canceled choices do not publish files");
 
   {

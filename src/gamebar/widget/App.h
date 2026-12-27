@@ -18,14 +18,12 @@ namespace winrt::LayerC::GameBar::implementation {
 // panel extension to its zero-based slot index.
 inline bool is_panel_extension(const std::wstring_view id) {
   constexpr std::wstring_view panel_prefix = L"PanelSlot";
-  return id.starts_with(panel_prefix) &&
-         id.size() == panel_prefix.size() + 1U && id.back() >= L'1' &&
-         id.back() <= L'8';
+  return id.starts_with(panel_prefix) && id.size() == panel_prefix.size() + 1U &&
+         id.back() >= L'1' && id.back() <= L'8';
 }
 
 inline std::optional<std::uint32_t> panel_slot(const std::wstring_view id) {
-  if (!is_panel_extension(id))
-    return std::nullopt;
+  if (!is_panel_extension(id)) return std::nullopt;
   return static_cast<std::uint32_t>(id.back() - L'1');
 }
 
@@ -33,11 +31,9 @@ struct App : AppT<App> {
   App();
   ~App();
 
-  void OnActivated(
-      Windows::ApplicationModel::Activation::IActivatedEventArgs const &args);
+  void OnActivated(Windows::ApplicationModel::Activation::IActivatedEventArgs const &args);
   void OnBackgroundActivated(
-      Windows::ApplicationModel::Activation::BackgroundActivatedEventArgs const
-          &args);
+      Windows::ApplicationModel::Activation::BackgroundActivatedEventArgs const &args);
 
 private:
   struct WidgetWindow {
@@ -47,12 +43,10 @@ private:
     Windows::UI::Xaml::Window::Closed_revoker closed;
     void close() noexcept;
   };
-  void close_widget(std::wstring const &extension_id,
-                    const std::shared_ptr<WidgetWindow> &owner);
+  void close_widget(std::wstring const &extension_id, const std::shared_ptr<WidgetWindow> &owner);
   void clear_widgets() noexcept;
-  void navigation_failed(
-      Windows::Foundation::IInspectable const &,
-      Windows::UI::Xaml::Navigation::NavigationFailedEventArgs const &args);
+  void navigation_failed(Windows::Foundation::IInspectable const &,
+                         Windows::UI::Xaml::Navigation::NavigationFailedEventArgs const &args);
   fire_and_forget ensure_daemon();
 
   std::mutex widgets_mutex_;

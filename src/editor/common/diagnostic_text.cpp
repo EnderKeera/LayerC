@@ -19,8 +19,7 @@ std::optional<GroupPath> group_path(const std::string &path) {
   constexpr std::string_view prefix = "$.cooldownGroups[";
   if (!path.starts_with(prefix)) return std::nullopt;
   const auto close = path.find(']', prefix.size());
-  if (close == std::string::npos || close == prefix.size())
-    return std::nullopt;
+  if (close == std::string::npos || close == prefix.size()) return std::nullopt;
   std::size_t index{};
   for (std::size_t at = prefix.size(); at < close; ++at) {
     if (path[at] < '0' || path[at] > '9') return std::nullopt;
@@ -31,13 +30,11 @@ std::optional<GroupPath> group_path(const std::string &path) {
   if (close + 1 >= path.size()) return result;
   if (path[close + 1] != '.') return std::nullopt;
   const auto key_end = path.find_first_of(".[", close + 2);
-  result.key = path.substr(close + 2, key_end == std::string::npos
-                                         ? std::string::npos
-                                         : key_end - (close + 2));
+  result.key = path.substr(close + 2, key_end == std::string::npos ? std::string::npos
+                                                                   : key_end - (close + 2));
   if (key_end == std::string::npos || path[key_end] != '[') return result;
   const auto member_close = path.find(']', key_end + 1);
-  if (member_close == std::string::npos || member_close == key_end + 1)
-    return result;
+  if (member_close == std::string::npos || member_close == key_end + 1) return result;
   std::size_t member{};
   for (std::size_t at = key_end + 1; at < member_close; ++at) {
     if (path[at] < '0' || path[at] > '9') return result;
@@ -77,17 +74,15 @@ std::string group_label(const GroupPath &path,
 } // namespace
 
 std::string join_sentences(std::string first, const std::string_view second) {
-  if (!first.empty() && !first.ends_with('.') && !first.ends_with('!') &&
-      !first.ends_with('?'))
+  if (!first.empty() && !first.ends_with('.') && !first.ends_with('!') && !first.ends_with('?'))
     first += '.';
   if (!first.empty() && !second.empty()) first += ' ';
   first += second;
   return first;
 }
 
-std::string
-cooldown_group_error_text(const layerc::core::ProfileError &error,
-                          const std::span<const layerc::core::CooldownGroup> groups) {
+std::string cooldown_group_error_text(const layerc::core::ProfileError &error,
+                                      const std::span<const layerc::core::CooldownGroup> groups) {
   const auto parsed = group_path(error.path);
   if (!parsed) return error.message;
   const std::string label = group_label(*parsed, groups);

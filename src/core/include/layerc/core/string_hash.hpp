@@ -11,8 +11,7 @@ namespace layerc::core {
 // with std::equal_to<>.
 struct TransparentStringHash {
   using is_transparent = void;
-  [[nodiscard]] std::size_t
-  operator()(std::string_view value) const noexcept {
+  [[nodiscard]] std::size_t operator()(std::string_view value) const noexcept {
     return std::hash<std::string_view>{}(value);
   }
 };

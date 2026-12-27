@@ -35,10 +35,11 @@ void expired_edit_cancels_an_armed_pick() {
   const HWND main = fl_xid(app.main_window());
   pick->do_callback();
   if (!expect(app.placement_active() && Fl::grab() == app.main_window() && GetCapture() == main,
-              "Pick window holds the editor's capture while the edit awaits LayerD")) return;
+              "Pick window holds the editor's capture while the edit awaits LayerD"))
+    return;
   fixture.edit.deliver(app, {.kind = Event::Kind::expired, .panel_id = {}, .text = {}});
-  expect(!Fl::grab() && GetCapture() != main && Fl::event_dispatch() == prior &&
-             tasks->shown() && !app.placement_active(),
+  expect(!Fl::grab() && GetCapture() != main && Fl::event_dispatch() == prior && tasks->shown() &&
+             !app.placement_active(),
          "the edit expiring cancels Pick window and gives back capture");
   expect(fixture.edit.end == std::vector<bool>{false} &&
              Access::status_kind(app) == editor::StatusKind::failure &&
@@ -62,8 +63,11 @@ void ended_edit_or_new_document_drops_a_remote_anchor() {
   const auto drag_in_game = [&] {
     fixture.start();
     fixture.started();
-    fixture.edit.deliver(app, {.kind = Event::Kind::anchor, .panel_id = fixture.panel().id,
-                              .x = .9, .y = .1, .text = {}});
+    fixture.edit.deliver(app, {.kind = Event::Kind::anchor,
+                               .panel_id = fixture.panel().id,
+                               .x = .9,
+                               .y = .1,
+                               .text = {}});
     return expect(app.placement_active() && shows(.9, .1) && !app.session.can_undo(),
                   "an unreleased in-game drag shows in the preview only");
   };
@@ -75,7 +79,8 @@ void ended_edit_or_new_document_drops_a_remote_anchor() {
   if (!drag_in_game()) return;
   fixture.edit.deliver(app, {.kind = Event::Kind::ended,
                              .reason = Event::EndReason::daemon_ended,
-                             .panel_id = {}, .text = {}});
+                             .panel_id = {},
+                             .text = {}});
   expect(!app.placement_active() && stored_anchor() &&
              app.session.document().profile() == original && !app.session.can_undo(),
          "LayerD ending the edit drops the unreleased anchor instead of committing it");
@@ -119,10 +124,10 @@ void local_drag_is_one_undo_step() {
                   preview_event(preview, FL_DRAG, path->x + 18, path->y + 4) &&
                   preview_event(preview, FL_DRAG, path->x, path->y) &&
                   app.session.edit_generation() == generation + 3,
-              "each move of the drag edits the panel")) return;
+              "each move of the drag edits the panel"))
+    return;
   expect(preview_event(preview, FL_RELEASE, path->x, path->y, false) == 1 &&
-             fixture.panel().anchor_x == path->moved.x &&
-             fixture.panel().anchor_y == path->moved.y,
+             fixture.panel().anchor_x == path->moved.x && fixture.panel().anchor_y == path->moved.y,
          "the release keeps the last position");
   const auto after = app.session.document().profile();
   const auto sent = fixture.edit.anchors;

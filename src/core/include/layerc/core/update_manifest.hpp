@@ -62,8 +62,7 @@ validate_update_manifest(const UpdateManifest &manifest);
 parse_update_manifest_json(std::string_view json);
 // Emits compact, byte-stable JSON. Callers validate first; the serializer
 // writes whatever it is given.
-[[nodiscard]] std::string
-serialize_update_manifest_json(const UpdateManifest &manifest);
+[[nodiscard]] std::string serialize_update_manifest_json(const UpdateManifest &manifest);
 
 enum class UpdateOrder { older, same, newer };
 [[nodiscard]] UpdateOrder compare_update_sequence(std::uint64_t installed,
@@ -78,14 +77,11 @@ struct UpdatePlan {
   std::vector<std::size_t> remove;
   std::uint64_t download_bytes{};
 
-  [[nodiscard]] bool changes_files() const noexcept {
-    return !download.empty() || !remove.empty();
-  }
+  [[nodiscard]] bool changes_files() const noexcept { return !download.empty() || !remove.empty(); }
 };
 
 // Both manifests must be valid (sorted, unique paths). With no installed
 // manifest every target file is downloaded.
-[[nodiscard]] UpdatePlan plan_update(const UpdateManifest *installed,
-                                     const UpdateManifest &target);
+[[nodiscard]] UpdatePlan plan_update(const UpdateManifest *installed, const UpdateManifest &target);
 
 } // namespace layerc::core

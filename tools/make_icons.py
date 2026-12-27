@@ -44,15 +44,22 @@ def draw_badge(image: Image.Image, kind: str) -> None:
     inner = r * 0.78
     line = max(SCALE, round(s * 0.05))
     if kind == "editor":
-        draw.line((cx - inner * 0.6, cy + inner * 0.6, cx + inner * 0.6,
-                   cy - inner * 0.6), fill=BADGE, width=line * 2)
-        draw.polygon([(cx - inner * 0.75, cy + inner * 0.75),
-                      (cx - inner * 0.75, cy + inner * 0.3),
-                      (cx - inner * 0.3, cy + inner * 0.75)], fill=BADGE)
+        draw.line(
+            (cx - inner * 0.6, cy + inner * 0.6, cx + inner * 0.6, cy - inner * 0.6),
+            fill=BADGE,
+            width=line * 2,
+        )
+        draw.polygon(
+            [
+                (cx - inner * 0.75, cy + inner * 0.75),
+                (cx - inner * 0.75, cy + inner * 0.3),
+                (cx - inner * 0.3, cy + inner * 0.75),
+            ],
+            fill=BADGE,
+        )
     elif kind == "calibration":
         ring = inner * 0.62
-        draw.ellipse((cx - ring, cy - ring, cx + ring, cy + ring),
-                     outline=BADGE, width=line)
+        draw.ellipse((cx - ring, cy - ring, cx + ring, cy + ring), outline=BADGE, width=line)
         draw.line((cx - inner, cy, cx + inner, cy), fill=BADGE, width=line)
         draw.line((cx, cy - inner, cx, cy + inner), fill=BADGE, width=line)
 
@@ -67,12 +74,18 @@ def render(kind: str, size: int) -> Image.Image:
 
 def main() -> None:
     out = Path(__file__).resolve().parent.parent / "resources" / "windows"
-    for kind, name in (("daemon", "layerc.ico"), ("editor", "layerc_editor.ico"),
-                       ("calibration", "layerc_calibration.ico")):
+    for kind, name in (
+        ("daemon", "layerc.ico"),
+        ("editor", "layerc_editor.ico"),
+        ("calibration", "layerc_calibration.ico"),
+    ):
         frames = [render(kind, size) for size in SIZES]
-        frames[-1].save(out / name, format="ICO",
-                        sizes=[(size, size) for size in SIZES],
-                        append_images=frames[:-1])
+        frames[-1].save(
+            out / name,
+            format="ICO",
+            sizes=[(size, size) for size in SIZES],
+            append_images=frames[:-1],
+        )
         print(out / name)
 
 

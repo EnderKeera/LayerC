@@ -22,8 +22,7 @@ class TraceRelay final {
 public:
   // Subscribe attempts that may fail in a row before the subscription ends.
   static constexpr int max_consecutive_failures = 3;
-  static constexpr std::size_t max_buffered_events =
-      layerc::core::max_automation_trace_entries;
+  static constexpr std::size_t max_buffered_events = layerc::core::max_automation_trace_entries;
 
   // Starts a fresh subscription with its first attempt pending and returns
   // its nonzero id.
@@ -49,8 +48,7 @@ public:
   // One automation_trace_event packet. Ignored unless subscribed.
   void append_packet(std::string_view packet);
 
-  [[nodiscard]] std::optional<AutomationTraceUpdate>
-  take_update(std::uint64_t id);
+  [[nodiscard]] std::optional<AutomationTraceUpdate> take_update(std::uint64_t id);
 
 private:
   void clear_subscription() noexcept;

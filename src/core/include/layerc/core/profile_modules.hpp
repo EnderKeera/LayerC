@@ -42,15 +42,13 @@ struct ModuleDescriptor {
 struct VisualModule {
   using Profile = VisualProfile;
   using Error = VisualError;
-  static constexpr ModuleDescriptor descriptor{
-      .kind = ProfileModuleKind::visual,
-      .name = "visual",
-      .max_bytes = max_visual_json_bytes,
-      .max_schema = visual_schema_version,
-      .declarable_from_profile_schema = 1,
-      .pack_agreement_from_profile_schema = 3};
-  static auto parse_json(const std::string_view source,
-                         const GameProfile &base) {
+  static constexpr ModuleDescriptor descriptor{.kind = ProfileModuleKind::visual,
+                                               .name = "visual",
+                                               .max_bytes = max_visual_json_bytes,
+                                               .max_schema = visual_schema_version,
+                                               .declarable_from_profile_schema = 1,
+                                               .pack_agreement_from_profile_schema = 3};
+  static auto parse_json(const std::string_view source, const GameProfile &base) {
     return parse_visual_profile_json(source, base);
   }
   static auto parse_value(const json::Value &root, const GameProfile &base) {
@@ -65,10 +63,8 @@ struct VisualModule {
   // Sorted, unique template asset digests the sidecar references.
   static std::vector<std::string> assets(const Profile &profile) {
     std::set<std::string, std::less<>> unique;
-    for (const auto &state :
-         observations_of<TemplateState>(profile.observations))
-      for (const auto &reference : state.references)
-        unique.insert(reference.asset_sha256);
+    for (const auto &state : observations_of<TemplateState>(profile.observations))
+      for (const auto &reference : state.references) unique.insert(reference.asset_sha256);
     return {unique.begin(), unique.end()};
   }
 };
@@ -76,15 +72,13 @@ struct VisualModule {
 struct AutomationModule {
   using Profile = AutomationProfile;
   using Error = AutomationError;
-  static constexpr ModuleDescriptor descriptor{
-      .kind = ProfileModuleKind::automation,
-      .name = "automation",
-      .max_bytes = max_automation_json_bytes,
-      .max_schema = 1,
-      .declarable_from_profile_schema = 4,
-      .pack_agreement_from_profile_schema = 4};
-  static auto parse_json(const std::string_view source,
-                         const GameProfile &base) {
+  static constexpr ModuleDescriptor descriptor{.kind = ProfileModuleKind::automation,
+                                               .name = "automation",
+                                               .max_bytes = max_automation_json_bytes,
+                                               .max_schema = 1,
+                                               .declarable_from_profile_schema = 4,
+                                               .pack_agreement_from_profile_schema = 4};
+  static auto parse_json(const std::string_view source, const GameProfile &base) {
     return parse_automation_profile_json(source, base);
   }
   static auto parse_value(const json::Value &root, const GameProfile &base) {
@@ -102,15 +96,13 @@ struct AutomationModule {
 struct CompanionModule {
   using Profile = CompanionProfile;
   using Error = CompanionError;
-  static constexpr ModuleDescriptor descriptor{
-      .kind = ProfileModuleKind::companion,
-      .name = "companion",
-      .max_bytes = max_companion_sidecar_bytes,
-      .max_schema = companion_schema_version,
-      .declarable_from_profile_schema = 1,
-      .pack_agreement_from_profile_schema = 1};
-  static auto parse_json(const std::string_view source,
-                         const GameProfile &base) {
+  static constexpr ModuleDescriptor descriptor{.kind = ProfileModuleKind::companion,
+                                               .name = "companion",
+                                               .max_bytes = max_companion_sidecar_bytes,
+                                               .max_schema = companion_schema_version,
+                                               .declarable_from_profile_schema = 1,
+                                               .pack_agreement_from_profile_schema = 1};
+  static auto parse_json(const std::string_view source, const GameProfile &base) {
     return parse_companion_profile_json(source, base);
   }
   static auto parse_value(const json::Value &root, const GameProfile &base) {
@@ -125,31 +117,30 @@ struct CompanionModule {
   static std::vector<std::string> assets(const Profile &) { return {}; }
 };
 
-template <typename... Modules> struct ModuleTable {
+template <typename... Modules>
+struct ModuleTable {
   static constexpr std::size_t size = sizeof...(Modules);
-  static constexpr std::array<ModuleDescriptor, size> descriptors{
-      Modules::descriptor...};
+  static constexpr std::array<ModuleDescriptor, size> descriptors{Modules::descriptor...};
 
   // One value per module, e.g. `each<PackSlot>` is a tuple of PackSlot<M>.
   template <template <typename> typename Slot>
   using each = std::tuple<Slot<Modules>...>;
 
-  template <typename Visitor> static void for_each(Visitor &&visitor) {
+  template <typename Visitor>
+  static void for_each(Visitor &&visitor) {
     (visitor(Modules{}), ...);
   }
 
   // Calls `visitor(M{})` for the module of `kind`; every arm must return the
   // same type.
   template <typename Visitor>
-  static decltype(auto) visit(const ProfileModuleKind kind,
-                              Visitor &&visitor) {
+  static decltype(auto) visit(const ProfileModuleKind kind, Visitor &&visitor) {
     return visit_from<0>(kind, visitor);
   }
 
 private:
   template <std::size_t Index, typename Visitor>
-  static decltype(auto) visit_from(const ProfileModuleKind kind,
-                                   Visitor &visitor) {
+  static decltype(auto) visit_from(const ProfileModuleKind kind, Visitor &visitor) {
     using Module = std::tuple_element_t<Index, std::tuple<Modules...>>;
     if constexpr (Index + 1 == size) {
       if (Module::descriptor.kind != kind) std::terminate();
@@ -166,22 +157,21 @@ private:
 template <typename Table, template <typename> typename Slot>
 class ModuleValues {
 public:
-  template <typename Module> [[nodiscard]] Slot<Module> &get() noexcept {
+  template <typename Module>
+  [[nodiscard]] Slot<Module> &get() noexcept {
     return std::get<Storage<Module>>(values_).value;
   }
   template <typename Module>
   [[nodiscard]] const Slot<Module> &get() const noexcept {
     return std::get<Storage<Module>>(values_).value;
   }
-  template <typename Visitor> void for_each(Visitor &&visitor) {
-    Table::for_each([&]<typename Module>(Module module) {
-      visitor(module, get<Module>());
-    });
+  template <typename Visitor>
+  void for_each(Visitor &&visitor) {
+    Table::for_each([&]<typename Module>(Module module) { visitor(module, get<Module>()); });
   }
-  template <typename Visitor> void for_each(Visitor &&visitor) const {
-    Table::for_each([&]<typename Module>(Module module) {
-      visitor(module, get<Module>());
-    });
+  template <typename Visitor>
+  void for_each(Visitor &&visitor) const {
+    Table::for_each([&]<typename Module>(Module module) { visitor(module, get<Module>()); });
   }
   template <typename Factory>
   [[nodiscard]] static ModuleValues load(Factory &&factory) {
@@ -204,7 +194,8 @@ public:
 private:
   // Codec identity remains unique even if two modules share a profile/slot
   // type. Keying the tuple by the slot alias alone would merge those modules.
-  template <typename Module> struct Storage {
+  template <typename Module>
+  struct Storage {
     Slot<Module> value;
     bool operator==(const Storage &) const = default;
   };
@@ -212,18 +203,15 @@ private:
 };
 
 // THE table. Adding a module adds its codec struct above and one entry here.
-using ProfileModuleTable =
-    ModuleTable<VisualModule, AutomationModule, CompanionModule>;
+using ProfileModuleTable = ModuleTable<VisualModule, AutomationModule, CompanionModule>;
 
-[[nodiscard]] constexpr const ModuleDescriptor *
-find_module(const ProfileModuleKind kind) noexcept {
+[[nodiscard]] constexpr const ModuleDescriptor *find_module(const ProfileModuleKind kind) noexcept {
   for (const auto &descriptor : ProfileModuleTable::descriptors)
     if (descriptor.kind == kind) return &descriptor;
   return nullptr;
 }
 
-[[nodiscard]] constexpr const ModuleDescriptor *
-find_module(const std::string_view name) noexcept {
+[[nodiscard]] constexpr const ModuleDescriptor *find_module(const std::string_view name) noexcept {
   for (const auto &descriptor : ProfileModuleTable::descriptors)
     if (descriptor.name == name) return &descriptor;
   return nullptr;

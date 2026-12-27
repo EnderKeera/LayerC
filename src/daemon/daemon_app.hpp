@@ -29,12 +29,9 @@ private:
   static constexpr UINT command_open_editor = 1001;
   static constexpr UINT command_reload = 1002;
   static constexpr UINT command_exit = 1003;
-  static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam,
-                                      LPARAM lparam);
-  LRESULT handle_message(HWND window, UINT message, WPARAM wparam,
-                         LPARAM lparam);
-  LRESULT dispatch_message(HWND window, UINT message, WPARAM wparam,
-                           LPARAM lparam);
+  static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+  LRESULT handle_message(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+  LRESULT dispatch_message(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 
   bool create_message_window(HINSTANCE instance);
   void add_tray_icon();
@@ -53,8 +50,7 @@ private:
   [[nodiscard]] std::string runtime_diagnostics_json() const override;
   void update_tooltip(const std::wstring &status) override;
   void on_overlay_event(DWORD event, HWND window) override;
-  [[nodiscard]] layerc::runtime::RuntimeServiceRegistry
-  runtime_services() noexcept;
+  [[nodiscard]] layerc::runtime::RuntimeServiceRegistry runtime_services() noexcept;
 
   HINSTANCE instance_{};
   HWND window_{};
@@ -63,29 +59,31 @@ private:
   // Construct the policy ports before converting them to base references in
   // the services below. Its concrete peer references are only bound here.
   SessionCoordinator session_coordinator_{
-      session_registry_, live_edit_host_, overlay_runtime_, input_runtime_,
-      visual_capture_runtime_, automation_runtime_host_, companion_host_, *this};
-  LiveEditHost live_edit_host_{
-      session_registry_, session_coordinator_, overlay_runtime_, visual_capture_runtime_,
-      automation_runtime_host_, *this, *this};
-  OverlayRuntime overlay_runtime_{*this, session_registry_, live_edit_host_,
-                                  window_, session_coordinator_, companion_host_,
-                                  visual_capture_runtime_};
+      session_registry_,       live_edit_host_,          overlay_runtime_, input_runtime_,
+      visual_capture_runtime_, automation_runtime_host_, companion_host_,  *this};
+  LiveEditHost live_edit_host_{session_registry_,
+                               session_coordinator_,
+                               overlay_runtime_,
+                               visual_capture_runtime_,
+                               automation_runtime_host_,
+                               *this,
+                               *this};
+  OverlayRuntime overlay_runtime_{
+      *this,           session_registry_,      live_edit_host_, window_, session_coordinator_,
+      companion_host_, visual_capture_runtime_};
   // Constructors only bind these references; no service is used until the
   // complete service graph and message window exist.
-  InputRuntime input_runtime_{session_registry_, window_, hid_runtime_,
-                              automation_runtime_host_, overlay_runtime_,
-                              *this};
-  HidRuntime hid_runtime_{session_registry_, window_, input_runtime_,
-                          automation_runtime_host_, *this};
-  VisualCaptureRuntime visual_capture_runtime_{
-      session_registry_, live_edit_host_, overlay_runtime_,
-      automation_runtime_host_, *this};
+  InputRuntime input_runtime_{session_registry_,        window_,          hid_runtime_,
+                              automation_runtime_host_, overlay_runtime_, *this};
+  HidRuntime hid_runtime_{session_registry_, window_, input_runtime_, automation_runtime_host_,
+                          *this};
+  VisualCaptureRuntime visual_capture_runtime_{session_registry_, live_edit_host_, overlay_runtime_,
+                                               automation_runtime_host_, *this};
   IsolatedVisualCaptureService isolated_visual_service_{visual_capture_runtime_};
-  AutomationRuntimeHost automation_runtime_host_{
-      session_registry_, live_edit_host_, overlay_runtime_, window_};
-  CompanionHost companion_host_{session_registry_, session_coordinator_,
-                               session_coordinator_, window_};
+  AutomationRuntimeHost automation_runtime_host_{session_registry_, live_edit_host_,
+                                                 overlay_runtime_, window_};
+  CompanionHost companion_host_{session_registry_, session_coordinator_, session_coordinator_,
+                                window_};
   layerc::platform::OwnedHandle reload_event_;
   layerc::platform::OwnedHandle settings_reload_event_;
   // Store and settings changes and new game windows are found by this scan.

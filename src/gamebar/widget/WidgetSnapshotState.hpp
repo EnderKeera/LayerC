@@ -16,7 +16,8 @@ namespace layerc::gamebar::widget {
 
 // Notifications only invalidate state. Consumers take a fresh value copy when
 // they actually render, not when a publisher or timer captures the subscribers.
-template <typename Session> class SnapshotState final {
+template <typename Session>
+class SnapshotState final {
 public:
   using Snapshot = core::CompanionSessionSnapshot;
   using Clock = std::chrono::steady_clock;
@@ -82,8 +83,7 @@ public:
   struct Notifications {
     void deliver() const noexcept {
       for (const auto &observer : observers) {
-        if (observer.lifetime.expired())
-          continue;
+        if (observer.lifetime.expired()) continue;
         try {
           observer.callback(observer.lifetime);
         } catch (...) {
@@ -129,8 +129,7 @@ public:
   }
   [[nodiscard]] Change disconnect(const std::shared_ptr<Session> &session) {
     std::lock_guard lock(shared_->mutex);
-    if (!session || shared_->session != session)
-      return {};
+    if (!session || shared_->session != session) return {};
     auto retired = std::exchange(shared_->session, {});
     shared_->latest.reset();
     return {std::move(retired), ++shared_->revision, notifications_locked()};
@@ -139,31 +138,24 @@ public:
     std::lock_guard lock(shared_->mutex);
     return shared_->session;
   }
-  [[nodiscard]] std::optional<Publication>
-  publish(const std::shared_ptr<Session> &session, Snapshot snapshot,
-          const Clock::time_point now) {
+  [[nodiscard]] std::optional<Publication> publish(const std::shared_ptr<Session> &session,
+                                                   Snapshot snapshot, const Clock::time_point now) {
     std::lock_guard lock(shared_->mutex);
-    if (!session || shared_->session != session)
-      return std::nullopt;
+    if (!session || shared_->session != session) return std::nullopt;
     shared_->latest = std::move(snapshot);
     shared_->deadline = now + stale_after;
-    return Publication{++shared_->revision, shared_->deadline,
-                       notifications_locked()};
+    return Publication{++shared_->revision, shared_->deadline, notifications_locked()};
   }
-  [[nodiscard]] Notifications expire(const std::uint64_t revision,
-                                      const Clock::time_point now) {
+  [[nodiscard]] Notifications expire(const std::uint64_t revision, const Clock::time_point now) {
     std::lock_guard lock(shared_->mutex);
-    if (revision != shared_->revision || !shared_->latest ||
-        now < shared_->deadline)
-      return {};
+    if (revision != shared_->revision || !shared_->latest || now < shared_->deadline) return {};
     shared_->latest.reset();
     ++shared_->revision;
     return notifications_locked();
   }
   [[nodiscard]] std::optional<Snapshot> current(const Clock::time_point now) const {
     std::lock_guard lock(shared_->mutex);
-    if (!shared_->latest || now >= shared_->deadline)
-      return std::nullopt;
+    if (!shared_->latest || now >= shared_->deadline) return std::nullopt;
     return shared_->latest;
   }
   [[nodiscard]] bool is_current(const std::uint64_t revision) const {
@@ -193,14 +185,11 @@ private:
 // Both lifetime checks are needed: close may happen before queueing or while a
 // dispatcher operation is pending. No captured snapshot is authoritative.
 template <typename Read, typename Queue, typename Alive, typename Render>
-[[nodiscard]] auto latest_state_callback(Read read, Queue queue, Alive alive,
-                                         Render render) {
+[[nodiscard]] auto latest_state_callback(Read read, Queue queue, Alive alive, Render render) {
   return [read, queue, alive, render](auto lifetime) {
-    if (lifetime.expired() || !alive())
-      return;
+    if (lifetime.expired() || !alive()) return;
     queue([read, alive, render, lifetime] {
-      if (!lifetime.expired() && alive())
-        render(read());
+      if (!lifetime.expired() && alive()) render(read());
     });
   };
 }

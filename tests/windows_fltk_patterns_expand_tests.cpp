@@ -5,7 +5,9 @@
 void expand_collapse_and_scroll() {
   const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (!ok(apartment, "initialize expansion fixture STA")) return;
-  struct Sta { ~Sta() { CoUninitialize(); } } sta;
+  struct Sta {
+    ~Sta() { CoUninitialize(); }
+  } sta;
   Fl::lock();
   Fixture fixture;
   FakePopups::install();
@@ -38,14 +40,15 @@ void expand_collapse_and_scroll() {
       const auto value_is = [&](const std::wstring &expected) {
         BSTR value{};
         const auto read = choice_value->get_CurrentValue(&value);
-        const bool matches = SUCCEEDED(read) && value &&
-                             std::wstring_view(value, SysStringLen(value)) == expected;
+        const bool matches =
+            SUCCEEDED(read) && value && std::wstring_view(value, SysStringLen(value)) == expected;
         SysFreeString(value);
         return matches;
       };
       expect(value_is(L"Millimetres"), "the choice publishes its displayed label");
       BOOL readonly{FALSE};
-      ok(choice_value->get_CurrentIsReadOnly(&readonly), "read whether the choice value is editable");
+      ok(choice_value->get_CurrentIsReadOnly(&readonly),
+         "read whether the choice value is editable");
       expect(readonly != FALSE, "the non-editable combo publishes a read-only value");
       if (BSTR proposed = SysAllocString(L"Inches")) {
         const HRESULT set = choice_value->SetValue(proposed);
@@ -90,12 +93,11 @@ void expand_collapse_and_scroll() {
                       now == ExpandCollapseState_Collapsed;
              }),
              "the closed drop-down publishes Collapsed");
-      expect(expand->Collapse() == kInvalidOperation,
-             "collapsing a closed drop-down is refused");
-      expect(!has_pattern<IUIAutomationExpandCollapsePattern>(
-                 *button.get(), UIA_ExpandCollapsePatternId,
-                 IID_IUIAutomationExpandCollapsePattern),
-             "a plain button does not publish ExpandCollapse");
+      expect(expand->Collapse() == kInvalidOperation, "collapsing a closed drop-down is refused");
+      expect(
+          !has_pattern<IUIAutomationExpandCollapsePattern>(
+              *button.get(), UIA_ExpandCollapsePatternId, IID_IUIAutomationExpandCollapsePattern),
+          "a plain button does not publish ExpandCollapse");
 
       Ref<IUIAutomationScrollPattern> scroll;
       if (!pattern(*pane.get(), UIA_ScrollPatternId, IID_IUIAutomationScrollPattern, scroll))
@@ -122,20 +124,19 @@ void expand_collapse_and_scroll() {
       int last_row = 0;
       fixture.on_fltk([&] {
         const int bar = fixture.pane.scrollbar_size() > 0 ? fixture.pane.scrollbar_size()
-                                                         : Fl::scrollbar_size();
+                                                          : Fl::scrollbar_size();
         const int view = fixture.pane.h() - Fl::box_dh(fixture.pane.box()) -
                          (fixture.pane.hscrollbar.visible() ? bar : 0);
         position = fixture.pane.yposition();
         last_row = 400 - view; // the pane's child spans 0..400 inside the pane.
       });
-      expect(position == last_row,
-             "the pane scrolls to its last content row, scrollbar included");
+      expect(position == last_row, "the pane scrolls to its last content row, scrollbar included");
       // The vertical bar narrows this pane's viewport until the content
       // overflows sideways, which only a scrollbar-aware extent reports.
       auto wide = find(*client.automation.get(), *root.get(), L"Wide pane");
       Ref<IUIAutomationScrollPattern> wide_scroll;
-      if (wide && pattern(*wide.get(), UIA_ScrollPatternId, IID_IUIAutomationScrollPattern,
-                          wide_scroll)) {
+      if (wide &&
+          pattern(*wide.get(), UIA_ScrollPatternId, IID_IUIAutomationScrollPattern, wide_scroll)) {
         BOOL widens{FALSE};
         ok(wide_scroll->get_CurrentHorizontallyScrollable(&widens),
            "read the wide pane's horizontal axis");
@@ -150,8 +151,9 @@ void expand_collapse_and_scroll() {
                }),
                "a scrollbar-aware viewport reaches the last content row");
       }
-      expect(wait([&] { return log->property_count(UIA_ScrollVerticalScrollPercentPropertyId) > 0; }),
-             "a scroll change raises a property-changed event");
+      expect(
+          wait([&] { return log->property_count(UIA_ScrollVerticalScrollPercentPropertyId) > 0; }),
+          "a scroll change raises a property-changed event");
       const double before = [&] {
         double now = 0.0;
         ok(scroll->get_CurrentVerticalScrollPercent(&now), "read percentage before stepping");
@@ -171,8 +173,8 @@ void expand_collapse_and_scroll() {
              "a percentage on a fixed axis is rejected");
       Ref<IUIAutomationScrollPattern> list_scroll;
       auto list = find(*client.automation.get(), *root.get(), L"Long rows");
-      if (list && pattern(*list.get(), UIA_ScrollPatternId, IID_IUIAutomationScrollPattern,
-                          list_scroll)) {
+      if (list &&
+          pattern(*list.get(), UIA_ScrollPatternId, IID_IUIAutomationScrollPattern, list_scroll)) {
         BOOL scrolls{FALSE};
         ok(list_scroll->get_CurrentVerticallyScrollable(&scrolls), "read list vertical scrolling");
         expect(scrolls != FALSE, "a long list reports its vertical axis without being drawn");
@@ -199,15 +201,18 @@ void expand_collapse_and_scroll() {
           list_position = rows.vposition();
           list_last = content_height - view_height;
         });
-        expect(list_position == list_last,
-               "a list scrolls to its last row, scrollbar included (" +
-                   std::to_string(list_position) + " vs " + std::to_string(list_last) + ")");
+        expect(list_position == list_last, "a list scrolls to its last row, scrollbar included (" +
+                                               std::to_string(list_position) + " vs " +
+                                               std::to_string(list_last) + ")");
       }
 
       fixture.close_from_client();
       expect(wait([&] { return fixture.closed.load(); }), "the fixture window closes");
-    } catch (const std::exception &exception) { expect(false, exception.what()); }
-    catch (...) { expect(false, "unexpected UIA pattern exception"); }
+    } catch (const std::exception &exception) {
+      expect(false, exception.what());
+    } catch (...) {
+      expect(false, "unexpected UIA pattern exception");
+    }
   });
   Fl::run();
   worker.join();
@@ -228,7 +233,7 @@ void idle_and_app_side_changes() {
   const HWND hwnd = fl_xid(&fixture.window);
   // The FLTK thread owns the loop, so it times the waits; the client thread
   // connects, waits for the timing to finish, then makes the app-side change.
-  std::atomic<int> stage{0};  // 0 connecting, 1 ready, 2 timed, 3 finished
+  std::atomic<int> stage{0}; // 0 connecting, 1 ready, 2 timed, 3 finished
   std::thread worker([&] {
     const CloseOnExit close_on_exit{fixture};
     try {
@@ -247,17 +252,15 @@ void idle_and_app_side_changes() {
       // no input, so only the periodic publish can carry it.
       auto slider = find(*client.automation.get(), *root.get(), L"Opacity");
       Ref<IUIAutomationRangeValuePattern> range;
-      if (slider &&
-          pattern(*slider.get(), UIA_RangeValuePatternId, IID_IUIAutomationRangeValuePattern,
-                  range)) {
+      if (slider && pattern(*slider.get(), UIA_RangeValuePatternId,
+                            IID_IUIAutomationRangeValuePattern, range)) {
         const auto mark = std::chrono::steady_clock::now();
         // FLTK timeouts belong to its own thread, so the client asks that thread
         // to schedule the change rather than calling add_timeout from here.
         Fl::awake(
             [](void *data) {
               Fl::add_timeout(
-                  0.05, [](void *slider) { static_cast<Fl_Slider *>(slider)->value(42.5); },
-                  data);
+                  0.05, [](void *slider) { static_cast<Fl_Slider *>(slider)->value(42.5); }, data);
             },
             &fixture.opacity);
         const bool landed = wait(
@@ -268,16 +271,18 @@ void idle_and_app_side_changes() {
             1500);
         const auto change = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - mark);
-        std::cerr << "[activity] the change reached the client in " << change.count()
-                  << " ms\n";
+        std::cerr << "[activity] the change reached the client in " << change.count() << " ms\n";
         expect(landed, "an app-side change reaches the client");
         expect(change.count() <= 400, "the change arrives within two refresh intervals");
       }
       stage = 3;
       fixture.close_from_client();
       expect(wait([&] { return fixture.closed.load(); }), "the fixture window closes");
-    } catch (const std::exception &exception) { expect(false, exception.what()); }
-    catch (...) { expect(false, "unexpected UIA pattern exception"); }
+    } catch (const std::exception &exception) {
+      expect(false, exception.what());
+    } catch (...) {
+      expect(false, "unexpected UIA pattern exception");
+    }
     stage = 3;
   });
   // Serve the loop until the client is connected.

@@ -18,12 +18,13 @@
 namespace {
 
 namespace core = layerc::core;
-using layerc::test::expect;
 using layerc::platform::StoredProfile;
+using layerc::test::expect;
 
 // A complete schema-v4 profile: one cooldown, panel and binding.
 core::GameProfile profile(const std::string &id, const std::string &name) {
-  const auto json = R"({"schemaVersion":4,"id":")" + id + R"(","name":")" + name +
+  const auto json =
+      R"({"schemaVersion":4,"id":")" + id + R"(","name":")" + name +
       R"(","enabled":true,"modules":[],"hidBindings":[],"cooldownGroups":[],)"
       R"("game":{"executableName":"fixture.exe"},)"
       R"("cooldowns":[{"id":"ability","name":"Ability","durationMs":8000,"maxCharges":1,)"
@@ -106,21 +107,22 @@ void host_lease_and_revisions() {
   expect(effective[0].profile.name == "Draft one" && effective[0].path == "fixture.json" &&
              effective[1].profile.name == "Other" && stored[0].profile.name == "Committed",
          "only the drafted base profile is replaced, in memory");
-  const auto duplicate = host.handle(publish(1, profile("fixture", "Draft one")), stored, now, changed);
-  expect(!changed && std::get<core::LiveDraftReply>(duplicate).state == core::LiveDraftState::duplicate,
+  const auto duplicate =
+      host.handle(publish(1, profile("fixture", "Draft one")), stored, now, changed);
+  expect(!changed &&
+             std::get<core::LiveDraftReply>(duplicate).state == core::LiveDraftState::duplicate,
          "a repeated revision is a duplicate, not a reapply");
   (void)host.handle(publish(3, profile("fixture", "Draft three")), stored, now, changed);
   expect(changed && host.describe() == "fixture r3", "a newer revision replaces the draft");
   expect(draft_failure(host.handle(publish(2, profile("fixture", "Old")), stored, now, changed)) ==
-             core::LiveDraftError::stale_revision &&
+                 core::LiveDraftError::stale_revision &&
              !changed && host.effective(stored)[0].profile.name == "Draft three",
          "a stale revision is refused and leaves the draft intact");
   expect(draft_failure(host.handle(publish(4, profile("fixture", "Other editor"), "editor-2"),
-                                    stored, now, changed)) ==
-             core::LiveDraftError::owned_elsewhere,
+                                   stored, now, changed)) == core::LiveDraftError::owned_elsewhere,
          "another editor cannot replace an owned draft");
-  expect(draft_failure(host.handle(
-             {core::LiveDraftOperation::renew, "fixture", "editor-1", 2, {}}, stored, now, changed)) ==
+  expect(draft_failure(host.handle({core::LiveDraftOperation::renew, "fixture", "editor-1", 2, {}},
+                                   stored, now, changed)) ==
              core::LiveDraftError::revision_mismatch,
          "a renewal must name the current revision");
   const auto later = now + std::chrono::milliseconds(2000);
@@ -163,7 +165,8 @@ void host_refusals_and_end() {
   const auto now = core::MonotonicClock::now();
   bool changed{};
   expect(draft_failure(host.handle(publish(1, profile("unsaved", "New")), stored, now, changed)) ==
-             core::LiveDraftError::unknown_profile && !host.active(),
+                 core::LiveDraftError::unknown_profile &&
+             !host.active(),
          "a draft must name a stored profile");
   auto mismatch = publish(1, profile("fixture", "Draft"));
   mismatch.profile_id = "other";
@@ -173,7 +176,8 @@ void host_refusals_and_end() {
   auto broken = publish(1, profile("fixture", "Draft"));
   broken.profile_json = "{\"id\":\"fixture\"}";
   expect(draft_failure(host.handle(broken, stored, now, changed)) ==
-             core::LiveDraftError::invalid_profile && !host.active(),
+                 core::LiveDraftError::invalid_profile &&
+             !host.active(),
          "an invalid profile body is refused before replacing anything");
   (void)host.handle(publish(1, profile("fixture", "Draft")), stored, now, changed);
   const auto foreign = host.handle({core::LiveDraftOperation::end, "fixture", "editor-2", 0, {}},
@@ -183,10 +187,10 @@ void host_refusals_and_end() {
   const auto ended = host.handle({core::LiveDraftOperation::end, "fixture", "editor-1", 0, {}},
                                  stored, now, changed);
   expect(std::get<core::LiveDraftReply>(ended).state == core::LiveDraftState::ended && changed &&
-             !host.active(), "the owner ends its draft");
+             !host.active(),
+         "the owner ends its draft");
   (void)host.handle(publish(1, profile("fixture", "Draft")), stored, now, changed);
-  expect(host.expire(now, {}) && !host.active(),
-         "a draft ends when its stored profile disappears");
+  expect(host.expire(now, {}) && !host.active(), "a draft ends when its stored profile disappears");
 }
 
 void control_dispatch() {
@@ -198,7 +202,8 @@ void control_dispatch() {
   expect(unavailable.response.find("live drafts unavailable") != std::string::npos,
          "a daemon without a draft host refuses explicitly");
   core::LiveDraftRequest seen;
-  const auto reply = layerc::daemon::handle_control_request(request, kernel, {}, {},
+  const auto reply = layerc::daemon::handle_control_request(
+      request, kernel, {}, {},
       [&](const core::LiveDraftRequest &incoming) -> layerc::daemon::DraftControlResult {
         seen = incoming;
         return core::LiveDraftReply{1, core::LiveDraftState::applied};
@@ -208,17 +213,17 @@ void control_dispatch() {
              reply.response.find("applied") != std::string::npos && !reply.reload_requested,
          "draft payloads dispatch to the typed handler without a store reload");
   const auto invalid = layerc::daemon::handle_control_request(
-      layerc::platform::encode_control_request(layerc::platform::ControlCommand::draft, "{}"), kernel);
+      layerc::platform::encode_control_request(layerc::platform::ControlCommand::draft, "{}"),
+      kernel);
   expect(invalid.response.find("invalid live draft request") != std::string::npos &&
              invalid.response.find("\"code\":\"invalid-request\"") != std::string::npos,
          "malformed draft payloads are refused with a machine code");
   const auto trace_expired = layerc::daemon::handle_control_request(
-      layerc::platform::encode_control_request(layerc::platform::ControlCommand::trace,
-                                               R"({"traceVersion":1,"operation":"poll","profileId":"fixture","clientId":"client-a","generation":1,"cursor":0})"),
-      kernel, {},
-      [](const core::TraceControlRequest &) -> layerc::daemon::TraceControlResult {
-        return core::TraceControlFailure{core::TraceControlError::expired,
-                                         "renamed presentation"};
+      layerc::platform::encode_control_request(
+          layerc::platform::ControlCommand::trace,
+          R"({"traceVersion":1,"operation":"poll","profileId":"fixture","clientId":"client-a","generation":1,"cursor":0})"),
+      kernel, {}, [](const core::TraceControlRequest &) -> layerc::daemon::TraceControlResult {
+        return core::TraceControlFailure{core::TraceControlError::expired, "renamed presentation"};
       });
   expect(trace_expired.response.find("\"code\":\"expired\"") != std::string::npos &&
              trace_expired.response.find("renamed presentation") != std::string::npos,
@@ -227,8 +232,6 @@ void control_dispatch() {
 
 } // namespace
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(codec_contracts),
-                 LAYERC_TEST_CASE(host_lease_and_revisions),
+LAYERC_TEST_MAIN(LAYERC_TEST_CASE(codec_contracts), LAYERC_TEST_CASE(host_lease_and_revisions),
                  LAYERC_TEST_CASE(expiry_during_failing_request),
-                 LAYERC_TEST_CASE(host_refusals_and_end),
-                 LAYERC_TEST_CASE(control_dispatch))
+                 LAYERC_TEST_CASE(host_refusals_and_end), LAYERC_TEST_CASE(control_dispatch))

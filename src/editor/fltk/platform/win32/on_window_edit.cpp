@@ -33,8 +33,7 @@ public:
   void live_profile(std::string profile_json) override {
     hub_.edit_live_profile(session_, std::move(profile_json));
   }
-  void anchor(std::string panel_id, const double x, const double y,
-              const bool final) override {
+  void anchor(std::string panel_id, const double x, const double y, const bool final) override {
     hub_.edit_anchor(session_, std::move(panel_id), x, y, final);
   }
   void select_panel(std::string panel_id) override {

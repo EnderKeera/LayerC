@@ -28,8 +28,8 @@ struct TaskCandidate {
 
 // The editor's own windows are never listed. Without `show_all`, hidden and
 // untitled windows are left out as on Windows.
-[[nodiscard]] std::vector<TaskCandidate>
-visible_tasks(std::vector<TaskCandidate> all, std::uint32_t own_pid, bool show_all);
+[[nodiscard]] std::vector<TaskCandidate> visible_tasks(std::vector<TaskCandidate> all,
+                                                       std::uint32_t own_pid, bool show_all);
 
 // "executable<TAB>title<TAB>PID" for a tab-separated list row.
 [[nodiscard]] std::string task_row_text(const TaskCandidate &task);
@@ -58,8 +58,8 @@ struct PlacementFrame {
   double scale{1.0};
   bool operator==(const PlacementFrame &) const = default;
 };
-[[nodiscard]] PlacementFrame placement_frame(int x, int y, int width, int height,
-                                             int target_width, int target_height);
+[[nodiscard]] PlacementFrame placement_frame(int x, int y, int width, int height, int target_width,
+                                             int target_height);
 // LayerD's X11 overlay centres a panel on (anchor x width, anchor y height)
 // of its target; these map that rule into and out of the frame.
 struct PreviewPoint {
@@ -86,8 +86,7 @@ struct PreviewCorner {
   int strip_top{};
   int strip_height{};
 };
-[[nodiscard]] PreviewCorner preview_corner(int x, int y, int width, int height,
-                                           int target_width, int target_height,
-                                           int inset, int actual_h);
+[[nodiscard]] PreviewCorner preview_corner(int x, int y, int width, int height, int target_width,
+                                           int target_height, int inset, int actual_h);
 
 } // namespace layerc::editor

@@ -14,7 +14,6 @@ namespace layerc::editor::a11y {
 // Whether the window system's own keyboard focus is in this window. False where
 // the platform never needs to ask.
 [[nodiscard]] bool window_has_system_focus(Fl_Window &window);
-[[nodiscard]] std::optional<std::pair<int, int>>
-window_screen_origin(Fl_Window &window);
+[[nodiscard]] std::optional<std::pair<int, int>> window_screen_origin(Fl_Window &window);
 
 } // namespace layerc::editor::a11y

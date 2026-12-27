@@ -12,10 +12,10 @@ namespace layerc::launcher::win32 {
 
 // Per-user install locations. Nothing here needs administrator rights.
 struct InstallPaths {
-  std::filesystem::path root;       // %LOCALAPPDATA%\Programs\LayerC
-  std::filesystem::path launcher;   // root\layerc.exe
-  std::filesystem::path shortcut;   // Start menu\Programs\LayerC.lnk
-  std::filesystem::path data_root;  // %LOCALAPPDATA%\LayerC (profiles, logs)
+  std::filesystem::path root;      // %LOCALAPPDATA%\Programs\LayerC
+  std::filesystem::path launcher;  // root\layerc.exe
+  std::filesystem::path shortcut;  // Start menu\Programs\LayerC.lnk
+  std::filesystem::path data_root; // %LOCALAPPDATA%\LayerC (profiles, logs)
 };
 
 [[nodiscard]] std::optional<InstallPaths> default_install_paths();
@@ -53,9 +53,9 @@ using LauncherCopyCheckpoint = std::function<bool()>;
 // `source` lacks (a developer build) is left as it is. The launcher is put in
 // place last, so it never stands beside an incomplete runtime; a failure puts
 // the earlier files back.
-[[nodiscard]] LauncherCopyResult
-copy_launcher(const std::filesystem::path &source, const std::filesystem::path &launcher,
-              const LauncherCopyCheckpoint &checkpoint = {});
+[[nodiscard]] LauncherCopyResult copy_launcher(const std::filesystem::path &source,
+                                               const std::filesystem::path &launcher,
+                                               const LauncherCopyCheckpoint &checkpoint = {});
 
 // Deletes what copy_launcher, or an earlier version replacing the launcher, left
 // behind: files that were still in use, or a copy that was interrupted.
@@ -71,8 +71,7 @@ struct RegistryKeys {
 };
 
 // Writes the Apps & Features entry; its uninstall command runs the launcher.
-[[nodiscard]] bool write_uninstall_entry(const RegistryKeys &keys,
-                                         const InstallPaths &paths,
+[[nodiscard]] bool write_uninstall_entry(const RegistryKeys &keys, const InstallPaths &paths,
                                          std::wstring_view display_version,
                                          std::uint64_t size_bytes);
 [[nodiscard]] bool remove_uninstall_entry(const RegistryKeys &keys);

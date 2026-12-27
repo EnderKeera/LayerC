@@ -27,9 +27,7 @@ void EditorApp::show() {
   window.show();
 }
 
-bool EditorApp::shown() const {
-  return const_cast<EditorWindow &>(window).shown() != 0;
-}
+bool EditorApp::shown() const { return const_cast<EditorWindow &>(window).shown() != 0; }
 
 bool EditorApp::handle_shortcut(const int key, const int modifiers) {
   return menus && menus->shortcut(key, modifiers);
@@ -74,14 +72,15 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   name_symbol(*new_profile_button_, "New profile", "New profile (Ctrl+N)");
   delete_profile_button_ = button(55, 15, 36, "−", EditorCommand::delete_profile);
   name_symbol(*delete_profile_button_, "Delete profile", "Delete profile");
-  more_profile_button_ =
-      new Fl_Button(95, 15, 36, kit::metric(kit::Metric::control_height), "...");
+  more_profile_button_ = new Fl_Button(95, 15, 36, kit::metric(kit::Metric::control_height), "...");
   more_profile_button_->labelsize(FL_NORMAL_SIZE);
-  more_profile_button_->callback([](Fl_Widget *widget, void *data) {
-    auto &app = *static_cast<EditorApp *>(data);
-    app.show_context_menu(EditorMenuContext::profiles, app.profiles->value() > 0,
-                          EditorBounds{widget->x(), widget->y(), widget->w(), widget->h()});
-  }, this);
+  more_profile_button_->callback(
+      [](Fl_Widget *widget, void *data) {
+        auto &app = *static_cast<EditorApp *>(data);
+        app.show_context_menu(EditorMenuContext::profiles, app.profiles->value() > 0,
+                              EditorBounds{widget->x(), widget->y(), widget->w(), widget->h()});
+      },
+      this);
   name_symbol(*more_profile_button_, "More profile actions", "More profile actions");
 
   profile_page_ = std::make_unique<ProfilePage>(*this);
@@ -100,8 +99,8 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   panel_page_->build(builder);
   panel_tab = panel_page_->group();
   panel_tab->copy_label("");
-  if (auto *items_group = panel_page_->items().group(); items_group != nullptr &&
-      items_group->parent() != nullptr && profiles != nullptr &&
+  if (auto *items_group = panel_page_->items().group();
+      items_group != nullptr && items_group->parent() != nullptr && profiles != nullptr &&
       profiles->parent() != nullptr) {
     items_group->parent()->remove(items_group);
     auto *sidebar_parent = profiles->parent();
@@ -118,8 +117,8 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
     preview_heading_ = FormBuilder::heading("Preview");
     content->insert(*preview_heading_, content->find(preview));
   }
-  if (cooldown_page_ && cooldown_page_->fields_group() != nullptr &&
-      cooldown_tab != nullptr && preview != nullptr) {
+  if (cooldown_page_ && cooldown_page_->fields_group() != nullptr && cooldown_tab != nullptr &&
+      preview != nullptr) {
     auto *fields_group = cooldown_page_->fields_group();
     cooldown_tab->remove(fields_group);
     content->insert(*fields_group, content->find(*preview) + 1);
@@ -147,12 +146,14 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
     window.size(std::min(want.w, Fl::w()), std::min(want.h, Fl::h()));
   }
   fit_main();
-  window.callback([](Fl_Widget *, void *data) {
-    // FLTK also sends an Esc that nothing used. It must not close the editor.
-    if (Fl::callback_reason() == FL_REASON_CANCELLED) return;
-    auto &app = *static_cast<EditorApp *>(data);
-    app.close_window();
-  }, this);
+  window.callback(
+      [](Fl_Widget *, void *data) {
+        // FLTK also sends an Esc that nothing used. It must not close the editor.
+        if (Fl::callback_reason() == FL_REASON_CANCELLED) return;
+        auto &app = *static_cast<EditorApp *>(data);
+        app.close_window();
+      },
+      this);
   accessibility = std::make_unique<EditorAccessibility>(*this);
   // The visible line follows every change, including the one that happens
   // while the editor is already open.
@@ -174,8 +175,8 @@ void EditorApp::build(std::optional<AppearanceLoad> startup_appearance) {
   else if (session.has_document())
     report(StatusKind::success, profile_loaded_status);
   else
-    report(StatusKind::failure,
-           "No readable profiles. Press + to add one, or import a pack. " + session.profiles().error);
+    report(StatusKind::failure, "No readable profiles. Press + to add one, or import a pack. " +
+                                    session.profiles().error);
   query_status();
   if (!appearance_error_.empty()) report(StatusKind::warning, appearance_error_);
 }
@@ -188,10 +189,9 @@ void EditorApp::fill_lists() {
   profiles->clear();
   const auto current = session.current_row();
   for (const auto &row : session.profiles().profiles)
-    profiles->add(profile_list_text(row.profile.name,
-                                    row.profile.game.executable_name,
-                                    row.profile.enabled)
-                      .c_str());
+    profiles->add(
+        profile_list_text(row.profile.name, row.profile.game.executable_name, row.profile.enabled)
+            .c_str());
   // The open draft comes last, so row numbers still match the stored profiles.
   const bool draft = session.has_document() && session.is_draft();
   if (draft) {
@@ -208,7 +208,8 @@ void EditorApp::fill_lists() {
     return;
   }
   const auto &profile = session.document().profile();
-  if (!cooldown_index()) cooldown_id_ = profile.cooldowns.empty() ? "" : profile.cooldowns.front().id;
+  if (!cooldown_index())
+    cooldown_id_ = profile.cooldowns.empty() ? "" : profile.cooldowns.front().id;
   if (!panel_index()) {
     panel_id_ = profile.panels.empty() ? "" : profile.panels.front().id;
     follow_cooldown();
@@ -280,10 +281,9 @@ void EditorApp::refresh_forms() {
   // A group restored after a close/reopen cycle can still carry the zero
   // height it was laid out with while hidden; recover its real size now.
   const bool stale_fields = cooldown_page_ && cooldown_page_->fields_group() &&
-                            cooldown_groups_shown_ &&
-                            cooldown_page_->fields_group()->h() == 0;
-  const bool stale_visual = visual && visual->group() && cooldown_groups_shown_ &&
-                            visual->group()->h() == 0;
+                            cooldown_groups_shown_ && cooldown_page_->fields_group()->h() == 0;
+  const bool stale_visual =
+      visual && visual->group() && cooldown_groups_shown_ && visual->group()->h() == 0;
   if (stale_fields || stale_visual) relayout_main();
   StatusKind modules_kind = StatusKind::information;
   std::string modules = "Modules and unsupported bindings are preserved.";

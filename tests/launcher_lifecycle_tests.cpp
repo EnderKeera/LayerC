@@ -50,8 +50,7 @@ fs::path system_file(const wchar_t *name) {
 
 fs::path this_program() {
   std::wstring buffer(32'768, L'\0');
-  buffer.resize(
-      GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size())));
+  buffer.resize(GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size())));
   return buffer;
 }
 
@@ -66,8 +65,7 @@ bool instance_exists(const std::wstring &name) {
 
 std::vector<fs::path> entries(const fs::path &folder) {
   std::vector<fs::path> names;
-  for (const auto &entry : fs::directory_iterator(folder))
-    names.push_back(entry.path().filename());
+  for (const auto &entry : fs::directory_iterator(folder)) names.push_back(entry.path().filename());
   std::sort(names.begin(), names.end());
   return names;
 }
@@ -153,8 +151,7 @@ void the_installed_launcher_picks_its_successor() {
 
   // Launchers without the marker hand every launch back to the installed one.
   auto earlier = build_files("v3");
-  earlier["layerc.exe"] =
-      test::read_file(system_file(L"version.dll")).value_or(std::string{});
+  earlier["layerc.exe"] = test::read_file(system_file(L"version.dll")).value_or(std::string{});
   expect(install.update(12, 'c', earlier) && !install.target(),
          "a build from before delegation leaves the work to the installed launcher");
   auto broken = build_files("v4");
@@ -187,7 +184,8 @@ class InterruptingDurability final : public launcher::UpdateDurability {
   void point() {
     if (step_++ == stop_) throw Interrupted{};
   }
-  template <typename Operation> auto step(const Operation &operation) {
+  template <typename Operation>
+  auto step(const Operation &operation) {
     point();
     const auto result = operation();
     point();
@@ -226,8 +224,7 @@ void interrupt_everywhere(const std::uint64_t sequence, const char commit, const
   Installation baseline;
   expect(baseline.update(10, 'a', old_files), "the old build is installed");
   if (damage_active_build)
-    test::write_file(baseline.layout.build_directory("10-aaaaaaaaaaaa") / "layerd.exe",
-                     "damaged");
+    test::write_file(baseline.layout.build_directory("10-aaaaaaaaaaaa") / "layerd.exe", "damaged");
   bool finished = false;
   int stop = 0;
   for (; !finished && stop < 200; ++stop) {
@@ -248,8 +245,7 @@ void interrupt_everywhere(const std::uint64_t sequence, const char commit, const
     expect(test::read_file(install.paths.launcher) == installed,
            "the installed launcher is there and unchanged" + at);
     const auto target = install.target();
-    if (!expect(target.has_value(), "the installed launcher finds a build to start" + at))
-      return;
+    if (!expect(target.has_value(), "the installed launcher finds a build to start" + at)) return;
     const auto whole = [&](const Files &expected) {
       return std::all_of(expected.begin(), expected.end(), [&](const auto &file) {
         return test::read_file(target->parent_path() / file.first) == file.second ||
@@ -286,8 +282,8 @@ struct Uninstall {
     test::write_file(paths.data_root / L"logs" / L"launcher.log", "log");
     expect(win32::write_uninstall_entry(keys.keys, paths, L"1", 1) &&
                win32::set_autostart(keys.keys, true, paths.launcher) &&
-               RegSetKeyValueW(HKEY_CURRENT_USER, keys.keys.settings.c_str(), L"Updates",
-                               REG_SZ, L"x", 2 * sizeof(wchar_t)) == ERROR_SUCCESS,
+               RegSetKeyValueW(HKEY_CURRENT_USER, keys.keys.settings.c_str(), L"Updates", REG_SZ,
+                               L"x", 2 * sizeof(wchar_t)) == ERROR_SUCCESS,
            "the disposable registration is written");
   }
 
@@ -319,9 +315,9 @@ constexpr auto link_removed = StepOutcome::link_removed;
 using Outcomes = std::vector<StepOutcome>;
 
 bool make_junction(const fs::path &link, const fs::path &target) {
-  return win32::run_delegated(system_file(L"cmd.exe"),
-                              L"/d /c mklink /J " + win32::quoted(link) + L" " +
-                                  win32::quoted(target) + L" >nul") == DWORD{0};
+  return win32::run_delegated(system_file(L"cmd.exe"), L"/d /c mklink /J " + win32::quoted(link) +
+                                                           L" " + win32::quoted(target) +
+                                                           L" >nul") == DWORD{0};
 }
 
 void linked_data_is_kept_and_reported() {
@@ -342,8 +338,8 @@ void linked_data_is_kept_and_reported() {
 
 void a_locked_data_file_is_reported() {
   Uninstall fixture;
-  auto held = test::open_for_reading(fixture.paths.data_root / L"profiles" / L"a.json",
-                                     FILE_SHARE_READ);
+  auto held =
+      test::open_for_reading(fixture.paths.data_root / L"profiles" / L"a.json", FILE_SHARE_READ);
   const auto steps =
       win32::remove_user_entries(fixture.keys.keys, fixture.paths, true, fixture.quick);
   expect(held.valid() && steps.size() == 4 && steps[2].outcome == failed &&
@@ -395,11 +391,10 @@ void settings_that_cannot_be_deleted_are_reported() {
 void kept_data_is_not_touched() {
   Uninstall fixture;
   expect(fixture.remove_entries(false) == Outcomes{done, done} &&
-             !fs::exists(fixture.paths.shortcut) &&
-             !win32::autostart_enabled(fixture.keys.keys),
+             !fs::exists(fixture.paths.shortcut) && !win32::autostart_enabled(fixture.keys.keys),
          "the shortcut and autostart are removed");
-  const auto removal = win32::remove_program(fixture.instance(), fixture.keys.keys,
-                                             fixture.paths, fixture.quick);
+  const auto removal =
+      win32::remove_program(fixture.instance(), fixture.keys.keys, fixture.paths, fixture.quick);
   expect(removal.complete() && !fixture.registered() && !fs::exists(fixture.paths.root),
          "the program and its uninstall entry are removed");
   expect(fixture.settings_exist() &&
@@ -459,8 +454,7 @@ void a_program_in_use_is_not_removed() {
                  std::wstring::npos,
          "a folder that cannot be detached stays whole, registered and is named");
   held.reset();
-  expect(win32::remove_program(fixture.instance(), fixture.keys.keys, fixture.paths,
-                               fixture.quick)
+  expect(win32::remove_program(fixture.instance(), fixture.keys.keys, fixture.paths, fixture.quick)
              .complete(),
          "running it again removes the program");
 }
@@ -470,8 +464,8 @@ void undeleted_folders_are_reaped_later() {
   const auto busy = fixture.paths.root / L"busy.dll";
   fs::copy_file(system_file(L"version.dll"), busy);
   const HMODULE image = LoadLibraryExW(busy.c_str(), nullptr, LOAD_LIBRARY_AS_IMAGE_RESOURCE);
-  const auto removal = win32::remove_program(fixture.instance(), fixture.keys.keys,
-                                             fixture.paths, fixture.quick);
+  const auto removal =
+      win32::remove_program(fixture.instance(), fixture.keys.keys, fixture.paths, fixture.quick);
   expect(image != nullptr && removal.detached == done && removal.files == failed &&
              fs::exists(removal.leftover) &&
              win32::describe(removal, fixture.paths).find(removal.leftover.wstring()) !=
@@ -484,9 +478,8 @@ void undeleted_folders_are_reaped_later() {
   const auto link = programs / L"LayerC.removed-0123456789abcdef";
   test::write_file(outside / L"keep.txt", "keep");
   expect(make_junction(link, outside), "a junction with a matching name is made");
-  for (const auto *name :
-       {L"LayerC", L"LayerC.removed-", L"LayerC.removed-0123456789ABCDEF",
-        L"LayerC.removed-0123456789abcdef0", L"Other.removed-0123456789abcdef"})
+  for (const auto *name : {L"LayerC", L"LayerC.removed-", L"LayerC.removed-0123456789ABCDEF",
+                           L"LayerC.removed-0123456789abcdef0", L"Other.removed-0123456789abcdef"})
     fs::create_directories(programs / name);
   test::write_file(programs / L"LayerC.removed-00000000000000ff", "a file");
   const auto before = entries(programs).size();
@@ -505,16 +498,16 @@ void an_uncertain_handoff_removes_nothing() {
   std::wstring command = L"cmd.exe";
   // Suspended, so it cannot exit before the test ends it.
   if (!expect(CreateProcessW(system_file(L"cmd.exe").c_str(), command.data(), nullptr, nullptr,
-                             FALSE, CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, nullptr,
-                             &startup, &process) != FALSE,
+                             FALSE, CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, nullptr, &startup,
+                             &process) != FALSE,
               "a stand-in for the uninstalling launcher starts"))
     return;
   const OwnedHandle thread(process.hThread);
   const OwnedHandle parent(process.hProcess);
   const auto parent_copy = [&] {
     HANDLE copy = nullptr;
-    (void)DuplicateHandle(GetCurrentProcess(), parent.get(), GetCurrentProcess(), &copy, 0,
-                          FALSE, DUPLICATE_SAME_ACCESS);
+    (void)DuplicateHandle(GetCurrentProcess(), parent.get(), GetCurrentProcess(), &copy, 0, FALSE,
+                          DUPLICATE_SAME_ACCESS);
     return OwnedHandle(copy);
   };
   const auto finish = [&](OwnedHandle owner, OwnedHandle instance) {
@@ -534,10 +527,8 @@ void an_uncertain_handoff_removes_nothing() {
 
   TerminateProcess(parent.get(), 0);
   WaitForSingleObject(parent.get(), INFINITE);
-  expect(refused(finish(parent_copy(), OwnedHandle{})),
-         "without the instance the program is kept");
-  expect(finish(parent_copy(), fixture.instance()).complete() &&
-             !fs::exists(fixture.paths.root),
+  expect(refused(finish(parent_copy(), OwnedHandle{})), "without the instance the program is kept");
+  expect(finish(parent_copy(), fixture.instance()).complete() && !fs::exists(fixture.paths.root),
          "once the launcher has exited the program is removed");
 }
 
@@ -572,14 +563,13 @@ std::optional<int> run_as_child() {
   if (base.empty() || keys.empty() || temp.empty() || instance.empty()) return 2;
   if (arguments[1] == start_uninstall_argument) {
     const OwnedHandle guard(CreateMutexW(nullptr, TRUE, instance.c_str()));
-    return guard.valid() && win32::start_uninstall_helper(this_program(), temp, guard.get())
-               ? 0
-               : 1;
+    return guard.valid() && win32::start_uninstall_helper(this_program(), temp, guard.get()) ? 0
+                                                                                             : 1;
   }
   if (arguments[1] == win32::finish_uninstall_option && arguments.size() == 4) {
-    const auto removal = win32::finish_uninstall(
-        win32::parse_inherited_handle(arguments[2]),
-        win32::parse_inherited_handle(arguments[3]), test::registry_keys(keys), paths_in(base));
+    const auto removal = win32::finish_uninstall(win32::parse_inherited_handle(arguments[2]),
+                                                 win32::parse_inherited_handle(arguments[3]),
+                                                 test::registry_keys(keys), paths_in(base));
     const bool retired = win32::retire_helper_folder(this_program().parent_path(), temp);
     return removal.complete() && retired ? 0 : 1;
   }
@@ -597,8 +587,7 @@ void the_helper_takes_over_without_a_gap() {
   const test::ScopedEnvironment instance(instance_variable, fs::path(fixture.instance_name));
 
   auto held = test::open_for_reading(fixture.paths.launcher, FILE_SHARE_READ);
-  expect(held.valid() &&
-             win32::run_delegated(this_program(), start_uninstall_argument) == DWORD{0},
+  expect(held.valid() && win32::run_delegated(this_program(), start_uninstall_argument) == DWORD{0},
          "the uninstalling launcher starts its helper and exits");
   bool gap = false;
   for (int check = 0; check < 100; ++check) {

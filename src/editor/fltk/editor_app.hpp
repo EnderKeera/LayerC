@@ -55,6 +55,7 @@ public:
   // drag instructions always, plus the full active target while positioning.
   void sync_position_description();
   [[nodiscard]] bool dragging() const noexcept { return !dragging_.empty(); }
+
 private:
   friend struct EditorAppTestAccess;
   // Where a drag took hold, in window pixels, and the anchor it started from.
@@ -64,7 +65,7 @@ private:
     bool moved{};
   };
   [[nodiscard]] SimulatorPanelPreview present(const core::Panel &panel,
-                                             bool *simulated = nullptr) const;
+                                              bool *simulated = nullptr) const;
   // The preview corner for the current target and selected panel: the target
   // framed at its own shape, with the Actual size strip under it when it fits.
   [[nodiscard]] PreviewCorner corner() const;
@@ -123,7 +124,7 @@ private:
   std::unique_ptr<LinuxAutomationEditor> automation;
   std::unique_ptr<LinuxVisualEditor> visual;
   std::unique_ptr<DiagnosticsWindow> diagnostics; // demand-created
-  std::unique_ptr<TasksWindow> tasks_window;     // demand-created
+  std::unique_ptr<TasksWindow> tasks_window;      // demand-created
   // Declared last: it releases its widget trackers before the widgets go.
   std::unique_ptr<EditorAccessibility> accessibility;
   friend std::optional<std::filesystem::path> choose_editor_file(const EditorFileRequest &request);
@@ -174,8 +175,7 @@ public:
   // Options and Ctrl+Shift+A share the same live preference.
   [[nodiscard]] bool advanced_shown() const noexcept { return advanced_shown_; }
   void set_advanced_shown(bool shown);
-  void report(StatusKind kind, std::string text,
-              StatusVoice voice = StatusVoice::announced);
+  void report(StatusKind kind, std::string text, StatusVoice voice = StatusVoice::announced);
   // Whether the open profile's changes autosave or still need Save.
   [[nodiscard]] std::string edit_status() const;
   void set_capture_exclusion_warning(std::string_view warning);
@@ -229,7 +229,9 @@ public:
   [[nodiscard]] std::string item_action_reason(EditorCommand command) const;
   // The game window the preview stands for while positioning on it.
   [[nodiscard]] bool placement_active() const;
-  [[nodiscard]] const std::optional<TaskCandidate> &placement() const noexcept { return placement_; }
+  [[nodiscard]] const std::optional<TaskCandidate> &placement() const noexcept {
+    return placement_;
+  }
   // The window whose shape the preview takes: the one being positioned on, else
   // the last one found that matches this profile. Null without either.
   [[nodiscard]] const TaskCandidate *preview_target() const;
@@ -245,9 +247,9 @@ public:
 private:
   static constexpr auto invalid_number_status = "Not autosaved — finish the invalid field.";
   using ProfileChange = std::function<void(core::GameProfile &)>;
-  [[nodiscard]] std::optional<FieldBufferError> apply_field_buffers(
-      bool text_change = false, const ProfileChange &change = {},
-      bool replace_application = false, bool with_automation = false);
+  [[nodiscard]] std::optional<FieldBufferError>
+  apply_field_buffers(bool text_change = false, const ProfileChange &change = {},
+                      bool replace_application = false, bool with_automation = false);
   [[nodiscard]] std::optional<std::string> edit_fields(const ProfileChange &change,
                                                        bool replace_application = false);
   void accept_capture(const std::string &id, const core::InputChord &chord);
@@ -261,7 +263,9 @@ private:
   const SteadyTimeout::Now timer_now_;
   const SteadyTimeout::Scheduler timer_scheduler_;
   SteadyTimeout autosave_timer_;
-  std::string cooldown_id_, panel_id_, status_text_, daemon_text_, daemon_state_{"LayerD: connecting"}, visual_text_, capability_text_, capture_exclusion_warning_;
+  std::string cooldown_id_, panel_id_, status_text_, daemon_text_,
+      daemon_state_{"LayerD: connecting"}, visual_text_, capability_text_,
+      capture_exclusion_warning_;
   std::function<void()> closing_handler_;
   StatusKind status_kind_{StatusKind::none}, daemon_kind_{StatusKind::none};
   void render_status();
@@ -275,7 +279,7 @@ private:
   unsigned timer_fault_announcements_{}; // spoken timer faults, for tests
   StatusAnnouncer status_announcer_;
   unsigned status_announcements_{}; // spoken status messages, for tests
-  bool fields_refused_{}; // the last field check failed
+  bool fields_refused_{};           // the last field check failed
   int binding_index_{-1};
   Fl_Widget *last_field_{};
   bool main_pending_{};
@@ -331,8 +335,8 @@ private:
     double x{}, y{};
   };
   std::unique_ptr<OnWindowEdit> on_window_;
-  bool on_window_live_{};    // begun, not yet ended
-  bool on_window_started_{}; // LayerD has the session: Direct Drag is offered
+  bool on_window_live_{};       // begun, not yet ended
+  bool on_window_started_{};    // LayerD has the session: Direct Drag is offered
   std::string on_window_panel_; // the bar LayerD outlines
   bool direct_drag_notice_shown_{};
   // An off request awaits LayerD's confirmation; it may not be turned on again

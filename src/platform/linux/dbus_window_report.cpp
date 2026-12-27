@@ -43,14 +43,12 @@ std::uint64_t window_report_id(const WindowReportSource source, const std::strin
   return value == 0 ? 1 : value;
 }
 
-std::variant<WindowScan, WindowReportError>
-parse_window_report(const std::string_view payload, const WindowReportSource source) {
+std::variant<WindowScan, WindowReportError> parse_window_report(const std::string_view payload,
+                                                                const WindowReportSource source) {
   if (payload.size() > window_report_max_bytes)
-    return WindowReportError{"window_report_too_large",
-                             std::to_string(payload.size()) + " bytes"};
+    return WindowReportError{"window_report_too_large", std::to_string(payload.size()) + " bytes"};
   auto parsed = json::parse_bounded(payload, window_report_max_bytes);
-  if (const auto *error = std::get_if<json::FieldError>(&parsed))
-    return invalid(error->describe());
+  if (const auto *error = std::get_if<json::FieldError>(&parsed)) return invalid(error->describe());
   const auto &root = std::get<layerc::core::json::Value>(parsed);
   if (!root.is_object()) return invalid("$: expected object");
 
@@ -74,8 +72,7 @@ parse_window_report(const std::string_view payload, const WindowReportSource sou
                                                        : json::EmptyString::allow,
                        maximum))
       return;
-    if (!layerc::core::is_valid_utf8(output))
-      reader.fail(path + "." + key, "expected valid UTF-8");
+    if (!layerc::core::is_valid_utf8(output)) reader.fail(path + "." + key, "expected valid UTF-8");
   };
   reader.each(*windows, "$.windows", [&](const json::Value &item, const std::string &path) {
     if (!item.is_object()) {
@@ -130,8 +127,7 @@ parse_window_report(const std::string_view payload, const WindowReportSource sou
   });
   if (!reader.ok()) return invalid(reader.error().describe());
   // Only one window can hold focus; later claims are not trusted.
-  for (auto &window : scan.windows)
-    window.active = scan.active && window.window == *scan.active;
+  for (auto &window : scan.windows) window.active = scan.active && window.window == *scan.active;
   return scan;
 }
 

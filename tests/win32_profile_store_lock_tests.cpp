@@ -46,8 +46,8 @@ std::vector<ProfileFileMutation> writes(const std::filesystem::path &target,
 // Child process: optionally leaves a half-published transaction, then owns the
 // store until `release` appears or the process is killed. Bounded, so a failed
 // parent leaves no process behind.
-int hold_store(const std::filesystem::path &directory,
-               const std::filesystem::path &signals, const bool interrupt) {
+int hold_store(const std::filesystem::path &directory, const std::filesystem::path &signals,
+               const bool interrupt) {
   const auto roots = platform::profile_transaction_scope(directory);
   if (!roots) return 2;
   if (interrupt) {
@@ -56,35 +56,32 @@ int hold_store(const std::filesystem::path &directory,
     platform::TransactionFault fault;
     fault.cut = platform::TransactionCut::published;
     fault.step = 1;
-    if (platform::linux_testing::commit_profile_transaction_with_fault(
-            *roots, mutations, fault))
+    if (platform::linux_testing::commit_profile_transaction_with_fault(*roots, mutations, fault))
       return 3;
   }
   const TransactionFileLock lock(*roots, 5s);
   if (!lock.locked() || !write_file(signals / "held", "held")) return 4;
   const auto deadline = Clock::now() + 60s;
-  while (!std::filesystem::exists(signals / "release") && Clock::now() < deadline)
-    Sleep(10);
+  while (!std::filesystem::exists(signals / "release") && Clock::now() < deadline) Sleep(10);
   return 0;
 }
 
 class Holder {
 public:
-  Holder(const std::filesystem::path &directory,
-         const std::filesystem::path &signals, const wchar_t *const mode)
+  Holder(const std::filesystem::path &directory, const std::filesystem::path &signals,
+         const wchar_t *const mode)
       : signals_(signals) {
     std::wstring executable(32'768, L'\0');
-    executable.resize(GetModuleFileNameW(nullptr, executable.data(),
-                                         static_cast<DWORD>(executable.size())));
-    auto command = platform::quote_command_argument(executable) + L" " + mode +
-                   L" " + platform::quote_command_argument(directory.wstring()) +
-                   L" " + platform::quote_command_argument(signals.wstring());
+    executable.resize(
+        GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size())));
+    auto command = platform::quote_command_argument(executable) + L" " + mode + L" " +
+                   platform::quote_command_argument(directory.wstring()) + L" " +
+                   platform::quote_command_argument(signals.wstring());
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
     if (CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE,
-                       CREATE_NO_WINDOW, nullptr, nullptr, &startup,
-                       &process) == FALSE)
+                       CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process) == FALSE)
       return;
     process_.reset(process.hProcess);
     CloseHandle(process.hThread);
@@ -143,15 +140,15 @@ void another_process_excludes_writers() {
          "a second writer waits only as long as it was told to");
 
   const auto independent = Clock::now();
-  expect(platform::commit_profile_transaction(
-             fixture.other, writes(fixture.other / "game.json", "other"))
+  expect(platform::commit_profile_transaction(fixture.other,
+                                              writes(fixture.other / "game.json", "other"))
                  .ok() &&
              Clock::now() - independent < 10s,
          "an unrelated store is not affected");
 
   auto waiting = std::async(std::launch::async, [&] {
-    return platform::commit_profile_transaction(
-        fixture.store, writes(fixture.store / "game.json", "waited"));
+    return platform::commit_profile_transaction(fixture.store,
+                                                writes(fixture.store / "game.json", "waited"));
   });
   expect(waiting.wait_for(300ms) == std::future_status::timeout &&
              !std::filesystem::exists(fixture.store / "game.json"),
@@ -170,8 +167,7 @@ void a_killed_owner_is_recovered() {
               "the store holds its old generation"))
     return;
   Holder holder(fixture.store, fixture.signals, L"--interrupt");
-  if (!expect(holder.holding() && read_file(first) == "half" &&
-                  read_file(second) == "old-second",
+  if (!expect(holder.holding() && read_file(first) == "half" && read_file(second) == "old-second",
               "the owner stopped with a half-published transaction"))
     return;
   holder.kill();
@@ -192,16 +188,15 @@ void session_local_names_are_not_involved() {
   std::thread owner([&] {
     const platform::OwnedHandle mutex(
         CreateMutexW(nullptr, FALSE, L"Local\\LayerC.ProfileTransaction.v1"));
-    const bool locked =
-        mutex.valid() && WaitForSingleObject(mutex.get(), 5'000) == WAIT_OBJECT_0;
+    const bool locked = mutex.valid() && WaitForSingleObject(mutex.get(), 5'000) == WAIT_OBJECT_0;
     owned.set_value(locked);
     finished.wait();
     if (locked) ReleaseMutex(mutex.get());
   });
   if (expect(owned.get_future().get(), "the old mutex is held")) {
     const auto started = Clock::now();
-    expect(platform::commit_profile_transaction(
-               fixture.store, writes(fixture.store / "game.json", "free"))
+    expect(platform::commit_profile_transaction(fixture.store,
+                                                writes(fixture.store / "game.json", "free"))
                    .ok() &&
                Clock::now() - started < 10s,
            "a commit does not wait for the session-local mutex");
@@ -217,8 +212,8 @@ void the_lock_file_is_reserved_and_checked() {
   expect(platform::recover_profile_transactions(fixture.store).ok() &&
              std::filesystem::is_regular_file(lock_file),
          "the lock file stays in the store");
-  expect(platform::commit_profile_transaction(
-             fixture.store, writes(fixture.store / "_Transactions.LOCK", "taken"))
+  expect(platform::commit_profile_transaction(fixture.store,
+                                              writes(fixture.store / "_Transactions.LOCK", "taken"))
                  .failure == ProfileWriteError::scope_rejected,
          "no profile file may take its name, in any case");
   {
@@ -236,8 +231,7 @@ void the_lock_file_is_reserved_and_checked() {
   std::filesystem::remove(fixture.other / "_transactions.lock", error);
   const auto target = fixture.signals / "target";
   if (!expect(write_file(target, "target"), "a link target exists")) return;
-  std::filesystem::create_symlink(target, fixture.other / "_transactions.lock",
-                                  error);
+  std::filesystem::create_symlink(target, fixture.other / "_transactions.lock", error);
   if (error) {
     std::cout << "[skip] this account may not create symbolic links\n";
     return;
@@ -249,8 +243,7 @@ void the_lock_file_is_reserved_and_checked() {
 }
 
 bool run_icacls(const std::filesystem::path &directory, const std::wstring &change) {
-  return _wsystem((L"icacls \"" + directory.wstring() + L"\" " + change + L" >nul")
-                      .c_str()) == 0;
+  return _wsystem((L"icacls \"" + directory.wstring() + L"\" " + change + L" >nul").c_str()) == 0;
 }
 
 void a_read_only_store_still_opens() {
@@ -275,10 +268,10 @@ void a_read_only_store_still_opens() {
     return;
   expect(platform::recover_profile_transactions(fixture.other).ok(),
          "a store that may only be read opens without a lock file");
-  expect(platform::commit_profile_transaction(
-             fixture.other, writes(fixture.other / "game.json", "no"))
-                 .failure == ProfileWriteError::io_failed,
-         "a write there fails, and not because the store is busy");
+  expect(
+      platform::commit_profile_transaction(fixture.other, writes(fixture.other / "game.json", "no"))
+              .failure == ProfileWriteError::io_failed,
+      "a write there fails, and not because the store is busy");
   (void)run_icacls(fixture.other, L"/remove:d *S-1-1-0");
 }
 
@@ -292,8 +285,7 @@ int main(const int argc, char *argv[]) {
     const std::filesystem::path directory(arguments[2]);
     const std::filesystem::path signals(arguments[3]);
     LocalFree(arguments);
-    return hold_store(directory, signals,
-                      std::string_view(argv[1]) == "--interrupt");
+    return hold_store(directory, signals, std::string_view(argv[1]) == "--interrupt");
   }
   return layerc::test::run({
       LAYERC_TEST_CASE(another_process_excludes_writers),

@@ -51,12 +51,13 @@ public:
     return pixels_.valid() ? pixels_.at(x, y) : 0;
   }
 
-  void pixel(const std::string_view sample, const int x, const int y, const std::uint32_t expected) const {
+  void pixel(const std::string_view sample, const int x, const int y,
+             const std::uint32_t expected) const {
     const auto rgb = at(x, y);
     if (rgb != expected)
       expect(false, name_ + " " + std::string(sample) + " at (" + std::to_string(x) + "," +
-                    std::to_string(y) + "): expected " + editor::format_rgb(expected) +
-                    ", got " + editor::format_rgb(rgb));
+                        std::to_string(y) + "): expected " + editor::format_rgb(expected) +
+                        ", got " + editor::format_rgb(rgb));
   }
 
 private:
@@ -68,8 +69,8 @@ int swatch_size(const Fl_Widget &widget) {
   return std::min(kit::metric(Metric::swatch), std::max(8, widget.h() - 10));
 }
 
-void swatch_pixels(Probe &probe, const kit::ColorButton &button,
-                   const kit::ControlInk &ink, const std::uint32_t fill) {
+void swatch_pixels(Probe &probe, const kit::ColorButton &button, const kit::ControlInk &ink,
+                   const std::uint32_t fill) {
   const int inset = kit::metric(Metric::swatch_inset);
   const int size = swatch_size(button);
   const int x = button.x() + inset, y = button.y() + (button.h() - size) / 2;
@@ -120,11 +121,11 @@ void paint_contract(const editor::EditorAppearance &appearance, const std::strin
       bool before_label = true, label_ink = false;
       for (int row = y + 1; row < y + button.h() - 1; ++row) {
         for (int col = x + 1; col < left; ++col) {
-          if (row < swatch_y || row >= swatch_y + size || col < x + inset || col >= x + inset + size)
+          if (row < swatch_y || row >= swatch_y + size || col < x + inset ||
+              col >= x + inset + size)
             before_label &= probe.at(col, row) == fill;
         }
-        for (int col = left; col < right; ++col)
-          label_ink |= probe.at(col, row) != fill;
+        for (int col = left; col < right; ++col) label_ink |= probe.at(col, row) != fill;
       }
       expect(before_label && label_ink, id + " has no label ink before the label starts");
     }
@@ -156,24 +157,26 @@ int text_width(const char *label, const Fl_Font font, const Fl_Fontsize size) {
 template <class Widget>
 Widget *appearance_child(Fl_Group &group, std::string_view label);
 
-void check_chooser(Fl_Window &window, const std::string_view field_label, const std::string_view button_label,
-                   const std::string_view name, const bool appearance, const int body,
-                   const std::uint32_t initial, const std::uint32_t fallback) {
+void check_chooser(Fl_Window &window, const std::string_view field_label,
+                   const std::string_view button_label, const std::string_view name,
+                   const bool appearance, const int body, const std::uint32_t initial,
+                   const std::uint32_t fallback) {
   auto *field = appearance_child<Fl_Input>(window, field_label);
   auto *button = appearance_child<kit::ColorButton>(window, button_label);
-  const std::string id = (appearance ? "appearance" : "panel-colors") +
-                         std::string(" body=") + std::to_string(body) + " " + std::string(button_label);
+  const std::string id = (appearance ? "appearance" : "panel-colors") + std::string(" body=") +
+                         std::to_string(body) + " " + std::string(button_label);
   if (!expect(button && field, id + " has its input and kit color button")) return;
   const int inset = kit::metric(Metric::swatch_inset);
   const int available = button->w() - (swatch_size(*button) + 3 * inset);
-  expect(editor::kit::color_button_label_padding(button->h()) ==
-             swatch_size(*button) + 3 * inset,
+  expect(editor::kit::color_button_label_padding(button->h()) == swatch_size(*button) + 3 * inset,
          id + " label padding is the swatch plus three insets");
   const int needed = text_width(button->label(), button->labelfont(), button->labelsize());
   expect(needed <= available && button->labelsize() == body, id + " label fits at its body size");
-  std::cout << "FIT " << id << " need=" << needed << " available=" << available << " button=" << button->w();
+  std::cout << "FIT " << id << " need=" << needed << " available=" << available
+            << " button=" << button->w();
   if (appearance) {
-    const int field_min = text_width("#DDDDDD", field->textfont(), field->textsize()) + Fl::box_dw(field->box()) + 2;
+    const int field_min =
+        text_width("#DDDDDD", field->textfont(), field->textsize()) + Fl::box_dw(field->box()) + 2;
     const int gap = kit::metric(Metric::gap_dialog), margin = kit::metric(Metric::margin);
     const int left = field_label == "Accent #RRGGBB" ? margin : margin + kit::scaled(168) + gap;
     const auto *buddy = editor::accessibility::accessible_label(*field);
@@ -187,18 +190,23 @@ void check_chooser(Fl_Window &window, const std::string_view field_label, const 
   } else {
     const auto *label = editor::accessibility::accessible_label(*field);
     const int gap = kit::metric(Metric::gap_dialog), margin = kit::metric(Metric::margin);
-    const int hex = text_width("#FFFFFF", field->textfont(), field->textsize()) + Fl::box_dw(field->box());
+    const int hex =
+        text_width("#FFFFFF", field->textfont(), field->textsize()) + Fl::box_dw(field->box());
     expect(label && label->x() == margin && label->y() == field->y() && field->y() == button->y() &&
-               label->x() + label->w() + gap == field->x() && label->w() >= kit::text_width(label->label()) &&
-               field->w() >= hex && field->textsize() == body && field->textfont() == FL_COURIER &&
-               field->x() + field->w() + gap == button->x() && button->x() + button->w() + margin <= window.w(),
+               label->x() + label->w() + gap == field->x() &&
+               label->w() >= kit::text_width(label->label()) && field->w() >= hex &&
+               field->textsize() == body && field->textfont() == FL_COURIER &&
+               field->x() + field->w() + gap == button->x() &&
+               button->x() + button->w() + margin <= window.w(),
            id + " fits the label, mono Hex and chooser in the measured row");
   }
   std::cout << '\n';
   const auto match = [&](const std::uint32_t color, const std::string_view state) {
-    expect(button->swatch() == color && editor::accessibility::accessible_name(*button) ==
-               editor::accessibility::color_button_name(name, editor::format_rgb(color)) &&
-               (!appearance || (button->label() && std::string(button->label()) == editor::format_rgb(color))),
+    expect(button->swatch() == color &&
+               editor::accessibility::accessible_name(*button) ==
+                   editor::accessibility::color_button_name(name, editor::format_rgb(color)) &&
+               (!appearance ||
+                (button->label() && std::string(button->label()) == editor::format_rgb(color))),
            id + " swatch/name " + std::string(state) + " expects " + editor::format_rgb(color));
   };
   match(initial, "initial agreement");
@@ -230,10 +238,12 @@ struct DialogProbe {
   }
 };
 
-constexpr std::array appearance_fields{"Accent #RRGGBB", "Role fill", "Role text", "Role border",
-                                       "Role hover", "Role selection", "Role disabled"};
-constexpr std::array appearance_choosers{"Choose accent...", "Choose fill...", "Choose text...", "Choose border...",
-                                         "Choose hover...", "Choose selection...", "Choose disabled..."};
+constexpr std::array appearance_fields{"Accent #RRGGBB", "Role fill",  "Role text",
+                                       "Role border",    "Role hover", "Role selection",
+                                       "Role disabled"};
+constexpr std::array appearance_choosers{
+    "Choose accent...", "Choose fill...",      "Choose text...",    "Choose border...",
+    "Choose hover...",  "Choose selection...", "Choose disabled..."};
 
 template <class Widget = Fl_Widget>
 Widget *appearance_child(Fl_Group &group, std::string_view label) {
@@ -244,7 +254,7 @@ Widget *appearance_child(Fl_Group &group, std::string_view label) {
     if (auto *color_button = dynamic_cast<kit::ColorButton *>(child)) {
       const auto registered = editor::accessibility::accessible_name(*child);
       chooser = registered && *registered == editor::accessibility::color_button_name(
-                                      label, editor::format_rgb(color_button->swatch()));
+                                                 label, editor::format_rgb(color_button->swatch()));
     }
     if (auto *typed = dynamic_cast<Widget *>(child);
         typed && (chooser || (child->label() && child->label() == label) ||
@@ -267,12 +277,29 @@ void reveal_advanced(Fl_Window &window) {
 
 void appearance_geometry(Fl_Window &window) {
   // Read with the role band open (reveal_advanced), so the toggle offers Hide.
-  const std::array order{"&Preset", "Hide &advanced colors", "Acce&nt", appearance_choosers[0],
-      "Preview \xC2\xB7 click a part to pick its role", "Control &role",
-      "&Fill", appearance_choosers[1], "&Text", appearance_choosers[2],
-      "&Border", appearance_choosers[3], "&Hover", appearance_choosers[4],
-      "&Selection", appearance_choosers[5], "&Disabled", appearance_choosers[6],
-      "Reset s&elected", "Reset a&ll", "OK", "Cancel", "Appl&y"};
+  const std::array order{"&Preset",
+                         "Hide &advanced colors",
+                         "Acce&nt",
+                         appearance_choosers[0],
+                         "Preview \xC2\xB7 click a part to pick its role",
+                         "Control &role",
+                         "&Fill",
+                         appearance_choosers[1],
+                         "&Text",
+                         appearance_choosers[2],
+                         "&Border",
+                         appearance_choosers[3],
+                         "&Hover",
+                         appearance_choosers[4],
+                         "&Selection",
+                         appearance_choosers[5],
+                         "&Disabled",
+                         appearance_choosers[6],
+                         "Reset s&elected",
+                         "Reset a&ll",
+                         "OK",
+                         "Cancel",
+                         "Appl&y"};
   std::size_t index{};
   // Rows inside the dialog's scroll viewport may extend below the window on a
   // small work area (the form scrolls); they must still fit horizontally.
@@ -286,11 +313,12 @@ void appearance_geometry(Fl_Window &window) {
           across && (scrolled || (child.y() >= 0 && child.y() + child.h() <= window.h()));
       const std::string detail =
           "Appearance contains every child: " +
-          std::string(child.label() ? child.label() : "<nolabel>") + " x=" + std::to_string(child.x()) +
-          " y=" + std::to_string(child.y()) + " w=" + std::to_string(child.w()) +
-          " h=" + std::to_string(child.h()) + " win=" + std::to_string(window.w()) + "x" +
-          std::to_string(window.h());
-      expect(inside, inside ? std::string_view("Appearance contains every child") : std::string_view(detail));
+          std::string(child.label() ? child.label() : "<nolabel>") +
+          " x=" + std::to_string(child.x()) + " y=" + std::to_string(child.y()) +
+          " w=" + std::to_string(child.w()) + " h=" + std::to_string(child.h()) +
+          " win=" + std::to_string(window.w()) + "x" + std::to_string(window.h());
+      expect(inside, inside ? std::string_view("Appearance contains every child")
+                            : std::string_view(detail));
       if (auto *nested = widget->as_group(); nested && !dynamic_cast<kit::ListBrowser *>(widget)) {
         collect(*nested, scrolled || dynamic_cast<Fl_Scroll *>(widget) != nullptr);
         continue;
@@ -301,16 +329,15 @@ void appearance_geometry(Fl_Window &window) {
       const auto *color_button = dynamic_cast<const kit::ColorButton *>(widget);
       const auto registered =
           color_button ? editor::accessibility::accessible_name(child) : std::nullopt;
-      const std::string actual = color_button ? registered.value_or("<nolabel>")
-                                              : (label ? label : "<nolabel>");
-      const std::string wanted =
-          index < order.size() && color_button
-              ? editor::accessibility::color_button_name(order[index],
-                                                         editor::format_rgb(color_button->swatch()))
-              : std::string(index < order.size() ? order[index] : "<end>");
-      const std::string order_detail =
-          "Appearance creates the controls in tab order: at " + std::to_string(index) +
-          " actual='" + actual + "' expected='" + wanted + "'";
+      const std::string actual =
+          color_button ? registered.value_or("<nolabel>") : (label ? label : "<nolabel>");
+      const std::string wanted = index < order.size() && color_button
+                                     ? editor::accessibility::color_button_name(
+                                           order[index], editor::format_rgb(color_button->swatch()))
+                                     : std::string(index < order.size() ? order[index] : "<end>");
+      const std::string order_detail = "Appearance creates the controls in tab order: at " +
+                                       std::to_string(index) + " actual='" + actual +
+                                       "' expected='" + wanted + "'";
       expect(index < order.size() && actual == wanted,
              actual == wanted ? std::string_view("Appearance creates the controls in tab order")
                               : std::string_view(order_detail));
@@ -322,24 +349,26 @@ void appearance_geometry(Fl_Window &window) {
   auto *cancel = appearance_child(window, "Cancel");
   const std::string size_detail =
       "Appearance has exactly the expected controls and fixed window width: index=" +
-      std::to_string(index) + "/" + std::to_string(order.size()) + " win=" +
-      std::to_string(window.w()) + "x" + std::to_string(window.h()) + " cancel_y=" +
-      std::to_string(cancel ? cancel->y() : -1) + " cancel_h=" +
-      std::to_string(cancel ? cancel->h() : -1) + " margin=" + std::to_string(margin);
-  expect(index == order.size() && window.w() == kit::scaled(720) && cancel &&
-             cancel->y() + cancel->h() + margin == window.h(),
-         index == order.size() && window.w() == kit::scaled(720) && cancel &&
-                 cancel->y() + cancel->h() + margin == window.h()
-             ? std::string_view("Appearance has exactly the expected controls and fixed window width")
-             : std::string_view(size_detail));
+      std::to_string(index) + "/" + std::to_string(order.size()) +
+      " win=" + std::to_string(window.w()) + "x" + std::to_string(window.h()) +
+      " cancel_y=" + std::to_string(cancel ? cancel->y() : -1) +
+      " cancel_h=" + std::to_string(cancel ? cancel->h() : -1) +
+      " margin=" + std::to_string(margin);
+  expect(
+      index == order.size() && window.w() == kit::scaled(720) && cancel &&
+          cancel->y() + cancel->h() + margin == window.h(),
+      index == order.size() && window.w() == kit::scaled(720) && cancel &&
+              cancel->y() + cancel->h() + margin == window.h()
+          ? std::string_view("Appearance has exactly the expected controls and fixed window width")
+          : std::string_view(size_detail));
   int bottom{}, prev_y{-1}, pitch{-1};
   for (std::size_t i = 1; i < appearance_fields.size(); ++i) {
     auto *field = appearance_child(window, appearance_fields[i]);
     auto *chooser = appearance_child(window, appearance_choosers[i]);
     if (!expect(field && chooser, "Appearance has both controls in the row")) continue;
     const int y = field->y();
-    expect(chooser->y() == y && y >= bottom &&
-               field->h() == kit::metric(Metric::control_height) && field->h() == chooser->h(),
+    expect(chooser->y() == y && y >= bottom && field->h() == kit::metric(Metric::control_height) &&
+               field->h() == chooser->h(),
            "Appearance rows share their row and do not overlap");
     if (prev_y >= 0) {
       if (pitch < 0) pitch = y - prev_y;
@@ -357,7 +386,8 @@ void appearance_picker(Fl_Window &window, const std::size_t row, const char *tit
   DialogProbe picker{[&](Fl_Window &dialog) {
     const auto *hex = appearance_child<Fl_Input>(dialog, "He&x");
     expect(dialog.label() && std::string_view(dialog.label()) == "Choose color — LayerE" &&
-               appearance_child(dialog, title), "the picker names its target role part");
+               appearance_child(dialog, title),
+           "the picker names its target role part");
     expect(hex && editor::parse_rgb(hex->value()) == expected,
            "the picker opens at the painted default shown in its swatch");
   }};
@@ -394,7 +424,8 @@ void appearance_contract(const editor::EditorTheme theme, const char *name, cons
     auto *role = appearance_child<kit::ListBrowser>(window, "Control &role");
     if (!expect(role && role->size() == static_cast<int>(editor::editor_role_count) &&
                     role->value() == 1 && role->w() == kit::scaled(168),
-                "Control role starts on Window and lists every role")) return;
+                "Control role starts on Window and lists every role"))
+      return;
     // FLTK hides a list's unneeded scroll bars when it first draws the list.
     Pixels{window};
     const auto tops = role->row_tops();
@@ -407,42 +438,52 @@ void appearance_contract(const editor::EditorTheme theme, const char *name, cons
     expect(all_shown, "every control role shows in full without scrolling its list");
     auto *first = appearance_child(window, appearance_fields[1]);
     expect(first && role->x() + role->w() < first->x() && first->y() >= role->y() &&
-               first->y() < role->y() + role->h(), "Control role sits beside the part rows");
+               first->y() < role->y() + role->h(),
+           "Control role sits beside the part rows");
     const bool system = theme == editor::EditorTheme::system;
     for (std::size_t index = 0; index < editor::editor_role_count; ++index) {
       const auto selected = static_cast<EditorRole>(index);
       role->value(static_cast<int>(selected) + 1);
       role->do_callback();
       const auto role_name = std::string(editor::role_label(selected));
-      expect(role->value() == static_cast<int>(index) + 1 && role_name == role->text(role->value()) &&
+      expect(role->value() == static_cast<int>(index) + 1 &&
+                 role_name == role->text(role->value()) &&
                  appearance_child(window, role_name + " colors"),
              "the selected row and part heading name the same role");
       const auto tokens = editor::current_editor_tokens();
       const bool input = selected == EditorRole::edit || selected == EditorRole::list ||
                          selected == EditorRole::sidebar || selected == EditorRole::preview ||
                          selected == EditorRole::status;
-      const auto colors = editor::theme_role_colors(appearance, selected).value_or(editor::RoleColors{
-          input ? tokens.input : tokens.background, tokens.text,
-          selected == EditorRole::button || selected == EditorRole::window ? tokens.background :
-          selected == EditorRole::checkbox ? tokens.text : tokens.selection});
+      const auto colors = editor::theme_role_colors(appearance, selected)
+                              .value_or(editor::RoleColors{
+                                  input ? tokens.input : tokens.background, tokens.text,
+                                  selected == EditorRole::button || selected == EditorRole::window
+                                      ? tokens.background
+                                  : selected == EditorRole::checkbox ? tokens.text
+                                                                     : tokens.selection});
       const auto ink = kit::control_ink(selected, colors.fill);
-      const auto system_hover = selected == EditorRole::edit ? tokens.background :
-                                selected == EditorRole::checkbox ? tokens.input : colors.fill;
-      const std::array defaults{editor::preset_accent(theme), colors.fill, colors.text, ink.border,
-                               system ? system_hover : ink.hover, colors.selection, ink.disabled};
+      const auto system_hover = selected == EditorRole::edit       ? tokens.background
+                                : selected == EditorRole::checkbox ? tokens.input
+                                                                   : colors.fill;
+      const std::array defaults{
+          editor::preset_accent(theme),      colors.fill,      colors.text, ink.border,
+          system ? system_hover : ink.hover, colors.selection, ink.disabled};
       if (selected == EditorRole::window) {
         for (std::size_t i = 0; i < defaults.size(); ++i)
-          check_chooser(window, appearance_fields[i], appearance_choosers[i], appearance_choosers[i],
-                        true, body, defaults[i], defaults[i]);
+          check_chooser(window, appearance_fields[i], appearance_choosers[i],
+                        appearance_choosers[i], true, body, defaults[i], defaults[i]);
       } else {
         for (const std::size_t i : {3U, 4U, 6U}) {
-          auto *chooser = dynamic_cast<kit::ColorButton *>(appearance_child(window, appearance_choosers[i]));
-          expect(chooser && chooser->swatch() == defaults[i], "the role's new chooser shows its default ink");
+          auto *chooser =
+              dynamic_cast<kit::ColorButton *>(appearance_child(window, appearance_choosers[i]));
+          expect(chooser && chooser->swatch() == defaults[i],
+                 "the role's new chooser shows its default ink");
         }
       }
-      Fl_Widget *hot = selected == EditorRole::button ? static_cast<Fl_Widget *>(&button) :
-                       selected == EditorRole::edit ? static_cast<Fl_Widget *>(&choice) :
-                       selected == EditorRole::checkbox ? static_cast<Fl_Widget *>(&check) : nullptr;
+      Fl_Widget *hot = selected == EditorRole::button     ? static_cast<Fl_Widget *>(&button)
+                       : selected == EditorRole::edit     ? static_cast<Fl_Widget *>(&choice)
+                       : selected == EditorRole::checkbox ? static_cast<Fl_Widget *>(&check)
+                                                          : nullptr;
       if (!hot) continue;
       const int y = hot->y() + hot->h() / 2;
       const auto &outlined = selected == EditorRole::edit ? static_cast<Fl_Widget &>(field) : *hot;
@@ -457,7 +498,8 @@ void appearance_contract(const editor::EditorTheme theme, const char *name, cons
       hot->deactivate();
       const Probe dim(root, id + "-disabled");
       hot->activate();
-      const int left = hot->x() + (selected == EditorRole::checkbox ? kit::check_label_offset() : 2);
+      const int left =
+          hot->x() + (selected == EditorRole::checkbox ? kit::check_label_offset() : 2);
       std::optional<std::uint32_t> actual;
       bool same_ink{};
       for (int dy = hot->y() + 2; dy < hot->y() + hot->h() - 2 && !same_ink; ++dy)
@@ -466,7 +508,9 @@ void appearance_contract(const editor::EditorTheme theme, const char *name, cons
           actual = dim.at(dx, dy);
           same_ink = actual == defaults[6];
         }
-      expect(same_ink, id + " " + role->text(role->value()) + " Disabled fallback " + editor::format_rgb(defaults[6]) +
+      expect(same_ink,
+             id + " " + role->text(role->value()) + " Disabled fallback " +
+                 editor::format_rgb(defaults[6]) +
                  (actual ? ", drew " + editor::format_rgb(*actual)
                          : ", no opaque enabled text in " + editor::format_rgb(colors.text)));
       if (selected == EditorRole::button) {
@@ -486,11 +530,11 @@ void appearance_refusal_contract(Fl_Window &root) {
   using editor::ContrastPairKind;
   using editor::EditorRole;
   using editor::RoleOverride;
-  for (const auto &[pair, part] : std::array{
-           std::pair{ContrastPairKind::text_fill, &RoleOverride::text},
-           std::pair{ContrastPairKind::disabled_fill, &RoleOverride::disabled},
-           std::pair{ContrastPairKind::text_hover, &RoleOverride::hover},
-           std::pair{ContrastPairKind::text_selection, &RoleOverride::selection}}) {
+  for (const auto &[pair, part] :
+       std::array{std::pair{ContrastPairKind::text_fill, &RoleOverride::text},
+                  std::pair{ContrastPairKind::disabled_fill, &RoleOverride::disabled},
+                  std::pair{ContrastPairKind::text_hover, &RoleOverride::hover},
+                  std::pair{ContrastPairKind::text_selection, &RoleOverride::selection}}) {
     const auto focus = editor::role_contrast_focus({}, {EditorRole::button, pair, 2.0, {}});
     expect(focus.role == EditorRole::button && focus.part == part,
            "a preset failure with neither part overridden uses the Win32 default field");
@@ -502,16 +546,19 @@ void appearance_refusal_contract(Fl_Window &root) {
     auto *hover = dynamic_cast<Fl_Input *>(appearance_child(window, "Role hover"));
     auto *disabled = dynamic_cast<Fl_Input *>(appearance_child(window, "Role disabled"));
     auto *apply = appearance_child(window, "OK");
-    if (!expect(role && fill && hover && disabled && apply, "Appearance has the refusal focus targets")) return;
+    if (!expect(role && fill && hover && disabled && apply,
+                "Appearance has the refusal focus targets"))
+      return;
     const auto select = [&](const EditorRole selected) {
       role->value(static_cast<int>(selected) + 1);
       role->do_callback();
     };
-    const auto refuse = [&](const EditorRole expected_role, Fl_Input &field, const std::string_view message,
-                            const char *test) {
+    const auto refuse = [&](const EditorRole expected_role, Fl_Input &field,
+                            const std::string_view message, const char *test) {
       apply->do_callback();
       expect(window.shown() && role->value() == static_cast<int>(expected_role) + 1 &&
-                 Fl::focus() == &field && editor::accessibility::accessible_description(field).starts_with(message),
+                 Fl::focus() == &field &&
+                 editor::accessibility::accessible_description(field).starts_with(message),
              test);
     };
     select(EditorRole::button);
@@ -520,7 +567,8 @@ void appearance_refusal_contract(Fl_Window &root) {
     for (const auto &controls : {appearance_fields, appearance_choosers})
       for (const auto label : controls) {
         const auto *control = appearance_child(window, label);
-        expect(control && editor::accessibility::accessible_description(*control).starts_with("Buttons: Disabled / Fill"),
+        expect(control && editor::accessibility::accessible_description(*control).starts_with(
+                              "Buttons: Disabled / Fill"),
                "all seven fields and choosers describe the refusal");
       }
     refuse(EditorRole::button, *disabled, "Buttons: Disabled / Fill contrast is 2.0:1",
@@ -565,7 +613,8 @@ void appearance_hover_contract(Fl_Window &root) {
         auto *hover = dynamic_cast<Fl_Input *>(appearance_child(window, "Role hover"));
         auto *text = dynamic_cast<Fl_Input *>(appearance_child(window, "Role text"));
         auto *apply = appearance_child(window, "OK");
-        if (!expect(choice && hover && text && apply, "Appearance exposes the hover fields")) return;
+        if (!expect(choice && hover && text && apply, "Appearance exposes the hover fields"))
+          return;
         choice->value(static_cast<int>(index) + 1);
         choice->do_callback();
         const auto ink = kit::control_ink(role);
@@ -575,21 +624,24 @@ void appearance_hover_contract(Fl_Window &root) {
         };
         const auto refuse = [&](std::string_view message) {
           apply->do_callback();
-          return expect(window.shown() && Fl::focus() == hover &&
-                     editor::accessibility::accessible_description(*hover).starts_with(message) &&
-                     editor::load_platform_appearance().appearance == before,
-                 std::string(editor::theme_name(theme)) + " " + std::string(message) +
-                     " focuses Hover and keeps the saved appearance");
+          return expect(
+              window.shown() && Fl::focus() == hover &&
+                  editor::accessibility::accessible_description(*hover).starts_with(message) &&
+                  editor::load_platform_appearance().appearance == before,
+              std::string(editor::theme_name(theme)) + " " + std::string(message) +
+                  " focuses Hover and keeps the saved appearance");
         };
         choose(*hover, ink.text);
-        if (!refuse(std::string(editor::role_label(role)) + ": Text / Hover contrast is 1.0:1")) return;
+        if (!refuse(std::string(editor::role_label(role)) + ": Text / Hover contrast is 1.0:1"))
+          return;
         if (theme == EditorTheme::copper && role == EditorRole::toolbar) {
           parts.text = 0xFFFFFFU;
           choose(*text, *parts.text);
           choose(*hover, 0x666666U);
           if (!refuse("Menu bar: menu shortcut contrast is 2.8:1 on the hover fill")) return;
         }
-        parts.hover = editor::rgb_contrast_ratio(ink.text, 0x000000U) >= 4.5 ? 0x000000U : 0xFFFFFFU;
+        parts.hover =
+            editor::rgb_contrast_ratio(ink.text, 0x000000U) >= 4.5 ? 0x000000U : 0xFFFFFFU;
         choose(*hover, *parts.hover);
         apply->do_callback();
         expect(!window.shown(), "a readable menu or list hover can be applied");
@@ -597,7 +649,8 @@ void appearance_hover_contract(Fl_Window &root) {
       Fl::add_timeout(0, DialogProbe::run, &probe);
       const auto draft = editor::edit_editor_appearance(base, root, nullptr, nullptr);
       Fl::remove_timeout(DialogProbe::run, &probe);
-      if (expect(probe.delivered && draft == accepted, "the readable draft keeps the authored Hover"))
+      if (expect(probe.delivered && draft == accepted,
+                 "the readable draft keeps the authored Hover"))
         expect(!editor::save_platform_appearance(*draft, false) &&
                    editor::load_platform_appearance().appearance == accepted,
                "only the accepted draft is persisted");
@@ -632,21 +685,26 @@ void dialog_contract(Fl_Window &root, const int body) {
     auto *background = appearance_child<Fl_Input>(window, "Background #RRGGBB");
     auto *ok = appearance_child<Fl_Button>(window, "OK");
     auto *cancel = appearance_child<Fl_Button>(window, "Cancel");
-    if (!expect(background && ok && cancel, "Panel colors has labelled fields and both actions")) return;
-    expect(editor::is_primary_button(*ok) && ok->x() + ok->w() + kit::metric(Metric::gap_dialog) == cancel->x(),
+    if (!expect(background && ok && cancel, "Panel colors has labelled fields and both actions"))
+      return;
+    expect(editor::is_primary_button(*ok) &&
+               ok->x() + ok->w() + kit::metric(Metric::gap_dialog) == cancel->x(),
            "primary OK comes before Cancel in the shared action row");
     const int before = window.h();
     background->value("#123");
     background->do_callback();
     ok->do_callback();
     const auto *message = appearance_child(window, refusal);
-    expect(window.shown() && window.h() > before && Fl::focus() == background && message && message->visible_r() &&
+    expect(window.shown() && window.h() > before && Fl::focus() == background && message &&
+               message->visible_r() &&
                editor::accessibility::accessible_description(*background) == refusal &&
-               message->y() + message->h() < ok->y() && ok->y() + ok->h() + kit::metric(Metric::margin) == window.h(),
+               message->y() + message->h() < ok->y() &&
+               ok->y() + ok->h() + kit::metric(Metric::margin) == window.h(),
            "refusal focuses the bad Hex, describes it and fits above accessible actions");
     background->value("#123456");
     background->do_callback();
-    expect(window.h() == before && editor::accessibility::accessible_description(*background).empty(),
+    expect(window.h() == before &&
+               editor::accessibility::accessible_description(*background).empty(),
            "corrected Hex clears the refusal and restores the measured height");
     ok->do_callback();
   }};
@@ -676,7 +734,8 @@ void spoken_color_names() {
 
 void fltk_kit_color_button_contracts() {
   spoken_color_names();
-  const layerc::test::EditorTestEnvironment store("layerc-kit-color-button", layerc::test::EditorTestScope::widget);
+  const layerc::test::EditorTestEnvironment store("layerc-kit-color-button",
+                                                  layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
   const auto existing = editor::current_editor_style_appearance();
   const auto previous_size = FL_NORMAL_SIZE;
@@ -694,8 +753,8 @@ void fltk_kit_color_button_contracts() {
     layerc::platform::set_native_high_contrast_override(false);
 #endif
     for (const auto &[theme, name] : {std::pair{editor::EditorTheme::copper, "copper"},
-                                     std::pair{editor::EditorTheme::teal, "teal"},
-                                     std::pair{editor::EditorTheme::system, "system"}}) {
+                                      std::pair{editor::EditorTheme::teal, "teal"},
+                                      std::pair{editor::EditorTheme::system, "system"}}) {
       editor::EditorAppearance appearance{};
       appearance.theme = theme;
       paint_contract(appearance, name + suffix, theme == editor::EditorTheme::system);

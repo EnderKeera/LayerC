@@ -28,8 +28,7 @@ const Value *as(const Variant &result) {
 }
 
 VisualProfile calibration_visual(const GameProfile &profile, const std::string &cooldown,
-                                 const std::string &observation,
-                                 const std::uint32_t color) {
+                                 const std::string &observation, const std::uint32_t color) {
   auto model = CalibrationModel::open(profile, cooldown, std::nullopt);
   if (!model) return {};
   model->set_target_color(color);
@@ -62,9 +61,8 @@ void model_seeds_and_builds() {
   controls.stable_samples = 0;
   const auto rule = model->pixel_rule(controls);
   const auto *coverage = std::get_if<ColorCoveragePredicate>(&rule.predicate);
-  expect(coverage != nullptr && coverage->target_color == 0x112233 &&
-             coverage->tolerance == 255 && coverage->minimum_fraction == 0.75 &&
-             rule.stable_samples == 1,
+  expect(coverage != nullptr && coverage->target_color == 0x112233 && coverage->tolerance == 255 &&
+             coverage->minimum_fraction == 0.75 && rule.stable_samples == 1,
          "controls are clamped into the pixel rule");
 
   controls.predicate = CalibrationPredicate::brightness;
@@ -74,8 +72,8 @@ void model_seeds_and_builds() {
   const auto built = model->build_result(controls, {});
   const auto *visual = as<VisualProfile>(built);
   if (!expect(visual != nullptr, "a brightness rule builds")) return;
-  const auto *brightness = std::get_if<BrightnessPredicate>(
-      &std::get<PixelRule>(visual->observations[0]).predicate);
+  const auto *brightness =
+      std::get_if<BrightnessPredicate>(&std::get<PixelRule>(visual->observations[0]).predicate);
   expect(visual->triggers.size() == 1 && visual->triggers[0].cooldown_id == cooldown.id &&
              visual->triggers[0].confirmation_timeout == Milliseconds(50) &&
              brightness != nullptr && brightness->threshold == 40 &&
@@ -121,9 +119,10 @@ void model_reopens_existing_assignment() {
          "untouched coverage preserves a fractional percentage exactly");
   auto changed = reopened->initial_controls();
   changed.minimum_percent = 61;
-  expect(std::get<ColorCoveragePredicate>(reopened->pixel_rule(changed).predicate)
-             .minimum_fraction == 0.61,
-         "an explicitly changed coverage control replaces the original fraction");
+  expect(
+      std::get<ColorCoveragePredicate>(reopened->pixel_rule(changed).predicate).minimum_fraction ==
+          0.61,
+      "an explicitly changed coverage control replaces the original fraction");
 
   const auto other = CalibrationModel::open(profile, profile.cooldowns[1].id, visual);
   expect(other && other->trigger().observation_id == profile.cooldowns[1].id + "-visual",
@@ -137,20 +136,18 @@ void model_reopens_existing_assignment() {
 void template_selection_and_mask() {
   std::vector<RgbPixel> pixels(40 * 20);
   for (std::size_t index = 0; index < pixels.size(); ++index)
-    pixels[index] = RgbPixel{static_cast<std::uint8_t>(index % 40), 0,
-                             static_cast<std::uint8_t>(index / 40)};
+    pixels[index] =
+        RgbPixel{static_cast<std::uint8_t>(index % 40), 0, static_cast<std::uint8_t>(index / 40)};
   const PixelFrameView frame{pixels, 40, 20, 40};
   expect(!template_from_selection(frame, {0.0, 0.0, 0.1, 0.1}),
          "a selection under 64 pixels is refused");
   const auto image = template_from_selection(frame, {0.5, 0.5, 0.5, 0.5});
   if (!expect(image && image->width == 20 && image->height == 10 &&
-                  image->pixels[0] == pixels[10 * 40 + 20] &&
-                  image->alpha.size() == 200,
+                  image->pixels[0] == pixels[10 * 40 + 20] && image->alpha.size() == 200,
               "the selection is cropped at full resolution"))
     return;
   std::vector<RgbPixel> wide(1200 * 10);
-  const auto scaled =
-      template_from_selection({wide, 1200, 10, 1200}, {0.0, 0.0, 1.0, 1.0});
+  const auto scaled = template_from_selection({wide, 1200, 10, 1200}, {0.0, 0.0, 1.0, 1.0});
   expect(scaled && scaled->width == max_template_axis && scaled->height == 4,
          "a long selection is downscaled to the template axis limit");
 
@@ -158,15 +155,13 @@ void template_selection_and_mask() {
   expect(paint_template_mask(masked, 0.0, 0.0, false) && masked.alpha[0] == 0 &&
              masked.alpha[199] == 255,
          "the brush clears alpha near the point");
-  expect(!paint_template_mask(masked, 1.0, 0.5, false),
-         "points outside the image are ignored");
+  expect(!paint_template_mask(masked, 1.0, 0.5, false), "points outside the image are ignored");
 
   const auto search = expanded_template_search_region({0.8, 0.1, 0.2, 0.2});
   expect(search == NormalizedRegion{0.6, 0.0, 0.4, 0.4},
          "the search area doubles and stays inside the frame");
 
-  auto model = CalibrationModel::open(base_profile(), base_profile().cooldowns[0].id,
-                                      std::nullopt);
+  auto model = CalibrationModel::open(base_profile(), base_profile().cooldowns[0].id, std::nullopt);
   for (int index = 0; index < 4; ++index)
     expect(model->add_reference({std::string(64, static_cast<char>('a' + index))}),
            "up to four references are accepted");
@@ -189,8 +184,8 @@ void template_reopen_and_asset_validation() {
   image.alpha.assign(image.pixels.size(), 255);
   image.asset_sha256.assign(64, 'a');
   for (std::size_t index{}; index < image.pixels.size(); ++index)
-    image.pixels[index] = (index + index / 32) % 2 == 0
-                             ? RgbPixel{0, 0, 0} : RgbPixel{255, 255, 255};
+    image.pixels[index] =
+        (index + index / 32) % 2 == 0 ? RgbPixel{0, 0, 0} : RgbPixel{255, 255, 255};
   expect(model->add_reference({image.asset_sha256}), "a structured template reference is accepted");
   const std::vector<TemplateImage> images{image};
   auto built = model->build_result(controls, images);
@@ -236,20 +231,17 @@ void merge_new_shared_and_invalid() {
   const auto first = profile.cooldowns[0].id, second = profile.cooldowns[1].id;
   const auto never = [] { return SharedObservationChoice::cancel; };
 
-  const auto bad = merge_calibration_result(std::nullopt, false, profile, first,
-                                            VisualProfile{}, never);
+  const auto bad =
+      merge_calibration_result(std::nullopt, false, profile, first, VisualProfile{}, never);
   expect(as<VisualMergeRefusal>(bad) &&
              as<VisualMergeRefusal>(bad)->kind == VisualMergeRefusal::Kind::invalid_result,
          "an invalid typed result changes nothing");
   const auto wrong = merge_calibration_result(
-      std::nullopt, false, profile, second,
-      calibration_visual(profile, first, "shared", 1), never);
-  expect(as<VisualMergeRefusal>(wrong) != nullptr,
-         "a result for another cooldown is refused");
+      std::nullopt, false, profile, second, calibration_visual(profile, first, "shared", 1), never);
+  expect(as<VisualMergeRefusal>(wrong) != nullptr, "a result for another cooldown is refused");
 
   auto merged = merge_calibration_result(std::nullopt, false, profile, first,
-                                         calibration_visual(profile, first, "shared", 1),
-                                         never);
+                                         calibration_visual(profile, first, "shared", 1), never);
   auto *visual = std::get_if<VisualProfile>(&merged);
   if (!expect(visual && visual->observations.size() == 1 &&
                   visual->triggers[0].observation_id == "shared" &&
@@ -273,14 +265,13 @@ void merge_new_shared_and_invalid() {
   const auto *shared = as<VisualProfile>(updated);
   expect(shared && shared->observations.size() == 1 &&
              layerc::core::observation_id(shared->observations[0]) == "shared" &&
-             std::get<AverageColorPredicate>(
-                 std::get<PixelRule>(shared->observations[0]).predicate)
+             std::get<AverageColorPredicate>(std::get<PixelRule>(shared->observations[0]).predicate)
                      .target_color == 2,
          "updating keeps the shared id in place");
 
-  const auto cloned = merge_calibration_result(
-      *visual, false, profile, first, calibration_visual(profile, first, "shared", 3),
-      [] { return SharedObservationChoice::clone; });
+  const auto cloned = merge_calibration_result(*visual, false, profile, first,
+                                               calibration_visual(profile, first, "shared", 3),
+                                               [] { return SharedObservationChoice::clone; });
   const auto *clone = as<VisualProfile>(cloned);
   expect(clone && clone->observations.size() == 2 &&
              clone->triggers[0].observation_id == "shared-2" &&
@@ -288,11 +279,9 @@ void merge_new_shared_and_invalid() {
          "cloning gives this cooldown a fresh observation");
 
   const auto repaired = merge_calibration_result(
-      *visual, true, profile, second, calibration_visual(profile, second, "fresh", 4),
-      never);
+      *visual, true, profile, second, calibration_visual(profile, second, "fresh", 4), never);
   const auto *replacement = as<VisualProfile>(repaired);
-  expect(replacement && replacement->triggers.size() == 1 &&
-             replacement->observations.size() == 1,
+  expect(replacement && replacement->triggers.size() == 1 && replacement->observations.size() == 1,
          "an invalid sidecar is replaced by the calibration");
 }
 
@@ -302,10 +291,10 @@ void merge_limits() {
   full.profile_id = profile.id;
   for (std::size_t index = 0; index < max_pixel_rules; ++index)
     full.observations.push_back(PixelRule{.id = "rule-" + std::to_string(index)});
-  const auto refused = merge_calibration_result(
-      full, false, profile, profile.cooldowns[0].id,
-      calibration_visual(profile, profile.cooldowns[0].id, "new", 5),
-      [] { return SharedObservationChoice::cancel; });
+  const auto refused =
+      merge_calibration_result(full, false, profile, profile.cooldowns[0].id,
+                               calibration_visual(profile, profile.cooldowns[0].id, "new", 5),
+                               [] { return SharedObservationChoice::cancel; });
   expect(as<VisualMergeRefusal>(refused) &&
              as<VisualMergeRefusal>(refused)->kind == VisualMergeRefusal::Kind::limit &&
              as<VisualMergeRefusal>(refused)->message ==
@@ -325,5 +314,4 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(model_seeds_and_builds),
                  LAYERC_TEST_CASE(model_reopens_existing_assignment),
                  LAYERC_TEST_CASE(template_selection_and_mask),
                  LAYERC_TEST_CASE(template_reopen_and_asset_validation),
-                 LAYERC_TEST_CASE(merge_new_shared_and_invalid),
-                 LAYERC_TEST_CASE(merge_limits))
+                 LAYERC_TEST_CASE(merge_new_shared_and_invalid), LAYERC_TEST_CASE(merge_limits))

@@ -18,16 +18,17 @@ public:
 
   [[nodiscard]] std::optional<StandaloneLiveDraftsUnavailable> watch() {
     const int fd = client_.notify_fd();
-    if (fd < 0) return StandaloneLiveDraftsUnavailable{"the live draft notification could not be created"};
+    if (fd < 0)
+      return StandaloneLiveDraftsUnavailable{"the live draft notification could not be created"};
     if (!fltk_fd_watchable(fd))
-      return StandaloneLiveDraftsUnavailable{"the live draft notification is outside the range LayerE can watch"};
+      return StandaloneLiveDraftsUnavailable{
+          "the live draft notification is outside the range LayerE can watch"};
     fd_ = fd;
     Fl::add_fd(fd_, FL_READ, readable, this);
     return std::nullopt;
   }
 
-  [[nodiscard]] std::uint64_t publish(std::string profile_id,
-                                      std::string profile_json) override {
+  [[nodiscard]] std::uint64_t publish(std::string profile_id, std::string profile_json) override {
     return client_.publish(std::move(profile_id), std::move(profile_json));
   }
   void end() override { client_.end(); }
@@ -50,8 +51,7 @@ private:
 
 bool standalone_live_drafts() noexcept { return true; }
 
-StandaloneLiveDraftsResult
-make_standalone_live_drafts(std::function<void()> ready) {
+StandaloneLiveDraftsResult make_standalone_live_drafts(std::function<void()> ready) {
   auto service = std::make_unique<LinuxStandaloneLiveDrafts>(std::move(ready));
   if (auto unavailable = service->watch()) return std::move(*unavailable);
   return std::unique_ptr<StandaloneLiveDrafts>(std::move(service));

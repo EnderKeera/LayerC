@@ -165,7 +165,8 @@ void fltk_kit_prompt_contracts() {
     bool named{}, marked{};
     Script script([&](Fl_Window &modal) {
       for (auto *widget : parts_of(modal).all) {
-        if (const auto name = editor::accessibility::accessible_name(*widget); name && *name == text)
+        if (const auto name = editor::accessibility::accessible_name(*widget);
+            name && *name == text)
           named = true;
         if (auto *mark = dynamic_cast<editor::EditorStatusMark *>(widget);
             mark && mark->kind() == editor::StatusKind::failure)

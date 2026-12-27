@@ -44,8 +44,7 @@ Function uxtheme_function(const HMODULE module, const LPCSTR ordinal) {
 
 HMODULE uxtheme_module() {
   static const HMODULE module = [] {
-    const HMODULE loaded =
-        LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    const HMODULE loaded = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     return loaded != nullptr ? loaded : LoadLibraryW(L"uxtheme.dll");
   }();
   return module;
@@ -54,8 +53,7 @@ HMODULE uxtheme_module() {
 std::uint32_t system_accent() {
   DWORD colorization{};
   BOOL opaque{};
-  if (SUCCEEDED(DwmGetColorizationColor(&colorization, &opaque)))
-    return colorization & 0xFFFFFFU;
+  if (SUCCEEDED(DwmGetColorizationColor(&colorization, &opaque))) return colorization & 0xFFFFFFU;
   return native_rgb_value(GetSysColor(COLOR_HIGHLIGHT));
 }
 
@@ -98,12 +96,10 @@ NativeThemeColors high_contrast_colors(const EditorControlRole role) {
 
 namespace {
 
-NativeThemeColors default_theme_colors(const EditorTheme theme,
-                                       const std::uint32_t accent,
+NativeThemeColors default_theme_colors(const EditorTheme theme, const std::uint32_t accent,
                                        const EditorControlRole role) {
   const auto &base = neutral_theme;
-  const COLORREF accent_color =
-      native_color_ref(accent == 0 ? theme_accent(theme) : accent);
+  const COLORREF accent_color = native_color_ref(accent == 0 ? theme_accent(theme) : accent);
   const COLORREF window = native_color_ref(base.background);
   NativeThemeColors colors{
       .fill = window,
@@ -125,8 +121,7 @@ NativeThemeColors default_theme_colors(const EditorTheme theme,
       .yes = native_color_ref(base.yes),
       .no = native_color_ref(base.no),
       .warning = native_color_ref(base.warning),
-      .accent_2 =
-          native_color_ref(rgb_accent_2(native_rgb_value(accent_color))),
+      .accent_2 = native_color_ref(rgb_accent_2(native_rgb_value(accent_color))),
       .on_status = native_color_ref(base.on_status),
   };
   switch (role) {
@@ -170,8 +165,7 @@ bool font_face_installed(const wchar_t *face) {
   wcsncpy_s(query.lfFaceName, face, _TRUNCATE);
   bool found = false;
   const HDC dc = GetDC(nullptr);
-  if (dc == nullptr)
-    return false;
+  if (dc == nullptr) return false;
   EnumFontFamiliesExW(
       dc, &query,
       [](const LOGFONTW *, const TEXTMETRICW *, DWORD, LPARAM found_flag) {
@@ -190,12 +184,10 @@ const wchar_t *ui_face() {
     std::array<wchar_t, LF_FACESIZE> name{};
     NONCLIENTMETRICSW metrics{};
     metrics.cbSize = sizeof(metrics);
-    if (SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, metrics.cbSize,
-                              &metrics, 0) != FALSE &&
+    if (SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, metrics.cbSize, &metrics, 0) != FALSE &&
         metrics.lfMessageFont.lfFaceName[0] != L'\0' &&
         font_face_installed(metrics.lfMessageFont.lfFaceName))
-      wcsncpy_s(name.data(), name.size(), metrics.lfMessageFont.lfFaceName,
-                _TRUNCATE);
+      wcsncpy_s(name.data(), name.size(), metrics.lfMessageFont.lfFaceName, _TRUNCATE);
     else
       wcsncpy_s(name.data(), name.size(), L"Segoe UI", _TRUNCATE);
     return name;
@@ -208,13 +200,12 @@ const wchar_t *ui_face() {
 int system_text_percent(const UINT dpi) {
   NONCLIENTMETRICSW metrics{};
   metrics.cbSize = sizeof(metrics);
-  if (SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, metrics.cbSize,
-                                 &metrics, 0, dpi) == FALSE ||
+  if (SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, metrics.cbSize, &metrics, 0, dpi) ==
+          FALSE ||
       metrics.lfMessageFont.lfHeight == 0)
     return 100;
   const int pixels = std::abs(metrics.lfMessageFont.lfHeight);
-  return std::clamp(MulDiv(pixels, 100, MulDiv(12, static_cast<int>(dpi), 96)),
-                    100, 225);
+  return std::clamp(MulDiv(pixels, 100, MulDiv(12, static_cast<int>(dpi), 96)), 100, 225);
 }
 
 } // namespace
@@ -229,14 +220,12 @@ std::uint32_t native_rgb_value(const COLORREF color) {
          static_cast<std::uint32_t>(GetBValue(color));
 }
 
-COLORREF blend_color(const COLORREF base, const COLORREF over,
-                     const int amount) {
+COLORREF blend_color(const COLORREF base, const COLORREF over, const int amount) {
   const int alpha = std::clamp(amount, 0, 255);
   const auto channel = [alpha](const int from, const int to) {
     return static_cast<BYTE>(from + (to - from) * alpha / 255);
   };
-  return RGB(channel(GetRValue(base), GetRValue(over)),
-             channel(GetGValue(base), GetGValue(over)),
+  return RGB(channel(GetRValue(base), GetRValue(over)), channel(GetGValue(base), GetGValue(over)),
              channel(GetBValue(base), GetBValue(over)));
 }
 
@@ -256,8 +245,8 @@ std::uint32_t theme_accent(const EditorTheme theme) {
   }
 }
 
-COLORREF native_primary_button_fill(const NativeThemeColors &colors,
-                                    const bool pressed, const bool hot) {
+COLORREF native_primary_button_fill(const NativeThemeColors &colors, const bool pressed,
+                                    const bool hot) {
   if (colors.high_contrast) return colors.accent;
   if (pressed) return blend_color(colors.accent, colors.fill, 60);
   if (hot) return blend_color(colors.accent, colors.text, 40);
@@ -269,42 +258,32 @@ double contrast_ratio(const COLORREF first, const COLORREF second) {
 }
 
 bool native_high_contrast() {
-  if (const int forced = high_contrast_override.load(); forced >= 0)
-    return forced != 0;
+  if (const int forced = high_contrast_override.load(); forced >= 0) return forced != 0;
   HIGHCONTRASTW contrast{};
   contrast.cbSize = sizeof(contrast);
-  return SystemParametersInfoW(SPI_GETHIGHCONTRAST, contrast.cbSize,
-                               &contrast, 0) != FALSE &&
+  return SystemParametersInfoW(SPI_GETHIGHCONTRAST, contrast.cbSize, &contrast, 0) != FALSE &&
          (contrast.dwFlags & HCF_HIGHCONTRASTON) != 0;
 }
 
-void set_native_high_contrast_override(
-    const std::optional<bool> enabled) noexcept {
+void set_native_high_contrast_override(const std::optional<bool> enabled) noexcept {
   high_contrast_override.store(enabled ? (*enabled ? 1 : 0) : -1);
 }
 
-NativeThemeColors native_theme_colors(
-    const EditorTheme theme, const std::uint32_t accent,
-    const EditorControlRole role,
-    const EditorAppearanceOverrides &overrides) {
-  if (native_high_contrast())
-    return high_contrast_colors(role);
+NativeThemeColors native_theme_colors(const EditorTheme theme, const std::uint32_t accent,
+                                      const EditorControlRole role,
+                                      const EditorAppearanceOverrides &overrides) {
+  if (native_high_contrast()) return high_contrast_colors(role);
   return preset_theme_colors(theme, accent, role, overrides);
 }
 
-NativeThemeColors preset_theme_colors(
-    const EditorTheme theme, const std::uint32_t accent,
-    const EditorControlRole role,
-    const EditorAppearanceOverrides &overrides) {
+NativeThemeColors preset_theme_colors(const EditorTheme theme, const std::uint32_t accent,
+                                      const EditorControlRole role,
+                                      const EditorAppearanceOverrides &overrides) {
   auto colors = default_theme_colors(theme, accent, role);
-  if ((overrides.fields & editor_fill) != 0)
-    colors.fill = native_color_ref(overrides.fill);
-  if ((overrides.fields & editor_text) != 0)
-    colors.text = native_color_ref(overrides.text);
-  if ((overrides.fields & editor_border) != 0)
-    colors.border = native_color_ref(overrides.border);
-  if ((overrides.fields & editor_hover) != 0)
-    colors.hover = native_color_ref(overrides.hover);
+  if ((overrides.fields & editor_fill) != 0) colors.fill = native_color_ref(overrides.fill);
+  if ((overrides.fields & editor_text) != 0) colors.text = native_color_ref(overrides.text);
+  if ((overrides.fields & editor_border) != 0) colors.border = native_color_ref(overrides.border);
+  if ((overrides.fields & editor_hover) != 0) colors.hover = native_color_ref(overrides.hover);
   if ((overrides.fields & editor_selection) != 0)
     colors.selection = native_color_ref(overrides.selection);
   if ((overrides.fields & editor_disabled) != 0)
@@ -312,12 +291,10 @@ NativeThemeColors preset_theme_colors(
   return colors;
 }
 
-NativeThemeColors
-native_theme_colors(const EditorAppearanceSettings &appearance,
-                    const EditorControlRole role) {
-  return native_theme_colors(
-      appearance.theme, appearance.accent, role,
-      appearance.overrides[static_cast<std::size_t>(role)]);
+NativeThemeColors native_theme_colors(const EditorAppearanceSettings &appearance,
+                                      const EditorControlRole role) {
+  return native_theme_colors(appearance.theme, appearance.accent, role,
+                             appearance.overrides[static_cast<std::size_t>(role)]);
 }
 
 void set_native_text_scale(const int percent) noexcept {
@@ -327,8 +304,7 @@ void set_native_text_scale(const int percent) noexcept {
 int native_text_scale() noexcept { return text_scale_percent.load(); }
 
 int native_text_percent(const UINT dpi) {
-  return MulDiv(system_text_percent(dpi == 0 ? 96U : dpi), native_text_scale(),
-                100);
+  return MulDiv(system_text_percent(dpi == 0 ? 96U : dpi), native_text_scale(), 100);
 }
 
 const wchar_t *native_monospace_face() {
@@ -340,12 +316,10 @@ const wchar_t *native_monospace_face() {
 HFONT create_native_dialog_font(const UINT dpi) {
   const UINT effective_dpi = dpi == 0 ? 96U : dpi;
   const int scale = native_text_percent(effective_dpi);
-  const int height = MulDiv(
-      MulDiv(12, static_cast<int>(effective_dpi), 96), scale, 100);
-  return CreateFontW(-height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                     DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                     CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
-                     ui_face());
+  const int height = MulDiv(MulDiv(12, static_cast<int>(effective_dpi), 96), scale, 100);
+  return CreateFontW(-height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                     OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                     DEFAULT_PITCH | FF_DONTCARE, ui_face());
 }
 
 void fill_solid_rect(const HDC dc, const RECT &rect, const COLORREF color) {
@@ -360,8 +334,7 @@ void frame_solid_rect(const HDC dc, const RECT &rect, const COLORREF color) {
   DeleteObject(brush);
 }
 
-void outline_rect(const HDC dc, const RECT &rect, const int pen_width,
-                  const COLORREF color) {
+void outline_rect(const HDC dc, const RECT &rect, const int pen_width, const COLORREF color) {
   const HPEN pen = CreatePen(PS_SOLID | PS_INSIDEFRAME, pen_width, color);
   const HGDIOBJ previous_pen = SelectObject(dc, pen);
   const HGDIOBJ previous_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
@@ -371,25 +344,20 @@ void outline_rect(const HDC dc, const RECT &rect, const int pen_width,
   DeleteObject(pen);
 }
 
-void paint_focus_ring(const HDC dc, const RECT &rect, const COLORREF accent,
-                      const UINT dpi) {
-  const int width = std::max(2, MulDiv(2, dpi == 0 ? 96 : static_cast<int>(dpi),
-                                       96));
+void paint_focus_ring(const HDC dc, const RECT &rect, const COLORREF accent, const UINT dpi) {
+  const int width = std::max(2, MulDiv(2, dpi == 0 ? 96 : static_cast<int>(dpi), 96));
   outline_rect(dc, rect, width, accent);
 }
 
 void enable_native_dark_mode() {
   const HMODULE module = uxtheme_module();
-  if (module == nullptr)
-    return;
+  if (module == nullptr) return;
   using SetPreferredAppMode = PreferredAppMode(WINAPI *)(PreferredAppMode);
   using FlushMenuThemes = void(WINAPI *)();
-  if (const auto set_mode = uxtheme_function<SetPreferredAppMode>(
-          module, MAKEINTRESOURCEA(135));
+  if (const auto set_mode = uxtheme_function<SetPreferredAppMode>(module, MAKEINTRESOURCEA(135));
       set_mode != nullptr)
     (void)set_mode(PreferredAppMode::allow_dark);
-  if (const auto flush =
-          uxtheme_function<FlushMenuThemes>(module, MAKEINTRESOURCEA(136));
+  if (const auto flush = uxtheme_function<FlushMenuThemes>(module, MAKEINTRESOURCEA(136));
       flush != nullptr)
     flush();
 }
@@ -403,44 +371,37 @@ void set_window_app_icon(const HWND window) {
   const UINT dpi = native_window_dpi(window);
   const auto load = [dpi](const int metric) {
     const int size = GetSystemMetricsForDpi(metric, dpi);
-    return reinterpret_cast<HICON>(
-        LoadImageW(GetModuleHandleW(nullptr),
-                   MAKEINTRESOURCEW(app_icon_resource), IMAGE_ICON, size,
-                   size, LR_DEFAULTCOLOR | LR_SHARED));
+    return reinterpret_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr),
+                                              MAKEINTRESOURCEW(app_icon_resource), IMAGE_ICON, size,
+                                              size, LR_DEFAULTCOLOR | LR_SHARED));
   };
   if (const HICON big = load(SM_CXICON); big != nullptr)
     SendMessageW(window, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
   if (const HICON small_icon = load(SM_CXSMICON); small_icon != nullptr)
-    SendMessageW(window, WM_SETICON, ICON_SMALL,
-                 reinterpret_cast<LPARAM>(small_icon));
+    SendMessageW(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small_icon));
 }
 
 void set_dark_title_bar(const HWND window) {
   if (const HMODULE module = uxtheme_module(); module != nullptr) {
     using AllowDarkModeForWindow = BOOL(WINAPI *)(HWND, BOOL);
-    if (const auto allow = uxtheme_function<AllowDarkModeForWindow>(
-            module, MAKEINTRESOURCEA(133));
+    if (const auto allow = uxtheme_function<AllowDarkModeForWindow>(module, MAKEINTRESOURCEA(133));
         allow != nullptr)
       (void)allow(window, TRUE);
   }
   SetWindowTheme(window, L"DarkMode_Explorer", nullptr);
   const BOOL enabled = TRUE;
-  (void)DwmSetWindowAttribute(window, dark_title_bar_attribute, &enabled,
-                              sizeof(enabled));
+  (void)DwmSetWindowAttribute(window, dark_title_bar_attribute, &enabled, sizeof(enabled));
   // Square frame corners match the square controls (Windows 11; ignored on
   // Windows 10, whose corners are already square).
-  (void)DwmSetWindowAttribute(window, window_corner_preference_attribute,
-                              &square_corners, sizeof(square_corners));
+  (void)DwmSetWindowAttribute(window, window_corner_preference_attribute, &square_corners,
+                              sizeof(square_corners));
 }
 
-void set_window_frame_colors(const HWND window, const COLORREF caption,
-                             const COLORREF border, const COLORREF text) {
-  (void)DwmSetWindowAttribute(window, caption_color_attribute, &caption,
-                              sizeof(caption));
-  (void)DwmSetWindowAttribute(window, border_color_attribute, &border,
-                              sizeof(border));
-  (void)DwmSetWindowAttribute(window, caption_text_color_attribute, &text,
-                              sizeof(text));
+void set_window_frame_colors(const HWND window, const COLORREF caption, const COLORREF border,
+                             const COLORREF text) {
+  (void)DwmSetWindowAttribute(window, caption_color_attribute, &caption, sizeof(caption));
+  (void)DwmSetWindowAttribute(window, border_color_attribute, &border, sizeof(border));
+  (void)DwmSetWindowAttribute(window, caption_text_color_attribute, &text, sizeof(text));
 }
 
 } // namespace layerc::platform

@@ -24,9 +24,7 @@ import prepare_update_release as release_preparation  # noqa: E402
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 CHANNEL = "rolling"
 SEQUENCE = 27
-SPKI_PREFIX = bytes.fromhex(
-    "3059301306072a8648ce3d020106082a8648ce3d030107034200"
-)
+SPKI_PREFIX = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200")
 
 
 def git(*arguments: str) -> str:
@@ -220,7 +218,9 @@ class UpdateReleaseTests(unittest.TestCase):
         manifest_path = output / "manifest.json"
         signature_path = output / "manifest.sig"
         self.assertEqual(manifest_path.read_bytes(), expected_manifest)
-        self.assertEqual(self.run_verifier(self.public_keys[0], manifest_path, signature_path).returncode, 0)
+        self.assertEqual(
+            self.run_verifier(self.public_keys[0], manifest_path, signature_path).returncode, 0
+        )
 
         manifest = json.loads(manifest_path.read_bytes().decode("utf-8"))
         entries = manifest["files"]
@@ -241,7 +241,9 @@ class UpdateReleaseTests(unittest.TestCase):
             contents = asset.read_bytes()
             self.assertEqual(len(contents), entry["size"])
             self.assertEqual(hashlib.sha256(contents).hexdigest(), entry["sha256"])
-        self.assertFalse(any(path.suffix.lower() in {".pem", ".der", ".hex"} for path in output.iterdir()))
+        self.assertFalse(
+            any(path.suffix.lower() in {".pem", ".der", ".hex"} for path in output.iterdir())
+        )
 
     def test_native_verifier_exit_statuses(self) -> None:
         wrong_count = run_quiet([str(self.verifier)])
@@ -267,7 +269,9 @@ class UpdateReleaseTests(unittest.TestCase):
         offset = changed.index(COMMIT.encode("ascii"))
         changed[offset] = ord("1")  # Original COMMIT starts with '0'.
         manifest.write_bytes(changed)
-        self.assertEqual(json.loads(manifest.read_bytes().decode("utf-8"))["commit"], "1" + COMMIT[1:])
+        self.assertEqual(
+            json.loads(manifest.read_bytes().decode("utf-8"))["commit"], "1" + COMMIT[1:]
+        )
         self.assertEqual(
             self.run_verifier(self.public_keys[0], manifest, output / "manifest.sig").returncode,
             1,
@@ -290,7 +294,9 @@ class UpdateReleaseTests(unittest.TestCase):
         _, payload, output = self.new_case()
         self.assertEqual(self.run_helper(payload, output).returncode, 0)
         self.assertEqual(
-            self.run_verifier(self.public_keys[1], output / "manifest.json", output / "manifest.sig").returncode,
+            self.run_verifier(
+                self.public_keys[1], output / "manifest.json", output / "manifest.sig"
+            ).returncode,
             1,
         )
 
@@ -363,7 +369,9 @@ class UpdateReleaseTests(unittest.TestCase):
         original_run = subprocess.run
         mutated = False
 
-        def run_with_mutation(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        def run_with_mutation(
+            command: list[str], **kwargs: object
+        ) -> subprocess.CompletedProcess[bytes]:
             nonlocal mutated
             result = original_run(command, **kwargs)
             if (
@@ -378,7 +386,9 @@ class UpdateReleaseTests(unittest.TestCase):
                 mutated = True
             return result
 
-        with mock.patch.object(release_preparation.subprocess, "run", side_effect=run_with_mutation):
+        with mock.patch.object(
+            release_preparation.subprocess, "run", side_effect=run_with_mutation
+        ):
             with self.assertRaises(release_preparation.ReleasePreparationError):
                 release_preparation.prepare_release(
                     root=payload,
@@ -414,8 +424,10 @@ def main() -> int:
     warning = "::warning::" if os.environ.get("GITHUB_ACTIONS") else ""
     for test, reason in result.skipped:
         print(f"{warning}update signing test not run: {test.id()}: {reason}")
-    print(f"  result: {result.testsRun} run, {len(result.skipped)} skipped, "
-          f"{len(result.failures) + len(result.errors)} failed")
+    print(
+        f"  result: {result.testsRun} run, {len(result.skipped)} skipped, "
+        f"{len(result.failures) + len(result.errors)} failed"
+    )
     # An empty run proves nothing.
     ran = result.testsRun > len(result.skipped)
     return 0 if ran and result.wasSuccessful() else 1

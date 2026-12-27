@@ -14,7 +14,11 @@ enum class DisplaySession : std::uint8_t { none, x11, wayland };
 enum class DisplayBackend : std::uint8_t { auto_detect, x11, wayland, invalid };
 enum class DisplayCompositor : std::uint8_t { unknown, kwin, gnome, wlroots };
 enum class DisplayProviderState : std::uint8_t {
-  not_built, unavailable, inactive, active, degraded,
+  not_built,
+  unavailable,
+  inactive,
+  active,
+  degraded,
 };
 inline constexpr std::array display_session_wire{
     core::EnumWireEntry{DisplaySession::none, "none"},

@@ -23,21 +23,18 @@ void mark_faulted(RuntimeServiceStats &stats, std::string error) {
 
 } // namespace
 
-void CapabilityDemand::add(const Capability capability,
-                           const std::uint32_t consumers) noexcept {
+void CapabilityDemand::add(const Capability capability, const std::uint32_t consumers) noexcept {
   const auto slot = static_cast<std::size_t>(capability);
   if (slot >= consumers_.size()) return;
   consumers_[slot] = saturating_add(consumers_[slot], consumers);
 }
 
-void CapabilityDemand::set(const Capability capability,
-                           const std::uint32_t consumers) noexcept {
+void CapabilityDemand::set(const Capability capability, const std::uint32_t consumers) noexcept {
   const auto slot = static_cast<std::size_t>(capability);
   if (slot < consumers_.size()) consumers_[slot] = consumers;
 }
 
-std::uint32_t
-CapabilityDemand::consumers(const Capability capability) const noexcept {
+std::uint32_t CapabilityDemand::consumers(const Capability capability) const noexcept {
   const auto slot = static_cast<std::size_t>(capability);
   return slot < consumers_.size() ? consumers_[slot] : 0;
 }
@@ -47,13 +44,10 @@ bool CapabilityDemand::required(const Capability capability) const noexcept {
 }
 
 bool CapabilityDemand::empty() const noexcept {
-  return std::ranges::all_of(consumers_, [](const auto value) {
-    return value == 0;
-  });
+  return std::ranges::all_of(consumers_, [](const auto value) { return value == 0; });
 }
 
-RuntimeResourceStats &
-RuntimeResourceStats::operator+=(const RuntimeResourceStats &other) noexcept {
+RuntimeResourceStats &RuntimeResourceStats::operator+=(const RuntimeResourceStats &other) noexcept {
   threads = saturating_add(threads, other.threads);
   timers = saturating_add(timers, other.timers);
   handles = saturating_add(handles, other.handles);
@@ -66,8 +60,7 @@ RuntimeResourceStats::operator+=(const RuntimeResourceStats &other) noexcept {
   return *this;
 }
 
-RuntimeServiceHost::RuntimeServiceHost(
-    const RuntimeServiceRegistry services) noexcept {
+RuntimeServiceHost::RuntimeServiceHost(const RuntimeServiceRegistry services) noexcept {
   for (std::size_t slot = 0; slot < services.size(); ++slot) {
     slots_[slot].stats.capability = static_cast<Capability>(slot);
     slots_[slot].service = services[slot];
@@ -88,9 +81,7 @@ std::size_t RuntimeServiceHost::index(const Capability capability) noexcept {
   return static_cast<std::size_t>(capability);
 }
 
-bool RuntimeServiceHost::reconcile(
-    const CapabilityDemand &demand,
-    const core::TimePoint now) {
+bool RuntimeServiceHost::reconcile(const CapabilityDemand &demand, const core::TimePoint now) {
   bool success = true;
   // Each capability is an independent failure domain: a missing registration
   // or failed service faults only its own slot. Successfully reconciled
@@ -102,8 +93,7 @@ bool RuntimeServiceHost::reconcile(
   // already been torn down.
   for (std::size_t slot_index = slots_.size(); slot_index-- > 0;) {
     const auto capability = static_cast<Capability>(slot_index);
-    if (demand.consumers(capability) == 0)
-      quiesce_slot(slots_[slot_index], now);
+    if (demand.consumers(capability) == 0) quiesce_slot(slots_[slot_index], now);
   }
   for (std::size_t slot_index = 0; slot_index < slots_.size(); ++slot_index) {
     auto &slot = slots_[slot_index];
@@ -129,9 +119,8 @@ bool RuntimeServiceHost::reconcile(
       slot.service->quiesce();
       slot.active = false;
       slot.stats.last_quiescence = now;
-      mark_faulted(slot.stats, result.reason.empty()
-                                   ? "service reconciliation failed"
-                                   : result.reason);
+      mark_faulted(slot.stats,
+                   result.reason.empty() ? "service reconciliation failed" : result.reason);
       success = false;
       continue;
     }
@@ -147,8 +136,7 @@ bool RuntimeServiceHost::reconcile(
   return success;
 }
 
-void RuntimeServiceHost::quiesce_slot(Slot &slot,
-                                      const core::TimePoint now) noexcept {
+void RuntimeServiceHost::quiesce_slot(Slot &slot, const core::TimePoint now) noexcept {
   if (slot.active && slot.service != nullptr) {
     slot.service->quiesce();
     slot.active = false;
@@ -165,16 +153,12 @@ void RuntimeServiceHost::quiesce_all(const core::TimePoint now) noexcept {
     quiesce_slot(slots_[slot_index], now);
 }
 
-const IRuntimeService *
-RuntimeServiceHost::find(const Capability capability) const noexcept {
+const IRuntimeService *RuntimeServiceHost::find(const Capability capability) const noexcept {
   const auto slot = index(capability);
-  return slot < slots_.size() && slots_[slot].active
-             ? slots_[slot].service
-             : nullptr;
+  return slot < slots_.size() && slots_[slot].active ? slots_[slot].service : nullptr;
 }
 
-RuntimeServiceStats
-RuntimeServiceHost::stats(const Capability capability) const {
+RuntimeServiceStats RuntimeServiceHost::stats(const Capability capability) const {
   const auto slot = index(capability);
   if (slot < slots_.size()) {
     auto result = slots_[slot].stats;
@@ -187,8 +171,7 @@ RuntimeServiceHost::stats(const Capability capability) const {
   return result;
 }
 
-std::array<RuntimeServiceStats, capability_count>
-RuntimeServiceHost::all_stats() const {
+std::array<RuntimeServiceStats, capability_count> RuntimeServiceHost::all_stats() const {
   std::array<RuntimeServiceStats, capability_count> result{};
   for (std::size_t index = 0; index < slots_.size(); ++index)
     result[index] = stats(static_cast<Capability>(index));
@@ -198,8 +181,7 @@ RuntimeServiceHost::all_stats() const {
 RuntimeResourceStats RuntimeServiceHost::aggregate_resources() const noexcept {
   RuntimeResourceStats result = resource_ledger_;
   for (const auto &slot : slots_)
-    if (slot.active && slot.service != nullptr)
-      result += slot.service->resources();
+    if (slot.active && slot.service != nullptr) result += slot.service->resources();
   return result;
 }
 

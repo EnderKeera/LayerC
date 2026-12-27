@@ -11,8 +11,8 @@ class EditorAccessibility;
 // Only input aimed at the modal capture dialog is read: physical key events,
 // presses on its mouse capture area, and gamepad presses while focused.
 // Existing generic HID bindings are not changed by this dialog.
-[[nodiscard]] std::optional<layerc::core::InputChord> capture_focused_binding(
-    Fl_Window *owner = nullptr, EditorAccessibility *a11y = nullptr);
+[[nodiscard]] std::optional<layerc::core::InputChord>
+capture_focused_binding(Fl_Window *owner = nullptr, EditorAccessibility *a11y = nullptr);
 
 // Gallery seams over the production dialog, whose class stays in the .cpp so
 // this header remains FLTK-free for platform/services.hpp consumers. Each is

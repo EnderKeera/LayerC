@@ -36,9 +36,11 @@ void GnomeBridge::stop() noexcept {
   // reply from sending another Present.
   if (verified_ && trusted() && bus_->raw()) {
     try {
-      (void)bus_->call(owner_.c_str(), gnome_bridge_bus_path, gnome_bridge_interface, "Clear",
-                      {}, [](sd_bus_message *, const sd_bus_error *) {}, guard_);
-    } catch (...) {}
+      (void)bus_->call(
+          owner_.c_str(), gnome_bridge_bus_path, gnome_bridge_interface, "Clear", {},
+          [](sd_bus_message *, const sd_bus_error *) {}, guard_);
+    } catch (...) {
+    }
   }
   ++generation_;
   bus_->release(guard_);
@@ -91,8 +93,8 @@ void GnomeBridge::probe(const std::string &owner) {
   acknowledged_.clear();
   reason_ = "gnome_extension_checking";
   changed_ = true;
-  const bool queued = bus_->get_property(owner.c_str(), gnome_bridge_bus_path,
-      gnome_bridge_interface, "Version",
+  const bool queued = bus_->get_property(
+      owner.c_str(), gnome_bridge_bus_path, gnome_bridge_interface, "Version",
       [this, generation](sd_bus_message *reply, const sd_bus_error *error) {
         if (generation != generation_ || !trusted()) return;
         probing_ = false;
@@ -107,7 +109,8 @@ void GnomeBridge::probe(const std::string &owner) {
           send();
         }
         changed_ = true;
-      }, guard_);
+      },
+      guard_);
   if (!queued) {
     probing_ = false;
     failed_ = true;
@@ -145,7 +148,8 @@ void GnomeBridge::send() {
   pending_ = true;
   const auto generation = generation_;
   const auto sent = desired_;
-  const bool queued = bus_->call(owner_.c_str(), gnome_bridge_bus_path, gnome_bridge_interface,
+  const bool queued = bus_->call(
+      owner_.c_str(), gnome_bridge_bus_path, gnome_bridge_interface,
       sent.empty() ? "Clear" : "Present",
       [sent](sd_bus_message *call) {
         return sent.empty() ? 0 : sd_bus_message_append(call, "s", sent.c_str());
@@ -161,7 +165,8 @@ void GnomeBridge::send() {
         }
         acknowledged_ = sent;
         send(); // At most the single newest replacement.
-      }, guard_);
+      },
+      guard_);
   if (!queued) {
     pending_ = false;
     failed_ = true;

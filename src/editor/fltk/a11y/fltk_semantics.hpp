@@ -58,6 +58,7 @@ public:
   ~TreePass();
   TreePass(const TreePass &) = delete;
   TreePass &operator=(const TreePass &) = delete;
+
 private:
   std::vector<MenuSize> sizes_;
   std::vector<MenuSize> *previous_;
@@ -121,6 +122,6 @@ struct Selection {
 // Children in export order. `previous` keeps surviving children in place when
 // the toolkit reorders its own list (FLTK reorders windows on activation).
 [[nodiscard]] std::vector<Target> desired_children(const Target &target,
-                                                  const std::vector<Target> &previous);
+                                                   const std::vector<Target> &previous);
 
 } // namespace layerc::editor::a11y

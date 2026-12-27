@@ -18,14 +18,11 @@ namespace layerc::bundle::detail {
 
 // Bundles fold over core::ProfileModuleTable; they keep no module list.
 using SidecarDesc = layerc::core::ModuleDescriptor;
-inline constexpr const auto &kSidecars =
-    layerc::core::ProfileModuleTable::descriptors;
+inline constexpr const auto &kSidecars = layerc::core::ProfileModuleTable::descriptors;
 
-using SidecarPathLists =
-    std::array<std::vector<std::string>, kSidecars.size()>;
+using SidecarPathLists = std::array<std::vector<std::string>, kSidecars.size()>;
 
-[[nodiscard]] constexpr std::size_t
-sidecar_index(const SidecarDesc &desc) noexcept {
+[[nodiscard]] constexpr std::size_t sidecar_index(const SidecarDesc &desc) noexcept {
   for (std::size_t index = 0; index < kSidecars.size(); ++index)
     if (kSidecars[index].kind == desc.kind) return index;
   return kSidecars.size();
@@ -38,7 +35,8 @@ sidecar_index(const SidecarDesc &desc) noexcept {
 
 // A core module codec plus the platform store I/O the bundle needs. Reading and
 // interpreting are separate, so an export packs the bytes it parsed.
-template <typename Module> struct SidecarTraits : Module {
+template <typename Module>
+struct SidecarTraits : Module {
   static auto read(const std::filesystem::path &path) {
     return layerc::platform::read_sidecar_files(
         layerc::platform::module_sidecar_path(path, Module::descriptor),
@@ -48,8 +46,7 @@ template <typename Module> struct SidecarTraits : Module {
                         const layerc::core::GameProfile &base) {
     return layerc::platform::interpret_sidecar_files<Module>(files, base);
   }
-  static auto parse(const layerc::core::json::Value &root,
-                    const layerc::core::GameProfile &base) {
+  static auto parse(const layerc::core::json::Value &root, const layerc::core::GameProfile &base) {
     return Module::parse_value(root, base);
   }
 };
@@ -57,12 +54,10 @@ template <typename Module> struct SidecarTraits : Module {
 // Calls `visitor(slot, traits)` for the module described by `desc`; every
 // arm must return the same type.
 template <typename Pack, typename Visitor>
-decltype(auto) visit_sidecar(Pack &&profile, const SidecarDesc &desc,
-                             Visitor &&visitor) {
+decltype(auto) visit_sidecar(Pack &&profile, const SidecarDesc &desc, Visitor &&visitor) {
   return layerc::core::ProfileModuleTable::visit(
       desc.kind, [&]<typename Module>(Module) -> decltype(auto) {
-        return visitor(profile.template module<Module>(),
-                       SidecarTraits<Module>{});
+        return visitor(profile.template module<Module>(), SidecarTraits<Module>{});
       });
 }
 

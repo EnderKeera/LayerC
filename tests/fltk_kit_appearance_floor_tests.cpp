@@ -72,8 +72,8 @@ void role_parts_floors() {
   system.disabled = 0xFFFFFF;
   const auto fails = [&](const editor::EditorAppearance &appearance, const EditorRole role,
                          const ContrastPairKind pair) {
-    const auto failure = editor::first_role_contrast_failure(appearance, system, {},
-        kit::neutral_button_hover_fill(appearance, std::nullopt));
+    const auto failure = editor::first_role_contrast_failure(
+        appearance, system, {}, kit::neutral_button_hover_fill(appearance, std::nullopt));
     return failure && failure->role == role && failure->pair == pair && !failure->ground &&
            failure->ratio < editor::contrast_floor(pair);
   };
@@ -82,8 +82,8 @@ void role_parts_floors() {
                            editor::EditorTheme::plum, editor::EditorTheme::dark}) {
     editor::EditorAppearance preset;
     preset.theme = theme;
-    expect(!editor::first_role_contrast_failure(preset, system, {},
-               kit::neutral_button_hover_fill(preset, std::nullopt)),
+    expect(!editor::first_role_contrast_failure(
+               preset, system, {}, kit::neutral_button_hover_fill(preset, std::nullopt)),
            "an untouched preset passes the nominal role parts floors");
     auto &parts = preset.overrides[preview];
     parts.border = editor::theme_role_colors(preset, EditorRole::preview)->fill;
@@ -99,7 +99,8 @@ void role_parts_floors() {
   expect(fails(appearance, EditorRole::edit, ContrastPairKind::text_hover),
          "preset Text fields Text / Hover refuses the drop-down hover override");
   appearance.overrides[edit].hover.reset();
-  appearance.overrides[checkbox].hover = editor::theme_role_colors(appearance, EditorRole::checkbox)->text;
+  appearance.overrides[checkbox].hover =
+      editor::theme_role_colors(appearance, EditorRole::checkbox)->text;
   expect(!editor::first_role_contrast_failure(appearance, system, {}),
          "FLTK never measures checkbox text against its hover fill");
 
@@ -154,14 +155,16 @@ void painted_disabled_floor() {
   const auto failure = [&](const editor::EditorAppearance &appearance) {
     return editor::first_role_contrast_failure(appearance, system, pairs);
   };
-  const auto mixed = [&](const editor::EditorAppearance &appearance, EditorRole role, std::uint32_t ink) {
+  const auto mixed = [&](const editor::EditorAppearance &appearance, EditorRole role,
+                         std::uint32_t ink) {
     const auto result = failure(appearance);
     const auto ratio = editor::rgb_contrast_ratio(ink, 0x1F1F1F);
     return result && result->role == role && result->pair == disabled && result->ratio == ratio &&
            result->ground == EditorRole::window && result->ground_part == SurfacePart::fill &&
            editor::role_contrast_failure_text(*result) ==
                std::string(editor::role_label(role)) + ": Disabled / Fill contrast is " +
-               editor::contrast_ratio_label(ratio) + " on the Window fill; at least 3:1 is required.";
+                   editor::contrast_ratio_label(ratio) +
+                   " on the Window fill; at least 3:1 is required.";
   };
 
   editor::EditorAppearance appearance;
@@ -212,7 +215,8 @@ void painted_disabled_floor() {
   appearance.overrides[edit] = {};
   appearance.overrides[buttons].disabled = 0x5A5A5A;
   const auto system_button = failure(appearance);
-  expect(system_button && system_button->role == EditorRole::button && system_button->pair == disabled,
+  expect(system_button && system_button->role == EditorRole::button &&
+             system_button->pair == disabled,
          "System checks the Buttons nominal pair when its Disabled is overridden");
   appearance.overrides[buttons] = {};
   appearance.overrides[window].fill = 0x1F1F1F;
@@ -221,8 +225,8 @@ void painted_disabled_floor() {
          "System Window Fill override checks the painted pair with unoverridden Labels Disabled");
 
   expect(std::find(pairs.begin(), pairs.end(),
-                  editor::PaintedTextPair{EditorRole::edit, TextInk::disabled,
-                                          {EditorRole::window}}) != pairs.end(),
+                   editor::PaintedTextPair{
+                       EditorRole::edit, TextInk::disabled, {EditorRole::window}}) != pairs.end(),
          "the collected drop-down contributes the Window disabled ground");
 }
 
@@ -239,7 +243,7 @@ void primary_button_hover_floor() {
   button.selection_color(kit::fl_of(fills.pressed));
   const auto hover_ratio = editor::rgb_contrast_ratio(ink, fills.hover);
   expect(editor::rgb_contrast_ratio(ink, fills.rest) >=
-             editor::contrast_floor(ContrastPairKind::text_fill) &&
+                 editor::contrast_floor(ContrastPairKind::text_fill) &&
              hover_ratio < editor::contrast_floor(ContrastPairKind::text_hover) &&
              editor::rgb_contrast_ratio(ink, fills.pressed) >=
                  editor::contrast_floor(ContrastPairKind::text_selection) &&

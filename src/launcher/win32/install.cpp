@@ -47,15 +47,13 @@ private:
 };
 
 [[nodiscard]] bool create_key(const std::wstring &path, RegistryKey &key) {
-  return RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, 0,
-                         KEY_SET_VALUE, nullptr, key.put(), nullptr) == ERROR_SUCCESS;
+  return RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr,
+                         key.put(), nullptr) == ERROR_SUCCESS;
 }
 
 [[nodiscard]] bool set_string(HKEY key, const wchar_t *name, const std::wstring &value) {
-  return RegSetValueExW(key, name, 0, REG_SZ,
-                        reinterpret_cast<const BYTE *>(value.c_str()),
-                        static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t))) ==
-         ERROR_SUCCESS;
+  return RegSetValueExW(key, name, 0, REG_SZ, reinterpret_cast<const BYTE *>(value.c_str()),
+                        static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
 }
 
 [[nodiscard]] bool set_dword(HKEY key, const wchar_t *name, const DWORD value) {
@@ -99,8 +97,10 @@ void discard_stages(const std::vector<LauncherFile> &files) {
 [[nodiscard]] bool restore_files(const std::vector<LauncherFile> &files) {
   for (const auto &file : files) {
     std::error_code error;
-    if (file.parked) fs::rename(parked_path(file.target), file.target, error);
-    else if (file.published) fs::remove(file.target, error);
+    if (file.parked)
+      fs::rename(parked_path(file.target), file.target, error);
+    else if (file.published)
+      fs::remove(file.target, error);
     std::error_code exists_error;
     if (file.parked && error && !fs::exists(file.target, exists_error)) return false;
   }
@@ -162,9 +162,9 @@ LauncherCopyResult copy_launcher(const fs::path &source, const fs::path &launche
   const auto undo = [&](const LauncherFile &file) {
     const bool restored = restore_files(files);
     discard_stages(files);
-    return failed("cannot replace " + file.target.filename().string() +
-                  (restored ? "; kept the earlier files"
-                            : "; the earlier files could not be put back"));
+    return failed(
+        "cannot replace " + file.target.filename().string() +
+        (restored ? "; kept the earlier files" : "; the earlier files could not be put back"));
   };
   for (auto file = files.rbegin(); file != files.rend(); ++file) {
     if (fs::status(file->target, error).type() == fs::file_type::not_found) continue;
@@ -185,8 +185,7 @@ LauncherCopyResult copy_launcher(const fs::path &source, const fs::path &launche
 
 void remove_launcher_leftovers(const fs::path &launcher) {
   std::vector<fs::path> targets{launcher};
-  for (const auto name : launcher_runtime_files)
-    targets.push_back(launcher.parent_path() / name);
+  for (const auto name : launcher_runtime_files) targets.push_back(launcher.parent_path() / name);
   std::error_code ignored;
   // Without a launcher the parked files are the only installed copy.
   const bool installed = fs::exists(launcher, ignored);
@@ -209,8 +208,8 @@ bool write_uninstall_entry(const RegistryKeys &keys, const InstallPaths &paths,
          set_string(key.get(), L"DisplayIcon", paths.launcher.wstring()) &&
          set_string(key.get(), L"UninstallString", quoted(paths.launcher) + L" --uninstall") &&
          set_string(key.get(), L"URLInfoAbout", L"https://github.com/EnderKeera/LayerC") &&
-         set_dword(key.get(), L"EstimatedSize", size_kb) &&
-         set_dword(key.get(), L"NoModify", 1) && set_dword(key.get(), L"NoRepair", 1);
+         set_dword(key.get(), L"EstimatedSize", size_kb) && set_dword(key.get(), L"NoModify", 1) &&
+         set_dword(key.get(), L"NoRepair", 1);
 }
 
 bool remove_uninstall_entry(const RegistryKeys &keys) {
@@ -244,8 +243,8 @@ bool create_shortcut(const fs::path &shortcut, const fs::path &target,
   const bool uninitialize = SUCCEEDED(init);
   bool created = false;
   IShellLinkW *link = nullptr;
-  if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER,
-                                 IID_PPV_ARGS(&link))) &&
+  if (SUCCEEDED(
+          CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))) &&
       link != nullptr) {
     const std::wstring text(description);
     IPersistFile *file = nullptr;
@@ -266,14 +265,14 @@ bool create_shortcut(const fs::path &shortcut, const fs::path &target,
 
 std::optional<std::wstring> read_string(const std::wstring &key, const wchar_t *value) {
   DWORD size = 0;
-  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), value, RRF_RT_REG_SZ, nullptr,
-                   nullptr, &size) != ERROR_SUCCESS ||
+  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), value, RRF_RT_REG_SZ, nullptr, nullptr, &size) !=
+          ERROR_SUCCESS ||
       size < sizeof(wchar_t))
     return std::nullopt;
   std::vector<wchar_t> buffer(size / sizeof(wchar_t) + 1);
   size = static_cast<DWORD>(buffer.size() * sizeof(wchar_t));
-  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), value, RRF_RT_REG_SZ, nullptr,
-                   buffer.data(), &size) != ERROR_SUCCESS)
+  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), value, RRF_RT_REG_SZ, nullptr, buffer.data(),
+                   &size) != ERROR_SUCCESS)
     return std::nullopt;
   return std::wstring(buffer.data());
 }

@@ -17,18 +17,36 @@ namespace layerc::core::detail {
 [[nodiscard]] std::optional<AutomationValue> duration_result(double value);
 
 enum class AutomationOpcode : std::uint8_t {
-  logical_not, negate, size, add, subtract, multiply, divide, modulo,
-  equal, not_equal, less, less_equal, greater, greater_equal,
-  logical_and, logical_or, minimum, maximum, clamp, any, all, map, filter,
+  logical_not,
+  negate,
+  size,
+  add,
+  subtract,
+  multiply,
+  divide,
+  modulo,
+  equal,
+  not_equal,
+  less,
+  less_equal,
+  greater,
+  greater_equal,
+  logical_and,
+  logical_or,
+  minimum,
+  maximum,
+  clamp,
+  any,
+  all,
+  map,
+  filter,
 };
 
 [[nodiscard]] std::optional<std::int64_t>
-checked_integer_binary(std::int64_t left, std::int64_t right,
-                       AutomationOpcode operation);
+checked_integer_binary(std::int64_t left, std::int64_t right, AutomationOpcode operation);
 [[nodiscard]] bool numeric_type(AutomationValueType type);
 
-using AutomationOpTypeResult =
-    std::variant<std::optional<AutomationValueType>, AutomationError>;
+using AutomationOpTypeResult = std::variant<std::optional<AutomationValueType>, AutomationError>;
 using AutomationOpResult = std::variant<AutomationValue, AutomationError>;
 
 struct AutomationOpSpec {
@@ -44,7 +62,6 @@ struct AutomationOpSpec {
                                  std::span<const AutomationValue> arguments);
 };
 
-[[nodiscard]] const AutomationOpSpec *
-find_automation_op(std::string_view name) noexcept;
+[[nodiscard]] const AutomationOpSpec *find_automation_op(std::string_view name) noexcept;
 
 } // namespace layerc::core::detail

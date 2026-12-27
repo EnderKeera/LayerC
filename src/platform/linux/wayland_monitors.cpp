@@ -43,24 +43,22 @@ struct Output {
   void touch() const noexcept { *changed = true; }
   void set_name(const char *value) {
     const std::string_view text{value ? value : ""};
-    if (!text.empty() && text.size() <= name_limit && core::is_valid_utf8(text))
-      name = text;
+    if (!text.empty() && text.size() <= name_limit && core::is_valid_utf8(text)) name = text;
     touch();
   }
 };
 
 const wl_output_listener output_listener{
-    [](void *data, wl_output *, std::int32_t x, std::int32_t y, std::int32_t,
-       std::int32_t, std::int32_t, const char *, const char *,
-       std::int32_t transform) {
+    [](void *data, wl_output *, std::int32_t x, std::int32_t y, std::int32_t, std::int32_t,
+       std::int32_t, const char *, const char *, std::int32_t transform) {
       auto &output = *static_cast<Output *>(data);
       output.geometry_x = x;
       output.geometry_y = y;
       output.transform = transform;
       output.touch();
     },
-    [](void *data, wl_output *, std::uint32_t flags, std::int32_t width,
-       std::int32_t height, std::int32_t) {
+    [](void *data, wl_output *, std::uint32_t flags, std::int32_t width, std::int32_t height,
+       std::int32_t) {
       auto &output = *static_cast<Output *>(data);
       if ((flags & WL_OUTPUT_MODE_CURRENT) == 0) return;
       output.mode_width = width;
@@ -79,9 +77,7 @@ const wl_output_listener output_listener{
       output.scale = std::clamp(factor, 1, 8);
       output.touch();
     },
-    [](void *data, wl_output *, const char *name) {
-      static_cast<Output *>(data)->set_name(name);
-    },
+    [](void *data, wl_output *, const char *name) { static_cast<Output *>(data)->set_name(name); },
     [](void *, wl_output *, const char *) {},
 };
 
@@ -145,8 +141,7 @@ struct WaylandMonitors::Impl {
   }
   [[nodiscard]] Monitor make_monitor(const Output &output) const {
     Monitor monitor;
-    monitor.name = output.name.empty() ? "wl_output-" + std::to_string(output.id)
-                                       : output.name;
+    monitor.name = output.name.empty() ? "wl_output-" + std::to_string(output.id) : output.name;
     monitor.buffer_scale = output.scale;
     if (output.logical) {
       monitor.x = output.logical_x;
@@ -184,7 +179,10 @@ void WaylandMonitors::sync(const WaylandConnection &connection) {
     });
   };
   for (auto it = self.outputs.begin(); it != self.outputs.end();) {
-    if (present(it->first, "wl_output")) { ++it; continue; }
+    if (present(it->first, "wl_output")) {
+      ++it;
+      continue;
+    }
     self.removed.push_back(it->second->proxy);
     destroy(*it->second);
     it = self.outputs.erase(it);
@@ -199,9 +197,9 @@ void WaylandMonitors::sync(const WaylandConnection &connection) {
   }
   for (const auto &global : globals) {
     if (global.interface == "zxdg_output_manager_v1" && !self.manager) {
-      self.manager = static_cast<zxdg_output_manager_v1 *>(wl_registry_bind(
-          registry, global.name, &zxdg_output_manager_v1_interface,
-          std::min(global.version, xdg_output_manager_version)));
+      self.manager = static_cast<zxdg_output_manager_v1 *>(
+          wl_registry_bind(registry, global.name, &zxdg_output_manager_v1_interface,
+                           std::min(global.version, xdg_output_manager_version)));
       if (self.manager) self.manager_id = global.name;
     }
   }
@@ -211,8 +209,8 @@ void WaylandMonitors::sync(const WaylandConnection &connection) {
     output->changed = &self.changed;
     output->id = global.name;
     output->version = std::min(global.version, output_version);
-    output->proxy = static_cast<wl_output *>(wl_registry_bind(
-        registry, global.name, &wl_output_interface, output->version));
+    output->proxy = static_cast<wl_output *>(
+        wl_registry_bind(registry, global.name, &wl_output_interface, output->version));
     if (!output->proxy) continue;
     wl_output_add_listener(output->proxy, &output_listener, output.get());
     self.outputs.emplace(global.name, std::move(output));
@@ -223,9 +221,7 @@ void WaylandMonitors::sync(const WaylandConnection &connection) {
 
 void WaylandMonitors::release() noexcept { impl_->release(); }
 
-bool WaylandMonitors::take_changed() noexcept {
-  return std::exchange(impl_->changed, false);
-}
+bool WaylandMonitors::take_changed() noexcept { return std::exchange(impl_->changed, false); }
 
 std::vector<const wl_output *> WaylandMonitors::take_removed() {
   return std::exchange(impl_->removed, {});

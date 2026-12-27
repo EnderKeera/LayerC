@@ -34,10 +34,13 @@ using layerc::test::expect;
 class InputContext {
 public:
   explicit InputContext(HWND window) : window_(window), context_(ImmGetContext(window)) {}
-  ~InputContext() { if (context_) ImmReleaseContext(window_, context_); }
+  ~InputContext() {
+    if (context_) ImmReleaseContext(window_, context_);
+  }
   InputContext(const InputContext &) = delete;
   InputContext &operator=(const InputContext &) = delete;
   HIMC get() const { return context_; }
+
 private:
   HWND window_;
   HIMC context_;
@@ -50,15 +53,20 @@ struct Fixture {
     auto profile = editor::make_new_profile();
     profile.game.executable_name = "fixture.exe";
     const auto path = layerc::platform::profile_directory() / "fixture.json";
-    if (!expect(layerc::platform::write_profile_file(path, layerc::core::serialize_profile_json(profile)).ok(),
-                "seed the private editor profile")) return false;
+    if (!expect(layerc::platform::write_profile_file(path,
+                                                     layerc::core::serialize_profile_json(profile))
+                    .ok(),
+                "seed the private editor profile"))
+      return false;
     app.session.rescan();
     app.build();
     Access::window(app).show();
     Fl::check();
     return expect(app.session.has_document(), "the shown editor opened the fixture");
   }
-  ~Fixture() { if (Access::window(app).shown()) Access::window(app).hide(); }
+  ~Fixture() {
+    if (Access::window(app).shown()) Access::window(app).hide();
+  }
 };
 
 bool pump_until(const auto &predicate) {
@@ -68,7 +76,8 @@ bool pump_until(const auto &predicate) {
 }
 
 bool focus(Fl_Input &field) {
-  if (!expect(field.visible_r() && field.active_r(), "the field is visible and editable")) return false;
+  if (!expect(field.visible_r() && field.active_r(), "the field is visible and editable"))
+    return false;
   const HWND hwnd = fl_xid(field.top_window());
   SetFocus(hwnd);
   field.take_focus();
@@ -78,17 +87,20 @@ bool focus(Fl_Input &field) {
 }
 
 void ime_desktop_identity_contracts() {
-  using layerc::test::DesktopIdentityProbe;
   using layerc::test::decide_ime_for_desktop;
-  const DesktopIdentityProbe mismatch{
-      .input_opened = true, .station = "wINsTA0", .input_name = "Default", .thread_name = "Private"};
+  using layerc::test::DesktopIdentityProbe;
+  const DesktopIdentityProbe mismatch{.input_opened = true,
+                                      .station = "wINsTA0",
+                                      .input_name = "Default",
+                                      .thread_name = "Private"};
   const auto disabled = decide_ime_for_desktop(mismatch);
   expect(disabled.disable && disabled.reason == "Private vs Default",
          "only distinct known desktops on the interactive station disable IME");
 
   const auto must_keep_enabled = [](const DesktopIdentityProbe &probe, std::string_view reason) {
     const auto decision = decide_ime_for_desktop(probe);
-    expect(!decision.disable && std::string_view(decision.reason).find(reason) != std::string_view::npos,
+    expect(!decision.disable &&
+               std::string_view(decision.reason).find(reason) != std::string_view::npos,
            reason);
   };
   auto probe = mismatch;
@@ -164,9 +176,9 @@ void verify_candidate_placement(Fl_Input &field, int end, bool multiline) {
   };
   const auto first = position(0);
   const auto last = position(end);
-  std::cout << (multiline ? "Multiline" : "Single-line") << " candidate point: ("
-            << first.x << ", " << first.y << ") -> (" << last.x << ", " << last.y
-            << "), label-offset tolerance " << tolerance << " px\n";
+  std::cout << (multiline ? "Multiline" : "Single-line") << " candidate point: (" << first.x << ", "
+            << first.y << ") -> (" << last.x << ", " << last.y << "), label-offset tolerance "
+            << tolerance << " px\n";
   expect(multiline ? last.y > first.y : last.x > first.x && last.y == first.y,
          "candidate point follows the moved caret");
 }
@@ -178,7 +190,8 @@ void candidate_window_follows_both_carets() {
   single->value("Candidate position");
   verify_candidate_placement(*single, single->size(), false);
   fixture.app.command(editor::EditorCommand::automation);
-  if (!expect(Access::automation(fixture.app)->shown(), "Tools > Automation opens its tool window")) return;
+  if (!expect(Access::automation(fixture.app)->shown(), "Tools > Automation opens its tool window"))
+    return;
   auto &window = *Access::automation(fixture.app)->group()->window();
   auto *create = find_visible<Fl_Button>(window, "Ne&w automation");
   if (!expect(create != nullptr, "the Automation page offers New automation")) return;
@@ -204,15 +217,17 @@ void committed_text_reaches_field_model_and_uia() {
   field->value("");
   field->insert_position(0);
   const HWND hwnd = fl_xid(&window);
-  constexpr std::array input{L'\u65e5', L'\u672c', L'\u8a9e', L'\u4e2d', L'\u6587',
+  constexpr std::array input{L'\u65e5', L'\u672c', L'\u8a9e', L'\u4e2d',       L'\u6587',
                              L'\ud55c', L'\uad6d', L'\uc5b4', wchar_t{0xd83d}, wchar_t{0xde00}};
   constexpr std::string_view utf8 = "日本語中文한국어😀";
   for (const auto unit : input) {
     if (!expect(PostMessageW(hwnd, WM_IME_CHAR, unit, 1) != FALSE,
-                "post a UTF-16 unit only to the test's own window")) return;
+                "post a UTF-16 unit only to the test's own window"))
+      return;
   }
   if (!expect(pump_until([&] { return std::string_view(field->value()) == utf8; }),
-              "IME delivers Japanese, Chinese, Korean and the surrogate pair as exact UTF-8")) return;
+              "IME delivers Japanese, Chinese, Korean and the surrogate pair as exact UTF-8"))
+    return;
   expect(fixture.app.session.document().profile().name == utf8 &&
              std::string_view(window.label()).starts_with("* " + std::string(utf8)),
          "native text callbacks update the profile model and dirty title");
@@ -255,7 +270,8 @@ void installed_system_ime_result() {
   }
   const auto selected = std::ranges::find_if(layouts, cjk_ime);
   if (selected == layouts.end()) {
-    std::cout << "System IME not observed: GetKeyboardLayoutList reported no installed Japanese, Chinese or Korean IMM layout.\n";
+    std::cout << "System IME not observed: GetKeyboardLayoutList reported no installed Japanese, "
+                 "Chinese or Korean IMM layout.\n";
     return;
   }
   Fixture fixture;
@@ -269,21 +285,25 @@ void installed_system_ime_result() {
     ~RestoreLayout() { ActivateKeyboardLayout(previous, 0); }
   } restore_layout{previous};
   const InputContext context(fl_xid(&Access::window(fixture.app)));
-  if (!expect(context.get() != nullptr, "the installed IME exposes this test window's context")) return;
+  if (!expect(context.get() != nullptr, "the installed IME exposes this test window's context"))
+    return;
   struct RestoreOpen {
     HIMC context;
     BOOL was_open;
     ~RestoreOpen() { ImmSetOpenStatus(context, was_open); }
   } restore_open{context.get(), ImmGetOpenStatus(context.get())};
-  if (!expect(ImmSetOpenStatus(context.get(), TRUE) != FALSE, "open the test's IME context")) return;
+  if (!expect(ImmSetOpenStatus(context.get(), TRUE) != FALSE, "open the test's IME context"))
+    return;
   field->value("");
   field->insert_position(0);
   wchar_t composition[] = L"\u5b57";
-  if (!expect(ImmSetCompositionStringW(context.get(), SCS_SETSTR, composition,
-                                        sizeof(wchar_t), nullptr, 0) != FALSE,
-              "set the installed system IME's composition")) return;
+  if (!expect(ImmSetCompositionStringW(context.get(), SCS_SETSTR, composition, sizeof(wchar_t),
+                                       nullptr, 0) != FALSE,
+              "set the installed system IME's composition"))
+    return;
   if (!expect(ImmNotifyIME(context.get(), NI_COMPOSITIONSTR, CPS_COMPLETE, 0) != FALSE,
-              "complete the installed system IME's composition")) return;
+              "complete the installed system IME's composition"))
+    return;
   expect(pump_until([&] { return std::string_view(field->value()) == "字"; }),
          "installed system IME commit reaches the focused FLTK input");
 }

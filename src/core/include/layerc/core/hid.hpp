@@ -23,13 +23,11 @@ struct HidControlState {
 
 // Converts HID report values to the Boolean edge contract used by V2.2.
 // Unavailable or malformed samples clear the baseline and emit no edge.
-[[nodiscard]] std::optional<bool>
-evaluate_hid_control(const HidControlBinding &binding,
-                     const HidControlSample &sample,
-                     HidControlState &state) noexcept;
+[[nodiscard]] std::optional<bool> evaluate_hid_control(const HidControlBinding &binding,
+                                                       const HidControlSample &sample,
+                                                       HidControlState &state) noexcept;
 
-[[nodiscard]] bool is_system_keyboard_or_mouse(
-    const HidDeviceSelector &selector) noexcept;
+[[nodiscard]] bool is_system_keyboard_or_mouse(const HidDeviceSelector &selector) noexcept;
 
 // Drops unreferenced persisted controls and rewrites compact generic-HID token
 // indices. This keeps editor replacements from leaving unreachable descriptors.

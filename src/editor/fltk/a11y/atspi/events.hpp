@@ -34,15 +34,13 @@ struct Listener {
 
 // Whether a registered listener covers an event type. A registration that
 // names nothing selects nothing.
-[[nodiscard]] bool listens(const std::vector<Listener> &listeners,
-                           std::string_view event);
+[[nodiscard]] bool listens(const std::vector<Listener> &listeners, std::string_view event);
 
 // Emits the protocol events for one refresh: the AT-SPI event stream from the
 // given differences, and the cache's own announcements. When listeners is null
 // the registry has not answered yet and every event is sent.
-void emit_events(LoopBus &loop, const ObjectSource &source,
-                 const Snapshot &before, const Snapshot &after,
-                 const std::vector<Change> &changes,
+void emit_events(LoopBus &loop, const ObjectSource &source, const Snapshot &before,
+                 const Snapshot &after, const std::vector<Change> &changes,
                  const std::vector<Listener> *listeners);
 
 // Sent unconditionally: the cache mirrors the tree for every client.

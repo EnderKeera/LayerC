@@ -64,7 +64,10 @@ public:
   daemon::PassiveInputSource *input() override { return this; }
   bool input_available() const noexcept override { return true; }
   std::string_view input_name() const noexcept override { return "XI2"; }
-  bool open_input(std::string &) override { opened = true; return true; }
+  bool open_input(std::string &) override {
+    opened = true;
+    return true;
+  }
   void close_input() noexcept override { opened = false; }
   bool input_open() const noexcept override { return opened; }
   std::vector<std::string> input_unavailable(daemon::InputDeviceNeeds) const override { return {}; }
@@ -72,8 +75,7 @@ public:
   bool show(std::string_view key, const platform::OverlayFrame &frame) override {
     ++shows;
     const std::string owned_key(key);
-    if (fail_show &&
-        (failed_panel.empty() || frame.panel.id == failed_panel)) {
+    if (fail_show && (failed_panel.empty() || frame.panel.id == failed_panel)) {
       visible.erase(owned_key);
       shown = false;
       return false;
@@ -94,11 +96,9 @@ public:
     shown = !visible.empty();
   }
   std::vector<std::string> unavailable() const override { return {}; }
-  std::optional<std::uint64_t> x11_window(std::uint64_t) const override {
-    return xid;
-  }
-  std::unique_ptr<daemon::VisualCaptureSession> create_capture(
-      std::string_view, core::WindowId, core::CaptureQuality, std::uint8_t) override {
+  std::optional<std::uint64_t> x11_window(std::uint64_t) const override { return xid; }
+  std::unique_ptr<daemon::VisualCaptureSession>
+  create_capture(std::string_view, core::WindowId, core::CaptureQuality, std::uint8_t) override {
     ++captures;
     return refuse_capture ? nullptr : std::make_unique<FakeCapture>();
   }
@@ -109,25 +109,23 @@ void neutral_session_engine() {
   layerc::test::ScopedEnvironment config("XDG_CONFIG_HOME", temp.path() / "config");
   layerc::test::ScopedEnvironment data("XDG_DATA_HOME", temp.path() / "data");
   const auto roots = platform::profile_store_roots();
-  if (!expect(platform::ensure_profile_store_roots(roots), "private engine fixture roots exist")) return;
+  if (!expect(platform::ensure_profile_store_roots(roots), "private engine fixture roots exist"))
+    return;
   core::GameProfile profile;
   profile.id = "engine";
   profile.name = "Engine";
   profile.game.executable_name = "fixture.exe";
-  profile.cooldowns.push_back({.id = "dash", .name = "Dash",
-                                .duration = std::chrono::seconds(5)});
-  profile.bindings.push_back({.cooldown_id = "dash",
-      .chord = {{{core::InputDevice::keyboard, 18, 0}}}});
-  profile.panels.push_back({.id = "main", .name = "Main", .bar = {},
-                            .cooldown_ids = {"dash"}});
+  profile.cooldowns.push_back({.id = "dash", .name = "Dash", .duration = std::chrono::seconds(5)});
+  profile.bindings.push_back(
+      {.cooldown_id = "dash", .chord = {{{core::InputDevice::keyboard, 18, 0}}}});
+  profile.panels.push_back({.id = "main", .name = "Main", .bar = {}, .cooldown_ids = {"dash"}});
   core::VisualProfile visual;
   visual.profile_id = profile.id;
   core::PixelRule pixel;
   pixel.id = "ready";
   pixel.name = "Ready";
   visual.observations.push_back(pixel);
-  visual.triggers.push_back({.cooldown_id = "dash", .observation_id = "ready",
-                             .keep_input = true});
+  visual.triggers.push_back({.cooldown_id = "dash", .observation_id = "ready", .keep_input = true});
   core::AutomationProfile automation;
   automation.profile_id = profile.id;
   core::AutomationRule rule;
@@ -138,12 +136,12 @@ void neutral_session_engine() {
   action.target = "dash";
   rule.actions.push_back(action);
   // The input event, not session admission, must trigger the tested cooldown.
-  automation.automations.push_back({.id = "automation", .name = "Automation",
-                                    .rules = {rule}});
+  automation.automations.push_back({.id = "automation", .name = "Automation", .rules = {rule}});
   automation.automations.front().rules.front().event = core::AutomationEventKind::timer_fired;
   const platform::StoredProfile stored{roots.config_profiles / "engine.json", profile};
   if (!expect(platform::write_profile_bundle(stored.path, profile, visual, automation).ok(),
-              "the engine fixture and enabled sidecars are stored")) return;
+              "the engine fixture and enabled sidecars are stored"))
+    return;
   FakeDisplay provider;
   platform::WindowSnapshot window;
   window.window = 9;
@@ -153,11 +151,12 @@ void neutral_session_engine() {
   window.active = true;
   provider.scan.windows.push_back(window);
   provider.scan.active = 9;
-  daemon::DisplayRoute route{.windows = &provider, .monitors = &provider,
-      .overlay = &provider,
-      .capture = {.native = &provider, .native_windows = true},
-      .native_overlay = true,
-      .inputs = {&provider}};
+  daemon::DisplayRoute route{.windows = &provider,
+                             .monitors = &provider,
+                             .overlay = &provider,
+                             .capture = {.native = &provider, .native_windows = true},
+                             .native_overlay = true,
+                             .inputs = {&provider}};
   daemon::SessionEngine engine;
   runtime::DaemonKernel kernel(engine.runtime_services());
   daemon::LinuxStatusSnapshot status;
@@ -166,7 +165,8 @@ void neutral_session_engine() {
   expect(engine.session_count() == 1, "a native provider admits a matching session without X11");
   for (const auto capability : {runtime::Capability::input, runtime::Capability::automation,
                                 runtime::Capability::overlay, runtime::Capability::visual})
-    expect(kernel.demand().required(capability), "every enabled module contributes capability demand");
+    expect(kernel.demand().required(capability),
+           "every enabled module contributes capability demand");
   expect(provider.opened && provider.captures == 1,
          "neutral input and capture services activate their supplied providers");
   const core::InputEvent press{{core::InputDevice::keyboard, 18, 0}, true};
@@ -185,8 +185,7 @@ void neutral_session_engine() {
   engine.stop_sessions(core::MonotonicClock::now());
 }
 
-[[nodiscard]] core::AutomationProfile provider_loss_automation(
-    std::string profile_id) {
+[[nodiscard]] core::AutomationProfile provider_loss_automation(std::string profile_id) {
   using core::AutomationActionKind;
   using core::AutomationEventKind;
   using core::AutomationValue;
@@ -194,34 +193,30 @@ void neutral_session_engine() {
 
   core::AutomationProfile automation;
   automation.profile_id = std::move(profile_id);
-  automation.variables.push_back(
-      {.id = "count",
-       .type = AutomationValueType::integer,
-       .default_value = AutomationValue(std::int64_t{0}),
-       .persistent = true});
+  automation.variables.push_back({.id = "count",
+                                  .type = AutomationValueType::integer,
+                                  .default_value = AutomationValue(std::int64_t{0}),
+                                  .persistent = true});
   const auto one = core::expr::literal(AutomationValue(std::int64_t{1}));
   const auto ten = core::expr::literal(AutomationValue(std::int64_t{10}));
-  core::AutomationAction increment_one{
-      .kind = AutomationActionKind::increment_variable,
-      .target = "count",
-      .name = {},
-      .property = {},
-      .value = one,
-      .secondary = std::nullopt};
-  core::AutomationAction increment_ten{
-      .kind = AutomationActionKind::increment_variable,
-      .target = "count",
-      .name = {},
-      .property = {},
-      .value = ten,
-      .secondary = std::nullopt};
+  core::AutomationAction increment_one{.kind = AutomationActionKind::increment_variable,
+                                       .target = "count",
+                                       .name = {},
+                                       .property = {},
+                                       .value = one,
+                                       .secondary = std::nullopt};
+  core::AutomationAction increment_ten{.kind = AutomationActionKind::increment_variable,
+                                       .target = "count",
+                                       .name = {},
+                                       .property = {},
+                                       .value = ten,
+                                       .secondary = std::nullopt};
   core::AutomationAction create_timer{
       .kind = AutomationActionKind::create_timer,
       .target = "pulse",
       .name = {},
       .property = {},
-      .value = core::expr::literal(AutomationValue(
-          core::DurationValue{core::Milliseconds{2000}})),
+      .value = core::expr::literal(AutomationValue(core::DurationValue{core::Milliseconds{2000}})),
       .secondary = std::nullopt,
       .repeating = true};
   core::AutomationRule start;
@@ -249,26 +244,21 @@ void neutral_session_engine() {
   return profile;
 }
 
-void provider_loss_case(const std::string_view mode,
-                        const bool checkpoint_fault) {
+void provider_loss_case(const std::string_view mode, const bool checkpoint_fault) {
   layerc::test::TempDirectory temp("layerc-provider-loss");
   layerc::test::ScopedEnvironment config("XDG_CONFIG_HOME", temp.path() / "config");
   layerc::test::ScopedEnvironment data("XDG_DATA_HOME", temp.path() / "data");
-  if (!expect(config.applied() && data.applied(),
-              "provider-loss roots are isolated"))
-    return;
+  if (!expect(config.applied() && data.applied(), "provider-loss roots are isolated")) return;
   const auto roots = platform::profile_store_roots();
-  if (!expect(platform::ensure_profile_store_roots(roots),
-              "provider-loss store roots exist"))
+  if (!expect(platform::ensure_profile_store_roots(roots), "provider-loss store roots exist"))
     return;
 
   auto profile = provider_loss_profile();
   const auto automation = provider_loss_automation(profile.id);
-  const platform::StoredProfile stored{
-      roots.config_profiles / "provider-loss.json", profile};
-  if (!expect(platform::write_profile_bundle(
-                  stored.path, layerc::test::storable_profile(profile),
-                  std::nullopt, automation).ok(),
+  const platform::StoredProfile stored{roots.config_profiles / "provider-loss.json", profile};
+  if (!expect(platform::write_profile_bundle(stored.path, layerc::test::storable_profile(profile),
+                                             std::nullopt, automation)
+                  .ok(),
               "provider-loss profile and automation sidecar are stored"))
     return;
 
@@ -290,11 +280,10 @@ void provider_loss_case(const std::string_view mode,
   daemon::SessionEngine engine;
   runtime::DaemonKernel kernel(engine.runtime_services());
   daemon::LinuxStatusSnapshot status;
-  status.capabilities.push_back(
-      {.capability = runtime::Capability::automation,
-       .availability = runtime::CapabilityAvailability::inactive,
-       .reasons = {},
-       .diagnostics = {}});
+  status.capabilities.push_back({.capability = runtime::Capability::automation,
+                                 .availability = runtime::CapabilityAvailability::inactive,
+                                 .reasons = {},
+                                 .diagnostics = {}});
   std::vector<std::string> diagnostics;
   engine.refresh(std::span{&stored, 1}, true, route, kernel, status, diagnostics);
   if (!expect(engine.session_count() == 1 &&
@@ -337,8 +326,7 @@ void provider_loss_case(const std::string_view mode,
     return;
   }
   diagnostics.clear();
-  engine.refresh(current_profiles, configuration_changed, {}, kernel, status,
-                 diagnostics);
+  engine.refresh(current_profiles, configuration_changed, {}, kernel, status, diagnostics);
   expect(engine.session_count() == 0 && engine.session_diagnostics().empty(),
          "provider loss retires sessions through the normal registry path");
   expect(kernel.demand().consumers(runtime::Capability::input) == 0 &&
@@ -348,18 +336,17 @@ void provider_loss_case(const std::string_view mode,
 
   if (checkpoint_fault) {
     const auto automation_row = [&]() -> const runtime::CapabilityStatus * {
-      const auto found = std::ranges::find(
-          status.capabilities, runtime::Capability::automation,
-          &runtime::CapabilityStatus::capability);
+      const auto found = std::ranges::find(status.capabilities, runtime::Capability::automation,
+                                           &runtime::CapabilityStatus::capability);
       return found == status.capabilities.end() ? nullptr : &*found;
     };
     const auto *row = automation_row();
-    if (!expect(kernel.demand().consumers(runtime::Capability::automation) == 1 &&
-                    row != nullptr &&
+    if (!expect(kernel.demand().consumers(runtime::Capability::automation) == 1 && row != nullptr &&
                     row->availability == runtime::CapabilityAvailability::degraded &&
-                    std::ranges::any_of(row->diagnostics, [](const auto &line) {
-                      return line.starts_with("automation checkpoint failed");
-                    }),
+                    std::ranges::any_of(row->diagnostics,
+                                        [](const auto &line) {
+                                          return line.starts_with("automation checkpoint failed");
+                                        }),
                 "failed final checkpoint retains automation demand and status")) {
       kernel.quiesce();
       return;
@@ -377,14 +364,14 @@ void provider_loss_case(const std::string_view mode,
       expect(engine.session_count() == 0 &&
                  kernel.demand().consumers(runtime::Capability::automation) == 1,
              "failed retries retain one session-less automation consumer");
-      expect(retry.has_value() && *retry > *due &&
-                 *retry <= *due + std::chrono::seconds{2},
+      expect(retry.has_value() && *retry > *due && *retry <= *due + std::chrono::seconds{2},
              "each failed checkpoint has one bounded retry deadline");
       expect(retry_row != nullptr &&
                  retry_row->availability == runtime::CapabilityAvailability::degraded &&
-                 std::ranges::any_of(retry_row->diagnostics, [](const auto &line) {
-                   return line.starts_with("automation checkpoint failed");
-                 }),
+                 std::ranges::any_of(retry_row->diagnostics,
+                                     [](const auto &line) {
+                                       return line.starts_with("automation checkpoint failed");
+                                     }),
              "each failed retry remains visible in automation status");
     }
     std::filesystem::remove_all(state_path, error);
@@ -397,8 +384,7 @@ void provider_loss_case(const std::string_view mode,
       kernel.quiesce();
       return;
     }
-    expect(engine.render(*due),
-           "a successful retired checkpoint changes automation demand");
+    expect(engine.render(*due), "a successful retired checkpoint changes automation demand");
     diagnostics.clear();
     engine.refresh(current_profiles, false, {}, kernel, status, diagnostics);
     engine.refresh_status(kernel, status);
@@ -406,9 +392,9 @@ void provider_loss_case(const std::string_view mode,
                engine.session_count() == 0 && !engine.next_deadline(*due) &&
                engine.session_diagnostics().empty(),
            "successful flush removes all retired automation state and demand");
-    const auto flushed_automation_row = std::ranges::find(
-        status.capabilities, runtime::Capability::automation,
-        &runtime::CapabilityStatus::capability);
+    const auto flushed_automation_row =
+        std::ranges::find(status.capabilities, runtime::Capability::automation,
+                          &runtime::CapabilityStatus::capability);
     expect(flushed_automation_row != status.capabilities.end() &&
                flushed_automation_row->diagnostics.empty(),
            "successful flush clears the checkpoint diagnostic");
@@ -419,8 +405,7 @@ void provider_loss_case(const std::string_view mode,
   }
 
   const auto after_retirement = core::MonotonicClock::now();
-  for (const auto elapsed : {std::chrono::seconds{10},
-                             std::chrono::seconds{12}}) {
+  for (const auto elapsed : {std::chrono::seconds{10}, std::chrono::seconds{12}}) {
     const auto poll = after_retirement + elapsed;
     (void)engine.render(poll);
     expect(engine.session_count() == 0 && !engine.next_deadline(poll),
@@ -446,8 +431,7 @@ void provider_loss_case(const std::string_view mode,
     }
     const auto after_readmission = core::MonotonicClock::now();
     const auto checkpoint_due = engine.next_deadline(after_readmission);
-    if (!expect(checkpoint_due.has_value(),
-                "fresh admission arms a persistence checkpoint")) {
+    if (!expect(checkpoint_due.has_value(), "fresh admission arms a persistence checkpoint")) {
       kernel.quiesce();
       return;
     }
@@ -471,8 +455,8 @@ void provider_loss_case(const std::string_view mode,
 }
 
 void provider_loss_lifecycle() {
-  for (const auto mode : {std::string_view{"keep"}, std::string_view{"remove"},
-                          std::string_view{"disable"}}) {
+  for (const auto mode :
+       {std::string_view{"keep"}, std::string_view{"remove"}, std::string_view{"disable"}}) {
     provider_loss_case(mode, false);
     provider_loss_case(mode, true);
   }
@@ -483,8 +467,7 @@ void provider_loss_lifecycle() {
   profile.id = std::move(id);
   profile.name = "Overlay retry";
   profile.game.executable_name = "fixture.exe";
-  profile.cooldowns.push_back(
-      {.id = "dash", .name = "Dash", .duration = std::chrono::seconds{5}});
+  profile.cooldowns.push_back({.id = "dash", .name = "Dash", .duration = std::chrono::seconds{5}});
   core::Panel panel;
   panel.id = "main";
   panel.name = "Main";
@@ -507,42 +490,34 @@ void overlay_retry_lifecycle() {
   layerc::test::TempDirectory temp("layerc-overlay-retry");
   layerc::test::ScopedEnvironment config("XDG_CONFIG_HOME", temp.path() / "config");
   layerc::test::ScopedEnvironment data("XDG_DATA_HOME", temp.path() / "data");
-  if (!expect(config.applied() && data.applied(),
-              "overlay-retry roots are isolated"))
-    return;
+  if (!expect(config.applied() && data.applied(), "overlay-retry roots are isolated")) return;
   const auto roots = platform::profile_store_roots();
-  if (!expect(platform::ensure_profile_store_roots(roots),
-              "overlay-retry store roots exist"))
+  if (!expect(platform::ensure_profile_store_roots(roots), "overlay-retry store roots exist"))
     return;
-  const auto make_stored = [&](core::GameProfile profile,
-                               std::string_view filename) {
-    platform::StoredProfile stored{roots.config_profiles / filename,
-                                   std::move(profile)};
-    const bool written = platform::write_profile_bundle(
-                             stored.path, stored.profile, std::nullopt,
-                             std::nullopt).ok();
+  const auto make_stored = [&](core::GameProfile profile, std::string_view filename) {
+    platform::StoredProfile stored{roots.config_profiles / filename, std::move(profile)};
+    const bool written =
+        platform::write_profile_bundle(stored.path, stored.profile, std::nullopt, std::nullopt)
+            .ok();
     return std::pair{std::move(stored), written};
   };
   const auto add_status = [](daemon::LinuxStatusSnapshot &status) {
-    status.capabilities.push_back(
-        {.capability = runtime::Capability::overlay,
-         .availability = runtime::CapabilityAvailability::inactive,
-         .reasons = {},
-         .diagnostics = {}});
+    status.capabilities.push_back({.capability = runtime::Capability::overlay,
+                                   .availability = runtime::CapabilityAvailability::inactive,
+                                   .reasons = {},
+                                   .diagnostics = {}});
   };
-  const auto overlay_row = [](const daemon::LinuxStatusSnapshot &status)
-      -> const runtime::CapabilityStatus * {
-    const auto found = std::ranges::find(
-        status.capabilities, runtime::Capability::overlay,
-        &runtime::CapabilityStatus::capability);
+  const auto overlay_row =
+      [](const daemon::LinuxStatusSnapshot &status) -> const runtime::CapabilityStatus * {
+    const auto found = std::ranges::find(status.capabilities, runtime::Capability::overlay,
+                                         &runtime::CapabilityStatus::capability);
     return found == status.capabilities.end() ? nullptr : &*found;
   };
   const auto has_failed_panel = [](const daemon::OverlayService &overlay,
-                                   const std::string_view panel,
-                                   const std::string_view profile) {
+                                   const std::string_view panel, const std::string_view profile) {
     const auto reasons = overlay.unavailable();
-    const auto expected = "overlay: could not show panel " + std::string(panel) +
-                          " for profile " + std::string(profile);
+    const auto expected = "overlay: could not show panel " + std::string(panel) + " for profile " +
+                          std::string(profile);
     return std::ranges::find(reasons, expected) != reasons.end();
   };
   platform::WindowSnapshot window;
@@ -553,8 +528,8 @@ void overlay_retry_lifecycle() {
   window.active = true;
 
   {
-    auto [stored, written] = make_stored(overlay_retry_profile("overlay-retry"),
-                                         "overlay-retry.json");
+    auto [stored, written] =
+        make_stored(overlay_retry_profile("overlay-retry"), "overlay-retry.json");
     if (!expect(written, "retry profile is stored")) return;
     FakeDisplay provider;
     provider.scan.windows.push_back(window);
@@ -565,8 +540,7 @@ void overlay_retry_lifecycle() {
     daemon::LinuxStatusSnapshot status;
     add_status(status);
     std::vector<std::string> diagnostics;
-    engine.refresh(std::span{&stored, 1}, true, route, kernel, status,
-                   diagnostics);
+    engine.refresh(std::span{&stored, 1}, true, route, kernel, status, diagnostics);
     if (!expect(engine.session_count() == 1 &&
                     kernel.demand().required(runtime::Capability::overlay),
                 "card panel fixture admits one demanded overlay session")) {
@@ -576,17 +550,15 @@ void overlay_retry_lifecycle() {
     const auto now = core::MonotonicClock::now();
     provider.fail_show = true;
     (void)engine.render(now);
-    auto *overlay = engine.runtime_services()[static_cast<std::size_t>(
-        runtime::Capability::overlay)];
+    auto *overlay =
+        engine.runtime_services()[static_cast<std::size_t>(runtime::Capability::overlay)];
     auto &overlay_service = static_cast<daemon::OverlayService &>(*overlay);
     engine.refresh_status(kernel, status);
     const auto due = engine.next_deadline(now);
     const auto *row = overlay_row(status);
-    expect(provider.shows == 1 && provider.visible.empty() &&
-               overlay_service.window_count() == 0,
+    expect(provider.shows == 1 && provider.visible.empty() && overlay_service.window_count() == 0,
            "a failed demanded show creates no overlay window");
-    expect(row != nullptr &&
-               row->availability == runtime::CapabilityAvailability::degraded &&
+    expect(row != nullptr && row->availability == runtime::CapabilityAvailability::degraded &&
                !row->diagnostics.empty() &&
                has_failed_panel(overlay_service, "main", "overlay-retry"),
            "failed show is visible in overlay status");
@@ -596,12 +568,10 @@ void overlay_retry_lifecycle() {
       return;
     }
     (void)engine.render(now + std::chrono::milliseconds{1});
-    expect(provider.shows == 1 &&
-               engine.next_deadline(now + std::chrono::milliseconds{1}) == due,
+    expect(provider.shows == 1 && engine.next_deadline(now + std::chrono::milliseconds{1}) == due,
            "pre-deadline render neither retries nor moves the absolute deadline");
     diagnostics.clear();
-    engine.refresh(std::span{&stored, 1}, false, route, kernel, status,
-                   diagnostics);
+    engine.refresh(std::span{&stored, 1}, false, route, kernel, status, diagnostics);
     expect(engine.next_deadline(now + std::chrono::milliseconds{1}) == due,
            "target refresh preserves the same-window retry deadline");
 
@@ -622,8 +592,7 @@ void overlay_retry_lifecycle() {
     provider.fail_show = true;
     (void)engine.render(repaint);
     engine.refresh_status(kernel, status);
-    expect(provider.visible.empty() &&
-               has_failed_panel(overlay_service, "main", "overlay-retry") &&
+    expect(provider.visible.empty() && has_failed_panel(overlay_service, "main", "overlay-retry") &&
                engine.next_deadline(repaint) ==
                    std::optional{repaint + daemon::overlay_repaint_interval},
            "a failed repaint starts another demanded-only retry");
@@ -632,65 +601,58 @@ void overlay_retry_lifecycle() {
     profile.panels.front().style = core::PanelStyle::bar;
     profile.panels.front().bar.hide_when_ready = true;
     stored.profile = profile;
-    if (!expect(platform::write_profile_bundle(stored.path, profile,
-                                               std::nullopt, std::nullopt).ok(),
-                "ready bar profile is stored")) {
+    if (!expect(
+            platform::write_profile_bundle(stored.path, profile, std::nullopt, std::nullopt).ok(),
+            "ready bar profile is stored")) {
       kernel.quiesce();
       return;
     }
     const auto before_hidden = provider.shows;
     diagnostics.clear();
-    engine.refresh(std::span{&stored, 1}, true, route, kernel, status,
-                   diagnostics);
+    engine.refresh(std::span{&stored, 1}, true, route, kernel, status, diagnostics);
     const auto hidden_at = core::MonotonicClock::now();
     (void)engine.render(hidden_at);
     engine.refresh_status(kernel, status);
     row = overlay_row(status);
-    expect(provider.shows == before_hidden && provider.visible.empty() &&
-               row != nullptr && row->diagnostics.empty() &&
-               !engine.next_deadline(hidden_at),
+    expect(provider.shows == before_hidden && provider.visible.empty() && row != nullptr &&
+               row->diagnostics.empty() && !engine.next_deadline(hidden_at),
            "intentional hide cancels a failed show without fault or deadline");
 
     profile.panels.front().style = core::PanelStyle::card;
     stored.profile = profile;
-    if (!expect(platform::write_profile_bundle(stored.path, profile,
-                                               std::nullopt, std::nullopt).ok(),
-                "demanded card profile is restored")) {
+    if (!expect(
+            platform::write_profile_bundle(stored.path, profile, std::nullopt, std::nullopt).ok(),
+            "demanded card profile is restored")) {
       kernel.quiesce();
       return;
     }
     diagnostics.clear();
-    engine.refresh(std::span{&stored, 1}, true, route, kernel, status,
-                   diagnostics);
+    engine.refresh(std::span{&stored, 1}, true, route, kernel, status, diagnostics);
     provider.fail_show = true;
     (void)engine.render(core::MonotonicClock::now());
     expect(has_failed_panel(overlay_service, "main", "overlay-retry"),
            "restored demanded card arms a new failure retry");
     profile.enabled = false;
     stored.profile = profile;
-    if (!expect(platform::write_profile_bundle(stored.path, profile,
-                                               std::nullopt, std::nullopt).ok(),
-                "disabled profile is stored")) {
+    if (!expect(
+            platform::write_profile_bundle(stored.path, profile, std::nullopt, std::nullopt).ok(),
+            "disabled profile is stored")) {
       kernel.quiesce();
       return;
     }
     diagnostics.clear();
-    engine.refresh(std::span{&stored, 1}, true, route, kernel, status,
-                   diagnostics);
-    expect(engine.session_count() == 0 && !engine.next_deadline(
-               core::MonotonicClock::now()),
+    engine.refresh(std::span{&stored, 1}, true, route, kernel, status, diagnostics);
+    expect(engine.session_count() == 0 && !engine.next_deadline(core::MonotonicClock::now()),
            "profile removal disarms the failed overlay target");
     kernel.quiesce();
-    (void)engine.render(core::MonotonicClock::now() +
-                        std::chrono::seconds{10});
-    expect(!engine.next_deadline(core::MonotonicClock::now()) &&
-               provider.visible.empty(),
+    (void)engine.render(core::MonotonicClock::now() + std::chrono::seconds{10});
+    expect(!engine.next_deadline(core::MonotonicClock::now()) && provider.visible.empty(),
            "quiescence leaves no retry deadline or overlay resurrection");
   }
 
   {
-    auto [stored, written] = make_stored(overlay_retry_profile("overlay-swap"),
-                                         "overlay-swap.json");
+    auto [stored, written] =
+        make_stored(overlay_retry_profile("overlay-swap"), "overlay-swap.json");
     if (!expect(written, "backend-swap profile is stored")) return;
     FakeDisplay first;
     FakeDisplay second;
@@ -703,18 +665,15 @@ void overlay_retry_lifecycle() {
     daemon::LinuxStatusSnapshot status;
     add_status(status);
     std::vector<std::string> diagnostics;
-    engine.refresh(std::span{&stored, 1}, true, first_route, kernel, status,
-                   diagnostics);
+    engine.refresh(std::span{&stored, 1}, true, first_route, kernel, status, diagnostics);
     first.fail_show = true;
     const auto now = core::MonotonicClock::now();
     (void)engine.render(now);
     engine.refresh_status(kernel, status);
-    expect(engine.next_deadline(now) ==
-               std::optional{now + daemon::overlay_repaint_interval},
+    expect(engine.next_deadline(now) == std::optional{now + daemon::overlay_repaint_interval},
            "first backend holds a failed-show retry");
     diagnostics.clear();
-    engine.refresh(std::span{&stored, 1}, false, second_route, kernel, status,
-                   diagnostics);
+    engine.refresh(std::span{&stored, 1}, false, second_route, kernel, status, diagnostics);
     (void)engine.render(now);
     engine.refresh_status(kernel, status);
     const auto *row = overlay_row(status);
@@ -743,8 +702,7 @@ void overlay_retry_lifecycle() {
     second_panel.id = "secondary";
     second_panel.name = "Secondary";
     profile.panels.push_back(second_panel);
-    auto [stored, written] = make_stored(std::move(profile),
-                                         "overlay-multi.json");
+    auto [stored, written] = make_stored(std::move(profile), "overlay-multi.json");
     if (!expect(written, "multi-panel profile is stored")) return;
     FakeDisplay provider;
     provider.scan.windows.push_back(window);
@@ -757,20 +715,18 @@ void overlay_retry_lifecycle() {
     daemon::LinuxStatusSnapshot status;
     add_status(status);
     std::vector<std::string> diagnostics;
-    engine.refresh(std::span{&stored, 1}, true, route, kernel, status,
-                   diagnostics);
+    engine.refresh(std::span{&stored, 1}, true, route, kernel, status, diagnostics);
     const auto now = core::MonotonicClock::now();
     (void)engine.render(now);
     engine.refresh_status(kernel, status);
-    auto *service = engine.runtime_services()[static_cast<std::size_t>(
-        runtime::Capability::overlay)];
+    auto *service =
+        engine.runtime_services()[static_cast<std::size_t>(runtime::Capability::overlay)];
     auto &overlay_service = static_cast<daemon::OverlayService &>(*service);
     const auto *row = overlay_row(status);
     expect(provider.shows == 2 && provider.visible.size() == 1 &&
                provider.visible.begin()->second == "secondary",
            "a healthy panel shows while the other demanded panel fails");
-    expect(row != nullptr &&
-               row->availability == runtime::CapabilityAvailability::degraded &&
+    expect(row != nullptr && row->availability == runtime::CapabilityAvailability::degraded &&
                !row->diagnostics.empty() &&
                has_failed_panel(overlay_service, "main", "overlay-multi"),
            "a healthy show cannot clear another panel's retry diagnostic");
@@ -817,11 +773,17 @@ public:
   bool input_available() const noexcept override { return available; }
   bool open_input(std::string &error) override {
     ++opens;
-    if (!open_ok) { error = "input: " + std::string(name_) + " failed"; return false; }
+    if (!open_ok) {
+      error = "input: " + std::string(name_) + " failed";
+      return false;
+    }
     opened = true;
     return true;
   }
-  void close_input() noexcept override { if (opened) ++closes; opened = false; }
+  void close_input() noexcept override {
+    if (opened) ++closes;
+    opened = false;
+  }
   bool input_open() const noexcept override { return opened; }
   std::vector<std::string> input_unavailable(daemon::InputDeviceNeeds) const override {
     return fault.empty() ? missing : std::vector<std::string>{fault};
@@ -839,6 +801,7 @@ public:
     return result;
   }
   std::string_view input_fault() const noexcept override { return fault; }
+
 private:
   std::string_view name_;
 };
@@ -848,14 +811,15 @@ void passive_service_contracts() {
   layerc::test::ScopedEnvironment config("XDG_CONFIG_HOME", temp.path() / "config");
   layerc::test::ScopedEnvironment data("XDG_DATA_HOME", temp.path() / "data");
   const auto roots = platform::profile_store_roots();
-  if (!expect(platform::ensure_profile_store_roots(roots), "private service fixture roots exist")) return;
+  if (!expect(platform::ensure_profile_store_roots(roots), "private service fixture roots exist"))
+    return;
   core::GameProfile profile;
   profile.id = "service";
   profile.name = "Service";
   profile.game.global = true;
   profile.cooldowns.push_back({.id = "dash", .name = "Dash", .duration = std::chrono::seconds(5)});
-  profile.bindings.push_back({.cooldown_id = "dash",
-      .chord = {{{core::InputDevice::keyboard, 18, 0}}}});
+  profile.bindings.push_back(
+      {.cooldown_id = "dash", .chord = {{{core::InputDevice::keyboard, 18, 0}}}});
   const platform::StoredProfile stored{roots.config_profiles / "service.json", profile};
   platform::WindowScan scan;
   platform::WindowSnapshot window;
@@ -882,7 +846,8 @@ void passive_service_contracts() {
              service.attached() == &first,
          "the first source that opens serves and the fallback stays closed");
   first.missing = {"evdev_no_mouse"};
-  expect(service.unavailable() == first.missing, "the attached source reports its own availability");
+  expect(service.unavailable() == first.missing,
+         "the attached source reports its own availability");
   const auto dispatched = service.poll({});
   expect(first.polls == 1 && second.polls == 0 && dispatched.events == 1 &&
              dispatched.triggered == std::vector<std::string>{"dash"},
@@ -933,15 +898,14 @@ void typed_overlay_item_diagnostics_producer() {
   profile.id = "typed-diag";
   profile.name = "Typed diagnostics";
   profile.game.executable_name = "fixture.exe";
-  profile.cooldowns.push_back({.id = "dash", .name = "Dash",
-                               .duration = std::chrono::seconds(5)});
+  profile.cooldowns.push_back({.id = "dash", .name = "Dash", .duration = std::chrono::seconds(5)});
   core::Panel panel;
   panel.id = "main";
   panel.name = "Main";
   core::OpaqueOverlayItem future;
-  future.value = core::json::Value(core::json::Value::Object{
-      {"id", core::json::Value(std::string("future"))},
-      {"kind", core::json::Value(std::string("hologram"))}});
+  future.value = core::json::Value(
+      core::json::Value::Object{{"id", core::json::Value(std::string("future"))},
+                                {"kind", core::json::Value(std::string("hologram"))}});
   const auto make_item = [](std::string id, core::OverlayItemContent content) {
     core::OverlayItem item;
     item.id = std::move(id);
@@ -949,15 +913,14 @@ void typed_overlay_item_diagnostics_producer() {
     return item;
   };
   panel.items = std::vector<core::OverlayItem>{
-      make_item("cd", core::CooldownItem{"dash"}),
-      make_item("future", future),
+      make_item("cd", core::CooldownItem{"dash"}), make_item("future", future),
       make_item("timer", core::AutomationTimerItem{"undeclared"})};
   profile.panels.push_back(panel);
   core::AutomationProfile automation;
   automation.profile_id = profile.id;
-  automation.variables.push_back(
-      {.id = "count", .type = core::AutomationValueType::integer,
-       .default_value = core::AutomationValue(std::int64_t{0})});
+  automation.variables.push_back({.id = "count",
+                                  .type = core::AutomationValueType::integer,
+                                  .default_value = core::AutomationValue(std::int64_t{0})});
   core::AutomationRule rule;
   rule.id = "count-rule";
   rule.event = core::AutomationEventKind::timer_fired;
@@ -967,13 +930,9 @@ void typed_overlay_item_diagnostics_producer() {
   increment.target = "count";
   increment.value = core::expr::literal(core::AutomationValue(std::int64_t{1}));
   rule.actions.push_back(std::move(increment));
-  automation.automations.push_back(
-      {.id = "diagnostics", .name = "Diagnostics", .rules = {rule}});
-  const platform::StoredProfile stored{roots.config_profiles / "typed-diag.json",
-                                       profile};
-  if (!expect(platform::write_profile_bundle(stored.path, profile, std::nullopt,
-                                             automation)
-                  .ok(),
+  automation.automations.push_back({.id = "diagnostics", .name = "Diagnostics", .rules = {rule}});
+  const platform::StoredProfile stored{roots.config_profiles / "typed-diag.json", profile};
+  if (!expect(platform::write_profile_bundle(stored.path, profile, std::nullopt, automation).ok(),
               "the typed diagnostics fixture and sidecar are stored"))
     return;
   FakeDisplay provider;
@@ -988,32 +947,27 @@ void typed_overlay_item_diagnostics_producer() {
   daemon::DisplayRoute route{.windows = &provider,
                              .monitors = &provider,
                              .overlay = &provider,
-                             .capture = {.native = &provider,
-                                         .native_windows = true},
+                             .capture = {.native = &provider, .native_windows = true},
                              .native_overlay = true,
                              .inputs = {&provider}};
   daemon::SessionEngine engine;
   runtime::DaemonKernel kernel(engine.runtime_services());
   daemon::LinuxStatusSnapshot status;
-  status.capabilities.push_back(
-      {.capability = runtime::Capability::overlay,
-       .availability = runtime::CapabilityAvailability::inactive,
-       .reasons = {},
-       .diagnostics = {}});
+  status.capabilities.push_back({.capability = runtime::Capability::overlay,
+                                 .availability = runtime::CapabilityAvailability::inactive,
+                                 .reasons = {},
+                                 .diagnostics = {}});
   std::vector<std::string> diagnostics;
   engine.refresh(std::span{&stored, 1}, true, route, kernel, status, diagnostics);
   if (!expect(engine.session_count() == 1,
               "a typed profile with an opaque item and an undeclared timer admits"))
     return;
   engine.refresh_status(kernel, status);
-  const auto has_entry = [](const std::vector<std::string> &lines,
-                            const std::string_view text) {
-    return std::ranges::any_of(lines, [&](const std::string &line) {
-      return line.find(text) != std::string::npos;
-    });
+  const auto has_entry = [](const std::vector<std::string> &lines, const std::string_view text) {
+    return std::ranges::any_of(
+        lines, [&](const std::string &line) { return line.find(text) != std::string::npos; });
   };
-  const auto unsupported =
-      "profile typed-diag, panel main, item future: unsupported item kind";
+  const auto unsupported = "profile typed-diag, panel main, item future: unsupported item kind";
   const auto missing = "profile typed-diag, panel main, item timer: missing source";
   expect(has_entry(status.overlay_faults, unsupported) &&
              has_entry(status.overlay_faults, missing) &&
@@ -1027,8 +981,7 @@ void typed_overlay_item_diagnostics_producer() {
   expect(value != nullptr && has_entry(value->overlay_faults, unsupported) &&
              has_entry(value->overlay_faults, missing),
          "the status payload publishes the producer warnings on the wire");
-  const auto overlay_row = std::ranges::find(status.capabilities,
-                                             runtime::Capability::overlay,
+  const auto overlay_row = std::ranges::find(status.capabilities, runtime::Capability::overlay,
                                              &runtime::CapabilityStatus::capability);
   expect(overlay_row != status.capabilities.end() &&
              overlay_row->availability == runtime::CapabilityAvailability::active,
@@ -1048,18 +1001,16 @@ void unpollable_capture_lifecycle() {
   layerc::test::ScopedEnvironment config{"XDG_CONFIG_HOME", temp.path() / "config"};
   layerc::test::ScopedEnvironment data{"XDG_DATA_HOME", temp.path() / "data"};
   const auto roots = platform::profile_store_roots();
-  if (!expect(config.applied() && data.applied() &&
-                  platform::ensure_profile_store_roots(roots),
+  if (!expect(config.applied() && data.applied() && platform::ensure_profile_store_roots(roots),
               "private capture fixture roots exist"))
     return;
   core::GameProfile profile;
   profile.id = "capture";
   profile.name = "Capture";
   profile.game.executable_name = "fixture.exe";
-  profile.cooldowns.push_back({.id = "dash", .name = "Dash",
-                               .duration = std::chrono::seconds(5)});
-  profile.bindings.push_back({.cooldown_id = "dash",
-                              .chord = {{{core::InputDevice::keyboard, 18, 0}}}});
+  profile.cooldowns.push_back({.id = "dash", .name = "Dash", .duration = std::chrono::seconds(5)});
+  profile.bindings.push_back(
+      {.cooldown_id = "dash", .chord = {{{core::InputDevice::keyboard, 18, 0}}}});
   core::VisualProfile visual;
   visual.profile_id = profile.id;
   visual.sample_rate_hz = 10;
@@ -1067,12 +1018,9 @@ void unpollable_capture_lifecycle() {
   ready.id = "ready";
   ready.name = "Ready";
   visual.observations.push_back(ready);
-  visual.triggers.push_back({.cooldown_id = "dash",
-                             .observation_id = "ready",
-                             .keep_input = true});
+  visual.triggers.push_back({.cooldown_id = "dash", .observation_id = "ready", .keep_input = true});
   // No panel and no timer: visual sampling is the only deadline source here.
-  const platform::StoredProfile stored{roots.config_profiles / "capture.json",
-                                       profile};
+  const platform::StoredProfile stored{roots.config_profiles / "capture.json", profile};
   if (!expect(platform::write_profile_bundle(stored.path, profile, visual).ok(),
               "the capture fixture and its visual sidecar are stored"))
     return;
@@ -1088,8 +1036,7 @@ void unpollable_capture_lifecycle() {
   provider.scan.active = 9;
   daemon::DisplayRoute route{.windows = &provider,
                              .monitors = &provider,
-                             .capture = {.native = &provider,
-                                         .native_windows = true},
+                             .capture = {.native = &provider, .native_windows = true},
                              .inputs = {&provider}};
   daemon::SessionEngine engine;
   runtime::DaemonKernel kernel(engine.runtime_services());
@@ -1112,8 +1059,7 @@ void unpollable_capture_lifecycle() {
   const auto now = core::MonotonicClock::now();
   const auto unpollable = engine.next_deadline(now);
   expect(provider.captures == 0 && engine.session_count() == 1 &&
-             std::ranges::find(diagnostics, xwayland_reason) !=
-                 diagnostics.end() &&
+             std::ranges::find(diagnostics, xwayland_reason) != diagnostics.end() &&
              (!unpollable.has_value() || *unpollable > now),
          "an XWayland window without X11 capture reports its reason and "
          "contributes no sampling deadline");
@@ -1129,13 +1075,11 @@ void unpollable_capture_lifecycle() {
   auto routed = route;
   routed.capture.x11 = &x11_factory;
   diagnostics.clear();
-  engine.refresh(std::span{&stored, 1}, false, routed, kernel, status,
-                 diagnostics);
+  engine.refresh(std::span{&stored, 1}, false, routed, kernel, status, diagnostics);
   const auto captured = engine.next_deadline(now);
 
   expect(x11_factory.captures == 1 &&
-             std::ranges::find(diagnostics, xwayland_reason) ==
-                 diagnostics.end() &&
+             std::ranges::find(diagnostics, xwayland_reason) == diagnostics.end() &&
              captured.has_value(),
          "a provider transition creates the missing capture and restores the "
          "visual deadline");
@@ -1148,19 +1092,17 @@ void unpollable_capture_lifecycle() {
   // the deadline property holds for it too.
   FakeDisplay refusing;
   refusing.refuse_capture = true;
-  const daemon::DisplayRoute refusing_route{.windows = &provider,
-                                           .monitors = &provider,
-                                           .capture = {.native = &refusing,
-                                                       .native_windows = true},
-                                           .inputs = {&provider}};
+  const daemon::DisplayRoute refusing_route{
+      .windows = &provider,
+      .monitors = &provider,
+      .capture = {.native = &refusing, .native_windows = true},
+      .inputs = {&provider}};
   std::vector<std::string> refused_diagnostics;
-  engine.refresh(std::span{&stored, 1}, false, refusing_route, kernel, status,
-                 refused_diagnostics);
+  engine.refresh(std::span{&stored, 1}, false, refusing_route, kernel, status, refused_diagnostics);
   const auto refused_deadline = engine.next_deadline(now);
   expect(refusing.captures != 0 &&
-             std::ranges::find(
-                 refused_diagnostics,
-                 "visual visual: capture could not be created for window 9") !=
+             std::ranges::find(refused_diagnostics,
+                               "visual visual: capture could not be created for window 9") !=
                  refused_diagnostics.end() &&
              (!refused_deadline.has_value() || *refused_deadline > now),
          "a refused capture reports its reason and arms no sampling deadline");

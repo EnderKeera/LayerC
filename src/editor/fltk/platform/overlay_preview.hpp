@@ -42,7 +42,6 @@ struct OverlayPreviewPaint {
 };
 
 [[nodiscard]] OverlayPreviewPaint
-overlay_preview_paint(const core::Panel &panel,
-                      const std::vector<core::ItemPresentation> &items);
+overlay_preview_paint(const core::Panel &panel, const std::vector<core::ItemPresentation> &items);
 
 } // namespace layerc::editor

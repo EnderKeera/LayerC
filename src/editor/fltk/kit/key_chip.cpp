@@ -40,7 +40,8 @@ int measure_key_chip(const std::span<const KeyChip> keys) {
 
 void paint_key_chip(const int x, const int y, const std::span<const KeyChip> keys) {
   const auto tokens = current_editor_tokens();
-  const auto text = editor_style_contrast_palette() ? control_ink(EditorRole::button).text : tokens.text;
+  const auto text =
+      editor_style_contrast_palette() ? control_ink(EditorRole::button).text : tokens.text;
   const int height = metric(Metric::key_chip);
   layout_key_chips(keys, [&](const int left, const int width, const char *label, const int length,
                              const int padding, const bool chip) {

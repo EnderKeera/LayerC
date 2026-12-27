@@ -21,8 +21,7 @@ int main() {
   const int screen = DefaultScreen(display);
   const Window root = RootWindow(display, screen);
   const Window window = XCreateSimpleWindow(
-      display, root, 40, 60, 400, 300, 0, BlackPixel(display, screen),
-      BlackPixel(display, screen));
+      display, root, 40, 60, 400, 300, 0, BlackPixel(display, screen), BlackPixel(display, screen));
   XStoreName(display, window, "LayerC Automation Fixture");
   XSelectInput(display, window, ExposureMask | StructureNotifyMask);
   XMapWindow(display, window);

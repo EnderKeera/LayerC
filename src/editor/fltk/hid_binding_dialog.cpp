@@ -30,16 +30,13 @@ namespace {
 // Windows reports one plugged device several times.
 constexpr auto device_refresh_delay = std::chrono::milliseconds(250);
 
-constexpr char system_warning[] =
-    "Keyboard and mouse devices require the advanced "
-    "opt-in and are not listed.";
-constexpr char replace_warning[] =
-    "Replacing only changes the machine-local slot; "
-    "the profile binding still has to validate.";
+constexpr char system_warning[] = "Keyboard and mouse devices require the advanced "
+                                  "opt-in and are not listed.";
+constexpr char replace_warning[] = "Replacing only changes the machine-local slot; "
+                                   "the profile binding still has to validate.";
 // The reserved status band holds the longest refusal the fields produce, so
 // a refusal never grows the dialog around the action row.
-constexpr char status_probe[] =
-    "Axis threshold must be a whole percent from 0 to 100.";
+constexpr char status_probe[] = "Axis threshold must be a whole percent from 0 to 100.";
 
 [[nodiscard]] int longest_word(const char *text) {
   int widest{};
@@ -67,16 +64,12 @@ class HidBindingDialog final : public kit::DialogWindow {
   public:
     Content(HidBindingCapture &capture, const AcceptHidBinding &accept,
             const HidBindingAnnouncement &announce)
-        : Fl_Group(0, 0, 0, 0), capture_(capture), accept_(accept),
-          announce_(announce) {
+        : Fl_Group(0, 0, 0, 0), capture_(capture), accept_(accept), announce_(announce) {
       const int control = kit::metric(kit::Metric::control_height);
-      include_system_ = new kit::CheckBox(
-          0, 0, 0, control, "Include keyboard and mouse devices (advanced)");
+      include_system_ =
+          new kit::CheckBox(0, 0, 0, control, "Include keyboard and mouse devices (advanced)");
       include_system_->callback(
-          [](Fl_Widget *, void *self) {
-            static_cast<Content *>(self)->scan(true);
-          },
-          this);
+          [](Fl_Widget *, void *self) { static_cast<Content *>(self)->scan(true); }, this);
       system_note_ = new kit::WrappedText(0, 0, 0, 0, system_warning);
       system_note_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
       include_system_->tooltip(system_warning);
@@ -87,22 +80,13 @@ class HidBindingDialog final : public kit::DialogWindow {
       // FLTK format sequences.
       devices_->format_char(0);
       devices_->callback(
-          [](Fl_Widget *, void *self) {
-            static_cast<Content *>(self)->select_device();
-          },
-          this);
+          [](Fl_Widget *, void *self) { static_cast<Content *>(self)->select_device(); }, this);
       refresh_ = new Fl_Button(0, 0, 0, control, "Refresh devices");
-      refresh_->callback(
-          [](Fl_Widget *, void *self) {
-            static_cast<Content *>(self)->scan(true);
-          },
-          this);
+      refresh_->callback([](Fl_Widget *, void *self) { static_cast<Content *>(self)->scan(true); },
+                         this);
       listen_ = new Fl_Button(0, 0, 0, control, "Capture");
-      listen_->callback(
-          [](Fl_Widget *, void *self) {
-            static_cast<Content *>(self)->listen();
-          },
-          this);
+      listen_->callback([](Fl_Widget *, void *self) { static_cast<Content *>(self)->listen(); },
+                        this);
       status_mark_ = new EditorStatusMark(0, 0, 0, 0);
       status_ = new kit::WrappedText(0, 0, 0, 0);
       status_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
@@ -114,8 +98,7 @@ class HidBindingDialog final : public kit::DialogWindow {
       threshold_->align(FL_ALIGN_TOP_LEFT);
       hysteresis_ = new EditorField<Fl_Input>(0, 0, 0, control, "Axis hysteresis (%)");
       hysteresis_->align(FL_ALIGN_TOP_LEFT);
-      replace_ = new kit::CheckBox(
-          0, 0, 0, control, "Allow replacing another device in this slot");
+      replace_ = new kit::CheckBox(0, 0, 0, control, "Allow replacing another device in this slot");
       replace_->tooltip(replace_warning);
       replace_note_ = new kit::WrappedText(0, 0, 0, 0, replace_warning);
       replace_note_->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
@@ -143,10 +126,10 @@ class HidBindingDialog final : public kit::DialogWindow {
       widest = std::max(widest, longest_word(status_probe));
       widest = std::max(widest, kit::scaled(200));
       widest = std::max(widest, kit::button_width("Refresh devices") + gap +
-                                     kit::button_width("Listening..."));
-      widest = std::max(widest, longest_word("Stable slot (1–32)") +
-                                     longest_word("Axis threshold (%)") +
-                                     longest_word("Axis hysteresis (%)") + 2 * gap);
+                                    kit::button_width("Listening..."));
+      widest =
+          std::max(widest, longest_word("Stable slot (1–32)") + longest_word("Axis threshold (%)") +
+                               longest_word("Axis hysteresis (%)") + 2 * gap);
       return widest;
     }
 
@@ -219,15 +202,14 @@ class HidBindingDialog final : public kit::DialogWindow {
         }
         binding.threshold = static_cast<double>(*threshold) / 100.0;
         // Keep an exactly equal percentage boundary valid after conversion.
-        binding.hysteresis =
-            std::min(static_cast<double>(*hysteresis) / 100.0,
-                     std::min(binding.threshold, 1.0 - binding.threshold));
+        binding.hysteresis = std::min(static_cast<double>(*hysteresis) / 100.0,
+                                      std::min(binding.threshold, 1.0 - binding.threshold));
       }
       binding.allow_system_class =
           include_system_->value() != 0 && core::is_system_keyboard_or_mouse(binding.device);
       if (core::is_system_keyboard_or_mouse(binding.device) && !binding.allow_system_class) {
-        status(StatusKind::failure,
-               "Keyboard and mouse devices require the advanced opt-in.", true);
+        status(StatusKind::failure, "Keyboard and mouse devices require the advanced opt-in.",
+               true);
         include_system_->take_focus();
         return;
       }
@@ -241,9 +223,8 @@ class HidBindingDialog final : public kit::DialogWindow {
     }
 
     [[nodiscard]] bool axis() const noexcept {
-      return control_ &&
-             (control_->activation == core::HidActivationMode::axis_positive ||
-              control_->activation == core::HidActivationMode::axis_negative);
+      return control_ && (control_->activation == core::HidActivationMode::axis_positive ||
+                          control_->activation == core::HidActivationMode::axis_negative);
     }
 
     Fl_Button *apply_{};
@@ -283,8 +264,9 @@ class HidBindingDialog final : public kit::DialogWindow {
       update_controls();
       if (selected && rows.selected) return;
       prompt(!selected ? "Choose a device and press Capture."
-             : captured ? "The captured device was disconnected. Capture again."
-                        : "The selected device was disconnected. Choose a device and press Capture.",
+             : captured
+                 ? "The captured device was disconnected. Capture again."
+                 : "The selected device was disconnected. Choose a device and press Capture.",
              true);
     }
 
@@ -311,15 +293,14 @@ class HidBindingDialog final : public kit::DialogWindow {
         if (!listening_ && devices_stale_) devices_changed();
         if (axis()) {
           threshold_->value(
-              std::to_string(static_cast<int>(std::lround(control_->threshold * 100.0)))
-                  .c_str());
+              std::to_string(static_cast<int>(std::lround(control_->threshold * 100.0))).c_str());
           hysteresis_->value(
-              std::to_string(static_cast<int>(std::lround(control_->hysteresis * 100.0)))
-                  .c_str());
+              std::to_string(static_cast<int>(std::lround(control_->hysteresis * 100.0))).c_str());
         }
         update_controls();
-        const auto kind = control_ ? StatusKind::success
-                                   : listening_ ? StatusKind::information : StatusKind::warning;
+        const auto kind = control_     ? StatusKind::success
+                          : listening_ ? StatusKind::information
+                                       : StatusKind::warning;
         status(kind, update.text, true);
       });
       starting_ = false;
@@ -344,7 +325,7 @@ class HidBindingDialog final : public kit::DialogWindow {
       };
       listen_->label(listening_ ? "Listening..." : "Capture");
       set_active(*listen_, can_capture);
-      accessibility::set_tooltip(*listen_, can_capture ? ""
+      accessibility::set_tooltip(*listen_, can_capture  ? ""
                                            : listening_ ? "Waiting for one control; cancel to stop."
                                                         : "Capture a control first.");
       set_active(*slot_, control_.has_value());
@@ -375,7 +356,8 @@ class HidBindingDialog final : public kit::DialogWindow {
       fl_font(FL_HELVETICA, kit::body());
       const int line = fl_height(), caption = kit::caption_height();
       if (apply)
-        for (Fl_Widget *field : std::initializer_list<Fl_Widget *>{devices_, slot_, threshold_, hysteresis_})
+        for (Fl_Widget *field :
+             std::initializer_list<Fl_Widget *>{devices_, slot_, threshold_, hysteresis_})
           kit::caption_above(*field);
       const int gap = kit::metric(kit::Metric::gap_dialog);
       const int control = kit::metric(kit::Metric::control_height);
@@ -400,8 +382,8 @@ class HidBindingDialog final : public kit::DialogWindow {
       put(listen_, x + refresh_w + gap, cy, kit::button_width(listen_label), control);
       cy += control + gap;
       const int status_w = w - indent;
-      const int status_h = std::max(glyph, std::max(2 * line,
-                                       kit::wrapped_height(status_probe, status_w)));
+      const int status_h =
+          std::max(glyph, std::max(2 * line, kit::wrapped_height(status_probe, status_w)));
       put(status_mark_, x, cy, glyph, status_h);
       put(status_, x + indent, cy, status_w, status_h);
       cy += status_h + gap;
@@ -463,17 +445,11 @@ public:
     dialog_actions(*save_, *cancel);
     accessibility::describe_with(*save_, content_->status_line());
     save_->callback(
-        [](Fl_Widget *, void *self) {
-          static_cast<HidBindingDialog *>(self)->content_->apply();
-        },
+        [](Fl_Widget *, void *self) { static_cast<HidBindingDialog *>(self)->content_->apply(); },
         this);
     cancel->callback([](Fl_Widget *widget, void *) { widget->window()->hide(); });
     content_->apply_ = save_;
-    callback(
-        [](Fl_Widget *, void *self) {
-          static_cast<HidBindingDialog *>(self)->hide();
-        },
-        this);
+    callback([](Fl_Widget *, void *self) { static_cast<HidBindingDialog *>(self)->hide(); }, this);
     end();
     set_modal();
     if (owner != nullptr) {

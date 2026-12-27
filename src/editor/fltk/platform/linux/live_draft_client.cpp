@@ -12,20 +12,21 @@ namespace layerc::editor {
 namespace core = layerc::core;
 namespace {
 LiveDraftUpdate exchange(const core::LiveDraftRequest &request) {
-  const auto call = platform::control_call(
-      platform::ControlCommand::draft, core::serialize_live_draft_request(request),
-      std::chrono::milliseconds(300));
+  const auto call = platform::control_call(platform::ControlCommand::draft,
+                                           core::serialize_live_draft_request(request),
+                                           std::chrono::milliseconds(300));
   if (!call.ok) return {.reply = std::nullopt, .error = call.error};
   auto reply = call.payload ? core::parse_live_draft_reply(*call.payload) : std::nullopt;
   const bool state_ok = reply && (request.operation == core::LiveDraftOperation::end
-      ? reply->state == core::LiveDraftState::ended
-      : request.operation == core::LiveDraftOperation::renew
-          ? reply->state == core::LiveDraftState::renewed
-          : reply->state == core::LiveDraftState::applied ||
-            reply->state == core::LiveDraftState::duplicate);
-  if (!state_ok || (request.operation != core::LiveDraftOperation::end &&
-                    reply->revision != request.revision))
-    return {.reply = std::nullopt, .error = "LayerD returned an invalid live draft acknowledgement"};
+                                      ? reply->state == core::LiveDraftState::ended
+                                  : request.operation == core::LiveDraftOperation::renew
+                                      ? reply->state == core::LiveDraftState::renewed
+                                      : reply->state == core::LiveDraftState::applied ||
+                                            reply->state == core::LiveDraftState::duplicate);
+  if (!state_ok ||
+      (request.operation != core::LiveDraftOperation::end && reply->revision != request.revision))
+    return {.reply = std::nullopt,
+            .error = "LayerD returned an invalid live draft acknowledgement"};
   return {.reply = std::move(reply), .error = {}};
 }
 
@@ -33,7 +34,9 @@ LiveDraftUpdate exchange(const core::LiveDraftRequest &request) {
 struct EventFd {
   int fd{::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)};
   EventFd() = default;
-  ~EventFd() { if (fd >= 0) ::close(fd); }
+  ~EventFd() {
+    if (fd >= 0) ::close(fd);
+  }
   EventFd(const EventFd &) = delete;
   EventFd &operator=(const EventFd &) = delete;
 };
@@ -57,8 +60,10 @@ struct LiveDraftClient::Impl {
   LeaseWorker worker;
 
   Impl() {
-    if (notify.fd < 0) worker.stop();
-    else worker.start([this] { run(); });
+    if (notify.fd < 0)
+      worker.stop();
+    else
+      worker.start([this] { run(); });
   }
   ~Impl() = default;
   void signal() const noexcept {
@@ -84,13 +89,12 @@ struct LiveDraftClient::Impl {
       for (;;) {
         std::optional<Publish> next;
         bool end_now = false;
-        if (!worker.wait(
-                [&] { return pending.has_value() || end_requested; },
-                leased ? std::optional<core::TimePoint>{renew_at} : std::nullopt,
-                [&] {
-                  next = std::exchange(pending, std::nullopt);
-                  end_now = std::exchange(end_requested, false);
-                }))
+        if (!worker.wait([&] { return pending.has_value() || end_requested; },
+                         leased ? std::optional<core::TimePoint>{renew_at} : std::nullopt,
+                         [&] {
+                           next = std::exchange(pending, std::nullopt);
+                           end_now = std::exchange(end_requested, false);
+                         }))
           break;
         // One daemon draft at a time: end the old lease before another
         // profile's publish, and before any publish after end().
@@ -124,9 +128,8 @@ struct LiveDraftClient::Impl {
       }
       end_lease();
     } catch (...) {
-      (void)worker.submit([&] {
-        update = LiveDraftUpdate{std::nullopt, "Live draft client failed", submitted};
-      });
+      (void)worker.submit(
+          [&] { update = LiveDraftUpdate{std::nullopt, "Live draft client failed", submitted}; });
       signal();
     }
   }

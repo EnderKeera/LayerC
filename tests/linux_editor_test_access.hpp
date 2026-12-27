@@ -41,22 +41,16 @@ struct EditorAppTestAccess {
     return app.timer_fault_announcements_;
   }
 
-  static unsigned status_announcements(const EditorApp &app) {
-    return app.status_announcements_;
-  }
+  static unsigned status_announcements(const EditorApp &app) { return app.status_announcements_; }
 
   // Autosave timing seam.
   static EditorApp with_timer_scheduler(SteadyTimeout::Now now,
                                         SteadyTimeout::Scheduler scheduler) {
     return EditorApp(now, scheduler);
   }
-  static bool autosave_pending(const EditorApp &app) {
-    return app.autosave_timer_.pending();
-  }
+  static bool autosave_pending(const EditorApp &app) { return app.autosave_timer_.pending(); }
   static bool autosave_owed(const EditorApp &app) { return app.autosave_timer_.owed(); }
-  static std::uint64_t live_sequence(const EditorApp &app) {
-    return app.live_draft_sequence_;
-  }
+  static std::uint64_t live_sequence(const EditorApp &app) { return app.live_draft_sequence_; }
   // The status strip and the notices above it.
   static StatusPane &status_pane(EditorApp &app) { return *app.status_pane_; }
   static Fl_Multiline_Output *status(EditorApp &app) {
@@ -106,9 +100,7 @@ struct EditorAppTestAccess {
   static Fl_Input *profile_id(EditorApp &app) {
     return app.profile_page_ ? app.profile_page_->profile_id() : nullptr;
   }
-  static Fl_Button *browse_application(EditorApp &app) {
-    return app.profile_page_->browse_;
-  }
+  static Fl_Button *browse_application(EditorApp &app) { return app.profile_page_->browse_; }
   static void set_application_chooser(EditorApp &app,
                                       std::function<std::optional<std::string>()> choose) {
     app.profile_page_->choose_application_ = std::move(choose);
@@ -116,7 +108,9 @@ struct EditorAppTestAccess {
 
   // The Cooldowns tab.
   static Fl_Button *remove_cooldown(EditorApp &app) { return app.cooldown_page_->remove_; }
-  static Fl_Box *remove_cooldown_reason(EditorApp &app) { return app.cooldown_page_->remove_reason_; }
+  static Fl_Box *remove_cooldown_reason(EditorApp &app) {
+    return app.cooldown_page_->remove_reason_;
+  }
   static ContextBrowser *cooldowns(EditorApp &app) {
     return app.cooldown_page_ ? app.cooldown_page_->list() : nullptr;
   }
@@ -163,7 +157,6 @@ struct EditorAppTestAccess {
   static Fl_Choice *mouse_button(EditorApp &app) {
     return app.binding_page_ ? app.binding_page_->mouse_choice() : nullptr;
   }
-
 
   // The Panels tab.
   static ContextBrowser *panels(EditorApp &app) {
@@ -244,11 +237,11 @@ struct EditorAppTestAccess {
   }
   static bool pending(const EditorApp &app) { return app.pending_fields(); }
   static void position_on(EditorApp &app, const TaskCandidate &task) { app.position_on(task); }
-  static void end_placement(EditorApp &app) {
-    app.end_placement(StatusKind::information, "");
-  }
+  static void end_placement(EditorApp &app) { app.end_placement(StatusKind::information, ""); }
   static void on_window_ready(EditorApp &app) { app.on_window_ready(); }
-  static void acknowledge_direct_drag_notice(EditorApp &app) { app.direct_drag_notice_shown_ = true; }
+  static void acknowledge_direct_drag_notice(EditorApp &app) {
+    app.direct_drag_notice_shown_ = true;
+  }
   static void set_direct_drag_confirmation(EditorApp &app, std::function<int()> confirm) {
     app.confirm_direct_drag_for_test_ = std::move(confirm);
   }
@@ -287,9 +280,15 @@ struct EditorAppTestAccess {
   static EditorWindow &window(EditorApp &app) { return app.window; }
   static Fl_Scroll *content(EditorApp &app) { return app.content; }
   static Fl_Hold_Browser *profiles(EditorApp &app) { return app.profiles; }
-  static Fl_Group *cooldown_tab(EditorApp &app) { return app.cooldown_page_ ? app.cooldown_page_->group() : nullptr; }
-  static Fl_Group *binding_tab(EditorApp &app) { return app.binding_page_ ? app.binding_page_->group() : nullptr; }
-  static Fl_Group *panel_tab(EditorApp &app) { return app.panel_page_ ? app.panel_page_->group() : nullptr; }
+  static Fl_Group *cooldown_tab(EditorApp &app) {
+    return app.cooldown_page_ ? app.cooldown_page_->group() : nullptr;
+  }
+  static Fl_Group *binding_tab(EditorApp &app) {
+    return app.binding_page_ ? app.binding_page_->group() : nullptr;
+  }
+  static Fl_Group *panel_tab(EditorApp &app) {
+    return app.panel_page_ ? app.panel_page_->group() : nullptr;
+  }
   // Exercise the same advanced-view command as the keyboard. Never force
   // hidden groups visible: a missing navigation path must fail the test.
   static void show_page(EditorApp &app, Fl_Group *group) {

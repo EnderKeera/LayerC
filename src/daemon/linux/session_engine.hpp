@@ -38,8 +38,7 @@ public:
   SessionEngine(const SessionEngine &) = delete;
   SessionEngine &operator=(const SessionEngine &) = delete;
 
-  [[nodiscard]] layerc::runtime::RuntimeServiceRegistry
-  runtime_services() noexcept;
+  [[nodiscard]] layerc::runtime::RuntimeServiceRegistry runtime_services() noexcept;
   // Closes every borrowed passive source; used before the owner reconfigures one.
   void release_input() noexcept;
   [[nodiscard]] InputDeviceNeeds input_needs() const;
@@ -47,21 +46,18 @@ public:
   [[nodiscard]] DisplayDispatch poll_input(std::span<const int> ready);
   void refresh(std::span<const layerc::platform::StoredProfile> profiles,
                bool configuration_changed, const DisplayRoute &route,
-               layerc::runtime::DaemonKernel &kernel,
-               LinuxStatusSnapshot &status,
+               layerc::runtime::DaemonKernel &kernel, LinuxStatusSnapshot &status,
                std::vector<std::string> &diagnostics);
   void refresh_status(const layerc::runtime::DaemonKernel &kernel,
                       LinuxStatusSnapshot &status) const;
-  void feed_input(std::span<const layerc::core::InputEvent> events,
-                  DisplayDispatch &result);
+  void feed_input(std::span<const layerc::core::InputEvent> events, DisplayDispatch &result);
   // True when a completed retired checkpoint changes automation demand.
   [[nodiscard]] bool render(layerc::core::TimePoint now);
   void stop_sessions(layerc::core::TimePoint now);
   [[nodiscard]] std::optional<layerc::core::TimePoint>
   next_deadline(layerc::core::TimePoint now) const;
   [[nodiscard]] std::size_t session_count() const noexcept;
-  [[nodiscard]] std::vector<layerc::runtime::SessionDiagnostics>
-  session_diagnostics() const;
+  [[nodiscard]] std::vector<layerc::runtime::SessionDiagnostics> session_diagnostics() const;
   [[nodiscard]] TraceControlResult trace_request(const layerc::core::TraceControlRequest &request);
 
 private:

@@ -18,13 +18,10 @@ public:
 
   void set_frame(std::shared_ptr<const layerc::capture::CaptureFrame> frame);
   void clear_frame();
-  [[nodiscard]] const std::shared_ptr<const layerc::capture::CaptureFrame> &
-  frame() const noexcept {
+  [[nodiscard]] const std::shared_ptr<const layerc::capture::CaptureFrame> &frame() const noexcept {
     return frame_;
   }
-  [[nodiscard]] const std::vector<std::uint32_t> &pixels() const noexcept {
-    return pixels_;
-  }
+  [[nodiscard]] const std::vector<std::uint32_t> &pixels() const noexcept { return pixels_; }
 
   [[nodiscard]] RECT image_rect(std::uint32_t source_width = 0,
                                 std::uint32_t source_height = 0) const;
@@ -52,13 +49,11 @@ public:
   [[nodiscard]] bool changed() const noexcept { return changed_; }
   [[nodiscard]] bool brush_opaque() const noexcept { return brush_opaque_; }
   void set_brush_opaque(bool opaque) noexcept { brush_opaque_ = opaque; }
-  [[nodiscard]] const std::vector<std::uint32_t> &pixels() const noexcept {
-    return pixels_;
-  }
+  [[nodiscard]] const std::vector<std::uint32_t> &pixels() const noexcept { return pixels_; }
 
   void refresh(const layerc::core::TemplateImage &image);
-  [[nodiscard]] bool update(layerc::core::TemplateImage &image, POINT point,
-                            RECT image_bounds, bool opaque);
+  [[nodiscard]] bool update(layerc::core::TemplateImage &image, POINT point, RECT image_bounds,
+                            bool opaque);
 
 private:
   bool editing_{};

@@ -19,16 +19,15 @@ void binding_row_wraps_at_its_floor() {
          "a compact timing column keeps Capture key on the binding row");
   expect(capture_buttons_wrap(287, label, advanced, gap, binding_field_floor),
          "Capture key and HID wrap where they would overlap the binding");
-  expect(!capture_buttons_wrap(label + capture + gap + binding_field_floor,
-                               label, capture, gap, binding_field_floor) &&
-             capture_buttons_wrap(label + capture + gap + binding_field_floor -
-                                      1,
-                                  label, capture, gap, binding_field_floor),
+  expect(!capture_buttons_wrap(label + capture + gap + binding_field_floor, label, capture, gap,
+                               binding_field_floor) &&
+             capture_buttons_wrap(label + capture + gap + binding_field_floor - 1, label, capture,
+                                  gap, binding_field_floor),
          "the row wraps exactly when the binding would drop below its floor");
   for (const int dpi : {96, 144, 192}) {
     const auto scaled = [dpi](const int value) { return value * dpi / 96; };
-    expect(!capture_buttons_wrap(scaled(287), scaled(label), scaled(capture),
-                                 scaled(gap), scaled(binding_field_floor)),
+    expect(!capture_buttons_wrap(scaled(287), scaled(label), scaled(capture), scaled(gap),
+                                 scaled(binding_field_floor)),
            "the binding row decision is independent of DPI scaling");
   }
 }
@@ -55,26 +54,21 @@ void settings_slots_and_cooldown_list() {
                                     margin, left, gap) == slot_min,
                 "the opening grid fits a 125% 1080p desktop without raising the resize floor");
   constexpr int slot = main_slot_width(1280, margin, detail_left, gap);
-  static_assert(slot == 322 &&
-                    detail_left + slot * 3 + gap * 2 <= 1280 - margin &&
+  static_assert(slot == 322 && detail_left + slot * 3 + gap * 2 <= 1280 - margin &&
                     detail_left + slot * 3 + gap * 2 > 1280 - margin - 3,
                 "the three settings slots fill the detail column to the "
                 "margin");
   expect(main_layout_wide(1280, slot, preview_from, slot_min),
          "a 1280 px window shows three slots and the preview corner");
-  expect(!main_layout_wide(preview_from - 1, slot_min, preview_from,
-                           slot_min) &&
-             main_layout_wide(preview_from, slot_min, preview_from,
-                              slot_min) &&
-             !main_layout_wide(preview_from, slot_min - 1, preview_from,
-                               slot_min),
+  expect(!main_layout_wide(preview_from - 1, slot_min, preview_from, slot_min) &&
+             main_layout_wide(preview_from, slot_min, preview_from, slot_min) &&
+             !main_layout_wide(preview_from, slot_min - 1, preview_from, slot_min),
          "a narrow window or a slot below its minimum stacks the slots");
   for (const int dpi : {96, 144, 192}) {
     const auto scaled = [dpi](const int value) { return value * dpi / 96; };
     expect(main_layout_wide(
                scaled(1280),
-               main_slot_width(scaled(1280), scaled(margin),
-                               scaled(detail_left), scaled(gap)),
+               main_slot_width(scaled(1280), scaled(margin), scaled(detail_left), scaled(gap)),
                scaled(preview_from), scaled(slot_min)),
            "the three-slot decision is independent of DPI scaling");
   }

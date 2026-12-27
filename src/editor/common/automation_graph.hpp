@@ -23,32 +23,24 @@ namespace layerc::editor {
 
 // First "<prefix>-<n>" id unused by items, counting up from items.size() + 1.
 template <typename Items>
-[[nodiscard]] std::string numbered_unique_id(const std::string &prefix,
-                                             const Items &items) {
+[[nodiscard]] std::string numbered_unique_id(const std::string &prefix, const Items &items) {
   for (std::size_t suffix = items.size() + 1U;; ++suffix) {
     auto id = prefix + "-" + std::to_string(suffix);
-    if (std::ranges::none_of(items,
-                             [&](const auto &item) { return item.id == id; }))
-      return id;
+    if (std::ranges::none_of(items, [&](const auto &item) { return item.id == id; })) return id;
   }
 }
 
-[[nodiscard]] std::string
-automation_label(const layerc::core::AutomationDefinition &automation);
-[[nodiscard]] std::string_view
-event_label(layerc::core::AutomationEventKind kind) noexcept;
-[[nodiscard]] std::string_view
-action_label(layerc::core::AutomationActionKind kind) noexcept;
+[[nodiscard]] std::string automation_label(const layerc::core::AutomationDefinition &automation);
+[[nodiscard]] std::string_view event_label(layerc::core::AutomationEventKind kind) noexcept;
+[[nodiscard]] std::string_view action_label(layerc::core::AutomationActionKind kind) noexcept;
 
 // Starter presets in menu order (index = AutomationPreset).
 inline constexpr std::array<std::string_view, 4> automation_preset_labels{
-    "Blank", "Input starts a cooldown", "Repeating session timer",
-    "Ready overlay pulse"};
+    "Blank", "Input starts a cooldown", "Repeating session timer", "Ready overlay pulse"};
 // The editor's views and simulator speeds, in menu order.
-inline constexpr std::array<std::string_view, 3> automation_view_labels{
-    "Basic", "Simulator", "Advanced JSON"};
-inline constexpr std::array<std::string_view, 3> simulator_speed_labels{
-    "0.25x", "1x", "4x"};
+inline constexpr std::array<std::string_view, 3> automation_view_labels{"Basic", "Simulator",
+                                                                        "Advanced JSON"};
+inline constexpr std::array<std::string_view, 3> simulator_speed_labels{"0.25x", "1x", "4x"};
 
 enum class AutomationPaletteTarget { rule, action, variable };
 
@@ -62,30 +54,23 @@ struct AutomationPaletteEntry {
 
 // The add palette, in menu order.
 inline constexpr std::array automation_palette{
-    AutomationPaletteEntry{"Event: input pressed",
-                           AutomationPaletteNode::input_rule,
+    AutomationPaletteEntry{"Event: input pressed", AutomationPaletteNode::input_rule,
                            AutomationPaletteTarget::rule, true, false},
-    AutomationPaletteEntry{"Event: timer fired",
-                           AutomationPaletteNode::timer_rule,
+    AutomationPaletteEntry{"Event: timer fired", AutomationPaletteNode::timer_rule,
                            AutomationPaletteTarget::rule, true, false},
-    AutomationPaletteEntry{"Action: trigger cooldown",
-                           AutomationPaletteNode::trigger_action,
+    AutomationPaletteEntry{"Action: trigger cooldown", AutomationPaletteNode::trigger_action,
                            AutomationPaletteTarget::action, true, false},
-    AutomationPaletteEntry{"Action: create timer",
-                           AutomationPaletteNode::timer_action,
+    AutomationPaletteEntry{"Action: create timer", AutomationPaletteNode::timer_action,
                            AutomationPaletteTarget::action, true, false},
-    AutomationPaletteEntry{"Action: overlay visibility",
-                           AutomationPaletteNode::overlay_action,
+    AutomationPaletteEntry{"Action: overlay visibility", AutomationPaletteNode::overlay_action,
                            AutomationPaletteTarget::action, true, true},
-    AutomationPaletteEntry{"Variable: Boolean",
-                           AutomationPaletteNode::flag_variable,
+    AutomationPaletteEntry{"Variable: Boolean", AutomationPaletteNode::flag_variable,
                            AutomationPaletteTarget::variable, false, false},
 };
 
 [[nodiscard]] inline const AutomationPaletteEntry *
 automation_palette_entry(const std::ptrdiff_t index) noexcept {
-  return index < 0 ||
-                 static_cast<std::size_t>(index) >= automation_palette.size()
+  return index < 0 || static_cast<std::size_t>(index) >= automation_palette.size()
              ? nullptr
              : &automation_palette[static_cast<std::size_t>(index)];
 }
@@ -96,8 +81,7 @@ struct AutomationSelection {
   int automation{-1};
   int rule{-1};
   int action{-1};
-  friend bool operator==(const AutomationSelection &,
-                         const AutomationSelection &) = default;
+  friend bool operator==(const AutomationSelection &, const AutomationSelection &) = default;
 };
 
 // One row of the rule/action list; a rule row has action == -1.
@@ -110,21 +94,19 @@ struct AutomationNodeRow {
 automation_node_rows(const layerc::core::AutomationDefinition &automation);
 
 // The selection clamped to what the module contains.
-[[nodiscard]] AutomationSelection
-clamp_selection(const layerc::core::AutomationProfile &graph,
-                AutomationSelection selection);
+[[nodiscard]] AutomationSelection clamp_selection(const layerc::core::AutomationProfile &graph,
+                                                  AutomationSelection selection);
 [[nodiscard]] AutomationSelection
 clamp_selection(const std::optional<layerc::core::AutomationProfile> &graph,
                 AutomationSelection selection);
 
 // Empty when valid, else the validator's description.
-[[nodiscard]] std::string
-validate_automation_graph(const layerc::core::AutomationProfile &graph,
-                          const layerc::core::GameProfile &profile);
+[[nodiscard]] std::string validate_automation_graph(const layerc::core::AutomationProfile &graph,
+                                                    const layerc::core::GameProfile &profile);
 // The one-line state the editors show under the graph.
-[[nodiscard]] std::string automation_validation_summary(
-    const std::optional<layerc::core::AutomationProfile> &graph,
-    const layerc::core::GameProfile &profile);
+[[nodiscard]] std::string
+automation_validation_summary(const std::optional<layerc::core::AutomationProfile> &graph,
+                              const layerc::core::GameProfile &profile);
 
 // The serialized module, or a blank document when there is none.
 [[nodiscard]] std::string
@@ -139,18 +121,16 @@ struct JsonErrorLocation {
   std::size_t line{};
   std::size_t column{};
 };
-[[nodiscard]] JsonErrorLocation
-locate_json_error(std::string_view source,
-                  const layerc::core::AutomationError &error);
+[[nodiscard]] JsonErrorLocation locate_json_error(std::string_view source,
+                                                  const layerc::core::AutomationError &error);
 
 // The reason a preset or palette entry cannot be added now, if any.
 [[nodiscard]] std::optional<std::string>
-preset_unavailable(const layerc::core::GameProfile &profile,
-                   AutomationPreset preset);
-[[nodiscard]] std::optional<std::string> palette_unavailable(
-    const layerc::core::GameProfile &profile,
-    const std::optional<layerc::core::AutomationProfile> &graph,
-    AutomationSelection selection, const AutomationPaletteEntry &entry);
+preset_unavailable(const layerc::core::GameProfile &profile, AutomationPreset preset);
+[[nodiscard]] std::optional<std::string>
+palette_unavailable(const layerc::core::GameProfile &profile,
+                    const std::optional<layerc::core::AutomationProfile> &graph,
+                    AutomationSelection selection, const AutomationPaletteEntry &entry);
 
 // Edits. Each returns the new selection or the refusal text; the module is
 // unchanged when refused.
@@ -162,8 +142,7 @@ add_automation_preset(const layerc::core::GameProfile &profile,
 [[nodiscard]] AutomationEditResult
 add_palette_node(const layerc::core::GameProfile &profile,
                  std::optional<layerc::core::AutomationProfile> &graph,
-                 AutomationSelection selection,
-                 const AutomationPaletteEntry &entry);
+                 AutomationSelection selection, const AutomationPaletteEntry &entry);
 // Removing the last automation (with no variables) removes the module.
 [[nodiscard]] AutomationSelection
 remove_automation(std::optional<layerc::core::AutomationProfile> &graph,
@@ -188,17 +167,13 @@ struct AutomationNodeFields {
   // kept unless the value text is edited.
   bool advanced_value{};
 };
-inline constexpr std::string_view advanced_expression_text =
-    "<Advanced expression>";
+inline constexpr std::string_view advanced_expression_text = "<Advanced expression>";
 [[nodiscard]] AutomationNodeFields
-automation_node_fields(const layerc::core::AutomationProfile &graph,
-                       AutomationSelection selection);
+automation_node_fields(const layerc::core::AutomationProfile &graph, AutomationSelection selection);
 // Applies fields to the selected rule (and action). keep_advanced_value
 // leaves a non-literal value untouched.
 [[nodiscard]] std::optional<std::string>
-apply_automation_node_fields(layerc::core::AutomationProfile &graph,
-                             AutomationSelection selection,
-                             const AutomationNodeFields &fields,
-                             bool keep_advanced_value);
+apply_automation_node_fields(layerc::core::AutomationProfile &graph, AutomationSelection selection,
+                             const AutomationNodeFields &fields, bool keep_advanced_value);
 
 } // namespace layerc::editor

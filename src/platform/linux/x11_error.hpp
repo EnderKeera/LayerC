@@ -17,8 +17,7 @@ public:
   ~X11ErrorTrap();
 
   [[nodiscard]] bool ok() noexcept;
-  static void record(_XDisplay *display, unsigned long serial,
-                     int error) noexcept;
+  static void record(_XDisplay *display, unsigned long serial, int error) noexcept;
 
 private:
   void synchronize() noexcept;

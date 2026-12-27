@@ -34,9 +34,8 @@ public:
 // private pipe and pin the expected server process instead of layerd.exe.
 class PipeLiveEditTransport final : public LiveEditTransport {
 public:
-  explicit PipeLiveEditTransport(
-      std::wstring pipe_name = layerc::platform::live_edit_pipe_name,
-      DWORD expected_server_process_id = 0);
+  explicit PipeLiveEditTransport(std::wstring pipe_name = layerc::platform::live_edit_pipe_name,
+                                 DWORD expected_server_process_id = 0);
   [[nodiscard]] std::vector<layerc::core::LiveMessageResult> poll() override;
   [[nodiscard]] bool take_connection_changed() override;
   [[nodiscard]] bool connected() const override;
@@ -48,9 +47,7 @@ public:
     return channel_.wait_handles(output);
   }
   // Why the last connection attempt or peer authentication failed.
-  [[nodiscard]] const std::wstring &last_error() const noexcept {
-    return channel_.last_error();
-  }
+  [[nodiscard]] const std::wstring &last_error() const noexcept { return channel_.last_error(); }
 
 private:
   // ~64 KiB of overlapped I/O buffers; only ever heap-allocated.
@@ -142,8 +139,7 @@ public:
   using TargetUsable = std::function<bool(HWND)>;
 
   explicit LiveEditSession(
-      std::unique_ptr<LiveEditTransport> transport =
-          std::make_unique<PipeLiveEditTransport>(),
+      std::unique_ptr<LiveEditTransport> transport = std::make_unique<PipeLiveEditTransport>(),
       Clock clock = [] { return ::GetTickCount64(); },
       TargetUsable target_usable = live_target_usable);
   ~LiveEditSession();
@@ -155,24 +151,16 @@ public:
   [[nodiscard]] bool connected() const;
   [[nodiscard]] bool authenticated() const noexcept { return authenticated_; }
   [[nodiscard]] bool editing() const noexcept { return session_id_ != 0; }
-  [[nodiscard]] layerc::core::EditSessionId session_id() const noexcept {
-    return session_id_;
-  }
+  [[nodiscard]] layerc::core::EditSessionId session_id() const noexcept { return session_id_; }
   [[nodiscard]] HWND target() const noexcept { return target_; }
-  [[nodiscard]] layerc::core::ProfileRevision revision() const noexcept {
-    return revision_;
-  }
+  [[nodiscard]] layerc::core::ProfileRevision revision() const noexcept { return revision_; }
   [[nodiscard]] layerc::core::ProfileRevision peer_revision() const noexcept {
     return peer_revision_;
   }
   [[nodiscard]] UINT timer_interval() const noexcept { return timer_interval_; }
-  [[nodiscard]] bool awaiting_target() const noexcept {
-    return pending_target_ != nullptr;
-  }
+  [[nodiscard]] bool awaiting_target() const noexcept { return pending_target_ != nullptr; }
   // An off request is waiting for LayerD's confirmation.
-  [[nodiscard]] bool direct_drag_disarming() const noexcept {
-    return disarm_revision_ != 0;
-  }
+  [[nodiscard]] bool direct_drag_disarming() const noexcept { return disarm_revision_ != 0; }
   [[nodiscard]] bool release_pending() const noexcept {
     return reconnect_proof_needed_ || !releasing_.empty();
   }
@@ -181,22 +169,17 @@ public:
   }
   [[nodiscard]] std::optional<DirectDragRelease> take_release();
   void adopt_release(DirectDragRelease release);
-  [[nodiscard]] bool live_profile_pending() const noexcept {
-    return pending_live_profile_;
-  }
+  [[nodiscard]] bool live_profile_pending() const noexcept { return pending_live_profile_; }
   // Milliseconds until poll has timed work: the awaited target's deadline,
   // the session heartbeat, or the coalesced live profile. Empty when none.
   [[nodiscard]] std::optional<ULONGLONG> next_due() const;
 
   // The starting revision is the window's launch identity; set once.
-  void seed_revision(layerc::core::ProfileRevision revision) noexcept {
-    revision_ = revision;
-  }
+  void seed_revision(layerc::core::ProfileRevision revision) noexcept { revision_ = revision; }
 
   [[nodiscard]] LiveEditStep
   poll(const std::function<bool(std::string_view panel_id)> &panel_known);
-  [[nodiscard]] LiveEditBegin request_begin(HWND target,
-                                            LiveEditBeginPayload payload,
+  [[nodiscard]] LiveEditBegin request_begin(HWND target, LiveEditBeginPayload payload,
                                             ULONGLONG await_ms);
   // Ends locally; tells LayerD when asked or when Direct drag may still be on.
   [[nodiscard]] bool end(bool notify_daemon);
@@ -204,14 +187,12 @@ public:
   void request_live_profile();
   [[nodiscard]] bool send_live_profile(std::string profile_json);
   // False when a non-final anchor is throttled below one frame.
-  [[nodiscard]] bool send_anchor(std::string_view panel_id, double x, double y,
-                                 bool final);
+  [[nodiscard]] bool send_anchor(std::string_view panel_id, double x, double y, bool final);
   // An off request awaits LayerD's confirmation. A send that fails stops the
   // session (no heartbeat keeps LayerD's lease alive) and returns false.
   [[nodiscard]] bool send_direct_drag(bool enabled);
   // Always advances the revision; sends only over an authenticated connection.
-  [[nodiscard]] bool publish_committed(std::string profile_key,
-                                       std::string profile_json);
+  [[nodiscard]] bool publish_committed(std::string profile_key, std::string profile_json);
   [[nodiscard]] bool send_authenticated(layerc::core::LiveMessage message);
   [[nodiscard]] bool send_in_session(layerc::core::LiveMessage message);
 
@@ -227,15 +208,10 @@ private:
 
   void advance_revision() noexcept { ++revision_; }
   [[nodiscard]] bool send(const layerc::core::LiveMessage &message);
-  void handle_message(const layerc::core::LiveMessage &message,
-                      LiveEditStep &step,
+  void handle_message(const layerc::core::LiveMessage &message, LiveEditStep &step,
                       const std::function<bool(std::string_view)> &panel_known);
-  [[nodiscard]] bool may_be_armed() const noexcept {
-    return armed_ || disarm_revision_ != 0;
-  }
-  [[nodiscard]] bool release_peer_exited() const {
-    return release_probe_ && release_probe_();
-  }
+  [[nodiscard]] bool may_be_armed() const noexcept { return armed_ || disarm_revision_ != 0; }
+  [[nodiscard]] bool release_peer_exited() const { return release_probe_ && release_probe_(); }
   void clear_release();
   void require_reconnect_proof();
   void reset_for_release();

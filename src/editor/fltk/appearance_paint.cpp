@@ -54,7 +54,9 @@ struct SystemPalette {
 SystemPalette system_palette;
 
 void set_global(const RoleColors &window, const RoleColors &edit) {
-  const auto channel = [](std::uint32_t rgb, unsigned shift) { return static_cast<uchar>(rgb >> shift); };
+  const auto channel = [](std::uint32_t rgb, unsigned shift) {
+    return static_cast<uchar>(rgb >> shift);
+  };
   Fl::background(channel(window.fill, 16), channel(window.fill, 8), channel(window.fill, 0));
   Fl::background2(channel(edit.fill, 16), channel(edit.fill, 8), channel(edit.fill, 0));
   Fl::foreground(channel(window.text, 16), channel(window.text, 8), channel(window.text, 0));
@@ -70,8 +72,10 @@ std::optional<EditorRole> role_of(Fl_Widget *widget, const Fl_Widget *sidebar,
   // Selectable prose belongs to the dialog, unlike a status readout.
   if (dynamic_cast<DialogProse *>(widget)) return EditorRole::window;
   if (dynamic_cast<Fl_Output *>(widget)) return EditorRole::status;
-  if (dynamic_cast<Fl_Input_ *>(widget) || dynamic_cast<Fl_Choice *>(widget)) return EditorRole::edit;
-  if (const auto *list = dynamic_cast<const kit::ListBrowser *>(widget)) return list->appearance_role();
+  if (dynamic_cast<Fl_Input_ *>(widget) || dynamic_cast<Fl_Choice *>(widget))
+    return EditorRole::edit;
+  if (const auto *list = dynamic_cast<const kit::ListBrowser *>(widget))
+    return list->appearance_role();
   if (dynamic_cast<Fl_Browser_ *>(widget)) return EditorRole::list;
   if (dynamic_cast<Fl_Light_Button *>(widget)) return EditorRole::checkbox;
   if (dynamic_cast<Fl_Button *>(widget)) return EditorRole::button;
@@ -91,19 +95,19 @@ std::uint32_t rgb_of(const Fl_Color color) {
 // FL_BACKGROUND2_COLOR fill.
 RoleColors system_role_colors(const EditorRole role, const bool input_field) {
   const bool field = role == EditorRole::status || role == EditorRole::list ||
-      role == EditorRole::sidebar || (role == EditorRole::edit && input_field);
+                     role == EditorRole::sidebar || (role == EditorRole::edit && input_field);
   Fl_Color fill = field ? FL_BACKGROUND2_COLOR : FL_BACKGROUND_COLOR;
   if (role == EditorRole::preview) {
     const auto input = current_editor_tokens().input;
-    fill = fl_rgb_color(static_cast<uchar>((input >> 16U) & 0xFFU),
-                        static_cast<uchar>((input >> 8U) & 0xFFU),
-                        static_cast<uchar>(input & 0xFFU));
+    fill =
+        fl_rgb_color(static_cast<uchar>((input >> 16U) & 0xFFU),
+                     static_cast<uchar>((input >> 8U) & 0xFFU), static_cast<uchar>(input & 0xFFU));
   }
   // Tabs and their page groups use this colour as the tab's fill, not a text highlight.
   const Fl_Color selection = (role == EditorRole::button || role == EditorRole::window)
                                  ? FL_BACKGROUND_COLOR
-                                 : role == EditorRole::checkbox ? FL_FOREGROUND_COLOR
-                                                                : FL_SELECTION_COLOR;
+                             : role == EditorRole::checkbox ? FL_FOREGROUND_COLOR
+                                                            : FL_SELECTION_COLOR;
   return {rgb_of(fill), rgb_of(FL_FOREGROUND_COLOR), rgb_of(selection)};
 }
 
@@ -137,10 +141,14 @@ void paint(Fl_Widget *widget, const RoleColors &colors, const Fl_Color label,
   widget->color(fl(colors.fill));
   widget->selection_color(fl(colors.selection));
   widget->labelcolor(label);
-  if (auto *input = dynamic_cast<Fl_Input_ *>(widget)) input->textcolor(fl(colors.text));
-  else if (auto *browser = dynamic_cast<Fl_Browser_ *>(widget)) browser->textcolor(fl(colors.text));
-  else if (auto *menu = dynamic_cast<Fl_Menu_ *>(widget)) menu->textcolor(fl(colors.text));
-  if (dynamic_cast<Fl_Button *>(widget) || dynamic_cast<Fl_Box *>(widget)) widget->labelcolor(fl(colors.text));
+  if (auto *input = dynamic_cast<Fl_Input_ *>(widget))
+    input->textcolor(fl(colors.text));
+  else if (auto *browser = dynamic_cast<Fl_Browser_ *>(widget))
+    browser->textcolor(fl(colors.text));
+  else if (auto *menu = dynamic_cast<Fl_Menu_ *>(widget))
+    menu->textcolor(fl(colors.text));
+  if (dynamic_cast<Fl_Button *>(widget) || dynamic_cast<Fl_Box *>(widget))
+    widget->labelcolor(fl(colors.text));
   // Mono diagnostics keep their own ink at the verbose tone unless the
   // status role overrides it (DesignSystem.md, Status strip).
   if (auto *output = dynamic_cast<Fl_Multiline_Output *>(widget);
@@ -195,8 +203,8 @@ bool paints_surface(const Fl_Widget &widget) {
   // Fl_Browser_::draw fills a browser without a box as an FL_DOWN_BOX.
   if (widget.box() == FL_NO_BOX && dynamic_cast<const Fl_Browser_ *>(&widget)) return true;
   static constexpr std::array<Fl_Boxtype, 8> unfilled{
-      FL_NO_BOX, FL_UP_FRAME, FL_DOWN_FRAME, FL_THIN_UP_FRAME, FL_THIN_DOWN_FRAME,
-      FL_ENGRAVED_FRAME, FL_EMBOSSED_FRAME, FL_BORDER_FRAME};
+      FL_NO_BOX,          FL_UP_FRAME,       FL_DOWN_FRAME,     FL_THIN_UP_FRAME,
+      FL_THIN_DOWN_FRAME, FL_ENGRAVED_FRAME, FL_EMBOSSED_FRAME, FL_BORDER_FRAME};
   const auto box = widget.box();
   return box != FL_SHADOW_FRAME &&
          std::find(unfilled.begin(), unfilled.end(), box) == unfilled.end();
@@ -215,7 +223,8 @@ void collect_pairs(Fl_Widget &widget, PairScope &scope, const PaintedSurface gro
   if (painter)
     for (const auto &text : painter->painted_text())
       scope.add(text, text.ground == PaintedGround::own_fill && role
-                          ? PaintedSurface{*role, input, SurfacePart::fill} : ground);
+                          ? PaintedSurface{*role, input, SurfacePart::fill}
+                          : ground);
   // Enabled primary buttons use the same accent palette, checked separately.
   const bool primary = is_primary_button(widget);
   if (role) {
@@ -224,14 +233,13 @@ void collect_pairs(Fl_Widget &widget, PairScope &scope, const PaintedSurface gro
                          (*role != EditorRole::status || input);
     const auto disabled_ground = choice ? PaintedSurface{EditorRole::window}
                                  : input && widget.box() != FL_NO_BOX ? PaintedSurface{*role, true}
-                                 : beneath;
+                                                                      : beneath;
     const auto add_value = [&](TextInk ink) {
       scope.add(*role, ink, beneath);
-      if (can_dim)
-        scope.add(input ? EditorRole::edit : *role, TextInk::disabled, disabled_ground);
+      if (can_dim) scope.add(input ? EditorRole::edit : *role, TextInk::disabled, disabled_ground);
     };
     if (auto *output = dynamic_cast<Fl_Multiline_Output *>(&widget);
-               output != nullptr && output->textfont() == FL_COURIER) {
+        output != nullptr && output->textfont() == FL_COURIER) {
       add_value(TextInk::verbose);
     } else if (input || dynamic_cast<Fl_Browser_ *>(&widget) || dynamic_cast<Fl_Menu_ *>(&widget)) {
       add_value(TextInk::role_text);
@@ -245,8 +253,8 @@ void collect_pairs(Fl_Widget &widget, PairScope &scope, const PaintedSurface gro
       if (tabs) {
         // FLTK 1.4 Fl_Tabs::draw_tab: the selected tab on the tabs' selection
         // colour, the others on their page's (the Buttons fill with a preset).
-        const auto tabs_role = role_of(widget.parent(), scope.sidebar, scope.preview)
-                                   .value_or(EditorRole::window);
+        const auto tabs_role =
+            role_of(widget.parent(), scope.sidebar, scope.preview).value_or(EditorRole::window);
         scope.add(EditorRole::label, TextInk::role_text,
                   {tabs_role, false, SurfacePart::selection});
         scope.add(EditorRole::label, TextInk::role_text,
@@ -263,9 +271,11 @@ void collect_pairs(Fl_Widget &widget, PairScope &scope, const PaintedSurface gro
         if (!primary) scope.add(text, TextInk::role_text, surface);
         if (can_dim && !(inside && input)) {
           const auto disabled_role = inside && choice ? EditorRole::edit
-                                     : inside ? text : EditorRole::label;
-          const auto disabled_surface = inside && primary ? PaintedSurface{EditorRole::button}
-                                        : inside && choice ? disabled_ground : surface;
+                                     : inside         ? text
+                                                      : EditorRole::label;
+          const auto disabled_surface = inside && primary  ? PaintedSurface{EditorRole::button}
+                                        : inside && choice ? disabled_ground
+                                                           : surface;
           scope.add(disabled_role, TextInk::disabled, disabled_surface);
         }
       }
@@ -288,8 +298,10 @@ void set_appearance_palette(const EditorAppearance &appearance) {
   set_editor_style_appearance(appearance);
   const auto window = applied_role_colors(appearance, EditorRole::window);
   const auto edit = applied_role_colors(appearance, EditorRole::edit);
-  if (window && edit) set_global(*window, *edit);
-  else system_palette.restore();
+  if (window && edit)
+    set_global(*window, *edit);
+  else
+    system_palette.restore();
   kit::apply_tooltip_style();
 }
 
@@ -297,8 +309,9 @@ void paint_appearance_window(const EditorAppearance &appearance, Fl_Window &root
                              const Fl_Widget *sidebar, const Fl_Widget *preview) {
   const auto label = applied_role_colors(appearance, EditorRole::label);
   const auto &label_override = appearance.overrides[static_cast<std::size_t>(EditorRole::label)];
-  const Fl_Color label_color = label ? fl(label->text)
-                               : label_override.text ? fl(*label_override.text) : FL_FOREGROUND_COLOR;
+  const Fl_Color label_color = label                 ? fl(label->text)
+                               : label_override.text ? fl(*label_override.text)
+                                                     : FL_FOREGROUND_COLOR;
   apply_tree(&root, appearance, sidebar, preview, label_color);
   root.redraw();
 }

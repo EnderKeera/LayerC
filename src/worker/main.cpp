@@ -26,8 +26,7 @@ std::optional<std::wstring> argument_value(const int argc, wchar_t **argv,
   const std::wstring prefix = L"--" + std::wstring(name) + L"=";
   for (int index = 1; index < argc; ++index) {
     const std::wstring_view value(argv[index]);
-    if (value.starts_with(prefix))
-      return std::wstring(value.substr(prefix.size()));
+    if (value.starts_with(prefix)) return std::wstring(value.substr(prefix.size()));
   }
   return std::nullopt;
 }
@@ -36,8 +35,7 @@ std::optional<std::string> ascii_hex(const std::wstring &source) {
   std::string result;
   result.reserve(source.size());
   for (const wchar_t value : source) {
-    const bool hex = (value >= L'0' && value <= L'9') ||
-                     (value >= L'a' && value <= L'f');
+    const bool hex = (value >= L'0' && value <= L'9') || (value >= L'a' && value <= L'f');
     if (!hex) return std::nullopt;
     result.push_back(static_cast<char>(value));
   }
@@ -47,13 +45,11 @@ std::optional<std::string> ascii_hex(const std::wstring &source) {
 // Authenticated parent check: same session, same user, and the expected
 // layerd.exe image. Any failure refuses the pipe rather than running capture.
 bool parent_is_trusted(const DWORD parent_process_id) {
-  const layerc::platform::OwnedHandle parent(OpenProcess(
-      PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parent_process_id));
-  return parent.valid() &&
-         layerc::platform::same_session_as_current_process(parent_process_id) &&
+  const layerc::platform::OwnedHandle parent(
+      OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parent_process_id));
+  return parent.valid() && layerc::platform::same_session_as_current_process(parent_process_id) &&
          layerc::platform::same_user_as_current_process(parent.get()) &&
-         layerc::platform::is_sibling_process_image(parent_process_id,
-                                                    L"layerd.exe");
+         layerc::platform::is_sibling_process_image(parent_process_id, L"layerd.exe");
 }
 
 int worker_main(const std::wstring &pipe_name, const std::string &nonce,
@@ -68,32 +64,26 @@ int worker_main(const std::wstring &pipe_name, const std::string &nonce,
     return 3;
 
   if (WaitNamedPipeW(pipe_name.c_str(), 5'000) == FALSE) return 4;
-  const layerc::platform::OwnedHandle owned_pipe(
-      CreateFileW(pipe_name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
-                  OPEN_EXISTING, 0, nullptr));
+  const layerc::platform::OwnedHandle owned_pipe(CreateFileW(
+      pipe_name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr));
   if (!owned_pipe.valid()) return 5;
   const HANDLE pipe = owned_pipe.get();
   ULONG server_pid{};
-  if (GetNamedPipeServerProcessId(pipe, &server_pid) == FALSE ||
-      server_pid != parent_process_id)
+  if (GetNamedPipeServerProcessId(pipe, &server_pid) == FALSE || server_pid != parent_process_id)
     return 6;
   if (!parent_is_trusted(parent_process_id)) return 7;
 
   std::string error;
   if (!layerc::platform::write_framed_pipe(
-          pipe,
-          layerc::daemon::isolated_hello_json(
-              nonce, "worker", GetCurrentProcessId()),
+          pipe, layerc::daemon::isolated_hello_json(nonce, "worker", GetCurrentProcessId()),
           layerc::daemon::isolated_visual_max_message_bytes, error))
     return 8;
-  const auto hello = layerc::platform::read_framed_pipe(
-      pipe, layerc::daemon::isolated_visual_max_message_bytes);
-  if (!hello)
-    return 9;
-  const auto authenticated = layerc::daemon::validate_isolated_hello(
-      hello.payload, nonce, "daemon", parent_process_id);
-  if (std::holds_alternative<layerc::daemon::IsolatedProtocolError>(authenticated))
-    return 9;
+  const auto hello =
+      layerc::platform::read_framed_pipe(pipe, layerc::daemon::isolated_visual_max_message_bytes);
+  if (!hello) return 9;
+  const auto authenticated =
+      layerc::daemon::validate_isolated_hello(hello.payload, nonce, "daemon", parent_process_id);
+  if (std::holds_alternative<layerc::daemon::IsolatedProtocolError>(authenticated)) return 9;
 
   std::unique_ptr<layerc::daemon::VisualCaptureWorker> worker;
   const layerc::platform::OwnedHandle owned_capture_event(
@@ -103,34 +93,26 @@ int worker_main(const std::wstring &pipe_name, const std::string &nonce,
   std::uint64_t last_configuration_sequence{};
   layerc::daemon::IsolatedSnapshotRebaser snapshot_rebaser;
   while (true) {
-    auto packet = layerc::platform::read_framed_pipe(
-        pipe, layerc::daemon::isolated_visual_max_message_bytes);
+    auto packet =
+        layerc::platform::read_framed_pipe(pipe, layerc::daemon::isolated_visual_max_message_bytes);
     if (!packet) break;
     auto message = layerc::daemon::decode_isolated_message(packet.payload);
-    if (std::holds_alternative<layerc::daemon::IsolatedProtocolError>(message))
-      break;
-    if (const auto *poll =
-            std::get_if<layerc::daemon::IsolatedPoll>(&message)) {
-      const DWORD wait = WaitForSingleObject(
-          capture_event, layerc::daemon::isolated_visual_heartbeat_ms);
+    if (std::holds_alternative<layerc::daemon::IsolatedProtocolError>(message)) break;
+    if (const auto *poll = std::get_if<layerc::daemon::IsolatedPoll>(&message)) {
+      const DWORD wait =
+          WaitForSingleObject(capture_event, layerc::daemon::isolated_visual_heartbeat_ms);
       if (wait != WAIT_OBJECT_0 && wait != WAIT_TIMEOUT) break;
-      auto snapshot = worker == nullptr
-                          ? layerc::daemon::VisualCaptureSnapshot{}
-                          : worker->snapshot();
+      auto snapshot =
+          worker == nullptr ? layerc::daemon::VisualCaptureSnapshot{} : worker->snapshot();
       (void)snapshot_rebaser.rebase(snapshot);
       if (!layerc::platform::write_framed_pipe(
-              pipe,
-              layerc::daemon::encode_isolated_snapshot(poll->sequence,
-                                                       snapshot),
+              pipe, layerc::daemon::encode_isolated_snapshot(poll->sequence, snapshot),
               layerc::daemon::isolated_visual_max_message_bytes, error))
         break;
       continue;
     }
-    const auto *configuration =
-        std::get_if<layerc::daemon::IsolatedConfiguration>(&message);
-    if (configuration == nullptr ||
-        configuration->sequence <= last_configuration_sequence)
-      break;
+    const auto *configuration = std::get_if<layerc::daemon::IsolatedConfiguration>(&message);
+    if (configuration == nullptr || configuration->sequence <= last_configuration_sequence) break;
     if (configuration->requests.empty()) {
       worker.reset();
       ResetEvent(capture_event);
@@ -138,21 +120,19 @@ int worker_main(const std::wstring &pipe_name, const std::string &nonce,
     } else {
       if (!worker) {
         ResetEvent(capture_event);
-        worker = std::make_unique<layerc::daemon::VisualCaptureWorker>(
-            target_window, capture_event);
+        worker =
+            std::make_unique<layerc::daemon::VisualCaptureWorker>(target_window, capture_event);
         snapshot_rebaser.begin_worker_epoch();
       } else if (configuration->retry) {
         worker->retry();
       }
-      worker->configure(configuration->requests,
-                        configuration->capture_quality);
+      worker->configure(configuration->requests, configuration->capture_quality);
       worker->set_excluded_screen_rects(configuration->exclusions);
       worker->start();
     }
     last_configuration_sequence = configuration->sequence;
     if (!layerc::platform::write_framed_pipe(
-            pipe,
-            layerc::daemon::encode_isolated_ack(configuration->sequence),
+            pipe, layerc::daemon::encode_isolated_ack(configuration->sequence),
             layerc::daemon::isolated_visual_max_message_bytes, error))
       break;
   }
@@ -171,18 +151,14 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPWSTR, _In_ int) {
   const auto nonce_ascii = nonce ? ascii_hex(*nonce) : std::nullopt;
   const auto parent_text = argument_value(argc, argv, L"parent");
   const auto window_text = argument_value(argc, argv, L"window");
-  const auto parent = parent_text
-                          ? layerc::platform::parse_integer<DWORD>(*parent_text)
-                          : std::nullopt;
+  const auto parent =
+      parent_text ? layerc::platform::parse_integer<DWORD>(*parent_text) : std::nullopt;
   const auto window_value =
-      window_text
-          ? layerc::platform::parse_integer<std::uintptr_t>(*window_text)
-          : std::nullopt;
-  const int result = pipe && nonce_ascii && parent && window_value
-                          ? worker_main(
-                                *pipe, *nonce_ascii, *parent,
-                                reinterpret_cast<HWND>(*window_value))
-                         : 1;
+      window_text ? layerc::platform::parse_integer<std::uintptr_t>(*window_text) : std::nullopt;
+  const int result =
+      pipe && nonce_ascii && parent && window_value
+          ? worker_main(*pipe, *nonce_ascii, *parent, reinterpret_cast<HWND>(*window_value))
+          : 1;
   LocalFree(argv);
   return result;
 }

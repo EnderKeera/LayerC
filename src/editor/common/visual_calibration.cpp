@@ -21,22 +21,19 @@ std::uint8_t stable_value(const int value) {
 
 } // namespace
 
-bool paint_template_mask(layerc::core::TemplateImage &image, const double x,
-                         const double y, const bool opaque) {
-  if (image.width == 0 || image.height == 0 || !(x >= 0.0) || !(x < 1.0) ||
-      !(y >= 0.0) || !(y < 1.0) ||
-      image.alpha.size() != static_cast<std::size_t>(image.width) * image.height)
+bool paint_template_mask(layerc::core::TemplateImage &image, const double x, const double y,
+                         const bool opaque) {
+  if (image.width == 0 || image.height == 0 || !(x >= 0.0) || !(x < 1.0) || !(y >= 0.0) ||
+      !(y < 1.0) || image.alpha.size() != static_cast<std::size_t>(image.width) * image.height)
     return false;
   const auto column = static_cast<int>(x * image.width);
   const auto row = static_cast<int>(y * image.height);
-  const int radius = std::max<int>(
-      1, static_cast<int>(std::min(image.width, image.height) / 32));
+  const int radius = std::max<int>(1, static_cast<int>(std::min(image.width, image.height) / 32));
   for (int offset_y = -radius; offset_y <= radius; ++offset_y) {
     for (int offset_x = -radius; offset_x <= radius; ++offset_x) {
       if (offset_x * offset_x + offset_y * offset_y > radius * radius) continue;
       const int target_x = column + offset_x, target_y = row + offset_y;
-      if (target_x < 0 || target_y < 0 ||
-          target_x >= static_cast<int>(image.width) ||
+      if (target_x < 0 || target_y < 0 || target_x >= static_cast<int>(image.width) ||
           target_y >= static_cast<int>(image.height))
         continue;
       image.alpha[static_cast<std::size_t>(target_y) * image.width +
@@ -47,11 +44,10 @@ bool paint_template_mask(layerc::core::TemplateImage &image, const double x,
 }
 
 std::optional<CalibrationModel>
-CalibrationModel::open(const layerc::core::GameProfile &profile,
-                       const std::string_view cooldown_id,
+CalibrationModel::open(const layerc::core::GameProfile &profile, const std::string_view cooldown_id,
                        const std::optional<layerc::core::VisualProfile> &existing) {
-  const auto cooldown = std::ranges::find(
-      profile.cooldowns, cooldown_id, &layerc::core::CooldownDefinition::id);
+  const auto cooldown =
+      std::ranges::find(profile.cooldowns, cooldown_id, &layerc::core::CooldownDefinition::id);
   if (cooldown == profile.cooldowns.end()) return std::nullopt;
   CalibrationModel model;
   model.profile_ = profile;
@@ -77,8 +73,8 @@ CalibrationModel::open(const layerc::core::GameProfile &profile,
                            .references = {}};
   bool existing_template = false;
   if (existing) {
-    const auto assignment = std::ranges::find(
-        existing->triggers, cooldown->id, &layerc::core::VisualTrigger::cooldown_id);
+    const auto assignment = std::ranges::find(existing->triggers, cooldown->id,
+                                              &layerc::core::VisualTrigger::cooldown_id);
     if (assignment != existing->triggers.end()) {
       model.trigger_ = *assignment;
       model.rule_.id = model.trigger_.observation_id;
@@ -87,8 +83,7 @@ CalibrationModel::open(const layerc::core::GameProfile &profile,
           layerc::core::find_observation(*existing, model.trigger_.observation_id);
       if (const auto *rule = std::get_if<layerc::core::PixelRule>(observation)) {
         model.rule_ = *rule;
-      } else if (const auto *state =
-                     std::get_if<layerc::core::TemplateState>(observation)) {
+      } else if (const auto *state = std::get_if<layerc::core::TemplateState>(observation)) {
         model.template_state_ = *state;
         existing_template = true;
         model.restore_reference_selection();
@@ -96,8 +91,7 @@ CalibrationModel::open(const layerc::core::GameProfile &profile,
     } else {
       const std::string base = model.trigger_.observation_id;
       for (unsigned suffix = 2;
-           layerc::core::find_observation(*existing, model.trigger_.observation_id);
-           ++suffix)
+           layerc::core::find_observation(*existing, model.trigger_.observation_id); ++suffix)
         model.trigger_.observation_id = base + "-" + std::to_string(suffix);
       model.rule_.id = model.trigger_.observation_id;
       model.template_state_.id = model.trigger_.observation_id;
@@ -115,13 +109,11 @@ CalibrationModel::open(const layerc::core::GameProfile &profile,
     controls.threshold = brightness->threshold;
     controls.comparison = brightness->comparison;
   } else if (const auto *coverage =
-                 std::get_if<layerc::core::ColorCoveragePredicate>(
-                     &model.rule_.predicate)) {
+                 std::get_if<layerc::core::ColorCoveragePredicate>(&model.rule_.predicate)) {
     model.target_color_ = coverage->target_color;
     controls.predicate = CalibrationPredicate::coverage;
     controls.tolerance = coverage->tolerance;
-    controls.minimum_percent =
-        static_cast<int>(std::lround(coverage->minimum_fraction * 100.0));
+    controls.minimum_percent = static_cast<int>(std::lround(coverage->minimum_fraction * 100.0));
   }
   if (!model.template_state_.references.empty()) {
     controls.predicate = CalibrationPredicate::template_match;
@@ -129,10 +121,10 @@ CalibrationModel::open(const layerc::core::GameProfile &profile,
   }
   const bool template_mode = controls.predicate == CalibrationPredicate::template_match;
   controls.repeat = template_mode ? model.template_state_.repeat : model.rule_.repeat;
-  controls.stable_samples = template_mode ? model.template_state_.stable_samples
-                                          : model.rule_.stable_samples;
-  controls.confidence_percent = static_cast<int>(
-      std::lround(model.template_state_.confidence_threshold * 100.0));
+  controls.stable_samples =
+      template_mode ? model.template_state_.stable_samples : model.rule_.stable_samples;
+  controls.confidence_percent =
+      static_cast<int>(std::lround(model.template_state_.confidence_threshold * 100.0));
   controls.scale_percent =
       static_cast<int>(std::lround(model.template_state_.scale_tolerance * 100.0));
   controls.trigger_mode = model.trigger_.mode;
@@ -155,14 +147,15 @@ void CalibrationModel::restore_reference_selection() {
   // Seed a same-sized central crop without changing persisted geometry.
   const auto &search = template_state_.search_region;
   const auto width = std::isfinite(template_state_.expected_width)
-      ? std::clamp(template_state_.expected_width, 0.0, 1.0) : 0.0;
+                         ? std::clamp(template_state_.expected_width, 0.0, 1.0)
+                         : 0.0;
   const auto height = std::isfinite(template_state_.expected_height)
-      ? std::clamp(template_state_.expected_height, 0.0, 1.0) : 0.0;
+                          ? std::clamp(template_state_.expected_height, 0.0, 1.0)
+                          : 0.0;
   const auto x = search.x + (search.width - width) * 0.5;
   const auto y = search.y + (search.height - height) * 0.5;
   selection_ = {std::isfinite(x) ? std::clamp(x, 0.0, 1.0 - width) : 0.0,
-                std::isfinite(y) ? std::clamp(y, 0.0, 1.0 - height) : 0.0,
-                width, height};
+                std::isfinite(y) ? std::clamp(y, 0.0, 1.0 - height) : 0.0, width, height};
   rule_.region = selection_;
 }
 
@@ -176,31 +169,29 @@ CalibrationModel::sample_color(const layerc::core::PixelFrameView frame,
   return evaluation.average_color;
 }
 
-layerc::core::PixelRule
-CalibrationModel::pixel_rule(const CalibrationControls &controls) const {
+layerc::core::PixelRule CalibrationModel::pixel_rule(const CalibrationControls &controls) const {
   auto rule = rule_;
   rule.stable_samples = stable_value(controls.stable_samples);
   rule.repeat = controls.repeat;
   switch (controls.predicate) {
   case CalibrationPredicate::brightness:
-    rule.predicate = layerc::core::BrightnessPredicate{byte_value(controls.threshold),
-                                                       controls.comparison};
+    rule.predicate =
+        layerc::core::BrightnessPredicate{byte_value(controls.threshold), controls.comparison};
     break;
   case CalibrationPredicate::coverage: {
-    const auto *original =
-        std::get_if<layerc::core::ColorCoveragePredicate>(&rule_.predicate);
-    const double fraction = original &&
-        controls.minimum_percent == initial_controls_.minimum_percent
-        ? original->minimum_fraction
-        : std::clamp(controls.minimum_percent, 0, 100) / 100.0;
-    rule.predicate = layerc::core::ColorCoveragePredicate{
-        target_color_, byte_value(controls.tolerance), fraction};
+    const auto *original = std::get_if<layerc::core::ColorCoveragePredicate>(&rule_.predicate);
+    const double fraction =
+        original && controls.minimum_percent == initial_controls_.minimum_percent
+            ? original->minimum_fraction
+            : std::clamp(controls.minimum_percent, 0, 100) / 100.0;
+    rule.predicate = layerc::core::ColorCoveragePredicate{target_color_,
+                                                          byte_value(controls.tolerance), fraction};
     break;
   }
   case CalibrationPredicate::average_color:
   case CalibrationPredicate::template_match:
-    rule.predicate = layerc::core::AverageColorPredicate{
-        target_color_, byte_value(controls.tolerance)};
+    rule.predicate =
+        layerc::core::AverageColorPredicate{target_color_, byte_value(controls.tolerance)};
     break;
   }
   return rule;
@@ -228,21 +219,18 @@ bool CalibrationModel::add_reference(const layerc::core::TemplateReference &refe
   return true;
 }
 
-bool CalibrationModel::replace_last_reference(
-    const layerc::core::TemplateReference &reference) {
+bool CalibrationModel::replace_last_reference(const layerc::core::TemplateReference &reference) {
   auto &references = template_state_.references;
   if (references.empty() ||
-      std::find(references.begin(), references.end() - 1, reference) !=
-          references.end() - 1)
+      std::find(references.begin(), references.end() - 1, reference) != references.end() - 1)
     return false;
   references.back() = reference;
   return true;
 }
 
 std::variant<layerc::core::VisualProfile, std::string>
-CalibrationModel::build_result(
-    const CalibrationControls &controls,
-    const std::span<const layerc::core::TemplateImage> images) const {
+CalibrationModel::build_result(const CalibrationControls &controls,
+                               const std::span<const layerc::core::TemplateImage> images) const {
   const bool use_template = controls.predicate == CalibrationPredicate::template_match;
   layerc::core::VisualProfile result;
   result.profile_id = profile_.id;
@@ -275,8 +263,7 @@ CalibrationModel::build_result(
   trigger.unavailable_policy = controls.unavailable;
   if (trigger.mode == layerc::core::VisualTriggerMode::confirm_input &&
       !layerc::core::has_binding(profile_, trigger.cooldown_id))
-    return std::string(
-        "Input confirmation requires a captured input binding for this cooldown.");
+    return std::string("Input confirmation requires a captured input binding for this cooldown.");
   result.triggers.push_back(std::move(trigger));
   const auto validation = layerc::core::validate_visual_profile(result, profile_);
   if (!validation.message.empty()) return validation.message;

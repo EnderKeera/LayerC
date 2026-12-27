@@ -39,32 +39,25 @@ transaction_relative_key(const std::filesystem::path &relative);
 // True when a first path component collides with this platform's journal
 // directory or writer lock file. On split stores this is always false — both
 // sit outside the target roots, so no reservation is needed.
-[[nodiscard]] bool transaction_reserved_first_component(
-    std::string_view name_utf8);
+[[nodiscard]] bool transaction_reserved_first_component(std::string_view name_utf8);
 
 // Ownership/symlink gates. Windows: directory, not a reparse point.
 // Linux: lstat-owned by the euid, never a symlink.
-[[nodiscard]] bool
-file_guard_is_symlink(const std::filesystem::path &path);
-[[nodiscard]] bool
-file_guard_owned_directory(const std::filesystem::path &path);
+[[nodiscard]] bool file_guard_is_symlink(const std::filesystem::path &path);
+[[nodiscard]] bool file_guard_owned_directory(const std::filesystem::path &path);
 // Creates an absolute directory when absent, then gates it: ownership on
 // both platforms, owner-only mode on Linux.
-[[nodiscard]] bool
-file_guard_ensure_directory(const std::filesystem::path &path);
+[[nodiscard]] bool file_guard_ensure_directory(const std::filesystem::path &path);
 // Tail of the safe-target gate: true when the target is absent or an owned
 // regular file (reparse points, directories, and foreign-uid files fail).
-[[nodiscard]] bool
-file_guard_absent_or_regular(const std::filesystem::path &path);
+[[nodiscard]] bool file_guard_absent_or_regular(const std::filesystem::path &path);
 // Tri-state existence: false when absent, true when an owned regular file,
 // nullopt on I/O error or when a present file is not an owned regular file.
-[[nodiscard]] std::optional<bool>
-file_guard_regular_file_exists(const std::filesystem::path &path);
+[[nodiscard]] std::optional<bool> file_guard_regular_file_exists(const std::filesystem::path &path);
 
 // Platform root setup for transactions. Unified stores create and gate all
 // three roots; split stores delegate to ensure_profile_store_roots.
-[[nodiscard]] bool
-ensure_guard_transaction_roots(const ProfileStoreRoots &roots);
+[[nodiscard]] bool ensure_guard_transaction_roots(const ProfileStoreRoots &roots);
 
 // Roots governing transactions for a requested profile directory. Unified
 // stores accept an arbitrary directory and keep transaction state below it;
@@ -80,9 +73,8 @@ profile_transaction_scope(const std::filesystem::path &profile_directory);
 // another transaction, inside a transaction planner.
 class TransactionFileLock {
 public:
-  explicit TransactionFileLock(
-      const ProfileStoreRoots &roots,
-      std::chrono::milliseconds wait = std::chrono::seconds(30));
+  explicit TransactionFileLock(const ProfileStoreRoots &roots,
+                               std::chrono::milliseconds wait = std::chrono::seconds(30));
   ~TransactionFileLock();
   TransactionFileLock(const TransactionFileLock &) = delete;
   TransactionFileLock &operator=(const TransactionFileLock &) = delete;

@@ -26,15 +26,18 @@ using layerc::test::expect;
 using namespace std::chrono_literals;
 
 struct NumberFixture {
-  layerc::test::EditorTestEnvironment environment{"layerc-kit-number", layerc::test::EditorTestScope::widget};
+  layerc::test::EditorTestEnvironment environment{"layerc-kit-number",
+                                                  layerc::test::EditorTestScope::widget};
   editor::EditorApp app;
 
   bool show() {
     auto profile = editor::make_new_profile();
     profile.game.executable_name = "fixture.exe";
     const auto path = layerc::platform::profile_directory() / "fixture.json";
-    if (!expect(layerc::platform::write_profile_file(path, core::serialize_profile_json(profile)).ok(),
-                "seed the private editor profile")) return false;
+    if (!expect(
+            layerc::platform::write_profile_file(path, core::serialize_profile_json(profile)).ok(),
+            "seed the private editor profile"))
+      return false;
     app.session.rescan();
     app.build();
     Access::window(app).show();
@@ -44,11 +47,11 @@ struct NumberFixture {
     return true;
   }
 
-  ~NumberFixture() { if (Access::window(app).shown()) Access::window(app).hide(); }
-
-  void select(Fl_Group *page) {
-    Access::show_page(app, page);
+  ~NumberFixture() {
+    if (Access::window(app).shown()) Access::window(app).hide();
   }
+
+  void select(Fl_Group *page) { Access::show_page(app, page); }
 
   [[nodiscard]] core::Milliseconds duration() const {
     return app.session.document().profile().cooldowns.front().duration;
@@ -78,8 +81,10 @@ void fltk_kit_number_field_contracts() {
   auto *field = Access::duration(app);
   auto *neighbour = Access::cooldown_name(app);
   if (!expect(field && neighbour && field->visible_r() && field->active_r(),
-              "the Duration and name fields are available")) return;
-  if (!expect(neighbour->take_focus() && Fl::focus() == neighbour, "focus the neighbouring field")) return;
+              "the Duration and name fields are available"))
+    return;
+  if (!expect(neighbour->take_focus() && Fl::focus() == neighbour, "focus the neighbouring field"))
+    return;
   const auto initial = fixture.duration();
   (void)dispatch(*field, FL_MOUSEWHEEL, 0, 0, -1);
   expect(fixture.duration() == initial, "the wheel does not step an unfocused number field");
@@ -97,12 +102,17 @@ void fltk_kit_number_field_contracts() {
   field->do_callback();
   const auto durable = layerc::test::read_file(app.session.document().path());
   expect(std::string_view(field->value()) == "nan" && fixture.duration() == initial &&
-             !editor::a11y::range_of(*field), "invalid text stays editable without publishing a number");
-  expect(!app.flush_autosave() && layerc::test::read_file(app.session.document().path()) == durable &&
-             std::string_view(Access::status(app)->value()).starts_with("Not autosaved — finish the invalid field.") &&
+             !editor::a11y::range_of(*field),
+         "invalid text stays editable without publishing a number");
+  expect(!app.flush_autosave() &&
+             layerc::test::read_file(app.session.document().path()) == durable &&
+             std::string_view(Access::status(app)->value())
+                 .starts_with("Not autosaved — finish the invalid field.") &&
              editor::accessibility::accessible_description(*field).ends_with("Use 0.001–86400 s."),
          "a rejected numeric buffer exposes its reason and never reaches the durable profile");
-  if (!expect(field->take_focus() && Fl::focus() == field, "refocus Duration to correct invalid text")) return;
+  if (!expect(field->take_focus() && Fl::focus() == field,
+              "refocus Duration to correct invalid text"))
+    return;
   expect(dispatch(*field, FL_KEYDOWN, FL_Up) && fixture.duration() == 200ms,
          "explicit stepping with no usable number starts at the stepping minimum");
   expect(editor::accessibility::accessible_description(*field) == field->tooltip(),
@@ -115,18 +125,22 @@ void fltk_kit_number_field_contracts() {
   field->value("86400");
   field->do_callback();
   expect(dispatch(*field, FL_KEYDOWN, FL_Up) && fixture.duration() == core::max_cooldown_duration &&
-             std::string_view(field->value()) == "86400", "Duration clamps at the core maximum");
+             std::string_view(field->value()) == "86400",
+         "Duration clamps at the core maximum");
 
   fixture.select(Access::panel_tab(app));
   auto *width = Access::bar_width(app);
   auto *height = Access::bar_height(app);
   if (!expect(width && height && width->visible_r() && height->visible_r(),
-              "the bar dimension fields are available")) return;
+              "the bar dimension fields are available"))
+    return;
   const auto bar = [&] { return app.session.document().profile().panels.front().bar; };
   const auto original = bar();
-  expect(width->tooltip() && std::string_view(width->tooltip()) ==
-             "Up / Down or the mouse wheel step 1 px (Shift: 10 px)" &&
-             editor::a11y::description({width, editor::a11y::TargetKind::widget}) == width->tooltip(),
+  expect(width->tooltip() &&
+             std::string_view(width->tooltip()) ==
+                 "Up / Down or the mouse wheel step 1 px (Shift: 10 px)" &&
+             editor::a11y::description({width, editor::a11y::TargetKind::widget}) ==
+                 width->tooltip(),
          "bar step and multiplier also appear in its accessible description");
   if (!expect(width->take_focus() && Fl::focus() == width, "focus Bar width")) return;
   expect(dispatch(*width, FL_KEYDOWN, FL_Up, FL_SHIFT) && bar().width == original.width + 10,
@@ -161,7 +175,8 @@ void windows_fltk_number_field_range() {
   NumberFixture fixture;
   if (!fixture.show()) return;
   auto *field = Access::duration(fixture.app);
-  if (!expect(field && field->visible_r() && field->active_r(), "the Duration field is available")) return;
+  if (!expect(field && field->visible_r() && field->active_r(), "the Duration field is available"))
+    return;
   field->value("1.234");
   field->do_callback();
   if (!expect(fixture.app.sync_accessibility(), "publish the editor's native UIA provider")) return;
@@ -169,7 +184,10 @@ void windows_fltk_number_field_range() {
   const HWND hwnd = fl_xid(&Access::window(fixture.app));
   std::atomic<bool> done{};
   std::jthread client([&] {
-    struct NotifyDone { std::atomic<bool> &flag; ~NotifyDone() { flag.store(true); } } notify{done};
+    struct NotifyDone {
+      std::atomic<bool> &flag;
+      ~NotifyDone() { flag.store(true); }
+    } notify{done};
     uia::Client api;
     const auto root = api.root(hwnd);
     if (!expect(api && root, "UIA exposes the editor window")) return;
@@ -179,9 +197,12 @@ void windows_fltk_number_field_range() {
     expect(SUCCEEDED(number->get_CurrentControlType(&kind)) && kind == UIA_SpinnerControlTypeId,
            "UIA identifies the number field as a Spinner");
     uia::Ref<IUIAutomationRangeValuePattern> range;
-    if (!uia::ok(number->GetCurrentPatternAs(UIA_RangeValuePatternId, IID_IUIAutomationRangeValuePattern,
-                                            reinterpret_cast<void **>(range.put())), "UIA RangeValue") ||
-        !expect(static_cast<bool>(range), "Duration exposes a UIA RangeValue pattern")) return;
+    if (!uia::ok(number->GetCurrentPatternAs(UIA_RangeValuePatternId,
+                                             IID_IUIAutomationRangeValuePattern,
+                                             reinterpret_cast<void **>(range.put())),
+                 "UIA RangeValue") ||
+        !expect(static_cast<bool>(range), "Duration exposes a UIA RangeValue pattern"))
+      return;
     double minimum{}, maximum{}, step{}, large_step{}, current{};
     expect(SUCCEEDED(range->get_CurrentMinimum(&minimum)) && minimum == 0.001 &&
                SUCCEEDED(range->get_CurrentMaximum(&maximum)) && maximum == 86400.0 &&
@@ -192,16 +213,22 @@ void windows_fltk_number_field_range() {
 
     uia::Ref<IUIAutomationTreeWalker> walker;
     uia::Ref<IUIAutomationElement> edit;
-    if (!uia::ok(api.automation->get_ControlViewWalker(walker.put()), "UIA control walker") || !walker ||
-        !uia::ok(walker->GetFirstChildElement(number.get(), edit.put()), "walk the Spinner child") ||
-        !expect(static_cast<bool>(edit), "the Spinner contains an Edit")) return;
+    if (!uia::ok(api.automation->get_ControlViewWalker(walker.put()), "UIA control walker") ||
+        !walker ||
+        !uia::ok(walker->GetFirstChildElement(number.get(), edit.put()),
+                 "walk the Spinner child") ||
+        !expect(static_cast<bool>(edit), "the Spinner contains an Edit"))
+      return;
     expect(SUCCEEDED(edit->get_CurrentControlType(&kind)) && kind == UIA_EditControlTypeId,
            "the Spinner child is an Edit control");
     const auto text = uia::text_of(*edit);
     uia::Ref<IUIAutomationValuePattern> edit_value;
-    if (!text || !uia::ok(edit->GetCurrentPatternAs(UIA_ValuePatternId, IID_IUIAutomationValuePattern,
-                        reinterpret_cast<void **>(edit_value.put())), "the Edit owns the text Value") ||
-        !expect(static_cast<bool>(edit_value), "Duration's child is editable")) return;
+    if (!text ||
+        !uia::ok(edit->GetCurrentPatternAs(UIA_ValuePatternId, IID_IUIAutomationValuePattern,
+                                           reinterpret_cast<void **>(edit_value.put())),
+                 "the Edit owns the text Value") ||
+        !expect(static_cast<bool>(edit_value), "Duration's child is editable"))
+      return;
     const auto buffer_is = [&](std::wstring_view expected) {
       const auto doc = uia::document_of(*text);
       return doc && uia::range_text(*doc) == expected;
@@ -214,13 +241,17 @@ void windows_fltk_number_field_range() {
     expect(!pattern, "the child does not also own the numeric range");
     if (!uia::ok(edit->SetFocus(), "set focus through the Edit child")) return;
     expect(uia::wait_for([&] {
-      BOOL edit_focus{}, spinner_focus{};
-      return SUCCEEDED(edit->get_CurrentHasKeyboardFocus(&edit_focus)) && edit_focus &&
-             SUCCEEDED(number->get_CurrentHasKeyboardFocus(&spinner_focus)) && !spinner_focus;
-    }), "only the Edit child reports the real input focus");
+             BOOL edit_focus{}, spinner_focus{};
+             return SUCCEEDED(edit->get_CurrentHasKeyboardFocus(&edit_focus)) && edit_focus &&
+                    SUCCEEDED(number->get_CurrentHasKeyboardFocus(&spinner_focus)) &&
+                    !spinner_focus;
+           }),
+           "only the Edit child reports the real input focus");
 
     const uia::String invalid(L"nan"), corrected(L"1.234");
-    if (!uia::ok(edit_value->SetValue(invalid.value), "enter an invalid numeric buffer through the Edit")) return;
+    if (!uia::ok(edit_value->SetValue(invalid.value),
+                 "enter an invalid numeric buffer through the Edit"))
+      return;
     expect(uia::wait_for([&] { return buffer_is(L"nan"); }),
            "the same Edit preserves invalid text");
     // The platform may return a default through a client pattern obtained
@@ -228,18 +259,25 @@ void windows_fltk_number_field_range() {
     expect(FAILED(range->get_CurrentValue(&current)) || current == 0.0,
            "a previously obtained pattern does not report the old value for an invalid buffer");
     expect(uia::wait_for([&] {
-      (void)number->GetCurrentPattern(UIA_RangeValuePatternId, pattern.put());
-      return !pattern;
-    }), "the invalid Spinner no longer exposes a new RangeValue pattern");
-    if (!uia::ok(edit_value->SetValue(corrected.value), "correct the invalid buffer through the same Edit")) return;
+             (void)number->GetCurrentPattern(UIA_RangeValuePatternId, pattern.put());
+             return !pattern;
+           }),
+           "the invalid Spinner no longer exposes a new RangeValue pattern");
+    if (!uia::ok(edit_value->SetValue(corrected.value),
+                 "correct the invalid buffer through the same Edit"))
+      return;
     expect(uia::wait_for([&] {
-      return buffer_is(L"1.234") && SUCCEEDED(range->get_CurrentValue(&current)) && current == 1.234;
-    }), "correcting the buffer restores the range without replacing either accessible node");
+             return buffer_is(L"1.234") && SUCCEEDED(range->get_CurrentValue(&current)) &&
+                    current == 1.234;
+           }),
+           "correcting the buffer restores the range without replacing either accessible node");
     expect(range->SetValue(0.0) == E_INVALIDARG, "UIA rejects an out-of-range Duration");
     if (!uia::ok(range->SetValue(2.751), "set Duration through UIA RangeValue")) return;
     expect(uia::wait_for([&] {
-      return SUCCEEDED(range->get_CurrentValue(&current)) && current == 2.751 && buffer_is(L"2.751");
-    }), "a RangeValue write updates the numeric parent and the Edit child");
+             return SUCCEEDED(range->get_CurrentValue(&current)) && current == 2.751 &&
+                    buffer_is(L"2.751");
+           }),
+           "a RangeValue write updates the numeric parent and the Edit child");
   });
   while (!done.load()) Fl::wait(.01);
   client.join();

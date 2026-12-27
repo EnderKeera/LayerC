@@ -31,7 +31,8 @@ public:
     *result = nullptr;
     if (IsEqualIID(iid, IID_IUnknown) || IsEqualIID(iid, IID_IToggleProvider))
       *result = static_cast<IToggleProvider *>(this);
-    else return E_NOINTERFACE;
+    else
+      return E_NOINTERFACE;
     AddRef();
     return S_OK;
   }
@@ -47,7 +48,7 @@ public:
     return guarded([&]() -> HRESULT {
       const auto current = node(context_, id_);
       if (!current) return UIA_E_ELEMENTNOTAVAILABLE;
-      *result = current->states.mixed   ? ToggleState_Indeterminate
+      *result = current->states.mixed     ? ToggleState_Indeterminate
                 : current->states.checked ? ToggleState_On
                                           : ToggleState_Off;
       return S_OK;
@@ -81,7 +82,8 @@ public:
     *result = nullptr;
     if (IsEqualIID(iid, IID_IUnknown) || IsEqualIID(iid, IID_IRangeValueProvider))
       *result = static_cast<IRangeValueProvider *>(this);
-    else return E_NOINTERFACE;
+    else
+      return E_NOINTERFACE;
     AddRef();
     return S_OK;
   }
@@ -107,7 +109,9 @@ public:
       return context_->dispatch({id_, ActionKind::set_number, {}, 0, 0, false, value});
     });
   }
-  HRESULT STDMETHODCALLTYPE get_Value(double *result) override { return read(result, &Range::value); }
+  HRESULT STDMETHODCALLTYPE get_Value(double *result) override {
+    return read(result, &Range::value);
+  }
   HRESULT STDMETHODCALLTYPE get_Maximum(double *result) override {
     return read(result, &Range::maximum);
   }
@@ -157,7 +161,8 @@ public:
     *result = nullptr;
     if (IsEqualIID(iid, IID_IUnknown) || IsEqualIID(iid, IID_ISelectionProvider))
       *result = static_cast<ISelectionProvider *>(this);
-    else return E_NOINTERFACE;
+    else
+      return E_NOINTERFACE;
     AddRef();
     return S_OK;
   }
@@ -223,7 +228,8 @@ public:
     *result = nullptr;
     if (IsEqualIID(iid, IID_IUnknown) || IsEqualIID(iid, IID_ISelectionItemProvider))
       *result = static_cast<ISelectionItemProvider *>(this);
-    else return E_NOINTERFACE;
+    else
+      return E_NOINTERFACE;
     AddRef();
     return S_OK;
   }
@@ -255,8 +261,7 @@ public:
       std::size_t chosen = 0;
       for (const auto child : siblings(*current)) {
         const auto candidate = node(context_, child);
-        if (candidate && candidate->role == current->role && selected_item(*candidate))
-          ++chosen;
+        if (candidate && candidate->role == current->role && selected_item(*candidate)) ++chosen;
       }
       if (chosen > 0) return UIA_E_INVALIDOPERATION;
       return context_->dispatch({id_, ActionKind::invoke});
@@ -284,8 +289,7 @@ public:
       return S_OK;
     });
   }
-  HRESULT STDMETHODCALLTYPE get_SelectionContainer(
-      IRawElementProviderSimple **result) override {
+  HRESULT STDMETHODCALLTYPE get_SelectionContainer(IRawElementProviderSimple **result) override {
     if (result == nullptr) return E_POINTER;
     *result = nullptr;
     return guarded([&]() -> HRESULT {
@@ -298,8 +302,8 @@ public:
 
 private:
   [[nodiscard]] std::vector<NodeId> siblings(const Node &current) const {
-    const auto parent = current.parent == no_node ? std::optional<Node>{}
-                                                  : node(context_, current.parent);
+    const auto parent =
+        current.parent == no_node ? std::optional<Node>{} : node(context_, current.parent);
     return parent ? parent->children : std::vector<NodeId>{};
   }
   std::atomic<ULONG> references_{1};
@@ -318,7 +322,8 @@ public:
     *result = nullptr;
     if (IsEqualIID(iid, IID_IUnknown) || IsEqualIID(iid, IID_IExpandCollapseProvider))
       *result = static_cast<IExpandCollapseProvider *>(this);
-    else return E_NOINTERFACE;
+    else
+      return E_NOINTERFACE;
     AddRef();
     return S_OK;
   }
@@ -336,8 +341,8 @@ public:
     return guarded([&]() -> HRESULT {
       const auto current = node(context_, id_);
       if (!current) return UIA_E_ELEMENTNOTAVAILABLE;
-      *result = current->states.expanded ? ExpandCollapseState_Expanded
-                                         : ExpandCollapseState_Collapsed;
+      *result =
+          current->states.expanded ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed;
       return S_OK;
     });
   }
@@ -372,7 +377,8 @@ public:
     *result = nullptr;
     if (IsEqualIID(iid, IID_IUnknown) || IsEqualIID(iid, IID_IScrollProvider))
       *result = static_cast<IScrollProvider *>(this);
-    else return E_NOINTERFACE;
+    else
+      return E_NOINTERFACE;
     AddRef();
     return S_OK;
   }
@@ -389,7 +395,7 @@ public:
       if (!current || !current->scroll) return UIA_E_ELEMENTNOTAVAILABLE;
       if (current->states.disabled) return UIA_E_ELEMENTNOTENABLED;
       const auto move = [](double position, ScrollAmount amount) -> double {
-        const double step = amount == ScrollAmount_LargeIncrement ? 10.0
+        const double step = amount == ScrollAmount_LargeIncrement   ? 10.0
                             : amount == ScrollAmount_SmallIncrement ? 1.0
                             : amount == ScrollAmount_LargeDecrement ? -10.0
                             : amount == ScrollAmount_SmallDecrement ? -1.0
@@ -414,14 +420,11 @@ public:
                (std::isfinite(percent) && percent >= 0.0 && percent <= 100.0);
       };
       if (!valid(horizontal) || !valid(vertical)) return E_INVALIDARG;
-      if (current->scroll->horizontal < 0 && horizontal != no_scroll)
-        return E_INVALIDARG;
-      if (current->scroll->vertical < 0 && vertical != no_scroll)
-        return E_INVALIDARG;
-      if (horizontal == no_scroll && vertical == no_scroll)
-        return S_OK;
-      return context_->dispatch({id_, ActionKind::scroll, {}, 0, 0, false, 0, horizontal,
-                                 vertical});
+      if (current->scroll->horizontal < 0 && horizontal != no_scroll) return E_INVALIDARG;
+      if (current->scroll->vertical < 0 && vertical != no_scroll) return E_INVALIDARG;
+      if (horizontal == no_scroll && vertical == no_scroll) return S_OK;
+      return context_->dispatch(
+          {id_, ActionKind::scroll, {}, 0, 0, false, 0, horizontal, vertical});
     });
   }
   HRESULT STDMETHODCALLTYPE get_HorizontalScrollPercent(double *result) override {
@@ -471,7 +474,7 @@ private:
   NodeId id_;
 };
 
-}
+} // namespace
 
 HRESULT make_toggle_pattern(const std::shared_ptr<Context> &context, const NodeId id,
                             IUnknown **result) {

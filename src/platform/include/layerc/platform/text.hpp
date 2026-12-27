@@ -19,21 +19,17 @@ namespace layerc::platform {
 [[nodiscard]] std::wstring utf8_to_wide(std::string_view text);
 [[nodiscard]] std::string wide_to_utf8(std::wstring_view text);
 [[nodiscard]] std::wstring lower_copy(std::wstring value);
-[[nodiscard]] std::optional<std::wstring>
-try_invariant_lower(std::wstring_view value);
+[[nodiscard]] std::optional<std::wstring> try_invariant_lower(std::wstring_view value);
 // Canonical path <-> UTF-8 conversions shared by the transaction engine,
 // bundle packer, and store scan. Uniform failure modes: nullopt on
 // undecodable paths (never exceptions); path_from_utf8 additionally rejects
 // invalid UTF-8. One owner — do not reimplement per module.
-[[nodiscard]] std::optional<std::string>
-path_to_utf8(const std::filesystem::path &path);
-[[nodiscard]] std::optional<std::filesystem::path>
-path_from_utf8(std::string_view text);
+[[nodiscard]] std::optional<std::string> path_to_utf8(const std::filesystem::path &path);
+[[nodiscard]] std::optional<std::filesystem::path> path_from_utf8(std::string_view text);
 
 // std::from_chars has no wide overload. Numeric text is ASCII, so narrowing is
 // exact once every non-ASCII code unit has been rejected.
-[[nodiscard]] inline std::optional<std::string>
-ascii_narrow(const std::wstring_view text) {
+[[nodiscard]] inline std::optional<std::string> ascii_narrow(const std::wstring_view text) {
   std::string narrow;
   narrow.reserve(text.size());
   for (const wchar_t character : text) {
@@ -45,8 +41,8 @@ ascii_narrow(const std::wstring_view text) {
 
 // Whole-string integer in `base`: no sign for unsigned types, no whitespace.
 template <std::integral Integer>
-[[nodiscard]] std::optional<Integer>
-parse_integer(const std::wstring_view text, const int base = 10) {
+[[nodiscard]] std::optional<Integer> parse_integer(const std::wstring_view text,
+                                                   const int base = 10) {
   const auto narrow = ascii_narrow(text);
   if (!narrow.has_value() || narrow->empty()) return std::nullopt;
   const auto *const last = narrow->data() + narrow->size();

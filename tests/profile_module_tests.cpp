@@ -25,7 +25,8 @@ struct FourthModule {
       .pack_agreement_from_profile_schema = 1};
 };
 
-template <typename Module> struct FixtureSlot {
+template <typename Module>
+struct FixtureSlot {
   int state{};
   std::string diagnostic;
   bool operator==(const FixtureSlot &) const = default;
@@ -38,8 +39,7 @@ void fourth_module_propagation() {
   using namespace layerc::core;
   // Only this table grows. Storage, loading, iteration, value-copy boundaries,
   // and reconciliation are the exact generic machinery used by the hosts.
-  using ExtendedTable =
-      ModuleTable<VisualModule, AutomationModule, CompanionModule, FourthModule>;
+  using ExtendedTable = ModuleTable<VisualModule, AutomationModule, CompanionModule, FourthModule>;
   using Values = ModuleValues<ExtendedTable, FixtureSlot>;
   std::size_t loaded{};
   auto source = Values::load([&]<typename Module>(Module) {
@@ -52,8 +52,7 @@ void fourth_module_propagation() {
   auto session = source;
   source.get<FourthModule>() = {2, "fourth sidecar fault"};
   std::size_t changed{};
-  session.reconcile(source, [&]<typename Module>(Module,
-                                               const FixtureSlot<Module> &slot) {
+  session.reconcile(source, [&]<typename Module>(Module, const FixtureSlot<Module> &slot) {
     ++changed;
     expect((std::is_same_v<Module, FourthModule>) && slot.state == 2 &&
                slot.diagnostic == "fourth sidecar fault",
@@ -65,16 +64,14 @@ void fourth_module_propagation() {
   expect(changed == 1, "unchanged modules do not reconfigure consumers");
   const auto snapshot = session;
   session.get<FourthModule>() = {};
-  expect(snapshot.get<FourthModule>().state == 2,
-         "module snapshots retain value-copy ownership");
+  expect(snapshot.get<FourthModule>().state == 2, "module snapshots retain value-copy ownership");
   std::size_t visited{};
   snapshot.for_each([&](auto, const auto &) { ++visited; });
   expect(visited == 4, "const snapshots expose every registered module");
 
   ModuleValues<ExtendedTable, SharedFixtureSlot> shared_types;
   shared_types.get<FourthModule>().state = 4;
-  expect(shared_types.get<VisualModule>().state == 0 &&
-             shared_types.get<FourthModule>().state == 4,
+  expect(shared_types.get<VisualModule>().state == 0 && shared_types.get<FourthModule>().state == 4,
          "distinct codecs remain independent even with the same slot type");
 }
 
@@ -88,19 +85,15 @@ void test_profile_module_table() {
   for (const auto &module : ProfileModuleTable::descriptors) {
     kinds.insert(module.kind);
     names.insert(module.name);
-    expect(find_module(module.kind) == &module &&
-               find_module(module.name) == &module,
+    expect(find_module(module.kind) == &module && find_module(module.name) == &module,
            "every descriptor is found by kind and by wire name");
     expect(module.max_bytes > 0 && module.max_schema >= 1 &&
                module.declarable_from_profile_schema >= 1 &&
-               module.declarable_from_profile_schema <=
-                   profile_schema_version &&
-               module.pack_agreement_from_profile_schema <=
-                   profile_schema_version,
+               module.declarable_from_profile_schema <= profile_schema_version &&
+               module.pack_agreement_from_profile_schema <= profile_schema_version,
            "descriptor bounds are positive and within the profile schema");
   }
-  expect(kinds.size() == ProfileModuleTable::size &&
-             names.size() == ProfileModuleTable::size,
+  expect(kinds.size() == ProfileModuleTable::size && names.size() == ProfileModuleTable::size,
          "module kinds and wire names are unique");
   expect(find_module("unknown") == nullptr, "unknown modules are rejected");
 
@@ -115,16 +108,14 @@ void test_profile_module_table() {
 
   std::size_t visited{};
   ProfileModuleTable::for_each([&]<typename Module>(Module) {
-    const auto name = ProfileModuleTable::visit(
-        Module::descriptor.kind, []<typename Visited>(Visited) {
+    const auto name =
+        ProfileModuleTable::visit(Module::descriptor.kind, []<typename Visited>(Visited) {
           return Visited::descriptor.name;
         });
-    expect(name == Module::descriptor.name,
-           "visit dispatches every kind to its own codec");
+    expect(name == Module::descriptor.name, "visit dispatches every kind to its own codec");
     ++visited;
   });
-  expect(visited == ProfileModuleTable::size,
-         "for_each visits every table entry once");
+  expect(visited == ProfileModuleTable::size, "for_each visits every table entry once");
 
   GameProfile base;
   base.id = "game";

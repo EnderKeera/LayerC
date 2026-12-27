@@ -22,8 +22,8 @@ namespace {
 [[nodiscard]] bool valid_entry(const std::string_view profile_id,
                                const std::string_view token) noexcept {
   return !profile_id.empty() && profile_id.size() <= screencast_token_max_bytes &&
-         token.size() <= screencast_token_max_bytes &&
-         layerc::core::is_valid_utf8(profile_id) && layerc::core::is_valid_utf8(token);
+         token.size() <= screencast_token_max_bytes && layerc::core::is_valid_utf8(profile_id) &&
+         layerc::core::is_valid_utf8(token);
 }
 
 } // namespace
@@ -55,8 +55,7 @@ void ScreencastTokenStore::load() {
     return;
   for (const auto &[profile, value] : tokens->as_object()) {
     if (tokens_.size() >= screencast_token_max_entries) break;
-    if (!value.is_string() || value.as_string().empty() ||
-        !valid_entry(profile, value.as_string()))
+    if (!value.is_string() || value.as_string().empty() || !valid_entry(profile, value.as_string()))
       continue;
     tokens_.emplace(profile, value.as_string());
   }
@@ -82,8 +81,7 @@ bool ScreencastTokenStore::replace(const std::string_view profile_id,
   if (next == tokens_) return true;
 
   const auto state = path_.parent_path();
-  if (!ensure_owned_directory(state.parent_path()) || !ensure_owned_directory(state))
-    return false;
+  if (!ensure_owned_directory(state.parent_path()) || !ensure_owned_directory(state)) return false;
   std::string out = "{\"version\":1,\"tokens\":{";
   bool first = true;
   for (const auto &[profile, value] : next) {

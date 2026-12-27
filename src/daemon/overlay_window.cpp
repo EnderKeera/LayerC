@@ -11,15 +11,13 @@
 namespace layerc::daemon {
 
 OverlayWindow::OverlayWindow(const layerc::core::Panel &panel,
-                             const std::span<const layerc::core::CooldownDefinition>
-                                 cooldowns)
+                             const std::span<const layerc::core::CooldownDefinition> cooldowns)
     : panel_(panel) {
   (void)assign_rows(cooldowns);
   calculate_size();
 }
 
-bool OverlayWindow::assign_rows(
-    const std::span<const layerc::core::CooldownDefinition> cooldowns) {
+bool OverlayWindow::assign_rows(const std::span<const layerc::core::CooldownDefinition> cooldowns) {
   cooldowns_.assign(cooldowns.begin(), cooldowns.end());
   auto seed = overrides_;
   seed.edit_mode = true;
@@ -31,14 +29,17 @@ bool OverlayWindow::assign_rows(
 bool OverlayWindow::sync_rows(const layerc::core::PanelPresentation &presentation) {
   if (rows_.size() == presentation.items.size() &&
       std::ranges::equal(rows_, presentation.items, {}, &Row::item_id,
-                         &layerc::core::ItemPresentation::item_id)) return false;
+                         &layerc::core::ItemPresentation::item_id))
+    return false;
   const bool resized = rows_.size() != presentation.items.size();
   std::vector<Row> next;
   next.reserve(presentation.items.size());
   for (const auto &item : presentation.items) {
     const auto found = std::ranges::find(rows_, item.item_id, &Row::item_id);
-    if (found != rows_.end()) next.push_back(std::move(*found));
-    else next.push_back({item.item_id, {}, {}});
+    if (found != rows_.end())
+      next.push_back(std::move(*found));
+    else
+      next.push_back({item.item_id, {}, {}});
   }
   rows_ = std::move(next);
   if (resized) {
@@ -79,23 +80,19 @@ void OverlayWindow::update_snapshot(
                    SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
   }
-  if (window_valid && target_.right > target_.left &&
-      target_.bottom > target_.top)
+  if (window_valid && target_.right > target_.left && target_.bottom > target_.top)
     update_position(target_);
 }
 
 void OverlayWindow::set_session_override(
-    const std::optional<bool> visible,
-    std::optional<std::string> text,
+    const std::optional<bool> visible, std::optional<std::string> text,
     std::vector<layerc::core::ItemPresentationOverride> items) {
   overrides_.visible = visible;
   overrides_.text = std::move(text);
   overrides_.items = std::move(items);
 }
-void OverlayWindow::set_edit_mode(const bool enabled, const bool direct_drag,
-                                  const bool selected,
-                                  DragCallback callback,
-                                  DirectDragLost lost) {
+void OverlayWindow::set_edit_mode(const bool enabled, const bool direct_drag, const bool selected,
+                                  DragCallback callback, DirectDragLost lost) {
   edit_mode_ = enabled;
   overrides_.edit_mode = enabled;
   edit_selected_ = enabled && selected;
@@ -122,8 +119,7 @@ void OverlayWindow::set_direct_drag(const bool enabled) {
     style |= WS_EX_TRANSPARENT;
   SetWindowLongPtrW(window_, GWL_EXSTYLE, style);
   SetWindowPos(window_, nullptr, 0, 0, 0, 0,
-               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
-                   SWP_FRAMECHANGED);
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 void OverlayWindow::lose_direct_drag_capture() {
   const bool moved = drag_moved_;
@@ -160,8 +156,7 @@ OverlayWindow::~OverlayWindow() {
 }
 
 void OverlayWindow::calculate_size() {
-  const auto geometry =
-      layerc::core::panel_geometry(panel_, rows_.size());
+  const auto geometry = layerc::core::panel_geometry(panel_, rows_.size());
   size_.cx = std::max(1L, scaled(geometry.size.width));
   size_.cy = std::max(1L, scaled(geometry.size.height));
 }
@@ -196,10 +191,9 @@ bool OverlayWindow::create_window() {
   // HTTRANSPARENT alone only forwards hits within this process's UI thread.
   // The overlay is raised only while its game is foreground and is never
   // global-topmost.
-  window_ = CreateWindowExW(
-      WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-      definition.lpszClassName, L"LayerD Overlay", WS_POPUP, 0, 0, size_.cx,
-      size_.cy, nullptr, nullptr, definition.hInstance, this);
+  window_ = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                            definition.lpszClassName, L"LayerD Overlay", WS_POPUP, 0, 0, size_.cx,
+                            size_.cy, nullptr, nullptr, definition.hInstance, this);
   if (window_ == nullptr) {
     return false;
   }
@@ -220,8 +214,7 @@ void OverlayWindow::show_for(const HWND game_window) {
   }
   RECT client{};
   POINT origin{};
-  if (!GetClientRect(game_window, &client) ||
-      !ClientToScreen(game_window, &origin)) {
+  if (!GetClientRect(game_window, &client) || !ClientToScreen(game_window, &origin)) {
     hide();
     return;
   }
@@ -232,12 +225,11 @@ void OverlayWindow::show_for(const HWND game_window) {
   if (window_ == nullptr && !create_window()) {
     return;
   }
-  if (window_ == nullptr)
-    return;
+  if (window_ == nullptr) return;
   if (owner_ != game_window) {
     SetLastError(0);
-    const auto previous_owner = SetWindowLongPtrW(
-        window_, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(game_window));
+    const auto previous_owner =
+        SetWindowLongPtrW(window_, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(game_window));
     if (previous_owner == 0 && GetLastError() != ERROR_SUCCESS) {
       hide();
       return;
@@ -262,8 +254,7 @@ void OverlayWindow::show_on_rect(const RECT &target) {
   if (window_ == nullptr && !create_window()) {
     return;
   }
-  if (window_ == nullptr)
-    return;
+  if (window_ == nullptr) return;
   if (owner_ != nullptr) {
     SetWindowLongPtrW(window_, GWLP_HWNDPARENT, 0);
     owner_ = nullptr;
@@ -274,11 +265,11 @@ void OverlayWindow::show_on_rect(const RECT &target) {
   visible_ = true;
 }
 
-layerc::core::PanelPresentation OverlayWindow::present(
-    const std::span<const layerc::core::CooldownState> states,
-    const layerc::core::TimePoint now,
-    const layerc::core::AutomationRuntimeSnapshot *automation,
-    const layerc::core::TimePoint epoch) const {
+layerc::core::PanelPresentation
+OverlayWindow::present(const std::span<const layerc::core::CooldownState> states,
+                       const layerc::core::TimePoint now,
+                       const layerc::core::AutomationRuntimeSnapshot *automation,
+                       const layerc::core::TimePoint epoch) const {
   auto options = overrides_;
   options.presentation_epoch = epoch;
   return layerc::core::present_panel(panel_, cooldowns_, states, automation, options, now);
@@ -309,12 +300,8 @@ void OverlayWindow::update_position(const RECT &target) {
     hide();
     return;
   }
-  const int x = target.left +
-                static_cast<int>(std::lround(panel_.anchor_x * width)) -
-                size_.cx / 2;
-  const int y = target.top +
-                static_cast<int>(std::lround(panel_.anchor_y * height)) -
-                size_.cy / 2;
+  const int x = target.left + static_cast<int>(std::lround(panel_.anchor_x * width)) - size_.cx / 2;
+  const int y = target.top + static_cast<int>(std::lround(panel_.anchor_y * height)) - size_.cy / 2;
   if (bring_to_front_) {
     SetWindowPos(window_, HWND_TOP, x, y, size_.cx, size_.cy,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
@@ -326,35 +313,28 @@ void OverlayWindow::update_position(const RECT &target) {
     // Rendering calls this every frame; skip the move when the overlay
     // already sits visible at the target.
     RECT current{};
-    if (IsWindowVisible(window_) != FALSE &&
-        GetWindowRect(window_, &current) != FALSE && current.left == x &&
-        current.top == y && current.right - current.left == size_.cx &&
+    if (IsWindowVisible(window_) != FALSE && GetWindowRect(window_, &current) != FALSE &&
+        current.left == x && current.top == y && current.right - current.left == size_.cx &&
         current.bottom - current.top == size_.cy)
       return;
     SetWindowPos(window_, nullptr, x, y, size_.cx, size_.cy,
-                 SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER |
-                     SWP_SHOWWINDOW);
+                 SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
   }
 }
 
-LRESULT CALLBACK OverlayWindow::window_proc(const HWND window,
-                                            const UINT message,
-                                            const WPARAM wparam,
-                                            const LPARAM lparam) {
+LRESULT CALLBACK OverlayWindow::window_proc(const HWND window, const UINT message,
+                                            const WPARAM wparam, const LPARAM lparam) {
   if (message == WM_NCCREATE) {
     const auto *create = reinterpret_cast<const CREATESTRUCTW *>(lparam);
-    SetWindowLongPtrW(window, GWLP_USERDATA,
-                      reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+    SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
   }
-  auto *overlay = reinterpret_cast<OverlayWindow *>(
-      GetWindowLongPtrW(window, GWLP_USERDATA));
+  auto *overlay = reinterpret_cast<OverlayWindow *>(GetWindowLongPtrW(window, GWLP_USERDATA));
   if (message == WM_NCDESTROY && overlay != nullptr) {
     overlay->clear_window_state();
     SetWindowLongPtrW(window, GWLP_USERDATA, 0);
   }
   if (message == WM_NCHITTEST) {
-    return overlay != nullptr && overlay->direct_drag_ ? HTCLIENT
-                                                       : HTTRANSPARENT;
+    return overlay != nullptr && overlay->direct_drag_ ? HTCLIENT : HTTRANSPARENT;
   }
   if (message == WM_MOUSEACTIVATE) {
     return MA_NOACTIVATE;
@@ -372,20 +352,21 @@ LRESULT CALLBACK OverlayWindow::window_proc(const HWND window,
     const auto tracked_drag_point = [&] {
       POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
       ClientToScreen(window, &point);
-      if (point.x != overlay->drag_start_.x ||
-          point.y != overlay->drag_start_.y)
+      if (point.x != overlay->drag_start_.x || point.y != overlay->drag_start_.y)
         overlay->drag_moved_ = true;
       return point;
     };
     if (message == WM_LBUTTONDOWN) {
       POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
       ClientToScreen(window, &point);
-      const int overlay_x = overlay->target_.left + static_cast<int>(std::lround(
-          overlay->panel_.anchor_x *
-          (overlay->target_.right - overlay->target_.left)));
-      const int overlay_y = overlay->target_.top + static_cast<int>(std::lround(
-          overlay->panel_.anchor_y *
-          (overlay->target_.bottom - overlay->target_.top)));
+      const int overlay_x =
+          overlay->target_.left +
+          static_cast<int>(std::lround(overlay->panel_.anchor_x *
+                                       (overlay->target_.right - overlay->target_.left)));
+      const int overlay_y =
+          overlay->target_.top +
+          static_cast<int>(std::lround(overlay->panel_.anchor_y *
+                                       (overlay->target_.bottom - overlay->target_.top)));
       overlay->drag_start_ = point;
       overlay->drag_offset_ = {point.x - overlay_x, point.y - overlay_y};
       overlay->dragging_ = true;
@@ -421,16 +402,11 @@ void OverlayWindow::update_drag(const POINT screen_point, const bool final) {
   const auto width = std::max(1L, target_.right - target_.left);
   const auto height = std::max(1L, target_.bottom - target_.top);
   panel_.anchor_x = std::clamp(
-      (screen_point.x - drag_offset_.x - target_.left) /
-          static_cast<double>(width),
-      0.0, 1.0);
+      (screen_point.x - drag_offset_.x - target_.left) / static_cast<double>(width), 0.0, 1.0);
   panel_.anchor_y = std::clamp(
-      (screen_point.y - drag_offset_.y - target_.top) /
-          static_cast<double>(height),
-      0.0, 1.0);
+      (screen_point.y - drag_offset_.y - target_.top) / static_cast<double>(height), 0.0, 1.0);
   update_position(target_);
-  if (drag_callback_)
-    drag_callback_(panel_.id, panel_.anchor_x, panel_.anchor_y, final);
+  if (drag_callback_) drag_callback_(panel_.id, panel_.anchor_x, panel_.anchor_y, final);
 }
 
 } // namespace layerc::daemon

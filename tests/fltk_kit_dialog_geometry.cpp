@@ -12,7 +12,8 @@ public:
   void watch(std::function<void()>) override {}
   Update update;
   std::optional<std::string> start(std::size_t, Update next) override {
-    update = std::move(next); return std::nullopt;
+    update = std::move(next);
+    return std::nullopt;
   }
   void stop() noexcept override { update = {}; }
   std::optional<std::string> assign_slot(const core::HidDeviceSelector &, bool) override {
@@ -23,16 +24,16 @@ void group_member_scrolling(editor::EditorApp &app) {
   const int old_body = kit::body();
   kit::set_body(14);
   editor::CooldownGroupsDialog dialog(app.session);
-  dialog.show(); Fl::check();
+  dialog.show();
+  Fl::check();
   int work_x{}, work_y{}, work_w{}, work_h{};
   Fl::screen_work_area(work_x, work_y, work_w, work_h, dialog.screen_num());
   auto *save_button = control<Fl_Button>(dialog, "&Save groups");
   auto *cancel_button = control<Fl_Button>(dialog, "&Cancel");
   expect(dialog.w() <= work_w && dialog.h() <= work_h,
          "the cooldown groups dialog fits its work area at body 14");
-  expect(save_button && cancel_button && save_button->visible_r() &&
-             cancel_button->visible_r() && save_button->y() == cancel_button->y() &&
-             save_button->x() < cancel_button->x() &&
+  expect(save_button && cancel_button && save_button->visible_r() && cancel_button->visible_r() &&
+             save_button->y() == cancel_button->y() && save_button->x() < cancel_button->x() &&
              save_button->y() + save_button->h() <= dialog.h(),
          "the body-14 groups dialog keeps Save groups before Cancel in a visible action row");
   expect(dialog.members.size() == app.session.document().profile().cooldowns.size(),
@@ -69,7 +70,8 @@ void export_profile_scrolling() {
     many[i].profile.id = "profile-" + std::to_string(i);
   }
   editor::ExportSelectionDialog dialog(many, 0);
-  dialog.show(); Fl::check();
+  dialog.show();
+  Fl::check();
   int work_x{}, work_y{}, work_w{}, work_h{};
   Fl::screen_work_area(work_x, work_y, work_w, work_h, dialog.screen_num());
   auto *export_button = control<Fl_Button>(dialog, "&Export");
@@ -81,7 +83,8 @@ void export_profile_scrolling() {
              export_button->x() < cancel_button->x() &&
              export_button->y() + export_button->h() <= dialog.h(),
          "the 64-row export dialog keeps Export before Cancel in a visible action row");
-  dialog.profiles.back()->take_focus(); Fl::check();
+  dialog.profiles.back()->take_focus();
+  Fl::check();
   expect(Fl::focus() == dialog.profiles.back(),
          "the last of 64 export check boxes is keyboard reachable");
   dialog.hide();
@@ -94,7 +97,8 @@ void export_dialog_resizes() {
     few[i].profile.id = "profile-" + std::to_string(i);
   }
   editor::ExportSelectionDialog dialog(few, 0);
-  dialog.show(); Fl::check();
+  dialog.show();
+  Fl::check();
   auto *export_button = control<Fl_Button>(dialog, "&Export");
   auto *cancel_button = control<Fl_Button>(dialog, "&Cancel");
   if (!expect(export_button && cancel_button, "the export dialog has its action row")) return;
@@ -110,11 +114,13 @@ void export_dialog_resizes() {
            cancel_button->x() + cancel_button->w() == wide - margin &&
            cancel_button->y() + cancel_button->h() == tall - margin;
   };
-  dialog.size(wide, tall); Fl::check();
+  dialog.size(wide, tall);
+  Fl::check();
   expect(keeps_size() && dialog.profiles.front()->w() == row_w + kit::scaled(80),
          "a resized export dialog widens its rows and keeps its actions at the bottom right");
   for (auto *profile : dialog.profiles) profile->value(0);
-  export_button->do_callback(); Fl::check();
+  export_button->do_callback();
+  Fl::check();
   expect(dialog.shown() && !dialog.selection && keeps_size(),
          "refusing an empty export keeps the size the user chose");
   dialog.hide();
@@ -130,8 +136,8 @@ void import_profile_scrolling(editor::EditorApp &app) {
     item.profile.name = "Profile " + std::to_string(i);
     item.suggested_filename = item.profile.id + ".json";
     item.base_json = core::serialize_profile_json(item.profile);
-    plan.rows.push_back({item.profile.name, item.suggested_filename, false,
-                         layerc::bundle::ImportAction::copy});
+    plan.rows.push_back(
+        {item.profile.name, item.suggested_filename, false, layerc::bundle::ImportAction::copy});
     layerc::bundle::ImportChoice choice;
     choice.profile_index = i;
     plan.reviewed.push_back(std::move(choice));
@@ -146,7 +152,8 @@ void import_profile_scrolling(editor::EditorApp &app) {
     auto *first = control<kit::CheckBox>(window, "Profile 0");
     auto *last = control<kit::CheckBox>(window, "Profile 63");
     if (!expect(review && import && cancel && scroll && first && last,
-                "the 64-row import dialog exposes its rows and actions")) return;
+                "the 64-row import dialog exposes its rows and actions"))
+      return;
     const auto inspect_frame = [&](const std::string &stage) {
       int work_x{}, work_y{}, work_w{}, work_h{};
       Fl::screen_work_area(work_x, work_y, work_w, work_h, window.screen_num());
@@ -160,13 +167,14 @@ void import_profile_scrolling(editor::EditorApp &app) {
                  review->y() == import->y() && import->y() == cancel->y() && review->x() >= 0 &&
                  review->x() + review->w() <= import->x() &&
                  import->x() + import->w() <= cancel->x() &&
-                 cancel->x() + cancel->w() <= window.w() &&
-                 cancel->y() + cancel->h() <= window.h(),
+                 cancel->x() + cancel->w() <= window.w() && cancel->y() + cancel->h() <= window.h(),
              "Review, Import and Cancel stay in one visible action row " + stage);
     };
     const auto reach_last = [&](const std::string &stage) {
-      first->take_focus(); Fl::check();
-      last->take_focus(); Fl::check();
+      first->take_focus();
+      Fl::check();
+      last->take_focus();
+      Fl::check();
       const auto view = scroll->viewport();
       expect(Fl::focus() == last && last->y() >= view.y &&
                  last->y() + last->h() <= view.y + view.height,
@@ -192,7 +200,8 @@ void import_profile_scrolling(editor::EditorApp &app) {
 } // namespace
 
 void fltk_kit_dialog_control_geometry() {
-  layerc::test::EditorTestEnvironment fixture("layerc-kit-dialog", layerc::test::EditorTestScope::widget);
+  layerc::test::EditorTestEnvironment fixture("layerc-kit-dialog",
+                                              layerc::test::EditorTestScope::widget);
   const auto profile = write_fixture();
   editor::install_editor_style();
   editor::EditorApp app;
@@ -229,7 +238,8 @@ void fltk_kit_dialog_control_geometry() {
                    button->x() >= 0 && button->x() + button->w() <= window.w(),
                "the binding capture fit keeps every action button inside the window");
       }
-      auto *pad = control<Fl_Box>(window, "Mouse capture area: click a button or turn the wheel here");
+      auto *pad =
+          control<Fl_Box>(window, "Mouse capture area: click a button or turn the wheel here");
       auto *use_chord = control<Fl_Button>(window, "Use chord");
       auto *clear = control<Fl_Button>(window, "Clear");
       expect(pad && use_chord && clear, "the binding capture pad and footer are reachable");
@@ -251,19 +261,20 @@ void fltk_kit_dialog_control_geometry() {
       inspect_surface(window, "Choose color — LayerE");
       close_by_key(window, control<Fl_Input>(window), FL_KP_Enter);
     });
-    const auto choice = editor::overlay_color_choice({0x334455, 0, 0, 0xFFFFFF, true},
-        editor::OverlayColorPart::fill, "panel fixture");
+    const auto choice = editor::overlay_color_choice(
+        {0x334455, 0, 0, 0xFFFFFF, true}, editor::OverlayColorPart::fill, "panel fixture");
     expect(editor::choose_color(*app.main_window(), choice) == 0x334455,
            "Choose color retains its keypad Enter return button");
   }
   inspect_modal("Panel colors — LayerE", [&] {
     (void)editor::edit_panel_colors(*app.main_window(), {}, "panel fixture", true);
   });
-  inspect_modal("Keyboard shortcuts — LayerE", [&] { app.command(editor::EditorCommand::shortcuts_help); });
+  inspect_modal("Keyboard shortcuts — LayerE",
+                [&] { app.command(editor::EditorCommand::shortcuts_help); });
   inspect_modal("About LayerE", [&] { app.command(editor::EditorCommand::about); });
-  for (const auto &[command, title] : {
-      std::pair{editor::EditorCommand::diagnostics, "Runtime diagnostics — LayerE"},
-      std::pair{editor::EditorCommand::tasks, "Detected tasks — LayerE"}}) {
+  for (const auto &[command, title] :
+       {std::pair{editor::EditorCommand::diagnostics, "Runtime diagnostics — LayerE"},
+        std::pair{editor::EditorCommand::tasks, "Detected tasks — LayerE"}}) {
     app.command(command);
     Fl::check();
     auto *window = Fl::first_window();
@@ -271,7 +282,8 @@ void fltk_kit_dialog_control_geometry() {
     if (expect(window && window != app.main_window(),
                std::string(title) + ": modeless command opens its own window")) {
       inspect_surface(*window, title);
-      if (command == editor::EditorCommand::diagnostics) window->do_callback();
+      if (command == editor::EditorCommand::diagnostics)
+        window->do_callback();
       else {
         auto *rows = control<Fl_Hold_Browser>(*window);
         auto *close = control<Fl_Button>(*window, "Close");
@@ -282,7 +294,8 @@ void fltk_kit_dialog_control_geometry() {
           const int list_h = rows->h(), window_h = window->h();
           window->size(window->w(), window_h + kit::scaled(120));
           Fl::check();
-          expect(rows->h() == list_h + kit::scaled(120) && window->h() == window_h + kit::scaled(120) &&
+          expect(rows->h() == list_h + kit::scaled(120) &&
+                     window->h() == window_h + kit::scaled(120) &&
                      close->y() + close->h() <= window->h(),
                  "Detected Tasks grows its list by the resize delta with the action row kept");
         }
@@ -343,9 +356,14 @@ void fltk_kit_dialog_control_geometry() {
       inspected = true;
       view.cancel.do_callback();
     });
-    expect(!editor::choose_editor_file({app, editor::EditorFileRequest::Mode::open,
-        "Fixture file prompt", "Import", "JSON", {"json"}}) && inspected,
-        "the private file prompt was inspected and cancelled");
+    expect(!editor::choose_editor_file({app,
+                                        editor::EditorFileRequest::Mode::open,
+                                        "Fixture file prompt",
+                                        "Import",
+                                        "JSON",
+                                        {"json"}}) &&
+               inspected,
+           "the private file prompt was inspected and cancelled");
   }
 #else
   const int calibration_body = kit::body();
@@ -361,9 +379,8 @@ void fltk_kit_dialog_control_geometry() {
         auto *cancel = control<Fl_Button>(window, "&Cancel");
         expect(window.w() <= work_w && window.h() <= work_h && apply && cancel &&
                    apply->visible_r() && cancel->visible_r() && apply->y() == cancel->y() &&
-                   apply->x() < cancel->x() &&
-                   apply->y() + apply->h() <= window.h() && cancel->x() + cancel->w() <= window.w() &&
-                   editor::is_primary_button(*apply),
+                   apply->x() < cancel->x() && apply->y() + apply->h() <= window.h() &&
+                   cancel->x() + cancel->w() <= window.w() && editor::is_primary_button(*apply),
                "the calibration dialog fits its work area with Apply before Cancel visible");
         // No field or caption may extend past the body width: fields and
         // captions wrap the capped width instead of pushing the dialog
@@ -390,8 +407,7 @@ void fltk_kit_dialog_control_geometry() {
           }
           return true;
         };
-        expect(window.w() <= 1060 && content &&
-                   inside_body(*content, 0, 0, inside_body),
+        expect(window.w() <= 1060 && content && inside_body(*content, 0, 0, inside_body),
                "the calibration dialog stays within the old fixed footprint with nothing clipped");
         const std::function<editor::EditorStatusMark *(Fl_Group &)> find_mark =
             [&find_mark](Fl_Group &group) -> editor::EditorStatusMark * {
@@ -435,9 +451,8 @@ void fltk_kit_dialog_control_geometry() {
           }
           expect(preview->h() == preview_h + actual,
                  "the calibration preview takes the actual resize delta");
-          expect(apply && cancel && apply->visible_r() && cancel->visible_r() &&
-                     apply->x() >= 0 && apply->y() >= 0 && cancel->x() >= 0 &&
-                     cancel->y() >= 0 &&
+          expect(apply && cancel && apply->visible_r() && cancel->visible_r() && apply->x() >= 0 &&
+                     apply->y() >= 0 && cancel->x() >= 0 && cancel->y() >= 0 &&
                      apply->x() + apply->w() <= window.w() &&
                      apply->y() + apply->h() <= window.h() &&
                      cancel->x() + cancel->w() <= window.w() &&
@@ -478,7 +493,8 @@ void fltk_kit_dialog_control_geometry() {
                    std::string(status->value()) == core::calibration_sampling_required,
                "an unsampled Apply is refused in place under the failure mark");
       });
-      (void)editor::run_x11_calibration({}, std::move(*seed), [](const auto &) { return std::string("Not used"); });
+      (void)editor::run_x11_calibration({}, std::move(*seed),
+                                        [](const auto &) { return std::string("Not used"); });
     }
   }
   kit::set_body(calibration_body);

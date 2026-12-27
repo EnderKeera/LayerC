@@ -8,6 +8,7 @@ be reused while it is sampled or signalled. The PID file ("pid starttime") is
 published only after the application image has been exec'd. The report is
 bound to this run by a nonce plus the application's PID/start time/executable.
 """
+
 import argparse
 import contextlib
 import json
@@ -27,15 +28,25 @@ parser.add_argument("pid_file", type=Path)
 parser.add_argument("report", type=Path)
 parser.add_argument("settle_seconds", type=float)
 parser.add_argument("nonce")
-parser.add_argument("--lifetime-report", type=Path,
-                    help="continuous raw samples through the owned application's stop")
+parser.add_argument(
+    "--lifetime-report",
+    type=Path,
+    help="continuous raw samples through the owned application's stop",
+)
 args = parser.parse_args()
 exe = args.executable.resolve(strict=True)
-report = {"passed": False, "nonce": args.nonce, "executable": str(exe),
-          "sampleIntervalSeconds": .005, "sampleCount": 0,
-          "readinessLogNoDataRetries": 0,
-          "peakUssKiB": 0, "peakPssKiB": 0, "peakRssKiB": 0,
-          "samplingEstablishedBeforeExec": True}
+report = {
+    "passed": False,
+    "nonce": args.nonce,
+    "executable": str(exe),
+    "sampleIntervalSeconds": 0.005,
+    "sampleCount": 0,
+    "readinessLogNoDataRetries": 0,
+    "peakUssKiB": 0,
+    "peakPssKiB": 0,
+    "peakRssKiB": 0,
+    "samplingEstablishedBeforeExec": True,
+}
 
 
 class StopRequest(Exception):
@@ -105,8 +116,10 @@ try:
     proc = Path("/proc") / str(pid)
     if args.lifetime_report is not None:
         import sys
+
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux-gui"))
         from active_resources import LifetimeRecorder
+
         lifetime = LifetimeRecorder(args.lifetime_report, pid, start_time(proc), args.nonce, exe)
     started = time.monotonic()
     ready_at = None
@@ -145,15 +158,17 @@ try:
                 if ready_at is None:
                     raise TimeoutError("application did not announce readiness")
                 break
-            time.sleep(.005)
+            time.sleep(0.005)
     except StopRequest:
         raise RuntimeError("stop requested before startup sampling completed") from None
     if not report["sampleCount"] or first_sample is None:
         raise RuntimeError("no post-exec memory samples")
-    report.update(passed=True,
-                  firstSampleSecondsAfterRelease=round(first_sample - started, 6),
-                  sampledSeconds=round(time.monotonic() - started, 6),
-                  note="Sampled peak, not a proof of unsampled sub-interval allocation peaks")
+    report.update(
+        passed=True,
+        firstSampleSecondsAfterRelease=round(first_sample - started, 6),
+        sampledSeconds=round(time.monotonic() - started, 6),
+        note="Sampled peak, not a proof of unsampled sub-interval allocation peaks",
+    )
     save_report()
     # Startup-only runs remain idle-blocking. GUI peak runs keep the same
     # unreaped owner and sample for the complete active workload, not merely
@@ -164,7 +179,7 @@ try:
         else:
             while not select.select([pidfd], [], [], 0)[0]:
                 lifetime.sample()
-                select.select([pidfd], [], [], .005)
+                select.select([pidfd], [], [], 0.005)
         report["passed"] = False
         raise RuntimeError("application exited unexpectedly")
     except StopRequest:
@@ -200,5 +215,7 @@ finally:
         os.close(pidfd)
     save_report()
     if lifetime is not None:
-        lifetime.finish(report.get("passed") is True and report.get("stoppedByHarness") is True,
-                        report.get("error"))
+        lifetime.finish(
+            report.get("passed") is True and report.get("stoppedByHarness") is True,
+            report.get("error"),
+        )

@@ -29,10 +29,9 @@ struct BudgetExhausted {
 struct AttemptRejected {
   AutomationError error;
 };
-using AttemptOutcome = std::variant<AttemptComplete, AutomationFault,
-                                    BudgetExhausted, AttemptRejected>;
-using ExpressionResult =
-    std::variant<AutomationValue, AutomationError, BudgetExhausted>;
+using AttemptOutcome =
+    std::variant<AttemptComplete, AutomationFault, BudgetExhausted, AttemptRejected>;
+using ExpressionResult = std::variant<AutomationValue, AutomationError, BudgetExhausted>;
 
 struct EvaluationBudget {
   TimePoint deadline;
@@ -41,16 +40,13 @@ struct EvaluationBudget {
 
   [[nodiscard]] std::optional<BudgetExhausted> check() const {
     if (clock() >= deadline)
-      return BudgetExhausted{
-          {"$runtime", "automation execution exceeded 2 ms"}};
+      return BudgetExhausted{{"$runtime", "automation execution exceeded 2 ms"}};
     return std::nullopt;
   }
   [[nodiscard]] std::optional<BudgetExhausted> consume_node() {
-    if (auto exhausted = check())
-      return exhausted;
+    if (auto exhausted = check()) return exhausted;
     if (node_evaluations == max_automation_node_evaluations)
-      return BudgetExhausted{
-          {"$runtime", "root event exceeded 8192 node evaluations"}};
+      return BudgetExhausted{{"$runtime", "root event exceeded 8192 node evaluations"}};
     ++node_evaluations;
     return std::nullopt;
   }
@@ -75,10 +71,8 @@ struct AutomationRuntime::Impl {
   std::vector<AutomationTraceEntry> trace_entries;
   ClockReader clock;
 
-  Impl(const ValidatedAutomationProfile &source,
-       AutomationPersistentValues persistent,
-       CooldownGroupTopology group_definitions,
-       ClockReader clock_reader);
+  Impl(const ValidatedAutomationProfile &source, AutomationPersistentValues persistent,
+       CooldownGroupTopology group_definitions, ClockReader clock_reader);
 
   // One owner of the fault-transition rule: a faulted automation clears the
   // root error, a non-fault result publishes or clears it.
@@ -87,11 +81,10 @@ struct AutomationRuntime::Impl {
   // Accepted stored values replace persistent variables' current values.
   void apply_persistent(const AutomationPersistentValues &values);
   void make_trace_room();
-  [[nodiscard]] std::optional<AutomationTraceEntry>
-  begin_trace(const AutomationEvent &event);
+  [[nodiscard]] std::optional<AutomationTraceEntry> begin_trace(const AutomationEvent &event);
   void add_event_trace(const AutomationEvent &event, std::string phase);
-  void add_trace(const AutomationEvent &event, std::string automation,
-                 std::string rule, std::string phase, std::string detail);
+  void add_trace(const AutomationEvent &event, std::string automation, std::string rule,
+                 std::string phase, std::string detail);
 
   [[nodiscard]] ExpressionResult eval(const AutomationExpression &expression,
                                       const AutomationEvent &event,
@@ -112,15 +105,13 @@ struct AutomationRuntime::Impl {
   };
 
   [[nodiscard]] AttemptOutcome evaluate_event(const AutomationEvent &root,
-                                              const AutomationEvent &event,
-                                              EvaluationStage &stage);
+                                              const AutomationEvent &event, EvaluationStage &stage);
   [[nodiscard]] AttemptOutcome commit_batch(EvaluationStage &stage,
                                             const EffectValidator &validator,
                                             const EffectCommitter &committer);
   [[nodiscard]] AttemptOutcome evaluate(const AutomationEvent &root,
                                         const EffectValidator &validator,
-                                        const EffectCommitter &committer,
-                                        EvaluationBudget &budget,
+                                        const EffectCommitter &committer, EvaluationBudget &budget,
                                         AutomationEvaluationResult &result);
 };
 

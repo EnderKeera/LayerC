@@ -131,7 +131,9 @@ class LinuxDeployTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sourceTreeClean"):
             subject.verify_ci_artifact(dirty, "deb", "100")
 
-        failed_stage = self.make_ci_artifact("deb", stage_status="unavailable", name="ci-deb-failed")
+        failed_stage = self.make_ci_artifact(
+            "deb", stage_status="unavailable", name="ci-deb-failed"
+        )
         with self.assertRaisesRegex(ValueError, "stage 'package' did not pass"):
             subject.verify_ci_artifact(failed_stage, "deb", "100")
 
@@ -312,8 +314,8 @@ class LinuxShellHarnessTests(unittest.TestCase):
             '  status) [[ -f "$state/ready" ]] || exit 1\n'
             f"    printf '%s\\n' '{status_json}' ;;\n"
             '  stop) : >"$state/stop" ;;\n'
-            '  *) exit 2 ;;\n'
-            'esac\n',
+            "  *) exit 2 ;;\n"
+            "esac\n",
             encoding="utf-8",
             newline="\n",
         )

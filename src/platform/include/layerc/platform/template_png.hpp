@@ -17,21 +17,17 @@ using EncodedTemplatePng = std::variant<std::vector<std::uint8_t>, VisualAssetEr
 
 // Any standard PNG (gray, RGB, palette, gray+alpha, RGBA; 1-16 bit depth;
 // PLTE/tRNS; Adam7) up to core::max_template_axis per side.
-[[nodiscard]] TemplateImageResult
-decode_template_png(std::span<const std::uint8_t> bytes);
+[[nodiscard]] TemplateImageResult decode_template_png(std::span<const std::uint8_t> bytes);
 
 // Deterministic canonical encoding: equal images yield equal bytes, and so
 // equal content hashes, on every platform.
-[[nodiscard]] EncodedTemplatePng
-encode_template_png(const layerc::core::TemplateImage &image);
+[[nodiscard]] EncodedTemplatePng encode_template_png(const layerc::core::TemplateImage &image);
 
 // True when the PNG header declares the canonical stored format.
-[[nodiscard]] bool
-is_canonical_template_png(std::span<const std::uint8_t> bytes) noexcept;
+[[nodiscard]] bool is_canonical_template_png(std::span<const std::uint8_t> bytes) noexcept;
 
 // The bytes to store for an imported PNG: the input itself when it is
 // canonical and decodable, otherwise its canonical re-encoding.
-[[nodiscard]] EncodedTemplatePng
-canonical_template_png(std::span<const std::uint8_t> bytes);
+[[nodiscard]] EncodedTemplatePng canonical_template_png(std::span<const std::uint8_t> bytes);
 
 } // namespace layerc::platform

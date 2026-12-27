@@ -11,8 +11,7 @@ namespace layerc::editor {
 // Ends `first` with '.' unless it already ends in '.', '!', '?' or is empty,
 // then appends ' ' + second. Callers use it so two diagnostic sentences never
 // run together.
-[[nodiscard]] std::string join_sentences(std::string first,
-                                         std::string_view second);
+[[nodiscard]] std::string join_sentences(std::string first, std::string_view second);
 
 // A cooldown-group validation error in dialog words: the group label
 // `Group "<name>" (<id or 'row N+1'>)`, the field by its dialog label

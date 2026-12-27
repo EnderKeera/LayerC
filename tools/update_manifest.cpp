@@ -57,16 +57,14 @@ bool parse_options(const int argc, char **argv, Options &options) {
       options.commit = value;
     } else if (name == "--sequence") {
       const auto *end = value.data() + value.size();
-      const auto result =
-          std::from_chars(value.data(), end, options.sequence);
+      const auto result = std::from_chars(value.data(), end, options.sequence);
       if (result.ec != std::errc{} || result.ptr != end) return false;
       have_sequence = true;
     } else {
       return false;
     }
   }
-  return argc % 2 == 1 && have_sequence && !options.root.empty() &&
-         !options.output.empty();
+  return argc % 2 == 1 && have_sequence && !options.root.empty() && !options.output.empty();
 }
 
 // Groups files for diagnostics: each program is its own module, DLLs are the
@@ -113,8 +111,8 @@ int main(int argc, char **argv) {
   manifest.commit = options.commit;
 
   std::error_code error;
-  for (fs::recursive_directory_iterator it(options.root, error), end;
-       !error && it != end; it.increment(error)) {
+  for (fs::recursive_directory_iterator it(options.root, error), end; !error && it != end;
+       it.increment(error)) {
     if (it->is_symlink()) {
       std::fprintf(stderr, "Refusing symlink in install tree: %s\n",
                    it->path().generic_string().c_str());
@@ -136,8 +134,8 @@ int main(int argc, char **argv) {
     manifest.files.push_back(std::move(file));
   }
   if (error) {
-    std::fprintf(stderr, "Could not walk %s: %s\n",
-                 options.root.generic_string().c_str(), error.message().c_str());
+    std::fprintf(stderr, "Could not walk %s: %s\n", options.root.generic_string().c_str(),
+                 error.message().c_str());
     return 1;
   }
   std::ranges::sort(manifest.files, {}, &UpdateFile::path);
@@ -152,8 +150,7 @@ int main(int argc, char **argv) {
   output.write(json.data(), static_cast<std::streamsize>(json.size()));
   output.close();
   if (!output) {
-    std::fprintf(stderr, "Could not write %s\n",
-                 options.output.generic_string().c_str());
+    std::fprintf(stderr, "Could not write %s\n", options.output.generic_string().c_str());
     return 1;
   }
   std::printf("%zu files, sequence %llu\n", manifest.files.size(),

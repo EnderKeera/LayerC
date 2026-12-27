@@ -75,8 +75,8 @@ struct FltkTree::Impl {
       if (!origin && root == no_node) return {};
       const auto pixels = [this](double value) { return std::round(value * scale); };
       return {(origin ? origin->first : 0) + pixels(local.left),
-              (origin ? origin->second : 0) + pixels(local.top),
-              pixels(local.width), pixels(local.height)};
+              (origin ? origin->second : 0) + pixels(local.top), pixels(local.width),
+              pixels(local.height)};
     }
   };
   // A single native coordinate query per window and pass, not per list row
@@ -126,7 +126,8 @@ struct FltkTree::Impl {
     entry->id = allocate();
     entry->parent = parent;
     entry->row = row_identity(target);
-    if (target.widget != nullptr) entry->tracker = std::make_unique<Fl_Widget_Tracker>(target.widget);
+    if (target.widget != nullptr)
+      entry->tracker = std::make_unique<Fl_Widget_Tracker>(target.widget);
     const auto id = entry->id;
     by_id[id] = key;
     if (key.kind == TargetKind::widget && key.widget != nullptr) widgets[key.widget] = id;
@@ -153,7 +154,8 @@ struct FltkTree::Impl {
   }
 
   [[nodiscard]] NodeId visit(const Target &target, NodeId parent, Snapshot &snapshot,
-                             NumberFieldLayout numbers, std::vector<std::pair<Target, NodeId>> &next,
+                             NumberFieldLayout numbers,
+                             std::vector<std::pair<Target, NodeId>> &next,
                              const std::map<NodeId, std::vector<Target>> &previous_children) {
     const auto id = slot(target, parent);
     next.emplace_back(target, parent);
@@ -170,7 +172,8 @@ struct FltkTree::Impl {
     auto *const widget = target.widget;
     const bool whole_widget = target.kind == TargetKind::widget && widget;
     const bool split = whole_widget && numbers == NumberFieldLayout::edit_child &&
-                       dynamic_cast<const NumberValue *>(widget) && dynamic_cast<Fl_Input_ *>(widget);
+                       dynamic_cast<const NumberValue *>(widget) &&
+                       dynamic_cast<Fl_Input_ *>(widget);
     if (split) {
       // The real input is the only tab stop. Its Edit owns focus and the
       // caret; the spinner parent stays addressable for range actions.
@@ -201,8 +204,8 @@ struct FltkTree::Impl {
     if (const auto found = previous_children.find(id); found != previous_children.end())
       previous_list = found->second;
     if (split)
-      node.children.push_back(visit({widget, TargetKind::number_edit}, id, snapshot,
-                                    numbers, next, previous_children));
+      node.children.push_back(
+          visit({widget, TargetKind::number_edit}, id, snapshot, numbers, next, previous_children));
     for (const auto &child : desired_children(target, previous_list))
       node.children.push_back(visit(child, id, snapshot, numbers, next, previous_children));
     snapshot.nodes[id] = std::move(node);
@@ -242,8 +245,8 @@ Snapshot FltkTree::snapshot(NumberFieldLayout numbers) {
   for (const auto &[target, parent] : impl_->previous) previous_children[parent].push_back(target);
   std::vector<std::pair<Target, NodeId>> next;
   next.reserve(impl_->previous.size() + 16);
-  (void)impl_->visit({nullptr, TargetKind::application, 0}, no_node, snapshot, numbers,
-                     next, previous_children);
+  (void)impl_->visit({nullptr, TargetKind::application, 0}, no_node, snapshot, numbers, next,
+                     previous_children);
   impl_->finish(next);
   for (const auto &[key, entry] : impl_->live) {
     if (key.kind != TargetKind::widget && key.kind != TargetKind::number_edit) continue;

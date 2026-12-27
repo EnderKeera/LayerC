@@ -43,13 +43,11 @@ public:
   [[nodiscard]] virtual int probe(int fd, const std::filesystem::path &path,
                                   EvdevDeviceBits &bits) = 0;
   [[nodiscard]] virtual int key_state(int fd, std::bitset<KEY_CNT> &down) = 0;
-  [[nodiscard]] virtual int absolute_value(int fd, std::uint16_t axis,
-                                          int &value) = 0;
+  [[nodiscard]] virtual int absolute_value(int fd, std::uint16_t axis, int &value) = 0;
 };
 
 // Composite devices can expose more than one input class.
-[[nodiscard]] EvdevInputCapabilities
-classify_evdev_device(const EvdevDeviceBits &bits) noexcept;
+[[nodiscard]] EvdevInputCapabilities classify_evdev_device(const EvdevDeviceBits &bits) noexcept;
 
 struct EvdevInputDevice {
   std::filesystem::path path;
@@ -75,26 +73,23 @@ public:
   EvdevInputSource &operator=(const EvdevInputSource &) = delete;
   ~EvdevInputSource();
 
-  [[nodiscard]] static std::optional<EvdevInputSource>
-  create(const EvdevOptions &options, std::string &error);
+  [[nodiscard]] static std::optional<EvdevInputSource> create(const EvdevOptions &options,
+                                                              std::string &error);
   [[nodiscard]] static std::optional<EvdevInputSource>
   create(const EvdevOptions &options, std::string &error,
          std::shared_ptr<EvdevDeviceBackend> backend);
   [[nodiscard]] bool valid() const noexcept;
   // Replaces the XKB keymap (nullopt: library defaults). On failure the
   // previous keymap stays in use and `error` explains why.
-  [[nodiscard]] bool set_keymap(const std::optional<std::string> &text,
-                                std::string &error);
+  [[nodiscard]] bool set_keymap(const std::optional<std::string> &text, std::string &error);
   // Device descriptors followed by the inotify descriptor. After poll reports
   // devices_changed, replace event-loop registrations with this fresh list.
   [[nodiscard]] std::vector<int> fds() const;
   [[nodiscard]] EvdevPoll poll(std::span<const int> ready);
   [[nodiscard]] std::vector<EvdevInputDevice> devices() const;
   [[nodiscard]] EvdevInputCapabilities capabilities() const noexcept;
-  [[nodiscard]] std::vector<std::string>
-  unavailable(EvdevInputCapabilities needed = {.keyboard = true,
-                                               .mouse = true,
-                                               .gamepad = true}) const;
+  [[nodiscard]] std::vector<std::string> unavailable(
+      EvdevInputCapabilities needed = {.keyboard = true, .mouse = true, .gamepad = true}) const;
   [[nodiscard]] runtime::RuntimeResourceStats resources() const noexcept;
 
 private:

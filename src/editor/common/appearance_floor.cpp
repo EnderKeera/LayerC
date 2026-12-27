@@ -22,19 +22,26 @@ double contrast_floor(const ContrastPairKind pair) noexcept {
 
 std::string_view contrast_pair_label(const ContrastPairKind pair) noexcept {
   switch (pair) {
-  case ContrastPairKind::disabled_fill: return "Disabled / Fill";
-  case ContrastPairKind::text_hover: return "Text / Hover";
-  case ContrastPairKind::text_selection: return "Text / Selection";
-  case ContrastPairKind::text_fill: break;
+  case ContrastPairKind::disabled_fill:
+    return "Disabled / Fill";
+  case ContrastPairKind::text_hover:
+    return "Text / Hover";
+  case ContrastPairKind::text_selection:
+    return "Text / Selection";
+  case ContrastPairKind::text_fill:
+    break;
   }
   return "Text / Fill";
 }
 
 std::string_view primary_button_surface(const ContrastPairKind pair) noexcept {
   switch (pair) {
-  case ContrastPairKind::text_hover: return "primary button hover fill";
-  case ContrastPairKind::text_selection: return "primary button pressed fill";
-  default: return "primary button accent";
+  case ContrastPairKind::text_hover:
+    return "primary button hover fill";
+  case ContrastPairKind::text_selection:
+    return "primary button pressed fill";
+  default:
+    return "primary button accent";
   }
 }
 
@@ -45,9 +52,8 @@ std::string contrast_ratio_label(const double ratio) {
   return buffer.data();
 }
 
-std::string contrast_refusal_text(const std::string_view role_label,
-                                  const ContrastPairKind pair, const double ratio,
-                                  const std::string_view surface) {
+std::string contrast_refusal_text(const std::string_view role_label, const ContrastPairKind pair,
+                                  const double ratio, const std::string_view surface) {
   std::string text(role_label);
   text += ": ";
   text += contrast_pair_label(pair);

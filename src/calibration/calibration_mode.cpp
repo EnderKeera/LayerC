@@ -43,9 +43,7 @@ constexpr std::array kCalibrationModes{
 
 } // namespace
 
-std::span<const CalibrationModeSpec> calibration_modes() noexcept {
-  return kCalibrationModes;
-}
+std::span<const CalibrationModeSpec> calibration_modes() noexcept { return kCalibrationModes; }
 
 CalibrationMode calibration_mode_from_index(const std::ptrdiff_t index) noexcept {
   if (index < 0 || static_cast<std::size_t>(index) >= kCalibrationModes.size())
@@ -54,15 +52,13 @@ CalibrationMode calibration_mode_from_index(const std::ptrdiff_t index) noexcept
 }
 
 std::size_t calibration_mode_index(const CalibrationMode mode) noexcept {
-  const auto found =
-      std::ranges::find(kCalibrationModes, mode, &CalibrationModeSpec::mode);
+  const auto found = std::ranges::find(kCalibrationModes, mode, &CalibrationModeSpec::mode);
   return found == kCalibrationModes.end()
              ? 0U
              : static_cast<std::size_t>(found - kCalibrationModes.begin());
 }
 
-const CalibrationModeSpec &
-calibration_mode_spec(const CalibrationMode mode) noexcept {
+const CalibrationModeSpec &calibration_mode_spec(const CalibrationMode mode) noexcept {
   return kCalibrationModes[calibration_mode_index(mode)];
 }
 

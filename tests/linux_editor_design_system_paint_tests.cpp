@@ -52,9 +52,13 @@ public:
     expect(surface_ != 0, "the fixture gets an offscreen drawing surface");
     fl_begin_offscreen(surface_);
   }
-  ~Offscreen() { fl_end_offscreen(); fl_delete_offscreen(surface_); }
+  ~Offscreen() {
+    fl_end_offscreen();
+    fl_delete_offscreen(surface_);
+  }
   Offscreen(const Offscreen &) = delete;
   Offscreen &operator=(const Offscreen &) = delete;
+
 private:
   Fl_Offscreen surface_{};
 };
@@ -100,6 +104,7 @@ public:
     system.theme = editor::EditorTheme::system;
     editor::apply_editor_appearance(system, window_);
   }
+
 private:
   Fl_Window &window_;
 };
@@ -109,11 +114,14 @@ void linux_editor_design_system_paint_contracts() {
   layerc::test::require_fltk_editor_window();
   editor::install_editor_style();
   PaintWindow window(440, 200, "LayerE paint test fixture");
-  editor::EditorField<Fl_Input> field(20, 25, 260, editor::kit::metric(editor::kit::Metric::control_height));
+  editor::EditorField<Fl_Input> field(20, 25, 260,
+                                      editor::kit::metric(editor::kit::Metric::control_height));
   editor::EditorChoice choice(20, 80, 260, editor::kit::metric(editor::kit::Metric::combo_height));
   choice.add("Copper|Teal");
   choice.value(0);
-  editor::kit::CheckBox check(20, 130, 260, editor::kit::metric(editor::kit::Metric::control_height), "Whole checkbox label");
+  editor::kit::CheckBox check(20, 130, 260,
+                              editor::kit::metric(editor::kit::Metric::control_height),
+                              "Whole checkbox label");
   Fl_Button apply(310, 25, 110, editor::kit::metric(editor::kit::Metric::control_height), "Apply");
   editor::primary_button(apply);
   window.end();
@@ -174,8 +182,8 @@ void linux_editor_design_system_tab_and_glyph_contracts() {
   Fl::focus(nullptr);
   const auto tokens = editor::current_editor_tokens();
   expect(first.x() >= 20 && first.x() + first.w() <= window.w() &&
-             second.y() >= first.y() + first.h() &&
-             (!first.label() || !*first.label()) && (!second.label() || !*second.label()),
+             second.y() >= first.y() + first.h() && (!first.label() || !*first.label()) &&
+             (!second.label() || !*second.label()),
          "page groups have empty labels and do not overlap");
   const auto unmarked = capture(window);
   const std::array kinds{editor::StatusKind::success, editor::StatusKind::failure,
@@ -200,13 +208,14 @@ void linux_editor_design_system_tab_and_glyph_contracts() {
   expect(mark.kind() == editor::StatusKind::none && no_ink,
          "clearing a status removes every pixel of its previous colored glyph");
   expect((!mark.label() || !*mark.label()) && !mark.visible_focus(),
-          "the decorative glyph adds no duplicate accessible text or tab stop");
+         "the decorative glyph adds no duplicate accessible text or tab stop");
 }
 
 void linux_editor_empty_state_contracts() {
   layerc::test::require_fltk_editor_window();
   editor::install_editor_style();
-  layerc::test::EditorTestEnvironment store("layerc-editor-empty-ink-paint", layerc::test::EditorTestScope::widget,
+  layerc::test::EditorTestEnvironment store("layerc-editor-empty-ink-paint",
+                                            layerc::test::EditorTestScope::widget,
                                             "fixture control namespace is private");
   editor::EditorApp app;
   PaintWindow window(300, 200, "LayerE empty-state fixture");
@@ -235,11 +244,15 @@ void linux_editor_empty_state_contracts() {
   const auto inactive = capture(window);
   expect(inactive.at(empty.x() + 12, empty.y() + 12) == editor::fltk_inactive_rgb(fill, partner),
          "the real inactive list paints the modeled dimmed fill");
-  expect(std::string(editor::editor_empty_state(editor::EditorMenuContext::profiles).hint).find("Press +") != std::string::npos,
+  expect(std::string(editor::editor_empty_state(editor::EditorMenuContext::profiles).hint)
+                 .find("Press +") != std::string::npos,
          "the profiles hint names its visible + button");
-  expect(std::string(editor::editor_empty_state(editor::EditorMenuContext::cooldowns).hint).find("Add cooldown") != std::string::npos &&
-         std::string(editor::editor_empty_state(editor::EditorMenuContext::bindings).hint).find("Add key") != std::string::npos &&
-         std::string(editor::editor_empty_state(editor::EditorMenuContext::panels).hint).find("Add panel") != std::string::npos,
+  expect(std::string(editor::editor_empty_state(editor::EditorMenuContext::cooldowns).hint)
+                     .find("Add cooldown") != std::string::npos &&
+             std::string(editor::editor_empty_state(editor::EditorMenuContext::bindings).hint)
+                     .find("Add key") != std::string::npos &&
+             std::string(editor::editor_empty_state(editor::EditorMenuContext::panels).hint)
+                     .find("Add panel") != std::string::npos,
          "every context names its existing add button");
 }
 
@@ -251,29 +264,35 @@ void linux_editor_inactive_rgb_matches_fltk() {
   editor::EditorAppearance appearance;
   const auto index = static_cast<std::size_t>(editor::EditorRole::window);
   const auto color = [](std::uint32_t rgb) {
-    return fl_rgb_color(static_cast<uchar>(rgb >> 16U),
-                        static_cast<uchar>(rgb >> 8U), static_cast<uchar>(rgb));
+    return fl_rgb_color(static_cast<uchar>(rgb >> 16U), static_cast<uchar>(rgb >> 8U),
+                        static_cast<uchar>(rgb));
   };
   for (const auto fill : {0x171717U, 0xFF0000U, 0x0C34EFU}) {
     appearance.overrides[index].fill = fill == 0x0C34EFU ? 0x001EFFU : 0x008C30U;
     editor::apply_editor_appearance(appearance, window);
     const auto partner = fill == 0x0C34EFU ? 0x011EFEU : 0x018C30U;
-    expect(editor::fltk_inactive_rgb(fill, partner) == (Fl::get_color(fl_inactive(color(fill))) >> 8U),
+    expect(editor::fltk_inactive_rgb(fill, partner) ==
+               (Fl::get_color(fl_inactive(color(fill))) >> 8U),
            "the modeled inactive fill equals FLTK's RGB, including a clamped Window partner");
   }
 }
 
 void linux_editor_preview_caption_uses_preview_ink() {
   layerc::test::require_fltk_editor_window();
-  layerc::test::EditorTestEnvironment store("layerc-editor-preview-ink-paint", layerc::test::EditorTestScope::widget,
+  layerc::test::EditorTestEnvironment store("layerc-editor-preview-ink-paint",
+                                            layerc::test::EditorTestScope::widget,
                                             "fixture control namespace is private");
   auto profile = editor::make_new_profile();
   profile.game.executable_name = "preview-fixture.exe";
   constexpr auto profile_ink = 0x2860B8U;
   auto &bar = profile.panels.front().bar;
   bar.background_color = bar.fill_color = bar.border_color = profile_ink;
-  if (!expect(layerc::platform::write_profile_file(layerc::platform::profile_directory() / "fixture.json",
-                  layerc::core::serialize_profile_json(profile)).ok(), "write a private preview profile")) return;
+  if (!expect(layerc::platform::write_profile_file(layerc::platform::profile_directory() /
+                                                       "fixture.json",
+                                                   layerc::core::serialize_profile_json(profile))
+                  .ok(),
+              "write a private preview profile"))
+    return;
 
   constexpr auto preview_role = static_cast<std::size_t>(editor::EditorRole::preview);
   constexpr auto labels = static_cast<std::size_t>(editor::EditorRole::label);
@@ -312,17 +331,21 @@ void linux_editor_preview_caption_uses_preview_ink() {
   const auto view = Access::preview_panel(app, app.session.document().profile().panels.front());
   const auto geometry = layerc::core::panel_geometry(view.panel, view.presentation.items.size());
   const int actual_h = view.presentation.visible && !view.presentation.items.empty()
-      ? geometry.size.height + editor::kit::metric(editor::kit::Metric::profile_row) +
-            editor::kit::metric(editor::kit::Metric::gap_dialog)
-      : 0;
-  const auto frame = editor::preview_corner(0, 0, preview.w(), preview.h(),
-      target.width, target.height, editor::kit::metric(editor::kit::Metric::margin), actual_h).frame;
+                           ? geometry.size.height +
+                                 editor::kit::metric(editor::kit::Metric::profile_row) +
+                                 editor::kit::metric(editor::kit::Metric::gap_dialog)
+                           : 0;
+  const auto frame =
+      editor::preview_corner(0, 0, preview.w(), preview.h(), target.width, target.height,
+                             editor::kit::metric(editor::kit::Metric::margin), actual_h)
+          .frame;
   bool caption = false, new_caption = false, labels_in_caption = false;
   for (int y = frame.y + 1; y < frame.y + 17; ++y)
     for (int x = frame.x + 1; x < frame.x + frame.width - 1; ++x) {
       caption = caption || before.at(x, y) == preview_ink;
       new_caption = new_caption || after.at(x, y) == next_ink;
-      labels_in_caption = labels_in_caption || before.at(x, y) == label_ink || after.at(x, y) == label_ink;
+      labels_in_caption =
+          labels_in_caption || before.at(x, y) == label_ink || after.at(x, y) == label_ink;
     }
   expect(caption && new_caption && !labels_in_caption,
          "the positioning caption paints Preview text (including live changes), not Labels text");
@@ -333,33 +356,30 @@ void linux_editor_preview_caption_uses_preview_ink() {
       panel = panel || before.at(x, y) == profile_ink;
       unchanged = unchanged && before.at(x, y) == after.at(x, y);
     }
-  expect(panel && unchanged, "changing Preview text leaves the whole profile-painted area unchanged");
+  expect(panel && unchanged,
+         "changing Preview text leaves the whole profile-painted area unchanged");
 
   // The caption is measured and clipped to the frame; the full target
   // remains available as the accessible description and tooltip.
   const auto description = [&] {
     return std::string(editor::accessibility::accessible_description(preview));
   };
-  expect(description().find("Positioning on Preview fixture (" +
-                                std::to_string(target.width) + "x" +
-                                std::to_string(target.height) + ").") !=
-             std::string::npos &&
+  expect(description().find("Positioning on Preview fixture (" + std::to_string(target.width) +
+                            "x" + std::to_string(target.height) + ").") != std::string::npos &&
              description().find("Drag the selected bar.") != std::string::npos &&
              std::string(preview.tooltip() ? preview.tooltip() : "") == description(),
          "positioning syncs the full target description and tooltip");
   const auto frame_for = [&](const editor::TaskCandidate &candidate) {
-    return editor::preview_corner(0, 0, preview.w(), preview.h(), candidate.width,
-                                  candidate.height,
-                                  editor::kit::metric(editor::kit::Metric::margin),
-                                  actual_h).frame;
+    return editor::preview_corner(0, 0, preview.w(), preview.h(), candidate.width, candidate.height,
+                                  editor::kit::metric(editor::kit::Metric::margin), actual_h)
+        .frame;
   };
   const auto caption_state = [&](const layerc::test::fltk_pixels::Pixels &image, const auto &fr) {
     std::array<bool, 3> state{}; // caption ink inside band, caption ink outside frame, bar ink
     for (int y = 0; y < preview.h(); ++y)
       for (int x = 0; x < preview.w(); ++x) {
         const auto pixel = image.at(x, y);
-        const bool inside = x >= fr.x && x < fr.x + fr.width && y >= fr.y &&
-                            y < fr.y + fr.height;
+        const bool inside = x >= fr.x && x < fr.x + fr.width && y >= fr.y && y < fr.y + fr.height;
         state[1] = state[1] || (pixel == next_ink && !inside);
         state[2] = state[2] || pixel == profile_ink;
       }
@@ -388,7 +408,8 @@ void linux_editor_preview_caption_uses_preview_ink() {
   {
     auto candidate = target;
     candidate.title.clear();
-    for (int i = 0; i < 12; ++i) candidate.title += "F\u00e9n\u00eatre \u754c\u9762 \u30c6\u30b9\u30c8 \u2014 window ";
+    for (int i = 0; i < 12; ++i)
+      candidate.title += "F\u00e9n\u00eatre \u754c\u9762 \u30c6\u30b9\u30c8 \u2014 window ";
     place(candidate);
     const auto image = capture(preview);
     const auto state = caption_state(image, frame_for(candidate));
@@ -400,8 +421,7 @@ void linux_editor_preview_caption_uses_preview_ink() {
   fl_font(FL_HELVETICA, static_cast<int>(FL_NORMAL_SIZE));
   const int inset = editor::kit::metric(editor::kit::Metric::gap_dialog) / 2;
   const auto dims_text = [](const editor::TaskCandidate &candidate) {
-    return "(" + std::to_string(candidate.width) + "x" +
-           std::to_string(candidate.height) + ")";
+    return "(" + std::to_string(candidate.width) + "x" + std::to_string(candidate.height) + ")";
   };
   {
     // Genuinely narrow (tall) frame: wide enough for the dimensions alone,
@@ -417,14 +437,12 @@ void linux_editor_preview_caption_uses_preview_ink() {
         const int avail_w = fr.width - inset * 2;
         const std::string shortest = "Positioning " + dims_text(candidate);
         calibrated = avail_w >= fl_width(dims_text(candidate).c_str()) &&
-                     avail_w < fl_width(shortest.c_str()) &&
-                     fr.height - inset * 2 >= fl_height();
+                     avail_w < fl_width(shortest.c_str()) && fr.height - inset * 2 >= fl_height();
         if (calibrated) break;
       }
       if (calibrated) break;
     }
-    expect(calibrated,
-           "a tall narrow frame fits the dimensions but not the prefix");
+    expect(calibrated, "a tall narrow frame fits the dimensions but not the prefix");
     if (calibrated) {
       place(candidate);
       const auto image = capture(preview);
@@ -450,8 +468,7 @@ void linux_editor_preview_caption_uses_preview_ink() {
       place(candidate);
       const auto image = capture(preview);
       const auto state = caption_state(image, frame_for(candidate));
-      expect(!state[0] && !state[1],
-             "a too-short frame omits the caption entirely");
+      expect(!state[0] && !state[1], "a too-short frame omits the caption entirely");
     }
   }
   {
@@ -466,8 +483,7 @@ void linux_editor_preview_caption_uses_preview_ink() {
     place(candidate);
     const auto image = capture(preview);
     const auto state = caption_state(image, frame_for(candidate));
-    expect(!state[0] && !state[1],
-           "a too-narrow frame omits the caption entirely");
+    expect(!state[0] && !state[1], "a too-narrow frame omits the caption entirely");
   }
   Access::end_placement(app);
   expect(description().find("Drag the selected bar.") != std::string::npos &&
@@ -483,7 +499,10 @@ void linux_editor_preview_caption_uses_preview_ink() {
   other.game.executable_name = "no-such-layerc-test-target.exe";
   const auto directory = layerc::platform::profile_directory();
   if (!expect(layerc::platform::write_profile_file(directory / "other.json",
-                  layerc::core::serialize_profile_json(other)).ok(), "write second saved profile")) return;
+                                                   layerc::core::serialize_profile_json(other))
+                  .ok(),
+              "write second saved profile"))
+    return;
   app.session.rescan();
   const auto open = [&](const char *file) {
     expect(!app.session.open_path(directory / file), "open saved placement fixture");
@@ -497,7 +516,8 @@ void linux_editor_preview_caption_uses_preview_ink() {
     if (pass) {
       app.command(editor::EditorCommand::position);
       auto *tasks = Access::tasks_window(app);
-      expect(tasks && tasks->shown(), "first Position on B opens target selection instead of ending A");
+      expect(tasks && tasks->shown(),
+             "first Position on B opens target selection instead of ending A");
       if (tasks) tasks->hide();
     }
     open("fixture.json");
@@ -508,21 +528,22 @@ void linux_editor_preview_caption_uses_preview_ink() {
   // Only the last item has this label. Selecting it must pan the 1:1
   // painting, not just move the list highlight or the scaled frame.
   for (const auto layout : {layerc::core::PanelLayout::row, layerc::core::PanelLayout::column}) {
-    const auto error = app.session.edit_items([&](auto &model, auto &) -> std::optional<std::string> {
-      auto &panel = model.panels.front();
-      panel.style = layerc::core::PanelStyle::card;
-      panel.layout = layout;
-      auto &items = panel.items.emplace();
-      for (int n = 0; n < 16; ++n) {
-        layerc::core::OverlayItem item;
-        item.id = "slot-" + std::to_string(n);
-        item.content = layerc::core::CooldownItem{model.cooldowns.front().id};
-        item.label = n == 15 ? "Late" : "First";
-        items.push_back(std::move(item));
-      }
-      panel.cooldown_ids = layerc::core::overlay_cooldown_projection(items);
-      return std::nullopt;
-    });
+    const auto error =
+        app.session.edit_items([&](auto &model, auto &) -> std::optional<std::string> {
+          auto &panel = model.panels.front();
+          panel.style = layerc::core::PanelStyle::card;
+          panel.layout = layout;
+          auto &items = panel.items.emplace();
+          for (int n = 0; n < 16; ++n) {
+            layerc::core::OverlayItem item;
+            item.id = "slot-" + std::to_string(n);
+            item.content = layerc::core::CooldownItem{model.cooldowns.front().id};
+            item.label = n == 15 ? "Late" : "First";
+            items.push_back(std::move(item));
+          }
+          panel.cooldown_ids = layerc::core::overlay_cooldown_projection(items);
+          return std::nullopt;
+        });
     if (!expect(!error, "build a long typed panel")) return;
     app.refresh();
     auto *rows = Access::items(app);
@@ -533,9 +554,11 @@ void linux_editor_preview_caption_uses_preview_ink() {
       const auto image = capture(preview);
       const int bottom = preview.h() - editor::kit::metric(editor::kit::Metric::margin);
       const int top = bottom - Access::preview_strip_height(app) +
-          editor::kit::metric(editor::kit::Metric::profile_row) + editor::kit::metric(editor::kit::Metric::gap_dialog);
+                      editor::kit::metric(editor::kit::Metric::profile_row) +
+                      editor::kit::metric(editor::kit::Metric::gap_dialog);
       std::vector<std::uint32_t> result;
-      if (!image.valid() || !expect(top > 0 && top < bottom, "the Actual size viewport remains visible"))
+      if (!image.valid() ||
+          !expect(top > 0 && top < bottom, "the Actual size viewport remains visible"))
         return result;
       // Even a tall column centered on the target must leave clear space
       // between the Actual size caption and the 1:1 paint.

@@ -45,8 +45,7 @@ std::atomic_uint64_t temp_sequence{};
   return {name.begin(), name.end()}; // Variable names are ASCII.
 }
 
-[[nodiscard]] std::optional<std::wstring>
-read_environment(const std::string &name) {
+[[nodiscard]] std::optional<std::wstring> read_environment(const std::string &name) {
   const auto wide = wide_name(name);
   const DWORD size = GetEnvironmentVariableW(wide.c_str(), nullptr, 0);
   if (size == 0) return std::nullopt;
@@ -66,27 +65,25 @@ bool write_environment(const std::string &name, const wchar_t *value) {
   DWORD needed{};
   if (!object || !GetUserObjectInformationW(object, UOI_NAME, buffer, sizeof buffer, &needed))
     return std::nullopt;
-  const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, buffer, -1,
-                                       nullptr, 0, nullptr, nullptr);
+  const int size =
+      WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, buffer, -1, nullptr, 0, nullptr, nullptr);
   if (size <= 1) return std::nullopt;
   std::string name(static_cast<std::size_t>(size), '\0');
-  if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, buffer, -1, name.data(),
-                          size, nullptr, nullptr) != size)
+  if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, buffer, -1, name.data(), size, nullptr,
+                          nullptr) != size)
     return std::nullopt;
   name.pop_back();
   return name;
 }
 #else
-[[nodiscard]] std::optional<std::string>
-read_environment(const std::string &name) {
+[[nodiscard]] std::optional<std::string> read_environment(const std::string &name) {
   const char *value = std::getenv(name.c_str());
   if (value == nullptr) return std::nullopt;
   return std::string(value);
 }
 
 bool write_environment(const std::string &name, const char *value) {
-  return value != nullptr ? ::setenv(name.c_str(), value, 1) == 0
-                          : ::unsetenv(name.c_str()) == 0;
+  return value != nullptr ? ::setenv(name.c_str(), value, 1) == 0 : ::unsetenv(name.c_str()) == 0;
 }
 #endif
 
@@ -137,7 +134,7 @@ void disable_ime_off_input_desktop() {
     std::cerr << "IME: left enabled: LoadLibraryExW failed, error " << error << '\n';
     return;
   }
-  using DisableIme = BOOL (WINAPI *)(DWORD);
+  using DisableIme = BOOL(WINAPI *)(DWORD);
   const auto proc = GetProcAddress(imm, "ImmDisableIME");
   if (!proc) {
     const DWORD error = GetLastError();
@@ -148,8 +145,10 @@ void disable_ime_off_input_desktop() {
     const bool disabled = disable(static_cast<DWORD>(-1)) != FALSE;
     const DWORD error = disabled ? ERROR_SUCCESS : GetLastError();
     std::cerr << "IME: disabled off the input desktop (" << decision.reason << "); ImmDisableIME ";
-    if (disabled) std::cerr << "succeeded\n";
-    else std::cerr << "failed, error " << error << '\n';
+    if (disabled)
+      std::cerr << "succeeded\n";
+    else
+      std::cerr << "failed, error " << error << '\n';
   }
   FreeLibrary(imm);
 #endif
@@ -157,8 +156,7 @@ void disable_ime_off_input_desktop() {
 
 int failures{};
 
-LAYERC_TEST_RETURNS_CONDITION bool expect(const bool condition,
-                                          const std::string_view message) {
+LAYERC_TEST_RETURNS_CONDITION bool expect(const bool condition, const std::string_view message) {
   if (!condition) {
     ++failures;
     std::cerr << "FAIL: " << message << '\n';
@@ -178,13 +176,12 @@ bool x11_display_available() {
 
 TempDirectory::TempDirectory(const std::string_view prefix) {
   const auto root = std::filesystem::temp_directory_path();
-  const auto ticks = static_cast<std::uint64_t>(
-      std::chrono::steady_clock::now().time_since_epoch().count());
+  const auto ticks =
+      static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
   for (;;) {
     auto candidate =
-        root / (std::string(prefix) + "-" + std::to_string(process_id()) +
-                "-" + std::to_string(ticks) + "-" +
-                std::to_string(temp_sequence.fetch_add(1)));
+        root / (std::string(prefix) + "-" + std::to_string(process_id()) + "-" +
+                std::to_string(ticks) + "-" + std::to_string(temp_sequence.fetch_add(1)));
     // create_directories reports false for an existing path, so a leftover
     // from a crashed run is never reused.
     if (std::filesystem::create_directories(candidate)) {
@@ -199,8 +196,7 @@ TempDirectory::~TempDirectory() {
   std::filesystem::remove_all(path_, ignored);
 }
 
-bool write_file(const std::filesystem::path &path,
-                const std::string_view contents) {
+bool write_file(const std::filesystem::path &path, const std::string_view contents) {
   std::error_code error;
   std::filesystem::create_directories(path.parent_path(), error);
   if (error) return false;
@@ -212,20 +208,17 @@ bool write_file(const std::filesystem::path &path,
 std::optional<std::string> read_file(const std::filesystem::path &path) {
   std::ifstream input(path, std::ios::binary);
   if (!input) return std::nullopt;
-  return std::string(std::istreambuf_iterator<char>(input),
-                     std::istreambuf_iterator<char>());
+  return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
 }
 
-ScopedEnvironment::ScopedEnvironment(
-    std::string name, const std::optional<std::filesystem::path> &value)
+ScopedEnvironment::ScopedEnvironment(std::string name,
+                                     const std::optional<std::filesystem::path> &value)
     : name_(std::move(name)), previous_(read_environment(name_)) {
-  applied_ =
-      write_environment(name_, value.has_value() ? value->c_str() : nullptr);
+  applied_ = write_environment(name_, value.has_value() ? value->c_str() : nullptr);
 }
 
 ScopedEnvironment::~ScopedEnvironment() {
-  (void)write_environment(name_,
-                          previous_.has_value() ? previous_->c_str() : nullptr);
+  (void)write_environment(name_, previous_.has_value() ? previous_->c_str() : nullptr);
 }
 
 int run(const std::initializer_list<Case> cases) {
@@ -243,15 +236,14 @@ int run(const std::initializer_list<Case> cases) {
       std::cout << "SKIP: " << test_case.name << '\n';
     } catch (const std::exception &error) {
       ++failures;
-      std::cerr << "FAIL: " << test_case.name << ": uncaught exception: "
-                << error.what() << '\n';
+      std::cerr << "FAIL: " << test_case.name << ": uncaught exception: " << error.what() << '\n';
     } catch (...) {
       ++failures;
       std::cerr << "FAIL: " << test_case.name << ": uncaught exception\n";
     }
     if (failures != before) {
-      std::cerr << "CASE FAILED: " << test_case.name << " ("
-                << failures - before << " assertion(s))\n";
+      std::cerr << "CASE FAILED: " << test_case.name << " (" << failures - before
+                << " assertion(s))\n";
     } else if (!skipped) {
       ++passed_cases;
       std::cout << "PASS: " << test_case.name << '\n';

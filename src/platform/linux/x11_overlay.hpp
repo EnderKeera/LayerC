@@ -27,8 +27,7 @@ using X11OverlayFrame = OverlayFrame;
 
 // Reasons no overlay may be shown at all. Without Shape the window would
 // intercept clicks, so it stays hidden instead.
-[[nodiscard]] std::vector<std::string>
-overlay_unavailable(const X11Probe &probe);
+[[nodiscard]] std::vector<std::string> overlay_unavailable(const X11Probe &probe);
 
 // One click-through overlay window: override-redirect (no WM decoration or
 // focus), always repainted in full, and shaped to an empty input region so it
@@ -44,8 +43,8 @@ public:
 
   // Fails when Shape is missing or the empty input region cannot be verified:
   // an overlay that could intercept input is never shown.
-  [[nodiscard]] static std::optional<X11OverlayWindow>
-  create(const X11Display &display, std::string &error);
+  [[nodiscard]] static std::optional<X11OverlayWindow> create(const X11Display &display,
+                                                              std::string &error);
 
   // Moves/resizes to the frame's panel rect, paints it and maps the window.
   // False once the window is gone; the caller drops it.
@@ -63,8 +62,7 @@ public:
   [[nodiscard]] int input_rectangle_count() const;
 
 private:
-  explicit X11OverlayWindow(const X11Display &display,
-                            std::uint64_t window) noexcept;
+  explicit X11OverlayWindow(const X11Display &display, std::uint64_t window) noexcept;
   void destroy() noexcept;
   // Pixel without colormap churn (see x11_overlay.cpp): TrueColor visuals
   // compute arithmetically from the channel masks, colormap visuals share

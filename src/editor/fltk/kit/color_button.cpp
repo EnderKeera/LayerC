@@ -45,7 +45,8 @@ void ColorButton::draw() {
   const EditorBounds box{x(), y(), w(), h()};
   const bool enabled = active_r() != 0;
   const auto ink = control_ink(EditorRole::button, rgb_of(color()));
-  paint_button(box, {.enabled = enabled, .hot = hot_widget() == this, .pressed = value() != 0}, ink);
+  paint_button(box, {.enabled = enabled, .hot = hot_widget() == this, .pressed = value() != 0},
+               ink);
   const auto chip = paint_color_swatch(box, swatch_, enabled, ink);
   const int inset = metric(Metric::swatch_inset);
   const int left = chip.x + chip.width + inset;
@@ -55,8 +56,10 @@ void ColorButton::draw() {
     paint_focus_ring(box, ink.accent);
 }
 
-void set_color_button(ColorButton &button, const std::string_view label, const std::uint32_t color) {
-  accessibility::set_accessible_name(button, accessibility::color_button_name(label, format_rgb(color)));
+void set_color_button(ColorButton &button, const std::string_view label,
+                      const std::uint32_t color) {
+  accessibility::set_accessible_name(button,
+                                     accessibility::color_button_name(label, format_rgb(color)));
   button.swatch(color);
 }
 

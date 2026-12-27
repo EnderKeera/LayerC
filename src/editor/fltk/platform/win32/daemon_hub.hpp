@@ -58,12 +58,11 @@ public:
   // A committed profile goes to LayerD under the editor's revision and is
   // confirmed by its reply. Without one (delete, import) LayerD is signalled
   // to reload from disk, which has no reply.
-  [[nodiscard]] ReloadResult
-  reload(const std::optional<CommittedProfile> &committed);
+  [[nodiscard]] ReloadResult reload(const std::optional<CommittedProfile> &committed);
 
   [[nodiscard]] DaemonCommandResult retry_visual();
-  [[nodiscard]] DaemonCommandResult retry_automation(
-      const std::filesystem::path &profile, std::string_view automation_id);
+  [[nodiscard]] DaemonCommandResult retry_automation(const std::filesystem::path &profile,
+                                                     std::string_view automation_id);
 
   // LayerD's visual recognition state as it last sent it; empty while no
   // connection is held. The listener runs on the worker after each change;
@@ -78,8 +77,7 @@ public:
   // failed subscription until it ends.
   [[nodiscard]] std::uint64_t subscribe_trace();
   void poll_trace(std::uint64_t subscription);
-  [[nodiscard]] std::optional<AutomationTraceUpdate>
-  take_trace(std::uint64_t subscription);
+  [[nodiscard]] std::optional<AutomationTraceUpdate> take_trace(std::uint64_t subscription);
   void unsubscribe_trace(std::uint64_t subscription) noexcept;
 
   // The one on-window edit session over the same pipe. begin_edit replaces
@@ -88,11 +86,9 @@ public:
   // LayerD when its pipe is absent, and queues events for take_edit_events.
   // The listener runs on the worker whenever an event is queued; it must
   // only post to the UI loop and never call back into the hub.
-  [[nodiscard]] std::uint64_t begin_edit(std::uint64_t window,
-                                         OnWindowEditBegin payload);
+  [[nodiscard]] std::uint64_t begin_edit(std::uint64_t window, OnWindowEditBegin payload);
   void edit_live_profile(std::uint64_t session, std::string profile_json);
-  void edit_anchor(std::uint64_t session, std::string panel_id, double x, double y,
-                   bool final);
+  void edit_anchor(std::uint64_t session, std::string panel_id, double x, double y, bool final);
   void edit_select_panel(std::uint64_t session, std::string panel_id);
   void edit_direct_drag(std::uint64_t session, bool enabled);
   [[nodiscard]] bool direct_drag_released() const;

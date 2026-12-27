@@ -30,13 +30,12 @@ struct TemplateImage {
 };
 
 // Converts bounded, interleaved RGBA bytes into a validated matcher image.
-[[nodiscard]] std::optional<TemplateImage> template_image_from_rgba(
-    std::uint32_t width, std::uint32_t height,
-    std::span<const std::uint8_t> rgba);
+[[nodiscard]] std::optional<TemplateImage>
+template_image_from_rgba(std::uint32_t width, std::uint32_t height,
+                         std::span<const std::uint8_t> rgba);
 
 // Centered search area twice the selection on each axis, within the frame.
-[[nodiscard]] NormalizedRegion
-expanded_template_search_region(NormalizedRegion selected);
+[[nodiscard]] NormalizedRegion expanded_template_search_region(NormalizedRegion selected);
 
 // Samples the source pixel under the center of each downscaled pixel so the
 // image never exceeds max_template_axis on its longer side. Nullopt for an
@@ -62,14 +61,13 @@ struct TemplateMatchResult {
 // Flat and near-flat images do not carry enough spatial information to locate
 // an element. They are rejected instead of matching an arbitrary same-colored
 // area elsewhere in the search region.
-[[nodiscard]] bool
-template_image_has_structure(const TemplateImage &image) noexcept;
+[[nodiscard]] bool template_image_has_structure(const TemplateImage &image) noexcept;
 
 // Produces the largest representation a quality level can consume. This lets
 // long-lived runtimes release full-resolution decoded PNG pixels after
 // validation while calibration can continue using the original image.
-[[nodiscard]] TemplateImage
-compact_template_image(const TemplateImage &image, CaptureQuality quality);
+[[nodiscard]] TemplateImage compact_template_image(const TemplateImage &image,
+                                                   CaptureQuality quality);
 
 // Bounded masked CPU matcher used by LayerD and LayerCal. The implementation
 // caches quality-specific reference samples by verified content hash.
@@ -82,11 +80,11 @@ public:
   CpuTemplateMatcher(const CpuTemplateMatcher &) = delete;
   CpuTemplateMatcher &operator=(const CpuTemplateMatcher &) = delete;
 
-  [[nodiscard]] TemplateMatchResult
-  evaluate(const TemplateState &state, std::span<const TemplateImage> references,
-           PixelFrameView frame, CaptureQuality quality,
-           NormalizedRegion available_region,
-           std::span<const NormalizedRegion> unavailable_regions);
+  [[nodiscard]] TemplateMatchResult evaluate(const TemplateState &state,
+                                             std::span<const TemplateImage> references,
+                                             PixelFrameView frame, CaptureQuality quality,
+                                             NormalizedRegion available_region,
+                                             std::span<const NormalizedRegion> unavailable_regions);
   void clear();
   // Cumulative count of quality-specific reference preparations. Useful for
   // confirming that a retained configuration does not repeat CPU work.

@@ -9,16 +9,14 @@ namespace layerc::daemon {
 // receives notifications but never implements this policy.
 class SessionCoordinator final : public SessionControl, public SessionQueries {
 public:
-  SessionCoordinator(SessionRegistry &sessions, LiveEditHost &live_edit,
-                     OverlayRuntime &overlays, InputRuntime &input,
-                     VisualCaptureRuntime &captures,
-                     AutomationRuntimeHost &automation,
-                     CompanionHost &companion,
+  SessionCoordinator(SessionRegistry &sessions, LiveEditHost &live_edit, OverlayRuntime &overlays,
+                     InputRuntime &input, VisualCaptureRuntime &captures,
+                     AutomationRuntimeHost &automation, CompanionHost &companion,
                      RuntimeNotifications &notifications) noexcept
-      : session_registry_(sessions), live_edit_host_(live_edit),
-        overlay_runtime_(overlays), input_runtime_(input),
-        visual_capture_runtime_(captures), automation_runtime_host_(automation),
-        companion_host_(companion), notifications_(notifications) {}
+      : session_registry_(sessions), live_edit_host_(live_edit), overlay_runtime_(overlays),
+        input_runtime_(input), visual_capture_runtime_(captures),
+        automation_runtime_host_(automation), companion_host_(companion),
+        notifications_(notifications) {}
 
   void reload_profiles() override;
   void apply_profile_update(std::string key, layerc::core::GameProfile profile,
@@ -30,9 +28,7 @@ public:
   void load_settings();
   void reload_settings();
   [[nodiscard]] layerc::runtime::CapabilityDemand runtime_demand();
-  [[nodiscard]] const std::string &settings_error() const noexcept {
-    return settings_error_;
-  }
+  [[nodiscard]] const std::string &settings_error() const noexcept { return settings_error_; }
 
 private:
   void reconcile_profile_sources(std::vector<ProfileSource> loaded);

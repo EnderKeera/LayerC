@@ -43,7 +43,6 @@ void stepped_fields_and_preview_nudge();
 void show_evidence_tooltip(void *);
 void file_prompt_and_capture_lifetime_contracts();
 
-
 namespace {
 namespace editor = layerc::editor;
 namespace platform = layerc::platform;
@@ -81,9 +80,11 @@ inline Fl_Widget *child(Fl_Group &group, const std::string_view label) {
   for (int i = 0; i < group.children(); ++i) {
     auto *widget = group.child(i);
     if (const auto *side = editor::accessibility::accessible_label(*widget);
-        side && side->label() && label == side->label()) return widget;
+        side && side->label() && label == side->label())
+      return widget;
     if (widget->label() && label == widget->label() &&
-        !dynamic_cast<editor::kit::RowLabel *>(widget)) return widget;
+        !dynamic_cast<editor::kit::RowLabel *>(widget))
+      return widget;
     if (auto *nested = widget->as_group())
       if (auto *found = child(*nested, label)) return found;
   }
@@ -91,9 +92,11 @@ inline Fl_Widget *child(Fl_Group &group, const std::string_view label) {
 }
 
 inline bool invalidate_appearance() {
-  return static_cast<bool>(platform::write_layerc_registry_binary(L"EditorAppearance", invalid_appearance));
+  return static_cast<bool>(
+      platform::write_layerc_registry_binary(L"EditorAppearance", invalid_appearance));
 }
-template <class Predicate> bool wait_for(Predicate ready) {
+template <class Predicate>
+bool wait_for(Predicate ready) {
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
   do {
     Fl::check();

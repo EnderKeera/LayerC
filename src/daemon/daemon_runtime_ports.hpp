@@ -18,8 +18,7 @@ struct Session;
 class SessionControl {
 public:
   virtual void reload_profiles() = 0;
-  virtual void apply_profile_update(std::string key,
-                                    layerc::core::GameProfile profile,
+  virtual void apply_profile_update(std::string key, layerc::core::GameProfile profile,
                                     layerc::core::ProfileRevision revision) = 0;
   virtual void refresh_game_windows() = 0;
 

@@ -100,9 +100,8 @@ struct Host {
     (void)id;
     const double x = node.bounds.left + node.bounds.width / 2;
     const double y = node.bounds.top + node.bounds.height / 2;
-    if (!menu_row(node.role) || !node.states.showing || node.parent == no_node ||
-        x < pane.left || y < pane.top || x >= pane.left + pane.width ||
-        y >= pane.top + pane.height)
+    if (!menu_row(node.role) || !node.states.showing || node.parent == no_node || x < pane.left ||
+        y < pane.top || x >= pane.left + pane.width || y >= pane.top + pane.height)
       continue;
     const int count = ++rows[node.parent];
     if (best == no_node || count > rows[best]) best = node.parent;
@@ -202,21 +201,18 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
       (void)handle;
       if (host.context == nullptr) continue;
       const auto touched = host.context->last_touch.load();
-      if (touched != 0 && std::chrono::nanoseconds{now - touched} < kDemandWindow)
-        return true;
+      if (touched != 0 && std::chrono::nanoseconds{now - touched} < kDemandWindow) return true;
     }
     return false;
   }
 
   void discover() {
     std::vector<Fl_Window *> shown;
-    for (auto *window = Fl::first_window(); window != nullptr;
-         window = Fl::next_window(window))
+    for (auto *window = Fl::first_window(); window != nullptr; window = Fl::next_window(window))
       shown.push_back(window);
     for (auto it = hosts.begin(); it != hosts.end();) {
       auto *window = it->second.window;
-      const bool alive = window != nullptr && window->shown() &&
-                         window == it->second.window &&
+      const bool alive = window != nullptr && window->shown() && window == it->second.window &&
                          std::find(shown.begin(), shown.end(), window) != shown.end() &&
                          fl_xid(window) == it->first;
       if (alive) {
@@ -240,8 +236,7 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
     host.window = &window;
     host.handle = handle;
     host.context = std::make_shared<Context>(handle);
-    if (!SetWindowSubclass(handle, procedure, subclass_id,
-                           reinterpret_cast<DWORD_PTR>(this))) {
+    if (!SetWindowSubclass(handle, procedure, subclass_id, reinterpret_cast<DWORD_PTR>(this))) {
       host.context->disconnect();
       fault = AdaptorError{"UI Automation window subclass is unavailable"};
       return;
@@ -251,8 +246,7 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
   }
 
   void detach(Host &host) {
-    if (host.handle != nullptr)
-      RemoveWindowSubclass(host.handle, procedure, subclass_id);
+    if (host.handle != nullptr) RemoveWindowSubclass(host.handle, procedure, subclass_id);
     if (host.context) host.context->disconnect();
     if (caret_handle == host.handle && caret_created) {
       DestroyCaret();
@@ -261,15 +255,14 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
     }
   }
 
-  static LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wparam,
-                                     LPARAM lparam, UINT_PTR, DWORD_PTR data) {
+  static LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR,
+                                    DWORD_PTR data) {
     auto *self = reinterpret_cast<Impl *>(data);
     const auto hold = self->shared_from_this();
     const auto found = self->hosts.find(hwnd);
     Host host;
     if (found != self->hosts.end()) host = found->second;
-    if (message == WM_GETOBJECT &&
-        lparam == static_cast<LPARAM>(UiaRootObjectId)) {
+    if (message == WM_GETOBJECT && lparam == static_cast<LPARAM>(UiaRootObjectId)) {
       if (host.context == nullptr) return 0;
       // The client is asking for this window's root object: publish now, never
       // serve the generation that preceded the client's own change.
@@ -307,8 +300,7 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
   [[nodiscard]] static Fl_Window *message_window() {
     const HWND active = GetActiveWindow();
     Fl_Window *recent = nullptr;
-    for (auto *window = Fl::first_window(); window != nullptr;
-         window = Fl::next_window(window)) {
+    for (auto *window = Fl::first_window(); window != nullptr; window = Fl::next_window(window)) {
       if (!window->shown() || window->menu_window() || window->tooltip_window()) continue;
       if (fl_xid(window) == active) return window;
       if (recent == nullptr) recent = window;
@@ -335,11 +327,10 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
     HWND caret_owner{};
     Bounds caret_bounds{};
     for (auto &[handle, host] : hosts) {
-      if (!host.context || !host.context->connected.load() || host.window == nullptr)
-        continue;
+      if (!host.context || !host.context->connected.load() || host.window == nullptr) continue;
       const bool menu = host.window->menu_window() != 0;
-      const auto root = menu ? menu_shown_in(full, window_bounds(handle))
-                             : tree.id_for(*host.window);
+      const auto root =
+          menu ? menu_shown_in(full, window_bounds(handle)) : tree.id_for(*host.window);
       auto part = subtree(full, root);
       if (!part) continue;
       host.context->root.store(root);
@@ -347,8 +338,7 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
       if (!announcement.empty() && announcement_window == host.window) {
         part->announcement = announcement;
         part->announcement_sequence = announcement_sequence;
-        auto source = announcement_source != nullptr ? tree.id_for(*announcement_source)
-                                                     : no_node;
+        auto source = announcement_source != nullptr ? tree.id_for(*announcement_source) : no_node;
         if (source == no_node || !part->nodes.contains(source)) {
           source = no_node;
           for (const auto &[id, item] : part->nodes)
@@ -402,13 +392,12 @@ struct Adaptor::Impl : std::enable_shared_from_this<Impl> {
     POINT origin{};
     if (!caret_created || !ClientToScreen(handle, &origin)) return;
     (void)SetCaretPos(static_cast<int>(std::lround(bounds.left - origin.x)),
-                       static_cast<int>(std::lround(bounds.top - origin.y)));
+                      static_cast<int>(std::lround(bounds.top - origin.y)));
     // No ShowCaret: FLTK draws the visible caret; Windows exposes only its
     // matching insertion-point location to UI Automation and Magnifier.
   }
 
-  [[nodiscard]] HRESULT apply(const std::shared_ptr<Context> &context,
-                              const Action &action) {
+  [[nodiscard]] HRESULT apply(const std::shared_ptr<Context> &context, const Action &action) {
     if (sync()) return UIA_E_ELEMENTNOTAVAILABLE;
     const auto target = tree.target(action.node);
     if (!target) return UIA_E_ELEMENTNOTAVAILABLE;
@@ -494,8 +483,7 @@ void Adaptor::announce(Fl_Widget *source, std::string text) {
   // Every call is its own occurrence, including a repeated identical message.
   ++impl_->announcement_sequence;
   impl_->announcement_source = source;
-  impl_->announcement_window =
-      source != nullptr ? source->top_window() : Impl::message_window();
+  impl_->announcement_window = source != nullptr ? source->top_window() : Impl::message_window();
   (void)impl_->sync();
 }
 

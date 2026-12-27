@@ -32,9 +32,8 @@ std::optional<std::pair<int, int>> window_screen_origin(Fl_Window &window) {
   const auto xid = fl_x11_xid(&window);
   int origin_x{}, origin_y{};
   Window child{};
-  if (!xid ||
-      !XTranslateCoordinates(display, xid, DefaultRootWindow(display), 0, 0, &origin_x,
-                             &origin_y, &child))
+  if (!xid || !XTranslateCoordinates(display, xid, DefaultRootWindow(display), 0, 0, &origin_x,
+                                     &origin_y, &child))
     return std::nullopt;
   return std::pair{origin_x, origin_y};
 }
@@ -58,8 +57,8 @@ std::optional<WindowFrame> published_frame(Fl_Window &window) {
   const int status = XGetWindowProperty(display, xid, extents, 0, 4, False, XA_CARDINAL, &type,
                                         &format, &count, &remaining, &data);
   std::optional<WindowFrame> frame;
-  if (status == Success && data != nullptr && type == XA_CARDINAL && format == 32 &&
-      count == 4 && remaining == 0) {
+  if (status == Success && data != nullptr && type == XA_CARDINAL && format == 32 && count == 4 &&
+      remaining == 0) {
     // Xlib hands 32-bit items over as longs. Round up: the frame has to fit.
     const auto *sides = reinterpret_cast<const unsigned long *>(data);
     const double scale = Fl::screen_scale(window.screen_num());
@@ -70,8 +69,10 @@ std::optional<WindowFrame> published_frame(Fl_Window &window) {
       const auto units = [scale](const unsigned long pixels) {
         return static_cast<int>(std::ceil(static_cast<double>(pixels) / scale));
       };
-      frame = WindowFrame{.left = units(sides[0]), .right = units(sides[1]),
-                          .top = units(sides[2]), .bottom = units(sides[3])};
+      frame = WindowFrame{.left = units(sides[0]),
+                          .right = units(sides[1]),
+                          .top = units(sides[2]),
+                          .bottom = units(sides[3])};
     }
   }
   if (data != nullptr) XFree(data);

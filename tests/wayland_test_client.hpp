@@ -65,7 +65,6 @@ private:
 
 // Pumps `pump` until `predicate` holds or the monotonic deadline passes.
 [[nodiscard]] bool wait_until(const std::function<void()> &pump,
-                              const std::function<bool()> &predicate,
-                              int timeout_ms = 3000);
+                              const std::function<bool()> &predicate, int timeout_ms = 3000);
 
 } // namespace layerc::test

@@ -5,7 +5,7 @@ namespace layerc::core {
 void CalibrationReadiness::invalidate() noexcept { observation_.reset(); }
 
 void CalibrationReadiness::observe(const PixelRule &rule, const PixelEvaluation &result,
-             const CaptureQuality quality, const bool region_available) {
+                                   const CaptureQuality quality, const bool region_available) {
   invalidate();
   if (region_available && result.sampled_pixels != 0) {
     observation_.emplace(rule);
@@ -14,7 +14,7 @@ void CalibrationReadiness::observe(const PixelRule &rule, const PixelEvaluation 
 }
 
 void CalibrationReadiness::observe(const TemplateState &state, const TemplateMatchResult &result,
-             const CaptureQuality quality) {
+                                   const CaptureQuality quality) {
   invalidate();
   if (result.search_region_available && result.candidates_scored != 0) {
     observation_.emplace(state);
@@ -23,7 +23,7 @@ void CalibrationReadiness::observe(const TemplateState &state, const TemplateMat
 }
 
 bool CalibrationReadiness::ready_for(const VisualObservation &observation,
-                             const CaptureQuality quality) const {
+                                     const CaptureQuality quality) const {
   return observation_ && quality_ == quality && *observation_ == observation;
 }
 

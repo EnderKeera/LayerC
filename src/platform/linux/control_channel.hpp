@@ -46,8 +46,7 @@ inline constexpr std::array control_command_wire{
 
 [[nodiscard]] constexpr std::string_view
 control_command_name(const ControlCommand command) noexcept {
-  return layerc::core::enum_wire_name(control_command_wire, command)
-      .value_or(std::string_view{});
+  return layerc::core::enum_wire_name(control_command_wire, command).value_or(std::string_view{});
 }
 
 [[nodiscard]] constexpr std::optional<ControlCommand>
@@ -66,16 +65,13 @@ struct ControlRequest {
   ControlCommand command{};
   std::optional<layerc::core::json::Value> payload;
 };
-[[nodiscard]] std::optional<ControlRequest>
-parse_control_request_envelope(std::string_view json);
+[[nodiscard]] std::optional<ControlRequest> parse_control_request_envelope(std::string_view json);
 
-[[nodiscard]] std::optional<ControlCommand>
-parse_control_request(std::string_view json);
+[[nodiscard]] std::optional<ControlCommand> parse_control_request(std::string_view json);
 
 // Failure responses may carry a machine-readable code between payload and
 // error; successes never emit one, so legacy bytes stay identical.
-[[nodiscard]] std::string encode_control_response(bool ok,
-                                                  std::string_view error,
+[[nodiscard]] std::string encode_control_response(bool ok, std::string_view error,
                                                   std::string_view payload_json,
                                                   std::string_view code = {});
 
@@ -87,8 +83,7 @@ struct ControlResponse {
 
 // Mirror of encode_control_response; nullopt for anything that is not a
 // LayerC.Control v1 response envelope.
-[[nodiscard]] std::optional<ControlResponse>
-decode_control_response(std::string_view json);
+[[nodiscard]] std::optional<ControlResponse> decode_control_response(std::string_view json);
 
 // One typed client call: the decoded envelope plus its typed payload.
 struct ControlCall {
@@ -98,16 +93,14 @@ struct ControlCall {
   std::optional<layerc::core::json::Value> payload;
 };
 
-[[nodiscard]] ControlCall control_call(ControlCommand command,
-                                       std::string_view payload_json,
+[[nodiscard]] ControlCall control_call(ControlCommand command, std::string_view payload_json,
                                        std::chrono::milliseconds timeout);
 
 // Resolves the control socket path without touching the filesystem:
 // $XDG_RUNTIME_DIR/layerc/control.sock, falling back to
 // /tmp/layerc-<uid>/control.sock (warning appended for the fallback).
 // An empty result means no usable root (e.g. absurd XDG_RUNTIME_DIR).
-[[nodiscard]] std::optional<std::string>
-control_socket_path(std::string &warning);
+[[nodiscard]] std::optional<std::string> control_socket_path(std::string &warning);
 
 // Server side: verifies/creates the runtime directory owner-only, probes a
 // stale socket before unlinking, refuses to bind while another daemon
@@ -128,8 +121,8 @@ public:
   ControlListener &operator=(ControlListener &&other) noexcept;
   ControlListener(const ControlListener &) = delete;
 
-  [[nodiscard]] static std::optional<ControlListener>
-  open(std::string &error, std::string &warning);
+  [[nodiscard]] static std::optional<ControlListener> open(std::string &error,
+                                                           std::string &warning);
 
   [[nodiscard]] int fd() const noexcept { return fd_; }
   // Accepts one client and enforces the effective-UID peer check.
@@ -147,9 +140,10 @@ private:
 // Authenticates the server's effective UID before returning a connected fd;
 // Nonblocking establishment is bounded by a monotonic deadline; nullopt
 // with error text when no same-UID daemon answers.
-[[nodiscard]] std::optional<int> control_connect(
-    std::string &error, std::chrono::steady_clock::time_point deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(5));
+[[nodiscard]] std::optional<int>
+control_connect(std::string &error,
+                std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() +
+                                                                 std::chrono::seconds(5));
 
 // Blocking CLI/store roundtrip: one five-second monotonic deadline covers
 // connection, frame write, and response read. Accepts only a valid, successful
@@ -160,8 +154,7 @@ control_roundtrip(std::string_view request_json, std::string &error,
 
 // Blocking framed write with a bounded POLLOUT wait (CLI/test helpers only;
 // daemon responses advance nonblocking writes on the shared event loop).
-[[nodiscard]] bool control_send_frame(int fd, std::string_view payload,
-                                      std::string &error);
+[[nodiscard]] bool control_send_frame(int fd, std::string_view payload, std::string &error);
 
 [[nodiscard]] bool peer_uid_matches(int fd) noexcept;
 

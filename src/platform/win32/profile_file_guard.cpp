@@ -27,11 +27,8 @@ constexpr wchar_t lock_file_name[] = L"_transactions.lock";
 OwnedHandle open_lock_file(const std::filesystem::path &path) {
   const auto open = [&](const DWORD access, const DWORD disposition) {
     return OwnedHandle(CreateFileW(
-        path.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-        disposition,
-        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT |
-            FILE_FLAG_OVERLAPPED,
-        nullptr));
+        path.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, disposition,
+        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_OVERLAPPED, nullptr));
   };
   auto file = open(GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS);
   // A store that this process may only read: locking needs no write access.
@@ -40,10 +37,10 @@ OwnedHandle open_lock_file(const std::filesystem::path &path) {
   if (!file.valid()) return file;
   FILE_ATTRIBUTE_TAG_INFO attributes{};
   if (GetFileType(file.get()) != FILE_TYPE_DISK ||
-      GetFileInformationByHandleEx(file.get(), FileAttributeTagInfo,
-                                   &attributes, sizeof(attributes)) == FALSE ||
-      (attributes.FileAttributes &
-       (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0) {
+      GetFileInformationByHandleEx(file.get(), FileAttributeTagInfo, &attributes,
+                                   sizeof(attributes)) == FALSE ||
+      (attributes.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) !=
+          0) {
     file.reset();
     SetLastError(ERROR_INVALID_NAME);
   }
@@ -57,11 +54,9 @@ bool lock_first_byte(const HANDLE file, const DWORD wait) {
   if (!event.valid()) return false;
   OVERLAPPED request{};
   request.hEvent = event.get();
-  if (LockFileEx(file, LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &request) != FALSE)
-    return true;
+  if (LockFileEx(file, LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &request) != FALSE) return true;
   if (GetLastError() != ERROR_IO_PENDING) return false;
-  if (WaitForSingleObject(event.get(), wait) != WAIT_OBJECT_0)
-    (void)CancelIoEx(file, &request);
+  if (WaitForSingleObject(event.get(), wait) != WAIT_OBJECT_0) (void)CancelIoEx(file, &request);
   // A lock granted while it was being cancelled counts: this handle owns it.
   DWORD transferred{};
   return GetOverlappedResult(file, &request, &transferred, TRUE) != FALSE;
@@ -73,8 +68,7 @@ std::filesystem::path transaction_directory_name() {
   return std::filesystem::path{L"_transactions"};
 }
 
-std::optional<std::string>
-transaction_relative_key(const std::filesystem::path &relative) {
+std::optional<std::string> transaction_relative_key(const std::filesystem::path &relative) {
   const auto encoded = path_to_utf8(relative);
   if (!encoded.has_value()) return std::nullopt;
   return core::try_casefold_utf8(*encoded);
@@ -82,8 +76,7 @@ transaction_relative_key(const std::filesystem::path &relative) {
 
 bool transaction_reserved_first_component(std::string_view name_utf8) {
   const auto folded = core::try_casefold_utf8(name_utf8);
-  return folded.has_value() &&
-         (*folded == "_transactions" || *folded == "_transactions.lock");
+  return folded.has_value() && (*folded == "_transactions" || *folded == "_transactions.lock");
 }
 
 // Every reparse point (symbolic link, junction, mount point) can redirect a
@@ -91,14 +84,12 @@ bool transaction_reserved_first_component(std::string_view name_utf8) {
 // file_type::junction rather than a symlink, so test the attribute directly.
 bool file_guard_is_symlink(const std::filesystem::path &path) {
   const DWORD attributes = GetFileAttributesW(path.c_str());
-  return attributes != INVALID_FILE_ATTRIBUTES &&
-         (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+  return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
 }
 
 bool file_guard_owned_directory(const std::filesystem::path &path) {
   const DWORD attributes = GetFileAttributesW(path.c_str());
-  return attributes != INVALID_FILE_ATTRIBUTES &&
-         (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
+  return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
          (attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0;
 }
 
@@ -106,8 +97,7 @@ bool file_guard_ensure_directory(const std::filesystem::path &path) {
   if (path.empty() || !path.is_absolute()) return false;
   std::error_code error;
   if (!std::filesystem::exists(path, error)) {
-    if (error || !std::filesystem::create_directory(path, error) || error)
-      return false;
+    if (error || !std::filesystem::create_directory(path, error) || error) return false;
   }
   return file_guard_owned_directory(path);
 }
@@ -120,28 +110,24 @@ bool file_guard_absent_or_regular(const std::filesystem::path &path) {
          std::filesystem::is_regular_file(status);
 }
 
-std::optional<bool>
-file_guard_regular_file_exists(const std::filesystem::path &path) {
+std::optional<bool> file_guard_regular_file_exists(const std::filesystem::path &path) {
   std::error_code error;
   const auto status = std::filesystem::symlink_status(path, error);
   if (error)
-    return error == std::errc::no_such_file_or_directory
-               ? std::optional(false)
-               : std::nullopt;
+    return error == std::errc::no_such_file_or_directory ? std::optional(false) : std::nullopt;
   if (status.type() == std::filesystem::file_type::not_found) return false;
   if (!std::filesystem::is_regular_file(status)) return std::nullopt;
   return true;
 }
 
 bool ensure_guard_transaction_roots(const ProfileStoreRoots &roots) {
-  if (roots.config_profiles.empty() || roots.data_profiles.empty() ||
-      roots.store.empty() || !roots.config_profiles.is_absolute() ||
-      !roots.data_profiles.is_absolute() || !roots.store.is_absolute())
+  if (roots.config_profiles.empty() || roots.data_profiles.empty() || roots.store.empty() ||
+      !roots.config_profiles.is_absolute() || !roots.data_profiles.is_absolute() ||
+      !roots.store.is_absolute())
     return false;
   std::error_code error;
   std::filesystem::create_directories(roots.config_profiles, error);
-  if (error || !file_guard_owned_directory(roots.config_profiles))
-    return false;
+  if (error || !file_guard_owned_directory(roots.config_profiles)) return false;
   std::filesystem::create_directories(roots.data_profiles, error);
   if (error || !file_guard_owned_directory(roots.data_profiles)) return false;
   std::filesystem::create_directories(roots.store, error);
@@ -152,12 +138,10 @@ std::optional<ProfileStoreRoots>
 profile_transaction_scope(const std::filesystem::path &profile_directory) {
   if (profile_directory.empty()) return std::nullopt;
   std::error_code error;
-  const auto directory =
-      std::filesystem::absolute(profile_directory, error).lexically_normal();
+  const auto directory = std::filesystem::absolute(profile_directory, error).lexically_normal();
   if (error || !directory.is_absolute()) return std::nullopt;
-  return ProfileStoreRoots{.config_profiles = directory,
-                           .data_profiles = directory,
-                           .store = directory};
+  return ProfileStoreRoots{
+      .config_profiles = directory, .data_profiles = directory, .store = directory};
 }
 
 struct TransactionFileLock::Impl {
@@ -178,8 +162,7 @@ TransactionFileLock::TransactionFileLock(const ProfileStoreRoots &roots,
   const auto path = roots.store / lock_file_name;
   impl_->file = open_lock_file(path);
   // A scanner can hold a new file without sharing for a moment.
-  while (!impl_->file.valid() && GetLastError() == ERROR_SHARING_VIOLATION &&
-         remaining() != 0) {
+  while (!impl_->file.valid() && GetLastError() == ERROR_SHARING_VIOLATION && remaining() != 0) {
     Sleep(std::min<DWORD>(20, remaining()));
     impl_->file = open_lock_file(path);
   }
@@ -187,11 +170,9 @@ TransactionFileLock::TransactionFileLock(const ProfileStoreRoots &roots,
     // This process may not create files here, and no writer has yet: there is
     // nothing to wait for or to recover. Reading works; a commit fails later.
     std::error_code error;
-    impl_->locked =
-        GetLastError() == ERROR_FILE_NOT_FOUND &&
-        !std::filesystem::exists(roots.store / transaction_directory_name(),
-                                 error) &&
-        !error;
+    impl_->locked = GetLastError() == ERROR_FILE_NOT_FOUND &&
+                    !std::filesystem::exists(roots.store / transaction_directory_name(), error) &&
+                    !error;
     return;
   }
   // Timed wait: a layerE save racing a brief layerD commit (automation
@@ -210,8 +191,6 @@ TransactionFileLock::~TransactionFileLock() {
   (void)UnlockFileEx(impl_->file.get(), 0, 1, 0, &range);
 }
 
-bool TransactionFileLock::locked() const noexcept {
-  return impl_ != nullptr && impl_->locked;
-}
+bool TransactionFileLock::locked() const noexcept { return impl_ != nullptr && impl_->locked; }
 
 } // namespace layerc::platform

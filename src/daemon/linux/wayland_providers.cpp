@@ -79,9 +79,7 @@ layerc::platform::WindowScan WaylandProviders::windows() const {
 
 bool WaylandProviders::has_monitors() const { return impl_->monitors.scan().available; }
 
-layerc::platform::MonitorScan WaylandProviders::monitors() const {
-  return impl_->monitors.scan();
-}
+layerc::platform::MonitorScan WaylandProviders::monitors() const { return impl_->monitors.scan(); }
 
 OverlayBackend *WaylandProviders::overlay() {
   return impl_->overlay.unavailable().empty() ? this : nullptr;
@@ -92,8 +90,8 @@ bool WaylandProviders::show(const std::string_view key,
   const auto list = layerc::platform::build_overlay_display_list(frame);
   const auto &bounds = list.bounds;
   const auto scan = impl_->monitors.scan();
-  const auto *monitor = layerc::platform::monitor_for_rect(scan, bounds.x, bounds.y,
-                                                           bounds.width, bounds.height);
+  const auto *monitor =
+      layerc::platform::monitor_for_rect(scan, bounds.x, bounds.y, bounds.width, bounds.height);
   if (bounds.width <= 0 || bounds.height <= 0 || !monitor) {
     impl_->overlay.remove(key);
     return false;
@@ -109,8 +107,7 @@ void WaylandProviders::retain(const std::span<const std::string> keys) noexcept 
 
 std::vector<std::string> WaylandProviders::unavailable() const {
   auto reasons = impl_->overlay.unavailable();
-  if (reasons.empty() && !impl_->overlay.fault().empty())
-    reasons.push_back(impl_->overlay.fault());
+  if (reasons.empty() && !impl_->overlay.fault().empty()) reasons.push_back(impl_->overlay.fault());
   return reasons;
 }
 
@@ -119,8 +116,7 @@ runtime::DisplayProviderStatus WaylandProviders::window_provider() const {
     return {"wlr_foreign_toplevel", State::unavailable, {"foreign_toplevel_missing"}};
   // The protocol carries no PID (no executable matching) and no geometry
   // (panels anchor to the toplevel's output).
-  return {"wlr_foreign_toplevel", State::degraded,
-          {"toplevel_no_pid", "toplevel_output_geometry"}};
+  return {"wlr_foreign_toplevel", State::degraded, {"toplevel_no_pid", "toplevel_output_geometry"}};
 }
 
 runtime::DisplayProviderStatus WaylandProviders::monitor_provider() const {

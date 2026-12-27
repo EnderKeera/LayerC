@@ -13,13 +13,11 @@ namespace layerc::daemon {
 
 class HidResolver {
 public:
-  using DeviceMap =
-      std::map<HANDLE, layerc::platform::HidRawDevice, std::less<>>;
+  using DeviceMap = std::map<HANDLE, layerc::platform::HidRawDevice, std::less<>>;
 
-  [[nodiscard]] bool resolves_to(
-      const layerc::platform::HidRawDevice &device,
-      const layerc::core::HidDeviceSelector &selector,
-      const DeviceMap &devices);
+  [[nodiscard]] bool resolves_to(const layerc::platform::HidRawDevice &device,
+                                 const layerc::core::HidDeviceSelector &selector,
+                                 const DeviceMap &devices);
   void retain(std::span<const layerc::core::HidDeviceSelector> selectors);
   void clear() noexcept { resolutions_.clear(); }
   [[nodiscard]] std::size_t size() const noexcept { return resolutions_.size(); }

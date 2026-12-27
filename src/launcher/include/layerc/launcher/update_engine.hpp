@@ -39,17 +39,11 @@ struct InstallLayout {
   std::filesystem::path running_launcher{};
 
   [[nodiscard]] std::filesystem::path app_directory() const { return root / "app"; }
-  [[nodiscard]] std::filesystem::path staging_directory() const {
-    return root / "staging";
-  }
-  [[nodiscard]] std::filesystem::path activation_file() const {
-    return root / "activation.json";
-  }
+  [[nodiscard]] std::filesystem::path staging_directory() const { return root / "staging"; }
+  [[nodiscard]] std::filesystem::path activation_file() const { return root / "activation.json"; }
   // Legacy pointer paths are retained for one-way migration.
   [[nodiscard]] std::filesystem::path current_file() const { return root / "current"; }
-  [[nodiscard]] std::filesystem::path previous_file() const {
-    return root / "previous";
-  }
+  [[nodiscard]] std::filesystem::path previous_file() const { return root / "previous"; }
   [[nodiscard]] std::filesystem::path build_directory(std::string_view id) const {
     return app_directory() / std::filesystem::path(std::string(id));
   }
@@ -65,8 +59,8 @@ inline constexpr std::string_view installed_manifest_name = ".layerc-manifest.js
 class ReleaseSource {
 public:
   virtual ~ReleaseSource() = default;
-  [[nodiscard]] virtual std::optional<std::string>
-  fetch(std::string_view asset_name, std::size_t max_bytes) = 0;
+  [[nodiscard]] virtual std::optional<std::string> fetch(std::string_view asset_name,
+                                                         std::size_t max_bytes) = 0;
 };
 
 // Verifies the detached manifest signature against the key compiled into the
@@ -74,8 +68,7 @@ public:
 class SignatureVerifier {
 public:
   virtual ~SignatureVerifier() = default;
-  [[nodiscard]] virtual bool verify(std::string_view manifest,
-                                    std::string_view signature) = 0;
+  [[nodiscard]] virtual bool verify(std::string_view manifest, std::string_view signature) = 0;
 };
 
 inline constexpr std::string_view manifest_asset_name = "manifest.json";
@@ -140,9 +133,10 @@ read_installed_build(const InstallLayout &layout);
 // sequence than the installed one is refused as a rollback attack. The same
 // sequence is up to date only after every installed file passes size and hash
 // verification; otherwise the build is repaired.
-[[nodiscard]] std::variant<UpdateReport, UpdateError>
-apply_update(const InstallLayout &layout, std::string_view channel,
-             ReleaseSource &source, SignatureVerifier &verifier);
+[[nodiscard]] std::variant<UpdateReport, UpdateError> apply_update(const InstallLayout &layout,
+                                                                   std::string_view channel,
+                                                                   ReleaseSource &source,
+                                                                   SignatureVerifier &verifier);
 
 // Makes the kept previous build active again after verifying all its files.
 // Fails without changes when no healthy previous build is available.
@@ -150,7 +144,7 @@ apply_update(const InstallLayout &layout, std::string_view channel,
 
 // Absolute path of a file inside the active build (e.g. "layerd.exe"). A busy
 // install lock also returns nullopt because recovery may be in progress.
-[[nodiscard]] std::optional<std::filesystem::path>
-active_file(const InstallLayout &layout, std::string_view install_path);
+[[nodiscard]] std::optional<std::filesystem::path> active_file(const InstallLayout &layout,
+                                                               std::string_view install_path);
 
 } // namespace layerc::launcher

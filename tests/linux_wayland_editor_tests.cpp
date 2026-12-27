@@ -38,7 +38,9 @@ std::string layere_path;
 class Timeout {
 public:
   Timeout(const double seconds, const Fl_Timeout_Handler handler, void *data)
-      : handler_(handler), data_(data) { Fl::add_timeout(seconds, handler, data); }
+      : handler_(handler), data_(data) {
+    Fl::add_timeout(seconds, handler, data);
+  }
   ~Timeout() { Fl::remove_timeout(handler_, data_); }
   Timeout(const Timeout &) = delete;
   Timeout &operator=(const Timeout &) = delete;
@@ -113,7 +115,8 @@ public:
   int wait() {
     if (pid_ > 0 && !status_) {
       int status{};
-      while (::waitpid(pid_, &status, 0) < 0 && errno == EINTR) {}
+      while (::waitpid(pid_, &status, 0) < 0 && errno == EINTR) {
+      }
       status_ = status;
     }
     return code();
@@ -154,7 +157,8 @@ void native_components_keep_window_geometry_and_actions() {
   if (!expect(address.applied(), "the accessibility bus is private")) return;
   RichFixture fixture;
   if (!expect(fl_wl_display() && !fl_x11_display() && fl_wl_xid(fixture.window),
-              "the toolkit mapped a native Wayland window")) return;
+              "the toolkit mapped a native Wayland window"))
+    return;
   expect(!window_screen_origin(*fixture.window), "a Wayland surface has no global origin");
   atspi::Adaptor adaptor{fixture.tree};
   harness.set_flags(true, false);
@@ -164,10 +168,12 @@ void native_components_keep_window_geometry_and_actions() {
   if (!expect(button && field, "the client finds both controls")) return;
 
   const auto extent = [&](const std::uint32_t coord) {
-    return parse_rect(harness.ask(harness.embed_name(), *button, "org.a11y.atspi.Component",
-                                  "GetExtents", [coord](sd_bus_message *call) {
-                                    return sd_bus_message_append(call, "u", coord);
-                                  }).reply, "(iiii)");
+    return parse_rect(
+        harness
+            .ask(harness.embed_name(), *button, "org.a11y.atspi.Component", "GetExtents",
+                 [coord](sd_bus_message *call) { return sd_bus_message_append(call, "u", coord); })
+            .reply,
+        "(iiii)");
   };
   const auto global = extent(0);
   const auto local = extent(1);
@@ -175,40 +181,46 @@ void native_components_keep_window_geometry_and_actions() {
   expect(global && global->width == 0 && global->height == 0,
          "the client is not given fabricated screen geometry");
   if (!expect(local && local->width > 0 && local->height > 0 && local->left > 0 && local->top > 0,
-              "window-relative bounds stay usable")) return;
+              "window-relative bounds stay usable"))
+    return;
   expect(parent && parent->left == local->left && parent->top == local->top &&
              parent->width == local->width && parent->height == local->height,
          "the parent of Apply is its window");
   const auto contains = [&](const std::uint32_t coord) {
-    return parse_bool(harness.ask(harness.embed_name(), *button, "org.a11y.atspi.Component",
-                                  "Contains", [&](sd_bus_message *call) {
-                                    return sd_bus_message_append(call, "iiu",
-                                        static_cast<std::int32_t>(local->left + 1),
-                                        static_cast<std::int32_t>(local->top + 1), coord);
-                                  }).reply);
+    return parse_bool(
+        harness
+            .ask(harness.embed_name(), *button, "org.a11y.atspi.Component", "Contains",
+                 [&](sd_bus_message *call) {
+                   return sd_bus_message_append(call, "iiu",
+                                                static_cast<std::int32_t>(local->left + 1),
+                                                static_cast<std::int32_t>(local->top + 1), coord);
+                 })
+            .reply);
   };
   expect(contains(1) == true && contains(2) == true && contains(0) == false,
          "a window point cannot be mistaken for a screen point");
   const auto glyph = [&](const std::uint32_t coord) {
-    return parse_rect(harness.ask(harness.embed_name(), *field, "org.a11y.atspi.Text",
-                                  "GetCharacterExtents", [coord](sd_bus_message *call) {
-                                    return sd_bus_message_append(call, "iu", 0, coord);
-                                  }).reply, "iiii");
+    return parse_rect(harness
+                          .ask(harness.embed_name(), *field, "org.a11y.atspi.Text",
+                               "GetCharacterExtents",
+                               [coord](sd_bus_message *call) {
+                                 return sd_bus_message_append(call, "iu", 0, coord);
+                               })
+                          .reply,
+                      "iiii");
   };
   const auto local_glyph = glyph(1);
   const auto global_glyph = glyph(0);
-  expect(local_glyph && local_glyph->width > 0 && local_glyph->height > 0 &&
-             global_glyph && global_glyph->width == 0 && global_glyph->height == 0,
+  expect(local_glyph && local_glyph->width > 0 && local_glyph->height > 0 && global_glyph &&
+             global_glyph->width == 0 && global_glyph->height == 0,
          "the text interface distinguishes window and screen coordinates too");
 
   unsigned calls{};
-  fixture.button->callback(+[](Fl_Widget *, void *data) {
-    ++*static_cast<unsigned *>(data);
-  }, &calls);
-  const auto action = harness.ask(harness.embed_name(), *button, "org.a11y.atspi.Action",
-                                  "DoAction", [](sd_bus_message *call) {
-                                    return sd_bus_message_append(call, "i", 0);
-                                  });
+  fixture.button->callback(
+      +[](Fl_Widget *, void *data) { ++*static_cast<unsigned *>(data); }, &calls);
+  const auto action =
+      harness.ask(harness.embed_name(), *button, "org.a11y.atspi.Action", "DoAction",
+                  [](sd_bus_message *call) { return sd_bus_message_append(call, "i", 0); });
   expect(parse_bool(action.reply) == true && calls == 1,
          "a client can activate Apply once without global coordinates");
 }
@@ -228,18 +240,18 @@ void x11_services_are_unavailable_without_losing_the_editor() {
   editor::CalibrationSource capture;
   const auto scan = capture.scan(core::GameMatch{});
   expect(scan.windows.empty() && scan.fault && scan.fault->find("DISPLAY") != std::string::npos &&
-             !capture.running(), "calibration reports its missing display and stays stopped");
+             !capture.running(),
+         "calibration reports its missing display and stays stopped");
   const auto note = editor::visual_capture_note();
   expect(note.starts_with("Unavailable:") && note.find("DISPLAY") != std::string_view::npos &&
              note.find("Composite") == std::string_view::npos && note.ends_with('\n'),
          "the Visual page does not promise X11 capture without a display");
   std::string keyboard, gamepad;
   unsigned records{};
-  editor::FocusedBindingEvents listener({
-      [&](const core::InputToken &) { ++records; },
-      [&](const std::string &text) { keyboard = text; },
-      [&](const std::string &text) { gamepad = text; },
-      [&] { return dialog.shown(); }});
+  editor::FocusedBindingEvents listener({[&](const core::InputToken &) { ++records; },
+                                         [&](const std::string &text) { keyboard = text; },
+                                         [&](const std::string &text) { gamepad = text; },
+                                         [&] { return dialog.shown(); }});
   listener.start();
   expect(keyboard.find("Wayland") != std::string::npos &&
              gamepad.find("Wayland") != std::string::npos,
@@ -397,7 +409,8 @@ void only_the_pane_picks_its_rows() {
   Fl_Double_Window window(480, 320, "Menu host");
   auto *bar = new editor::EditorMenuBar(0, 0, 480, 28);
   unsigned picks{};
-  bar->add("File/Open", 0, +[](Fl_Widget *, void *data) { ++*static_cast<unsigned *>(data); }, &picks);
+  bar->add(
+      "File/Open", 0, +[](Fl_Widget *, void *data) { ++*static_cast<unsigned *>(data); }, &picks);
   window.end();
   window.show();
   Fl_Double_Window other(480, 320, "Other window");
@@ -419,7 +432,8 @@ void only_the_pane_picks_its_rows() {
     expect(probe.pane_selects, "the pane's own pointer selects its row");
     expect(probe.survives_release, "releasing on the owner picks nothing and keeps the menu");
   }
-  expect(picks == 0 && !editor::popup_owner() && !Fl::grab(), "losing the focus only closes the menu");
+  expect(picks == 0 && !editor::popup_owner() && !Fl::grab(),
+         "losing the focus only closes the menu");
   expect(Fl::event_dispatch() == unrelated_dispatch, "an earlier event dispatcher is restored");
   {
     const Timeout destroy(0.5, delete_menu, bar);
@@ -441,23 +455,25 @@ struct HitProbe {
 };
 
 std::string hit(Harness &harness, const std::string &window, const Bounds &target) {
-  const auto answer = harness.ask(
-      harness.embed_name(), window, "org.a11y.atspi.Component", "GetAccessibleAtPoint",
-      [&](sd_bus_message *call) {
-        return sd_bus_message_append(call, "iiu",
-                                     static_cast<std::int32_t>(target.left + target.width / 2),
-                                     static_cast<std::int32_t>(target.top + target.height / 2), 1U);
-      });
+  const auto answer =
+      harness.ask(harness.embed_name(), window, "org.a11y.atspi.Component", "GetAccessibleAtPoint",
+                  [&](sd_bus_message *call) {
+                    return sd_bus_message_append(
+                        call, "iiu", static_cast<std::int32_t>(target.left + target.width / 2),
+                        static_cast<std::int32_t>(target.top + target.height / 2), 1U);
+                  });
   const char *name{}, *path{};
   if (!answer.reply || sd_bus_message_read(answer.reply, "(so)", &name, &path) < 0) return {};
   return path;
 }
 
 std::optional<Bounds> window_extents(Harness &harness, const std::string &path) {
-  const auto bounds = parse_rect(
-      harness.ask(harness.embed_name(), path, "org.a11y.atspi.Component", "GetExtents",
-                  [](sd_bus_message *call) { return sd_bus_message_append(call, "u", 1U); }).reply,
-      "(iiii)");
+  const auto bounds =
+      parse_rect(harness
+                     .ask(harness.embed_name(), path, "org.a11y.atspi.Component", "GetExtents",
+                          [](sd_bus_message *call) { return sd_bus_message_append(call, "u", 1U); })
+                     .reply,
+                 "(iiii)");
   return bounds && bounds->width > 0 && bounds->height > 0 ? bounds : std::nullopt;
 }
 
@@ -488,7 +504,8 @@ void open_menu_entries_are_found_at_their_position() {
   harness.set_registered_events({});
   Fl_Double_Window window(480, 320, "Menu host");
   editor::EditorMenuBar bar(0, 0, 480, 28);
-  for (const char *path : {"Edit/First", "Edit/Group/Nested", "Edit/Last"}) bar.add(path, 0, nullptr);
+  for (const char *path : {"Edit/First", "Edit/Group/Nested", "Edit/Last"})
+    bar.add(path, 0, nullptr);
   Fl_Button covered(0, 28, 480, 292, "Covered");
   window.end();
   window.show();
@@ -504,8 +521,16 @@ void open_menu_entries_are_found_at_their_position() {
   const auto host = node_path_named(harness, "Menu host");
   const auto second = node_path_named(harness, "Other window");
   if (!expect(host && second, "the client finds both windows")) return;
-  HitProbe probe{&harness, &bar, *host, *second, node_path_named(harness, "First"),
-                 node_path_named(harness, "Nested"), {}, {}, {}, {}};
+  HitProbe probe{&harness,
+                 &bar,
+                 *host,
+                 *second,
+                 node_path_named(harness, "First"),
+                 node_path_named(harness, "Nested"),
+                 {},
+                 {},
+                 {},
+                 {}};
   {
     const Timeout inspect(0.5, hit_test_open_menu, &probe);
     editor::track_editor_popup(bar, 0);
@@ -589,7 +614,8 @@ void submenus_open_beside_their_row() {
   }
   expect(trace.wait() == 0, "the traced editor menu exits cleanly");
   if (!expect(popups.size() == 2 && popups[0].configured && popups[1].configured,
-              "the menu and its submenu each map one popup")) return;
+              "the menu and its submenu each map one popup"))
+    return;
   const auto &menu = popups[0], &submenu = popups[1];
   expect(menu.width > 0 && menu.height > 0 && menu.y > 0, "the menu opens below its title");
   expect(submenu.parent == menu.surface, "the submenu belongs to the menu that opened it");
@@ -603,8 +629,10 @@ void submenus_open_beside_their_row() {
 // The installed program's own startup, with a user's bridge settings.
 Program::Variables user_session(const std::filesystem::path &home,
                                 const std::optional<std::string> &backend) {
-  Program::Variables result{{"FLTK_BACKEND", backend}, {"NO_AT_BRIDGE", std::nullopt},
-                            {"AT_SPI_BUS_ADDRESS", std::nullopt}, {"HOME", home.string()}};
+  Program::Variables result{{"FLTK_BACKEND", backend},
+                            {"NO_AT_BRIDGE", std::nullopt},
+                            {"AT_SPI_BUS_ADDRESS", std::nullopt},
+                            {"HOME", home.string()}};
   for (const char *name : {"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"})
     result.emplace_back(name, (home / name).string());
   return result;
@@ -619,11 +647,15 @@ void layere_is_one_accessible_native_application() {
   const TempDirectory home("layerc-native-launch");
   Program layere({layere_path}, user_session(home.path(), "wayland"));
   if (!expect(layere.pid() > 0, "layere starts")) return;
-  if (!expect(harness.spin_until([&] { return harness.embeds() > 0 || layere.ended(); }, ms(15000)) &&
-                  !layere.ended(), "layere registers with the accessibility bus")) return;
+  if (!expect(
+          harness.spin_until([&] { return harness.embeds() > 0 || layere.ended(); }, ms(15000)) &&
+              !layere.ended(),
+          "layere registers with the accessibility bus"))
+    return;
   harness.spin(ms(2000));
   expect(harness.embeds() == 1, "no second application registers for the same process");
-  expect(node_path_named(harness, "Add cooldown").has_value(), "a client can read the editor's form");
+  expect(node_path_named(harness, "Add cooldown").has_value(),
+         "a client can read the editor's form");
   // sway knows the window by its process, and has no XWayland here.
   Program close({"swaymsg", "[pid=" + std::to_string(layere.pid()) + "] kill"}, {});
   expect(close.wait() == 0, "the compositor closes layere's native window");

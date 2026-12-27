@@ -20,10 +20,9 @@
 
 namespace layerc::platform {
 namespace {
-constexpr std::uint16_t letters[] = {
-    KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H, KEY_I,
-    KEY_J, KEY_K, KEY_L, KEY_M, KEY_N, KEY_O, KEY_P, KEY_Q, KEY_R,
-    KEY_S, KEY_T, KEY_U, KEY_V, KEY_W, KEY_X, KEY_Y, KEY_Z};
+constexpr std::uint16_t letters[] = {KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H, KEY_I,
+                                     KEY_J, KEY_K, KEY_L, KEY_M, KEY_N, KEY_O, KEY_P, KEY_Q, KEY_R,
+                                     KEY_S, KEY_T, KEY_U, KEY_V, KEY_W, KEY_X, KEY_Y, KEY_Z};
 constexpr unsigned hat_left = KEY_CNT;
 constexpr unsigned hat_right = KEY_CNT + 1U;
 constexpr unsigned hat_up = KEY_CNT + 2U;
@@ -36,8 +35,7 @@ bool event_path(const std::filesystem::path &path) {
 
 class DeviceBackend final : public EvdevDeviceBackend {
   template <std::size_t Count>
-  static int bitmap(const int fd, const unsigned long request,
-                    std::bitset<Count> &bits) {
+  static int bitmap(const int fd, const unsigned long request, std::bitset<Count> &bits) {
     std::array<unsigned char, (Count + 7U) / 8U> bytes{};
     if (::ioctl(fd, request, bytes.data()) < 0) return errno;
     bits.reset();
@@ -47,20 +45,18 @@ class DeviceBackend final : public EvdevDeviceBackend {
   }
 
 public:
-  int probe(const int fd, const std::filesystem::path &,
-            EvdevDeviceBits &bits) override {
+  int probe(const int fd, const std::filesystem::path &, EvdevDeviceBits &bits) override {
     std::bitset<EV_CNT> events;
-    if (const int error = bitmap(fd, EVIOCGBIT(0, (EV_CNT + 7U) / 8U), events))
-      return error;
+    if (const int error = bitmap(fd, EVIOCGBIT(0, (EV_CNT + 7U) / 8U), events)) return error;
     if (events[EV_KEY])
-      if (const int error = bitmap(fd, EVIOCGBIT(EV_KEY, (KEY_CNT + 7U) / 8U),
-                                   bits.keys)) return error;
+      if (const int error = bitmap(fd, EVIOCGBIT(EV_KEY, (KEY_CNT + 7U) / 8U), bits.keys))
+        return error;
     if (events[EV_REL])
-      if (const int error = bitmap(fd, EVIOCGBIT(EV_REL, (REL_CNT + 7U) / 8U),
-                                   bits.relative_axes)) return error;
+      if (const int error = bitmap(fd, EVIOCGBIT(EV_REL, (REL_CNT + 7U) / 8U), bits.relative_axes))
+        return error;
     if (events[EV_ABS])
-      if (const int error = bitmap(fd, EVIOCGBIT(EV_ABS, (ABS_CNT + 7U) / 8U),
-                                   bits.absolute_axes)) return error;
+      if (const int error = bitmap(fd, EVIOCGBIT(EV_ABS, (ABS_CNT + 7U) / 8U), bits.absolute_axes))
+        return error;
     std::array<char, 256> name{};
     if (::ioctl(fd, EVIOCGNAME(name.size()), name.data()) >= 0)
       bits.name.assign(name.data(), ::strnlen(name.data(), name.size()));
@@ -69,8 +65,7 @@ public:
   int key_state(const int fd, std::bitset<KEY_CNT> &down) override {
     return bitmap(fd, EVIOCGKEY((KEY_CNT + 7U) / 8U), down);
   }
-  int absolute_value(const int fd, const std::uint16_t axis,
-                     int &value) override {
+  int absolute_value(const int fd, const std::uint16_t axis, int &value) override {
     input_absinfo info{};
     if (::ioctl(fd, EVIOCGABS(axis), &info) < 0) return errno;
     value = info.value;
@@ -88,19 +83,20 @@ struct Device {
   std::array<std::byte, sizeof(input_event)> partial{};
   std::size_t partial_size{};
   bool dropped{};
-  ~Device() { if (fd >= 0) ::close(fd); }
+  ~Device() {
+    if (fd >= 0) ::close(fd);
+  }
 };
 } // namespace
 
 EvdevInputCapabilities classify_evdev_device(const EvdevDeviceBits &bits) noexcept {
   EvdevInputCapabilities result;
   result.keyboard = bits.keys[KEY_SPACE] && bits.keys[KEY_ENTER] &&
-      std::ranges::all_of(letters, [&](const auto key) { return bits.keys[key]; });
-  result.mouse = bits.relative_axes[REL_X] && bits.relative_axes[REL_Y] &&
-                 bits.keys[BTN_LEFT];
-  result.gamepad = bits.keys[BTN_GAMEPAD] ||
-      (bits.keys[BTN_JOYSTICK] && bits.absolute_axes[ABS_X] &&
-       bits.absolute_axes[ABS_Y]);
+                    std::ranges::all_of(letters, [&](const auto key) { return bits.keys[key]; });
+  result.mouse = bits.relative_axes[REL_X] && bits.relative_axes[REL_Y] && bits.keys[BTN_LEFT];
+  result.gamepad =
+      bits.keys[BTN_GAMEPAD] ||
+      (bits.keys[BTN_JOYSTICK] && bits.absolute_axes[ABS_X] && bits.absolute_axes[ABS_Y]);
   return result;
 }
 
@@ -119,7 +115,9 @@ struct EvdevInputSource::Impl {
   Impl(const EvdevOptions &opts, EvdevKeymap map,
        std::shared_ptr<EvdevDeviceBackend> device_backend)
       : options(opts), keymap(std::move(map)), backend(std::move(device_backend)) {}
-  ~Impl() { if (notify >= 0) ::close(notify); }
+  ~Impl() {
+    if (notify >= 0) ::close(notify);
+  }
 
   bool token_held(const core::InputToken token) const {
     for (const auto &device : devices)
@@ -153,8 +151,8 @@ struct EvdevInputSource::Impl {
 
   void fault(const std::filesystem::path &path, const int error) {
     const std::string prefix = (error == EACCES || error == EPERM)
-        ? "evdev_permission_denied: add the user to the 'input' group; "
-        : "evdev_device_unavailable: ";
+                                   ? "evdev_permission_denied: add the user to the 'input' group; "
+                                   : "evdev_device_unavailable: ";
     faults.push_back(prefix + path.string() + ": " + std::strerror(error));
   }
 
@@ -170,7 +168,10 @@ struct EvdevInputSource::Impl {
       while (iterator != end) {
         if (event_path(iterator->path())) paths.push_back(iterator->path());
         iterator.increment(error);
-        if (error) { fault(options.device_dir, error.value()); break; }
+        if (error) {
+          fault(options.device_dir, error.value());
+          break;
+        }
       }
     }
     std::ranges::sort(paths);
@@ -190,24 +191,29 @@ struct EvdevInputSource::Impl {
       }
     }
     for (const auto &path : paths) {
-      if (std::ranges::any_of(devices, [&](const auto &device) {
-            return device->info.path == path;
-          })) continue;
+      if (std::ranges::any_of(devices,
+                              [&](const auto &device) { return device->info.path == path; }))
+        continue;
       auto device = std::make_unique<Device>();
       device->fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-      if (device->fd < 0) { fault(path, errno); continue; }
+      if (device->fd < 0) {
+        fault(path, errno);
+        continue;
+      }
       struct stat status{};
-      if (::fstat(device->fd, &status) < 0) { fault(path, errno); continue; }
+      if (::fstat(device->fd, &status) < 0) {
+        fault(path, errno);
+        continue;
+      }
       // No symlink directories or regular fixture files should ever block.
-      if (!S_ISCHR(status.st_mode) && !S_ISFIFO(status.st_mode) &&
-          !S_ISREG(status.st_mode)) continue;
+      if (!S_ISCHR(status.st_mode) && !S_ISFIFO(status.st_mode) && !S_ISREG(status.st_mode))
+        continue;
       const int probe_error = backend->probe(device->fd, path, device->bits);
       if (probe_error != 0) {
         if (probe_error != ENOTTY && probe_error != ENODEV) fault(path, probe_error);
         continue;
       }
-      device->info = {path, device->bits.name, classify_evdev_device(device->bits),
-                      std::nullopt};
+      device->info = {path, device->bits.name, classify_evdev_device(device->bits), std::nullopt};
       const auto classes = device->info.classes;
       if (!classes.keyboard && !classes.mouse && !classes.gamepad) continue;
       if (classes.gamepad) {
@@ -228,25 +234,24 @@ struct EvdevInputSource::Impl {
     }
   }
 
-  std::optional<core::InputToken> token(const Device &device,
-                                       const std::uint16_t code) const {
+  std::optional<core::InputToken> token(const Device &device, const std::uint16_t code) const {
     if (device.info.classes.mouse)
       if (const auto mouse = evdev_button_to_mouse_code(code))
         return core::InputToken{core::InputDevice::mouse, *mouse, 0};
     if (device.info.classes.gamepad)
       if (const auto controller = evdev_button_to_controller_code(code))
         return core::InputToken{core::InputDevice::controller, *controller,
-                               *device.info.controller_index};
+                                *device.info.controller_index};
     if (device.info.classes.keyboard && code < BTN_MISC)
       if (const auto vk = keymap.virtual_key(code))
         return core::InputToken{core::InputDevice::keyboard, *vk, 0};
     return std::nullopt;
   }
 
-  void hat(Device &device, const unsigned raw, const std::uint16_t code,
-           const bool down, EvdevPoll &result) {
-    transition(device, raw, {core::InputDevice::controller, code,
-                            *device.info.controller_index}, down, result);
+  void hat(Device &device, const unsigned raw, const std::uint16_t code, const bool down,
+           EvdevPoll &result) {
+    transition(device, raw, {core::InputDevice::controller, code, *device.info.controller_index},
+               down, result);
   }
 
   // After SYN_DROPPED discard events until SYN_REPORT, then query the actual
@@ -255,7 +260,10 @@ struct EvdevInputSource::Impl {
   int resync(Device &device, EvdevPoll &result) {
     std::bitset<KEY_CNT> down;
     const int error = backend->key_state(device.fd, down);
-    if (error != 0) { release_all(device, result); return error; }
+    if (error != 0) {
+      release_all(device, result);
+      return error;
+    }
     int x{}, y{};
     int x_error{}, y_error{};
     if (device.bits.absolute_axes[ABS_HAT0X])
@@ -265,11 +273,11 @@ struct EvdevInputSource::Impl {
     for (auto it = device.held.begin(); it != device.held.end();) {
       const unsigned raw = it->first;
       ++it;
-      const bool still_down = raw < KEY_CNT ? down[raw]
-          : raw == hat_left ? x_error == 0 && x < 0
-          : raw == hat_right ? x_error == 0 && x > 0
-          : raw == hat_up ? y_error == 0 && y < 0
-          : y_error == 0 && y > 0;
+      const bool still_down = raw < KEY_CNT      ? down[raw]
+                              : raw == hat_left  ? x_error == 0 && x < 0
+                              : raw == hat_right ? x_error == 0 && x > 0
+                              : raw == hat_up    ? y_error == 0 && y < 0
+                                                 : y_error == 0 && y > 0;
       if (!still_down) release(device, raw, result);
     }
     return x_error == ENODEV || y_error == ENODEV ? ENODEV : 0;
@@ -287,12 +295,11 @@ struct EvdevInputSource::Impl {
       }
       return 0;
     }
-    if (input.type == EV_KEY && (input.value == 0 || input.value == 1) &&
-        input.code < KEY_CNT && device.bits.keys[input.code]) {
+    if (input.type == EV_KEY && (input.value == 0 || input.value == 1) && input.code < KEY_CNT &&
+        device.bits.keys[input.code]) {
       if (const auto mapped = token(device, input.code))
         transition(device, input.code, *mapped, input.value == 1, result);
-    } else if (input.type == EV_REL && input.code == REL_WHEEL &&
-               device.info.classes.mouse) {
+    } else if (input.type == EV_REL && input.code == REL_WHEEL && device.info.classes.mouse) {
       // High-resolution duplicate wheel records are intentionally ignored.
       const std::uint16_t code = input.value > 0 ? 6 : 7;
       const auto steps = input.value < 0 ? -static_cast<std::int64_t>(input.value)
@@ -301,8 +308,8 @@ struct EvdevInputSource::Impl {
         result.events.push_back({{core::InputDevice::mouse, code, 0}, true});
         result.events.push_back({{core::InputDevice::mouse, code, 0}, false});
       }
-    } else if (input.type == EV_ABS && device.info.classes.gamepad &&
-               input.code < ABS_CNT && device.bits.absolute_axes[input.code]) {
+    } else if (input.type == EV_ABS && device.info.classes.gamepad && input.code < ABS_CNT &&
+               device.bits.absolute_axes[input.code]) {
       if (input.code == ABS_HAT0X) {
         // Release the old direction before pressing the opposite direction.
         if (input.value >= 0) hat(device, hat_left, 3, false, result);
@@ -375,21 +382,23 @@ struct EvdevInputSource::Impl {
 };
 
 EvdevInputSource::EvdevInputSource() noexcept = default;
-EvdevInputSource::EvdevInputSource(std::unique_ptr<Impl> impl) noexcept
-    : impl_(std::move(impl)) {}
+EvdevInputSource::EvdevInputSource(std::unique_ptr<Impl> impl) noexcept : impl_(std::move(impl)) {}
 EvdevInputSource::EvdevInputSource(EvdevInputSource &&) noexcept = default;
 EvdevInputSource &EvdevInputSource::operator=(EvdevInputSource &&) noexcept = default;
 EvdevInputSource::~EvdevInputSource() = default;
 
-std::optional<EvdevInputSource>
-EvdevInputSource::create(const EvdevOptions &options, std::string &error) {
+std::optional<EvdevInputSource> EvdevInputSource::create(const EvdevOptions &options,
+                                                         std::string &error) {
   return create(options, error, std::make_shared<DeviceBackend>());
 }
 std::optional<EvdevInputSource>
 EvdevInputSource::create(const EvdevOptions &options, std::string &error,
                          std::shared_ptr<EvdevDeviceBackend> backend) {
   error.clear();
-  if (!backend) { error = "evdev: no device backend"; return std::nullopt; }
+  if (!backend) {
+    error = "evdev: no device backend";
+    return std::nullopt;
+  }
   auto map = EvdevKeymap::create(options.xkb_keymap_text, error);
   if (!map) return std::nullopt;
   auto impl = std::make_unique<Impl>(options, std::move(*map), std::move(backend));
@@ -399,8 +408,8 @@ EvdevInputSource::create(const EvdevOptions &options, std::string &error,
     return std::nullopt;
   }
   impl->watch = ::inotify_add_watch(impl->notify, options.device_dir.c_str(),
-      IN_CREATE | IN_DELETE | IN_ATTRIB | IN_MOVED_FROM | IN_MOVED_TO |
-      IN_DELETE_SELF | IN_MOVE_SELF);
+                                    IN_CREATE | IN_DELETE | IN_ATTRIB | IN_MOVED_FROM |
+                                        IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF);
   if (impl->watch < 0) {
     error = "evdev: watch " + options.device_dir.string() + ": " + std::strerror(errno);
     if (errno == EACCES || errno == EPERM)
@@ -413,10 +422,12 @@ EvdevInputSource::create(const EvdevOptions &options, std::string &error,
 }
 
 bool EvdevInputSource::valid() const noexcept { return impl_ != nullptr; }
-bool EvdevInputSource::set_keymap(const std::optional<std::string> &text,
-                                  std::string &error) {
+bool EvdevInputSource::set_keymap(const std::optional<std::string> &text, std::string &error) {
   error.clear();
-  if (!impl_) { error = "evdev: no source"; return false; }
+  if (!impl_) {
+    error = "evdev: no source";
+    return false;
+  }
   auto map = EvdevKeymap::create(text, error);
   if (!map) return false;
   // Held keys keep the tokens they were pressed with, so releases match.
@@ -464,13 +475,12 @@ EvdevInputCapabilities EvdevInputSource::capabilities() const noexcept {
     }
   return result;
 }
-std::vector<std::string>
-EvdevInputSource::unavailable(const EvdevInputCapabilities needed) const {
+std::vector<std::string> EvdevInputSource::unavailable(const EvdevInputCapabilities needed) const {
   std::vector<std::string> reasons;
   if (!needed.keyboard && !needed.mouse && !needed.gamepad) return reasons;
   const auto caps = capabilities();
-  const bool missing = (needed.keyboard && !caps.keyboard) ||
-                       (needed.mouse && !caps.mouse) || (needed.gamepad && !caps.gamepad);
+  const bool missing = (needed.keyboard && !caps.keyboard) || (needed.mouse && !caps.mouse) ||
+                       (needed.gamepad && !caps.gamepad);
   if (missing && impl_) reasons = impl_->faults;
   if (needed.keyboard && !caps.keyboard) reasons.push_back("evdev_no_keyboard");
   if (needed.mouse && !caps.mouse) reasons.push_back("evdev_no_mouse");

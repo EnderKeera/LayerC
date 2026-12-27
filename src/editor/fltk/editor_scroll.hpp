@@ -16,8 +16,10 @@ public:
   [[nodiscard]] EditorBounds viewport() const;
   void reveal(Fl_Widget &widget);
   int handle(int event) override;
+
 protected:
   void draw() override;
+
 private:
   kit::MetricsSubscription metrics_changed_;
   kit::ScrollbarPair scrollbar_chrome_;

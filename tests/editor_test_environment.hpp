@@ -30,7 +30,8 @@ public:
       std::string_view private_runtime_message = "fixture control namespace is private")
       : temp_(prefix)
 #ifdef _WIN32
-      , settings_key_(L"Software\\LayerC.EditorTests." + temp_.path().filename().native()),
+        ,
+        settings_key_(L"Software\\LayerC.EditorTests." + temp_.path().filename().native()),
         profiles_("LAYERC_PROFILE_DIR", temp_.path() / "profiles"),
         settings_("LAYERC_SETTINGS_KEY", settings_key_)
 #endif
@@ -39,7 +40,8 @@ public:
     (void)scope;
     (void)private_runtime_message;
     if (!profiles_.applied() || !settings_.applied())
-      throw std::runtime_error("Could not isolate the Windows editor's profile and settings stores");
+      throw std::runtime_error(
+          "Could not isolate the Windows editor's profile and settings stores");
     std::filesystem::create_directories(temp_.path() / "profiles");
     push_editor_test_daemon(temp_.path().filename());
 #else
@@ -74,9 +76,7 @@ public:
   }
 #endif
 
-  [[nodiscard]] const std::filesystem::path &path() const noexcept {
-    return temp_.path();
-  }
+  [[nodiscard]] const std::filesystem::path &path() const noexcept { return temp_.path(); }
 
 private:
   TempDirectory temp_;
@@ -84,8 +84,8 @@ private:
   std::filesystem::path settings_key_;
   ScopedEnvironment profiles_, settings_;
 #else
-  std::optional<ScopedEnvironment> home_, config_, data_, runtime_, cache_, state_,
-      store_, bus_, accessibility_, backend_, profiles_;
+  std::optional<ScopedEnvironment> home_, config_, data_, runtime_, cache_, state_, store_, bus_,
+      accessibility_, backend_, profiles_;
 #endif
 };
 

@@ -20,12 +20,12 @@ namespace layerc::core {
 // deterministic editor simulator. Validate the full winning set before commit;
 // the committer changes no engine state on failure. Internal/overlay effects
 // remain owned by AutomationRuntime.
-[[nodiscard]] bool validate_session_effect(
-    const AutomationEffect &, std::span<const Panel>,
-    std::span<const CooldownDefinition>, std::span<const CooldownGroup>);
-[[nodiscard]] bool commit_automation_cooldown_effects(
-    CooldownEngine &, std::span<const AutomationEffect>, TimePoint,
-    std::uint64_t origin_token);
+[[nodiscard]] bool validate_session_effect(const AutomationEffect &, std::span<const Panel>,
+                                           std::span<const CooldownDefinition>,
+                                           std::span<const CooldownGroup>);
+[[nodiscard]] bool commit_automation_cooldown_effects(CooldownEngine &,
+                                                      std::span<const AutomationEffect>, TimePoint,
+                                                      std::uint64_t origin_token);
 
 // Platform-neutral output: native adapters publish traces, diagnostics and
 // durable checkpoints without making the session depend on a profile store.
@@ -33,8 +33,7 @@ class AutomationSessionSink {
 public:
   virtual ~AutomationSessionSink() = default;
   virtual void on_result(const AutomationEvaluationResult &) {}
-  virtual void on_persistent_change(const AutomationPersistentValues &,
-                                    TimePoint) {}
+  virtual void on_persistent_change(const AutomationPersistentValues &, TimePoint) {}
   virtual void on_stopping(TimePoint) {}
 };
 
@@ -56,22 +55,16 @@ public:
   AutomationSession &operator=(const AutomationSession &) = delete;
   ~AutomationSession() = default;
 
-  void set_invalid_visual_sidecar(bool invalid) noexcept {
-    invalid_visual_sidecar_ = invalid;
-  }
-  [[nodiscard]] bool blocks_all_triggers() const noexcept {
-    return invalid_visual_sidecar_;
-  }
+  void set_invalid_visual_sidecar(bool invalid) noexcept { invalid_visual_sidecar_ = invalid; }
+  [[nodiscard]] bool blocks_all_triggers() const noexcept { return invalid_visual_sidecar_; }
   [[nodiscard]] static std::uint64_t next_origin() noexcept;
-  [[nodiscard]] static AutomationEvent event(AutomationEventKind kind,
-                                             std::string source, TimePoint now,
+  [[nodiscard]] static AutomationEvent event(AutomationEventKind kind, std::string source,
+                                             TimePoint now,
                                              std::optional<std::uint64_t> origin = std::nullopt);
 
-  [[nodiscard]] bool start(ValidatedAutomationProfile automation,
-                           AutomationPersistentValues values, TimePoint now,
-                           AutomationSessionSink *sink = nullptr,
-                           bool trace_enabled = false,
-                           AutomationRuntime::ClockReader clock = {});
+  [[nodiscard]] bool start(ValidatedAutomationProfile automation, AutomationPersistentValues values,
+                           TimePoint now, AutomationSessionSink *sink = nullptr,
+                           bool trace_enabled = false, AutomationRuntime::ClockReader clock = {});
   // Replaces the running runtime's profile. A no-op without a runtime, so a
   // session that never started cannot acquire one here.
   void reconfigure_automation(ValidatedAutomationProfile automation);
@@ -86,40 +79,33 @@ public:
     return automation_rejection_.has_value();
   }
   [[nodiscard]] bool stop(TimePoint now, AutomationSessionSink *sink = nullptr);
-  [[nodiscard]] bool process(const AutomationEvent &value,
-                             AutomationSessionSink *sink = nullptr);
-  [[nodiscard]] bool poll_ready(TimePoint now, bool emit,
-                                AutomationSessionSink *sink = nullptr);
+  [[nodiscard]] bool process(const AutomationEvent &value, AutomationSessionSink *sink = nullptr);
+  [[nodiscard]] bool poll_ready(TimePoint now, bool emit, AutomationSessionSink *sink = nullptr);
   [[nodiscard]] SessionFeedResult trigger(std::string_view id, TimePoint now,
-                                           AutomationSessionSink *sink = nullptr);
-  [[nodiscard]] SessionFeedResult feed_input(InputMatcher &matcher,
-                                              const InputEvent &input,
-                                              TimePoint now,
-                                              AutomationSessionSink *sink = nullptr);
+                                          AutomationSessionSink *sink = nullptr);
+  [[nodiscard]] SessionFeedResult feed_input(InputMatcher &matcher, const InputEvent &input,
+                                             TimePoint now, AutomationSessionSink *sink = nullptr);
   // Continuous input (controller axes, HID values): applies the automation
   // profile's demand check, deadzone, rate limit and change threshold, and
   // returns the input_value_changed event to process, if any. A momentary
   // (relative) sample reports from 0 on every accepted sample.
   [[nodiscard]] std::optional<AutomationEvent>
-  input_value_event(std::string source, double value, TimePoint now,
-                    bool momentary = false);
-  [[nodiscard]] SessionFeedResult feed_measurements(
-      std::span<const ObservationMeasurement> measurements, TimePoint now,
-      AutomationSessionSink *sink = nullptr);
+  input_value_event(std::string source, double value, TimePoint now, bool momentary = false);
+  [[nodiscard]] SessionFeedResult
+  feed_measurements(std::span<const ObservationMeasurement> measurements, TimePoint now,
+                    AutomationSessionSink *sink = nullptr);
   [[nodiscard]] bool poll(TimePoint now, AutomationSessionSink *sink = nullptr);
-  [[nodiscard]] std::optional<TimePoint> next_deadline(
-      TimePoint now, std::optional<TimePoint> checkpoint = std::nullopt);
+  [[nodiscard]] std::optional<TimePoint>
+  next_deadline(TimePoint now, std::optional<TimePoint> checkpoint = std::nullopt);
   // Call only for sessions of the same ProfileSource; the owning registry
   // chooses siblings and persists the source's winning value once.
   [[nodiscard]] bool sync_persistent_to(AutomationSession &sibling) const;
 
   // Native reconciliation supplies the cooldown reset set; the session keeps
   // definitions, engine and reusable snapshot storage consistent.
-  void reconfigure_profile(GameProfile matched,
-                           std::span<const std::string> reset_cooldown_ids,
+  void reconfigure_profile(GameProfile matched, std::span<const std::string> reset_cooldown_ids,
                            TimePoint now);
-  void configure_visual(const std::optional<VisualProfile> &visual,
-                        bool enabled = true);
+  void configure_visual(const std::optional<VisualProfile> &visual, bool enabled = true);
   // Used when a sidecar/capability disappears, without synthesizing lifecycle
   // events. Normal retirement uses stop() and publishes through the sink.
   void discard_runtime() noexcept {
@@ -135,14 +121,20 @@ public:
   [[nodiscard]] CooldownEngine &cooldowns() noexcept { return cooldowns_; }
   [[nodiscard]] const CooldownEngine &cooldowns() const noexcept { return cooldowns_; }
   [[nodiscard]] VisualTriggerEngine *visual_triggers() noexcept { return visual_triggers_.get(); }
-  [[nodiscard]] const VisualTriggerEngine *visual_triggers() const noexcept { return visual_triggers_.get(); }
+  [[nodiscard]] const VisualTriggerEngine *visual_triggers() const noexcept {
+    return visual_triggers_.get();
+  }
   [[nodiscard]] AutomationRuntime *runtime() noexcept { return automation_runtime_.get(); }
-  [[nodiscard]] const AutomationRuntime *runtime() const noexcept { return automation_runtime_.get(); }
+  [[nodiscard]] const AutomationRuntime *runtime() const noexcept {
+    return automation_runtime_.get();
+  }
   // The live runtime state presentation reads, or nullptr without a runtime.
   [[nodiscard]] const AutomationRuntimeSnapshot *presentation_snapshot() const noexcept {
     return automation_runtime_ ? &automation_runtime_->snapshot() : nullptr;
   }
-  [[nodiscard]] const std::vector<CooldownState> &snapshot_buffer() const noexcept { return snapshot_buffer_; }
+  [[nodiscard]] const std::vector<CooldownState> &snapshot_buffer() const noexcept {
+    return snapshot_buffer_;
+  }
 
 private:
   GameProfile profile_;
@@ -154,9 +146,8 @@ private:
   std::unique_ptr<AutomationRuntime> automation_runtime_;
   std::vector<CooldownState> snapshot_buffer_;
 
-  [[nodiscard]] SessionFeedResult trigger_requests(
-      std::span<const VisualTriggerRequest> requests, TimePoint now,
-      AutomationSessionSink *sink);
+  [[nodiscard]] SessionFeedResult trigger_requests(std::span<const VisualTriggerRequest> requests,
+                                                   TimePoint now, AutomationSessionSink *sink);
   bool invalid_visual_sidecar_{};
 };
 

@@ -39,7 +39,8 @@ inline bool pump(platform::BusConnection &client, const std::vector<sd_bus *> &p
   const auto end = core::MonotonicClock::now() + std::chrono::milliseconds{timeout_ms};
   do {
     for (auto *bus : peers)
-      for (int budget = 0; bus && budget < 1024 && sd_bus_process(bus, nullptr) > 0; ++budget) {}
+      for (int budget = 0; bus && budget < 1024 && sd_bus_process(bus, nullptr) > 0; ++budget) {
+      }
     client.dispatch();
     if (done()) return true;
     std::vector<pollfd> fds;
@@ -81,14 +82,17 @@ inline platform::BusSlot call(sd_bus *bus, const char *name, const char *path,
          "test call allocates");
   if (append) expect(append(message) >= 0, "test call appends");
   sd_bus_slot *slot{};
-  expect(sd_bus_call_async(bus, &slot, message,
-      [](sd_bus_message *reply, void *userdata, sd_bus_error *) {
-        auto &out = *static_cast<Result *>(userdata);
-        const auto *error = sd_bus_message_get_error(reply);
-        out.error = error && error->name ? error->name : "";
-        out.done = true;
-        return 0;
-      }, &result, 1'000'000) >= 0, "test call queues");
+  expect(sd_bus_call_async(
+             bus, &slot, message,
+             [](sd_bus_message *reply, void *userdata, sd_bus_error *) {
+               auto &out = *static_cast<Result *>(userdata);
+               const auto *error = sd_bus_message_get_error(reply);
+               out.error = error && error->name ? error->name : "";
+               out.done = true;
+               return 0;
+             },
+             &result, 1'000'000) >= 0,
+         "test call queues");
   sd_bus_message_unref(message);
   return platform::BusSlot{slot};
 }

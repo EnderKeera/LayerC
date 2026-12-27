@@ -28,9 +28,12 @@ void diagnostics_display_contracts() {
   display.wayland.globals = {{"wl_compositor", 6}, {"zwlr_layer_shell_v1", 4}};
   display.providers.windows = {"kwin_script", runtime::DisplayProviderState::active, {}};
   display.providers.monitors = {"wayland_output", runtime::DisplayProviderState::active, {}};
-  display.providers.input = {"x11_xi2", runtime::DisplayProviderState::degraded, {"xwayland_focus_only"}};
-  display.providers.overlay = {"wlr_layer_shell", runtime::DisplayProviderState::inactive, {"not_demanded"}};
-  display.providers.capture = {"portal_screencast", runtime::DisplayProviderState::not_built, {"native_provider_not_built"}};
+  display.providers.input = {
+      "x11_xi2", runtime::DisplayProviderState::degraded, {"xwayland_focus_only"}};
+  display.providers.overlay = {
+      "wlr_layer_shell", runtime::DisplayProviderState::inactive, {"not_demanded"}};
+  display.providers.capture = {
+      "portal_screencast", runtime::DisplayProviderState::not_built, {"native_provider_not_built"}};
   auto current = document(snapshot).as_object();
   std::string x11_old, x11_new;
   json::append_value(x11_old, *original.find("x11"));
@@ -51,7 +54,7 @@ void diagnostics_display_contracts() {
     const auto *value = std::get_if<runtime::RuntimeDiagnostics>(&parsed);
     // Parsed X11 extension reasons are explicit on the wire.
     expect(value && value->linux_extension->display == snapshot.linux_extension->display &&
-           runtime::serialize_runtime_diagnostics_json(*value) == wire,
+               runtime::serialize_runtime_diagnostics_json(*value) == wire,
            "all provider states round-trip with stable JSON and UTF-8");
   }
   const auto rejects = [&](std::string_view path, auto mutate) {
@@ -77,13 +80,15 @@ void diagnostics_display_contracts() {
   });
   rejects("$.display.wayland.globals.wl_compositor", [](auto &fields) {
     auto wayland = fields.at("wayland").as_object();
-    wayland["globals"] = json::Value(json::Value::Object{{"wl_compositor", json::Value(std::int64_t{-1})}});
+    wayland["globals"] =
+        json::Value(json::Value::Object{{"wl_compositor", json::Value(std::int64_t{-1})}});
     fields["wayland"] = json::Value(std::move(wayland));
   });
   rejects("$.display.wayland.globals", [](auto &fields) {
     auto wayland = fields.at("wayland").as_object();
     json::Value::Object globals;
-    for (int i = 0; i < 129; ++i) globals.emplace("global" + std::to_string(i), json::Value(std::int64_t{1}));
+    for (int i = 0; i < 129; ++i)
+      globals.emplace("global" + std::to_string(i), json::Value(std::int64_t{1}));
     wayland["globals"] = json::Value(std::move(globals));
     fields["wayland"] = json::Value(std::move(wayland));
   });
@@ -107,9 +112,8 @@ void diagnostics_overlay_fault_contracts() {
   expect(empty_value != nullptr && empty_value->overlay_faults.empty(),
          "omitting overlayFaults stays accepted and parses empty");
 
-  snapshot.overlay_faults = {
-      "profile \"typed\", panel main, item future: unsupported item kind",
-      "profile typed, panel main, item gone: missing source \xC3\xA9"};
+  snapshot.overlay_faults = {"profile \"typed\", panel main, item future: unsupported item kind",
+                             "profile typed, panel main, item gone: missing source \xC3\xA9"};
   const auto wire = runtime::serialize_runtime_diagnostics_json(snapshot);
   const auto parsed = runtime::parse_runtime_diagnostics_json(wire);
   const auto *value = std::get_if<runtime::RuntimeDiagnostics>(&parsed);
@@ -131,7 +135,6 @@ void diagnostics_overlay_fault_contracts() {
   element["overlayFaults"] = json::Value(json::Value::Array{json::Value(std::int64_t{7})});
   const auto wrong_element = parsed_document(json::Value(std::move(element)));
   const auto *element_error = std::get_if<json::FieldError>(&wrong_element);
-  expect(element_error != nullptr &&
-             element_error->path == "$.overlayFaults[0]",
+  expect(element_error != nullptr && element_error->path == "$.overlayFaults[0]",
          "a non-string overlay fault line is rejected at its index");
 }

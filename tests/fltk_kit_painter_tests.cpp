@@ -58,7 +58,8 @@ struct PaintSettings {
 
 void equal_pixel(std::uint32_t actual, std::uint32_t expected, std::string_view where) {
   if (actual != expected)
-    expect(false, std::string(where) + ": expected " + rgb_hex(expected) + ", drew " + rgb_hex(actual));
+    expect(false,
+           std::string(where) + ": expected " + rgb_hex(expected) + ", drew " + rgb_hex(actual));
 }
 
 void frame(const Pixels &pixels, const Fl_Widget &widget, std::uint32_t fill, std::uint32_t edge,
@@ -66,17 +67,17 @@ void frame(const Pixels &pixels, const Fl_Widget &widget, std::uint32_t fill, st
   const int width = kit::metric(thickness);
   for (int i = 0; i < width; ++i) {
     equal_pixel(pixels.at(widget.x() + i, widget.y() + i), edge, where);
-    equal_pixel(pixels.at(widget.x() + widget.w() - 1 - i, widget.y() + widget.h() - 1 - i),
-                edge, where);
+    equal_pixel(pixels.at(widget.x() + widget.w() - 1 - i, widget.y() + widget.h() - 1 - i), edge,
+                where);
   }
   equal_pixel(pixels.at(widget.x() + widget.w() / 2, widget.y() + width), fill, where);
 }
 
-bool text_pixel(const Pixels &pixels, const Fl_Widget &widget, std::uint32_t color,
-                int left, int right) {
+bool text_pixel(const Pixels &pixels, const Fl_Widget &widget, std::uint32_t color, int left,
+                int right) {
   const int inset = kit::metric(Metric::focus_width);
-  return pixels.has(color, widget.x() + left, widget.x() + right,
-                    widget.y() + inset, widget.y() + widget.h() - inset);
+  return pixels.has(color, widget.x() + left, widget.x() + right, widget.y() + inset,
+                    widget.y() + widget.h() - inset);
 }
 
 void button_label(const Pixels &pixels, const Fl_Button &button, std::uint32_t expected,
@@ -86,8 +87,8 @@ void button_label(const Pixels &pixels, const Fl_Button &button, std::uint32_t e
   const auto alternate = kit::rgb_of(fl_contrast(button.labelcolor(), button.selection_color()));
   std::string details = std::string(where) + ": expected label " + rgb_hex(expected);
   if (button.active_r() && button.value() && alternate != expected)
-    details += "; FLTK fl_contrast maps it to " + rgb_hex(alternate) +
-        " against selection " + rgb_hex(kit::rgb_of(button.selection_color()));
+    details += "; FLTK fl_contrast maps it to " + rgb_hex(alternate) + " against selection " +
+               rgb_hex(kit::rgb_of(button.selection_color()));
   expect(false, details);
 }
 
@@ -141,26 +142,33 @@ void button_contract(PainterFixture &f, const std::string &name) {
   };
   const auto idle_and_hot_edge = outline_states ? tokens.accent : border;
   const auto primary_fills = kit::primary_button_fills(appearance, contrast);
-  expect(primary_fills.rest == tokens.accent &&
-             primary_fills.hover == (outline_states ? tokens.accent : editor::rgb_blend(tokens.accent, text, 40)) &&
-             primary_fills.pressed == (outline_states ? tokens.accent : editor::rgb_blend(tokens.accent, fill, 60)),
-         name + " primary fills resolve the Buttons role before blending, not the accent passed by FLTK");
-  expect(kit::rgb_of(primary.selection_color()) == (contrast ? tokens.accent
-      : editor::rgb_blend(tokens.accent, fill, 60)), name + " FLTK selection uses kit primary_pressed");
+  expect(
+      primary_fills.rest == tokens.accent &&
+          primary_fills.hover ==
+              (outline_states ? tokens.accent : editor::rgb_blend(tokens.accent, text, 40)) &&
+          primary_fills.pressed ==
+              (outline_states ? tokens.accent : editor::rgb_blend(tokens.accent, fill, 60)),
+      name +
+          " primary fills resolve the Buttons role before blending, not the accent passed by FLTK");
+  expect(kit::rgb_of(primary.selection_color()) ==
+             (contrast ? tokens.accent : editor::rgb_blend(tokens.accent, fill, 60)),
+         name + " FLTK selection uses kit primary_pressed");
   Fl::focus(nullptr);
   kit::clear_pointer_state_for_test();
   {
     const Pixels pixels(f.window);
     frame(pixels, button, fill, border, Metric::outline, name + " neutral rest");
     button_label(pixels, button, text, name + " neutral rest");
-    frame(pixels, primary, primary_fills.rest, tokens.accent, Metric::outline, name + " primary rest");
+    frame(pixels, primary, primary_fills.rest, tokens.accent, Metric::outline,
+          name + " primary rest");
     button_label(pixels, primary, tokens.on_accent, name + " primary rest");
   }
   kit::set_pointer_state_for_test(&button, nullptr);
   {
     const Pixels pixels(f.window);
     const auto hot_fill = kit::neutral_button_hover_fill(appearance, contrast);
-    expect(hot_fill == (outline_states ? fill : tokens.button_hover), name + " Appearance neutral hover fill");
+    expect(hot_fill == (outline_states ? fill : tokens.button_hover),
+           name + " Appearance neutral hover fill");
     frame(pixels, button, hot_fill, idle_and_hot_edge, Metric::outline, name + " neutral hot");
     button_label(pixels, button, text, name + " neutral hot");
   }
@@ -174,7 +182,8 @@ void button_contract(PainterFixture &f, const std::string &name) {
   }
   button.value(0);
   kit::set_pointer_state_for_test(nullptr, &button);
-  frame(Pixels(f.window), button, fill, border, Metric::outline, name + " drag outside releases the painted press");
+  frame(Pixels(f.window), button, fill, border, Metric::outline,
+        name + " drag outside releases the painted press");
   kit::clear_pointer_state_for_test();
   button.value(1);
   Fl::focus(&button);
@@ -185,7 +194,8 @@ void button_contract(PainterFixture &f, const std::string &name) {
   button.deactivate();
   {
     const Pixels pixels(f.window);
-    frame(pixels, button, fill, divider, Metric::outline, name + " disabled neutral keeps its undimmed fill");
+    frame(pixels, button, fill, divider, Metric::outline,
+          name + " disabled neutral keeps its undimmed fill");
     button_label(pixels, button, disabled_label(button), name + " disabled neutral");
   }
   button.activate();
@@ -194,14 +204,16 @@ void button_contract(PainterFixture &f, const std::string &name) {
   kit::set_pointer_state_for_test(&primary, nullptr);
   {
     const Pixels pixels(f.window);
-    frame(pixels, primary, primary_fills.hover, tokens.accent, Metric::outline, name + " primary hot");
+    frame(pixels, primary, primary_fills.hover, tokens.accent, Metric::outline,
+          name + " primary hot");
     button_label(pixels, primary, tokens.on_accent, name + " primary hot");
   }
   primary.value(1);
   kit::set_pointer_state_for_test(&primary, &primary);
   {
     const Pixels pixels(f.window);
-    frame(pixels, primary, primary_fills.pressed, tokens.accent, Metric::outline, name + " primary pressed");
+    frame(pixels, primary, primary_fills.pressed, tokens.accent, Metric::outline,
+          name + " primary pressed");
     button_label(pixels, primary, tokens.on_accent, name + " primary pressed");
   }
   primary.value(0);
@@ -213,12 +225,14 @@ void button_contract(PainterFixture &f, const std::string &name) {
           Metric::focus_width, name + " primary inside focus ring");
   }
   Fl::focus(&button);
-  frame(Pixels(f.window), button, fill, tokens.accent, Metric::focus_width, name + " neutral inside focus ring");
+  frame(Pixels(f.window), button, fill, tokens.accent, Metric::focus_width,
+        name + " neutral inside focus ring");
   Fl::focus(nullptr);
   primary.deactivate();
   {
     const Pixels pixels(f.window);
-    frame(pixels, primary, fill, divider, Metric::outline, name + " disabled primary paints the Buttons role fill");
+    frame(pixels, primary, fill, divider, Metric::outline,
+          name + " disabled primary paints the Buttons role fill");
     button_label(pixels, primary, disabled_label(primary), name + " disabled primary label");
   }
   primary.activate();
@@ -228,19 +242,23 @@ void field_contract(PainterFixture &f, const std::string &name) {
   auto &field = f.field;
   const auto tokens = editor::current_editor_tokens();
   const auto &contrast = editor::editor_style_contrast_palette();
-  const bool system = !contrast && editor::current_editor_style_appearance().theme == EditorTheme::system;
+  const bool system =
+      !contrast && editor::current_editor_style_appearance().theme == EditorTheme::system;
   const auto fill = kit::rgb_of(field.color());
   const auto disabled = system ? kit::rgb_of(fl_inactive(FL_FOREGROUND_COLOR)) : tokens.disabled;
   const auto divider = system ? disabled : tokens.divider;
   Fl::focus(&field);
-  frame(Pixels(f.window), field, fill, tokens.accent, Metric::focus_width, name + " field focus replaces the outline");
+  frame(Pixels(f.window), field, fill, tokens.accent, Metric::focus_width,
+        name + " field focus replaces the outline");
   Fl::focus(&f.button);
   for (auto *target : std::initializer_list<Fl_Widget *>{&field, &f.field_group}) {
     target->deactivate();
     const auto text = field.textcolor();
     const Pixels pixels(f.window);
-    frame(pixels, field, fill, divider, Metric::outline, name + " disabled field preserves input fill");
-    expect(text_pixel(pixels, field, disabled, 2, field.w() / 2), name + " field paints disabled ink without FLTK dimming");
+    frame(pixels, field, fill, divider, Metric::outline,
+          name + " disabled field preserves input fill");
+    expect(text_pixel(pixels, field, disabled, 2, field.w() / 2),
+           name + " field paints disabled ink without FLTK dimming");
     expect(field.parent() == &f.field_group && field.textcolor() == text && !field.active_r() &&
                (field.active() != 0) == (target != &field) && Fl::focus() == &f.button,
            name + " disabled draw preserves parent, activity, text and focus");
@@ -251,7 +269,8 @@ void field_contract(PainterFixture &f, const std::string &name) {
   f.check.deactivate();
   const Pixels pixels(f.window);
   frame(pixels, f.unrelated, kit::rgb_of(fl_inactive(f.unrelated.color())), divider,
-        Metric::outline, name + " unmatched box retains FLTK-dimmed fill and takes divider outline");
+        Metric::outline,
+        name + " unmatched box retains FLTK-dimmed fill and takes divider outline");
   const int check_x = f.check.x();
   const int check_y = f.check.y() + (f.check.h() - kit::metric(Metric::checkbox)) / 2;
   equal_pixel(pixels.at(check_x, check_y), divider, name + " check box takes the disabled divider");
@@ -271,7 +290,8 @@ struct OpenChoiceProbe {
     auto &probe = *static_cast<OpenChoiceProbe *>(context);
     auto &choice = probe.f.choice;
     probe.ran = true;
-    expect(editor::popup_owner() == &choice && kit::hot_widget() != &choice && Fl::focus() != &choice,
+    expect(editor::popup_owner() == &choice && kit::hot_widget() != &choice &&
+               Fl::focus() != &choice,
            probe.name + " actual popup is open without hot or focus input");
     frame(Pixels(probe.f.window), choice, probe.fill, probe.accent, Metric::focus_width,
           probe.name + " open drop-down fill and ring");
@@ -283,23 +303,27 @@ void dropdown_contract(PainterFixture &f, const std::string &name) {
   auto &choice = f.choice;
   const auto tokens = editor::current_editor_tokens();
   const auto &contrast = editor::editor_style_contrast_palette();
-  const bool outline_states = contrast || editor::current_editor_style_appearance().theme == EditorTheme::system;
+  const bool outline_states =
+      contrast || editor::current_editor_style_appearance().theme == EditorTheme::system;
   const auto rest = kit::rgb_of(choice.color());
   const auto hover = outline_states ? rest : tokens.row_hover;
   Fl::focus(nullptr);
   kit::set_pointer_state_for_test(&choice, nullptr);
-  frame(Pixels(f.window), choice, hover, outline_states ? tokens.accent : editor::control_border(rest),
-        Metric::outline, name + " hot drop-down");
+  frame(Pixels(f.window), choice, hover,
+        outline_states ? tokens.accent : editor::control_border(rest), Metric::outline,
+        name + " hot drop-down");
   kit::clear_pointer_state_for_test();
   OpenChoiceProbe probe{f, hover, tokens.accent, name};
   Fl::add_timeout(0.0, OpenChoiceProbe::capture_open, &probe);
   editor::track_editor_popup(choice);
   Fl::remove_timeout(OpenChoiceProbe::capture_open, &probe);
-  expect(probe.ran && !editor::popup_owner(), name + " tracked drop-down test ran and dismissed its popup");
+  expect(probe.ran && !editor::popup_owner(),
+         name + " tracked drop-down test ran and dismissed its popup");
 
   choice.deactivate();
   const Pixels pixels(f.window);
-  const auto disabled = outline_states && !contrast ? kit::rgb_of(fl_inactive(FL_FOREGROUND_COLOR)) : tokens.disabled;
+  const auto disabled =
+      outline_states && !contrast ? kit::rgb_of(fl_inactive(FL_FOREGROUND_COLOR)) : tokens.disabled;
   frame(pixels, choice, tokens.background, outline_states && !contrast ? disabled : tokens.divider,
         Metric::outline, name + " disabled drop-down fill and outline");
   const int inset = kit::metric(Metric::swatch_inset), zone = kit::metric(Metric::chevron_zone);
@@ -320,8 +344,8 @@ void dropdown_contract(PainterFixture &f, const std::string &name) {
   choice.activate();
 }
 
-void role_parts_contract(PainterFixture &f, editor::EditorAppearance appearance, const bool contrast,
-                         const std::string &id) {
+void role_parts_contract(PainterFixture &f, editor::EditorAppearance appearance,
+                         const bool contrast, const std::string &id) {
   constexpr std::uint32_t button_hover = 0x32644B, button_border = 0xBD8848, edit_hover = 0x3D6693,
                           edit_border = 0x5B8399, disabled = 0xA53655, window_fill = 0x344E61,
                           check_hover = 0x6B4475;
@@ -351,7 +375,8 @@ void role_parts_contract(PainterFixture &f, editor::EditorAppearance appearance,
   const auto rest = kit::rgb_of(f.button.color());
   sample(f.button, "button-rest", false, rest, border);
   sample(f.button, "button-hot", true, contrast ? rest : button_hover, hot_edge);
-  sample(f.color, "color-hot", true, contrast ? kit::rgb_of(f.color.color()) : button_hover, hot_edge);
+  sample(f.color, "color-hot", true, contrast ? kit::rgb_of(f.color.color()) : button_hover,
+         hot_edge);
   sample(f.choice, "edit-hot", true, contrast ? kit::rgb_of(f.choice.color()) : edit_hover,
          outline ? tokens.accent : edit_border);
   kit::clear_pointer_state_for_test();
@@ -361,7 +386,8 @@ void role_parts_contract(PainterFixture &f, editor::EditorAppearance appearance,
     const auto divider = system ? kit::rgb_of(fl_inactive(FL_FOREGROUND_COLOR)) : tokens.divider;
     const auto ink = contrast ? tokens.disabled : disabled;
     const auto name = id + "-edit-disabled";
-    frame(pixels, f.choice, contrast ? tokens.background : window_fill, divider, Metric::outline, name);
+    frame(pixels, f.choice, contrast ? tokens.background : window_fill, divider, Metric::outline,
+          name);
     const int inset = kit::metric(Metric::swatch_inset), focus = kit::metric(Metric::focus_width);
     int ink_x = -1;
     for (int y = f.choice.y() + focus; y < f.choice.y() + f.choice.h() - focus && ink_x < 0; ++y)
@@ -386,13 +412,19 @@ void role_parts_contract(PainterFixture &f, editor::EditorAppearance appearance,
 struct CountButton : Fl_Button {
   using Fl_Button::Fl_Button;
   int draws{};
-  void draw() override { ++draws; Fl_Button::draw(); }
+  void draw() override {
+    ++draws;
+    Fl_Button::draw();
+  }
 };
 
 struct CountBox : Fl_Box {
   using Fl_Box::Fl_Box;
   int draws{};
-  void draw() override { ++draws; Fl_Box::draw(); }
+  void draw() override {
+    ++draws;
+    Fl_Box::draw();
+  }
 };
 
 void pointer_contract() {
@@ -430,9 +462,11 @@ void pointer_contract() {
 
   kit::set_pointer_state_for_test(&check, nullptr);
   Fl::flush();
-  expect(check.box() == FL_NO_BOX && !(window.damage() & FL_DAMAGE_ALL), "no-box check probe starts without window damage");
+  expect(check.box() == FL_NO_BOX && !(window.damage() & FL_DAMAGE_ALL),
+         "no-box check probe starts without window damage");
   kit::set_pointer_state_for_test(&passive, nullptr);
-  expect((window.damage() & FL_DAMAGE_ALL) != 0, "leaving a no-box check damages the window region (redraw_label)");
+  expect((window.damage() & FL_DAMAGE_ALL) != 0,
+         "leaving a no-box check damages the window region (redraw_label)");
   Fl::flush();
   const int passive_draws = passive.draws;
   kit::clear_pointer_state_for_test();
@@ -451,8 +485,9 @@ void pointer_contract() {
   Fl::e_y = old_y;
   expect(Fl::belowmouse() == &left, "FLTK dispatched movement to the fixture button");
   const auto tokens = editor::current_editor_tokens();
-  frame(Pixels(window), left, tokens.button_hover, editor::control_border(kit::rgb_of(left.color())),
-        Metric::outline, "EditorWindow dispatch paints hover after Fl::handle_");
+  frame(Pixels(window), left, tokens.button_hover,
+        editor::control_border(kit::rgb_of(left.color())), Metric::outline,
+        "EditorWindow dispatch paints hover after Fl::handle_");
   Fl::belowmouse(nullptr);
   kit::clear_pointer_state_for_test();
   const int old_key = Fl::e_keysym, old_state = Fl::e_state;
@@ -470,7 +505,8 @@ void pointer_contract() {
   press_return();
   const auto fills = kit::primary_button_fills(editor::current_editor_style_appearance(),
                                                editor::editor_style_contrast_palette());
-  frame(Pixels(window), key, fills.pressed, tokens.accent, Metric::outline, "primary shortcut press");
+  frame(Pixels(window), key, fills.pressed, tokens.accent, Metric::outline,
+        "primary shortcut press");
   Fl::e_keysym = old_key;
   Fl::e_state = old_state;
   window.hide();
@@ -482,7 +518,8 @@ void fltk_kit_check_contracts();
 
 void fltk_kit_painter_contracts() {
   fltk_kit_check_contracts();
-  const layerc::test::EditorTestEnvironment store("layerc-kit-painters", layerc::test::EditorTestScope::widget);
+  const layerc::test::EditorTestEnvironment store("layerc-kit-painters",
+                                                  layerc::test::EditorTestScope::widget);
   editor::install_editor_style();
   for (const int body : {12, 14}) {
     const auto old_body = kit::body();
@@ -513,7 +550,9 @@ void fltk_kit_painter_contracts() {
         field_contract(fixture, name);
         dropdown_contract(fixture, name);
         if (theme != EditorTheme::teal || high_contrast) {
-          const auto state = high_contrast ? "contrast" : theme == EditorTheme::system ? "system" : "copper";
+          const auto state = high_contrast                  ? "contrast"
+                             : theme == EditorTheme::system ? "system"
+                                                            : "copper";
           role_parts_contract(fixture, appearance, high_contrast,
                               std::string(state) + '-' + std::to_string(body));
         }

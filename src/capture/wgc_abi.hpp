@@ -39,8 +39,8 @@ struct CaptureFrame : IInspectable {
 struct CaptureItem : IInspectable {
   virtual HRESULT STDMETHODCALLTYPE get_DisplayName(HSTRING *value) = 0;
   virtual HRESULT STDMETHODCALLTYPE get_Size(SizeInt32 *value) = 0;
-  virtual HRESULT STDMETHODCALLTYPE add_Closed(
-      IUnknown *handler, EventRegistrationToken *token) = 0;
+  virtual HRESULT STDMETHODCALLTYPE add_Closed(IUnknown *handler,
+                                               EventRegistrationToken *token) = 0;
   virtual HRESULT STDMETHODCALLTYPE remove_Closed(EventRegistrationToken token) = 0;
 };
 
@@ -50,10 +50,8 @@ struct CaptureSession : IInspectable {
 
 // Windows 10 2004+: IGraphicsCaptureSession2.
 struct CaptureSession2 : IInspectable {
-  virtual HRESULT STDMETHODCALLTYPE
-  get_IsCursorCaptureEnabled(unsigned char *value) = 0;
-  virtual HRESULT STDMETHODCALLTYPE
-  put_IsCursorCaptureEnabled(unsigned char value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE get_IsCursorCaptureEnabled(unsigned char *value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE put_IsCursorCaptureEnabled(unsigned char value) = 0;
 };
 
 // Windows 11 24H2+: IGraphicsCaptureSession5.
@@ -63,33 +61,29 @@ struct CaptureSession5 : IInspectable {
 };
 
 struct CaptureFramePool : IInspectable {
-  virtual HRESULT STDMETHODCALLTYPE Recreate(Direct3DDevice *device,
-                                              std::int32_t pixel_format,
-                                              std::int32_t number_of_buffers,
-                                              SizeInt32 size) = 0;
+  virtual HRESULT STDMETHODCALLTYPE Recreate(Direct3DDevice *device, std::int32_t pixel_format,
+                                             std::int32_t number_of_buffers, SizeInt32 size) = 0;
   virtual HRESULT STDMETHODCALLTYPE TryGetNextFrame(CaptureFrame **result) = 0;
-  virtual HRESULT STDMETHODCALLTYPE add_FrameArrived(
-      IUnknown *handler, EventRegistrationToken *token) = 0;
-  virtual HRESULT STDMETHODCALLTYPE remove_FrameArrived(
-      EventRegistrationToken token) = 0;
-  virtual HRESULT STDMETHODCALLTYPE CreateCaptureSession(
-      CaptureItem *item, CaptureSession **result) = 0;
+  virtual HRESULT STDMETHODCALLTYPE add_FrameArrived(IUnknown *handler,
+                                                     EventRegistrationToken *token) = 0;
+  virtual HRESULT STDMETHODCALLTYPE remove_FrameArrived(EventRegistrationToken token) = 0;
+  virtual HRESULT STDMETHODCALLTYPE CreateCaptureSession(CaptureItem *item,
+                                                         CaptureSession **result) = 0;
   virtual HRESULT STDMETHODCALLTYPE get_DispatcherQueue(IInspectable **value) = 0;
 };
 
 struct CaptureFramePoolStatics2 : IInspectable {
-  virtual HRESULT STDMETHODCALLTYPE CreateFreeThreaded(
-      Direct3DDevice *device, std::int32_t pixel_format,
-      std::int32_t number_of_buffers, SizeInt32 size,
-      CaptureFramePool **result) = 0;
+  virtual HRESULT STDMETHODCALLTYPE CreateFreeThreaded(Direct3DDevice *device,
+                                                       std::int32_t pixel_format,
+                                                       std::int32_t number_of_buffers,
+                                                       SizeInt32 size,
+                                                       CaptureFramePool **result) = 0;
 };
 
 struct CaptureItemInterop : IUnknown {
-  virtual HRESULT STDMETHODCALLTYPE CreateForWindow(HWND window, REFIID riid,
+  virtual HRESULT STDMETHODCALLTYPE CreateForWindow(HWND window, REFIID riid, void **result) = 0;
+  virtual HRESULT STDMETHODCALLTYPE CreateForMonitor(HMONITOR monitor, REFIID riid,
                                                      void **result) = 0;
-  virtual HRESULT STDMETHODCALLTYPE CreateForMonitor(HMONITOR monitor,
-                                                      REFIID riid,
-                                                      void **result) = 0;
 };
 
 struct DxgiInterfaceAccess : IUnknown {

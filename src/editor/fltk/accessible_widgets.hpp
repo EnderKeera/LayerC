@@ -38,7 +38,6 @@ void label_with(Fl_Widget &control, Fl_Widget &label);
 
 // A color button's name: its label without FLTK's access-key marker or a
 // trailing ellipsis, then its color ("Fill, color #DDBC17").
-[[nodiscard]] std::string color_button_name(std::string_view label,
-                                            std::string_view hex);
+[[nodiscard]] std::string color_button_name(std::string_view label, std::string_view hex);
 
 } // namespace layerc::editor::accessibility

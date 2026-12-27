@@ -39,8 +39,7 @@ inline constexpr UINT_PTR modal_maintenance_timer = 6;
 
 // Native calls InputRuntime depends on; tests replace them to make one fail.
 struct InputPlatform {
-  decltype(&::RegisterRawInputDevices) register_raw_input{
-      &::RegisterRawInputDevices};
+  decltype(&::RegisterRawInputDevices) register_raw_input{&::RegisterRawInputDevices};
   SetTimerFunction set_timer{&::SetTimer};
 };
 
@@ -67,7 +66,6 @@ struct SessionRegistry final {
   Sessions sessions;
   ActiveInputs active_inputs;
   HWND input_foreground{};
-
 };
 
 // The authenticated editor connection and its optional edit session. An
@@ -77,18 +75,14 @@ public:
   // Control is mandatory for the daemon's lifetime, rather than an optional
   // game capability. The root starts/quiesces this owner explicitly and
   // accounts its resources in the kernel's external resource ledger.
-  LiveEditHost(SessionRegistry &sessions, SessionControl &control,
-               OverlayRuntime &overlays, VisualCaptureRuntime &captures,
-               AutomationRuntimeHost &automation,
-               RuntimeNotifications &notifications,
-               RuntimeDiagnosticsSource &diagnostics,
+  LiveEditHost(SessionRegistry &sessions, SessionControl &control, OverlayRuntime &overlays,
+               VisualCaptureRuntime &captures, AutomationRuntimeHost &automation,
+               RuntimeNotifications &notifications, RuntimeDiagnosticsSource &diagnostics,
                std::wstring pipe_name = layerc::platform::live_edit_pipe_name,
                DWORD expected_editor_process_id = 0)
-      : sessions_(sessions), control_(control), overlays_(overlays),
-        captures_(captures), automation_(automation),
-        notifications_(notifications), diagnostics_(diagnostics),
-        pipe_name_(std::move(pipe_name)),
-        expected_editor_process_id_(expected_editor_process_id) {}
+      : sessions_(sessions), control_(control), overlays_(overlays), captures_(captures),
+        automation_(automation), notifications_(notifications), diagnostics_(diagnostics),
+        pipe_name_(std::move(pipe_name)), expected_editor_process_id_(expected_editor_process_id) {}
   ~LiveEditHost() override;
   LiveEditHost(const LiveEditHost &) = delete;
   LiveEditHost &operator=(const LiveEditHost &) = delete;
@@ -96,19 +90,15 @@ public:
   [[nodiscard]] layerc::runtime::ServiceReconcileResult
   reconcile(const layerc::runtime::CapabilityDemand &demand) override;
   void quiesce() noexcept override;
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override;
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override;
 
   void poll();
   void rebuild_overlays();
   void update_overlays();
   void end_session(std::string_view reason = {});
   void set_capture_exclusion(bool enabled);
-  [[nodiscard]] bool send_authenticated(
-      const layerc::core::LiveMessage &message);
-  [[nodiscard]] const EditSession *edit_session() const noexcept {
-    return session_.get();
-  }
+  [[nodiscard]] bool send_authenticated(const layerc::core::LiveMessage &message);
+  [[nodiscard]] const EditSession *edit_session() const noexcept { return session_.get(); }
   [[nodiscard]] bool authenticated() const noexcept { return authenticated_; }
   [[nodiscard]] bool connected() const noexcept {
     return channel_ != nullptr && channel_->connected();
@@ -125,13 +115,10 @@ private:
   void handle_message(const layerc::core::LiveMessage &message);
   void handle_committed_profile(const layerc::core::LiveMessage &message);
   void handle_begin_edit(const layerc::core::LiveMessage &message);
-  void send_reply(layerc::core::LiveMessageType type,
-                  const layerc::core::LiveMessage &request,
+  void send_reply(layerc::core::LiveMessageType type, const layerc::core::LiveMessage &request,
                   std::string text = {});
-  void begin_session(const layerc::core::LiveMessage &message,
-                     layerc::core::GameProfile profile);
-  void on_direct_anchor(std::string_view panel_id, double anchor_x,
-                        double anchor_y, bool final);
+  void begin_session(const layerc::core::LiveMessage &message, layerc::core::GameProfile profile);
+  void on_direct_anchor(std::string_view panel_id, double anchor_x, double anchor_y, bool final);
   void on_direct_drag_lost();
 
   SessionRegistry &sessions_;
@@ -164,20 +151,17 @@ class InputRuntime final : public layerc::runtime::IRuntimeService {
 public:
   InputRuntime(SessionRegistry &sessions, const HWND &window, HidRuntime &hid,
                AutomationRuntimeHost &automation, OverlayRuntime &overlays,
-               RuntimeNotifications &notifications,
-               const InputPlatform &platform = {}) noexcept
+               RuntimeNotifications &notifications, const InputPlatform &platform = {}) noexcept
       : sessions_(sessions), window_(window), hid_(hid), automation_(automation),
         overlays_(overlays), notifications_(notifications), platform_(platform),
-        poll_timer_(input_poll_timer, layerc::core::Milliseconds{16},
-                    platform.set_timer) {}
+        poll_timer_(input_poll_timer, layerc::core::Milliseconds{16}, platform.set_timer) {}
   InputRuntime(const InputRuntime &) = delete;
   InputRuntime &operator=(const InputRuntime &) = delete;
 
   [[nodiscard]] layerc::runtime::ServiceReconcileResult
   reconcile(const layerc::runtime::CapabilityDemand &demand) override;
   void quiesce() noexcept override;
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override;
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override;
 
   void handle_raw_input(HRAWINPUT handle);
   void poll_input_devices();
@@ -224,8 +208,7 @@ private:
 class HidRuntime final : public layerc::runtime::IRuntimeService {
 public:
   HidRuntime(SessionRegistry &sessions, const HWND &window, InputRuntime &input,
-             AutomationRuntimeHost &automation,
-             RuntimeNotifications &notifications) noexcept;
+             AutomationRuntimeHost &automation, RuntimeNotifications &notifications) noexcept;
   ~HidRuntime() override;
   HidRuntime(const HidRuntime &) = delete;
   HidRuntime &operator=(const HidRuntime &) = delete;
@@ -233,8 +216,7 @@ public:
   [[nodiscard]] layerc::runtime::ServiceReconcileResult
   reconcile(const layerc::runtime::CapabilityDemand &demand) override;
   void quiesce() noexcept override;
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override;
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override;
 
   void handle_input(const RAWINPUT &input);
   void handle_device_change(HANDLE device, bool arrived);
@@ -267,13 +249,11 @@ protected:
 // refuses to displace a live owner; stop() clears ownership before unhooking.
 class OverlayRuntime final : public layerc::runtime::IRuntimeService {
 public:
-  OverlayRuntime(OverlayEventSink &events, SessionRegistry &sessions,
-                 LiveEditHost &live_edit, const HWND &window,
-                 SessionControl &control, CompanionHost &companion,
+  OverlayRuntime(OverlayEventSink &events, SessionRegistry &sessions, LiveEditHost &live_edit,
+                 const HWND &window, SessionControl &control, CompanionHost &companion,
                  VisualCaptureRuntime &captures) noexcept
-      : events_(events), sessions_(sessions), live_edit_(live_edit),
-        window_(window), control_(control), companion_(companion),
-        captures_(captures) {}
+      : events_(events), sessions_(sessions), live_edit_(live_edit), window_(window),
+        control_(control), companion_(companion), captures_(captures) {}
   ~OverlayRuntime() override;
   OverlayRuntime(const OverlayRuntime &) = delete;
   OverlayRuntime &operator=(const OverlayRuntime &) = delete;
@@ -283,23 +263,17 @@ public:
   [[nodiscard]] layerc::runtime::ServiceReconcileResult
   reconcile(const layerc::runtime::CapabilityDemand &demand) override;
   void quiesce() noexcept override;
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override;
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override;
 
   void mark_dirty() noexcept { dirty_ = true; }
   void flush();
   void sync_location(HWND changed_window);
-  [[nodiscard]] bool capture_exclusion() const noexcept {
-    return capture_exclusion_;
-  }
-  void set_capture_exclusion(bool enabled) noexcept {
-    capture_exclusion_ = enabled;
-  }
+  [[nodiscard]] bool capture_exclusion() const noexcept { return capture_exclusion_; }
+  void set_capture_exclusion(bool enabled) noexcept { capture_exclusion_ = enabled; }
 
 private:
-  static void CALLBACK event_proc(HWINEVENTHOOK hook, DWORD event, HWND window,
-                                  LONG object_id, LONG child_id,
-                                  DWORD event_thread, DWORD event_time);
+  static void CALLBACK event_proc(HWINEVENTHOOK hook, DWORD event, HWND window, LONG object_id,
+                                  LONG child_id, DWORD event_thread, DWORD event_time);
   static OverlayRuntime *callback_target_;
   [[nodiscard]] RECT target_rect() const;
   void render(layerc::core::TimePoint now);
@@ -326,15 +300,13 @@ private:
 // named activity event mirrors whether any host exists.
 class VisualCaptureRuntime final : public layerc::runtime::IRuntimeService {
 public:
-  using Captures =
-      std::unordered_map<HWND, std::unique_ptr<VisualCaptureHost>>;
+  using Captures = std::unordered_map<HWND, std::unique_ptr<VisualCaptureHost>>;
 
-  VisualCaptureRuntime(SessionRegistry &sessions, LiveEditHost &live_edit,
-                       OverlayRuntime &overlays,
+  VisualCaptureRuntime(SessionRegistry &sessions, LiveEditHost &live_edit, OverlayRuntime &overlays,
                        AutomationRuntimeHost &automation,
                        RuntimeNotifications &notifications) noexcept
-      : sessions_(sessions), live_edit_(live_edit), overlays_(overlays),
-        automation_(automation), notifications_(notifications) {}
+      : sessions_(sessions), live_edit_(live_edit), overlays_(overlays), automation_(automation),
+        notifications_(notifications) {}
   ~VisualCaptureRuntime() override;
   VisualCaptureRuntime(const VisualCaptureRuntime &) = delete;
   VisualCaptureRuntime &operator=(const VisualCaptureRuntime &) = delete;
@@ -342,8 +314,7 @@ public:
   [[nodiscard]] layerc::runtime::ServiceReconcileResult
   reconcile(const layerc::runtime::CapabilityDemand &demand) override;
   void quiesce() noexcept override;
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override {
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override {
     return resources(layerc::core::VisualRuntime::inline_process);
   }
 
@@ -353,16 +324,10 @@ public:
   [[nodiscard]] bool needs_maintenance() const noexcept;
   [[nodiscard]] const Captures &captures() const noexcept { return captures_; }
   [[nodiscard]] const std::wstring &status() const noexcept { return status_; }
-  [[nodiscard]] bool recognition_enabled() const noexcept {
-    return recognition_enabled_;
-  }
-  void set_recognition_enabled(bool enabled) noexcept {
-    recognition_enabled_ = enabled;
-  }
+  [[nodiscard]] bool recognition_enabled() const noexcept { return recognition_enabled_; }
+  void set_recognition_enabled(bool enabled) noexcept { recognition_enabled_ = enabled; }
 
-  [[nodiscard]] HANDLE snapshot_event() const noexcept {
-    return snapshot_event_.get();
-  }
+  [[nodiscard]] HANDLE snapshot_event() const noexcept { return snapshot_event_.get(); }
   [[nodiscard]] bool ensure_snapshot_event();
   void close_snapshot_event() noexcept { snapshot_event_.reset(); }
   [[nodiscard]] bool open_activity_event();
@@ -398,22 +363,19 @@ private:
 // A typed isolated-capability facet of the capture owner, not a callback into
 // DaemonApp. Shared wake handles and per-window hosts stay with that owner;
 // quiescing this facet never tears down inline captures.
-class IsolatedVisualCaptureService final
-    : public layerc::runtime::IRuntimeService {
+class IsolatedVisualCaptureService final : public layerc::runtime::IRuntimeService {
 public:
   explicit IsolatedVisualCaptureService(VisualCaptureRuntime &captures) noexcept
       : captures_(captures) {}
 
   [[nodiscard]] layerc::runtime::ServiceReconcileResult
   reconcile(const layerc::runtime::CapabilityDemand &demand) override {
-    return captures_.reconcile_runtime(
-        demand, layerc::core::VisualRuntime::isolated);
+    return captures_.reconcile_runtime(demand, layerc::core::VisualRuntime::isolated);
   }
   void quiesce() noexcept override {
     captures_.quiesce_runtime(layerc::core::VisualRuntime::isolated);
   }
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override {
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override {
     return captures_.resources(layerc::core::VisualRuntime::isolated);
   }
 
@@ -429,8 +391,7 @@ class AutomationRuntimeHost final : public layerc::runtime::IRuntimeService {
 public:
   AutomationRuntimeHost(SessionRegistry &sessions, LiveEditHost &live_edit,
                         OverlayRuntime &overlays, const HWND &window) noexcept
-      : sessions_(sessions), live_edit_(live_edit), overlays_(overlays),
-        window_(window) {}
+      : sessions_(sessions), live_edit_(live_edit), overlays_(overlays), window_(window) {}
   ~AutomationRuntimeHost() override;
   AutomationRuntimeHost(const AutomationRuntimeHost &) = delete;
   AutomationRuntimeHost &operator=(const AutomationRuntimeHost &) = delete;
@@ -438,16 +399,13 @@ public:
   [[nodiscard]] layerc::runtime::ServiceReconcileResult
   reconcile(const layerc::runtime::CapabilityDemand &demand) override;
   void quiesce() noexcept override;
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override;
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override;
 
   void publish_activity(bool active) noexcept;
-  void process_event(Session &session,
-                     const layerc::core::AutomationEvent &event);
+  void process_event(Session &session, const layerc::core::AutomationEvent &event);
   void process_input_value(Session &session, std::string source, double value,
                            layerc::core::TimePoint now, bool momentary = false);
-  void poll_cooldown_transitions(Session &session, layerc::core::TimePoint now,
-                                 bool emit);
+  void poll_cooldown_transitions(Session &session, layerc::core::TimePoint now, bool emit);
   // The one post-step glue: trace to the editor, then persistent values to
   // the owner and same-profile siblings, then the next timer deadline.
   void after_step(Session &session, layerc::core::TimePoint now);
@@ -458,15 +416,12 @@ public:
   [[nodiscard]] layerc::platform::AutomationPersistence &persistence() noexcept {
     return persistence_;
   }
-  [[nodiscard]] const layerc::platform::AutomationPersistence &
-  persistence() const noexcept {
+  [[nodiscard]] const layerc::platform::AutomationPersistence &persistence() const noexcept {
     return persistence_;
   }
 
   void set_trace_subscribed(bool enabled);
-  [[nodiscard]] bool trace_subscribed() const noexcept {
-    return trace_subscribed_;
-  }
+  [[nodiscard]] bool trace_subscribed() const noexcept { return trace_subscribed_; }
   [[nodiscard]] bool retry(std::string_view profile_key, std::string_view rule);
 
 private:
@@ -490,23 +445,19 @@ private:
 // the demand-driven same-package App Service transport.
 class CompanionHost final : public layerc::runtime::IRuntimeService {
 public:
-  CompanionHost(SessionRegistry &sessions, SessionQueries &queries,
-                SessionControl &control, const HWND &window) noexcept
-      : sessions_(sessions), queries_(queries), control_(control),
-        window_(window) {}
+  CompanionHost(SessionRegistry &sessions, SessionQueries &queries, SessionControl &control,
+                const HWND &window) noexcept
+      : sessions_(sessions), queries_(queries), control_(control), window_(window) {}
   ~CompanionHost() override;
   [[nodiscard]] layerc::runtime::ServiceReconcileResult
   reconcile(const layerc::runtime::CapabilityDemand &demand) override;
   void quiesce() noexcept override;
-  [[nodiscard]] layerc::runtime::RuntimeResourceStats
-  resources() const noexcept override;
+  [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override;
 
   void publish_snapshot(layerc::core::TimePoint now);
   void poll();
   [[nodiscard]] std::vector<Session *> current_sessions();
-  [[nodiscard]] HANDLE wait_handle() const noexcept {
-    return transport_.wait_handle();
-  }
+  [[nodiscard]] HANDLE wait_handle() const noexcept { return transport_.wait_handle(); }
   [[nodiscard]] bool connected() const { return transport_.connected(); }
   // A transport fault wins; otherwise a snapshot that shed rows or could not
   // be published at all stays visible until a later snapshot fits.

@@ -1,6 +1,5 @@
 #pragma once
 
-
 namespace layerc::editor {
 // FLTK logical coordinates, relative to the owning native window. Exporters
 // still clip ancestors and convert to the requested device coordinate space.

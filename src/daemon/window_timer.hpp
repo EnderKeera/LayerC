@@ -23,16 +23,14 @@ public:
       : id_(id), period_(period), set_timer_(set_timer) {}
 
   void start(const HWND window, const layerc::core::TimePoint now) noexcept {
-    if (wanted_)
-      return;
+    if (wanted_) return;
     wanted_ = true;
     window_ = window;
     next_ = now + period_;
     acquire();
   }
   void stop() noexcept {
-    if (running_ && window_ != nullptr)
-      KillTimer(window_, id_);
+    if (running_ && window_ != nullptr) KillTimer(window_, id_);
     wanted_ = running_ = false;
     error_ = ERROR_SUCCESS;
   }
@@ -46,16 +44,13 @@ public:
   // window timer does the work.
   [[nodiscard]] std::optional<layerc::core::Milliseconds>
   fallback_wait(const layerc::core::TimePoint now) const noexcept {
-    if (!wanted_ || running_)
-      return std::nullopt;
+    if (!wanted_ || running_) return std::nullopt;
     return std::max(layerc::core::Milliseconds{0},
                     std::chrono::ceil<layerc::core::Milliseconds>(next_ - now));
   }
   // True when the caller must do the period's work itself.
-  [[nodiscard]] bool
-  take_fallback(const layerc::core::TimePoint now) noexcept {
-    if (!wanted_ || running_ || now < next_)
-      return false;
+  [[nodiscard]] bool take_fallback(const layerc::core::TimePoint now) noexcept {
+    if (!wanted_ || running_ || now < next_) return false;
     next_ = now + period_;
     acquire();
     return true;
@@ -65,8 +60,7 @@ private:
   void acquire() noexcept {
     SetLastError(ERROR_SUCCESS);
     running_ = window_ != nullptr &&
-               set_timer_(window_, id_, static_cast<UINT>(period_.count()),
-                          nullptr) != 0;
+               set_timer_(window_, id_, static_cast<UINT>(period_.count()), nullptr) != 0;
     const DWORD error = running_ ? ERROR_SUCCESS : GetLastError();
     error_ = running_ || error != ERROR_SUCCESS ? error : ERROR_NO_SYSTEM_RESOURCES;
   }
@@ -86,10 +80,8 @@ private:
 // the same maintenance check to the window.
 class ModalMaintenance {
 public:
-  ModalMaintenance(const HWND window, const UINT_PTR id) noexcept
-      : window_(window), id_(id) {
-    (void)SetTimer(window_, id_,
-                   static_cast<UINT>(layerc::core::live_edit_lease_check.count()),
+  ModalMaintenance(const HWND window, const UINT_PTR id) noexcept : window_(window), id_(id) {
+    (void)SetTimer(window_, id_, static_cast<UINT>(layerc::core::live_edit_lease_check.count()),
                    nullptr);
   }
   ~ModalMaintenance() { KillTimer(window_, id_); }
@@ -104,9 +96,8 @@ private:
 // Shows a popup menu and returns once it closes; `open` is set meanwhile. A
 // call from inside the open menu does nothing: one right-click can request the
 // menu twice, and the second request must not end the first one's maintenance.
-inline void track_menu(const HMENU menu, const UINT flags, const POINT at,
-                       const HWND owner, const UINT_PTR maintenance_timer,
-                       bool &open) noexcept {
+inline void track_menu(const HMENU menu, const UINT flags, const POINT at, const HWND owner,
+                       const UINT_PTR maintenance_timer, bool &open) noexcept {
   if (open) return;
   const ModalMaintenance maintenance(owner, maintenance_timer);
   open = true;

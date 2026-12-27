@@ -32,7 +32,8 @@ Pixels paint_pixels(PaintWindow &window) {
   return Pixels(window.w(), window.h(), [&](Fl_Image_Surface &) { window.paint(); });
 }
 
-template <class F> void pointer(int x, int y, F deliver) {
+template <class F>
+void pointer(int x, int y, F deliver) {
   const auto old_x = std::exchange(Fl::e_x, x), old_y = std::exchange(Fl::e_y, y);
   const auto old_key = std::exchange(Fl::e_keysym, FL_Button + FL_LEFT_MOUSE);
   deliver();
@@ -70,12 +71,14 @@ void geometry_and_drag(int body) {
         expect((horizontal ? g.thumb.x : g.thumb.y) == start &&
                    (horizontal ? g.thumb.width : g.thumb.height) == extent &&
                    (horizontal ? g.thumb.height : g.thumb.width) == thumb &&
-                   (horizontal ? g.edge.y : g.edge.x) == (horizontal ? bar.y() : bar.x()) + thickness - 1,
+                   (horizontal ? g.edge.y : g.edge.x) ==
+                       (horizontal ? bar.y() : bar.x()) + thickness - 1,
                "thumb is placed in the toolkit drag range and the edge faces the content");
       }
       bar.value(30);
       const auto g = kit::scrollbar_geometry(bar, true);
-      const int centre = horizontal ? g.thumb.x + g.thumb.width / 2 : g.thumb.y + g.thumb.height / 2;
+      const int centre =
+          horizontal ? g.thumb.x + g.thumb.width / 2 : g.thumb.y + g.thumb.height / 2;
       scroll_press(bar, FL_PUSH, centre, horizontal);
       expect(bar.value() == 30, "pressing the painted thumb does not page the stock scrollbar");
       scroll_press(bar, FL_DRAG, centre + 3, horizontal);
@@ -116,7 +119,8 @@ void check_paint(PaintWindow &window, kit::ListBrowser &list, editor::EditorScro
   const Pixels rest = paint_pixels(window);
   const auto &v = list.scrollbar;
   const auto &h = host.hscrollbar;
-  if (!expect(v.visible() && h.visible() && host.scrollbar.visible(), "list and pane expose both scroll directions"))
+  if (!expect(v.visible() && h.visible() && host.scrollbar.visible(),
+              "list and pane expose both scroll directions"))
     return;
   const auto vg = kit::scrollbar_geometry(v, true);
   const auto hg = kit::scrollbar_geometry(h, true);
@@ -126,7 +130,8 @@ void check_paint(PaintWindow &window, kit::ListBrowser &list, editor::EditorScro
   const bool distinct_highlight = tokens.accent != tokens.input && tokens.accent != tokens.border;
   expect(ink.track == tokens.input &&
              ink.hot_thumb == (contrast && distinct_highlight ? tokens.accent : tokens.secondary) &&
-             ink.hot_outline == (contrast && !distinct_highlight ? std::optional{tokens.input} : std::nullopt),
+             ink.hot_outline ==
+                 (contrast && !distinct_highlight ? std::optional{tokens.input} : std::nullopt),
          "scrollbar ground and hover follow the preset or system contrast tokens");
   if (contrast || editor::current_editor_style_appearance().theme != EditorTheme::system)
     expect(ink.edge == tokens.divider && ink.thumb == tokens.border,
@@ -143,7 +148,8 @@ void check_paint(PaintWindow &window, kit::ListBrowser &list, editor::EditorScro
         const int pos = horizontal ? x - g.track.x : y - g.track.y;
         const int length = horizontal ? g.track.width : g.track.height;
         if ((pos < end || pos >= length - end) &&
-            rest.at(x, y) != (g.edge.contains(x, y) ? ink.edge : ink.track)) return false;
+            rest.at(x, y) != (g.edge.contains(x, y) ? ink.edge : ink.track))
+          return false;
       }
     return true;
   };
@@ -212,7 +218,8 @@ void fltk_kit_scrollbar_contracts() {
     kit::set_body(body);
     for (float scale : {1.0F, 1.5F}) {
       Fl::screen_scale(restore.screen, scale);
-      expect(Fl::scrollbar_size() == body, "screen scale does not multiply the logical scrollbar metric");
+      expect(Fl::scrollbar_size() == body,
+             "screen scale does not multiply the logical scrollbar metric");
       geometry_and_drag(body);
     }
   }

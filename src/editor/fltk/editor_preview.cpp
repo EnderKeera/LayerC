@@ -23,8 +23,7 @@ namespace layerc::editor {
 namespace {
 Fl_Color token_color(const std::uint32_t value) {
   return fl_rgb_color(static_cast<uchar>((value >> 16U) & 0xFFU),
-                      static_cast<uchar>((value >> 8U) & 0xFFU),
-                      static_cast<uchar>(value & 0xFFU));
+                      static_cast<uchar>((value >> 8U) & 0xFFU), static_cast<uchar>(value & 0xFFU));
 }
 
 // Single-line literal form of a target title for raw fl_draw: valid UTF-8
@@ -41,13 +40,11 @@ std::string literal_position_name(const std::string &title) {
 // positioned form, then the dimensions alone. The caller must already have
 // set the caption font; measurements use whole strings. Omits the caption
 // when no candidate fits the width or the full line height cannot fit.
-std::optional<std::string> positioning_caption(const std::string &title,
-                                               const int width, const int height,
-                                               const int available_w,
+std::optional<std::string> positioning_caption(const std::string &title, const int width,
+                                               const int height, const int available_w,
                                                const int available_h) {
   if (available_h < fl_height()) return std::nullopt;
-  const std::string dimensions =
-      "(" + std::to_string(width) + "x" + std::to_string(height) + ")";
+  const std::string dimensions = "(" + std::to_string(width) + "x" + std::to_string(height) + ")";
   const auto fits = [&](const std::string &text) {
     return !text.empty() && fl_width(text.c_str()) <= available_w;
   };
@@ -56,8 +53,7 @@ std::optional<std::string> positioning_caption(const std::string &title,
   if (fits(full)) return full;
   std::vector<std::size_t> boundaries{0};
   for (std::size_t i = 1; i <= name.size(); ++i)
-    if (i == name.size() ||
-        (static_cast<unsigned char>(name[i]) & 0xC0U) != 0x80U)
+    if (i == name.size() || (static_cast<unsigned char>(name[i]) & 0xC0U) != 0x80U)
       boundaries.push_back(i);
   const auto candidate = [&](const std::size_t count) {
     return "Positioning on " + name.substr(0, boundaries[count]) + "... " + dimensions;
@@ -88,7 +84,9 @@ struct PlacedPanel {
 // reference target (DesignSystem, "The preview corner").
 constexpr int reference_target_width = 1920;
 constexpr int reference_target_height = 1080;
-struct TargetSize { int width{}, height{}; };
+struct TargetSize {
+  int width{}, height{};
+};
 TargetSize target_size(const EditorApp &app) {
   if (const auto *task = app.preview_target()) return {task->width, task->height};
   return {reference_target_width, reference_target_height};
@@ -104,7 +102,7 @@ PlacedPanel placement(const layerc::core::Panel &panel, const PlacementFrame &fr
   const auto origin = placed_origin(frame, panel.anchor_x, panel.anchor_y, width, height);
   return {std::move(geometry), origin.x, origin.y, scale};
 }
-}
+} // namespace
 PreviewCorner PanelPreview::corner() const {
   const auto target = target_size(app_);
   // A tall panel gets a clipped actual-size viewport, never more than half the
@@ -115,10 +113,11 @@ PreviewCorner PanelPreview::corner() const {
     const auto view = present(panel);
     if (view.presentation.visible && !view.presentation.items.empty()) {
       const auto geometry = core::panel_geometry(view.panel, view.presentation.items.size());
-      const int label = kit::metric(kit::Metric::profile_row) + kit::metric(kit::Metric::gap_dialog);
+      const int label =
+          kit::metric(kit::Metric::profile_row) + kit::metric(kit::Metric::gap_dialog);
       if (h() / 2 > label)
-        actual_height = std::min(
-            static_cast<int>(geometry.size.height * actual_size_scale()) + label, h() / 2);
+        actual_height =
+            std::min(static_cast<int>(geometry.size.height * actual_size_scale()) + label, h() / 2);
     }
   }
   // The kit margin insets the frame (scaled).
@@ -135,20 +134,17 @@ PanelPreview::PanelPreview(int x, int y, int width, int height, EditorApp &app)
 PanelPreview::~PanelPreview() = default;
 
 void PanelPreview::sync_position_description() {
-  std::string text =
-      "Drag the selected bar. Arrow keys nudge it one target pixel (Shift: ten).";
+  std::string text = "Drag the selected bar. Arrow keys nudge it one target pixel (Shift: ten).";
   if (app_.placement_active()) {
     const auto &target = *app_.placement();
     text += " Positioning on " + literal_position_name(target.title) + " (" +
-            std::to_string(target.width) + "x" + std::to_string(target.height) +
-            ").";
+            std::to_string(target.width) + "x" + std::to_string(target.height) + ").";
   }
   if (accessibility::accessible_description(*this) != text)
     accessibility::describe_with_tooltip(*this, text);
 }
 
-SimulatorPanelPreview PanelPreview::present(const core::Panel &panel,
-                                           bool *simulated) const {
+SimulatorPanelPreview PanelPreview::present(const core::Panel &panel, bool *simulated) const {
   if (simulated) *simulated = false;
   if (app_.automation) {
     if (auto value = app_.automation->panel_preview(panel.id)) {
@@ -168,13 +164,12 @@ SimulatorPanelPreview PanelPreview::present(const core::Panel &panel,
   core::CooldownEngine engine(profile.cooldowns, profile.cooldown_groups);
   const auto states = engine.snapshot(now);
   std::optional<core::AutomationRuntimeSnapshot> automation;
-  if (document.automation())
-    automation = core::automation_default_snapshot(*document.automation());
+  if (document.automation()) automation = core::automation_default_snapshot(*document.automation());
   core::PanelPresentationOverrides overrides;
   overrides.edit_mode = true;
   overrides.presentation_epoch = epoch_;
   return {shown, core::present_panel(shown, profile.cooldowns, states,
-      automation ? &*automation : nullptr, overrides, now)};
+                                     automation ? &*automation : nullptr, overrides, now)};
 }
 
 void PanelPreview::draw() {
@@ -193,13 +188,11 @@ void PanelPreview::draw() {
     const int inset = kit::metric(kit::Metric::gap_dialog) / 2;
     const int avail_w = frame.width - inset * 2;
     const int avail_h = frame.height - inset * 2;
-    if (const auto caption = positioning_caption(target.title, target.width,
-                                                 target.height, avail_w, avail_h)) {
+    if (const auto caption =
+            positioning_caption(target.title, target.width, target.height, avail_w, avail_h)) {
       fl_color(labelcolor());
-      fl_push_clip(frame.x + inset, frame.y + inset, std::max(avail_w, 0),
-                   std::max(avail_h, 0));
-      fl_draw(caption->c_str(), frame.x + inset,
-              frame.y + inset + fl_height() - fl_descent());
+      fl_push_clip(frame.x + inset, frame.y + inset, std::max(avail_w, 0), std::max(avail_h, 0));
+      fl_draw(caption->c_str(), frame.x + inset, frame.y + inset + fl_height() - fl_descent());
       fl_pop_clip();
     }
   }
@@ -246,9 +239,8 @@ void PanelPreview::draw() {
         const int inset = kit::metric(kit::Metric::margin);
         fl_font(FL_HELVETICA, static_cast<int>(FL_NORMAL_SIZE));
         fl_color(token_color(current_editor_tokens().subtext));
-        fl_draw("Actual size", x() + inset, view_corner.strip_top,
-                std::max(w() - inset * 2, 1), kit::metric(kit::Metric::profile_row),
-                FL_ALIGN_LEFT | FL_ALIGN_TOP, nullptr, 0);
+        fl_draw("Actual size", x() + inset, view_corner.strip_top, std::max(w() - inset * 2, 1),
+                kit::metric(kit::Metric::profile_row), FL_ALIGN_LEFT | FL_ALIGN_TOP, nullptr, 0);
         const auto paint = overlay_preview_paint(view.panel, view.presentation.items);
         const auto geometry = core::panel_geometry(view.panel, view.presentation.items.size());
         std::optional<core::PanelRect> focus;
@@ -268,20 +260,20 @@ void PanelPreview::draw() {
               }
           }
         }
-        const int label = kit::metric(kit::Metric::profile_row) + kit::metric(kit::Metric::gap_dialog);
+        const int label =
+            kit::metric(kit::Metric::profile_row) + kit::metric(kit::Metric::gap_dialog);
         const int width = std::max(w() - inset * 2, 0);
         const int height = view_corner.strip_height - label;
         const double scale = actual_size_scale();
-        const auto [dx, dy] = preview_offset(width, height, geometry.size.width, geometry.size.height,
-                                              scale, 0.0, 0.0, focus);
+        const auto [dx, dy] = preview_offset(width, height, geometry.size.width,
+                                             geometry.size.height, scale, 0.0, 0.0, focus);
         fl_push_clip(x() + inset, view_corner.strip_top + label, width, height);
         draw_overlay_paint(paint, x() + inset + dx, view_corner.strip_top + label + dy, scale);
         fl_pop_clip();
       }
     }
   }
-  if (Fl::focus() == this && Fl::visible_focus())
-    draw_editor_focus(x(), y(), w(), h());
+  if (Fl::focus() == this && Fl::visible_focus()) draw_editor_focus(x(), y(), w(), h());
   fl_pop_clip();
   if (next && visible_r()) {
     const SteadyTimeout::Clock::duration minimum = std::chrono::milliseconds{1};
@@ -291,20 +283,23 @@ void PanelPreview::draw() {
 
 void PanelPreview::move_anchor(const std::string_view panel_id,
                                const std::function<void(core::Panel &)> &move) {
-  const auto error = app_.session.edit([&](auto &profile) {
-    for (auto &panel : profile.panels)
-      if (panel.id == panel_id) move(panel);
-  }, true);
-  if (error) app_.report(StatusKind::failure, *error);
+  const auto error = app_.session.edit(
+      [&](auto &profile) {
+        for (auto &panel : profile.panels)
+          if (panel.id == panel_id) move(panel);
+      },
+      true);
+  if (error)
+    app_.report(StatusKind::failure, *error);
   else {
     app_.refresh_forms();
     app_.send_on_window_anchor(panel_id, false);
-    app_.report(StatusKind::information, !app_.placement_active()
-        ? "Unsaved preview placement."
-        : on_window_edit_sessions()
-        ? "Positioning on the window: LayerD mirrors the preview on the game."
-        : "Positioning on the window: the live draft moves LayerD's overlay.",
-        StatusVoice::silent);
+    app_.report(StatusKind::information,
+                !app_.placement_active() ? "Unsaved preview placement."
+                : on_window_edit_sessions()
+                    ? "Positioning on the window: LayerD mirrors the preview on the game."
+                    : "Positioning on the window: the live draft moves LayerD's overlay.",
+                StatusVoice::silent);
     redraw();
   }
 }
@@ -317,8 +312,7 @@ void PanelPreview::finish_move(const std::string_view panel_id) {
 }
 
 bool PanelPreview::nudge(const int key) {
-  if (key != FL_Left && key != FL_Right && key != FL_Up && key != FL_Down)
-    return false;
+  if (key != FL_Left && key != FL_Right && key != FL_Up && key != FL_Down) return false;
   if (!app_.apply_fields()) return true;
   const auto selected = app_.panel_index();
   if (!selected) return true;
@@ -331,11 +325,11 @@ bool PanelPreview::nudge(const int key) {
   app_.session.end_text_edit();
   move_anchor(panel_id, [&](core::Panel &item) {
     if (key == FL_Left || key == FL_Right)
-      item.anchor_x = std::clamp(item.anchor_x +
-          (key == FL_Left ? -step : step) / std::max(size.width, 1), 0.0, 1.0);
+      item.anchor_x = std::clamp(
+          item.anchor_x + (key == FL_Left ? -step : step) / std::max(size.width, 1), 0.0, 1.0);
     else
-      item.anchor_y = std::clamp(item.anchor_y +
-          (key == FL_Up ? -step : step) / std::max(size.height, 1), 0.0, 1.0);
+      item.anchor_y = std::clamp(
+          item.anchor_y + (key == FL_Up ? -step : step) / std::max(size.height, 1), 0.0, 1.0);
   });
   finish_move(panel_id);
   return true;
@@ -382,12 +376,16 @@ void PanelPreview::begin_drag(std::string panel_id) {
   }
   const auto &panel = app_.session.document().profile().panels[*selected];
   const auto view = present(panel);
-  const auto centre =
-      placed_origin(corner().frame, view.panel.anchor_x, view.panel.anchor_y, 0, 0);
+  const auto centre = placed_origin(corner().frame, view.panel.anchor_x, view.panel.anchor_y, 0, 0);
   const int x = Fl::event_x(), y = Fl::event_y();
-  grab_ = {.start_x = x, .start_y = y, .last_x = x, .last_y = y,
-           .offset_x = x - centre.x, .offset_y = y - centre.y,
-           .anchor_x = panel.anchor_x, .anchor_y = panel.anchor_y};
+  grab_ = {.start_x = x,
+           .start_y = y,
+           .last_x = x,
+           .last_y = y,
+           .offset_x = x - centre.x,
+           .offset_y = y - centre.y,
+           .anchor_x = panel.anchor_x,
+           .anchor_y = panel.anchor_y};
 }
 
 void PanelPreview::drag_to(const int x, const int y) {
@@ -397,8 +395,8 @@ void PanelPreview::drag_to(const int x, const int y) {
   grab_.moved = true;
   // Back at the start is exactly the start, not its nearest pixel.
   const auto anchor = x == grab_.start_x && y == grab_.start_y
-      ? Anchor{grab_.anchor_x, grab_.anchor_y}
-      : anchor_at(corner().frame, x - grab_.offset_x, y - grab_.offset_y);
+                          ? Anchor{grab_.anchor_x, grab_.anchor_y}
+                          : anchor_at(corner().frame, x - grab_.offset_x, y - grab_.offset_y);
   move_anchor(dragging_, [&](core::Panel &panel) {
     panel.anchor_x = anchor.x;
     panel.anchor_y = anchor.y;
@@ -411,8 +409,8 @@ void PanelPreview::end_drag() {
   finish_move(panel_id);
   // A drag that ended where it began left no undo step; show that.
   app_.report(app_.status_kind_,
-              app_.placement_active() || app_.session.has_unsaved_changes()
-                  ? app_.status_text_ : app_.edit_status(),
+              app_.placement_active() || app_.session.has_unsaved_changes() ? app_.status_text_
+                                                                            : app_.edit_status(),
               StatusVoice::silent);
 }
 

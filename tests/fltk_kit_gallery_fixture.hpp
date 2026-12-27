@@ -84,7 +84,8 @@ public:
   Image(int width, int height, float scale)
       : surface_(width, height, 1), width_(width), height_(height), scale_(scale) {}
 
-  template<class Draw> void draw(Draw paint) {
+  template <class Draw>
+  void draw(Draw paint) {
     Fl_Surface_Device::push_current(&surface_);
     paint(surface_);
     Fl_Surface_Device::pop_current();
@@ -99,8 +100,8 @@ public:
     if (!pixels_ || x < 0 || y < 0 || x >= pixels_->data_w() || y >= pixels_->data_h())
       return 0x1000000U;
     const auto *p = pixels_->array + y * stride() + x * 3;
-    return (static_cast<std::uint32_t>(p[0]) << 16U) |
-           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
+    return (static_cast<std::uint32_t>(p[0]) << 16U) | (static_cast<std::uint32_t>(p[1]) << 8U) |
+           p[2];
   }
 
   bool save(const std::filesystem::path &file) const {
@@ -138,8 +139,9 @@ public:
       : dir_(directory), index_(index), body_(body), percent_(percent), theme_(theme),
         scale_(static_cast<float>(percent) / 100.0F) {}
 
-  template<class Draw> void page(std::string_view name, std::string_view states, int width,
-                                 int height, Draw paint) const {
+  template <class Draw>
+  void page(std::string_view name, std::string_view states, int width, int height,
+            Draw paint) const {
     // FLTK sizes the X11 surface pixmap by truncating extent * scale but reads
     // it back through a floor with a 0.001 epsilon. Where the two disagree
     // (710 px at 130%), XGetImage fails and image() returns null, so widen
@@ -159,8 +161,8 @@ public:
     const auto filename = std::string(name) + '-' + std::string(theme_) + '-' +
                           std::to_string(body_) + '-' + std::to_string(percent_) + ".png";
     if (expect(image.save(dir_ / filename), "write gallery PNG " + filename))
-      index_ << name << '\t' << theme_ << '\t' << body_ << '\t' << percent_
-             << '\t' << states << '\t' << filename << '\n';
+      index_ << name << '\t' << theme_ << '\t' << body_ << '\t' << percent_ << '\t' << states
+             << '\t' << filename << '\n';
   }
 
   float scale() const { return scale_; }
@@ -173,5 +175,6 @@ private:
   float scale_;
 };
 
-void dialog_and_preview(const Gallery &gallery, Fl_Window &owner, const editor::EditorAppearance &appearance);
+void dialog_and_preview(const Gallery &gallery, Fl_Window &owner,
+                        const editor::EditorAppearance &appearance);
 } // namespace layerc::test::gallery

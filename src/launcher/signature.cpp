@@ -5,8 +5,7 @@
 namespace layerc::launcher {
 namespace {
 
-[[nodiscard]] std::uint8_t byte_at(const std::string_view bytes,
-                                   const std::size_t index) noexcept {
+[[nodiscard]] std::uint8_t byte_at(const std::string_view bytes, const std::size_t index) noexcept {
   return static_cast<std::uint8_t>(bytes[index]);
 }
 
@@ -17,8 +16,7 @@ namespace {
   if (offset + 2 > der.size() || byte_at(der, offset) != 0x02) return false;
   const std::size_t length = byte_at(der, offset + 1);
   offset += 2;
-  if (length == 0 || length > p256_coordinate_bytes + 1 ||
-      offset + length > der.size())
+  if (length == 0 || length > p256_coordinate_bytes + 1 || offset + length > der.size())
     return false;
   auto value = der.substr(offset, length);
   offset += length;
@@ -57,18 +55,15 @@ std::optional<P256Signature> ecdsa_der_to_p1363(const std::string_view der) noex
   P256Signature signature{};
   std::size_t offset = 2;
   if (!read_integer(der, offset, signature.data()) ||
-      !read_integer(der, offset, signature.data() + p256_coordinate_bytes) ||
-      offset != der.size())
+      !read_integer(der, offset, signature.data() + p256_coordinate_bytes) || offset != der.size())
     return std::nullopt;
   return signature;
 }
 
-std::optional<P256PublicKey>
-parse_p256_public_key_hex(std::string_view hex) noexcept {
+std::optional<P256PublicKey> parse_p256_public_key_hex(std::string_view hex) noexcept {
   while (!hex.empty() && is_space(hex.front())) hex.remove_prefix(1);
   while (!hex.empty() && is_space(hex.back())) hex.remove_suffix(1);
-  if (hex.size() != 2 + 4 * p256_coordinate_bytes || hex.substr(0, 2) != "04")
-    return std::nullopt;
+  if (hex.size() != 2 + 4 * p256_coordinate_bytes || hex.substr(0, 2) != "04") return std::nullopt;
   hex.remove_prefix(2);
   P256PublicKey key{};
   for (std::size_t index = 0; index < key.size(); ++index) {

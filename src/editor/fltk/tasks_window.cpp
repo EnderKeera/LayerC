@@ -39,7 +39,8 @@ int longest_word(std::string_view remaining) {
   while (!remaining.empty()) {
     const auto space = remaining.find(' ');
     const auto word = remaining.substr(0, space);
-    width = std::max(width, static_cast<int>(std::ceil(fl_width(word.data(), static_cast<int>(word.size())))));
+    width = std::max(
+        width, static_cast<int>(std::ceil(fl_width(word.data(), static_cast<int>(word.size())))));
     if (space == std::string_view::npos) break;
     remaining.remove_prefix(space + 1);
   }
@@ -63,8 +64,8 @@ int column_width(const std::vector<std::string> &cells, const std::size_t index)
     if (at == std::string::npos) continue;
     const auto end = cell.find('\t', at);
     const auto part = cell.substr(at, end == std::string::npos ? std::string::npos : end - at);
-    width = std::max(width, static_cast<int>(std::ceil(
-                                fl_width(part.data(), static_cast<int>(part.size())))));
+    width = std::max(
+        width, static_cast<int>(std::ceil(fl_width(part.data(), static_cast<int>(part.size())))));
   }
   return width == 0 ? 0 : text_start() + width + metric(Metric::gap_dialog);
 }
@@ -91,8 +92,7 @@ public:
   }
 
   int handle(const int event) override {
-    if (event == FL_KEYDOWN &&
-        (Fl::event_key() == FL_Enter || Fl::event_key() == FL_KP_Enter)) {
+    if (event == FL_KEYDOWN && (Fl::event_key() == FL_Enter || Fl::event_key() == FL_KP_Enter)) {
       owner_.activate_selected(owner_.request_);
       return 1;
     }
@@ -211,8 +211,9 @@ private:
         2 * PathText::inset_y() +
         kit::wrapped_height(detail_text_.c_str(), std::max(1, w - 2 * PathText::inset_x()));
     const int status_left = metric(Metric::status_glyph) + gap;
-    const int status_h = std::max(metric(Metric::status_glyph),
-                                  kit::wrapped_height(message_text_.c_str(), std::max(1, w - status_left)));
+    const int status_h =
+        std::max(metric(Metric::status_glyph),
+                 kit::wrapped_height(message_text_.c_str(), std::max(1, w - status_left)));
     const int natural = caption + list_natural + gap + detail_h + gap + control + gap + status_h;
     const int extra = layout ? std::max(0, h - natural) : 0;
     if (layout) {
@@ -227,7 +228,7 @@ private:
       show_all_->resize(x, checks_y, check_width("Show all windows"), control);
       exact_path_->labelsize(kit::body());
       exact_path_->resize(x + check_width("Show all windows") + gap, checks_y,
-                           check_width("Match the exact path"), control);
+                          check_width("Match the exact path"), control);
       const int status_y = checks_y + control + gap;
       mark_->resize(x, status_y, metric(Metric::status_glyph), status_h);
       status_->labelsize(kit::body());
@@ -284,8 +285,8 @@ TasksWindow::TasksWindow(Actions actions) : actions_(std::move(actions)), a11y_(
   primary_button(*close);
   static_cast<kit::DialogWindow &>(*window_).dialog_actions(*close, *close);
   if (actions_.pick_owner) window_->screen_num(actions_.pick_owner->screen_num());
-  frame_ = std::make_unique<kit::DialogFrame>(*window_, *content_, buttons,
-                                              picking ? 830 : 710, 0, kit::DialogSizing::resizable);
+  frame_ = std::make_unique<kit::DialogFrame>(*window_, *content_, buttons, picking ? 830 : 710, 0,
+                                              kit::DialogSizing::resizable);
   for (int index = 0; index < window_->children(); ++index)
     if (auto *scroll = dynamic_cast<EditorScroll *>(window_->child(index)))
       window_->resizable(*scroll);
@@ -374,13 +375,14 @@ void TasksWindow::refresh() {
   auto scanned = actions_.scan ? actions_.scan(error) : scan_tasks(error);
   if (actions_.scanned && (error.empty() || !scanned.empty())) actions_.scanned(scanned);
   // A request can only use a window of this profile, so list no others.
-  const auto game = request_ != TaskRequest::none && actions_.game_match ? actions_.game_match()
-                                                                        : std::nullopt;
+  const auto game =
+      request_ != TaskRequest::none && actions_.game_match ? actions_.game_match() : std::nullopt;
   const bool matching_only = game && !game->global;
   if (matching_only)
     std::erase_if(scanned, [&](const TaskCandidate &task) { return !task_matches(task, *game); });
   const bool none_match = matching_only && scanned.empty();
-  tasks_ = visible_tasks(std::move(scanned), current_process_id(), content_->show_all_->value() != 0);
+  tasks_ =
+      visible_tasks(std::move(scanned), current_process_id(), content_->show_all_->value() != 0);
   std::vector<std::string> cells;
   cells.reserve(tasks_.size());
   for (const auto &task : tasks_) cells.push_back(task_row_text(task));
@@ -393,7 +395,8 @@ void TasksWindow::refresh() {
     std::size_t at = 0;
     while (true) {
       const auto tab = row.find('\t', at);
-      joined += review_text(row.substr(at, tab == std::string::npos ? std::string::npos : tab - at));
+      joined +=
+          review_text(row.substr(at, tab == std::string::npos ? std::string::npos : tab - at));
       if (tab == std::string::npos) break;
       joined += '\t';
       at = tab + 1;
@@ -416,9 +419,10 @@ void TasksWindow::refresh() {
     message = "No running window matches this profile. Start the game, or check the profile's "
               "Application, then press Refresh.";
   } else if (tasks_.empty()) {
-    message = content_->show_all_->value() ? "No windows detected."
-                                           : "No eligible windows detected. Show all windows includes "
-                                             "hidden and untitled windows.";
+    message = content_->show_all_->value()
+                  ? "No windows detected."
+                  : "No eligible windows detected. Show all windows includes "
+                    "hidden and untitled windows.";
   } else {
     message = tasks_.size() == 1 ? "1 window detected."
                                  : std::to_string(tasks_.size()) + " windows detected.";
@@ -454,11 +458,14 @@ void TasksWindow::update_detail() {
   const auto *task = selected();
   if (selection_error_row_ && task && list_->value() != *selection_error_row_)
     clear_selection_error();
-  content_->set_detail(task ? task_detail_text(*task) : "Select a task to see its executable path.");
+  content_->set_detail(task ? task_detail_text(*task)
+                            : "Select a task to see its executable path.");
   refit_frame();
 }
 
-void TasksWindow::on_refresh(Fl_Widget *, void *data) { static_cast<TasksWindow *>(data)->refresh(); }
+void TasksWindow::on_refresh(Fl_Widget *, void *data) {
+  static_cast<TasksWindow *>(data)->refresh();
+}
 
 void TasksWindow::on_select(Fl_Widget *, void *data) {
   auto &self = *static_cast<TasksWindow *>(data);
@@ -478,7 +485,9 @@ void TasksWindow::on_calibrate(Fl_Widget *, void *data) {
   static_cast<TasksWindow *>(data)->activate_selected(TaskRequest::calibrate);
 }
 
-void TasksWindow::on_pick(Fl_Widget *, void *data) { static_cast<TasksWindow *>(data)->begin_pick(); }
+void TasksWindow::on_pick(Fl_Widget *, void *data) {
+  static_cast<TasksWindow *>(data)->begin_pick();
+}
 void TasksWindow::on_close(Fl_Widget *, void *data) { static_cast<TasksWindow *>(data)->hide(); }
 
 void TasksWindow::activate_selected(const TaskRequest action) {
@@ -489,8 +498,7 @@ void TasksWindow::activate_selected(const TaskRequest action) {
     return;
   }
   const TaskCandidate task = *selection; // the action may refresh the list
-  if (selection_error_row_ && list_->value() != *selection_error_row_)
-    clear_selection_error();
+  if (selection_error_row_ && list_->value() != *selection_error_row_) clear_selection_error();
   run_action(action, task);
 }
 
@@ -520,10 +528,10 @@ void TasksWindow::begin_pick() {
   // Pick never arms without it.
   const auto owner = std::bit_cast<std::uintptr_t>(fl_xid(actions_.pick_owner));
   auto lost = [this] { cancel_pick(); };
-  auto watch = actions_.watch_capture
-                   ? actions_.watch_capture(owner, std::move(lost))
-                   : watch_pick_capture(owner, {Fl::add_timeout, Fl::remove_timeout},
-                                        std::move(lost));
+  auto watch =
+      actions_.watch_capture
+          ? actions_.watch_capture(owner, std::move(lost))
+          : watch_pick_capture(owner, {Fl::add_timeout, Fl::remove_timeout}, std::move(lost));
   const auto refuse = [&](const StatusKind kind, const std::string &reason) {
     if (previous_grab && previous_grab->shown()) {
       Fl::first_window(previous_grab);
@@ -595,18 +603,25 @@ void TasksWindow::finish_pick() {
   end_pick(false);
   const auto task = task_under_cursor();
   const auto game = actions_.game_match ? actions_.game_match() : std::nullopt;
-  const auto outcome = decide_pick(task, current_process_id(), request,
-                                   game && game->global, game && task && task_matches(*task, *game));
+  const auto outcome = decide_pick(task, current_process_id(), request, game && game->global,
+                                   game && task && task_matches(*task, *game));
   switch (outcome) {
   case PickOutcome::ineligible:
     if (actions_.report) actions_.report(StatusKind::failure, "No eligible window was picked.");
     break;
   case PickOutcome::mismatch:
-    if (actions_.report) actions_.report(StatusKind::failure, "The picked window does not match this profile.");
+    if (actions_.report)
+      actions_.report(StatusKind::failure, "The picked window does not match this profile.");
     break;
-  case PickOutcome::use: run_action(TaskRequest::none, *task); break;
-  case PickOutcome::position: run_action(TaskRequest::position, *task); break;
-  case PickOutcome::calibrate: run_action(TaskRequest::calibrate, *task); break;
+  case PickOutcome::use:
+    run_action(TaskRequest::none, *task);
+    break;
+  case PickOutcome::position:
+    run_action(TaskRequest::position, *task);
+    break;
+  case PickOutcome::calibrate:
+    run_action(TaskRequest::calibrate, *task);
+    break;
   }
 }
 

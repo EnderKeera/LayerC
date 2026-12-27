@@ -14,13 +14,23 @@ class PassiveInputSource;
 
 // The one authority for passive input preference: an opted-in evdev source
 // precedes XI2, and XI2 is the fallback whenever evdev cannot serve.
-[[nodiscard]] std::vector<PassiveInputSource *> select_input_sources(
-    PassiveInputSource *evdev, PassiveInputSource *xi2, bool prefer_evdev);
+[[nodiscard]] std::vector<PassiveInputSource *>
+select_input_sources(PassiveInputSource *evdev, PassiveInputSource *xi2, bool prefer_evdev);
 
 enum class ProviderId : std::uint8_t {
-  x11_ewmh, x11_randr, x11_xi2, x11_shape, x11_composite,
-  wlr_foreign_toplevel, wayland_output, wlr_layer_shell,
-  kwin_dbus, gnome_shell, portal_screencast, evdev, none,
+  x11_ewmh,
+  x11_randr,
+  x11_xi2,
+  x11_shape,
+  x11_composite,
+  wlr_foreign_toplevel,
+  wayland_output,
+  wlr_layer_shell,
+  kwin_dbus,
+  gnome_shell,
+  portal_screencast,
+  evdev,
+  none,
 };
 
 [[nodiscard]] std::string_view provider_name(ProviderId provider) noexcept;
@@ -47,7 +57,10 @@ struct RouteSlot {
 };
 
 enum class SessionNoneRows : std::uint8_t {
-  not_applicable, forced_x11_not_built, forced_x11_unavailable, native,
+  not_applicable,
+  forced_x11_not_built,
+  forced_x11_unavailable,
+  native,
 };
 
 struct RouteDegradation {
@@ -76,7 +89,6 @@ struct ProviderSet {
   PassiveInputSource *evdev{}; // set only when the user opted in
 };
 
-[[nodiscard]] DisplayRoute bind_display_route(const RoutePlan &plan,
-                                               const ProviderSet &providers);
+[[nodiscard]] DisplayRoute bind_display_route(const RoutePlan &plan, const ProviderSet &providers);
 
 } // namespace layerc::daemon

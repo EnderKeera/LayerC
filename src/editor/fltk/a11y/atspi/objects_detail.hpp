@@ -30,11 +30,9 @@ inline constexpr const char *kCacheFieldsText = kCacheFields.data();
 // The node a request names, or nothing with a D-Bus error set.
 [[nodiscard]] const Node *node_at(const ObjectSource &source, const char *path,
                                   sd_bus_error *error);
-[[nodiscard]] const Node *node_of_request(const ObjectSource &source,
-                                          sd_bus_message *message,
+[[nodiscard]] const Node *node_of_request(const ObjectSource &source, sd_bus_message *message,
                                           sd_bus_error *error);
-[[nodiscard]] std::int32_t index_in_parent(const ObjectSource &source,
-                                           const Node &node);
+[[nodiscard]] std::int32_t index_in_parent(const ObjectSource &source, const Node &node);
 [[nodiscard]] std::string locale_name();
 
 // Sends a finished reply; the vtable handlers' shared return convention.
@@ -48,8 +46,7 @@ int reply_double(sd_bus_message *message, double value);
 
 // The live target a published node names, for the action layer. Nothing when
 // the adaptor has no tree or the target left it since the snapshot.
-[[nodiscard]] std::optional<Target> target_of(const ObjectSource &source,
-                                              const Node &node);
+[[nodiscard]] std::optional<Target> target_of(const ObjectSource &source, const Node &node);
 // Whether the node's published interface list names this interface, including
 // the radio-group Selection derivation.
 [[nodiscard]] bool exposes(const ObjectSource &source, const Node &node,
@@ -67,8 +64,8 @@ struct Point {
 
 // A rect in the node's own space, expressed in the client's coordinate type.
 // Return empty bounds if the requested origin is unavailable.
-[[nodiscard]] Bounds to_coordinate(const ObjectSource &source, const Node &node,
-                                   Bounds bounds, std::uint32_t coordinate);
+[[nodiscard]] Bounds to_coordinate(const ObjectSource &source, const Node &node, Bounds bounds,
+                                   std::uint32_t coordinate);
 // Convert once per lookup, never across independent top-level surfaces.
 [[nodiscard]] std::optional<Point> model_point(const ObjectSource &source, const Node &node,
                                                Point point, std::uint32_t coordinate);
@@ -76,38 +73,37 @@ struct Point {
 // The shared fallback lookup: a registered interface answers only for paths
 // whose node exists and exposes it, so a client never sees an interface the
 // cache did not announce for that node.
-int interface_find(const char *wanted, sd_bus *bus, const char *path,
-                   const char *interface, void *data, void **found,
-                   sd_bus_error *error);
+int interface_find(const char *wanted, sd_bus *bus, const char *path, const char *interface,
+                   void *data, void **found, sd_bus_error *error);
 
 // One interface's table and fallback lookup, each defined beside its handlers.
-int accessible_find(sd_bus *bus, const char *path, const char *interface,
-                    void *data, void **found, sd_bus_error *error);
+int accessible_find(sd_bus *bus, const char *path, const char *interface, void *data, void **found,
+                    sd_bus_error *error);
 [[nodiscard]] const sd_bus_vtable *accessible_vtable();
-int application_find(sd_bus *bus, const char *path, const char *interface,
-                     void *data, void **found, sd_bus_error *error);
+int application_find(sd_bus *bus, const char *path, const char *interface, void *data, void **found,
+                     sd_bus_error *error);
 [[nodiscard]] const sd_bus_vtable *application_vtable();
-int cache_find(sd_bus *bus, const char *path, const char *interface, void *data,
-               void **found, sd_bus_error *error);
+int cache_find(sd_bus *bus, const char *path, const char *interface, void *data, void **found,
+               sd_bus_error *error);
 [[nodiscard]] const sd_bus_vtable *cache_vtable();
 
-int component_find(sd_bus *bus, const char *path, const char *interface,
-                   void *data, void **found, sd_bus_error *error);
+int component_find(sd_bus *bus, const char *path, const char *interface, void *data, void **found,
+                   sd_bus_error *error);
 [[nodiscard]] const sd_bus_vtable *component_vtable();
-int action_find(sd_bus *bus, const char *path, const char *interface,
-                void *data, void **found, sd_bus_error *error);
+int action_find(sd_bus *bus, const char *path, const char *interface, void *data, void **found,
+                sd_bus_error *error);
 [[nodiscard]] const sd_bus_vtable *action_vtable();
-int text_find(sd_bus *bus, const char *path, const char *interface, void *data,
-              void **found, sd_bus_error *error);
+int text_find(sd_bus *bus, const char *path, const char *interface, void *data, void **found,
+              sd_bus_error *error);
 [[nodiscard]] const sd_bus_vtable *text_vtable();
-int editable_find(sd_bus *bus, const char *path, const char *interface,
-                  void *data, void **found, sd_bus_error *error);
+int editable_find(sd_bus *bus, const char *path, const char *interface, void *data, void **found,
+                  sd_bus_error *error);
 [[nodiscard]] const sd_bus_vtable *editable_vtable();
-int value_find(sd_bus *bus, const char *path, const char *interface, void *data,
-               void **found, sd_bus_error *error);
+int value_find(sd_bus *bus, const char *path, const char *interface, void *data, void **found,
+               sd_bus_error *error);
 [[nodiscard]] const sd_bus_vtable *value_vtable();
-int selection_find(sd_bus *bus, const char *path, const char *interface,
-                   void *data, void **found, sd_bus_error *error);
+int selection_find(sd_bus *bus, const char *path, const char *interface, void *data, void **found,
+                   sd_bus_error *error);
 [[nodiscard]] const sd_bus_vtable *selection_vtable();
 
 } // namespace layerc::editor::a11y::atspi::detail

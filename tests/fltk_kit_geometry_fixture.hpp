@@ -9,7 +9,7 @@ namespace {
 namespace kit = layerc::editor::kit;
 using kit::Metric;
 using layerc::test::expect;
-}
+} // namespace
 #include "accessible_widgets.hpp"
 #include "appearance_window.hpp"
 #include "binding_capture.hpp"
@@ -56,7 +56,9 @@ using layerc::test::expect;
 #include <string_view>
 #include <utility>
 
-namespace layerc::test { void press_dialog_key(Fl_Window &, int); }
+namespace layerc::test {
+void press_dialog_key(Fl_Window &, int);
+}
 
 namespace {
 namespace editor = layerc::editor;
@@ -76,8 +78,8 @@ inline Edges edges(const Fl_Widget &widget) {
 }
 
 inline bool contains(Edges parent, Edges child) {
-  return parent.left <= child.left && parent.top <= child.top &&
-         child.right <= parent.right && child.bottom <= parent.bottom;
+  return parent.left <= child.left && parent.top <= child.top && child.right <= parent.right &&
+         child.bottom <= parent.bottom;
 }
 
 inline bool intersects(Edges a, Edges b) {
@@ -85,8 +87,9 @@ inline bool intersects(Edges a, Edges b) {
 }
 
 inline std::string name(const Fl_Widget &widget) {
-  return widget.label() ? widget.label() :
-      "(" + std::to_string(widget.x()) + ", " + std::to_string(widget.y()) + ")";
+  return widget.label()
+             ? widget.label()
+             : "(" + std::to_string(widget.x()) + ", " + std::to_string(widget.y()) + ")";
 }
 
 inline std::optional<Metric> control_metric(const Fl_Widget &widget) {
@@ -114,8 +117,8 @@ inline int inspect(Fl_Group &parent, const std::string &surface) {
     const auto &child = *parent.child(i);
     if (!child.visible_r()) continue;
     const auto metric = control_metric(child);
-    if (const auto *caption = dynamic_cast<const kit::RowLabel *>(
-            editor::accessibility::accessible_label(child));
+    if (const auto *caption =
+            dynamic_cast<const kit::RowLabel *>(editor::accessibility::accessible_label(child));
         caption && caption->visible_r() && caption->y() + caption->h() <= child.y())
       expect(child.y() - (caption->y() + caption->h()) == kit::metric(Metric::gap_dialog) / 2,
              surface + ": " + name(child) + ": the caption box above does not touch the control");
@@ -128,8 +131,8 @@ inline int inspect(Fl_Group &parent, const std::string &surface) {
       if (metric) {
         ++count;
         const int height = kit::metric(*metric);
-        expect(child.h() == height, here + ": height " + std::to_string(child.h()) +
-            ", expected " + std::to_string(height));
+        expect(child.h() == height, here + ": height " + std::to_string(child.h()) + ", expected " +
+                                        std::to_string(height));
       }
       // A scroll viewport clips its content; the content can extend past it.
       if (!dynamic_cast<const Fl_Scroll *>(&parent))
@@ -137,11 +140,11 @@ inline int inspect(Fl_Group &parent, const std::string &surface) {
       for (int j = i + 1; j < parent.children(); ++j) {
         const auto &sibling = *parent.child(j);
         if (sibling.visible_r() && is_control(sibling))
-          expect(!intersects(edges(child), edges(sibling)), here + ": clears sibling " + name(sibling));
+          expect(!intersects(edges(child), edges(sibling)),
+                 here + ": clears sibling " + name(sibling));
       }
     }
-    if (auto *group = dynamic_cast<Fl_Group *>(parent.child(i));
-        group && !metric)
+    if (auto *group = dynamic_cast<Fl_Group *>(parent.child(i)); group && !metric)
       count += inspect(*group, surface);
   }
   return count;
@@ -195,7 +198,7 @@ private:
 };
 
 template <typename Open>
- void inspect_modal(std::string title, Open open) {
+void inspect_modal(std::string title, Open open) {
   ModalProbe probe(title, [&](Fl_Window &window) { inspect_surface(window, title); });
   open();
 }
@@ -213,7 +216,8 @@ inline core::GameProfile write_fixture() {
   return profile;
 }
 
-template<class Widget> Widget *control(Fl_Group &group, const char *label = nullptr) {
+template <class Widget>
+Widget *control(Fl_Group &group, const char *label = nullptr) {
   for (int i = 0; i < group.children(); ++i) {
     auto *child = group.child(i);
     if (auto *widget = dynamic_cast<Widget *>(child); widget && (!label || name(*widget) == label))
@@ -229,7 +233,8 @@ inline void close_by_key(Fl_Window &window, Fl_Widget *focus, int key) {
   Fl::focus(focus);
   const auto original = window.callback();
   // An unwired Esc would call the window's default callback and also hide it.
-  window.callback([](Fl_Widget *, void *) { expect(false, "key fell back to the window callback"); });
+  window.callback(
+      [](Fl_Widget *, void *) { expect(false, "key fell back to the window callback"); });
   layerc::test::press_dialog_key(window, key);
   window.callback(original);
   expect(!window.shown(), name(window) + ": the button action hid the dialog");

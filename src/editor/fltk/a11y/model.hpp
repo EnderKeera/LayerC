@@ -14,10 +14,32 @@ using NodeId = std::uint64_t;
 inline constexpr NodeId no_node = 0;
 
 enum class Role {
-  application, window, dialog, button, check_box, radio_button, text_field,
-  number_field, drop_down, list, list_row, menu_bar, menu, menu_item,
-  check_menu_item, radio_menu_item, tab_list, tab, scroll_bar, slider, scroll_pane,
-  canvas, label, status, image, group
+  application,
+  window,
+  dialog,
+  button,
+  check_box,
+  radio_button,
+  text_field,
+  number_field,
+  drop_down,
+  list,
+  list_row,
+  menu_bar,
+  menu,
+  menu_item,
+  check_menu_item,
+  radio_menu_item,
+  tab_list,
+  tab,
+  scroll_bar,
+  slider,
+  scroll_pane,
+  canvas,
+  label,
+  status,
+  image,
+  group
 };
 
 struct Bounds {
@@ -120,13 +142,22 @@ public:
   [[nodiscard]] std::optional<TextField> read_text(NodeId id, TextDetail detail) const;
   [[nodiscard]] bool is_radio_group(NodeId id) const;
   void clear();
+
 private:
   mutable std::mutex mutex_;
   Snapshot snapshot_;
 };
 
 enum class ActionKind {
-  focus, invoke, set_value, select_text, set_number, toggle, expand, collapse, scroll
+  focus,
+  invoke,
+  set_value,
+  select_text,
+  set_number,
+  toggle,
+  expand,
+  collapse,
+  scroll
 };
 struct Action {
   NodeId node{};

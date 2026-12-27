@@ -22,8 +22,8 @@ public:
   DaemonStartup(std::function<bool()> start, std::function<bool()> answered,
                 const SteadyTimeout::Now now = &SteadyTimeout::Clock::now,
                 const SteadyTimeout::Scheduler scheduler = {steady_wake_add, steady_wake_remove})
-      : start_(std::move(start)), answered_(std::move(answered)),
-        now_(now), timer_([this] { check(); }, now, scheduler) {}
+      : start_(std::move(start)), answered_(std::move(answered)), now_(now),
+        timer_([this] { check(); }, now, scheduler) {}
 
   void begin() {
     if (answered_() || !start_()) return;

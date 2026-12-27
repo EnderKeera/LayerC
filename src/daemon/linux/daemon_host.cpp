@@ -56,17 +56,15 @@ constexpr std::size_t max_status_diagnostic_bytes = 512;
 std::string status_detail(const std::string_view detail) {
   if (detail.size() <= max_status_diagnostic_bytes) return std::string(detail);
   std::size_t length = max_status_diagnostic_bytes - 3;
-  while (length > 0 &&
-         (static_cast<unsigned char>(detail[length]) & 0xC0U) == 0x80U)
-    --length;
+  while (length > 0 && (static_cast<unsigned char>(detail[length]) & 0xC0U) == 0x80U) --length;
   return std::string(detail.substr(0, length)) + "...";
 }
 
 void resolve_availability(LinuxStatusSnapshot &linux,
                           const layerc::runtime::CapabilityDemand &demand,
                           const AvailabilityGate &gate) {
-  const auto status = std::ranges::find(linux.capabilities, gate.capability,
-                                        &CapabilityStatus::capability);
+  const auto status =
+      std::ranges::find(linux.capabilities, gate.capability, &CapabilityStatus::capability);
   if (status == linux.capabilities.end()) return;
   status->diagnostics.clear();
   for (const auto &detail : gate.session_errors) {
@@ -76,8 +74,7 @@ void resolve_availability(LinuxStatusSnapshot &linux,
     }
     status->diagnostics.push_back(status_detail(detail));
   }
-  const auto set = [&](const CapabilityAvailability availability,
-                       const std::string_view reason) {
+  const auto set = [&](const CapabilityAvailability availability, const std::string_view reason) {
     status->availability = availability;
     status->reasons = {std::string(reason)};
   };
@@ -106,19 +103,16 @@ void resolve_availability(LinuxStatusSnapshot &linux,
 
 } // namespace
 
-void derive_capability_status(
-    LinuxStatusSnapshot &linux,
-    const layerc::runtime::CapabilityDemand &demand,
-    const CapabilityReasons unavailable) {
+void derive_capability_status(LinuxStatusSnapshot &linux,
+                              const layerc::runtime::CapabilityDemand &demand,
+                              const CapabilityReasons unavailable) {
   using layerc::runtime::Capability;
   resolve_availability(linux, demand,
                        {.capability = Capability::input,
-                        .platform_available = linux.x11.xi2.available ||
-                                              unavailable.native_input,
+                        .platform_available = linux.x11.xi2.available || unavailable.native_input,
                         .session_errors = unavailable.input,
                         .session_reason = "no_matching_device",
-                        .secondary_available = linux.x11.ewmh ||
-                                               unavailable.native_input,
+                        .secondary_available = linux.x11.ewmh || unavailable.native_input,
                         .secondary_reason = "extension_missing",
                         .platform_first = true});
   resolve_availability(linux, demand,
@@ -129,16 +123,15 @@ void derive_capability_status(
                         .secondary_available = true,
                         .secondary_reason = "extension_missing",
                         .platform_first = true});
-  resolve_availability(linux, demand,
-                       {.capability = Capability::overlay,
-                        .platform_available = linux.x11.shape.available ||
-                                              unavailable.native_overlay,
-                        .session_errors = unavailable.overlay,
-                        .session_reason = "session_error",
-                        .secondary_available = linux.x11.randr.available ||
-                                               unavailable.native_overlay,
-                        .secondary_reason = "extension_missing",
-                        .platform_first = true});
+  resolve_availability(
+      linux, demand,
+      {.capability = Capability::overlay,
+       .platform_available = linux.x11.shape.available || unavailable.native_overlay,
+       .session_errors = unavailable.overlay,
+       .session_reason = "session_error",
+       .secondary_available = linux.x11.randr.available || unavailable.native_overlay,
+       .secondary_reason = "extension_missing",
+       .platform_first = true});
   resolve_availability(linux, demand,
                        {.capability = Capability::visual,
                         .platform_available = true,
@@ -172,8 +165,7 @@ void read_proc_status(layerc::runtime::ProcessDiagnostics &process) {
     };
     if (const auto rss = kib("VmRSS:")) process.working_set_bytes = *rss;
     if (const auto anon = kib("RssAnon:")) process.private_bytes = *anon;
-    if (line.starts_with("Threads:"))
-      std::istringstream(line.substr(8)) >> process.threads;
+    if (line.starts_with("Threads:")) std::istringstream(line.substr(8)) >> process.threads;
   }
 }
 
@@ -184,8 +176,8 @@ layerc::runtime::ProcessDiagnostics process_diagnostics() {
   process.pid = static_cast<std::uint32_t>(::getpid());
   read_proc_status(process);
   std::error_code error;
-  for (std::filesystem::directory_iterator it("/proc/self/fd", error), end;
-       !error && it != end; it.increment(error))
+  for (std::filesystem::directory_iterator it("/proc/self/fd", error), end; !error && it != end;
+       it.increment(error))
     ++process.handles;
   // The iterator's own descriptor is counted while it is open.
   if (process.handles > 0) --process.handles;
@@ -218,10 +210,8 @@ std::string status_payload_json(const layerc::runtime::DaemonKernel &kernel,
   return layerc::runtime::serialize_linux_status_json(diagnostics, linux);
 }
 
-std::vector<layerc::platform::StoredProfile>
-load_profiles(std::string &warning) {
-  auto scan = layerc::platform::scan_profile_directory(
-      layerc::platform::profile_directory());
+std::vector<layerc::platform::StoredProfile> load_profiles(std::string &warning) {
+  auto scan = layerc::platform::scan_profile_directory(layerc::platform::profile_directory());
   warning = scan.warning_text();
   if (!scan.error.empty()) {
     if (!warning.empty()) warning += "; ";
@@ -232,12 +222,11 @@ load_profiles(std::string &warning) {
   return std::move(scan.profiles);
 }
 
-ControlReply handle_control_request(
-    const std::string_view request_json,
-    const layerc::runtime::DaemonKernel &kernel,
-    const LinuxStatusSnapshot &linux,
-    const TraceControlHandler &trace,
-    const DraftControlHandler &draft) {
+ControlReply handle_control_request(const std::string_view request_json,
+                                    const layerc::runtime::DaemonKernel &kernel,
+                                    const LinuxStatusSnapshot &linux,
+                                    const TraceControlHandler &trace,
+                                    const DraftControlHandler &draft) {
   const auto command = layerc::platform::parse_control_request_envelope(request_json);
   if (!command.has_value())
     return {.response = layerc::platform::encode_control_response(
@@ -258,33 +247,35 @@ ControlReply handle_control_request(
                              ? layerc::core::parse_trace_control_request(*command->payload)
                              : std::nullopt;
     if (!request)
-      return {.response = layerc::platform::encode_control_response(
-                  false, layerc::core::trace_control_failure(
-                             layerc::core::TraceControlError::invalid_request)
-                             .message,
-                  {}, "invalid-request")};
+      return {
+          .response = layerc::platform::encode_control_response(
+              false,
+              layerc::core::trace_control_failure(layerc::core::TraceControlError::invalid_request)
+                  .message,
+              {}, "invalid-request")};
     if (!trace)
       return {.response = layerc::platform::encode_control_response(
                   false, "automation trace unavailable", {}, "unavailable")};
     const auto result = trace(*request);
     if (const auto *failure = std::get_if<layerc::core::TraceControlFailure>(&result))
-      return {.response = layerc::platform::encode_control_response(
-                  false, failure->message, {},
-                  layerc::core::enum_wire_name(layerc::core::trace_control_error_wire,
-                                               failure->code)
-                      .value_or(""))};
-    return {.response = layerc::platform::encode_control_response(true, {},
-        layerc::core::serialize_trace_control_reply(std::get<layerc::core::TraceControlReply>(result)))};
+      return {
+          .response = layerc::platform::encode_control_response(
+              false, failure->message, {},
+              layerc::core::enum_wire_name(layerc::core::trace_control_error_wire, failure->code)
+                  .value_or(""))};
+    return {.response = layerc::platform::encode_control_response(
+                true, {},
+                layerc::core::serialize_trace_control_reply(
+                    std::get<layerc::core::TraceControlReply>(result)))};
   }
   case layerc::platform::ControlCommand::draft: {
-    const auto request = command->payload
-                             ? layerc::core::parse_live_draft_request(*command->payload)
-                             : std::nullopt;
+    const auto request =
+        command->payload ? layerc::core::parse_live_draft_request(*command->payload) : std::nullopt;
     if (!request)
       return {.response = layerc::platform::encode_control_response(
-                  false, layerc::core::live_draft_failure(
-                             layerc::core::LiveDraftError::invalid_request)
-                             .message,
+                  false,
+                  layerc::core::live_draft_failure(layerc::core::LiveDraftError::invalid_request)
+                      .message,
                   {}, "invalid-request")};
     if (!draft)
       return {.response = layerc::platform::encode_control_response(
@@ -293,15 +284,16 @@ ControlReply handle_control_request(
     if (const auto *failure = std::get_if<layerc::core::LiveDraftFailure>(&result))
       return {.response = layerc::platform::encode_control_response(
                   false, failure->message, {},
-                  layerc::core::enum_wire_name(layerc::core::live_draft_error_wire,
-                                               failure->code)
+                  layerc::core::enum_wire_name(layerc::core::live_draft_error_wire, failure->code)
                       .value_or(""))};
-    return {.response = layerc::platform::encode_control_response(true, {},
-        layerc::core::serialize_live_draft_reply(std::get<layerc::core::LiveDraftReply>(result)))};
+    return {.response = layerc::platform::encode_control_response(
+                true, {},
+                layerc::core::serialize_live_draft_reply(
+                    std::get<layerc::core::LiveDraftReply>(result)))};
   }
   }
-  return {.response = layerc::platform::encode_control_response(
-              false, "invalid control command", {})};
+  return {.response =
+              layerc::platform::encode_control_response(false, "invalid control command", {})};
 }
 
 bool ControlService::start(std::string &error, std::string &warning) {
@@ -315,12 +307,11 @@ void ControlService::attach(layerc::platform::EventLoop &loop) noexcept {
   loop.register_fd(listener_.fd());
 }
 
-ControlOutcome ControlService::service(
-    layerc::platform::EventLoop &loop, std::vector<int> ready,
-    const layerc::runtime::DaemonKernel &kernel,
-    const LinuxStatusSnapshot &linux,
-    const TraceControlHandler &trace,
-    const DraftControlHandler &draft) {
+ControlOutcome ControlService::service(layerc::platform::EventLoop &loop, std::vector<int> ready,
+                                       const layerc::runtime::DaemonKernel &kernel,
+                                       const LinuxStatusSnapshot &linux,
+                                       const TraceControlHandler &trace,
+                                       const DraftControlHandler &draft) {
   ControlOutcome outcome;
   const auto now = layerc::core::MonotonicClock::now();
   expire_clients(loop, now);
@@ -333,8 +324,7 @@ ControlOutcome ControlService::service(
           (void)::close(client.fd);
           outcome.diagnostic = "control client limit reached";
         } else {
-          clients_.try_emplace(client.fd).first->second.expires_at =
-              now + control_client_timeout;
+          clients_.try_emplace(client.fd).first->second.expires_at = now + control_client_timeout;
           loop.register_fd(client.fd);
         }
       }
@@ -353,18 +343,16 @@ ControlOutcome ControlService::service(
       continue;
     }
     if (received < 0) {
-      if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
-        drop(loop, fd);
+      if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) drop(loop, fd);
       continue;
     }
     auto &client = found->second;
     client.expires_at = now + control_client_timeout;
-    client.framer.feed(layerc::core::text_bytes(std::string_view{
-        chunk.data(), static_cast<std::size_t>(received)}));
+    client.framer.feed(layerc::core::text_bytes(
+        std::string_view{chunk.data(), static_cast<std::size_t>(received)}));
     const auto request = client.framer.next_frame();
     if (!request.has_value()) {
-      if (client.framer.fault() != layerc::core::FrameDecoder::Fault::none)
-        drop(loop, fd);
+      if (client.framer.fault() != layerc::core::FrameDecoder::Fault::none) drop(loop, fd);
       continue; // partial frame
     }
     const auto reply = handle_control_request(*request, kernel, linux, trace, draft);
@@ -374,43 +362,38 @@ ControlOutcome ControlService::service(
       continue;
     }
     client.response.resize(layerc::core::frame_header_bytes);
-    layerc::core::append_frame_header(
-        reinterpret_cast<std::byte *>(client.response.data()),
-        static_cast<std::uint32_t>(reply.response.size()));
+    layerc::core::append_frame_header(reinterpret_cast<std::byte *>(client.response.data()),
+                                      static_cast<std::uint32_t>(reply.response.size()));
     client.response += reply.response;
     client.framer.clear(); // release buffered bytes; the fd now polls only POLLOUT
     client.expires_at = now + control_client_timeout;
     loop.register_fd(fd, POLLOUT);
     outcome.stop_requested = outcome.stop_requested || reply.stop_requested;
-    outcome.reload_requested =
-        outcome.reload_requested || reply.reload_requested;
+    outcome.reload_requested = outcome.reload_requested || reply.reload_requested;
     flush_response(loop, fd, client, outcome);
   }
   return outcome;
 }
 
-void ControlService::flush_response(layerc::platform::EventLoop &loop,
-                                    const int fd, Client &client,
+void ControlService::flush_response(layerc::platform::EventLoop &loop, const int fd, Client &client,
                                     ControlOutcome &outcome) {
   // One bounded write per wake. Never wait on a slow reader in this callback;
   // the shared poll loop carries writable readiness and the absolute expiry.
   constexpr std::size_t write_budget = 64U * 1024U;
   const auto bytes = std::min(write_budget, client.response.size() - client.sent);
-  const auto sent = ::send(fd, client.response.data() + client.sent, bytes,
-                           MSG_NOSIGNAL | MSG_DONTWAIT);
+  const auto sent =
+      ::send(fd, client.response.data() + client.sent, bytes, MSG_NOSIGNAL | MSG_DONTWAIT);
   if (sent > 0) {
     client.sent += static_cast<std::size_t>(sent);
     if (client.sent == client.response.size()) drop(loop, fd);
-  } else if (sent == 0 || (errno != EAGAIN && errno != EWOULDBLOCK &&
-                           errno != EINTR)) {
+  } else if (sent == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
     outcome.diagnostic = "control response write failed";
     drop(loop, fd);
   }
 }
 
-void ControlService::expire_clients(
-    layerc::platform::EventLoop &loop,
-    const layerc::core::TimePoint now) noexcept {
+void ControlService::expire_clients(layerc::platform::EventLoop &loop,
+                                    const layerc::core::TimePoint now) noexcept {
   for (auto client = clients_.begin(); client != clients_.end();) {
     if (client->second.expires_at > now) {
       ++client;
@@ -423,12 +406,11 @@ void ControlService::expire_clients(
   }
 }
 
-std::optional<layerc::core::TimePoint>
-ControlService::next_deadline() const noexcept {
+std::optional<layerc::core::TimePoint> ControlService::next_deadline() const noexcept {
   if (clients_.empty()) return std::nullopt;
-  return std::ranges::min_element(clients_, {}, [](const auto &entry) {
-           return entry.second.expires_at;
-         })->second.expires_at;
+  return std::ranges::min_element(clients_, {},
+                                  [](const auto &entry) { return entry.second.expires_at; })
+      ->second.expires_at;
 }
 
 void ControlService::shutdown(layerc::platform::EventLoop &loop) noexcept {
@@ -440,8 +422,7 @@ void ControlService::shutdown(layerc::platform::EventLoop &loop) noexcept {
   loop.unregister_fd(listener_.fd());
 }
 
-void ControlService::drop(layerc::platform::EventLoop &loop,
-                          const int fd) noexcept {
+void ControlService::drop(layerc::platform::EventLoop &loop, const int fd) noexcept {
   clients_.erase(fd);
   loop.unregister_fd(fd);
   (void)::close(fd);

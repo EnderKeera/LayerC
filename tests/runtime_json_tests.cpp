@@ -21,19 +21,16 @@
 namespace layerc::test {
 void test_sha256_helpers() {
   const auto digest = [](const std::string_view value) {
-    return layerc::core::sha256(std::span(
-        reinterpret_cast<const std::byte *>(value.data()), value.size()));
+    return layerc::core::sha256(
+        std::span(reinterpret_cast<const std::byte *>(value.data()), value.size()));
   };
-  expect(digest({}) ==
-             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  expect(digest({}) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
          "SHA-256 should match the standard empty-input vector");
-  expect(digest("abc") ==
-             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  expect(digest("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
          "SHA-256 should match the standard abc vector");
   const std::string exact_block(64, 'a');
-  expect(digest(exact_block) ==
-              "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb",
-          "SHA-256 should clear the padding block after exactly 64 input bytes");
+  expect(digest(exact_block) == "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb",
+         "SHA-256 should clear the padding block after exactly 64 input bytes");
   // Independent .NET SHA256 known answers for padding/block boundaries.
   const std::pair<std::size_t, std::string_view> boundaries[]{
       {55, "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"},
@@ -48,12 +45,10 @@ void test_sha256_helpers() {
   constexpr std::string_view multi_block =
       "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmn"
       "hijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu";
-  expect(digest(multi_block) ==
-             "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1",
+  expect(digest(multi_block) == "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1",
          "SHA-256 should match the standard multi-block vector");
   const auto empty_bytes = layerc::core::sha256(std::span<const std::byte>{});
-  expect(empty_bytes == digest({}),
-         "the byte-span overload should handle an empty span safely");
+  expect(empty_bytes == digest({}), "the byte-span overload should handle an empty span safely");
   const auto valid_digest = digest("abc");
   expect(layerc::core::is_lowercase_sha256(valid_digest) &&
              !layerc::core::is_lowercase_sha256(std::string(64, 'A')) &&
@@ -66,24 +61,20 @@ void test_runtime_instance_tracking() {
   RuntimeInstanceTracker tracker;
   const RuntimeInstanceKey first{.profile_key = "game-profile", .window = {101}};
   const RuntimeInstanceKey second{.profile_key = "game-profile", .window = {202}};
-  const RuntimeInstanceKey same_window_other_profile{
-      .profile_key = "game-profile-copy", .window = {202}};
+  const RuntimeInstanceKey same_window_other_profile{.profile_key = "game-profile-copy",
+                                                     .window = {202}};
 
-  const auto added =
-      tracker.reconcile({first, second, same_window_other_profile});
-  expect(added.added.size() == 3 && added.removed.empty() &&
-             tracker.size() == 3,
+  const auto added = tracker.reconcile({first, second, same_window_other_profile});
+  expect(added.added.size() == 3 && added.removed.empty() && tracker.size() == 3,
          "matching profiles and windows should create independent runtime instances");
   const auto foreground_second = tracker.foreground({202});
   expect(foreground_second.size() == 2 &&
              std::all_of(foreground_second.begin(), foreground_second.end(),
-                         [](const RuntimeInstanceKey &key) {
-                           return key.window == WindowId{202};
-                         }),
+                         [](const RuntimeInstanceKey &key) { return key.window == WindowId{202}; }),
          "foreground input should route to every profile matching the foreground window");
 
-  const std::vector<CooldownDefinition> cooldowns{{.id = "dash", .name = "Dash",
-                                                    .duration = std::chrono::seconds(5)}};
+  const std::vector<CooldownDefinition> cooldowns{
+      {.id = "dash", .name = "Dash", .duration = std::chrono::seconds(5)}};
   CooldownEngine first_engine(cooldowns);
   CooldownEngine second_engine(cooldowns);
   expect(first_engine.trigger("dash", TimePoint{}),
@@ -91,29 +82,26 @@ void test_runtime_instance_tracking() {
   expect(second_engine.trigger("dash", TimePoint{} + std::chrono::seconds(2)),
          "second instance should accept a separate later trigger");
   expect(first_engine.remaining("dash", TimePoint{} + std::chrono::seconds(2)) ==
-             std::chrono::seconds(3) &&
+                 std::chrono::seconds(3) &&
              second_engine.remaining("dash", TimePoint{} + std::chrono::seconds(2)) ==
                  std::chrono::seconds(5),
          "two matching instances should retain separate cooldown timelines");
 
   const auto removed = tracker.reconcile({second, same_window_other_profile});
-  expect(removed.removed.size() == 1 && removed.removed.front() == first &&
-             tracker.size() == 2 && tracker.foreground({101}).empty(),
+  expect(removed.removed.size() == 1 && removed.removed.front() == first && tracker.size() == 2 &&
+             tracker.foreground({101}).empty(),
          "closing or minimizing a matched window should retire its runtime instance");
 
   const auto launcher_exit = tracker.reconcile({});
   expect(launcher_exit.removed.size() == 2 && tracker.size() == 0,
          "a launcher transition with no matching windows should retire all instances");
-  const RuntimeInstanceKey restarted{.profile_key = "game-profile",
-                                     .window = {303}};
+  const RuntimeInstanceKey restarted{.profile_key = "game-profile", .window = {303}};
   const auto game_restart = tracker.reconcile({restarted});
   expect(game_restart.added == std::vector<RuntimeInstanceKey>{restarted} &&
-             tracker.foreground({303}) ==
-                 std::vector<RuntimeInstanceKey>{restarted},
+             tracker.foreground({303}) == std::vector<RuntimeInstanceKey>{restarted},
          "a restarted game process should create a fresh routable instance");
   RuntimeInstanceTracker daemon_restart;
-  expect(daemon_restart.reconcile({restarted}).added ==
-             std::vector<RuntimeInstanceKey>{restarted},
+  expect(daemon_restart.reconcile({restarted}).added == std::vector<RuntimeInstanceKey>{restarted},
          "a daemon restart should reconstruct instances from current matches");
 }
 void test_json_unicode_and_errors() {
@@ -123,38 +111,33 @@ void test_json_unicode_and_errors() {
         R"json({"escaped":"quote\" slash\\ backspace\b formfeed\f newline\n return\r tab\t control\u0001 UTF-8 é","nested":[[],{"items":[-0,1.2000e+1,9007199254740993]}],"empty":{}})json");
     const auto *value = std::get_if<Value>(&parsed);
     if (!expect(value != nullptr, "bounded-emission fixture parses")) return;
-    const Value rich_value(Value::Array{
-        *value, Value(nullptr), Value(false), Value(true),
-        Value(std::numeric_limits<std::int64_t>::min()), Value(0.125)});
+    const Value rich_value(Value::Array{*value, Value(nullptr), Value(false), Value(true),
+                                        Value(std::numeric_limits<std::int64_t>::min()),
+                                        Value(0.125)});
     for (const unsigned indent : {0U, 2U}) {
       std::string expected = "prefix";
       append_value(expected, rich_value, indent);
       std::string exact = "prefix";
-      expect(append_value_bounded(exact, rich_value, expected.size(), indent) &&
-                 exact == expected,
+      expect(append_value_bounded(exact, rich_value, expected.size(), indent) && exact == expected,
              "bounded JSON emission accepts the exact byte boundary");
       std::string short_output = "prefix";
-      expect(!append_value_bounded(short_output, rich_value, expected.size() - 1U,
-                                   indent) &&
+      expect(!append_value_bounded(short_output, rich_value, expected.size() - 1U, indent) &&
                  short_output == "prefix",
              "bounded JSON emission refuses one byte short without mutation");
     }
     std::string oversized_prefix = "prefix";
-    expect(!append_value_bounded(oversized_prefix, *value,
-                                 oversized_prefix.size() - 1U) &&
+    expect(!append_value_bounded(oversized_prefix, *value, oversized_prefix.size() - 1U) &&
                oversized_prefix == "prefix",
            "bounded JSON emission refuses a prefix already over budget");
     std::string deep_indent = "prefix";
     const Value nested(Value::Array{Value(nullptr)});
-    expect(!append_value_bounded(deep_indent, nested, 64,
-                                 std::numeric_limits<unsigned>::max()) &&
+    expect(!append_value_bounded(deep_indent, nested, 64, std::numeric_limits<unsigned>::max()) &&
                deep_indent == "prefix",
            "bounded JSON preflight rejects huge indentation without allocation");
     std::string non_finite = "prefix";
     bool non_finite_rejected = false;
     try {
-      (void)append_value_bounded(
-          non_finite, Value(std::numeric_limits<double>::infinity()), 64);
+      (void)append_value_bounded(non_finite, Value(std::numeric_limits<double>::infinity()), 64);
     } catch (const std::invalid_argument &) {
       non_finite_rejected = true;
     }
@@ -190,11 +173,13 @@ void test_json_unicode_and_errors() {
     const auto *original_nested = original.find("nested");
     const auto *copied_nested = copied.find("nested");
     if (!expect(original_nested != nullptr && copied_nested != nullptr,
-                "copied JSON retains nested array access")) return;
+                "copied JSON retains nested array access"))
+      return;
     const auto *original_text = original_nested->as_array().front().find("text");
     const auto *copied_text = copied_nested->as_array().front().find("text");
     if (!expect(original_text != nullptr && copied_text != nullptr,
-                "copied JSON retains nested string access")) return;
+                "copied JSON retains nested string access"))
+      return;
     expect(&original.as_object() == &copied.as_object() &&
                &original_nested->as_array() == &copied_nested->as_array() &&
                &original_text->as_string() == &copied_text->as_string(),
@@ -202,19 +187,15 @@ void test_json_unicode_and_errors() {
 
     const auto independently_parsed = parse(payload);
     const auto *independent_value = std::get_if<Value>(&independently_parsed);
-    if (!expect(independent_value != nullptr,
-                "independently parsed JSON fixture parses")) return;
-    expect(original == *independent_value,
-           "independently parsed JSON compares by value");
+    if (!expect(independent_value != nullptr, "independently parsed JSON fixture parses")) return;
+    expect(original == *independent_value, "independently parsed JSON compares by value");
     auto replacement_object = copied.as_object();
-    replacement_object["nested"] = Value(Value::Array{
-        Value(Value::Object{{"text", Value(std::string("replacement"))}})});
+    replacement_object["nested"] =
+        Value(Value::Array{Value(Value::Object{{"text", Value(std::string("replacement"))}})});
     copied = Value(std::move(replacement_object));
     const auto *replaced_nested = copied.find("nested");
-    if (!expect(replaced_nested != nullptr,
-                "the replaced copy retains its nested array")) return;
-    const auto *replaced_text =
-        replaced_nested->as_array().front().find("text");
+    if (!expect(replaced_nested != nullptr, "the replaced copy retains its nested array")) return;
+    const auto *replaced_text = replaced_nested->as_array().front().find("text");
     expect(replaced_text != nullptr && replaced_text->as_string() == "replacement" &&
                original == *independent_value && original_text->as_string() == "shared",
            "replacing a nested value in a copy leaves the original tree unchanged");
@@ -226,16 +207,14 @@ void test_json_unicode_and_errors() {
     expect(moved == original && move_source.is_null() && moved_from_json == "null",
            "move construction resets the source to safely serializable null");
     move_source = Value(std::string("reassigned"));
-    expect(move_source.as_string() == "reassigned",
-           "a moved-from value can be reassigned");
+    expect(move_source.as_string() == "reassigned", "a moved-from value can be reassigned");
 
     Value assignment_source = original;
     Value assigned(false);
     assigned = std::move(assignment_source);
     std::string assignment_source_json;
     append_value(assignment_source_json, assignment_source);
-    expect(assigned == original && assignment_source.is_null() &&
-               assignment_source_json == "null",
+    expect(assigned == original && assignment_source.is_null() && assignment_source_json == "null",
            "move assignment resets the source to safely serializable null");
 
     Value self_move = original;
@@ -256,52 +235,45 @@ void test_json_unicode_and_errors() {
                array_root_json == R"json("retained")json",
            "copy assignment retains an exclusively owned array descendant string");
 
-    Value object_root(Value::Object{{"items", Value(Value::Array{
-        Value(std::int64_t{7})})}});
+    Value object_root(Value::Object{{"items", Value(Value::Array{Value(std::int64_t{7})})}});
     object_root = *object_root.find("items");
     std::string object_root_json;
     append_value(object_root_json, object_root);
     expect(object_root.is_array() && object_root.as_array().size() == 1 &&
-               object_root.as_array().front().as_integer() == 7 &&
-               object_root_json == "[7]",
+               object_root.as_array().front().as_integer() == 7 && object_root_json == "[7]",
            "copy assignment retains an exclusively owned object descendant array");
 
     auto number_result = parse(R"json({"n":1.50})json");
     if (const auto *number_value = std::get_if<Value>(&number_result)) {
-        Value number_root = *number_value;
-        number_root = *number_root.find("n");
-        std::string number_root_json;
-        append_value(number_root_json, number_root);
-        expect(number_root.number_source() == "1.50" &&
-                   number_root_json == "1.50",
-               "copy assignment retains parsed-number descendant spelling");
+      Value number_root = *number_value;
+      number_root = *number_root.find("n");
+      std::string number_root_json;
+      append_value(number_root_json, number_root);
+      expect(number_root.number_source() == "1.50" && number_root_json == "1.50",
+             "copy assignment retains parsed-number descendant spelling");
     } else {
-        expect(false, "parsed-number descendant fixture parses");
+      expect(false, "parsed-number descendant fixture parses");
     }
 
     Value shared_array_root(Value::Array{Value(std::string("retained"))});
     Value shared_array_keep = shared_array_root;
-    const Value expected_array_tree(
-        Value::Array{Value(std::string("retained"))});
+    const Value expected_array_tree(Value::Array{Value(std::string("retained"))});
     shared_array_root = shared_array_root.as_array().front();
     std::string shared_array_root_json;
     append_value(shared_array_root_json, shared_array_root);
-    expect(shared_array_keep == expected_array_tree &&
-               shared_array_root.is_string() &&
+    expect(shared_array_keep == expected_array_tree && shared_array_root.is_string() &&
                shared_array_root.as_string() == "retained" &&
                shared_array_root_json == R"json("retained")json",
            "copy assignment preserves a retained array owner and descendant");
 
-    Value shared_object_root(Value::Object{{"items", Value(Value::Array{
-        Value(std::int64_t{7})})}});
+    Value shared_object_root(Value::Object{{"items", Value(Value::Array{Value(std::int64_t{7})})}});
     Value shared_object_keep = shared_object_root;
-    const Value expected_object_tree(Value::Object{{"items", Value(Value::Array{
-        Value(std::int64_t{7})})}});
+    const Value expected_object_tree(
+        Value::Object{{"items", Value(Value::Array{Value(std::int64_t{7})})}});
     shared_object_root = *shared_object_root.find("items");
     std::string shared_object_root_json;
     append_value(shared_object_root_json, shared_object_root);
-    expect(shared_object_keep == expected_object_tree &&
-               shared_object_root.is_array() &&
+    expect(shared_object_keep == expected_object_tree && shared_object_root.is_array() &&
                shared_object_root.as_array().size() == 1 &&
                shared_object_root.as_array().front().as_integer() == 7 &&
                shared_object_root_json == "[7]",
@@ -321,8 +293,7 @@ void test_json_unicode_and_errors() {
            "numeric equality retains the original lexical spelling");
     std::string emitted;
     append_value(emitted, original);
-    expect(emitted == payload,
-           "compact JSON emission preserves exact numeric token spellings");
+    expect(emitted == payload, "compact JSON emission preserves exact numeric token spellings");
   }
 
   const std::string source = R"({"n":9223372036854775807,"a":[true,null,"x\\ny"],"empty":{}})";
@@ -336,17 +307,14 @@ void test_json_unicode_and_errors() {
   using namespace layerc::core::json;
 
   auto result = parse(R"json({"name":"Layer\u0043","value":1.5})json");
-  expect(std::holds_alternative<Value>(result),
-         "valid unicode JSON should parse");
+  expect(std::holds_alternative<Value>(result), "valid unicode JSON should parse");
   if (const auto *value = std::get_if<Value>(&result)) {
-    expect(value->find("name") != nullptr &&
-               value->find("name")->as_string() == "LayerC",
+    expect(value->find("name") != nullptr && value->find("name")->as_string() == "LayerC",
            "unicode escape should decode to UTF-8");
   }
 
   result = parse("[1,]");
-  expect(std::holds_alternative<ParseError>(result),
-         "trailing array comma should fail");
+  expect(std::holds_alternative<ParseError>(result), "trailing array comma should fail");
   const auto leading_zero = parse(R"({"value":01})");
   const auto *leading_zero_error = std::get_if<ParseError>(&leading_zero);
   expect(leading_zero_error != nullptr && leading_zero_error->offset == 10,
@@ -364,12 +332,10 @@ void test_json_unicode_and_errors() {
   append_quoted(quoted_special, special);
   const auto formatted_result = parse(formatted);
   const auto *formatted_value = std::get_if<Value>(&formatted_result);
-  expect(formatted_value != nullptr &&
-             formatted_value->find("text") != nullptr &&
+  expect(formatted_value != nullptr && formatted_value->find("text") != nullptr &&
              formatted_value->find("text")->as_string() == special &&
-             quoted_special == formatted.substr(
-                                   std::string_view("{\"text\":").size(),
-                                   quoted_special.size()),
+             quoted_special ==
+                 formatted.substr(std::string_view("{\"text\":").size(), quoted_special.size()),
          "shared JSON formatting should escape strings and preserve UTF-8");
 
   const auto written = [](const double value) {
@@ -406,8 +372,7 @@ void test_json_unicode_and_errors() {
   bool nested_rejected = false;
   try {
     append_value(nested_non_finite,
-                 Value(Value::Array{Value(1.0),
-                                    Value(std::numeric_limits<double>::infinity())}));
+                 Value(Value::Array{Value(1.0), Value(std::numeric_limits<double>::infinity())}));
   } catch (const std::invalid_argument &) {
     nested_rejected = true;
   }
@@ -418,17 +383,14 @@ void test_json_unicode_and_errors() {
   // double mantissa round-trip exactly instead of silently rounding.
   const auto exact = parse(R"json({"big":9007199254740993,"neg":-42,"real":1.5})json");
   const auto *exact_value = std::get_if<Value>(&exact);
-  expect(exact_value != nullptr && exact_value->find("big")->is_integer() &&
-             exact_value->find("big")->as_integer() ==
-                 std::int64_t{9'007'199'254'740'993} &&
-             exact_value->find("neg")->is_integer() &&
-             exact_value->find("neg")->as_integer() == -42 &&
-             exact_value->find("real")->is_number() &&
-             !exact_value->find("real")->is_integer() &&
-             exact_value->find("real")->as_number() == 1.5 &&
-             exact_value->find("big")->is_number() &&
-             exact_value->find("big")->as_number() == 9'007'199'254'740'993.0,
-         "integral JSON should parse to exact int64 storage usable as number");
+  expect(
+      exact_value != nullptr && exact_value->find("big")->is_integer() &&
+          exact_value->find("big")->as_integer() == std::int64_t{9'007'199'254'740'993} &&
+          exact_value->find("neg")->is_integer() && exact_value->find("neg")->as_integer() == -42 &&
+          exact_value->find("real")->is_number() && !exact_value->find("real")->is_integer() &&
+          exact_value->find("real")->as_number() == 1.5 && exact_value->find("big")->is_number() &&
+          exact_value->find("big")->as_number() == 9'007'199'254'740'993.0,
+      "integral JSON should parse to exact int64 storage usable as number");
 }
 
 void test_json_field_reader() {
@@ -442,9 +404,8 @@ void test_json_field_reader() {
   expect(reader.string(root, "missing", "$", text, Required::no, EmptyString::reject) &&
              text == "default" &&
              reader.string(root, "empty", "$", text, Required::yes, EmptyString::allow) &&
-             text.empty() &&
-             reader.boolean(root, "enabled", "$", enabled, Required::yes) && enabled &&
-             reader.integer(root, "missing", "$", 0, 10, Required::no, 3) == 3 &&
+             text.empty() && reader.boolean(root, "enabled", "$", enabled, Required::yes) &&
+             enabled && reader.integer(root, "missing", "$", 0, 10, Required::no, 3) == 3 &&
              reader.color(root, "color", "$", Required::yes) == 0xAB09FFU,
          "explicit optional and empty policies preserve defaults and shared color syntax");
   expect(reader.integer(root, "integer", "$", 0, INT64_MAX, Required::yes) == INT64_MAX &&
@@ -455,8 +416,8 @@ void test_json_field_reader() {
     expect(!operation(invalid), "invalid field must fail validation");
     const auto first = invalid.error().describe();
     invalid.fail("$.later", "must not replace the first error");
-    expect(invalid.error().path == "$.nested." + std::string(key) &&
-               !first.empty() && invalid.error().describe() == first,
+    expect(invalid.error().path == "$.nested." + std::string(key) && !first.empty() &&
+               invalid.error().describe() == first,
            "field failures retain the first complete nested path");
   };
   failure("empty", [&](Reader &r) {
@@ -476,9 +437,8 @@ void test_json_field_reader() {
     return r.integer(root, "real", "$.nested", 0, 2, Required::yes, 0,
                      IntegerEncoding::integer_token);
   });
-  failure("badColor", [&](Reader &r) {
-    return r.color(root, "badColor", "$.nested", Required::yes);
-  });
+  failure("badColor",
+          [&](Reader &r) { return r.color(root, "badColor", "$.nested", Required::yes); });
   failure("negative", [&](Reader &r) {
     return r.unsigned_integer(root, "negative", "$.nested", UINT64_MAX, Required::yes);
   });
@@ -539,9 +499,9 @@ void test_json_malformed_corpus() {
     const auto result = parse_profile_json(candidate);
     if (const auto *profile = std::get_if<GameProfile>(&result)) {
       ++survived_as_valid;
-      expect(std::holds_alternative<GameProfile>(
-                 parse_profile_json(serialize_profile_json(*profile))),
-             "valid corpus survivors should remain serializable");
+      expect(
+          std::holds_alternative<GameProfile>(parse_profile_json(serialize_profile_json(*profile))),
+          "valid corpus survivors should remain serializable");
     } else {
       ++rejected;
     }

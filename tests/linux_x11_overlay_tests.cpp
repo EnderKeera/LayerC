@@ -103,19 +103,18 @@ using layerc::test::skip_code;
 }
 
 void check_scale_rules(bool &passed) {
-  using layerc::test::expect;
   using layerc::platform::baseline_dpi;
   using layerc::platform::dpi_from_geometry;
   using layerc::platform::max_dpi;
   using layerc::platform::monitor_dpi_for_rect;
   using layerc::platform::scaled_pixels;
+  using layerc::test::expect;
 
   passed &= expect(dpi_from_geometry(1920, 1080, 0, 0) == baseline_dpi,
                    "unknown physical size falls back to the 96 dpi baseline");
-  passed &= expect(dpi_from_geometry(1920, 1080, 531, 299) == 92,
-                   "dpi is the mean of both axes");
-  passed &= expect(dpi_from_geometry(3840, 2160, 40, 25) == max_dpi,
-                   "absurd physical size is clamped");
+  passed &= expect(dpi_from_geometry(1920, 1080, 531, 299) == 92, "dpi is the mean of both axes");
+  passed &=
+      expect(dpi_from_geometry(3840, 2160, 40, 25) == max_dpi, "absurd physical size is clamped");
   passed &= expect(scaled_pixels(260, 96) == 260, "96 dpi is a no-op");
   passed &= expect(scaled_pixels(260, 192) == 520, "192 dpi doubles geometry");
   passed &= expect(scaled_pixels(34, 100) == 35, "scale rounds to nearest");
@@ -125,18 +124,17 @@ void check_scale_rules(bool &passed) {
                    "a rect on the left monitor uses its scale");
   passed &= expect(monitor_dpi_for_rect(scan, 2000, 100, 200, 100) == 192,
                    "a rect on the right monitor uses its scale");
-  passed &= expect(monitor_dpi_for_rect(scan, 1900, 100, 200, 100) == 192,
-                   "the largest overlap wins");
+  passed &=
+      expect(monitor_dpi_for_rect(scan, 1900, 100, 200, 100) == 192, "the largest overlap wins");
   passed &= expect(monitor_dpi_for_rect(scan, 9000, 9000, 10, 10) == 96,
                    "a rect on no monitor falls back to the primary");
-  passed &= expect(monitor_dpi_for_rect(X11MonitorScan{}, 0, 0, 10, 10) ==
-                       baseline_dpi,
+  passed &= expect(monitor_dpi_for_rect(X11MonitorScan{}, 0, 0, 10, 10) == baseline_dpi,
                    "an empty scan falls back to the baseline");
 }
 
 void check_geometry_rules(bool &passed) {
-  using layerc::test::expect;
   using layerc::platform::panel_rect;
+  using layerc::test::expect;
 
   const X11OverlayRect target{100, 100, 800, 600};
   const auto single = panel_rect(bar_frame(96, 1, target));
@@ -151,8 +149,7 @@ void check_geometry_rules(bool &passed) {
   const auto scaled = panel_rect(bar_frame(192, 2, target));
   passed &= expect(scaled.width == 544 && scaled.height == 172,
                    "192 dpi doubles the panel and its padding");
-  passed &= expect(scaled.x == 228 && scaled.y == 314,
-                   "the doubled panel stays centred");
+  passed &= expect(scaled.x == 228 && scaled.y == 314, "the doubled panel stays centred");
 
   X11OverlayFrame card{};
   card.target = target;
@@ -162,8 +159,7 @@ void check_geometry_rules(bool &passed) {
   card.panel.layout = layerc::core::PanelLayout::grid;
   card.panel.anchor_x = 0.5;
   card.panel.anchor_y = 0.5;
-  for (int index = 0; index < 4; ++index)
-    card.bars.push_back(X11OverlayBar{"Dash", 0.5, true});
+  for (int index = 0; index < 4; ++index) card.bars.push_back(X11OverlayBar{"Dash", 0.5, true});
   const auto grid = panel_rect(card);
   std::printf("card grid %dx%d\n", grid.width, grid.height);
   passed &= expect(grid.width == 174 && grid.height == 162,
@@ -173,16 +169,14 @@ void check_geometry_rules(bool &passed) {
   card.bars.resize(3);
   const auto column = panel_rect(card);
   std::printf("card column %dx%d\n", column.width, column.height);
-  passed &=
-      expect(column.width == 90 && column.height == 240,
-             "a column of three cards is one item wide and three items tall");
+  passed &= expect(column.width == 90 && column.height == 240,
+                   "a column of three cards is one item wide and three items tall");
 
   X11OverlayFrame anchored = bar_frame(96, 1, target);
   anchored.panel.anchor_x = 0.0;
   anchored.panel.anchor_y = 1.0;
   const auto corner = panel_rect(anchored);
-  passed &= expect(corner.x == -36 && corner.y == 677,
-                   "anchors offset the panel by half its size");
+  passed &= expect(corner.x == -36 && corner.y == 677, "anchors offset the panel by half its size");
 }
 
 void check_missing_shape_path(bool &passed) {
@@ -192,23 +186,20 @@ void check_missing_shape_path(bool &passed) {
   layerc::platform::X11Probe ready;
   ready.connected = true;
   ready.shape.present = true;
-  passed &= expect(overlay_unavailable(ready).empty(),
-                   "a Shape server can host an overlay");
+  passed &= expect(overlay_unavailable(ready).empty(), "a Shape server can host an overlay");
 
   layerc::platform::X11Probe no_shape = ready;
   no_shape.shape.present = false;
   const auto reasons = overlay_unavailable(no_shape);
   passed &= expect(reasons.size() == 1, "missing Shape disables the overlay");
-  if (!reasons.empty())
-    std::printf("overlay reason: %s\n", reasons.front().c_str());
+  if (!reasons.empty()) std::printf("overlay reason: %s\n", reasons.front().c_str());
 
   layerc::platform::X11Probe disconnected;
-  passed &= expect(!overlay_unavailable(disconnected).empty(),
-                   "no display disables the overlay");
+  passed &= expect(!overlay_unavailable(disconnected).empty(), "no display disables the overlay");
   X11Display display;
   layerc::daemon::X11OverlayBackend backend(display);
-  passed &= expect(backend.unavailable() == std::vector<std::string>{
-                       "overlay: no X display for the overlay service"},
+  passed &= expect(backend.unavailable() ==
+                       std::vector<std::string>{"overlay: no X display for the overlay service"},
                    "an invalid display preserves the overlay service reason");
   passed &= expect(!backend.show("missing", bar_frame(96, 1, {0, 0, 400, 300})) &&
                        backend.windows().empty(),
@@ -223,8 +214,7 @@ void check_missing_shape_path(bool &passed) {
   return json;
 }
 
-[[nodiscard]] layerc::core::AutomationProfile
-overlay_automation(std::string profile_id) {
+[[nodiscard]] layerc::core::AutomationProfile overlay_automation(std::string profile_id) {
   using layerc::core::AutomationActionKind;
   using layerc::core::AutomationEventKind;
 
@@ -284,8 +274,7 @@ overlay_automation(std::string profile_id) {
   layerc::core::AutomationDefinition automation;
   automation.id = "overlay";
   automation.name = "Overlay";
-  automation.rules = {pressed, released, show_pressed, show_released,
-                      text_pressed, text_released};
+  automation.rules = {pressed, released, show_pressed, show_released, text_pressed, text_released};
 
   layerc::core::AutomationProfile profile;
   profile.profile_id = std::move(profile_id);
@@ -309,8 +298,7 @@ overlay_automation(std::string profile_id) {
   color.green = static_cast<unsigned short>(((rgb >> 8U) & 0xFFU) * 257);
   color.blue = static_cast<unsigned short>((rgb & 0xFFU) * 257);
   color.flags = DoRed | DoGreen | DoBlue;
-  if (XAllocColor(raw, DefaultColormap(raw, DefaultScreen(raw)), &color) == 0)
-    return 0;
+  if (XAllocColor(raw, DefaultColormap(raw, DefaultScreen(raw)), &color) == 0) return 0;
   return color.pixel;
 }
 
@@ -332,20 +320,17 @@ int run_linux_x11_overlay_tests() {
   }
   const bool shape_present = display->probe().shape.present;
   passed &= expect(display->probe().randr.present, "RandR present");
-  passed &=
-      expect(overlay_unavailable(display->probe()).empty() == shape_present,
-             "the live probe agrees with the Shape requirement");
+  passed &= expect(overlay_unavailable(display->probe()).empty() == shape_present,
+                   "the live probe agrees with the Shape requirement");
   if (!shape_present) {
     // The server is the one environment that can prove the disable path.
     layerc::daemon::OverlayService disabled;
     layerc::daemon::X11OverlayBackend disabled_backend(*display);
     disabled.use_backend(&disabled_backend);
     std::string create_error;
-    auto window =
-        layerc::platform::X11OverlayWindow::create(*display, create_error);
+    auto window = layerc::platform::X11OverlayWindow::create(*display, create_error);
     passed &= expect(!window.has_value(), "no overlay window without Shape");
-    passed &= expect(disabled.unavailable() ==
-                         overlay_unavailable(display->probe()),
+    passed &= expect(disabled.unavailable() == overlay_unavailable(display->probe()),
                      "the service publishes the Shape reason");
     return passed ? 0 : 1;
   }
@@ -356,41 +341,35 @@ int run_linux_x11_overlay_tests() {
   passed &= expect(monitors.warning.empty(), "the monitor scan has no warning");
   passed &= expect(!monitors.monitors.empty(), "at least one monitor");
   for (const auto &monitor : monitors.monitors)
-    std::printf("monitor %s %dx%d+%d+%d dpi=%d primary=%d\n",
-                monitor.name.c_str(), monitor.width, monitor.height, monitor.x,
-                monitor.y, monitor.dpi, monitor.primary ? 1 : 0);
+    std::printf("monitor %s %dx%d+%d+%d dpi=%d primary=%d\n", monitor.name.c_str(), monitor.width,
+                monitor.height, monitor.x, monitor.y, monitor.dpi, monitor.primary ? 1 : 0);
   if (!monitors.monitors.empty()) {
     const auto &first = monitors.monitors.front();
-    passed &= expect(first.width > 0 && first.height > 0,
-                     "the monitor has a usable geometry");
-    passed &= expect(first.dpi >= layerc::platform::min_dpi &&
-                         first.dpi <= layerc::platform::max_dpi,
-                     "the derived dpi stays inside the clamp");
+    passed &= expect(first.width > 0 && first.height > 0, "the monitor has a usable geometry");
+    passed &=
+        expect(first.dpi >= layerc::platform::min_dpi && first.dpi <= layerc::platform::max_dpi,
+               "the derived dpi stays inside the clamp");
   }
 
   // --- fixture window the profile matches --------------------------------
   auto *raw = reinterpret_cast<Display *>(display->raw());
   const ::Window root = DefaultRootWindow(raw);
-  const ::Window fixture =
-      XCreateSimpleWindow(raw, root, 40, 60, 400, 300, 0, 0, 0);
+  const ::Window fixture = XCreateSimpleWindow(raw, root, 40, 60, 400, 300, 0, 0, 0);
   XMapWindow(raw, fixture);
   const char title[] = "Overlay Fixture";
   const Atom utf8 = XInternAtom(raw, "UTF8_STRING", False);
   const unsigned long pid = static_cast<unsigned long>(::getpid());
-  XChangeProperty(raw, fixture, XInternAtom(raw, "_NET_WM_NAME", False), utf8,
-                  8, PropModeReplace,
+  XChangeProperty(raw, fixture, XInternAtom(raw, "_NET_WM_NAME", False), utf8, 8, PropModeReplace,
                   reinterpret_cast<const unsigned char *>(title),
                   static_cast<int>(std::strlen(title)));
-  XChangeProperty(raw, fixture, XInternAtom(raw, "_NET_WM_PID", False),
-                  XA_CARDINAL, 32, PropModeReplace,
-                  reinterpret_cast<const unsigned char *>(&pid), 1);
-  XChangeProperty(raw, root, XInternAtom(raw, "_NET_ACTIVE_WINDOW", False),
-                  XA_WINDOW, 32, PropModeReplace,
-                  reinterpret_cast<const unsigned char *>(&fixture), 1);
+  XChangeProperty(raw, fixture, XInternAtom(raw, "_NET_WM_PID", False), XA_CARDINAL, 32,
+                  PropModeReplace, reinterpret_cast<const unsigned char *>(&pid), 1);
+  XChangeProperty(raw, root, XInternAtom(raw, "_NET_ACTIVE_WINDOW", False), XA_WINDOW, 32,
+                  PropModeReplace, reinterpret_cast<const unsigned char *>(&fixture), 1);
   XSync(raw, False);
 
-  const auto parsed = layerc::core::parse_profile_json(
-      fixture_profile(basename_of(self_executable())));
+  const auto parsed =
+      layerc::core::parse_profile_json(fixture_profile(basename_of(self_executable())));
   const auto *profile = std::get_if<GameProfile>(&parsed);
   if (profile == nullptr)
     std::fprintf(stderr, "profile error: %s: %s\n",
@@ -410,8 +389,7 @@ int run_linux_x11_overlay_tests() {
   overlay.use_backend(&overlay_backend);
   const X11WindowScan scan = provider.windows();
   layerc::test::TempDirectory temp{"layerc-x11-overlay"};
-  const StoredProfile profiles[] = {
-      {.path = temp.path() / "profile.json", .profile = *profile}};
+  const StoredProfile profiles[] = {{.path = temp.path() / "profile.json", .profile = *profile}};
   input_sessions.configure(profiles);
   input_sessions.refresh(scan);
   passed &= expect(input_sessions.session_count() == 1, "the fixture window matches");
@@ -420,36 +398,31 @@ int run_linux_x11_overlay_tests() {
   background_scan.active.reset();
   for (auto &snapshot : background_scan.windows) snapshot.active = false;
   input_sessions.refresh(background_scan);
-  passed &= expect(input_sessions.session_count() == 1 &&
-                       !input_sessions.sessions().front().active,
+  passed &= expect(input_sessions.session_count() == 1 && !input_sessions.sessions().front().active,
                    "a background profile keeps an inactive session");
   overlay.refresh(input_sessions.sessions(), background_scan, monitors);
-  passed &= expect(overlay.resources().objects == 0,
-                   "an inactive session creates no overlay target");
+  passed &=
+      expect(overlay.resources().objects == 0, "an inactive session creates no overlay target");
 
   input_sessions.refresh(scan);
   overlay.refresh(input_sessions.sessions(), scan, monitors);
-  const auto demand = layerc::runtime::calculate_capability_demand(
-      input_sessions.session_requests(), false);
+  const auto demand =
+      layerc::runtime::calculate_capability_demand(input_sessions.session_requests(), false);
   passed &= expect(demand.required(layerc::runtime::Capability::overlay),
                    "an active session demands the overlay");
   layerc::runtime::RuntimeServiceRegistry services{};
   services[static_cast<std::size_t>(layerc::runtime::Capability::input)] = &input;
-  services[static_cast<std::size_t>(layerc::runtime::Capability::overlay)] =
-      &overlay;
+  services[static_cast<std::size_t>(layerc::runtime::Capability::overlay)] = &overlay;
   layerc::runtime::DaemonKernel kernel(services);
-  passed &= expect(kernel.reconcile(demand),
-                   "the kernel activates input and overlay together");
-  passed &= expect(kernel.services()
-                       .find(layerc::runtime::Capability::input) != nullptr,
+  passed &= expect(kernel.reconcile(demand), "the kernel activates input and overlay together");
+  passed &= expect(kernel.services().find(layerc::runtime::Capability::input) != nullptr,
                    "the input service survived the overlay activation");
   const auto now = layerc::core::MonotonicClock::now();
   for (auto &session : input_sessions.sessions())
     (void)session.automation.cooldowns().trigger("dash", now);
   overlay.render(input_sessions.sessions(), now);
   passed &= expect(overlay.window_count() == 1, "one panel -> one window");
-  passed &= expect(overlay.unavailable().empty(),
-                   "the overlay has no unavailability reason");
+  passed &= expect(overlay.unavailable().empty(), "the overlay has no unavailability reason");
   const auto windows = overlay_backend.windows();
   passed &= expect(windows.size() == 1, "the overlay publishes its windows");
   if (windows.empty()) return passed ? 0 : 1;
@@ -464,12 +437,10 @@ int run_linux_x11_overlay_tests() {
     const bool shape_present = probe.shape.present;
     probe.shape.present = false;
     const auto reconciled = degraded_overlay.reconcile(demand);
-    passed &= expect(reconciled.status ==
-                         layerc::runtime::ServiceReconcileStatus::degraded,
+    passed &= expect(reconciled.status == layerc::runtime::ServiceReconcileStatus::degraded,
                      "missing Shape degrades a demanded overlay service");
     degraded_overlay.render(input_sessions.sessions(), now);
-    passed &= expect(degraded_backend.windows().empty() &&
-                         degraded_overlay.window_count() == 0,
+    passed &= expect(degraded_backend.windows().empty() && degraded_overlay.window_count() == 0,
                      "a reconciled degraded overlay creates no X11 window");
     overlay.render(input_sessions.sessions(), now);
     passed &= expect(overlay.window_count() == 0,
@@ -482,18 +453,15 @@ int run_linux_x11_overlay_tests() {
   // --- click-through: the input region is empty --------------------------
   int count = -1;
   int order = -1;
-  XRectangle *rectangles =
-      XShapeGetRectangles(raw, overlay_window, ShapeInput, &count, &order);
+  XRectangle *rectangles = XShapeGetRectangles(raw, overlay_window, ShapeInput, &count, &order);
   if (rectangles != nullptr) XFree(rectangles);
   passed &= expect(count == 0, "the overlay's ShapeInput region is empty");
   const ::Window plain = XCreateSimpleWindow(raw, root, 0, 0, 8, 8, 0, 0, 0);
   int plain_count = -1;
   int plain_order = -1;
-  rectangles =
-      XShapeGetRectangles(raw, plain, ShapeInput, &plain_count, &plain_order);
+  rectangles = XShapeGetRectangles(raw, plain, ShapeInput, &plain_count, &plain_order);
   if (rectangles != nullptr) XFree(rectangles);
-  passed &= expect(plain_count != 0,
-                   "an unshaped window still takes input (query is live)");
+  passed &= expect(plain_count != 0, "an unshaped window still takes input (query is live)");
 
   // --- geometry + paint --------------------------------------------------
   overlay.render(input_sessions.sessions(), now);
@@ -502,18 +470,17 @@ int run_linux_x11_overlay_tests() {
 
   XWindowAttributes attributes{};
   XGetWindowAttributes(raw, overlay_window, &attributes);
-  const auto expected = panel_rect(bar_frame(
-      layerc::platform::monitor_dpi_for_rect(monitors, 40, 60, 400, 300), 1,
-      X11OverlayRect{40, 60, 400, 300}));
-  const bool geometry_matches =
-      attributes.x == expected.x && attributes.y == expected.y &&
-      attributes.width == expected.width &&
-      attributes.height == expected.height && attributes.override_redirect;
-  std::printf("overlay geometry %dx%d+%d+%d (expected %dx%d+%d+%d)\n",
-              attributes.width, attributes.height, attributes.x, attributes.y,
-              expected.width, expected.height, expected.x, expected.y);
-  passed &= expect(geometry_matches,
-                   "the server reports the panel rect, override-redirected");
+  const auto expected =
+      panel_rect(bar_frame(layerc::platform::monitor_dpi_for_rect(monitors, 40, 60, 400, 300), 1,
+                           X11OverlayRect{40, 60, 400, 300}));
+  const bool geometry_matches = attributes.x == expected.x && attributes.y == expected.y &&
+                                attributes.width == expected.width &&
+                                attributes.height == expected.height &&
+                                attributes.override_redirect;
+  std::printf("overlay geometry %dx%d+%d+%d (expected %dx%d+%d+%d)\n", attributes.width,
+              attributes.height, attributes.x, attributes.y, expected.width, expected.height,
+              expected.x, expected.y);
+  passed &= expect(geometry_matches, "the server reports the panel rect, override-redirected");
   passed &= expect(attributes.map_state == IsViewable, "the overlay is mapped");
 #if defined(LAYERC_TEST_XTEST)
   // XTest is linked only into this executable. The server routes a real
@@ -524,9 +491,8 @@ int run_linux_x11_overlay_tests() {
   int xtest_error_base{};
   int xtest_major{};
   int xtest_minor{};
-  const bool xtest = XTestQueryExtension(raw, &xtest_event_base,
-                                        &xtest_error_base, &xtest_major,
-                                        &xtest_minor) != False;
+  const bool xtest = XTestQueryExtension(raw, &xtest_event_base, &xtest_error_base, &xtest_major,
+                                         &xtest_minor) != False;
   passed &= expect(xtest, "the X server exposes test-only XTest input");
   if (xtest) {
     passed &= expect(XTestFakeMotionEvent(raw, -1, 240, 210, CurrentTime),
@@ -546,20 +512,17 @@ int run_linux_x11_overlay_tests() {
   overlay.render(input_sessions.sessions(), now + std::chrono::seconds{30});
   const unsigned long fill = alloc_pixel(raw, 0x50BAC8);
   const unsigned long background = alloc_pixel(raw, 0x272D35);
-  XImage *image = XGetImage(raw, overlay_window, 0, 0,
-                            static_cast<unsigned int>(expected.width),
-                            static_cast<unsigned int>(expected.height),
-                            AllPlanes, ZPixmap);
+  XImage *image = XGetImage(raw, overlay_window, 0, 0, static_cast<unsigned int>(expected.width),
+                            static_cast<unsigned int>(expected.height), AllPlanes, ZPixmap);
   passed &= expect(image != nullptr, "the overlay's pixels can be read back");
   if (image != nullptr) {
     const int middle = expected.height / 2;
     const auto left = XGetPixel(image, 8, middle);
     const auto right = XGetPixel(image, expected.width - 12, middle);
-    std::printf("pixels left=0x%lx right=0x%lx (fill=0x%lx bg=0x%lx)\n", left,
-                right, fill, background);
+    std::printf("pixels left=0x%lx right=0x%lx (fill=0x%lx bg=0x%lx)\n", left, right, fill,
+                background);
     passed &= expect(left == fill, "the running part of the bar is filled");
-    passed &= expect(right == background,
-                     "the elapsed part of the bar shows the track");
+    passed &= expect(right == background, "the elapsed part of the bar shows the track");
     XDestroyImage(image);
   }
 
@@ -569,8 +532,7 @@ int run_linux_x11_overlay_tests() {
   passed &= expect(!overlay.next_render_deadline(ready).has_value(),
                    "a hidden overlay disarms the repaint deadline");
   XGetWindowAttributes(raw, overlay_window, &attributes);
-  passed &= expect(attributes.map_state != IsViewable,
-                   "a ready bar panel is hidden");
+  passed &= expect(attributes.map_state != IsViewable, "a ready bar panel is hidden");
 
   // A true visibility override keeps a ready bar mapped. A text override
   // changes its painted label and clearing it restores the normal label.
@@ -578,51 +540,43 @@ int run_linux_x11_overlay_tests() {
   // start() reports whether session_started changed state; this fixture has
   // no session rule, so only the later input-driven overrides matter.
   (void)session.automation.start(
-      layerc::test::accept_automation(
-          overlay_automation(session.automation.profile().id),
-          session.automation.profile()),
+      layerc::test::accept_automation(overlay_automation(session.automation.profile().id),
+                                      session.automation.profile()),
       {}, ready);
-  const layerc::core::InputEvent show_press{
-      {layerc::core::InputDevice::keyboard, 70, 0}, true};
-  const layerc::core::InputEvent show_release{
-      {layerc::core::InputDevice::keyboard, 70, 0}, false};
-  const layerc::core::InputEvent text_press{
-      {layerc::core::InputDevice::keyboard, 71, 0}, true};
-  const layerc::core::InputEvent text_release{
-      {layerc::core::InputDevice::keyboard, 71, 0}, false};
+  const layerc::core::InputEvent show_press{{layerc::core::InputDevice::keyboard, 70, 0}, true};
+  const layerc::core::InputEvent show_release{{layerc::core::InputDevice::keyboard, 70, 0}, false};
+  const layerc::core::InputEvent text_press{{layerc::core::InputDevice::keyboard, 71, 0}, true};
+  const layerc::core::InputEvent text_release{{layerc::core::InputDevice::keyboard, 71, 0}, false};
   (void)session.feed(show_press, ready);
   overlay.render(input_sessions.sessions(), ready);
   XGetWindowAttributes(raw, overlay_window, &attributes);
-  passed &= expect(attributes.map_state == IsViewable &&
-                       !overlay.next_render_deadline(ready).has_value(),
-                   "true visibility override shows a static ready bar without polling");
-  XImage *normal_label = attributes.map_state == IsViewable
-                             ? XGetImage(raw, overlay_window, 0, 0,
-                                         static_cast<unsigned int>(expected.width),
-                                         static_cast<unsigned int>(expected.height),
-                                         AllPlanes, ZPixmap)
-                             : nullptr;
+  passed &=
+      expect(attributes.map_state == IsViewable && !overlay.next_render_deadline(ready).has_value(),
+             "true visibility override shows a static ready bar without polling");
+  XImage *normal_label =
+      attributes.map_state == IsViewable
+          ? XGetImage(raw, overlay_window, 0, 0, static_cast<unsigned int>(expected.width),
+                      static_cast<unsigned int>(expected.height), AllPlanes, ZPixmap)
+          : nullptr;
   (void)session.feed(text_press, ready);
   overlay.render(input_sessions.sessions(), ready);
   XGetWindowAttributes(raw, overlay_window, &attributes);
-  XImage *custom_label = attributes.map_state == IsViewable
-                             ? XGetImage(raw, overlay_window, 0, 0,
-                                         static_cast<unsigned int>(expected.width),
-                                         static_cast<unsigned int>(expected.height),
-                                         AllPlanes, ZPixmap)
-                             : nullptr;
+  XImage *custom_label =
+      attributes.map_state == IsViewable
+          ? XGetImage(raw, overlay_window, 0, 0, static_cast<unsigned int>(expected.width),
+                      static_cast<unsigned int>(expected.height), AllPlanes, ZPixmap)
+          : nullptr;
   passed &= expect(normal_label != nullptr && custom_label != nullptr &&
                        !same_pixels(normal_label, custom_label),
                    "the text override changes painted label pixels");
   (void)session.feed(text_release, ready);
   overlay.render(input_sessions.sessions(), ready);
   XGetWindowAttributes(raw, overlay_window, &attributes);
-  XImage *restored_label = attributes.map_state == IsViewable
-                               ? XGetImage(raw, overlay_window, 0, 0,
-                                           static_cast<unsigned int>(expected.width),
-                                           static_cast<unsigned int>(expected.height),
-                                           AllPlanes, ZPixmap)
-                               : nullptr;
+  XImage *restored_label =
+      attributes.map_state == IsViewable
+          ? XGetImage(raw, overlay_window, 0, 0, static_cast<unsigned int>(expected.width),
+                      static_cast<unsigned int>(expected.height), AllPlanes, ZPixmap)
+          : nullptr;
   passed &= expect(same_pixels(normal_label, restored_label),
                    "clearing text restores the cooldown label");
   if (normal_label != nullptr) XDestroyImage(normal_label);
@@ -639,20 +593,17 @@ int run_linux_x11_overlay_tests() {
   const auto running = ready + std::chrono::seconds{10};
   overlay.render(input_sessions.sessions(), running);
   XGetWindowAttributes(raw, overlay_window, &attributes);
-  passed &= expect(attributes.map_state == IsViewable,
-                   "a running cooldown shows the panel again");
+  passed &= expect(attributes.map_state == IsViewable, "a running cooldown shows the panel again");
 
   // Visibility automation hides the winning panel, then clearing the layer
   // rebuilds the frame from the profile's visible base state.
-  const layerc::core::InputEvent press_e{
-      {layerc::core::InputDevice::keyboard, 18, 0}, true};
-  const layerc::core::InputEvent release_e{
-      {layerc::core::InputDevice::keyboard, 18, 0}, false};
+  const layerc::core::InputEvent press_e{{layerc::core::InputDevice::keyboard, 18, 0}, true};
+  const layerc::core::InputEvent release_e{{layerc::core::InputDevice::keyboard, 18, 0}, false};
   (void)session.feed(press_e, running);
   overlay.render(input_sessions.sessions(), running);
   XGetWindowAttributes(raw, overlay_window, &attributes);
-  passed &= expect(attributes.map_state != IsViewable,
-                   "a visibility override hides the rendered panel");
+  passed &=
+      expect(attributes.map_state != IsViewable, "a visibility override hides the rendered panel");
 
   (void)session.feed(release_e, running);
   overlay.render(input_sessions.sessions(), running);
@@ -701,8 +652,7 @@ void update_failure_recovery() {
   const auto both_windows = backend.windows();
   ::Window faulted_window = 0;
   for (const auto window : both_windows)
-    if (window != healthy_windows.front())
-      faulted_window = static_cast<::Window>(window);
+    if (window != healthy_windows.front()) faulted_window = static_cast<::Window>(window);
   if (!expect(faulted_window != 0, "faulted window is distinguishable from healthy")) return;
   XDestroyWindow(display->raw(), faulted_window);
   XSync(display->raw(), False);
@@ -735,11 +685,11 @@ void multiple_update_failures() {
   enum class Resolution { recover, hide, remove };
   for (const bool empty_key : {false, true}) {
     const std::string first_key = empty_key ? "" : "fault-a";
-    for (const auto resolution : {Resolution::recover, Resolution::hide,
-                                  Resolution::remove}) {
+    for (const auto resolution : {Resolution::recover, Resolution::hide, Resolution::remove}) {
       layerc::daemon::X11OverlayBackend backend(*display);
       if (!expect(backend.show(first_key, frame) && backend.show("fault-b", frame),
-                  "fault isolation: create both owned overlay fixtures")) return;
+                  "fault isolation: create both owned overlay fixtures"))
+        return;
       const auto windows = backend.windows();
       if (!expect(windows.size() == 2, "fault isolation: two owned windows")) return;
       for (const auto window : windows)
@@ -794,17 +744,15 @@ void restack_notifications() {
     while (XPending(raw) > 0) {
       XEvent event{};
       XNextEvent(raw, &event);
-      if (event.type == ConfigureNotify && event.xconfigure.window == window)
-        ++count;
+      if (event.type == ConfigureNotify && event.xconfigure.window == window) ++count;
     }
     return count;
   };
   (void)configurations();
   XSetWindowAttributes attributes{};
   attributes.override_redirect = True;
-  const auto cover = XCreateWindow(raw, root, 0, 0, 400, 300, 0, CopyFromParent,
-                                   InputOutput, CopyFromParent, CWOverrideRedirect,
-                                   &attributes);
+  const auto cover = XCreateWindow(raw, root, 0, 0, 400, 300, 0, CopyFromParent, InputOutput,
+                                   CopyFromParent, CWOverrideRedirect, &attributes);
   XMapRaised(raw, cover);
   XSync(raw, False);
   (void)configurations();
@@ -822,30 +770,32 @@ void restack_notifications() {
 }
 
 int main() {
-  return layerc::test::run({
-      {"scale_rules", [] {
-         bool passed = true;
-         check_scale_rules(passed);
-       }},
-      {"geometry_rules", [] {
-         bool passed = true;
-         check_geometry_rules(passed);
-       }},
-      {"missing_shape_path", [] {
-         bool passed = true;
-         check_missing_shape_path(passed);
-       }},
-      {"restack_notifications", restack_notifications},
-      {"update_failure_recovery", update_failure_recovery},
-      {"typed_paint_contracts", linux_typed_paint_contracts},
-      {"typed_service_contracts", linux_typed_service_contracts},
-      {"typed_x11_pixels", linux_typed_x11_pixels},
-      {"multiple_update_failures", multiple_update_failures},
-      {"live_overlay", [] {
-         layerc::test::require_x11();
-         const int result = run_linux_x11_overlay_tests();
-         if (result == skip_code) layerc::test::skip();
-         layerc::test::expect(result == 0, "the X11 overlay program should succeed");
-       }}
-  });
+  return layerc::test::run({{"scale_rules",
+                             [] {
+                               bool passed = true;
+                               check_scale_rules(passed);
+                             }},
+                            {"geometry_rules",
+                             [] {
+                               bool passed = true;
+                               check_geometry_rules(passed);
+                             }},
+                            {"missing_shape_path",
+                             [] {
+                               bool passed = true;
+                               check_missing_shape_path(passed);
+                             }},
+                            {"restack_notifications", restack_notifications},
+                            {"update_failure_recovery", update_failure_recovery},
+                            {"typed_paint_contracts", linux_typed_paint_contracts},
+                            {"typed_service_contracts", linux_typed_service_contracts},
+                            {"typed_x11_pixels", linux_typed_x11_pixels},
+                            {"multiple_update_failures", multiple_update_failures},
+                            {"live_overlay", [] {
+                               layerc::test::require_x11();
+                               const int result = run_linux_x11_overlay_tests();
+                               if (result == skip_code) layerc::test::skip();
+                               layerc::test::expect(result == 0,
+                                                    "the X11 overlay program should succeed");
+                             }}});
 }

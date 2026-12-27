@@ -19,7 +19,8 @@ void linux_editor_calibration_layout_contracts() {
     auto *y = dynamic_cast<Fl_Input *>(control(modal, "Region Y (0–1)"));
     auto *width = dynamic_cast<Fl_Input *>(control(modal, "Region width"));
     auto *height = dynamic_cast<Fl_Input *>(control(modal, "Region height"));
-    auto *preview = dynamic_cast<editor::CalibrationPreview *>(control(modal, "Calibration preview"));
+    auto *preview =
+        dynamic_cast<editor::CalibrationPreview *>(control(modal, "Calibration preview"));
     if (!x || !y || !width || !height || !preview || !preview->selected) {
       expect(false, "the calibration modal owns the four region fields and the preview");
       modal.hide();
@@ -61,7 +62,8 @@ void linux_editor_calibration_layout_contracts() {
     expect(references->y() - references_label >=
                std::max(import->y() + import->h(), clear->y() + clear->h()) + 4,
            "the references label owns a row clear of the action buttons");
-    auto *outcome = dynamic_cast<Fl_Multiline_Output *>(control(modal, "Capture / live match status"));
+    auto *outcome =
+        dynamic_cast<Fl_Multiline_Output *>(control(modal, "Capture / live match status"));
     auto *semantics = dynamic_cast<Fl_Multiline_Output *>(control(modal, "Calibration semantics"));
     auto *tool = control(modal, "Preview tool");
     auto *notice = control(modal, "I acknowledge passive capture of the selected game window");
@@ -130,8 +132,7 @@ void linux_editor_calibration_layout_contracts() {
       expect(field->y() - label_height >= 4,
              "returning to the top preserves the complete first-row label");
     }
-    expect(target->x() >= 4,
-           "returning to the left preserves the form margin");
+    expect(target->x() >= 4, "returning to the left preserves the form margin");
     move_axis(scroll->hscrollbar, true);
     move_axis(scroll->scrollbar, true);
     for (const char *label : {"&Apply calibration", "&Cancel"}) {
@@ -141,9 +142,8 @@ void linux_editor_calibration_layout_contracts() {
         modal.hide();
         return;
       }
-      expect(button->visible_r() && button->x() >= 0 &&
-                 button->x() + button->w() <= modal.w() && button->y() >= 0 &&
-                 button->y() + button->h() <= modal.h(),
+      expect(button->visible_r() && button->x() >= 0 && button->x() + button->w() <= modal.w() &&
+                 button->y() >= 0 && button->y() + button->h() <= modal.h(),
              "the fixed footer keeps Apply and Cancel visible at the far scroll edge");
     }
     inspected = true;
@@ -169,7 +169,8 @@ void linux_editor_fixed_painters_in_real_tree() {
   auto *cooldowns = EditorAppTestAccess::cooldowns(app);
   auto *preview = EditorAppTestAccess::preview(app);
   auto *reason = EditorAppTestAccess::remove_cooldown_reason(app);
-  const auto contract = [](EditorRole role, FixedInk ink, PaintedPurpose purpose, bool dimmed = false) {
+  const auto contract = [](EditorRole role, FixedInk ink, PaintedPurpose purpose,
+                           bool dimmed = false) {
     return PaintedTextPair{role, TextInk::role_text, {role}, ink, purpose, dimmed};
   };
   const auto reason_pair =
@@ -177,18 +178,22 @@ void linux_editor_fixed_painters_in_real_tree() {
   const auto tree_contract = [&] {
     const auto pairs = painted_text_pairs(window, profiles, preview, true);
     std::vector<PaintedTextPair> expected{
-        reason_pair, contract(EditorRole::window, FixedInk::secondary, PaintedPurpose::visual_state),
+        reason_pair,
+        contract(EditorRole::window, FixedInk::secondary, PaintedPurpose::visual_state),
         contract(EditorRole::window, FixedInk::subtext, PaintedPurpose::visual_hint)};
     for (const auto role : {EditorRole::sidebar, EditorRole::list})
       for (const bool dimmed : {false, true}) {
-        expected.push_back(contract(role, FixedInk::secondary, PaintedPurpose::empty_list_title, dimmed));
-        expected.push_back(contract(role, FixedInk::subtext, PaintedPurpose::empty_list_hint, dimmed));
+        expected.push_back(
+            contract(role, FixedInk::secondary, PaintedPurpose::empty_list_title, dimmed));
+        expected.push_back(
+            contract(role, FixedInk::subtext, PaintedPurpose::empty_list_hint, dimmed));
       }
     std::vector<PaintedTextPair> fixed;
     std::copy_if(pairs.begin(), pairs.end(), std::back_inserter(fixed),
                  [](const auto &pair) { return pair.fixed.has_value(); });
     expect(std::is_permutation(fixed.begin(), fixed.end(), expected.begin(), expected.end()),
-           "the real tree collects both named empty inks and both variants, the reason and the visual trigger's text");
+           "the real tree collects both named empty inks and both variants, the reason and the "
+           "visual trigger's text");
     return pairs;
   };
   expect(profiles->size() > 0 && cooldowns->size() > 0 && !cooldowns->visible_r() &&
@@ -198,34 +203,43 @@ void linux_editor_fixed_painters_in_real_tree() {
   const auto on_window = measured_role_contrasts({}, SystemRoleColors{}, painted,
                                                  {EditorRole::window, &RoleOverride::fill});
   for (const auto purpose : {PaintedPurpose::visual_state, PaintedPurpose::visual_hint})
-    expect(std::any_of(on_window.begin(), on_window.end(), [&](const auto &check) {
-             return check.purpose == purpose && check.ground == EditorRole::window;
-           }), "the visual trigger's state and hint are measured on the Window fill");
+    expect(std::any_of(on_window.begin(), on_window.end(),
+                       [&](const auto &check) {
+                         return check.purpose == purpose && check.ground == EditorRole::window;
+                       }),
+           "the visual trigger's state and hint are measured on the Window fill");
   const auto count_disabled = [&](EditorRole role, PaintedSurface ground) {
-    return std::count(painted.begin(), painted.end(), PaintedTextPair{role, TextInk::disabled, ground});
+    return std::count(painted.begin(), painted.end(),
+                      PaintedTextPair{role, TextInk::disabled, ground});
   };
   expect(count_disabled(EditorRole::label, {EditorRole::window}) == 1 &&
              count_disabled(EditorRole::button, {EditorRole::button}) == 1 &&
              count_disabled(EditorRole::checkbox, {EditorRole::window}) == 1,
-         "the main tree collects deduplicated disabled Labels, Buttons and Check boxes on their surfaces");
+         "the main tree collects deduplicated disabled Labels, Buttons and Check boxes on their "
+         "surfaces");
   expect(count_disabled(EditorRole::edit, {EditorRole::window}) == 1 &&
              count_disabled(EditorRole::edit, {EditorRole::edit, true}) == 1 &&
              count_disabled(EditorRole::edit, {EditorRole::status, true}) == 1,
-         "the main tree collects disabled choices on Window and disabled field values on their own fills");
-  expect(std::none_of(painted.begin(), painted.end(), [](const auto &pair) {
-           return pair.ink == TextInk::disabled && pair.ground.part == SurfacePart::selection;
-         }), "tab selection grounds do not contribute disabled pairs");
+         "the main tree collects disabled choices on Window and disabled field values on their own "
+         "fills");
+  expect(std::none_of(painted.begin(), painted.end(),
+                      [](const auto &pair) {
+                        return pair.ink == TextInk::disabled &&
+                               pair.ground.part == SurfacePart::selection;
+                      }),
+         "tab selection grounds do not contribute disabled pairs");
   expect(painted_text_pairs(*reason, nullptr, nullptr, true) == std::vector{reason_pair},
          "a labelled reason contributes its fixed ink only, not a generic Labels pair");
   const PaintedTextPair caption{EditorRole::label, TextInk::role_text, {EditorRole::window}};
   auto *panels = EditorAppTestAccess::panels(app);
-  for (const auto &[browser, captioned] : {std::pair<Fl_Widget *, bool>{panels, true},
-                                           std::pair<Fl_Widget *, bool>{profiles, false},
-                                           std::pair<Fl_Widget *, bool>{cooldowns, false}}) {
+  for (const auto &[browser, captioned] :
+       {std::pair<Fl_Widget *, bool>{panels, true}, std::pair<Fl_Widget *, bool>{profiles, false},
+        std::pair<Fl_Widget *, bool>{cooldowns, false}}) {
     const auto own = painted_text_pairs(*browser, profiles, preview, true);
     expect(browser->label() && *browser->label() &&
                (std::find(own.begin(), own.end(), caption) != own.end()) == captioned,
-           "only a browser without a section heading paints its own caption, on the ground beneath it");
+           "only a browser without a section heading paints its own caption, on the ground beneath "
+           "it");
   }
 
   app.session.close_document();
@@ -279,7 +293,8 @@ void linux_editor_fixed_ink_appearance_dialog() {
   }
 #endif
   using namespace layerc::editor;
-  layerc::test::EditorTestEnvironment store("layerc-editor-fixed-ink", layerc::test::EditorTestScope::widget,
+  layerc::test::EditorTestEnvironment store("layerc-editor-fixed-ink",
+                                            layerc::test::EditorTestScope::widget,
                                             "fixture control namespace is private");
   EditorApp app;
   app.build();
@@ -295,7 +310,8 @@ void linux_editor_fixed_ink_appearance_dialog() {
   expect(profiles->size() == 0, "the private Copper Profiles list is empty without a draft");
   constexpr auto sidebar = static_cast<int>(EditorRole::sidebar);
   copper.overrides[sidebar].disabled = 0xABABAB;
-  const std::string refusal = "Profile list: empty-list hint contrast is " +
+  const std::string refusal =
+      "Profile list: empty-list hint contrast is " +
       contrast_ratio_label(rgb_contrast_ratio(editor_tokens(copper).subtext, 0x444444)) +
       " on the fill; at least 4.5:1 is required.";
   ModalAction drive([&](Fl_Window &modal) {
@@ -305,7 +321,8 @@ void linux_editor_fixed_ink_appearance_dialog() {
     auto *apply = control(modal, "OK");
     Fl_Widget *status = status_line_widget(modal);
     auto *mark = status_mark(modal);
-    if (!expect(role && fill && text && apply && status && mark, "Appearance owns its fields and warning line")) {
+    if (!expect(role && fill && text && apply && status && mark,
+                "Appearance owns its fields and warning line")) {
       modal.hide();
       return;
     }
@@ -318,11 +335,13 @@ void linux_editor_fixed_ink_appearance_dialog() {
       for (const auto purpose : {PaintedPurpose::empty_list_title, PaintedPurpose::empty_list_hint,
                                  PaintedPurpose::disabled_reason, PaintedPurpose::options_hint})
         for (const bool dimmed : {false, true}) {
-          const auto message = role_contrast_failure_text(
-              {ground, ContrastPairKind::text_fill, 4.499, ground, SurfacePart::fill, false, purpose, dimmed});
+          const auto message =
+              role_contrast_failure_text({ground, ContrastPairKind::text_fill, 4.499, ground,
+                                          SurfacePart::fill, false, purpose, dimmed});
           int width = status->w(), height = 0;
           fl_measure(message.c_str(), width, height, 0);
-          expect(width <= status->w() && height <= status->h(), "the generated refusal fits: " + message);
+          expect(width <= status->w() && height <= status->h(),
+                 "the generated refusal fits: " + message);
         }
     }
 
@@ -340,13 +359,15 @@ void linux_editor_fixed_ink_appearance_dialog() {
     role->do_callback();
     apply->do_callback();
     const bool still_open = modal.shown();
-    expect(still_open && role->value() == sidebar + 1 && Fl::focus() == fill &&
-               status->label() && refusal == status->label(),
-           "Apply refuses and focuses Profile list Fill even with an explicit passing Text override");
+    expect(
+        still_open && role->value() == sidebar + 1 && Fl::focus() == fill && status->label() &&
+            refusal == status->label(),
+        "Apply refuses and focuses Profile list Fill even with an explicit passing Text override");
     if (!still_open) return;
     fill->value("#171717");
     fill->do_callback();
-    expect((!status->label() || !*status->label()) && accessibility::accessible_description(*fill).empty(),
+    expect((!status->label() || !*status->label()) &&
+               accessibility::accessible_description(*fill).empty(),
            "repairing the fill clears the warning and its accessible description");
     apply->do_callback();
     if (modal.shown()) modal.hide();
@@ -373,9 +394,10 @@ void linux_editor_main_window_text_and_tab_labels() {
              first_page->y() >= content->y() &&
              first_page->x() + first_page->w() <= content->x() + content->w(),
          "the first page group lies inside the content");
-  for (const auto command : {editor::EditorCommand::profile_page, editor::EditorCommand::cooldown_page,
-                             editor::EditorCommand::binding_page, editor::EditorCommand::panel_page,
-                             editor::EditorCommand::automation, editor::EditorCommand::visual_page}) {
+  for (const auto command :
+       {editor::EditorCommand::profile_page, editor::EditorCommand::cooldown_page,
+        editor::EditorCommand::binding_page, editor::EditorCommand::panel_page,
+        editor::EditorCommand::automation, editor::EditorCommand::visual_page}) {
     app.command(command);
     Fl::check();
   }
@@ -390,8 +412,10 @@ void linux_editor_main_window_text_and_tab_labels() {
       return;
     }
     if (!expect(output->wrap() != 0, "every multiline output wraps its text")) return;
-    if (const auto name = editor::accessibility::accessible_name(*output)) wrapped_labels.insert(*name);
-    else if (output->label()) wrapped_labels.insert(output->label());
+    if (const auto name = editor::accessibility::accessible_name(*output))
+      wrapped_labels.insert(*name);
+    else if (output->label())
+      wrapped_labels.insert(output->label());
   };
   visit(editor::EditorAppTestAccess::window(app), count_output);
   // Tools > Automation... hosts its outputs in its own tool window.
@@ -402,11 +426,11 @@ void linux_editor_main_window_text_and_tab_labels() {
   expect(id && id->input_type() == FL_NORMAL_INPUT &&
              (id->readonly() != 0) != editor::windows_editor_keys,
          "the Profile ID is one line like its neighbours, and read-only on Linux");
-  for (const char *label : {"Preservation / module faults", "Visual assignment",
-                            "Visual availability / preservation"})
+  for (const char *label :
+       {"Preservation / module faults", "Visual assignment", "Visual availability / preservation"})
     expect(wrapped_labels.count(label) == 1, "the named multiline output is present and wrapped");
-  expect(strip_labels == std::set<std::string>{"Save / reload outcome",
-                                               "LayerD status and capability faults"},
+  expect(strip_labels ==
+             std::set<std::string>{"Save / reload outcome", "LayerD status and capability faults"},
          "the status strip holds its two one-line reports");
   for (int index = 0; index < content->children(); ++index) {
     auto *page = content->child(index)->as_group();
@@ -453,15 +477,19 @@ void linux_editor_text_views_fit_content() {
                "the fitted window including decorations stays inside the work area");
         text->take_focus();
         text->insert_position(text->size());
-        expect(text->insert_position() == text->size(), "read-only overflow permits caret navigation to the end");
+        expect(text->insert_position() == text->size(),
+               "read-only overflow permits caret navigation to the end");
       }
-      if (close) close->do_callback();
-      else window.hide();
+      if (close)
+        close->do_callback();
+      else
+        window.hide();
     });
     editor::show_text_dialog(owner, "Text fixture", value);
     expect(verify.delivered(), "the production text dialog was inspected");
   };
-  const std::string paragraph = "The editor shows the complete text even when words wrap onto another line. ";
+  const std::string paragraph =
+      "The editor shows the complete text even when words wrap onto another line. ";
   std::string normal;
   for (int i = 0; i < 8; ++i) normal += paragraph;
   verify_fit(normal, true);
@@ -484,7 +512,8 @@ void linux_editor_empty_automation_simulator_ready() {
   if (!expect(status.find("Simulator unavailable") == std::string::npos,
               "an empty automation module still resets the simulator"))
     std::cerr << "status: " << status << "\n";
-  auto *json = dynamic_cast<Fl_Multiline_Input *>(control(*editor::EditorAppTestAccess::automation(app)->group(), "Advanced automation JSON"));
+  auto *json = dynamic_cast<Fl_Multiline_Input *>(
+      control(*editor::EditorAppTestAccess::automation(app)->group(), "Advanced automation JSON"));
   expect(json != nullptr, "the automation page owns the JSON editor");
   if (json) {
     const std::string value = json->value();
@@ -492,7 +521,8 @@ void linux_editor_empty_automation_simulator_ready() {
                std::string::npos,
            "the empty-module template names the base profile");
   }
-  auto *state = dynamic_cast<Fl_Multiline_Output *>(control(*editor::EditorAppTestAccess::automation(app)->group(), "Simulator state"));
+  auto *state = dynamic_cast<Fl_Multiline_Output *>(
+      control(*editor::EditorAppTestAccess::automation(app)->group(), "Simulator state"));
   expect(state != nullptr && std::string(state->value()).starts_with("Events: 0/1"),
          "a fresh profile simulator keeps its single starter root");
   expect(!app.session.document().automation(),
@@ -516,7 +546,8 @@ void save_as_shortcut_saves_separate_named_profile() {
       if (!input && widget.visible_r()) input = dynamic_cast<Fl_Input *>(&widget);
     });
     auto *ok = control(modal, "OK");
-    if (!expect(input && ok && modal.label() && std::string_view(modal.label()) == "Save profile as",
+    if (!expect(input && ok && modal.label() &&
+                    std::string_view(modal.label()) == "Save profile as",
                 "Save As opens its name prompt")) {
       modal.hide();
       return;
@@ -531,7 +562,8 @@ void save_as_shortcut_saves_separate_named_profile() {
   expect(!app.session.is_draft() && !copy.dirty() && copy.path() != path &&
              copy.profile().id != original.id && copy.profile().name == "Saved copy" &&
              copy.profile().cooldowns == original.cooldowns &&
-             layerc::test::read_file(copy.path()).value_or("").find("Saved copy") != std::string::npos,
+             layerc::test::read_file(copy.path()).value_or("").find("Saved copy") !=
+                 std::string::npos,
          "the copy has a separate identity and saved file with the chosen name");
   expect(bytes.has_value() && layerc::test::read_file(path) == bytes,
          "Save As does not overwrite the original");
@@ -549,8 +581,10 @@ void duplicate_cooldown_menu_context_and_shortcut() {
   timing.retrigger = core::RetriggerPolicy::restart;
   timing.recovery = core::RecoveryMode::parallel;
   if (!expect(platform::write_profile_file(platform::profile_directory() / "fixture.json",
-                                           core::serialize_profile_json(fixture)).ok(),
-              "store a cooldown with distinct timing fields")) return;
+                                           core::serialize_profile_json(fixture))
+                  .ok(),
+              "store a cooldown with distinct timing fields"))
+    return;
   editor::EditorApp app;
   app.build();
   app.main_window()->show();
@@ -567,7 +601,8 @@ void duplicate_cooldown_menu_context_and_shortcut() {
   const auto *profile_item = bar.find_item("&File/&Duplicate profile");
   const auto *context_item = context.find_item("Dupli&cate");
   if (!expect(item && item->active() && profile_item && context_item && context_item->active(),
-              "the menu bar and cooldown context offer their correct commands")) return;
+              "the menu bar and cooldown context offer their correct commands"))
+    return;
   const int key = FL_CTRL | 'd';
   const int cooldown_key = editor::windows_editor_keys ? key : 0;
   expect(item->shortcut() == cooldown_key && context_item->shortcut() == cooldown_key &&
@@ -575,16 +610,20 @@ void duplicate_cooldown_menu_context_and_shortcut() {
          "menus advertise the same platform-specific Ctrl+D assignment");
   const auto verify_duplicate = [&] {
     const auto &profile = app.session.document().profile();
-    if (expect(profile.id == original.id && app.session.document().path() == path &&
-                   !app.session.is_draft() && profile.cooldowns.size() == original.cooldowns.size() + 1 &&
-                   profile.bindings.size() == original.bindings.size() + 1 &&
-                   std::ranges::equal(original.bindings,
-                                      std::span(profile.bindings).first(original.bindings.size())) &&
-                   profile.bindings.back().cooldown_id == profile.cooldowns.back().id &&
-                   std::ranges::none_of(original.bindings, [&](const auto &binding) {
-                     return binding.chord == profile.bindings.back().chord;
-                   }) && app.session.can_undo(),
-               "duplication adds a cooldown with an unused key, in the same document")) {
+    if (expect(
+            profile.id == original.id && app.session.document().path() == path &&
+                !app.session.is_draft() &&
+                profile.cooldowns.size() == original.cooldowns.size() + 1 &&
+                profile.bindings.size() == original.bindings.size() + 1 &&
+                std::ranges::equal(original.bindings,
+                                   std::span(profile.bindings).first(original.bindings.size())) &&
+                profile.bindings.back().cooldown_id == profile.cooldowns.back().id &&
+                std::ranges::none_of(original.bindings,
+                                     [&](const auto &binding) {
+                                       return binding.chord == profile.bindings.back().chord;
+                                     }) &&
+                app.session.can_undo(),
+            "duplication adds a cooldown with an unused key, in the same document")) {
       const auto &copy = profile.cooldowns.back();
       const auto &source = original.cooldowns.front();
       expect(copy.id != source.id && copy.name == source.name + " copy",
@@ -643,8 +682,7 @@ void hide_when_ready_updates_panel_and_keeps_edit_preview_visible() {
 // pending until the next field change applies them; an invalid buffer
 // refuses before the modal opens and keeps its pending error.
 void panel_colors_command_pending_contracts() {
-  const auto drive_modal = [](Fl_Window &modal, const char *button_label,
-                              std::string_view staged) {
+  const auto drive_modal = [](Fl_Window &modal, const char *button_label, std::string_view staged) {
     Fl_Input *first{};
     visit(modal, [&](Fl_Widget &widget) {
       if (first == nullptr)
@@ -672,12 +710,9 @@ void panel_colors_command_pending_contracts() {
   auto *application = editor::EditorAppTestAccess::application(app);
   auto *status = editor::EditorAppTestAccess::status(app);
   if (!expect(fill && application && status, "panel colour and Application fields exist")) return;
-  const auto status_text = [&] {
-    return std::string(status->value() ? status->value() : "");
-  };
+  const auto status_text = [&] { return std::string(status->value() ? status->value() : ""); };
   const auto original = app.session.document().profile();
-  const std::string original_fill =
-      editor::format_rgb(original.panels.front().bar.fill_color);
+  const std::string original_fill = editor::format_rgb(original.panels.front().bar.fill_color);
   const std::string original_exe = original.game.executable_name;
   const bool undo_before = app.session.document().history().can_undo();
   // An empty Application makes the main draft invalid and pending: the
@@ -691,14 +726,10 @@ void panel_colors_command_pending_contracts() {
              app.session.document().history().can_undo() == undo_before,
          "clearing Application leaves a pending invalid draft without an edit");
   {
-    ModalAction action([&](Fl_Window &modal) {
-      drive_modal(modal, "Cancel", "#445566");
-    });
+    ModalAction action([&](Fl_Window &modal) { drive_modal(modal, "Cancel", "#445566"); });
     app.command(editor::EditorCommand::panel_colors);
-    expect(action.delivered() &&
-               std::string_view(fill->value()) == original_fill &&
-               editor::EditorAppTestAccess::pending(app) &&
-               status_text() == paused_status &&
+    expect(action.delivered() && std::string_view(fill->value()) == original_fill &&
+               editor::EditorAppTestAccess::pending(app) && status_text() == paused_status &&
                app.session.document().profile() == original &&
                app.session.document().history().can_undo() == undo_before,
            "cancelling Panel colors preserves buffers, status, pending draft and history");
@@ -706,22 +737,17 @@ void panel_colors_command_pending_contracts() {
   {
     ModalAction action([&](Fl_Window &modal) { drive_modal(modal, "OK", ""); });
     app.command(editor::EditorCommand::panel_colors);
-    expect(action.delivered() &&
-               std::string_view(fill->value()) == original_fill &&
-               editor::EditorAppTestAccess::pending(app) &&
-               status_text() == paused_status &&
+    expect(action.delivered() && std::string_view(fill->value()) == original_fill &&
+               editor::EditorAppTestAccess::pending(app) && status_text() == paused_status &&
                app.session.document().profile() == original &&
                app.session.document().history().can_undo() == undo_before,
            "an unchanged OK is a silent no-op preserving status, pending draft and history");
   }
   {
-    ModalAction action([&](Fl_Window &modal) {
-      drive_modal(modal, "OK", "#445566");
-    });
+    ModalAction action([&](Fl_Window &modal) { drive_modal(modal, "OK", "#445566"); });
     app.command(editor::EditorCommand::panel_colors);
     expect(action.delivered() && std::string_view(fill->value()) == "#445566" &&
-               editor::EditorAppTestAccess::pending(app) &&
-               status_text() == paused_status &&
+               editor::EditorAppTestAccess::pending(app) && status_text() == paused_status &&
                app.session.document().profile() == original &&
                app.session.document().history().can_undo() == undo_before,
            "a changed OK stages the buffers while preserving the pending draft");
@@ -743,8 +769,7 @@ void panel_colors_command_pending_contracts() {
     application = editor::EditorAppTestAccess::application(app);
     status = editor::EditorAppTestAccess::status(app);
     const auto draft = app.session.document().profile();
-    const std::string draft_fill =
-        editor::format_rgb(draft.panels.front().bar.fill_color);
+    const std::string draft_fill = editor::format_rgb(draft.panels.front().bar.fill_color);
     const bool draft_undo = app.session.document().history().can_undo();
     expect(std::string_view(application->value() ? application->value() : "").empty() &&
                !editor::EditorAppTestAccess::pending(app) &&
@@ -756,7 +781,7 @@ void panel_colors_command_pending_contracts() {
       expect(action.delivered() && !editor::EditorAppTestAccess::pending(app) &&
                  app.session.document().history().can_undo() == draft_undo &&
                  app.session.document().profile() == draft,
-           "cancelling Panel colors on the clean draft needs no pending edit or Undo");
+             "cancelling Panel colors on the clean draft needs no pending edit or Undo");
     }
     fill->value("#GGGGGG");
     {
@@ -765,18 +790,15 @@ void panel_colors_command_pending_contracts() {
       expect(!action.delivered() && std::string_view(fill->value()) == "#GGGGGG" &&
                  status_text().find("Fill must be #RRGGBB") != std::string::npos &&
                  app.session.document().profile() == draft,
-           "a malformed colour buffer refuses Panel colors and keeps the raw buffer");
+             "a malformed colour buffer refuses Panel colors and keeps the raw buffer");
     }
     fill->value(draft_fill.c_str());
     application->value("draft.exe");
     {
-      ModalAction action([&](Fl_Window &modal) {
-        drive_modal(modal, "OK", "#667788");
-      });
+      ModalAction action([&](Fl_Window &modal) { drive_modal(modal, "OK", "#667788"); });
       app.command(editor::EditorCommand::panel_colors);
       expect(action.delivered() && std::string_view(fill->value()) == "#667788" &&
-                 app.session.document().profile().panels.front().bar.fill_color ==
-                     0x667788U &&
+                 app.session.document().profile().panels.front().bar.fill_color == 0x667788U &&
                  app.session.document().profile().game.executable_name == "draft.exe",
              "Panel colors applies immediately on a valid draft");
     }
@@ -790,7 +812,8 @@ void split_grouped_bars_creates_independent_panels_in_one_edit() {
   app.build();
   app.main_window()->show();
   if (!expect(app.session.has_document(), "the starting profile is open")) return;
-  expect(!app.command_enabled(editor::EditorCommand::split_bars), "an ungrouped bar cannot be split");
+  expect(!app.command_enabled(editor::EditorCommand::split_bars),
+         "an ungrouped bar cannot be split");
   const auto original = app.session.document().profile();
   if (!expect(!app.session.edit([](auto &profile) {
         auto second = profile.cooldowns.front();
@@ -798,15 +821,17 @@ void split_grouped_bars_creates_independent_panels_in_one_edit() {
         second.name = "Other ability";
         profile.cooldowns.push_back(std::move(second));
         profile.panels.front().cooldown_ids.emplace_back("other");
-      }), "seed one bar with two cooldowns")) return;
+      }),
+              "seed one bar with two cooldowns"))
+    return;
   app.refresh();
   const auto grouped = app.session.document().profile();
-  expect(app.command_enabled(editor::EditorCommand::split_bars), "a grouped bar enables Split grouped bars");
+  expect(app.command_enabled(editor::EditorCommand::split_bars),
+         "a grouped bar enables Split grouped bars");
   app.command(editor::EditorCommand::split_bars);
   const auto &panels = app.session.document().profile().panels;
   const std::string_view status = editor::EditorAppTestAccess::status(app)->value();
-  expect(panels.size() == 2 &&
-             panels[0].cooldown_ids == std::vector{grouped.cooldowns[0].id} &&
+  expect(panels.size() == 2 && panels[0].cooldown_ids == std::vector{grouped.cooldowns[0].id} &&
              panels[1].cooldown_ids == std::vector{grouped.cooldowns[1].id} &&
              panels[0].id != panels[1].id && panels[0].anchor_y < panels[1].anchor_y &&
              status.starts_with("Split grouped bars into independently positioned cooldown bars."),
@@ -826,7 +851,8 @@ void split_grouped_bars_creates_independent_panels_in_one_edit() {
         profile.panels.front().items = std::vector<core::OverlayItem>{
             {.id = "row-a", .content = core::CooldownItem{"ability"}},
             {.id = "row-b", .content = core::CooldownItem{"other"}}};
-      }), "seed one typed bar with two cooldown items")) {
+      }),
+             "seed one typed bar with two cooldown items")) {
     app.refresh();
     const auto typed = app.session.document().profile();
     expect(app.command_enabled(editor::EditorCommand::split_bars),
@@ -834,10 +860,8 @@ void split_grouped_bars_creates_independent_panels_in_one_edit() {
     app.command(editor::EditorCommand::split_bars);
     const auto &typed_panels = app.session.document().profile().panels;
     expect(typed_panels.size() == 2 && typed_panels[0].items &&
-               typed_panels[0].items->size() == 1 &&
-               typed_panels[0].items->front().id == "row-a" &&
-               typed_panels[1].items &&
-               typed_panels[1].items->size() == 1 &&
+               typed_panels[0].items->size() == 1 && typed_panels[0].items->front().id == "row-a" &&
+               typed_panels[1].items && typed_panels[1].items->size() == 1 &&
                typed_panels[1].items->front().id == "row-b" &&
                typed_panels[0].cooldown_ids.empty() &&
                typed_panels[0].anchor_y < typed_panels[1].anchor_y,
@@ -848,7 +872,8 @@ void split_grouped_bars_creates_independent_panels_in_one_edit() {
   }
   app.session.close_document();
   app.refresh();
-  expect(!app.command_enabled(editor::EditorCommand::split_bars), "no document disables Split grouped bars");
+  expect(!app.command_enabled(editor::EditorCommand::split_bars),
+         "no document disables Split grouped bars");
 }
 
 void split_disabled_reason_contracts() {
@@ -861,10 +886,9 @@ void split_disabled_reason_contracts() {
   auto &bar = menus.bar();
   auto *menu_bar = dynamic_cast<editor::EditorMenuBar *>(&bar);
   if (!expect(menu_bar != nullptr, "the editor bar carries disabled reasons")) return;
-  const int split = bar.find_index(
-      editor::command_spec(editor::EditorCommand::split_bars).menu_path);
-  const int undo = bar.find_index(
-      editor::command_spec(editor::EditorCommand::undo).menu_path);
+  const int split =
+      bar.find_index(editor::command_spec(editor::EditorCommand::split_bars).menu_path);
+  const int undo = bar.find_index(editor::command_spec(editor::EditorCommand::undo).menu_path);
   if (!expect(split >= 0 && undo >= 0, "Split grouped bars and Undo are in the bar")) return;
   const std::string_view ungrouped = "Needs a bar with multiple cooldowns only.";
   const std::string_view no_profile = "Open a profile first.";
@@ -924,19 +948,20 @@ void runtime_diagnostics_copies_unformatted_json_and_closes() {
   PrivateStore store;
   editor::DaemonStatus status;
   status.payload_json = R"({"fixture":"clipboard"})";
-  editor::DiagnosticsWindow diagnostics([&] { return status; }, [] {
-    return editor::DaemonCommandResult{};
-  });
+  editor::DiagnosticsWindow diagnostics([&] { return status; },
+                                        [] { return editor::DaemonCommandResult{}; });
   diagnostics.show();
   auto *window = Fl::first_window();
   if (!expect(window && window->label() &&
                   std::string_view(window->label()) == "Runtime diagnostics — LayerE",
-              "the diagnostics window is shown")) return;
+              "the diagnostics window is shown"))
+    return;
   auto *copy = control(*window, "&Copy raw JSON");
   auto *close = control(*window, "Close");
   if (!expect(copy && copy->active_r() && close, "the snapshot enables Copy and Close")) return;
   copy->do_callback();
-  expect(read_clipboard() == status.payload_json, "Copy raw JSON pastes the original snapshot bytes");
+  expect(read_clipboard() == status.payload_json,
+         "Copy raw JSON pastes the original snapshot bytes");
   close->do_callback();
   expect(!diagnostics.shown() && diagnostics.raw_json().empty(),
          "the Close button hides runtime diagnostics and discards the raw snapshot");
@@ -957,7 +982,8 @@ void about_shows_product_and_copies_build_details() {
       const std::string_view text = body->value();
       expect(text.starts_with("LayerE " + std::string(layerc::core::release_name) + " ") &&
                  text.find("Creates and edits cooldown overlay profiles.") !=
-                 std::string_view::npos, "About describes LayerE and its purpose");
+                     std::string_view::npos,
+             "About describes LayerE and its purpose");
 #ifdef _WIN32
       constexpr std::string_view promise =
           "LayerC reads input passively and never changes or sends it. Only two editor modes "
@@ -976,13 +1002,15 @@ void about_shows_product_and_copies_build_details() {
       copy->do_callback();
       auto details = read_clipboard();
       expect(details.starts_with("LayerE ") &&
-                 details.find(" build), FLTK " + std::to_string(Fl::api_version())) != std::string::npos &&
-                 details.find(", display scale ") != std::string::npos &&
-                 details != text,
+                 details.find(" build), FLTK " + std::to_string(Fl::api_version())) !=
+                     std::string::npos &&
+                 details.find(", display scale ") != std::string::npos && details != text,
              "Copy details pastes version, build, toolkit and scale rather than the About body");
     }
-    if (close) close->do_callback();
-    else modal.hide();
+    if (close)
+      close->do_callback();
+    else
+      modal.hide();
   });
   app.command(editor::EditorCommand::about);
   expect(verify.delivered(), "the About modal was shown and dismissed");
@@ -998,7 +1026,8 @@ void linux_editor_empty_template_apply_is_not_an_edit() {
   app.command(editor::EditorCommand::automation);
   Fl::check();
   const bool undo_before = app.session.document().history().can_undo();
-  auto *apply = control(*editor::EditorAppTestAccess::automation(app)->group(), "Validate / Appl&y JSON");
+  auto *apply =
+      control(*editor::EditorAppTestAccess::automation(app)->group(), "Validate / Appl&y JSON");
   expect(apply != nullptr, "the automation page owns the JSON apply button");
   if (apply) apply->do_callback();
   Fl::check();
@@ -1011,6 +1040,7 @@ void linux_editor_empty_template_apply_is_not_an_edit() {
   const std::string status = editor::EditorAppTestAccess::status(app)->value();
   expect(status.find("Invalid automation JSON") == std::string::npos &&
              status.find("Simulator unavailable") == std::string::npos,
-         "applying the untouched empty template reports neither invalid JSON nor an unavailable simulator");
+         "applying the untouched empty template reports neither invalid JSON nor an unavailable "
+         "simulator");
   editor::EditorAppTestAccess::window(app).hide();
 }

@@ -43,7 +43,8 @@ void linux_text_size_menu() {
   const float original_scale = Fl::screen_scale(0);
   const auto path = env.path() / "config/layerc/editor-settings.json";
   if (!test::expect(test::write_file(path, "{\"textScale\":115}\n"),
-                    "seed a non-default editor text size")) return;
+                    "seed a non-default editor text size"))
+    return;
   editor::EditorApp app;
   app.build();
   const auto keys = editor::start_editor_text_scale(
@@ -54,8 +55,7 @@ void linux_text_size_menu() {
     Fl::check();
     int x{}, y{}, width{}, height{};
     Fl::screen_work_area(x, y, width, height, window.screen_num());
-    return window.x() >= x && window.y() >= y &&
-           window.x() + window.w() <= x + width &&
+    return window.x() >= x && window.y() >= y && window.x() + window.w() <= x + width &&
            window.y() + window.h() <= y + height;
   };
   test::expect(fits_work_area(), "startup fits the desktop at the saved size");
@@ -109,7 +109,8 @@ void linux_scale_contracts() {
     test::expect(at(100) && message.empty() && !std::filesystem::exists(path),
                  "missing settings start at 100 percent without a status message or a write");
     test::expect(shortcut(window, '+') && at(115) && kind == editor::StatusKind::success &&
-                     message == "Text size 115 %." && test::read_file(path) == "{\"textScale\":115}\n",
+                     message == "Text size 115 %." &&
+                     test::read_file(path) == "{\"textScale\":115}\n",
                  "one Ctrl+Plus applies exactly one step and publishes stable settings bytes");
     test::expect(shortcut(window, '+') && at(130) && shortcut(window, '+') && at(130),
                  "Ctrl+Plus stops at the upper bound");
@@ -160,16 +161,19 @@ void linux_scale_contracts() {
   // The kit consumes recognized keys, which could mask a lower-priority FLTK
   // handler. With the owner gone, another Ctrl+Plus must NOT zoom or show its overlay.
   Fl::focus(&window);
-  test::expect(!shortcut(window, '+') && at(115), "one-step zoom has no FLTK fallback after handler removal");
+  test::expect(!shortcut(window, '+') && at(115),
+               "one-step zoom has no FLTK fallback after handler removal");
   editor::kit::apply_text_scale(100); // fresh process baseline; keep the actual saved bytes
   {
     const auto restarted = editor::start_editor_text_scale(report);
     test::expect(at(115), "startup reapplies the saved percentage over the screen baseline");
   }
-  test::expect(test::write_file(path, "{\"future\":true,\"textScale\":130}"), "seed future settings member");
+  test::expect(test::write_file(path, "{\"future\":true,\"textScale\":130}"),
+               "seed future settings member");
   {
     const auto keys = editor::start_editor_text_scale(report);
-    test::expect(at(130) && shortcut(window, '-') && test::read_file(path) == "{\"textScale\":115}\n",
+    test::expect(at(130) && shortcut(window, '-') &&
+                     test::read_file(path) == "{\"textScale\":115}\n",
                  "unknown members are ignored on load and dropped on save");
   }
   for (const auto *invalid : {"{", "{}", "{\"textScale\":101}", "{\"textScale\":\"115\"}"}) {
@@ -177,16 +181,20 @@ void linux_scale_contracts() {
     message.clear();
     const auto keys = editor::start_editor_text_scale(report);
     test::expect(at(100) && kind == editor::StatusKind::warning &&
-                     message == "Could not load the text size. Using 100 %." && test::read_file(path) == invalid,
+                     message == "Could not load the text size. Using 100 %." &&
+                     test::read_file(path) == invalid,
                  "invalid settings report the fallback and leave the original bytes alone");
   }
   // A non-directory component refuses the durable save even when CTest runs as root.
   std::filesystem::remove_all(path.parent_path());
-  test::expect(test::write_file(path.parent_path(), "blocked"), "block the private settings directory");
+  test::expect(test::write_file(path.parent_path(), "blocked"),
+               "block the private settings directory");
   const auto keys = editor::start_editor_text_scale(report);
-  test::expect(shortcut(window, '+') && at(115) && kind == editor::StatusKind::warning &&
-                   message == "Could not save the text size." && test::read_file(path.parent_path()) == "blocked",
-               "an unwritable settings directory reports the failure but the text size still applies");
+  test::expect(
+      shortcut(window, '+') && at(115) && kind == editor::StatusKind::warning &&
+          message == "Could not save the text size." &&
+          test::read_file(path.parent_path()) == "blocked",
+      "an unwritable settings directory reports the failure but the text size still applies");
   std::filesystem::remove(path.parent_path());
   std::filesystem::create_directories(path.parent_path());
   test::expect(editor::save_editor_advanced_view(true) &&
@@ -206,13 +214,16 @@ void linux_scale_contracts() {
 
 void fltk_kit_text_scale_contracts() {
   const auto help = layerc::editor::shortcut_help();
-  for (const auto &[keys, action] : {std::pair{"Ctrl+Plus", "Increase text size"},
-                                     std::pair{"Ctrl+Minus", "Decrease text size"},
-                                     std::pair{"Ctrl+0", "Reset text size"}})
-    layerc::test::expect(std::ranges::any_of(help, [&](const auto &row) {
-      return row.group == layerc::editor::ShortcutGroup::zoom &&
-             row.keys == keys && row.action == action;
-    }), "F1 lists each editor text-size key");
+  for (const auto &[keys, action] :
+       {std::pair{"Ctrl+Plus", "Increase text size"}, std::pair{"Ctrl+Minus", "Decrease text size"},
+        std::pair{"Ctrl+0", "Reset text size"}})
+    layerc::test::expect(std::ranges::any_of(help,
+                                             [&](const auto &row) {
+                                               return row.group ==
+                                                          layerc::editor::ShortcutGroup::zoom &&
+                                                      row.keys == keys && row.action == action;
+                                             }),
+                         "F1 lists each editor text-size key");
 #ifndef _WIN32
   linux_scale_contracts();
   linux_text_size_menu();

@@ -1,4 +1,5 @@
 """Owned-editor identity and combo-selection guards; no /proc, display or store access."""
+
 import json
 import sys
 import tempfile
@@ -11,8 +12,13 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "linux-gui"))
 from automation_walkthrough import AutomationWalk  # noqa: E402
 
 IDENTITY = {"pid": 1234, "startTime": "4242", "nonce": "n0nce"}
-SAMPLER = {"applicationPid": 1234, "applicationStartTime": "4242", "nonce": "n0nce",
-           "passed": True, "executable": "/opt/build/layere"}
+SAMPLER = {
+    "applicationPid": 1234,
+    "applicationStartTime": "4242",
+    "nonce": "n0nce",
+    "passed": True,
+    "executable": "/opt/build/layere",
+}
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "the probe reads Linux /proc clocks")
@@ -20,6 +26,7 @@ class EditorIdentityTests(unittest.TestCase):
     def setUp(self) -> None:
         global editor_resources
         import editor_resources  # noqa: PLC0415 -- Linux-only sample helpers
+
         self.directory = tempfile.TemporaryDirectory()
         self.evidence = Path(self.directory.name)
 
@@ -32,8 +39,10 @@ class EditorIdentityTests(unittest.TestCase):
 
     def test_matching_owned_launch_is_accepted(self) -> None:
         self.write(IDENTITY, SAMPLER)
-        self.assertEqual(editor_resources.read_identity(self.evidence),
-                         (1234, "4242", "n0nce", "/opt/build/layere"))
+        self.assertEqual(
+            editor_resources.read_identity(self.evidence),
+            (1234, "4242", "n0nce", "/opt/build/layere"),
+        )
 
     def test_mismatched_or_malformed_identity_is_refused(self) -> None:
         cases: list[tuple[Any, Any]] = [
@@ -61,8 +70,9 @@ class EditorIdentityTests(unittest.TestCase):
     def test_short_operation_budget_is_refused_before_sampling(self) -> None:
         self.write(IDENTITY, SAMPLER)
         with self.assertRaisesRegex(RuntimeError, "budget"):
-            editor_resources.measure_editor(self.evidence, ":7", self.evidence,
-                                            time.monotonic() + 30)
+            editor_resources.measure_editor(
+                self.evidence, ":7", self.evidence, time.monotonic() + 30
+            )
 
 
 class Combo(AutomationWalk):
@@ -77,8 +87,10 @@ class Combo(AutomationWalk):
         tree: list[dict[str, Any]] = []
         for _ in range(combos):
             tree.append({"role": "combo box", "name": "Playback speed", "depth": 3})
-            tree += [{"role": "menu item", "name": str(i), "depth": 5,
-                      "selected": i == self.selected} for i in range(3)]
+            tree += [
+                {"role": "menu item", "name": str(i), "depth": 5, "selected": i == self.selected}
+                for i in range(3)
+            ]
         return tree
 
     def click(self, node: dict[str, Any], label: str) -> None:
@@ -102,7 +114,8 @@ class ComboSelectionTests(unittest.TestCase):
             Combo(selected=0, moves=False).automation_choice("Playback speed", 2, "speed")
         with self.assertRaisesRegex(AssertionError, "ambiguous"):
             Combo(selected=0, moves=True, duplicate=True).automation_choice(
-                "Playback speed", 1, "speed")
+                "Playback speed", 1, "speed"
+            )
         with self.assertRaisesRegex(AssertionError, "no single selection"):
             Combo(selected=0, moves=True).automation_choice("Playback speed", 3, "speed")
 

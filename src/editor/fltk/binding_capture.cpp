@@ -43,7 +43,8 @@ int longest_word(std::string_view remaining) {
   while (!remaining.empty()) {
     const auto space = remaining.find(' ');
     const auto word = remaining.substr(0, space);
-    width = std::max(width, static_cast<int>(std::ceil(fl_width(word.data(), static_cast<int>(word.size())))));
+    width = std::max(
+        width, static_cast<int>(std::ceil(fl_width(word.data(), static_cast<int>(word.size())))));
     if (space == std::string_view::npos) break;
     remaining.remove_prefix(space + 1);
   }
@@ -153,7 +154,8 @@ struct CaptureWindow::Content final : Fl_Group, kit::DialogContent {
     int width = longest_word(status_text_);
     if (mark_->visible())
       width += kit::metric(kit::Metric::status_glyph) + kit::metric(kit::Metric::gap_dialog);
-    width = std::max(width, longest_word("Mouse capture area: click a button or turn the wheel here"));
+    width =
+        std::max(width, longest_word("Mouse capture area: click a button or turn the wheel here"));
     width = std::max(width, longest_word(gamepad_text_));
     width = std::max(width, longest_word(hid_text_));
     return width;
@@ -196,9 +198,8 @@ private:
     // mark column reserved, so recording or clearing a chord cannot move the
     // pad and buttons under the pointer; it grows only for longer statuses.
     const int status_left = kit::metric(kit::Metric::status_glyph) + gap;
-    const int band_height =
-        std::max(kit::wrapped_height(instruction, w - status_left),
-                 kit::wrapped_height(status_text_.c_str(), w - status_left));
+    const int band_height = std::max(kit::wrapped_height(instruction, w - status_left),
+                                     kit::wrapped_height(status_text_.c_str(), w - status_left));
     if (mark_->visible()) {
       size(*mark_, 0, kit::metric(kit::Metric::status_glyph), band_height);
       size(*status_, status_left, w - status_left, band_height);
@@ -232,7 +233,8 @@ private:
 };
 
 CaptureMousePad::CaptureMousePad(int w, int h, CaptureWindow &owner)
-    : EditorField(FL_DOWN_BOX, 0, 0, w, h, "Mouse capture area: click a button or turn the wheel here"),
+    : EditorField(FL_DOWN_BOX, 0, 0, w, h,
+                  "Mouse capture area: click a button or turn the wheel here"),
       owner_(owner) {
   align(FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
 }
@@ -250,14 +252,18 @@ int CaptureMousePad::handle(const int event) {
   if (event == FL_PUSH) {
     take_focus();
     const auto token = owner_.capture.mouse_button_token();
-    if (token) owner_.record(*token);
-    else owner_.refuse(pointer_refusal);
+    if (token)
+      owner_.record(*token);
+    else
+      owner_.refuse(pointer_refusal);
     return 1;
   }
   if (event == FL_MOUSEWHEEL) {
     const auto token = owner_.capture.mouse_wheel_token();
-    if (token) owner_.record(*token);
-    else owner_.refuse(wheel_refusal);
+    if (token)
+      owner_.record(*token);
+    else
+      owner_.refuse(wheel_refusal);
     return 1;
   }
   return EditorField::handle(event);
@@ -280,13 +286,16 @@ CaptureWindow::CaptureWindow(Fl_Window *owner, EditorAccessibility *a11y)
   buttons.action(*cancel);
   buttons.end();
   end();
-  clear->callback([](Fl_Widget *, void *self) { static_cast<CaptureWindow *>(self)->reset(); }, this);
+  clear->callback([](Fl_Widget *, void *self) { static_cast<CaptureWindow *>(self)->reset(); },
+                  this);
   cancel->callback([](Fl_Widget *button, void *) { button->window()->hide(); });
-  use_chord->callback([](Fl_Widget *, void *self) {
-    auto &window = *static_cast<CaptureWindow *>(self);
-    window.accepted = true;
-    window.hide();
-  }, this);
+  use_chord->callback(
+      [](Fl_Widget *, void *self) {
+        auto &window = *static_cast<CaptureWindow *>(self);
+        window.accepted = true;
+        window.hide();
+      },
+      this);
   use_chord->deactivate();
   // Visual primary only: dialog_actions would bind Enter to this button and
   // steal keys the capture must see, so it is deliberately not used here.
@@ -321,8 +330,10 @@ int CaptureWindow::handle(int event) {
       hide();
       return 1;
     case FocusedKeyResult::Kind::key:
-      if (key.token) record(*key.token);
-      else refuse(key_refusal);
+      if (key.token)
+        record(*key.token);
+      else
+        refuse(key_refusal);
       return 1;
     }
   }
@@ -373,7 +384,8 @@ void binding_capture_refuse_gallery_pointer(Fl_Window &window) {
   if (auto *dialog = dynamic_cast<CaptureWindow *>(&window)) dialog->refuse(pointer_refusal);
 }
 
-std::optional<core::InputChord> capture_focused_binding(Fl_Window *owner, EditorAccessibility *a11y) {
+std::optional<core::InputChord> capture_focused_binding(Fl_Window *owner,
+                                                        EditorAccessibility *a11y) {
   CaptureWindow dialog(owner, a11y);
   dialog.open();
   dialog.capture.start();

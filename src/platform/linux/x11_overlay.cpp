@@ -16,14 +16,12 @@
 namespace layerc::platform {
 namespace {
 
-[[nodiscard]] unsigned long fit_channel(const unsigned channel,
-                                        const unsigned long mask) noexcept {
+[[nodiscard]] unsigned long fit_channel(const unsigned channel, const unsigned long mask) noexcept {
   if (mask == 0) return 0;
   unsigned shift = 0;
   while (((mask >> shift) & 1U) == 0) ++shift;
   const unsigned long bits = mask >> shift;
-  return ((static_cast<unsigned long>(channel) * bits + 127U) / 255U)
-         << shift;
+  return ((static_cast<unsigned long>(channel) * bits + 127U) / 255U) << shift;
 }
 
 } // namespace
@@ -33,25 +31,20 @@ std::vector<std::string> overlay_unavailable(const X11Probe &probe) {
   if (!probe.connected)
     reasons.push_back("overlay: no X display available");
   else if (!probe.shape.present)
-    reasons.push_back(
-        "overlay: shape extension not advertised by the X server");
+    reasons.push_back("overlay: shape extension not advertised by the X server");
   return reasons;
 }
 
-X11OverlayWindow::X11OverlayWindow(const X11Display &display,
-                                   const std::uint64_t window) noexcept
+X11OverlayWindow::X11OverlayWindow(const X11Display &display, const std::uint64_t window) noexcept
     : display_(&display), window_(window) {}
 
 X11OverlayWindow::X11OverlayWindow(X11OverlayWindow &&other) noexcept
-    : display_(std::exchange(other.display_, nullptr)),
-      window_(std::exchange(other.window_, 0)),
-      gc_(std::exchange(other.gc_, nullptr)),
-      font_set_(std::exchange(other.font_set_, nullptr)),
+    : display_(std::exchange(other.display_, nullptr)), window_(std::exchange(other.window_, 0)),
+      gc_(std::exchange(other.gc_, nullptr)), font_set_(std::exchange(other.font_set_, nullptr)),
       font_set_tried_(other.font_set_tried_), rect_(other.rect_),
       visible_(std::exchange(other.visible_, false)),
-      truecolor_(std::exchange(other.truecolor_, false)),
-      red_mask_(other.red_mask_), green_mask_(other.green_mask_),
-      blue_mask_(other.blue_mask_),
+      truecolor_(std::exchange(other.truecolor_, false)), red_mask_(other.red_mask_),
+      green_mask_(other.green_mask_), blue_mask_(other.blue_mask_),
       colormap_pixels_(std::move(other.colormap_pixels_)) {}
 
 X11OverlayWindow &X11OverlayWindow::operator=(X11OverlayWindow &&other) noexcept {
@@ -86,8 +79,8 @@ void X11OverlayWindow::destroy() noexcept {
     if (!colormap_pixels_.empty()) {
       const auto allocated = colormap_pixels_ | std::views::values;
       std::vector<unsigned long> pixels(allocated.begin(), allocated.end());
-      XFreeColors(raw, DefaultColormap(raw, DefaultScreen(raw)),
-                  pixels.data(), static_cast<int>(pixels.size()), 0);
+      XFreeColors(raw, DefaultColormap(raw, DefaultScreen(raw)), pixels.data(),
+                  static_cast<int>(pixels.size()), 0);
     }
     XDestroyWindow(raw, window);
     (void)trap.ok();
@@ -99,16 +92,15 @@ void X11OverlayWindow::destroy() noexcept {
   colormap_pixels_.clear();
 }
 
-std::optional<X11OverlayWindow>
-X11OverlayWindow::create(const X11Display &display, std::string &error) {
+std::optional<X11OverlayWindow> X11OverlayWindow::create(const X11Display &display,
+                                                         std::string &error) {
   error.clear();
   auto *raw = reinterpret_cast<Display *>(display.raw());
   if (raw == nullptr) {
     error = "overlay: no X display";
     return std::nullopt;
   }
-  if (const auto reasons = overlay_unavailable(display.probe());
-      !reasons.empty()) {
+  if (const auto reasons = overlay_unavailable(display.probe()); !reasons.empty()) {
     error = reasons.front();
     return std::nullopt;
   }
@@ -122,10 +114,8 @@ X11OverlayWindow::create(const X11Display &display, std::string &error) {
   // dispatcher without synthesizing input or invalidating window discovery.
   attributes.event_mask = ExposureMask;
   const ::Window window = XCreateWindow(
-      raw, static_cast<::Window>(display.root()), 0, 0, 1, 1, 0, CopyFromParent,
-      InputOutput, CopyFromParent,
-      CWOverrideRedirect | CWBackPixel | CWBorderPixel | CWEventMask,
-      &attributes);
+      raw, static_cast<::Window>(display.root()), 0, 0, 1, 1, 0, CopyFromParent, InputOutput,
+      CopyFromParent, CWOverrideRedirect | CWBackPixel | CWBorderPixel | CWEventMask, &attributes);
   if (!trap.ok()) {
     error = "overlay: XCreateWindow failed";
     return std::nullopt;
@@ -145,8 +135,7 @@ X11OverlayWindow::create(const X11Display &display, std::string &error) {
   // across paints until destroy() frees it.
   const int screen = DefaultScreen(raw);
   XVisualInfo matched{};
-  if (XMatchVisualInfo(raw, screen, DefaultDepth(raw, screen), TrueColor,
-                       &matched) != 0) {
+  if (XMatchVisualInfo(raw, screen, DefaultDepth(raw, screen), TrueColor, &matched) != 0) {
     result.truecolor_ = true;
     result.red_mask_ = matched.red_mask;
     result.green_mask_ = matched.green_mask;
@@ -155,8 +144,7 @@ X11OverlayWindow::create(const X11Display &display, std::string &error) {
 
   // The whole point of the Shape requirement: no input region at all, so a
   // click passes through to the window below.
-  XShapeCombineRectangles(raw, window, ShapeInput, 0, 0, nullptr, 0, ShapeSet,
-                          YXBanded);
+  XShapeCombineRectangles(raw, window, ShapeInput, 0, 0, nullptr, 0, ShapeSet, YXBanded);
   if (!trap.ok()) {
     error = "overlay: XShapeCombineRectangles failed";
     return std::nullopt;
@@ -164,8 +152,7 @@ X11OverlayWindow::create(const X11Display &display, std::string &error) {
   // Verified, not assumed: an overlay that could swallow a click is never
   // shown, so a server that ignores the request leaves the window hidden.
   if (const int count = result.input_rectangle_count(); count != 0) {
-    error = "overlay: input shape is not empty (" + std::to_string(count) +
-            " rectangle(s))";
+    error = "overlay: input shape is not empty (" + std::to_string(count) + " rectangle(s))";
     return std::nullopt;
   }
   return result;
@@ -179,8 +166,7 @@ int X11OverlayWindow::input_rectangle_count() const {
   int order{};
   X11ErrorTrap trap{raw};
   XRectangle *rectangles =
-      XShapeGetRectangles(raw, static_cast<::Window>(window_), ShapeInput,
-                          &count, &order);
+      XShapeGetRectangles(raw, static_cast<::Window>(window_), ShapeInput, &count, &order);
   if (rectangles != nullptr) XFree(rectangles);
   if (!trap.ok()) return -1;
   return count;
@@ -189,11 +175,9 @@ int X11OverlayWindow::input_rectangle_count() const {
 unsigned long X11OverlayWindow::resolve_pixel(const std::uint32_t rgb) {
   if (truecolor_) {
     return fit_channel((rgb >> 16U) & 0xFFU, red_mask_) |
-           fit_channel((rgb >> 8U) & 0xFFU, green_mask_) |
-           fit_channel(rgb & 0xFFU, blue_mask_);
+           fit_channel((rgb >> 8U) & 0xFFU, green_mask_) | fit_channel(rgb & 0xFFU, blue_mask_);
   }
-  if (const auto found = colormap_pixels_.find(rgb);
-      found != colormap_pixels_.end())
+  if (const auto found = colormap_pixels_.find(rgb); found != colormap_pixels_.end())
     return found->second;
   auto *raw = reinterpret_cast<Display *>(display_->raw());
   const int screen = DefaultScreen(raw);
@@ -202,8 +186,7 @@ unsigned long X11OverlayWindow::resolve_pixel(const std::uint32_t rgb) {
   color.green = static_cast<unsigned short>(((rgb >> 8U) & 0xFFU) * 257);
   color.blue = static_cast<unsigned short>((rgb & 0xFFU) * 257);
   color.flags = DoRed | DoGreen | DoBlue;
-  if (XAllocColor(raw, DefaultColormap(raw, screen), &color) == 0)
-    return BlackPixel(raw, screen);
+  if (XAllocColor(raw, DefaultColormap(raw, screen), &color) == 0) return BlackPixel(raw, screen);
   colormap_pixels_.emplace(rgb, color.pixel);
   return color.pixel;
 }
@@ -222,8 +205,7 @@ bool X11OverlayWindow::update(const X11OverlayFrame &frame) {
 
   X11ErrorTrap trap{raw};
   if (next != rect_) {
-    XMoveResizeWindow(raw, window, next.x, next.y,
-                      static_cast<unsigned int>(next.width),
+    XMoveResizeWindow(raw, window, next.x, next.y, static_cast<unsigned int>(next.width),
                       static_cast<unsigned int>(next.height));
     rect_ = next;
   }
@@ -237,12 +219,12 @@ bool X11OverlayWindow::update(const X11OverlayFrame &frame) {
     XSetForeground(raw, gc_, resolve_pixel(op.rgb));
     if (op.kind == OverlayOpKind::fill_rect) {
       XFillRectangle(raw, window, gc_, op.rect.x, op.rect.y,
-          static_cast<unsigned int>(op.rect.width),
-          static_cast<unsigned int>(op.rect.height));
+                     static_cast<unsigned int>(op.rect.width),
+                     static_cast<unsigned int>(op.rect.height));
     } else if (op.kind == OverlayOpKind::stroke_rect) {
       XDrawRectangle(raw, window, gc_, op.rect.x, op.rect.y,
-          static_cast<unsigned int>(std::max(0, op.rect.width - 1)),
-          static_cast<unsigned int>(std::max(0, op.rect.height - 1)));
+                     static_cast<unsigned int>(std::max(0, op.rect.width - 1)),
+                     static_cast<unsigned int>(std::max(0, op.rect.height - 1)));
     } else if (!op.text.empty()) {
       if (font_set_ == nullptr && !font_set_tried_) {
         font_set_tried_ = true;
@@ -258,11 +240,11 @@ bool X11OverlayWindow::update(const X11OverlayFrame &frame) {
       const int text_x = op.rect.x + (op.rect.width - logical.width) / 2;
       const int text_y = op.rect.y + (op.rect.height - logical.height) / 2 - logical.y;
       XRectangle clip{static_cast<short>(op.rect.x), static_cast<short>(op.rect.y),
-          static_cast<unsigned short>(op.rect.width),
-          static_cast<unsigned short>(op.rect.height)};
+                      static_cast<unsigned short>(op.rect.width),
+                      static_cast<unsigned short>(op.rect.height)};
       XSetClipRectangles(raw, gc_, 0, 0, &clip, 1, Unsorted);
-      Xutf8DrawString(raw, window, font_set_, gc_, text_x, text_y,
-          op.text.data(), static_cast<int>(op.text.size()));
+      Xutf8DrawString(raw, window, font_set_, gc_, text_x, text_y, op.text.data(),
+                      static_cast<int>(op.text.size()));
       XSetClipMask(raw, gc_, None);
     }
   }

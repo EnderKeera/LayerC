@@ -40,11 +40,10 @@ struct StagedItemPreview {
 [[nodiscard]] std::optional<std::array<double, 3>>
 counter_preview_values(const core::CounterItem &counter);
 
-[[nodiscard]] StagedItemPreview stage_item_preview(
-    const core::GameProfile &profile,
-    const std::optional<core::AutomationProfile> &automation,
-    const core::Panel &panel, const core::OverlayItem &draft,
-    bool replaced_current, int show, core::TimePoint epoch,
-    core::TimePoint now, bool moving);
+[[nodiscard]] StagedItemPreview
+stage_item_preview(const core::GameProfile &profile,
+                   const std::optional<core::AutomationProfile> &automation,
+                   const core::Panel &panel, const core::OverlayItem &draft, bool replaced_current,
+                   int show, core::TimePoint epoch, core::TimePoint now, bool moving);
 
 } // namespace layerc::editor

@@ -18,7 +18,10 @@ namespace layerc::test::fltk_pixels {
 class PaintWindow final : public Fl_Double_Window {
 public:
   using Fl_Double_Window::Fl_Double_Window;
-  void paint() { clear_damage(FL_DAMAGE_ALL); draw(); }
+  void paint() {
+    clear_damage(FL_DAMAGE_ALL);
+    draw();
+  }
 };
 
 class Pixels {
@@ -27,8 +30,8 @@ public:
     Fl_Image_Surface surface(widget.w(), widget.h());
     surface.draw(&widget);
     image_.reset(surface.image());
-    if (!expect(image_ && image_->data_w() == widget.w() &&
-                    image_->data_h() == widget.h() && image_->d() == 3,
+    if (!expect(image_ && image_->data_w() == widget.w() && image_->data_h() == widget.h() &&
+                    image_->d() == 3,
                 "capture one RGB sample per logical pixel"))
       image_.reset();
   }
@@ -45,36 +48,29 @@ public:
     draw(surface);
     Fl_Surface_Device::pop_current();
     image_.reset(surface.image());
-    if (!expect(image_ && image_->data_w() == width &&
-                    image_->data_h() == height && image_->d() == 3,
+    if (!expect(image_ && image_->data_w() == width && image_->data_h() == height &&
+                    image_->d() == 3,
                 "capture one RGB sample per logical pixel"))
       image_.reset();
   }
 
   [[nodiscard]] bool valid() const noexcept {
-    return image_ && image_->data_w() > 0 && image_->data_h() > 0 &&
-           image_->d() == 3;
+    return image_ && image_->data_w() > 0 && image_->data_h() > 0 && image_->d() == 3;
   }
 
-  [[nodiscard]] int width() const noexcept {
-    return valid() ? image_->data_w() : 0;
-  }
+  [[nodiscard]] int width() const noexcept { return valid() ? image_->data_w() : 0; }
 
-  [[nodiscard]] int height() const noexcept {
-    return valid() ? image_->data_h() : 0;
-  }
+  [[nodiscard]] int height() const noexcept { return valid() ? image_->data_h() : 0; }
 
   [[nodiscard]] std::uint32_t at(const int x, const int y) const noexcept {
-    if (!valid() || x < 0 || y < 0 || x >= image_->data_w() ||
-        y >= image_->data_h())
+    if (!valid() || x < 0 || y < 0 || x >= image_->data_w() || y >= image_->data_h())
       return 0x1000000U;
     const auto *p = image_->array + y * stride() + x * 3;
-    return (static_cast<std::uint32_t>(p[0]) << 16U) |
-           (static_cast<std::uint32_t>(p[1]) << 8U) | p[2];
+    return (static_cast<std::uint32_t>(p[0]) << 16U) | (static_cast<std::uint32_t>(p[1]) << 8U) |
+           p[2];
   }
 
-  [[nodiscard]] bool has(const std::uint32_t color, const int left,
-                         const int right, const int top,
+  [[nodiscard]] bool has(const std::uint32_t color, const int left, const int right, const int top,
                          const int bottom) const noexcept {
     if (!valid()) return false;
     for (int y = top; y < bottom; ++y)
@@ -83,8 +79,7 @@ public:
     return false;
   }
 
-  [[nodiscard]] bool matches(const Pixels &other, const int left,
-                             const int right) const noexcept {
+  [[nodiscard]] bool matches(const Pixels &other, const int left, const int right) const noexcept {
     if (!valid() || !other.valid() || height() != other.height()) return false;
     for (int y = 0; y < height(); ++y)
       for (int x = left; x < right; ++x)

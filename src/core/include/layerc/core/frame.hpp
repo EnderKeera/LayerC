@@ -18,23 +18,18 @@ namespace layerc::core {
 
 inline constexpr std::size_t frame_header_bytes = 4;
 
-inline void append_frame_header(std::byte *const destination,
-                                const std::uint32_t length) noexcept {
+inline void append_frame_header(std::byte *const destination, const std::uint32_t length) noexcept {
   destination[0] = static_cast<std::byte>(length & 0xFFU);
   destination[1] = static_cast<std::byte>((length >> 8U) & 0xFFU);
   destination[2] = static_cast<std::byte>((length >> 16U) & 0xFFU);
   destination[3] = static_cast<std::byte>((length >> 24U) & 0xFFU);
 }
 
-[[nodiscard]] inline std::uint32_t
-read_frame_header(const std::byte *const source) noexcept {
+[[nodiscard]] inline std::uint32_t read_frame_header(const std::byte *const source) noexcept {
   return static_cast<std::uint32_t>(std::to_integer<unsigned>(source[0])) |
-         (static_cast<std::uint32_t>(std::to_integer<unsigned>(source[1]))
-          << 8U) |
-         (static_cast<std::uint32_t>(std::to_integer<unsigned>(source[2]))
-          << 16U) |
-         (static_cast<std::uint32_t>(std::to_integer<unsigned>(source[3]))
-          << 24U);
+         (static_cast<std::uint32_t>(std::to_integer<unsigned>(source[1])) << 8U) |
+         (static_cast<std::uint32_t>(std::to_integer<unsigned>(source[2])) << 16U) |
+         (static_cast<std::uint32_t>(std::to_integer<unsigned>(source[3])) << 24U);
 }
 
 // Transport-independent framing. Bounds are checked before allocation; a fault
@@ -48,30 +43,26 @@ public:
 
   void feed(std::span<const std::byte> bytes) {
     if (fault_ != Fault::none) return;
-    if (bytes.size() > buffer_limit_ ||
-        buffered_bytes() > buffer_limit_ - bytes.size()) {
+    if (bytes.size() > buffer_limit_ || buffered_bytes() > buffer_limit_ - bytes.size()) {
       fail(Fault::buffer_too_large);
       return;
     }
     if (consumed_ != 0) {
-      buffer_.erase(buffer_.begin(),
-                    buffer_.begin() + static_cast<std::ptrdiff_t>(consumed_));
+      buffer_.erase(buffer_.begin(), buffer_.begin() + static_cast<std::ptrdiff_t>(consumed_));
       consumed_ = 0;
     }
     buffer_.insert(buffer_.end(), bytes.begin(), bytes.end());
   }
 
   [[nodiscard]] std::optional<std::string> next_frame() {
-    if (fault_ != Fault::none || buffered_bytes() < frame_header_bytes)
-      return std::nullopt;
+    if (fault_ != Fault::none || buffered_bytes() < frame_header_bytes) return std::nullopt;
     const auto length = read_frame_header(buffer_.data() + consumed_);
     if (length > frame_limit_) {
       fail(Fault::frame_too_large);
       return std::nullopt;
     }
     if (buffered_bytes() - frame_header_bytes < length) return std::nullopt;
-    auto result = as_text(
-        std::span(buffer_).subspan(consumed_ + frame_header_bytes, length));
+    auto result = as_text(std::span(buffer_).subspan(consumed_ + frame_header_bytes, length));
     consumed_ += frame_header_bytes + length;
     if (consumed_ == buffer_.size()) {
       buffer_.clear();
@@ -86,12 +77,8 @@ public:
     fault_ = Fault::none;
   }
   [[nodiscard]] Fault fault() const noexcept { return fault_; }
-  [[nodiscard]] std::size_t buffered_bytes() const noexcept {
-    return buffer_.size() - consumed_;
-  }
-  [[nodiscard]] std::size_t reserved_bytes() const noexcept {
-    return buffer_.capacity();
-  }
+  [[nodiscard]] std::size_t buffered_bytes() const noexcept { return buffer_.size() - consumed_; }
+  [[nodiscard]] std::size_t reserved_bytes() const noexcept { return buffer_.capacity(); }
 
 private:
   void fail(Fault fault) noexcept {

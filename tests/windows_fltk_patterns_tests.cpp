@@ -4,7 +4,9 @@ namespace {
 void toggle_and_range_patterns() {
   const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (!ok(apartment, "initialize pattern fixture STA")) return;
-  struct Sta { ~Sta() { CoUninitialize(); } } sta;
+  struct Sta {
+    ~Sta() { CoUninitialize(); }
+  } sta;
   Fl::lock();
   Fixture fixture;
   const HWND hwnd = fl_xid(&fixture.window);
@@ -20,8 +22,7 @@ void toggle_and_range_patterns() {
       Ref<EventLog> log;
       *log.put() = new ::EventLog;
       Subscription subscription{client.automation.get(), log.get()};
-      const PROPERTYID watched[] = {UIA_ToggleToggleStatePropertyId,
-                                    UIA_RangeValueValuePropertyId,
+      const PROPERTYID watched[] = {UIA_ToggleToggleStatePropertyId, UIA_RangeValueValuePropertyId,
                                     UIA_ExpandCollapseExpandCollapseStatePropertyId,
                                     UIA_ScrollVerticalScrollPercentPropertyId};
       if (!subscription.add(*root.get(), watched, 4)) return;
@@ -48,14 +49,12 @@ void toggle_and_range_patterns() {
       expect(toggle->Toggle() == S_OK, "toggle the check box back");
       expect(wait([&] {
                ToggleState now = ToggleState_On;
-               return SUCCEEDED(toggle->get_CurrentToggleState(&now)) &&
-                      now == ToggleState_Off;
+               return SUCCEEDED(toggle->get_CurrentToggleState(&now)) && now == ToggleState_Off;
              }),
              "the check box publishes ToggleState_Off again");
 
       // A plain button and a label are not checkable, so nothing offers Toggle.
-      expect(!has_pattern<IToggleProvider>(*plain.get(), UIA_TogglePatternId,
-                                           IID_IToggleProvider),
+      expect(!has_pattern<IToggleProvider>(*plain.get(), UIA_TogglePatternId, IID_IToggleProvider),
              "a momentary button does not publish Toggle");
 
       Ref<IUIAutomationRangeValuePattern> range;
@@ -89,8 +88,11 @@ void toggle_and_range_patterns() {
 
       fixture.close_from_client();
       expect(wait([&] { return fixture.closed.load(); }), "the fixture window closes");
-    } catch (const std::exception &exception) { expect(false, exception.what()); }
-    catch (...) { expect(false, "unexpected UIA pattern exception"); }
+    } catch (const std::exception &exception) {
+      expect(false, exception.what());
+    } catch (...) {
+      expect(false, "unexpected UIA pattern exception");
+    }
   });
   Fl::run();
   worker.join();
@@ -99,7 +101,9 @@ void toggle_and_range_patterns() {
 void selection_and_selection_item() {
   const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (!ok(apartment, "initialize selection fixture STA")) return;
-  struct Sta { ~Sta() { CoUninitialize(); } } sta;
+  struct Sta {
+    ~Sta() { CoUninitialize(); }
+  } sta;
   Fl::lock();
   Fixture fixture;
   const HWND hwnd = fl_xid(&fixture.window);
@@ -126,8 +130,8 @@ void selection_and_selection_item() {
       if (!list || !beta || !alpha || !gamma) return;
       for (IUIAutomationElement *each : {alpha.get(), beta.get(), gamma.get()}) {
         Ref<IUIAutomationSelectionItemPattern> probe;
-        expect(pattern(*each, UIA_SelectionItemPatternId,
-                       IID_IUIAutomationSelectionItemPattern, probe),
+        expect(pattern(*each, UIA_SelectionItemPatternId, IID_IUIAutomationSelectionItemPattern,
+                       probe),
                "every row publishes SelectionItem");
       }
 
@@ -143,8 +147,8 @@ void selection_and_selection_item() {
       expect(required == VARIANT_FALSE, "a list without a pinned choice says so");
 
       Ref<IUIAutomationSelectionItemPattern> item;
-      if (!pattern(*beta.get(), UIA_SelectionItemPatternId,
-                   IID_IUIAutomationSelectionItemPattern, item))
+      if (!pattern(*beta.get(), UIA_SelectionItemPatternId, IID_IUIAutomationSelectionItemPattern,
+                   item))
         return;
       expect(item->Select() == S_OK, "select the row through SelectionItem");
       expect(wait([&] {
@@ -152,9 +156,7 @@ void selection_and_selection_item() {
                return SUCCEEDED(item->get_CurrentIsSelected(&now)) && now != FALSE;
              }),
              "the selected row publishes IsSelected");
-      expect(wait([&] {
-               return log->event_count(UIA_SelectionItem_ElementSelectedEventId) > 0;
-             }),
+      expect(wait([&] { return log->event_count(UIA_SelectionItem_ElementSelectedEventId) > 0; }),
              "a selection change raises ElementSelected");
       Ref<IUIAutomationElementArray> selection_array;
       if (ok(selection->GetCurrentSelection(selection_array.put()), "read the list selection") &&
@@ -163,8 +165,7 @@ void selection_and_selection_item() {
         ok(selection_array->get_Length(&length), "read the selection length");
         expect(length == 1, "a single-choice list publishes one selected row");
         Ref<IUIAutomationElement> selected;
-        if (ok(selection_array->GetElement(0, selected.put()), "read the selected row") &&
-            selected)
+        if (ok(selection_array->GetElement(0, selected.put()), "read the selected row") && selected)
           expect(name_of(*selected.get()) == "Beta",
                  "the selection holds the row that was selected");
       }
@@ -236,8 +237,7 @@ void selection_and_selection_item() {
         ok(chosen->get_Length(&length), "read the tab selection length");
         Ref<IUIAutomationElement> kept;
         if (length == 1 && ok(chosen->GetElement(0, kept.put()), "read the kept page") && kept)
-          expect(name_of(*kept.get()) == "Advanced",
-                 "the removal leaves the chosen page selected");
+          expect(name_of(*kept.get()) == "Advanced", "the removal leaves the chosen page selected");
         else
           expect(false, "the tab selection holds one page");
       }
@@ -294,7 +294,7 @@ void selection_and_selection_item() {
                BOOL now{};
                return SUCCEEDED(radio->get_CurrentIsSelected(&now)) && now != FALSE;
              }),
-              "the chosen radio reports IsSelected");
+             "the chosen radio reports IsSelected");
       expect(wait([&] { return chosen_radio_is("Imperial"); }),
              "the same group now returns the newly checked radio");
       expect(wait([&] { return radio_log->event_count(selected_event) > 0; }),
@@ -305,8 +305,11 @@ void selection_and_selection_item() {
 
       fixture.close_from_client();
       expect(wait([&] { return fixture.closed.load(); }), "the fixture window closes");
-    } catch (const std::exception &exception) { expect(false, exception.what()); }
-    catch (...) { expect(false, "unexpected UIA pattern exception"); }
+    } catch (const std::exception &exception) {
+      expect(false, exception.what());
+    } catch (...) {
+      expect(false, "unexpected UIA pattern exception");
+    }
   });
   Fl::run();
   worker.join();

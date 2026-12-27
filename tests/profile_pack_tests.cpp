@@ -29,23 +29,21 @@ using layerc::test::read_file;
 using layerc::test::write_file;
 
 // Never broadcast to a running daemon from a disposable bundle test.
-layerc::bundle::PackOperationResult import_without_reload(
-    const layerc::bundle::ValidatedPack &pack,
-    const std::span<const layerc::bundle::ImportChoice> choices,
-    const std::filesystem::path &directory) {
+layerc::bundle::PackOperationResult
+import_without_reload(const layerc::bundle::ValidatedPack &pack,
+                      const std::span<const layerc::bundle::ImportChoice> choices,
+                      const std::filesystem::path &directory) {
   const auto result = layerc::bundle::detail::commit_profile_import(pack, choices, directory);
   if (const auto *error = std::get_if<layerc::bundle::PackError>(&result)) return *error;
   return std::monostate{};
 }
 
-layerc::core::GameProfile profile(std::string id, std::string name,
-                                  const std::uint16_t key) {
+layerc::core::GameProfile profile(std::string id, std::string name, const std::uint16_t key) {
   layerc::core::GameProfile result;
   result.id = std::move(id);
   result.name = std::move(name);
   result.game.executable_name = "game.exe";
-  result.cooldowns.push_back(
-      {.id = "dash", .name = "Dash", .duration = std::chrono::seconds(5)});
+  result.cooldowns.push_back({.id = "dash", .name = "Dash", .duration = std::chrono::seconds(5)});
   result.panels.push_back({.id = "dash-bar",
                            .name = "Dash",
                            .style = layerc::core::PanelStyle::bar,
@@ -53,8 +51,7 @@ layerc::core::GameProfile profile(std::string id, std::string name,
                            .cooldown_ids = {"dash"}});
   result.bindings.push_back(
       {.cooldown_id = "dash",
-       .chord = {.tokens = {{.device = layerc::core::InputDevice::keyboard,
-                             .code = key}}}});
+       .chord = {.tokens = {{.device = layerc::core::InputDevice::keyboard, .code = key}}}});
   return result;
 }
 
@@ -74,26 +71,23 @@ layerc::core::AutomationProfile automation_profile(const std::string &id) {
   action.target = "count";
   action.value = expr::literal(AutomationValue(std::int64_t{1}));
   rule.actions.push_back(std::move(action));
-  result.automations.push_back(
-      {.id = "counter", .name = "Counter", .rules = {rule}});
+  result.automations.push_back({.id = "counter", .name = "Counter", .rules = {rule}});
   return result;
 }
 
 bool write_traversal_zip(const std::filesystem::path &path) {
   mz_zip_archive zip{};
-  if (!mz_zip_writer_init_heap(&zip, 0, 1024))
-    return false;
+  if (!mz_zip_writer_init_heap(&zip, 0, 1024)) return false;
   const std::string payload = "{}";
-  bool ok = mz_zip_writer_add_mem(&zip, "../manifest.json", payload.data(),
-                                  payload.size(), MZ_BEST_COMPRESSION) != 0;
+  bool ok = mz_zip_writer_add_mem(&zip, "../manifest.json", payload.data(), payload.size(),
+                                  MZ_BEST_COMPRESSION) != 0;
   void *data{};
   size_t size{};
   ok = ok && mz_zip_writer_finalize_heap_archive(&zip, &data, &size);
   mz_zip_writer_end(&zip);
-  if (!ok || data == nullptr)
-    return false;
-  const bool written = layerc::test::write_file(
-      path, std::string_view(static_cast<const char *>(data), size));
+  if (!ok || data == nullptr) return false;
+  const bool written =
+      layerc::test::write_file(path, std::string_view(static_cast<const char *>(data), size));
   mz_free(data);
   return written;
 }
@@ -101,8 +95,7 @@ bool write_traversal_zip(const std::filesystem::path &path) {
 std::string zip_entry(const std::filesystem::path &source, const char *name) {
   mz_zip_archive reader{};
   std::string contents;
-  if (!mz_zip_reader_init_file(&reader, source.string().c_str(), 0))
-    return contents;
+  if (!mz_zip_reader_init_file(&reader, source.string().c_str(), 0)) return contents;
   size_t size{};
   void *data = mz_zip_reader_extract_file_to_heap(&reader, name, &size, 0);
   if (data != nullptr) contents.assign(static_cast<const char *>(data), size);
@@ -118,8 +111,7 @@ struct ZipRewrite {
   std::vector<std::pair<std::string, std::string>> extras{};
 };
 
-bool rewrite_zip(const std::filesystem::path &source,
-                 const std::filesystem::path &destination,
+bool rewrite_zip(const std::filesystem::path &source, const std::filesystem::path &destination,
                  const ZipRewrite &change) {
   mz_zip_archive reader{};
   mz_zip_archive writer{};
@@ -132,35 +124,30 @@ bool rewrite_zip(const std::filesystem::path &source,
   const auto count = mz_zip_reader_get_num_files(&reader);
   for (mz_uint index = 0; ok && index < count; ++index) {
     mz_zip_archive_file_stat stat{};
-    if (!mz_zip_reader_file_stat(&reader, index, &stat) ||
-        stat.m_is_directory) {
+    if (!mz_zip_reader_file_stat(&reader, index, &stat) || stat.m_is_directory) {
       ok = false;
       break;
     }
     const std::string path = stat.m_filename;
-    if (change.skip_path && path == *change.skip_path)
-      continue;
+    if (change.skip_path && path == *change.skip_path) continue;
     if (change.replace_path && path == *change.replace_path) {
-      ok = mz_zip_writer_add_mem(
-               &writer, path.c_str(), change.replacement.data(),
-               change.replacement.size(), MZ_BEST_COMPRESSION) != 0;
+      ok = mz_zip_writer_add_mem(&writer, path.c_str(), change.replacement.data(),
+                                 change.replacement.size(), MZ_BEST_COMPRESSION) != 0;
       continue;
     }
     size_t size{};
     void *data = mz_zip_reader_extract_to_heap(&reader, index, &size, 0);
     ok = data != nullptr &&
-         mz_zip_writer_add_mem(&writer, path.c_str(), data, size,
-                               MZ_BEST_COMPRESSION) != 0;
+         mz_zip_writer_add_mem(&writer, path.c_str(), data, size, MZ_BEST_COMPRESSION) != 0;
     mz_free(data);
   }
   for (const auto &[path, payload] : change.extras) {
-    ok = ok && mz_zip_writer_add_mem(&writer, path.c_str(), payload.data(),
-                                     payload.size(), MZ_BEST_COMPRESSION) != 0;
+    ok = ok && mz_zip_writer_add_mem(&writer, path.c_str(), payload.data(), payload.size(),
+                                     MZ_BEST_COMPRESSION) != 0;
   }
   void *archive_data{};
   size_t archive_size{};
-  ok = ok && mz_zip_writer_finalize_heap_archive(&writer, &archive_data,
-                                                 &archive_size) != 0;
+  ok = ok && mz_zip_writer_finalize_heap_archive(&writer, &archive_data, &archive_size) != 0;
   mz_zip_writer_end(&writer);
   mz_zip_reader_end(&reader);
   if (!ok || archive_data == nullptr) {
@@ -168,8 +155,7 @@ bool rewrite_zip(const std::filesystem::path &source,
     return false;
   }
   const bool written = layerc::test::write_file(
-      destination,
-      std::string_view(static_cast<const char *>(archive_data), archive_size));
+      destination, std::string_view(static_cast<const char *>(archive_data), archive_size));
   mz_free(archive_data);
   return written;
 }
@@ -208,38 +194,37 @@ struct PackFixture {
         .expected_height = 0.2,
         .references = {{.asset_sha256 = std::string(asset_hash)}},
     });
-    first_visual.triggers.push_back(
-        {.cooldown_id = "dash", .observation_id = "ready-template"});
-    bool passed = expect(write_file(source / "_visual" / "assets" /
-                                        (std::string(asset_hash) + ".png"),
-                                    asset_png),
-                         "content-addressed test asset should be created");
+    first_visual.triggers.push_back({.cooldown_id = "dash", .observation_id = "ready-template"});
+    bool passed = expect(
+        write_file(source / "_visual" / "assets" / (std::string(asset_hash) + ".png"), asset_png),
+        "content-addressed test asset should be created");
     first_companion.profile_id = first_base.id;
     first_companion.slots.push_back({.slot_index = 0,
                                      .panel_id = "dash-bar",
                                      .pinned = true,
                                      .click_through = false,
                                      .opacity = 0.75});
-    passed &= expect(layerc::platform::write_profile_bundle(
-                         first_path, first_base, first_visual, first_automation,
-                         first_companion).ok(),
+    passed &= expect(layerc::platform::write_profile_bundle(first_path, first_base, first_visual,
+                                                            first_automation, first_companion)
+                         .ok(),
                      "first schema-4 profile and all module sidecars should save");
-    passed &= expect(
-        layerc::platform::write_automation_state(
-            first_path, first_automation,
-            {{"count", layerc::core::AutomationValue(std::int64_t{9})}}).ok(),
-        "machine-local automation state should exist beside the export fixture");
+    passed &= expect(layerc::platform::write_automation_state(
+                         first_path, first_automation,
+                         {{"count", layerc::core::AutomationValue(std::int64_t{9})}})
+                         .ok(),
+                     "machine-local automation state should exist beside the export fixture");
     passed &= expect(layerc::platform::write_profile_bundle(
-                         second_path, profile("second", "Second", 31), std::nullopt).ok(),
+                         second_path, profile("second", "Second", 31), std::nullopt)
+                         .ok(),
                      "second schema-3 profile should save");
     ready = passed;
   }
 
   [[nodiscard]] bool export_pack(const std::filesystem::path &path) const {
     const std::array selected{second_path, first_path};
-    return expect(std::holds_alternative<std::monostate>(
-                      layerc::bundle::export_profile_pack(path, selected)),
-                  "multi-profile pack should export");
+    return expect(
+        std::holds_alternative<std::monostate>(layerc::bundle::export_profile_pack(path, selected)),
+        "multi-profile pack should export");
   }
 
   [[nodiscard]] std::optional<layerc::bundle::ValidatedPack>
@@ -248,8 +233,7 @@ struct PackFixture {
     const auto *validated = std::get_if<layerc::bundle::ValidatedPack>(&result);
     expect(validated != nullptr && validated->profiles.size() == 2,
            "exported pack should validate with both profiles");
-    if (validated == nullptr || validated->profiles.size() != 2)
-      return std::nullopt;
+    if (validated == nullptr || validated->profiles.size() != 2) return std::nullopt;
     return *validated;
   }
 
@@ -259,9 +243,9 @@ struct PackFixture {
                                      .action = layerc::bundle::ImportAction::replace},
         layerc::bundle::ImportChoice{.profile_index = 1,
                                      .action = layerc::bundle::ImportAction::replace}};
-    return expect(std::holds_alternative<std::monostate>(
-                      import_without_reload(pack, choices, imported)),
-                  "validated profiles should import atomically");
+    return expect(
+        std::holds_alternative<std::monostate>(import_without_reload(pack, choices, imported)),
+        "validated profiles should import atomically");
   }
 };
 
@@ -284,10 +268,8 @@ void legacy_visual_schema_validation() {
     "triggers":[{"cooldownId":"dash","ruleId":"ready","enabled":true,
       "mode":"pixelOnly","keepInput":false,"onUnavailable":"ignore"}]
   })json";
-  if (!expect(write_file(legacy_path,
-                         layerc::core::serialize_profile_json(legacy_base)) &&
-                  write_file(layerc::platform::visual_sidecar_path(legacy_path),
-                             legacy_visual),
+  if (!expect(write_file(legacy_path, layerc::core::serialize_profile_json(legacy_base)) &&
+                  write_file(layerc::platform::visual_sidecar_path(legacy_path), legacy_visual),
               "matching schema-1 base metadata and visual sidecar should be staged"))
     return;
   const std::array legacy_selection{legacy_path};
@@ -307,11 +289,10 @@ void legacy_visual_schema_validation() {
     return;
   const auto mismatched_schema_pack = root / "mismatched-schema.layercprofile";
   constexpr std::string_view disagreement = "metadata disagrees with pack modules";
-  const auto refused = layerc::bundle::export_profile_pack(mismatched_schema_pack,
-                                                           legacy_selection);
+  const auto refused =
+      layerc::bundle::export_profile_pack(mismatched_schema_pack, legacy_selection);
   const auto *export_error = std::get_if<layerc::bundle::PackError>(&refused);
-  expect(export_error != nullptr &&
-             export_error->message.find(disagreement) != std::string::npos &&
+  expect(export_error != nullptr && export_error->message.find(disagreement) != std::string::npos &&
              !std::filesystem::exists(mismatched_schema_pack),
          "a base that misstates its visual schema is not exported");
 
@@ -321,25 +302,21 @@ void legacy_visual_schema_validation() {
   };
   auto manifest = zip_entry(legacy_pack, "manifest.json");
   const auto recorded = manifest.find(digest(matching_json));
-  if (!expect(recorded != std::string::npos &&
-                  matching_json.size() == mismatched_json.size(),
+  if (!expect(recorded != std::string::npos && matching_json.size() == mismatched_json.size(),
               "the manifest records the packed base"))
     return;
   manifest.replace(recorded, 64, digest(mismatched_json));
   const auto manifest_changed = root / "manifest-changed.layercprofile";
-  if (!expect(rewrite_zip(legacy_pack, manifest_changed,
-                          {.replace_path = "manifest.json",
-                           .replacement = manifest}) &&
-                  rewrite_zip(manifest_changed, mismatched_schema_pack,
-                              {.replace_path = "profiles/000.json",
-                               .replacement = mismatched_json}),
-              "a pack with mismatched module metadata should be written"))
+  if (!expect(
+          rewrite_zip(legacy_pack, manifest_changed,
+                      {.replace_path = "manifest.json", .replacement = manifest}) &&
+              rewrite_zip(manifest_changed, mismatched_schema_pack,
+                          {.replace_path = "profiles/000.json", .replacement = mismatched_json}),
+          "a pack with mismatched module metadata should be written"))
     return;
-  const auto validated =
-      layerc::bundle::validate_profile_pack(mismatched_schema_pack);
+  const auto validated = layerc::bundle::validate_profile_pack(mismatched_schema_pack);
   const auto *import_error = std::get_if<layerc::bundle::PackError>(&validated);
-  expect(import_error != nullptr &&
-             import_error->message.find(disagreement) != std::string::npos,
+  expect(import_error != nullptr && import_error->message.find(disagreement) != std::string::npos,
          "base module metadata must match the actual packed visual schema");
 }
 
@@ -358,22 +335,20 @@ void deterministic_export_and_import() {
     return;
   expect(read_file(pack_one) == read_file(pack_two),
          "pack export should be byte-for-byte deterministic");
-  const auto nested_name = layerc::bundle::resolve_suggested_profile_filename(
-      "folder/existing.json");
+  const auto nested_name =
+      layerc::bundle::resolve_suggested_profile_filename("folder/existing.json");
   expect(nested_name.has_value() && nested_name->wstring() == L"existing.json",
          "pack preview and import should resolve nested suggestions "
          "to one top-level basename");
 
   auto validated = fixture.validate_pack(pack_one);
   if (!validated) return;
-  const auto first =
-      std::ranges::find(validated->profiles, std::string("first"),
-                        [](const auto &entry) { return entry.profile.id; });
+  const auto first = std::ranges::find(validated->profiles, std::string("first"),
+                                       [](const auto &entry) { return entry.profile.id; });
   expect(first != validated->profiles.end() &&
              first->module<layerc::core::AutomationModule>().has_value() &&
              first->module<layerc::core::CompanionModule>().has_value() &&
-             first->module<layerc::core::CompanionModule>()->profile ==
-                 fixture.first_companion,
+             first->module<layerc::core::CompanionModule>()->profile == fixture.first_companion,
          "automation and companion definitions should be included "
          "in a profile pack");
   if (!fixture.import_both(*validated)) return;
@@ -383,8 +358,8 @@ void deterministic_export_and_import() {
   expect(std::filesystem::exists(imported / "_visual" / "first.json") &&
              std::filesystem::exists(imported / "_visual" / "assets" /
                                      (std::string(asset_hash) + ".png")) &&
-             read_file(imported / "_visual" / "assets" /
-                       (std::string(asset_hash) + ".png")) == asset_png,
+             read_file(imported / "_visual" / "assets" / (std::string(asset_hash) + ".png")) ==
+                 asset_png,
          "sidecars and assets should import beneath the requested "
          "destination root");
   expect(std::filesystem::exists(imported / "_automation" / "first.json") &&
@@ -393,10 +368,9 @@ void deterministic_export_and_import() {
          "packs should import automation definitions while excluding "
          "machine-local state");
 
-  const auto imported_companion = layerc::platform::load_companion_sidecar(
-      imported / "first.json", fixture.first_base);
-  expect(imported_companion.state() ==
-                 layerc::platform::ModuleSidecarState::valid &&
+  const auto imported_companion =
+      layerc::platform::load_companion_sidecar(imported / "first.json", fixture.first_base);
+  expect(imported_companion.state() == layerc::platform::ModuleSidecarState::valid &&
              imported_companion.usable() &&
              *imported_companion.profile() == fixture.first_companion,
          "packs should import companion preferences with the profile bundle");
@@ -410,21 +384,20 @@ void copy_import_guards() {
   auto validated = fixture.validate_pack(pack);
   if (!validated || !fixture.import_both(*validated)) return;
   const auto &imported = fixture.imported;
-  const auto first_to_copy =
-      std::ranges::find(validated->profiles, std::string("first"),
-                        [](const auto &entry) { return entry.profile.id; });
+  const auto first_to_copy = std::ranges::find(validated->profiles, std::string("first"),
+                                               [](const auto &entry) { return entry.profile.id; });
   if (!expect(first_to_copy != validated->profiles.end(),
               "the companion fixture should remain available for Copy"))
     return;
-  const auto first_index = static_cast<std::size_t>(
-      std::distance(validated->profiles.begin(), first_to_copy));
+  const auto first_index =
+      static_cast<std::size_t>(std::distance(validated->profiles.begin(), first_to_copy));
   const std::array copy_choice{layerc::bundle::ImportChoice{
       .profile_index = first_index, .action = layerc::bundle::ImportAction::copy}};
   expect(std::holds_alternative<std::monostate>(
              import_without_reload(*validated, copy_choice, imported)),
          "Import Copy should succeed beside existing profiles");
-  const auto copy_preview = layerc::bundle::preview_profile_import(
-      *validated, copy_choice, imported);
+  const auto copy_preview =
+      layerc::bundle::preview_profile_import(*validated, copy_choice, imported);
   expect(!copy_preview.error && copy_preview.entries.size() == 1,
          "Copy preview should resolve the next available destination");
   if (!copy_preview.error && copy_preview.entries.size() == 1) {
@@ -445,24 +418,18 @@ void copy_import_guards() {
   bool found_copy{};
   bool found_companion_copy{};
   for (const auto &entry : std::filesystem::directory_iterator(imported)) {
-    if (entry.path().extension() != ".json")
-      continue;
+    if (entry.path().extension() != ".json") continue;
     const auto json = layerc::platform::read_profile_file(entry.path());
-    if (!json.has_value())
-      continue;
+    if (!json.has_value()) continue;
     const auto parsed = layerc::core::parse_profile_json(*json);
     const auto *candidate = std::get_if<layerc::core::GameProfile>(&parsed);
-    if (candidate == nullptr ||
-        candidate->id.find("-copy") == std::string::npos)
-      continue;
+    if (candidate == nullptr || candidate->id.find("-copy") == std::string::npos) continue;
     found_copy = true;
     const auto copied_companion =
         layerc::platform::load_companion_sidecar(entry.path(), *candidate);
     found_companion_copy =
-        copied_companion.state() ==
-            layerc::platform::ModuleSidecarState::valid &&
-        copied_companion.usable() &&
-        copied_companion.profile()->profile_id == candidate->id &&
+        copied_companion.state() == layerc::platform::ModuleSidecarState::valid &&
+        copied_companion.usable() && copied_companion.profile()->profile_id == candidate->id &&
         copied_companion.profile()->slots.size() == 1U &&
         copied_companion.profile()->slots.front().panel_id == "dash-bar";
   }
@@ -480,12 +447,11 @@ void import_preview_conflicts() {
   const auto preview_root = fixture.root / "preview-must-not-create";
   std::vector<layerc::bundle::ImportChoice> replace_all;
   for (std::size_t index = 0; index < validated->profiles.size(); ++index)
-    replace_all.push_back({.profile_index = index,
-                           .action = layerc::bundle::ImportAction::replace});
-  const auto preview = layerc::bundle::preview_profile_import(
-      *validated, replace_all, preview_root);
-  expect(!preview.error && !preview.entries.empty() &&
-             !std::filesystem::exists(preview_root),
+    replace_all.push_back(
+        {.profile_index = index, .action = layerc::bundle::ImportAction::replace});
+  const auto preview =
+      layerc::bundle::preview_profile_import(*validated, replace_all, preview_root);
+  expect(!preview.error && !preview.entries.empty() && !std::filesystem::exists(preview_root),
          "import preview must resolve destinations without creating the store");
   const auto conflict_root = fixture.root / "conflicts";
   const auto invalid_target = conflict_root / "existing.JSON";
@@ -494,8 +460,8 @@ void import_preview_conflicts() {
     return;
   auto nested_pack = *validated;
   nested_pack.profiles.front().suggested_filename = "folder/existing.json";
-  const auto invalid_preview = layerc::bundle::preview_profile_import(
-      nested_pack, replace_all, conflict_root);
+  const auto invalid_preview =
+      layerc::bundle::preview_profile_import(nested_pack, replace_all, conflict_root);
   expect(invalid_preview.error.has_value(),
          "preview must reject the same unreadable filename collision as commit");
   const std::array replace_nested{layerc::bundle::ImportChoice{
@@ -512,38 +478,39 @@ void copy_original_id_reservations() {
   layerc::test::ScopedEnvironment profile_dir("LAYERC_PROFILE_DIR", temp.path());
   if (!expect(profile_dir.applied(), "copy allocation must use a disposable store")) return;
   layerc::bundle::ValidatedPack pack;
-  for (const auto &[id, filename] : std::array{
-           std::pair{"foo", "foo.json"}, std::pair{"foo-copy", "foo-copy.json"}}) {
+  for (const auto &[id, filename] :
+       std::array{std::pair{"foo", "foo.json"}, std::pair{"foo-copy", "foo-copy.json"}}) {
     auto base = profile(id, id, 30);
     pack.profiles.push_back({.suggested_filename = filename,
-                            .base_json = layerc::core::serialize_profile_json(base),
-                            .profile = std::move(base),
-                            .modules = {},
-                            .asset_sha256 = {}});
+                             .base_json = layerc::core::serialize_profile_json(base),
+                             .profile = std::move(base),
+                             .modules = {},
+                             .asset_sha256 = {}});
   }
   const std::array choices{
       layerc::bundle::ImportChoice{.profile_index = 0,
-                                  .action = layerc::bundle::ImportAction::copy},
+                                   .action = layerc::bundle::ImportAction::copy},
       layerc::bundle::ImportChoice{.profile_index = 1,
-                                  .action = layerc::bundle::ImportAction::replace}};
+                                   .action = layerc::bundle::ImportAction::replace}};
   const std::array reversed{choices[1], choices[0]};
   const auto check_orders = [&](const std::filesystem::path &expected_copy) {
     const auto forward = layerc::bundle::preview_profile_import(pack, choices, temp.path());
     const auto backward = layerc::bundle::preview_profile_import(pack, reversed, temp.path());
-    if (!expect(!forward.error && !backward.error &&
-                    forward.entries.size() == 2 && backward.entries.size() == 2,
-                "copy plus selected original should have valid previews in either order")) return;
-    expect(forward.entries[0].id == "foo-copy-2" &&
-               forward.entries[1].id == "foo-copy" &&
+    if (!expect(!forward.error && !backward.error && forward.entries.size() == 2 &&
+                    backward.entries.size() == 2,
+                "copy plus selected original should have valid previews in either order"))
+      return;
+    expect(forward.entries[0].id == "foo-copy-2" && forward.entries[1].id == "foo-copy" &&
                backward.entries[0].id == forward.entries[1].id &&
                backward.entries[1].id == forward.entries[0].id &&
                forward.entries[0].target == expected_copy &&
                backward.entries[1].target == forward.entries[0].target &&
                backward.entries[0].target == forward.entries[1].target,
            "Copy(foo) must reserve Replace(foo-copy)'s ID independently of choice order");
-    expect(!layerc::bundle::validate_import_choices(pack, forward.choices, temp.path()) &&
-               !layerc::bundle::validate_import_choices(pack, backward.choices, temp.path()),
-           "complete final copy/original identities and targets should validate without publication");
+    expect(
+        !layerc::bundle::validate_import_choices(pack, forward.choices, temp.path()) &&
+            !layerc::bundle::validate_import_choices(pack, backward.choices, temp.path()),
+        "complete final copy/original identities and targets should validate without publication");
   };
   check_orders(temp.path() / "foo copy.json");
   pack.profiles[1].suggested_filename = "foo copy.json";
@@ -561,22 +528,20 @@ void copy_choice_order_is_canonical() {
   for (const auto id : {"foo", "foo-copy"}) {
     auto base = profile(id, id, 30);
     pack.profiles.push_back({.suggested_filename = "foo.json",
-                            .base_json = layerc::core::serialize_profile_json(base),
-                            .profile = std::move(base),
-                            .modules = {},
-                            .asset_sha256 = {}});
+                             .base_json = layerc::core::serialize_profile_json(base),
+                             .profile = std::move(base),
+                             .modules = {},
+                             .asset_sha256 = {}});
   }
-  const std::array choices{
-      layerc::bundle::ImportChoice{.profile_index = 0,
-                                  .action = layerc::bundle::ImportAction::copy},
-      layerc::bundle::ImportChoice{.profile_index = 1,
-                                  .action = layerc::bundle::ImportAction::copy}};
+  const std::array choices{layerc::bundle::ImportChoice{
+                               .profile_index = 0, .action = layerc::bundle::ImportAction::copy},
+                           layerc::bundle::ImportChoice{
+                               .profile_index = 1, .action = layerc::bundle::ImportAction::copy}};
   const std::array reversed{choices[1], choices[0]};
   const auto forward = layerc::bundle::preview_profile_import(pack, choices, temp.path());
   const auto backward = layerc::bundle::preview_profile_import(pack, reversed, temp.path());
-  expect(!forward.error && !backward.error &&
-             forward.entries.size() == 2 && backward.entries.size() == 2 &&
-             forward.entries[0].id == backward.entries[1].id &&
+  expect(!forward.error && !backward.error && forward.entries.size() == 2 &&
+             backward.entries.size() == 2 && forward.entries[0].id == backward.entries[1].id &&
              forward.entries[1].id == backward.entries[0].id &&
              forward.entries[0].target == backward.entries[1].target &&
              forward.entries[1].target == backward.entries[0].target,
@@ -591,27 +556,27 @@ void import_planning_after_recovery() {
   auto preceding_base = profile("foo", "Last committed", 30);
   layerc::core::CompanionProfile preceding_companion;
   preceding_companion.profile_id = preceding_base.id;
-  preceding_companion.slots.push_back(
-      {.slot_index = 0, .panel_id = "dash-bar", .opacity = 0.9});
-  if (!expect(layerc::platform::write_profile_bundle(
-                  target, preceding_base, std::nullopt, std::nullopt, preceding_companion).ok(),
-              "import should start from a committed bundle")) return;
+  preceding_companion.slots.push_back({.slot_index = 0, .panel_id = "dash-bar", .opacity = 0.9});
+  if (!expect(layerc::platform::write_profile_bundle(target, preceding_base, std::nullopt,
+                                                     std::nullopt, preceding_companion)
+                  .ok(),
+              "import should start from a committed bundle"))
+    return;
   const auto companion_path = layerc::platform::companion_sidecar_path(target);
   const auto preceding_json = read_file(target);
   const auto preceding_sidecar = read_file(companion_path);
   auto incoming = preceding_base;
   incoming.name = "Imported edit";
   layerc::bundle::ValidatedPack pack;
-  layerc::bundle::PackProfile incoming_item{
-      .suggested_filename = "a.json",
-      .base_json = layerc::core::serialize_profile_json(incoming),
-      .profile = incoming,
-      .modules = {},
-      .asset_sha256 = {}};
+  layerc::bundle::PackProfile incoming_item{.suggested_filename = "a.json",
+                                            .base_json =
+                                                layerc::core::serialize_profile_json(incoming),
+                                            .profile = incoming,
+                                            .modules = {},
+                                            .asset_sha256 = {}};
   incoming_item.module<layerc::core::CompanionModule>() =
       layerc::bundle::ModulePayload<layerc::core::CompanionProfile>{
-          .json = layerc::core::serialize_companion_profile_json(
-              preceding_companion),
+          .json = layerc::core::serialize_companion_profile_json(preceding_companion),
           .profile = preceding_companion};
   pack.profiles.push_back(std::move(incoming_item));
   const std::array choice{layerc::bundle::ImportChoice{
@@ -629,8 +594,8 @@ void import_planning_after_recovery() {
     if (index != 0) journal.push_back(',');
     journal += "{\"root\":\"config\",\"target\":";
     layerc::core::json::append_quoted(
-        journal, layerc::platform::path_to_utf8(
-                     targets[index].lexically_relative(temp.path())).value_or(""));
+        journal, layerc::platform::path_to_utf8(targets[index].lexically_relative(temp.path()))
+                     .value_or(""));
     journal += ",\"existed\":true}";
   }
   journal += "]}\n";
@@ -639,13 +604,16 @@ void import_planning_after_recovery() {
                   write_file(transaction / "journal.json", journal) &&
                   write_file(transaction / "published", "2\n") &&
                   write_file(target, layerc::core::serialize_profile_json(partial_base)) &&
-                  write_file(companion_path, layerc::core::serialize_companion_profile_json(partial_companion)),
-              "interleaving fixture should leave partial primaries and real rollback evidence")) return;
+                  write_file(companion_path,
+                             layerc::core::serialize_companion_profile_json(partial_companion)),
+              "interleaving fixture should leave partial primaries and real rollback evidence"))
+    return;
   expect(std::holds_alternative<std::monostate>(
              import_without_reload(pack, preview.choices, temp.path())) &&
              read_file(layerc::platform::recovery_backup_path(target)) == preceding_json &&
              read_file(layerc::platform::recovery_backup_path(companion_path)) == preceding_sidecar,
-         "import must rebuild advisory plans after recovery and back up the preceding committed bundle");
+         "import must rebuild advisory plans after recovery and back up the preceding committed "
+         "bundle");
 }
 
 void malformed_packs_rejected() {
@@ -657,8 +625,7 @@ void malformed_packs_rejected() {
 
   auto corrupt = read_file(pack_one).value_or("");
   if (corrupt.size() > 32U)
-    corrupt[corrupt.size() / 2U] =
-        static_cast<char>(corrupt[corrupt.size() / 2U] ^ 0x5A);
+    corrupt[corrupt.size() / 2U] = static_cast<char>(corrupt[corrupt.size() / 2U] ^ 0x5A);
   const auto corrupt_path = root / "corrupt.layercprofile";
   if (expect(write_file(corrupt_path, corrupt), "corrupt ZIP fixture should be written"))
     expect(std::holds_alternative<layerc::bundle::PackError>(
@@ -672,8 +639,7 @@ void malformed_packs_rejected() {
            "parent-directory archive paths should be rejected");
 
   const auto case_collision = root / "case-collision.layercprofile";
-  expect(rewrite_zip(pack_one, case_collision,
-                     {.extras = {{"Manifest.json", "{}"}}}) &&
+  expect(rewrite_zip(pack_one, case_collision, {.extras = {{"Manifest.json", "{}"}}}) &&
              std::holds_alternative<layerc::bundle::PackError>(
                  layerc::bundle::validate_profile_pack(case_collision)),
          "Windows case-colliding archive entries should be rejected");
@@ -685,8 +651,7 @@ void malformed_packs_rejected() {
          "Windows reserved archive components should be rejected");
 
   const auto undeclared = root / "undeclared.layercprofile";
-  expect(rewrite_zip(pack_one, undeclared,
-                     {.extras = {{"extra.bin", "not declared"}}}) &&
+  expect(rewrite_zip(pack_one, undeclared, {.extras = {{"extra.bin", "not declared"}}}) &&
              std::holds_alternative<layerc::bundle::PackError>(
                  layerc::bundle::validate_profile_pack(undeclared)),
          "undeclared archive entries should be rejected");
@@ -699,8 +664,7 @@ void malformed_packs_rejected() {
   const auto unsupported = root / "unsupported.layercprofile";
   expect(!original_manifest.empty() && schema != std::string::npos &&
              rewrite_zip(pack_one, unsupported,
-                         {.replace_path = "manifest.json",
-                          .replacement = unsupported_manifest}) &&
+                         {.replace_path = "manifest.json", .replacement = unsupported_manifest}) &&
              std::holds_alternative<layerc::bundle::PackError>(
                  layerc::bundle::validate_profile_pack(unsupported)),
          "unsupported manifest schemas should be rejected");
@@ -716,8 +680,7 @@ void malformed_packs_rejected() {
   const auto invalid_field = root / "invalid-field.layercprofile";
   expect(filename_key != std::string::npos &&
              rewrite_zip(pack_one, invalid_field,
-                         {.replace_path = "manifest.json",
-                          .replacement = invalid_field_manifest}),
+                         {.replace_path = "manifest.json", .replacement = invalid_field_manifest}),
          "a malformed nested manifest field should be written");
   const auto invalid_field_result = layerc::bundle::validate_profile_pack(invalid_field);
   const auto *field_error = std::get_if<layerc::bundle::PackError>(&invalid_field_result);
@@ -730,8 +693,7 @@ void malformed_packs_rejected() {
     overflow_manifest.replace(schema, 18, "\"schemaVersion\":18446744073709551616");
   const auto overflow_path = root / "overflow-field.layercprofile";
   expect(rewrite_zip(pack_one, overflow_path,
-                     {.replace_path = "manifest.json",
-                      .replacement = overflow_manifest}),
+                     {.replace_path = "manifest.json", .replacement = overflow_manifest}),
          "an overflowing manifest integer should be written");
   const auto overflow_result = layerc::bundle::validate_profile_pack(overflow_path);
   const auto *overflow_error = std::get_if<layerc::bundle::PackError>(&overflow_result);
@@ -740,8 +702,7 @@ void malformed_packs_rejected() {
          "bundle integers beyond uint64 must fail before a narrowing conversion");
 
   const auto missing_module = root / "missing-module.layercprofile";
-  expect(rewrite_zip(pack_one, missing_module,
-                     {.skip_path = "modules/000.visual.json"}) &&
+  expect(rewrite_zip(pack_one, missing_module, {.skip_path = "modules/000.visual.json"}) &&
              std::holds_alternative<layerc::bundle::PackError>(
                  layerc::bundle::validate_profile_pack(missing_module)),
          "missing declared modules should be rejected");
@@ -771,16 +732,15 @@ void pack_transaction_recovery() {
 
   const auto recovery_target = imported / "recovery.json";
   const auto uncommitted = imported / "_transactions" / "uncommitted";
-  expect(write_file(recovery_target, "new") &&
-             write_file(uncommitted / "backup" / "0.bin", "old") &&
-             write_file(uncommitted / "journal.json",
-                        "{\"schemaVersion\":2,\"operations\":[{\"root\":"
-                        "\"config\",\"target\":\"recovery.json\","
-                        "\"existed\":true}]}\n") &&
-             std::holds_alternative<std::monostate>(
-                 layerc::bundle::recover_profile_pack_transactions(imported)) &&
-             read_file(recovery_target) == "old",
-         "startup recovery should roll back an uncommitted journal");
+  expect(
+      write_file(recovery_target, "new") && write_file(uncommitted / "backup" / "0.bin", "old") &&
+          write_file(uncommitted / "journal.json", "{\"schemaVersion\":2,\"operations\":[{\"root\":"
+                                                   "\"config\",\"target\":\"recovery.json\","
+                                                   "\"existed\":true}]}\n") &&
+          std::holds_alternative<std::monostate>(
+              layerc::bundle::recover_profile_pack_transactions(imported)) &&
+          read_file(recovery_target) == "old",
+      "startup recovery should roll back an uncommitted journal");
 
   const auto committed = imported / "_transactions" / "committed";
   expect(write_file(recovery_target, "published") &&
@@ -816,8 +776,8 @@ void export_snapshot_and_self_check() {
   const auto store = temp.path() / "store";
   layerc::test::ScopedEnvironment profile_dir("LAYERC_PROFILE_DIR", store);
   if (!expect(profile_dir.applied(), "export cases must use a disposable store")) return;
-  layerc::test::pack_recovery::export_takes_one_snapshot(
-      store, temp.path() / "snapshot.layercprofile");
+  layerc::test::pack_recovery::export_takes_one_snapshot(store,
+                                                         temp.path() / "snapshot.layercprofile");
   layerc::test::pack_recovery::export_refuses_an_unimportable_pack(
       store, temp.path() / "refused.layercprofile");
 }
@@ -839,14 +799,13 @@ void item_color_and_opaque_roundtrip() {
   preserved.content = CooldownItem{"dash"};
   preserved.extra_fields.emplace("color", json::Value(true));
   OverlayItem future;
-  future.content = OpaqueOverlayItem{json::Value(json::Value::Object{
-      {"kind", json::Value(std::string("future-kind"))},
-      {"color", json::Value(std::string("#GGGGGG"))},
-      {"payload", json::Value(std::int64_t{7})}})};
+  future.content = OpaqueOverlayItem{
+      json::Value(json::Value::Object{{"kind", json::Value(std::string("future-kind"))},
+                                      {"color", json::Value(std::string("#GGGGGG"))},
+                                      {"payload", json::Value(std::int64_t{7})}})};
   const std::vector<OverlayItem> expected{colored, preserved, future};
   fixture.first_base.panels.front().items = expected;
-  if (!expect(layerc::platform::write_profile_bundle(fixture.first_path,
-                                                     fixture.first_base,
+  if (!expect(layerc::platform::write_profile_bundle(fixture.first_path, fixture.first_base,
                                                      std::nullopt)
                   .ok(),
               "first profile with the item colors should save for export"))
@@ -856,17 +815,13 @@ void item_color_and_opaque_roundtrip() {
   auto validated = fixture.validate_pack(pack_path);
   if (!validated) return;
   const auto first = std::ranges::find(validated->profiles, std::string("first"),
-                                       [](const auto &entry) {
-                                         return entry.profile.id;
-                                       });
-  expect(first != validated->profiles.end() &&
-             first->profile.panels.front().items &&
+                                       [](const auto &entry) { return entry.profile.id; });
+  expect(first != validated->profiles.end() && first->profile.panels.front().items &&
              *first->profile.panels.front().items == expected,
          "validated pack carries every item, opaque payload included, unchanged");
   if (!fixture.import_both(*validated)) return;
   const auto imported_text = read_file(fixture.imported / "first.json");
-  if (!expect(imported_text.has_value(), "imported profile should be readable"))
-    return;
+  if (!expect(imported_text.has_value(), "imported profile should be readable")) return;
   const auto imported = layerc::core::parse_profile_json(*imported_text);
   const auto *imported_profile = std::get_if<GameProfile>(&imported);
   expect(imported_profile && imported_profile->panels.front().items &&
@@ -876,16 +831,12 @@ void item_color_and_opaque_roundtrip() {
          "imported pack preserves every item with the exact extension bool");
 }
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(legacy_visual_schema_validation),
-                 LAYERC_TEST_CASE(deterministic_export_and_import),
-                 LAYERC_TEST_CASE(copy_import_guards),
-                 LAYERC_TEST_CASE(import_preview_conflicts),
-                 LAYERC_TEST_CASE(import_planning_after_recovery),
-                 LAYERC_TEST_CASE(copy_original_id_reservations),
-                 LAYERC_TEST_CASE(copy_choice_order_is_canonical),
-                 LAYERC_TEST_CASE(malformed_packs_rejected),
-                 LAYERC_TEST_CASE(pack_transaction_recovery),
-                 LAYERC_TEST_CASE(sidecar_import_save_recovery),
-                 LAYERC_TEST_CASE(item_color_and_opaque_roundtrip),
-                 LAYERC_TEST_CASE(batch_import_all_or_nothing),
-                 LAYERC_TEST_CASE(export_snapshot_and_self_check))
+LAYERC_TEST_MAIN(
+    LAYERC_TEST_CASE(legacy_visual_schema_validation),
+    LAYERC_TEST_CASE(deterministic_export_and_import), LAYERC_TEST_CASE(copy_import_guards),
+    LAYERC_TEST_CASE(import_preview_conflicts), LAYERC_TEST_CASE(import_planning_after_recovery),
+    LAYERC_TEST_CASE(copy_original_id_reservations),
+    LAYERC_TEST_CASE(copy_choice_order_is_canonical), LAYERC_TEST_CASE(malformed_packs_rejected),
+    LAYERC_TEST_CASE(pack_transaction_recovery), LAYERC_TEST_CASE(sidecar_import_save_recovery),
+    LAYERC_TEST_CASE(item_color_and_opaque_roundtrip),
+    LAYERC_TEST_CASE(batch_import_all_or_nothing), LAYERC_TEST_CASE(export_snapshot_and_self_check))

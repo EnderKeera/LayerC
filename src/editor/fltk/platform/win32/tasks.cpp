@@ -70,8 +70,8 @@ private:
     if (owner_) RemoveWindowSubclass(std::exchange(owner_, nullptr), subclass, id());
   }
 
-  static LRESULT CALLBACK subclass(HWND owner, UINT message, WPARAM wparam, LPARAM lparam,
-                                   UINT_PTR, DWORD_PTR data) {
+  static LRESULT CALLBACK subclass(HWND owner, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR,
+                                   DWORD_PTR data) {
     auto &watch = *reinterpret_cast<WindowsPickCaptureWatch *>(data);
     if (message == WM_NCDESTROY) watch.detach();
     if (message == WM_CAPTURECHANGED && reinterpret_cast<HWND>(lparam) != owner &&
@@ -129,8 +129,8 @@ std::optional<TaskCandidate> task_under_cursor() {
   return task_at_screen_point(static_cast<int>(point.x), static_cast<int>(point.y));
 }
 
-std::unique_ptr<PickCaptureWatch>
-watch_pick_capture(std::uintptr_t owner, PickCaptureTimer timer, std::function<void()> lost) {
+std::unique_ptr<PickCaptureWatch> watch_pick_capture(std::uintptr_t owner, PickCaptureTimer timer,
+                                                     std::function<void()> lost) {
   auto watch = std::make_unique<WindowsPickCaptureWatch>(timer, std::move(lost));
   if (!watch->attach(reinterpret_cast<HWND>(owner))) return nullptr;
   return watch;
@@ -153,8 +153,7 @@ std::optional<TaskCandidate> matching_task(const std::vector<TaskCandidate> &tas
                           .active = task.active});
     origin.push_back(index);
   }
-  const auto resolved =
-      core::resolve_game_match(candidates, match, core::GameMatchSelection{});
+  const auto resolved = core::resolve_game_match(candidates, match, core::GameMatchSelection{});
   if (!resolved) return std::nullopt;
   return tasks[origin[*resolved]];
 }

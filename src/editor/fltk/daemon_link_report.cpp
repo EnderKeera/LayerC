@@ -28,8 +28,7 @@ StatusKind reload_kind(const ReloadResult &reload) noexcept {
              : StatusKind::success;
 }
 
-std::pair<StatusKind, std::string> change_report(std::string done,
-                                                 const ReloadResult &reload) {
+std::pair<StatusKind, std::string> change_report(std::string done, const ReloadResult &reload) {
   switch (reload.state) {
   case ReloadState::acknowledged:
     done += " LayerD acknowledged the reload request.";
@@ -57,8 +56,7 @@ std::pair<StatusKind, std::string> change_report(std::string done,
 // starts, is a success; unconfirmed durability or reload and a paused autosave
 // need a look; a declined manual upgrade was the user's choice; any other
 // refusal wrote nothing.
-StatusKind save_report_kind(const CommitOutcome &commit,
-                            const std::optional<ReloadResult> &reload,
+StatusKind save_report_kind(const CommitOutcome &commit, const std::optional<ReloadResult> &reload,
                             const SaveMode mode) {
   switch (commit.result) {
   case CommitResult::ok:
@@ -77,8 +75,7 @@ StatusKind save_report_kind(const CommitOutcome &commit,
   return reload ? reload_kind(*reload) : StatusKind::success;
 }
 
-std::string save_report_text(const CommitOutcome &commit,
-                             const std::optional<ReloadResult> &reload,
+std::string save_report_text(const CommitOutcome &commit, const std::optional<ReloadResult> &reload,
                              const SaveMode mode) {
   const bool autosave = mode == SaveMode::autosave;
   const std::string not_saved = autosave ? "Not autosaved: " : "Not saved: ";
@@ -89,9 +86,8 @@ std::string save_report_text(const CommitOutcome &commit,
   case CommitResult::invalid_profile:
     return not_saved + "finish the invalid field first.";
   case CommitResult::upgrade_declined:
-    return autosave
-               ? "Autosave paused \u2014 use Save to approve the profile format upgrade."
-               : "Not saved: the profile format upgrade was declined.";
+    return autosave ? "Autosave paused \u2014 use Save to approve the profile format upgrade."
+                    : "Not saved: the profile format upgrade was declined.";
   case CommitResult::blocked_by_sidecar:
     return not_saved + "repair the invalid visual or automation settings first.";
   case CommitResult::write_failed:
@@ -100,8 +96,8 @@ std::string save_report_text(const CommitOutcome &commit,
       return (autosave ? "Autosave unconfirmed" : "Save unconfirmed") +
              std::string(": the files may already be on disk, but their durability "
                          "could not be confirmed. These edits are kept; Save again.");
-    return (autosave ? "Not autosaved. " : "Not saved. ") +
-           write_failure_text(commit.write_error) + ".";
+    return (autosave ? "Not autosaved. " : "Not saved. ") + write_failure_text(commit.write_error) +
+           ".";
   }
   if (!reload) return autosave ? "Autosaved." : "Saved.";
   switch (reload->state) {
@@ -118,9 +114,8 @@ std::string save_report_text(const CommitOutcome &commit,
     return autosave ? "Autosaved. LayerD is starting and will load the change."
                     : "Saved. LayerD is starting and will load the change.";
   case ReloadState::start_failed:
-    return autosave
-               ? "Autosaved. LayerD could not be started; start it to use the change."
-               : "Saved. LayerD could not be started; start it to use the change.";
+    return autosave ? "Autosaved. LayerD could not be started; start it to use the change."
+                    : "Saved. LayerD could not be started; start it to use the change.";
   case ReloadState::failed:
     break;
   }

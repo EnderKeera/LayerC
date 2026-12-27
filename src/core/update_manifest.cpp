@@ -11,19 +11,16 @@ namespace layerc::core {
 namespace {
 
 constexpr std::array<std::string_view, 22> reserved_device_names{
-    "con",  "prn",  "aux",  "nul",  "com1", "com2", "com3", "com4",
-    "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3",
-    "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
+    "con",  "prn",  "aux",  "nul",  "com1", "com2", "com3", "com4", "com5", "com6", "com7",
+    "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
 
 [[nodiscard]] char ascii_lower(const char value) noexcept {
-  return value >= 'A' && value <= 'Z' ? static_cast<char>(value - 'A' + 'a')
-                                      : value;
+  return value >= 'A' && value <= 'Z' ? static_cast<char>(value - 'A' + 'a') : value;
 }
 
 [[nodiscard]] bool is_path_char(const char value) noexcept {
   return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
-         (value >= '0' && value <= '9') || value == '.' || value == '_' ||
-         value == '-';
+         (value >= '0' && value <= '9') || value == '.' || value == '_' || value == '-';
 }
 
 // Windows resolves "nul.txt" to the device too, so compare the part before
@@ -33,23 +30,18 @@ constexpr std::array<std::string_view, 22> reserved_device_names{
   return std::ranges::any_of(reserved_device_names, [&](std::string_view name) {
     return stem.size() == name.size() &&
            std::equal(stem.begin(), stem.end(), name.begin(),
-                      [](char left, char right) {
-                        return ascii_lower(left) == right;
-                      });
+                      [](char left, char right) { return ascii_lower(left) == right; });
   });
 }
 
 [[nodiscard]] bool is_safe_segment(const std::string_view segment) noexcept {
   return !segment.empty() && segment.front() != '.' && segment.back() != '.' &&
-         std::ranges::all_of(segment, is_path_char) &&
-         !is_reserved_device(segment);
+         std::ranges::all_of(segment, is_path_char) && !is_reserved_device(segment);
 }
 
 [[nodiscard]] bool is_commit_hex(const std::string_view commit) noexcept {
-  return commit.size() == 40 &&
-         std::ranges::all_of(commit, [](char value) {
-           return (value >= '0' && value <= '9') ||
-                  (value >= 'a' && value <= 'f');
+  return commit.size() == 40 && std::ranges::all_of(commit, [](char value) {
+           return (value >= '0' && value <= '9') || (value >= 'a' && value <= 'f');
          });
 }
 
@@ -57,19 +49,17 @@ constexpr std::array<std::string_view, 22> reserved_device_names{
   return {reader.error().path, reader.error().message};
 }
 
-void read_file(json::Reader &reader, const json::Value &entry,
-               const std::string &path, UpdateFile &file) {
+void read_file(json::Reader &reader, const json::Value &entry, const std::string &path,
+               UpdateFile &file) {
   if (!entry.is_object()) {
     reader.fail(path, "file entry must be an object");
     return;
   }
-  if (!reader.exact_fields(entry, {"path", "module", "size", "sha256"}, path))
-    return;
+  if (!reader.exact_fields(entry, {"path", "module", "size", "sha256"}, path)) return;
   reader.string(entry, "path", path, file.path);
   reader.string(entry, "module", path, file.module);
-  if (const auto size = reader.unsigned_integer(entry, "size", path,
-                                                max_update_file_bytes,
-                                                json::Required::yes))
+  if (const auto size =
+          reader.unsigned_integer(entry, "size", path, max_update_file_bytes, json::Required::yes))
     file.size = *size;
   reader.string(entry, "sha256", path, file.sha256);
 }
@@ -82,11 +72,9 @@ bool is_safe_update_path(const std::string_view path) noexcept {
   std::size_t start = 0;
   while (true) {
     const auto end = path.find('/', start);
-    const auto segment = path.substr(
-        start, end == std::string_view::npos ? std::string_view::npos
-                                             : end - start);
-    if (!is_safe_segment(segment) || ++depth > max_update_path_depth)
-      return false;
+    const auto segment =
+        path.substr(start, end == std::string_view::npos ? std::string_view::npos : end - start);
+    if (!is_safe_segment(segment) || ++depth > max_update_path_depth) return false;
     if (end == std::string_view::npos) return true;
     start = end + 1;
   }
@@ -95,26 +83,19 @@ bool is_safe_update_path(const std::string_view path) noexcept {
 bool is_update_name(const std::string_view name) noexcept {
   return !name.empty() && name.size() <= max_update_name_bytes &&
          std::ranges::all_of(name, [](char value) {
-           return (value >= 'a' && value <= 'z') ||
-                  (value >= '0' && value <= '9') || value == '-';
+           return (value >= 'a' && value <= 'z') || (value >= '0' && value <= '9') || value == '-';
          });
 }
 
-std::optional<UpdateManifestError>
-validate_update_manifest(const UpdateManifest &manifest) {
+std::optional<UpdateManifestError> validate_update_manifest(const UpdateManifest &manifest) {
   if (manifest.schema_version != update_manifest_schema_version)
-    return UpdateManifestError{"$.schemaVersion",
-                               "unsupported update manifest schemaVersion"};
+    return UpdateManifestError{"$.schemaVersion", "unsupported update manifest schemaVersion"};
   if (!is_update_name(manifest.channel))
-    return UpdateManifestError{"$.channel",
-                               "channel must be 1-32 characters of [a-z0-9-]"};
-  if (manifest.sequence == 0)
-    return UpdateManifestError{"$.sequence", "sequence must be positive"};
+    return UpdateManifestError{"$.channel", "channel must be 1-32 characters of [a-z0-9-]"};
+  if (manifest.sequence == 0) return UpdateManifestError{"$.sequence", "sequence must be positive"};
   if (!is_commit_hex(manifest.commit))
-    return UpdateManifestError{"$.commit",
-                               "commit must be 40 lowercase hex digits"};
-  if (manifest.files.empty())
-    return UpdateManifestError{"$.files", "manifest lists no files"};
+    return UpdateManifestError{"$.commit", "commit must be 40 lowercase hex digits"};
+  if (manifest.files.empty()) return UpdateManifestError{"$.files", "manifest lists no files"};
   if (manifest.files.size() > max_update_manifest_files)
     return UpdateManifestError{"$.files", "manifest lists too many files"};
 
@@ -128,52 +109,41 @@ validate_update_manifest(const UpdateManifest &manifest) {
     if (!is_safe_update_path(file.path))
       return UpdateManifestError{path + ".path", "unsafe install path"};
     if (index != 0 && !(manifest.files[index - 1].path < file.path))
-      return UpdateManifestError{path + ".path",
-                                 "files must be sorted by path without duplicates"};
+      return UpdateManifestError{path + ".path", "files must be sorted by path without duplicates"};
     if (!is_update_name(file.module))
-      return UpdateManifestError{path + ".module",
-                                 "module must be 1-32 characters of [a-z0-9-]"};
+      return UpdateManifestError{path + ".module", "module must be 1-32 characters of [a-z0-9-]"};
     if (file.size > max_update_file_bytes)
       return UpdateManifestError{path + ".size", "file exceeds the size limit"};
     if (!is_lowercase_sha256(file.sha256))
-      return UpdateManifestError{path + ".sha256",
-                                 "sha256 must be 64 lowercase hex digits"};
+      return UpdateManifestError{path + ".sha256", "sha256 must be 64 lowercase hex digits"};
     std::string lowered = file.path;
     std::ranges::transform(lowered, lowered.begin(), ascii_lower);
     folded.push_back(std::move(lowered));
   }
   std::ranges::sort(folded);
   if (std::ranges::adjacent_find(folded) != folded.end())
-    return UpdateManifestError{"$.files",
-                               "two paths differ only in letter case"};
+    return UpdateManifestError{"$.files", "two paths differ only in letter case"};
   return std::nullopt;
 }
 
 std::variant<UpdateManifest, UpdateManifestError>
 parse_update_manifest_json(const std::string_view json) {
   const auto parsed = json::parse_bounded(json, max_update_manifest_bytes);
-  if (const auto *error = std::get_if<json::FieldError>(&parsed))
-    return *error;
+  if (const auto *error = std::get_if<json::FieldError>(&parsed)) return *error;
   const auto &root = std::get<json::Value>(parsed);
-  if (!root.is_object())
-    return UpdateManifestError{"$", "update manifest root must be an object"};
+  if (!root.is_object()) return UpdateManifestError{"$", "update manifest root must be an object"};
 
   json::Reader reader;
   UpdateManifest manifest;
-  if (!reader.exact_fields(
-          root, {"schemaVersion", "channel", "sequence", "commit", "files"},
-          "$"))
+  if (!reader.exact_fields(root, {"schemaVersion", "channel", "sequence", "commit", "files"}, "$"))
     return reader_error(reader);
-  if (const auto schema = reader.integer(root, "schemaVersion", "$", 1,
-                                         UINT32_MAX))
+  if (const auto schema = reader.integer(root, "schemaVersion", "$", 1, UINT32_MAX))
     manifest.schema_version = static_cast<std::uint32_t>(*schema);
   if (reader.ok() && manifest.schema_version != update_manifest_schema_version)
-    return UpdateManifestError{"$.schemaVersion",
-                               "unsupported update manifest schemaVersion"};
+    return UpdateManifestError{"$.schemaVersion", "unsupported update manifest schemaVersion"};
   reader.string(root, "channel", "$", manifest.channel);
   if (const auto sequence = reader.unsigned_integer(
-          root, "sequence", "$", json::max_exact_json_integer,
-          json::Required::yes))
+          root, "sequence", "$", json::max_exact_json_integer, json::Required::yes))
     manifest.sequence = *sequence;
   reader.string(root, "commit", "$", manifest.commit);
   if (const auto *files = reader.array(root, "files", "$")) {
@@ -181,10 +151,9 @@ parse_update_manifest_json(const std::string_view json) {
       return UpdateManifestError{"$.files", "manifest lists too many files"};
     manifest.files.resize(files->size());
     std::size_t index = 0;
-    reader.each(*files, "$.files",
-                [&](const json::Value &entry, const std::string &path) {
-                  read_file(reader, entry, path, manifest.files[index++]);
-                });
+    reader.each(*files, "$.files", [&](const json::Value &entry, const std::string &path) {
+      read_file(reader, entry, path, manifest.files[index++]);
+    });
   }
   if (!reader.ok()) return reader_error(reader);
   if (auto error = validate_update_manifest(manifest)) return *error;
@@ -224,8 +193,7 @@ UpdateOrder compare_update_sequence(const std::uint64_t installed,
   return candidate == installed ? UpdateOrder::same : UpdateOrder::newer;
 }
 
-UpdatePlan plan_update(const UpdateManifest *installed,
-                       const UpdateManifest &target) {
+UpdatePlan plan_update(const UpdateManifest *installed, const UpdateManifest &target) {
   UpdatePlan plan;
   static const std::vector<UpdateFile> none;
   const auto &current = installed ? installed->files : none;
@@ -235,8 +203,7 @@ UpdatePlan plan_update(const UpdateManifest *installed,
     const auto &file = target.files[index];
     while (old_index < current.size() && current[old_index].path < file.path)
       plan.remove.push_back(old_index++);
-    const bool same_path =
-        old_index < current.size() && current[old_index].path == file.path;
+    const bool same_path = old_index < current.size() && current[old_index].path == file.path;
     if (same_path && current[old_index].size == file.size &&
         current[old_index].sha256 == file.sha256) {
       plan.reuse.push_back(index);

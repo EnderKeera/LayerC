@@ -27,11 +27,9 @@ constexpr int pip_corner = 2;
 class Painter {
 public:
   explicit Painter(std::vector<OverlayPreviewOp> &ops) : ops_(ops) {}
-  void rect(const Kind kind, const PanelRect &rect, const int radius,
-            const std::uint32_t rgb) {
+  void rect(const Kind kind, const PanelRect &rect, const int radius, const std::uint32_t rgb) {
     if (rect.width() <= 0 || rect.height() <= 0) return;
-    ops_.push_back({kind, rect.left, rect.top, rect.width(), rect.height(),
-                    radius, rgb, {}, 0});
+    ops_.push_back({kind, rect.left, rect.top, rect.width(), rect.height(), radius, rgb, {}, 0});
   }
   // RoundRect with a brush and a pen: the fill, then its outline.
   void outlined(const PanelRect &shape, const int radius, const std::uint32_t fill,
@@ -39,11 +37,10 @@ public:
     rect(Kind::fill, shape, radius, fill);
     rect(Kind::stroke, shape, radius, stroke);
   }
-  void text(const PanelRect &area, const std::string &label,
-            const std::uint32_t rgb) {
+  void text(const PanelRect &area, const std::string &label, const std::uint32_t rgb) {
     if (label.empty() || area.width() <= 0 || area.height() <= 0) return;
-    ops_.push_back({Kind::text, area.left, area.top, area.width(), area.height(),
-                    0, rgb, label, overlay_font_px});
+    ops_.push_back({Kind::text, area.left, area.top, area.width(), area.height(), 0, rgb, label,
+                    overlay_font_px});
   }
 
 private:
@@ -52,9 +49,8 @@ private:
 
 } // namespace
 
-OverlayPreviewPaint
-overlay_preview_paint(const core::Panel &panel,
-                      const std::vector<core::ItemPresentation> &items) {
+OverlayPreviewPaint overlay_preview_paint(const core::Panel &panel,
+                                          const std::vector<core::ItemPresentation> &items) {
   using namespace core;
   OverlayPreviewPaint paint;
   paint.face = OverlayPreviewFace::interface_semibold;
@@ -84,22 +80,20 @@ overlay_preview_paint(const core::Panel &panel,
   };
   for (std::size_t index = 0; index < items.size(); ++index) {
     const auto &shown = items[index];
-    const bool indicator_on = shown.kind == OverlayItemKind::indicator &&
-        !shown.unavailable && shown.active && shown.flash_on;
+    const bool indicator_on = shown.kind == OverlayItemKind::indicator && !shown.unavailable &&
+                              shown.active && shown.flash_on;
     const bool fill_visible = !shown.unavailable && (shown.has_progress || indicator_on);
     PanelRect text_area{};
     if (is_bar) {
-      const auto shape = bar_geometry(panel, index, items.size(),
-                                      shown.has_progress ? shown.remaining : 1.0);
+      const auto shape =
+          bar_geometry(panel, index, items.size(), shown.has_progress ? shown.remaining : 1.0);
       const int radius = corner_radius(shape.corner_radius);
       if (!shape.grouped) {
-        painter.outlined(shape.outline, radius,
-                         fill_visible ? shown.color : background, border);
+        painter.outlined(shape.outline, radius, fill_visible ? shown.color : background, border);
       } else {
         painter.outlined(shape.outline, radius, background, border);
         if (fill_visible)
-          painter.rect(Kind::fill, shape.fill, corner_radius(shape.fill_radius),
-                       shown.color);
+          painter.rect(Kind::fill, shape.fill, corner_radius(shape.fill_radius), shown.color);
       }
       const auto layout = item_pip_layout(PanelStyle::bar, shape.text, shown.pips);
       pips(layout, shown);
@@ -108,8 +102,8 @@ overlay_preview_paint(const core::Panel &panel,
       const auto &item = geometry.items[index];
       painter.outlined(item, corner_radius(overlay_metrics.fill_radius),
                        indicator_on ? shown.color : background, border);
-      const auto layout = item_pip_layout(PanelStyle::card,
-          inset_panel_rect(item, overlay_metrics.card_text_inset), shown.pips);
+      const auto layout = item_pip_layout(
+          PanelStyle::card, inset_panel_rect(item, overlay_metrics.card_text_inset), shown.pips);
       pips(layout, shown);
       text_area = layout.text;
     }

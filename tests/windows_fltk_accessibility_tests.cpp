@@ -24,7 +24,6 @@
 #include <vector>
 
 namespace {
-using layerc::test::expect;
 using layerc::editor::a11y::FltkTree;
 using layerc::editor::a11y::Input;
 using layerc::editor::a11y::Role;
@@ -32,6 +31,7 @@ using layerc::editor::a11y::uia::Adaptor;
 using layerc::editor::accessibility::set_accessible_description;
 using layerc::editor::accessibility::set_accessible_name;
 using layerc::editor::accessibility::set_accessible_role;
+using layerc::test::expect;
 using layerc::test::uia::Apartment;
 using layerc::test::uia::Client;
 using layerc::test::uia::find;
@@ -56,8 +56,10 @@ public:
       *result = static_cast<IUIAutomationFocusChangedEventHandler *>(this);
     else if (IsEqualIID(iid, IID_IUIAutomationNotificationEventHandler))
       *result = static_cast<IUIAutomationNotificationEventHandler *>(this);
-    else return E_NOINTERFACE;
-    AddRef(); return S_OK;
+    else
+      return E_NOINTERFACE;
+    AddRef();
+    return S_OK;
   }
   ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
   ULONG STDMETHODCALLTYPE Release() override {
@@ -70,25 +72,29 @@ public:
     if (id == UIA_Text_TextSelectionChangedEventId) ++selection_changes;
     return S_OK;
   }
-  HRESULT STDMETHODCALLTYPE HandlePropertyChangedEvent(
-      IUIAutomationElement *, PROPERTYID id, VARIANT) override {
+  HRESULT STDMETHODCALLTYPE HandlePropertyChangedEvent(IUIAutomationElement *, PROPERTYID id,
+                                                       VARIANT) override {
     if (id == UIA_ValueValuePropertyId) ++value_changes;
     return S_OK;
   }
   HRESULT STDMETHODCALLTYPE HandleFocusChangedEvent(IUIAutomationElement *sender) override {
     int process{};
     if (sender && SUCCEEDED(sender->get_CurrentProcessId(&process)) &&
-        static_cast<DWORD>(process) == GetCurrentProcessId()) ++focus_changes;
+        static_cast<DWORD>(process) == GetCurrentProcessId())
+      ++focus_changes;
     return S_OK;
   }
-  HRESULT STDMETHODCALLTYPE HandleNotificationEvent(IUIAutomationElement *,
-      NotificationKind, NotificationProcessing, BSTR text, BSTR) override {
+  HRESULT STDMETHODCALLTYPE HandleNotificationEvent(IUIAutomationElement *, NotificationKind,
+                                                    NotificationProcessing, BSTR text,
+                                                    BSTR) override {
     try {
       const std::lock_guard lock(mutex);
       notification.assign(text, SysStringLen(text));
       notifications.push_back(notification);
       return S_OK;
-    } catch (...) { return E_OUTOFMEMORY; }
+    } catch (...) {
+      return E_OUTOFMEMORY;
+    }
   }
   [[nodiscard]] std::size_t notification_count() const {
     const std::lock_guard lock(mutex);
@@ -98,6 +104,7 @@ public:
   mutable std::mutex mutex;
   std::wstring notification;
   std::vector<std::wstring> notifications;
+
 private:
   std::atomic<ULONG> references_{1};
 };
@@ -118,12 +125,14 @@ struct Fixture {
     field.value("Initial");
     readonly.value("Preserved");
     readonly.readonly(1);
-    button.callback([](Fl_Widget *, void *data) {
-      auto &self = *static_cast<Fixture *>(data);
-      ++self.invoked;
-      self.status.copy_label("Fixture status");
-      self.adaptor->announce(&self.status, "Fixture status");
-    }, this);
+    button.callback(
+        [](Fl_Widget *, void *data) {
+          auto &self = *static_cast<Fixture *>(data);
+          ++self.invoked;
+          self.status.copy_label("Fixture status");
+          self.adaptor->announce(&self.status, "Fixture status");
+        },
+        this);
     set_accessible_role(field, Role::text_field);
     set_accessible_name(field, "Profile name");
     set_accessible_description(field, "Editable fixture field");
@@ -138,11 +147,13 @@ struct Fixture {
     adaptor = std::make_unique<Adaptor>(tree);
   }
   void close_from_client() {
-    Fl::awake([](void *data) {
-      auto &self = *static_cast<Fixture *>(data);
-      self.window.hide();
-      self.closed.store(true);
-    }, this);
+    Fl::awake(
+        [](void *data) {
+          auto &self = *static_cast<Fixture *>(data);
+          self.window.hide();
+          self.closed.store(true);
+        },
+        this);
   }
 };
 
@@ -201,12 +212,13 @@ void sparse_text_runs(HWND hwnd) {
 
 // M3: a horizontally scrolled field must refuse an offscreen insertion point
 // instead of claiming it was revealed.
-void scrolled_input_range(IUIAutomationElement &field,
-                          IUIAutomationTextPattern &text) {
+void scrolled_input_range(IUIAutomationElement &field, IUIAutomationTextPattern &text) {
   Ref<IUIAutomationValuePattern> value;
   if (!ok(field.GetCurrentPatternAs(UIA_ValuePatternId, IID_IUIAutomationValuePattern,
                                     reinterpret_cast<void **>(value.put())),
-          "value pattern for wider text") || !value) return;
+          "value pattern for wider text") ||
+      !value)
+    return;
   std::wstring wide;
   for (int count = 0; count < 24; ++count) wide += L"0123456789";
   String widened(wide.c_str());
@@ -225,8 +237,8 @@ void scrolled_input_range(IUIAutomationElement &field,
   const auto scroll_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
   for (;;) {
     Ref<IUIAutomationTextRange> hit;
-    hit_status = text.RangeFromPoint({bounds.left + 2, (bounds.top + bounds.bottom) / 2},
-                                     hit.put());
+    hit_status =
+        text.RangeFromPoint({bounds.left + 2, (bounds.top + bounds.bottom) / 2}, hit.put());
     if (SUCCEEDED(hit_status) && hit)
       compare_status = hit->CompareEndpoints(TextPatternRangeEndpoint_Start, document.get(),
                                              TextPatternRangeEndpoint_Start, &start);
@@ -256,7 +268,7 @@ void scrolled_input_range(IUIAutomationElement &field,
     return;
   int at_end{};
   ok(caret->CompareEndpoints(TextPatternRangeEndpoint_End, document.get(),
-                              TextPatternRangeEndpoint_End, &at_end),
+                             TextPatternRangeEndpoint_End, &at_end),
      "compare the caret with the document end");
   expect(at_end == 0, "a refused reveal leaves the caret untouched");
   expect(caret->ScrollIntoView(TRUE) == S_OK, "the visible caret range is revealed");
@@ -324,8 +336,7 @@ bool activate_now(Fl_Window &window) {
 // and then the desktop focus element names that application instead.
 std::wstring provider_focus(IUIAutomationElement &element, IUIAutomationTreeWalker &walker) {
   BOOL keyboard_focus{};
-  if (SUCCEEDED(element.get_CurrentHasKeyboardFocus(&keyboard_focus)) &&
-      keyboard_focus != FALSE) {
+  if (SUCCEEDED(element.get_CurrentHasKeyboardFocus(&keyboard_focus)) && keyboard_focus != FALSE) {
     String name;
     if (SUCCEEDED(element.get_CurrentName(&name.value))) return name.text();
   }
@@ -351,9 +362,8 @@ struct FocusReading {
 FocusReading focus_reading(IUIAutomation &automation, Fl_Window &window) {
   Ref<IUIAutomationElement> fixture;
   Ref<IUIAutomationTreeWalker> walker;
-  const bool walkable =
-      SUCCEEDED(automation.ElementFromHandle(fl_xid(&window), fixture.put())) && fixture &&
-      SUCCEEDED(automation.get_RawViewWalker(walker.put())) && walker;
+  const bool walkable = SUCCEEDED(automation.ElementFromHandle(fl_xid(&window), fixture.put())) &&
+                        fixture && SUCCEEDED(automation.get_RawViewWalker(walker.put())) && walker;
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
   for (;;) {
     Ref<IUIAutomationElement> focused;
@@ -408,12 +418,13 @@ bool hosted_ci() {
 }
 
 void text_ranges(IUIAutomation &automation, IUIAutomationElement &field,
-                  IUIAutomationTextPattern &text) {
+                 IUIAutomationTextPattern &text) {
   Ref<IUIAutomationTextRange> document;
   if (!ok(text.get_DocumentRange(document.put()), "document range") || !document) return;
   String content;
   if (!ok(document->GetText(-1, &content.value), "read document text")) return;
-  expect(content.text() == L"Caf\u00e9 \u03b2 \U0001f642 ready", "UTF-8/UTF-16 document round-trip");
+  expect(content.text() == L"Caf\u00e9 \u03b2 \U0001f642 ready",
+         "UTF-8/UTF-16 document round-trip");
   Ref<IUIAutomationTextRange> glyph;
   if (!ok(document->Clone(glyph.put()), "clone range") || !glyph) return;
   BOOL same{};
@@ -421,7 +432,7 @@ void text_ranges(IUIAutomation &automation, IUIAutomationElement &field,
   expect(same != FALSE, "cloned range has equal endpoints");
   int moved{};
   ok(glyph->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Document, -1, &moved),
-      "collapse range to start");
+     "collapse range to start");
   ok(glyph->ExpandToEnclosingUnit(TextUnit_Character), "expand character");
   ok(glyph->Move(TextUnit_Character, 7, &moved), "move by Unicode characters");
   expect(moved == 7, "non-BMP character is one character unit");
@@ -433,7 +444,8 @@ void text_ranges(IUIAutomation &automation, IUIAutomationElement &field,
   expect(truncated.text().empty(), "maximum length never splits a surrogate pair");
   int distance{};
   ok(glyph->CompareEndpoints(TextPatternRangeEndpoint_Start, document.get(),
-                             TextPatternRangeEndpoint_Start, &distance), "compare endpoints");
+                             TextPatternRangeEndpoint_Start, &distance),
+     "compare endpoints");
   expect(distance == 7, "endpoints use UTF-16 units");
   ok(glyph->Select(), "select a text range on the UI thread");
   Ref<IUIAutomationTextRangeArray> selection;
@@ -443,7 +455,8 @@ void text_ranges(IUIAutomation &automation, IUIAutomationElement &field,
     ok(selection->get_Length(&length), "selection length");
     expect(length == 1, "single selection is exposed");
     Ref<IUIAutomationTextRange> selected;
-    if (length == 1 && ok(selection->GetElement(0, selected.put()), "selection range") && selected) {
+    if (length == 1 && ok(selection->GetElement(0, selected.put()), "selection range") &&
+        selected) {
       String value;
       ok(selected->GetText(-1, &value.value), "read selection text");
       expect(value.text() == L"\U0001f642", "client selection reaches FLTK byte offsets");
@@ -452,7 +465,8 @@ void text_ranges(IUIAutomation &automation, IUIAutomationElement &field,
   Ref<IUIAutomationTextRange> extended;
   if (ok(glyph->Clone(extended.put()), "clone selected character") && extended) {
     ok(extended->MoveEndpointByRange(TextPatternRangeEndpoint_End, document.get(),
-                                     TextPatternRangeEndpoint_End), "move endpoint by range");
+                                     TextPatternRangeEndpoint_End),
+       "move endpoint by range");
     String value;
     ok(extended->GetText(-1, &value.value), "read extended range");
     expect(value.text() == L"\U0001f642 ready", "endpoint extension reaches document end");
@@ -460,7 +474,7 @@ void text_ranges(IUIAutomation &automation, IUIAutomationElement &field,
   Ref<IUIAutomationTextRange> word;
   if (ok(document->Clone(word.put()), "clone for word movement") && word) {
     ok(word->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Document, -1, &moved),
-        "collapse word range");
+       "collapse word range");
     ok(word->ExpandToEnclosingUnit(TextUnit_Word), "expand word");
     ok(word->Move(TextUnit_Word, 1, &moved), "move by word");
     String value;
@@ -480,15 +494,17 @@ void text_ranges(IUIAutomation &automation, IUIAutomationElement &field,
     expect(value.text() == L"ready", "search returns original case");
   }
   VARIANT attribute{};
-  ok(document->GetAttributeValue(UIA_IsReadOnlyAttributeId, &attribute), "text read-only attribute");
+  ok(document->GetAttributeValue(UIA_IsReadOnlyAttributeId, &attribute),
+     "text read-only attribute");
   expect(attribute.vt == VT_BOOL && attribute.boolVal == VARIANT_FALSE, "editable text attribute");
   Ref<IUIAutomationTextRange> matching;
   ok(document->FindAttribute(UIA_IsReadOnlyAttributeId, attribute, FALSE, matching.put()),
-      "find uniform text attribute");
+     "find uniform text attribute");
   VariantClear(&attribute);
   expect(static_cast<bool>(matching), "matching attribute returns a range");
   SAFEARRAY *rectangles{};
-  if (ok(document->GetBoundingRectangles(&rectangles), "screen-pixel text rectangles") && rectangles) {
+  if (ok(document->GetBoundingRectangles(&rectangles), "screen-pixel text rectangles") &&
+      rectangles) {
     LONG high{};
     ok(SafeArrayGetUBound(rectangles, 1, &high), "rectangle array bounds");
     expect(high >= 3, "visible text has a nonempty rectangle");
@@ -498,7 +514,7 @@ void text_ranges(IUIAutomation &automation, IUIAutomationElement &field,
   ok(field.get_CurrentBoundingRectangle(&bounds), "field bounds");
   Ref<IUIAutomationTextRange> point;
   ok(text.RangeFromPoint({bounds.left + 10, (bounds.top + bounds.bottom) / 2}, point.put()),
-      "range from screen point");
+     "range from screen point");
   expect(static_cast<bool>(point), "hit test returns a caret range");
   Ref<IUIAutomationTextRangeArray> visible;
   ok(text.GetVisibleRanges(visible.put()), "visible text ranges");
@@ -519,7 +535,8 @@ void text_ranges(IUIAutomation &automation, IUIAutomationElement &field,
     ok(children->get_Length(&length), "embedded child count");
     expect(length == 0, "plain input has no embedded children");
   }
-  ok(document->ScrollIntoView(TRUE), "already-visible range remains visible without selection changes");
+  ok(document->ScrollIntoView(TRUE),
+     "already-visible range remains visible without selection changes");
 }
 
 void client(Fixture &fixture, HWND hwnd) {
@@ -557,28 +574,38 @@ void client(Fixture &fixture, HWND hwnd) {
       ok(walker->GetNextSiblingElement(current.get(), next.put()), "next sibling");
       current = std::move(next);
     }
-    expect(names == std::vector<std::wstring>{L"Profile name", L"Read-only value",
-        L"Run fixture", L"Fixture status"}, "tree keeps reading order");
+    expect(names == std::vector<std::wstring>{L"Profile name", L"Read-only value", L"Run fixture",
+                                              L"Fixture status"},
+           "tree keeps reading order");
   }
   Ref<Events> events;
   *events.put() = new Events;
-  struct Unsubscribe { IUIAutomation *client; ~Unsubscribe() { client->RemoveAllEventHandlers(); } }
-      unsubscribe{automation.get()};
+  struct Unsubscribe {
+    IUIAutomation *client;
+    ~Unsubscribe() { client->RemoveAllEventHandlers(); }
+  } unsubscribe{automation.get()};
   for (const auto id : {UIA_Text_TextChangedEventId, UIA_Text_TextSelectionChangedEventId})
-    ok(automation->AddAutomationEventHandler(id, field.get(), TreeScope_Element, nullptr, events.get()),
-        "subscribe text event");
+    ok(automation->AddAutomationEventHandler(id, field.get(), TreeScope_Element, nullptr,
+                                             events.get()),
+       "subscribe text event");
   PROPERTYID properties[]{UIA_ValueValuePropertyId};
-  ok(automation->AddPropertyChangedEventHandlerNativeArray(field.get(), TreeScope_Element,
-      nullptr, events.get(), properties, 1), "subscribe value changes");
+  ok(automation->AddPropertyChangedEventHandlerNativeArray(field.get(), TreeScope_Element, nullptr,
+                                                           events.get(), properties, 1),
+     "subscribe value changes");
   ok(automation->AddFocusChangedEventHandler(nullptr, events.get()), "subscribe focus changes");
   Ref<IUIAutomation5> notifications;
   if (ok(automation->QueryInterface(IID_IUIAutomation5,
-                                    reinterpret_cast<void **>(notifications.put())), "UIA notifications interface"))
-    ok(notifications->AddNotificationEventHandler(root.get(), TreeScope_Element, nullptr, events.get()),
-        "subscribe status notifications");
+                                    reinterpret_cast<void **>(notifications.put())),
+         "UIA notifications interface"))
+    ok(notifications->AddNotificationEventHandler(root.get(), TreeScope_Element, nullptr,
+                                                  events.get()),
+       "subscribe status notifications");
   Ref<IUIAutomationValuePattern> value;
   if (!ok(field->GetCurrentPatternAs(UIA_ValuePatternId, IID_IUIAutomationValuePattern,
-                                      reinterpret_cast<void **>(value.put())), "editable Value pattern") || !value) return;
+                                     reinterpret_cast<void **>(value.put())),
+          "editable Value pattern") ||
+      !value)
+    return;
   ok(field->SetFocus(), "focus action reaches UI thread");
   BOOL focused{};
   ok(field->get_CurrentHasKeyboardFocus(&focused), "current focus");
@@ -590,13 +617,17 @@ void client(Fixture &fixture, HWND hwnd) {
   expect(round_trip.text() == updated.text(), "value mutation commits before returning");
   Ref<IUIAutomationTextPattern> text;
   if (ok(field->GetCurrentPatternAs(UIA_TextPatternId, IID_IUIAutomationTextPattern,
-                                   reinterpret_cast<void **>(text.put())), "Text pattern") && text) {
+                                    reinterpret_cast<void **>(text.put())),
+         "Text pattern") &&
+      text) {
     text_ranges(*automation.get(), *field.get(), *text.get());
     scrolled_input_range(*field.get(), *text.get());
   }
   Ref<IUIAutomationValuePattern> read_value;
   if (ok(readonly->GetCurrentPatternAs(UIA_ValuePatternId, IID_IUIAutomationValuePattern,
-                                      reinterpret_cast<void **>(read_value.put())), "read-only Value pattern") && read_value) {
+                                       reinterpret_cast<void **>(read_value.put())),
+         "read-only Value pattern") &&
+      read_value) {
     BOOL immutable{};
     ok(read_value->get_CurrentIsReadOnly(&immutable), "read-only state");
     expect(immutable != FALSE, "read-only state is preserved");
@@ -607,7 +638,9 @@ void client(Fixture &fixture, HWND hwnd) {
   }
   Ref<IUIAutomationInvokePattern> invoke;
   if (ok(button->GetCurrentPatternAs(UIA_InvokePatternId, IID_IUIAutomationInvokePattern,
-                                     reinterpret_cast<void **>(invoke.put())), "Invoke pattern") && invoke)
+                                     reinterpret_cast<void **>(invoke.put())),
+         "Invoke pattern") &&
+      invoke)
     ok(invoke->Invoke(), "invoke real FLTK callback");
   // Invoke returns without running the callback: it runs from FLTK's loop, so
   // the client waits for the observed effect instead of assuming it completed.
@@ -618,17 +651,23 @@ void client(Fixture &fixture, HWND hwnd) {
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
   while (std::chrono::steady_clock::now() < deadline) {
     bool notified{};
-    { const std::lock_guard lock(events->mutex); notified = events->notification == L"Fixture status"; }
+    {
+      const std::lock_guard lock(events->mutex);
+      notified = events->notification == L"Fixture status";
+    }
     if (events->text_changes.load() > 0 && events->selection_changes.load() > 0 &&
-        events->value_changes.load() > 0 && events->focus_changes.load() > 0 && notified) break;
+        events->value_changes.load() > 0 && events->focus_changes.load() > 0 && notified)
+      break;
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   expect(events->text_changes.load() > 0, "client receives text-changed event");
   expect(events->selection_changes.load() > 0, "client receives selection-changed event");
   expect(events->value_changes.load() > 0, "client receives value property event");
   expect(events->focus_changes.load() > 0, "client receives focus event");
-  { const std::lock_guard lock(events->mutex);
-    expect(events->notification == L"Fixture status", "client receives status notification"); }
+  {
+    const std::lock_guard lock(events->mutex);
+    expect(events->notification == L"Fixture status", "client receives status notification");
+  }
   // M1: the same announcement repeated is a separate occurrence.
   if (invoke) {
     const auto delivered = events->notification_count();
@@ -639,7 +678,7 @@ void client(Fixture &fixture, HWND hwnd) {
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     const std::lock_guard lock(events->mutex);
     expect(events->notifications.size() > delivered &&
-           events->notifications.back() == L"Fixture status",
+               events->notifications.back() == L"Fixture status",
            "a repeated identical announcement still reaches the client");
   }
   // H1: forward and backward traversal through FLTK's real keyboard dispatch.
@@ -656,10 +695,9 @@ void client(Fixture &fixture, HWND hwnd) {
         ok(current->get_CurrentName(&name.value), "child name");
         // Only the fixture's own controls belong to its reading order; the
         // window's non-client decorations are not freestanding controls.
-        const bool fixture_control = name.text() == L"Profile name" ||
-                                     name.text() == L"Read-only value" ||
-                                     name.text() == L"Run fixture" ||
-                                     name.text() == L"Fixture status";
+        const bool fixture_control =
+            name.text() == L"Profile name" || name.text() == L"Read-only value" ||
+            name.text() == L"Run fixture" || name.text() == L"Fixture status";
         if (fixture_control) {
           BOOL keyboard_focusable{};
           ok(current->get_CurrentIsKeyboardFocusable(&keyboard_focusable),
@@ -673,7 +711,7 @@ void client(Fixture &fixture, HWND hwnd) {
       }
     }
     const std::vector<std::wstring> fixture_order{L"Profile name", L"Read-only value",
-                                                   L"Run fixture"};
+                                                  L"Run fixture"};
     expect(focusable == fixture_order, "keyboard-focusable controls match the fixture");
     if (expect(focusable.size() == 3, "the fixture exposes three keyboard-focusable controls")) {
       ok(field->SetFocus(), "restore the fixture field before traversal");
@@ -714,8 +752,7 @@ void client(Fixture &fixture, HWND hwnd) {
         // Hosted CI has an unlocked session, so the provider fallback must not
         // stand in for the desktop path there.
         expect(desktop_focus, "hosted CI grants the fixture the desktop foreground");
-        expect(desktop_reads,
-               "hosted CI reads every traversal step through GetFocusedElement");
+        expect(desktop_reads, "hosted CI reads every traversal step through GetFocusedElement");
       }
       for (const auto &name : forward)
         expect(name != L"Fixture status", "a non-focusable status never receives focus");
@@ -729,22 +766,29 @@ void client(Fixture &fixture, HWND hwnd) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   expect(fixture.closed.load(), "window closes through owned FLTK loop");
   String unavailable;
-  expect(FAILED(field->get_CurrentName(&unavailable.value)), "retained provider disconnects on window close");
+  expect(FAILED(field->get_CurrentName(&unavailable.value)),
+         "retained provider disconnects on window close");
 }
 
 void real_client_tree_and_text() {
   const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (!ok(apartment, "initialize fixture STA")) return;
-  struct Sta { ~Sta() { CoUninitialize(); } } sta;
+  struct Sta {
+    ~Sta() { CoUninitialize(); }
+  } sta;
   Fl::lock();
   Fixture fixture;
   const auto error = fixture.adaptor->sync();
   if (!expect(!error, error ? error->message : "valid UIA adaptor")) return;
   const HWND hwnd = fl_xid(&fixture.window);
   std::thread worker([&] {
-    try { client(fixture, hwnd); }
-    catch (const std::exception &exception) { expect(false, exception.what()); }
-    catch (...) { expect(false, "unexpected UIA client exception"); }
+    try {
+      client(fixture, hwnd);
+    } catch (const std::exception &exception) {
+      expect(false, exception.what());
+    } catch (...) {
+      expect(false, "unexpected UIA client exception");
+    }
     if (!fixture.closed.load()) fixture.close_from_client();
   });
   Fl::run();
@@ -757,7 +801,9 @@ void real_client_tree_and_text() {
 void demand_drives_walking() {
   const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (!ok(apartment, "initialize demand fixture STA")) return;
-  struct Sta { ~Sta() { CoUninitialize(); } } sta;
+  struct Sta {
+    ~Sta() { CoUninitialize(); }
+  } sta;
   Fl::lock();
   Fl_Double_Window window(260, 140, "LayerE UIA demand");
   Fl_Button button{40, 60, 180, 28, "Demand button"};
@@ -780,10 +826,11 @@ void demand_drives_walking() {
       if (!client) return;
       auto root = client.root(hwnd);
       expect(static_cast<bool>(root), "the client reaches the window");
-      expect(adaptor.walks_for_testing() > 0,
-             "asking for the root object walks the tree");
+      expect(adaptor.walks_for_testing() > 0, "asking for the root object walks the tree");
       Fl::awake([](void *data) { static_cast<Fl_Window *>(data)->hide(); }, &window);
-    } catch (...) { expect(false, "unexpected demand exception"); }
+    } catch (...) {
+      expect(false, "unexpected demand exception");
+    }
   });
   Fl::run();
   worker.join();
@@ -795,7 +842,9 @@ void demand_drives_walking() {
 void second_window_hosting() {
   const auto apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (!ok(apartment, "initialize dialog fixture STA")) return;
-  struct Sta { ~Sta() { CoUninitialize(); } } sta;
+  struct Sta {
+    ~Sta() { CoUninitialize(); }
+  } sta;
   Fl::lock();
   Fixture fixture;
   Fl_Double_Window dialog(260, 140, "LayerE UIA dialog");
@@ -806,8 +855,7 @@ void second_window_hosting() {
   Fl::check();
   const auto error = fixture.adaptor->sync();
   if (!expect(!error, error ? error->message : "valid UIA adaptor")) return;
-  expect(fixture.adaptor->hosted_windows_for_testing() == 2,
-         "both shown windows are hosted");
+  expect(fixture.adaptor->hosted_windows_for_testing() == 2, "both shown windows are hosted");
   const HWND main_hwnd = fl_xid(&fixture.window);
   const HWND dialog_hwnd = fl_xid(&dialog);
   std::thread worker([&] {
@@ -857,8 +905,11 @@ void second_window_hosting() {
       const auto close_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
       while (!fixture.closed.load() && std::chrono::steady_clock::now() < close_deadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    } catch (const std::exception &exception) { expect(false, exception.what()); }
-    catch (...) { expect(false, "unexpected dialog exception"); }
+    } catch (const std::exception &exception) {
+      expect(false, exception.what());
+    } catch (...) {
+      expect(false, "unexpected dialog exception");
+    }
     if (!fixture.closed.load()) fixture.close_from_client();
   });
   Fl::run();
@@ -867,5 +918,4 @@ void second_window_hosting() {
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(real_client_tree_and_text),
-                 LAYERC_TEST_CASE(demand_drives_walking),
-                 LAYERC_TEST_CASE(second_window_hosting))
+                 LAYERC_TEST_CASE(demand_drives_walking), LAYERC_TEST_CASE(second_window_hosting))

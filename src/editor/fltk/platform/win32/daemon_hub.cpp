@@ -33,8 +33,8 @@ DaemonHub::State::State() {
   wake_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
   if (wake_event == nullptr) {
     const DWORD error = GetLastError();
-    initialization_error = "The LayerD link wake event could not be created (" +
-                           win32_reason(error) + ").";
+    initialization_error =
+        "The LayerD link wake event could not be created (" + win32_reason(error) + ").";
   }
 }
 DaemonHub::State::~State() {
@@ -57,20 +57,16 @@ DWORD win32_timeout(const std::chrono::milliseconds timeout) noexcept {
 DWORD remaining_timeout(const Clock::time_point deadline) noexcept {
   const auto now = Clock::now();
   if (now >= deadline) return 0;
-  const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-      deadline - now);
+  const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
   if (remaining.count() <= 0) return 0;
   constexpr auto maximum = static_cast<std::int64_t>(INFINITE - 1U);
   return static_cast<DWORD>(std::min(remaining.count(), maximum));
 }
 
-std::string win32_reason(const DWORD error) {
-  return "Windows error " + std::to_string(error);
-}
+std::string win32_reason(const DWORD error) { return "Windows error " + std::to_string(error); }
 
 std::string pipe_unreachable_reason(const DWORD error) {
-  if (error == ERROR_SEM_TIMEOUT || error == ERROR_PIPE_BUSY)
-    return "LayerD live pipe is busy.";
+  if (error == ERROR_SEM_TIMEOUT || error == ERROR_PIPE_BUSY) return "LayerD live pipe is busy.";
   return "LayerD live pipe could not be reached (" + win32_reason(error) + ").";
 }
 
@@ -89,14 +85,13 @@ void complete_locked(Request &request, Request::Result result) {
   request.ready.notify_all();
 }
 
-void finish(const std::shared_ptr<DaemonHub::State> &state,
-            const std::shared_ptr<Request> &request, Request::Result result) {
+void finish(const std::shared_ptr<DaemonHub::State> &state, const std::shared_ptr<Request> &request,
+            Request::Result result) {
   std::lock_guard lock(state->mutex);
   complete_locked(*request, std::move(result));
 }
 
-void trace_locked(DaemonHub::State &state, Request &request,
-                  std::optional<std::string> failure) {
+void trace_locked(DaemonHub::State &state, Request &request, std::optional<std::string> failure) {
   if (request.result) return;
   const auto &trace = request.get<Request::Trace>();
   if (!trace.subscribe) {
@@ -110,8 +105,7 @@ void trace_locked(DaemonHub::State &state, Request &request,
 }
 
 void finish_trace(const std::shared_ptr<DaemonHub::State> &state,
-                  const std::shared_ptr<Request> &request,
-                  std::optional<std::string> failure) {
+                  const std::shared_ptr<Request> &request, std::optional<std::string> failure) {
   std::lock_guard lock(state->mutex);
   trace_locked(*state, *request, std::move(failure));
 }
@@ -129,8 +123,7 @@ void clear_active(const std::shared_ptr<DaemonHub::State> &state,
 }
 
 WaitResult wait_for_work(const std::shared_ptr<DaemonHub::State> &state,
-                         PipeLiveEditTransport *transport,
-                         const DWORD timeout) noexcept {
+                         PipeLiveEditTransport *transport, const DWORD timeout) noexcept {
   if (state->wake_event == nullptr)
     return {.kind = WaitResult::Kind::failed, .error = ERROR_INVALID_HANDLE};
 
@@ -138,11 +131,10 @@ WaitResult wait_for_work(const std::shared_ptr<DaemonHub::State> &state,
   handles[0] = state->wake_event;
   std::size_t count = 1;
   if (transport != nullptr) {
-    count += transport->wait_handles(
-        std::span<HANDLE>(handles).subspan(1));
+    count += transport->wait_handles(std::span<HANDLE>(handles).subspan(1));
   }
-  const DWORD result = WaitForMultipleObjects(static_cast<DWORD>(count),
-                                               handles.data(), FALSE, timeout);
+  const DWORD result =
+      WaitForMultipleObjects(static_cast<DWORD>(count), handles.data(), FALSE, timeout);
   if (result == WAIT_OBJECT_0) return {.kind = WaitResult::Kind::wake};
   if (result == WAIT_TIMEOUT) return {.kind = WaitResult::Kind::timeout};
   if (result >= WAIT_OBJECT_0 + 1U && result < WAIT_OBJECT_0 + count)
@@ -151,12 +143,10 @@ WaitResult wait_for_work(const std::shared_ptr<DaemonHub::State> &state,
 }
 
 bool poll_yielded(const LiveEditStep &step) noexcept {
-  return !step.forwarded.empty() || !step.protocol_errors.empty() ||
-         step.begin_ready.has_value() || step.pending_expired ||
-         step.authenticating || step.authenticated_now ||
-         step.authentication_rejected || step.session_acknowledged ||
-         !step.anchors.empty() || step.ended.has_value() ||
-         step.live_profile_due || step.timer_interval.has_value();
+  return !step.forwarded.empty() || !step.protocol_errors.empty() || step.begin_ready.has_value() ||
+         step.pending_expired || step.authenticating || step.authenticated_now ||
+         step.authentication_rejected || step.session_acknowledged || !step.anchors.empty() ||
+         step.ended.has_value() || step.live_profile_due || step.timer_interval.has_value();
 }
 
 void fail_locked(DaemonHub::State &state, Request &request, std::string reason,
@@ -170,8 +160,8 @@ void fail_locked(DaemonHub::State &state, Request &request, std::string reason,
     status.error = std::move(reason);
     complete_locked(request, std::move(status));
   } else if (request.is<Request::Retry>()) {
-    complete_locked(request, DaemonCommandResult{
-        DaemonCommandState::daemon_unavailable, std::move(reason)});
+    complete_locked(request,
+                    DaemonCommandResult{DaemonCommandState::daemon_unavailable, std::move(reason)});
   } else {
     complete_locked(request, ReloadResult{ReloadState::failed, std::move(reason)});
   }
@@ -198,8 +188,10 @@ void fail_unreachable(const std::shared_ptr<DaemonHub::State> &state,
 void fail_pending_locked(DaemonHub::State &state, const std::string &reason) {
   const auto fail = [&](Request &request) {
     // A terminal relay failure supersedes individual retry attempts.
-    if (request.is<Request::Trace>()) complete_locked(request, std::monostate{});
-    else fail_locked(state, request, reason);
+    if (request.is<Request::Trace>())
+      complete_locked(request, std::monostate{});
+    else
+      fail_locked(state, request, reason);
   };
   state.trace.fail(reason);
   if (state.active) fail(*state.active);
@@ -221,9 +213,11 @@ void expire_locked(DaemonHub::State &state, Request &request) {
   if (!sent) {
     fail_locked(state, request, "LayerD did not authenticate the live pipe before the deadline.");
   } else if (request.is<Request::Status>()) {
-    fail_locked(state, request, "LayerD did not answer the status request before the deadline.", true);
+    fail_locked(state, request, "LayerD did not answer the status request before the deadline.",
+                true);
   } else if (request.is<Request::Trace>()) {
-    fail_locked(state, request, "LayerD did not confirm the trace subscription before the deadline.");
+    fail_locked(state, request,
+                "LayerD did not confirm the trace subscription before the deadline.");
   } else if (request.is<Request::Retry>()) {
     fail_locked(state, request, "LayerD did not answer the retry request before the deadline.");
   } else {
@@ -238,8 +232,7 @@ void handle_absent(const std::shared_ptr<DaemonHub::State> &state,
                    const std::shared_ptr<Request> &request,
                    const DaemonHubEnvironment &environment) {
   if (request->is<Request::Trace>()) {
-    finish_trace(state, request,
-                 "LayerD is not running; start LayerD and try again.");
+    finish_trace(state, request, "LayerD is not running; start LayerD and try again.");
     return;
   }
   if (request->is<Request::Status>()) {
@@ -249,12 +242,12 @@ void handle_absent(const std::shared_ptr<DaemonHub::State> &state,
     return;
   }
   if (request->is<Request::Retry>()) {
-    finish(state, request, DaemonCommandResult{DaemonCommandState::daemon_unavailable, "LayerD is not running."});
+    finish(state, request,
+           DaemonCommandResult{DaemonCommandState::daemon_unavailable, "LayerD is not running."});
     return;
   }
   if (!environment.start_daemon) {
-    finish(state, request,
-           ReloadResult{ReloadState::daemon_unavailable, "LayerD is not running."});
+    finish(state, request, ReloadResult{ReloadState::daemon_unavailable, "LayerD is not running."});
     return;
   }
   const bool started = call_service(environment.start_daemon);
@@ -269,22 +262,19 @@ void handle_absent(const std::shared_ptr<DaemonHub::State> &state,
 // that does not exist does.
 ReloadResult signal_disk_reload(const DaemonHubEnvironment &environment) {
   if (call_service(environment.signal_reload)) return {ReloadState::signalled, {}};
-  if (!environment.pipe_name.empty() &&
-      WaitNamedPipeW(environment.pipe_name.c_str(), 1) == FALSE &&
+  if (!environment.pipe_name.empty() && WaitNamedPipeW(environment.pipe_name.c_str(), 1) == FALSE &&
       GetLastError() == ERROR_FILE_NOT_FOUND)
     return {ReloadState::daemon_unavailable, "LayerD is not running."};
   return {ReloadState::failed, "LayerD's reload signal could not be delivered."};
 }
 
 void handle_replied_status(const std::shared_ptr<DaemonHub::State> &state,
-                           const std::shared_ptr<Request> &request,
-                           const LiveMessage &message) {
+                           const std::shared_ptr<Request> &request, const LiveMessage &message) {
   DaemonStatus status;
   status.running = true;
   status.payload_json = message.text;
   const auto parsed = layerc::runtime::parse_runtime_diagnostics_json(message.text);
-  const auto *diagnostics =
-      std::get_if<layerc::runtime::RuntimeDiagnostics>(&parsed);
+  const auto *diagnostics = std::get_if<layerc::runtime::RuntimeDiagnostics>(&parsed);
   if (diagnostics == nullptr) {
     status.error = "LayerD returned invalid runtime diagnostics.";
   } else {
@@ -292,21 +282,18 @@ void handle_replied_status(const std::shared_ptr<DaemonHub::State> &state,
     status.sessions = diagnostics->sessions.size();
     for (const auto &service : diagnostics->services) {
       CapabilityLine capability;
-      capability.name = std::string(
-          layerc::runtime::capability_name(service.capability));
+      capability.name = std::string(layerc::runtime::capability_name(service.capability));
       switch (service.state) {
       case layerc::runtime::ServiceState::absent:
-        capability.availability =
-            layerc::runtime::CapabilityAvailability::inactive;
+        capability.availability = layerc::runtime::CapabilityAvailability::inactive;
         break;
       case layerc::runtime::ServiceState::active:
         capability.availability = service.last_error.empty()
-            ? layerc::runtime::CapabilityAvailability::active
-            : layerc::runtime::CapabilityAvailability::degraded;
+                                      ? layerc::runtime::CapabilityAvailability::active
+                                      : layerc::runtime::CapabilityAvailability::degraded;
         break;
       case layerc::runtime::ServiceState::faulted:
-        capability.availability =
-            layerc::runtime::CapabilityAvailability::unavailable;
+        capability.availability = layerc::runtime::CapabilityAvailability::unavailable;
         break;
       }
       capability.reasons = service.last_error;
@@ -317,8 +304,7 @@ void handle_replied_status(const std::shared_ptr<DaemonHub::State> &state,
 }
 
 bool handle_reply(const std::shared_ptr<DaemonHub::State> &state,
-                  const std::shared_ptr<Request> &request,
-                  const ProfileRevision expected_revision,
+                  const std::shared_ptr<Request> &request, const ProfileRevision expected_revision,
                   const LiveMessage &message) {
   if (message.revision != expected_revision) return false;
   if (request->is<Request::Trace>()) {
@@ -328,9 +314,7 @@ bool handle_reply(const std::shared_ptr<DaemonHub::State> &state,
     }
     if (message.type == LiveMessageType::error) {
       finish_trace(state, request,
-                   message.text.empty()
-                       ? "LayerD refused the trace subscription."
-                       : message.text);
+                   message.text.empty() ? "LayerD refused the trace subscription." : message.text);
       return true;
     }
     return false;
@@ -350,12 +334,13 @@ bool handle_reply(const std::shared_ptr<DaemonHub::State> &state,
     return false;
   }
   if (request->is<Request::Retry>()) {
-    if (message.type != LiveMessageType::acknowledgement &&
-        message.type != LiveMessageType::error) return false;
+    if (message.type != LiveMessageType::acknowledgement && message.type != LiveMessageType::error)
+      return false;
     finish(state, request,
-                 DaemonCommandResult{message.type == LiveMessageType::acknowledgement
-                      ? DaemonCommandState::acknowledged : DaemonCommandState::refused,
-                  message.text});
+           DaemonCommandResult{message.type == LiveMessageType::acknowledgement
+                                   ? DaemonCommandState::acknowledged
+                                   : DaemonCommandState::refused,
+                               message.text});
     return true;
   }
   if (message.type == LiveMessageType::acknowledgement) {
@@ -375,8 +360,7 @@ struct ActiveDemand {
   ProfileRevision reply_revision{};
 };
 
-void publish_visual_status(const std::shared_ptr<DaemonHub::State> &state,
-                           std::string text) {
+void publish_visual_status(const std::shared_ptr<DaemonHub::State> &state, std::string text) {
   std::function<void()> listener;
   {
     std::lock_guard lock(state->mutex);
@@ -397,9 +381,9 @@ void forget_lost_visual_status(const std::shared_ptr<DaemonHub::State> &state,
 // Routes one valid, authenticated poll in arrival order: pushed trace
 // packets and visual states are kept, and the active request's reply
 // completes it.
-std::optional<LiveMessageType>
-route_forwarded(const std::shared_ptr<DaemonHub::State> &state,
-                const LiveEditStep &step, const ActiveDemand *active) {
+std::optional<LiveMessageType> route_forwarded(const std::shared_ptr<DaemonHub::State> &state,
+                                               const LiveEditStep &step,
+                                               const ActiveDemand *active) {
   std::optional<LiveMessageType> reply;
   for (const auto &message : step.forwarded) {
     if (message.type == LiveMessageType::automation_trace_event) {
@@ -422,8 +406,7 @@ route_forwarded(const std::shared_ptr<DaemonHub::State> &state,
 // A closed connection also drops LayerD's trace subscription and leaves its
 // visual recognition state unknown.
 void discard_session(const std::shared_ptr<DaemonHub::State> &state,
-                     std::unique_ptr<LiveEditSession> &session,
-                     PipeLiveEditTransport *&transport) {
+                     std::unique_ptr<LiveEditSession> &session, PipeLiveEditTransport *&transport) {
   session.reset();
   transport = nullptr;
   {
@@ -433,12 +416,11 @@ void discard_session(const std::shared_ptr<DaemonHub::State> &state,
   publish_visual_status(state, {});
 }
 
-bool skip_unsent_trace(const std::shared_ptr<DaemonHub::State> &state,
-                       const Request &request, const LiveEditSession *session) {
+bool skip_unsent_trace(const std::shared_ptr<DaemonHub::State> &state, const Request &request,
+                       const LiveEditSession *session) {
   if (!request.is<Request::Trace>() || request.request_sent.load()) return false;
   // A closed connection already dropped LayerD's trace subscription.
-  if (!request.get<Request::Trace>().subscribe)
-    return session == nullptr || !session->connected();
+  if (!request.get<Request::Trace>().subscribe) return session == nullptr || !session->connected();
   std::lock_guard lock(state->mutex);
   return !state->trace.current(request.get<Request::Trace>().id);
 }
@@ -490,8 +472,8 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
     discard_session(state, session, transport);
   };
   // The edit session's connection; LayerD is launched when its pipe is absent.
-  const HubEditDriver::OpenSession open =
-      [&](bool &started, std::string &reason) -> LiveEditSession * {
+  const HubEditDriver::OpenSession open = [&](bool &started,
+                                              std::string &reason) -> LiveEditSession * {
     if (session && session->connected()) return session.get();
     if (environment.pipe_name.empty()) {
       reason = "LayerD live pipe name is empty.";
@@ -531,21 +513,24 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
         // No caller waits on a trace request, so its deadline bounds only
         // its own exchange, not the queue ahead of it.
         if (request->is<Request::Trace>())
-          request->deadline = Clock::now() +
-              std::max(environment.reply_timeout, std::chrono::milliseconds::zero());
+          request->deadline =
+              Clock::now() + std::max(environment.reply_timeout, std::chrono::milliseconds::zero());
         state->active = request;
         active.emplace(ActiveDemand{std::move(request)});
       }
     }
     for (auto &command : commands) edit.apply(std::move(command), session.get(), open);
     if (unqueued_end)
-      edit.apply({.kind = HubEditCommand::Kind::end, .id = unqueued_end->first,
-                  .flag = unqueued_end->second}, session.get(), open);
+      edit.apply({.kind = HubEditCommand::Kind::end,
+                  .id = unqueued_end->first,
+                  .flag = unqueued_end->second},
+                 session.get(), open);
     const bool reconnecting = !session && carried.has_value();
     if (reconnecting)
       daemon_hub_detail::reconnect_for_release(environment, session, transport, carried);
     const auto publish_release = [&] {
-      daemon_hub_detail::publish_drag_release(*state, swapped_seq, session.get(), carried.has_value());
+      daemon_hub_detail::publish_drag_release(*state, swapped_seq, session.get(),
+                                              carried.has_value());
     };
     publish_release();
     if (!commands.empty() || unqueued_end || (reconnecting && session)) poll_now = true;
@@ -598,8 +583,7 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
     }
 
     const auto request = active->request;
-    if (request_completed(state, request) ||
-        skip_unsent_trace(state, *request, session.get())) {
+    if (request_completed(state, request) || skip_unsent_trace(state, *request, session.get())) {
       clear_active(state, request);
       active.reset();
       continue;
@@ -632,8 +616,7 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
         discard();
       if (!session) {
         if (environment.pipe_name.empty()) {
-          fail_unreachable(state, request, environment,
-                           "LayerD live pipe name is empty.");
+          fail_unreachable(state, request, environment, "LayerD live pipe name is empty.");
           clear_active(state, request);
           active.reset();
           continue;
@@ -643,8 +626,7 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
           if (error == ERROR_FILE_NOT_FOUND) {
             handle_absent(state, request, environment);
           } else {
-            fail_unreachable(state, request, environment,
-                              pipe_unreachable_reason(error));
+            fail_unreachable(state, request, environment, pipe_unreachable_reason(error));
           }
           clear_active(state, request);
           active.reset();
@@ -680,24 +662,21 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
       continue;
     }
     if (!session->authenticated()) {
-      if (!session->connected() && transport != nullptr &&
-          !transport->last_error().empty()) {
-        fail_unreachable(state, request, environment,
-                         "LayerD live-pipe authentication failed.");
+      if (!session->connected() && transport != nullptr && !transport->last_error().empty()) {
+        fail_unreachable(state, request, environment, "LayerD live-pipe authentication failed.");
         discard();
         clear_active(state, request);
         active.reset();
         continue;
       }
       if (poll_yielded(step)) continue;
-      const auto timeout = std::min(
-          remaining_timeout(request->deadline),
-          win32_timeout(minimum_connect_wait));
+      const auto timeout =
+          std::min(remaining_timeout(request->deadline), win32_timeout(minimum_connect_wait));
       const auto waited = wait_for_work(state, transport, timeout);
       if (waited.kind == WaitResult::Kind::failed) {
         fail_unreachable(state, request, environment,
-                         "LayerD live-pipe connection wait failed (" +
-                             win32_reason(waited.error) + ").");
+                         "LayerD live-pipe connection wait failed (" + win32_reason(waited.error) +
+                             ").");
         discard();
         clear_active(state, request);
         active.reset();
@@ -710,21 +689,20 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
     if (!request->request_sent.load()) {
       bool sent{};
       if (request->is<Request::Status>()) {
-        sent = session->send_authenticated(
-            LiveMessage{.type = LiveMessageType::diagnostics_request});
+        sent =
+            session->send_authenticated(LiveMessage{.type = LiveMessageType::diagnostics_request});
       } else if (request->is<Request::Trace>()) {
-        sent = session->send_authenticated(LiveMessage{
-            .type = request->get<Request::Trace>().subscribe
-                        ? LiveMessageType::automation_trace_subscribe
-                         : LiveMessageType::automation_trace_unsubscribe});
+        sent = session->send_authenticated(
+            LiveMessage{.type = request->get<Request::Trace>().subscribe
+                                    ? LiveMessageType::automation_trace_subscribe
+                                    : LiveMessageType::automation_trace_unsubscribe});
       } else if (request->is<Request::Retry>()) {
         sent = session->send_authenticated(request->get<Request::Retry>().message);
       } else {
         const auto &committed = *request->get<Request::Reload>().profile;
         const auto key = layerc::platform::canonical_profile_key(committed.path);
         if (key.empty()) {
-          fail_closed(state, request,
-                      "The committed profile path could not be canonicalized.");
+          fail_closed(state, request, "The committed profile path could not be canonicalized.");
           clear_active(state, request);
           active.reset();
           continue;
@@ -733,8 +711,7 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
       }
       if (!sent) {
         if (!session->connected()) {
-          fail_closed(state, request,
-                      "LayerD closed the live pipe before the request was sent.");
+          fail_closed(state, request, "LayerD closed the live pipe before the request was sent.");
         } else {
           fail_unreachable(state, request, environment,
                            "LayerD did not accept the live-pipe request.");
@@ -758,8 +735,7 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
       continue;
     }
     if (!session->connected()) {
-      fail_closed(state, request,
-                  "LayerD closed the live pipe before replying.");
+      fail_closed(state, request, "LayerD closed the live pipe before replying.");
       discard();
       clear_active(state, request);
       active.reset();
@@ -768,14 +744,12 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
     if (poll_yielded(step)) continue;
 
     // An edit session's heartbeat keeps its cadence beneath a request.
-    const auto waited = wait_for_work(
-        state, transport,
-        std::min(remaining_timeout(request->deadline),
-                 edit.wait_timeout(*session)));
+    const auto waited =
+        wait_for_work(state, transport,
+                      std::min(remaining_timeout(request->deadline), edit.wait_timeout(*session)));
     if (waited.kind == WaitResult::Kind::failed) {
       fail_closed(state, request,
-                  "LayerD live-pipe wait failed (" +
-                      win32_reason(waited.error) + ").");
+                  "LayerD live-pipe wait failed (" + win32_reason(waited.error) + ").");
       discard();
       clear_active(state, request);
       active.reset();
@@ -800,11 +774,10 @@ void run_worker(const std::shared_ptr<DaemonHub::State> &state,
   }
 }
 
-std::shared_ptr<Request> submit_request(
-    const std::shared_ptr<DaemonHub::State> &state,
-    const DaemonHubEnvironment &environment, Request::Operation operation) {
-  const auto timeout = std::max(environment.reply_timeout,
-                                std::chrono::milliseconds::zero());
+std::shared_ptr<Request> submit_request(const std::shared_ptr<DaemonHub::State> &state,
+                                        const DaemonHubEnvironment &environment,
+                                        Request::Operation operation) {
+  const auto timeout = std::max(environment.reply_timeout, std::chrono::milliseconds::zero());
   auto request = std::make_shared<Request>(std::move(operation), Clock::now() + timeout);
   {
     std::lock_guard lifecycle_lock(state->lifecycle_mutex);
@@ -836,9 +809,8 @@ std::shared_ptr<Request> submit_request(
 
 namespace daemon_hub_detail {
 
-std::optional<std::string> start_worker_locked(
-    const std::shared_ptr<DaemonHub::State> &state,
-    const DaemonHubEnvironment &environment) {
+std::optional<std::string> start_worker_locked(const std::shared_ptr<DaemonHub::State> &state,
+                                               const DaemonHubEnvironment &environment) {
   if (state->stopping) return "The LayerD link was shut down.";
   if (!state->initialization_error.empty()) return state->initialization_error;
   if (state->worker_failed) return state->worker_error;
@@ -846,11 +818,10 @@ std::optional<std::string> start_worker_locked(
     try {
       auto worker_state = state;
       auto worker_environment = environment;
-      state->worker = std::thread(
-          [worker_state = std::move(worker_state),
-           worker_environment = std::move(worker_environment)] {
-            run_worker(worker_state, worker_environment);
-          });
+      state->worker = std::thread([worker_state = std::move(worker_state),
+                                   worker_environment = std::move(worker_environment)] {
+        run_worker(worker_state, worker_environment);
+      });
     } catch (...) {
       return "The LayerD link worker could not start.";
     }
@@ -862,9 +833,9 @@ std::optional<std::string> start_worker_locked(
 
 namespace {
 
-std::optional<std::string> enqueue_trace_locked(
-    const std::shared_ptr<DaemonHub::State> &state,
-    const DaemonHubEnvironment &environment, Request::Trace trace) {
+std::optional<std::string> enqueue_trace_locked(const std::shared_ptr<DaemonHub::State> &state,
+                                                const DaemonHubEnvironment &environment,
+                                                Request::Trace trace) {
   if (auto failure = start_worker_locked(state, environment)) return failure;
   auto request = std::make_shared<Request>(trace, Clock::now());
   state->queue.push_back(request);
@@ -904,17 +875,14 @@ void DaemonHub::set_visual_listener(std::function<void()> listener) {
   if (state_->wake_event != nullptr) (void)SetEvent(state_->wake_event);
 }
 
-ReloadResult DaemonHub::reload(
-    const std::optional<CommittedProfile> &committed) {
+ReloadResult DaemonHub::reload(const std::optional<CommittedProfile> &committed) {
   const auto request = submit_request(state_, environment_, Request::Reload{committed});
   return std::get<ReloadResult>(std::move(*request->result));
 }
 
 bool daemon_retry_supported() noexcept { return true; }
 
-DaemonCommandResult request_visual_retry() {
-  return product_daemon_hub().retry_visual();
-}
+DaemonCommandResult request_visual_retry() { return product_daemon_hub().retry_visual(); }
 
 DaemonCommandResult request_automation_retry(const std::filesystem::path &profile,
                                              const std::string_view automation_id) {
@@ -922,19 +890,20 @@ DaemonCommandResult request_automation_retry(const std::filesystem::path &profil
 }
 
 DaemonCommandResult DaemonHub::retry_visual() {
-  const auto request = submit_request(state_, environment_,
-      Request::Retry{{.type = LiveMessageType::retry_visual}});
+  const auto request =
+      submit_request(state_, environment_, Request::Retry{{.type = LiveMessageType::retry_visual}});
   return std::get<DaemonCommandResult>(std::move(*request->result));
 }
 
-DaemonCommandResult DaemonHub::retry_automation(
-    const std::filesystem::path &profile, const std::string_view automation_id) {
+DaemonCommandResult DaemonHub::retry_automation(const std::filesystem::path &profile,
+                                                const std::string_view automation_id) {
   auto key = layerc::platform::canonical_profile_key(profile);
   if (key.empty())
     return {DaemonCommandState::refused, "The profile path could not be canonicalized."};
   const auto request = submit_request(state_, environment_,
-      Request::Retry{{.type = LiveMessageType::retry_automation,
-                      .profile_key = std::move(key), .text = std::string(automation_id)}});
+                                      Request::Retry{{.type = LiveMessageType::retry_automation,
+                                                      .profile_key = std::move(key),
+                                                      .text = std::string(automation_id)}});
   return std::get<DaemonCommandResult>(std::move(*request->result));
 }
 
@@ -942,8 +911,7 @@ std::uint64_t DaemonHub::subscribe_trace() {
   std::lock_guard lifecycle_lock(state_->lifecycle_mutex);
   std::lock_guard lock(state_->mutex);
   const auto id = state_->trace.subscribe();
-  if (auto failure = enqueue_trace_locked(state_, environment_,
-                                          {.subscribe = true, .id = id}))
+  if (auto failure = enqueue_trace_locked(state_, environment_, {.subscribe = true, .id = id}))
     state_->trace.fail(std::move(*failure));
   return id;
 }
@@ -952,13 +920,12 @@ void DaemonHub::poll_trace(const std::uint64_t subscription) {
   std::lock_guard lifecycle_lock(state_->lifecycle_mutex);
   std::lock_guard lock(state_->mutex);
   if (!state_->trace.begin_attempt(subscription)) return;
-  if (auto failure = enqueue_trace_locked(state_, environment_,
-                                          {.subscribe = true, .id = subscription}))
+  if (auto failure =
+          enqueue_trace_locked(state_, environment_, {.subscribe = true, .id = subscription}))
     state_->trace.fail(std::move(*failure));
 }
 
-std::optional<AutomationTraceUpdate>
-DaemonHub::take_trace(const std::uint64_t subscription) {
+std::optional<AutomationTraceUpdate> DaemonHub::take_trace(const std::uint64_t subscription) {
   std::lock_guard lock(state_->mutex);
   return state_->trace.take_update(subscription);
 }
@@ -968,8 +935,7 @@ void DaemonHub::unsubscribe_trace(const std::uint64_t subscription) noexcept {
     std::lock_guard lifecycle_lock(state_->lifecycle_mutex);
     std::lock_guard lock(state_->mutex);
     if (state_->trace.unsubscribe(subscription))
-      (void)enqueue_trace_locked(state_, environment_,
-                                 {.subscribe = false, .id = 0});
+      (void)enqueue_trace_locked(state_, environment_, {.subscribe = false, .id = 0});
   } catch (...) {
     // Closing the pipe at shutdown also ends LayerD's subscription.
   }

@@ -28,10 +28,8 @@ struct VisualAssetGcReport {
 [[nodiscard]] std::filesystem::path visual_asset_directory();
 [[nodiscard]] std::filesystem::path visual_asset_path(std::string_view sha256);
 [[nodiscard]] VisualAssetSignature asset_signature(std::string_view sha256);
-[[nodiscard]] TemplateAssetResult
-import_template_asset(const std::filesystem::path &source);
-[[nodiscard]] TemplateAssetResult
-store_template_asset(const layerc::core::TemplateImage &image);
+[[nodiscard]] TemplateAssetResult import_template_asset(const std::filesystem::path &source);
+[[nodiscard]] TemplateAssetResult store_template_asset(const layerc::core::TemplateImage &image);
 [[nodiscard]] TemplateImageResult load_template_asset(std::string_view sha256);
 // Offline maintenance only: callers must have released all interactive
 // document/history and calibration owners. Their unpublished references are

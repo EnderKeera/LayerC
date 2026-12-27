@@ -10,25 +10,21 @@ namespace winrt::LayerC::GameBar::implementation {
 SettingsWidgetPage::SettingsWidgetPage() {
   InitializeComponent();
   unloaded_ = Unloaded(auto_revoke, [weak = get_weak()](const auto &, const auto &) {
-    if (const auto self = weak.get())
-      self->cleanup();
+    if (const auto self = weak.get()) self->cleanup();
   });
 }
 
 SettingsWidgetPage::~SettingsWidgetPage() { cleanup(); }
 
-void SettingsWidgetPage::OnNavigatedTo(
-    Windows::UI::Xaml::Navigation::NavigationEventArgs const &) {
+void SettingsWidgetPage::OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs const &) {
   cleanup();
   closed_ = Windows::UI::Xaml::Window::Current().Closed(
       auto_revoke, [weak = get_weak()](const auto &, const auto &) {
-        if (const auto self = weak.get())
-          self->cleanup();
+        if (const auto self = weak.get()) self->cleanup();
       });
   subscription_ = layerc::gamebar::widget::subscribe_on_dispatcher(
-      Dispatcher(), get_weak(), [](const auto &self, auto snapshot) {
-        self->render(std::move(snapshot));
-      });
+      Dispatcher(), get_weak(),
+      [](const auto &self, auto snapshot) { self->render(std::move(snapshot)); });
 }
 
 void SettingsWidgetPage::OnNavigatedFrom(
@@ -47,15 +43,13 @@ void SettingsWidgetPage::cleanup() noexcept {
   save_pending_ = false;
 }
 
-void SettingsWidgetPage::render(
-    std::optional<layerc::core::CompanionSessionSnapshot> snapshot) {
+void SettingsWidgetPage::render(std::optional<layerc::core::CompanionSessionSnapshot> snapshot) {
   const bool unchanged = snapshot_.has_value() && snapshot.has_value() &&
                          snapshot_->profile_id == snapshot->profile_id &&
                          snapshot_->available_panels == snapshot->available_panels &&
                          snapshot_->preferences == snapshot->preferences;
   snapshot_ = std::move(snapshot);
-  if (unchanged)
-    return;
+  if (unchanged) return;
   panel_ids_.clear();
   panel_choices_.clear();
   click_through_choices_.clear();
@@ -73,11 +67,9 @@ void SettingsWidgetPage::render(
   profile_id_ = winrt::to_hstring(snapshot_->profile_id);
   ProfileText().Text(L"Profile: " + profile_id_);
   panel_ids_.reserve(snapshot_->available_panels.size());
-  for (const auto &panel : snapshot_->available_panels)
-    panel_ids_.push_back(panel.panel_id);
+  for (const auto &panel : snapshot_->available_panels) panel_ids_.push_back(panel.panel_id);
 
-  for (std::uint32_t slot = 0; slot < layerc::core::max_companion_slots;
-       ++slot) {
+  for (std::uint32_t slot = 0; slot < layerc::core::max_companion_slots; ++slot) {
     Windows::UI::Xaml::Controls::StackPanel card;
     card.Spacing(6);
 
@@ -93,17 +85,15 @@ void SettingsWidgetPage::render(
     for (const auto &panel : snapshot_->available_panels)
       panels.Items().Append(winrt::box_value(winrt::to_hstring(panel.name)));
 
-    const auto preference =
-        std::ranges::find(snapshot_->preferences, slot,
-                          &layerc::core::CompanionSlotMapping::slot_index);
+    const auto preference = std::ranges::find(snapshot_->preferences, slot,
+                                              &layerc::core::CompanionSlotMapping::slot_index);
     std::int32_t selected{};
     bool click_through = true;
     double opacity = 1.0;
     if (preference != snapshot_->preferences.end()) {
       const auto panel = std::ranges::find(panel_ids_, preference->panel_id);
       if (panel != panel_ids_.end())
-        selected = static_cast<std::int32_t>(
-            std::distance(panel_ids_.begin(), panel) + 1);
+        selected = static_cast<std::int32_t>(std::distance(panel_ids_.begin(), panel) + 1);
       click_through = preference->click_through;
       opacity = preference->opacity;
     }
@@ -132,11 +122,9 @@ void SettingsWidgetPage::render(
   SaveButton().IsEnabled(!save_pending_);
 }
 
-void SettingsWidgetPage::SaveClicked(
-    Windows::Foundation::IInspectable const &,
-    Windows::UI::Xaml::RoutedEventArgs const &) {
-  if (!snapshot_.has_value() || save_pending_)
-    return;
+void SettingsWidgetPage::SaveClicked(Windows::Foundation::IInspectable const &,
+                                     Windows::UI::Xaml::RoutedEventArgs const &) {
+  if (!snapshot_.has_value() || save_pending_) return;
   save_pending_ = true;
   SaveButton().IsEnabled(false);
   StatusText().Text(L"Saving…");
@@ -151,8 +139,7 @@ fire_and_forget SettingsWidgetPage::save() {
   std::set<std::string, std::less<>> selected_panels;
   for (std::size_t slot = 0; slot < panel_choices_.size(); ++slot) {
     const auto selected = panel_choices_[slot].SelectedIndex();
-    if (selected <= 0)
-      continue;
+    if (selected <= 0) continue;
     const auto panel_index = static_cast<std::size_t>(selected - 1);
     if (panel_index >= panel_ids_.size() ||
         !selected_panels.insert(panel_ids_[panel_index]).second) {
@@ -162,23 +149,20 @@ fire_and_forget SettingsWidgetPage::save() {
       co_return;
     }
     bool pinned{};
-    const auto existing = std::ranges::find(
-        snapshot_->preferences, static_cast<std::uint32_t>(slot),
-        &layerc::core::CompanionSlotMapping::slot_index);
-    if (existing != snapshot_->preferences.end())
-      pinned = existing->pinned;
-    profile.slots.push_back(
-        {.slot_index = static_cast<std::uint32_t>(slot),
-         .panel_id = panel_ids_[panel_index],
-         .pinned = pinned,
-         .click_through = click_through_choices_[slot].IsOn(),
-         .opacity = opacity_choices_[slot].Value()});
+    const auto existing =
+        std::ranges::find(snapshot_->preferences, static_cast<std::uint32_t>(slot),
+                          &layerc::core::CompanionSlotMapping::slot_index);
+    if (existing != snapshot_->preferences.end()) pinned = existing->pinned;
+    profile.slots.push_back({.slot_index = static_cast<std::uint32_t>(slot),
+                             .panel_id = panel_ids_[panel_index],
+                             .pinned = pinned,
+                             .click_through = click_through_choices_[slot].IsOn(),
+                             .opacity = opacity_choices_[slot].Value()});
   }
 
-  const bool saved = co_await layerc::gamebar::widget::SnapshotHub::instance()
-                         .save_preferences(std::move(profile));
-  if (subscription_lifetime.expired())
-    co_return;
+  const bool saved = co_await layerc::gamebar::widget::SnapshotHub::instance().save_preferences(
+      std::move(profile));
+  if (subscription_lifetime.expired()) co_return;
   save_pending_ = false;
   StatusText().Text(saved ? L"Preferences saved."
                           : L"LayerD rejected or could not save preferences.");

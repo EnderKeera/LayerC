@@ -64,8 +64,8 @@ bool has_visible_focus(const Fl_Widget *widget) {
 }
 
 bool matches(const Fl_Widget *widget, const EditorBounds &box) {
-  return widget && widget->x() == box.x && widget->y() == box.y &&
-         widget->w() == box.width && widget->h() == box.height;
+  return widget && widget->x() == box.x && widget->y() == box.y && widget->w() == box.width &&
+         widget->h() == box.height;
 }
 
 bool matches_current(const Fl_Widget *widget, const EditorBounds &box) {
@@ -74,8 +74,8 @@ bool matches_current(const Fl_Widget *widget, const EditorBounds &box) {
 }
 
 const Fl_Widget *state_widget(const EditorBounds &box) {
-  for (const auto *widget : {kit::pressed_widget(), kit::hot_widget(), Fl::focus(),
-                             kit::keyed_widget()}) {
+  for (const auto *widget :
+       {kit::pressed_widget(), kit::hot_widget(), Fl::focus(), kit::keyed_widget()}) {
     if (matches_current(widget, box) &&
         (dynamic_cast<const Fl_Input_ *>(widget) || dynamic_cast<const Fl_Button *>(widget)))
       return widget;
@@ -150,14 +150,14 @@ void focused_frame(const EditorBounds &box) {
       dynamic_cast<const Fl_Browser_ *>(focus)) {
     const int width = kit::metric(kit::Metric::focus_width);
     fl_color(fl_of(current_editor_tokens().accent));
-    fl_rectf(box.x, box.y + std::max(0, box.height - width), box.width, std::min(box.height, width));
+    fl_rectf(box.x, box.y + std::max(0, box.height - width), box.width,
+             std::min(box.height, width));
   }
 }
 
 // FLTK registers this as a boxtype focus callback: the box type and both
 // colours come from Fl, the ring uses this widget's own tokens.
-void focus_box(Fl_Boxtype, const int x, const int y, const int w, const int h,
-               Fl_Color, Fl_Color) {
+void focus_box(Fl_Boxtype, const int x, const int y, const int w, const int h, Fl_Color, Fl_Color) {
   const auto *focus = Fl::focus();
   if (focus == nullptr || !has_visible_focus(focus)) return;
   const EditorBounds box{x, y, w, h};
@@ -197,13 +197,15 @@ void flat_box(const int x, const int y, const int w, const int h, const Fl_Color
   if (const auto *button = dynamic_cast<const Fl_Button *>(widget)) {
     const bool pressed = button->value() != 0;
     const auto fill = rgb_of(pressed || !enabled ? button->color() : color);
-    kit::paint_button(box, {.enabled = enabled, .hot = kit::hot_widget() == button,
-                            .pressed = pressed}, kit::control_ink(EditorRole::button, fill));
+    kit::paint_button(box,
+                      {.enabled = enabled, .hot = kit::hot_widget() == button, .pressed = pressed},
+                      kit::control_ink(EditorRole::button, fill));
   } else if (dynamic_cast<const Fl_Input_ *>(widget)) {
     kit::paint_field(box, {.enabled = enabled, .focused = focused_field(widget)},
                      kit::control_ink(EditorRole::edit, rgb_of(color)));
   } else {
-    const auto ink = kit::control_ink(idle_border_role(box, color, enabled), rgb_of(Fl::box_color(color)));
+    const auto ink =
+        kit::control_ink(idle_border_role(box, color, enabled), rgb_of(Fl::box_color(color)));
     kit::paint_control_box(box, ink.fill, outline_for(ink, enabled));
     focused_frame(box);
   }
@@ -214,10 +216,12 @@ void primary_button_box(const int x, const int y, const int w, const int h, cons
   const bool enabled = Fl::draw_box_active() != 0;
   const auto *button = dynamic_cast<const Fl_Button *>(box_owner(box, color, enabled));
   kit::note_disabled_label_role(enabled ? nullptr : button, EditorRole::button);
-  kit::paint_button(box, {.enabled = enabled,
-                          .hot = button && kit::hot_widget() == button,
-                          .pressed = button && button->value() != 0,
-                          .primary = true}, kit::control_ink(EditorRole::button, rgb_of(color)));
+  kit::paint_button(box,
+                    {.enabled = enabled,
+                     .hot = button && kit::hot_widget() == button,
+                     .pressed = button && button->value() != 0,
+                     .primary = true},
+                    kit::control_ink(EditorRole::button, rgb_of(color)));
 }
 
 void bar_box(const int x, const int y, const int w, const int h, Fl_Color) {
@@ -229,8 +233,8 @@ void bar_box(const int x, const int y, const int w, const int h, Fl_Color) {
 // FLTK starts the text 1 px inside the box's own inset.
 void register_field_box() {
   const int inset = kit::scaled(6) - 1;
-  Fl::set_boxtype(field_box, flat_box, static_cast<uchar>(inset), 1,
-                  static_cast<uchar>(inset * 2), 2, focus_box);
+  Fl::set_boxtype(field_box, flat_box, static_cast<uchar>(inset), 1, static_cast<uchar>(inset * 2),
+                  2, focus_box);
 }
 
 void apply_desktop_font() {
@@ -280,8 +284,8 @@ void install_editor_style() {
   if (installed) return;
   installed = true;
   kit::install_disabled_label_ink();
-  for (const auto box : {FL_UP_BOX, FL_DOWN_BOX, FL_THIN_UP_BOX, FL_THIN_DOWN_BOX,
-                         FL_ENGRAVED_BOX, FL_EMBOSSED_BOX})
+  for (const auto box :
+       {FL_UP_BOX, FL_DOWN_BOX, FL_THIN_UP_BOX, FL_THIN_DOWN_BOX, FL_ENGRAVED_BOX, FL_EMBOSSED_BOX})
     Fl::set_boxtype(box, flat_box, 1, 1, 2, 2, focus_box);
   for (const auto frame : {FL_UP_FRAME, FL_DOWN_FRAME, FL_THIN_UP_FRAME, FL_THIN_DOWN_FRAME,
                            FL_ENGRAVED_FRAME, FL_EMBOSSED_FRAME})
@@ -297,8 +301,8 @@ void install_editor_style() {
       kit::subscribe_metrics_changed(register_field_box);
 #ifdef _WIN32
   // FLTK's GDI font table stores this pointer and expects a style prefix.
-  static const std::string mono = " " +
-      core::try_wide_to_utf8(platform::native_monospace_face()).value_or("Consolas");
+  static const std::string mono =
+      " " + core::try_wide_to_utf8(platform::native_monospace_face()).value_or("Consolas");
   Fl::set_font(FL_COURIER, mono.c_str());
 #endif
   kit::apply_scrollbar_metrics();
@@ -359,9 +363,7 @@ void draw_editor_focus(int x, int y, int width, int height, bool primary) {
   kit::paint_focus_ring({x, y, width, height}, kit::focus_ring_color(ink, primary));
 }
 
-bool is_primary_button(const Fl_Widget &widget) noexcept {
-  return widget.box() == primary_box;
-}
+bool is_primary_button(const Fl_Widget &widget) noexcept { return widget.box() == primary_box; }
 
 void refresh_primary_button(Fl_Button &button) {
   if (dynamic_cast<kit::ColorButton *>(&button)) return;
@@ -392,8 +394,8 @@ int HintedInput::handle(const int event) {
 }
 
 void HintedInput::draw() {
-  const bool shown = hint_ != nullptr && size() == 0 && active_r() &&
-                     (while_focused_ || Fl::focus() != this);
+  const bool shown =
+      hint_ != nullptr && size() == 0 && active_r() && (while_focused_ || Fl::focus() != this);
   // FLTK repaints only the changed part of the text, which would leave pieces
   // of the hint behind or paint it twice.
   if (shown || painted_) clear_damage(FL_DAMAGE_ALL);
@@ -423,9 +425,11 @@ void EditorChoice::draw() {
   const auto ink = kit::control_ink(EditorRole::edit, rgb_of(color()));
   kit::note_disabled_label_role(this, EditorRole::edit);
   kit::paint_dropdown({x(), y(), w(), h()},
-                      {.enabled = active_r() != 0, .hot = kit::hot_widget() == this,
+                      {.enabled = active_r() != 0,
+                       .hot = kit::hot_widget() == this,
                        .focused = Fl::focus() == this && has_visible_focus(this),
-                       .open = popup_owner() == this}, ink, selected);
+                       .open = popup_owner() == this},
+                      ink, selected);
   kit::note_disabled_label_role(this, EditorRole::edit);
   draw_label();
 }
@@ -436,7 +440,10 @@ EditorStatusMark::EditorStatusMark(int x, int y, int width, int height)
   clear_visible_focus();
 }
 void EditorStatusMark::kind(const StatusKind value) {
-  if (kind_ != value) { kind_ = value; redraw(); }
+  if (kind_ != value) {
+    kind_ = value;
+    redraw();
+  }
 }
 void EditorStatusMark::draw() {
   draw_box();

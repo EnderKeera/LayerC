@@ -25,19 +25,15 @@ using namespace layerc::core;
 class IsolatedStore {
 public:
   IsolatedStore()
-      : temp_("layerc-editor-store"),
-        profiles_("LAYERC_PROFILE_DIR", temp_.path() / "profiles"),
-        home_("HOME", temp_.path()),
-        config_("XDG_CONFIG_HOME", temp_.path() / "config"),
+      : temp_("layerc-editor-store"), profiles_("LAYERC_PROFILE_DIR", temp_.path() / "profiles"),
+        home_("HOME", temp_.path()), config_("XDG_CONFIG_HOME", temp_.path() / "config"),
         data_("XDG_DATA_HOME", temp_.path() / "data") {
     directory_ = layerc::platform::profile_directory();
     std::error_code error;
     std::filesystem::create_directories(directory_, error);
     expect(!error && !directory_.empty(), "an isolated profile store exists");
   }
-  [[nodiscard]] const std::filesystem::path &directory() const noexcept {
-    return directory_;
-  }
+  [[nodiscard]] const std::filesystem::path &directory() const noexcept { return directory_; }
 
 private:
   layerc::test::TempDirectory temp_;
@@ -48,9 +44,9 @@ private:
   std::filesystem::path directory_;
 };
 
-inline layerc::platform::ProfileBundleLoad fixture_load(
-    GameProfile profile, std::optional<VisualProfile> visual = {},
-    std::optional<AutomationProfile> automation = {}) {
+inline layerc::platform::ProfileBundleLoad
+fixture_load(GameProfile profile, std::optional<VisualProfile> visual = {},
+             std::optional<AutomationProfile> automation = {}) {
   layerc::platform::ProfileBundleLoad loaded;
   loaded.profile = std::move(profile);
   if (visual)
@@ -72,28 +68,24 @@ inline layerc::editor::ProfileDocument full_document() {
   AutomationProfile automation;
   automation.profile_id = profile.id;
   automation.automations.push_back(layerc::editor::make_automation_preset(
-      layerc::editor::AutomationPreset::input_cooldown, "auto", "ability",
-      "main"));
+      layerc::editor::AutomationPreset::input_cooldown, "auto", "ability", "main"));
   layerc::editor::ProfileDocument document;
-  document.start_draft(std::move(profile), layerc::editor::DraftOrigin::fresh,
-                       std::move(visual), std::move(automation));
+  document.start_draft(std::move(profile), layerc::editor::DraftOrigin::fresh, std::move(visual),
+                       std::move(automation));
   return document;
 }
 
-inline std::optional<layerc::platform::ProfileBundleLoad>
-load(const std::filesystem::path &path) {
+inline std::optional<layerc::platform::ProfileBundleLoad> load(const std::filesystem::path &path) {
   auto loaded = layerc::platform::load_profile_bundle(path);
   if (auto *bundle = std::get_if<layerc::platform::ProfileBundleLoad>(&loaded))
     return std::move(*bundle);
   return std::nullopt;
 }
 
-inline std::optional<std::filesystem::path> save_new(
-    const IsolatedStore &store, layerc::editor::ProfileDocument &document) {
-  const auto path = layerc::editor::default_profile_path(store.directory(),
-                                                         document.profile());
-  const auto outcome =
-      layerc::editor::commit_document(document, path, {}, nullptr);
+inline std::optional<std::filesystem::path> save_new(const IsolatedStore &store,
+                                                     layerc::editor::ProfileDocument &document) {
+  const auto path = layerc::editor::default_profile_path(store.directory(), document.profile());
+  const auto outcome = layerc::editor::commit_document(document, path, {}, nullptr);
   if (!expect(outcome.ok() && !outcome.write_error,
               "a valid document commits through the durable store"))
     return std::nullopt;

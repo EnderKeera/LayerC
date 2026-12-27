@@ -17,8 +17,7 @@ constexpr std::array<int, 256> make_decode_table() {
   std::array<int, 256> table{};
   table.fill(-1);
   for (std::size_t index = 0; index < k_alphabet.size(); ++index)
-    table[static_cast<unsigned char>(k_alphabet[index])] =
-        static_cast<int>(index);
+    table[static_cast<unsigned char>(k_alphabet[index])] = static_cast<int>(index);
   return table;
 }
 
@@ -32,19 +31,14 @@ std::string base64_encode(const std::string_view source) {
   for (std::size_t offset = 0; offset < source.size(); offset += 3U) {
     const auto remaining = source.size() - offset;
     const auto first = static_cast<unsigned char>(source[offset]);
-    const auto second = remaining > 1U
-                            ? static_cast<unsigned char>(source[offset + 1U])
-                            : 0U;
-    const auto third = remaining > 2U
-                           ? static_cast<unsigned char>(source[offset + 2U])
-                           : 0U;
+    const auto second = remaining > 1U ? static_cast<unsigned char>(source[offset + 1U]) : 0U;
+    const auto third = remaining > 2U ? static_cast<unsigned char>(source[offset + 2U]) : 0U;
     const auto value = (static_cast<std::uint32_t>(first) << 16U) |
                        (static_cast<std::uint32_t>(second) << 8U) |
                        static_cast<std::uint32_t>(third);
     output.push_back(k_alphabet[(value >> 18U) & 0x3fU]);
     output.push_back(k_alphabet[(value >> 12U) & 0x3fU]);
-    output.push_back(remaining > 1U ? k_alphabet[(value >> 6U) & 0x3fU]
-                                    : '=');
+    output.push_back(remaining > 1U ? k_alphabet[(value >> 6U) & 0x3fU] : '=');
     output.push_back(remaining > 2U ? k_alphabet[value & 0x3fU] : '=');
   }
   return output;
@@ -56,8 +50,7 @@ std::optional<std::string> base64_decode(const std::string_view source) {
   output.reserve(source.size() / 4U * 3U);
   for (std::size_t offset = 0; offset < source.size(); offset += 4U) {
     const auto first = k_decode[static_cast<unsigned char>(source[offset])];
-    const auto second =
-        k_decode[static_cast<unsigned char>(source[offset + 1U])];
+    const auto second = k_decode[static_cast<unsigned char>(source[offset + 1U])];
     if (first < 0 || second < 0) return std::nullopt;
 
     const bool final_group = offset + 4U == source.size();
@@ -65,13 +58,11 @@ std::optional<std::string> base64_decode(const std::string_view source) {
     const auto fourth_character = source[offset + 3U];
     output.push_back(static_cast<char>((first << 2U) | (second >> 4U)));
     if (third_character == '=') {
-      if (!final_group || fourth_character != '=' || (second & 0x0f) != 0)
-        return std::nullopt;
+      if (!final_group || fourth_character != '=' || (second & 0x0f) != 0) return std::nullopt;
       continue;
     }
 
-    const auto third =
-        k_decode[static_cast<unsigned char>(third_character)];
+    const auto third = k_decode[static_cast<unsigned char>(third_character)];
     if (third < 0) return std::nullopt;
     output.push_back(static_cast<char>((second << 4U) | (third >> 2U)));
     if (fourth_character == '=') {
@@ -79,8 +70,7 @@ std::optional<std::string> base64_decode(const std::string_view source) {
       continue;
     }
 
-    const auto fourth =
-        k_decode[static_cast<unsigned char>(fourth_character)];
+    const auto fourth = k_decode[static_cast<unsigned char>(fourth_character)];
     if (fourth < 0) return std::nullopt;
     output.push_back(static_cast<char>((third << 6U) | fourth));
   }

@@ -24,18 +24,15 @@ std::string join_label(const std::string &name, const std::string_view value) {
 
 double fraction(const Milliseconds part, const Milliseconds whole) noexcept {
   if (whole <= Milliseconds::zero()) return 0.0;
-  return std::clamp(static_cast<double>(part.count()) /
-                        static_cast<double>(whole.count()),
-                    0.0, 1.0);
+  return std::clamp(static_cast<double>(part.count()) / static_cast<double>(whole.count()), 0.0,
+                    1.0);
 }
 
 // Shortest round-trip text, independent of the process locale.
 std::string number_text(const double value) {
   std::array<char, 32> buffer{};
-  const auto converted =
-      std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
-  return converted.ec == std::errc{} ? std::string(buffer.data(), converted.ptr)
-                                     : std::string{};
+  const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+  return converted.ec == std::errc{} ? std::string(buffer.data(), converted.ptr) : std::string{};
 }
 
 struct RowSources {
@@ -46,11 +43,9 @@ struct RowSources {
   TimePoint now;
   std::optional<TimePoint> next_wakeup;
 
-  void wake_at(const TimePoint at) {
-    next_wakeup = earliest_deadline(next_wakeup, at);
-  }
-  [[nodiscard]] const CooldownDefinition *
-  definition(const std::string_view id, std::size_t &index) const {
+  void wake_at(const TimePoint at) { next_wakeup = earliest_deadline(next_wakeup, at); }
+  [[nodiscard]] const CooldownDefinition *definition(const std::string_view id,
+                                                     std::size_t &index) const {
     const auto found = std::ranges::find(definitions, id, &CooldownDefinition::id);
     if (found == definitions.end()) return nullptr;
     index = static_cast<std::size_t>(found - definitions.begin());
@@ -84,8 +79,7 @@ void make_unavailable(ItemPresentation &row, const ItemUnavailableReason reason)
 
 // Exactly the pre-items cooldown row; legacy rows keep the status text bytes.
 void present_cooldown(ItemPresentation &row, const CooldownDefinition &definition,
-                      const CooldownState *state, const TimePoint now,
-                      const bool legacy) {
+                      const CooldownState *state, const TimePoint now, const bool legacy) {
   row.cooldown_id = definition.id;
   row.kind = OverlayItemKind::cooldown;
   row.available_charges = definition.max_charges;
@@ -99,16 +93,14 @@ void present_cooldown(ItemPresentation &row, const CooldownDefinition &definitio
     row.value_text = cooldown_status_value(*state, now);
   }
   if (legacy)
-    row.label = state != nullptr ? cooldown_status_text(definition, *state, now)
-                                 : definition.name;
+    row.label = state != nullptr ? cooldown_status_text(definition, *state, now) : definition.name;
   else
     row.label = join_label(row.name, row.value_text);
   row.active = !row.ready;
 }
 
 void present_countdown(ItemPresentation &row, RowSources &sources,
-                       const std::optional<TimePoint> due,
-                       const Milliseconds length) {
+                       const std::optional<TimePoint> due, const Milliseconds length) {
   row.kind = OverlayItemKind::timer;
   row.active = due.has_value() && *due > sources.now;
   row.ready = !row.active;
@@ -130,16 +122,14 @@ void present_active_timer(ItemPresentation &row, RowSources &sources,
   row.cooldown_id = item.cooldown_id;
   std::size_t index{};
   const auto *definition = sources.definition(item.cooldown_id, index);
-  if (definition == nullptr)
-    return make_unavailable(row, ItemUnavailableReason::missing_source);
+  if (definition == nullptr) return make_unavailable(row, ItemUnavailableReason::missing_source);
   if (definition->active_duration <= Milliseconds::zero())
     return make_unavailable(row, ItemUnavailableReason::disabled_source);
   const auto *state = sources.state(index, item.cooldown_id);
   const auto length = state != nullptr && state->active_duration > Milliseconds::zero()
                           ? state->active_duration
                           : definition->active_duration;
-  present_countdown(row, sources,
-                    state != nullptr ? state->active_until : std::nullopt, length);
+  present_countdown(row, sources, state != nullptr ? state->active_until : std::nullopt, length);
 }
 
 void present_automation_timer(ItemPresentation &row, RowSources &sources,
@@ -159,14 +149,12 @@ void present_automation_timer(ItemPresentation &row, RowSources &sources,
   present_countdown(row, sources, found->due, found->interval);
 }
 
-void present_counter(ItemPresentation &row, RowSources &sources,
-                     const CounterItem &item) {
+void present_counter(ItemPresentation &row, RowSources &sources, const CounterItem &item) {
   row.kind = OverlayItemKind::counter;
   if (sources.automation == nullptr)
     return make_unavailable(row, ItemUnavailableReason::missing_automation);
   const auto *value = sources.variable(item.variable);
-  if (value == nullptr)
-    return make_unavailable(row, ItemUnavailableReason::missing_source);
+  if (value == nullptr) return make_unavailable(row, ItemUnavailableReason::missing_source);
   const bool pips = item.display == CounterDisplay::pips;
   std::string text;
   double numeric{};
@@ -185,8 +173,7 @@ void present_counter(ItemPresentation &row, RowSources &sources,
   } else {
     return make_unavailable(row, ItemUnavailableReason::wrong_type);
   }
-  if (pips && (!item.max || *item.max < 1.0 ||
-               *item.max > static_cast<double>(max_counter_pips) ||
+  if (pips && (!item.max || *item.max < 1.0 || *item.max > static_cast<double>(max_counter_pips) ||
                std::floor(*item.max) != *item.max))
     return make_unavailable(row, ItemUnavailableReason::wrong_type);
 
@@ -194,8 +181,8 @@ void present_counter(ItemPresentation &row, RowSources &sources,
   row.has_progress = item.max.has_value();
   row.remaining = 0.0;
   if (item.max) {
-    const auto max_text = pips ? std::to_string(static_cast<std::int64_t>(*item.max))
-                               : number_text(*item.max);
+    const auto max_text =
+        pips ? std::to_string(static_cast<std::int64_t>(*item.max)) : number_text(*item.max);
     row.value_text += "/" + max_text;
     row.remaining = std::clamp(numeric / *item.max, 0.0, 1.0);
   }
@@ -211,14 +198,12 @@ void present_counter(ItemPresentation &row, RowSources &sources,
   row.label = join_label(row.name, row.value_text);
 }
 
-void present_indicator(ItemPresentation &row, RowSources &sources,
-                       const IndicatorItem &item) {
+void present_indicator(ItemPresentation &row, RowSources &sources, const IndicatorItem &item) {
   row.kind = OverlayItemKind::indicator;
   if (sources.automation == nullptr)
     return make_unavailable(row, ItemUnavailableReason::missing_automation);
   const auto *value = sources.variable(item.variable);
-  if (value == nullptr)
-    return make_unavailable(row, ItemUnavailableReason::missing_source);
+  if (value == nullptr) return make_unavailable(row, ItemUnavailableReason::missing_source);
   if (const auto *flag = std::get_if<bool>(&value->storage))
     row.active = *flag;
   else if (const auto *whole = std::get_if<std::int64_t>(&value->storage))
@@ -236,12 +221,10 @@ void present_indicator(ItemPresentation &row, RowSources &sources,
   row.label = row.name;
   // Every renderer draws this phase, so the cap holds on every surface.
   const double hz = indicator_flash_hz(item.flash_hz);
-  if (!row.active || hz == 0.0)
-    return;
+  if (!row.active || hz == 0.0) return;
   // 50% duty from the presentation epoch; phase zero is ON.
   // Upward, so no stored rate can shorten the period below the 3 Hz cap.
-  const auto period =
-      std::max<std::int64_t>(1, static_cast<std::int64_t>(std::ceil(1000.0 / hz)));
+  const auto period = std::max<std::int64_t>(1, static_cast<std::int64_t>(std::ceil(1000.0 / hz)));
   const auto elapsed =
       sources.now > sources.epoch
           ? std::chrono::duration_cast<Milliseconds>(sources.now - sources.epoch).count()
@@ -253,15 +236,13 @@ void present_indicator(ItemPresentation &row, RowSources &sources,
 }
 
 [[nodiscard]] const ItemPresentationOverride *
-item_override(const PanelPresentationOverrides &overrides,
-              const std::string_view item_id) {
-  const auto found = std::ranges::find(overrides.items, item_id,
-                                       &ItemPresentationOverride::item_id);
+item_override(const PanelPresentationOverrides &overrides, const std::string_view item_id) {
+  const auto found =
+      std::ranges::find(overrides.items, item_id, &ItemPresentationOverride::item_id);
   return found == overrides.items.end() ? nullptr : &*found;
 }
 
-[[nodiscard]] std::string source_name(const OverlayItem &item,
-                                      const RowSources &sources) {
+[[nodiscard]] std::string source_name(const OverlayItem &item, const RowSources &sources) {
   if (item.label) return *item.label;
   return std::visit(
       [&](const auto &content) -> std::string {
@@ -290,13 +271,11 @@ item_override(const PanelPresentationOverrides &overrides,
 
 // Shared by legacy and typed rows: override text and color, then visibility.
 void finish_row(ItemPresentation &row, const Panel &panel,
-                const PanelPresentationOverrides &overrides,
-                const ItemPresentationOverride *item,
+                const PanelPresentationOverrides &overrides, const ItemPresentationOverride *item,
                 const std::optional<std::uint32_t> item_color) {
   // An automation override wins, then the item's own color, then the fill.
-  row.color = item != nullptr && item->color
-                  ? *item->color
-                  : item_color.value_or(panel.bar.fill_color);
+  row.color =
+      item != nullptr && item->color ? *item->color : item_color.value_or(panel.bar.fill_color);
   if (item != nullptr && item->text)
     row.label = *item->text;
   else if (overrides.text)
@@ -309,12 +288,10 @@ std::string legacy_item_id(const std::size_t index) {
   return std::string(legacy_item_id_prefix) + std::to_string(index);
 }
 
-std::optional<std::size_t>
-parse_legacy_item_index(const std::string_view item_id) noexcept {
+std::optional<std::size_t> parse_legacy_item_index(const std::string_view item_id) noexcept {
   if (!item_id.starts_with(legacy_item_id_prefix)) return std::nullopt;
   const auto digits = item_id.substr(legacy_item_id_prefix.size());
-  if (digits.empty() || (digits.size() > 1 && digits.front() == '0'))
-    return std::nullopt;
+  if (digits.empty() || (digits.size() > 1 && digits.front() == '0')) return std::nullopt;
   std::size_t index{};
   const auto *end = digits.data() + digits.size();
   const auto [last, error] = std::from_chars(digits.data(), end, index);
@@ -322,12 +299,10 @@ parse_legacy_item_index(const std::string_view item_id) noexcept {
   return index;
 }
 
-bool panel_item_targetable(const Panel &panel,
-                           const std::string_view item_id) noexcept {
+bool panel_item_targetable(const Panel &panel, const std::string_view item_id) noexcept {
   if (panel.items)
     return std::ranges::any_of(*panel.items, [&](const OverlayItem &item) {
-      return item.id == item_id &&
-             !std::holds_alternative<OpaqueOverlayItem>(item.content);
+      return item.id == item_id && !std::holds_alternative<OpaqueOverlayItem>(item.content);
     });
   const auto index = parse_legacy_item_index(item_id);
   return index.has_value() && *index < panel.cooldown_ids.size();
@@ -337,8 +312,7 @@ PanelPresentation present_panel(const Panel &panel,
                                 const std::span<const CooldownDefinition> definitions,
                                 const std::span<const CooldownState> states,
                                 const AutomationRuntimeSnapshot *const automation,
-                                const PanelPresentationOverrides &overrides,
-                                const TimePoint now) {
+                                const PanelPresentationOverrides &overrides, const TimePoint now) {
   PanelPresentation result;
   RowSources sources{.definitions = definitions,
                      .states = states,
@@ -366,8 +340,7 @@ PanelPresentation present_panel(const Panel &panel,
       const auto *item = item_override(overrides, row.item_id);
       if (item != nullptr && item->visible == false) continue;
       row.name = definition->name;
-      present_cooldown(row, *definition, sources.state(position, cooldown_id),
-                       now, true);
+      present_cooldown(row, *definition, sources.state(position, cooldown_id), now, true);
       keep(std::move(row), item, std::nullopt);
     }
   } else {
@@ -388,19 +361,15 @@ PanelPresentation present_panel(const Panel &panel,
         if (definition == nullptr)
           make_unavailable(row, ItemUnavailableReason::missing_source);
         else
-          present_cooldown(row, *definition,
-                           sources.state(position, cooldown->cooldown_id), now,
+          present_cooldown(row, *definition, sources.state(position, cooldown->cooldown_id), now,
                            false);
-      } else if (const auto *active =
-                     std::get_if<CooldownActiveTimerItem>(&source.content)) {
+      } else if (const auto *active = std::get_if<CooldownActiveTimerItem>(&source.content)) {
         present_active_timer(row, sources, *active);
-      } else if (const auto *timer =
-                     std::get_if<AutomationTimerItem>(&source.content)) {
+      } else if (const auto *timer = std::get_if<AutomationTimerItem>(&source.content)) {
         present_automation_timer(row, sources, *timer);
       } else if (const auto *counter = std::get_if<CounterItem>(&source.content)) {
         present_counter(row, sources, *counter);
-      } else if (const auto *indicator =
-                     std::get_if<IndicatorItem>(&source.content)) {
+      } else if (const auto *indicator = std::get_if<IndicatorItem>(&source.content)) {
         present_indicator(row, sources, *indicator);
       }
       keep(std::move(row), item, source.color);
@@ -411,33 +380,29 @@ PanelPresentation present_panel(const Panel &panel,
   if (overrides.visible.has_value())
     result.visible = *overrides.visible;
   else
-    result.visible = overrides.edit_mode || attention ||
-                     panel.style != PanelStyle::bar || !panel.bar.hide_when_ready;
+    result.visible = overrides.edit_mode || attention || panel.style != PanelStyle::bar ||
+                     !panel.bar.hide_when_ready;
   return result;
 }
 
 PanelPresentation present_panel(const Panel &panel,
                                 const std::span<const CooldownDefinition> definitions,
                                 const std::span<const CooldownState> states,
-                                const PanelPresentationOverrides &overrides,
-                                const TimePoint now) {
+                                const PanelPresentationOverrides &overrides, const TimePoint now) {
   return present_panel(panel, definitions, states, nullptr, overrides, now);
 }
 
-std::vector<std::string> overlay_item_diagnostics(
-    const GameProfile &profile, const AutomationRuntimeSnapshot *automation,
-    const TimePoint now) {
+std::vector<std::string> overlay_item_diagnostics(const GameProfile &profile,
+                                                  const AutomationRuntimeSnapshot *automation,
+                                                  const TimePoint now) {
   std::vector<std::string> result;
   for (const auto &panel : profile.panels) {
     if (!panel.items) continue;
-    const auto prefix =
-        "profile " + profile.id + ", panel " + panel.id + ", item ";
+    const auto prefix = "profile " + profile.id + ", panel " + panel.id + ", item ";
     for (const auto &item : *panel.items)
       if (std::holds_alternative<OpaqueOverlayItem>(item.content))
-        result.push_back(prefix + item.id +
-                         ": unsupported item kind (preserved; not rendered)");
-    const auto shown =
-        present_panel(panel, profile.cooldowns, {}, automation, {}, now);
+        result.push_back(prefix + item.id + ": unsupported item kind (preserved; not rendered)");
+    const auto shown = present_panel(panel, profile.cooldowns, {}, automation, {}, now);
     for (const auto &row : shown.items) {
       if (!row.unavailable) continue;
       std::string_view reason;

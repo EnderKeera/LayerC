@@ -12,12 +12,12 @@ namespace layerc::capture {
 
 bool capture_window_bounds(const HWND window, RECT &bounds) noexcept {
   bounds = {};
-  if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS,
-                                      &bounds, sizeof(bounds))) &&
+  if (SUCCEEDED(
+          DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &bounds, sizeof(bounds))) &&
       bounds.right > bounds.left && bounds.bottom > bounds.top)
     return true;
-  return GetWindowRect(window, &bounds) != FALSE &&
-         bounds.right > bounds.left && bounds.bottom > bounds.top;
+  return GetWindowRect(window, &bounds) != FALSE && bounds.right > bounds.left &&
+         bounds.bottom > bounds.top;
 }
 
 namespace {
@@ -26,9 +26,8 @@ constexpr core::Milliseconds first_retry_delay{500};
 constexpr core::Milliseconds longest_retry_delay{30'000};
 
 // Backend ladder: WGC first, Desktop Duplication only as the declared fallback.
-std::optional<core::CaptureBackendKind>
-fallback_backend(const core::CaptureBackendKind current,
-                 const CaptureOptions &options) noexcept {
+std::optional<core::CaptureBackendKind> fallback_backend(const core::CaptureBackendKind current,
+                                                         const CaptureOptions &options) noexcept {
   if (current != core::CaptureBackendKind::windows_graphics_capture ||
       !options.allow_desktop_duplication)
     return std::nullopt;
@@ -52,23 +51,18 @@ std::unique_ptr<CaptureBackend> make_backend(const core::CaptureBackendKind kind
 }
 
 // One message for a ladder whose declared fallback also failed.
-std::string ladder_error(const std::string &first_error,
-                         const std::string &fallback_error) {
+std::string ladder_error(const std::string &first_error, const std::string &fallback_error) {
   return "WGC: " + first_error + "; Desktop Duplication: " + fallback_error;
 }
 
 } // namespace
 
-WindowCaptureSession::WindowCaptureSession(const HWND window,
-                                           const CaptureOptions options,
+WindowCaptureSession::WindowCaptureSession(const HWND window, const CaptureOptions options,
                                            CaptureBackendFactory factory)
-    : window_(window), options_(options),
-      factory_(factory ? std::move(factory) : make_backend) {}
+    : window_(window), options_(options), factory_(factory ? std::move(factory) : make_backend) {}
 WindowCaptureSession::~WindowCaptureSession() = default;
-WindowCaptureSession::WindowCaptureSession(WindowCaptureSession &&) noexcept =
-    default;
-WindowCaptureSession &
-WindowCaptureSession::operator=(WindowCaptureSession &&) noexcept = default;
+WindowCaptureSession::WindowCaptureSession(WindowCaptureSession &&) noexcept = default;
+WindowCaptureSession &WindowCaptureSession::operator=(WindowCaptureSession &&) noexcept = default;
 
 bool WindowCaptureSession::start() {
   stop();
@@ -79,8 +73,7 @@ bool WindowCaptureSession::start() {
 bool WindowCaptureSession::start_ladder() {
   fallback_reason_.clear();
   constexpr auto first = core::CaptureBackendKind::windows_graphics_capture;
-  if (start_backend(first))
-    return true;
+  if (start_backend(first)) return true;
   const auto first_error = backend_error();
   backend_.reset();
   const auto fallback = fallback_backend(first, options_);
@@ -98,8 +91,7 @@ bool WindowCaptureSession::start_ladder() {
 }
 
 void WindowCaptureSession::retry_now() noexcept {
-  if (backend_ || !wanted_)
-    return;
+  if (backend_ || !wanted_) return;
   retry_delay_ = {};
   retry_at_ = core::TimePoint::min();
 }
@@ -115,16 +107,14 @@ void WindowCaptureSession::stop() {
   wanted_ = false;
   retry_delay_ = {};
   retry_at_.reset();
-  if (backend_)
-    backend_->stop();
+  if (backend_) backend_->stop();
   backend_.reset();
   error_.clear();
   fallback_reason_.clear();
   health_.reset();
 }
 
-CapturePoll WindowCaptureSession::poll(const core::TimePoint now,
-                                       const bool foreground) {
+CapturePoll WindowCaptureSession::poll(const core::TimePoint now, const bool foreground) {
   return normalize_capture_poll({reinterpret_cast<std::uintptr_t>(window_)},
                                 poll_backend(now, foreground));
 }
@@ -146,8 +136,7 @@ CapturePollResult WindowCaptureSession::poll_backend(const core::TimePoint now,
   auto result = backend_->poll(now, foreground);
   // Only a delivered frame ends the backoff; a start that fails again at once
   // keeps the longer delay.
-  if (result.availability == core::CaptureAvailability::available)
-    retry_delay_ = {};
+  if (result.availability == core::CaptureAvailability::available) retry_delay_ = {};
   if (result.recovery == CaptureRecovery::restart_backend)
     return switch_to(result.backend, std::move(result.diagnostic), foreground);
   if (result.availability == core::CaptureAvailability::unavailable) {
@@ -155,14 +144,12 @@ CapturePollResult WindowCaptureSession::poll_backend(const core::TimePoint now,
         next.has_value() && IsWindow(window_))
       return switch_to(*next, std::move(result.diagnostic), foreground);
   }
-  if (result.backend == core::CaptureBackendKind::desktop_duplication &&
-      !fallback_reason_.empty())
+  if (result.backend == core::CaptureBackendKind::desktop_duplication && !fallback_reason_.empty())
     result.diagnostic += "; WGC fallback reason: " + fallback_reason_;
   return health_.observe(std::move(result));
 }
 
-void WindowCaptureSession::set_excluded_screen_rects(
-    const std::span<const RECT> rectangles) {
+void WindowCaptureSession::set_excluded_screen_rects(const std::span<const RECT> rectangles) {
   excluded_.assign(rectangles.begin(), rectangles.end());
   apply_exclusions();
 }
@@ -170,8 +157,7 @@ void WindowCaptureSession::set_excluded_screen_rects(
 void WindowCaptureSession::set_quality(const core::CaptureQuality quality) {
   options_.quality = quality;
   health_.reset();
-  if (backend_)
-    backend_->set_quality(quality);
+  if (backend_) backend_->set_quality(quality);
 }
 
 core::CaptureBackendKind WindowCaptureSession::backend() const noexcept {
@@ -197,16 +183,12 @@ bool WindowCaptureSession::start_backend(const core::CaptureBackendKind kind) {
 }
 
 // Single transition path for both WGC→DD fallback and same-backend restart.
-CapturePollResult WindowCaptureSession::switch_to(
-    const core::CaptureBackendKind kind, std::string reason,
-    const bool foreground) {
-  const auto previous =
-      backend_ ? backend_->kind() : core::CaptureBackendKind::none;
+CapturePollResult WindowCaptureSession::switch_to(const core::CaptureBackendKind kind,
+                                                  std::string reason, const bool foreground) {
+  const auto previous = backend_ ? backend_->kind() : core::CaptureBackendKind::none;
   const bool is_fallback =
-      previous == core::CaptureBackendKind::windows_graphics_capture &&
-      previous != kind;
-  if (is_fallback)
-    fallback_reason_ = reason;
+      previous == core::CaptureBackendKind::windows_graphics_capture && previous != kind;
+  if (is_fallback) fallback_reason_ = reason;
 
   backend_->stop();
   if (start_backend(kind)) {
@@ -216,12 +198,11 @@ CapturePollResult WindowCaptureSession::switch_to(
                    "); Desktop Duplication fallback is starting";
     else
       diagnostic = reason + "; capture session restarted";
-    return health_.observe(
-        {.availability = foreground ? core::CaptureAvailability::starting
-                                    : core::CaptureAvailability::inactive,
-         .backend = kind,
-         .diagnostic = std::move(diagnostic),
-         .frame = {}});
+    return health_.observe({.availability = foreground ? core::CaptureAvailability::starting
+                                                       : core::CaptureAvailability::inactive,
+                            .backend = kind,
+                            .diagnostic = std::move(diagnostic),
+                            .frame = {}});
   }
   const auto restart_error = backend_error();
   if (is_fallback)
@@ -229,16 +210,14 @@ CapturePollResult WindowCaptureSession::switch_to(
   else
     error_ = reason + "; restart failed: " + restart_error;
   backend_.reset();
-  return health_.observe(
-      {.availability = core::CaptureAvailability::unavailable,
-       .backend = core::CaptureBackendKind::none,
-       .diagnostic = error_,
-       .frame = {}});
+  return health_.observe({.availability = core::CaptureAvailability::unavailable,
+                          .backend = core::CaptureBackendKind::none,
+                          .diagnostic = error_,
+                          .frame = {}});
 }
 
 void WindowCaptureSession::apply_exclusions() {
-  if (backend_)
-    backend_->set_excluded_screen_rects(excluded_);
+  if (backend_) backend_->set_excluded_screen_rects(excluded_);
 }
 
 } // namespace layerc::capture

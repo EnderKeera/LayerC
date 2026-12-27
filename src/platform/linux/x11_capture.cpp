@@ -22,12 +22,10 @@ namespace {
 constexpr std::uint64_t max_source_pixels = 4'096ULL * 4'096ULL;
 constexpr auto direct_capture_interval = std::chrono::milliseconds{100};
 
-[[nodiscard]] bool version_at_least(const X11Extension &extension,
-                                    const int major,
+[[nodiscard]] bool version_at_least(const X11Extension &extension, const int major,
                                     const int minor) noexcept {
   return extension.present &&
-         (extension.major > major ||
-          (extension.major == major && extension.minor >= minor));
+         (extension.major > major || (extension.major == major && extension.minor >= minor));
 }
 
 void append_diagnostic(std::string &target, const std::string &part) {
@@ -36,10 +34,8 @@ void append_diagnostic(std::string &target, const std::string &part) {
   target += part;
 }
 
-[[nodiscard]] bool query_geometry(const X11Display *display,
-                                  const core::WindowId window,
-                                  std::uint32_t &width,
-                                  std::uint32_t &height) noexcept {
+[[nodiscard]] bool query_geometry(const X11Display *display, const core::WindowId window,
+                                  std::uint32_t &width, std::uint32_t &height) noexcept {
   if (display == nullptr || !display->valid() || window.opaque == 0) return false;
   auto *raw = reinterpret_cast<Display *>(display->raw());
   ::Window root{};
@@ -50,11 +46,9 @@ void append_diagnostic(std::string &target, const std::string &part) {
   unsigned int border{};
   unsigned int depth{};
   X11ErrorTrap trap{raw};
-  const Status status =
-      XGetGeometry(raw, static_cast<Drawable>(window.opaque), &root, &x, &y,
-                   &native_width, &native_height, &border, &depth);
-  if (status == 0 || !trap.ok() || native_width == 0 || native_height == 0)
-    return false;
+  const Status status = XGetGeometry(raw, static_cast<Drawable>(window.opaque), &root, &x, &y,
+                                     &native_width, &native_height, &border, &depth);
+  if (status == 0 || !trap.ok() || native_width == 0 || native_height == 0) return false;
   width = native_width;
   height = native_height;
   return true;
@@ -78,8 +72,7 @@ struct XImageDeleter {
   }
 };
 
-[[nodiscard]] std::uint8_t component(const unsigned long pixel,
-                                     const unsigned long mask) noexcept {
+[[nodiscard]] std::uint8_t component(const unsigned long pixel, const unsigned long mask) noexcept {
   if (mask == 0) return 0;
   unsigned long shifted_mask = mask;
   unsigned int shift{};
@@ -88,16 +81,14 @@ struct XImageDeleter {
     ++shift;
   }
   const unsigned long value = (pixel >> shift) & shifted_mask;
-  return static_cast<std::uint8_t>(
-      (value * 255UL + shifted_mask / 2UL) / shifted_mask);
+  return static_cast<std::uint8_t>((value * 255UL + shifted_mask / 2UL) / shifted_mask);
 }
 
 using capture::sampled_coordinate;
 
 } // namespace
 
-X11CaptureSession::X11CaptureSession(const X11Display &display,
-                                     const core::WindowId window,
+X11CaptureSession::X11CaptureSession(const X11Display &display, const core::WindowId window,
                                      const core::CaptureQuality quality) noexcept
     : display_(&display), window_(window), quality_(quality) {}
 
@@ -168,8 +159,7 @@ void X11CaptureSession::release_damage() noexcept {
   auto *raw = reinterpret_cast<Display *>(display_->raw());
   X11ErrorTrap trap{raw}; // synchronizes on scope exit
   if (damage != 0) XDamageDestroy(raw, static_cast<Damage>(damage));
-  if (region != 0)
-    XFixesDestroyRegion(raw, static_cast<XserverRegion>(region));
+  if (region != 0) XFixesDestroyRegion(raw, static_cast<XserverRegion>(region));
 }
 
 void X11CaptureSession::refresh_named_pixmap() {
@@ -177,18 +167,15 @@ void X11CaptureSession::refresh_named_pixmap() {
   backend_ = core::CaptureBackendKind::x11_full_frame;
   const auto &composite = display_->probe().composite;
   if (!version_at_least(composite, 0, 2)) {
-    fallback_reason_ =
-        "x11 composite: version 0.2 unavailable; using bounded direct capture";
+    fallback_reason_ = "x11 composite: version 0.2 unavailable; using bounded direct capture";
     return;
   }
 
   auto *raw = reinterpret_cast<Display *>(display_->raw());
   X11ErrorTrap trap{raw};
-  const Pixmap pixmap = XCompositeNameWindowPixmap(
-      raw, static_cast<::Window>(window_.opaque));
+  const Pixmap pixmap = XCompositeNameWindowPixmap(raw, static_cast<::Window>(window_.opaque));
   if (pixmap == None || !trap.ok()) {
-    fallback_reason_ =
-        "x11 composite: window is not redirected; using bounded direct capture";
+    fallback_reason_ = "x11 composite: window is not redirected; using bounded direct capture";
     return;
   }
 
@@ -202,21 +189,19 @@ void X11CaptureSession::start_damage() {
   damage_reason_.clear();
   const auto &probe = display_->probe();
   if (!version_at_least(probe.damage, 1, 0)) {
-    damage_reason_ =
-        "x11 damage: version 1.0 unavailable; capture changes are polled";
+    damage_reason_ = "x11 damage: version 1.0 unavailable; capture changes are polled";
     return;
   }
   if (!version_at_least(probe.xfixes, 2, 0)) {
-    damage_reason_ =
-        "x11 xfixes: version 2.0 unavailable; capture changes are polled";
+    damage_reason_ = "x11 xfixes: version 2.0 unavailable; capture changes are polled";
     return;
   }
 
   auto *raw = reinterpret_cast<Display *>(display_->raw());
   X11ErrorTrap trap{raw};
   const XserverRegion region = XFixesCreateRegion(raw, nullptr, 0);
-  const Damage damage = XDamageCreate(
-      raw, static_cast<Drawable>(window_.opaque), XDamageReportNonEmpty);
+  const Damage damage =
+      XDamageCreate(raw, static_cast<Drawable>(window_.opaque), XDamageReportNonEmpty);
   damage_region_ = static_cast<std::uint64_t>(region);
   damage_ = static_cast<std::uint64_t>(damage);
   damage_event_base_ = probe.damage.event_base;
@@ -241,38 +226,32 @@ bool X11CaptureSession::collect_damage() {
   bool event_seen = false;
   DamageEventMatch match{damage_event_base_ + XDamageNotify, damage};
   XEvent event{};
-  while (XCheckIfEvent(raw, &event, &matches_damage,
-                       reinterpret_cast<XPointer>(&match)) != False)
+  while (XCheckIfEvent(raw, &event, &matches_damage, reinterpret_cast<XPointer>(&match)) != False)
     event_seen = true;
 
   if (!trap.ok()) {
     release_damage();
-    damage_reason_ =
-        "x11 damage: tracking failed; capture changes are polled";
+    damage_reason_ = "x11 damage: tracking failed; capture changes are polled";
     return false;
   }
   return rectangle_count > 0 || event_seen;
 }
 
 std::shared_ptr<const capture::CaptureFrame>
-X11CaptureSession::capture_frame(const core::TimePoint now,
-                                 std::string &failure) {
+X11CaptureSession::capture_frame(const core::TimePoint now, std::string &failure) {
   failure.clear();
-  const std::uint64_t source_pixels =
-      static_cast<std::uint64_t>(source_width_) * source_height_;
+  const std::uint64_t source_pixels = static_cast<std::uint64_t>(source_width_) * source_height_;
   if (source_pixels == 0 || source_pixels > max_source_pixels) {
     failure = "x11 capture: source exceeds the 4096x4096 pixel limit";
     return {};
   }
 
   auto *raw = reinterpret_cast<Display *>(display_->raw());
-  const Drawable drawable = pixmap_ != 0
-                                ? static_cast<Drawable>(pixmap_)
-                                : static_cast<Drawable>(window_.opaque);
+  const Drawable drawable =
+      pixmap_ != 0 ? static_cast<Drawable>(pixmap_) : static_cast<Drawable>(window_.opaque);
   X11ErrorTrap trap{raw};
   std::unique_ptr<XImage, XImageDeleter> image{
-      XGetImage(raw, drawable, 0, 0, source_width_, source_height_, AllPlanes,
-                ZPixmap)};
+      XGetImage(raw, drawable, 0, 0, source_width_, source_height_, AllPlanes, ZPixmap)};
   if (!image || !trap.ok()) {
     failure = "x11 capture: reading the target drawable failed";
     return {};
@@ -284,8 +263,7 @@ X11CaptureSession::capture_frame(const core::TimePoint now,
   if (red_mask == 0 || green_mask == 0 || blue_mask == 0) {
     XWindowAttributes attributes{};
     X11ErrorTrap attributes_trap{raw};
-    if (XGetWindowAttributes(raw, static_cast<::Window>(window_.opaque),
-                             &attributes) == 0 ||
+    if (XGetWindowAttributes(raw, static_cast<::Window>(window_.opaque), &attributes) == 0 ||
         !attributes_trap.ok() || attributes.visual == nullptr ||
         attributes.visual->c_class != TrueColor) {
       failure = "x11 capture: target TrueColor masks are unavailable";
@@ -296,8 +274,8 @@ X11CaptureSession::capture_frame(const core::TimePoint now,
     blue_mask = attributes.visual->blue_mask;
   }
 
-  const auto [width, height] = capture::capture_sample_dimensions(
-      source_width_, source_height_, quality_);
+  const auto [width, height] =
+      capture::capture_sample_dimensions(source_width_, source_height_, quality_);
   if (width == 0 || height == 0) {
     failure = "x11 capture: sampled dimensions are empty";
     return {};
@@ -314,8 +292,7 @@ X11CaptureSession::capture_frame(const core::TimePoint now,
       const auto source_x = sampled_coordinate(x, source_width_, width);
       const unsigned long pixel = XGetPixel(image.get(), source_x, source_y);
       frame->pixels[static_cast<std::size_t>(y) * width + x] = {
-          component(pixel, red_mask), component(pixel, green_mask),
-          component(pixel, blue_mask)};
+          component(pixel, red_mask), component(pixel, green_mask), component(pixel, blue_mask)};
     }
   }
   return frame;
@@ -326,15 +303,13 @@ capture::CapturePoll X11CaptureSession::current_result() {
   result.backend = backend_;
   result.diagnostic = warning();
   result.frame = frame_;
-  result.availability = frame_ ? core::CaptureAvailability::available
-                               : core::CaptureAvailability::starting;
-  return capture::normalize_capture_poll(
-      window_, health_.observe(std::move(result)));
+  result.availability =
+      frame_ ? core::CaptureAvailability::available : core::CaptureAvailability::starting;
+  return capture::normalize_capture_poll(window_, health_.observe(std::move(result)));
 }
 
-capture::CapturePoll
-X11CaptureSession::unavailable(std::string diagnostic,
-                               const core::CaptureBackendKind backend) const {
+capture::CapturePoll X11CaptureSession::unavailable(std::string diagnostic,
+                                                    const core::CaptureBackendKind backend) const {
   capture::CapturePollResult result;
   result.availability = core::CaptureAvailability::unavailable;
   result.backend = backend;
@@ -389,8 +364,7 @@ capture::CapturePoll X11CaptureSession::poll(const core::TimePoint now) {
     dirty_ = true;
 
   if (!dirty_) return current_result();
-  if (backend_ == core::CaptureBackendKind::x11_full_frame && frame_ &&
-      now < next_capture_at_)
+  if (backend_ == core::CaptureBackendKind::x11_full_frame && frame_ && now < next_capture_at_)
     return current_result();
 
   std::string failure;
@@ -422,12 +396,10 @@ void X11CaptureSession::set_quality(const core::CaptureQuality quality) noexcept
 runtime::RuntimeResourceStats X11CaptureSession::resources() const noexcept {
   runtime::RuntimeResourceStats result;
   result.capture_sessions = started_ ? 1U : 0U;
-  result.objects = static_cast<std::uint32_t>((pixmap_ != 0 ? 1U : 0U) +
-                                              (damage_ != 0 ? 1U : 0U) +
+  result.objects = static_cast<std::uint32_t>((pixmap_ != 0 ? 1U : 0U) + (damage_ != 0 ? 1U : 0U) +
                                               (damage_region_ != 0 ? 1U : 0U));
   if (frame_)
-    result.cache_bytes = static_cast<std::uint64_t>(frame_->pixels.size()) *
-                         sizeof(core::RgbPixel);
+    result.cache_bytes = static_cast<std::uint64_t>(frame_->pixels.size()) * sizeof(core::RgbPixel);
   return result;
 }
 

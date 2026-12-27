@@ -21,9 +21,8 @@ public:
     void (*remove)(Fl_Timeout_Handler, void *);
   };
 
-  explicit SteadyTimeout(
-      std::function<void()> fire, Now now = &Clock::now,
-      Scheduler scheduler = {steady_wake_add, steady_wake_remove});
+  explicit SteadyTimeout(std::function<void()> fire, Now now = &Clock::now,
+                         Scheduler scheduler = {steady_wake_add, steady_wake_remove});
   ~SteadyTimeout(); // cancels
   SteadyTimeout(const SteadyTimeout &) = delete;
   SteadyTimeout &operator=(const SteadyTimeout &) = delete;

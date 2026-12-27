@@ -19,9 +19,8 @@ read_template_asset_bytes(const std::filesystem::path &path) {
   return bytes;
 }
 
-TemplateImageResult
-verified_template_from_bytes(const std::filesystem::path &path,
-                             const std::string_view sha256) {
+TemplateImageResult verified_template_from_bytes(const std::filesystem::path &path,
+                                                 const std::string_view sha256) {
   if (!layerc::core::is_lowercase_sha256(sha256))
     return VisualAssetError{"template asset id is not a lower-case SHA-256 digest"};
   auto bytes = read_template_asset_bytes(path);
@@ -32,7 +31,8 @@ verified_template_from_bytes(const std::filesystem::path &path,
   auto decoded = decode_template_png(*bytes);
   if (auto *image = std::get_if<layerc::core::TemplateImage>(&decoded)) {
     if (!layerc::core::template_image_has_structure(*image))
-      return VisualAssetError{"template asset lacks enough visual structure for positional matching"};
+      return VisualAssetError{
+          "template asset lacks enough visual structure for positional matching"};
     image->asset_sha256 = std::string(sha256);
   }
   return decoded;

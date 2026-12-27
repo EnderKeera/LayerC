@@ -106,8 +106,8 @@ void monitors_report_logical_layout() {
   expect(first->x == 0 && first->y == 0 && first->width == 1280 && first->height == 720 &&
              first->buffer_scale == 1 && first->dpi == baseline_dpi,
          "scale-1 output keeps its mode as logical size at 96 dpi");
-  expect(second->x == 1280 && second->y == 0 && second->width == 640 &&
-             second->height == 360 && second->buffer_scale == 2 && second->dpi == baseline_dpi,
+  expect(second->x == 1280 && second->y == 0 && second->width == 640 && second->height == 360 &&
+             second->buffer_scale == 2 && second->dpi == baseline_dpi,
          "scale-2 output reports logical size and an integer buffer scale");
   expect(providers.monitors.output("HEADLESS-2") != nullptr,
          "scanned monitors resolve to their output proxy");
@@ -135,7 +135,9 @@ void toplevels_track_fixture_window() {
   });
   if (!expect(tracked, "foreign toplevel reports the fixture as active fullscreen")) {
     for (const auto &window : providers.toplevels.scan(providers.monitors).windows)
-      std::fprintf(stderr, "  toplevel id=%llu title='%s' app='%s' active=%d fullscreen=%d hidden=%d rect=%d,%d %dx%d\n",
+      std::fprintf(stderr,
+                   "  toplevel id=%llu title='%s' app='%s' active=%d fullscreen=%d hidden=%d "
+                   "rect=%d,%d %dx%d\n",
                    static_cast<unsigned long long>(window.window), window.title.c_str(),
                    window.class_name.c_str(), window.active, window.fullscreen, window.hidden,
                    window.x, window.y, window.width, window.height);
@@ -184,7 +186,8 @@ void overlay_is_mapped_and_click_through() {
   if (!expect(providers.open(), "connect product adapters") ||
       !expect(client.connect(error), "connect fixture client: " + error))
     return;
-  expect(providers.overlay.unavailable().empty(), "sway advertises layer-shell, compositor and shm");
+  expect(providers.overlay.unavailable().empty(),
+         "sway advertises layer-shell, compositor and shm");
   if (!expect(client.show_window(fixture_title, fixture_app_id, "HEADLESS-1", fixture_rgb),
               "map the fullscreen fixture window"))
     return;
@@ -192,9 +195,9 @@ void overlay_is_mapped_and_click_through() {
     client.pump();
     providers.pump();
   };
-  if (!expect(layerc::test::wait_until(pump, [&] {
-                return find_monitor(providers.monitors.scan(), "HEADLESS-2") != nullptr;
-              }),
+  if (!expect(layerc::test::wait_until(
+                  pump,
+                  [&] { return find_monitor(providers.monitors.scan(), "HEADLESS-2") != nullptr; }),
               "outputs ready"))
     return;
   const auto scan = providers.monitors.scan();
@@ -226,8 +229,9 @@ void overlay_is_mapped_and_click_through() {
     // Logical (1310,30) on a scale-2 output starting at x=1280: device (60,60).
     return scaled_pixels && scaled_pixels->at(60, 60) == panel_rgb;
   });
-  expect(crisp && scaled_pixels->at(39, 39) != panel_rgb && scaled_pixels->at(40, 40) == panel_rgb &&
-             scaled_pixels->at(239, 119) == panel_rgb && scaled_pixels->at(240, 120) != panel_rgb,
+  expect(crisp && scaled_pixels->at(39, 39) != panel_rgb &&
+             scaled_pixels->at(40, 40) == panel_rgb && scaled_pixels->at(239, 119) == panel_rgb &&
+             scaled_pixels->at(240, 120) != panel_rgb,
          "scale-2 panels fill exactly their logical rect in device pixels");
 
   // A click on the panel must reach the window beneath it.
@@ -259,9 +263,11 @@ void overlay_moves_and_survives_connection_release() {
     client.pump();
     providers->pump();
   };
-  if (!expect(layerc::test::wait_until(pump, [&] {
-                return find_monitor(providers->monitors.scan(), "HEADLESS-1") != nullptr;
-              }),
+  if (!expect(layerc::test::wait_until(pump,
+                                       [&] {
+                                         return find_monitor(providers->monitors.scan(),
+                                                             "HEADLESS-1") != nullptr;
+                                       }),
               "outputs ready"))
     return;
   const auto first = *find_monitor(providers->monitors.scan(), "HEADLESS-1");
@@ -285,10 +291,11 @@ void overlay_moves_and_survives_connection_release() {
   expect(providers->overlay.surface_count() == 0 && providers->monitors.scan().monitors.empty() &&
              providers->toplevels.scan(providers->monitors).windows.empty(),
          "release drops every provider proxy");
-  const bool gone = layerc::test::wait_until([&] { client.pump(); }, [&] {
-    pixels = client.capture("HEADLESS-1");
-    return pixels && pixels->at(440, 315) != panel_rgb;
-  });
+  const bool gone = layerc::test::wait_until([&] { client.pump(); },
+                                             [&] {
+                                               pixels = client.capture("HEADLESS-1");
+                                               return pixels && pixels->at(440, 315) != panel_rgb;
+                                             });
   expect(gone, "the compositor unmaps panels of a disconnected client");
 }
 
@@ -307,7 +314,8 @@ void daemon_routes_native_providers() {
   // Foreign toplevels carry no PID, so an executable-matched profile cannot
   // attach; the (test-only) global profile follows the active toplevel.
   const std::string json =
-      std::string{R"json({"schemaVersion":1,"id":"fixture","name":"Fixture","game":{"global":true)json"} +
+      std::string{
+          R"json({"schemaVersion":1,"id":"fixture","name":"Fixture","game":{"global":true)json"} +
       R"json(},"cooldowns":[{"id":"dash","name":"Dash","durationMs":60000}],"panels":[{"id":"main","name":"Main","cooldowns":["dash"]}],"bindings":[{"cooldownId":"dash","chord":[{"device":"keyboard","code":18}]}]})json";
   auto parsed = layerc::core::parse_profile_json(json);
   auto *profile = std::get_if<layerc::core::GameProfile>(&parsed);
@@ -316,7 +324,8 @@ void daemon_routes_native_providers() {
       std::fprintf(stderr, "  %s\n", failure->describe().c_str());
     return;
   }
-  const std::vector<layerc::platform::StoredProfile> profiles{{"/nonexistent/fixture.json", *profile}};
+  const std::vector<layerc::platform::StoredProfile> profiles{
+      {"/nonexistent/fixture.json", *profile}};
 
   layerc::daemon::DisplayAdapters adapters;
   layerc::runtime::DaemonKernel kernel(adapters.runtime_services());
@@ -324,7 +333,9 @@ void daemon_routes_native_providers() {
   layerc::daemon::LinuxStatusSnapshot status;
   for (std::size_t i = 0; i < layerc::runtime::capability_count; ++i)
     status.capabilities.push_back({static_cast<layerc::runtime::Capability>(i),
-                                   layerc::runtime::CapabilityAvailability::unavailable, {}, {}});
+                                   layerc::runtime::CapabilityAvailability::unavailable,
+                                   {},
+                                   {}});
   std::vector<std::string> diagnostics;
   adapters.start(loop, status, diagnostics);
   if (!expect(status.display && status.display->session == layerc::runtime::DisplaySession::wayland,
@@ -340,10 +351,13 @@ void daemon_routes_native_providers() {
       adapters.refresh(profiles, false, kernel, status, diagnostics);
     (void)adapters.render(layerc::core::MonotonicClock::now());
   };
-  const bool shown = layerc::test::wait_until(pump, [&] {
-    const auto rows = adapters.session_diagnostics();
-    return rows.size() == 1 && rows.front().overlay_windows == 1;
-  }, 5000);
+  const bool shown = layerc::test::wait_until(
+      pump,
+      [&] {
+        const auto rows = adapters.session_diagnostics();
+        return rows.size() == 1 && rows.front().overlay_windows == 1;
+      },
+      5000);
   if (!expect(shown, "the fixture profile gets a session and a native overlay panel")) return;
 
   OverlayFrame frame;
@@ -370,8 +384,9 @@ void daemon_routes_native_providers() {
   expect(providers.overlay.name == "wlr_layer_shell" &&
              providers.overlay.state == layerc::runtime::DisplayProviderState::active,
          "the overlay capability is active through layer-shell");
-  const auto overlay_row = std::ranges::find(status.capabilities, layerc::runtime::Capability::overlay,
-                                             &layerc::runtime::CapabilityStatus::capability);
+  const auto overlay_row =
+      std::ranges::find(status.capabilities, layerc::runtime::Capability::overlay,
+                        &layerc::runtime::CapabilityStatus::capability);
   expect(overlay_row != status.capabilities.end() &&
              overlay_row->availability == layerc::runtime::CapabilityAvailability::active,
          "Capability::overlay is active without X11 Shape");

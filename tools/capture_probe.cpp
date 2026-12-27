@@ -19,15 +19,13 @@ std::optional<std::uint64_t> unsigned_argument(const int argc, wchar_t **argv,
                                                const std::wstring_view name) {
   for (int index = 1; index + 1 < argc; ++index) {
     if (argv[index] != name) continue;
-    if (const auto value =
-            layerc::platform::parse_integer<std::uint64_t>(argv[index + 1]))
+    if (const auto value = layerc::platform::parse_integer<std::uint64_t>(argv[index + 1]))
       return value;
   }
   return std::nullopt;
 }
 
-layerc::core::CaptureQuality quality_argument(const int argc,
-                                              wchar_t **argv) {
+layerc::core::CaptureQuality quality_argument(const int argc, wchar_t **argv) {
   for (int index = 1; index + 1 < argc; ++index) {
     if (std::wstring_view(argv[index]) != L"--quality") continue;
     const std::wstring_view value(argv[index + 1]);
@@ -58,8 +56,7 @@ int wmain(const int argc, wchar_t **argv) {
                  "[--quality low|balanced|exact] [--attempts 180]\n";
     return 2;
   }
-  const auto window = reinterpret_cast<HWND>(
-      static_cast<std::uintptr_t>(*raw_window));
+  const auto window = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(*raw_window));
   if (!IsWindow(window)) {
     std::cerr << "capture target is not a window\n";
     return 2;
@@ -70,18 +67,11 @@ int wmain(const int argc, wchar_t **argv) {
   (void)capture.start();
   layerc::capture::CapturePollResult latest;
   for (std::uint64_t attempt = 0; attempt < attempts; ++attempt) {
-    const bool foreground =
-        GetAncestor(GetForegroundWindow(), GA_ROOT) == window;
-    latest =
-        capture.poll(layerc::core::MonotonicClock::now(), foreground).result;
-    if (latest.availability ==
-            layerc::core::CaptureAvailability::available &&
-        latest.frame)
-      break;
-    if (latest.availability ==
-            layerc::core::CaptureAvailability::protected_or_black ||
-        latest.availability ==
-            layerc::core::CaptureAvailability::outside_output)
+    const bool foreground = GetAncestor(GetForegroundWindow(), GA_ROOT) == window;
+    latest = capture.poll(layerc::core::MonotonicClock::now(), foreground).result;
+    if (latest.availability == layerc::core::CaptureAvailability::available && latest.frame) break;
+    if (latest.availability == layerc::core::CaptureAvailability::protected_or_black ||
+        latest.availability == layerc::core::CaptureAvailability::outside_output)
       break;
     std::this_thread::sleep_for(std::chrono::milliseconds(33));
   }
@@ -90,23 +80,21 @@ int wmain(const int argc, wchar_t **argv) {
   std::string output = "{\"backend\":\"";
   output += backend_name(latest.backend);
   output += "\",\"availability\":\"";
-  output += layerc::core::enum_wire_name(layerc::core::capture_availability_wire,
-                                        latest.availability)
-                .value_or("inactive");
+  output +=
+      layerc::core::enum_wire_name(layerc::core::capture_availability_wire, latest.availability)
+          .value_or("inactive");
   output += "\",\"gpu\":";
   layerc::core::json::append_quoted(output, gpu);
   output += ",\"width\":";
-  layerc::core::json::append_unsigned(output,
-                                      latest.frame ? latest.frame->width : 0);
+  layerc::core::json::append_unsigned(output, latest.frame ? latest.frame->width : 0);
   output += ",\"height\":";
-  layerc::core::json::append_unsigned(output,
-                                      latest.frame ? latest.frame->height : 0);
+  layerc::core::json::append_unsigned(output, latest.frame ? latest.frame->height : 0);
   output += ",\"diagnostic\":";
   layerc::core::json::append_quoted(output, latest.diagnostic);
   output += "}\n";
   std::cout << output;
-  return latest.availability == layerc::core::CaptureAvailability::available &&
-                 latest.frame && !gpu.empty()
+  return latest.availability == layerc::core::CaptureAvailability::available && latest.frame &&
+                 !gpu.empty()
              ? 0
              : 3;
 }

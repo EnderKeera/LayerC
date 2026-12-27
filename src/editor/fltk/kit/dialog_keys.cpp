@@ -30,8 +30,11 @@ int DialogWindow::handle(const int event) {
           button && button->window() == this && button->type() == FL_NORMAL_BUTTON)
         action = button;
       break;
-    case FL_Escape: action = cancel_; break;
-    default: break;
+    case FL_Escape:
+      action = cancel_;
+      break;
+    default:
+      break;
     }
     if (action) {
       if (action->active_r() && action->visible_r()) action->do_callback(FL_REASON_SELECTED);

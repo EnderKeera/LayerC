@@ -32,8 +32,7 @@ AccessKeyCues access_key_cues([[maybe_unused]] const Fl_Window *window) noexcept
 #ifdef _WIN32
   const auto *cued = cued_window();
   const auto *root = cue_root(window);
-  if (!cue_query() && !(cued && (!root || root == cued)))
-    return AccessKeyCues::hidden;
+  if (!cue_query() && !(cued && (!root || root == cued))) return AccessKeyCues::hidden;
 #endif
   return AccessKeyCues::shown;
 }

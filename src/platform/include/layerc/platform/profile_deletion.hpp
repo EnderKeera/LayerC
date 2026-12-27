@@ -25,10 +25,9 @@ struct DeletedProfileCopy {
 // commit_profile_transaction. With `copy`, the same transaction creates the
 // copy, so either the profile is complete in the store or its copy is. A copy
 // needs a unified store; a split store reports invalid_input.
-[[nodiscard]] ProfileWriteResult
-plan_profile_deletion(const std::filesystem::path &profile_path,
-                      std::vector<ProfileFileMutation> &mutations,
-                      DeletedProfileCopy *copy = nullptr);
+[[nodiscard]] ProfileWriteResult plan_profile_deletion(const std::filesystem::path &profile_path,
+                                                       std::vector<ProfileFileMutation> &mutations,
+                                                       DeletedProfileCopy *copy = nullptr);
 
 // Removes the empty folders a rolled-back or recycled copy leaves behind,
 // including `_deleted` itself. Files are never touched.

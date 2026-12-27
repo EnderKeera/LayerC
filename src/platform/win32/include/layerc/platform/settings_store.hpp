@@ -10,13 +10,12 @@
 
 namespace layerc::platform {
 
-template <typename T> struct SettingReadResult {
+template <typename T>
+struct SettingReadResult {
   std::optional<T> value;
   std::uint32_t error{};
 
-  [[nodiscard]] bool missing() const noexcept {
-    return !value.has_value() && error == 0;
-  }
+  [[nodiscard]] bool missing() const noexcept { return !value.has_value() && error == 0; }
   [[nodiscard]] bool failed() const noexcept { return error != 0; }
 };
 
@@ -42,8 +41,7 @@ enum class BoolSetting : std::uint8_t {
 };
 
 [[nodiscard]] SettingReadResult<bool> read_bool_setting(BoolSetting setting);
-[[nodiscard]] SettingWriteResult write_bool_setting(BoolSetting setting,
-                                                    bool value);
+[[nodiscard]] SettingWriteResult write_bool_setting(BoolSetting setting, bool value);
 
 // The editor's own text size, a DWORD percent added to the Windows setting.
 [[nodiscard]] SettingReadResult<std::uint32_t> read_editor_text_scale();
@@ -82,22 +80,17 @@ struct StoredSetting {
 //   write(index)
 //   restore(index, const StoredSetting &prior)
 template <typename Store>
-[[nodiscard]] SettingsCommitResult commit_settings(Store &store,
-                                                   const std::size_t count) {
+[[nodiscard]] SettingsCommitResult commit_settings(Store &store, const std::size_t count) {
   std::vector<StoredSetting> prior(count);
   for (std::size_t index = 0; index < count; ++index)
-    if (const std::uint32_t error = store.read(index, prior[index]);
-        error != 0)
+    if (const std::uint32_t error = store.read(index, prior[index]); error != 0)
       return {.state = SettingsCommitState::unchanged, .error = error};
   for (std::size_t index = 0; index < count; ++index) {
     const std::uint32_t error = store.write(index);
-    if (error == 0)
-      continue;
-    SettingsCommitResult result{.state = SettingsCommitState::unchanged,
-                                .error = error};
+    if (error == 0) continue;
+    SettingsCommitResult result{.state = SettingsCommitState::unchanged, .error = error};
     for (std::size_t written = index; written-- > 0;)
-      if (store.restore(written, prior[written]) != 0)
-        result.state = SettingsCommitState::partial;
+      if (store.restore(written, prior[written]) != 0) result.state = SettingsCommitState::partial;
     return result;
   }
   return {};
@@ -113,8 +106,7 @@ struct OptionsSettings {
   std::optional<std::uint32_t> editor_text_scale{};
 };
 
-[[nodiscard]] SettingsCommitResult
-write_options_settings(const OptionsSettings &settings);
+[[nodiscard]] SettingsCommitResult write_options_settings(const OptionsSettings &settings);
 
 // Registry primitives below share the single HKCU\Software\LayerC root (or the
 // HKCU-relative key in LAYERC_SETTINGS_KEY, which benchmarks and tests use to
@@ -122,26 +114,21 @@ write_options_settings(const OptionsSettings &settings);
 // structured settings such as appearance and HID stable slots; product code
 // should use the typed setting functions above.
 [[nodiscard]] SettingReadResult<std::uint32_t>
-read_layerc_registry_dword(std::wstring_view value_name,
-                           std::wstring_view subkey = {});
-[[nodiscard]] SettingWriteResult
-write_layerc_registry_dword(std::wstring_view value_name, std::uint32_t value,
-                            std::wstring_view subkey = {});
+read_layerc_registry_dword(std::wstring_view value_name, std::wstring_view subkey = {});
+[[nodiscard]] SettingWriteResult write_layerc_registry_dword(std::wstring_view value_name,
+                                                             std::uint32_t value,
+                                                             std::wstring_view subkey = {});
 [[nodiscard]] SettingReadResult<std::vector<std::byte>>
-read_layerc_registry_binary(std::wstring_view value_name,
-                            std::size_t maximum_bytes,
+read_layerc_registry_binary(std::wstring_view value_name, std::size_t maximum_bytes,
                             std::wstring_view subkey = {});
-[[nodiscard]] SettingWriteResult
-write_layerc_registry_binary(std::wstring_view value_name,
-                             std::span<const std::byte> value,
-                             std::wstring_view subkey = {});
+[[nodiscard]] SettingWriteResult write_layerc_registry_binary(std::wstring_view value_name,
+                                                              std::span<const std::byte> value,
+                                                              std::wstring_view subkey = {});
 [[nodiscard]] SettingReadResult<std::wstring>
-read_layerc_registry_string(std::wstring_view value_name,
-                            std::size_t maximum_characters,
+read_layerc_registry_string(std::wstring_view value_name, std::size_t maximum_characters,
                             std::wstring_view subkey = {});
-[[nodiscard]] SettingWriteResult
-write_layerc_registry_string(std::wstring_view value_name,
-                             std::wstring_view value,
-                             std::wstring_view subkey = {});
+[[nodiscard]] SettingWriteResult write_layerc_registry_string(std::wstring_view value_name,
+                                                              std::wstring_view value,
+                                                              std::wstring_view subkey = {});
 
 } // namespace layerc::platform

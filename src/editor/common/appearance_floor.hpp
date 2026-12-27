@@ -26,8 +26,7 @@ enum class ContrastPairKind : std::uint8_t { text_fill, disabled_fill, text_hove
 // names where the text is painted when that is not the role's own colour:
 // "Labels: Text / Fill contrast is 1.3:1 on the Window fill; at least 4.5:1
 // is required."
-[[nodiscard]] std::string contrast_refusal_text(std::string_view role_label,
-                                                ContrastPairKind pair, double ratio,
-                                                std::string_view surface = {});
+[[nodiscard]] std::string contrast_refusal_text(std::string_view role_label, ContrastPairKind pair,
+                                                double ratio, std::string_view surface = {});
 
 } // namespace layerc::editor

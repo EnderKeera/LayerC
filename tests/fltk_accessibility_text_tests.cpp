@@ -98,19 +98,18 @@ void fltk_accessibility_field_text_equivalence() {
   Fl::check();
   a11y::TextMetrics metrics;
 
-  const std::vector<std::string> samples{
-      "",
-      "ascii text",
-      "two \xc3\xa9 bytes",
-      "three \xe2\x82\xac bytes",
-      "four \xf0\x9f\x99\x82 bytes",
-      "\tone\ttwo\t\tthree\t",
-      "control \x01\x02\x7f bytes",
-      "line one\nline two\n",
-      "\n\n\n",
-      "trailing newline\n",
-      "tail without newline",
-      "unicode \xce\xbb automation"};
+  const std::vector<std::string> samples{"",
+                                         "ascii text",
+                                         "two \xc3\xa9 bytes",
+                                         "three \xe2\x82\xac bytes",
+                                         "four \xf0\x9f\x99\x82 bytes",
+                                         "\tone\ttwo\t\tthree\t",
+                                         "control \x01\x02\x7f bytes",
+                                         "line one\nline two\n",
+                                         "\n\n\n",
+                                         "trailing newline\n",
+                                         "tail without newline",
+                                         "unicode \xce\xbb automation"};
   bool equal = true;
   for (const auto &sample : samples) {
     for (Fl_Input_ *field : {static_cast<Fl_Input_ *>(&single), static_cast<Fl_Input_ *>(&multi)}) {
@@ -262,8 +261,7 @@ void fltk_accessibility_field_text_work_bound() {
   std::string split = document;
   split.insert(10 * 21 + 10, "\n");
   multi.value(split.c_str());
-  expect(measured_pass(multi, metrics) == 10,
-         "splitting a line measures only the new line's tail");
+  expect(measured_pass(multi, metrics) == 10, "splitting a line measures only the new line's tail");
 
   multi.textsize(18);
   expect(measured_pass(multi, metrics) == 400, "a size change measures every glyph once");
@@ -313,11 +311,14 @@ void fltk_accessibility_field_text_snapshot() {
   expect(compare_fresh(), "a warm snapshot equals a snapshot built from direct measurements");
   expect(compare_fresh(), "a cached second pass equals a snapshot built from direct measurements");
   json.value((automation_document() + "  ").c_str());
-  expect(compare_fresh(), "a snapshot after an edit equals a snapshot built from direct measurements");
-  json.value("single line now");
   expect(compare_fresh(),
-         "a snapshot after replacing the document equals a snapshot built from direct measurements");
+         "a snapshot after an edit equals a snapshot built from direct measurements");
+  json.value("single line now");
+  expect(
+      compare_fresh(),
+      "a snapshot after replacing the document equals a snapshot built from direct measurements");
   name.textsize(18);
-  expect(compare_fresh(), "a snapshot after a size change equals a snapshot built from direct measurements");
+  expect(compare_fresh(),
+         "a snapshot after a size change equals a snapshot built from direct measurements");
   name.textsize(14);
 }

@@ -14,9 +14,8 @@ namespace layerc::editor {
 class WindowsVisualStatusListener final {
 public:
   WindowsVisualStatusListener(DaemonHub &hub, std::function<void(std::string)> changed)
-      : hub_(hub), notifier_([this, changed = std::move(changed)] {
-          changed(hub_.visual_status());
-        }) {
+      : hub_(hub),
+        notifier_([this, changed = std::move(changed)] { changed(hub_.visual_status()); }) {
     const auto notify = notifier_.notify();
     hub_.set_visual_listener(notify);
     notify();

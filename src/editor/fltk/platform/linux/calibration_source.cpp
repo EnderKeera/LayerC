@@ -9,10 +9,10 @@ namespace {
 bool same_identity(const platform::X11WindowSnapshot &current,
                    const platform::X11WindowSnapshot &expected) {
   return !current.hidden && current.title == expected.title &&
-      current.class_name == expected.class_name &&
-      current.instance_name == expected.instance_name && current.pid == expected.pid &&
-      current.executable_name == expected.executable_name &&
-      current.executable_path == expected.executable_path;
+         current.class_name == expected.class_name &&
+         current.instance_name == expected.instance_name && current.pid == expected.pid &&
+         current.executable_name == expected.executable_name &&
+         current.executable_path == expected.executable_path;
 }
 bool matches(const platform::X11WindowSnapshot &window, const core::GameMatch &match) {
   platform::X11WindowScan candidate;
@@ -46,31 +46,33 @@ CalibrationScan CalibrationSource::scan(const core::GameMatch &match) {
   impl_->windows.clear();
   CalibrationScan result;
   std::string error;
-  if (!impl_->open(error)) { result.fault = std::move(error); return result; }
+  if (!impl_->open(error)) {
+    result.fault = std::move(error);
+    return result;
+  }
   const auto scan = impl_->tracker->scan();
   result.warning = scan.warning;
   for (const auto &window : scan.windows) {
     if (window.hidden || !matches(window, match)) continue;
     impl_->windows.push_back(window);
-    result.windows.push_back({impl_->windows.size(),
-        window.title + (window.class_name.empty() ? "" : " — " + window.class_name)});
+    result.windows.push_back(
+        {impl_->windows.size(),
+         window.title + (window.class_name.empty() ? "" : " — " + window.class_name)});
   }
   return result;
 }
 
-CalibrationStartResult CalibrationSource::start(std::uint64_t key,
-    const core::GameMatch &match, core::CaptureQuality quality) {
+CalibrationStartResult CalibrationSource::start(std::uint64_t key, const core::GameMatch &match,
+                                                core::CaptureQuality quality) {
   stop();
-  if (key == 0 || key > impl_->windows.size())
-    return {CalibrationStartState::identity_changed, {}};
+  if (key == 0 || key > impl_->windows.size()) return {CalibrationStartState::identity_changed, {}};
   std::string error;
-  if (!impl_->open(error))
-    return {CalibrationStartState::unavailable, std::move(error)};
+  if (!impl_->open(error)) return {CalibrationStartState::unavailable, std::move(error)};
   const auto selected = static_cast<std::size_t>(key - 1);
   const auto &expected = impl_->windows[selected];
   const auto scan = impl_->tracker->scan();
-  const auto current = std::ranges::find(scan.windows, expected.window,
-                                         &platform::X11WindowSnapshot::window);
+  const auto current =
+      std::ranges::find(scan.windows, expected.window, &platform::X11WindowSnapshot::window);
   if (current == scan.windows.end() || !same_identity(*current, expected) ||
       !matches(*current, match)) {
     stop();
@@ -90,9 +92,7 @@ void CalibrationSource::stop() noexcept {
   impl_->selected.reset();
 }
 
-bool CalibrationSource::running() const noexcept {
-  return static_cast<bool>(impl_->capture);
-}
+bool CalibrationSource::running() const noexcept { return static_cast<bool>(impl_->capture); }
 
 CalibrationSample CalibrationSource::poll(std::uint64_t key, core::TimePoint now) {
   if (!impl_->capture || !impl_->selected) return {};

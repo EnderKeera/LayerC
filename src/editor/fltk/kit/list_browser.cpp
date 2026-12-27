@@ -19,14 +19,13 @@
 namespace layerc::editor::kit {
 namespace {
 
-int text_start() {
-  return metric(Metric::accent_rail) + metric(Metric::list_text_inset);
-}
+int text_start() { return metric(Metric::accent_rail) + metric(Metric::list_text_inset); }
 
 // In the current font.
 int width_of(const std::string_view text) {
-  return text.empty() ? 0
-      : static_cast<int>(std::ceil(fl_width(text.data(), static_cast<int>(text.size()))));
+  return text.empty()
+             ? 0
+             : static_cast<int>(std::ceil(fl_width(text.data(), static_cast<int>(text.size()))));
 }
 
 // One piece of row text and the room it has.
@@ -38,7 +37,8 @@ struct TextRun {
 bool is_cut(const TextRun &run) { return width_of(run.text) > run.end - run.start; }
 
 // Row text is authored: never an FLTK format string or an access key.
-void draw_run(const TextRun &run, const int clip_left, const EditorBounds &box, const int baseline) {
+void draw_run(const TextRun &run, const int clip_left, const EditorBounds &box,
+              const int baseline) {
   if (run.text.empty() || clip_left >= run.end) return;
   fl_push_clip(clip_left, box.y, run.end - clip_left, box.height);
   if (is_cut(run)) {
@@ -119,8 +119,9 @@ std::string elided_text(const std::string_view text, const int width) {
   const auto shown = [&](const std::size_t cut) {
     return std::string(text.substr(0, cut)) += ellipsis;
   };
-  const auto first_too_wide = std::partition_point(cuts.begin(), cuts.end(),
-      [&](const std::size_t cut) { return width_of(shown(cut)) <= width; });
+  const auto first_too_wide =
+      std::partition_point(cuts.begin(), cuts.end(),
+                           [&](const std::size_t cut) { return width_of(shown(cut)) <= width; });
   return shown(first_too_wide == cuts.begin() ? 0 : *(first_too_wide - 1));
 }
 
@@ -159,7 +160,8 @@ int TypeSearch::find(const int current, const int count,
     const auto text = folded(name(entry));
     // Some rows are indented under others.
     const auto begin = text.find_first_not_of(U' ');
-    if (begin != std::u32string::npos && text.compare(begin, wanted.size(), wanted) == 0) return entry;
+    if (begin != std::u32string::npos && text.compare(begin, wanted.size(), wanted) == 0)
+      return entry;
   }
   return -1;
 }
@@ -192,8 +194,9 @@ void paint_check_row(const EditorBounds &box, const ListRowInk &ink, ControlInk 
                      const Fl_Fontsize size) {
   if (box.width <= 0 || box.height <= 0) return;
   paint_list_row(box, ink, state, {{}, face, size});
-  const auto ground = state.selected ? ink.selection
-                    : state.enabled && state.hot ? ink.hover_fill : ink.fill;
+  const auto ground = state.selected               ? ink.selection
+                      : state.enabled && state.hot ? ink.hover_fill
+                                                   : ink.fill;
   // An accent selection would swallow an accent check box.
   if (state.selected && ground == check.accent) std::swap(check.accent, check.on_accent);
   const int left = box.x + text_start();
@@ -202,8 +205,8 @@ void paint_check_row(const EditorBounds &box, const ListRowInk &ink, ControlInk 
 
   const auto text = !state.enabled ? ink.disabled : state.selected ? ink.selected_text : ink.text;
   // Custom colors may leave the quieter ink unreadable on this row's ground.
-  const bool readable = rgb_contrast_ratio(check.secondary, ground) >=
-                        contrast_floor(ContrastPairKind::text_fill);
+  const bool readable =
+      rgb_contrast_ratio(check.secondary, ground) >= contrast_floor(ContrastPairKind::text_fill);
   const auto quiet = state.enabled && readable ? check.secondary : text;
   fl_font(face, size);
   const int baseline = box.y + (box.height - fl_height()) / 2 + fl_height() - fl_descent();
@@ -215,7 +218,8 @@ void paint_check_row(const EditorBounds &box, const ListRowInk &ink, ControlInk 
   draw_run(runs.name, runs.name.start, box, baseline);
 }
 
-ListBrowser::ListBrowser(const int x, const int y, const int width, const int height, const char *label)
+ListBrowser::ListBrowser(const int x, const int y, const int width, const int height,
+                         const char *label)
     : ListBrowser(x, y, width, height, label, EditorRole::list) {}
 
 ListBrowser::ListBrowser(const int x, const int y, const int width, const int height,
@@ -285,7 +289,8 @@ std::optional<EditorBounds> ListBrowser::row_bounds(const int row) const {
   return row_bounds(row, row_tops());
 }
 
-std::optional<EditorBounds> ListBrowser::row_bounds(const int row, const std::vector<int> &tops) const {
+std::optional<EditorBounds> ListBrowser::row_bounds(const int row,
+                                                    const std::vector<int> &tops) const {
   if (!visible_r() || row < 1 || row > size()) return std::nullopt;
   auto box = viewport();
   const auto index = static_cast<std::size_t>(row - 1);
@@ -323,8 +328,9 @@ void ListBrowser::page(const int direction) {
   const int row = value();
   const int pitch = metric_at(row_metric(), textsize()) + linespacing();
   const int distance = std::max(1, box.height / pitch) * pitch;
-  const int y = std::clamp(row ? tops[static_cast<std::size_t>(row - 1)] + direction * distance : box.y,
-                           tops.front(), tops.back() - 1);
+  const int y =
+      std::clamp(row ? tops[static_cast<std::size_t>(row - 1)] + direction * distance : box.y,
+                 tops.front(), tops.back() - 1);
   const int next = static_cast<int>(std::upper_bound(tops.begin(), tops.end(), y) - tops.begin());
   select_key_row(next);
 }
@@ -386,7 +392,8 @@ ListRowLabel ListBrowser::row_label(void *item) const {
   const auto *columns = column_widths();
   std::size_t count = 0;
   while (columns[count] > 0) ++count;
-  return {item_text(item), textfont(), textsize(), std::span(columns, count), column_char(), hposition()};
+  return {item_text(item),           textfont(),    textsize(),
+          std::span(columns, count), column_char(), hposition()};
 }
 
 // The full text of a row that is painted with an ellipsis, or nothing.
@@ -427,15 +434,16 @@ void ListBrowser::update_row_tip(const bool inside) {
     return;
   }
   if (const auto box = row_bounds(row))
-    Fl_Tooltip::enter_area(this, box->x - x(), box->y - y(), box->width, box->height, row_tip_.c_str());
+    Fl_Tooltip::enter_area(this, box->x - x(), box->y - y(), box->width, box->height,
+                           row_tip_.c_str());
 }
 
 int ListBrowser::handle(const int event) {
   scrollbar_chrome_.observe(event, *this, scrollbar, hscrollbar);
   if (event == FL_ENTER || event == FL_MOVE || event == FL_MOUSEWHEEL) {
     const int x = Fl::event_x(), y = Fl::event_y();
-    if (!pointer_inside_ || y != pointer_y_ || viewport().contains(x, y) !=
-                                              viewport().contains(pointer_x_, pointer_y_))
+    if (!pointer_inside_ || y != pointer_y_ ||
+        viewport().contains(x, y) != viewport().contains(pointer_x_, pointer_y_))
       redraw_lines();
     pointer_inside_ = true;
     pointer_x_ = x;
@@ -483,12 +491,15 @@ int ListBrowser::handle(const int event) {
     const auto box = viewport();
     const int x = Fl::event_x(), y = Fl::event_y();
     const int bottom = box.y + box.height;
-    const int delta = y < box.y && y < previous_drag_y_ ? y - box.y
-                    : y >= bottom && y > previous_drag_y_ ? y - bottom : 0;
+    const int delta = y < box.y && y < previous_drag_y_     ? y - box.y
+                      : y >= bottom && y > previous_drag_y_ ? y - bottom
+                                                            : 0;
     previous_drag_y_ = y;
-    if (delta) vposition(std::clamp(vposition() + delta, 0, std::max(0, full_height() - box.height)));
+    if (delta)
+      vposition(std::clamp(vposition() + delta, 0, std::max(0, full_height() - box.height)));
     if (box.width > 0 && box.height > 0 && x >= this->x() && x < this->x() + w()) {
-      const int row = row_at(std::clamp(x, box.x, box.x + box.width - 1), std::clamp(y, box.y, bottom - 1));
+      const int row =
+          row_at(std::clamp(x, box.x, box.x + box.width - 1), std::clamp(y, box.y, bottom - 1));
       select_pointer_row(row);
     } else {
       selection_changed_ = false;
@@ -517,7 +528,8 @@ int ListBrowser::handle(const int event) {
 
 void ListBrowser::paint_item(void *item, const EditorBounds &box) const {
   const bool hot = pointer_inside_ && hot_widget() == this &&
-                   viewport().contains(pointer_x_, pointer_y_) && box.contains(pointer_x_, pointer_y_);
+                   viewport().contains(pointer_x_, pointer_y_) &&
+                   box.contains(pointer_x_, pointer_y_);
   const RowState state{active_r() != 0, hot, item_selected(item) != 0, item == selection(),
                        list_focused_};
   if (const auto check = check_row(lineno(item))) {
@@ -527,13 +539,15 @@ void ListBrowser::paint_item(void *item, const EditorBounds &box) const {
   paint_list_row(box, ink_, state, row_label(item));
 }
 
-void ListBrowser::item_draw(void *item, const int left, const int top,
-                            const int width, const int height) const {
+void ListBrowser::item_draw(void *item, const int left, const int top, const int width,
+                            const int height) const {
   // FLTK hands over the row in the very same viewport and scroll position
   // as row_tops(). Its extra horizontal space is for text panning only.
   const EditorBounds row{left + hposition(), top, width - hposition(), height};
-  if (item == selection() && Fl::focus() == this) deferred_focus_ = row;
-  else paint_item(item, row);
+  if (item == selection() && Fl::focus() == this)
+    deferred_focus_ = row;
+  else
+    paint_item(item, row);
 }
 
 void ListBrowser::draw() {
@@ -546,12 +560,19 @@ void ListBrowser::draw() {
   const auto &appearance = current_editor_style_appearance();
   const auto &overrides = appearance.overrides[static_cast<std::size_t>(role_)];
   // Keep FLTK's native selected-text ink for an untouched System pair.
-  const auto selected_text = contrast ? ink.on_accent
+  const auto selected_text =
+      contrast ? ink.on_accent
       : appearance.theme == EditorTheme::system && !overrides.text && !overrides.selection
-          ? rgb_of(fl_contrast(fl_of(ink.text), selection_color())) : ink.text;
-  ink_ = {.fill = fill, .text = ink.text, .hover_fill = painted_neutral_hover_fill(ink),
-          .selection = selected_fill, .selected_text = selected_text, .disabled = ink.disabled,
-          .accent = ink.accent, .selected_focus = selected_fill == ink.accent ? ink.on_accent : ink.accent,
+          ? rgb_of(fl_contrast(fl_of(ink.text), selection_color()))
+          : ink.text;
+  ink_ = {.fill = fill,
+          .text = ink.text,
+          .hover_fill = painted_neutral_hover_fill(ink),
+          .selection = selected_fill,
+          .selected_text = selected_text,
+          .disabled = ink.disabled,
+          .accent = ink.accent,
+          .selected_focus = selected_fill == ink.accent ? ink.on_accent : ink.accent,
           .outline_hover = ink.state_outline};
   check_ink_ = ink;
 

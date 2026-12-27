@@ -58,13 +58,11 @@ constexpr const char *kSelectionInterface = "org.a11y.atspi.Selection";
 constexpr const char *kNullPath = "/org/a11y/atspi/null";
 
 // A method call carrying one integer argument.
-CallResult with_index(Harness &harness, const std::string &path,
-                      const std::string &interface, const std::string &member,
-                      const int index) {
-  return harness.ask(harness.embed_name(), path, interface, member,
-                     [index](sd_bus_message *call) {
-                       return sd_bus_message_append(call, "i", index);
-                     });
+CallResult with_index(Harness &harness, const std::string &path, const std::string &interface,
+                      const std::string &member, const int index) {
+  return harness.ask(harness.embed_name(), path, interface, member, [index](sd_bus_message *call) {
+    return sd_bus_message_append(call, "i", index);
+  });
 }
 
 // A boolean answer, read the way its reply lays it out.
@@ -77,19 +75,16 @@ std::optional<bool> reply_bool(sd_bus_message *message) {
 
 // The children of a node, as a client reads them.
 std::vector<Reference> children(Harness &harness, const std::string &path) {
-  return reply_references(
-      harness.get(path, kAccessibleInterface, "GetChildren").reply);
+  return reply_references(harness.get(path, kAccessibleInterface, "GetChildren").reply);
 }
 
 // The chosen children, as a client reads them: one GetSelectedChild per slot
 // until the container reports none.
-std::vector<std::string> selected_children(Harness &harness,
-                                           const std::string &path) {
+std::vector<std::string> selected_children(Harness &harness, const std::string &path) {
   std::vector<std::string> selected;
   for (int index = 0; index < 8; ++index) {
     const auto child = reply_reference(
-        with_index(harness, path, kSelectionInterface, "GetSelectedChild", index)
-            .reply);
+        with_index(harness, path, kSelectionInterface, "GetSelectedChild", index).reply);
     if (!child || child->path.empty() || child->path == kNullPath) break;
     selected.push_back(child->path);
   }
@@ -102,8 +97,7 @@ std::optional<std::string> named(Harness &harness, const std::string_view name) 
   std::vector<std::string> queue{std::string{atspi::kRootPath}};
   for (std::size_t i = 0; i < queue.size(); ++i) {
     const auto path = queue[i];
-    const auto label =
-        variant_text(harness.property(path, kAccessibleInterface, "Name").reply);
+    const auto label = variant_text(harness.property(path, kAccessibleInterface, "Name").reply);
     if (label && *label == name) return path;
     for (const auto &child : children(harness, path)) queue.push_back(child.path);
   }
@@ -118,10 +112,8 @@ std::optional<std::string> text_property(Harness &harness, const std::string &pa
 // A session where the harness answers for org.a11y.Bus and the registry, the
 // editor's adaptor connects to it, and nothing is left on a real desktop bus.
 struct Session {
-  layerc::test::ScopedEnvironment backend{"FLTK_BACKEND",
-                                          std::filesystem::path("x11")};
-  layerc::test::ScopedEnvironment accessibility{"AT_SPI_BUS_ADDRESS",
-                                                std::nullopt};
+  layerc::test::ScopedEnvironment backend{"FLTK_BACKEND", std::filesystem::path("x11")};
+  layerc::test::ScopedEnvironment accessibility{"AT_SPI_BUS_ADDRESS", std::nullopt};
 
   Session() {
     layerc::test::require_x11();
@@ -151,7 +143,10 @@ constexpr std::pair<std::string_view, std::string_view> kUtf8Vectors[] = {
     {"\xe2\x82", "\xef\xbf\xbd\xef\xbf\xbd"},
     {"\x80", "\xef\xbf\xbd"},
     {"\xc3", "\xef\xbf\xbd"},
-    {"a\xc3\xa9" "b", "a\xc3\xa9" "b"},
+    {"a\xc3\xa9"
+     "b",
+     "a\xc3\xa9"
+     "b"},
     {"\xff\xfe", "\xef\xbf\xbd\xef\xbf\xbd"},
     {"caf\xe9", "caf\xef\xbf\xbd"},
     {"\xe2\x82\xac\xe2", "\xe2\x82\xac\xef\xbf\xbd"},
@@ -169,7 +164,8 @@ void portable_utf8_repair_matches_legacy() {
     }
   }
   expect(all_match, "portable UTF-8 repair matches the recorded legacy text");
-  expect(a11y::valid_utf8(std::string("A\0B", 3)) == "A\xef\xbf\xbd" "B",
+  expect(a11y::valid_utf8(std::string("A\0B", 3)) == "A\xef\xbf\xbd"
+                                                     "B",
          "portable UTF-8 repair replaces embedded NULs");
   // Repair is idempotent and its output is always valid: both properties a
   // client relies on when it prints what it received.
@@ -223,7 +219,8 @@ void linux_editor_accessibility_tree_rows() {
     const auto owner = named(harness, "Panel list");
     expect(!list.visible_r(), "browser is hidden by its parent tab");
     if (!expect(owner.has_value() && children(harness, *owner).empty(),
-                "a hidden browser exports no row objects")) return;
+                "a hidden browser exports no row objects"))
+      return;
 
     // The adaptor publishes the snapshot before sending its row notifications.
     // Wait for the browser's showing event, which follows those notifications:
@@ -231,59 +228,58 @@ void linux_editor_accessibility_tree_rows() {
     const auto change_visibility = [&](bool showing, auto change) {
       auto cursor = harness.signals().size();
       change();
-      return expect(harness.spin_until([&] {
-        while (cursor < harness.signals().size()) {
-          const auto &event = harness.signals()[cursor++];
-          if (event.sender == harness.embed_name() && event.path == *owner &&
-              event.interface == "org.a11y.atspi.Event.Object" &&
-              event.member == "StateChanged" && event.name == "showing" &&
-              event.detail1 == (showing ? 1 : 0)) return true;
-        }
-        return false;
-      }, ms(15000)), showing ? "browser reported showing" : "browser reported hiding");
+      return expect(harness.spin_until(
+                        [&] {
+                          while (cursor < harness.signals().size()) {
+                            const auto &event = harness.signals()[cursor++];
+                            if (event.sender == harness.embed_name() && event.path == *owner &&
+                                event.interface == "org.a11y.atspi.Event.Object" &&
+                                event.member == "StateChanged" && event.name == "showing" &&
+                                event.detail1 == (showing ? 1 : 0))
+                              return true;
+                          }
+                          return false;
+                        },
+                        ms(15000)),
+                    showing ? "browser reported showing" : "browser reported hiding");
     };
     // No visibility event is due for an unchanged list or a hidden rebuild.
     const auto next_snapshot = [&] {
       const auto before = adaptor.snapshot_count();
-      return expect(harness.spin_until([&] { return adaptor.snapshot_count() > before; },
-                                       ms(3000)), "adaptor published another snapshot");
+      return expect(harness.spin_until([&] { return adaptor.snapshot_count() > before; }, ms(3000)),
+                    "adaptor published another snapshot");
     };
     if (!change_visibility(true, [&] { tabs.value(&panels); })) return;
     expect(list.visible_r(), "panel browser is now showing");
     const auto shown = named(harness, "Panel list");
     if (!expect(shown.has_value(), "showing browser is exported")) return;
     const auto rows = children(harness, *shown);
-    expect(rows.size() == 5843,
-           "showing browser exports every row, including offscreen rows");
+    expect(rows.size() == 5843, "showing browser exports every row, including offscreen rows");
     if (!expect(rows.size() == 5843, "row count is usable")) return;
     const auto row = rows[2499].path;
     const auto last = rows[5842].path;
-    expect(text_property(harness, row, "Name") == "Panel 2500",
-           "row text preserved");
-    expect(text_property(harness, last, "Name") == "Panel 5843",
-           "offscreen final row preserved");
-    expect(reply_text(harness.get(row, kAccessibleInterface, "GetRoleName").reply) ==
-               "list item",
+    expect(text_property(harness, row, "Name") == "Panel 2500", "row text preserved");
+    expect(text_property(harness, last, "Name") == "Panel 5843", "offscreen final row preserved");
+    expect(reply_text(harness.get(row, kAccessibleInterface, "GetRoleName").reply) == "list item",
            "row role preserved");
     // As in the legacy ATK test, ask the row for its own parent rather than
     // making a round trip for each of the 5,843 rows to infer parentage.
-    const auto parent = reply_variant_reference(
-        harness.property(row, kAccessibleInterface, "Parent").reply);
+    const auto parent =
+        reply_variant_reference(harness.property(row, kAccessibleInterface, "Parent").reply);
     expect(parent && parent->name == harness.embed_name() && parent->path == *shown,
            "row parent preserved");
-    const auto index =
-        reply_i32(harness.get(row, kAccessibleInterface, "GetIndexInParent").reply);
+    const auto index = reply_i32(harness.get(row, kAccessibleInterface, "GetIndexInParent").reply);
     expect(index && *index == 2499, "row index preserved");
     expect(selected_children(harness, *shown) == std::vector<std::string>{row},
            "selection count exposed");
-    expect(reply_bool(with_index(harness, *shown, kSelectionInterface,
-                                 "IsChildSelected", 2499)
-                          .reply) == true,
+    expect(reply_bool(
+               with_index(harness, *shown, kSelectionInterface, "IsChildSelected", 2499).reply) ==
+               true,
            "the selected row answers IsChildSelected");
-    expect(reply_bool(with_index(harness, *shown, kSelectionInterface,
-                                 "IsChildSelected", 0)
-                          .reply) == false,
-           "an unselected child does not");
+    expect(
+        reply_bool(with_index(harness, *shown, kSelectionInterface, "IsChildSelected", 0).reply) ==
+            false,
+        "an unselected child does not");
     if (!next_snapshot()) return;
     const auto stable = children(harness, *shown);
     expect(stable.size() == 5843 && stable[2499].path == row,
@@ -294,8 +290,8 @@ void linux_editor_accessibility_tree_rows() {
     expect(harness.property(row, kAccessibleInterface, "Parent").error ==
                "org.freedesktop.DBus.Error.UnknownObject",
            "a removed row no longer has a parent");
-    expect(harness.get(row, "org.a11y.atspi.Action", "DoAction")
-               .error == "org.freedesktop.DBus.Error.UnknownObject",
+    expect(harness.get(row, "org.a11y.atspi.Action", "DoAction").error ==
+               "org.freedesktop.DBus.Error.UnknownObject",
            "a removed row rejects its action");
     expect(list.size() == 5843 && list.value() == 2500,
            "hiding accessibility rows does not mutate the list or its selection");
@@ -304,8 +300,7 @@ void linux_editor_accessibility_tree_rows() {
     if (!expect(restored.size() == 5843, "row returns after tab reactivation")) return;
     expect(restored[2499].path != row,
            "reactivation creates live rows without reviving stale references");
-    expect(selected_children(harness, *shown) ==
-               std::vector<std::string>{restored[2499].path},
+    expect(selected_children(harness, *shown) == std::vector<std::string>{restored[2499].path},
            "original selection returns after reactivation");
     if (!change_visibility(false, [&] { tabs.value(&profile); })) return;
     list.clear();
@@ -322,8 +317,7 @@ void linux_editor_accessibility_tree_rows() {
                "org.freedesktop.DBus.Error.UnknownObject",
            "hidden rebuild cannot retarget an old row");
     if (!change_visibility(false, [&] { list.hide(); })) return;
-    expect(children(harness, *shown).empty(),
-           "directly hiding the browser also retires its rows");
+    expect(children(harness, *shown).empty(), "directly hiding the browser also retires its rows");
     if (!change_visibility(true, [&] { list.show(); })) return;
     expect(children(harness, *shown).size() == 1,
            "directly showing the browser recreates its rows");
@@ -389,18 +383,16 @@ void linux_editor_accessibility_hint_and_names() {
          "describe_with reads the hint line live");
   const auto mark = harness.signals().size();
   hint.copy_label("0 = off, use the hint");
-  expect(wait_event(harness, mark,
-                    EventQuery{"org.a11y.atspi.Event.Object", "PropertyChange",
-                               "accessible-description"},
-                    ms(2000)),
+  expect(wait_event(
+             harness, mark,
+             EventQuery{"org.a11y.atspi.Event.Object", "PropertyChange", "accessible-description"},
+             ms(2000)),
          "a changed description is notified");
-  expect(std::count_if(harness.signals().begin() +
-                           static_cast<std::ptrdiff_t>(mark),
-                       harness.signals().end(),
-                       [](const Signal &signal) {
-                         return signal.member == "PropertyChange" &&
-                                signal.name == "accessible-description";
-                       }) == 1,
+  expect(std::count_if(
+             harness.signals().begin() + static_cast<std::ptrdiff_t>(mark), harness.signals().end(),
+             [](const Signal &signal) {
+               return signal.member == "PropertyChange" && signal.name == "accessible-description";
+             }) == 1,
          "a changed description is notified once, like a changed name");
   expect(text_property(harness, *field, "Description") == "0 = off, use the hint",
          "a changed hint updates the description");
@@ -412,8 +404,7 @@ void linux_editor_accessibility_hint_and_names() {
          "a registered name wins over the label");
   layerc::editor::accessibility::set_accessible_name(button, "");
   harness.spin(ms(300));
-  expect(text_property(harness, *save, "Name") == "Save",
-         "an empty name restores the label");
+  expect(text_property(harness, *save, "Name") == "Save", "an empty name restores the label");
   // A dialog's widgets die and the next dialog lands on the same addresses:
   // neither the registry nor the exported tree may give the new widget the
   // dead one's name.
@@ -456,8 +447,7 @@ void linux_editor_accessibility_color_names() {
          "a chooser button drops its access key and ellipsis, then adds its color");
   expect(name("Text && &more", "#010203") == "Text & more, color #010203",
          "a doubled ampersand stays one literal ampersand");
-  expect(name("Choose accent\xE2\x80\xA6", "#50BAC8") ==
-             "Choose accent, color #50BAC8",
+  expect(name("Choose accent\xE2\x80\xA6", "#50BAC8") == "Choose accent, color #50BAC8",
          "a single-character ellipsis is dropped too");
 }
 
@@ -482,13 +472,11 @@ void linux_editor_accessibility_announcements() {
   harness.spin(ms(100));
   auto mark = harness.signals().size();
   adaptor.announce(&button, "Profile saved.");
-  expect(wait_event(harness, mark,
-                    EventQuery{"org.a11y.atspi.Event.Object", "Announcement", ""},
+  expect(wait_event(harness, mark, EventQuery{"org.a11y.atspi.Event.Object", "Announcement", ""},
                     ms(2000)),
          "an announcement reaches the bus");
   const auto announced =
-      find_event(harness, mark,
-                 EventQuery{"org.a11y.atspi.Event.Object", "Announcement", ""});
+      find_event(harness, mark, EventQuery{"org.a11y.atspi.Event.Object", "Announcement", ""});
   if (!expect(announced.has_value(), "the announcement is readable")) return;
   expect(announced->path == *object, "an announcement comes from the widget's node");
   expect(announced->text == "Profile saved.", "the announcement text is preserved");
@@ -501,10 +489,8 @@ void linux_editor_accessibility_announcements() {
   Fl_Button unknown(10, 90, 160, 30, "Unknown");
   // The one announcement since `from`, as a client hears it; none or a
   // duplicate fails the case.
-  const auto heard = [&](const std::size_t from,
-                         const std::string &text) -> std::optional<Signal> {
-    (void)wait_event(harness, from,
-                     EventQuery{"org.a11y.atspi.Event.Object", "Announcement", ""},
+  const auto heard = [&](const std::size_t from, const std::string &text) -> std::optional<Signal> {
+    (void)wait_event(harness, from, EventQuery{"org.a11y.atspi.Event.Object", "Announcement", ""},
                      ms(2000));
     harness.spin(ms(150));
     std::optional<Signal> only;
@@ -527,8 +513,7 @@ void linux_editor_accessibility_announcements() {
   mark = harness.signals().size();
   adaptor.announce(nullptr, "No source at all.");
   fallback = heard(mark, "No source at all.");
-  expect(fallback && fallback->path == window_path,
-         "a null source speaks from the active window");
+  expect(fallback && fallback->path == window_path, "a null source speaks from the active window");
   Fl::focus(nullptr);
   Fl::check();
   mark = harness.signals().size();
@@ -609,8 +594,8 @@ void linux_editor_accessibility_popup_focus_events() {
     int count = 0;
     for (std::size_t i = from; i < harness.signals().size(); ++i) {
       const auto &signal = harness.signals()[i];
-      if (signal.member == "StateChanged" && signal.name == "focused" &&
-          signal.detail1 == 1 && signal.path == path)
+      if (signal.member == "StateChanged" && signal.name == "focused" && signal.detail1 == 1 &&
+          signal.path == path)
         ++count;
     }
     return count;
@@ -631,20 +616,20 @@ void linux_editor_accessibility_popup_focus_events() {
     editor::track_editor_popup(bar, 0);
     expect(probe.delivered, "the popup probe ran inside the popup");
   }
-  expect(!editor::popup_owner() && invoked == 0,
-         "Escape closes the popup without invoking a row");
+  expect(!editor::popup_owner() && invoked == 0, "Escape closes the popup without invoking a row");
   const auto view = named(harness, "View");
   const auto size = named(harness, "Size");
   const auto small = named(harness, "Small");
   const auto prior = named(harness, "Previous focus");
-  if (!expect(view && size && small && prior, "AT-SPI exports the nested menu and prior focus")) return;
+  if (!expect(view && size && small && prior, "AT-SPI exports the nested menu and prior focus"))
+    return;
   const auto state = [&](const std::string &path, atspi::State flag) -> std::optional<bool> {
     const auto call = harness.get(path, kAccessibleInterface, "GetState");
     const void *bits{};
     std::size_t bytes{};
-    if (!call.reply ||
-        sd_bus_message_read_array(call.reply, 'u', &bits, &bytes) <= 0 ||
-        !bits || bytes != sizeof(atspi::StateSet)) return std::nullopt;
+    if (!call.reply || sd_bus_message_read_array(call.reply, 'u', &bits, &bytes) <= 0 || !bits ||
+        bytes != sizeof(atspi::StateSet))
+      return std::nullopt;
     const auto index = static_cast<std::uint32_t>(flag);
     return (static_cast<const std::uint32_t *>(bits)[index / 32] & (1U << (index % 32))) != 0;
   };
@@ -692,9 +677,13 @@ void linux_editor_accessibility_popup_focus_events() {
     expect(probe.delivered || harness.spin_until([&] { return probe.delivered; }, ms(1500)),
            "the AT-SPI nested menu opened and received the probe");
   }
-  expect(harness.spin_until([&] {
-    return is(*view, atspi::State::collapsed, true) && is(*prior, atspi::State::focused, true);
-  }, ms(2000)) && !Fl::grab() && invoked == 0,
+  expect(harness.spin_until(
+             [&] {
+               return is(*view, atspi::State::collapsed, true) &&
+                      is(*prior, atspi::State::focused, true);
+             },
+             ms(2000)) &&
+             !Fl::grab() && invoked == 0,
          "Escape restores prior focus and invokes nothing");
   window.hide();
   Fl::check();
@@ -710,8 +699,8 @@ void linux_editor_accessibility_status_lines() {
   expect(editor::accessibility_status_line({AccessibilityStatusState::waiting, {}}) ==
              "Accessibility: AT-SPI bridge waiting for a screen reader",
          "waiting names the waiting state");
-  expect(editor::accessibility_status_line({AccessibilityStatusState::unavailable,
-                                            "no accessibility bus is reachable"}) ==
+  expect(editor::accessibility_status_line(
+             {AccessibilityStatusState::unavailable, "no accessibility bus is reachable"}) ==
              "Accessibility unavailable: no accessibility bus is reachable",
          "unavailable names the reason");
 
@@ -736,8 +725,8 @@ void linux_editor_accessibility_status_lines() {
     }
     static void record(void *data) {
       auto &self = *static_cast<Log *>(data);
-      self.lines.push_back(editor::accessibility_status_line(
-          neutral_status(self.adaptor->status())));
+      self.lines.push_back(
+          editor::accessibility_status_line(neutral_status(self.adaptor->status())));
     }
   } log;
   {
@@ -746,21 +735,17 @@ void linux_editor_accessibility_status_lines() {
     log.adaptor = &adaptor;
     adaptor.on_status_change(&Log::record, &log);
     if (!expect(enabled(harness), "a consumer enables the adaptor")) return;
-    expect(!log.lines.empty() && log.lines.back() ==
-                                     "Accessibility: AT-SPI bridge active",
+    expect(!log.lines.empty() && log.lines.back() == "Accessibility: AT-SPI bridge active",
            "the line turns active when a consumer listens");
     harness.set_flags(false, false);
-    expect(harness.spin_until(
-               [&] { return adaptor.status().state == atspi::StatusState::off; },
-               ms(3000)),
+    expect(harness.spin_until([&] { return adaptor.status().state == atspi::StatusState::off; },
+                              ms(3000)),
            "the status returns to waiting");
-    expect(log.lines.back() ==
-               "Accessibility: AT-SPI bridge waiting for a screen reader",
+    expect(log.lines.back() == "Accessibility: AT-SPI bridge waiting for a screen reader",
            "the line returns to waiting");
     harness.set_flags(true, false);
-    expect(harness.spin_until(
-               [&] { return adaptor.status().state == atspi::StatusState::on; },
-               ms(3000)),
+    expect(harness.spin_until([&] { return adaptor.status().state == atspi::StatusState::on; },
+                              ms(3000)),
            "the status turns on again");
   }
 }
@@ -781,34 +766,29 @@ void linux_editor_accessibility_in_the_window() {
   layerc::test::ScopedEnvironment profiles("LAYERC_PROFILE_DIR", std::nullopt);
   layerc::test::ScopedEnvironment store("LAYERC_STORE_ROOT", std::nullopt);
   std::filesystem::create_directories(temp.path() / "runtime");
-  expect(::chmod((temp.path() / "runtime").c_str(), 0700) == 0,
-         "fixture namespace is private");
+  expect(::chmod((temp.path() / "runtime").c_str(), 0700) == 0, "fixture namespace is private");
   editor::EditorApp app;
   app.build();
   editor::EditorAppTestAccess::window(app).show();
   Fl::check();
   auto *accessibility = editor::EditorAppTestAccess::accessibility(app);
-  if (!expect(accessibility != nullptr, "the window owns an accessibility object"))
-    return;
+  if (!expect(accessibility != nullptr, "the window owns an accessibility object")) return;
   std::string line;
-  accessibility->set_status_handler(
-      [&](const editor::AccessibilityStatus &status) {
-        line = editor::accessibility_status_line(status);
-      });
+  accessibility->set_status_handler([&](const editor::AccessibilityStatus &status) {
+    line = editor::accessibility_status_line(status);
+  });
   expect(line == "Accessibility: AT-SPI bridge waiting for a screen reader",
          "a late caller is handed the current waiting line");
   harness.set_flags(true, false);
-  expect(harness.spin_until(
-             [&] { return accessibility->status().state ==
-                       editor::AccessibilityStatusState::active; },
-             ms(3000)),
-         "the window's own adaptor turns on");
-  expect(line == "Accessibility: AT-SPI bridge active",
-         "the window's line is the active wording");
+  expect(
+      harness.spin_until(
+          [&] { return accessibility->status().state == editor::AccessibilityStatusState::active; },
+          ms(3000)),
+      "the window's own adaptor turns on");
+  expect(line == "Accessibility: AT-SPI bridge active", "the window's line is the active wording");
   const auto mark = harness.signals().size();
   accessibility->announce(nullptr, "Profile saved.");
-  expect(wait_event(harness, mark,
-                    EventQuery{"org.a11y.atspi.Event.Object", "Announcement", ""},
+  expect(wait_event(harness, mark, EventQuery{"org.a11y.atspi.Event.Object", "Announcement", ""},
                     ms(2000)),
          "the window's announce reaches the bus");
   editor::EditorAppTestAccess::window(app).hide();
@@ -827,8 +807,11 @@ void linux_editor_number_field_value() {
   auto profile = editor::make_new_profile();
   profile.game.executable_name = "fixture.exe";
   const auto path = layerc::platform::profile_directory() / "fixture.json";
-  if (!expect(layerc::platform::write_profile_file(path, layerc::core::serialize_profile_json(profile)).ok(),
-              "seed the private editor profile")) return;
+  if (!expect(
+          layerc::platform::write_profile_file(path, layerc::core::serialize_profile_json(profile))
+              .ok(),
+          "seed the private editor profile"))
+    return;
   editor::EditorApp app;
   using Access = editor::EditorAppTestAccess;
   using namespace std::chrono_literals;
@@ -839,13 +822,16 @@ void linux_editor_number_field_value() {
   if (!expect(app.session.has_document(), "the editor opens the fixture")) return;
   Access::show_page(app, Access::cooldown_tab(app));
   auto *field = Access::duration(app);
-  if (!expect(field && field->visible_r() && field->active_r(), "the fixture has an editable Duration")) return;
+  if (!expect(field && field->visible_r() && field->active_r(),
+              "the fixture has an editable Duration"))
+    return;
   field->value("1.234");
   field->do_callback();
   if (!expect(enabled(harness), "the editor embeds its own AT-SPI adaptor")) return;
   const auto number = named(harness, "Duration (seconds)");
   if (!expect(number.has_value(), "find the editor's Duration in the AT-SPI tree")) return;
-  expect(reply_text(harness.get(*number, kAccessibleInterface, "GetRoleName").reply) == "spin button",
+  expect(reply_text(harness.get(*number, kAccessibleInterface, "GetRoleName").reply) ==
+             "spin button",
          "AT-SPI identifies Duration as a spin button");
   constexpr auto value_interface = "org.a11y.atspi.Value";
   const auto property = [&](const char *name) {
@@ -855,8 +841,8 @@ void linux_editor_number_field_value() {
              property("MinimumIncrement") == 0.1 && property("CurrentValue") == 1.234,
          "AT-SPI publishes Duration bounds, key step and exact millisecond value in seconds");
   const auto set = [&](const double value) {
-    return harness.ask(harness.embed_name(), *number, kPropertiesInterface, "Set",
-        [&](sd_bus_message *call) {
+    return harness.ask(
+        harness.embed_name(), *number, kPropertiesInterface, "Set", [&](sd_bus_message *call) {
           return sd_bus_message_append(call, "ssv", value_interface, "CurrentValue", "d", value);
         });
   };
@@ -881,8 +867,7 @@ void linux_editor_accessibility_keeps_fltk_file_chooser() {
   layerc::test::ScopedEnvironment home("HOME", temp.path());
   layerc::test::ScopedEnvironment config("XDG_CONFIG_HOME", temp.path() / "config");
   layerc::test::ScopedEnvironment data("XDG_DATA_HOME", temp.path() / "data");
-  layerc::test::ScopedEnvironment runtime("XDG_RUNTIME_DIR",
-                                          temp.path() / "runtime");
+  layerc::test::ScopedEnvironment runtime("XDG_RUNTIME_DIR", temp.path() / "runtime");
   layerc::test::ScopedEnvironment cache("XDG_CACHE_HOME", temp.path() / "cache");
   layerc::test::ScopedEnvironment state("XDG_STATE_HOME", temp.path() / "state");
   const bool initial = Fl::option(Fl::OPTION_FNFC_USES_GTK);

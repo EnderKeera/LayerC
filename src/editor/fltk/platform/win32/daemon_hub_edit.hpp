@@ -16,9 +16,7 @@ namespace layerc::editor {
 // One UI call on the hub's on-window edit session, applied by the worker in
 // order. Tagged with the session id the UI holds.
 struct HubEditCommand {
-  enum class Kind : std::uint8_t {
-    begin, live_profile, anchor, select_panel, direct_drag, end
-  };
+  enum class Kind : std::uint8_t { begin, live_profile, anchor, select_panel, direct_drag, end };
   Kind kind{Kind::end};
   std::uint64_t id{};
   std::uint64_t window{};
@@ -52,8 +50,7 @@ public:
   [[nodiscard]] bool live() const noexcept { return id_ != 0; }
   [[nodiscard]] bool editing() const noexcept { return id_ != 0 && editing_; }
 
-  void apply(HubEditCommand command, LiveEditSession *session,
-             const OpenSession &open);
+  void apply(HubEditCommand command, LiveEditSession *session, const OpenSession &open);
   // Every poll of the hub's session passes through here first.
   void apply_step(const LiveEditStep &step, LiveEditSession &session);
   // The hub closed its connection (protocol fault, refused authentication).

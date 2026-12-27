@@ -37,13 +37,12 @@ void shared_guard_name() {
               "can open the current process token"))
     return;
   const platform::OwnedHandle token(raw_token);
-  if (!expect(GetTokenInformation(token.get(), TokenStatistics, &statistics,
-                                  sizeof(statistics), &required) != FALSE,
+  if (!expect(GetTokenInformation(token.get(), TokenStatistics, &statistics, sizeof(statistics),
+                                  &required) != FALSE,
               "can read the current logon ID"))
     return;
   wchar_t native_guard[96]{};
-  std::swprintf(native_guard, std::size(native_guard),
-                L"Local\\LayerC.LayerE.%08lX%08lX.v1",
+  std::swprintf(native_guard, std::size(native_guard), L"Local\\LayerC.LayerE.%08lX%08lX.v1",
                 static_cast<unsigned long>(statistics.AuthenticationId.HighPart),
                 static_cast<unsigned long>(statistics.AuthenticationId.LowPart));
   expect(platform::editor_single_instance_name() == native_guard,
@@ -53,11 +52,12 @@ void shared_guard_name() {
 // Holds the guard as another process does: a mutex lets its owning thread wait again.
 class OtherOwner {
 public:
-  explicit OtherOwner(std::wstring name) : thread_([this, name = std::move(name)] {
-    const platform::SingleInstanceGuard owner(name.c_str());
-    held_.set_value(owner.state() == platform::SingleInstanceGuard::State::acquired);
-    close_.get_future().wait();
-  }) {}
+  explicit OtherOwner(std::wstring name)
+      : thread_([this, name = std::move(name)] {
+          const platform::SingleInstanceGuard owner(name.c_str());
+          held_.set_value(owner.state() == platform::SingleInstanceGuard::State::acquired);
+          close_.get_future().wait();
+        }) {}
   ~OtherOwner() {
     close_.set_value();
     thread_.join();
@@ -73,8 +73,7 @@ private:
 };
 
 void second_instance_raises_fltk_window() {
-  const auto name = L"Local\\LayerC.LayerE.StartupTest." +
-                    std::to_wstring(GetCurrentProcessId());
+  const auto name = L"Local\\LayerC.LayerE.StartupTest." + std::to_wstring(GetCurrentProcessId());
   using State = platform::SingleInstanceGuard::State;
   OtherOwner first(name);
   const bool held = first.holds();
@@ -87,18 +86,16 @@ void second_instance_raises_fltk_window() {
   window_class.hInstance = GetModuleHandleW(nullptr);
   window_class.lpfnWndProc = DefWindowProcW;
   window_class.lpszClassName = L"LayerC.LayerE.FLTK";
-  if (!expect(RegisterClassW(&window_class) != 0, "the FLTK fixture class is registered"))
-    return;
-  const HWND window = CreateWindowExW(
-      0, window_class.lpszClassName, L"Startup fixture", WS_OVERLAPPEDWINDOW,
-      0, 0, 320, 160, nullptr, nullptr, window_class.hInstance, nullptr);
+  if (!expect(RegisterClassW(&window_class) != 0, "the FLTK fixture class is registered")) return;
+  const HWND window =
+      CreateWindowExW(0, window_class.lpszClassName, L"Startup fixture", WS_OVERLAPPEDWINDOW, 0, 0,
+                      320, 160, nullptr, nullptr, window_class.hInstance, nullptr);
   if (expect(window != nullptr, "the FLTK top-level fixture is created")) {
     ShowWindow(window, SW_SHOWMINNOACTIVE);
-    expect(platform::raise_existing_editor(
-               [](DWORD, const wchar_t *) { return false; }) == nullptr,
+    expect(platform::raise_existing_editor([](DWORD, const wchar_t *) { return false; }) == nullptr,
            "a matching window class alone is insufficient");
-    const HWND found = platform::raise_existing_editor(
-        [](const DWORD process, const wchar_t *image) {
+    const HWND found =
+        platform::raise_existing_editor([](const DWORD process, const wchar_t *image) {
           return process == GetCurrentProcessId() && std::wstring_view(image) == L"layere.exe";
         });
     const auto restore_by = std::chrono::steady_clock::now() + std::chrono::seconds(2);
@@ -109,11 +106,13 @@ void second_instance_raises_fltk_window() {
     }
     expect(found == window && IsIconic(window) == FALSE,
            "the shared raiser finds and restores a matching FLTK window");
-    expect(platform::join_running_editor(
-               second, [](const DWORD process, const wchar_t *) { return process == GetCurrentProcessId(); },
-               std::chrono::milliseconds(0)) == platform::RunningEditor::raised &&
-               second.state() == State::already_running,
-           "an open editor is raised and keeps its guard");
+    expect(
+        platform::join_running_editor(
+            second,
+            [](const DWORD process, const wchar_t *) { return process == GetCurrentProcessId(); },
+            std::chrono::milliseconds(0)) == platform::RunningEditor::raised &&
+            second.state() == State::already_running,
+        "an open editor is raised and keeps its guard");
     DestroyWindow(window);
   }
 
@@ -122,9 +121,9 @@ void second_instance_raises_fltk_window() {
   std::promise<HWND> shown;
   std::thread closing([&] {
     const platform::SingleInstanceGuard owner(closing_name.c_str());
-    const HWND last = CreateWindowExW(
-        0, window_class.lpszClassName, L"Closing fixture", WS_OVERLAPPEDWINDOW,
-        0, 0, 320, 160, nullptr, nullptr, window_class.hInstance, nullptr);
+    const HWND last =
+        CreateWindowExW(0, window_class.lpszClassName, L"Closing fixture", WS_OVERLAPPEDWINDOW, 0,
+                        0, 320, 160, nullptr, nullptr, window_class.hInstance, nullptr);
     if (last != nullptr) ShowWindow(last, SW_SHOWNOACTIVATE);
     shown.set_value(last);
     const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
@@ -137,21 +136,23 @@ void second_instance_raises_fltk_window() {
   });
   const bool closing_shown = shown.get_future().get() != nullptr;
   platform::SingleInstanceGuard next(closing_name.c_str());
-  expect(closing_shown && next.state() == State::already_running &&
-             platform::join_running_editor(
-                 next, [](const DWORD process, const wchar_t *) { return process == GetCurrentProcessId(); },
-                 std::chrono::seconds(3)) == platform::RunningEditor::ended &&
-             next.state() == State::acquired,
-         "a start that raised an editor in the last moment of its close opens its own");
+  expect(
+      closing_shown && next.state() == State::already_running &&
+          platform::join_running_editor(
+              next,
+              [](const DWORD process, const wchar_t *) { return process == GetCurrentProcessId(); },
+              std::chrono::seconds(3)) == platform::RunningEditor::ended &&
+          next.state() == State::acquired,
+      "a start that raised an editor in the last moment of its close opens its own");
   closing.join();
 
   // Its thread never handles a message until it is told to end.
   std::promise<HWND> opened;
   std::promise<void> close;
   std::thread hung([&] {
-    const HWND stuck = CreateWindowExW(
-        0, window_class.lpszClassName, L"Hung fixture", WS_OVERLAPPEDWINDOW,
-        0, 0, 320, 160, nullptr, nullptr, window_class.hInstance, nullptr);
+    const HWND stuck =
+        CreateWindowExW(0, window_class.lpszClassName, L"Hung fixture", WS_OVERLAPPEDWINDOW, 0, 0,
+                        320, 160, nullptr, nullptr, window_class.hInstance, nullptr);
     if (stuck != nullptr) ShowWindow(stuck, SW_SHOWMINNOACTIVE);
     opened.set_value(stuck);
     close.get_future().wait();
@@ -210,7 +211,8 @@ void second_instance_takes_over_from_a_closing_editor() {
 
 void taken_guard_decides_the_start() {
   using platform::RunningEditor;
-  const auto name = L"Local\\LayerC.LayerE.StartDecisionTest." + std::to_wstring(GetCurrentProcessId());
+  const auto name =
+      L"Local\\LayerC.LayerE.StartDecisionTest." + std::to_wstring(GetCurrentProcessId());
   unsigned joins = 0;
   std::vector<std::string> alerts;
   auto outcome = RunningEditor::raised;
@@ -218,7 +220,11 @@ void taken_guard_decides_the_start() {
     joins = 0;
     alerts.clear();
     return editor::single_instance_exit(
-        guard, smoke, [&](platform::SingleInstanceGuard &) { ++joins; return outcome; },
+        guard, smoke,
+        [&](platform::SingleInstanceGuard &) {
+          ++joins;
+          return outcome;
+        },
         [&](const char *text) { alerts.emplace_back(text); });
   };
   platform::SingleInstanceGuard first(name.c_str());
@@ -239,8 +245,9 @@ void taken_guard_decides_the_start() {
 }
 
 void second_instance_raises_replaced_win32_editor() {
-  const HWND window = CreateWindowExW(0, L"#32770", L"Sample - LayerC Editor", WS_OVERLAPPEDWINDOW,
-                                      0, 0, 320, 160, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+  const HWND window =
+      CreateWindowExW(0, L"#32770", L"Sample - LayerC Editor", WS_OVERLAPPEDWINDOW, 0, 0, 320, 160,
+                      nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
   if (!expect(window != nullptr, "the Win32 editor fixture is created")) return;
   expect(platform::raise_existing_editor([](DWORD, const wchar_t *) { return false; }) == nullptr,
          "a Win32 editor from another folder is not raised");
@@ -255,10 +262,11 @@ void second_instance_raises_replaced_win32_editor() {
 
 void recovery_failure_text() {
   const auto message = editor::recover_startup_profiles({});
-  expect(message ==
-             "LayerE could not recover an interrupted profile import (profile store scope rejected). "
-             "Resolve the _transactions directory before editing profiles.",
-         "startup presents the exact recovery reason and next step");
+  expect(
+      message ==
+          "LayerE could not recover an interrupted profile import (profile store scope rejected). "
+          "Resolve the _transactions directory before editing profiles.",
+      "startup presents the exact recovery reason and next step");
 }
 
 void product_text() {
@@ -307,10 +315,10 @@ struct StartedDaemon {
   unsigned answers_at{}; // the question that gets the first answer; 0 for none
   unsigned starts{}, questions{};
 
-  editor::DaemonStartup startup(
-      const editor::SteadyTimeout::Now now = &editor::SteadyTimeout::Clock::now,
-      const editor::SteadyTimeout::Scheduler scheduler = {editor::steady_wake_add,
-                                                          editor::steady_wake_remove}) {
+  editor::DaemonStartup
+  startup(const editor::SteadyTimeout::Now now = &editor::SteadyTimeout::Clock::now,
+          const editor::SteadyTimeout::Scheduler scheduler = {editor::steady_wake_add,
+                                                              editor::steady_wake_remove}) {
     return editor::DaemonStartup(
         [this] {
           ++starts;
@@ -373,7 +381,8 @@ void startup_watch_is_bounded() {
     StartedDaemon daemon;
     const auto steps = steps_until_quiet(daemon);
     expect(steps == most && daemon.questions == most + 1,
-           "a LayerD that never answers is asked for ten seconds: " + std::to_string(daemon.questions));
+           "a LayerD that never answers is asked for ten seconds: " +
+               std::to_string(daemon.questions));
   }
   {
     // Accepts the connection and never replies: each question runs into its own
@@ -381,7 +390,8 @@ void startup_watch_is_bounded() {
     StartedDaemon daemon{.question_cost = 2s};
     const auto steps = steps_until_quiet(daemon);
     expect(steps == 5 && daemon.questions == 6,
-           "time spent in a question counts against the limit: " + std::to_string(daemon.questions));
+           "time spent in a question counts against the limit: " +
+               std::to_string(daemon.questions));
   }
 }
 
@@ -431,15 +441,19 @@ void visual_status_reaches_the_ui_loop() {
 void editor_returns_to_its_stored_place() {
   const layerc::test::TempDirectory directory("layerc-editor-startup");
   struct SettingsKey {
-    const std::wstring name = L"Software\\LayerC.StartupTest." + std::to_wstring(GetCurrentProcessId());
+    const std::wstring name =
+        L"Software\\LayerC.StartupTest." + std::to_wstring(GetCurrentProcessId());
     ~SettingsKey() { (void)RegDeleteTreeW(HKEY_CURRENT_USER, name.c_str()); }
   } const key;
   const layerc::test::ScopedEnvironment profiles("LAYERC_PROFILE_DIR", directory.path());
-  const layerc::test::ScopedEnvironment settings("LAYERC_SETTINGS_KEY", std::filesystem::path(key.name));
-  if (!expect(profiles.applied() && settings.applied(), "the store and settings are private")) return;
+  const layerc::test::ScopedEnvironment settings("LAYERC_SETTINGS_KEY",
+                                                 std::filesystem::path(key.name));
+  if (!expect(profiles.applied() && settings.applied(), "the store and settings are private"))
+    return;
   fl_open_display(); // sets the DPI awareness the places below are measured in
   RECT work{};
-  if (!expect(SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0) != FALSE, "read the work area")) return;
+  if (!expect(SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0) != FALSE, "read the work area"))
+    return;
 
   // As large as the screen and partly off it. The borders come on top, so the
   // window is never narrower than the editor's minimum on a small screen. The
@@ -452,20 +466,24 @@ void editor_returns_to_its_stored_place() {
   stored.rcNormalPosition = {-40, 30, work.right - work.left + borders - 40,
                              work.bottom - work.top + 30};
   constexpr std::wstring_view value = L"EditorWindowPlacement";
-  if (!expect(platform::write_layerc_registry_binary(value, std::as_bytes(std::span(&stored, 1))).error == 0,
+  if (!expect(platform::write_layerc_registry_binary(value, std::as_bytes(std::span(&stored, 1)))
+                      .error == 0,
               "store a place for the editor"))
     return;
   expect(editor::run_windows_editor(GetModuleHandleW(nullptr), L"--smoke") == 0,
          "the editor opens and closes");
   const auto after = platform::read_layerc_registry_binary(value, sizeof(WINDOWPLACEMENT));
   WINDOWPLACEMENT closed{};
-  if (!expect(after.value && after.value->size() == sizeof(closed), "the editor stores its place")) return;
+  if (!expect(after.value && after.value->size() == sizeof(closed), "the editor stores its place"))
+    return;
   std::memcpy(&closed, after.value->data(), sizeof(closed));
   const auto &place = closed.rcNormalPosition;
   expect(closed.showCmd == SW_SHOWNORMAL && EqualRect(&place, &stored.rcNormalPosition) != FALSE,
-         "the editor opens where it was left, even partly off the screen: " + std::to_string(place.left) +
-             "," + std::to_string(place.top) + " " + std::to_string(place.right - place.left) + "x" +
-             std::to_string(place.bottom - place.top) + ", state " + std::to_string(closed.showCmd));
+         "the editor opens where it was left, even partly off the screen: " +
+             std::to_string(place.left) + "," + std::to_string(place.top) + " " +
+             std::to_string(place.right - place.left) + "x" +
+             std::to_string(place.bottom - place.top) + ", state " +
+             std::to_string(closed.showCmd));
 }
 
 // A first launch has the shared opening size, or the work area if smaller.
@@ -488,14 +506,17 @@ void first_launch_has_the_opening_size() {
     return;
   const auto opening = editor::main_opening_size();
   const float scale = Fl::screen_scale(window.screen_num());
-  const auto check = [&](const char *side, const long shown, const long whole, const long work, const int wanted) {
+  const auto check = [&](const char *side, const long shown, const long whole, const long work,
+                         const int wanted) {
     const long pixels = std::lround(static_cast<float>(wanted) * scale);
     expect(whole <= work && (shown == pixels || whole == work),
            std::string("the first ") + side + " is the opening size or the work area: " +
                std::to_string(shown) + " of " + std::to_string(pixels));
   };
-  check("width", client.right, outer.right - outer.left, monitor.rcWork.right - monitor.rcWork.left, opening.w);
-  check("height", client.bottom, outer.bottom - outer.top, monitor.rcWork.bottom - monitor.rcWork.top, opening.h);
+  check("width", client.right, outer.right - outer.left, monitor.rcWork.right - monitor.rcWork.left,
+        opening.w);
+  check("height", client.bottom, outer.bottom - outer.top,
+        monitor.rcWork.bottom - monitor.rcWork.top, opening.h);
   window.hide();
 }
 } // namespace
@@ -506,8 +527,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(shared_guard_name),
                  LAYERC_TEST_CASE(second_instance_takes_over_from_a_closing_editor),
                  LAYERC_TEST_CASE(taken_guard_decides_the_start),
                  LAYERC_TEST_CASE(second_instance_raises_replaced_win32_editor),
-                 LAYERC_TEST_CASE(recovery_failure_text),
-                 LAYERC_TEST_CASE(product_text),
+                 LAYERC_TEST_CASE(recovery_failure_text), LAYERC_TEST_CASE(product_text),
                  LAYERC_TEST_CASE(opening_the_editor_starts_layerd),
                  LAYERC_TEST_CASE(startup_watch_is_bounded),
                  LAYERC_TEST_CASE(editor_returns_to_its_stored_place),

@@ -51,8 +51,7 @@ duplicate_profile(const layerc::core::GameProfile &profile,
 // Parsers return nullopt for anything but a complete, in-range value.
 [[nodiscard]] std::optional<double> parse_anchor(std::string_view text);
 [[nodiscard]] std::optional<std::uint32_t> parse_rgb(std::string_view text);
-[[nodiscard]] std::optional<std::uint32_t> parse_count(std::string_view text,
-                                                       std::uint32_t minimum,
+[[nodiscard]] std::optional<std::uint32_t> parse_count(std::string_view text, std::uint32_t minimum,
                                                        std::uint32_t maximum);
 
 // Display formatting, round-tripping with the parsers above.

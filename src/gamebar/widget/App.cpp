@@ -16,41 +16,34 @@ constexpr std::wstring_view settings_extension = L"Settings";
 App::App() {
   InitializeComponent();
   Suspending([weak = get_weak()](const auto &, const auto &) {
-    if (const auto self = weak.get())
-      self->clear_widgets();
+    if (const auto self = weak.get()) self->clear_widgets();
   });
 }
 
 App::~App() { clear_widgets(); }
 
-void App::OnActivated(
-    Windows::ApplicationModel::Activation::IActivatedEventArgs const &args) {
+void App::OnActivated(Windows::ApplicationModel::Activation::IActivatedEventArgs const &args) {
   using namespace Windows::ApplicationModel::Activation;
   using namespace Windows::UI::Xaml;
   using namespace Windows::UI::Xaml::Controls;
 
-  if (args.Kind() != ActivationKind::Protocol)
-    return;
+  if (args.Kind() != ActivationKind::Protocol) return;
   const auto protocol = args.try_as<IProtocolActivatedEventArgs>();
-  if (protocol == nullptr || protocol.Uri().SchemeName() != L"ms-gamebarwidget")
-    return;
-  const auto widget_args = args.try_as<
-      Microsoft::Gaming::XboxGameBar::XboxGameBarWidgetActivatedEventArgs>();
-  if (widget_args == nullptr)
-    return;
+  if (protocol == nullptr || protocol.Uri().SchemeName() != L"ms-gamebarwidget") return;
+  const auto widget_args =
+      args.try_as<Microsoft::Gaming::XboxGameBar::XboxGameBarWidgetActivatedEventArgs>();
+  if (widget_args == nullptr) return;
 
   const std::wstring extension_id(widget_args.AppExtensionId());
-  if (!is_panel_extension(extension_id) && extension_id != settings_extension)
-    return;
-  if (!widget_args.IsLaunchActivation())
-    return;
+  if (!is_panel_extension(extension_id) && extension_id != settings_extension) return;
+  if (!widget_args.IsLaunchActivation()) return;
   ensure_daemon();
 
   Frame frame;
   frame.NavigationFailed({this, &App::navigation_failed});
   Window::Current().Content(frame);
-  Microsoft::Gaming::XboxGameBar::XboxGameBarWidget widget(
-      widget_args, Window::Current().CoreWindow(), frame);
+  Microsoft::Gaming::XboxGameBar::XboxGameBarWidget widget(widget_args,
+                                                           Window::Current().CoreWindow(), frame);
   auto window = std::make_shared<WidgetWindow>();
   window->frame = frame;
   window->widget = widget;
@@ -64,10 +57,8 @@ void App::OnActivated(
 
   window->closed = Window::Current().Closed(
       auto_revoke, [weak = get_weak(), extension_id,
-                    owner = std::weak_ptr<WidgetWindow>(window)](const auto &,
-                                                                const auto &) {
-        if (const auto self = weak.get())
-          self->close_widget(extension_id, owner.lock());
+                    owner = std::weak_ptr<WidgetWindow>(window)](const auto &, const auto &) {
+        if (const auto self = weak.get()) self->close_widget(extension_id, owner.lock());
       });
   std::shared_ptr<WidgetWindow> retired;
   {
@@ -75,8 +66,7 @@ void App::OnActivated(
     auto &current = widgets_[extension_id];
     retired = std::exchange(current, std::move(window));
   }
-  if (retired)
-    retired->close();
+  if (retired) retired->close();
   Window::Current().Activate();
 }
 
@@ -89,19 +79,17 @@ fire_and_forget App::ensure_daemon() {
 }
 
 void App::OnBackgroundActivated(
-    Windows::ApplicationModel::Activation::BackgroundActivatedEventArgs const
-        &args) {
+    Windows::ApplicationModel::Activation::BackgroundActivatedEventArgs const &args) {
   using namespace Windows::ApplicationModel;
   using namespace Windows::ApplicationModel::AppService;
 
-  const auto details =
-      args.TaskInstance().TriggerDetails().try_as<AppServiceTriggerDetails>();
+  const auto details = args.TaskInstance().TriggerDetails().try_as<AppServiceTriggerDetails>();
   if (details == nullptr || details.Name() != app_service_name ||
       details.CallerPackageFamilyName() != Package::Current().Id().FamilyName())
     return;
 
-  layerc::gamebar::widget::SnapshotHub::instance().connect(
-      args.TaskInstance(), details.AppServiceConnection());
+  layerc::gamebar::widget::SnapshotHub::instance().connect(args.TaskInstance(),
+                                                           details.AppServiceConnection());
 }
 
 void App::WidgetWindow::close() noexcept {
@@ -122,8 +110,7 @@ void App::close_widget(std::wstring const &extension_id,
   {
     std::lock_guard lock(widgets_mutex_);
     const auto found = widgets_.find(extension_id);
-    if (found == widgets_.end() || found->second != owner)
-      return;
+    if (found == widgets_.end() || found->second != owner) return;
     retired = std::move(found->second);
     widgets_.erase(found);
   }
@@ -142,9 +129,8 @@ void App::clear_widgets() noexcept {
   }
 }
 
-void App::navigation_failed(
-    Windows::Foundation::IInspectable const &,
-    Windows::UI::Xaml::Navigation::NavigationFailedEventArgs const &args) {
+void App::navigation_failed(Windows::Foundation::IInspectable const &,
+                            Windows::UI::Xaml::Navigation::NavigationFailedEventArgs const &args) {
   throw hresult_error(E_FAIL, L"Failed to load " + args.SourcePageType().Name);
 }
 

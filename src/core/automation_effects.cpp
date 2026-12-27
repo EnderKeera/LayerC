@@ -19,17 +19,14 @@ namespace {
 template <bool BarAppearance::*Field>
 void apply_bar_flag(ResolvedPanelOverrides &resolved, const AutomationValue &value) noexcept {
   auto &panel = resolved.panel;
-  if (const auto *boolean = std::get_if<bool>(&value.storage))
-    panel.bar.*Field = *boolean;
+  if (const auto *boolean = std::get_if<bool>(&value.storage)) panel.bar.*Field = *boolean;
 }
 
 void apply_layout(ResolvedPanelOverrides &resolved, const AutomationValue &value) noexcept {
   auto &panel = resolved.panel;
   const auto *text = std::get_if<std::string>(&value.storage);
-  if (text == nullptr)
-    return;
-  if (const auto layout =
-          parse_enum_wire(profile_wire::panel_layout, *text))
+  if (text == nullptr) return;
+  if (const auto layout = parse_enum_wire(profile_wire::panel_layout, *text))
     panel.layout = *layout;
 }
 
@@ -43,8 +40,7 @@ void apply_bar_integer(ResolvedPanelOverrides &resolved, const AutomationValue &
 template <double Panel::*Field>
 void apply_anchor(ResolvedPanelOverrides &resolved, const AutomationValue &value) noexcept {
   auto &panel = resolved.panel;
-  if (const auto *number = std::get_if<double>(&value.storage))
-    panel.*Field = *number;
+  if (const auto *number = std::get_if<double>(&value.storage)) panel.*Field = *number;
 }
 
 bool validate_boolean(const OverlayPropertySpec &, const AutomationValue &value) noexcept {
@@ -174,17 +170,15 @@ constexpr OverlayPropertySpec overlay_properties[] = {
 
 } // namespace
 
-const OverlayPropertySpec *
-find_overlay_property(const std::string_view name) noexcept {
+const OverlayPropertySpec *find_overlay_property(const std::string_view name) noexcept {
   for (const auto &spec : overlay_properties)
-    if (spec.name == name)
-      return &spec;
+    if (spec.name == name) return &spec;
   return nullptr;
 }
 
-ResolvedPanelOverrides resolve_panel_overrides(
-    const Panel &base,
-    const std::span<const OverlayPropertyOverride> overrides) {
+ResolvedPanelOverrides
+resolve_panel_overrides(const Panel &base,
+                        const std::span<const OverlayPropertyOverride> overrides) {
   // One winner per (item, property); the empty item ID is the panel scope.
   using Scope = std::pair<std::string_view, std::string_view>;
   std::map<Scope, const OverlayPropertyOverride *> winners;
@@ -192,8 +186,7 @@ ResolvedPanelOverrides resolve_panel_overrides(
     if (item.panel_id != base.id) continue;
     const Scope scope{item.item_id, item.property};
     const auto found = winners.find(scope);
-    if (found == winners.end() ||
-        overlay_override_precedes(item, *found->second))
+    if (found == winners.end() || overlay_override_precedes(item, *found->second))
       winners[scope] = &item;
   }
   ResolvedPanelOverrides result{.panel = base};
@@ -205,8 +198,7 @@ ResolvedPanelOverrides resolve_panel_overrides(
         spec->apply(result, item->value);
       continue;
     }
-    if (!overlay_property_in_scope(*spec, true) || spec->apply_item == nullptr)
-      continue;
+    if (!overlay_property_in_scope(*spec, true) || spec->apply_item == nullptr) continue;
     if (result.items.empty() || result.items.back().item_id != scope.first)
       result.items.push_back({.item_id = std::string(scope.first),
                               .visible = std::nullopt,
@@ -217,17 +209,14 @@ ResolvedPanelOverrides resolve_panel_overrides(
   return result;
 }
 
-bool overlay_value_valid(const OverlayPropertySpec &spec,
-                         const AutomationValue &value) noexcept {
+bool overlay_value_valid(const OverlayPropertySpec &spec, const AutomationValue &value) noexcept {
   return spec.validate(spec, value);
 }
 
 // Shared by the runtime and session admission. Clock overflow remains checked
 // against the actual event timestamp when the override is staged.
-std::optional<AutomationError> automation_effect_error(
-    const AutomationEffect &effect) {
-  if (!automation_value_valid(effect.value) ||
-      !automation_value_valid(effect.secondary))
+std::optional<AutomationError> automation_effect_error(const AutomationEffect &effect) {
+  if (!automation_value_valid(effect.value) || !automation_value_valid(effect.secondary))
     return AutomationError{"$runtime", "action value exceeds automation bounds"};
   if (effect.kind == AutomationActionKind::set_overlay_override) {
     const auto *spec = find_overlay_property(effect.property);
@@ -255,28 +244,23 @@ std::optional<AutomationError> automation_effect_error(
 
 bool normalize_automation_value(AutomationValue &value,
                                 const AutomationValueType expected) noexcept {
-  if (!automation_value_type_compatible(value_type(value), expected))
-    return false;
+  if (!automation_value_type_compatible(value_type(value), expected)) return false;
   if (expected == AutomationValueType::number)
     if (const auto *integer = std::get_if<std::int64_t>(&value.storage))
       value = AutomationValue(static_cast<double>(*integer));
   return true;
 }
 
-std::optional<TimePoint>
-automation_time_after(const TimePoint base,
-                      const Milliseconds duration) noexcept {
+std::optional<TimePoint> automation_time_after(const TimePoint base,
+                                               const Milliseconds duration) noexcept {
   using NativeDuration = TimePoint::duration;
-  using Conversion =
-      std::ratio_divide<Milliseconds::period, NativeDuration::period>;
+  using Conversion = std::ratio_divide<Milliseconds::period, NativeDuration::period>;
   // MSVC, GCC and MinGW steady clocks have integral sub-millisecond ticks.
   static_assert(Conversion::den == 1);
   constexpr auto maximum = std::numeric_limits<NativeDuration::rep>::max();
-  if (duration.count() < 0 || duration.count() > maximum / Conversion::num)
-    return std::nullopt;
+  if (duration.count() < 0 || duration.count() > maximum / Conversion::num) return std::nullopt;
   const auto ticks = duration.count() * Conversion::num;
-  if (base.time_since_epoch().count() > maximum - ticks)
-    return std::nullopt;
+  if (base.time_since_epoch().count() > maximum - ticks) return std::nullopt;
   return TimePoint(NativeDuration(base.time_since_epoch().count() + ticks));
 }
 
@@ -286,10 +270,8 @@ std::optional<Milliseconds> as_duration(const AutomationValue &value) noexcept {
     result = duration->value;
   else if (const auto *integer = std::get_if<std::int64_t>(&value.storage))
     result = Milliseconds(*integer);
-  if (!result || !automation_time_after(TimePoint{}, *result))
-    return std::nullopt;
+  if (!result || !automation_time_after(TimePoint{}, *result)) return std::nullopt;
   return result;
 }
-
 
 } // namespace layerc::core
