@@ -335,7 +335,14 @@ void test_registry_automation_only_and_health() {
   // Removing the last matched consumer leaves only the failed write's demand;
   // completing that retry returns the automation service to idle.
   const auto final_now = retry_now + std::chrono::milliseconds{1'200};
+  const auto stored_count =
+      layerc::platform::load_automation_state(input_source.path, input_profile);
   (void)input_registry.sessions().front().feed(press, final_now);
+  const auto final_count = input_registry.sessions().front()
+                               .automation.runtime()->snapshot().variables.at("count");
+  if (!expect(!stored_count.error && stored_count.values.at("count") != final_count,
+              "the last press leaves an unsaved value"))
+    return;
   std::filesystem::rename(state_path, held_state(state_path), error);
   if (!expect(!error, "state can be removed for the final idle retry"))
     return;
@@ -361,6 +368,10 @@ void test_registry_automation_only_and_health() {
              pending_service.resources().objects == 0 &&
              pending_service.resources().timers == 0,
          "successful idle retry clears fault and final automation demand");
+  const auto final_state =
+      layerc::platform::load_automation_state(input_source.path, input_profile);
+  expect(!final_state.error && final_state.values.at("count") == final_count,
+         "the idle retry stores the last unsaved value");
 
   // An invalid sidecar still participates in demand and visible diagnostics.
   const auto invalid_base = base_profile("invalid-only");
