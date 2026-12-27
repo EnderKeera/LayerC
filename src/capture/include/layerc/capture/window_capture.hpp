@@ -2,7 +2,9 @@
 
 #include "layerc/capture/capture.hpp"
 
+#include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -18,12 +20,18 @@ struct CaptureOptions {
   core::CaptureQuality quality{core::CaptureQuality::balanced};
 };
 
+using CaptureBackendFactory = std::function<std::unique_ptr<CaptureBackend>(
+    core::CaptureBackendKind, HWND)>;
+
 // Hardware-only window capture. Construction is cheap; D3D11 and WinRT are
 // initialized lazily by start(). If WGC cannot start, the implementation can
-// fall back to Desktop Duplication when allowed.
+// fall back to Desktop Duplication when allowed. A session that lost every
+// backend starts again from poll() with a growing delay until it is stopped.
 class WindowCaptureSession {
 public:
-  WindowCaptureSession(HWND window, CaptureOptions options = {});
+  // The factory replaces the native backends in tests.
+  WindowCaptureSession(HWND window, CaptureOptions options = {},
+                       CaptureBackendFactory factory = {});
   ~WindowCaptureSession();
   WindowCaptureSession(WindowCaptureSession &&) noexcept;
   WindowCaptureSession &operator=(WindowCaptureSession &&) noexcept;
@@ -32,6 +40,8 @@ public:
 
   [[nodiscard]] bool start();
   void stop();
+  // Lets the next poll restart a session that has no backend.
+  void retry_now() noexcept;
   // Same contract as every capture session: a normalized poll whose frame
   // is present only while available; not started reports unavailable.
   [[nodiscard]] CapturePoll poll(core::TimePoint now,
@@ -43,6 +53,8 @@ public:
   [[nodiscard]] std::string gpu_description() const;
 
 private:
+  [[nodiscard]] bool start_ladder();
+  void schedule_retry(core::TimePoint now) noexcept;
   [[nodiscard]] CapturePollResult poll_backend(core::TimePoint now,
                                                bool foreground);
   [[nodiscard]] std::string backend_error() const;
@@ -54,6 +66,10 @@ private:
 
   HWND window_{};
   CaptureOptions options_;
+  CaptureBackendFactory factory_;
+  bool wanted_{};
+  core::Milliseconds retry_delay_{};
+  std::optional<core::TimePoint> retry_at_;
   std::unique_ptr<CaptureBackend> backend_;
   std::vector<RECT> excluded_;
   std::string error_;

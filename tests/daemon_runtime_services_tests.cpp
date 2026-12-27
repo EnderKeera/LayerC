@@ -188,4 +188,10 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(
         layerc::test::daemon_owner::live_owner_confirms_direct_drag_off),
     LAYERC_TEST_CASE(
-        layerc::test::daemon_owner::companion_owner_timer_lifecycle))
+        layerc::test::daemon_owner::companion_owner_timer_lifecycle),
+    LAYERC_TEST_CASE(layerc::test::daemon_owner::
+                         refused_raw_input_keeps_its_owner_and_retries),
+    LAYERC_TEST_CASE(layerc::test::daemon_owner::
+                         refused_timers_fall_back_to_the_daemon_loop),
+    LAYERC_TEST_CASE(
+        layerc::test::daemon_owner::open_menu_keeps_maintenance_running))

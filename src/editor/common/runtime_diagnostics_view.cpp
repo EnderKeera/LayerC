@@ -172,7 +172,14 @@ RuntimeDiagnosticsView runtime_diagnostics_view(const std::string_view source,
       diagnostics->helpers, true, &runtime::HelperDiagnostics::running));
   const auto quarantined_count = static_cast<std::size_t>(std::ranges::count(
       diagnostics->helpers, true, &runtime::HelperDiagnostics::quarantined));
-  view.retry_visual = quarantined_count != 0U;
+  // Retry also restarts a capture that lost its backend without waiting for
+  // the automatic attempt.
+  view.retry_visual =
+      quarantined_count != 0U ||
+      std::ranges::any_of(diagnostics->captures, [](const auto &capture) {
+        return capture.health.availability ==
+               core::CaptureAvailability::unavailable;
+      });
   if (helper_count == 0U) {
     visual.text = "Not active";
   } else if (quarantined_count != 0U) {

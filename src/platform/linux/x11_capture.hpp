@@ -23,6 +23,10 @@ public:
   X11CaptureSession &operator=(const X11CaptureSession &) = delete;
 
   [[nodiscard]] bool start();
+  // For a running session, names the window's current surface (a remap gives
+  // it a new one) and keeps the frame, Damage object and direct-read limit.
+  // Starts a stopped session.
+  [[nodiscard]] bool refresh_surface();
   void stop() noexcept;
   [[nodiscard]] capture::CapturePoll poll(core::TimePoint now);
   void set_quality(core::CaptureQuality quality) noexcept;

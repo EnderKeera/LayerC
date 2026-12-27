@@ -149,6 +149,14 @@ void worker_states_and_error_precedence() {
              quarantined.lines[3] == "Last error: helper" && quarantined.retry_visual &&
              quarantined.summary[2].kind == warning && quarantined.summary[3].text == "helper",
          "a quarantined helper offers retry and its error takes precedence");
+  diagnostics.helpers.clear();
+  expect(!view(diagnostics).retry_visual, "nothing to retry without a fault");
+  diagnostics.captures.emplace_back().health.availability =
+      layerc::core::CaptureAvailability::unavailable;
+  expect(view(diagnostics).retry_visual, "an unavailable capture offers retry");
+  diagnostics.captures.back().health.availability =
+      layerc::core::CaptureAvailability::available;
+  expect(!view(diagnostics).retry_visual, "a working capture has nothing to retry");
 }
 } // namespace
 

@@ -938,7 +938,7 @@ Tools > Runtime diagnostics: a resizable tool window with a primary Close.
   Linux, X11, capabilities and display). Without a snapshot the box holds an
   EmptyState: "No snapshot yet." and "LayerD reports one while it runs."
 - **Buttons:** Refresh snapshot, Retry visual (only while a helper is
-  quarantined) and Copy raw JSON (disabled without a snapshot) at the left;
+  quarantined or a capture is unavailable) and Copy raw JSON (disabled without a snapshot) at the left;
   Close at the right.
 - **Source:** `runtime_diagnostics_view` returns each summary row with its
   `StatusKind`, so the marks never come from parsing the text.

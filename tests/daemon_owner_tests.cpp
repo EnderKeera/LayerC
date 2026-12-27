@@ -15,6 +15,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -598,6 +599,305 @@ void companion_owner_timer_lifecycle() {
          "a stale publication cannot recreate the quiesced owner timer");
   fixture.window = nullptr;
   DestroyWindow(messages);
+}
+
+namespace {
+
+// Replaces the native calls InputRuntime uses, one refusal at a time.
+struct ScriptedInput {
+  static inline bool refuse_keyboard{};
+  static inline bool refuse_mouse{};
+  static inline bool refuse_timer{};
+  static inline int keyboard_calls{};
+  static inline int mouse_calls{};
+
+  static void reset() {
+    refuse_keyboard = refuse_mouse = refuse_timer = false;
+    keyboard_calls = mouse_calls = 0;
+  }
+  static BOOL WINAPI register_raw_input(PCRAWINPUTDEVICE devices, UINT, UINT) {
+    const bool keyboard = devices->usUsage == 0x06;
+    ++(keyboard ? keyboard_calls : mouse_calls);
+    if (!(keyboard ? refuse_keyboard : refuse_mouse)) return TRUE;
+    SetLastError(ERROR_ACCESS_DENIED);
+    return FALSE;
+  }
+  static UINT_PTR WINAPI set_timer(HWND window, UINT_PTR id, UINT period,
+                                   TIMERPROC callback) {
+    if (!refuse_timer) return SetTimer(window, id, period, callback);
+    SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+    return 0;
+  }
+};
+
+bool has_text(const std::string &text, const std::string_view part) {
+  return text.find(part) != std::string::npos;
+}
+
+class MessageWindow final {
+public:
+  MessageWindow()
+      : handle(CreateWindowExW(0, L"STATIC", L"LayerC owner test", 0, 0, 0, 0, 0,
+                               HWND_MESSAGE, nullptr, nullptr, nullptr)) {}
+  ~MessageWindow() { if (handle) DestroyWindow(handle); }
+  MessageWindow(const MessageWindow &) = delete;
+  MessageWindow &operator=(const MessageWindow &) = delete;
+  HWND handle;
+};
+
+} // namespace
+
+void refused_raw_input_keeps_its_owner_and_retries() {
+  ScriptedInput::reset();
+  OwnerFixture fixture;
+  InputRuntime input(fixture.sessions, fixture.window, fixture.hid,
+                     fixture.automation, fixture.overlays, fixture,
+                     {.register_raw_input = &ScriptedInput::register_raw_input,
+                      .set_timer = &ScriptedInput::set_timer});
+  auto profile = input_profile();
+  profile.game.global = false;
+  auto &session = add_session(fixture, std::move(profile));
+  session.uses_raw_keyboard = session.uses_raw_mouse = true;
+  fixture.sessions.active_inputs.push_back(&session);
+
+  // Each device fails on its own; the other one keeps working untouched.
+  ScriptedInput::refuse_keyboard = true;
+  const auto refused = input.reconcile({});
+  expect(refused.status == ServiceReconcileStatus::degraded &&
+             has_text(refused.reason, "keyboard Raw Input could not start") &&
+             !has_text(refused.reason, "mouse"),
+         "a refused keyboard registration is named with its error");
+  expect(ScriptedInput::keyboard_calls == 1 && ScriptedInput::mouse_calls == 1,
+         "the mouse still registers after the keyboard is refused");
+  ScriptedInput::refuse_keyboard = false;
+  expect(input.reconcile({}).status == ServiceReconcileStatus::ok &&
+             input.fault().empty() && ScriptedInput::keyboard_calls == 2 &&
+             ScriptedInput::mouse_calls == 1,
+         "the next reconcile retries only the refused keyboard");
+
+  // A refused removal keeps the ownership, so it is asked for again.
+  ScriptedInput::refuse_mouse = true;
+  session.uses_raw_mouse = false;
+  const auto kept = input.reconcile({});
+  expect(kept.status == ServiceReconcileStatus::degraded &&
+             has_text(kept.reason, "mouse Raw Input could not stop") &&
+             ScriptedInput::mouse_calls == 2 && ScriptedInput::keyboard_calls == 2,
+         "a refused mouse removal is reported and leaves the keyboard alone");
+  input.quiesce();
+  expect(ScriptedInput::keyboard_calls == 3 && ScriptedInput::mouse_calls == 3 &&
+             has_text(input.fault(), "mouse Raw Input could not stop"),
+         "quiescence retries the removal and keeps the fault visible");
+  input.maintain();
+  expect(ScriptedInput::mouse_calls == 4 && !input.fault().empty(),
+         "maintenance keeps retrying after the last consumer left");
+  ScriptedInput::refuse_mouse = false;
+  input.maintain();
+  expect(ScriptedInput::mouse_calls == 5 && input.fault().empty(),
+         "a later removal clears the fault");
+  input.maintain();
+  expect(ScriptedInput::mouse_calls == 5 && ScriptedInput::keyboard_calls == 3,
+         "nothing is left to retry");
+}
+
+void refused_timers_fall_back_to_the_daemon_loop() {
+  using layerc::core::Milliseconds;
+  using namespace std::chrono_literals;
+  ScriptedInput::reset();
+  const MessageWindow messages;
+  if (!expect(messages.handle != nullptr, "the timer test has a message window"))
+    return;
+
+  // The store scan and input polling share this owner.
+  WindowTimer scan(game_scan_timer, 1000ms, &ScriptedInput::set_timer);
+  auto now = layerc::core::TimePoint{} + 1h;
+  expect(!scan.fallback_wait(now) && !scan.take_fallback(now),
+         "a stopped timer asks for no wake-up");
+  ScriptedInput::refuse_timer = true;
+  scan.start(messages.handle, now);
+  expect(scan.wanted() && !scan.running() &&
+             scan.error() == ERROR_NOT_ENOUGH_MEMORY &&
+             scan.fallback_wait(now) == Milliseconds{1000},
+         "a refused timer reports why and bounds the wait instead");
+  expect(!scan.take_fallback(now + 999ms) && scan.take_fallback(now + 1000ms) &&
+             !scan.take_fallback(now + 1001ms),
+         "the fallback runs once a period");
+  now += 1000ms;
+  expect(scan.fallback_wait(now + 5s) == Milliseconds{0},
+         "an overdue fallback is due at once");
+  ScriptedInput::refuse_timer = false;
+  expect(scan.take_fallback(now + 1000ms) && scan.running() &&
+             scan.error() == ERROR_SUCCESS && !scan.fallback_wait(now + 1000ms) &&
+             !scan.take_fallback(now + 5s),
+         "the fallback hands over once Windows grants the timer");
+  scan.stop();
+  expect(!scan.wanted() && !scan.running(), "a stopped timer is released");
+
+  OwnerFixture fixture;
+  fixture.window = messages.handle;
+  {
+    InputRuntime input(fixture.sessions, fixture.window, fixture.hid,
+                       fixture.automation, fixture.overlays, fixture,
+                       {.register_raw_input = &ScriptedInput::register_raw_input,
+                        .set_timer = &ScriptedInput::set_timer});
+    auto &session = add_session(fixture, input_profile());
+    session.uses_controller = true;
+    fixture.sessions.active_inputs.push_back(&session);
+    ScriptedInput::refuse_timer = true;
+    const auto refused = input.reconcile({});
+    expect(refused.status == ServiceReconcileStatus::degraded &&
+               has_text(refused.reason, "input polling timer could not start") &&
+               input.resources().timers == 0,
+           "a refused polling timer is reported and not counted");
+    const auto later = layerc::core::MonotonicClock::now() + 16ms;
+    expect(input.poll_timer().take_fallback(later) && input.resources().timers == 0,
+           "polling is due on the loop's own deadline meanwhile");
+    ScriptedInput::refuse_timer = false;
+    expect(input.poll_timer().take_fallback(later + 16ms) &&
+               input.resources().timers == 1 && input.fault().empty(),
+           "polling returns to its timer and the fault clears");
+    input.quiesce();
+    expect(input.resources().timers == 0, "quiescence releases the polling timer");
+  }
+  fixture.window = nullptr;
+}
+
+namespace {
+
+// The same wiring DaemonApp uses for its tray menu, around a real menu.
+struct MenuHost {
+  static constexpr UINT_PTR maintenance_id = 1;
+  static constexpr UINT_PTR close_id = 2;
+  static constexpr UINT exit_command = WM_APP + 1;
+
+  std::function<void()> maintain;
+  std::vector<std::chrono::steady_clock::time_point> passes;
+  bool open{};
+  bool exited{};
+
+  static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM wparam,
+                               LPARAM lparam) {
+    auto *host = reinterpret_cast<MenuHost *>(
+        GetWindowLongPtrW(window, GWLP_USERDATA));
+    if (host && message == WM_TIMER && wparam == maintenance_id) {
+      if (host->open) host->passes.push_back(std::chrono::steady_clock::now());
+      host->maintain();
+      return 0;
+    }
+    if (host && message == WM_TIMER && wparam == close_id) {
+      EndMenu();
+      return 0;
+    }
+    if (host && message == exit_command) {
+      host->exited = true;
+      return 0;
+    }
+    return DefWindowProcW(window, message, wparam, lparam);
+  }
+};
+
+} // namespace
+
+// The editor stops answering while the tray menu is open for longer than the
+// edit lease and the helper watchdog.
+void open_menu_keeps_maintenance_running() {
+  using layerc::core::LiveMessage;
+  using Type = layerc::core::LiveMessageType;
+  using layerc::platform::NamedPipeEditorDaemonChannel;
+  using namespace std::chrono_literals;
+  const auto pipe = disposable_pipe_name();
+  OwnerFixture fixture(pipe, GetCurrentProcessId());
+  if (!expect(fixture.live.reconcile({}).status == ServiceReconcileStatus::ok,
+              "the control owner listens on its disposable pipe"))
+    return;
+  const auto client = std::make_unique<NamedPipeEditorDaemonChannel>(
+      NamedPipeEditorDaemonChannel::Role::client, pipe, GetCurrentProcessId());
+  const auto pump = [&](const auto &done) {
+    const auto deadline = std::chrono::steady_clock::now() + 2s;
+    while (!done() && std::chrono::steady_clock::now() < deadline) {
+      fixture.live.poll();
+      (void)client->poll();
+      Sleep(1);
+    }
+    return done();
+  };
+  LiveMessage handshake;
+  handshake.revision = 1;
+  handshake.text = layerc::core::package_identity("LayerE");
+  LiveMessage begin;
+  begin.type = Type::begin_edit;
+  begin.revision = 2;
+  begin.edit_session = 7;
+  begin.target_window = reinterpret_cast<std::uintptr_t>(GetDesktopWindow());
+  begin.profile_key = "owner-source";
+  auto profile = input_profile();
+  profile.name = "Owner menu";
+  profile.game = {};
+  profile.game.executable_name = "owner-menu.exe";
+  begin.profile_json = layerc::core::serialize_profile_json(profile);
+  if (!expect(pump([&] { return client->connected() && fixture.live.connected(); }) &&
+                  client->send(handshake) &&
+                  pump([&] { return fixture.live.authenticated(); }) &&
+                  client->send(begin) &&
+                  pump([&] { return fixture.live.edit_session() != nullptr; }),
+              "an edit session is running before the menu opens"))
+    return;
+
+  MenuHost host;
+  bool ended_while_open{};
+  host.maintain = [&] {
+    fixture.captures.maintain();
+    fixture.live.poll();
+    if (host.open && fixture.live.edit_session() == nullptr)
+      ended_while_open = true;
+  };
+  const MessageWindow owner;
+  const HMENU menu = CreatePopupMenu();
+  if (!expect(owner.handle && menu &&
+                  AppendMenuW(menu, MF_STRING, 1, L"Exit") != FALSE,
+              "the menu fixture exists"))
+    return;
+  SetWindowLongPtrW(owner.handle, GWLP_USERDATA,
+                    reinterpret_cast<LONG_PTR>(&host));
+  SetWindowLongPtrW(owner.handle, GWLP_WNDPROC,
+                    reinterpret_cast<LONG_PTR>(&MenuHost::proc));
+  SetTimer(owner.handle, MenuHost::close_id, 2'500, nullptr);
+  const auto opened = std::chrono::steady_clock::now();
+  {
+    const ModalMaintenance maintenance(owner.handle, MenuHost::maintenance_id);
+    host.open = true;
+    TrackPopupMenu(menu, TPM_RIGHTBUTTON, 0, 0, 0, owner.handle, nullptr);
+    host.open = false;
+  }
+  const auto closed = std::chrono::steady_clock::now();
+  KillTimer(owner.handle, MenuHost::close_id);
+  DestroyMenu(menu);
+  if (!expect(closed - opened >= 2'300ms, "the menu stays open past both deadlines"))
+    return;
+  auto longest = std::chrono::steady_clock::duration{};
+  auto previous = opened;
+  for (const auto pass : host.passes) {
+    longest = std::max(longest, pass - previous);
+    previous = pass;
+  }
+  longest = std::max(longest, closed - previous);
+  expect(host.passes.size() >= 4 && longest < 1s,
+         "maintenance keeps its pace inside the menu's own message loop");
+  expect(ended_while_open, "the edit lease expires while the menu is still open");
+
+  // The menu's timer is gone, and commands posted by it still arrive.
+  const auto passes = host.passes.size();
+  PostMessageW(owner.handle, MenuHost::exit_command, 0, 0);
+  const auto until = std::chrono::steady_clock::now() + 600ms;
+  host.open = true;
+  while (std::chrono::steady_clock::now() < until) {
+    MSG message{};
+    while (PeekMessageW(&message, owner.handle, 0, 0, PM_REMOVE))
+      DispatchMessageW(&message);
+    Sleep(5);
+  }
+  host.open = false;
+  expect(host.exited && host.passes.size() == passes,
+         "closing the menu ends its maintenance timer and delivers Exit");
 }
 
 } // namespace layerc::test::daemon_owner

@@ -49,6 +49,11 @@ struct CalibrationLayoutTestAccess {
   static void set_dialog(CalibrationWindow &window, const HWND dialog) {
     window.dialog_ = dialog;
   }
+  static bool start_timer(CalibrationWindow &window,
+                          decltype(&::SetTimer) set_timer) {
+    window.set_timer_ = set_timer;
+    return window.start_capture_timer();
+  }
   static void apply_default_palette(CalibrationWindow &window) {
     window.apply_palette(layerc::platform::EditorAppearanceSettings{});
   }
@@ -288,6 +293,17 @@ void calibration_layout_viewport_contracts() {
   if (!expect(dialog.handle != nullptr, "the layout resource must load"))
     return;
   LayoutAccess::set_dialog(window, dialog.handle);
+  const auto refuse = [](HWND, UINT_PTR, UINT, TIMERPROC) -> UINT_PTR {
+    SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+    return 0;
+  };
+  expect(!LayoutAccess::start_timer(window, refuse) &&
+             window.response().error.starts_with(
+                 "calibration preview timer could not start: "),
+         "a calibration without its preview timer is refused with the reason");
+  expect(LayoutAccess::start_timer(window, &::SetTimer),
+         "the preview timer starts once Windows grants it");
+  KillTimer(dialog.handle, 1);
   LayoutAccess::open(window);
   TextScaleScope scale100{100};
   LayoutAccess::apply_default_palette(window);

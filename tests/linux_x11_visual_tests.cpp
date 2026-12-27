@@ -18,8 +18,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -556,6 +559,117 @@ int run_linux_x11_visual_tests() {
   passed &= expect(visual.work_stats().template_preparations ==
                            preparations_before_readd + 1,
                    "reactivation prepares the template again after cache cleanup");
+
+  // An unredirected window is read directly, at most every 100 ms. A rematch
+  // between two 15 Hz samples must not restart that limit or the Damage object.
+  {
+    const ::Window direct = XCreateSimpleWindow(
+        raw, root, 160, 0, window_axis, window_axis, 0, black.pixel, black.pixel);
+    XMapWindow(raw, direct);
+    const GC direct_gc = XCreateGC(raw, direct, 0, nullptr);
+    const auto paint = [&](const unsigned long pixel) {
+      XSetForeground(raw, direct_gc, pixel);
+      XFillRectangle(raw, direct, direct_gc, 0, 0, window_axis, window_axis);
+      XSync(raw, False);
+    };
+    paint(background.pixel);
+    std::vector<layerc::daemon::InputSession> direct_sessions;
+    auto direct_visual = visual_fixture(background.rgb);
+    direct_visual.sample_rate_hz = 15;
+    direct_sessions.emplace_back(
+        configured_profile(
+            layerc::platform::StoredProfile{profile_path, profile_fixture()},
+            direct_visual),
+        direct, persistence);
+    direct_sessions.front().active = true;
+    auto direct_request = request;
+    direct_request.window = {direct};
+    auto direct_demand = layerc::runtime::calculate_capability_demand(
+        std::span{&direct_request, 1}, false);
+    direct_demand.set(layerc::runtime::Capability::input, 0);
+    direct_demand.set(layerc::runtime::Capability::overlay, 0);
+
+    // Records what every sample saw without changing the production session.
+    struct RecordingCapture final : layerc::daemon::VisualCaptureSession {
+      std::unique_ptr<layerc::daemon::VisualCaptureSession> inner;
+      std::vector<std::shared_ptr<const layerc::capture::CaptureFrame>> &frames;
+      RecordingCapture(std::unique_ptr<layerc::daemon::VisualCaptureSession> session,
+                       std::vector<std::shared_ptr<const layerc::capture::CaptureFrame>> &seen)
+          : inner(std::move(session)), frames(seen) {}
+      bool start() override { return inner->start(); }
+      void stop() noexcept override { inner->stop(); }
+      void set_quality(layerc::core::CaptureQuality quality) noexcept override { inner->set_quality(quality); }
+      void set_sample_rate(std::uint8_t rate) noexcept override { inner->set_sample_rate(rate); }
+      layerc::capture::CapturePoll poll(layerc::core::TimePoint at) override {
+        auto result = inner->poll(at);
+        frames.push_back(result.result.frame);
+        return result;
+      }
+      layerc::runtime::RuntimeResourceStats resources() const noexcept override { return inner->resources(); }
+    };
+    struct RecordingFactory final : layerc::daemon::CaptureFactory {
+      layerc::daemon::CaptureFactory &inner;
+      std::vector<std::shared_ptr<const layerc::capture::CaptureFrame>> frames;
+      explicit RecordingFactory(layerc::daemon::CaptureFactory &factory) : inner(factory) {}
+      std::optional<std::uint64_t> x11_window(std::uint64_t id) const override { return inner.x11_window(id); }
+      std::unique_ptr<layerc::daemon::VisualCaptureSession>
+      create_capture(std::string_view id, layerc::core::WindowId target,
+                     layerc::core::CaptureQuality quality, std::uint8_t rate) override {
+        return std::make_unique<RecordingCapture>(
+            inner.create_capture(id, target, quality, rate), frames);
+      }
+    } recorder{capture_factory};
+
+    layerc::daemon::VisualService direct_service;
+    direct_service.use_route({.x11 = &recorder});
+    direct_service.refresh(direct_sessions, direct_demand, true);
+    passed &= expect(direct_service.reconcile(direct_demand).status ==
+                         layerc::runtime::ServiceReconcileStatus::ok,
+                     "the direct capture starts");
+    const auto begun = now + std::chrono::seconds{10};
+    // XCreateDamage and XCreateRegion take new XIDs; the next free XID shows
+    // whether the rematch created server objects.
+    (void)direct_service.poll(direct_sessions, begun);
+    const auto next_xid = XAllocID(raw);
+    paint(black.pixel);
+    direct_service.refresh(direct_sessions, direct_demand);
+    passed &= expect(direct_service.reconcile(direct_demand).status ==
+                         layerc::runtime::ServiceReconcileStatus::ok,
+                     "a rematch at +50 ms keeps the capture running");
+    const auto after_xid = XAllocID(raw);
+    (void)direct_service.poll(direct_sessions, begun + std::chrono::milliseconds{66});
+    (void)direct_service.poll(direct_sessions, begun + std::chrono::milliseconds{132});
+    const auto &frames = recorder.frames;
+    passed &= expect(frames.size() == 3 && frames[0] && frames[1] == frames[0],
+                     "the +66 ms sample reuses the frame after a rematch");
+    passed &= expect(frames.size() == 3 && frames[2] && frames[2] != frames[0] &&
+                         frames[2]->pixels.front() == layerc::core::RgbPixel{0, 0, 0},
+                     "the first sample past +100 ms reads the window again");
+    passed &= expect(after_xid - next_xid <= 2,
+                     "a rematch creates no new Damage object or region");
+
+    // Unmapping frees a redirected window's surface; a rematch must name the
+    // new one or the capture would stay on the old picture.
+    XCompositeRedirectWindow(raw, direct, CompositeRedirectAutomatic);
+    XUnmapWindow(raw, direct);
+    XMapWindow(raw, direct);
+    XSync(raw, False);
+    direct_service.refresh(direct_sessions, direct_demand);
+    (void)direct_service.reconcile(direct_demand);
+    XUnmapWindow(raw, direct);
+    XMapWindow(raw, direct);
+    XSync(raw, False);
+    paint(background.pixel);
+    direct_service.refresh(direct_sessions, direct_demand);
+    (void)direct_service.reconcile(direct_demand);
+    (void)direct_service.poll(direct_sessions, begun + std::chrono::seconds{1});
+    passed &= expect(frames.back() && frames.back()->pixels.front() == background.rgb,
+                     "a remapped window is captured from its new surface");
+    direct_service.quiesce();
+    XFreeGC(raw, direct_gc);
+    XDestroyWindow(raw, direct);
+    XSync(raw, False);
+  }
 
   auto isolated_request = request;
   isolated_request.profile_id = "isolated-consumer";

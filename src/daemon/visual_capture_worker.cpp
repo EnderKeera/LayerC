@@ -166,6 +166,14 @@ void VisualCaptureWorker::set_excluded_screen_rects(
   wake_.notify_all();
 }
 
+void VisualCaptureWorker::retry() {
+  {
+    const std::scoped_lock lock(mutex_);
+    retry_requested_ = true;
+  }
+  wake_.notify_all();
+}
+
 VisualCaptureSnapshot VisualCaptureWorker::snapshot() const {
   const std::scoped_lock lock(mutex_);
   return latest_;
@@ -212,6 +220,8 @@ void VisualCaptureWorker::apply_pending_configuration(RunState &state) {
   auto requested_quality = state.applied_quality;
   {
     const std::scoped_lock lock(mutex_);
+    if (std::exchange(retry_requested_, false))
+      state.capture.retry_now();
     if (state.applied_exclusion_revision != exclusion_revision_) {
       exclusions = exclusions_;
       state.applied_exclusion_revision = exclusion_revision_;
@@ -364,7 +374,7 @@ void VisualCaptureWorker::run() {
     const auto interval = std::chrono::milliseconds(1'000 / rate);
     std::unique_lock lock(mutex_);
     wake_.wait_for(lock, interval, [&] {
-      return stopping_.load(std::memory_order_acquire) ||
+      return stopping_.load(std::memory_order_acquire) || retry_requested_ ||
              request_revision_ != state.applied_request_revision ||
              exclusion_revision_ != state.applied_exclusion_revision;
     });

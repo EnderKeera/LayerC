@@ -49,6 +49,7 @@ private:
   };
 
   static constexpr UINT_PTR capture_timer = 1;
+  decltype(&::SetTimer) set_timer_{&::SetTimer};
   static INT_PTR CALLBACK dialog_proc(HWND, UINT, WPARAM, LPARAM);
   static LRESULT CALLBACK preview_proc(HWND, UINT, WPARAM, LPARAM, UINT_PTR,
                                        DWORD_PTR);
@@ -57,6 +58,7 @@ private:
   LRESULT handle_preview(HWND, UINT, WPARAM, LPARAM);
 
   bool initialize(HWND);
+  [[nodiscard]] bool start_capture_timer();
   // Closes the dialog for the user and lets LayerE come to the front.
   void close_dialog(INT_PTR result);
   void apply_palette(

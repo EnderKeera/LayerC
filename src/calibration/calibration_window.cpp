@@ -11,6 +11,7 @@
 #include "layerc/platform/visual_assets_windows.hpp"
 #include "layerc/platform/editor_appearance.hpp"
 #include "layerc/platform/native_theme.hpp"
+#include "layerc/platform/win32_error.hpp"
 #include "layerc/platform/window_query.hpp"
 
 #include <algorithm>
@@ -200,8 +201,22 @@ bool CalibrationWindow::initialize(const HWND window) {
   }
   initializing_ = false;
   layout_dialog();
-  SetTimer(dialog_, capture_timer, 66, nullptr);
+  if (!start_capture_timer()) {
+    EndDialog(dialog_, IDCANCEL);
+    return false;
+  }
   return true;
+}
+
+// Without this timer the preview never updates, so the window must not open.
+bool CalibrationWindow::start_capture_timer() {
+  if (set_timer_(dialog_, capture_timer, 66, nullptr) != 0)
+    return true;
+  const DWORD error = GetLastError();
+  response_.error = "calibration preview timer could not start: " +
+                    layerc::platform::wide_to_utf8(
+                        layerc::platform::windows_error_text(error));
+  return false;
 }
 
 void CalibrationWindow::apply_palette(

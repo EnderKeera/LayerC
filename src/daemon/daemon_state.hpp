@@ -3,6 +3,7 @@
 #include "daemon_session.hpp"
 #include "daemon_runtime_ports.hpp"
 #include "visual_capture_host.hpp"
+#include "window_timer.hpp"
 
 #include "layerc/core/companion_snapshot.hpp"
 #include "GameBarTransport.hpp"
@@ -34,6 +35,14 @@ inline constexpr UINT_PTR input_poll_timer = 2;
 inline constexpr UINT_PTR overlay_render_timer = 3;
 inline constexpr UINT_PTR automation_timer = 4;
 inline constexpr UINT_PTR companion_snapshot_timer = 5;
+inline constexpr UINT_PTR modal_maintenance_timer = 6;
+
+// Native calls InputRuntime depends on; tests replace them to make one fail.
+struct InputPlatform {
+  decltype(&::RegisterRawInputDevices) register_raw_input{
+      &::RegisterRawInputDevices};
+  SetTimerFunction set_timer{&::SetTimer};
+};
 
 struct HidRuntimeState;
 class HidRuntime;
@@ -155,9 +164,12 @@ class InputRuntime final : public layerc::runtime::IRuntimeService {
 public:
   InputRuntime(SessionRegistry &sessions, const HWND &window, HidRuntime &hid,
                AutomationRuntimeHost &automation, OverlayRuntime &overlays,
-               RuntimeNotifications &notifications) noexcept
+               RuntimeNotifications &notifications,
+               const InputPlatform &platform = {}) noexcept
       : sessions_(sessions), window_(window), hid_(hid), automation_(automation),
-        overlays_(overlays), notifications_(notifications) {}
+        overlays_(overlays), notifications_(notifications), platform_(platform),
+        poll_timer_(input_poll_timer, layerc::core::Milliseconds{16},
+                    platform.set_timer) {}
   InputRuntime(const InputRuntime &) = delete;
   InputRuntime &operator=(const InputRuntime &) = delete;
 
@@ -169,6 +181,12 @@ public:
 
   void handle_raw_input(HRAWINPUT handle);
   void poll_input_devices();
+  // Repeats a Raw Input change Windows refused, including a removal after the
+  // last consumer left.
+  void maintain() noexcept;
+  // The current registration or timer failure; empty while nothing is wrong.
+  [[nodiscard]] std::string fault() const;
+  [[nodiscard]] WindowTimer &poll_timer() noexcept { return poll_timer_; }
   void seed_controller_states();
   void reset_controllers() noexcept { controllers_ = {}; }
   void process_input(Session &session, const layerc::core::InputEvent &event);
@@ -186,9 +204,18 @@ private:
   OverlayRuntime &overlays_;
   RuntimeNotifications &notifications_;
   std::array<XINPUT_STATE, XUSER_MAX_COUNT> controllers_{};
-  bool raw_keyboard_registered{};
-  bool raw_mouse_registered{};
-  bool timer_running{};
+  InputPlatform platform_;
+  // Ownership follows what Windows accepted, never what was asked for.
+  struct RawInputUsage {
+    USHORT usage{};
+    bool wanted{};
+    bool registered{};
+    DWORD error{};
+  };
+  void apply(RawInputUsage &usage) noexcept;
+  RawInputUsage raw_keyboard_{.usage = 0x06};
+  RawInputUsage raw_mouse_{.usage = 0x02};
+  WindowTimer poll_timer_;
 };
 
 // Generic HID top-level usages and device enumeration. The HID state never

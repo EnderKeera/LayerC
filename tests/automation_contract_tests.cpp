@@ -221,6 +221,46 @@ void test_automation_expression_and_action_contract() {
               AutomationValue(true),
       "all ordered comparisons should evaluate without int64 precision loss");
 
+  // Each row is checked with all four operators and with its operands swapped.
+  struct MixedOrder {
+    std::int64_t integer;
+    double number;
+    int order; // integer against number
+  };
+  constexpr std::int64_t exact_limit = 9007199254740992; // 2^53
+  constexpr auto lowest = std::numeric_limits<std::int64_t>::min();
+  constexpr auto highest = std::numeric_limits<std::int64_t>::max();
+  for (const auto &[whole, fraction, order] : {
+           MixedOrder{exact_limit + 1, 9007199254740992.0, 1},
+           MixedOrder{exact_limit, 9007199254740992.0, 0},
+           MixedOrder{exact_limit - 1, 9007199254740992.0, -1},
+           MixedOrder{exact_limit + 1, 9007199254740994.0, -1},
+           MixedOrder{-exact_limit - 1, -9007199254740992.0, -1},
+           MixedOrder{-exact_limit, -9007199254740992.0, 0},
+           MixedOrder{-exact_limit + 1, -9007199254740992.0, 1},
+           MixedOrder{2, 2.5, -1}, MixedOrder{3, 2.5, 1},
+           MixedOrder{-2, -2.5, 1}, MixedOrder{-3, -2.5, -1},
+           MixedOrder{0, 0.25, -1}, MixedOrder{0, -0.25, 1},
+           MixedOrder{0, -0.0, 0},
+           MixedOrder{highest, 9223372036854775808.0, -1},
+           MixedOrder{highest, 9223372036854774784.0, 1},
+           MixedOrder{lowest, -9223372036854775808.0, 0},
+           MixedOrder{lowest + 1, -9223372036854775808.0, 1},
+           MixedOrder{lowest, -9223372036854777856.0, 1},
+           MixedOrder{highest, 1e300, -1}, MixedOrder{lowest, -1e300, 1}}) {
+    const auto integer_side = literal(AutomationValue(whole));
+    const auto number_side = literal(AutomationValue(fraction));
+    const auto matches = [&](const auto &left, const auto &right, const int expected) {
+      return boolean(binary("less", left, right)) == AutomationValue(expected < 0) &&
+             boolean(binary("lessEqual", left, right)) == AutomationValue(expected <= 0) &&
+             boolean(binary("greater", left, right)) == AutomationValue(expected > 0) &&
+             boolean(binary("greaterEqual", left, right)) == AutomationValue(expected >= 0);
+    };
+    expect(matches(integer_side, number_side, order) &&
+               matches(number_side, integer_side, -order),
+           "integers and numbers should be ordered by their exact values");
+  }
+
   expect(
       integer(binary("add", literal(AutomationValue(std::int64_t{5})),
                      literal(AutomationValue(std::int64_t{2})))) ==

@@ -121,6 +121,21 @@ bool X11CaptureSession::start() {
   return true;
 }
 
+bool X11CaptureSession::refresh_surface() {
+  if (!started_) return start();
+  std::uint32_t width{};
+  std::uint32_t height{};
+  if (!query_geometry(display_, window_, width, height)) return false;
+  const auto previous = backend_;
+  refresh_named_pixmap();
+  if (backend_ != previous) {
+    dirty_ = true;
+    next_capture_at_ = {};
+  }
+  if (damage_ == 0) start_damage();
+  return true;
+}
+
 void X11CaptureSession::stop() noexcept {
   release_damage();
   release_named_pixmap();

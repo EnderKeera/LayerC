@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <compare>
 #include <limits>
 #include <ranges>
 #include <utility>
@@ -40,6 +41,50 @@ namespace layerc::core::detail {
     return v->value;
   return std::nullopt;
 }
+
+namespace {
+// Orders without rounding the integer: a double holds only 53 bits of it.
+[[nodiscard]] std::partial_ordering compare_exact(const std::int64_t left,
+                                                  const double right) {
+  constexpr double limit = 9223372036854775808.0; // 2^63
+  if (std::isnan(right))
+    return std::partial_ordering::unordered;
+  if (right >= limit)
+    return std::partial_ordering::less;
+  if (right < -limit)
+    return std::partial_ordering::greater;
+  const double whole = std::trunc(right);
+  if (const auto order = left <=> static_cast<std::int64_t>(whole); order != 0)
+    return order;
+  return 0.0 <=> right - whole;
+}
+
+[[nodiscard]] std::optional<std::int64_t>
+exact_integer(const AutomationValue &value) {
+  if (const auto *v = std::get_if<std::int64_t>(&value.storage))
+    return *v;
+  if (const auto *v = std::get_if<DurationValue>(&value.storage))
+    return v->value.count();
+  return std::nullopt;
+}
+
+[[nodiscard]] std::optional<std::partial_ordering>
+compare_numbers(const AutomationValue &left, const AutomationValue &right) {
+  const auto left_integer = exact_integer(left);
+  const auto right_integer = exact_integer(right);
+  if (left_integer && right_integer)
+    return *left_integer <=> *right_integer;
+  const auto left_number = number(left);
+  const auto right_number = number(right);
+  if (!left_number || !right_number)
+    return std::nullopt;
+  if (left_integer)
+    return compare_exact(*left_integer, *right_number);
+  if (right_integer)
+    return 0 <=> compare_exact(*right_integer, *left_number);
+  return *left_number <=> *right_number;
+}
+} // namespace
 
 [[nodiscard]] std::optional<AutomationValue>
 duration_result(const double value) {
@@ -291,36 +336,18 @@ AutomationOpResult eval_equality(const AutomationOpSpec &self, const Args argume
 }
 
 AutomationOpResult eval_comparison(const AutomationOpSpec &self, const Args arguments) {
-  AutomationValue result;
-  const auto compare = [operation = self.opcode](const auto left,
-                                                  const auto right)
-      -> std::optional<bool> {
-    switch (operation) {
-    case AutomationOpcode::less: return left < right;
-    case AutomationOpcode::less_equal: return left <= right;
-    case AutomationOpcode::greater: return left > right;
-    case AutomationOpcode::greater_equal: return left >= right;
-    default: return std::nullopt;
-    }
-  };
-  const auto finish = [&](const auto left, const auto right) -> AutomationOpResult {
-    const auto compared = compare(left, right);
-    if (!compared.has_value()) {
-      return AutomationError{"$runtime", "unsupported expression operation"};
-    }
-    result = AutomationValue(*compared);
-    return result;
-  };
-  const auto *left_integer = std::get_if<std::int64_t>(&arguments[0].storage);
-  const auto *right_integer = std::get_if<std::int64_t>(&arguments[1].storage);
-  if (left_integer != nullptr && right_integer != nullptr)
-    return finish(*left_integer, *right_integer);
-  const auto left = number(arguments[0]);
-  const auto right = number(arguments[1]);
-  if (!left || !right) {
+  const auto order = compare_numbers(arguments[0], arguments[1]);
+  if (!order) {
     return AutomationError{"$runtime", std::string(self.name) + " requires numeric arguments"};
   }
-  return finish(*left, *right);
+  switch (self.opcode) {
+  case AutomationOpcode::less: return AutomationValue(*order < 0);
+  case AutomationOpcode::less_equal: return AutomationValue(*order <= 0);
+  case AutomationOpcode::greater: return AutomationValue(*order > 0);
+  case AutomationOpcode::greater_equal: return AutomationValue(*order >= 0);
+  default:
+    return AutomationError{"$runtime", "unsupported expression operation"};
+  }
 }
 
 AutomationOpResult eval_arithmetic(const AutomationOpSpec &self, const Args arguments) {

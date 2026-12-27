@@ -24,6 +24,7 @@ public:
                  layerc::core::CaptureQuality quality) override;
   void set_excluded_screen_rects(
       std::span<const RECT> rectangles) override;
+  void retry() override;
   [[nodiscard]] VisualCaptureSnapshot snapshot() const override;
   [[nodiscard]] VisualCaptureHostStatus status() const override;
   [[nodiscard]] layerc::core::VisualRuntime runtime() const noexcept override {
@@ -53,6 +54,7 @@ private:
   std::uint64_t exclusion_revision_{};
   std::vector<VisualEvaluationRequest> requests_;
   std::uint64_t request_revision_{};
+  bool retry_requested_{};
   VisualCaptureSnapshot latest_;
 };
 

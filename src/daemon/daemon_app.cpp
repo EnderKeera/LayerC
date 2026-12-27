@@ -69,7 +69,7 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
   add_tray_icon();
   session_coordinator_.reload_profiles();
   overlay_runtime_.start();
-  SetTimer(window_, game_scan_timer, 1000, nullptr);
+  scan_timer_.start(window_, layerc::core::MonotonicClock::now());
   live_edit_host_.poll();
 
   bool running = true;
@@ -99,8 +99,12 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
       interval = layerc::core::Milliseconds{500};
     else if (wait_handle_count == 0)
       interval = layerc::core::Milliseconds{1'000};
-    const auto wait =
-        maintenance.wait_for(layerc::core::MonotonicClock::now(), interval);
+    const auto before = layerc::core::MonotonicClock::now();
+    auto wait = maintenance.wait_for(before, interval);
+    for (const auto refused : {scan_timer_.fallback_wait(before),
+                               input_runtime_.poll_timer().fallback_wait(before)})
+      if (refused && (!wait || *refused < *wait))
+        wait = refused;
     const DWORD timeout =
         wait ? static_cast<DWORD>(wait->count()) : INFINITE;
     const DWORD result = MsgWaitForMultipleObjectsEx(
@@ -113,10 +117,9 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
     }
     // Watchdog and lease checks run on their deadline after any wake-up, so
     // continuous input, timers, or snapshots cannot starve them.
-    if (maintenance.take_due(layerc::core::MonotonicClock::now())) {
-      visual_capture_runtime_.maintain();
-      live_edit_host_.poll();
-    }
+    if (maintenance.take_due(layerc::core::MonotonicClock::now()))
+      run_maintenance();
+    run_refused_timers();
     if (result == WAIT_TIMEOUT)
       continue;
     if (result >= WAIT_OBJECT_0 && result < WAIT_OBJECT_0 + live_handle_count) {
@@ -160,6 +163,36 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
   return exit_code;
 }
 
+
+void DaemonApp::run_maintenance() {
+  // Work done here must not be able to start itself again through a message.
+  if (maintaining_ || shutting_down_)
+    return;
+  maintaining_ = true;
+  visual_capture_runtime_.maintain();
+  live_edit_host_.poll();
+  maintaining_ = false;
+}
+
+void DaemonApp::run_refused_timers() {
+  if (shutting_down_)
+    return;
+  const auto now = layerc::core::MonotonicClock::now();
+  if (scan_timer_.take_fallback(now))
+    scan_games();
+  if (input_runtime_.poll_timer().take_fallback(now))
+    input_runtime_.poll_input_devices();
+}
+
+void DaemonApp::scan_games() {
+  companion_host_.publish_snapshot(layerc::core::MonotonicClock::now());
+  ensure_tray_icon();
+  input_runtime_.maintain();
+  const bool profiles_reloaded = reload_profiles_if_requested();
+  const bool settings_reloaded = reload_settings_if_requested();
+  if (!profiles_reloaded && !settings_reloaded)
+    session_coordinator_.refresh_game_windows();
+}
 
 bool DaemonApp::create_message_window(const HINSTANCE instance) {
   WNDCLASSW definition{};
@@ -227,8 +260,13 @@ void DaemonApp::show_tray_menu() {
   POINT cursor{};
   GetCursorPos(&cursor);
   SetForegroundWindow(window_);
-  TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_LEFTALIGN,
-                 cursor.x, cursor.y, 0, window_, nullptr);
+  {
+    const ModalMaintenance maintenance(window_, modal_maintenance_timer);
+    menu_open_ = true;
+    TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_LEFTALIGN,
+                   cursor.x, cursor.y, 0, window_, nullptr);
+    menu_open_ = false;
+  }
   DestroyMenu(menu);
 }
 
@@ -283,13 +321,13 @@ LRESULT DaemonApp::dispatch_message(const HWND window, const UINT message,
     return 0;
   case WM_TIMER:
     if (wparam == game_scan_timer) {
-      companion_host_.publish_snapshot(layerc::core::MonotonicClock::now());
-      ensure_tray_icon();
-      const bool profiles_reloaded = reload_profiles_if_requested();
-      const bool settings_reloaded = reload_settings_if_requested();
-      if (!profiles_reloaded && !settings_reloaded) {
-        session_coordinator_.refresh_game_windows();
-      }
+      scan_games();
+      // Covers the menu's own timer if Windows refused it.
+      if (menu_open_)
+        run_maintenance();
+    } else if (wparam == modal_maintenance_timer) {
+      run_maintenance();
+      run_refused_timers();
     } else if (wparam == input_poll_timer) {
       input_runtime_.poll_input_devices();
     } else if (wparam == overlay_render_timer) {
@@ -326,7 +364,7 @@ LRESULT DaemonApp::dispatch_message(const HWND window, const UINT message,
     }
     return 0;
   case WM_DESTROY:
-    KillTimer(window, game_scan_timer);
+    scan_timer_.stop();
     stop_runtime_services();
     PostQuitMessage(0);
     return 0;

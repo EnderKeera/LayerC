@@ -5,11 +5,14 @@
 #include "layerc/runtime/daemon_kernel.hpp"
 
 #if defined(_WIN32)
+#include "capture_backend.hpp"
 #include "layerc/capture/window_capture.hpp"
 #endif
 
+#include <chrono>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <span>
 #include <string_view>
 #include <type_traits>
@@ -405,10 +408,128 @@ void wgc_zero_size_target_has_complete_diagnostic() {
 }
 #endif
 
+#if defined(_WIN32)
+namespace {
+
+struct ScriptedCapture {
+  bool healthy{};
+  bool lose_access{};
+  int starts{};
+};
+
+class ScriptedBackend final : public layerc::capture::CaptureBackend {
+public:
+  ScriptedBackend(ScriptedCapture &script,
+                  const layerc::core::CaptureBackendKind kind)
+      : script_(script), slot_(kind), kind_(kind) {}
+  bool start() override {
+    ++script_.starts;
+    if (!script_.healthy)
+      slot_.set_error("scripted failure");
+    slot_.set_started(script_.healthy);
+    return script_.healthy;
+  }
+  void stop() override { slot_.set_started(false); }
+  layerc::capture::CapturePollResult
+  poll(const layerc::core::TimePoint now, bool) override {
+    if (script_.lose_access)
+      return {.availability = layerc::core::CaptureAvailability::starting,
+              .backend = kind_,
+              .diagnostic = "scripted access loss",
+              .frame = {},
+              .recovery = layerc::capture::CaptureRecovery::restart_backend};
+    auto frame = std::make_shared<layerc::capture::CaptureFrame>();
+    frame->width = frame->height = 1;
+    frame->captured_at = now;
+    frame->pixels.resize(1);
+    slot_.publish(std::move(frame));
+    return slot_.current();
+  }
+  void set_excluded_screen_rects(std::span<const RECT>) override {}
+  void set_quality(layerc::core::CaptureQuality) override {}
+  layerc::core::CaptureBackendKind kind() const noexcept override { return kind_; }
+  std::string gpu_description() const override { return {}; }
+  std::string last_error() const override { return slot_.last_error(); }
+
+private:
+  ScriptedCapture &script_;
+  layerc::capture::BackendFrameSlot slot_;
+  layerc::core::CaptureBackendKind kind_;
+};
+
+} // namespace
+
+void lost_capture_recovers_with_bounded_retries() {
+  using namespace std::chrono_literals;
+  using layerc::core::CaptureAvailability;
+  using layerc::test::expect;
+  ScriptedCapture script;
+  const HWND window = GetDesktopWindow();
+  layerc::capture::WindowCaptureSession session(
+      window, {.allow_desktop_duplication = false},
+      [&](const layerc::core::CaptureBackendKind kind, HWND) {
+        return std::make_unique<ScriptedBackend>(script, kind);
+      });
+  auto now = layerc::core::TimePoint{} + 1h;
+  const auto availability = [&] {
+    return session.poll(now, true).result.availability;
+  };
+  // Samples like the worker does until the duration has passed.
+  const auto sample_for = [&](const std::chrono::milliseconds duration) {
+    for (const auto end = now + duration; now < end; now += 100ms)
+      (void)session.poll(now, true);
+  };
+
+  expect(!session.start() && script.starts == 1, "the first start fails");
+  sample_for(60s);
+  expect(script.starts >= 6 && script.starts <= 9,
+         "a failing capture is retried with a growing delay, not every sample");
+  sample_for(120s);
+  expect(script.starts <= 13, "the longest delay keeps retrying without a storm");
+
+  script.healthy = true;
+  sample_for(31s);
+  expect(availability() == CaptureAvailability::available,
+         "failed initialization recovers on the same window");
+
+  script.healthy = false;
+  script.lose_access = true;
+  auto before = script.starts;
+  expect(availability() == CaptureAvailability::unavailable &&
+             script.starts == before + 1,
+         "a failed restart leaves the capture unavailable");
+  script.healthy = true;
+  script.lose_access = false;
+  sample_for(1s);
+  expect(availability() == CaptureAvailability::available,
+         "a failed restart recovers after the short first delay");
+
+  script.healthy = false;
+  script.lose_access = true;
+  sample_for(20s);
+  script.healthy = true;
+  script.lose_access = false;
+  before = script.starts;
+  session.retry_now();
+  expect(availability() == CaptureAvailability::available &&
+             script.starts == before + 1,
+         "a manual retry does not wait for the next automatic one");
+
+  session.stop();
+  before = script.starts;
+  session.retry_now();
+  sample_for(60s);
+  expect(script.starts == before && availability() == CaptureAvailability::unavailable,
+         "a stopped session is never restarted");
+}
+#endif
+
 int main() {
   return layerc::test::run({
       {"capture_math_contracts", capture_math_contracts},
 #if defined(_WIN32)
+      {"lost_capture_recovers_with_bounded_retries",
+       lost_capture_recovers_with_bounded_retries},
       {"wgc_refusal_releases_before_runtime_teardown",
        wgc_refusal_releases_before_runtime_teardown},
       {"wgc_zero_size_target_has_complete_diagnostic",

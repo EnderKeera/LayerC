@@ -12,7 +12,9 @@ public:
              const layerc::runtime::WindowId window,
              const layerc::core::CaptureQuality quality)
       : session_(display, window, quality) {}
-  bool start() override { return session_.start(); }
+  // Every window change reconciles running captures too. Those keep their
+  // frame, Damage object and read limit.
+  bool start() override { return session_.refresh_surface(); }
   void stop() noexcept override { session_.stop(); }
   void set_quality(layerc::core::CaptureQuality quality) noexcept override {
     session_.set_quality(quality);

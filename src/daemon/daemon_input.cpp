@@ -2,12 +2,15 @@
 
 #include "layerc/core/hid.hpp"
 #include "layerc/platform/text.hpp"
+#include "layerc/platform/win32_error.hpp"
 #include "layerc/platform/xinput_controls.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace layerc::daemon {
@@ -16,24 +19,58 @@ namespace layerc::daemon {
 // WM_INPUT for every movement, so it is registered only while something can
 // consume mouse input.
 void InputRuntime::set_raw_input(const bool keyboard, const bool mouse) noexcept {
-  const auto apply = [this](const USHORT usage, const bool wanted,
-                            bool &registered) {
-    if (wanted == registered)
+  raw_keyboard_.wanted = keyboard;
+  raw_mouse_.wanted = mouse;
+  apply(raw_keyboard_);
+  apply(raw_mouse_);
+}
+
+// A refused change keeps the old ownership, so the next reconcile or scan
+// pass asks again without touching the other device.
+void InputRuntime::apply(RawInputUsage &usage) noexcept {
+  usage.error = ERROR_SUCCESS;
+  if (usage.wanted == usage.registered)
+    return;
+  const RAWINPUTDEVICE device{
+      .usUsagePage = 0x01,
+      .usUsage = usage.usage,
+      .dwFlags = static_cast<DWORD>(
+          usage.wanted ? RIDEV_INPUTSINK | RIDEV_DEVNOTIFY : RIDEV_REMOVE),
+      .hwndTarget = usage.wanted ? window_ : nullptr};
+  if (platform_.register_raw_input(&device, 1, sizeof(device)) != FALSE) {
+    usage.registered = usage.wanted;
+    return;
+  }
+  const DWORD error = GetLastError();
+  usage.error = error != ERROR_SUCCESS ? error : ERROR_GEN_FAILURE;
+}
+
+void InputRuntime::maintain() noexcept {
+  for (auto *usage : {&raw_keyboard_, &raw_mouse_})
+    if (usage->registered != usage->wanted)
+      apply(*usage);
+}
+
+std::string InputRuntime::fault() const {
+  std::string result;
+  const auto append = [&](const std::string_view what, const DWORD error) {
+    if (error == ERROR_SUCCESS)
       return;
-    const RAWINPUTDEVICE device{
-        .usUsagePage = 0x01,
-        .usUsage = usage,
-        .dwFlags = static_cast<DWORD>(
-            wanted ? RIDEV_INPUTSINK | RIDEV_DEVNOTIFY : RIDEV_REMOVE),
-        .hwndTarget = wanted ? window_ : nullptr};
-    // Removal is best effort; a failed registration retries on the next
-    // reconcile.
-    if (RegisterRawInputDevices(&device, 1, sizeof(device)) != FALSE ||
-        !wanted)
-      registered = wanted;
+    if (!result.empty())
+      result += "; ";
+    result += what;
+    result += ": ";
+    result += layerc::platform::wide_to_utf8(
+        layerc::platform::windows_error_text(error));
   };
-  apply(0x06, keyboard, raw_keyboard_registered);
-  apply(0x02, mouse, raw_mouse_registered);
+  append(raw_keyboard_.wanted ? "keyboard Raw Input could not start"
+                              : "keyboard Raw Input could not stop",
+         raw_keyboard_.error);
+  append(raw_mouse_.wanted ? "mouse Raw Input could not start"
+                           : "mouse Raw Input could not stop",
+         raw_mouse_.error);
+  append("input polling timer could not start", poll_timer_.error());
+  return result;
 }
 
 layerc::runtime::ServiceReconcileResult
@@ -70,23 +107,22 @@ InputRuntime::reconcile(const layerc::runtime::CapabilityDemand &) {
       std::ranges::any_of(sessions_.active_inputs, [](const Session *session) {
         return session != nullptr && session->requires_input_polling();
       });
-  if (needs_polling && !timer_running) {
-    SetTimer(window_, input_poll_timer, 16, nullptr);
-    timer_running = true;
-  } else if (!needs_polling && timer_running) {
-    KillTimer(window_, input_poll_timer);
-    timer_running = false;
+  if (needs_polling) {
+    poll_timer_.start(window_, layerc::core::MonotonicClock::now());
+  } else if (poll_timer_.wanted()) {
+    poll_timer_.stop();
     reset_controllers();
     for (auto &session : sessions_.sessions)
       session->clear_input_state();
   }
+  // Degraded, not failed: a failure would take the working devices down too.
+  if (auto reason = fault(); !reason.empty())
+    return layerc::runtime::ServiceReconcileResult::degraded(std::move(reason));
   return {};
 }
 
 void InputRuntime::quiesce() noexcept {
-  if (timer_running && window_ != nullptr)
-    KillTimer(window_, input_poll_timer);
-  timer_running = false;
+  poll_timer_.stop();
   set_raw_input(false, false);
   reset_controllers();
   sessions_.input_foreground = nullptr;
@@ -96,7 +132,7 @@ void InputRuntime::quiesce() noexcept {
 
 layerc::runtime::RuntimeResourceStats
 InputRuntime::resources() const noexcept {
-  return {.timers = timer_running ? 1U : 0U};
+  return {.timers = poll_timer_.running() ? 1U : 0U};
 }
 
 void InputRuntime::handle_raw_input(const HRAWINPUT handle) {

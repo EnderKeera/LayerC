@@ -248,6 +248,11 @@ bool IsolatedProtocolClient::apply_exclusions(
   return true;
 }
 
+void IsolatedProtocolClient::resend_configuration() {
+  const std::scoped_lock lock(mutex_);
+  ++configuration_revision_;
+}
+
 void IsolatedProtocolClient::clear_snapshot() {
   const std::scoped_lock lock(mutex_);
   latest_ = {};
@@ -429,8 +434,11 @@ void IsolatedVisualWorker::maintain() {
 }
 
 void IsolatedVisualWorker::retry() {
-  if (!quarantined_.load(std::memory_order_acquire))
+  if (!quarantined_.load(std::memory_order_acquire)) {
+    client_.resend_configuration();
+    wake_.notify_all();
     return;
+  }
   if (thread_.joinable())
     thread_.join();
   fault_count_.store(0, std::memory_order_release);

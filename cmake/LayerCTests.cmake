@@ -657,6 +657,7 @@ endif()
 layerc_add_test(layerc_capture_tests
     SOURCES tests/capture_math_tests.cpp
     LINK ${layerc_capture_test_link} layerc_runtime TIMEOUT 30)
+target_include_directories(layerc_capture_tests PRIVATE src/capture)
 
 if(WIN32)
     if(LAYERC_ENABLE_INTERACTIVE_CAPTURE_TESTS)

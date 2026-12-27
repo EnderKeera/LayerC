@@ -41,6 +41,9 @@ private:
   void ensure_tray_icon();
   void remove_tray_icon();
   void show_tray_menu();
+  void run_maintenance();
+  void run_refused_timers();
+  void scan_games();
   void launch_editor();
   [[nodiscard]] bool reload_profiles_if_requested();
   [[nodiscard]] bool reload_settings_if_requested();
@@ -85,6 +88,10 @@ private:
                                session_coordinator_, window_};
   layerc::platform::OwnedHandle reload_event_;
   layerc::platform::OwnedHandle settings_reload_event_;
+  // Store and settings changes and new game windows are found by this scan.
+  WindowTimer scan_timer_{game_scan_timer, layerc::core::Milliseconds{1000}};
+  bool menu_open_{};
+  bool maintaining_{};
   bool shutting_down_{};
   std::optional<ULONGLONG> tray_activated_; // GetTickCount64 of the last one that counted
   layerc::runtime::DaemonKernel runtime_kernel_;

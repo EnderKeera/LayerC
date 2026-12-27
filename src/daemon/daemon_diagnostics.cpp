@@ -2,6 +2,7 @@
 #include "capture_diagnostics.hpp"
 
 #include "layerc/platform/text.hpp"
+#include "layerc/platform/win32_error.hpp"
 #include "layerc/platform/win32_handle.hpp"
 #include "layerc/core/panel_presentation.hpp"
 #include "layerc/runtime/diagnostics.hpp"
@@ -70,6 +71,11 @@ std::string DaemonApp::runtime_diagnostics_json() const {
   };
   const auto services = runtime_kernel_.services().all_stats();
   diagnostics.services.assign(services.begin(), services.end());
+  // The owner knows its current state: a refused timer or registration can
+  // recover between reconciles, or outlast the last consumer.
+  diagnostics.services[static_cast<std::size_t>(
+                           layerc::runtime::Capability::input)]
+      .last_error = input_runtime_.fault();
   diagnostics.gamebar = {
       .connected = companion_host_.connected(),
       .last_error =
@@ -80,6 +86,14 @@ std::string DaemonApp::runtime_diagnostics_json() const {
       .visual_recognition = visual_capture_runtime_.recognition_enabled(),
       .last_error = session_coordinator_.settings_error(),
   };
+  if (scan_timer_.error() != ERROR_SUCCESS) {
+    auto &error = diagnostics.settings.last_error;
+    if (!error.empty())
+      error += "; ";
+    error += "store scan timer could not start: " +
+             layerc::platform::wide_to_utf8(
+                 layerc::platform::windows_error_text(scan_timer_.error()));
+  }
   diagnostics.aggregate_resources =
       runtime_kernel_.services().aggregate_resources();
 

@@ -145,6 +145,7 @@ int worker_main(const std::wstring &pipe_name, const std::string &nonce,
       worker->configure(configuration->requests,
                         configuration->capture_quality);
       worker->set_excluded_screen_rects(configuration->exclusions);
+      worker->retry();
       worker->start();
     }
     last_configuration_sequence = configuration->sequence;
