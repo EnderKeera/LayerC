@@ -1,4 +1,4 @@
-# LayerC 2.8.0-preview.1
+# LayerC 2.8.0-preview.2
 
 This is a preview release. It replaces the Windows editor with a new one, built
 from the same code as the Linux editor. 2.7.2 remains the latest stable version.
@@ -14,6 +14,14 @@ C++ runtime files the programs need, so you do not have to install them.
 To go back, exit LayerD and LayerE and start 2.7.2 again. On the same PC it opens
 your existing profiles, so you do not need to export them. Back up
 `%LOCALAPPDATA%\LayerC\profiles` first; see "New in profiles" below.
+
+## Fixed since preview.1
+
+- **Profile storage and automation state:** Finished profile transactions are retired before cleanup so recovery never replays them, Windows writers lock a file in the store instead of a session-local mutex, automation state is tied to its owning profile ID and cleared when a profile is deleted and recreated, profile deletion runs as one transaction with a complete Recycle Bin copy, pack exports take one locked snapshot and validate before writing, and held `.stage` files remain tracked until recovery can remove them.
+- **Launcher and uninstall:** Self-updates no longer park or overwrite the installed `layerc.exe` (launches hand over to the active build's launcher, keeping a working entry point across interruptions). Uninstall reports each step accurately, keeps the program registered if anything remains, holds the installation mutex while moving the program folder, avoids blocking on missing-helper error dialogs, and retires the helper folder. Windows package builds now always run the disposable-key signing suite.
+- **Daemon, capture, and input recovery:** Refused Raw Input changes and window timers are reported, retried, and bounded in the daemon loop. Open tray menus keep lease and helper checks running. Failed capture starts/restarts retry with bounded backoff, Diagnostics offers **Retry visual**, and Calibration refuses to open without its preview timer.
+- **Editor accuracy and menus:** LayerE distinguishes an absent LayerD from one that is starting, failed to start, or rejected reload, announces unapplied saves and repeat failures after recovery, and only selects the pressed popup row while it remains under the pointer (so scrolling cannot activate another row).
+- **MinGW profile paths:** Profile keys drop the Windows `\\?\` prefix so MinGW builds open newly saved profiles with their automation right away.
 
 ## New Windows editor
 
