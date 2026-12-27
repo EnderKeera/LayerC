@@ -442,16 +442,8 @@ OperationOutcome EditorSession::reload_report(
     const RowOrder order) {
   rescan(order);
   const auto reload = request_daemon_reload(committed);
-  if (reload.state == ReloadState::acknowledged)
-    return {StatusKind::success, true,
-            done + " LayerD acknowledged the reload request."};
-  if (reload.state == ReloadState::signalled)
-    return {StatusKind::success, true, done + " LayerD was asked to reload."};
-  if (reload.state == ReloadState::daemon_unavailable)
-    return {StatusKind::success, true,
-            done + " LayerD is not running; it will load the change when it starts."};
-  return {StatusKind::warning, true,
-          done + " LayerD's reload could not be confirmed: " + reload.error};
+  auto [kind, text] = change_report(done, reload);
+  return {kind, true, std::move(text)};
 }
 
 OperationOutcome EditorSession::set_enabled(const std::size_t row, const bool enabled,

@@ -273,8 +273,9 @@ private:
   static void announce_steady_timer_fault(void *data);
   bool timer_fault_reported_{};
   unsigned timer_fault_announcements_{}; // spoken timer faults, for tests
-  // The last message spoken, so a repeating failure is said once.
-  std::string last_announced_;
+  StatusAnnouncer status_announcer_;
+  unsigned status_announcements_{}; // spoken status messages, for tests
+  bool fields_refused_{}; // the last field check failed
   int binding_index_{-1};
   Fl_Widget *last_field_{};
   bool main_pending_{};

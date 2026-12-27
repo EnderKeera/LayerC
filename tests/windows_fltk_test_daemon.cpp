@@ -22,13 +22,14 @@ std::vector<std::filesystem::path> &recycled_files() {
   return files;
 }
 
-void push_editor_test_daemon(const std::filesystem::path &identity) {
+void push_editor_test_daemon(const std::filesystem::path &identity,
+                             std::function<bool()> start) {
   editor::set_recycle_files_for_testing(stand_in_recycle);
   recycled_files().clear();
   hubs.push_back(std::make_unique<editor::DaemonHub>(editor::DaemonHubEnvironment{
       .pipe_name = L"\\\\.\\pipe\\" + identity.native(),
       .expected_server_process_id = GetCurrentProcessId(),
-      .start_daemon = {},
+      .start_daemon = std::move(start),
       .signal_reload = {},
   }));
 }

@@ -11,8 +11,12 @@
 #include <FL/Fl_Output.H>
 #include <FL/Fl_Multiline_Output.H>
 #include <FL/Fl_Window.H>
+#include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
+#include <string>
+#include <system_error>
 namespace {
 namespace editor = layerc::editor;
 namespace core = layerc::core;
@@ -45,6 +49,42 @@ public:
   std::filesystem::path path;
 private:
   layerc::test::EditorTestEnvironment temp_;
+};
+// Saves reach the disk while LayerD cannot be told to load them. Construct it
+// after the fixture and before the editor.
+class UnappliedSaves {
+public:
+#ifdef _WIN32
+  UnappliedSaves() {
+    layerc::test::push_editor_test_daemon(
+        "layerc-autosave-start-" + std::to_string(GetCurrentProcessId()),
+        [this] { return !fails_.load(); });
+  }
+  ~UnappliedSaves() { layerc::test::pop_editor_test_daemon(); }
+  void fail(const bool on) { fails_ = on; }
+
+private:
+  std::atomic<bool> fails_{};
+#else
+  // A socket path that loops cannot be inspected, so LayerD is not known absent.
+  UnappliedSaves()
+      : socket_(std::filesystem::path(std::getenv("XDG_RUNTIME_DIR")) / "layerc/control.sock") {
+    std::filesystem::create_directories(socket_.parent_path());
+    std::filesystem::permissions(socket_.parent_path(), std::filesystem::perms::owner_all);
+  }
+  ~UnappliedSaves() { fail(false); }
+  void fail(const bool on) {
+    std::error_code ignored;
+    std::filesystem::remove(socket_, ignored);
+    if (on) std::filesystem::create_symlink(socket_.filename(), socket_, ignored);
+  }
+
+private:
+  std::filesystem::path socket_;
+#endif
+public:
+  UnappliedSaves(const UnappliedSaves &) = delete;
+  UnappliedSaves &operator=(const UnappliedSaves &) = delete;
 };
 void wait(double seconds) {
   const auto until = core::MonotonicClock::now() + std::chrono::duration_cast<core::MonotonicClock::duration>(
@@ -115,6 +155,66 @@ void write_failure_then_recovery() {
   name(app, "Write recovered"); wait(.55);
   expect(disk_name(fixture.path) == "Write recovered" && !app.session.has_unsaved_changes(), "next edit retries after fault removal");
   editor::EditorAppTestAccess::window(app).hide();
+}
+void save_failures_are_spoken_once_until_recovery() {
+  using Access = editor::EditorAppTestAccess;
+  Fixture fixture; fixture.store(); editor::EditorApp app; show(app);
+  const auto blocked = platform::recovery_backup_path(fixture.path);
+  const auto block = [&] {
+    std::filesystem::remove(blocked);
+    std::filesystem::create_directory(blocked);
+  };
+  const auto before = Access::status_announcements(app);
+  const auto spoken = [&] { return Access::status_announcements(app) - before; };
+  block();
+  name(app, "Blocked"); wait(.55);
+  expect(Access::status_kind(app) == editor::StatusKind::failure && spoken() == 1,
+         "a failed autosave is spoken");
+  name(app, "Still blocked"); wait(.55);
+  expect(Access::status_kind(app) == editor::StatusKind::failure && spoken() == 1,
+         "the same failure is not spoken again while it lasts");
+  std::filesystem::remove(blocked);
+  name(app, "Recovered"); wait(.55);
+  expect(disk_name(fixture.path) == "Recovered" && spoken() == 1, "a healthy autosave stays silent");
+  block();
+  name(app, "Blocked again"); wait(.55);
+  expect(Access::status_kind(app) == editor::StatusKind::failure && spoken() == 2,
+         "the same failure is spoken again after a silent recovery");
+  std::filesystem::remove(blocked);
+  name(app, "Writable"); wait(.55);
+
+  const auto accepted = spoken();
+  name(app, ""); name(app, "");
+  expect(spoken() == accepted + 1, "an invalid field is spoken once while it stays invalid");
+  name(app, "Valid"); name(app, "");
+  expect(spoken() == accepted + 2, "a field that becomes invalid again is spoken again");
+  name(app, "Valid again"); wait(.55);
+  Access::window(app).hide();
+}
+void autosave_speaks_a_change_layerd_did_not_load() {
+  using Access = editor::EditorAppTestAccess;
+  Fixture fixture; fixture.store(); UnappliedSaves layerd; editor::EditorApp app; show(app);
+  const auto before = Access::status_announcements(app);
+  const auto spoken = [&] { return Access::status_announcements(app) - before; };
+  layerd.fail(true);
+  name(app, "Unapplied"); wait(.55);
+  const std::string text = Access::status(app)->value();
+  expect(disk_name(fixture.path) == "Unapplied" && !app.session.has_unsaved_changes() &&
+             Access::status_kind(app) == editor::StatusKind::warning && text.starts_with("Autosaved"),
+         "the autosave is kept and warns about LayerD: " + text);
+  expect(spoken() == 1, "a saved change LayerD did not load is spoken");
+  name(app, "Still unapplied"); wait(.55);
+  expect(disk_name(fixture.path) == "Still unapplied" && spoken() == 1,
+         "the same warning is not spoken again while it lasts");
+  layerd.fail(false);
+  name(app, "Applied"); wait(.55);
+  expect(Access::status_kind(app) == editor::StatusKind::success && spoken() == 1,
+         "a healthy autosave stays silent");
+  layerd.fail(true);
+  name(app, "Unapplied again"); wait(.55);
+  expect(Access::status_kind(app) == editor::StatusKind::warning && spoken() == 2,
+         "the warning is spoken again after a silent recovery");
+  Access::window(app).hide();
 }
 void upgrade_never_prompts_automatically() {
   Fixture fixture; fixture.store(true); editor::EditorApp app; show(app);
@@ -260,6 +360,8 @@ LAYERC_TEST_MAIN(LAYERC_WINDOWS_RECOVERY_CASES
                  LAYERC_TEST_CASE(draft_first_save_then_autosave),
                  LAYERC_TEST_CASE(invalid_buffer_then_recovery),
                  LAYERC_TEST_CASE(write_failure_then_recovery),
+                 LAYERC_TEST_CASE(save_failures_are_spoken_once_until_recovery),
+                 LAYERC_TEST_CASE(autosave_speaks_a_change_layerd_did_not_load),
                  LAYERC_TEST_CASE(upgrade_never_prompts_automatically),
                  LAYERC_TEST_CASE(autosave_items_upgrade_reason),
                  LAYERC_TEST_CASE(modal_suspends_commit_and_close_flushes),

@@ -21,6 +21,16 @@ void lazy_worker_and_absent_status() {
                        "shutdown joins the lazily started worker");
 }
 
+// What the editor says about a save, or about another change on disk.
+bool editor_reports(const editor::ReloadResult &result, const editor::StatusKind kind,
+                    const std::string_view part) {
+  const auto save = editor::save_report_text({}, result, editor::SaveMode::autosave);
+  const auto change = editor::change_report("Deleted.", result);
+  return editor::save_report_kind({}, result, editor::SaveMode::autosave) == kind &&
+         change.first == kind && save.starts_with("Autosaved") &&
+         save.find(part) != std::string::npos && change.second.find(part) != std::string::npos;
+}
+
 void absent_reload_starts_once_without_claiming_success() {
   layerc::test::TempDirectory temporary("layerc-p2b1-absent");
   const auto profile = make_committed_profile(temporary);
@@ -30,9 +40,22 @@ void absent_reload_starts_once_without_claiming_success() {
   std::atomic<unsigned> signals{};
   editor::DaemonHub hub(make_environment(private_pipe_name(), starts, signals));
   const auto result = hub.reload(profile);
-  layerc::test::expect(result.state == editor::ReloadState::daemon_unavailable &&
-                           starts == 1 && signals == 0 && !result.error.empty(),
+  layerc::test::expect(result.state == editor::ReloadState::starting &&
+                           starts == 1 && signals == 0 && !result.error.empty() &&
+                           editor_reports(result, editor::StatusKind::success, "is starting"),
                        "an absent daemon is started once but reload remains unconfirmed");
+  auto environment = make_environment(private_pipe_name(), starts, signals);
+  environment.start_daemon = [&starts] {
+    ++starts;
+    return false;
+  };
+  editor::DaemonHub unstartable(std::move(environment));
+  const auto failed = unstartable.reload(profile);
+  layerc::test::expect(failed.state == editor::ReloadState::start_failed &&
+                           starts == 2 && signals == 0 && !failed.error.empty() &&
+                           editor_reports(failed, editor::StatusKind::warning,
+                                          "could not be started"),
+                       "a daemon that cannot be started is a warning, not an offline save");
 }
 
 void acknowledgement_confirms_committed_reload() {
@@ -127,8 +150,20 @@ void nullopt_reload_reports_signal_and_unavailable_results() {
   editor::DaemonHub unavailable(std::move(environment));
   const auto result = unavailable.reload(std::nullopt);
   layerc::test::expect(result.state == editor::ReloadState::daemon_unavailable &&
-                           failed_signals == 1,
-                       "a failed disk reload signal is reported unavailable");
+                           failed_signals == 1 && no_starts == 0 &&
+                           editor_reports(result, editor::StatusKind::success, "is not running"),
+                       "a failed disk reload signal without a live pipe finds LayerD absent");
+  FakeLayerD server(ReplyMode::acknowledge);
+  if (!layerc::test::expect(server.start(), "the private fake LayerD pipe is ready"))
+    return;
+  environment = make_environment(server.pipe_name(), no_starts, failed_signals);
+  environment.signal_reload = [] { return false; };
+  editor::DaemonHub undelivered(std::move(environment));
+  const auto failed = undelivered.reload(std::nullopt);
+  layerc::test::expect(failed.state == editor::ReloadState::failed && no_starts == 0 &&
+                           editor_reports(failed, editor::StatusKind::warning,
+                                          "could not be confirmed: LayerD's reload signal"),
+                       "a failed signal to a running LayerD warns instead of calling it absent");
 }
 
 void status_reply_is_parsed_and_windows_summary_is_neutral() {

@@ -5,10 +5,53 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 
 // The save report both platforms word identically: a disk commit and the
 // runtime reload that followed it are distinct outcomes.
 namespace layerc::editor {
+namespace {
+
+// The reason as the end of a sentence; some reasons are already sentences.
+std::string ending(const std::string &reason) {
+  if (reason.empty()) return ".";
+  return ": " + reason + (reason.ends_with('.') ? "" : ".");
+}
+
+} // namespace
+
+// LayerD loaded the change, was told to, or reads it when it starts. Anything
+// else leaves the change on disk without the running overlay showing it.
+StatusKind reload_kind(const ReloadResult &reload) noexcept {
+  return reload.state == ReloadState::failed || reload.state == ReloadState::start_failed
+             ? StatusKind::warning
+             : StatusKind::success;
+}
+
+std::pair<StatusKind, std::string> change_report(std::string done,
+                                                 const ReloadResult &reload) {
+  switch (reload.state) {
+  case ReloadState::acknowledged:
+    done += " LayerD acknowledged the reload request.";
+    break;
+  case ReloadState::signalled:
+    done += " LayerD was asked to reload.";
+    break;
+  case ReloadState::daemon_unavailable:
+    done += " LayerD is not running; it will load the change when it starts.";
+    break;
+  case ReloadState::starting:
+    done += " LayerD is starting and will load the change.";
+    break;
+  case ReloadState::start_failed:
+    done += " LayerD could not be started; start it to use the change.";
+    break;
+  case ReloadState::failed:
+    done += " LayerD's reload could not be confirmed" + ending(reload.error);
+    break;
+  }
+  return {reload_kind(reload), std::move(done)};
+}
 
 // Follows save_report_text's branches: a write LayerD loaded, or loads when it
 // starts, is a success; unconfirmed durability or reload and a paused autosave
@@ -31,8 +74,7 @@ StatusKind save_report_kind(const CommitOutcome &commit,
   case CommitResult::blocked_by_sidecar:
     return StatusKind::failure;
   }
-  return reload && reload->state == ReloadState::failed ? StatusKind::warning
-                                                        : StatusKind::success;
+  return reload ? reload_kind(*reload) : StatusKind::success;
 }
 
 std::string save_report_text(const CommitOutcome &commit,
@@ -72,12 +114,19 @@ std::string save_report_text(const CommitOutcome &commit,
   case ReloadState::daemon_unavailable:
     return autosave ? "Autosaved. LayerD is not running; the change applies when it starts."
                     : "Saved. LayerD is not running; the change applies when it starts.";
+  case ReloadState::starting:
+    return autosave ? "Autosaved. LayerD is starting and will load the change."
+                    : "Saved. LayerD is starting and will load the change.";
+  case ReloadState::start_failed:
+    return autosave
+               ? "Autosaved. LayerD could not be started; start it to use the change."
+               : "Saved. LayerD could not be started; start it to use the change.";
   case ReloadState::failed:
     break;
   }
   return (autosave ? "Autosaved; LayerD's reload could not be confirmed"
                    : "Saved; LayerD's reload could not be confirmed") +
-         (reload->error.empty() ? std::string(".") : ": " + reload->error + ".");
+         ending(reload->error);
 }
 
 } // namespace layerc::editor

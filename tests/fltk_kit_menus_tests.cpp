@@ -302,14 +302,16 @@ void menu_painter_contract(const int body, const kit::MenuInk &ink, const std::s
   }
 }
 
-void menu_move(Fl_Window &popup, const int x, const int y) {
+void menu_pointer(Fl_Window &popup, const int event, const int x, const int y) {
   const int old_x = Fl::e_x_root, old_y = Fl::e_y_root;
   Fl::e_x_root = popup.x() + x;
   Fl::e_y_root = popup.y() + y;
-  popup.handle(FL_MOVE);
+  popup.handle(event);
   Fl::e_x_root = old_x;
   Fl::e_y_root = old_y;
 }
+
+void menu_move(Fl_Window &popup, const int x, const int y) { menu_pointer(popup, FL_MOVE, x, y); }
 
 void menu_scroll(Fl_Window &popup, const int lines) {
   const int old = Fl::e_dy;
@@ -489,6 +491,79 @@ void popup_geometry(Fl_Window &document, const int body) {
     }
   }};
   probe.track([&] { editor::track_editor_popup(choice); });
+}
+
+// The wheel moves rows under a still pointer. A release chooses only the row
+// that is both selected and still there.
+void popup_press(Fl_Window &document, const int body) {
+  constexpr int initial = 3, pressed = 5, lines = 2;
+  int left{}, top{}, width{}, height{};
+  Fl::screen_work_area(left, top, width, height, document.x(), document.y());
+  const int count = height / (body == 12 ? 24 : 28) + 7;
+  const auto choose = [&](const std::function<void(Fl_Menu_ &, Fl_Window &, int, int)> &act) {
+    Fl_Group::current(&document);
+    editor::EditorChoice choice(180, 55, 168, kit::metric(Metric::combo_height));
+    Fl_Group::current(nullptr);
+    choice.textsize(static_cast<Fl_Fontsize>(body));
+    for (int i = 0; i < count; ++i) choice.add(("Entry " + std::to_string(i + 1)).c_str());
+    choice.value(initial);
+    const int click = Fl::event_is_click();
+    MenuProbe probe{document, [&](Fl_Menu_ &owner, Fl_Window &popup) {
+      menu_scroll(popup, -count);
+      const auto row = editor::popup_item_bounds(owner, pressed);
+      if (!expect(row.has_value(), "the pressed row is visible")) return;
+      const int x = popup.w() / 2;
+      const int y = row->y + row->height / 2 + document.y_root() - popup.y();
+      Fl::event_is_click(1);
+      menu_pointer(popup, FL_PUSH, x, y);
+      expect(editor::popup_current(owner, pressed), "a press selects its row");
+      act(owner, popup, x, y);
+    }};
+    probe.track([&] { editor::track_editor_popup(choice); });
+    Fl::event_is_click(click);
+    return choice.value();
+  };
+  const int pitch = body == 12 ? 24 : 28;
+  expect(choose([](Fl_Menu_ &, Fl_Window &popup, const int x, const int y) {
+           menu_pointer(popup, FL_RELEASE, x, y);
+         }) == pressed, "a press and release choose the row");
+  expect(choose([](Fl_Menu_ &owner, Fl_Window &popup, const int x, const int y) {
+           menu_scroll(popup, lines);
+           menu_pointer(popup, FL_RELEASE, x, y);
+           expect(editor::popup_owner() == &owner, "a release over a scrolled row keeps the menu open");
+         }) == initial, "a row the wheel moved away is not chosen");
+  expect(choose([](Fl_Menu_ &owner, Fl_Window &popup, const int x, const int y) {
+           menu_scroll(popup, lines);
+           menu_pointer(popup, FL_RELEASE, x, y);
+           menu_pointer(popup, FL_PUSH, x, y);
+           expect(editor::popup_current(owner, pressed + lines), "the next press selects the scrolled row");
+           menu_pointer(popup, FL_RELEASE, x, y);
+         }) == pressed + lines, "the next press chooses the row it shows");
+  expect(choose([](Fl_Menu_ &, Fl_Window &popup, const int x, const int y) {
+           menu_scroll(popup, lines);
+           menu_scroll(popup, -lines);
+           menu_pointer(popup, FL_RELEASE, x, y);
+         }) == pressed, "a row scrolled back under the pointer is chosen");
+  expect(choose([pitch](Fl_Menu_ &, Fl_Window &popup, const int x, const int y) {
+           Fl::event_is_click(0);
+           menu_pointer(popup, FL_DRAG, x, y + pitch);
+           menu_pointer(popup, FL_RELEASE, x, y + pitch);
+         }) == pressed + 1, "a drag chooses the row it ends on");
+  expect(choose([](Fl_Menu_ &owner, Fl_Window &popup, int, const int y) {
+           Fl::event_is_click(0);
+           menu_pointer(popup, FL_DRAG, -20, y);
+           menu_pointer(popup, FL_RELEASE, -20, y);
+           expect(editor::popup_owner() == &owner, "a drag that ends outside keeps the menu open");
+           menu_pointer(popup, FL_PUSH, -20, y);
+           expect(!editor::popup_owner(), "a press outside dismisses the menu");
+         }) == initial, "a drag outside and an outside press choose nothing");
+  expect(choose([](Fl_Menu_ &, Fl_Window &popup, int, int) {
+           menu_scroll(popup, lines);
+           const int key = Fl::e_keysym;
+           Fl::e_keysym = FL_Enter;
+           popup.handle(FL_KEYBOARD);
+           Fl::e_keysym = key;
+         }) == pressed, "Enter chooses the selected row wherever it scrolled");
 }
 
 void menu_mark_gutter(Fl_Window &document, editor::EditorMenuBar &bar, const int body) {
@@ -1240,6 +1315,7 @@ void fltk_kit_menus_contracts() {
     editor::apply_editor_appearance({}, window, nullptr, nullptr);
 #endif
     popup_geometry(window, body);
+    popup_press(window, body);
     menu_mark_gutter(window, *bar, body);
   }
 #ifdef _WIN32

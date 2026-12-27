@@ -41,6 +41,10 @@ struct EditorAppTestAccess {
     return app.timer_fault_announcements_;
   }
 
+  static unsigned status_announcements(const EditorApp &app) {
+    return app.status_announcements_;
+  }
+
   // Autosave timing seam.
   static EditorApp with_timer_scheduler(SteadyTimeout::Now now,
                                         SteadyTimeout::Scheduler scheduler) {

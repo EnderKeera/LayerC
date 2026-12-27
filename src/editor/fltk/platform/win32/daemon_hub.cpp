@@ -252,11 +252,28 @@ void handle_absent(const std::shared_ptr<DaemonHub::State> &state,
     finish(state, request, DaemonCommandResult{DaemonCommandState::daemon_unavailable, "LayerD is not running."});
     return;
   }
+  if (!environment.start_daemon) {
+    finish(state, request,
+           ReloadResult{ReloadState::daemon_unavailable, "LayerD is not running."});
+    return;
+  }
   const bool started = call_service(environment.start_daemon);
   finish(state, request,
-                ReloadResult{ReloadState::daemon_unavailable,
-                 started ? "LayerD is starting; the reload was not confirmed."
-                         : "LayerD is not running and could not be started."});
+         started ? ReloadResult{ReloadState::starting,
+                                "LayerD is starting; the reload was not confirmed."}
+                 : ReloadResult{ReloadState::start_failed,
+                                "LayerD is not running and could not be started."});
+}
+
+// An undelivered signal does not tell whether LayerD runs. Only a pipe name
+// that does not exist does.
+ReloadResult signal_disk_reload(const DaemonHubEnvironment &environment) {
+  if (call_service(environment.signal_reload)) return {ReloadState::signalled, {}};
+  if (!environment.pipe_name.empty() &&
+      WaitNamedPipeW(environment.pipe_name.c_str(), 1) == FALSE &&
+      GetLastError() == ERROR_FILE_NOT_FOUND)
+    return {ReloadState::daemon_unavailable, "LayerD is not running."};
+  return {ReloadState::failed, "LayerD's reload signal could not be delivered."};
 }
 
 void handle_replied_status(const std::shared_ptr<DaemonHub::State> &state,
@@ -603,11 +620,7 @@ void process_worker(const std::shared_ptr<DaemonHub::State> &state,
     }
 
     if (request->is<Request::Reload>() && !request->get<Request::Reload>().profile) {
-      const bool signalled = call_service(environment.signal_reload);
-      finish(state, request,
-                    signalled ? ReloadResult{ReloadState::signalled, {}}
-                              : ReloadResult{ReloadState::daemon_unavailable,
-                                             "LayerD's reload signal could not be delivered."});
+      finish(state, request, signal_disk_reload(environment));
       clear_active(state, request);
       active.reset();
       continue;

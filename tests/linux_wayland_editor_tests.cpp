@@ -336,6 +336,61 @@ void route_pointer(void *data) {
   Fl::handle(FL_UNFOCUS, probe.document);
 }
 
+struct ScrollProbe {
+  editor::EditorMenuBar *bar{};
+  Fl_Window *document{};
+  bool pressed{}, scrolled{}, kept_open{}, follows{};
+};
+
+// The wheel moves rows under a still pointer between a press and its release.
+void press_scroll_release(void *data) {
+  auto &probe = *static_cast<ScrollProbe *>(data);
+  auto &bar = *probe.bar;
+  auto *pane = open_pane(*probe.document);
+  const auto row = editor::popup_item_bounds(bar, 2);
+  if (!pane || !row) return cancel_menu(&bar);
+  Fl::e_x_root = probe.document->x_root() + row->x + row->width / 2;
+  Fl::e_y_root = probe.document->y_root() + row->y + row->height / 2;
+  Fl::event_is_click(1);
+  Fl::handle(FL_PUSH, pane);
+  probe.pressed = editor::popup_current(bar, 2);
+  Fl::e_dy = 3;
+  pane->handle(FL_MOUSEWHEEL);
+  Fl::e_dy = 0;
+  const auto under = editor::popup_item_bounds(bar, 5);
+  probe.scrolled = under && under->y == row->y;
+  Fl::handle(FL_RELEASE, pane);
+  probe.kept_open = editor::popup_owner() == &bar;
+  Fl::handle(FL_PUSH, pane);
+  probe.follows = editor::popup_current(bar, 5);
+  Fl::handle(FL_RELEASE, pane);
+  cancel_menu(&bar);
+}
+
+void scrolled_rows_are_not_chosen() {
+  Fl_Double_Window window(480, 320, "Menu host");
+  editor::EditorMenuBar bar(0, 0, 480, 28);
+  std::vector<int> picks;
+  const auto record = +[](Fl_Widget *menu, void *data) {
+    static_cast<std::vector<int> *>(data)->push_back(static_cast<Fl_Menu_ *>(menu)->value());
+  };
+  // Taller than any screen, so the pane scrolls.
+  for (int i = 1; i <= 200; ++i)
+    bar.add(("File/Entry " + std::to_string(i)).c_str(), 0, record, &picks);
+  window.end();
+  window.show();
+  settle(window);
+  ScrollProbe probe{&bar, &window};
+  {
+    const Timeout press(0.5, press_scroll_release, &probe);
+    const Timeout watchdog(5.0, cancel_menu, &bar);
+    editor::track_editor_popup(bar, 0);
+  }
+  expect(probe.pressed && probe.scrolled, "the wheel moves another row under the pressed pointer");
+  expect(probe.kept_open, "that release chooses nothing and keeps the menu open");
+  expect(probe.follows && picks == std::vector<int>{5}, "the next press chooses the row it shows");
+}
+
 void delete_menu(void *data) { delete static_cast<editor::EditorMenuBar *>(data); }
 
 void only_the_pane_picks_its_rows() {
@@ -602,6 +657,7 @@ int main(const int argc, char **argv) {
        LAYERC_TEST_CASE(open_menu_entries_are_found_at_their_position),
        LAYERC_TEST_CASE(menu_popups_map_on_the_compositor),
        LAYERC_TEST_CASE(only_the_pane_picks_its_rows),
+       LAYERC_TEST_CASE(scrolled_rows_are_not_chosen),
        LAYERC_TEST_CASE(submenus_open_beside_their_row),
        LAYERC_TEST_CASE(layere_is_one_accessible_native_application),
        LAYERC_TEST_CASE(layere_does_not_enter_the_preview_by_itself),

@@ -285,7 +285,9 @@ void save_mode_text_contracts() {
   const editor::ReloadResult acknowledged{editor::ReloadState::acknowledged, {}};
   const editor::ReloadResult unavailable{editor::ReloadState::daemon_unavailable, {}};
   const editor::ReloadResult failed_reload{editor::ReloadState::failed, {}};
-  const std::array<Case, 9> cases{{
+  const editor::ReloadResult starting{editor::ReloadState::starting, {}};
+  const editor::ReloadResult start_failed{editor::ReloadState::start_failed, {}};
+  const std::array<Case, 11> cases{{
       {"Saved.", "Autosaved.", saved, std::nullopt},
       {"Not saved: finish the invalid field first.",
        "Not autosaved: finish the invalid field first.", invalid, std::nullopt},
@@ -300,6 +302,11 @@ void save_mode_text_contracts() {
        unavailable},
       {"Saved; LayerD's reload could not be confirmed.",
        "Autosaved; LayerD's reload could not be confirmed.", saved, failed_reload},
+      {"Saved. LayerD is starting and will load the change.",
+       "Autosaved. LayerD is starting and will load the change.", saved, starting},
+      {"Saved. LayerD could not be started; start it to use the change.",
+       "Autosaved. LayerD could not be started; start it to use the change.", saved,
+       start_failed},
       {"Not saved. Profile write failed: profile store I/O failed.",
        "Not autosaved. Profile write failed: profile store I/O failed.", failed, std::nullopt},
       {"Save unconfirmed: the files may already be on disk, but their durability "

@@ -14,7 +14,9 @@ namespace layerc::test {
 enum class EditorTestScope { store, autosave, widget };
 
 #ifdef _WIN32
-void push_editor_test_daemon(const std::filesystem::path &identity);
+// `start` stands in for starting LayerD; without it LayerD is only absent.
+void push_editor_test_daemon(const std::filesystem::path &identity,
+                             std::function<bool()> start = {});
 void pop_editor_test_daemon() noexcept;
 // Everything deleted through the stand-in Recycle Bin, which removes the files.
 // It stays installed for the whole suite, so no test can reach the user's bin.

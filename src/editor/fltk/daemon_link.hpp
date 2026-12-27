@@ -77,7 +77,13 @@ enum class ReloadState {
   acknowledged,
   // Windows only: LayerD was signalled to reload from disk; no reply exists.
   signalled,
+  // LayerD is confirmed absent; it reads the store when it starts.
   daemon_unavailable,
+  // Windows only: LayerD was absent and is starting now.
+  starting,
+  // Windows only: LayerD was absent and could not be started.
+  start_failed,
+  // LayerD may be running with the old profiles; `error` says what went wrong.
   failed,
 };
 
@@ -119,6 +125,13 @@ void shutdown_daemon_link() noexcept;
 // Manual Save and background autosave phrase the same durable outcome
 // differently; the wording is derived from the mode, never rewritten.
 enum class SaveMode { manual, autosave };
+
+// Whether the running LayerD has, or will have, the change on disk.
+[[nodiscard]] StatusKind reload_kind(const ReloadResult &reload) noexcept;
+
+// What a change other than a save reports: `done` followed by the reload.
+[[nodiscard]] std::pair<StatusKind, std::string>
+change_report(std::string done, const ReloadResult &reload);
 
 // The StatusKind of the outcome save_report_text words, assigned here where
 // the commit and reload results are known.

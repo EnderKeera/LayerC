@@ -667,7 +667,9 @@ own D-Bus adaptor).
   reload, import, export) and every failure, autosave included, are
   announced as they appear in the status line: a UI Automation notification
   on Windows, an AT-SPI announcement on Linux. A successful autosave stays
-  silent, since it follows every edit.
+  silent, since it follows every edit; one whose reload LayerD did not take is a
+  warning and is announced. A failure that repeats is announced once, and again
+  after the editor has recovered from it, even if the recovery was silent.
 - **Order:** a screen reader walks the tab order ([Keyboard](#keyboard)), and
   no information exists only as color, position or a tooltip.
 

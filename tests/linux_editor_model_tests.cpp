@@ -938,20 +938,36 @@ void daemon_status_kind_contracts() {
 // (DesignSystem.md, Screen readers).
 void accessible_status_voice_contracts() {
   using layerc::editor::StatusVoice;
-  using layerc::editor::status_is_announced;
-  expect(!status_is_announced("", "", StatusVoice::announced) &&
-             !status_is_announced("Saved", "", StatusVoice::announced),
+  using layerc::editor::StatusAnnouncer;
+  using layerc::editor::StatusKind;
+  StatusAnnouncer voice;
+  const auto says = [&voice](const StatusKind kind, const std::string_view text,
+                             const StatusVoice how) { return voice.announces(kind, text, how); };
+  expect(!says(StatusKind::information, "", StatusVoice::announced),
          "an empty status line is never spoken");
-  expect(!status_is_announced("", "Saved", StatusVoice::silent) &&
-             !status_is_announced("Failed", "Failed", StatusVoice::silent),
+  expect(!says(StatusKind::success, "Saved", StatusVoice::silent) &&
+             !says(StatusKind::information, "Edited", StatusVoice::silent),
          "a silent message is never spoken");
-  expect(status_is_announced("", "Saved", StatusVoice::announced) &&
-             status_is_announced("Saved", "Saved", StatusVoice::announced),
+  expect(says(StatusKind::success, "Saved", StatusVoice::announced) &&
+             says(StatusKind::success, "Saved", StatusVoice::announced) &&
+             says(StatusKind::failure, "Failed", StatusVoice::announced) &&
+             says(StatusKind::failure, "Failed", StatusVoice::announced),
          "an explicit outcome is spoken again even when it repeats");
-  expect(status_is_announced("", "Failed", StatusVoice::changed) &&
-             !status_is_announced("Failed", "Failed", StatusVoice::changed) &&
-             status_is_announced("Failed", "Other", StatusVoice::changed),
+  expect(!says(StatusKind::failure, "Failed", StatusVoice::changed) &&
+             says(StatusKind::failure, "Other", StatusVoice::changed) &&
+             !says(StatusKind::failure, "Other", StatusVoice::changed) &&
+             says(StatusKind::failure, "Failed", StatusVoice::changed),
          "a repeating failure is spoken once, then only after another one");
+  expect(!says(StatusKind::information, "Edited", StatusVoice::silent) &&
+             !says(StatusKind::failure, "Failed", StatusVoice::changed),
+         "a silent edit does not end the failure");
+  expect(!says(StatusKind::success, "Autosaved", StatusVoice::silent) &&
+             says(StatusKind::failure, "Failed", StatusVoice::changed),
+         "a silent success ends the failure, so its next occurrence is spoken");
+  voice.recovered();
+  expect(says(StatusKind::failure, "Failed", StatusVoice::changed) &&
+             !says(StatusKind::failure, "Failed", StatusVoice::changed),
+         "a recovery without a message does the same");
 }
 
 // The save outcome's kind is assigned where the commit and reload results are
@@ -974,6 +990,28 @@ void save_report_kind_contracts() {
          "acknowledged and daemon-unavailable reloads keep the success");
   expect(save_report_kind(commit, failed, SaveMode::manual) == StatusKind::warning,
          "an unconfirmed reload warns although the profile was saved");
+  const ReloadResult starting{ReloadState::starting, "starting"};
+  const ReloadResult start_failed{ReloadState::start_failed, "not started"};
+  expect(save_report_kind(commit, starting, SaveMode::autosave) == StatusKind::success &&
+             save_report_kind(commit, start_failed, SaveMode::autosave) == StatusKind::warning,
+         "a starting LayerD will load the save; one that cannot start warns");
+  // Other changes on disk report the same outcomes.
+  const auto reports = [](const ReloadResult &reload, const StatusKind kind,
+                          const std::string_view text) {
+    const auto report = change_report("Deleted.", reload);
+    expect(report.first == kind && report.second == text,
+           "a change on disk reports LayerD's side: " + report.second);
+  };
+  reports(acknowledged, StatusKind::success, "Deleted. LayerD acknowledged the reload request.");
+  reports({ReloadState::signalled, {}}, StatusKind::success, "Deleted. LayerD was asked to reload.");
+  reports(unavailable, StatusKind::success,
+          "Deleted. LayerD is not running; it will load the change when it starts.");
+  reports(starting, StatusKind::success, "Deleted. LayerD is starting and will load the change.");
+  reports(start_failed, StatusKind::warning,
+          "Deleted. LayerD could not be started; start it to use the change.");
+  reports({ReloadState::failed, "The pipe is busy."}, StatusKind::warning,
+          "Deleted. LayerD's reload could not be confirmed: The pipe is busy.");
+  reports(failed, StatusKind::warning, "Deleted. LayerD's reload could not be confirmed.");
   CommitOutcome unconfirmed;
   unconfirmed.result = CommitResult::write_failed;
   unconfirmed.write_error = layerc::platform::ProfileWriteError::durability_unconfirmed;

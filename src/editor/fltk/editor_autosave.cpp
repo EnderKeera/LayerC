@@ -78,6 +78,7 @@ void EditorApp::sync_edit_services() {
   publish_on_window();
   if (!session.has_document() || session.is_draft() || !session.has_unsaved_changes()) {
     stop_edit_services();
+    status_announcer_.recovered(); // nothing is left to save
     update_daemon_status();
     return;
   }
@@ -162,6 +163,7 @@ bool EditorApp::flush_autosave() {
   if (!session.has_unsaved_changes()) {
     saving_ = false;
     stop_edit_services();
+    status_announcer_.recovered(); // nothing is left to save
     update_daemon_status();
     return true;
   }
@@ -175,10 +177,10 @@ bool EditorApp::flush_autosave() {
     fill_lists();
     preview->redraw();
   }
-  // A saved autosave follows every edit and stays silent; a refusal is a
-  // failure that repeats until the cause goes.
+  // A successful autosave follows every edit and stays silent. A refusal, or a
+  // save LayerD could not load, repeats until its cause goes.
   report(outcome.kind, outcome.text,
-         outcome.saved() ? StatusVoice::silent : StatusVoice::changed);
+         outcome.kind == StatusKind::success ? StatusVoice::silent : StatusVoice::changed);
   query_status();
   return outcome.saved();
 }

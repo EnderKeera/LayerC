@@ -170,6 +170,12 @@ public:
   [[nodiscard]] int title() const { return bar && !windows.empty() ? windows.front()->opener : -1; }
   [[nodiscard]] std::optional<std::size_t> level_of(int index) const;
   [[nodiscard]] std::optional<std::size_t> opened_by(int index) const;
+  struct Row {
+    std::size_t level;
+    int index;
+  };
+  // The visible row at a desktop position, the innermost pane first.
+  [[nodiscard]] std::optional<Row> row_at(int x, int y) const;
   [[nodiscard]] bool open(int index, bool focus_first = false);
   [[nodiscard]] bool close(int index);
   void select(std::size_t level, int index);
@@ -375,6 +381,14 @@ std::optional<std::size_t> PopupSession::level_of(int index) const {
 std::optional<std::size_t> PopupSession::opened_by(int index) const {
   for (std::size_t level = 0; level < windows.size(); ++level)
     if (windows[level]->opener == index) return level;
+  return {};
+}
+
+std::optional<PopupSession::Row> PopupSession::row_at(const int x, const int y) const {
+  for (std::size_t level = windows.size(); level-- > 0;) {
+    if (!reaches(*windows[level])) continue;
+    if (const int index = windows[level]->row_at(x, y); index >= 0) return Row{level, index};
+  }
   return {};
 }
 
@@ -589,27 +603,29 @@ int PopupSession::handle(int event) {
       const int index = title_at(owner, x - window->x_root(), y - window->y_root());
       if (index >= 0) { (void)open(index); return 1; }
     }
-    bool in_pane = !local;
-    for (std::size_t level = windows.size(); level-- > 0;) {
-      if (!reaches(*windows[level])) continue;
-      in_pane = true;
-      const int index = windows[level]->row_at(x, y);
-      if (index >= 0) {
-        select(level, index);
-        if (enabled(index) && items[index].submenu() && !opened_by(index)) (void)open(index);
-        if (event == FL_PUSH) pushed = true;
-        return 1;
-      }
+    if (const auto row = row_at(x, y)) {
+      select(row->level, row->index);
+      if (enabled(row->index) && items[row->index].submenu() && !opened_by(row->index))
+        (void)open(row->index);
+      if (event == FL_PUSH) pushed = true;
+      return 1;
     }
+    const bool in_pane = std::any_of(windows.begin(), windows.end(),
+                                     [this](const auto &pane) { return reaches(*pane); });
     if (event == FL_PUSH) finish();
-    else if (in_pane && !windows.empty()) select(windows.size() - 1, -1);
+    else if (in_pane) select(windows.size() - 1, -1);
     return 1;
   }
   case FL_RELEASE:
     // The press that opened the menu is released on its owner: keep it open.
     if (std::none_of(windows.begin(), windows.end(),
                      [this](const auto &pane) { return reaches(*pane); })) return 1;
-    if (pushed || !Fl::event_is_click()) (void)choose(current);
+    // The wheel or a key can move another row under a still pointer: only the
+    // row that is both selected and pointed at is chosen.
+    if (pushed || !Fl::event_is_click())
+      if (const auto row = row_at(Fl::event_x_root(), Fl::event_y_root());
+          row && row->index == current)
+        (void)choose(current);
     return 1;
   default: break;
   }

@@ -186,9 +186,9 @@ void EditorApp::report(const StatusKind kind, std::string text, const StatusVoic
   if (menus) menus->update();
   // The outcome of an explicit action and every failure are spoken; an edit's
   // own status line is not (DesignSystem.md, Screen readers).
-  if (accessibility && status_is_announced(last_announced_, status_text_, voice)) {
-    last_announced_ = status_text_;
-    accessibility->announce(nullptr, last_announced_);
+  if (accessibility && status_announcer_.announces(kind, status_text_, voice)) {
+    ++status_announcements_;
+    accessibility->announce(nullptr, status_text_);
   }
 }
 void EditorApp::set_capture_exclusion_warning(const std::string_view warning) {
@@ -284,11 +284,13 @@ void EditorApp::refresh() {
 bool EditorApp::apply_fields(const bool text_change, const bool automation_request) {
   if (const auto error = apply_field_buffers(text_change, {}, false, automation_request)) {
     // Repeated on every keystroke while the field stays invalid.
+    fields_refused_ = true;
     report(StatusKind::failure, error->inline_number ? invalid_number_status : error->message,
            StatusVoice::changed);
     if (automation_request && error->automation) automation->select_json_error();
     return false;
   }
+  if (std::exchange(fields_refused_, false)) status_announcer_.recovered();
   return true;
 }
 
