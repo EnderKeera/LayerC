@@ -290,8 +290,9 @@ package installs it without enabling it. The Debian package
   against a captured frame. A non-match is still an evaluation; changing the
   predicate or capture quality requires reevaluation. Loading a template
   reference alone does not satisfy this requirement.
-- Native editor, live preview, simulator, diagnostics, resilient executable-name
-  matching, and optional exact-path matching. Local live-edit protocol 5 and
+- Native editor, live preview, simulator, diagnostics, and matching by
+  executable name, optionally narrowed to a folder. Profiles that store an exact
+  path still match by it. Local live-edit protocol 5 and
   calibration protocol 2 carry profile documents as nested JSON objects (null
   for absent sidecars); mismatched peers report an error instead of applying
   edits. Restart the daemon and editor/calibrator together after an update.
@@ -554,6 +555,19 @@ loader and the Windows program it was started with. Either one can match, but
 every executable field must hold for the same one, so a profile made on Windows
 with a name and a folder also works there when the folder names have the same
 case. LayerC reads the program from `/proc/<pid>/cmdline`.
+
+In LayerE, **Folder contains** on the Profile page (with advanced settings
+shown) sets this field, and **Match its folder** in Tools > Detected tasks fills
+it in from the selected program. An existing `executablePath` can be kept or
+removed there, but not set.
+
+To run a profile on a window that its `game` fields don't match, select the
+window in Tools > Detected tasks and choose **Attach for this session**. The
+profile then runs only on that window until the window closes, LayerD exits or
+you choose **Detach**. Minimizing the window does not end it. LayerD keeps the
+attachment in memory and never writes it to the profile. A global profile can't
+be attached, and Position on window and Calibrate still need a window that the
+profile matches.
 
 Keyboard `code` values are Win32 virtual-key codes on both platforms
 (`16` is Shift, `69` is E), so this binding fires on Shift+E. The schema-4

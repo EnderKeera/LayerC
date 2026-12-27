@@ -537,14 +537,16 @@ the File menu, Undo and Redo in the Edit menu.
   the preview puts the bar back where it was.
 - **Reasons** for disabled buttons sit under their buttons in `subtext`, such
   as "A profile needs at least one cooldown." under Remove cooldown
-  ([Button](#button)).
+  ([Button](#button)). In Detected tasks the line under Attach for this session
+  and Detach always shows: it says what Attach does, or why it is disabled.
 
 Fields stop at `win-field-cap` (480), except that a full row in the timing or
 look slot ends where the paired fields beside it do; the timing label is `win-timing-label`
 (84); the status strip is `win-status-strip` (28) at the bottom. Single-line
 edits center their text vertically, and row labels share the row height
-(`kit::RowLabel`; `DialogLayout::row_label` in LayerC Calibration). A
-number field's error line takes room only while it shows. A caption above a
+(`kit::RowLabel`; `DialogLayout::row_label` in LayerC Calibration). The error
+line under a number field or a text field (`kit::FieldError`) takes room only
+while it shows. A caption above a
 control keeps 4 px (half of `win-gap-dialog`) between its text and the control.
 
 ### Size and spacing tokens

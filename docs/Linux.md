@@ -458,7 +458,12 @@ hidden.
 Options omits unsupported capture exclusion and isolated recognition settings
 on X11. Tools > Detected tasks (Ctrl+T) lists top-level EWMH windows (never the
 editor) through a short-lived X11 connection, scanned only on open and Refresh,
-and can set the profile's executable matcher. Position on window maps the
+and can set the profile's executable and folder matcher. A Wine or Proton game is
+listed by its Windows program. Attach for this session runs the profile on the
+selected window only, until the window closes, LayerD exits or Detach is chosen;
+the window must report its process ID. If LayerD's window source has no X11
+window IDs, as with KWin's reports, LayerD attaches the only window of that
+process and refuses when there are several. Position on window maps the
 preview to the matching game window with the overlay's centred-anchor rule;
 each drag is published through the live draft, so the overlay follows. Without a
 reachable X11 display it opens Detected tasks with the reason instead. Direct
