@@ -4,7 +4,9 @@
 
 #include "layerc/core/automation.hpp"
 #include "layerc/platform/automation_persistence.hpp"
+#include "layerc/platform/profile_deletion.hpp"
 #include "layerc/platform/profile_store.hpp"
+#include "layerc/platform/profile_transaction.hpp"
 #include "test_support.hpp"
 
 #include <chrono>
@@ -18,15 +20,18 @@ namespace {
 
 using layerc::core::AutomationProfile;
 using layerc::core::AutomationValue;
+using layerc::core::AutomationPersistentValues;
 using layerc::core::AutomationValueType;
 using layerc::core::AutomationVariable;
 using layerc::core::TimePoint;
+using layerc::platform::AutomationPersistence;
+using layerc::platform::ProfileWriteError;
 using layerc::test::expect;
 using namespace std::chrono_literals;
 
-AutomationProfile counter_profile() {
+AutomationProfile counter_profile(const std::string &id = "game") {
   AutomationProfile profile;
-  profile.profile_id = "game";
+  profile.profile_id = id;
   profile.variables.push_back(
       AutomationVariable{.id = "count",
                          .type = AutomationValueType::integer,
@@ -35,22 +40,69 @@ AutomationProfile counter_profile() {
   return profile;
 }
 
-void test_checkpoint_faults_retry_and_recovery() {
+layerc::core::GameProfile base_profile(const std::string &id = "game") {
+  layerc::core::GameProfile profile;
+  profile.id = id;
+  profile.name = "Counter " + id;
+  profile.game.global = true;
+  return profile;
+}
+
+AutomationPersistentValues count(const std::int64_t value) {
+  return {{"count", AutomationValue(value)}};
+}
+
+// Isolated store roots for both platform layouts.
+struct Store {
   layerc::test::TempDirectory temp{"layerc-automation-persistence"};
-  // Isolated store roots for both platform layouts.
   layerc::test::ScopedEnvironment profiles{"LAYERC_PROFILE_DIR",
                                            temp.path() / "profiles"};
   layerc::test::ScopedEnvironment home{"HOME", temp.path()};
   layerc::test::ScopedEnvironment config{"XDG_CONFIG_HOME",
                                          temp.path() / "config"};
   layerc::test::ScopedEnvironment data{"XDG_DATA_HOME", temp.path() / "data"};
-  const auto directory = layerc::platform::profile_directory();
+  std::filesystem::path directory = layerc::platform::profile_directory();
+  std::filesystem::path path = directory / "game.json";
+  std::filesystem::path state = layerc::platform::automation_state_path(path);
+
+  // Stores a profile whose automation has one persistent counter.
+  [[nodiscard]] bool save(const std::string &id = "game") const {
+    return expect(!directory.empty() &&
+                      layerc::platform::write_profile_bundle(
+                          path, base_profile(id), std::nullopt,
+                          counter_profile(id))
+                          .ok(),
+                  "the profile and its automation are stored");
+  }
+  [[nodiscard]] bool remove() const {
+    return expect(
+        layerc::platform::commit_profile_transaction(
+            directory,
+            [&](std::vector<layerc::platform::ProfileFileMutation> &mutations) {
+              return layerc::platform::plan_profile_deletion(path, mutations);
+            })
+            .ok(),
+        "the profile is deleted");
+  }
+  [[nodiscard]] bool has_state() const {
+    return std::filesystem::exists(state) ||
+           std::filesystem::exists(
+               layerc::platform::recovery_backup_path(state));
+  }
+  [[nodiscard]] AutomationPersistentValues stored(const std::string &id) const {
+    const auto loaded =
+        layerc::platform::load_automation_state(path, counter_profile(id));
+    expect(!loaded.error, "the stored state is readable by its own profile");
+    return loaded.values;
+  }
+};
+
+void test_checkpoint_faults_retry_and_recovery() {
+  const Store store;
+  if (!store.save()) return;
   std::error_code error;
-  std::filesystem::create_directories(directory, error);
-  if (!expect(!error && !directory.empty(), "an isolated profile store exists"))
-    return;
-  const auto path = directory / "game.json";
-  const auto state_path = layerc::platform::automation_state_path(path);
+  const auto &path = store.path;
+  const auto &state_path = store.state;
   const auto profile = counter_profile();
   const TimePoint start = TimePoint{} + 10s;
 
@@ -60,7 +112,7 @@ void test_checkpoint_faults_retry_and_recovery() {
              owner.diagnostics().empty(),
          "a profile without stored state attaches settled and healthy");
 
-  owner.publish(path, {{"count", AutomationValue(std::int64_t{1})}}, start);
+  owner.publish(path, "game", count(1), start);
   expect(owner.pending_count() == 1 && owner.next_deadline() == start + 1s,
          "a published change arms the shared one-second debounce");
   expect(owner.checkpoint(start + 500ms).empty() && owner.pending_count() == 1,
@@ -113,8 +165,7 @@ void test_checkpoint_faults_retry_and_recovery() {
          "the repair write clears the load fault");
 
   // Explicit reloads re-read the store only while nothing is unsaved.
-  owner.publish(path, {{"count", AutomationValue(std::int64_t{7})}},
-                start + 30s);
+  owner.publish(path, "game", count(7), start + 30s);
   const auto &kept = owner.attach(path, profile, start + 30s, true);
   expect(kept.values.at("count") == AutomationValue(std::int64_t{7}),
          "a reload keeps unsaved values");
@@ -125,11 +176,122 @@ void test_checkpoint_faults_retry_and_recovery() {
          "a changed profile keeps only values its variables still accept");
 }
 
+// A cannot write its last values; then B, with the same variable and state of
+// its own, takes over A's path.
+void test_reused_path_belongs_to_the_new_profile() {
+  for (const bool retry_before_attach : {false, true}) {
+    const Store store;
+    if (!store.save("a")) return;
+    const TimePoint start = TimePoint{} + 10s;
+    AutomationPersistence owner;
+    (void)owner.attach(store.path, counter_profile("a"), start);
+    owner.publish(store.path, "a", count(5), start);
+    std::error_code error;
+    std::filesystem::create_directories(store.state, error);
+    expect(!error && owner.checkpoint(start, true, &store.path).empty() &&
+               owner.pending_count() == 1 && owner.diagnostics().size() == 1,
+           "the last write of the first profile fails and stays pending");
+    std::filesystem::remove(store.state, error);
+
+    if (error || !store.remove() || !store.save("b")) return;
+    if (!expect(layerc::platform::write_automation_state(
+                    store.path, counter_profile("b"), count(40))
+                    .ok(),
+                "the second profile has state of its own"))
+      return;
+    if (retry_before_attach)
+      expect(owner.checkpoint(start + 5s).empty() &&
+                 owner.pending_count() == 0 && owner.diagnostics().empty() &&
+                 store.stored("b") == count(40),
+             "a late retry of the first profile is dropped, not written");
+    const auto &entry =
+        owner.attach(store.path, counter_profile("b"), start + 6s);
+    expect(entry.values == count(40) && !entry.pending() &&
+               owner.diagnostics().empty(),
+           "the second profile starts from its own state");
+    owner.publish(store.path, "a", count(6), start + 6s);
+    expect(owner.checkpoint(start + 20s, true).empty() &&
+               store.stored("b") == count(40),
+           "nothing of the first profile reaches the second one's store");
+    owner.publish(store.path, "b", count(41), start + 21s);
+    expect(owner.checkpoint(start + 23s).size() == 1 &&
+               store.stored("b") == count(41),
+           "the second profile's own changes are saved");
+  }
+}
+
+void test_deleted_profile_leaves_no_state() {
+  const Store store;
+  if (!store.save()) return;
+  const TimePoint start = TimePoint{} + 10s;
+  AutomationPersistence owner;
+  (void)owner.attach(store.path, counter_profile(), start);
+  owner.publish(store.path, "game", count(3), start);
+  if (!expect(owner.checkpoint(start, true).size() == 1 && store.has_state(),
+              "the profile has stored state"))
+    return;
+  owner.publish(store.path, "game", count(4), start + 1s);
+  if (!store.remove()) return;
+  expect(owner.checkpoint(start + 1s, true, &store.path).empty() &&
+             owner.find(store.path) == nullptr && owner.pending_count() == 0 &&
+             !owner.next_deadline() && owner.diagnostics().empty() &&
+             !store.has_state(),
+         "unsaved values end with their profile, without a fault or a retry");
+  owner.publish(store.path, "game", count(5), start + 2s);
+  expect(owner.checkpoint(start + 10s, true).empty() && !store.has_state(),
+         "no later write brings the state back");
+  if (!store.save()) return;
+  AutomationPersistence restarted;
+  expect(restarted.attach(store.path, counter_profile(), start + 20s)
+             .values.empty(),
+         "a new profile with the same id starts without the deleted values");
+}
+
+void test_state_writes_need_their_owner() {
+  const Store store;
+  const auto write = [&](const std::string &id) {
+    return layerc::platform::write_automation_state(store.path,
+                                                    counter_profile(id), count(1))
+        .failure;
+  };
+  expect(write("game") == ProfileWriteError::owner_retired &&
+             !std::filesystem::exists(store.directory),
+         "a state write does not create a store");
+  if (!store.save()) return;
+  expect(write("other") == ProfileWriteError::owner_retired && !store.has_state(),
+         "another profile's state is refused");
+  expect(!write("game") && store.has_state(), "the owner's state is written");
+
+  const auto stored = layerc::test::read_file(store.path);
+  if (!expect(stored.has_value() &&
+                  layerc::test::write_file(store.path, "{damaged"),
+              "the base profile is damaged"))
+    return;
+  const auto damaged = write("game");
+  expect(damaged && *damaged != ProfileWriteError::owner_retired,
+         "an unreadable base profile does not prove that the owner is gone");
+  if (!expect(layerc::test::write_file(store.path, *stored) &&
+                  layerc::platform::write_profile_bundle(
+                      store.path, base_profile(), std::nullopt, std::nullopt)
+                      .ok(),
+              "the automation is removed from the profile"))
+    return;
+  std::error_code error;
+  std::filesystem::remove(store.state, error);
+  expect(write("game") == ProfileWriteError::owner_retired && !store.has_state(),
+         "state ends with the automation that owns it");
+}
+
 } // namespace
 
 int main() {
   return layerc::test::run({
       {"test_checkpoint_faults_retry_and_recovery",
        test_checkpoint_faults_retry_and_recovery},
+      {"test_reused_path_belongs_to_the_new_profile",
+       test_reused_path_belongs_to_the_new_profile},
+      {"test_deleted_profile_leaves_no_state",
+       test_deleted_profile_leaves_no_state},
+      {"test_state_writes_need_their_owner", test_state_writes_need_their_owner},
   });
 }

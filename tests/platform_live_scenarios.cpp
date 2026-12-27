@@ -18,7 +18,6 @@
 #include <iostream>
 #include <optional>
 #include <string>
-#include <thread>
 #include <type_traits>
 #include <variant>
 #include <vector>
@@ -142,21 +141,6 @@ void platform_transactions() {
   expect(durable_read_contract(directory),
          "bounded reads should distinguish missing, oversize, and successful "
          "files");
-
-  HANDLE abandoned_mutex =
-      CreateMutexW(nullptr, FALSE, L"Local\\LayerC.ProfileTransaction.v1");
-  bool mutex_owned{};
-  std::thread abandoned_owner([&] {
-    mutex_owned = WaitForSingleObject(abandoned_mutex, 5'000) == WAIT_OBJECT_0;
-    // Exiting without ReleaseMutex intentionally creates WAIT_ABANDONED.
-  });
-  abandoned_owner.join();
-  expect(mutex_owned &&
-             layerc::platform::recover_profile_transactions(*transaction_scope),
-         "transaction recovery should accept and release ownership of an "
-         "abandoned mutex");
-  if (abandoned_mutex != nullptr)
-    CloseHandle(abandoned_mutex);
 
   const layerc::platform::ProfileFileMutation colliding_mutations[] = {
       {.target = directory / L"Caf\u00c9.json",
@@ -423,10 +407,9 @@ void platform_visual_asset_writer_ownership() {
   const auto roots = layerc::platform::profile_transaction_scope(fixture.path());
   if (!expect(roots.has_value(), "writer fixture scope must resolve")) return;
   std::future<layerc::platform::VisualAssetGcReport> collection;
-  {
-    layerc::platform::TransactionFileLock writer(*roots);
-    if (!expect(writer.locked(), "the fixture must own the real writer boundary"))
-      return;
+  // A planner runs while its writer owns the store.
+  const auto publish_second = [&](std::vector<layerc::platform::ProfileFileMutation>
+                                      &mutations) {
     std::promise<void> announced;
     auto began = announced.get_future();
     collection = std::async(std::launch::async,
@@ -441,9 +424,15 @@ void platform_visual_asset_writer_ownership() {
            "maintenance must not scan/delete while another writer owns the store");
     std::get<layerc::core::TemplateState>(visual.observations.front()).references = {
         b->reference};
-    expect(layerc::platform::write_profile_bundle(path, base, visual).ok(),
-           "the owning writer must publish its new reference before releasing");
-  }
+    return layerc::platform::plan_profile_bundle_mutations(
+        path, base,
+        {visual, layerc::platform::RemoveModule{}, layerc::platform::KeepModule{}},
+        false, mutations);
+  };
+  expect(layerc::platform::commit_profile_transaction(*roots, publish_second).ok(),
+         "the owning writer must publish its new reference before releasing");
+  if (!expect(collection.valid(), "the maintenance worker must have started"))
+    return;
   const auto report = collection.get();
   expect(report.completed() && report.deleted == 0 && report.retained == 2 &&
              std::filesystem::exists(a->path) && std::filesystem::exists(b->path),

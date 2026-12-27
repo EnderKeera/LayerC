@@ -39,16 +39,9 @@ namespace {
 using ArchiveValidationResult = std::variant<EntryMap, PackError>;
 
 ArchiveValidationResult
-validate_archive_entries(const std::filesystem::path &source) {
-  const auto archive_bytes =
-      platform::read_durable_file(source, max_pack_bytes);
-  if (!archive_bytes.has_value())
-    return PackError{"pack could not be read or exceeds " +
-                     detail::size_limit_text(max_pack_bytes)};
-
+validate_archive_entries(const std::span<const std::byte> archive) {
   mz_zip_archive zip{};
-  if (!mz_zip_reader_init_mem(&zip, archive_bytes->data(),
-                              archive_bytes->size(), 0))
+  if (!mz_zip_reader_init_mem(&zip, archive.data(), archive.size(), 0))
     return PackError{"file is not a valid ZIP archive"};
   const auto close_zip = [](mz_zip_archive *archive) {
     (void)mz_zip_reader_end(archive);
@@ -342,12 +335,21 @@ PackValidationResult detail::canonicalize_pack_assets(ValidatedPack pack) {
 
 PackValidationResult
 validate_profile_pack(const std::filesystem::path &source) {
+  const auto archive = platform::read_durable_file(source, max_pack_bytes);
+  if (!archive.has_value())
+    return PackError{"pack could not be read or exceeds " +
+                     detail::size_limit_text(max_pack_bytes)};
+  return detail::validate_pack_archive(*archive);
+}
+
+PackValidationResult
+detail::validate_pack_archive(const std::span<const std::byte> archive_bytes) {
   json::Reader fields;
   const auto invalid = [&](std::string message) {
     if (!fields.ok()) message += ": " + fields.error().describe();
     return pack_error<PackValidationResult>(std::move(message));
   };
-  auto archive = validate_archive_entries(source);
+  auto archive = validate_archive_entries(archive_bytes);
   if (const auto *error = std::get_if<PackError>(&archive)) return *error;
   auto entries = std::move(std::get<EntryMap>(archive));
 

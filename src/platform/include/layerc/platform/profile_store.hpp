@@ -383,18 +383,18 @@ struct SidecarFiles {
 [[nodiscard]] SidecarFiles read_sidecar_files(const std::filesystem::path &primary,
                                               std::size_t max_bytes);
 
-// Typed load with primary/backup/state recovery, shared by every module.
+// Typed result of one raw read, with primary/backup/state recovery. Reads
+// nothing itself, so a caller can keep the exact bytes the profile came from.
 template <typename Module>
 [[nodiscard]] ModuleSidecarLoadFor<Module>
-load_sidecar_file(const std::filesystem::path &primary,
-                  const layerc::core::GameProfile &base) {
+interpret_sidecar_files(const SidecarFiles &files,
+                        const layerc::core::GameProfile &base) {
   using Profile = typename Module::Profile;
   using Error = typename Module::Error;
   const auto message = [](const std::string_view detail) {
     return std::string(Module::descriptor.name) + " sidecar " +
            std::string(detail);
   };
-  const auto files = read_sidecar_files(primary, Module::descriptor.max_bytes);
   using Load = ModuleSidecarLoadFor<Module>;
   switch (files.marker_state) {
   case SidecarMarker::unreadable:
@@ -431,6 +431,15 @@ load_sidecar_file(const std::filesystem::path &primary,
       files.backup_read.status == FileReadStatus::missing)
     return Load::absent(files.primary);
   return Load::invalid(std::move(primary_error), files.primary);
+}
+
+// Reads and interprets one sidecar, shared by every module.
+template <typename Module>
+[[nodiscard]] ModuleSidecarLoadFor<Module>
+load_sidecar_file(const std::filesystem::path &primary,
+                  const layerc::core::GameProfile &base) {
+  return interpret_sidecar_files<Module>(
+      read_sidecar_files(primary, Module::descriptor.max_bytes), base);
 }
 
 template <typename Module>
@@ -486,7 +495,9 @@ struct AutomationStateLoad {
     const std::filesystem::path &profile_path,
     const layerc::core::AutomationProfile &automation_profile);
 // Publishes machine-local automation state through the stage→commit journal
-// (one mutation, no user-visible `.bak`).
+// (one mutation, no user-visible `.bak`). The write belongs to the profile, not
+// the path: owner_retired, with nothing written, once the store no longer holds
+// that profile id there with an active automation module.
 [[nodiscard]] ProfileWriteResult write_automation_state(
     const std::filesystem::path &profile_path,
     const layerc::core::AutomationProfile &automation_profile,

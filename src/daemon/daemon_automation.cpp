@@ -354,7 +354,8 @@ void AutomationRuntimeHost::synchronize_state(Session &session,
     return;
   // The owner arms the shared debounce on the first change of a burst.
   persistence_.publish(
-      source->path, session.automation.runtime()->persistent_values(), now);
+      source->path, session.automation.runtime()->profile().profile_id,
+      session.automation.runtime()->persistent_values(), now);
   for (auto &other : sessions_.sessions) {
     if (other.get() == &session || !other->automation.runtime() ||
         other->source_key != session.source_key)

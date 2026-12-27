@@ -98,16 +98,19 @@ public:
   void on_persistent_change(const AutomationPersistentValues &values,
                             const TimePoint now) override {
     if (session_.persistence != nullptr)
-      session_.persistence->publish(session_.source_path, values, now);
+      session_.persistence->publish(session_.source_path,
+                                    session_.automation.profile().id, values,
+                                    now);
   }
   void on_stopping(const TimePoint now) override {
     if (session_.persistence == nullptr || !session_.automation.runtime())
       return;
     session_.persistence->publish(
-        session_.source_path, session_.automation.runtime()->persistent_values(),
-        now);
+        session_.source_path, session_.automation.profile().id,
+        session_.automation.runtime()->persistent_values(), now);
     // The final write happens now; a failure stays pending in the owner,
     // visible in its diagnostics, and is retried after the session is gone.
+    // Values of a deleted or replaced profile are dropped instead.
     // The runtime is retiring, so there is nothing to acknowledge.
     session_.persistence->checkpoint(now, true, &session_.source_path);
   }
@@ -271,7 +274,8 @@ void SessionRegistry::refresh(const layerc::platform::WindowScan &scan,
           runtime.apply_persistent_values(state.values);
         // Values the store lacked (an unreadable store) are rewritten from
         // the runtime instead of from the empty reload.
-        persistence_.publish(source.path, runtime.persistent_values(), now);
+        persistence_.publish(source.path, profile.id,
+                             runtime.persistent_values(), now);
       }
       next.push_back(std::move(*retained));
       previous.erase(retained);

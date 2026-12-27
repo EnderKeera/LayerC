@@ -14,6 +14,7 @@
 
 #include "layerc/platform/profile_store.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -36,8 +37,8 @@ namespace layerc::platform {
 transaction_relative_key(const std::filesystem::path &relative);
 
 // True when a first path component collides with this platform's journal
-// directory. On split stores this is always false — the journal sits
-// outside both target roots, so no reservation is needed.
+// directory or writer lock file. On split stores this is always false — both
+// sit outside the target roots, so no reservation is needed.
 [[nodiscard]] bool transaction_reserved_first_component(
     std::string_view name_utf8);
 
@@ -71,12 +72,17 @@ ensure_guard_transaction_roots(const ProfileStoreRoots &roots);
 [[nodiscard]] std::optional<ProfileStoreRoots>
 profile_transaction_scope(const std::filesystem::path &profile_directory);
 
-// One-writer lock for the transaction engine. Unified stores take a named
-// OS mutex with a bounded wait; split stores take a non-blocking flock on
-// the store lock file and fail fast when contended.
+// One-writer lock for the transaction engine: an OS lock on a lock file inside
+// roots.store, so it excludes every process that shares the store, in any logon
+// session, and only those. It ends with the process that holds it. Unified
+// stores wait up to `wait` for the holder; split stores take a non-blocking
+// flock and fail fast when contended. Not recursive: never take it, or run
+// another transaction, inside a transaction planner.
 class TransactionFileLock {
 public:
-  explicit TransactionFileLock(const ProfileStoreRoots &roots);
+  explicit TransactionFileLock(
+      const ProfileStoreRoots &roots,
+      std::chrono::milliseconds wait = std::chrono::seconds(30));
   ~TransactionFileLock();
   TransactionFileLock(const TransactionFileLock &) = delete;
   TransactionFileLock &operator=(const TransactionFileLock &) = delete;

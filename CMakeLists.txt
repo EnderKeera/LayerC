@@ -333,6 +333,7 @@ if(WIN32)
         src/platform/profile_bundle_load.cpp
         src/platform/win32/profile_file_guard.cpp
         src/platform/profile_transaction.cpp
+        src/platform/profile_deletion.cpp
         src/platform/win32/visual_assets.cpp
         src/platform/profile_visual_assets.cpp
         src/platform/visual_asset_load.cpp
@@ -477,6 +478,7 @@ if(NOT WIN32)
         src/platform/profile_bundle_load.cpp
         src/platform/linux/profile_file_guard.cpp
         src/platform/profile_transaction.cpp
+        src/platform/profile_deletion.cpp
         src/platform/text.cpp
         src/platform/linux/path_text.cpp
         src/platform/linux/visual_assets.cpp

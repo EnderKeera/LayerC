@@ -130,7 +130,9 @@ struct TransactionFileLock::Impl {
   int descriptor_{-1};
 };
 
-TransactionFileLock::TransactionFileLock(const ProfileStoreRoots &roots)
+// flock has no timed wait, so `wait` stays unused and contention fails fast.
+TransactionFileLock::TransactionFileLock(const ProfileStoreRoots &roots,
+                                         const std::chrono::milliseconds)
     : impl_(std::make_unique<Impl>()) {
   const auto path = roots.store / "lock";
   impl_->descriptor_ = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC |

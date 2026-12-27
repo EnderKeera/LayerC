@@ -775,6 +775,17 @@ void batch_import_all_or_nothing() {
   layerc::test::pack_recovery::batch_import_all_or_nothing(temp.path());
 }
 
+void export_snapshot_and_self_check() {
+  layerc::test::TempDirectory temp("LayerC-pack-snapshot");
+  const auto store = temp.path() / "store";
+  layerc::test::ScopedEnvironment profile_dir("LAYERC_PROFILE_DIR", store);
+  if (!expect(profile_dir.applied(), "export cases must use a disposable store")) return;
+  layerc::test::pack_recovery::export_takes_one_snapshot(
+      store, temp.path() / "snapshot.layercprofile");
+  layerc::test::pack_recovery::export_refuses_an_unimportable_pack(
+      store, temp.path() / "refused.layercprofile");
+}
+
 } // namespace
 
 // A pack round-trips a typed #RRGGBB item color, a preserved extension
@@ -840,4 +851,5 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(legacy_visual_schema_validation),
                  LAYERC_TEST_CASE(pack_transaction_recovery),
                  LAYERC_TEST_CASE(sidecar_import_save_recovery),
                  LAYERC_TEST_CASE(item_color_and_opaque_roundtrip),
-                 LAYERC_TEST_CASE(batch_import_all_or_nothing))
+                 LAYERC_TEST_CASE(batch_import_all_or_nothing),
+                 LAYERC_TEST_CASE(export_snapshot_and_self_check))

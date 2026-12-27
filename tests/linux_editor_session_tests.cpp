@@ -1,7 +1,9 @@
 #include "linux_editor_session_fixture.hpp"
 #include "platform/services.hpp"
+#include "layerc/platform/profile_transaction.hpp"
 
 #include <algorithm>
+#include <map>
 #include <vector>
 
 namespace {
@@ -170,7 +172,7 @@ void save_and_delete_failures() {
 }
 
 // The next test fixture installs the recording stand-in again. Until then the
-// files are only removed, so the real Recycle Bin stays out of reach.
+// folder is only removed, so the real Recycle Bin stays out of reach.
 class BinReplacement final {
 public:
   explicit BinReplacement(editor::RecycleFiles recycle) {
@@ -183,10 +185,20 @@ public:
   static bool remove_all(const std::span<const std::filesystem::path> files) {
     return std::ranges::all_of(files, [](const auto &file) {
       std::error_code error;
-      return std::filesystem::remove(file, error);
+      return std::filesystem::remove_all(file, error) != 0 && !error;
     });
   }
 };
+
+// The bytes of every file below `root`, by path relative to it.
+std::map<std::filesystem::path, std::string> files_below(const std::filesystem::path &root) {
+  std::map<std::filesystem::path, std::string> files;
+  for (const auto &entry : std::filesystem::recursive_directory_iterator(root))
+    if (entry.is_regular_file())
+      files.emplace(entry.path().lexically_relative(root),
+                    layerc::test::read_file(entry.path()).value_or("unreadable"));
+  return files;
+}
 
 void delete_takes_every_profile_file() {
   Fixture fixture;
@@ -203,15 +215,23 @@ void delete_takes_every_profile_file() {
     const auto paths = platform::sidecar_paths(fixture.path, module.kind);
     candidates.insert(candidates.end(), {paths.primary, paths.backup, paths.marker});
   }
-  std::vector<std::string> expected, recycled;
+  std::map<std::filesystem::path, std::string> expected, recycled;
   for (const auto &file : candidates)
-    if (std::filesystem::exists(file)) expected.push_back(file.filename().string());
+    if (std::filesystem::exists(file))
+      expected.emplace(file.lexically_relative(fixture.directory),
+                       layerc::test::read_file(file).value_or("missing"));
   expect(expected.size() >= 8, "the profile has a base, three modules and recovery copies");
+  std::vector<std::filesystem::path> handed_over;
+  bool gone_before_the_shell{};
 
   editor::EditorSession session(fixture.directory);
   if (!expect(!session.open(0), "open the profile to delete")) return;
   const BinReplacement bin([&](const std::span<const std::filesystem::path> files) {
-    for (const auto &file : files) recycled.push_back(file.filename().string());
+    handed_over.assign(files.begin(), files.end());
+    if (files.size() == 1) recycled = files_below(files.front());
+    // The shell may take its time: the store must be free and settled by now.
+    gone_before_the_shell = !std::filesystem::exists(fixture.path) &&
+                            platform::recover_profile_transactions(fixture.directory).ok();
     return BinReplacement::remove_all(files);
   });
   const auto outcome = session.delete_current();
@@ -221,42 +241,74 @@ void delete_takes_every_profile_file() {
              }),
          "a delete leaves no file of the profile behind");
   if (editor::recycle_bin_supported()) {
-    std::ranges::sort(expected);
-    std::ranges::sort(recycled);
-    expect(recycled == expected && outcome.text.starts_with("Profile moved to the Recycle Bin."),
-           "every file of the profile goes to the Recycle Bin, once");
+    expect(handed_over.size() == 1 && recycled == expected &&
+               outcome.text.starts_with("Profile moved to the Recycle Bin."),
+           "one folder with a byte-identical copy of the profile goes to the Recycle Bin");
+    expect(gone_before_the_shell, "the shell is asked only after the deletion is complete");
+    expect(!std::filesystem::exists(fixture.directory / "_deleted"),
+           "no empty folder of deleted profiles stays in the store");
   } else {
-    expect(recycled.empty() && outcome.text.starts_with("Profile deleted."),
+    expect(handed_over.empty() && outcome.text.starts_with("Profile deleted."),
            "without a Recycle Bin the store removes the files");
   }
 }
 
-void failed_recycle_keeps_the_document() {
+// The deletion is complete before the shell sees the copy, so whatever the
+// shell does with that copy cannot split the stored profile.
+void failed_recycle_keeps_a_complete_copy() {
   if (!editor::recycle_bin_supported()) return;
   Fixture fixture;
-  fixture.store();
+  fixture.profile.name = "Copy: kept";
   editor::EditorSession session(fixture.directory);
-  if (!expect(!session.open(0), "open the profile to delete")) return;
-  const auto original = layerc::test::read_file(fixture.path);
-  constexpr std::string_view refusal = "Could not move the profile to the Recycle Bin.";
-  {
-    const BinReplacement bin([](std::span<const std::filesystem::path>) { return false; });
-    const auto outcome = session.delete_current();
-    expect(!outcome.ok && outcome.text == refusal && session.has_document() &&
-               layerc::test::read_file(fixture.path) == original,
-           "a refused move leaves the document and its file");
-  }
-  const BinReplacement partial([](const std::span<const std::filesystem::path> files) {
-    (void)BinReplacement::remove_all(files);
-    return false;
-  });
-  const auto outcome = session.delete_current();
-  expect(!outcome.ok && outcome.text.starts_with("Only some of the profile's files moved") &&
-             session.has_document() && !std::filesystem::exists(fixture.path),
-         "a move that failed half way keeps the document open and says so");
-  expect(session.save([] { return true; }).saved() && load(fixture.path).has_value() &&
-             session.current_row().has_value(),
-         "Save writes the moved profile back");
+  const auto store_and_delete = [&](const editor::RecycleFiles &recycle) {
+    fixture.store(true);
+    session.rescan();
+    if (!expect(!session.open(0), "open the profile to delete"))
+      return editor::OperationOutcome{};
+    const BinReplacement bin(recycle);
+    return session.delete_current();
+  };
+  const auto deleted = fixture.directory / "_deleted";
+  const auto first = deleted / "Copy_ kept-1";
+
+  const auto refused =
+      store_and_delete([](std::span<const std::filesystem::path>) { return false; });
+  const auto shown = platform::path_to_utf8(first).value_or("");
+  expect(refused.ok && !shown.empty() &&
+             refused.text.find("The copy is kept in " + shown + ".") != std::string::npos &&
+             refused.kind != editor::StatusKind::success &&
+             refused.kind != editor::StatusKind::information,
+         "a refused move warns and says where the copy is");
+  const auto copy = load(first / fixture.path.filename());
+  expect(!session.has_document() && !std::filesystem::exists(fixture.path) &&
+             session.profiles().profiles.empty() && copy &&
+             copy->profile.name == "Copy: kept" &&
+             copy->modules.get<core::VisualModule>().usable() &&
+             copy->modules.get<core::AutomationModule>().usable() &&
+             copy->modules.get<core::CompanionModule>().usable(),
+         "the profile is deleted, its copy is complete and is not listed as a profile");
+
+  // One file taken, then the shell gives up.
+  std::size_t left{};
+  const auto partial =
+      store_and_delete([&](const std::span<const std::filesystem::path> files) {
+        std::error_code error;
+        std::filesystem::remove(files.front() / fixture.path.filename(), error);
+        left = files_below(files.front()).size();
+        return false;
+      });
+  expect(partial.ok && left != 0 && !std::filesystem::exists(fixture.path) &&
+             std::filesystem::exists(deleted / "Copy_ kept-2") && load(first / fixture.path.filename()),
+         "a move that stopped after one file affects only its own copy");
+
+  // The shell took everything but reported a failure: nothing is kept.
+  const auto emptied =
+      store_and_delete([](const std::span<const std::filesystem::path> files) {
+        (void)BinReplacement::remove_all(files);
+        return false;
+      });
+  expect(emptied.ok && emptied.text.starts_with("Profile deleted."),
+         "no copy is promised where none is left");
 }
 
 void new_cooldown_defaults_and_keys() {
@@ -788,7 +840,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(drafts_and_history),
                  LAYERC_TEST_CASE(mutation_candidates_and_preservation),
                  LAYERC_TEST_CASE(save_and_delete_failures),
                  LAYERC_TEST_CASE(delete_takes_every_profile_file),
-                 LAYERC_TEST_CASE(failed_recycle_keeps_the_document),
+                 LAYERC_TEST_CASE(failed_recycle_keeps_a_complete_copy),
                  LAYERC_TEST_CASE(new_cooldown_defaults_and_keys),
                  LAYERC_TEST_CASE(enablement_follows_the_file),
                  LAYERC_TEST_CASE(enablement_and_invalid_modules),

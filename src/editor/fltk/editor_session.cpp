@@ -7,6 +7,7 @@
 #include "layerc/core/profile_modules.hpp"
 #include "layerc/core/utf8.hpp"
 #include "layerc/platform/profile_bundle_load.hpp"
+#include "layerc/platform/profile_deletion.hpp"
 #include "layerc/platform/profile_transaction.hpp"
 #include "layerc/platform/text.hpp"
 
@@ -30,19 +31,6 @@ bool references_template(const core::VisualProfile &visual, const std::string_vi
              return reference.asset_sha256 == sha256;
            });
   });
-}
-
-// Every file that belongs to one stored profile: the base file, its recovery
-// copy and each module sidecar with its backup and marker.
-std::vector<std::filesystem::path> bundle_files(const std::filesystem::path &path) {
-  std::vector<std::filesystem::path> files{path, platform::recovery_backup_path(path)};
-  for (const auto &module : core::ProfileModuleTable::descriptors) {
-    const auto sidecar = platform::sidecar_paths(path, module.kind);
-    files.insert(files.end(), {sidecar.primary, sidecar.backup, sidecar.marker});
-  }
-  const auto state = platform::automation_state_path(path);
-  files.insert(files.end(), {state, platform::recovery_backup_path(state)});
-  return files;
 }
 
 bool export_destination_allowed(const std::filesystem::path &destination,
@@ -495,55 +483,43 @@ OperationOutcome EditorSession::delete_current() {
     return {StatusKind::success, true, "Draft discarded."};
   }
   const auto path = document_.path();
+  // The store removes the profile itself, as a whole or not at all. For a
+  // Recycle Bin the same transaction leaves a copy in one folder, and only that
+  // folder is handed to the shell: a move the shell stops half way cannot split
+  // the profile, and nothing waits for the shell while the store is locked.
   const bool recycle = recycle_bin_supported();
-  bool recycle_failed = false;
-  std::vector<std::filesystem::path> files;
-  const auto planner = [&](std::vector<platform::ProfileFileMutation> &mutations)
-      -> platform::ProfileWriteResult {
-    files.clear();
-    for (const auto &file : bundle_files(path)) {
-      if (file.empty()) continue;
-      std::error_code error;
-      const auto type = std::filesystem::symlink_status(file, error).type();
-      if (type == std::filesystem::file_type::not_found) continue;
-      // The shell would recycle a whole directory; the store refuses one itself.
-      if (error || (recycle && type != std::filesystem::file_type::regular))
-        return {platform::ProfileWriteError::io_failed};
-      files.push_back(file);
-    }
-    if (files.empty()) return {platform::ProfileWriteError::invalid_input};
-    if (recycle) {
-      // Inside the transaction's writer lock, so no other writer meets half a
-      // profile. The empty plan then publishes nothing.
-      recycle_failed = !recycle_files(files);
-      if (recycle_failed) return {platform::ProfileWriteError::io_failed};
-      return {};
-    }
-    for (auto &file : files) mutations.push_back({std::move(file), std::nullopt, false});
-    return {};
-  };
+  platform::DeletedProfileCopy copy{.name = document_.profile().name, .directory = {}};
   const auto result = platform::commit_profile_transaction(
-      platform::ProfileTransactionScope(directory_), platform::ProfileMutationPlan(planner));
-  if (recycle_failed) {
-    // The document stays open, so Save can write the base profile back.
-    rescan();
-    if (std::ranges::all_of(files, [](const auto &file) {
-          std::error_code error;
-          return std::filesystem::exists(file, error) || error;
-        }))
-      return {StatusKind::failure, false, "Could not move the profile to the Recycle Bin."};
-    (void)request_daemon_reload();
-    return {StatusKind::failure, false,
-            "Only some of the profile's files moved to the Recycle Bin. "
-            "Restore them from there, or Save to write the profile again."};
-  }
-  if (!result.ok())
+      platform::ProfileTransactionScope(directory_),
+      [&](std::vector<platform::ProfileFileMutation> &mutations) {
+        return platform::plan_profile_deletion(path, mutations, recycle ? &copy : nullptr);
+      });
+  if (!result.ok()) {
+    platform::remove_empty_deleted_copies(copy.directory);
     return {result.failure == platform::ProfileWriteError::durability_unconfirmed
                 ? StatusKind::warning : StatusKind::failure,
             false, std::string("Not deleted: ") +
                        platform::profile_write_error_text(*result.failure) + "."};
+  }
   close_document();
-  return reload_report(recycle ? "Profile moved to the Recycle Bin." : "Profile deleted.");
+  // LayerD drops the profile first; the shell may still ask the user something.
+  auto outcome = reload_report({});
+  std::string done = "Profile deleted.";
+  if (recycle) {
+    const bool recycled = recycle_files(std::span(&copy.directory, 1));
+    platform::remove_empty_deleted_copies(copy.directory);
+    std::error_code error;
+    if (recycled) {
+      done = "Profile moved to the Recycle Bin.";
+    } else if (std::filesystem::exists(copy.directory, error) || error) {
+      outcome.kind = most_severe(outcome.kind, StatusKind::warning);
+      done = "Profile deleted, but its copy could not be moved to the Recycle Bin. "
+             "The copy is kept in " +
+             platform::path_to_utf8(copy.directory).value_or("the _deleted folder") + ".";
+    }
+  }
+  outcome.text = done + outcome.text;
+  return outcome;
 }
 
 OperationOutcome EditorSession::export_json(const std::filesystem::path &destination,

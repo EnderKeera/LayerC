@@ -333,7 +333,8 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_runtime_tests` | Capability demand, lazy lifecycle, reconciliation, rollback, and stress |
 | `layerc_capture_tests` | Capture math, normalization, and Low/Balanced/Exact bounds; on Windows, a WGC start refused after item-factory acquisition releases its WinRT objects before runtime teardown, and a zero-size target is refused at the size check with a complete diagnostic. A case prints a `[skip]` note if its stage cannot be reached because a prerequisite is unavailable or, for the size check, item creation is refused. A capture whose start or restart failed recovers on the same window with growing, bounded retry delays |
 | `layerc_template_png_tests` | Shared template PNG codec (every color type, depth, and Adam7), deterministic canonical encoding, and bundle-import asset canonicalization |
-| `layerc_automation_persistence_tests` | Shared per-profile automation persistence: debounced checkpoints, retried write faults, state-load repair, and values that outlive sessions |
+| `layerc_automation_persistence_tests` | Shared per-profile automation persistence: debounced checkpoints, retried write faults, state-load repair, values that outlive sessions, and values that end with their profile instead of passing to another one at the same path |
+| `layerc_profile_transaction_tests` | Profile transactions interrupted after every stage file, publication and cleanup step, including whole-profile deletion with its copy: recovery gives the complete old or the complete new store, and the same again the next time |
 | `layerc_automation_benchmark` | Automation evaluator budget (`<= 0.25 ms` average, `<= 2.0 ms` p99); runs serially in CTest; maximum is reported, not gated |
 | `layerc_benchmark_result_tests` | Benchmark result-writer contract (registered when PowerShell is available) |
 | `layerc_visual_asset_gc_contract_tests` | No automatic collection from production edit/calibration paths; recovered store ownership for offline maintenance |
@@ -358,8 +359,9 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_capture_integration_tests` | Interactive WGC/DD integration; registered only with `LAYERC_ENABLE_INTERACTIVE_CAPTURE_TESTS=ON` |
 | `layerc_overlay_tests` | HWND attachment, GDI rendering, capture exclusion, `lctest` matching, and Direct drag: mouse-up completes one drag, capture loss ends the mode, and only the active mode makes the overlay a pointer target |
 | `layerc_platform_tests` | Profile store, transaction recovery, named-pipe IPC and peer authentication, with live-channel tests for dropping frames from a retired connection, refusing sends while disconnected, resetting the connection, and detecting the peer process exiting |
-| `layerc_daemon_runtime_tests` | Daemon maintenance/input demand and Windows runtime owners: input dispatch, idle/quiesced resources, automation lifecycle/trace and live-control fault recovery; a Direct drag off is acknowledged only after every panel is click-through, and an ended or expired edit hides its panels before replying. Live-edit tests also cover rejecting requests for an ended session, discarding the old connection's frames and ending its session on a coalesced reconnect, and advertising release proof. Refused Raw Input changes and timers are reported, retried and covered by the daemon loop, and an open tray menu keeps lease and helper checks running |
-| `layerc_bundle_tests` | Deterministic bundle export/import and SHA-256 asset deduplication |
+| `layerc_profile_store_lock_tests` | Windows store writer lock between processes: exclusion, bounded wait, release when the holder is killed, independent stores, and refusal of a link in place of the lock file |
+| `layerc_daemon_runtime_tests` | Daemon maintenance/input demand and Windows runtime owners: input dispatch, idle/quiesced resources, automation lifecycle/trace and live-control fault recovery; a Direct drag off is acknowledged only after every panel is click-through, and an ended or expired edit hides its panels before replying. Live-edit tests also cover rejecting requests for an ended session, discarding the old connection's frames and ending its session on a coalesced reconnect, and advertising release proof. Refused Raw Input changes and timers are reported, retried and covered by the daemon loop, and an open tray menu keeps lease and helper checks running. A deleted or replaced profile's last automation values are not written |
+| `layerc_bundle_tests` | Deterministic bundle export/import, SHA-256 asset deduplication, one consistent snapshot during a concurrent save, and refusal to export a pack that could not be imported |
 | `layerc_isolated_visual_tests` | `layerw` protocol, bounds, authentication, and quarantine behavior |
 | `layerc_companion_tests` | Companion sidecars, snapshots, transport, and stale expiration |
 | `layerc_editor_asset_tests` | Saved visual templates: undo and redo always find their images, and cleanup removes only images nothing refers to |
@@ -393,7 +395,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 | --- | --- |
 | `layerc_linux_profile_store_tests` | XDG roots, permissions, journaling, fault injection, and recovery |
 | `layerc_linux_visual_assets_tests` | Profile template assets: canonical PNG storage and import, retained references, unsafe destination refusal, atomic batch publication, writer contention, and interrupted-journal recovery |
-| `layerc_linux_profile_pack_tests` | Byte-deterministic bundle export and import roundtrip |
+| `layerc_linux_profile_pack_tests` | Byte-deterministic bundle export and import roundtrip, one consistent snapshot during a concurrent save, and refusal to export a pack that could not be imported |
 | `layerc_linux_event_loop_tests` | Monotonic timerfd deadlines, signal shutdown, and zero idle wakeups |
 | `layerc_linux_display_adapters_tests` | Display selection, strict overrides, compositor hints, headless/provider reasons, and no-graphics builds |
 | `layerc_linux_display_types_tests` | Display geometry: DPI-scaled panel paint operations, byte-stable display list JSON, and monitor overlap and fallback |
@@ -592,6 +594,16 @@ Windows sidecars use these directories beneath the profile root:
 - `_automation/<id>.json` — declarative automation graphs (schema 1)
 - `_companion/<id>.json` — Game Bar slot mappings and preferences (schema 1)
 - `_state/<id>.json` — persistent automation variables (schema 1)
+
+The profile root also holds the store's own `_transactions` folder and
+`_transactions.lock`, the lock file writers share. Leave both in place.
+
+Deleting a profile in the Windows editor removes it with all its modules in one
+transaction and sends one folder with a complete copy to the Recycle Bin. If the
+Recycle Bin does not take it, the profile is still deleted, and the editor says
+where under `_deleted` the copy is kept. Restoring from the Recycle Bin also puts
+the folder back under `_deleted`; close LayerC and copy its contents into the
+profile root to use the profile again. Template images stay in the store.
 
 Saving canonicalizes sidecar JSON whitespace and object-key order once. Existing
 sidecars remain readable; ordered visual observations and typed automation

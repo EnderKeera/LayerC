@@ -34,6 +34,8 @@
         "layerc_native_theme_tests",
         "layerc_overlay_tests",
         "layerc_platform_tests",
+        "layerc_profile_store_lock_tests",
+        "layerc_profile_transaction_tests",
         "layerc_runtime_tests",
         "layerc_template_png_tests",
         "layerc_visual_asset_gc_contract_tests",
@@ -102,6 +104,7 @@
         "layerc_linux_profile_store_tests",
         "layerc_linux_visual_assets_tests",
         "layerc_linux_x11_registry_tests",
+        "layerc_profile_transaction_tests",
         "layerc_runtime_tests",
         "layerc_template_png_tests",
         "layerc_visual_asset_gc_contract_tests"

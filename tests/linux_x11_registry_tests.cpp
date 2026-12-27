@@ -5,6 +5,7 @@
 #include "control_channel.hpp"
 
 #include "layerc/core/automation_session.hpp"
+#include "layerc/platform/profile_deletion.hpp"
 #include "layerc/platform/profile_store_linux.hpp"
 #include "layerc/runtime/daemon_kernel.hpp"
 
@@ -570,6 +571,98 @@ void test_registry_fresh_admission_state() {
   registry.stop_sessions(MonotonicClock::now());
 }
 
+// A deleted profile's session still runs its stopping rules when the daemon
+// reloads. Their values must neither come back as a file nor reach a profile
+// that takes over the path.
+void test_registry_deleted_profile_leaves_no_state() {
+  using layerc::test::expect;
+  layerc::test::TempDirectory temp{"layerc-registry-deletion"};
+  layerc::test::ScopedEnvironment config{"XDG_CONFIG_HOME", temp.path() / "config"};
+  layerc::test::ScopedEnvironment data{"XDG_DATA_HOME", temp.path() / "data"};
+  if (!expect(config.applied() && data.applied(), "deletion roots are isolated"))
+    return;
+  const auto roots = layerc::platform::profile_store_roots();
+  if (!expect(layerc::platform::ensure_profile_store_roots(roots),
+              "deletion store is available"))
+    return;
+  const auto path = roots.config_profiles / "reused.json";
+  const auto state_path = layerc::platform::automation_state_path(path);
+  const auto with_stopping_rule = [](const GameProfile &base) {
+    auto automation = automation_profile(base, AutomationEventKind::input_pressed);
+    auto stopping = automation.automations.front().rules.front();
+    stopping.id = "stopping";
+    stopping.event = AutomationEventKind::session_stopping;
+    stopping.source_filter.clear();
+    stopping.actions.front().value = literal(AutomationValue(std::int64_t{10}));
+    automation.automations.front().rules.push_back(std::move(stopping));
+    return automation;
+  };
+  const auto store = [&](const GameProfile &base) {
+    return expect(layerc::platform::write_profile_bundle(
+                      path, base, std::nullopt, with_stopping_rule(base)).ok(),
+                  "the profile and its stopping rule are stored");
+  };
+  const auto remove = [&] {
+    return expect(layerc::platform::commit_profile_transaction(
+                      roots,
+                      [&](std::vector<layerc::platform::ProfileFileMutation> &mutations) {
+                        return layerc::platform::plan_profile_deletion(path, mutations);
+                      }).ok(),
+                  "the profile is deleted");
+  };
+  const InputEvent press{{InputDevice::keyboard, 18, 0}, true};
+  const auto scan = active_scan();
+  const auto first = base_profile("first-owner");
+  const auto second = base_profile("second-owner");
+
+  for (const bool dirty : {false, true}) {
+    if (!store(first)) return;
+    const StoredProfile source{path, first};
+    layerc::daemon::SessionRegistry registry;
+    registry.configure(std::span{&source, 1});
+    registry.refresh(scan);
+    if (!expect(registry.automation_count() == 1, "the first owner runs")) return;
+    expect(registry.sessions().front().automation.runtime()->snapshot()
+                   .variables.at("count") == AutomationValue(std::int64_t{0}),
+           "a restart finds no values of the deleted profile");
+    if (dirty) (void)registry.sessions().front().feed(press, MonotonicClock::now());
+    if (!remove()) return;
+    registry.configure({});
+    registry.refresh(scan);
+    expect(registry.session_count() == 0 && registry.pending_checkpoint_count() == 0 &&
+               registry.automation_diagnostics().empty() &&
+               !std::filesystem::exists(state_path),
+           "the stopped session leaves nothing to write");
+    (void)registry.poll_automation(MonotonicClock::now() + std::chrono::seconds{5});
+    expect(!std::filesystem::exists(state_path), "no retry brings the state back");
+  }
+
+  if (!store(first)) return;
+  const StoredProfile before{path, first}, after{path, second};
+  layerc::daemon::SessionRegistry registry;
+  registry.configure(std::span{&before, 1});
+  registry.refresh(scan);
+  if (!expect(registry.automation_count() == 1, "the first owner runs again")) return;
+  (void)registry.sessions().front().feed(press, MonotonicClock::now());
+  if (!remove() || !store(second)) return;
+  if (!expect(layerc::platform::write_automation_state(
+                  path, with_stopping_rule(second),
+                  {{"count", AutomationValue(std::int64_t{40})}}).ok(),
+              "the second owner has state of its own"))
+    return;
+  registry.configure(std::span{&after, 1});
+  registry.refresh(scan);
+  if (!expect(registry.automation_count() == 1, "the second owner runs")) return;
+  expect(registry.sessions().front().automation.runtime()->snapshot()
+                 .variables.at("count") == AutomationValue(std::int64_t{40}),
+         "the second owner starts from its own state");
+  const auto stored =
+      layerc::platform::load_automation_state(path, with_stopping_rule(second));
+  expect(!stored.error && stored.values.at("count") == AutomationValue(std::int64_t{40}),
+         "the first owner's last values are not written over it");
+  registry.stop_sessions(MonotonicClock::now());
+}
+
 void test_status_diagnostic_bound() {
   using layerc::test::expect;
   std::vector<std::string> faults(1024, std::string(1024, 'x'));
@@ -759,5 +852,6 @@ void test_registry_trace_lifetime() {
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(test_registry_automation_only_and_health),
                  LAYERC_TEST_CASE(test_registry_fresh_admission_state),
+                 LAYERC_TEST_CASE(test_registry_deleted_profile_leaves_no_state),
                  LAYERC_TEST_CASE(test_status_diagnostic_bound),
                  LAYERC_TEST_CASE(test_registry_trace_lifetime))

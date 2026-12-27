@@ -29,6 +29,9 @@ enum class ProfileWriteError {
   target_exists,
   io_failed,
   durability_unconfirmed,
+  // The profile the data belongs to was deleted, replaced by another profile,
+  // or lost the module. The write can never succeed and must not be retried.
+  owner_retired,
 };
 
 [[nodiscard]] constexpr const char *profile_write_error_text(
@@ -42,6 +45,7 @@ enum class ProfileWriteError {
   case ProfileWriteError::target_exists: return "profile already exists";
   case ProfileWriteError::io_failed: return "profile store I/O failed";
   case ProfileWriteError::durability_unconfirmed: return "profile write durability is unconfirmed";
+  case ProfileWriteError::owner_retired: return "profile no longer owns this data";
   }
   return "unknown profile write failure";
 }
@@ -139,7 +143,9 @@ commit_profile_transaction(const ProfileTransactionScope &scope,
 
 // Rolls back uncommitted journals and removes completed transaction residue
 // (commit_profile_transaction with an empty plan). Safe to call at every
-// LayerD and LayerE startup.
+// LayerD and LayerE startup. A finished transaction is renamed to
+// `<name>.retired` before its files are deleted and is never replayed, so
+// leftovers of one never block a writer.
 [[nodiscard]] ProfileWriteResult
 recover_profile_transactions(const ProfileTransactionScope &scope);
 

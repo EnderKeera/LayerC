@@ -117,7 +117,7 @@ std::string dialog_text(const Fl_Group &group) {
 }
 
 // The next test fixture installs the recording stand-in again. Until then the
-// files are only removed, so the real Recycle Bin stays out of reach.
+// folder is only removed, so the real Recycle Bin stays out of reach.
 class BinReplacement final {
 public:
   explicit BinReplacement(editor::RecycleFiles recycle) {
@@ -127,7 +127,7 @@ public:
     editor::set_recycle_files_for_testing([](const std::span<const std::filesystem::path> files) {
       return std::ranges::all_of(files, [](const auto &file) {
         std::error_code error;
-        return std::filesystem::remove(file, error);
+        return std::filesystem::remove_all(file, error) != 0 && !error;
       });
     });
   }
@@ -850,7 +850,7 @@ void parity_delete_of_the_last_profile() {
   Access::window(app).hide();
 }
 
-void parity_failed_bin_keeps_the_profile() {
+void parity_failed_bin_keeps_a_copy() {
   if (!editor::recycle_bin_supported()) return;
   Fixture fixture;
   const auto stored = store_two();
@@ -858,14 +858,19 @@ void parity_failed_bin_keeps_the_profile() {
   show(app);
   choose_profile(app, stored.b);
   const auto before = layerc::test::read_file(stored.b);
+  const auto copy =
+      stored.b.parent_path() / "_deleted" / "B second-1" / stored.b.filename();
   const BinReplacement failing([](std::span<const std::filesystem::path>) { return false; });
   Answer remove("Delete");
   app.command(Command::delete_profile);
-  expect(remove.delivered() && is_open(app, stored.b) &&
-             layerc::test::read_file(stored.b) == before &&
-             status_of(app) == "Could not move the profile to the Recycle Bin." &&
-             Access::status_kind(app) == editor::StatusKind::failure,
-         "a failing Recycle Bin leaves the profile open and says so");
+  expect(remove.delivered() && is_open(app, stored.a) &&
+             !std::filesystem::exists(stored.b) &&
+             layerc::test::read_file(copy) == before &&
+             status_of(app).starts_with(
+                 "Profile deleted, but its copy could not be moved to the Recycle Bin. "
+                 "The copy is kept in ") &&
+             Access::status_kind(app) != editor::StatusKind::success,
+         "a failing Recycle Bin leaves a copy and the status names it");
   Access::window(app).hide();
 }
 

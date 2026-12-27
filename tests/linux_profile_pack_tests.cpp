@@ -228,6 +228,10 @@ void linux_pack_sidecar_recovery() {
   layerc::test::pack_recovery::batch_import_all_or_nothing(
       roots.config_profiles);
   layerc::test::pack_recovery::sidecar_recovery_cases(roots.config_profiles);
+  layerc::test::pack_recovery::export_takes_one_snapshot(
+      roots.config_profiles, root / "snapshot.layercprofile");
+  layerc::test::pack_recovery::export_refuses_an_unimportable_pack(
+      roots.config_profiles, root / "refused.layercprofile");
 }
 
 // A pack round-trips a typed #RRGGBB item color, a preserved extension

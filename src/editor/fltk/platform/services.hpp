@@ -80,8 +80,9 @@ make_standalone_live_drafts(std::function<void()> ready);
 
 [[nodiscard]] std::string_view folder_opener_name() noexcept;
 
-// Where the desktop has a recycle bin the editor uses, a deleted profile's
-// files go there; elsewhere the profile store removes them for good.
+// Where the desktop has a recycle bin the editor uses, a copy of a deleted
+// profile goes there as one folder; elsewhere the profile store removes the
+// files for good. False when the shell failed or the user declined.
 [[nodiscard]] bool recycle_bin_supported() noexcept;
 [[nodiscard]] bool recycle_files(std::span<const std::filesystem::path> files);
 using RecycleFiles = std::function<bool(std::span<const std::filesystem::path>)>;

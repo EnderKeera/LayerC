@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <initializer_list>
 #include <map>
 #include <optional>
@@ -47,6 +48,18 @@ using ImportCommitResult = std::variant<bool, PackError>;
 [[nodiscard]] ImportCommitResult commit_profile_import(
     const ValidatedPack &pack, std::span<const ImportChoice> choices,
     const std::filesystem::path &profile_directory);
+
+// export_profile_pack with a test hook, called after a stored module's files
+// were read and before anything that depends on them is.
+[[nodiscard]] PackOperationResult export_profile_pack_observed(
+    const std::filesystem::path &destination,
+    std::span<const std::filesystem::path> profile_paths,
+    const std::function<void()> &module_read);
+
+// validate_profile_pack for an archive in memory. Export runs it on the exact
+// bytes it is about to publish.
+[[nodiscard]] PackValidationResult
+validate_pack_archive(std::span<const std::byte> archive);
 
 // Stored template assets use one canonical PNG format on every platform.
 // Decodable non-canonical assets are re-encoded and their new content hashes

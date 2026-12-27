@@ -68,7 +68,10 @@ std::vector<std::string> compute_recreate_keys(
       keys.push_back(source.key);
       continue;
     }
-    if (layerc::core::plan_session_reconciliation(previous->profile,
+    // Another profile at a reused path starts over: reconfiguring the running
+    // session would hand it the former profile's variables and cooldowns.
+    if (previous->profile.id != source.profile.id ||
+        layerc::core::plan_session_reconciliation(previous->profile,
                                                   source.profile)
             .recreate_instances)
       keys.push_back(source.key);

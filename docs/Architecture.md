@@ -192,6 +192,18 @@ flowchart TB
 - Every write goes through one writer, `stage`, durable barriers and `commit`,
   with backup and journal markers and crash recovery. Removed modules leave
   durable tombstones, and unknown profile fields round-trip unchanged.
+- The writer lock is an OS lock on a file inside the store, so it covers every
+  process and logon session that shares the store, and ends with its holder. It
+  is not recursive: nothing starts a transaction inside a transaction plan.
+- A finished transaction directory is renamed to `<name>.retired` before it is
+  removed. Recovery only cleans up a retired directory and never replays it.
+  Stage files are listed in `staging.json` before the first one is written, so
+  an interruption before the journal exists leaves none behind.
+- Automation state belongs to a profile id, not to a path. A state write needs
+  the stored profile with that id and an active automation module; otherwise the
+  unsaved values are dropped.
+- Pack export reads each profile's files once, under the writer lock, and passes
+  the finished archive through the importer's checks before publishing it.
 - Profiles move between platforms only as validated JSON or deterministic
   `.layercprofile` ZIP bundles with SHA-256 asset deduplication, never by
   copying a store.

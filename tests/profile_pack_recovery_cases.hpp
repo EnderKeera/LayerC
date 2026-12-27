@@ -17,11 +17,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <future>
 #include <initializer_list>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -298,6 +300,117 @@ inline void batch_import_all_or_nothing(const std::filesystem::path &directory) 
                  CompanionModule::serialize(old_companion),
          "the corrected batch should publish every profile, asset, and "
          "recovery copy together");
+}
+
+// A visual module of `base` that refers to one template image.
+inline core::VisualProfile visual_with_asset(const core::GameProfile &base,
+                                             const std::string &hash) {
+  auto visual = module_revision<core::VisualModule>(base, 1);
+  std::get<core::TemplateState>(visual.observations.front())
+      .references.front()
+      .asset_sha256 = hash;
+  return visual;
+}
+
+// A save that switches the template image arrives while an export is between
+// reading the module and reading its image. The pack must hold the profile as
+// it was before that save, and a later export the profile after it.
+inline void export_takes_one_snapshot(const std::filesystem::path &directory,
+                                      const std::filesystem::path &destination) {
+  using namespace std::chrono_literals;
+  using core::VisualModule;
+  const auto base = base_profile("snapshot");
+  const auto path = directory / "snapshot.json";
+  const auto &first_image = canonical_template_png_fixture();
+  const auto encoded =
+      platform::encode_template_png(checker_template_image(24, 24));
+  const auto *second_bytes = std::get_if<std::vector<std::uint8_t>>(&encoded);
+  if (!expect(second_bytes != nullptr, "a second template image is encoded"))
+    return;
+  const std::string second_image(second_bytes->begin(), second_bytes->end());
+  const auto second_hash =
+      core::sha256(std::as_bytes(std::span(*second_bytes)));
+  const auto before = visual_with_asset(base, first_image.sha256);
+  const auto after = visual_with_asset(base, second_hash);
+  const auto save = [&](const core::VisualProfile &visual) {
+    return platform::write_profile_bundle(path, base, visual);
+  };
+  if (!expect(write_file(bundle::detail::asset_path_for_profile(
+                             path, first_image.sha256),
+                         first_image.bytes) &&
+                  write_file(
+                      bundle::detail::asset_path_for_profile(path, second_hash),
+                      second_image) &&
+                  save(before).ok(),
+              "both images and the first profile are stored"))
+    return;
+
+  const std::array selected{path};
+  const auto holds = [&](const std::string &hash,
+                         const core::VisualProfile &visual) {
+    const auto result = bundle::validate_profile_pack(destination);
+    const auto *pack = std::get_if<bundle::ValidatedPack>(&result);
+    if (pack == nullptr || pack->profiles.size() != 1) return false;
+    const auto &module = pack->profiles.front().module<VisualModule>();
+    return pack->profiles.front().asset_sha256 == std::vector{hash} &&
+           pack->assets.size() == 1 && pack->assets.contains(hash) &&
+           module.has_value() && module->json == VisualModule::serialize(visual);
+  };
+  std::future<bool> writer;
+  bool saved_during_export{};
+  const auto exported = bundle::detail::export_profile_pack_observed(
+      destination, selected, [&] {
+        if (writer.valid()) return;
+        writer = std::async(std::launch::async, [&] {
+          // Only the Windows store waits for its owner by itself.
+          const auto deadline = std::chrono::steady_clock::now() + 10s;
+          auto result = save(after);
+          while (result.failure == platform::ProfileWriteError::lock_busy &&
+                 std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(10ms);
+            result = save(after);
+          }
+          return result.ok();
+        });
+        saved_during_export =
+            writer.wait_for(300ms) == std::future_status::ready;
+      });
+  expect(std::holds_alternative<std::monostate>(exported) &&
+             !saved_during_export && holds(first_image.sha256, before),
+         "an export holds one generation of the module and its image");
+  expect(writer.valid() && writer.get(),
+         "the waiting save goes through after the export");
+  expect(std::holds_alternative<std::monostate>(
+             bundle::export_profile_pack(destination, selected)) &&
+             holds(second_hash, after),
+         "the next export holds the next generation");
+}
+
+// The store accepts an image by its hash alone; the importer decodes it.
+inline void export_refuses_an_unimportable_pack(
+    const std::filesystem::path &directory,
+    const std::filesystem::path &destination) {
+  const auto base = base_profile("unimportable");
+  const auto path = directory / "unimportable.json";
+  const std::string text = "not an image";
+  const auto hash = core::sha256(std::as_bytes(std::span(text)));
+  if (!expect(write_file(bundle::detail::asset_path_for_profile(path, hash),
+                         text) &&
+                  platform::write_profile_bundle(path, base,
+                                                 visual_with_asset(base, hash))
+                      .ok() &&
+                  write_file(destination, "previous export"),
+              "a profile with a damaged image and an earlier export exist"))
+    return;
+  const std::array selected{path};
+  const auto exported = bundle::export_profile_pack(destination, selected);
+  const auto *error = std::get_if<bundle::PackError>(&exported);
+  expect(error != nullptr &&
+             error->message.find("could not be imported again") !=
+                 std::string::npos,
+         "an export its own importer refuses is an error");
+  expect(read_file(destination) == "previous export",
+         "a refused export leaves the destination alone");
 }
 
 } // namespace layerc::test::pack_recovery

@@ -52,7 +52,9 @@ AutomationPersistence::attach(const std::filesystem::path &path,
                               const bool reload) {
   const auto [found, inserted] = entries_.try_emplace(path);
   auto &entry = found->second;
-  if (inserted) {
+  // Another profile took over the path. The former owner's unsaved values have
+  // no store left, and must neither reach this profile nor be written as its.
+  if (inserted || entry.profile.profile_id != profile.profile_id) {
     load_entry(entry, path, profile, now);
   } else if (entry.profile != profile) {
     if (entry.pending()) {
@@ -68,11 +70,14 @@ AutomationPersistence::attach(const std::filesystem::path &path,
 }
 
 void AutomationPersistence::publish(
-    const std::filesystem::path &path,
+    const std::filesystem::path &path, const std::string_view profile_id,
     const layerc::core::AutomationPersistentValues &values,
     const layerc::core::TimePoint now) {
   const auto found = entries_.find(path);
-  if (found == entries_.end() || found->second.values == values) return;
+  if (found == entries_.end() ||
+      found->second.profile.profile_id != profile_id ||
+      found->second.values == values)
+    return;
   found->second.values = values;
   // Shared debounce: the first mutation in a burst arms the deadline and
   // later ones keep it, so continuous input cannot postpone the write.
@@ -84,11 +89,19 @@ AutomationPersistence::checkpoint(const layerc::core::TimePoint now,
                                   const bool force,
                                   const std::filesystem::path *only) {
   std::vector<std::filesystem::path> saved;
-  for (auto &[path, entry] : entries_) {
+  for (auto next = entries_.begin(); next != entries_.end();) {
+    const auto current = next++;
+    const auto &path = current->first;
+    auto &entry = current->second;
     if (only != nullptr && path != *only) continue;
     const auto written = checkpoint_automation_state(
         path, entry.profile, entry.values, entry.due, now, force);
     if (const auto *error = std::get_if<ProfileWriteError>(&written)) {
+      // Deleting the profile or its automation deletes these values too.
+      if (*error == ProfileWriteError::owner_retired) {
+        entries_.erase(current);
+        continue;
+      }
       entry.checkpoint_error = std::string("automation checkpoint failed (") +
                                profile_write_error_text(*error) +
                                "): " + path.string();

@@ -194,4 +194,6 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(layerc::test::daemon_owner::
                          refused_timers_fall_back_to_the_daemon_loop),
     LAYERC_TEST_CASE(
-        layerc::test::daemon_owner::open_menu_keeps_maintenance_running))
+        layerc::test::daemon_owner::open_menu_keeps_maintenance_running),
+    LAYERC_TEST_CASE(
+        layerc::test::daemon_owner::retired_profiles_take_their_state_along))

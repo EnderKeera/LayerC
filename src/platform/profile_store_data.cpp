@@ -9,7 +9,6 @@
 #include "layerc/platform/text.hpp"
 
 #include <algorithm>
-#include <array>
 #include <iterator>
 #include <type_traits>
 #include <unordered_set>
@@ -498,26 +497,68 @@ AutomationStateLoad load_automation_state(
           .error = std::get<layerc::core::AutomationError>(std::move(parsed))};
 }
 
+namespace {
+
+// Whether the store still holds the profile a state write belongs to: the same
+// id at the same path, with its automation module active. Data that cannot be
+// read or parsed proves nothing about the owner, so it stays a retryable error.
+[[nodiscard]] ProfileWriteResult
+verify_state_owner(const std::filesystem::path &profile_path,
+                   const std::string_view profile_id) {
+  const auto base =
+      read_durable_file(profile_path, layerc::core::max_profile_json_bytes);
+  if (base.status == FileReadStatus::missing)
+    return {ProfileWriteError::owner_retired};
+  if (base.status == FileReadStatus::io_error)
+    return {ProfileWriteError::io_failed};
+  if (!base.has_value()) return {ProfileWriteError::invalid_input};
+  const auto parsed = layerc::core::parse_profile_json(as_text(*base));
+  const auto *owner = std::get_if<layerc::core::GameProfile>(&parsed);
+  if (owner == nullptr) return {ProfileWriteError::invalid_input};
+  if (owner->id != profile_id) return {ProfileWriteError::owner_retired};
+  switch (load_automation_sidecar(profile_path, *owner).state()) {
+  case ModuleSidecarState::absent: return {ProfileWriteError::owner_retired};
+  case ModuleSidecarState::invalid: return {ProfileWriteError::io_failed};
+  case ModuleSidecarState::valid:
+  case ModuleSidecarState::recovered_backup: break;
+  }
+  return {};
+}
+
+} // namespace
+
 ProfileWriteResult write_automation_state(
     const std::filesystem::path &profile_path,
     const layerc::core::AutomationProfile &automation_profile,
     const layerc::core::AutomationPersistentValues &values) {
-  const auto path = automation_state_path(profile_path);
-  if (path.empty() || profile_path.empty())
+  if (profile_path.empty() || automation_state_path(profile_path).empty())
     return {ProfileWriteError::invalid_input};
   const auto contents =
       layerc::core::serialize_automation_state_json(automation_profile, values);
   if (contents.size() > layerc::core::max_automation_state_bytes)
     return {ProfileWriteError::invalid_input};
   std::error_code path_error;
-  const auto absolute = std::filesystem::absolute(path, path_error);
+  const auto profile = std::filesystem::absolute(profile_path, path_error);
   if (path_error) return {ProfileWriteError::invalid_input};
-  // Transient session data: no user-visible `.bak`. The journal still owns
-  // crash rollback for the single mutation.
-  const std::array mutations{text_mutation(absolute, contents)};
+  // A transaction creates its roots, so do not bring a deleted store back.
+  if (!std::filesystem::exists(profile.parent_path(), path_error) &&
+      !path_error)
+    return {ProfileWriteError::owner_retired};
   // Scope on the profile directory (not `_state/`) so this write shares the
   // store's transaction roots with bundle saves and startup recovery.
-  return commit_profile_transaction(profile_path.parent_path(), mutations);
+  return commit_profile_transaction(
+      profile.parent_path(),
+      [&](std::vector<ProfileFileMutation> &mutations) -> ProfileWriteResult {
+        if (const auto owned =
+                verify_state_owner(profile, automation_profile.profile_id);
+            !owned)
+          return owned;
+        // Transient session data: no user-visible `.bak`. The journal still
+        // owns crash rollback for the single mutation.
+        mutations.push_back(
+            text_mutation(automation_state_path(profile), contents));
+        return {};
+      });
 }
 
 AutomationCheckpoint checkpoint_automation_state(

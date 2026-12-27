@@ -1450,7 +1450,7 @@ int main() {
   LAYERC_TEST_CASE(parity_delete_opens_the_first_profile),
   LAYERC_TEST_CASE(parity_start_without_profiles),
   LAYERC_TEST_CASE(parity_delete_of_the_last_profile),
-  LAYERC_TEST_CASE(parity_failed_bin_keeps_the_profile),
+  LAYERC_TEST_CASE(parity_failed_bin_keeps_a_copy),
   LAYERC_TEST_CASE(parity_delete_command_on_a_draft),
   LAYERC_TEST_CASE(parity_main_minimum_width),
   LAYERC_TEST_CASE(parity_about_details),

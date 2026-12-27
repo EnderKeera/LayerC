@@ -1,11 +1,15 @@
 #include "daemon_owner_tests.hpp"
 
 #include "daemon_state.hpp"
+#include "session_coordinator.hpp"
 #include "test_support.hpp"
 
 #include "layerc/core/live_edit.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/live_channel.hpp"
+#include "layerc/platform/profile_deletion.hpp"
+#include "layerc/platform/profile_store.hpp"
+#include "layerc/platform/profile_transaction.hpp"
 
 #include <algorithm>
 #include <array>
@@ -833,6 +837,9 @@ void open_menu_keeps_maintenance_running() {
   profile.name = "Owner menu";
   profile.game = {};
   profile.game.executable_name = "owner-menu.exe";
+  profile.panels.push_back({.id = "spell-bar", .name = "Spell",
+                            .style = layerc::core::PanelStyle::bar,
+                            .cooldown_ids = {"spell"}});
   begin.profile_json = layerc::core::serialize_profile_json(profile);
   if (!expect(pump([&] { return client->connected() && fixture.live.connected(); }) &&
                   client->send(handshake) &&
@@ -898,6 +905,121 @@ void open_menu_keeps_maintenance_running() {
   host.open = false;
   expect(host.exited && host.passes.size() == passes,
          "closing the menu ends its maintenance timer and delivers Exit");
+}
+
+// A deleted profile's session still runs its stopping rules when the profiles
+// are reloaded. Their values must neither come back as a file nor reach a
+// profile that takes over the path.
+void retired_profiles_take_their_state_along() {
+  using layerc::core::AutomationEventKind;
+  using layerc::core::AutomationValue;
+  using layerc::core::MonotonicClock;
+  TempDirectory temp("LayerC-owner-retired");
+  const ScopedEnvironment store_root("LAYERC_PROFILE_DIR", temp.path());
+  if (!expect(store_root.applied(), "retired profiles use a disposable store"))
+    return;
+  const auto path = temp.path() / "reused.json";
+  const auto state = layerc::platform::automation_state_path(path);
+
+  const auto base = [](const std::string &id) {
+    layerc::core::GameProfile profile;
+    profile.id = id;
+    profile.name = id;
+    profile.game.global = true;
+    return profile;
+  };
+  // Persists 10 when its session stops.
+  const auto stopping_automation = [](const std::string &id) {
+    layerc::core::AutomationProfile profile;
+    profile.profile_id = id;
+    profile.variables.push_back(
+        {.id = "count",
+         .type = layerc::core::AutomationValueType::integer,
+         .default_value = AutomationValue(std::int64_t{0}),
+         .persistent = true});
+    layerc::core::AutomationAction action;
+    action.kind = layerc::core::AutomationActionKind::set_variable;
+    action.target = "count";
+    action.value =
+        layerc::core::expr::literal(AutomationValue(std::int64_t{10}));
+    layerc::core::AutomationRule rule;
+    rule.id = "stopping";
+    rule.event = AutomationEventKind::session_stopping;
+    rule.actions.push_back(std::move(action));
+    layerc::core::AutomationDefinition definition;
+    definition.id = "counter";
+    definition.name = "Counter";
+    definition.rules.push_back(std::move(rule));
+    profile.automations.push_back(std::move(definition));
+    return profile;
+  };
+  const auto store = [&](const std::string &id) {
+    return expect(layerc::platform::write_profile_bundle(
+                      path, base(id), std::nullopt, stopping_automation(id))
+                      .ok(),
+                  "the profile and its stopping rule are stored");
+  };
+
+  for (const bool replaced : {false, true}) {
+    OwnerFixture fixture;
+    SessionCoordinator coordinator(
+        fixture.sessions, fixture.live, fixture.overlays, fixture.input,
+        fixture.captures, fixture.automation, fixture.companion, fixture);
+    const auto reload = [&] {
+      coordinator.reload_profiles();
+      (void)fixture.automation.reconcile({});
+    };
+    const auto count = [&]() -> std::optional<AutomationValue> {
+      if (fixture.sessions.sessions.size() != 1) return std::nullopt;
+      const auto *runtime =
+          fixture.sessions.sessions.front()->automation.runtime();
+      if (runtime == nullptr) return std::nullopt;
+      return runtime->snapshot().variables.at("count");
+    };
+    if (!store("first-owner")) return;
+    reload();
+    if (!expect(count() == AutomationValue(std::int64_t{0}),
+                "the first owner runs without stored values") ||
+        !expect(layerc::platform::commit_profile_transaction(
+                    temp.path(),
+                    [&](std::vector<layerc::platform::ProfileFileMutation>
+                            &mutations) {
+                      return layerc::platform::plan_profile_deletion(path,
+                                                                     mutations);
+                    })
+                    .ok(),
+                "the first owner is deleted"))
+      return;
+    if (replaced &&
+        (!store("second-owner") ||
+         !expect(layerc::platform::write_automation_state(
+                     path, stopping_automation("second-owner"),
+                     {{"count", AutomationValue(std::int64_t{40})}})
+                     .ok(),
+                 "the second owner has state of its own")))
+      return;
+
+    reload();
+    auto &persistence = fixture.automation.persistence();
+    expect(persistence.pending_count() == 0 &&
+               persistence.diagnostics().empty() &&
+               persistence.checkpoint(MonotonicClock::now() +
+                                          layerc::core::Milliseconds{10'000},
+                                      true)
+                   .empty(),
+           "the stopped session leaves nothing to write or retry");
+    if (!replaced) {
+      expect(fixture.sessions.sessions.empty() &&
+                 !std::filesystem::exists(state),
+             "the deleted profile's state does not come back");
+      continue;
+    }
+    const auto stored = layerc::platform::load_automation_state(
+        path, stopping_automation("second-owner"));
+    expect(count() == AutomationValue(std::int64_t{40}) && !stored.error &&
+               stored.values.at("count") == AutomationValue(std::int64_t{40}),
+           "the second owner starts from its own state and keeps it");
+  }
 }
 
 } // namespace layerc::test::daemon_owner

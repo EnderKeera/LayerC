@@ -1,10 +1,12 @@
-// Profile-pack export: reads the selected stores and writes a byte-stable ZIP.
+// Profile-pack export: takes one snapshot of the selected profiles while owning
+// their store, then writes a byte-stable ZIP the importer accepts.
 #include "layerc/bundle/profile_pack.hpp"
 
 #include "layerc/core/hash.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/durable_file.hpp"
 #include "layerc/platform/profile_store.hpp"
+#include "layerc/platform/profile_transaction.hpp"
 #include "layerc/platform/text.hpp"
 #include "pack_detail.hpp"
 #include "pack_sidecar_table.hpp"
@@ -12,8 +14,10 @@
 #include "miniz.h"
 
 #include <algorithm>
+#include <chrono>
 #include <set>
 #include <system_error>
+#include <thread>
 #include <type_traits>
 #include <utility>
 
@@ -42,21 +46,117 @@ sidecar_export_error(const Sidecar &sidecar,
   return std::nullopt;
 }
 
-template <typename ReadFn, typename Reserve>
+// Everything an export takes from the store, read under its ownership.
+struct ExportSnapshot {
+  std::vector<PackProfile> profiles;
+  std::map<std::string, PackAsset, std::less<>> assets;
+  std::set<std::string, std::less<>> ids;
+  std::size_t bytes{};
+  std::size_t entries{1U}; // manifest.json
+
+  [[nodiscard]] bool reserve_entry(const std::size_t size) {
+    if (entries >= max_pack_entries || size > max_pack_bytes - bytes)
+      return false;
+    ++entries;
+    bytes += size;
+    return true;
+  }
+};
+
+// Reads one profile, each file once: what is packed is what was parsed, and the
+// asset list comes from that same text.
 std::optional<PackError>
-load_sidecar_json_for_export(const std::filesystem::path &sidecar_source,
-                             const std::filesystem::path &profile_path,
-                             const std::string_view kind, ReadFn &&read_fn,
-                             std::string &out_json,
-                             const Reserve &reserve_entry) {
-  auto json = read_fn(sidecar_source);
-  if (!json.has_value())
-    return PackError{std::string(kind) +
-                     " sidecar could not be read: " + profile_path.string()};
-  if (!reserve_entry(json->size()))
+read_profile_for_export(const std::filesystem::path &path,
+                        ExportSnapshot &snapshot,
+                        const std::function<void()> &module_read) {
+  const auto base = platform::read_profile_file(path);
+  if (!base.has_value())
+    return PackError{"profile could not be read: " + path.string()};
+  const auto parsed = core::parse_profile_json(*base);
+  const auto *profile = std::get_if<core::GameProfile>(&parsed);
+  if (profile == nullptr)
+    return PackError{"profile is invalid: " + path.string()};
+  if (!snapshot.ids.insert(profile->id).second)
+    return PackError{"selected profiles contain duplicate IDs"};
+  if (!snapshot.reserve_entry(base->size()))
     return PackError{detail::pack_limit_message()};
-  out_json = std::move(*json);
+
+  PackProfile item;
+  item.suggested_filename =
+      platform::path_to_utf8(path.filename()).value_or("profile.json");
+  item.base_json = *base;
+  item.profile = *profile;
+  for (const auto &desc : kSidecars) {
+    const auto sidecar_error = detail::visit_sidecar(
+        item, desc,
+        [&](auto &payload, const auto &traits) -> std::optional<PackError> {
+          using Traits = std::remove_cvref_t<decltype(traits)>;
+          using SidecarProfile = typename Traits::Profile;
+          const auto files = Traits::read(path);
+          if (module_read) module_read();
+          const auto sidecar = Traits::interpret(files, *profile);
+          if (auto error = sidecar_export_error(sidecar, path, desc.name))
+            return error;
+          if (sidecar.state() != platform::ModuleSidecarState::valid ||
+              !sidecar.usable())
+            return std::nullopt;
+          // A valid sidecar was parsed from the primary.
+          if (!snapshot.reserve_entry(files.primary_read->size()))
+            return PackError{detail::pack_limit_message()};
+          payload = ModulePayload<SidecarProfile>{
+              .json = core::as_text(*files.primary_read),
+              .profile = *sidecar.profile()};
+          const auto references = Traits::assets(*sidecar.profile());
+          if (!references.empty()) item.asset_sha256 = references;
+          for (const auto &hash : references) {
+            if (snapshot.assets.contains(hash)) continue;
+            auto bytes = platform::read_durable_file(
+                asset_path_for_profile(path, hash), max_pack_asset_bytes);
+            if (!bytes.has_value() || core::sha256(*bytes) != hash)
+              return PackError{"visual asset is missing or corrupt: " + hash};
+            if (!snapshot.reserve_entry(bytes->size()))
+              return PackError{detail::pack_limit_message()};
+            snapshot.assets.try_emplace(
+                hash, PackAsset{.sha256 = hash, .bytes = std::move(*bytes)});
+          }
+          return std::nullopt;
+        });
+    if (sidecar_error) return sidecar_error;
+  }
+  snapshot.profiles.push_back(std::move(item));
   return std::nullopt;
+}
+
+// Adds the profiles of one directory to the snapshot. An empty plan is a locked,
+// recovered read, so no save can fall between two of its files.
+std::optional<PackError>
+read_directory_for_export(const std::filesystem::path &directory,
+                          const std::span<const std::filesystem::path> paths,
+                          ExportSnapshot &snapshot,
+                          const std::function<void()> &module_read) {
+  // Split stores refuse a busy lock at once; unified ones have already waited
+  // for longer than this.
+  constexpr auto busy_budget = std::chrono::seconds(2);
+  constexpr auto busy_pause = std::chrono::milliseconds(25);
+  const auto deadline = std::chrono::steady_clock::now() + busy_budget;
+  std::optional<PackError> read_error;
+  const auto read = [&](std::vector<platform::ProfileFileMutation> &)
+      -> platform::ProfileWriteResult {
+    for (const auto &path : paths)
+      if ((read_error = read_profile_for_export(path, snapshot, module_read)))
+        return {platform::ProfileWriteError::invalid_input};
+    return {};
+  };
+  for (;;) {
+    const auto owned = platform::commit_profile_transaction(directory, read);
+    if (read_error) return read_error;
+    if (!owned.failure) return std::nullopt;
+    if (owned.failure != platform::ProfileWriteError::lock_busy ||
+        std::chrono::steady_clock::now() >= deadline)
+      return PackError{std::string("profiles could not be read: ") +
+                       platform::profile_write_error_text(*owned.failure)};
+    std::this_thread::sleep_for(busy_pause);
+  }
 }
 
 bool add_zip_entry(mz_zip_archive &zip, const std::string &path,
@@ -73,80 +173,34 @@ bool add_zip_entry(mz_zip_archive &zip, const std::string &path,
 PackOperationResult export_profile_pack(
     const std::filesystem::path &destination,
     const std::span<const std::filesystem::path> profile_paths) {
+  return detail::export_profile_pack_observed(destination, profile_paths, {});
+}
+
+PackOperationResult detail::export_profile_pack_observed(
+    const std::filesystem::path &destination,
+    const std::span<const std::filesystem::path> profile_paths,
+    const std::function<void()> &module_read) {
   if (profile_paths.empty() || profile_paths.size() > max_pack_profiles)
     return pack_error<PackOperationResult>("select between 1 and " +
                    std::to_string(max_pack_profiles) + " profiles to export");
 
-  std::vector<PackProfile> profiles;
-  std::map<std::string, PackAsset, std::less<>> assets;
-  std::set<std::string, std::less<>> ids;
-  std::size_t aggregate_bytes{};
-  std::size_t aggregate_entries{1U}; // manifest.json
-  const auto reserve_entry = [&](const std::size_t bytes) {
-    if (aggregate_entries >= max_pack_entries ||
-        bytes > max_pack_bytes - aggregate_bytes)
-      return false;
-    ++aggregate_entries;
-    aggregate_bytes += bytes;
-    return true;
-  };
-  profiles.reserve(profile_paths.size());
+  // One snapshot for each profile directory, normally just one.
+  std::map<std::filesystem::path, std::vector<std::filesystem::path>> directories;
   for (const auto &path : profile_paths) {
-    const auto base = platform::read_profile_file(path);
-    if (!base.has_value())
+    std::error_code error;
+    const auto absolute =
+        std::filesystem::absolute(path, error).lexically_normal();
+    if (error)
       return pack_error<PackOperationResult>("profile could not be read: " + path.string());
-    const auto parsed = core::parse_profile_json(*base);
-    const auto *profile = std::get_if<core::GameProfile>(&parsed);
-    if (profile == nullptr)
-      return pack_error<PackOperationResult>("profile is invalid: " + path.string());
-    if (!ids.insert(profile->id).second)
-      return pack_error<PackOperationResult>("selected profiles contain duplicate IDs");
-    if (!reserve_entry(base->size()))
-      return pack_error<PackOperationResult>(detail::pack_limit_message());
-
-    PackProfile item;
-    item.suggested_filename =
-        platform::path_to_utf8(path.filename()).value_or("profile.json");
-    item.base_json = *base;
-    item.profile = *profile;
-    for (const auto &desc : kSidecars) {
-      const auto sidecar_error = detail::visit_sidecar(
-          item, desc,
-          [&](auto &payload, const auto &traits) -> std::optional<PackError> {
-            using Traits = std::remove_cvref_t<decltype(traits)>;
-            using SidecarProfile = typename Traits::Profile;
-            const auto sidecar = Traits::load(path, *profile);
-            if (auto error = sidecar_export_error(sidecar, path, desc.name))
-              return error;
-            if (sidecar.state() != platform::ModuleSidecarState::valid ||
-                !sidecar.usable())
-              return std::nullopt;
-            std::string module_json;
-            if (auto error = load_sidecar_json_for_export(
-                    sidecar.source_path(), path, desc.name, Traits::read,
-                    module_json, reserve_entry))
-              return error;
-            payload = ModulePayload<SidecarProfile>{
-                .json = std::move(module_json), .profile = *sidecar.profile()};
-            const auto references = Traits::assets(*sidecar.profile());
-            if (!references.empty()) item.asset_sha256 = references;
-            for (const auto &hash : references) {
-              if (assets.contains(hash)) continue;
-              auto bytes = platform::read_durable_file(
-                  asset_path_for_profile(path, hash), max_pack_asset_bytes);
-              if (!bytes.has_value() || core::sha256(*bytes) != hash)
-                return PackError{"visual asset is missing or corrupt: " + hash};
-              if (!reserve_entry(bytes->size()))
-                return PackError{detail::pack_limit_message()};
-              assets.try_emplace(
-                  hash, PackAsset{.sha256 = hash, .bytes = std::move(*bytes)});
-            }
-            return std::nullopt;
-          });
-      if (sidecar_error) return *sidecar_error;
-    }
-    profiles.push_back(std::move(item));
+    directories[absolute.parent_path()].push_back(absolute);
   }
+  ExportSnapshot snapshot;
+  snapshot.profiles.reserve(profile_paths.size());
+  for (const auto &[directory, paths] : directories)
+    if (auto error = read_directory_for_export(directory, paths, snapshot, module_read))
+      return *error;
+  auto &profiles = snapshot.profiles;
+  const auto &assets = snapshot.assets;
   std::ranges::sort(profiles, {}, [](const PackProfile &profile) {
     return profile.profile.id;
   });
@@ -178,7 +232,7 @@ PackOperationResult export_profile_pack(
     entries.emplace("assets/" + hash + ".png", asset.bytes);
   const auto manifest =
       manifest_json(profiles, assets, base_paths, sidecar_paths);
-  if (manifest.size() > max_pack_bytes - aggregate_bytes)
+  if (manifest.size() > max_pack_bytes - snapshot.bytes)
     return pack_error<PackOperationResult>(
         "pack would exceed " + detail::size_limit_text(max_pack_bytes) +
         " uncompressed");
@@ -202,6 +256,14 @@ PackOperationResult export_profile_pack(
   }
   const auto archive = std::span(
       reinterpret_cast<const std::byte *>(archive_data), archive_size);
+  // A pack its own importer refuses is no backup: say so now and leave the
+  // destination alone.
+  const auto checked = detail::validate_pack_archive(archive);
+  if (const auto *error = std::get_if<PackError>(&checked)) {
+    mz_free(archive_data);
+    return pack_error<PackOperationResult>(
+        "the exported pack could not be imported again: " + error->message);
+  }
   std::error_code directory_error;
   if (!destination.parent_path().empty())
     std::filesystem::create_directories(destination.parent_path(),

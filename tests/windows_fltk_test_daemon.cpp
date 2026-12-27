@@ -8,7 +8,7 @@ std::vector<std::unique_ptr<layerc::editor::DaemonHub>> hubs;
 bool stand_in_recycle(const std::span<const std::filesystem::path> files) {
   for (const auto &file : files) {
     std::error_code error;
-    if (!std::filesystem::remove(file, error)) return false;
+    if (std::filesystem::remove_all(file, error) == 0 || error) return false;
     layerc::test::recycled_files().push_back(file);
   }
   return true;

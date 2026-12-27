@@ -26,7 +26,22 @@ namespace {
 constexpr std::size_t max_transaction_bytes = 128U * 1024U * 1024U;
 constexpr std::size_t max_transaction_operations = 512U;
 constexpr std::size_t max_journal_bytes = 256U * 1024U;
+constexpr std::string_view journal_name = "journal.json";
+// The planned operations, written before the first stage file. It lets recovery
+// find stage files whose writer stopped before the journal existed.
+constexpr std::string_view inventory_name = "staging.json";
+constexpr std::string_view retired_suffix = ".retired";
 std::atomic_uint64_t transaction_sequence{};
+
+// Test-only simulated process loss (profile_transaction_internal.hpp). Thrown
+// only for an injected fault: unwinding releases the lock and cleans nothing.
+struct TransactionInterrupted {};
+
+void reach(const TransactionFault *const fault, const TransactionCut cut,
+           const std::size_t step = 1U) {
+  if (fault != nullptr && fault->cut == cut && fault->step == step)
+    throw TransactionInterrupted{};
+}
 
 enum class RootKind { config, data };
 
@@ -254,6 +269,10 @@ std::filesystem::path transaction_root(const ProfileStoreRoots &roots) {
          std::string::npos;
 }
 
+[[nodiscard]] bool is_retired(const std::filesystem::path &transaction) {
+  return transaction.filename().string().ends_with(retired_suffix);
+}
+
 // Renames an unparseable transaction aside for operator inspection instead
 // of deleting the only record of a half-published transaction.
 [[nodiscard]] bool
@@ -308,16 +327,61 @@ bool rollback(const std::filesystem::path &transaction,
   return true;
 }
 
-void remove_stages(const std::vector<JournalOperation> &operations) {
+bool remove_stages(const std::vector<JournalOperation> &operations) {
+  bool removed = true;
   for (const auto &operation : operations)
     if (!operation.stage.empty())
-      (void)remove_durable_file(operation.stage);
+      removed = remove_durable_file(operation.stage) && removed;
+  return removed;
 }
 
-bool remove_transaction(const std::filesystem::path &transaction) {
+bool remove_journal(const std::filesystem::path &transaction,
+                    const TransactionFault *const fault) {
+  if (fault != nullptr && fault->refuse_journal_removal) return false;
+  return remove_durable_file(transaction / journal_name);
+}
+
+// Deletes a finished transaction directory. The journal goes first, durably: a
+// journal without its commit marker or rollback copies would otherwise read as
+// an interrupted transaction, also to an older LayerC sharing the store.
+bool reap_transaction(const std::filesystem::path &transaction,
+                      const TransactionFault *const fault) {
+  if (!remove_journal(transaction, fault)) return false;
+  reach(fault, TransactionCut::journal_removed);
   std::error_code error;
+  std::filesystem::remove_all(transaction / "backup", error);
+  if (error) return false;
+  reach(fault, TransactionCut::backups_removed);
   std::filesystem::remove_all(transaction, error);
-  return !error;
+  if (error) return false;
+  reach(fault, TransactionCut::directory_removed);
+  return true;
+}
+
+// Ends a committed or rolled-back transaction. True means that no later
+// recovery can replay it, even when some of its files could not be deleted.
+// The rename takes the whole journal out of recovery at once. When something
+// holds the directory (antivirus, sharing), deleting the journal does the same.
+// When neither works, the directory stays complete, so a replay remains valid.
+bool retire_transaction(const std::filesystem::path &transaction,
+                        const TransactionFault *const fault) {
+  auto retired = transaction;
+  retired += retired_suffix;
+  const auto renamed =
+      fault != nullptr && fault->refuse_retire
+          ? DurablePublishOutcome::failed
+          : publish_durable_directory_checked(transaction, retired);
+  if (renamed == DurablePublishOutcome::failed) {
+    if (!remove_journal(transaction, fault)) return false;
+    (void)reap_transaction(transaction, fault);
+    return true;
+  }
+  reach(fault, TransactionCut::retired);
+  // Delete nothing while a power loss could still bring the old name back. The
+  // next commit flushes this directory before it publishes anything.
+  if (renamed == DurablePublishOutcome::published_durable)
+    (void)reap_transaction(retired, fault);
+  return true;
 }
 
 bool flush_target_directories(const std::vector<JournalOperation> &operations) {
@@ -326,7 +390,28 @@ bool flush_target_directories(const std::vector<JournalOperation> &operations) {
   return true;
 }
 
-bool recover_locked(const ProfileStoreRoots &roots) {
+// A transaction without a journal published nothing, or is already finished.
+// Its inventory names the stage files the writer may have left beside their
+// targets. False only when an existing inventory cannot be read.
+bool recover_unjournalled(const ProfileStoreRoots &roots,
+                          const std::filesystem::path &transaction,
+                          const TransactionFault *const fault) {
+  const auto inventory =
+      read_durable_file(transaction / inventory_name, max_journal_bytes);
+  if (inventory.status == FileReadStatus::io_error) return false;
+  if (inventory.has_value()) {
+    const auto operations = parse_journal_operations(
+        roots, transaction.filename().string(),
+        layerc::core::as_text(*inventory), JournalSchema{2, std::nullopt});
+    // Keep the inventory until every stage file it names is gone.
+    if (operations.has_value() && !remove_stages(*operations)) return true;
+  }
+  (void)reap_transaction(transaction, fault);
+  return true;
+}
+
+bool recover_locked(const ProfileStoreRoots &roots,
+                    const TransactionFault *const fault) {
   const auto transactions = transaction_root(roots);
   std::error_code error;
   if (!std::filesystem::exists(transactions, error)) return !error;
@@ -334,24 +419,30 @@ bool recover_locked(const ProfileStoreRoots &roots) {
       !file_guard_owned_directory(transactions))
     return false;
 
-  bool quarantined{};
+  // List first: recovery renames and deletes entries of this directory.
+  std::vector<std::filesystem::path> pending;
   for (std::filesystem::directory_iterator iterator(transactions, error), end;
        !error && iterator != end; iterator.increment(error)) {
     const auto status = iterator->symlink_status(error);
     if (error || status.type() != std::filesystem::file_type::directory)
       return false;
-    const auto transaction = iterator->path();
+    pending.push_back(iterator->path());
+  }
+  if (error) return false;
+
+  for (const auto &transaction : pending) {
     // Quarantined evidence from an earlier pass: leave it alone so repeated
     // recoveries neither rename it again nor report failure for keeping it.
-    if (is_quarantined(transaction)) {
-      quarantined = true;
+    if (is_quarantined(transaction)) continue;
+    // Finished: never read it back, and never block a writer over its files.
+    if (is_retired(transaction)) {
+      (void)reap_transaction(transaction, fault);
       continue;
     }
     const auto journal =
-        read_durable_file(transaction / "journal.json", max_journal_bytes);
+        read_durable_file(transaction / journal_name, max_journal_bytes);
     if (journal.status == FileReadStatus::missing) {
-      // Only an absent journal proves the writer stopped before publication.
-      if (!remove_transaction(transaction)) return false;
+      if (!recover_unjournalled(roots, transaction, fault)) return false;
       continue;
     }
     // An existing unreadable journal may describe a partial publish. Keep all
@@ -361,7 +452,6 @@ bool recover_locked(const ProfileStoreRoots &roots) {
     // quarantine it like an unparseable one instead of blocking forever.
     if (journal.status == FileReadStatus::too_large) {
       if (!quarantine_transaction(transaction)) return false;
-      quarantined = true;
       continue;
     }
     if (!journal.has_value()) return false;
@@ -381,7 +471,6 @@ bool recover_locked(const ProfileStoreRoots &roots) {
       // the crash) land here too, which is exactly when the evidence matters
       // most.
       if (!quarantine_transaction(transaction)) return false;
-      quarantined = true;
       continue;
     }
 
@@ -397,15 +486,16 @@ bool recover_locked(const ProfileStoreRoots &roots) {
     // its directory flush. Never reap evidence while durability is uncertain.
     if (!flush_target_directories(*operations) ||
         !flush_directory_hierarchy(transaction)) return false;
-    remove_stages(*operations);
-    if (!remove_transaction(transaction)) return false;
+    (void)remove_stages(*operations);
+    reach(fault, TransactionCut::stages_removed);
+    // A committed transaction is never rolled back, so its leftovers can wait.
+    // A rolled-back one that is still live would undo the next write.
+    if (!retire_transaction(transaction, fault) && !*committed) return false;
   }
-  if (error) return false;
-  // Best-effort: quarantined evidence intentionally keeps the directory
-  // non-empty, and that retention must not fail recovery.
+  // Best-effort: quarantined evidence and files that could not be deleted yet
+  // keep the directory non-empty.
   std::error_code remove_error;
   std::filesystem::remove(transactions, remove_error);
-  if (remove_error && !quarantined) return false;
   return true;
 }
 
@@ -501,21 +591,41 @@ prepare_ops(const ProfileStoreRoots &roots,
   return operations;
 }
 
-// Phase 2 of commit: create the transaction directory, stage contents and
-// rollback copies, write the journal and progress counter, and establish the
-// write-ahead durability barriers. Failure removes staged residue — nothing
-// is visible yet.
+// Phase 2 of commit: create the transaction directory, record the staging
+// inventory, stage contents and rollback copies, write the journal and progress
+// counter, and establish the write-ahead durability barriers. Failure removes
+// staged residue — nothing is visible yet.
 [[nodiscard]] bool write_journal_and_barriers(
     const std::filesystem::path &transaction, const std::string_view name,
-    std::vector<JournalOperation> &operations,
-    ProfileWriteError &failure) {
-  if (!file_guard_ensure_directory(transaction) ||
-      !file_guard_ensure_directory(transaction / "backup")) {
-    (void)remove_transaction(transaction);
+    std::vector<JournalOperation> &operations, ProfileWriteError &failure,
+    const TransactionFault *const fault) {
+  const auto abandon = [&] {
+    // Without a journal the inventory is the only record of a stage file that
+    // could not be deleted now; recovery then tries again.
+    if (remove_stages(operations) ||
+        file_guard_regular_file_exists(transaction / journal_name) != false)
+      (void)retire_transaction(transaction, fault);
     return false;
+  };
+  if (!file_guard_ensure_directory(transaction) ||
+      !file_guard_ensure_directory(transaction / "backup"))
+    return abandon();
+
+  const auto journal = journal_json(operations);
+  if (journal.size() > max_journal_bytes) return abandon();
+  if (std::ranges::any_of(operations, [](const JournalOperation &operation) {
+        return operation.contents.has_value();
+      })) {
+    if (!durable_write_new(transaction / inventory_name, journal))
+      return abandon();
+    if (!flush_directory_hierarchy(transaction)) {
+      failure = ProfileWriteError::durability_unconfirmed;
+      return abandon();
+    }
   }
 
   bool prepared = true;
+  std::size_t staged{};
   for (std::size_t index{}; index < operations.size(); ++index) {
     auto &operation = operations[index];
     operation.stage = stage_path(operation.target, name, index);
@@ -526,20 +636,18 @@ prepare_ops(const ProfileStoreRoots &roots,
       prepared = false;
       break;
     }
-    if (operation.contents.has_value() &&
-        !durable_write_new(operation.stage, *operation.contents)) {
-      prepared = false;
-      break;
+    if (operation.contents.has_value()) {
+      if (!durable_write_new(operation.stage, *operation.contents)) {
+        prepared = false;
+        break;
+      }
+      reach(fault, TransactionCut::stage_written, ++staged);
     }
   }
-  const auto journal = journal_json(operations);
-  if (!prepared || journal.size() > max_journal_bytes ||
-      !durable_write_new(transaction / "journal.json", journal) ||
-      !durable_write_new(transaction / "published", "0\n")) {
-    remove_stages(operations);
-    (void)remove_transaction(transaction);
-    return false;
-  }
+  if (!prepared ||
+      !durable_write_new(transaction / journal_name, journal) ||
+      !durable_write_new(transaction / "published", "0\n"))
+    return abandon();
   // Checked write-ahead barrier: the journal hierarchy must be durable
   // before the first target publication, otherwise recovery could rely on
   // directory entries whose durability was never established. Nothing is
@@ -547,9 +655,7 @@ prepare_ops(const ProfileStoreRoots &roots,
   if (!flush_directory_hierarchy(transaction / "backup") ||
       !flush_target_directories(operations)) {
     failure = ProfileWriteError::durability_unconfirmed;
-    remove_stages(operations);
-    (void)remove_transaction(transaction);
-    return false;
+    return abandon();
   }
   return true;
 }
@@ -561,16 +667,18 @@ struct PublishProgress {
 };
 
 // Phase 3 of commit: publish each operation under the write-ahead progress
-// file. Returns nullopt only when fail_after_publish (test-only fault
-// injection, see profile_transaction_internal.hpp) simulated process loss
-// mid-publish — the caller must leave residue for recover_locked.
-[[nodiscard]] std::optional<PublishProgress> publish_ops(
-    const std::filesystem::path &transaction,
-    const std::vector<JournalOperation> &operations,
-    const std::optional<std::size_t> &fail_after_publish) {
+// file.
+[[nodiscard]] PublishProgress
+publish_ops(const std::filesystem::path &transaction,
+            const std::vector<JournalOperation> &operations,
+            const TransactionFault *const fault) {
   PublishProgress progress;
   for (std::size_t index{}; index < operations.size(); ++index) {
     if (!write_published_count(transaction, index + 1U)) break;
+    if (fault != nullptr && fault->refuse_publish == index + 1U) {
+      progress.rollback_count = index;
+      break;
+    }
     bool succeeded{};
     if (operations[index].contents.has_value()) {
       const auto outcome = publish_durable_file_checked(
@@ -582,14 +690,19 @@ struct PublishProgress {
       // so the still-locked target must not be included in rollback.
       progress.rollback_count = succeeded ? index + 1U : index;
     } else {
-      // A delete can remove the target before its durability barrier fails.
-      // Include it conservatively in rollback even when delete_target fails.
+      // A delete can remove the target before its durability barrier fails, so
+      // a failed one is rolled back too unless the target is still there. A
+      // locked target must not take part: restoring it would fail as well and
+      // stop the rollback before the operations that did go through.
       succeeded = delete_target(operations[index].target);
-      progress.rollback_count = index + 1U;
+      const bool untouched =
+          !succeeded && operations[index].existed &&
+          file_guard_regular_file_exists(operations[index].target) == true;
+      progress.rollback_count = untouched ? index : index + 1U;
     }
     if (!succeeded) break;
     progress.published = index + 1U;
-    if (fail_after_publish == progress.published) return std::nullopt;
+    reach(fault, TransactionCut::published, progress.published);
   }
   return progress;
 }
@@ -602,13 +715,19 @@ struct PublishProgress {
     const std::filesystem::path &transaction,
     const std::filesystem::path &transactions,
     const std::vector<JournalOperation> &operations,
-    const PublishProgress &progress) {
+    const PublishProgress &progress, const TransactionFault *const fault) {
+  // Leaving a rolled-back transaction behind is safe: the next writer cannot
+  // start before recovery has retired it.
+  const auto clean_up = [&] {
+    (void)remove_stages(operations);
+    reach(fault, TransactionCut::stages_removed);
+    (void)retire_transaction(transaction, fault);
+    std::error_code error;
+    std::filesystem::remove(transactions, error);
+  };
   if (progress.published != operations.size()) {
     if (progress.unconfirmed) return {ProfileWriteError::durability_unconfirmed};
-    if (rollback(transaction, operations, progress.rollback_count)) {
-      remove_stages(operations);
-      (void)remove_transaction(transaction);
-    }
+    if (rollback(transaction, operations, progress.rollback_count)) clean_up();
     return {ProfileWriteError::io_failed};
   }
   // Retry unconfirmed publications before acknowledging the bundle. If the
@@ -618,10 +737,7 @@ struct PublishProgress {
     return {ProfileWriteError::durability_unconfirmed};
   if (!durable_write_new(transaction / "committed", "committed\n")) {
     (void)remove_durable_file(transaction / "committed");
-    if (rollback(transaction, operations, progress.published)) {
-      remove_stages(operations);
-      (void)remove_transaction(transaction);
-    }
+    if (rollback(transaction, operations, progress.published)) clean_up();
     return {ProfileWriteError::io_failed};
   }
   if (!fsync_parent_checked(transaction / "committed"))
@@ -630,10 +746,8 @@ struct PublishProgress {
   // committed above, so residue-removal failures (antivirus/sharing races)
   // must not flip a durable commit into a reported failure. Leftover residue
   // is exactly what recover_profile_transactions reaps on the next run.
-  remove_stages(operations);
-  (void)remove_transaction(transaction);
-  std::error_code error;
-  std::filesystem::remove(transactions, error);
+  reach(fault, TransactionCut::commit_marked);
+  clean_up();
   return {};
 }
 
@@ -642,7 +756,7 @@ struct PublishProgress {
 [[nodiscard]] ProfileWriteResult commit_owned(
     const ProfileStoreRoots &roots,
     const std::span<const ProfileFileMutation> mutations,
-    const std::optional<std::size_t> fail_after_publish) {
+    const TransactionFault *const fault) {
   if (mutations.empty() || mutations.size() > max_transaction_operations)
     return {ProfileWriteError::invalid_input};
   ProfileWriteError failure = ProfileWriteError::invalid_input;
@@ -655,32 +769,30 @@ struct PublishProgress {
   const auto name = transaction_name();
   const auto transaction = transactions / name;
   failure = ProfileWriteError::io_failed;
-  if (!write_journal_and_barriers(transaction, name, *operations, failure))
+  if (!write_journal_and_barriers(transaction, name, *operations, failure,
+                                  fault))
     return {failure};
 
-  const auto progress =
-      publish_ops(transaction, *operations, fail_after_publish);
-  // Fault injection simulated process loss mid-publish: leave the journal
-  // and partial publications for recover_locked under the next writer.
-  if (!progress.has_value()) return {ProfileWriteError::io_failed};
-  return finish_or_recover(transaction, transactions, *operations, *progress);
+  const auto progress = publish_ops(transaction, *operations, fault);
+  return finish_or_recover(transaction, transactions, *operations, progress,
+                           fault);
 }
 
 // The one locked prologue: scope -> writer ownership -> journal recovery
 // -> plan -> publish. Recovery is an empty plan.
 [[nodiscard]] ProfileWriteResult
 run_owned(const ProfileTransactionScope &scope, const ProfileMutationPlan &plan,
-          const std::optional<std::size_t> fail_after_publish) {
+          const TransactionFault *const fault) {
   const auto roots = scope.resolve();
   if (!roots.has_value() || !ensure_guard_transaction_roots(*roots))
     return {ProfileWriteError::scope_rejected};
   TransactionFileLock lock(*roots);
   if (!lock.locked()) return {ProfileWriteError::lock_busy};
-  if (!recover_locked(*roots)) return {ProfileWriteError::recovery_blocked};
+  if (!recover_locked(*roots, fault)) return {ProfileWriteError::recovery_blocked};
   std::vector<ProfileFileMutation> mutations;
   const auto planned = plan(mutations);
   if (!planned || mutations.empty()) return planned;
-  return commit_owned(*roots, mutations, fail_after_publish);
+  return commit_owned(*roots, mutations, fault);
 }
 
 } // namespace
@@ -692,17 +804,21 @@ std::optional<ProfileStoreRoots> ProfileTransactionScope::resolve() const {
 }
 
 // Internal bridge for test-only fault injection.
-ProfileWriteResult commit_profile_transaction_impl(
-    const ProfileStoreRoots &roots,
-    const std::span<const ProfileFileMutation> &mutations,
-    const std::optional<std::size_t> &fail_after_publish) {
-  return run_owned(roots, mutations, fail_after_publish);
+ProfileWriteResult
+run_profile_transaction_with_fault(const ProfileTransactionScope &scope,
+                                   const ProfileMutationPlan &plan,
+                                   const TransactionFault &fault) {
+  try {
+    return run_owned(scope, plan, &fault);
+  } catch (const TransactionInterrupted &) {
+    return {ProfileWriteError::io_failed};
+  }
 }
 
 ProfileWriteResult
 commit_profile_transaction(const ProfileTransactionScope &scope,
                            const ProfileMutationPlan &plan) {
-  return run_owned(scope, plan, std::nullopt);
+  return run_owned(scope, plan, nullptr);
 }
 
 ProfileWriteResult
@@ -710,7 +826,7 @@ recover_profile_transactions(const ProfileTransactionScope &scope) {
   return run_owned(
       scope,
       [](std::vector<ProfileFileMutation> &) { return ProfileWriteResult{}; },
-      std::nullopt);
+      nullptr);
 }
 
 } // namespace layerc::platform

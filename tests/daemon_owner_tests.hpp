@@ -10,4 +10,5 @@ void companion_owner_timer_lifecycle();
 void refused_raw_input_keeps_its_owner_and_retries();
 void refused_timers_fall_back_to_the_daemon_loop();
 void open_menu_keeps_maintenance_running();
+void retired_profiles_take_their_state_along();
 } // namespace layerc::test::daemon_owner

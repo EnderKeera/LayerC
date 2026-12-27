@@ -163,7 +163,9 @@ public:
   [[nodiscard]] OperationOutcome set_enabled(std::size_t row, bool enabled,
                                              const ConfirmUpgrade &confirm_upgrade);
   // Deletes the open saved profile with every module file in one durable
-  // transaction; a draft is simply discarded.
+  // transaction; a draft is simply discarded. Where the desktop has a recycle
+  // bin, a complete copy goes there. If the bin refuses it, the profile is still
+  // deleted, and the warning says where the copy is kept.
   [[nodiscard]] OperationOutcome delete_current();
 
   // JSON exports contain only the saved base profile; packs include modules.

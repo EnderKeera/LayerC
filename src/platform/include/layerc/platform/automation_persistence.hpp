@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace layerc::platform {
@@ -18,7 +19,9 @@ namespace layerc::platform {
 // Sessions attach to read the current values and publish their mutations;
 // the debounced checkpoint, its retry, and checkpoint/state-load faults live
 // here, so a session may end before its last write succeeds and a later
-// session of the same profile continues from the unsaved values.
+// session of the same profile continues from the unsaved values. The values
+// belong to the profile id, not the path: they never pass to another profile,
+// and end with the profile or its automation module.
 class AutomationPersistence {
 public:
   struct Entry {
@@ -34,26 +37,28 @@ public:
 
   // The state of `path` under `profile`. First use loads the durable state.
   // A known entry keeps its values; `reload` re-reads the store when nothing
-  // is pending. A changed profile keeps the unsaved values its persistent
-  // variables still accept and otherwise reloads.
+  // is pending. An edited profile keeps the unsaved values its persistent
+  // variables still accept and otherwise reloads; one with another id always
+  // loads its own state.
   const Entry &attach(const std::filesystem::path &path,
                       const layerc::core::AutomationProfile &profile,
                       layerc::core::TimePoint now, bool reload = false);
 
   // A session's runtime changed its persistent values: record them and arm
-  // the shared debounce. Unknown paths are ignored.
-  void publish(const std::filesystem::path &path,
+  // the shared debounce. Ignored unless `profile_id` still owns the path.
+  void publish(const std::filesystem::path &path, std::string_view profile_id,
                const layerc::core::AutomationPersistentValues &values,
                layerc::core::TimePoint now);
 
   // Writes every due entry (`force`: every pending one), or only `only`.
-  // Returns the paths whose values are now durable.
+  // Returns the paths whose values are now durable. Entries whose profile or
+  // automation is gone from the store are dropped: no retry and no fault.
   std::vector<std::filesystem::path>
   checkpoint(layerc::core::TimePoint now, bool force = false,
              const std::filesystem::path *only = nullptr);
 
   // Forgets settled entries whose path is not live; pending ones stay until
-  // their write succeeds.
+  // their write succeeds or their owner is gone.
   void retain(std::span<const std::filesystem::path> live);
 
   [[nodiscard]] const Entry *find(const std::filesystem::path &path) const;

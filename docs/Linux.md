@@ -841,7 +841,10 @@ suffix instead of colliding. Exports write only payload bytes to stdout
 (diagnostics go to stderr). Bundle import replaces colliding
 profiles by default and prints each decision; `--keep-existing` skips
 collisions instead (an all-skipped import succeeds without a transaction), and
-`--dry-run` prints the plan without writing.
+`--dry-run` prints the plan without writing. A bundle export waits up to two
+seconds for a running save, then fails with the reason; it also fails when the
+finished bundle could not be imported again, for example because a template
+image is damaged.
 Journal backups and directory ancestors are flushed before publication. If a
 publication or commit-marker directory flush remains unconfirmed, the operation
 reports failure and retains recovery evidence for the next recovery attempt.

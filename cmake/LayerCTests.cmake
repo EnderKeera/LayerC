@@ -250,6 +250,11 @@ layerc_add_test(layerc_template_png_tests
 layerc_add_test(layerc_automation_persistence_tests
     SOURCES tests/automation_persistence_tests.cpp
     LINK layerc_bundle TIMEOUT 30)
+# Interrupted store transactions, on the store layout of each platform.
+layerc_add_test(layerc_profile_transaction_tests
+    SOURCES tests/profile_transaction_tests.cpp
+        src/platform/profile_transaction_testing.cpp
+    LINK layerc_bundle TIMEOUT 120)
 # Shared editor document, history, and commit behavior on every platform.
 layerc_add_test(layerc_editor_document_tests
     SOURCES tests/editor_document_tests.cpp
@@ -696,6 +701,12 @@ if(WIN32)
             tests/platform_live_test_support.cpp
             src/platform/profile_transaction_testing.cpp
         LINK layerc_core layerc_windows WIN32 TIMEOUT 30)
+
+    # Starts copies of itself that own a disposable store.
+    layerc_add_test(layerc_profile_store_lock_tests
+        SOURCES tests/win32_profile_store_lock_tests.cpp
+            src/platform/profile_transaction_testing.cpp
+        LINK layerc_core layerc_windows WIN32 TIMEOUT 60)
 
     layerc_add_test(layerc_daemon_runtime_tests
         SOURCES tests/daemon_runtime_services_tests.cpp

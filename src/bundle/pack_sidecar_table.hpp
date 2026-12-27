@@ -36,15 +36,17 @@ sidecar_index(const SidecarDesc &desc) noexcept {
   return "." + std::string(desc.name) + ".json";
 }
 
-// A core module codec plus the platform store I/O the bundle needs.
+// A core module codec plus the platform store I/O the bundle needs. Reading and
+// interpreting are separate, so an export packs the bytes it parsed.
 template <typename Module> struct SidecarTraits : Module {
-  static auto load(const std::filesystem::path &path,
-                   const layerc::core::GameProfile &base) {
-    return layerc::platform::load_module_sidecar<Module>(path, base);
-  }
   static auto read(const std::filesystem::path &path) {
-    return layerc::platform::read_durable_text(path,
-                                               Module::descriptor.max_bytes);
+    return layerc::platform::read_sidecar_files(
+        layerc::platform::module_sidecar_path(path, Module::descriptor),
+        Module::descriptor.max_bytes);
+  }
+  static auto interpret(const layerc::platform::SidecarFiles &files,
+                        const layerc::core::GameProfile &base) {
+    return layerc::platform::interpret_sidecar_files<Module>(files, base);
   }
   static auto parse(const layerc::core::json::Value &root,
                     const layerc::core::GameProfile &base) {

@@ -1,19 +1,67 @@
-// Windows side of profile_file_guard.hpp: named-mutex lock, reparse-point
+// Windows side of profile_file_guard.hpp: byte-range lock file, reparse-point
 // gates, case-folded keys. Unified topology (config == data == store), so
-// the journal directory nests below both target roots and its name is
-// reserved as a first path component.
+// the journal directory and the lock file nest below both target roots and
+// their names are reserved as a first path component.
 
 #include "layerc/platform/profile_file_guard.hpp"
 
 #include "layerc/platform/text.hpp"
 #include "layerc/platform/win32_handle.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <string>
 #include <system_error>
 
 #include <windows.h>
 
 namespace layerc::platform {
+namespace {
+
+// Kept for good once created: deleting it would let two writers lock two
+// different files. No `.json` extension, so a profile scan never reads it.
+constexpr wchar_t lock_file_name[] = L"_transactions.lock";
+
+// Opens the store's lock file, or nothing when the name is a directory, link or
+// other special file. Sharing excludes DELETE, so a holder's file stays put.
+OwnedHandle open_lock_file(const std::filesystem::path &path) {
+  OwnedHandle file(CreateFileW(
+      path.c_str(), GENERIC_READ | GENERIC_WRITE,
+      FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT |
+          FILE_FLAG_OVERLAPPED,
+      nullptr));
+  if (!file.valid()) return file;
+  FILE_ATTRIBUTE_TAG_INFO attributes{};
+  if (GetFileType(file.get()) != FILE_TYPE_DISK ||
+      GetFileInformationByHandleEx(file.get(), FileAttributeTagInfo,
+                                   &attributes, sizeof(attributes)) == FALSE ||
+      (attributes.FileAttributes &
+       (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0) {
+    file.reset();
+    SetLastError(ERROR_INVALID_NAME);
+  }
+  return file;
+}
+
+// Waits at most `wait` for the first byte. On return no I/O is pending, so the
+// event and OVERLAPPED may live on this stack.
+bool lock_first_byte(const HANDLE file, const DWORD wait) {
+  const OwnedHandle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+  if (!event.valid()) return false;
+  OVERLAPPED request{};
+  request.hEvent = event.get();
+  if (LockFileEx(file, LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &request) != FALSE)
+    return true;
+  if (GetLastError() != ERROR_IO_PENDING) return false;
+  if (WaitForSingleObject(event.get(), wait) != WAIT_OBJECT_0)
+    (void)CancelIoEx(file, &request);
+  // A lock granted while it was being cancelled counts: this handle owns it.
+  DWORD transferred{};
+  return GetOverlappedResult(file, &request, &transferred, TRUE) != FALSE;
+}
+
+} // namespace
 
 std::filesystem::path transaction_directory_name() {
   return std::filesystem::path{L"_transactions"};
@@ -28,7 +76,8 @@ transaction_relative_key(const std::filesystem::path &relative) {
 
 bool transaction_reserved_first_component(std::string_view name_utf8) {
   const auto folded = core::try_casefold_utf8(name_utf8);
-  return folded.has_value() && *folded == "_transactions";
+  return folded.has_value() &&
+         (*folded == "_transactions" || *folded == "_transactions.lock");
 }
 
 // Every reparse point (symbolic link, junction, mount point) can redirect a
@@ -106,27 +155,43 @@ profile_transaction_scope(const std::filesystem::path &profile_directory) {
 }
 
 struct TransactionFileLock::Impl {
-  OwnedHandle mutex;
+  OwnedHandle file;
   bool locked{};
 };
 
-TransactionFileLock::TransactionFileLock(const ProfileStoreRoots &roots)
+TransactionFileLock::TransactionFileLock(const ProfileStoreRoots &roots,
+                                         const std::chrono::milliseconds wait)
     : impl_(std::make_unique<Impl>()) {
-  (void)roots;
-  impl_->mutex.reset(
-      CreateMutexW(nullptr, FALSE, L"Local\\LayerC.ProfileTransaction.v1"));
-  if (!impl_->mutex.valid()) return;
+  using std::chrono::milliseconds;
+  using Clock = std::chrono::steady_clock;
+  const auto deadline = Clock::now() + wait;
+  const auto remaining = [&] {
+    const auto left = std::chrono::ceil<milliseconds>(deadline - Clock::now());
+    return static_cast<DWORD>(std::max<milliseconds::rep>(0, left.count()));
+  };
+  const auto path = roots.store / lock_file_name;
+  impl_->file = open_lock_file(path);
+  // A scanner can hold a new file without sharing for a moment.
+  while (!impl_->file.valid() && GetLastError() == ERROR_SHARING_VIOLATION &&
+         remaining() != 0) {
+    Sleep(std::min<DWORD>(20, remaining()));
+    impl_->file = open_lock_file(path);
+  }
+  if (!impl_->file.valid()) return;
   // Timed wait: a layerE save racing a brief layerD commit (automation
   // state write, import) waits the holder out instead of failing the save.
   // Split stores keep LOCK_NB — flock has no timed wait — so a contended
   // Linux store still fails fast with a visible lock error.
-  const DWORD wait = WaitForSingleObject(impl_->mutex.get(), 30'000);
-  impl_->locked = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+  // Windows drops the lock when the holding process dies; the next owner then
+  // recovers whatever transaction was left behind.
+  impl_->locked = lock_first_byte(impl_->file.get(), remaining());
 }
 
 TransactionFileLock::~TransactionFileLock() {
-  if (impl_ == nullptr) return;
-  if (impl_->locked) (void)ReleaseMutex(impl_->mutex.get());
+  if (impl_ == nullptr || !impl_->locked) return;
+  // Closing the handle would release the range too, but not at once.
+  OVERLAPPED range{};
+  (void)UnlockFileEx(impl_->file.get(), 0, 1, 0, &range);
 }
 
 bool TransactionFileLock::locked() const noexcept {
