@@ -421,6 +421,37 @@ without publishing, use the offline helper in
 Never upload an unsigned manifest or edit one after signing. Don't publish a
 feed by hand either: a higher sequence would block every later tag.
 
+### winget
+
+After a final release is published, the `winget` job of `release.yml` writes the
+manifests with [`tools/winget_manifest.py`](tools/winget_manifest.py) from the
+published ZIP and opens the `microsoft/winget-pkgs` pull request with a pinned
+`komac`. The manifests list only `layerd` and `layere`. They set
+`ArchiveBinariesDependOnPath`, because the programs find each other beside their
+own path, which a winget symlink would hide; that puts the package folder on
+`PATH`, `layerc.exe` included, and that copy only starts `layerd`.
+
+The job ends with a notice while the package is not in winget-pkgs. To set it
+up, the release owner must:
+
+1. Create the environment **`winget-publish`**, limited to `v*` tags, before
+   pushing a final tag. As above, GitHub creates a missing one without any
+   protection.
+2. Submit the first version by hand. Download the ZIP from the release, then:
+
+   ```powershell
+   python tools/winget_manifest.py LayerC-2.8.0-windows-x64.zip --version 2.8.0 --output winget
+   winget validate --manifest winget
+   # Needs, once and as administrator: winget settings --enable LocalManifestFiles
+   winget install --manifest winget
+   ```
+
+   Open the pull request with the three files under
+   `manifests/e/EnderKeera/LayerC/2.8.0/`.
+3. Fork `microsoft/winget-pkgs` and store a classic personal access token with
+   only the `public_repo` scope as that environment's secret **`WINGET_TOKEN`**.
+   `komac` cannot open the pull request with a fine-grained token.
+
 ## Reporting issues
 
 Report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md),
