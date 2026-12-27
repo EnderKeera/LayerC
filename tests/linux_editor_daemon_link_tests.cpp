@@ -3,6 +3,7 @@
 #include "daemon_link.hpp"
 #include "live_draft_client.hpp"
 #include "live_draft.hpp"
+#include "platform/linux/display_backend.hpp"
 #include "profile_edit.hpp"
 #include "layerc/core/profile.hpp"
 #include "test_support.hpp"
@@ -20,6 +21,7 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <functional>
@@ -180,6 +182,79 @@ void wayland_status_and_scope_notes() {
   expect(unreported.ends_with("LayerD did not report a window provider."),
          "a running daemon without display diagnostics says it did not report one: " +
              unreported);
+}
+
+void display_backend_choice() {
+  using layerc::editor::choose_display_backend;
+  using Environment = layerc::editor::DisplayEnvironment;
+  const auto chosen = [](const Environment &environment, const bool native) {
+    const auto choice = choose_display_backend(environment, native);
+    return choice.error.empty() ? "[" + choice.backend + "]" : choice.error;
+  };
+  const auto refuses = [&](const Environment &environment, const bool native, const char *why) {
+    return chosen(environment, native).find(why) != std::string::npos;
+  };
+  expect(chosen({"", true, true}, true) == "[x11]" && chosen({"", true, false}, true) == "[x11]",
+         "X11 or XWayland is the default, even beside a Wayland compositor");
+  expect(chosen({"x11", true, true}, true) == "[x11]" &&
+             chosen({"wayland", true, true}, true) == "[wayland]" &&
+             chosen({"wayland", false, true}, true) == "[wayland]",
+         "an explicit backend is honoured, and native Wayland needs no X11 display");
+  expect(chosen({"", true, true}, false) == "[x11]",
+         "an X11-only build never opens a Wayland window");
+  expect(refuses({"", false, true}, true, "Set FLTK_BACKEND=wayland"),
+         "without XWayland the native preview is offered, not entered silently");
+  const auto offers_native = [&](const Environment &environment, const bool native) {
+    return refuses(environment, native, "FLTK_BACKEND=wayland");
+  };
+  expect(!offers_native({"", false, false}, true) && !offers_native({"", false, true}, false) &&
+             !offers_native({"x11", false, true}, true),
+         "the native preview is offered only where it could open and X11 was not requested");
+  expect(refuses({"wayland", true, true}, false, "X11 only") &&
+             refuses({"wayland", true, false}, true, "no Wayland display") &&
+             refuses({"x11", false, true}, true, "DISPLAY is not set") &&
+             refuses({"", false, true}, false, "DISPLAY is not set") &&
+             refuses({"", false, false}, true, "DISPLAY is not set") &&
+             refuses({"cocoa", true, true}, true, "'cocoa'"),
+         "a backend that cannot work is refused with its reason, never replaced");
+}
+
+void wayland_desktop_is_not_any_compositor() {
+  using layerc::editor::wayland_desktop;
+  using Environment = layerc::editor::DisplayEnvironment;
+  const Environment nested{.requested = "x11", .x11 = true, .wayland = true};
+  expect(!wayland_desktop(nested, "x11"),
+         "a compositor listening beside an X11 session does not make it a Wayland one");
+  expect(wayland_desktop(nested, "wayland") && wayland_desktop(nested, ""),
+         "XWayland in a Wayland session is one, as is an unnamed session with a compositor");
+  expect(wayland_desktop({.requested = "wayland"}, "") &&
+             wayland_desktop({.requested = "wayland"}, "x11"),
+         "a native editor stays one after libwayland consumes WAYLAND_SOCKET");
+  expect(wayland_desktop({.requested = "x11", .wayland = true, .wayland_named = true}, "x11"),
+         "a named compositor is this process's own");
+  expect(!wayland_desktop({.requested = "x11", .x11 = true}, ""), "plain X11 is not Wayland");
+}
+
+void gtk_bridge_opt_out_is_temporary() {
+  using Value = std::optional<std::string>;
+  const auto current = [] {
+    const char *value = std::getenv("NO_AT_BRIDGE");
+    return value ? Value{value} : Value{};
+  };
+  for (const Value &user : {Value{}, Value{""}, Value{"0"}, Value{"1"}}) {
+    const layerc::test::ScopedEnvironment scoped{
+        "NO_AT_BRIDGE", user ? std::optional<std::filesystem::path>{*user} : std::nullopt};
+    if (!expect(scoped.applied(), "the user's NO_AT_BRIDGE is set up")) return;
+    Value during;
+    layerc::editor::without_gtk_accessibility_bridge([&] { during = current(); });
+    expect(during == Value{"1"}, "GTK is opted out while the display opens");
+    expect(current() == user, "LayerE's bridge and started programs see the user's own value");
+    try {
+      layerc::editor::without_gtk_accessibility_bridge([] { throw 1; });
+    } catch (int) {
+    }
+    expect(current() == user, "a failed display open restores it too");
+  }
 }
 
 // Every CommitResult/ReloadState phrase is derived from the typed save mode, so
@@ -521,13 +596,30 @@ void display_name_contracts() {
   expect(status.summary().find("the LayerD returned an invalid status") != std::string::npos,
          "running summaries also use the product name");
 }
+void short_state_contracts() {
+  layerc::editor::DaemonStatus status;
+  expect(status.short_state() == "LayerD: status unavailable", "a failed query is not 'not running'");
+  status.socket_missing = true;
+  expect(status.short_state() == "LayerD: not running", "an absent socket says so");
+  status = {};
+  status.running = status.x11_connected = true;
+  expect(status.short_state() == "LayerD: connected", "a healthy LayerD is connected");
+  layerc::editor::CapabilityLine fault;
+  fault.availability = layerc::runtime::CapabilityAvailability::unavailable;
+  status.capabilities.push_back(fault);
+  expect(status.short_state() == "LayerD: connected, limited", "a missing capability shows in the short state");
+}
 
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(display_name_contracts),
+                 LAYERC_TEST_CASE(short_state_contracts),
   LAYERC_TEST_CASE(offline_contracts),
                  LAYERC_TEST_CASE(running_contracts),
                  LAYERC_TEST_CASE(wayland_status_and_scope_notes),
+                 LAYERC_TEST_CASE(display_backend_choice),
+                 LAYERC_TEST_CASE(wayland_desktop_is_not_any_compositor),
+                 LAYERC_TEST_CASE(gtk_bridge_opt_out_is_temporary),
                  LAYERC_TEST_CASE(save_mode_text_contracts),
                  LAYERC_TEST_CASE(refused_contracts),
                  LAYERC_TEST_CASE(lost_acknowledgement_is_uncertain),

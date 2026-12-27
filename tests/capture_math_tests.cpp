@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <span>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -317,7 +318,101 @@ void capture_math_contracts() {
 
 }
 
+#if defined(_WIN32)
+bool wgc_prerequisite_unavailable(const std::string_view diagnostic) {
+  return diagnostic.starts_with("Windows capture runtime libraries are unavailable") ||
+         diagnostic.starts_with("Windows capture runtime entry points are unavailable") ||
+         diagnostic.starts_with("WinRT initialization failed") ||
+         diagnostic.starts_with("hardware D3D11 device creation failed") ||
+         diagnostic.starts_with("D3D11 WinRT interop failed") ||
+         diagnostic.starts_with("WGC capture item factory is unavailable");
+}
+
+// Require a refusal after the item factory is acquired, unless a prerequisite
+// is unavailable. Releasing the factory after the last RoUninitialize can
+// crash because that call can unload GraphicsCapture.dll.
+void wgc_refusal_releases_before_runtime_teardown() {
+  using layerc::test::expect;
+  const HWND window =
+      CreateWindowExW(0, L"STATIC", L"LayerC WGC refusal target", 0, 0, 0, 0, 0,
+                      HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), nullptr);
+  expect(window != nullptr, "the message-only target window must be created");
+  if (window == nullptr)
+    return;
+  // Repeated sessions each initialize and uninitialize the WinRT runtime.
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    layerc::capture::WindowCaptureSession session(
+        window, {.allow_desktop_duplication = false});
+    expect(!session.start(), "WGC must refuse a message-only window");
+    const auto polled = session.poll(layerc::core::MonotonicClock::now(), true);
+    const auto &diagnostic = polled.result.diagnostic;
+    expect(polled.result.availability ==
+                   layerc::core::CaptureAvailability::unavailable &&
+               polled.result.frame == nullptr,
+           "a refused WGC start reports an unavailable poll without a frame");
+    if (attempt == 0) {
+      std::cout << "WGC refusal: " << diagnostic << '\n';
+      if (wgc_prerequisite_unavailable(diagnostic)) {
+        std::cout << "[skip] WGC refusal after item-factory acquisition not reached: "
+                  << diagnostic << '\n';
+        DestroyWindow(window);
+        return;
+      }
+    }
+    constexpr std::string_view prefix = "WGC window item creation failed: ";
+    expect(diagnostic.starts_with(prefix) && diagnostic.size() > prefix.size(),
+           "WGC refuses a message-only window after acquiring the item factory");
+  }
+  DestroyWindow(window);
+}
+
+// Require refusal at the size check unless a prerequisite or item creation
+// prevents reaching it. The size refusal has no HRESULT text to append.
+void wgc_zero_size_target_has_complete_diagnostic() {
+  using layerc::test::expect;
+  const HWND window = CreateWindowExW(
+      WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC",
+      L"LayerC WGC zero-size target", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr,
+      GetModuleHandleW(nullptr), nullptr);
+  expect(window != nullptr, "the zero-size target window must be created");
+  if (window == nullptr)
+    return;
+  ShowWindow(window, SW_SHOWNOACTIVATE);
+  layerc::capture::WindowCaptureSession session(
+      window, {.allow_desktop_duplication = false});
+  const bool started = session.start();
+  const auto polled = session.poll(layerc::core::MonotonicClock::now(), true);
+  const auto &diagnostic = polled.result.diagnostic;
+  std::cout << "WGC zero-size target: started=" << started << " diagnostic="
+            << diagnostic << '\n';
+  expect(!started, "WGC must refuse a zero-size window");
+  expect(polled.result.availability == layerc::core::CaptureAvailability::unavailable &&
+             polled.result.frame == nullptr,
+         "a refused zero-size start reports an unavailable poll without a frame");
+  if (wgc_prerequisite_unavailable(diagnostic) ||
+      diagnostic.starts_with("WGC window item creation failed")) {
+    std::cout << "[skip] WGC size check not reached for a zero-size target: "
+              << diagnostic << '\n';
+  } else {
+    expect(diagnostic == "WGC target window has no capturable size",
+           "WGC refuses a zero-size window at the size check");
+  }
+  expect(!diagnostic.ends_with(": ") && !diagnostic.ends_with(':') &&
+             diagnostic.find(": ;") == std::string::npos,
+         "a capture diagnostic never ends in an empty system-text suffix");
+  session.stop();
+  DestroyWindow(window);
+}
+#endif
+
 int main() {
-  return layerc::test::run(
-      {{"capture_math_contracts", capture_math_contracts}});
+  return layerc::test::run({
+      {"capture_math_contracts", capture_math_contracts},
+#if defined(_WIN32)
+      {"wgc_refusal_releases_before_runtime_teardown",
+       wgc_refusal_releases_before_runtime_teardown},
+      {"wgc_zero_size_target_has_complete_diagnostic",
+       wgc_zero_size_target_has_complete_diagnostic},
+#endif
+  });
 }

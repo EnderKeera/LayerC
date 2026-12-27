@@ -87,7 +87,9 @@ void test_automation_value_round_trip_and_bounds() {
       expect(validate_automation_profile(*candidate, base).message.empty(),
              "accepted automation mutations must remain statically valid");
   }
-  for (std::size_t size{}; size < serialized.size(); size += 7U)
+  // Without only its final newline the document is still complete.
+  const auto closing_brace = serialized.find_last_of('}');
+  for (std::size_t size{}; size <= closing_brace; size += 7U)
     expect(
         std::holds_alternative<AutomationError>(parse_automation_profile_json(
             std::string_view(serialized).substr(0, size), base)),

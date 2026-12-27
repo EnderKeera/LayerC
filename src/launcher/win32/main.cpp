@@ -13,7 +13,6 @@
 #include "install.hpp"
 #include "release_client.hpp"
 
-#include "layerc/core/hash.hpp"
 #include "layerc/launcher/release_key.hpp"
 #include "layerc/launcher/update_engine.hpp"
 
@@ -25,9 +24,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -139,38 +136,17 @@ bool start_process(const fs::path &image, const std::wstring &arguments = {}) {
   return true;
 }
 
-std::optional<std::string> file_sha256(const fs::path &path) {
-  std::ifstream input(path, std::ios::binary);
-  if (!input) return std::nullopt;
-  const std::string bytes((std::istreambuf_iterator<char>(input)),
-                          std::istreambuf_iterator<char>());
-  return layerc::core::sha256(std::as_bytes(std::span(bytes.data(), bytes.size())));
-}
-
-// Replaces the installed launcher with the copy shipped in the active build.
-// A running image cannot be overwritten but can be renamed, so the old one
-// becomes layerc.exe.old and is deleted on the next launch.
+// Replaces the installed launcher and its runtime files with those shipped in
+// the active build. Files of this running process become *.old and are deleted
+// on the next launch.
 void self_update(const launcher::InstallLayout &layout, const win32::InstallPaths &paths) {
   const auto shipped = launcher::active_file(layout, "layerc.exe");
   if (!shipped) return;
-  const auto shipped_hash = file_sha256(*shipped);
-  if (!shipped_hash || shipped_hash == file_sha256(paths.launcher)) return;
-  auto old = paths.launcher;
-  old += L".old";
-  std::error_code error;
-  fs::remove(old, error);
-  fs::rename(paths.launcher, old, error);
-  if (error) {
-    log_line(paths, "launcher self-update skipped: " + error.message());
-    return;
-  }
-  fs::copy_file(*shipped, paths.launcher, fs::copy_options::overwrite_existing, error);
-  if (error) {
-    fs::rename(old, paths.launcher, error);
-    log_line(paths, "launcher self-update failed; kept the running launcher");
-    return;
-  }
-  log_line(paths, "launcher updated from the active build");
+  const auto result = win32::copy_launcher(*shipped, paths.launcher);
+  if (result.outcome == win32::LauncherCopy::copied)
+    log_line(paths, "launcher updated from the active build");
+  else if (result.outcome == win32::LauncherCopy::failed)
+    log_line(paths, "launcher self-update failed: " + result.message);
 }
 
 bool register_program(const win32::RegistryKeys &keys, const win32::InstallPaths &paths,
@@ -183,18 +159,19 @@ bool register_program(const win32::RegistryKeys &keys, const win32::InstallPaths
                                  L"Start the LayerC cooldown overlay"));
 }
 
-// Copies this executable into the install folder when it runs from anywhere
-// else (a download) and nothing is installed yet, so the Start menu entry
-// points at a stable launcher. An existing install is never overwritten from
-// outside: it updates itself from signed builds instead.
+// Copies this executable and its runtime files into the install folder when it
+// runs from anywhere else (a download) and nothing is installed yet, so the
+// Start menu entry points at a stable launcher. An existing install is never
+// overwritten from outside: it updates itself from signed builds instead.
 bool install_self(const win32::InstallPaths &paths) {
   const auto self = module_path();
   if (self.empty()) return false;
   std::error_code error;
-  fs::create_directories(paths.root, error);
-  if (error) return false;
-  fs::copy_file(self, paths.launcher, fs::copy_options::none, error);
-  return !error;
+  if (fs::exists(paths.launcher, error) || error) return false;
+  const auto result = win32::copy_launcher(self, paths.launcher);
+  if (result.outcome == win32::LauncherCopy::copied) return true;
+  log_line(paths, "launcher not installed: " + result.message);
+  return false;
 }
 
 std::string update(const launcher::InstallLayout &layout) {
@@ -284,7 +261,9 @@ int uninstall(const win32::RegistryKeys &keys, const win32::InstallPaths &paths)
   }
 
   // This executable may live inside the folder being removed, so a temporary
-  // copy waits for it to exit and then deletes the folder.
+  // copy waits for it to exit and then deletes the folder. The copy gets a
+  // folder of its own: it loads the runtime files beside it, and must not load
+  // a library some other program left in %TEMP%.
   const auto self = module_path();
   const auto relative = self.lexically_normal().lexically_relative(paths.root.lexically_normal());
   const bool inside = !relative.empty() && *relative.begin() != L"..";
@@ -294,11 +273,12 @@ int uninstall(const win32::RegistryKeys &keys, const win32::InstallPaths &paths)
   }
   wchar_t temp[MAX_PATH + 1]{};
   if (GetTempPathW(MAX_PATH, temp) == 0) return 1;
-  const auto helper = fs::path(temp) / (L"layerc-uninstall-" +
-                                        std::to_wstring(GetCurrentProcessId()) + L".exe");
-  fs::copy_file(self, helper, fs::copy_options::overwrite_existing, error);
-  if (error || !start_process(helper, L"--finish-uninstall " +
-                                          std::to_wstring(GetCurrentProcessId()))) {
+  const auto process_id = std::to_wstring(GetCurrentProcessId());
+  const auto helper = fs::path(temp) / (L"layerc-uninstall-" + process_id) / L"layerc.exe";
+  fs::remove_all(helper.parent_path(), error);
+  if (error ||
+      win32::copy_launcher(self, helper).outcome != win32::LauncherCopy::copied ||
+      !start_process(helper, L"--finish-uninstall " + process_id)) {
     show_error(L"LayerC was unregistered, but its folder could not be removed:\n" +
                paths.root.wstring());
     return 1;
@@ -347,10 +327,7 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPWSTR, _In_ int) {
 
   const win32::RegistryKeys keys;
   int status = 0;
-  auto old = paths->launcher;
-  old += L".old";
-  std::error_code error;
-  fs::remove(old, error);
+  win32::remove_launcher_leftovers(paths->launcher);
 
   if (options->uninstall) {
     status = uninstall(keys, *paths);

@@ -9,17 +9,20 @@ import time
 from typing import Any
 
 EXPECTED = {
-    "automation-rules-json": "Create a preset and variable, rename with Unicode, cancel and "
+    "automation-rules-json": "Create a preset and variable, rename with Unicode, answer the "
+                             "question about an unapplied rule property, cancel and "
                              "confirm removal, reject malformed JSON without a write, "
                              "apply a valid rule property, undo/redo and save.",
     "automation-simulator": "Reject invalid synthetic fields, step and play/pause at a "
                             "selected speed, stop at a rule breakpoint, and check a "
                             "variable assertion without changing the saved profile.",
     "automation-live-trace": "Record real fixture input through authenticated LayerD, "
-                             "save/load the collected trace, replay locally, stop on "
-                             "view departure, and report a disconnected daemon.",
+                             "keep recording in another view until switched off, "
+                             "save/load the collected trace, replay locally, and "
+                             "report a disconnected daemon.",
 }
 
+AUTOMATION = "Automation — LayerE"
 RECORD = "Record authenticated LayerD trace (saved profile only)"
 ROW = 20  # Rules-and-actions row pitch at the default scale.
 
@@ -30,6 +33,17 @@ def require(condition, message):
 
 
 class AutomationWalk:
+    def open_automation(self: Any, label):
+        # Tools > Options, Automation.
+        self.menu_item("alt+t", 2, label)
+        self.until(lambda n: self.window_open(AUTOMATION, n), "Automation did not open")
+        self.focus(AUTOMATION, label + "-focused")
+
+    def close_automation(self: Any, label):
+        self.click(self.find("button", "Close"), label + "-close")
+        self.wait_closed(AUTOMATION, label + "-closed")
+        self.focus("LayerE", label + "-main")
+
     def choice_items(self: Any, name):
         nodes = self.nodes()
         found = [i for i, n in enumerate(nodes) if n["role"] == "combo box" and n["name"] == name]
@@ -98,12 +112,16 @@ class AutomationWalk:
     def case_automation_rules_json(self: Any):
         self.focus("LayerE", "automation-focused")
         self.select_fixture("automation-fixture")
-        self.key("ctrl+5", "automation-page")
+        self.open_automation("automation-open")
         self.automation_choice("Starter preset", 1, "automation-input-preset")
         self.click(self.find("button", "New automation"), "automation-created")
         self.type_into("entry", "Automation name", "Native λ automation", "automation-renamed")
         self.automation_choice("Node palette", 5, "automation-variable-palette")
-        self.click(self.find("button", "Add node"), "automation-variable-added")
+        # Leaving its field kept the name. A rule property waits for Apply, so
+        # the next command asks about it.
+        self.type_into("entry", "Priority", "3", "automation-priority-typed")
+        self.click(self.find("button", "Add node"), "automation-variable-asked")
+        self.press("Apply changes", "automation-variable-added")
         self.automation_choice("Starter preset", 0, "automation-blank-preset")
         self.click(self.find("button", "New automation"), "automation-temporary")
         self.click(self.find("button", "Remove automation"), "automation-remove-cancel-open")
@@ -117,6 +135,7 @@ class AutomationWalk:
         require(original.get("variables"), "palette variable was not added")
         self.notes["automation-variable"] = original["variables"][0]["id"]
         rule = original["automations"][0]["rules"][0]
+        require(rule.get("priority") == 3, f"Apply changes lost the typed priority: {rule!r}"[:300])
         self.notes["automation-rule"] = rule["id"]
         self.notes["automation-source"] = rule.get("source", "")
         before = self.profile()[0]["sha256"]
@@ -126,6 +145,7 @@ class AutomationWalk:
         failure = self.text("Save / reload outcome")
         require("Invalid" in failure and ("line" in failure.lower() or "character" in failure.lower()),
                 f"JSON error did not include a location: {failure!r}")
+        self.focus("LayerE", "automation-invalid-main")
         self.key("ctrl+s", "automation-invalid-save")
         refused = self.text("Save / reload outcome")
         require(refused != failure and refused.startswith("Not saved") and "Invalid" in refused,
@@ -134,8 +154,10 @@ class AutomationWalk:
         require(self.state()["modules"].get("fixture/automation.json") == before_module,
                 "invalid JSON changed the durable automation sidecar")
         original["automations"][0]["rules"][0]["priority"] = 7
+        self.focus(AUTOMATION, "automation-repair-focused")
         self.automation_type_json(original, "automation-json-repaired")
         self.click(self.find("button", "Validate / Apply JSON"), "automation-json-applied")
+        self.focus("LayerE", "automation-undo-main")
         self.key("ctrl+z", "automation-json-undone")
         require(self.automation_graph()["automations"][0]["rules"][0].get("priority", 0) != 7,
                 "automation edit was not undoable")
@@ -152,6 +174,7 @@ class AutomationWalk:
                 and rules[0].get("priority") == 7 and saved.get("variables"),
                 f"saved automation graph lost an accepted edit: {saved!r}"[:400])
         self.base_hash = self.profile()[0]["sha256"]
+        self.focus(AUTOMATION, "automation-saved-focused")
         self.automation_resources("json")
         return f"preset, variable and removal; invalid JSON refused; priority undo/redo; {outcome}"
 
@@ -177,7 +200,8 @@ class AutomationWalk:
         require(len(index) == 1 and index[0] < 2, f"saved rule row is missing, ambiguous or clipped: {rows!r}")
         self.act("click", "simulator-rule-selected", x=x + width // 2, y=y + 4 + ROW * index[0] + ROW // 2)
         source = self.notes["automation-source"]
-        shown = self.text("Source filter", role="entry")
+        # The rule's properties sit below the compact Basic view.
+        shown = self.reveal("entry", "Source filter", "simulator-rule-properties").get("text", "")
         selected = [n["name"] for n in self.nodes() if n.get("selected") and n["name"].startswith("Rule: ")]
         require(shown == source, f"Basic rule selection showed source {shown!r}, saved {source!r}; "
                                  f"selected rows {selected!r}")
@@ -198,7 +222,7 @@ class AutomationWalk:
         self.click(self.find("button", "Step"), "simulator-stepped")
         stepped = self.text("Simulator state")
         require("Events: 1/" in stepped, "Step did not consume exactly one event")
-        self.automation_choice("Speed", 0, "simulator-quarter-speed")
+        self.automation_choice("Playback speed", 0, "simulator-quarter-speed")
         self.click(self.find("button", "Play"), "simulator-playing")
         self.click(self.find("button", "Pause"), "simulator-paused")
         paused = self.text("Simulator state")
@@ -227,7 +251,7 @@ class AutomationWalk:
         self.focus("LayerC Automation Fixture", "trace-game")
         for number in range(3):
             self.key("e", f"trace-input-{number}")
-        self.focus("LayerE", "trace-editor")
+        self.focus(AUTOMATION, "trace-editor")
         recorded = self.until(lambda n: (t := self.find("text", "Live trace status", n).get("text", ""))
                               and re.search(r"Roots: [1-9]", t) and t,
                               "no real input roots arrived from LayerD")
@@ -235,16 +259,29 @@ class AutomationWalk:
         if counted is None:
             raise AssertionError(f"trace status reports no root count: {recorded!r}")
         roots = int(counted.group(1))
-        # Leaving the view while recording must end the daemon subscription.
-        self.automation_choice("Automation view", 1, "trace-departed")
+        # Recording goes on in another view, and the caption says so there.
+        self.automation_choice("Automation view", 1, "trace-other-view")
+        self.until(lambda n: self.window_open(AUTOMATION + " — live trace on", n),
+                   "the caption does not show the recording")
+        self.focus("LayerC Automation Fixture", "trace-game-other-view")
+        self.key("e", "trace-input-other-view")
+        self.focus(AUTOMATION, "trace-editor-other-view")
         self.automation_choice("Automation view", 3, "trace-returned")
+
+        def more_roots(nodes):
+            found = re.search(r"Roots: (\d+)",
+                              self.find("text", "Live trace status", nodes).get("text", ""))
+            return int(found.group(1)) if found and int(found.group(1)) > roots else None
+        roots = self.until(more_roots, "recording stopped in another view")
+        # active_walkthrough.py ends its recording bracket at this label.
+        self.click(self.find("check box", RECORD), "trace-departed")
         stopped = self.text("Live trace status")
         require(not self.find("check box", RECORD).get("checked", False)
-                and stopped == "Stopped. No daemon subscription.",
-                f"leaving the view left live recording active: {stopped!r}")
+                and stopped == "Stopped. No LayerD subscription.",
+                f"switching recording off left it active: {stopped!r}")
         self.focus("LayerC Automation Fixture", "trace-game-after")
         self.key("e", "trace-input-after-stop")
-        self.focus("LayerE", "trace-editor-after")
+        self.focus(AUTOMATION, "trace-editor-after")
         time.sleep(1.0)
         require(self.text("Live trace status") == stopped, "stopped trace kept receiving roots")
         path = self.state()["exchange"] + "/recorded.layerctrace"
@@ -273,5 +310,6 @@ class AutomationWalk:
         self.capture("trace-daemon-restarted")
         self.automation_choice("Automation view", 2, "trace-left")
         self.automation_resources("trace-stopped")
+        self.close_automation("trace")
         self.base_hash = self.profile()[0]["sha256"]
         return f"{recorded}; file {digest}; local replay; disconnected reason {fault!r}"

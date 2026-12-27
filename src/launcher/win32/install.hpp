@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,6 +19,37 @@ struct InstallPaths {
 };
 
 [[nodiscard]] std::optional<InstallPaths> default_install_paths();
+
+// The Visual C++ runtime that packages carry. Windows looks for it beside the
+// program, so every copy of layerc.exe needs its own. The same files as
+// LAYERC_MSVC_RUNTIME_DLLS in CMakeLists.txt, which
+// tools/tests/test_windows_package_check.py compares.
+inline constexpr std::array<std::wstring_view, 3> launcher_runtime_files{
+    L"msvcp140.dll", L"vcruntime140.dll", L"vcruntime140_1.dll"};
+
+enum class LauncherCopy { unchanged, copied, failed };
+
+struct LauncherCopyResult {
+  LauncherCopy outcome{};
+  std::string message; // only for `failed`
+};
+
+// Interruption seam for tests, called before each rename; false stops there
+// without cleaning up, as a crash would. Production passes none.
+using LauncherCopyCheckpoint = std::function<bool()>;
+
+// Makes `launcher` and the runtime files beside it equal to `source` and the
+// runtime files beside that. A runtime file `source` lacks (a developer build)
+// is left as it is. Files in use are renamed to *.old. The launcher is moved
+// away first and put in place last, so it never stands beside a missing or
+// half-replaced runtime; a failure puts the earlier files back.
+[[nodiscard]] LauncherCopyResult
+copy_launcher(const std::filesystem::path &source, const std::filesystem::path &launcher,
+              const LauncherCopyCheckpoint &checkpoint = {});
+
+// Deletes what copy_launcher left behind: files that were still in use, or a
+// copy that was interrupted.
+void remove_launcher_leftovers(const std::filesystem::path &launcher);
 
 // Registry locations under HKEY_CURRENT_USER. Tests pass their own
 // disposable subkeys so they never touch the real entries.

@@ -165,6 +165,33 @@ verify_base_gate "$4"
         self.assertIn("no --wayland required", result.stderr)
         self.assertEqual([], list(self.evidence.iterdir()))
 
+    def test_required_backends_do_not_require_an_optional_editor(self):
+        script = """
+set -euo pipefail
+build_dir=$1 editor_policy=$2
+source "$3/tools/linux-backend-gates.sh"
+record_stage() { echo "$1 $2"; }
+run_backend_gate() { echo "$1 ran"; }
+run_backend_gates
+"""
+        build = self.root / "build"
+        build.mkdir()
+
+        def native_lane(policy):
+            result = subprocess.run(["bash", "-c", script, "_", str(build), policy, str(REPO)],
+                                    text=True, capture_output=True, timeout=20)
+            self.assertEqual(0, result.returncode, result.stderr)
+            return [line.split()[1] for line in result.stdout.splitlines()
+                    if line.startswith("wayland-editor ")]
+
+        self.assertEqual([], native_lane("off"))
+        self.assertEqual(["unavailable"], native_lane("auto"))
+        self.assertEqual(["ran"], native_lane("required"))
+        editor = build / "layere"
+        editor.write_text("")
+        editor.chmod(0o755)
+        self.assertEqual(["ran"], native_lane("auto"))
+
     def test_ctest_failure_is_not_swallowed(self):
         self.register()
         self.assertEqual(12, self.run_gate("required", FIXTURE_CTEST_RC="12").returncode)

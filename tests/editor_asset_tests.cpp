@@ -1,7 +1,7 @@
 #include "editor_history.hpp"
-#include "editor_util.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "layerc/platform/visual_assets_windows.hpp"
+#include "profile_edit.hpp"
 #include "test_support.hpp"
 
 #include <array>
@@ -59,8 +59,6 @@ void require_available(const layerc::core::VisualProfile &visual) {
                  layerc::platform::load_template_asset(reference.asset_sha256)),
              "every history reference must still decode with its content hash");
 }
-
-} // namespace
 
 void editor_asset_history_contracts() {
   layerc::test::TempDirectory fixture("layerc-history-assets");
@@ -151,3 +149,8 @@ void editor_asset_pending_publication_contracts() {
   expect(report.completed() && report.deleted == 1 && report.retained == 0,
          "discarded publication is collectible only after its owner is gone");
 }
+
+} // namespace
+
+LAYERC_TEST_MAIN(LAYERC_TEST_CASE(editor_asset_history_contracts),
+                 LAYERC_TEST_CASE(editor_asset_pending_publication_contracts))

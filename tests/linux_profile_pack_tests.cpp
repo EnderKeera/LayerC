@@ -230,8 +230,88 @@ void linux_pack_sidecar_recovery() {
   layerc::test::pack_recovery::sidecar_recovery_cases(roots.config_profiles);
 }
 
+// A pack round-trips a typed #RRGGBB item color, a preserved extension
+// color, and an opaque item payload unchanged.
+void linux_pack_item_color_roundtrip() {
+  namespace core = layerc::core;
+  const layerc::test::TempDirectory temp("layerc-linux-pack-items");
+  const auto &root = temp.path();
+  const layerc::test::ScopedEnvironment home("HOME", root);
+  const layerc::test::ScopedEnvironment config_home("XDG_CONFIG_HOME",
+                                                  root / "config");
+  const layerc::test::ScopedEnvironment data_home("XDG_DATA_HOME",
+                                                root / "data");
+  if (!expect(home.applied() && config_home.applied() && data_home.applied(),
+              "item pack test environment should be applied"))
+    return;
+  const auto roots = layerc::platform::profile_store_roots();
+  if (!expect(layerc::platform::ensure_profile_store_roots(roots),
+              "item pack roots should be created"))
+    return;
+  const auto profile_path = roots.config_profiles / "linux-pack.json";
+  core::OverlayItem colored;
+  colored.id = "colored";
+  colored.content = core::CooldownItem{"dash"};
+  colored.color = 0x112233U;
+  core::OverlayItem preserved;
+  preserved.id = "preserved";
+  preserved.content = core::CooldownItem{"dash"};
+  preserved.extra_fields.emplace("color", core::json::Value(true));
+  core::OverlayItem future;
+  future.content = core::OpaqueOverlayItem{core::json::Value(core::json::Value::Object{
+      {"kind", core::json::Value(std::string("future-kind"))},
+      {"color", core::json::Value(std::string("#GGGGGG"))},
+      {"payload", core::json::Value(std::int64_t{7})}})};
+  const std::vector<core::OverlayItem> expected{colored, preserved, future};
+  auto base = profile();
+  base.panels.front().items = expected;
+  bool passed = expect(layerc::platform::write_profile_bundle(
+                           profile_path, base, std::nullopt)
+                           .ok(),
+                       "profile with the item colors should save for export");
+  const auto pack_path = root / "items.layercprofile";
+  const std::array selected{profile_path};
+  passed &= expect(std::holds_alternative<std::monostate>(
+                       layerc::bundle::export_profile_pack(pack_path, selected)),
+                   "item pack should export");
+  auto validated_result = layerc::bundle::validate_profile_pack(pack_path);
+  auto *validated = std::get_if<layerc::bundle::ValidatedPack>(&validated_result);
+  passed &= expect(validated != nullptr && validated->profiles.size() == 1 &&
+                       validated->profiles.front().profile.panels.front().items &&
+                       *validated->profiles.front().profile.panels.front().items == expected,
+                   "validated pack carries every item, opaque payload included");
+  std::error_code error;
+  std::filesystem::remove(profile_path, error);
+  if (validated != nullptr) {
+    const std::array choices{layerc::bundle::ImportChoice{
+        .profile_index = 0, .action = layerc::bundle::ImportAction::replace}};
+    passed &= expect(std::holds_alternative<std::monostate>(
+                         layerc::bundle::import_profile_pack(
+                             *validated, choices, roots.config_profiles)),
+                     "item pack should import into the store");
+  }
+  const auto imported_text = read_file(profile_path);
+  passed &= expect(imported_text.has_value(),
+                   "imported profile should be readable");
+  const auto imported = core::parse_profile_json(
+      imported_text ? *imported_text : std::string_view{});
+  const auto *imported_profile = std::get_if<core::GameProfile>(&imported);
+  passed &= expect(imported_profile &&
+                       imported_profile->panels.front().items &&
+                       *imported_profile->panels.front().items == expected &&
+                       imported_profile->panels.front().items->at(1)
+                               .extra_fields.at("color")
+                               .is_bool() &&
+                       imported_profile->panels.front().items->at(1)
+                               .extra_fields.at("color")
+                               .as_bool(),
+                   "imported pack preserves every item with the exact extension bool");
+  (void)passed;
+}
+
 int main() {
   return layerc::test::run(
       {{"linux_profile_pack_contracts", linux_profile_pack_contracts},
-       {"linux_pack_sidecar_recovery", linux_pack_sidecar_recovery}});
+       {"linux_pack_sidecar_recovery", linux_pack_sidecar_recovery},
+       {"linux_pack_item_color_roundtrip", linux_pack_item_color_roundtrip}});
 }

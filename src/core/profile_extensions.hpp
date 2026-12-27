@@ -62,13 +62,32 @@ known_profile_fields(const ProfileObject kind,
   return {};
 }
 
+// Only #RRGGBB strings are typed item colors.
+inline std::optional<std::uint32_t> parse_item_color(
+    const json::Value &value) noexcept {
+  if (!value.is_string()) return std::nullopt;
+  return json::parse_color_text(value.as_string());
+}
+
+// Schema 5 also permits an extension named color. Preserve non-RGB
+// values unchanged; all other fields classify by name alone.
+inline bool is_known_profile_field(const ProfileObject kind,
+                                   const std::string_view key,
+                                   const json::Value &value,
+                                   const std::uint32_t schema) noexcept {
+  if (kind == ProfileObject::item && key == profile_keys::item::color)
+    return parse_item_color(value).has_value();
+  const auto known = known_profile_fields(kind, schema);
+  return std::ranges::find(known, key) != known.end();
+}
+
 inline json::Value::Object unknown_profile_fields(
     const json::Value &source, const ProfileObject kind,
     const std::uint32_t schema = profile_schema_version) {
   json::Value::Object result;
-  const auto known = known_profile_fields(kind, schema);
   for (const auto &[key, value] : source.as_object())
-    if (std::ranges::find(known, key) == known.end()) result.emplace(key, value);
+    if (!is_known_profile_field(kind, key, value, schema))
+      result.emplace(key, value);
   return result;
 }
 
@@ -77,9 +96,11 @@ inline json::Value::Object unknown_profile_fields(
 inline json::Value with_profile_extensions(
     json::Value::Object fields, const json::Value::Object &extensions,
     const ProfileObject kind, const std::uint32_t schema = profile_schema_version) {
-  const auto known = known_profile_fields(kind, schema);
   for (const auto &[key, value] : extensions) {
-    if (std::ranges::find(known, key) != known.end())
+    // A valid-RGB extension color collides even when no typed color is
+    // present; any other extension color reaching a typed one fails the
+    // emplace below. Neither case silently overrides.
+    if (is_known_profile_field(kind, key, value, schema))
       throw std::invalid_argument("profile extension overlaps a known field: " + key);
     if (!fields.emplace(key, value).second)
       throw std::invalid_argument("profile extension overlaps a known field: " + key);

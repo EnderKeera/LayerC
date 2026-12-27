@@ -1,93 +1,108 @@
 """Runtime Diagnostics, Help and cooldown command cases: real X input only."""
+import json
 import re
-import time
 from typing import Any
 
 from automation_walkthrough import require
 
 DIAGNOSTICS = "Runtime diagnostics"
 EXPECTED = {
-    "runtime-diagnostics": "View > Runtime diagnostics shows the authenticated LayerD snapshot "
-                           "(X11, capabilities, services, the fixture session); Refresh reports "
-                           "a stopped LayerD and then its recovery; the open view stays idle.",
+    "runtime-diagnostics": "Tools > Runtime diagnostics shows the authenticated LayerD snapshot "
+                           "(X11, capabilities, services, the fixture session) in Summary and Raw JSON; "
+                           "Refresh snapshot reports a stopped LayerD and its recovery; the open view stays idle.",
     "help-and-commands": "F1 lists the menu shortcuts, About names the version, F2 focuses the "
                          "cooldown name for a saved, undoable rename, and Duplicate cooldown "
-                         "adds one unbound copy that autosaves and undoes exactly.",
+                         "adds one copy with an unused key of its own that autosaves "
+                         "and undoes exactly.",
 }
 
 
 class RuntimeWalk:
-    def diagnostics_text(self: Any, nodes=None):
-        return self.find("text", DIAGNOSTICS, nodes).get("text", "")
+    def open_runtime_diagnostics(self: Any, label):
+        self.focus("LayerE", label + "-focused")
+        self.key("alt+t", label + "-tools-menu")
+        self.key("d", label + "-opened")  # Tools > Runtime &diagnostics...
+        self.until(lambda n: self.diagnostics_text(n), "Runtime diagnostics did not open")
+
+    def diagnostics_text(self: Any, nodes):
+        return next((node.get("text", "") for node in nodes
+                     if node["role"] == "text" and node["name"] == DIAGNOSTICS), "")
 
     def case_runtime_diagnostics(self: Any):
-        self.focus("LayerE", "diagnostics-focused")
-        self.key("alt+v", "diagnostics-view-menu")
-        # Profile, Cooldowns, Bindings, Panels, Automation, Visual, Daemon status, Diagnostics.
-        for step in range(8):
-            self.key("Down", f"diagnostics-menu-{step}")
-        self.key("Return", "diagnostics-opened")
-        text = self.until(lambda n: (t := self.diagnostics_text(n)) and "Capabilities:" in t and t,
-                          "Runtime Diagnostics did not show a detailed snapshot")
-        require("Connection: LayerD connected and authenticated" in text and
-                "Active profile: fixture" in text and "X11: connected" in text and
+        self.open_runtime_diagnostics("diagnostics")
+        connected = {"LayerD", "Connected", "and authenticated.", "Active profile",
+                     "Visual worker", "Last error"}
+        def labels(nodes):
+            return {node["name"] for node in nodes if node["role"] == "label"}
+
+        text = self.until(lambda n: (t := self.diagnostics_text(n)) and
+                          "Capabilities:" in t and connected | {"fixture"} <= labels(n) and t,
+                          "Runtime diagnostics did not expose the summary and detailed snapshot")
+        require("X11: connected" in text and "Services:" in text and
                 "\n  fixture on window 0x" in text and "automation: active" in text,
                 f"diagnostics snapshot is incomplete: {text[:600]!r}")
         version = re.search(r"^LayerD (\S+), diagnostics schema", text, re.MULTILINE)
         if version is None:
             raise AssertionError("diagnostics did not name the LayerD version")
         self.notes["version"] = version.group(1)
-        self.window("Runtime Diagnostics")
+        self.window(DIAGNOSTICS)
+        raw = self.find("radio button", "Raw JSON")
+        require(raw["enabled"], "Raw JSON is enabled for a snapshot")
+        self.click(raw, "diagnostics-raw")
+        raw_text = self.until(lambda n: (t := self.diagnostics_text(n)).startswith("{") and t,
+                              "Raw JSON did not show the snapshot")
+        try:
+            payload = json.loads(raw_text)
+        except json.JSONDecodeError as error:
+            raise AssertionError(f"Raw JSON is not a valid snapshot: {error}") from error
+        sessions = payload.get("sessions") if isinstance(payload, dict) else None
+        require(isinstance(sessions, list) and payload.get("schemaVersion") and
+                any(isinstance(s, dict) and s.get("profileId") == "fixture" for s in sessions),
+                "Raw JSON lost the schema version or the fixture session")
+        self.click(self.find("radio button", "Summary"), "diagnostics-summary")
+        self.until(lambda n: self.diagnostics_text(n) == text, "Summary did not restore the same snapshot")
         self.automation_resources("diagnostics-open")
         self.request("daemon_stop")
         try:
             self.capture("diagnostics-daemon-stopped")
-            self.click(self.find("button", "Refresh"), "diagnostics-refresh-down")
-            down = self.until(lambda n: (t := self.diagnostics_text(n)) and
-                              "LayerD disconnected" in t and t,
-                              "a stopped LayerD was not reported by Refresh")
-            require("not running" in down, f"the stopped daemon reason is missing: {down!r}")
+            self.click(self.find("button", "Refresh snapshot"), "diagnostics-refresh-down")
+            self.until(lambda n: self.diagnostics_text(n) == "No snapshot yet.\nLayerD reports one while it runs."
+                       and {"Not connected.", "Start LayerC to run LayerD, then refresh."} <= labels(n)
+                       and any("not running" in name for name in labels(n)),
+                       "a stopped LayerD did not expose the empty state and reason on Refresh")
+            require(not self.find("button", "Copy raw JSON")["enabled"] and
+                    not self.find("radio button", "Raw JSON")["enabled"],
+                    "without a snapshot the old JSON is not selectable or copyable")
         finally:
             self.request("daemon_start")
         self.capture("diagnostics-daemon-started")
-        # The restarted LayerD may still be binding its socket: refresh until it answers.
-        for attempt in range(5):
-            self.click(self.find("button", "Refresh"), f"diagnostics-refresh-up-{attempt}")
-            try:
-                self.until(lambda n: "Connection: LayerD connected and authenticated"
-                           in self.diagnostics_text(n), "Refresh did not report the restarted LayerD")
-                break
-            except AssertionError:
-                if attempt == 4:
-                    raise
+        # daemon_start returns only after the private control socket responds.
+        self.click(self.find("button", "Refresh snapshot"), "diagnostics-refresh-up")
+        self.until(lambda n: connected <= labels(n) and "Capabilities:" in self.diagnostics_text(n),
+                   "Refresh did not report the restarted LayerD")
         self.click(self.find("button", "Close"), "diagnostics-closed")
-        for attempt in range(15):
-            if not any(w["name"].startswith("Runtime Diagnostics") for w in self.shot["windows"]):
-                break
-            time.sleep(0.2)
-            self.capture(f"diagnostics-close-wait-{attempt}")
-        else:
-            raise AssertionError("Close left the diagnostics window open")
-        first = text.splitlines()
-        return f"{len(first)} lines; stop and restart reported by Refresh; closed"
+        self.until(lambda n: not self.diagnostics_text(n), "Close left the diagnostics view exported")
+        self.capture("diagnostics-after-close")
+        require(not any(w["name"].startswith(DIAGNOSTICS) for w in self.shot["windows"]),
+                "Close left the diagnostics window open")
+        return f"{len(text.splitlines())} lines, original snapshot in both modes; stop, recovery and close"
 
     def case_help_and_commands(self: Any):
         self.focus("LayerE", "help-focused")
         self.key("F1", "help-shortcuts")
-        shortcuts = self.until(lambda n: (t := self.find("text", "Keyboard shortcuts — LayerE", n)
-                                          .get("text", "")) and t,
-                               "F1 did not show the keyboard shortcuts")
-        require("F2\tRename" in shortcuts and "Ctrl+S\tSave" in shortcuts and
-                "F1\tKeyboard shortcuts" in shortcuts,
-                f"shortcut help is incomplete: {shortcuts!r}"[:400])
-        self.press("Close", "help-shortcuts-closed")
+        names = {"Main window", "Text size", "In a list", "In a field or the preview",
+                 "F2, Rename", "Ctrl+0, Reset text size", "Ctrl+2, Focus cooldowns"}
+        self.until(lambda nodes: names <= {row["name"] for row in nodes if row["role"] == "label"},
+                   "F1 did not expose the grouped shortcuts as complete rows")
+        self.press("OK", "help-shortcuts-closed")
         self.key("alt+h", "help-menu")
         self.key("Down", "help-menu-shortcuts")
         self.key("Down", "help-menu-about")
         self.key("Return", "about-opened")
         about = self.until(lambda n: (t := self.find("text", "About LayerE", n).get("text", "")) and t,
                            "About did not open")
-        require(about.startswith(f"LayerE {self.notes['version']} ") and
+        # About names the release, so a preview adds its suffix to LayerD's version.
+        require(re.match(rf"LayerE {re.escape(self.notes['version'])}(-preview\.\d+)? ", about) and
                 "never accesses the network" in about,
                 f"About text is unexpected: {about!r}"[:300])
         self.press("Close", "about-closed")
@@ -114,21 +129,24 @@ class RuntimeWalk:
         snapshot = self.profile()[0]["json"]
         before = snapshot["cooldowns"]
         self.key("ctrl+2", "duplicate-cooldowns")
-        self.key("alt+c", "cooldown-menu")
-        self.key("Down", "cooldown-menu-add")
-        self.key("Down", "cooldown-menu-duplicate")
-        self.key("Return", "cooldown-duplicated")
+        self.menu_command("alt+e", "Duplicate cooldown", "c", "cooldown-duplicated")
         copy_name = before[0]["name"] + " copy"
         self.autosaved("cooldown-duplicate-saved",
                        lambda: [c["name"] for c in self.profile()[0]["json"]["cooldowns"]][-1] == copy_name)
         saved = self.profile()[0]["json"]
         copy = saved["cooldowns"][-1]
         timing = ("durationMs", "maxCharges", "retrigger", "recovery")
+        used = {token["code"] for binding in snapshot["bindings"] for token in binding["chord"]
+                if token["device"] == "keyboard"}
+        added = saved["bindings"][len(snapshot["bindings"]):]
+        chord = added[0]["chord"] if len(added) == 1 else []
         require(len(saved["cooldowns"]) == len(before) + 1 and saved["cooldowns"][:-1] == before and
                 copy["id"] not in {c["id"] for c in before} and
                 all(copy.get(key) == before[0].get(key) for key in timing) and
-                saved["bindings"] == snapshot["bindings"],
-                f"the duplicate is not one fresh, unbound timing copy: {copy!r}")
+                saved["bindings"][:len(snapshot["bindings"])] == snapshot["bindings"] and
+                len(chord) == 1 and added[0]["cooldownId"] == copy["id"] and
+                chord[0]["device"] == "keyboard" and chord[0]["code"] not in used,
+                f"the duplicate is not one fresh timing copy with an unused key: {copy!r} {added!r}")
         # Edit > Undo, so no focused text field can take the keystroke.
         self.key("alt+e", "cooldown-edit-menu")
         self.key("Down", "cooldown-edit-undo")

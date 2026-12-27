@@ -2,7 +2,7 @@
 #include "editor_app.hpp"
 #include "profile_edit.hpp"
 #include "linux_editor_test_access.hpp"
-#include "test_support.hpp"
+#include "editor_test_environment.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/core/json.hpp"
 #include "layerc/platform/profile_store.hpp"
@@ -13,7 +13,6 @@
 #include <FL/Fl_Window.H>
 #include <chrono>
 #include <filesystem>
-#include <sys/stat.h>
 namespace {
 namespace editor = layerc::editor;
 namespace core = layerc::core;
@@ -21,17 +20,9 @@ namespace platform = layerc::platform;
 using layerc::test::expect;
 class Fixture {
 public:
-  Fixture() : temp_("layerc-autosave"),
-      home_("HOME", temp_.path()), config_("XDG_CONFIG_HOME", temp_.path() / "config"),
-      data_("XDG_DATA_HOME", temp_.path() / "data"),
-      runtime_("XDG_RUNTIME_DIR", temp_.path() / "runtime"),
-      bus_("DBUS_SESSION_BUS_ADDRESS", std::nullopt),
-      accessibility_("AT_SPI_BUS_ADDRESS", std::nullopt),
-      backend_("FLTK_BACKEND", std::filesystem::path("x11")),
-      override_("LAYERC_PROFILE_DIR", std::nullopt) {
-    layerc::test::require_x11();
-    std::filesystem::create_directories(temp_.path() / "runtime");
-    expect(::chmod((temp_.path() / "runtime").c_str(), 0700) == 0, "private control runtime");
+  Fixture()
+      : temp_("layerc-autosave", layerc::test::EditorTestScope::autosave,
+              "private control runtime") {
     path = platform::profile_directory() / "fixture.json";
   }
   void store(bool legacy = false) {
@@ -53,8 +44,7 @@ public:
   }
   std::filesystem::path path;
 private:
-  layerc::test::TempDirectory temp_;
-  layerc::test::ScopedEnvironment home_, config_, data_, runtime_, bus_, accessibility_, backend_, override_;
+  layerc::test::EditorTestEnvironment temp_;
 };
 void wait(double seconds) {
   const auto until = core::MonotonicClock::now() + std::chrono::duration_cast<core::MonotonicClock::duration>(
@@ -91,7 +81,7 @@ void debounce_undo_and_offline_save() {
 void draft_first_save_then_autosave() {
   Fixture fixture; editor::EditorApp app; show(app);
   app.command(editor::EditorCommand::new_profile);
-  editor::EditorAppTestAccess::executable(app)->value("draft.exe"); app.field_changed(editor::EditorAppTestAccess::executable(app));
+  editor::EditorAppTestAccess::application(app)->value("draft.exe"); app.field_changed(editor::EditorAppTestAccess::application(app));
   name(app, "Unsaved new profile"); wait(.55);
   expect(app.session.is_draft() && app.session.profiles().profiles.empty(), "typing never creates a new profile");
   expect(app.save(), "first explicit Save creates draft");
@@ -139,6 +129,41 @@ void upgrade_never_prompts_automatically() {
   expect(disk_name(fixture.path) == "After upgrade" && !app.session.has_unsaved_changes(), "autosave resumes after upgrade");
   editor::EditorAppTestAccess::window(app).hide();
 }
+void autosave_items_upgrade_reason() {
+  Fixture fixture;
+  fixture.store();
+  editor::EditorApp app; show(app);
+  const auto before = layerc::test::read_file(fixture.path);
+  expect(!app.session.document().requires_items_upgrade(
+             app.session.document().profile()),
+         "the stored legacy fixture needs no items upgrade yet");
+  const auto error = app.session.edit([](auto &profile) {
+    profile.panels.front().items = std::vector<core::OverlayItem>{
+        {.id = "row", .content = core::CooldownItem{"ability"}}};
+  });
+  if (!expect(!error, "introduce one typed cooldown item")) {
+    editor::EditorAppTestAccess::window(app).hide();
+    return;
+  }
+  expect(app.session.document().requires_items_upgrade(
+             app.session.document().profile()),
+         "the new typed item needs the schema 5 upgrade");
+  wait(.55);
+  const std::string status = editor::EditorAppTestAccess::status(app)->value();
+  expect(status == "Autosave paused \u2014 overlay items or active durations need "
+                    "schema 5. Use Save to approve." &&
+             layerc::test::read_file(fixture.path) == before &&
+             app.session.has_unsaved_changes(),
+         "autosave names the items upgrade and leaves durable bytes unchanged");
+  expect(app.session.save([] { return true; }).saved(),
+         "explicit consent upgrades the typed profile");
+  app.refresh(); name(app, "After upgrade"); wait(.55);
+  expect(disk_name(fixture.path) == "After upgrade" &&
+             !app.session.has_unsaved_changes(),
+         "autosave resumes once the upgrade is approved");
+  editor::EditorAppTestAccess::window(app).hide();
+}
+
 void modal_suspends_commit_and_close_flushes() {
   Fixture fixture; fixture.store(); editor::EditorApp app; show(app);
   const auto before = layerc::test::read_file(fixture.path);
@@ -220,10 +245,22 @@ void refused_save_and_presentation_only_report() {
   editor::EditorAppTestAccess::window(app_with_listener).hide();
 }
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(debounce_undo_and_offline_save),
+void windows_locked_target_save_and_retry();
+void windows_interrupted_import_recovery();
+#ifdef _WIN32
+#define LAYERC_WINDOWS_RECOVERY_CASES \
+  LAYERC_TEST_CASE(windows_locked_target_save_and_retry), \
+  LAYERC_TEST_CASE(windows_interrupted_import_recovery),
+#else
+#define LAYERC_WINDOWS_RECOVERY_CASES
+#endif
+
+LAYERC_TEST_MAIN(LAYERC_WINDOWS_RECOVERY_CASES
+                 LAYERC_TEST_CASE(debounce_undo_and_offline_save),
                  LAYERC_TEST_CASE(draft_first_save_then_autosave),
                  LAYERC_TEST_CASE(invalid_buffer_then_recovery),
                  LAYERC_TEST_CASE(write_failure_then_recovery),
                  LAYERC_TEST_CASE(upgrade_never_prompts_automatically),
+                 LAYERC_TEST_CASE(autosave_items_upgrade_reason),
                  LAYERC_TEST_CASE(modal_suspends_commit_and_close_flushes),
                  LAYERC_TEST_CASE(refused_save_and_presentation_only_report))

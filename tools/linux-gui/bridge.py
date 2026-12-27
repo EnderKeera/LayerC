@@ -22,6 +22,7 @@ runner (tools/test-linux-gui.ps1 -Mode Call) and the scripted walkthrough use
 the same protocol, so an agent and the walkthrough exercise identical paths.
 """
 import argparse
+import ctypes
 import hashlib
 import json
 import os
@@ -34,7 +35,11 @@ import struct
 import subprocess
 import sys
 import time
+import unicodedata
+from collections.abc import Callable
+from functools import cache
 from pathlib import Path
+from typing import TextIO
 
 from template_alpha import png_alpha_summary
 
@@ -65,6 +70,49 @@ class Rejected(Exception):
     """A request the bridge refuses; reported to the caller and logged."""
 
 
+_KEYMAP_ROW = re.compile(r"^([0-9]+)(?:\s+(.*))?$")
+_KEYSYM_FIELD = re.compile(r"0x([0-9a-fA-F]+)\s+\(")
+
+
+@cache
+def load_keysym_decoder() -> Callable[[int], int]:
+    # Use the same conversion as xdotool, including legacy keysyms (e.g. eacute).
+    # Load only for the Linux bridge; other commands and unit tests need no XKB.
+    try:
+        decode = ctypes.CDLL("libxkbcommon.so.0").xkb_keysym_to_utf32
+    except (OSError, AttributeError) as error:
+        raise Rejected("typing requires libxkbcommon.so.0") from error
+    decode.argtypes = [ctypes.c_uint32]
+    decode.restype = ctypes.c_uint32
+    return decode
+
+
+def typing_characters(text: str) -> str:
+    return "".join(dict.fromkeys(char for char in text if unicodedata.category(char) != "Cc"))
+
+
+def plan_keysym_bindings(keymap: str, text: str,
+                         decode: Callable[[int], int]) -> list[tuple[int, str]]:
+    """Plan persistent bindings from the numeric keycodes and keysyms of xmodmap -pk."""
+    available = set()
+    unused = []
+    for line in keymap.splitlines():
+        row = _KEYMAP_ROW.fullmatch(line.strip())
+        if not row or not 8 <= (keycode := int(row[1])) <= 255:
+            continue
+        fields = row[2] or ""
+        symbols = {int(value, 16) for value in _KEYSYM_FIELD.findall(fields)}
+        if not fields or symbols == {0}:
+            unused.append(keycode)
+        available.update(decode(symbol) for symbol in symbols if symbol)
+
+    missing = [char for char in typing_characters(text) if ord(char) not in available]
+    free = sorted(unused, reverse=True)
+    if len(missing) > max(0, len(free) - 1):
+        raise Rejected("not enough unused keycodes to bind text while leaving one spare")
+    return [(free[index], f"U{ord(char):04X}") for index, char in enumerate(missing)]
+
+
 class DisplayLost(Exception):
     """The runner-owned display can no longer be proven; the session ends."""
 
@@ -74,12 +122,15 @@ def run(command, timeout=10.0, check=True):
                             timeout=timeout, check=False)
     if check and result.returncode != 0:
         raise RuntimeError(f"{command[0]} failed ({result.returncode}): "
-                           f"{result.stderr.strip()[:300]}")
+                           f"{result.stderr.strip()[-300:]}")
     return result.stdout
 
 
 def private_directory(path):
-    status = os.lstat(path)
+    try:
+        status = os.lstat(path)
+    except OSError as error:
+        raise SystemExit(f"cannot inspect session directory: {error}") from error
     if (not stat.S_ISDIR(status.st_mode) or status.st_uid != os.geteuid()
             or status.st_mode & 0o077):
         raise SystemExit(f"session directory is not private: {path}")
@@ -137,7 +188,7 @@ class Bridge:
         self.evidence = Path(args.evidence)
         self.shots = self.evidence / "shots"
         self.shots.mkdir(parents=True, exist_ok=True)
-        self.actions = (self.evidence / "actions.jsonl").open("a", buffering=1)
+        self.actions: TextIO = (self.evidence / "actions.jsonl").open("a", buffering=1)
         self.profiles = Path(args.profile_dir)
         self.aside = self.session / "aside"
         self.layerctl = args.layerctl
@@ -152,6 +203,7 @@ class Bridge:
         self.sequence = 0          # Actions begun; each consumes freshness.
         self.shot_index = 0
         self.latest = None         # {"id", "sequence"}
+        self.keysym_checked = set()
         self.token = secrets.token_hex(32)
         self.deadline = time.monotonic() + OPERATION_SECONDS
         self.display_number = self.pin_display(args.display, args.xvfb_pid)
@@ -236,8 +288,12 @@ class Bridge:
                         raise ValueError("incomplete xwininfo output")
                     geometry[key] = int(match.group(1))
                 pid = query(["xdotool", "getwindowpid", wid], check=False).strip()
-                extents = re.findall(r"\d+", query(
-                    ["xprop", "-id", wid, "_NET_FRAME_EXTENTS"], check=False))
+                hints = query(["xprop", "-id", wid, "_NET_FRAME_EXTENTS", "WM_NORMAL_HINTS"],
+                              check=False)
+                extents = re.findall(r"\d+", hints.split("\n", 1)[0])
+                minimum = re.search(r"minimum size:\s+(\d+) by (\d+)", hints)
+                if minimum:
+                    geometry["minimum"] = [int(v) for v in minimum.groups()]
             except (ValueError, subprocess.TimeoutExpired):
                 continue  # Destroyed while being described; not an error.
             except RuntimeError as error:
@@ -382,7 +438,7 @@ class Bridge:
                         parsed = None
                     modules[f"{directory.name}/{entry.name}"] = {
                         "sha256": hashlib.sha256(raw).hexdigest(), "json": parsed}
-        # LayerE's own appearance file beside the profiles (Tools > Appearance).
+        # LayerE's own appearance file beside the profiles (Tools > Options).
         appearance_file = self.profiles.parent / "editor-appearance.json"
         appearance = None
         if (appearance_file.is_file() and not appearance_file.is_symlink()
@@ -421,7 +477,7 @@ class Bridge:
 
     def op_a11y_check(self, _request):
         # Semantic walkthrough through AT-SPI; it renames and saves the fixture
-        # and sends one Tab key, so it is an input operation.
+        # and sends Tab keys, so it is an input operation.
         self.begin()
         script = Path(__file__).with_name("a11y_check.py")
         output = self.bounded([sys.executable, str(script), str(self.profiles)],
@@ -462,7 +518,27 @@ class Bridge:
             raise Rejected(f"text must be a string of at most {MAX_TEXT} characters")
         return text
 
+    def ensure_keysyms(self, text):
+        unchecked = "".join(char for char in typing_characters(text)
+                            if char not in self.keysym_checked)
+        if not unchecked:
+            return
+        decode = load_keysym_decoder()
+        bindings = plan_keysym_bindings(self.bounded(["xmodmap", "-pk"]), unchecked, decode)
+        if bindings:
+            # xdotool normally reverts a temporary binding before a busy client
+            # can translate the queued KeyPress. Keep spare keys bound until
+            # this private display shuts down, without changing any existing key.
+            command = ["xmodmap"]
+            for keycode, keysym in bindings:
+                command += ["-e", f"keycode {keycode} = {keysym} {keysym}"]
+            self.bounded(command)
+            if plan_keysym_bindings(self.bounded(["xmodmap", "-pk"]), unchecked, decode):
+                raise Rejected("the private display did not retain the text key bindings")
+        self.keysym_checked.update(unchecked)
+
     def type_text(self, text):
+        self.ensure_keysyms(text)
         # "--" keeps leading-dash text literal (never an xdotool option).
         self.bounded(["xdotool", "type", "--clearmodifiers", "--delay", str(TYPE_DELAY_MS),
                       "--", text], timeout=5 + len(text) * TYPE_DELAY_MS / 1000 * 2)
@@ -814,7 +890,10 @@ def call(session, request, token=None):
             if not chunk:
                 break
             data += chunk
-    response = json.loads(data)
+    try:
+        response = json.loads(data)
+    except ValueError as error:
+        raise ValueError("bridge returned invalid JSON") from error
     if not isinstance(response, dict):
         raise ValueError("bridge response is not a JSON object")
     return response
@@ -837,9 +916,15 @@ def main():
         private_directory(args.session)
         return Bridge(args).serve()
     raw = args.request
-    if raw.startswith("@"):  # Avoids shell/WSL quoting of JSON arguments.
-        raw = Path(raw[1:]).read_text(encoding="utf-8")
-    response = call(args.session, json.loads(raw))
+    try:
+        if raw.startswith("@"):  # Avoids shell/WSL quoting of JSON arguments.
+            raw = Path(raw[1:]).read_text(encoding="utf-8")
+        request = json.loads(raw)
+    except (OSError, ValueError) as error:
+        parser.error(f"cannot read request: {error}")
+    if not isinstance(request, dict):
+        parser.error("request must be a JSON object")
+    response = call(args.session, request)
     print(json.dumps(response, indent=2))
     return 0 if response.get("ok") else 1
 

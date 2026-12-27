@@ -304,7 +304,7 @@ The `x11` object stays byte-identical. A `display` object follows it:
 "display":{"session":"wayland","override":"auto","desktop":"KDE",
  "compositor":"kwin","wayland":{"connected":true,"globals":{"wl_compositor":6,
  "zwlr_layer_shell_v1":4}},"bus":{"connected":true},
- "providers":{"windows":{"name":"kwin_script","state":"active","reasons":[]},
+ "providers":{"windows":{"name":"kwin_dbus","state":"active","reasons":[]},
  "monitors":{…},"input":{…},"overlay":{…},"capture":{…}}}
 ```
 
@@ -358,8 +358,9 @@ This is not a V2.7 support claim.
   prints a display/provider summary. Native providers that have not landed
   report `not_built` rather than active capabilities. Compositor detection
   uses desktop hints and advertised registry globals; once window tracking
-  opens the session bus, the owner of `org.kde.KWin` or `org.gnome.Shell`
-  overrides the desktop hint. The bus remains closed until demanded.
+  opens the session bus, a sole owner of `org.kde.KWin` or `org.gnome.Shell`
+  overrides the desktop hint. With both names owned, the hint selects the
+  compositor, defaulting to KWin. The bus remains closed until demanded.
 - Automated Debian WSL evidence: private transport/server tests, seam tests,
   Xvfb X11 compatibility/idle-loop tests, and a no-X11/no-Wayland build.
   MSVC runtime and editor diagnostics tests also pass. These are not physical
@@ -457,8 +458,10 @@ This is not a V2.7 support claim.
   signal and name), a lexical scan for network, system-bus, and process APIs,
   and a component install into a disposable prefix. No GNOME Shell was
   running; actor stacking above fullscreen windows is unverified.
-- Editor on Wayland: `layere` stays an FLTK X11 client, so on Wayland it is an
-  XWayland client. Daemon status names the session ("Wayland (wlroots),
+- Editor on Wayland: `layere` is an XWayland client by default. Native Wayland
+  windows are an opt-in preview (`FLTK_BACKEND=wayland`); its limits and measured
+  memory are in [`Linux.md`](Linux.md#native-wayland-windows-opt-in-preview).
+  Daemon status names the session ("Wayland (wlroots),
   XWayland connected"); Runtime Diagnostics adds a `Display:` line and one row
   per provider exactly as LayerD reports it. Detected Tasks and Position on
   window scan X11 windows only: on Wayland they list XWayland clients and say
@@ -472,14 +475,23 @@ This is not a V2.7 support claim.
   resource targets and cleanup. Rootless XWayland has no root image, so
   screenshots compose the X windows; native windows are absent from them. The
   X11 walkthrough is unchanged. sway only; no KWin, GNOME, or physical desktop.
+- Automated native editor evidence: `layerc_linux_wayland_editor_tests` maps
+  editor windows on a private headless sway without XWayland and checks
+  window-relative accessibility geometry, popup menus, submenu placement beside
+  the opening row (from the client's protocol trace), and the reasons given by
+  task scan, calibration and binding capture without an X display.
+- Not in a tracked test: the native editor beside a live XWayland, without a
+  `DISPLAY`, and with a stale one. A local script checked all three once on
+  2026-12-23 under headless sway; the main window was rebuilt after that.
 
 ## Tests
 
 | Label | Harness | Skips (77) when |
 | --- | --- | --- |
 | `wayland` | headless sway (`WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1`, private `XDG_RUNTIME_DIR`) via `tools/wayland-test-session.sh` | sway is missing |
+| `wayland-editor` | the same headless sway without XWayland, plus a private session bus; registered when the editor is built with a hybrid FLTK | sway is missing |
 | `dbus` | `dbus-run-session` with fake `org.kde.KWin`, `org.gnome.Shell`, and portal services | `dbus-run-session` is missing |
-| `evdev` | synthetic event streams and capability bitmaps; optional uinput probe | — (uinput probe only) |
+| `evdev` | synthetic event streams and capability bitmaps | — |
 | `gjs` | `gjs -m` tests of the KWin script and the GNOME extension (glue under `dbus-run-session`), plus its datadir install | gjs (or `dbus-run-session` for the glue) is missing |
 
 The reusable gate is `tools/run-linux-tests.sh --wayland required` (combine
@@ -487,7 +499,7 @@ with `--editor required --flatpak required` for editor/Flatpak coverage).
 `required` fails on missing registrations, labels, harness tools, transports or
 any skip; `auto` records unavailable coverage rather than claiming a pass.
 `ci.yml` passes `--wayland required` in both Linux container jobs. The `evdev`
-unit/boundary suites run in the headless gate; uinput stays optional/test-only.
+unit/boundary suites run in the headless gate.
 Root containers drop only the sway fixture to their existing unprivileged
 `nobody` account; a root host is refused. No host compositor is used.
 
@@ -495,8 +507,8 @@ Root containers drop only the sway fixture to their existing unprivileged
 
 | Environment | Observed automated evidence | Not established |
 | --- | --- | --- |
-| Headless sway/pixman | Native output, foreign-toplevel and click-through layer-shell tests with scale 1/2; XWayland editor walkthrough (5/5) | Physical outputs/GPU, all wlroots-family compositors, real games |
-| X11/Xvfb | Existing daemon suites, installed smokes, editor walkthrough (30/30) | Physical GNOME Xorg/KDE X11, real input/gamepad/HiDPI desktops |
+| Headless sway/pixman | Native output, foreign-toplevel and click-through layer-shell tests with scale 1/2; XWayland editor walkthrough (5/5); opt-in native editor windows, popups and accessibility geometry | Physical outputs/GPU, all wlroots-family compositors, real games |
+| X11/Xvfb | Existing daemon suites, installed smokes, editor walkthrough (39/39) | Physical GNOME Xorg/KDE X11, real input/gamepad/HiDPI desktops |
 | KWin | Private-bus script load/run/unload/authentication and GJS script fixtures | Real Plasma/KWin 5/6, fullscreen stacking, native portal consent |
 | GNOME | GJS pure modules and unmodified glue with fake Shell/Mutter objects on a private bus; real GNOME Shell 48 (headless, owned private session) for portal consent | Host GNOME 45–50 desktops, host extension enablement, fullscreen stacking, accessibility user study |
 | ScreenCast/PipeWire | Fake portal sequencing/denial/owner loss and private local PipeWire stream lifecycle; real xdg-desktop-portal-gnome source picker deny/cancel/revoke against the product client (`tools/linux-portal-consent-tests.sh`) | KDE portal consent, decoded frames from a real portal stream, physical capture/GPU performance |
@@ -518,7 +530,7 @@ product needed `33ee040` to accept the portal's string `session_handle`.
 The integration review found no High; its missing-protocol-fixture Medium
 was fixed and independently confirmed. Workflow lint passed with the same
 checksum-verified actionlint 1.7.12 version pinned by CI (not a CI run).
-The latest editor GUI bundles are
+The editor GUI bundles of that milestone are
 `out/linux-gui/c7g-wayland-20261015T065435Z` (5/5) and
 `out/linux-gui/c7b-20261015T065624Z` (30/30). CI was not run (nothing pushed).
 No VM or physical-compositor evidence, release, signing or publication is claimed.
@@ -541,9 +553,45 @@ versions.
 | KWin 6 | Native | pending — no physical host in this run | Record exact KWin and script package versions |
 | KWin 6 | Flatpak | pending — no physical host in this run | Record exact KWin and script package versions |
 
-For a native preview, use the documented backend selector and archive status
-before and after. Wait for the owned daemon to be ready before the first status
-query; a failed launch or status is evidence, not a pass:
+To rapidly deploy a CI-built `.flatpak` (distro-agnostic default) or `.deb`
+artifact onto a physical test machine without building from source, use
+`tools/deploy-linux-test.sh`. It verifies the CI artifact's `SHA256SUMS`,
+passing `summary.json`, and commit binding (including PR merge-commit parents),
+writes `layerc-linux-build-identity.json`, and installs without broadening
+sandbox permissions, modifying `input` group membership, or enabling host
+extensions or user units:
+
+```sh
+# Flatpak (recommended across distros; add --install-runtime if Platform 25.08 is absent):
+bash tools/deploy-linux-test.sh deploy --pr 123 --mode flatpak --smoke headless
+
+# Debian package (requires explicit --install-deb opt-in for sudo apt-get install):
+bash tools/deploy-linux-test.sh deploy --pr 123 --mode deb --install-deb --smoke headless
+```
+
+Run the physical Wayland preview checklist from a logged-in Wayland session with
+`tools/run-linux-wayland-evidence.sh` (or end-to-end with
+`tools/submit-desktop-evidence.sh --session wayland --from-ci`). The harness
+preserves the real `WAYLAND_DISPLAY`, `DISPLAY`, `XDG_RUNTIME_DIR`, and session
+bus, refuses to run if a daemon is already active, records compositor/extension
+versions and provider status before and after, samples process resources, and
+seals the directory with `SHA256SUMS`:
+
+```sh
+# Against a CI-deployed Flatpak or Debian package:
+LAYERC_BUILD_IDENTITY=/path/to/layerc-linux-build-identity.json \
+  bash tools/run-linux-wayland-evidence.sh kde flatpak
+LAYERC_BIN_DIR=/usr/bin LAYERC_BUILD_IDENTITY=/path/to/layerc-linux-build-identity.json \
+  bash tools/run-linux-wayland-evidence.sh kde native
+
+# One-command CI deploy + physical checklist + PR comment (--dry-run prints only):
+bash tools/submit-desktop-evidence.sh 123 kde flatpak - --session wayland --from-ci --dry-run
+```
+
+Add `LAYERC_INPUT_MODE=evdev` only when the test account already belongs to the
+`input` group and you are explicitly testing passive evdev; Flatpak never
+receives `--device=all` automatically. For manual step-by-step commands without
+the harness, the underlying daemon invocations remain:
 
 ```sh
 LAYERC_DISPLAY_BACKEND=wayland layerd > "$run/wayland-layerd.log" 2>&1 &
@@ -569,7 +617,9 @@ wait "$test_pid"
 ```
 
 Record provider names, states and reasons; native versus XWayland matching; and
-the editor's degraded XWayland-only task and calibration view. Exercise
+the editor's degraded XWayland-only task and calibration view. With
+`FLTK_BACKEND=wayland`, check the editor's title bar, popups, scaling, input
+method and screen reader. Exercise
 layer-shell/KWin/GNOME overlay stacking, click-through, real fullscreen and
 mixed DPI. Validate real portal deny/cancel/grant/revoke and decoded
 selected-window/monitor-crop frames without repeated consent loops. Physical

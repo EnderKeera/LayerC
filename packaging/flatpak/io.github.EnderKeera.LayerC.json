@@ -22,7 +22,11 @@
                 "-DCMAKE_BUILD_TYPE=Release",
                 "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
                 "-DFLTK_BUILD_SHARED_LIBS=OFF",
-                "-DFLTK_BACKEND_WAYLAND=OFF",
+                "-DFLTK_BACKEND_WAYLAND=ON",
+                "-DFLTK_BACKEND_X11=ON",
+                "-DFLTK_BUILD_GL=OFF",
+                "-DFLTK_USE_SYSTEM_LIBDECOR=ON",
+                "-DFLTK_USE_DBUS=ON",
                 "-DFLTK_BUILD_FLUID=OFF",
                 "-DFLTK_BUILD_FLTK_OPTIONS=OFF",
                 "-DFLTK_BUILD_TEST=OFF",
@@ -30,36 +34,16 @@
                 "-DFLTK_BUILD_HTML_DOCS=OFF",
                 "-DFLTK_BUILD_PDF_DOCS=OFF"
             ],
+            "post-install": [
+                "fltk-config --ldstaticflags | tr ' ' '\\n' | grep -Fx -- -ldecor-0",
+                "fltk-config --ldstaticflags | tr ' ' '\\n' | grep -Fx -- -ldbus-1"
+            ],
             "cleanup": [ "/bin", "/include", "/lib", "/share" ],
             "sources": [
                 {
                     "type": "archive",
-                    "url": "https://github.com/fltk/fltk/releases/download/release-1.4.3/fltk-1.4.3-source.tar.bz2",
-                    "sha256": "76ecc922b6d708f75ab29abe2810494575b66b00735e692cff6d96686ed0fc4a"
-                }
-            ]
-        },
-        {
-            "name": "at-spi2-core",
-            "buildsystem": "meson",
-            "config-opts": [
-                "-Ddocs=false",
-                "-Dintrospection=disabled",
-                "-Dgtk2_atk_adaptor=false",
-                "-Duse_systemd=false",
-                "-Ddefault_bus=dbus-daemon",
-                "-Dlibdir=lib"
-            ],
-            "cleanup": [
-                "/etc", "/include", "/lib/pkgconfig", "/lib/systemd",
-                "/lib/gnome-settings-daemon-3.0", "/lib/python*", "/lib/*.so",
-                "/libexec", "/share/dbus-1", "/share/defaults"
-            ],
-            "sources": [
-                {
-                    "type": "archive",
-                    "url": "https://download.gnome.org/sources/at-spi2-core/2.62/at-spi2-core-2.62.0.tar.xz",
-                    "sha256": "03a94f7bf35f300daf2843a37cdf36479a91bc53f59a8ea437c79e25d95d1de3"
+                    "url": "https://github.com/fltk/fltk/releases/download/release-1.4.5/fltk-1.4.5-source.tar.bz2",
+                    "sha256": "b5a52489b7ffae196db2076adb4c1b18170db0d047f5e93539a382603461564b"
                 }
             ]
         },
@@ -71,6 +55,7 @@
                 "-DLAYERC_BUILD_TESTS=OFF",
                 "-DLAYERC_BUILD_EDITOR=ON",
                 "-DLAYERC_REQUIRE_EDITOR=ON",
+                "-DLAYERC_FLTK_FALLBACK=OFF",
                 "-DLAYERC_BUILD_GAMEBAR_HOST=OFF",
                 "-DLAYERC_INSTALL_SYSTEMD_USER_UNIT=OFF"
             ],

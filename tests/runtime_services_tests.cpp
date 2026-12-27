@@ -443,8 +443,21 @@ void diagnostics_contract_round_trips() {
          "typed diagnostics should reject duplicate capability rows");
 
   expect(layerc::runtime::RuntimeDiagnostics{}.package_version ==
-             layerc::core::product_version,
-         "diagnostics should source the package version from the build definition");
+             layerc::core::release_name,
+         "diagnostics should name the release, preview included");
+  // An editor and a LayerD of different builds read each other's snapshots, so
+  // the text is shown and never compared.
+  for (const auto &version :
+       {std::string(layerc::core::release_name), std::string(layerc::core::product_version),
+        std::string("2.7.2"), std::string("2.8.0-preview.12")}) {
+    auto other = diagnostics;
+    other.package_version = version;
+    const auto read = layerc::runtime::parse_runtime_diagnostics_json(
+        layerc::runtime::serialize_runtime_diagnostics_json(other));
+    const auto *snapshot = std::get_if<layerc::runtime::RuntimeDiagnostics>(&read);
+    expect(snapshot != nullptr && *snapshot == other,
+           "diagnostics from another build should parse: " + version);
+  }
 }
 
 layerc::runtime::LinuxDiagnostics linux_diagnostics_fixture() {

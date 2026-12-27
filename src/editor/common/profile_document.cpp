@@ -77,7 +77,8 @@ ModuleEditOutcome ProfileDocument::edit_visual_value(
 
 ModuleEditOutcome ProfileDocument::edit_profile_value(
     const std::function<void(layerc::core::GameProfile &)> &edit,
-    const layerc::core::CompanionProfile *companion) {
+    const layerc::core::CompanionProfile *companion,
+    const BeforeProfileAccept &before_accept) {
   auto candidate = profile_;
   edit(candidate);
   if (const auto error = core::validate_profile(candidate))
@@ -93,6 +94,9 @@ ModuleEditOutcome ProfileDocument::edit_profile_value(
   if (companion && !core::CompanionModule::valid(*companion, candidate))
     return {ModuleEditStatus::invalid,
             "The edit would invalidate the read-only Game Bar companion module."};
+  if (before_accept)
+    if (auto refusal = before_accept())
+      return {ModuleEditStatus::refused, std::move(*refusal)};
   profile_ = std::move(candidate);
   return {ModuleEditStatus::accepted, {}};
 }
@@ -116,7 +120,7 @@ std::variant<ProfileBundle, EnablementRefusal> profile_enablement_bundle(
 ModuleEditOutcome ProfileDocument::edit_profile_and_automation(
     const std::function<std::optional<std::string>(
         core::GameProfile &, std::optional<core::AutomationProfile> &)> &edit,
-    const DocumentChangeKind kind) {
+    const DocumentChangeKind kind, const core::CompanionProfile *companion) {
   if (!platform::may_write_primary(automation_.state))
     return {ModuleEditStatus::blocked, "Repair the automation module first."};
   auto profile = profile_;
@@ -131,6 +135,9 @@ ModuleEditOutcome ProfileDocument::edit_profile_and_automation(
     const auto error = core::validate_automation_profile(*automation, profile);
     if (!error.message.empty()) return {ModuleEditStatus::invalid, error.describe()};
   }
+  if (companion && !core::CompanionModule::valid(*companion, profile))
+    return {ModuleEditStatus::invalid,
+            "The edit would invalidate the read-only Game Bar companion module."};
   if (const auto error = item_variable_removal_error(profile, automation_.profile, automation))
     return {ModuleEditStatus::refused, *error};
   if (profile == profile_ && automation == automation_.profile) return {};
@@ -184,6 +191,7 @@ void sync_bar_panels(layerc::core::GameProfile &profile,
       panel.id = unique_panel_id(cooldown->id + "-bar", profile.panels);
       panel.name = cooldown->name;
       panel.style = PanelStyle::bar;
+      panel.bar = new_bar_appearance();
       panel.anchor_x = 0.5;
       panel.anchor_y = std::clamp(
           0.2 + 0.10 * static_cast<double>(profile.cooldowns.size() - 1U), 0.0, 1.0);
@@ -194,7 +202,7 @@ void sync_bar_panels(layerc::core::GameProfile &profile,
   }
   if (profile.panels.empty())
     profile.panels.push_back({.id = "main", .name = "Main", .style = PanelStyle::bar,
-                              .bar = {}, .cooldown_ids = {}});
+                              .bar = new_bar_appearance(), .cooldown_ids = {}});
   const std::string_view required = added.value_or(profile.cooldowns.front().id);
   if (std::ranges::none_of(profile.panels, [&](const auto &panel) {
         return panel_has_cooldown(panel, required);
@@ -310,7 +318,8 @@ ProfileDocument::cooldown_removal_error(const std::string_view id) const {
 }
 
 std::optional<CooldownRemovalError>
-ProfileDocument::remove_cooldown(const std::string_view id) {
+ProfileDocument::remove_cooldown(const std::string_view id,
+                                 const core::CompanionProfile *companion) {
   if (const auto error = cooldown_removal_error(id))
     return error;
 
@@ -362,6 +371,10 @@ ProfileDocument::remove_cooldown(const std::string_view id) {
     if (!error.message.empty())
       return CooldownRemovalError{error.describe()};
   }
+
+  if (companion && !core::CompanionModule::valid(*companion, candidate))
+    return CooldownRemovalError{
+        "Removing this cooldown would invalidate the read-only Game Bar companion module."};
 
   profile_ = std::move(candidate);
   if (automation != automation_.profile) {
@@ -458,8 +471,9 @@ void ProfileDocument::accept_commit(std::filesystem::path path,
 ModuleEditOutcome ProfileDocument::edit_profile(
     const std::function<void(layerc::core::GameProfile &)> &edit,
     const DocumentChangeKind kind,
-    const layerc::core::CompanionProfile *companion) {
-  const auto outcome = edit_profile_value(edit, companion);
+    const layerc::core::CompanionProfile *companion,
+    const BeforeProfileAccept &before_accept) {
+  const auto outcome = edit_profile_value(edit, companion, before_accept);
   if (outcome.accepted())
     (void)history_.record(profile_, visual_.profile, automation_.profile,
                           kind == DocumentChangeKind::text);

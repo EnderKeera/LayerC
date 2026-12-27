@@ -238,7 +238,8 @@ std::optional<ItemEditError> move_panel_item(core::GameProfile &profile,
 std::variant<TimerPresetResult, ItemEditError> add_automation_timer_preset(
     core::GameProfile &profile, Graph &graph, const std::size_t panel,
     const std::string_view cooldown_id, const core::Milliseconds interval,
-    std::optional<std::string> label, const ItemIdSource &ids) {
+    std::optional<std::string> label, const ItemIdSource &ids,
+    const std::optional<std::uint32_t> color) {
   if (!cooldown(profile, cooldown_id)) return ItemEditError{"The selected cooldown no longer exists."};
   if (interval < core::min_automation_timer_interval || interval > core::max_cooldown_duration)
     return ItemEditError{"Timer interval must be from 50 ms to the maximum cooldown duration."};
@@ -273,6 +274,7 @@ std::variant<TimerPresetResult, ItemEditError> add_automation_timer_preset(
     if (auto id_error = new_id(target, ids, item.id)) return id_error;
     result.item_id = item.id;
     item.label = std::move(label);
+    item.color = color;
     item.content = core::AutomationTimerItem{result.timer_id};
     target.items->push_back(std::move(item));
     return {};

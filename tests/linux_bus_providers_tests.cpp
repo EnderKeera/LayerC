@@ -154,8 +154,15 @@ void reporting_overlay_and_idle() {
   expect(!providers.connected() && !providers.next_deadline(), "idle creates no bus or timer");
   expect(!providers.has_windows() && providers.windows().windows.empty(),
          "a capture window source is never exposed as a bus report");
-  providers.configure(true, "GNOME", false);
+  providers.configure(true, "KDE", false);
   providers.want_overlay(true);
+  const auto selected = [&](std::string_view name) {
+    const auto provider = providers.window_provider();
+    return provider && provider->name == name;
+  };
+  expect(pump(providers, loop, peers, [&] { return providers.gnome_owner(); }) &&
+             !providers.kwin_owner() && selected("gnome_shell"),
+         "a sole GNOME owner beats a stale KDE hint");
   expect(pump(providers, loop, peers, [&] { return providers.overlay() != nullptr; }),
          "the bridge authenticates on the host loop");
   expect(report(providers, loop, stranger.get(), peers, native_report()) == SD_BUS_ERROR_ACCESS_DENIED,
@@ -235,8 +242,9 @@ void reporting_overlay_and_idle() {
 
   auto kwin = fixture::peer(platform::kwin_bus_name);
   auto all = peers; all.push_back(kwin.get());
-  expect(pump(providers, loop, all, [&] { return providers.kwin_owner(); }),
-         "late KWin owner beats a GNOME desktop hint");
+  expect(pump(providers, loop, all, [&] { return providers.kwin_owner(); }) &&
+             providers.gnome_owner() && selected("kwin_dbus"),
+         "with both owners the KDE hint selects KWin");
   expect(!providers.has_windows() && providers.windows().windows.empty(),
          "a different compositor cannot reuse the old Shell report");
   kwin.reset();
@@ -247,7 +255,7 @@ void reporting_overlay_and_idle() {
     return shell.frame.empty(); // the transport uses Clear for an empty frame
   }), "old compositor panel identities never replay after a route replacement");
 
-  providers.configure(false, "GNOME", false);
+  providers.configure(false, "KDE", false);
   expect(pump(providers, loop, peers, [&] { return !providers.connected(); }),
          "demand drop asynchronously drains cleanup then closes the bus");
   expect(!providers.next_deadline(), "no retry or reply timer survives bus quiescence");

@@ -1,7 +1,8 @@
 #include "automation_presets.hpp"
-#include "binding_capture.hpp"
 #include "document_commit.hpp"
 #include "editor_document_store_fixture.hpp"
+#include "editor_color.hpp"
+#include "editor_palette.hpp"
 #include "profile_document.hpp"
 #include "profile_edit.hpp"
 #include "test_support.hpp"
@@ -17,6 +18,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -383,6 +385,30 @@ void refused_commit_preserves_storage_contracts() {
   refused_write_failures(store);
 }
 
+// The upgrade warning protects files that older readers can still parse.
+void source_schema_contracts() {
+  const auto legacy_base = [](const std::string_view source) {
+    // The V2.2 upgrade warning boundary is schema 4; schema 5 adds items
+    // without migrating anything older readers could parse.
+    return layerc::platform::source_schema_before(source, legacy_profile_schema_version);
+  };
+  const auto legacy_visual = [](const std::string_view source) {
+    return layerc::platform::source_schema_before(source, visual_schema_version);
+  };
+  expect(legacy_base(R"({"schemaVersion":1,"name":"legacy"})") &&
+             legacy_base(R"({"schemaVersion":2,"name":"legacy"})") &&
+             legacy_base(R"({"schemaVersion":3,"name":"legacy"})"),
+         "base schemas 1 to 3 predate the upgrade boundary");
+  expect(!legacy_base(R"({"schemaVersion":4,"name":"current"})") &&
+             !legacy_base(R"({"schemaVersion":5,"name":"items"})"),
+         "base schemas 4 and 5 need no upgrade warning");
+  expect(legacy_visual(R"({"schemaVersion":1})") &&
+             !legacy_visual(R"({"schemaVersion":2})"),
+         "only visual schema 1 predates the current visual schema");
+  expect(!legacy_base("{broken") && !legacy_visual("{broken"),
+         "a source that does not parse is never reported as legacy");
+}
+
 void profile_edit_contracts() {
   using layerc::editor::parse_duration_seconds;
   expect(parse_duration_seconds("1.5") == Milliseconds(1500) &&
@@ -393,6 +419,13 @@ void profile_edit_contracts() {
              parse_duration_seconds("2s") == std::nullopt &&
              parse_duration_seconds("1e9") == std::nullopt,
          "durations parse as positive bounded seconds");
+  expect(parse_duration_seconds("7.25") == Milliseconds(7'250) &&
+             parse_duration_seconds("+5") == std::nullopt &&
+             parse_duration_seconds(" 5") == std::nullopt &&
+             parse_duration_seconds("5 ") == std::nullopt &&
+             parse_duration_seconds("86400") == max_cooldown_duration &&
+             parse_duration_seconds("86400.5") == std::nullopt,
+         "durations reject signs, whitespace and anything above the shared core limit");
   {
     auto grouped = layerc::editor::make_new_profile();
     expect(!layerc::editor::split_grouped_bars(grouped, 1000) &&
@@ -424,6 +457,47 @@ void profile_edit_contracts() {
          "a new draft must name its application before it can be saved");
   profile.game.executable_name = "game.exe";
   expect(!validate_profile(profile), "a new profile with an application is valid");
+  {
+    const auto appearance = layerc::editor::new_bar_appearance();
+    const auto &bar = profile.panels.front().bar;
+    expect(bar == appearance &&
+               appearance.fill_color == layerc::editor::palette_gray.value &&
+               appearance.text_color == layerc::editor::palette_ice_white.value &&
+               appearance.background_color == layerc::core::overlay_palette.window_backdrop &&
+               appearance.border_color == BarAppearance{}.border_color,
+           "a new draft bar uses the shared Gray and Ice white appearance");
+    expect(layerc::editor::rgb_contrast_ratio(appearance.text_color,
+                                                appearance.fill_color) >= 4.5 &&
+               layerc::editor::rgb_contrast_ratio(appearance.text_color,
+                                                    appearance.background_color) >= 4.5 &&
+               layerc::editor::rgb_contrast_ratio(appearance.fill_color,
+                                                    appearance.background_color) >= 3.0 &&
+               layerc::editor::rgb_contrast_ratio(appearance.border_color,
+                                                    appearance.background_color) >= 3.0,
+           "the new bar appearance meets text and mark contrast on its fills");
+    const auto named = [](const layerc::editor::PaletteColor &entry,
+                          const layerc::editor::PaletteColor &wanted) {
+      return entry.value == wanted.value &&
+             std::string_view(entry.name) == std::string_view(wanted.name);
+    };
+    expect(std::ranges::any_of(layerc::editor::color_palette,
+                                 [&](const auto &entry) {
+                                   return named(entry, layerc::editor::palette_gray);
+                                 }) &&
+               std::ranges::any_of(layerc::editor::color_palette,
+                                   [&](const auto &entry) {
+                                     return named(entry, layerc::editor::palette_ice_white);
+                                   }),
+           "the shared palette reuses the named Gray and Ice white entries");
+    auto loaded = profile;
+    loaded.panels.front().bar.fill_color = 0x102030;
+    loaded.panels.front().bar.text_color = 0x405060;
+    const auto reparsed = parse_profile_json(serialize_profile_json(loaded));
+    const auto *roundtripped = std::get_if<GameProfile>(&reparsed);
+    expect(roundtripped && roundtripped->panels.front().bar.fill_color == 0x102030 &&
+               roundtripped->panels.front().bar.text_color == 0x405060,
+           "loaded bar appearances are never rewritten to the new-bar defaults");
+  }
   profile.game.executable_name.clear();
   expect(layerc::editor::profile_list_text(profile) == "New Profile",
          "a plain profile lists by name");
@@ -439,19 +513,6 @@ void profile_edit_contracts() {
                  "$.name: is empty" &&
              layerc::editor::profile_error_line({"", "whole"}) == "whole",
          "profile errors render as one line");
-
-  layerc::editor::BindingCapture capture;
-  capture.begin_binding_capture();
-  capture.record_binding_key(0x11);
-  capture.record_binding_key(0x41);
-  capture.record_binding_key(0x11);
-  expect(capture.capturing_binding() &&
-             capture.pending_binding_codes() ==
-                 std::vector<std::uint16_t>{0x11, 0x41},
-         "binding capture keeps the ordered unique chord");
-  capture.finish_binding_capture();
-  expect(!capture.capturing_binding() && capture.pending_binding_codes().empty(),
-         "finishing capture clears it");
 }
 
 // Snapshots are whole bundle copies; building and comparing them in this
@@ -804,6 +865,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(editor_panel_item_contracts),
                  LAYERC_TEST_CASE(recovery_contracts),
                  LAYERC_TEST_CASE(rejected_commit_contracts),
                  LAYERC_TEST_CASE(refused_commit_preserves_storage_contracts),
+                 LAYERC_TEST_CASE(source_schema_contracts),
                  LAYERC_TEST_CASE(profile_edit_contracts),
                  LAYERC_TEST_CASE(create_only_contracts),
                  LAYERC_TEST_CASE(module_identity_commit_contracts),

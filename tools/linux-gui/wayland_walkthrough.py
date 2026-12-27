@@ -5,7 +5,7 @@ The editor draws through X11, so on Wayland it is an XWayland client beside
 the XWayland game fixture and a native foot window. Every case compares the
 editor's text with LayerD's own status: the display session, compositor and
 provider rows must be reported as LayerD reports them, and the X11-only
-Detected Tasks scan and placement must say they are degraded. Writes
+Detected tasks scan and placement must say they are degraded. Writes
 cases.json in walkthrough.py's format; exits nonzero unless every case passes.
 """
 import argparse
@@ -15,24 +15,24 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tools_walkthrough import TASKS  # noqa: E402
 from walkthrough import GAME, MINIMUM, Walk, check  # noqa: E402
 
 NATIVE = "LayerC Native Window"
-DIAGNOSTICS = "Runtime diagnostics"
-DAEMON = "Daemon status and capability faults"
-TASKS = "Detected Tasks — LayerE"
+DAEMON = "LayerD status and capability faults"
 SCOPE = "Wayland session: only XWayland windows are listed (degraded)"
 PROVIDERS = ("windows", "monitors", "input", "overlay", "capture")
 
 EXPECTED = {
     "wayland-startup": "LayerE and the game fixture run as XWayland clients of headless sway; "
-                       "the native foot window is not an X11 window; the AT-SPI bridge is active.",
+                       "the native foot window is not an X11 window; the AT-SPI tree is exported "
+                       "and LayerE shows no accessibility fault.",
     "wayland-status": "LayerD reports a Wayland session on wlroots with XWayland window "
                       "tracking degraded; Daemon status names Wayland, the compositor and the "
                       "XWayland connection.",
     "wayland-diagnostics": "Runtime diagnostics shows LayerD's display session and every "
                            "provider row exactly as LayerD reports them.",
-    "wayland-detected-tasks": "Detected Tasks lists the XWayland game but not the native window, "
+    "wayland-detected-tasks": "Detected tasks lists the XWayland game but not the native window, "
                               "and says the scan is XWayland-only (degraded) with LayerD's "
                               "window provider.",
     "wayland-placement": "Position on window starts on the XWayland game and reports the "
@@ -67,7 +67,7 @@ class WaylandWalk(Walk):
               "the native foot window is listed as an X11 window")
         width, height = self.editor_size()
         check(width >= MINIMUM[0] and height >= MINIMUM[1], f"editor below minimum: {width}x{height}")
-        self.find("label", "Accessibility: AT-SPI bridge active")
+        self.no_accessibility_fault(self.nodes())
         return f"editor {width}x{height} on XWayland; native window absent from X11"
 
     def case_wayland_status(self):
@@ -80,7 +80,7 @@ class WaylandWalk(Walk):
               "xwayland_windows_only" in windows["reasons"],
               f"XWayland window tracking is not reported degraded: {windows}")
         self.focus("LayerE", "wayland-status-focused")
-        self.click(self.find("button", "Daemon status"), "wayland-status-refresh")
+        self.refresh_daemon("wayland-status-refresh")
         text = self.until(lambda n: (t := self.find("text", DAEMON, n).get("text", "")) and
                           "Wayland (wlroots), XWayland connected" in t and t,
                           "Daemon status does not name the Wayland session")
@@ -95,13 +95,9 @@ class WaylandWalk(Walk):
 
     def case_wayland_diagnostics(self):
         _, display = self.daemon_display()
-        self.focus("LayerE", "wayland-diagnostics-focused")
-        self.key("alt+v", "wayland-diagnostics-menu")
-        for step in range(8):
-            self.key("Down", f"wayland-diagnostics-menu-{step}")
-        self.key("Return", "wayland-diagnostics-opened")
-        text = self.until(lambda n: (t := self.find("text", DIAGNOSTICS, n).get("text", "")) and
-                          "Display:" in t and t, "Runtime diagnostics shows no Display section")
+        self.open_runtime_diagnostics("wayland-diagnostics")
+        text = self.until(lambda n: (t := self.diagnostics_text(n)) and "Display:" in t and t,
+                          "Runtime diagnostics shows no Display section")
         check("Display: wayland session, compositor wlroots" in text,
               "the diagnostics display line differs from LayerD")
         rows = [f"  {name}: {provider_text(display['providers'][name])}" for name in PROVIDERS]
@@ -113,7 +109,7 @@ class WaylandWalk(Walk):
     def case_wayland_detected_tasks(self):
         self.focus("LayerE", "wayland-tasks-focused")
         self.key("ctrl+t", "wayland-tasks-opened")
-        self.until(lambda n: self.window_open(TASKS, n), "Ctrl+T did not open Detected Tasks")
+        self.until(lambda n: self.window_open(TASKS, n), f"Ctrl+T did not open {TASKS}")
         nodes = self.nodes()
         tasks = self.find("list", "Detected tasks", nodes)
         start = nodes.index(tasks)
@@ -139,7 +135,7 @@ class WaylandWalk(Walk):
         self.act("click", "wayland-tasks-first-row", x=x + w // 2, y=y + 10)
         for step in range(index):
             self.key("Down", f"wayland-tasks-row-down-{step}")
-        self.click(self.find("button", "Position on window"), "wayland-position")
+        self.click(self.find("button", "Position on window", self.in_window(TASKS)), "wayland-position")
         status = self.until(lambda n: (t := self.status_text(n)).startswith(f'Positioning on "{GAME}"')
                             and t, "positioning did not start on the XWayland game")
         check(SCOPE in status and self.notes.get("windowsProvider", "") in status,

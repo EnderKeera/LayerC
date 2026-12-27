@@ -1,4 +1,4 @@
-/* Generated from tokens.json; do not edit. */
+/* Keep in sync with tokens.json. */
 :root, [data-theme="copper"] {
   --background: #1f1f1f;
   --panel: #2d2d2d;
@@ -59,9 +59,11 @@
   --win-margin: 12px;
   --win-gap-main: 16px;
   --win-section-gap: 12px;
+  --list-text-inset: 10px;
   --swatch-inset: 8px;
-  --linux-group-gap: 10px;
-  --linux-margin: 15px;
+  --palette-swatch-gap: 6px;
+  --key-chip-padding: 6px;
+  --button-text-pad: 24px;
   --radius-none: 0px;
   --radius-radio: 50%;
   --outline: 1px;
@@ -83,11 +85,21 @@
   --win-slot-min: 260px;
   --win-field-cap: 480px;
   --win-timing-label: 84px;
-  --linux-input-height: 28px;
-  --linux-button-height: 30px;
-  --linux-sidebar: 240px;
-  --linux-window-width: 1080px;
-  --linux-window-height: 790px;
+  --win-diagnostics-label: 120px;
+  --win-diagnostics-details: 120px;
+  --palette-swatch-width: 44px;
+  --palette-swatch-height: 26px;
+  --color-sample-width: 200px;
+  --color-sample-height: 44px;
+  --color-channel-width: 48px;
+  --color-hex-width: 80px;
+  --menu-item: 24px;
+  --scrollbar-track: 12px;
+  --scrollbar-thumb: 6px;
+  --tooltip-max: 360px;
+  --key-chip: 20px;
+  --button-min-width: 88px;
+  --status-glyph: 12px;
   --font-windows: "Segoe UI", sans-serif;
   --font-linux: sans-serif;
   --font-windows-mono: "Cascadia Mono", Consolas, monospace;

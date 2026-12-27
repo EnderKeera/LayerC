@@ -2,8 +2,9 @@
 set -Eeuo pipefail
 tools_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 for script in "$tools_dir/linux-lib.sh" "$tools_dir/linux-runtime-smoke.sh" \
-    "$tools_dir/run-linux-v26-evidence.sh" "$tools_dir/run-linux-tests.sh" \
-    "$tools_dir/tests/test_linux_lib.sh"; do
+    "$tools_dir/run-linux-v26-evidence.sh" "$tools_dir/run-linux-wayland-evidence.sh" \
+    "$tools_dir/deploy-linux-test.sh" "$tools_dir/submit-desktop-evidence.sh" \
+    "$tools_dir/run-linux-tests.sh" "$tools_dir/tests/test_linux_lib.sh"; do
   bash -n "$script"
 done
 source "$tools_dir/linux-lib.sh"

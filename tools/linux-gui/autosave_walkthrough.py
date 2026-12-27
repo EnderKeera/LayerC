@@ -6,7 +6,7 @@ from automation_walkthrough import require
 
 STATUS = "Save / reload outcome"
 ACKNOWLEDGED = "LayerD acknowledged the reload request"
-DAEMON = "Daemon status and capability faults"
+DAEMON = "LayerD status and capability faults"
 EXPECTED = {
     "autosave-history-invalid": "Text edits autosave without Save, retain focus, and remain "
                                 "undoable/redoable; invalid raw input never writes.",
@@ -37,9 +37,9 @@ class AutosaveWalk:
         duration = lambda: self.profile()[0]["json"]["cooldowns"][0]["durationMs"]  # noqa: E731
         before = duration()
         require(before != 6250, "fixture already has the autosave value")
-        self.type_into("entry", "Duration (seconds)", "6.25", "autosave-typed")
+        self.type_into("spin button", "Duration (seconds)", "6.25", "autosave-typed")
         outcome = self.autosaved("autosave-durable", lambda: duration() == 6250)
-        field = self.find("entry", "Duration (seconds)")
+        field = self.find("spin button", "Duration (seconds)")
         require(field.get("focused") and field.get("text") == "6.25",
                 f"autosave disturbed the focused text buffer: {field!r}")
         # A focused input owns its own text undo; leave it for document history.
@@ -49,13 +49,14 @@ class AutosaveWalk:
         self.key("ctrl+y", "autosave-redone")
         self.autosaved("autosave-redo-durable", lambda: duration() == 6250)
         digest = self.profile()[0]["sha256"]
-        self.type_into("entry", "Duration (seconds)", "nan", "autosave-invalid")
+        self.type_into("spin button", "Duration (seconds)", "nan", "autosave-invalid")
         time.sleep(0.8)  # Beyond the documented 400 ms text debounce.
-        require("Invalid" in self.text(STATUS), "invalid text did not retain its visible reason")
+        problem = "Not autosaved — finish the invalid field."
+        require(self.text(STATUS) == problem, "invalid text did not retain its visible reason")
         require(self.profile()[0]["sha256"] == digest, "invalid raw input was autosaved")
-        self.type_into("entry", "Duration (seconds)", "6.25", "autosave-invalid-repaired")
+        self.type_into("spin button", "Duration (seconds)", "6.25", "autosave-invalid-repaired")
         time.sleep(0.8)
-        require("Invalid" not in self.text(STATUS), "repaired input kept the invalid status")
+        require(self.text(STATUS) != problem, "repaired input kept the invalid status")
         require(self.profile()[0]["sha256"] == digest,
                 "repairing to the saved value rewrote the profile")
         self.base_hash = digest
@@ -157,6 +158,7 @@ class AutosaveWalk:
                     [(p["id"], p["anchorX"], p["anchorY"], p["cooldowns"]) for p in profile["panels"]])
         require(untouched(saved) == untouched(legacy),
                 f"upgrade changed data the edit did not touch: {untouched(legacy)!r} -> {untouched(saved)!r}"[:600])
+        self.key("ctrl+1", "legacy-return-to-profile")
         self.type_into("entry", "Profile name", "Legacy autosave fixture", "legacy-autosave-after")
         self.autosaved("legacy-autosave-resumed",
                        lambda: self.store()["y-legacy.json"]["json"]["name"] == "Legacy autosave fixture")
@@ -168,7 +170,7 @@ class AutosaveWalk:
         self.request("daemon_stop")
         try:
             self.capture("autosave-daemon-stopped")
-            self.type_into("entry", "Duration (seconds)", "7.25", "autosave-offline-typed")
+            self.type_into("spin button", "Duration (seconds)", "7.25", "autosave-offline-typed")
             offline = self.autosaved(
                 "autosave-offline-durable",
                 lambda: self.profile()[0]["json"]["cooldowns"][0]["durationMs"] == 7250,
@@ -178,7 +180,7 @@ class AutosaveWalk:
         finally:
             self.request("daemon_start")
         self.capture("autosave-daemon-restarted")
-        self.type_into("entry", "Duration (seconds)", "8.25", "autosave-recovery-typed")
+        self.type_into("spin button", "Duration (seconds)", "8.25", "autosave-recovery-typed")
         online = self.autosaved(
             "autosave-recovery-durable",
             lambda: self.profile()[0]["json"]["cooldowns"][0]["durationMs"] == 8250)

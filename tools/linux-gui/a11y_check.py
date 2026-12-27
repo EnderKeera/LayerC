@@ -3,7 +3,7 @@
 
 Run by the bridge's `a11y_check` operation inside a disposable session, on the
 GUI fixture profile. It drives the editor only through accessibility
-interfaces, plus one keyboard Tab on the runner-owned display, and verifies
+interfaces, plus keyboard Tab navigation on the runner-owned display, and verifies
 that names, focus, text, selection, actions, events and a modal dialog are
 exported. The fixture profile is renamed and saved; Delete is cancelled.
 """
@@ -13,6 +13,8 @@ import sys
 import time
 import traceback
 from pathlib import Path
+
+from a11y import accessibility_fault
 
 REPLACEMENT = "Bridge Café Ω"
 EVENTS = ("object:state-changed", "object:text-changed",
@@ -115,11 +117,17 @@ def main():
         app = until(application, "application exported as LayerE")
         frame = until(lambda: first(children(app), lambda c: c.getRoleName() == "frame"),
                       "main window exported")
-        until(lambda: lookup("Accessibility: AT-SPI bridge active", "label"),
-              "visible bridge status exported")
-        menus = [m.name for m in children(find("Main menu", "menu bar"))]
-        assert menus == ["File", "Edit", "Profile", "Cooldowns", "Bindings", "Panels", "View", "Tools",
-                         "Help"], menus
+        until(lambda: accessibility_fault(
+            [n.name for n in walk(frame) if n.getRoleName() == "label" and
+             state(n, pyatspi.STATE_SHOWING)]) is None, "no accessibility fault shown")
+        menus = children(find("Main menu", "menu bar"))
+        assert [m.name for m in menus] == ["File", "Edit", "Tools", "Help"]
+        file_menu, edit_menu, tools_menu, _ = menus
+        find("Import pack or JSON...", "menu item", file_menu)
+        find("Export JSON...", "menu item", file_menu)
+        find("Split grouped bars", "menu item", edit_menu)
+        find("Options...", "menu item", tools_menu)
+        find("Runtime diagnostics...", "menu item", tools_menu)
         save_item = find("Save", "menu item")
         assert "<Control>s" in save_item.queryAction().getKeyBinding(0)
         checks.append("menu bar, items and Ctrl+S keybinding exported")
@@ -131,7 +139,14 @@ def main():
                           for path in profile.parent.glob("*.json")]
         fixture = profile_fixture_index([row.name for row in rows], expected_names, saved_name)
         selection = profiles.querySelection()
-        assert selection.selectChild(fixture), "fixture row could not be selected"
+        # SelectChild refuses a no-op. Exercise a real transition even when
+        # the directory happened to enumerate the fixture first.
+        if selection.isChildSelected(fixture) and len(rows) > 1:
+            alternate = (fixture + 1) % len(rows)
+            assert selection.selectChild(alternate), "alternate profile could not be selected"
+            until(lambda: selection.isChildSelected(alternate), "alternate profile selected")
+        if not selection.isChildSelected(fixture):
+            assert selection.selectChild(fixture), "fixture row could not be selected"
         until(lambda: selection.nSelectedChildren == 1 and selection.isChildSelected(fixture),
               "fixture profile selected through accessibility")
         name = find("Profile name", "entry")
@@ -148,24 +163,60 @@ def main():
         assert name.queryComponent().grabFocus()
         until(lambda: state(name, pyatspi.STATE_FOCUSED), "accessible focus reflected")
         subprocess.run(["xdotool", "key", "--clearmodifiers", "Tab"], check=True, timeout=5)
-        executable = find("Executable name", "entry")
-        until(lambda: state(executable, pyatspi.STATE_FOCUSED), "keyboard Tab focus reflected")
+        # Walk.show_advanced() exposes the selectable ID after the name.
+        profile_id = find("Profile ID (read-only)", "text")
+        until(lambda: state(profile_id, pyatspi.STATE_FOCUSED), "Tab reached Profile ID")
+        assert not state(profile_id, pyatspi.STATE_EDITABLE)
+        subprocess.run(["xdotool", "key", "--clearmodifiers", "Tab"], check=True, timeout=5)
+        executable = find("Application", "entry")
+        until(lambda: state(executable, pyatspi.STATE_FOCUSED), "Tab reached Application")
 
-        name.queryEditableText().setTextContents(REPLACEMENT)
+        editable = name.queryEditableText()
+        editable.setTextContents(REPLACEMENT)
         until(lambda: text.getText(0, -1) == REPLACEMENT, "UTF-8 field edit readable")
         assert text.characterCount == len(REPLACEMENT)
         assert text.getText(7, 11) == REPLACEMENT[7:11]
         assert text.setCaretOffset(8) and text.caretOffset == 8
         checks.append("Unicode character offsets and caret")
+
+        # Exercise the wire contract through libatspi, independently of the
+        # in-process sd-bus fixtures. Restore the fixture value before Save.
+        assert text.addSelection(1, 3)
+        until(lambda: text.getNSelections() == 1 and text.getSelection(0) == (1, 3),
+              "libatspi decodes the selection range")
+        assert text.removeSelection(0)
+        char_rect = text.getCharacterExtents(0, pyatspi.XY_SCREEN)
+        range_rect = text.getRangeExtents(0, 3, pyatspi.XY_SCREEN)
+        assert char_rect[2] > 0 and char_rect[3] > 0, char_rect
+        assert range_rect[2] > char_rect[2] and range_rect[3] >= char_rect[3], range_rect
+        checks.append("libatspi decodes character and range extents")
+
+        end = len(REPLACEMENT)
+        assert editable.insertText(end, "é-tail", len("é".encode()))
+        until(lambda: text.getText(0, -1) == REPLACEMENT + "é",
+              "libatspi inserts the specified UTF-8 byte prefix")
+        assert editable.deleteText(end, end + 1)
+        until(lambda: text.getText(0, -1) == REPLACEMENT, "libatspi removes the test insertion")
+        try:
+            copied = editable.copyText(0, 1)
+        except GLib.Error as error:
+            assert "Accessible clipboard copy" in str(error), error
+        else:
+            assert not copied, "the editor must not expose clipboard copying through AT-SPI"
+        checks.append("libatspi observes refusal of accessible clipboard copying")
         until(lambda: frame.name.endswith("*"), "unsaved title exported")
-        undo = find("Undo", "button")
+        undo = find("Undo", "menu item", edit_menu)
         until(lambda: state(undo, pyatspi.STATE_ENABLED), "Undo enablement exported")
 
-        cooldowns = find("Cooldowns", "page tab")
-        assert cooldowns.queryAction().doAction(0)
-        until(lambda: state(cooldowns, pyatspi.STATE_SELECTED), "page tab selected by action")
+        # The list actions and the selected cooldown's fields are separate
+        # groups. Check the button independently before jumping to the fields.
+        add_cooldown = find("Add cooldown", "button")
+        assert add_cooldown.queryComponent().grabFocus()
+        until(lambda: state(add_cooldown, pyatspi.STATE_FOCUSED), "Add cooldown accepted focus")
+        assert find("Rename cooldown", "menu item", edit_menu).queryAction().doAction(0)
         cooldown_name = find("Cooldown name", "entry")
-        until(lambda: state(cooldown_name, pyatspi.STATE_SHOWING), "selected page content showing")
+        until(lambda: state(cooldown_name, pyatspi.STATE_FOCUSED), "Edit > Rename cooldown focused Cooldown name")
+        until(lambda: state(cooldown_name, pyatspi.STATE_SHOWING), "cooldown fields showing")
         recovery = find("Recovery mode", "combo box").querySelection()
         assert recovery.nSelectedChildren == 1 and recovery.getSelectedChild(0).name
         checks.append(f"combo selection exported ({recovery.getSelectedChild(0).name})")
@@ -176,8 +227,10 @@ def main():
         outcome = find("Save / reload outcome", "text").queryText()
         until(lambda: "Saved" in outcome.getText(0, -1), "save outcome readable")
         until(lambda: not frame.name.endswith("*"), "saved title exported")
+        until(lambda: rows[fixture].name.startswith(REPLACEMENT + "  —  ") and
+              selection.isChildSelected(fixture), "original profile row retained after save")
 
-        assert find("Delete...", "menu item").queryAction().doAction(0)
+        assert find("Delete profile...", "menu item", file_menu).queryAction().doAction(0)
         dialog = until(lambda: first(children(application()),
                                      lambda c: c.getRoleName() == "dialog"),
                        "modal Delete dialog exported")

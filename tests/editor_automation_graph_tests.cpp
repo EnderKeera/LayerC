@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -85,6 +86,124 @@ void presets_and_palette() {
              automation_label({.id = "a", .name = "", .enabled = false}) ==
                  "a (disabled)",
          "labels name events and disabled automations");
+}
+
+void preset_content() {
+  const auto literal_is_true = [](const std::optional<AutomationExpression> &value) {
+    if (!value.has_value()) return false;
+    const auto *literal = std::get_if<bool>(&value->literal.storage);
+    return value->kind == ExpressionKind::literal && literal != nullptr && *literal;
+  };
+  const auto literal_is_one_second = [](const std::optional<AutomationExpression> &value) {
+    if (!value.has_value()) return false;
+    const auto *literal = std::get_if<DurationValue>(&value->literal.storage);
+    return value->kind == ExpressionKind::literal && literal != nullptr &&
+           literal->value == Milliseconds(1'000);
+  };
+
+  const auto blank = make_automation_preset(AutomationPreset::blank, "blank-id",
+                                            "unused-cooldown", "unused-panel");
+  expect(blank.id == "blank-id" && blank.name == "New automation" && blank.enabled &&
+             blank.rules.empty(),
+         "the blank automation preset should contain no rules");
+
+  const auto input =
+      make_automation_preset(AutomationPreset::input_cooldown, "input-id", "dash-cooldown");
+  expect(input.id == "input-id" && input.name == "Input cooldown" && input.enabled &&
+             input.rules.size() == 1,
+         "the input preset should create one enabled automation");
+  if (input.rules.size() == 1) {
+    const auto &rule = input.rules.front();
+    expect(rule.id == "on-input" && rule.event == AutomationEventKind::input_pressed &&
+               rule.source_filter == "keyboard:18" && rule.actions.size() == 1,
+           "the input preset should listen for the default keyboard input");
+    if (rule.actions.size() == 1)
+      expect(rule.actions.front().kind == AutomationActionKind::trigger_cooldown &&
+                 rule.actions.front().target == "dash-cooldown",
+             "the input preset should trigger the selected cooldown");
+  }
+
+  const auto timer = make_automation_preset(AutomationPreset::repeating_session_timer,
+                                            "timer-id", "pulse-cooldown");
+  expect(timer.id == "timer-id" && timer.name == "Repeating session timer" && timer.enabled &&
+             timer.rules.size() == 2,
+         "the timer preset should create start and tick rules");
+  if (timer.rules.size() == 2) {
+    const auto &start = timer.rules[0];
+    const auto &tick = timer.rules[1];
+    expect(start.id == "start-timer" && start.event == AutomationEventKind::session_started &&
+               start.actions.size() == 1 && tick.id == "on-timer" &&
+               tick.event == AutomationEventKind::timer_fired &&
+               tick.source_filter == "timer-id-timer" && tick.actions.size() == 1,
+           "the timer preset should connect session start to its timer event");
+    if (start.actions.size() == 1)
+      expect(start.actions.front().kind == AutomationActionKind::create_timer &&
+                 start.actions.front().target == "timer-id-timer" &&
+                 start.actions.front().repeating &&
+                 literal_is_one_second(start.actions.front().value),
+             "the timer preset should create a repeating one-second timer");
+    if (tick.actions.size() == 1)
+      expect(tick.actions.front().kind == AutomationActionKind::trigger_cooldown &&
+                 tick.actions.front().target == "pulse-cooldown",
+             "the timer preset should trigger the selected cooldown on each tick");
+  }
+
+  const auto overlay = make_automation_preset(AutomationPreset::ready_overlay_pulse,
+                                              "overlay-id", "ready-cooldown", "main-panel");
+  expect(overlay.id == "overlay-id" && overlay.name == "Ready overlay pulse" &&
+             overlay.enabled && overlay.rules.size() == 1,
+         "the overlay preset should create one enabled automation");
+  if (overlay.rules.size() == 1) {
+    const auto &rule = overlay.rules.front();
+    expect(rule.id == "on-ready" && rule.event == AutomationEventKind::cooldown_ready &&
+               rule.source_filter == "ready-cooldown" && rule.actions.size() == 1,
+           "the overlay preset should listen for the selected cooldown becoming ready");
+    if (rule.actions.size() == 1) {
+      const auto &action = rule.actions.front();
+      expect(action.kind == AutomationActionKind::set_overlay_override &&
+                 action.target == "main-panel" && action.name == "overlay-id-ready" &&
+                 action.property == "visible" && literal_is_true(action.value) &&
+                 literal_is_one_second(action.secondary),
+             "the overlay preset should show the panel for one second");
+    }
+  }
+}
+
+void palette_content() {
+  const auto &palette = automation_palette;
+  expect(palette.size() == 6U &&
+             palette[0].label == "Event: input pressed" &&
+             palette[5].label == "Variable: Boolean",
+         "the palette table should keep the combo item order");
+  expect(automation_palette_entry(-1) == nullptr &&
+             automation_palette_entry(6) == nullptr &&
+             automation_palette_entry(4) == &palette[4],
+         "palette lookup should reject out-of-range combo indices");
+
+  const auto rule = make_palette_rule(
+      AutomationPaletteNode::timer_rule, "rule-2", "cooldown");
+  expect(rule.id == "rule-2" && rule.event == AutomationEventKind::timer_fired &&
+             rule.source_filter == "pulse" && rule.actions.size() == 1U &&
+             rule.actions[0].kind == AutomationActionKind::reset_cooldown &&
+             rule.actions[0].target == "cooldown",
+         "a timer rule node should reset the first cooldown on pulse");
+  const auto timer = make_palette_action(
+      AutomationPaletteNode::timer_action, 2U, "cooldown", "panel");
+  expect(timer.kind == AutomationActionKind::create_timer &&
+             timer.target == "pulse-3" && timer.value.has_value(),
+         "timer action nodes should number after the existing actions");
+  const auto overlay = make_palette_action(
+      AutomationPaletteNode::overlay_action, 1U, "cooldown", "panel");
+  expect(overlay.kind == AutomationActionKind::set_overlay_override &&
+             overlay.target == "panel" && overlay.name == "visibility-2" &&
+             overlay.property == "visible" && overlay.value.has_value() &&
+             overlay.secondary.has_value(),
+         "overlay action nodes should pulse the first panel's visibility");
+  const auto flag = make_palette_variable("flag-1");
+  expect(flag.id == "flag-1" &&
+             flag.type == AutomationValueType::boolean &&
+             flag.default_value == AutomationValue(false),
+         "flag variable nodes should default to false");
 }
 
 void node_fields_and_removal() {
@@ -873,6 +992,8 @@ void simulator_event_bounds() {
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(presets_and_palette),
+                 LAYERC_TEST_CASE(preset_content),
+                 LAYERC_TEST_CASE(palette_content),
                  LAYERC_TEST_CASE(node_fields_and_removal),
                  LAYERC_TEST_CASE(json_error_location),
                  LAYERC_TEST_CASE(simulator_replay),

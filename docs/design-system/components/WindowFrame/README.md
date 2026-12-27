@@ -1,5 +1,3 @@
 # WindowFrame
 
-The Windows 11 window frame: a dark caption, with caption and border colors taken from the menu role, and square corners (`DWMWCP_DONOTROUND`).
-
-The frame is drawn by the system (DWM), so it has no preview. Linux windows take the X11 window manager's frame.
+On Windows, DWM draws the frame. LayerE requests a dark caption with menu role colors, a `divider` border and square corners (`DWMWCP_DONOTROUND`). On Linux, the window manager draws the frame. Neither has a kit preview.

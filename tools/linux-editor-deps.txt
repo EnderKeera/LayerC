@@ -1,11 +1,25 @@
 main libfltk1.4-dev
+# Where the distribution lacks FLTK 1.4 (Ubuntu 24.04), cmake/LinuxEditorGUI.cmake
+# builds the pinned hybrid FLTK with Cairo/Pango and system libdecor.
+main libpango1.0-dev
+main libwayland-dev
+main libwayland-bin
+main wayland-protocols
+main libxkbcommon-dev
+main libcairo2-dev
+main libdecor-0-dev
+# --no-install-recommends otherwise omits the plugin directory FLTK checks.
+main libdecor-0-plugin-1-cairo
+main libdbus-1-dev
+main libxft-dev
+main libfontconfig-dev
+main libxinerama-dev
+main libxcursor-dev
+main libxrender-dev
+main libsystemd-dev
 main dbus
 main xdotool
 main desktop-file-utils
 main appstream
 main dpkg-dev
 main file
-backports libatk1.0-dev
-backports libatk-bridge2.0-dev
-backports libatspi2.0-dev
-backports at-spi2-core

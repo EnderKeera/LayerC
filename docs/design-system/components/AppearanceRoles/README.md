@@ -1,6 +1,6 @@
 # AppearanceRoles
 
-Tools > Appearance with advanced colors shown. A settings Dialog: Reset all at the left; OK · Cancel · Apply at the right.
+Tools > Options > Customize colors... with advanced colors shown. A settings Dialog: Reset all at the left; OK · Cancel · Apply at the right.
 
 - **Preset** drop-down at the top left; Show / Hide advanced colors at the right.
 - **Preview:** a small editor drawn in the current colors: menu bar, profile list with a selected row, a labelled field, primary, neutral and disabled buttons, a checked box and a status strip with a mark. Clicking a part selects its role.

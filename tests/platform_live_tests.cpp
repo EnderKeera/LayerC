@@ -3,6 +3,8 @@
 #include "layerc/platform/framed_pipe.hpp"
 #include "layerc/platform/hid_device.hpp"
 #include "layerc/platform/live_channel.hpp"
+#include "layerc/platform/profile_store.hpp"
+#include "layerc/platform/profile_visual_assets.hpp"
 #include "layerc/platform/settings_store.hpp"
 #include "layerc/platform/window_query.hpp"
 #include "platform_live_scenarios.hpp"
@@ -12,13 +14,17 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -110,6 +116,46 @@ void visual_asset_contract_case() {
   expect(std::filesystem::exists(temp.path()),
          "asset contract directory should be created");
   layerc::test::visual_asset_load_contract(temp.path());
+}
+
+void profile_template_asset_snapshot() {
+  namespace assets = layerc::platform;
+  namespace core = layerc::core;
+  layerc::test::TempDirectory temp("LayerC-asset-snapshot");
+  const auto profile_path = temp.path() / "profile.json";
+  const auto image = layerc::test::visual_asset_contract::contract_image(true);
+  auto prepared = assets::prepare_profile_template_assets(
+      profile_path, std::span(&image, 1));
+  const auto *owned = std::get_if<std::vector<assets::EncodedTemplateAsset>>(&prepared);
+  if (!expect(owned && owned->size() == 1, "calibration produces one owned image")) return;
+  const auto &asset = owned->front();
+  const auto destination = assets::profile_visual_asset_path(profile_path, asset.asset_sha256);
+  expect(destination == temp.path() / "_visual" / "assets" / (asset.asset_sha256 + ".png") &&
+             !std::filesystem::exists(destination),
+         "Windows layout is unified and preparing a template does not write");
+  expect(assets::commit_profile_transaction(temp.path(), [&](auto &mutations) {
+           return assets::plan_profile_template_copies(profile_path, *owned, mutations);
+         }).ok() && std::filesystem::exists(destination),
+         "Windows assets publish through the recovered profile transaction");
+  core::VisualProfile visual;
+  core::TemplateState observation;
+  observation.references.push_back({.asset_sha256 = asset.asset_sha256});
+  visual.observations.push_back(std::move(observation));
+  const auto snapshot = assets::snapshot_profile_template_assets(profile_path, visual);
+  const auto *copied = std::get_if<std::vector<assets::EncodedTemplateAsset>>(&snapshot);
+  expect(copied && copied->size() == 1 && copied->front().bytes == asset.bytes,
+         "a duplicate snapshots the original encoded bytes");
+  const auto loaded = assets::load_profile_template_asset(profile_path, asset.asset_sha256);
+  const auto *decoded = std::get_if<core::TemplateImage>(&loaded);
+  expect(decoded && decoded->pixels == image.pixels, "the verified loader keeps the pixels");
+  std::error_code error;
+  expect(std::filesystem::remove(destination, error) && !error &&
+             std::holds_alternative<assets::VisualAssetError>(
+                 assets::snapshot_profile_template_assets(profile_path, visual)),
+         "missing bytes refuse a snapshot");
+  expect(std::holds_alternative<core::TemplateImage>(
+             assets::load_profile_template_asset({}, asset.asset_sha256, *owned)),
+         "a draft can still load its owned bytes");
 }
 
 void pipe_name_contract() {
@@ -330,6 +376,124 @@ void named_pipe_cancel_drain() {
            "destruction must return only after cancelled connect completion");
 }
 
+void named_pipe_discards_retired_frames() {
+  using Channel = layerc::platform::NamedPipeEditorDaemonChannel;
+  using Type = layerc::core::LiveMessageType;
+  const auto pid = GetCurrentProcessId();
+  const auto pipe = L"\\\\.\\pipe\\LayerC.GenerationTest." + std::to_wstring(pid);
+  auto server = std::make_unique<Channel>(Channel::Role::server, pipe, pid);
+  auto first = std::make_unique<Channel>(Channel::Role::client, pipe, pid);
+  if (!expect(connect_test_peers(*server, *first) &&
+                  server->take_connection_changed(),
+              "client A connects and the server takes the initial change")) return;
+  std::array<HANDLE, 3> handles{};
+  if (!expect(server->wait_handles(handles) == 1 &&
+                  first->send({.type = Type::handshake, .revision = 1}) &&
+                  first->send({.type = Type::heartbeat, .revision = 2}) &&
+                  WaitForSingleObject(handles.front(), 2000) == WAIT_OBJECT_0,
+              "client A completes a server read before it closes")) return;
+  first.reset();
+
+  const auto retired = server->poll();
+  auto second = std::make_unique<Channel>(Channel::Role::client, pipe, pid);
+  (void)second->poll();
+  if (!expect(second->connected() && server->take_connection_changed(),
+              "client B attaches to the listener before the next server poll")) return;
+  expect(retired.empty(), "the poll that retires A must not return A's frames");
+  if (!expect(second->send({.type = Type::handshake, .revision = 3}),
+              "client B writes its fresh frame")) return;
+  const auto fresh = server->poll();
+  const auto *message = fresh.size() == 1
+      ? std::get_if<layerc::core::LiveMessage>(&fresh.front()) : nullptr;
+  expect(server->connected() && server->take_connection_changed() &&
+             message && message->revision == 3,
+         "the new connection returns only B's fresh frame");
+}
+
+void named_pipe_refuses_disconnected_send_and_resets() {
+  using Channel = layerc::platform::NamedPipeEditorDaemonChannel;
+  using Type = layerc::core::LiveMessageType;
+  const auto pid = GetCurrentProcessId();
+  const auto pipe = L"\\\\.\\pipe\\LayerC.ResetTest." + std::to_wstring(pid);
+  auto server = std::make_unique<Channel>(Channel::Role::server, pipe, pid);
+  expect(!server->send({.type = Type::acknowledgement, .revision = 1}) &&
+             server->last_error() == L"The live channel is not connected.",
+         "a disconnected send is refused with its own error");
+  auto client = std::make_unique<Channel>(Channel::Role::client, pipe, pid);
+  if (!expect(connect_test_peers(*server, *client),
+              "a client connects after the refused send")) return;
+  expect(server->take_connection_changed() && client->poll().empty(),
+         "the next client receives no queued disconnected send");
+  const auto probe = server->peer_exit_probe();
+  expect(probe && !probe() && server->resource_handle_count() == 5,
+         "the connected server owns the verified peer process handle");
+  server->reset_connection();
+  expect(!server->connected() && server->take_connection_changed() &&
+             !server->take_connection_changed() && server->peer_process_id() == 0 &&
+             !server->peer_exit_probe() && server->resource_handle_count() == 3,
+         "reset drops the pipe and its peer and notifies exactly once");
+  expect(probe && !probe(), "a retained probe is independent of channel reset");
+  (void)server->poll();
+  auto next = std::make_unique<Channel>(Channel::Role::client, pipe, pid);
+  expect(connect_test_peers(*server, *next) && server->take_connection_changed(),
+         "a reset server accepts a fresh connection");
+}
+
+int wait_for_probe_peer_release(const std::wstring &pipe, const DWORD server_pid) {
+  using Channel = layerc::platform::NamedPipeEditorDaemonChannel;
+  auto client = std::make_unique<Channel>(Channel::Role::client, pipe, server_pid);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (std::chrono::steady_clock::now() < deadline) {
+    for (const auto &result : client->poll()) {
+      const auto *message = std::get_if<layerc::core::LiveMessage>(&result);
+      if (message && message->type == layerc::core::LiveMessageType::acknowledgement)
+        return 0;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  return 1;
+}
+
+void named_pipe_peer_exit_probe() {
+  using Channel = layerc::platform::NamedPipeEditorDaemonChannel;
+  using Type = layerc::core::LiveMessageType;
+  const auto pipe = L"\\\\.\\pipe\\LayerC.PeerExitTest." +
+                    std::to_wstring(GetCurrentProcessId());
+  std::vector<wchar_t> path(32'768);
+  const DWORD length = GetModuleFileNameW(nullptr, path.data(),
+                                          static_cast<DWORD>(path.size()));
+  if (!expect(length != 0 && length < path.size(), "find the peer test image")) return;
+  const std::filesystem::path image(path.data());
+  std::unique_ptr<Channel> server;
+  layerc::platform::HelperLaunchOptions options;
+  options.validate_suspended = [&](HANDLE, DWORD pid) {
+    server = std::make_unique<Channel>(Channel::Role::server, pipe, pid);
+    return server->last_error().empty();
+  };
+  const auto launched = layerc::platform::launch_bounded_helper(
+      image, layerc::platform::quote_command_argument(image.wstring()) +
+                 L" --probe-peer " + layerc::platform::quote_command_argument(pipe) +
+                 L" " + std::to_wstring(GetCurrentProcessId()), options);
+  const auto *child = std::get_if<layerc::platform::BoundedHelper>(&launched);
+  if (!expect(child != nullptr, "launch the PID-pinned, Job-owned test peer")) return;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (!server->connected() && std::chrono::steady_clock::now() < deadline) {
+    (void)server->poll();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  const auto probe = server->peer_exit_probe();
+  if (!expect(probe && !probe() && server->peer_process_id() == child->process_id,
+              "the verified peer-exit probe is false while the child runs")) return;
+  DWORD exit_code{};
+  if (!expect(server->send({.type = Type::acknowledgement, .revision = 1}) &&
+                  WaitForSingleObject(child->process.get(), 2000) == WAIT_OBJECT_0 &&
+                  GetExitCodeProcess(child->process.get(), &exit_code) && exit_code == 0,
+              "the authenticated child receives its release and exits normally")) return;
+  server->reset_connection();
+  expect(!server->peer_exit_probe() && probe(),
+         "the retained probe reports that exact child exited after reset");
+}
+
 void hid_sampling() {
   layerc::platform::HidRawDevice system_keyboard{};
   system_keyboard.handle = reinterpret_cast<HANDLE>(0x1234);
@@ -481,9 +645,9 @@ struct FaultingSettingsStore {
   using Value = std::optional<std::uint32_t>;
   std::vector<Value> values;
   std::vector<std::uint32_t> next;
-  std::optional<std::size_t> fail_read;
-  std::optional<std::size_t> fail_write;
-  std::optional<std::size_t> fail_restore;
+  std::optional<std::size_t> fail_read{};
+  std::optional<std::size_t> fail_write{};
+  std::optional<std::size_t> fail_restore{};
   std::size_t writes{};
 
   std::uint32_t read(const std::size_t index,
@@ -573,6 +737,49 @@ void settings_commit_policy() {
          "a failed first write leaves every value as it was");
 }
 
+void hid_slots_refuse_unreadable_and_unapproved_replacement() {
+  namespace platform = layerc::platform;
+  using Assignment = platform::HidSlotAssignment;
+  const std::string ascii_key = "Software\\LayerC.Test\\hid-slots-" +
+      std::to_string(GetCurrentProcessId()) + "-" + std::to_string(GetTickCount64());
+  const std::wstring key(ascii_key.begin(), ascii_key.end());
+  constexpr DWORD probe = 13;
+  const bool fixture = RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), L"OverrideProbe",
+                                       REG_DWORD, &probe, sizeof(probe)) == ERROR_SUCCESS;
+  if (!expect(fixture, "create a disposable HID settings key")) return;
+  {
+    layerc::test::ScopedEnvironment settings("LAYERC_SETTINGS_KEY", ascii_key);
+    if (expect(platform::read_layerc_registry_dword(L"OverrideProbe").value == probe,
+               "HID slot test is redirected before any writes")) {
+      layerc::core::HidDeviceSelector selector;
+      selector.descriptor_hash.assign(64, 'a');
+      const std::wstring first = L"fixture-path-1";
+      const std::wstring second = L"fixture-path-2";
+      expect(platform::assign_hid_stable_slot_checked(selector, first, false) ==
+                 Assignment::assigned &&
+                 platform::assign_hid_stable_slot_checked(selector, L"FIXTURE-PATH-1", false) ==
+                     Assignment::assigned,
+             "a new or already assigned slot succeeds without replacement");
+      expect(platform::assign_hid_stable_slot_checked(selector, second, false) ==
+                 Assignment::occupied && platform::read_hid_stable_slot(selector) == first,
+             "unapproved replacement leaves the original path in place");
+      expect(platform::assign_hid_stable_slot_checked(selector, second, true) ==
+                 Assignment::assigned && platform::read_hid_stable_slot(selector) == second,
+             "explicit replacement reassigns the local slot");
+      const auto name = std::wstring(64, L'a') + L"-0-0-0-0-slot-1";
+      if (expect(static_cast<bool>(platform::write_layerc_registry_dword(name, probe, L"HidSlots")),
+                 "store an incompatible slot value")) {
+        expect(platform::assign_hid_stable_slot_checked(selector, first, true) ==
+                   Assignment::unreadable &&
+                   platform::read_layerc_registry_dword(name, L"HidSlots").value == probe,
+               "a failed slot read cannot be mistaken for an empty slot");
+      }
+    }
+  }
+  expect(RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str()) == ERROR_SUCCESS,
+         "remove the disposable HID settings key");
+}
+
 // Options > Apply's snapshot against a disposable registry key: every value
 // lands as the DWORD its reader expects, whatever type was there before.
 void options_settings_commit() {
@@ -621,6 +828,11 @@ void options_settings_commit() {
 } // namespace
 
 int main(const int argc, char *argv[]) {
+  if (argc == 4 && std::string_view(argv[1]) == "--probe-peer") {
+    const std::string pipe(argv[2]);
+    return wait_for_probe_peer_release(std::wstring(pipe.begin(), pipe.end()),
+                                       std::strtoul(argv[3], nullptr, 10));
+  }
   if (argc == 3 && (std::string_view(argv[1]) == "--auth-server" ||
                     std::string_view(argv[1]) == "--auth-client")) {
     const std::string pipe_utf8(argv[2]);
@@ -631,11 +843,13 @@ int main(const int argc, char *argv[]) {
   namespace live = layerc::test::platform_live;
   return layerc::test::run({
       LAYERC_TEST_CASE(visual_asset_contract_case),
+      LAYERC_TEST_CASE(profile_template_asset_snapshot),
       LAYERC_TEST_CASE(pipe_name_contract),
       LAYERC_TEST_CASE(live::platform_transactions),
       LAYERC_TEST_CASE(live::journal_read_status_recovery),
       LAYERC_TEST_CASE(live::profile_planning_after_recovery),
       LAYERC_TEST_CASE(hid_sampling),
+      LAYERC_TEST_CASE(hid_slots_refuse_unreadable_and_unapproved_replacement),
       LAYERC_TEST_CASE(live::platform_visual_assets),
       LAYERC_TEST_CASE(live::platform_visual_asset_writer_ownership),
       LAYERC_TEST_CASE(live::platform_sibling_authentication),
@@ -655,5 +869,8 @@ int main(const int argc, char *argv[]) {
       LAYERC_TEST_CASE(pipe_server_spoof),
       LAYERC_TEST_CASE(named_pipe_round_trip),
       LAYERC_TEST_CASE(named_pipe_cancel_drain),
+      LAYERC_TEST_CASE(named_pipe_discards_retired_frames),
+      LAYERC_TEST_CASE(named_pipe_refuses_disconnected_send_and_resets),
+      LAYERC_TEST_CASE(named_pipe_peer_exit_probe),
   });
 }

@@ -62,6 +62,8 @@ std::uint32_t system_accent() {
 // -1 follows SPI_GETHIGHCONTRAST; 0 or 1 is the test seam's forced value.
 std::atomic<int> high_contrast_override{-1};
 
+} // namespace
+
 // A Windows contrast theme: every role in the theme's system colors, with
 // the preset and the Appearance overrides set aside.
 NativeThemeColors high_contrast_colors(const EditorControlRole role) {
@@ -93,6 +95,8 @@ NativeThemeColors high_contrast_colors(const EditorControlRole role) {
       .high_contrast = true,
   };
 }
+
+namespace {
 
 NativeThemeColors default_theme_colors(const EditorTheme theme,
                                        const std::uint32_t accent,
@@ -199,12 +203,6 @@ const wchar_t *ui_face() {
   return face.data();
 }
 
-const wchar_t *monospace_face() {
-  static const wchar_t *const face =
-      font_face_installed(L"Cascadia Mono") ? L"Cascadia Mono" : L"Consolas";
-  return face;
-}
-
 // Windows "Text size" enlarges the message font; keep its ratio to the
 // 12 px (9 pt) default so the editor follows the accessibility setting.
 int system_text_percent(const UINT dpi) {
@@ -256,6 +254,14 @@ std::uint32_t theme_accent(const EditorTheme theme) {
   default:
     return copper_accent;
   }
+}
+
+COLORREF native_primary_button_fill(const NativeThemeColors &colors,
+                                    const bool pressed, const bool hot) {
+  if (colors.high_contrast) return colors.accent;
+  if (pressed) return blend_color(colors.accent, colors.fill, 60);
+  if (hot) return blend_color(colors.accent, colors.text, 40);
+  return colors.accent;
 }
 
 double contrast_ratio(const COLORREF first, const COLORREF second) {
@@ -325,33 +331,21 @@ int native_text_percent(const UINT dpi) {
                 100);
 }
 
-HFONT create_native_font(const NativeFontKind kind, const UINT dpi) {
-  const UINT effective_dpi = dpi == 0 ? 96U : dpi;
-  const int scale = native_text_percent(effective_dpi);
-  const int logical_pixels = kind == NativeFontKind::title ? 16 : 12;
-  const int height = MulDiv(
-      MulDiv(logical_pixels, static_cast<int>(effective_dpi), 96), scale, 100);
-  const int weight = kind == NativeFontKind::heading ||
-                             kind == NativeFontKind::title
-                         ? FW_SEMIBOLD
-                         : FW_NORMAL;
-  const wchar_t *face =
-      kind == NativeFontKind::monospace ? monospace_face() : ui_face();
-  return CreateFontW(-height, 0, 0, 0, weight, FALSE, FALSE, FALSE,
-                     DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                     CLEARTYPE_QUALITY,
-                     (kind == NativeFontKind::monospace ? FIXED_PITCH
-                                                        : DEFAULT_PITCH) |
-                         FF_DONTCARE,
-                     face);
+const wchar_t *native_monospace_face() {
+  static const wchar_t *const face =
+      font_face_installed(L"Cascadia Mono") ? L"Cascadia Mono" : L"Consolas";
+  return face;
 }
 
 HFONT create_native_dialog_font(const UINT dpi) {
-  return create_native_font(NativeFontKind::body, dpi);
-}
-
-HFONT create_native_monospace_font(const UINT dpi) {
-  return create_native_font(NativeFontKind::monospace, dpi);
+  const UINT effective_dpi = dpi == 0 ? 96U : dpi;
+  const int scale = native_text_percent(effective_dpi);
+  const int height = MulDiv(
+      MulDiv(12, static_cast<int>(effective_dpi), 96), scale, 100);
+  return CreateFontW(-height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                     DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                     CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
+                     ui_face());
 }
 
 void fill_solid_rect(const HDC dc, const RECT &rect, const COLORREF color) {
@@ -382,87 +376,6 @@ void paint_focus_ring(const HDC dc, const RECT &rect, const COLORREF accent,
   const int width = std::max(2, MulDiv(2, dpi == 0 ? 96 : static_cast<int>(dpi),
                                        96));
   outline_rect(dc, rect, width, accent);
-}
-
-COLORREF status_color(const NativeThemeColors &colors,
-                      const StatusGlyph glyph) {
-  switch (glyph) {
-  case StatusGlyph::yes:
-    return colors.yes;
-  case StatusGlyph::no:
-    return colors.no;
-  case StatusGlyph::warning:
-    return colors.warning;
-  case StatusGlyph::accent_2:
-  default:
-    return colors.accent_2;
-  }
-}
-
-int status_glyph_size(const UINT dpi) {
-  const UINT effective_dpi = dpi == 0 ? 96U : dpi;
-  return MulDiv(MulDiv(12, static_cast<int>(effective_dpi), 96),
-                native_text_percent(effective_dpi), 100);
-}
-
-RECT paint_status_glyph(const HDC dc, const RECT &bounds,
-                        const StatusGlyph glyph, const COLORREF color,
-                        const UINT dpi) {
-  const int height = std::max(1L, bounds.bottom - bounds.top);
-  const int size = std::min(status_glyph_size(dpi), height);
-  const int top = bounds.top + (height - size) / 2;
-  const RECT box{bounds.left, top, bounds.left + size, top + size};
-  // Positions on the glyphs' 12-unit grid, in pixels.
-  const auto at = [size](const double grid) {
-    return static_cast<int>(std::lround(grid * size / 12.0));
-  };
-  const auto square = [&](const double left, const double square_top,
-                          const double width, const double square_height) {
-    fill_solid_rect(dc,
-                    {box.left + at(left), box.top + at(square_top),
-                     box.left + at(left + width),
-                     box.top + at(square_top + square_height)},
-                    color);
-  };
-  switch (glyph) {
-  case StatusGlyph::warning:
-    square(5, 1, 2, 7);
-    square(5, 9.5, 2, 2);
-    break;
-  case StatusGlyph::accent_2:
-    square(1, 8, 2, 2);
-    square(5, 8, 2, 2);
-    square(9, 8, 2, 2);
-    break;
-  case StatusGlyph::yes:
-  case StatusGlyph::no:
-  default: {
-    // 2-unit strokes with square caps, as in the Glyphs SVGs.
-    const LOGBRUSH ink{.lbStyle = BS_SOLID, .lbColor = color, .lbHatch = 0};
-    const HPEN pen = ExtCreatePen(PS_SOLID | PS_GEOMETRIC | PS_ENDCAP_SQUARE |
-                                      PS_JOIN_MITER,
-                                  static_cast<DWORD>(std::max(2, at(2))), &ink,
-                                  0, nullptr);
-    const HGDIOBJ previous = SelectObject(dc, pen);
-    const auto point = [&](const double x, const double y) {
-      return POINT{box.left + at(x), box.top + at(y)};
-    };
-    if (glyph == StatusGlyph::yes) {
-      const std::array<POINT, 3> tick{point(2.5, 6.5), point(5, 9),
-                                      point(9.5, 3.5)};
-      Polyline(dc, tick.data(), static_cast<int>(tick.size()));
-    } else {
-      const std::array<POINT, 2> down{point(3, 3), point(9, 9)};
-      const std::array<POINT, 2> up{point(9, 3), point(3, 9)};
-      Polyline(dc, down.data(), static_cast<int>(down.size()));
-      Polyline(dc, up.data(), static_cast<int>(up.size()));
-    }
-    SelectObject(dc, previous);
-    DeleteObject(pen);
-    break;
-  }
-  }
-  return box;
 }
 
 void enable_native_dark_mode() {

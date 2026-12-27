@@ -4,6 +4,26 @@
 
 enable_testing()
 
+set(editor_widget_sources
+    tests/linux_editor_widget_tests.cpp
+    tests/linux_editor_widget_layout_tests.cpp
+    tests/linux_editor_parity_tests.cpp
+    tests/linux_editor_widget_automation_tests.cpp
+    tests/linux_editor_draft_prompt_tests.cpp
+    tests/linux_editor_widget_visual_tests.cpp
+    tests/linux_editor_dialog_tasks_tests.cpp
+    tests/linux_editor_dialog_parity_tests.cpp
+    tests/linux_editor_list_keys_tests.cpp
+    tests/linux_editor_automation_pending_tests.cpp
+    tests/linux_editor_selection_parity_tests.cpp
+    tests/linux_editor_visual_contract_appearance_tests.cpp
+    tests/fltk_kit_control_geometry.cpp
+    tests/fltk_kit_dialog_geometry.cpp
+    tests/fltk_kit_dialog_keyboard.cpp
+    tests/fltk_kit_item_geometry.cpp
+    tests/fltk_kit_preview_motion.cpp
+    tests/fltk_kit_preview_states.cpp)
+
 # Test construction and registration live together so newly added suites
 # inherit the same warnings, harness, labels, and MinGW runtime PATH.
 function(layerc_add_test target)
@@ -47,6 +67,13 @@ function(layerc_add_test target)
     if(TEST_RESOURCE_LOCK)
         list(APPEND properties RESOURCE_LOCK ${TEST_RESOURCE_LOCK})
     endif()
+    if(TEST_RESOURCE_LOCK MATCHES "layerc_x11_display")
+        # These suites require X11 (require_x11()) and read screen geometry. A
+        # session that also exports WAYLAND_DISPLAY must not move FLTK to its
+        # Wayland backend, where an X11 window has no XID and no screen
+        # geometry.
+        list(APPEND properties ENVIRONMENT "FLTK_BACKEND=x11")
+    endif()
     if(MINGW)
         get_filename_component(mingw_runtime_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
         list(APPEND properties ENVIRONMENT_MODIFICATION
@@ -54,6 +81,126 @@ function(layerc_add_test target)
     endif()
     set_tests_properties(${target} PROPERTIES ${properties} LABELS "${test_labels}")
 endfunction()
+
+if(TARGET layerc_editor_fltk_uia)
+    layerc_add_test(layerc_windows_fltk_accessibility_tests WIN32
+        SOURCES tests/windows_fltk_accessibility_tests.cpp
+        LINK layerc_editor_fltk_uia TIMEOUT 60 LABELS required editor)
+    # An announcement made while no client listens must not be replayed later.
+    layerc_add_test(layerc_windows_fltk_notification_tests WIN32
+        SOURCES tests/windows_fltk_notification_tests.cpp
+        LINK layerc_editor_fltk_uia TIMEOUT 60 LABELS required editor)
+    # Every published UIA control pattern, driven by a real client.
+    layerc_add_test(layerc_windows_fltk_patterns_tests WIN32
+        SOURCES tests/windows_fltk_patterns_tests.cpp tests/windows_fltk_patterns_expand_tests.cpp
+        LINK layerc_editor_fltk_uia TIMEOUT 90 LABELS required editor)
+    # The Text pattern and its insertion-point geometry, driven by a real client.
+    layerc_add_test(layerc_windows_fltk_text_tests WIN32
+        SOURCES tests/windows_fltk_text_tests.cpp
+        LINK layerc_editor_fltk_uia TIMEOUT 90 LABELS required editor)
+    # The shared FLTK tree pass; Linux registers the same suite with its display lock.
+    layerc_add_test(layerc_fltk_accessibility_tree_tests WIN32
+        SOURCES tests/fltk_accessibility_tree_tests.cpp tests/fltk_accessibility_text_tests.cpp
+        LINK layerc_editor_fltk_a11y TIMEOUT 60 LABELS required editor)
+endif()
+if(TARGET layerc_editor_fltk_support)
+    layerc_add_test(layerc_windows_fltk_on_window_tests WIN32
+        SOURCES tests/windows_fltk_on_window_tests.cpp
+        LINK layerc_editor_fltk_support TIMEOUT 30 LABELS required editor)
+    # The preview's paint model mirrors the GDI overlay; no window is opened.
+    layerc_add_test(layerc_editor_overlay_preview_tests WIN32
+        SOURCES tests/editor_overlay_preview_tests.cpp
+        LINK layerc_editor_fltk_support TIMEOUT 30 LABELS required editor)
+endif()
+if(WIN32 AND TARGET layerc_editor_fltk)
+    set(editor_test_daemon tests/windows_fltk_test_daemon.cpp)
+    layerc_add_test(layerc_windows_fltk_model_tests WIN32
+        SOURCES tests/linux_editor_model_tests.cpp tests/linux_editor_platform_tests.cpp
+            tests/fltk_kit_metrics_tests.cpp
+            ${editor_test_daemon}
+        LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
+    layerc_add_test(layerc_windows_fltk_session_tests WIN32
+        SOURCES tests/linux_editor_session_tests.cpp tests/linux_editor_session_calibration_tests.cpp ${editor_test_daemon}
+        LINK layerc_editor_fltk_support TIMEOUT 60 LABELS required editor)
+    layerc_add_test(layerc_windows_fltk_widget_tests WIN32
+        SOURCES ${editor_widget_sources}
+            tests/fltk_kit_layout_tests.cpp tests/fltk_kit_painter_tests.cpp tests/fltk_kit_check_tests.cpp
+            tests/fltk_kit_color_button_tests.cpp tests/fltk_kit_disabled_ink_tests.cpp tests/fltk_kit_appearance_floor_tests.cpp
+            tests/fltk_kit_menus_tests.cpp tests/fltk_kit_dialog_keys_tests.cpp tests/fltk_kit_prompt_tests.cpp
+            tests/fltk_kit_access_keys_tests.cpp tests/fltk_kit_text_scale_tests.cpp tests/fltk_kit_k3d3_tests.cpp
+            tests/fltk_kit_list_browser_tests.cpp tests/fltk_kit_number_field_tests.cpp
+            tests/fltk_kit_scrollbar_tests.cpp
+            tests/linux_editor_items_tests.cpp tests/linux_editor_dialog_tests.cpp
+            tests/editor_steady_timer_fault_tests.cpp
+            tests/linux_editor_visual_contract_tests.cpp tests/linux_editor_diagnostics_tests.cpp
+            tests/linux_editor_review_tests.cpp tests/linux_editor_command_registry_tests.cpp
+            tests/linux_editor_design_system_paint_tests.cpp tests/windows_fltk_widget_exclusions.cpp
+            src/editor/fltk/calibration_preview.cpp ${editor_test_daemon}
+        LINK layerc_editor_fltk TIMEOUT 120 LABELS required editor)
+    layerc_add_test(layerc_windows_fltk_autosave_tests WIN32
+        SOURCES tests/linux_editor_autosave_tests.cpp tests/windows_fltk_save_recovery_tests.cpp
+            ${editor_test_daemon}
+        LINK layerc_editor_fltk TIMEOUT 60 LABELS required editor)
+    layerc_add_test(layerc_windows_fltk_ime_tests WIN32
+        SOURCES tests/windows_fltk_ime_tests.cpp ${editor_test_daemon}
+        LINK layerc_editor_fltk imm32 uiautomationcore oleaut32 ole32 uuid
+        TIMEOUT 60 LABELS required editor)
+    unset(editor_test_daemon)
+    layerc_add_test(layerc_windows_fltk_binding_tests WIN32
+        SOURCES tests/windows_fltk_binding_tests.cpp
+        LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
+    layerc_add_test(layerc_windows_fltk_calibration_tests WIN32
+        SOURCES tests/windows_fltk_calibration_tests.cpp
+        LINK layerc_editor_fltk TIMEOUT 60 LABELS required editor)
+    layerc_add_test(layerc_windows_fltk_position_tests WIN32
+        SOURCES tests/windows_fltk_position_tests.cpp tests/windows_fltk_position_drag_tests.cpp
+        LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
+    layerc_add_test(layerc_windows_fltk_settings_tests WIN32
+        SOURCES tests/windows_fltk_settings_tests.cpp tests/windows_fltk_interface_controls.cpp
+            tests/windows_fltk_settings_capture_tests.cpp tests/windows_fltk_settings_appearance_tests.cpp
+            tests/windows_fltk_file_prompt_tests.cpp
+        LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
+    layerc_add_test(layerc_windows_fltk_startup_tests WIN32
+        SOURCES tests/windows_fltk_startup_tests.cpp
+        LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor
+        RESOURCE_LOCK layerc_editor_instance)
+    layerc_add_test(layerc_windows_fltk_parity_tests WIN32
+        SOURCES tests/windows_fltk_parity_tests.cpp
+        LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
+endif()
+if(TARGET layerc_editor_fltk)
+    if(WIN32)
+        layerc_add_test(layerc_fltk_kit_gallery_tests WIN32
+            SOURCES tests/fltk_kit_gallery.cpp tests/fltk_kit_gallery_dialogs.cpp tests/windows_fltk_test_daemon.cpp
+            LINK layerc_editor_fltk layerc_miniz TIMEOUT 60 LABELS required editor)
+    else()
+        layerc_add_test(layerc_fltk_kit_gallery_tests
+            SOURCES tests/fltk_kit_gallery.cpp tests/fltk_kit_gallery_dialogs.cpp
+            LINK layerc_editor_fltk layerc_miniz TIMEOUT 60 SKIP_RETURN_CODE 77
+            LABELS required editor RESOURCE_LOCK layerc_x11_display)
+        layerc_editor_build_runtime(layerc_fltk_kit_gallery_tests)
+    endif()
+endif()
+if(WIN32 AND TARGET layere)
+    add_test(NAME layerc_windows_fltk_smoke COMMAND layere --smoke)
+    string(SHA256 smoke_settings_id "${CMAKE_CURRENT_BINARY_DIR}")
+    set_tests_properties(layerc_windows_fltk_smoke PROPERTIES
+        TIMEOUT 15 LABELS "required;editor" RESOURCE_LOCK layerc_editor_instance
+        ENVIRONMENT "LAYERC_PROFILE_DIR=${CMAKE_CURRENT_BINARY_DIR}/fltk-smoke-profiles;LAYERC_SETTINGS_KEY=Software\\LayerC.FltkSmoke.${smoke_settings_id}")
+    if(MINGW)
+        get_filename_component(fltk_runtime_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+        set_tests_properties(layerc_windows_fltk_smoke PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${fltk_runtime_dir}")
+    endif()
+endif()
+
+layerc_add_test(layerc_editor_accessibility_model_tests
+    SOURCES tests/editor_accessibility_model_tests.cpp
+    LINK layerc_editor_accessibility TIMEOUT 30)
+
+layerc_add_test(layerc_editor_accessibility_changes_tests
+    SOURCES tests/editor_accessibility_changes_tests.cpp
+    LINK layerc_editor_accessibility TIMEOUT 30)
 
 layerc_add_test(layerc_runtime_tests
     SOURCES tests/runtime_services_tests.cpp tests/runtime_display_diagnostics_tests.cpp
@@ -116,7 +263,7 @@ layerc_add_test(layerc_editor_document_tests
 layerc_add_test(layerc_editor_automation_tests
     SOURCES tests/editor_automation_graph_tests.cpp
     LINK layerc_editor_core TIMEOUT 30)
-# Shared Runtime Diagnostics text for both editors.
+# Runtime Diagnostics text, the same on both platforms.
 layerc_add_test(layerc_editor_diagnostics_view_tests
     SOURCES tests/editor_diagnostics_view_tests.cpp
     LINK layerc_editor_core TIMEOUT 30)
@@ -124,9 +271,12 @@ layerc_add_test(layerc_editor_diagnostics_view_tests
 layerc_add_test(layerc_editor_visual_tests
     SOURCES tests/editor_visual_assignment_tests.cpp
     LINK layerc_editor_core TIMEOUT 30)
-# Platform-neutral color math shared by both editors.
+# Platform-neutral color math of the editor and the native theme.
 layerc_add_test(layerc_editor_color_tests
     SOURCES tests/editor_color_tests.cpp
+    LINK layerc_editor_color TIMEOUT 30)
+layerc_add_test(layerc_editor_layout_rules_tests
+    SOURCES tests/editor_layout_rules_tests.cpp
     LINK layerc_editor_color TIMEOUT 30)
 if(WIN32)
     layerc_add_test(layerc_launcher_win_tests
@@ -253,6 +403,19 @@ if(NOT WIN32)
     layerc_add_test(layerc_linux_display_adapters_tests
         SOURCES tests/linux_display_adapters_tests.cpp
         LINK layerc_daemon_linux TIMEOUT 30)
+    if(TARGET layerc_wayland AND LAYERC_WAYLAND_TEST_SERVER_FOUND)
+        set(toplevel_protocol wlr-foreign-toplevel-management-unstable-v1)
+        set(toplevel_xml "${CMAKE_CURRENT_SOURCE_DIR}/third_party/wayland-protocols/${toplevel_protocol}.xml")
+        set(toplevel_header "${LAYERC_WAYLAND_GENERATED_DIR}/${toplevel_protocol}-server-protocol.h")
+        add_custom_command(OUTPUT "${toplevel_header}"
+            COMMAND "${LAYERC_WAYLAND_SCANNER_BIN}" server-header "${toplevel_xml}" "${toplevel_header}"
+            DEPENDS "${toplevel_xml}" VERBATIM)
+        target_sources(layerc_linux_display_adapters_tests PRIVATE
+            tests/linux_wayland_toplevels_tests.cpp "${toplevel_header}")
+        target_compile_definitions(layerc_linux_display_adapters_tests PRIVATE LAYERC_TEST_WAYLAND_TOPLEVELS)
+        target_link_libraries(layerc_linux_display_adapters_tests PRIVATE
+            layerc_wayland PkgConfig::LAYERC_WAYLAND_TEST_SERVER)
+    endif()
     if(LAYERC_HAVE_X11)
         layerc_add_test(layerc_linux_display_x11_tests
             SOURCES tests/linux_display_x11_tests.cpp
@@ -359,18 +522,45 @@ if(NOT WIN32)
         src/platform/linux)
 
     layerc_add_test(layerc_linux_editor_model_tests
-        SOURCES tests/linux_editor_model_tests.cpp
+        SOURCES tests/linux_editor_model_tests.cpp tests/fltk_kit_metrics_tests.cpp
         LINK layerc_editor_linux TIMEOUT 30)
     layerc_add_test(layerc_linux_editor_session_tests
-        SOURCES tests/linux_editor_session_tests.cpp
+        SOURCES tests/linux_editor_session_tests.cpp tests/linux_editor_session_calibration_tests.cpp
         LINK layerc_editor_linux TIMEOUT 30)
     # The toolkit suite is its own gate (label editor), so builds without the
     # editor keep an unchanged x11 gate and editor gates require it by name.
     if(TARGET layerc_editor_fltk)
+        layerc_add_test(layerc_linux_editor_platform_tests
+            SOURCES tests/linux_editor_platform_tests.cpp
+            LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
+        layerc_editor_build_runtime(layerc_linux_editor_platform_tests)
+        # Display-free, but registered only with the editor, so it belongs to
+        # the editor gate: an editor-off build still meets the headless gate.
+        layerc_add_test(layerc_linux_editor_atspi_mapping_tests
+            SOURCES tests/linux_atspi_mapping_tests.cpp
+            LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
+        # Display-free: the preview takes the overlays' shared display list.
+        layerc_add_test(layerc_editor_overlay_preview_tests
+            SOURCES tests/editor_overlay_preview_tests.cpp
+            LINK layerc_editor_fltk TIMEOUT 30 LABELS required editor)
+        target_include_directories(layerc_editor_overlay_preview_tests PRIVATE
+            src/platform/linux)
+        layerc_add_test(layerc_fltk_accessibility_tree_tests
+            SOURCES tests/fltk_accessibility_tree_tests.cpp tests/fltk_accessibility_text_tests.cpp
+            LINK layerc_editor_fltk_a11y TIMEOUT 60 SKIP_RETURN_CODE 77
+            LABELS required editor RESOURCE_LOCK layerc_x11_display)
+        layerc_editor_build_runtime(layerc_fltk_accessibility_tree_tests)
         layerc_add_test(layerc_linux_editor_widget_tests
-            SOURCES tests/linux_editor_widget_tests.cpp
+            SOURCES ${editor_widget_sources}
+                tests/fltk_kit_layout_tests.cpp tests/fltk_kit_painter_tests.cpp tests/fltk_kit_check_tests.cpp
+                tests/fltk_kit_color_button_tests.cpp tests/fltk_kit_disabled_ink_tests.cpp tests/fltk_kit_appearance_floor_tests.cpp
+            tests/fltk_kit_menus_tests.cpp tests/fltk_kit_dialog_keys_tests.cpp tests/fltk_kit_prompt_tests.cpp
+            tests/fltk_kit_access_keys_tests.cpp tests/fltk_kit_text_scale_tests.cpp tests/fltk_kit_k3d3_tests.cpp
+                tests/fltk_kit_list_browser_tests.cpp tests/fltk_kit_number_field_tests.cpp
+                tests/fltk_kit_scrollbar_tests.cpp
                 tests/linux_editor_items_tests.cpp
                 tests/linux_editor_dialog_tests.cpp
+                tests/editor_steady_timer_fault_tests.cpp
                 tests/linux_editor_accessibility_tests.cpp
                 tests/linux_editor_visual_contract_tests.cpp
                 tests/linux_editor_binding_capture_tests.cpp
@@ -378,16 +568,61 @@ if(NOT WIN32)
                 tests/linux_editor_review_tests.cpp
                 tests/linux_editor_command_registry_tests.cpp
                 tests/linux_editor_design_system_paint_tests.cpp
+                tests/linux_atspi_test_harness.cpp
             LINK layerc_editor_fltk TIMEOUT 45 SKIP_RETURN_CODE 77
-            LABELS required editor RESOURCE_LOCK layerc_x11_display)
-        set_source_files_properties(
-            tests/linux_editor_accessibility_tests.cpp tests/linux_editor_diagnostics_tests.cpp
-            tests/linux_editor_review_tests.cpp
-            PROPERTIES COMPILE_OPTIONS "${LAYERC_ATK_INCLUDES};${LAYERC_ATK_CFLAGS_OTHER}")
+            LABELS required editor RESOURCE_LOCK layerc_x11_display NO_REGISTER)
+        # The accessibility cases read the editor over the AT-SPI bridge, so the
+        # suite serves its own org.a11y.Bus on a private bus, never a desktop bus.
+        add_test(NAME layerc_linux_editor_widget_tests
+            COMMAND bash "${PROJECT_SOURCE_DIR}/tools/dbus-test-session.sh"
+                $<TARGET_FILE:layerc_linux_editor_widget_tests>)
+        # About 55 s locally with the D-Bus accessibility cases; hosted
+        # runners are slower, so the bound keeps a little over 3x headroom.
+        set_tests_properties(layerc_linux_editor_widget_tests PROPERTIES
+            TIMEOUT 180 SKIP_RETURN_CODE 77 LABELS "required;editor"
+            ENVIRONMENT "FLTK_BACKEND=x11"
+            RESOURCE_LOCK layerc_x11_display)
         layerc_editor_build_runtime(layerc_linux_editor_widget_tests)
         if(X11_Xtst_LIB)
             target_link_libraries(layerc_linux_editor_widget_tests PRIVATE ${X11_Xtst_LIB})
             target_compile_definitions(layerc_linux_editor_widget_tests PRIVATE LAYERC_TEST_XTEST=1)
+        endif()
+        # The AT-SPI bridge suite serves fake org.a11y.Bus/Registry names, so it
+        # always runs on its own private bus, never the caller's desktop bus.
+        layerc_add_test(layerc_linux_atspi_adaptor_tests
+            SOURCES tests/linux_atspi_adaptor_tests.cpp
+                tests/linux_atspi_adaptor_lifecycle_tests.cpp
+                tests/linux_atspi_interfaces_tests.cpp
+                tests/linux_atspi_text_tests.cpp
+                tests/linux_atspi_test_harness.cpp
+            LINK layerc_editor_fltk NO_REGISTER)
+        add_test(NAME layerc_linux_atspi_adaptor_tests
+            COMMAND bash "${PROJECT_SOURCE_DIR}/tools/dbus-test-session.sh"
+                $<TARGET_FILE:layerc_linux_atspi_adaptor_tests>)
+        set_tests_properties(layerc_linux_atspi_adaptor_tests PROPERTIES
+            TIMEOUT 90 SKIP_RETURN_CODE 77 LABELS "required;editor"
+            ENVIRONMENT "FLTK_BACKEND=x11"
+            RESOURCE_LOCK layerc_x11_display)
+        layerc_editor_build_runtime(layerc_linux_atspi_adaptor_tests)
+        # The native editor suite needs a hybrid FLTK, a private compositor
+        # without XWayland and a private bus.
+        if(layerc_fltk_wayland AND NOT LAYERC_EDITOR_X11_ONLY)
+            pkg_check_modules(LAYERC_WAYLAND_EDITOR_CLIENT QUIET IMPORTED_TARGET wayland-client)
+        endif()
+        # The cached FOUND outlives a reconfigure that skips the check above.
+        if(TARGET PkgConfig::LAYERC_WAYLAND_EDITOR_CLIENT)
+            layerc_add_test(layerc_linux_wayland_editor_tests
+                SOURCES tests/linux_wayland_editor_tests.cpp tests/linux_atspi_test_harness.cpp
+                LINK layerc_editor_fltk PkgConfig::LAYERC_WAYLAND_EDITOR_CLIENT NO_REGISTER)
+            add_test(NAME layerc_linux_wayland_editor_tests
+                COMMAND bash "${PROJECT_SOURCE_DIR}/tools/wayland-test-session.sh"
+                    bash "${PROJECT_SOURCE_DIR}/tools/dbus-test-session.sh"
+                    $<TARGET_FILE:layerc_linux_wayland_editor_tests> $<TARGET_FILE:layere>)
+            add_dependencies(layerc_linux_wayland_editor_tests layere)
+            set_tests_properties(layerc_linux_wayland_editor_tests PROPERTIES
+                TIMEOUT 120 SKIP_RETURN_CODE 77 LABELS wayland-editor
+                ENVIRONMENT "FLTK_BACKEND=wayland;NO_AT_BRIDGE=1")
+            layerc_editor_build_runtime(layerc_linux_wayland_editor_tests)
         endif()
         layerc_add_test(layerc_linux_editor_autosave_tests
             SOURCES tests/linux_editor_autosave_tests.cpp
@@ -479,31 +714,38 @@ if(WIN32)
         WIN32 TIMEOUT 30)
     target_include_directories(layerc_companion_tests PRIVATE src/gamebar)
 
-    layerc_add_test(layerc_editor_tests
-        SOURCES tests/editor_dialog_tests.cpp tests/editor_regression_tests.cpp
-            tests/editor_main_dialog_tests.cpp
-            tests/editor_appearance_dialog_tests.cpp
-            tests/editor_tasks_dialog_tests.cpp
-            tests/editor_pack_dialog_tests.cpp
-            tests/editor_automation_dialog_tests.cpp
-            tests/editor_hid_dialog_tests.cpp
-            tests/editor_diagnostics_dialog_tests.cpp
-            tests/editor_calibration_tests.cpp
-            tests/editor_asset_tests.cpp tests/editor_component_tests.cpp
-            tests/editor_theme_tests.cpp tests/editor_layout_tests.cpp
-            tests/editor_accessibility_tests.cpp
-            src/editor/editor_resources.rc
-        LINK layerc_editor_ui WIN32 TIMEOUT 30)
-    target_include_directories(layerc_editor_tests PRIVATE src/editor)
+    layerc_add_test(layerc_editor_asset_tests
+        SOURCES tests/editor_asset_tests.cpp
+        LINK layerc_editor_core layerc_windows WIN32 TIMEOUT 30)
+
+    # The native theme LayerC Calibration draws with, and the shared contrast
+    # refusals.
+    layerc_add_test(layerc_native_theme_tests
+        SOURCES tests/native_theme_tests.cpp
+        LINK layerc_windows layerc_editor_color WIN32 TIMEOUT 30)
+    layerc_add_test(layerc_appearance_contrast_tests
+        SOURCES tests/appearance_contrast_tests.cpp
+        LINK layerc_editor_contrast WIN32 TIMEOUT 30)
 
     # F01: the live-edit controller against a scripted transport and clock.
     layerc_add_test(layerc_editor_live_edit_tests
         SOURCES tests/editor_live_edit_session_tests.cpp
-        LINK layerc_editor_ui WIN32 TIMEOUT 30)
+        LINK layerc_editor_live WIN32 TIMEOUT 30)
+
+    layerc_add_test(layerc_windows_fltk_daemon_link_tests
+        SOURCES tests/windows_fltk_daemon_link_tests.cpp
+            tests/windows_fltk_daemon_link_trace_tests.cpp
+            tests/windows_fltk_daemon_link_live_edit_tests.cpp
+        LINK layerc_editor_fltk_support WIN32 TIMEOUT 30 LABELS required editor)
+
+    layerc_add_test(layerc_windows_fltk_trace_relay_tests
+        SOURCES tests/windows_fltk_trace_relay_tests.cpp
+        LINK layerc_editor_fltk_support WIN32 TIMEOUT 30 LABELS required editor)
 
     layerc_add_test(layerc_calibration_tests
         SOURCES tests/calibration_window_tests.cpp
             tests/calibration_reference_tests.cpp
+            tests/calibration_layout_tests.cpp
             src/calibration/calibration_resources.rc
         LINK layerc_calibration_ui WIN32 TIMEOUT 30)
 

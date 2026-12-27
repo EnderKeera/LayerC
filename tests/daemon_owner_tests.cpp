@@ -3,19 +3,42 @@
 #include "daemon_state.hpp"
 #include "test_support.hpp"
 
+#include "layerc/core/live_edit.hpp"
+#include "layerc/core/profile.hpp"
+#include "layerc/platform/live_channel.hpp"
+
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <windows.h>
 
 namespace layerc::daemon {
+
+struct OverlayWindowTestAccess {
+  static HWND hwnd(const OverlayWindow &overlay) { return overlay.window_; }
+};
+
+struct LiveEditHostTestAccess {
+  static void observe(LiveEditHost &host,
+                      std::function<void(const layerc::core::LiveMessage &)> observer) {
+    host.reply_observer_ = std::move(observer);
+  }
+  static void expire_lease(LiveEditHost &host) {
+    host.session_->last_heartbeat = layerc::core::MonotonicClock::now() -
+        layerc::core::live_edit_lease - layerc::core::Milliseconds{1};
+  }
+  static auto &channel(LiveEditHost &host) { return *host.channel_; }
+};
 
 // Reaches the private presentation-timer owner with a caller-supplied
 // message-only window; no transport, package resource or input is involved.
@@ -63,9 +86,10 @@ class OwnerFixture final : public SessionControl,
                            public RuntimeDiagnosticsSource,
                            public OverlayEventSink {
 public:
-  explicit OwnerFixture(std::wstring pipe = disposable_pipe_name())
+  explicit OwnerFixture(std::wstring pipe = disposable_pipe_name(),
+                        const DWORD expected_editor = 0)
       : live(sessions, *this, overlays, captures, automation, *this, *this,
-             std::move(pipe)),
+             std::move(pipe), expected_editor),
         overlays(*this, sessions, live, window, *this, companion, captures),
         input(sessions, window, hid, automation, overlays, *this),
         hid(sessions, window, input, automation, *this),
@@ -311,6 +335,231 @@ void live_owner_owns_control_resources_and_faults() {
                fixture.live.resources() == RuntimeResourceStats{},
            "control startup faults stay visible and release partial resources");
   }
+}
+
+// layer57 L57-01: LayerD answers an editor's Direct drag off request with the
+// request's session and revision once it is applied. An on request and a
+// stale off get no such answer, so an editor never takes either as confirmed.
+void live_owner_confirms_direct_drag_off() {
+  using layerc::core::LiveMessage;
+  using Type = layerc::core::LiveMessageType;
+  using layerc::platform::NamedPipeEditorDaemonChannel;
+  constexpr layerc::core::EditSessionId id = 7;
+  std::vector<HWND> watched;
+  std::optional<LiveMessage> ended;
+  bool released_at_reply{};
+  const auto pipe = disposable_pipe_name();
+  // Both ends trust this test process instead of the LayerD/LayerE images.
+  OwnerFixture fixture(pipe, GetCurrentProcessId());
+  if (!expect(fixture.live.reconcile({}).status == ServiceReconcileStatus::ok,
+              "the control owner listens on its disposable pipe"))
+    return;
+  // The channel holds its 64 KiB read buffer inline; keep it off the case's
+  // stack so the frame stays bounded under /analyze (C6262).
+  const auto channel = std::make_unique<NamedPipeEditorDaemonChannel>(
+      NamedPipeEditorDaemonChannel::Role::client, pipe, GetCurrentProcessId());
+  auto &client = *channel;
+  std::vector<LiveMessage> received;
+  const auto pump = [&](const auto &done) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    for (;;) {
+      fixture.live.poll();
+      for (auto &result : client.poll())
+        if (auto *message = std::get_if<LiveMessage>(&result))
+          received.push_back(std::move(*message));
+      if (done() || std::chrono::steady_clock::now() >= deadline) return done();
+      Sleep(1);
+    }
+  };
+  const auto replies = [&](const Type type, const layerc::core::ProfileRevision revision,
+                           const layerc::core::EditSessionId session) {
+    return std::ranges::count_if(received, [&](const LiveMessage &message) {
+      return message.type == type && message.revision == revision &&
+             message.edit_session == session;
+    });
+  };
+  const auto drag = [](const layerc::core::EditSessionId session,
+                       const layerc::core::ProfileRevision revision, const bool enabled) {
+    return LiveMessage{.type = Type::set_direct_drag, .revision = revision,
+                       .edit_session = session, .direct_drag = enabled};
+  };
+  const auto direct_drag_on = [&] {
+    return fixture.live.edit_session() != nullptr && fixture.live.edit_session()->direct_drag;
+  };
+
+  LiveMessage handshake;
+  handshake.revision = 1;
+  handshake.text = layerc::core::package_identity("LayerE");
+  if (!expect(pump([&] { return client.connected() && fixture.live.connected(); }),
+              "an editor connects to the control owner") ||
+      !expect(client.send(handshake) &&
+                  pump([&] { return replies(Type::acknowledgement, 1, 0) == 1; }) &&
+                  fixture.live.authenticated(),
+              "the editor authenticates"))
+    return;
+  const auto handshake_ack = std::ranges::find_if(received, [](const LiveMessage &message) {
+    return message.type == Type::acknowledgement && message.revision == 1;
+  });
+  expect(handshake_ack != received.end() && handshake_ack->text.ends_with(
+             "," + std::string(layerc::core::live_release_proof_capability)),
+         "the LayerD handshake advertises the release-proof capability");
+
+  // One bound cooldown and two bars to check every overlay. The bars
+  // live only in this test process and close when the session ends.
+  LiveMessage begin;
+  begin.type = Type::begin_edit;
+  begin.revision = 2;
+  begin.edit_session = id;
+  begin.target_window = reinterpret_cast<std::uintptr_t>(GetDesktopWindow());
+  begin.profile_key = "owner-source";
+  layerc::core::GameProfile profile;
+  profile.id = "owner-edit";
+  profile.name = "Owner edit";
+  profile.game.executable_name = "owner-edit.exe";
+  profile.cooldowns.push_back({.id = "spell", .name = "Spell",
+                               .duration = layerc::core::Milliseconds{1000}});
+  profile.panels.push_back({.id = "spell-bar", .name = "Spell",
+                            .style = layerc::core::PanelStyle::bar,
+                            .cooldown_ids = {"spell"}});
+  profile.panels.push_back({.id = "spell-bar-2", .name = "Spell again",
+                            .style = layerc::core::PanelStyle::bar,
+                            .cooldown_ids = {"spell"}});
+  profile.bindings.push_back(
+      {.cooldown_id = "spell",
+       .chord = {{{layerc::core::InputDevice::keyboard, 0x1E, 0}}}});
+  begin.profile_json = layerc::core::serialize_profile_json(profile);
+  if (!expect(client.send(begin) &&
+                  pump([&] { return replies(Type::acknowledgement, 2, id) == 1; }) &&
+                  fixture.live.edit_session() != nullptr,
+              "LayerD starts the edit session"))
+    return;
+
+  const auto overlays_are_click_through = [&](bool transparent) {
+    const auto *session = fixture.live.edit_session();
+    return session && session->overlays.window_count() == profile.panels.size() &&
+           std::ranges::all_of(profile.panels, [&](const auto &panel) {
+             const auto *overlay = session->overlays.find(panel.id);
+             const auto window = overlay ? OverlayWindowTestAccess::hwnd(*overlay) : nullptr;
+             return window && IsWindow(window) &&
+                    ((GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TRANSPARENT) != 0) == transparent;
+           });
+  };
+  expect(client.send(drag(id, 3, true)) && pump(direct_drag_on), "Direct drag turns on");
+  expect(overlays_are_click_through(false), "each session overlay loses WS_EX_TRANSPARENT for Direct drag");
+  expect(client.send(drag(id, 4, false)) && pump([&] { return replies(Type::acknowledgement, 4, id) == 1; }),
+         "LayerD answers the off request");
+  expect(overlays_are_click_through(true),
+         "every session overlay has WS_EX_TRANSPARENT when the off acknowledgement arrives");
+  const auto answer = std::ranges::find_if(received, [](const LiveMessage &message) {
+    return message.type == Type::acknowledgement && message.revision == 4;
+  });
+  expect(answer != received.end() && answer->text == layerc::core::live_direct_drag_off_ack &&
+             fixture.live.edit_session() != nullptr && !direct_drag_on() &&
+             replies(Type::acknowledgement, 3, id) == 0,
+         "the answer names the applied off; the on request had none");
+
+  expect(client.send(drag(id, 3, false)) && pump([&] { return replies(Type::error, 3, id) == 1; }) &&
+             replies(Type::acknowledgement, 3, id) == 0,
+         "a stale off is refused, never confirmed");
+
+  LiveEditHostTestAccess::observe(fixture.live, [&](const LiveMessage &reply) {
+    if (reply.type != Type::end_edit) return;
+    ended = reply;
+    released_at_reply = fixture.live.edit_session() == nullptr &&
+        std::ranges::none_of(watched, [](HWND window) {
+          return IsWindow(window) && IsWindowVisible(window);
+        });
+  });
+  const auto watch_armed_overlays = [&] {
+    watched.clear();
+    if (!overlays_are_click_through(false)) return false;
+    for (const auto &panel : profile.panels) {
+      const auto *overlay = fixture.live.edit_session()->overlays.find(panel.id);
+      const auto window = OverlayWindowTestAccess::hwnd(*overlay);
+      if (!IsWindowVisible(window)) return false;
+      watched.push_back(window);
+    }
+    return true;
+  };
+  if (!expect(client.send(drag(id, 5, true)) && pump(direct_drag_on) &&
+                  watch_armed_overlays(),
+              "the editor-end case starts with two visible mouse-taking overlays")) return;
+  expect(client.send({.type = Type::end_edit, .revision = 6, .edit_session = id}) &&
+             pump([&] { return replies(Type::end_edit, 5, id) == 1; }) &&
+             ended && ended->revision == 5 && ended->edit_session == id &&
+             ended->profile_key == begin.profile_key && ended->text == "editor ended session" &&
+             released_at_reply,
+         "at the editor end_edit reply every session overlay is already released");
+
+  expect(client.send(drag(id, 7, true)) &&
+             pump([&] { return replies(Type::error, 7, id) == 1; }),
+         "a drag request for the ended session is rejected");
+  const auto inactive = std::ranges::find_if(received, [](const LiveMessage &message) {
+    return message.type == Type::error && message.revision == 7;
+  });
+  expect(inactive != received.end() && inactive->text == layerc::core::live_edit_session_inactive,
+         "the ended-session error uses the shared not-active text");
+
+  const auto start_armed = [&](const layerc::core::EditSessionId session) {
+    begin.edit_session = session;
+    begin.revision = 8;
+    return client.send(begin) &&
+           pump([&] { return replies(Type::acknowledgement, 8, session) == 1; }) &&
+           client.send(drag(session, 9, true)) && pump(direct_drag_on) &&
+           watch_armed_overlays();
+  };
+  if (!expect(start_armed(8), "the lease case starts with two visible mouse-taking overlays")) return;
+  ended.reset();
+  released_at_reply = false;
+  LiveEditHostTestAccess::expire_lease(fixture.live);
+  expect(pump([&] { return replies(Type::end_edit, 9, 8) == 1; }) &&
+             ended && ended->revision == 9 && ended->edit_session == 8 &&
+             ended->profile_key == begin.profile_key && ended->text == "edit lease expired" &&
+             released_at_reply,
+         "at the lease expiry end_edit reply every session overlay is already released");
+
+  if (!expect(start_armed(9) &&
+                  client.send({.type = Type::automation_trace_subscribe, .revision = 10}) &&
+                  pump([&] { return replies(Type::acknowledgement, 10, 0) == 1; }) &&
+                  fixture.automation.trace_subscribed(),
+              "the old connection owns visible overlays and a trace subscription")) return;
+  ended.reset();
+  begin.edit_session = 10;
+  begin.revision = 11;
+  std::array<HANDLE, 3> events{};
+  if (!expect(fixture.live.wait_handles(events) == 1 &&
+                  client.send(handshake) && client.send(begin) &&
+                  client.send(drag(10, 12, true)) &&
+                  WaitForSingleObject(events.front(), 2000) == WAIT_OBJECT_0,
+              "the old client leaves a completed read and buffered frame traffic")) return;
+  client.reset_connection();
+
+  auto &server = LiveEditHostTestAccess::channel(fixture.live);
+  expect(server.poll().empty(), "the old connection's buffered frames are discarded");
+  auto next = std::make_unique<NamedPipeEditorDaemonChannel>(
+      NamedPipeEditorDaemonChannel::Role::client, pipe, GetCurrentProcessId());
+  (void)next->poll();
+  const auto reconnect_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (!server.connected() && std::chrono::steady_clock::now() < reconnect_deadline) {
+    (void)server.poll();
+    Sleep(1);
+  }
+  if (!expect(server.connected() && next->connected() && direct_drag_on() &&
+                  fixture.automation.trace_subscribed(),
+              "the new transport connects before the owner sees the change")) return;
+  fixture.live.poll();
+  expect(fixture.live.connected() && !fixture.live.authenticated() && !ended &&
+             fixture.live.edit_session() == nullptr && !fixture.automation.trace_subscribed() &&
+             std::ranges::none_of(watched, [](HWND window) { return IsWindow(window); }),
+         "a coalesced reconnect destroys the old session without replying to the new peer");
+  if (!expect(next->send(handshake), "the fresh client can send its own handshake")) return;
+  const auto authentication_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (!fixture.live.authenticated() && std::chrono::steady_clock::now() < authentication_deadline) {
+    fixture.live.poll();
+    Sleep(1);
+  }
+  expect(fixture.live.authenticated() && fixture.live.edit_session() == nullptr,
+         "the new handshake cannot start or arm a session from the old frames");
 }
 
 void companion_owner_timer_lifecycle() {

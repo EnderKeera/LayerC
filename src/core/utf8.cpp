@@ -92,14 +92,18 @@ void append_utf8(std::string &output, const std::uint32_t codepoint) {
 
 } // namespace detail
 
-std::optional<std::wstring> try_utf8_to_wide(const std::string_view text) {
+namespace {
+template <class OnScalar>
+std::optional<std::wstring> decode_wide(std::string_view text, OnScalar on_scalar) {
   static_assert(sizeof(wchar_t) == 2 || sizeof(wchar_t) == 4);
   std::wstring output;
   output.reserve(text.size());
   std::size_t index{};
   while (index < text.size()) {
+    const auto begin = index;
     std::uint32_t codepoint{};
     if (!decode_next(text, index, codepoint)) return std::nullopt;
+    on_scalar(begin, index, output.size());
     if constexpr (sizeof(wchar_t) == 2) {
       if (codepoint <= 0xFFFFU) {
         output.push_back(static_cast<wchar_t>(codepoint));
@@ -113,6 +117,24 @@ std::optional<std::wstring> try_utf8_to_wide(const std::string_view text) {
     }
   }
   return output;
+}
+} // namespace
+
+std::optional<std::wstring> try_utf8_to_wide(const std::string_view text) {
+  return decode_wide(text, [](std::size_t, std::size_t, std::size_t) {});
+}
+
+std::optional<IndexedWide> try_indexed_wide(std::string_view text) {
+  IndexedWide result;
+  result.offsets.resize(text.size() + 1, std::wstring::npos);
+  auto wide = decode_wide(text, [&](std::size_t begin, std::size_t end, std::size_t offset) {
+    result.offsets[begin] = offset;
+    result.decoded_bytes += end - begin;
+  });
+  if (!wide) return std::nullopt;
+  result.offsets.back() = wide->size();
+  result.value.swap(*wide);
+  return result;
 }
 
 std::optional<std::string> try_wide_to_utf8(const std::wstring_view text) {

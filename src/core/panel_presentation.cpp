@@ -291,8 +291,12 @@ item_override(const PanelPresentationOverrides &overrides,
 // Shared by legacy and typed rows: override text and color, then visibility.
 void finish_row(ItemPresentation &row, const Panel &panel,
                 const PanelPresentationOverrides &overrides,
-                const ItemPresentationOverride *item) {
-  row.color = item != nullptr && item->color ? *item->color : panel.bar.fill_color;
+                const ItemPresentationOverride *item,
+                const std::optional<std::uint32_t> item_color) {
+  // An automation override wins, then the item's own color, then the fill.
+  row.color = item != nullptr && item->color
+                  ? *item->color
+                  : item_color.value_or(panel.bar.fill_color);
   if (item != nullptr && item->text)
     row.label = *item->text;
   else if (overrides.text)
@@ -343,8 +347,9 @@ PanelPresentation present_panel(const Panel &panel,
                      .now = now,
                      .next_wakeup = std::nullopt};
   bool attention{};
-  const auto keep = [&](ItemPresentation row, const ItemPresentationOverride *item) {
-    finish_row(row, panel, overrides, item);
+  const auto keep = [&](ItemPresentation row, const ItemPresentationOverride *item,
+                        const std::optional<std::uint32_t> item_color) {
+    finish_row(row, panel, overrides, item, item_color);
     attention = attention || needs_attention(row);
     result.items.push_back(std::move(row));
   };
@@ -363,7 +368,7 @@ PanelPresentation present_panel(const Panel &panel,
       row.name = definition->name;
       present_cooldown(row, *definition, sources.state(position, cooldown_id),
                        now, true);
-      keep(std::move(row), item);
+      keep(std::move(row), item, std::nullopt);
     }
   } else {
     result.items.reserve(panel.items->size());
@@ -398,7 +403,7 @@ PanelPresentation present_panel(const Panel &panel,
                      std::get_if<IndicatorItem>(&source.content)) {
         present_indicator(row, sources, *indicator);
       }
-      keep(std::move(row), item);
+      keep(std::move(row), item, source.color);
     }
   }
 

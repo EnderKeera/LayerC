@@ -309,6 +309,33 @@ void attached_overlay_follows_target() {
          "target move and resize");
 }
 
+std::optional<POINT> overlay_pointer_point(const OverlayFixture &fixture) {
+  RECT overlay{};
+  if (IsWindowVisible(fixture.overlay_window) && IsWindowVisible(fixture.target_window) &&
+      !IsIconic(fixture.target_window) && GetWindowRect(fixture.overlay_window, &overlay)) {
+    const POINT centre{overlay.left + (overlay.right - overlay.left) / 2,
+                       overlay.top + (overlay.bottom - overlay.top) / 2};
+    if (PtInRect(&overlay, centre) && PtInRect(&fixture.target_rect, centre) &&
+        MonitorFromPoint(centre, MONITOR_DEFAULTTONULL))
+      return centre;
+  }
+  std::cerr << "[skip] overlay pointer probe: no visible overlay centre inside the target client area\n";
+  return std::nullopt;
+}
+
+void expect_overlay_pointer_target(const OverlayFixture &fixture, const POINT point,
+                                   const bool direct_drag, const std::string_view message) {
+  const HWND hit = WindowFromPoint(point);
+  const HWND root = hit ? GetAncestor(hit, GA_ROOT) : nullptr;
+  if (!expect(direct_drag ? hit == fixture.overlay_window
+                          : hit != fixture.overlay_window && root == fixture.target_window,
+              message)) {
+    std::cerr << "  point=(" << point.x << ", " << point.y << "), hit=" << hit
+              << ", root=" << root << ", overlay=" << fixture.overlay_window
+              << ", target=" << fixture.target_window << '\n';
+  }
+}
+
 void direct_edit_restores_click_through() {
   OverlayFixture fixture;
   if (!fixture.show_overlay()) return;
@@ -316,6 +343,8 @@ void direct_edit_restores_click_through() {
   bool drag_reported{};
   bool drag_final{};
   double dragged_x{};
+  int lost_count{};
+  std::string lost_panel;
   fixture.overlay->set_edit_mode(true, true, true,
                                  [&](const std::string_view panel_id,
                                      const double anchor_x, const double,
@@ -323,6 +352,10 @@ void direct_edit_restores_click_through() {
                                    drag_reported = panel_id == "main";
                                    drag_final = final;
                                    dragged_x = anchor_x;
+                                 },
+                                 [&](const std::string_view panel_id) {
+                                   ++lost_count;
+                                   lost_panel = panel_id;
                                  });
   const auto direct_style = GetWindowLongPtrW(fixture.overlay_window, GWL_EXSTYLE);
   expect((direct_style & WS_EX_TRANSPARENT) == 0 &&
@@ -360,6 +393,16 @@ void direct_edit_restores_click_through() {
                MAKELPARAM(local_x + 24, local_y));
   expect(drag_reported && drag_final && dragged_x > 0.5,
          "direct edit should report normalized final bar movement");
+  expect(fixture.overlay->direct_drag() && lost_count == 0 &&
+             (GetWindowLongPtrW(fixture.overlay_window, GWL_EXSTYLE) &
+              WS_EX_TRANSPARENT) == 0,
+         "mouse-up completes one drag and keeps Direct drag on");
+
+  OwnedWindow successor{CreateWindowExW(
+      WS_EX_TOOLWINDOW, L"STATIC", L"LayerC overlay capture successor",
+      WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr)};
+  if (!expect(successor.window != nullptr, "the same-thread capture successor should exist"))
+    return;
 
   drag_reported = false;
   drag_final = false;
@@ -370,12 +413,41 @@ void direct_edit_restores_click_through() {
                MAKELPARAM(capture_x, capture_y));
   SendMessageW(fixture.overlay_window, WM_MOUSEMOVE, MK_LBUTTON,
                MAKELPARAM(capture_x + 12, capture_y));
-  SendMessageW(fixture.overlay_window, WM_CAPTURECHANGED, 0, 0);
-  if (GetCapture() == fixture.overlay_window)
-    ReleaseCapture();
+  // Take capture away from the overlay without clearing its edit mode.
+  expect(GetCapture() == fixture.overlay_window,
+         "the overlay owns capture before the transfer");
+  SetCapture(successor.window);
+  expect(GetCapture() == successor.window,
+         "the same-thread window took capture from the overlay");
   expect(drag_reported && drag_final,
          "capture loss should finalize an in-progress direct drag");
+  expect(lost_count == 1 && lost_panel == "main",
+         "capture loss during a drag reports the end of Direct drag once");
+  expect(!fixture.overlay->direct_drag() &&
+             (GetWindowLongPtrW(fixture.overlay_window, GWL_EXSTYLE) &
+              WS_EX_TRANSPARENT) != 0,
+         "capture loss ends Direct drag without a new edit mode");
+  if (GetCapture() == successor.window || GetCapture() == fixture.overlay_window)
+    ReleaseCapture();
+  const auto pointer_point = overlay_pointer_point(fixture);
+  if (pointer_point)
+    expect_overlay_pointer_target(fixture, *pointer_point, false,
+                                  "capture loss gives the point back to the target");
+  if (const auto point = pointer_point)
+    expect(SendMessageW(fixture.overlay_window, WM_NCHITTEST, 0,
+                        MAKELPARAM(point->x, point->y)) == HTTRANSPARENT,
+           "after capture loss the overlay is hit-test transparent");
+
+  // Re-armed by its owner, Direct drag takes the pointer again.
+  fixture.overlay->set_edit_mode(true, true, true, {}, [&](std::string_view) { ++lost_count; });
+  if (pointer_point)
+    expect_overlay_pointer_target(fixture, *pointer_point, true,
+                                  "direct drag makes the overlay the pointer target");
   fixture.overlay->set_edit_mode(false, false, false);
+  expect(lost_count == 1, "turning Direct drag off is not reported as a loss");
+  if (pointer_point)
+    expect_overlay_pointer_target(fixture, *pointer_point, false,
+                                  "ending direct drag gives the same point back to the target");
   expect((GetWindowLongPtrW(fixture.overlay_window, GWL_EXSTYLE) &
           WS_EX_TRANSPARENT) != 0,
          "ending direct edit should restore click-through behavior");
@@ -389,6 +461,22 @@ void direct_edit_restores_click_through() {
                    MAKELPARAM(overlay_center.x, overlay_center.y));
   expect(hit_result == HTTRANSPARENT,
          "overlay should remain hit-test transparent");
+}
+
+void edit_mode_without_direct_drag_stays_click_through() {
+  OverlayFixture fixture;
+  if (!fixture.show_overlay()) return;
+  fixture.overlay->show_for(fixture.target_window);
+  fixture.overlay->set_edit_mode(true, false, true, [](std::string_view, double, double, bool) {});
+  expect((GetWindowLongPtrW(fixture.overlay_window, GWL_EXSTYLE) & WS_EX_TRANSPARENT) != 0,
+         "edit mode without direct drag retains the click-through style");
+  if (const auto point = overlay_pointer_point(fixture)) {
+    expect(SendMessageW(fixture.overlay_window, WM_NCHITTEST, 0,
+                        MAKELPARAM(point->x, point->y)) == HTTRANSPARENT,
+           "edit mode without direct drag is hit-test transparent");
+    expect_overlay_pointer_target(fixture, *point, false,
+                                  "edit mode without direct drag leaves the pointer with the target");
+  }
 }
 
 void background_overlay_tracks_target() {
@@ -587,10 +675,11 @@ void typed_rows_render_and_resize() {
   fixture.cooldowns.front().active_duration = Milliseconds{2'000};
   fixture.panel.cooldown_ids.clear();
   fixture.panel.items = std::vector<OverlayItem>{
-      {.id = "cooldown", .content = CooldownItem{"dash"}},
-      {.id = "active", .content = CooldownActiveTimerItem{"dash"}},
-      {.id = "counter", .content = CounterItem{"count", 8., CounterDisplay::pips}},
-      {.id = "flag", .content = IndicatorItem{"flag", 2.}}};
+      {.id = "cooldown", .label = {}, .content = CooldownItem{"dash"}},
+      {.id = "active", .label = {}, .content = CooldownActiveTimerItem{"dash"}},
+      {.id = "counter", .label = {},
+       .content = CounterItem{"count", 8., CounterDisplay::pips}},
+      {.id = "flag", .label = {}, .content = IndicatorItem{"flag", 2.}}};
   AutomationProfile graph;
   graph.profile_id = "fixture";
   graph.variables = {{"count", AutomationValueType::integer, AutomationValue(std::int64_t{2})},
@@ -667,6 +756,7 @@ int wmain(const int argc, wchar_t *argv[]) {
   return layerc::test::run({LAYERC_TEST_CASE(overlay_initial_geometry_and_privacy),
                             LAYERC_TEST_CASE(attached_overlay_follows_target),
                             LAYERC_TEST_CASE(direct_edit_restores_click_through),
+                            LAYERC_TEST_CASE(edit_mode_without_direct_drag_stays_click_through),
                             LAYERC_TEST_CASE(background_overlay_tracks_target),
                             LAYERC_TEST_CASE(target_window_matching),
                             LAYERC_TEST_CASE(collection_overrides_survive_recreation),

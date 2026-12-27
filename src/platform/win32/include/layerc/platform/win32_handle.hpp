@@ -56,6 +56,16 @@ public:
 
   [[nodiscard]] State state() const noexcept { return state_; }
 
+  // Waits for the instance that owns the name to end, then owns it instead.
+  // Creating the mutex again cannot tell: this handle keeps the name alive.
+  [[nodiscard]] bool take_over(const DWORD milliseconds) noexcept {
+    if (state_ == State::already_running) {
+      const DWORD wait = WaitForSingleObject(mutex_.get(), milliseconds);
+      if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED) state_ = State::acquired;
+    }
+    return state_ == State::acquired;
+  }
+
 private:
   OwnedHandle mutex_;
   State state_;

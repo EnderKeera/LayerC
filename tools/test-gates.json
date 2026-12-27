@@ -4,6 +4,7 @@
       "description": "Windows CTest runs: the windows-msvc CI job (ci preset) and any local run validated with tools/linux_test_report.py --gate windows.",
       "label": "required",
       "required": [
+        "layerc_appearance_contrast_tests",
         "layerc_automation_benchmark",
         "layerc_automation_persistence_tests",
         "layerc_benchmark_result_tests",
@@ -13,21 +14,47 @@
         "layerc_companion_tests",
         "layerc_core_tests",
         "layerc_daemon_runtime_tests",
+        "layerc_editor_accessibility_changes_tests",
+        "layerc_editor_accessibility_model_tests",
         "layerc_editor_document_tests",
         "layerc_editor_diagnostics_view_tests",
         "layerc_editor_automation_tests",
         "layerc_editor_visual_tests",
+        "layerc_editor_asset_tests",
         "layerc_editor_color_tests",
+        "layerc_editor_layout_rules_tests",
         "layerc_editor_live_edit_tests",
-        "layerc_editor_tests",
+        "layerc_editor_overlay_preview_tests",
+        "layerc_fltk_accessibility_tree_tests",
+        "layerc_fltk_kit_gallery_tests",
         "layerc_isolated_visual_tests",
         "layerc_launcher_tests",
         "layerc_launcher_win_tests",
+        "layerc_native_theme_tests",
         "layerc_overlay_tests",
         "layerc_platform_tests",
         "layerc_runtime_tests",
         "layerc_template_png_tests",
-        "layerc_visual_asset_gc_contract_tests"
+        "layerc_visual_asset_gc_contract_tests",
+        "layerc_windows_fltk_accessibility_tests",
+        "layerc_windows_fltk_autosave_tests",
+        "layerc_windows_fltk_binding_tests",
+        "layerc_windows_fltk_calibration_tests",
+        "layerc_windows_fltk_daemon_link_tests",
+        "layerc_windows_fltk_ime_tests",
+        "layerc_windows_fltk_model_tests",
+        "layerc_windows_fltk_notification_tests",
+        "layerc_windows_fltk_on_window_tests",
+        "layerc_windows_fltk_parity_tests",
+        "layerc_windows_fltk_patterns_tests",
+        "layerc_windows_fltk_position_tests",
+        "layerc_windows_fltk_session_tests",
+        "layerc_windows_fltk_settings_tests",
+        "layerc_windows_fltk_smoke",
+        "layerc_windows_fltk_startup_tests",
+        "layerc_windows_fltk_text_tests",
+        "layerc_windows_fltk_trace_relay_tests",
+        "layerc_windows_fltk_widget_tests"
       ],
       "allowSkip": {
         "layerc_overlay_tests": "the runner cannot create an isolated desktop; unavailable interactive coverage, not a pass"
@@ -41,11 +68,14 @@
         "layerc_automation_persistence_tests",
         "layerc_capture_tests",
         "layerc_core_tests",
+        "layerc_editor_accessibility_changes_tests",
+        "layerc_editor_accessibility_model_tests",
         "layerc_editor_document_tests",
         "layerc_editor_diagnostics_view_tests",
         "layerc_editor_automation_tests",
         "layerc_editor_visual_tests",
         "layerc_editor_color_tests",
+        "layerc_editor_layout_rules_tests",
         "layerc_launcher_tests",
         "layerc_linux_control_channel_tests",
         "layerc_linux_live_draft_tests",
@@ -105,11 +135,24 @@
         "layerc_linux_wayland_native_tests"
       ]
     },
+    "linux-wayland-editor": {
+      "description": "LayerE as a native Wayland client on a private compositor without XWayland and a private session bus (CTest label wayland-editor); registered with a hybrid FLTK.",
+      "label": "wayland-editor",
+      "required": [
+        "layerc_linux_wayland_editor_tests"
+      ]
+    },
     "linux-editor": {
       "description": "Linux LayerE toolkit suites under an X display (CTest label editor); selected by tools/run-linux-tests.sh --editor.",
       "label": "editor",
       "required": [
+        "layerc_editor_overlay_preview_tests",
+        "layerc_fltk_accessibility_tree_tests",
+        "layerc_fltk_kit_gallery_tests",
+        "layerc_linux_atspi_adaptor_tests",
+        "layerc_linux_editor_atspi_mapping_tests",
         "layerc_linux_editor_autosave_tests",
+        "layerc_linux_editor_platform_tests",
         "layerc_linux_editor_widget_tests"
       ]
     },

@@ -13,6 +13,16 @@ namespace layerc::core {
 [[nodiscard]] bool is_valid_utf8(std::string_view text) noexcept;
 [[nodiscard]] std::optional<std::wstring>
 try_utf8_to_wide(std::string_view text);
+
+// Indexed conversion for protocols whose offsets count wide code units.
+// Continuation bytes have no corresponding offset; the end is a boundary.
+struct IndexedWide {
+  std::wstring value;
+  std::vector<std::size_t> offsets;
+  std::size_t decoded_bytes{};
+};
+[[nodiscard]] std::optional<IndexedWide>
+try_indexed_wide(std::string_view text);
 [[nodiscard]] std::optional<std::string>
 try_wide_to_utf8(std::wstring_view text);
 // Deterministic comparison fold for UTF-8 identifiers and paths, identical

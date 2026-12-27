@@ -309,6 +309,99 @@ class LayerCAdapterTests(unittest.TestCase):
         self.update_json(self.linux / "summary.json", manualResult="other")
         self.assertEqual(1, self.run_cli("linux-report", *arguments).returncode)
 
+    def test_linux_wayland_local_report_includes_wayland_stages_and_rejects_mismatches(self):
+        wayland_dir = self.root / "wayland-native"
+        shutil.copytree(self.linux, wayland_dir)
+        self.update_json(wayland_dir / "summary.json", desktop="wlroots", evidenceKind="physical-wayland")
+        auto = json.loads((wayland_dir / "automated-summary.json").read_text(encoding="utf-8"))
+        auto["automatedEvidence"].update(
+            wayland={"status": "pass"},
+            dbus={"status": "pass"},
+            gjs={"status": "pass"},
+        )
+        (wayland_dir / "automated-summary.json").write_text(json.dumps(auto), encoding="utf-8")
+        report = subject.linux_report(
+            self.linux_args(evidence=wayland_dir, desktop="wlroots", session_type="wayland")
+        )
+        self.assertEqual("layerc-linux-wayland-native", report["harness"]["id"])
+        self.assertEqual("wlroots-wayland", report["environment"]["session"])
+        self.assertEqual(
+            ["manual-checklist", "verify-headless", "verify-x11", "native-headless-smoke",
+             "native-x11-smoke", "wayland", "dbus", "gjs"],
+            [item["id"] for item in report["results"]],
+        )
+        self.assert_valid_round_trip(report)
+
+        result = self.run_cli(
+            "linux-report", "--evidence", wayland_dir, "--desktop", "wlroots",
+            "--package-mode", "native", "--session-type", "x11",
+        )
+        self.assertEqual(1, result.returncode)
+        self.assertIn("not valid for session type", result.stderr)
+
+        self.update_json(wayland_dir / "summary.json", desktop="kde", evidenceKind="physical-x11")
+        result = self.run_cli(
+            "linux-report", "--evidence", wayland_dir, "--desktop", "kde",
+            "--package-mode", "native", "--session-type", "wayland",
+        )
+        self.assertEqual(1, result.returncode)
+        self.assertIn("evidence kind", result.stderr)
+
+    def test_linux_ci_artifact_report_validates_identity_and_merge_parents(self):
+        ev = self.root / "wayland-ci-flatpak"
+        ev.mkdir()
+        (ev / "summary.json").write_text(json.dumps({
+            "schemaVersion": 1,
+            "recordedAtUtc": "20260520T123456Z",
+            "desktop": "kde",
+            "packageMode": "flatpak",
+            "manualResult": "pass",
+            "evidenceKind": "physical-wayland",
+        }), encoding="utf-8")
+        (ev / "flatpak-info.txt").write_text(f"      Commit: {FLATPAK_COMMIT}\n", encoding="utf-8")
+        identity = self.root / "layerc-linux-build-identity.json"
+        identity.write_text(json.dumps({
+            "schemaVersion": 1,
+            "source": "ci-artifact",
+            "runId": "987654",
+            "commitSha": "c" * 40,
+            "artifactName": "layerc-linux-flatpak-evidence",
+            "packageMode": "flatpak",
+            "packageFile": "packages/LayerC.flatpak",
+            "packageSha256": "2" * 64,
+            "summarySha256": "3" * 64,
+        }), encoding="utf-8")
+
+        result = self.run_cli(
+            "linux-report", "--evidence", ev, "--desktop", "kde",
+            "--package-mode", "flatpak", "--session-type", "wayland",
+            "--flatpak-commit", FLATPAK_COMMIT, "--identity", identity,
+            "--built-commit-parents", FIXTURES / "built-commit-parents.txt",
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        report = json.loads((self.root / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual("layerc-linux-wayland-flatpak", report["harness"]["id"])
+        self.assertEqual("kde-wayland", report["environment"]["session"])
+        self.assertEqual({
+            "source": "ci-artifact",
+            "ciRunId": 987654,
+            "builtCommit": "c" * 40,
+            "identitySha256": hashlib.sha256(identity.read_bytes()).hexdigest(),
+        }, report["build"])
+        self.assertEqual(1, len(report["results"]))
+        self.assert_valid_round_trip(report)
+
+        # Wrong packageMode in identity (deb for flatpak) must be rejected.
+        self.update_json(identity, packageMode="deb")
+        result = self.run_cli(
+            "linux-report", "--evidence", ev, "--desktop", "kde",
+            "--package-mode", "flatpak", "--session-type", "wayland",
+            "--flatpak-commit", FLATPAK_COMMIT, "--identity", identity,
+            "--built-commit-parents", FIXTURES / "built-commit-parents.txt",
+        )
+        self.assertEqual(1, result.returncode)
+        self.assertIn("invalid Linux CI artifact build identity", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

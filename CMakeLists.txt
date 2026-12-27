@@ -1,6 +1,15 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(LayerC VERSION 2.7.2 LANGUAGES C CXX)
+project(LayerC VERSION 2.8.0 LANGUAGES C CXX)
+# Empty for a final release, or "preview.<n>". Package names, About and LayerD's
+# diagnostics carry it;
+# release.yml publishes only the tag v<version>[-<prerelease>]
+# (tools/release_identity.py).
+set(LAYERC_PRERELEASE "preview.1")
+set(LAYERC_RELEASE_NAME "${PROJECT_VERSION}")
+if(LAYERC_PRERELEASE)
+    string(APPEND LAYERC_RELEASE_NAME "-${LAYERC_PRERELEASE}")
+endif()
 
 set(LAYERC_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
 file(MAKE_DIRECTORY "${LAYERC_GENERATED_INCLUDE_DIR}/layerc/core")
@@ -12,6 +21,11 @@ option(LAYERC_BUILD_EDITOR "Build the native LayerE editor" ON)
 # Editor CI and release jobs set this so a missing Linux editor fails
 # configuration instead of being skipped.
 option(LAYERC_REQUIRE_EDITOR "Fail configuration when Linux LayerE cannot be built" OFF)
+# Reconfiguring without X11 or with the editor off bypasses LinuxEditorGUI.
+# Never leave a previous build's toolkit report in either case.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    file(REMOVE "${CMAKE_BINARY_DIR}/linux-editor-toolkit.txt")
+endif()
 if(LAYERC_REQUIRE_EDITOR AND NOT LAYERC_BUILD_EDITOR)
     message(FATAL_ERROR "LAYERC_REQUIRE_EDITOR needs LAYERC_BUILD_EDITOR=ON")
 endif()
@@ -132,6 +146,7 @@ add_library(layerc_core STATIC
     src/core/template_search.cpp
     src/core/visual_trigger_engine.cpp
     src/core/calibration.cpp
+    src/core/calibration_readiness.cpp
     src/core/companion.cpp
     src/core/companion_snapshot.cpp
     src/core/update_manifest.cpp
@@ -141,6 +156,26 @@ target_include_directories(layerc_core PUBLIC
 target_compile_features(layerc_core PUBLIC cxx_std_20)
 
 layerc_enable_warnings(layerc_core)
+
+if(LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
+    add_library(layerc_editor_accessibility STATIC
+        src/editor/fltk/a11y/changes.cpp
+        src/editor/fltk/a11y/model.cpp)
+    target_include_directories(layerc_editor_accessibility PUBLIC src/editor/fltk)
+    target_link_libraries(layerc_editor_accessibility PUBLIC layerc_core)
+    layerc_enable_warnings(layerc_editor_accessibility)
+    # Toolkit-side accessibility both adaptors share (FLTK tree pass, semantics,
+    # actions); each platform adds FLTK and its window_origin seam.
+    set(LAYERC_EDITOR_FLTK_A11Y_SOURCES
+        src/editor/fltk/a11y/fltk_hooks.cpp
+        src/editor/fltk/a11y/fltk_actions.cpp
+        src/editor/fltk/a11y/fltk_semantics.cpp
+        src/editor/fltk/a11y/fltk_tree.cpp
+        src/editor/fltk/a11y/fltk_visible_bounds.cpp
+        src/editor/fltk/a11y/input.cpp
+        src/editor/fltk/a11y/text_metrics.cpp
+        src/editor/fltk/accessible_widgets.cpp)
+endif()
 
 # Build-time tool that writes the launch-time updater manifest; CI signs its
 # output. It never ships in the install tree.
@@ -278,6 +313,7 @@ if(WIN32)
         src/platform/win32/settings_store.cpp
         src/platform/win32/editor_appearance.cpp
         src/platform/win32/window_query.cpp
+        src/platform/win32/editor_instance.cpp
         src/platform/win32/win32_error.cpp
         src/platform/win32/platform_events.cpp
         src/platform/win32/native_theme.cpp
@@ -293,6 +329,7 @@ if(WIN32)
         src/platform/win32/profile_file_guard.cpp
         src/platform/profile_transaction.cpp
         src/platform/win32/visual_assets.cpp
+        src/platform/profile_visual_assets.cpp
         src/platform/visual_asset_load.cpp
         src/platform/template_png.cpp
         src/platform/win32/live_channel.cpp
@@ -370,11 +407,13 @@ if(WIN32 AND (LAYERC_BUILD_DAEMON OR LAYERC_BUILD_TESTS))
     endif()
 endif()
 
-# Platform-neutral color math shared by both editors: packed 0xRRGGBB only,
-# so the renderers agree on contrast, hue and the accent mark. layerc_windows
-# always links it for the native theme.
+# Platform-neutral color math of the editor and the native theme: packed 0xRRGGBB,
+# so the renderers agree on contrast, hue, the accent mark and the overlay
+# contrast line. layerc_windows always links it for the native theme.
 if(WIN32 OR LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
-    add_library(layerc_editor_color STATIC src/editor/common/editor_color.cpp)
+    add_library(layerc_editor_color STATIC src/editor/common/editor_color.cpp
+        src/editor/common/overlay_contrast.cpp
+        src/editor/common/appearance_floor.cpp)
     target_include_directories(layerc_editor_color PUBLIC src/editor/common)
     layerc_enable_warnings(layerc_editor_color)
 endif()
@@ -390,48 +429,30 @@ if(LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
 endif()
 
 if(WIN32 AND (LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS))
-    add_library(layerc_editor_ui STATIC
-        src/editor/editor_dialog.cpp
-        src/editor/editor_layout.cpp
-        src/editor/editor_shell.cpp
-        src/editor/editor_prompt.cpp
-        src/editor/editor_profiles.cpp
-        src/editor/editor_profile_fields.cpp
-        src/editor/editor_util.cpp
-        src/editor/editor_cooldowns.cpp
-        src/editor/editor_bars.cpp
-        src/editor/editor_preview_render.cpp
-        src/editor/editor_items.cpp
-        src/editor/editor_item_dialog.cpp
-        src/editor/editor_tasks.cpp
-        src/editor/editor_theme.cpp
-        src/editor/editor_draw.cpp
-        src/editor/editor_appearance.cpp
-        src/editor/appearance_contrast.cpp
-        src/editor/accessible_text.cpp
-        src/editor/editor_color_picker.cpp
-        src/editor/editor_dialog_layouts.cpp
-        src/editor/editor_shortcuts.cpp
-        src/editor/editor_live_edit.cpp
-        src/editor/editor_visual.cpp
-        src/editor/calibration_session.cpp
-        src/editor/editor_automation.cpp
-        src/editor/editor_automation_layout.cpp
-        src/editor/editor_automation_nodes.cpp
-        src/editor/editor_automation_simulator.cpp
-        src/editor/editor_packs.cpp
-        src/editor/editor_diagnostics.cpp
-        src/editor/editor_hid.cpp
-        src/editor/live_edit_session.cpp)
-    target_include_directories(layerc_editor_ui PUBLIC src/editor)
-    target_link_libraries(layerc_editor_ui PUBLIC
-        layerc_editor_core layerc_core layerc_runtime layerc_windows layerc_bundle
-        comctl32 comdlg32 dwmapi oleacc oleaut32 ole32 shell32 uxtheme user32 gdi32)
-    layerc_win32(layerc_editor_ui)
+    # The editor's Windows link to LayerD: the live-edit session, the sibling
+    # daemon launch and the calibration run.
+    add_library(layerc_editor_live STATIC
+        src/editor/live/live_edit_session.cpp
+        src/editor/live/daemon_process.cpp
+        src/editor/live/calibration_run.cpp)
+    target_include_directories(layerc_editor_live PUBLIC src/editor/live)
+    target_link_libraries(layerc_editor_live PUBLIC layerc_core layerc_windows)
+    layerc_win32(layerc_editor_live)
+
+    # The contrast floors of the shared Windows appearance record, which the
+    # editor saves and LayerC Calibration paints with.
+    add_library(layerc_editor_contrast STATIC
+        src/editor/contrast/appearance_contrast.cpp)
+    target_include_directories(layerc_editor_contrast PUBLIC src/editor/contrast)
+    target_link_libraries(layerc_editor_contrast PUBLIC layerc_windows layerc_editor_color)
+    layerc_win32(layerc_editor_contrast)
 
     add_library(layerc_calibration_ui STATIC
         src/calibration/calibration_mode.cpp
         src/calibration/calibration_window.cpp
+        src/calibration/calibration_layout.cpp
+        src/calibration/calibration_scroll.cpp
+        src/calibration/dialog_frame.cpp
         src/calibration/calibration_preview.cpp
         src/calibration/calibration_capture.cpp
         src/calibration/calibration_templates.cpp)
@@ -454,6 +475,7 @@ if(NOT WIN32)
         src/platform/text.cpp
         src/platform/linux/path_text.cpp
         src/platform/linux/visual_assets.cpp
+        src/platform/profile_visual_assets.cpp
         src/platform/visual_asset_load.cpp
         src/platform/template_png.cpp
         src/platform/linux/event_loop.cpp
@@ -586,6 +608,7 @@ endif()
 # history, commit pipeline, and profile/automation helpers. It has no toolkit
 # or platform headers; the platform library supplies the profile store.
 if(LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
+    include(cmake/EditorFLTKSources.cmake)
     add_library(layerc_editor_core STATIC
         src/editor/common/automation_graph.cpp
         src/editor/common/automation_presets.cpp
@@ -603,6 +626,7 @@ if(LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
     if(WIN32)
         target_link_libraries(layerc_editor_core PUBLIC layerc_core layerc_windows)
         layerc_win32(layerc_editor_core)
+        include(cmake/WindowsEditorFLTK.cmake)
     else()
         target_link_libraries(layerc_editor_core PUBLIC layerc_core layerc_linux)
         layerc_enable_warnings(layerc_editor_core)
@@ -610,15 +634,15 @@ if(LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
         # Linux editor services shared by the frontend and its tests: the
         # authenticated control client for daemon status and reload.
         add_library(layerc_editor_linux STATIC
-            src/editor/linux/daemon_link.cpp
-            src/editor/linux/automation_trace_client.cpp
-            src/editor/linux/lease_worker.cpp
-            src/editor/linux/live_draft_client.cpp
-            src/editor/linux/editor_session.cpp
-            src/editor/linux/profile_mutations.cpp
-            src/editor/linux/editor_appearance.cpp
-            src/editor/linux/task_list.cpp)
-        target_include_directories(layerc_editor_linux PUBLIC src/editor/linux)
+            src/editor/fltk/platform/linux/daemon_link.cpp
+            src/editor/fltk/platform/linux/display_backend.cpp
+            src/editor/fltk/platform/linux/automation_trace_client.cpp
+            src/editor/fltk/platform/linux/live_draft_client.cpp
+            src/editor/fltk/platform/linux/paths.cpp
+            src/editor/fltk/platform/linux/editor_settings.cpp
+            src/editor/fltk/platform/linux/folder_opener.cpp
+            ${LAYERC_EDITOR_FLTK_PORTABLE_SUPPORT_SOURCES})
+        target_include_directories(layerc_editor_linux PUBLIC src/editor/fltk)
         target_include_directories(layerc_editor_linux PRIVATE src/platform/linux)
         find_package(Threads REQUIRED)
         target_link_libraries(layerc_editor_linux PUBLIC
@@ -626,15 +650,13 @@ if(LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS)
         layerc_enable_warnings(layerc_editor_linux)
         if(LAYERC_BUILD_EDITOR AND LAYERC_HAVE_X11)
             include(cmake/LinuxEditorGUI.cmake)
-            if(TARGET layerc_editor_fltk)
-                # The FLTK-only accessible text registry (DesignSystem.md, Screen
-                # readers) belongs to the GUI library the include defines.
-                target_sources(layerc_editor_fltk PRIVATE
-                    src/editor/linux/accessible_widgets.cpp)
-            endif()
         elseif(LAYERC_REQUIRE_EDITOR)
             message(FATAL_ERROR "Linux LayerE required but not buildable: X11 development files were not found")
         endif()
+    endif()
+    if(TARGET layerc_editor_fltk)
+        target_sources(layerc_editor_fltk PRIVATE
+            src/editor/fltk/kit/check_box.cpp src/editor/fltk/kit/color_button.cpp)
     endif()
 endif()
 
@@ -689,13 +711,6 @@ if(WIN32 AND MSVC AND LAYERC_BUILD_GAMEBAR_HOST)
 endif()
 
 if(WIN32 AND LAYERC_BUILD_EDITOR)
-    add_executable(layere WIN32
-        src/editor/main.cpp
-        src/editor/editor_resources.rc)
-    target_include_directories(layere PRIVATE src/editor)
-    target_link_libraries(layere PRIVATE layerc_editor_ui)
-    layerc_win32_exe(layere)
-
     add_executable(layercal WIN32
         src/calibration/main.cpp
         src/calibration/calibration_resources.rc)
@@ -724,25 +739,42 @@ if(MINGW)
     endforeach()
 endif()
 
+# The runtime of the Visual Studio that compiles this build: the programs need
+# one at least as new as their compiler. Packages carry these files beside the
+# programs, so nobody has to install the redistributable.
+set(LAYERC_MSVC_RUNTIME_DLLS msvcp140.dll vcruntime140.dll vcruntime140_1.dll)
+set(LAYERC_MSVC_REDIST_DIR)
+if(MSVC)
+    cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH _msvc_bin)
+    cmake_path(SET _msvc_redist NORMALIZE "${_msvc_bin}/../../../../../../Redist/MSVC")
+    file(GLOB _msvc_redist_dirs LIST_DIRECTORIES true
+        "${_msvc_redist}/*/x64/Microsoft.VC*.CRT")
+    list(SORT _msvc_redist_dirs COMPARE NATURAL ORDER DESCENDING)
+    foreach(_redist IN LISTS _msvc_redist_dirs)
+        set(_redist_complete TRUE)
+        foreach(_dll IN LISTS LAYERC_MSVC_RUNTIME_DLLS)
+            if(NOT EXISTS "${_redist}/${_dll}")
+                set(_redist_complete FALSE)
+            endif()
+        endforeach()
+        if(_redist_complete)
+            set(LAYERC_MSVC_REDIST_DIR "${_redist}")
+            break()
+        endif()
+    endforeach()
+    if(LAYERC_MSVC_REDIST_DIR)
+        message(STATUS "Packaged Visual C++ runtime: ${LAYERC_MSVC_REDIST_DIR}")
+    else()
+        message(WARNING "No x64 Visual C++ runtime under ${_msvc_redist}; packages will lack it")
+    endif()
+endif()
+
 set(LAYERC_GAMEBAR_SIGNING_THUMBPRINT "" CACHE STRING
     "Public thumbprint of the CurrentUser My certificate for opt-in Game Bar MSIX signing")
 
 if(TARGET layerc_gamebar_host)
     find_program(LAYERC_MAKEAPPX makeappx.exe
         HINTS "${LAYERC_WINSDK_ROOT}/bin/${LAYERC_WINSDK_VER}/x64")
-    file(GLOB LAYERC_MSVC_REDIST_DIRS LIST_DIRECTORIES true
-        "C:/Program Files/Microsoft Visual Studio/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT"
-        "C:/Program Files (x86)/Microsoft Visual Studio/*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT")
-    list(SORT LAYERC_MSVC_REDIST_DIRS ORDER DESCENDING)
-    set(LAYERC_MSVC_REDIST_DIR)
-    foreach(_redist IN LISTS LAYERC_MSVC_REDIST_DIRS)
-        if(EXISTS "${_redist}/msvcp140.dll" AND
-           EXISTS "${_redist}/vcruntime140.dll" AND
-           EXISTS "${_redist}/vcruntime140_1.dll")
-            set(LAYERC_MSVC_REDIST_DIR "${_redist}")
-            break()
-        endif()
-    endforeach()
     if(NOT LAYERC_MAKEAPPX)
         message(STATUS "makeappx not found; unsigned Game Bar MSIX target is not configured")
     elseif(NOT LAYERC_MSVC_REDIST_DIR)
@@ -805,7 +837,8 @@ if(LAYERC_GAMEBAR_SIGNING_THUMBPRINT AND TARGET layerc_gamebar_msix)
 endif()
 
 if(WIN32)
-    foreach(layerc_runtime_target IN ITEMS layerc_launcher layerd layere layercal layerw)
+    foreach(layerc_runtime_target IN ITEMS
+            layerc_launcher layerd layere layercal layerw)
         # A keyless launcher cannot bootstrap a first build, so a portable
         # ZIP configured without a release key starts via layerd.exe only.
         if(layerc_runtime_target STREQUAL "layerc_launcher" AND
@@ -822,9 +855,15 @@ if(WIN32)
     install(FILES README.md DESTINATION . COMPONENT Runtime)
     set(layerc_notice_dir .)
     set(layerc_miniz_notice_dir licenses/miniz)
+    set(layerc_fltk_notice_dir licenses/fltk)
 
     if(MINGW AND LAYERC_MINGW_RUNTIME_DLLS)
         install(FILES ${LAYERC_MINGW_RUNTIME_DLLS}
+            DESTINATION . COMPONENT Runtime)
+    elseif(LAYERC_MSVC_REDIST_DIR)
+        list(TRANSFORM LAYERC_MSVC_RUNTIME_DLLS PREPEND "${LAYERC_MSVC_REDIST_DIR}/"
+            OUTPUT_VARIABLE layerc_msvc_runtime_files)
+        install(FILES ${layerc_msvc_runtime_files}
             DESTINATION . COMPONENT Runtime)
     endif()
 else()
@@ -869,6 +908,7 @@ else()
     endif()
     set(layerc_notice_dir ${CMAKE_INSTALL_DATADIR}/licenses/LayerC)
     set(layerc_miniz_notice_dir ${layerc_notice_dir}/miniz)
+    set(layerc_fltk_notice_dir ${layerc_notice_dir}/fltk)
 endif()
 # Every installed program statically links miniz (through layerc_bundle or the
 # Linux template decoder), so every install carries its MIT notice.
@@ -876,27 +916,35 @@ install(FILES THIRD_PARTY_NOTICES.md
     DESTINATION ${layerc_notice_dir} COMPONENT Runtime)
 install(FILES third_party/miniz/LICENSE third_party/miniz/UPSTREAM.md
     DESTINATION ${layerc_miniz_notice_dir} COMPONENT Runtime)
+install(FILES third_party/fltk/COPYING third_party/fltk/UPSTREAM.md
+    DESTINATION ${layerc_fltk_notice_dir} COMPONENT Runtime)
+if(NOT WIN32)
+    install(FILES third_party/fltk/libdecor/LICENSE
+        DESTINATION ${layerc_fltk_notice_dir}/libdecor COMPONENT Runtime)
+endif()
 
 if(WIN32)
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_NAME "LayerC")
 set(CPACK_PACKAGE_VENDOR "LayerC")
-set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_VERSION "${LAYERC_RELEASE_NAME}")
 set(CPACK_PACKAGE_FILE_NAME
-    "LayerC-${PROJECT_VERSION}-windows-x64")
+    "LayerC-${LAYERC_RELEASE_NAME}-windows-x64")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
 set(CPACK_MONOLITHIC_INSTALL ON)
 include(CPack)
 else()
 # Native Debian package. Configure it with CMAKE_INSTALL_PREFIX=/usr; the
 # optional user unit embeds the configured binary path, so the package installs
-# under that same prefix. dpkg-shlibdeps derives the library dependencies, and
-# the editor adds the AT-SPI floor its accessibility bridge needs (Debian 13:
-# trixie-backports).
+# under that same prefix. dpkg-shlibdeps derives the library dependencies,
+# including libsystemd0 for the editor's own AT-SPI bridge. The editor
+# recommends at-spi2-core, which provides the accessibility bus that screen
+# readers use.
 set(CPACK_GENERATOR "DEB")
 set(CPACK_PACKAGE_NAME "layerc")
 set(CPACK_PACKAGE_VENDOR "LayerC")
-set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+# dpkg sorts "2.8.0~preview.1" before "2.8.0", so apt upgrades a preview.
+string(REPLACE "-" "~" CPACK_PACKAGE_VERSION "${LAYERC_RELEASE_NAME}")
 set(CPACK_PACKAGE_CONTACT "EnderKeera <EnderKeera@users.noreply.github.com>")
 set(CPACK_PACKAGING_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
 set(CPACK_PACKAGE_DESCRIPTION
@@ -918,8 +966,7 @@ set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
 set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/EnderKeera/LayerC")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 if(TARGET layere)
-    set(CPACK_DEBIAN_PACKAGE_DEPENDS
-        "libatk1.0-0t64 (>= 2.62), libatk-bridge2.0-0t64 (>= 2.62), libatspi2.0-0t64 (>= 2.62)")
+    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "at-spi2-core")
 endif()
 include(CPack)
 endif()

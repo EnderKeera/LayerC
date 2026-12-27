@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from active_resources import REQUIRED_WINDOWS
+from visual_walkthrough import capture_layout
 from walkthrough import Walk, check
 
 EXPECTED = {
@@ -65,11 +66,12 @@ class ActiveWalk(Walk):
         check(self.text("Profile ID (read-only)") == profile["id"],
               "keyboard selection did not open the representative fixture")
 
+    @capture_layout
     def case_active_template_matching(self):
         self.calibrate("template-match-open")
         outcome = self.visual_start("template-match")
         check("template confidence" in outcome, "live capture did not evaluate the saved template")
-        self.click(self.find("button", "Cancel calibration"), "template-match-closed")
+        self.click(self.find("button", "Cancel"), "template-match-closed")
         return outcome
 
 
@@ -82,6 +84,7 @@ def main():
     cases, failed, fixture = [], None, None
     try:
         walk.capture("active-start")
+        walk.show_advanced("active-advanced")
         profiles = walk.state()["profiles"]
         check(len(profiles) == 20 and all(isinstance(p.get("json"), dict)
               and len(p["json"].get("cooldowns", [])) == 10

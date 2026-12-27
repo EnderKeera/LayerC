@@ -24,7 +24,8 @@ Options:
                           installing it needs a disposable container root.
   --wayland POLICY        off, auto, or required (default: auto). Selects the
                           in-development V2.7 Wayland-backend gates: wayland
-                          (headless sway), dbus (private bus fakes) and gjs
+                          (headless sway), wayland-editor (LayerE there, when
+                          it was built), dbus (private bus fakes) and gjs
                           (KWin script, GNOME extension). auto runs each gate
                           its build registered; required fails when a gate's
                           suites or harness tools are missing.
@@ -235,8 +236,6 @@ git -c "safe.directory=$source_dir" -C "$source_dir" status --short >"$evidence_
   python3 --version
   flatpak --version 2>/dev/null || true
   flatpak-builder --version 2>/dev/null || true
-  fltk-config --version 2>/dev/null | sed 's/^/fltk /' || true
-  pkg-config --modversion atk-bridge-2.0 2>/dev/null | sed 's/^/atk-bridge-2.0 /' || true
   dpkg-deb --version 2>/dev/null | head -n1 || true
   sway --version 2>/dev/null || true
   gjs --version 2>/dev/null || true
@@ -246,20 +245,27 @@ git -c "safe.directory=$source_dir" -C "$source_dir" status --short >"$evidence_
   done
 } >"$evidence_dir/tool-versions.txt"
 
+# Xvfb resets by default when its last client leaves, and refuses clients that
+# connect meanwhile. Suites run one after another, so that made them skip or
+# fail at random. The screen is xvfb-run's own default.
+xvfb=(xvfb-run -a -s '-screen 0 1280x1024x24 -noreset')
+
 # The editor smoke runs in its own session bus, so its accessibility bridge
 # starts (and must shut down) against a private bus and never autolaunches one.
 editor_session=(env DBUS_SESSION_BUS_ADDRESS=disabled:)
 command -v dbus-run-session >/dev/null && editor_session=(dbus-run-session --)
 run_editor_smoke() {
-  xvfb-run -a "${editor_session[@]}" bash -c \
+  "${xvfb[@]}" "${editor_session[@]}" bash -c \
     'source "$1"; shift; layerc_x11_exec 50 0.2 "$@"' _ "$source_dir/tools/linux-lib.sh" \
     bash "$source_dir/tools/linux-editor-smoke.sh" "$@"
 }
 
-# Statically linked miniz must ship its MIT notice in every Linux install tree.
+# Statically linked miniz must ship its MIT notice in every Linux install tree,
+# and FLTK its licence (the Flatpak links FLTK statically).
 assert_notices() {
   local root=$1 notice
-  for notice in THIRD_PARTY_NOTICES.md miniz/LICENSE miniz/UPSTREAM.md; do
+  for notice in THIRD_PARTY_NOTICES.md miniz/LICENSE miniz/UPSTREAM.md \
+      fltk/COPYING fltk/UPSTREAM.md fltk/libdecor/LICENSE; do
     if [[ ! -s $root/share/licenses/LayerC/$notice ]]; then
       echo "error: $root lacks share/licenses/LayerC/$notice" >&2
       return 1
@@ -279,12 +285,33 @@ case $editor_policy in
   auto) editor_cmake=(-DLAYERC_BUILD_EDITOR=ON -DLAYERC_REQUIRE_EDITOR=OFF) ;;
   required) editor_cmake=(-DLAYERC_BUILD_EDITOR=ON -DLAYERC_REQUIRE_EDITOR=ON) ;;
 esac
+editor_cmake+=(-DLAYERC_EDITOR_X11_ONLY=OFF)
 native_editor_cmake=("${editor_cmake[@]}")
+if [[ $package_policy == required ]]; then
+  native_editor_cmake+=(-DLAYERC_FLTK_FALLBACK=OFF)
+else
+  native_editor_cmake+=(-DLAYERC_FLTK_FALLBACK=ON)
+fi
 [[ $flatpak_only == false ]] ||
   native_editor_cmake=(-DLAYERC_BUILD_EDITOR=OFF -DLAYERC_REQUIRE_EDITOR=OFF)
+# No old capability record may stand in for a disabled or missing editor.
+rm -f -- "$build_dir/linux-editor-toolkit.txt" "$evidence_dir/linux-editor-toolkit.txt"
 run_logged configure cmake -S "$source_dir" -B "$build_dir" -G Ninja \
   -DCMAKE_BUILD_TYPE=Debug -DLAYERC_BUILD_TESTS=ON \
   -DCMAKE_INSTALL_PREFIX="$build_dir/install" "${native_editor_cmake[@]}"
+record_toolkit() {
+  local record=$1 destination=$2
+  cp -- "$record" "$destination"
+  if ! grep -Fxq 'x11=1' "$destination" || ! grep -Fxq 'wayland=1' "$destination" ||
+      ! grep -Fxq 'x11_only_requested=0' "$destination"; then
+    echo "error: required X11/Wayland FLTK missing from $record" >&2
+    return 1
+  fi
+}
+if [[ $flatpak_only == false && $editor_policy != off ]] &&
+    [[ $editor_policy == required || -f $build_dir/linux-editor-toolkit.txt ]]; then
+  record_toolkit "$build_dir/linux-editor-toolkit.txt" "$evidence_dir/linux-editor-toolkit.txt"
+fi
 if [[ $flatpak_only == true ]]; then
   # The native Linux jobs own the build, CTest, and native smokes; the Flatpak
   # smoke only needs the fixture window from the native tree.
@@ -325,12 +352,12 @@ else
     "$source_dir/examples/lctest.json"
 
   x11_junit="$evidence_dir/ctest-x11.xml"
-  run_logged ctest-x11 env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET LAYERC_DISPLAY_BACKEND=x11 xvfb-run -a bash -c \
+  run_logged ctest-x11 env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET LAYERC_DISPLAY_BACKEND=x11 "${xvfb[@]}" bash -c \
     'source "$1"; shift; layerc_x11_exec 50 0.2 "$@"' _ "$source_dir/tools/linux-lib.sh" \
     ctest --test-dir "$build_dir" -L '^x11$' --output-on-failure --no-tests=error \
     --output-junit "$x11_junit"
   verify_base_gate x11
-  run_logged native-x11-smoke xvfb-run -a \
+  run_logged native-x11-smoke "${xvfb[@]}" \
     bash "$source_dir/tools/linux-runtime-smoke.sh" x11 \
     "$build_dir/install/bin" "$evidence_dir/native-x11" \
     "$source_dir/examples/lctest.json" "$build_dir/layerc_linux_x11_smoke_fixture"
@@ -347,7 +374,7 @@ else
     fi
   else
     editor_junit="$evidence_dir/ctest-editor.xml"
-    run_logged ctest-editor env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET LAYERC_DISPLAY_BACKEND=x11 xvfb-run -a "${editor_session[@]}" bash -c \
+    run_logged ctest-editor env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET LAYERC_DISPLAY_BACKEND=x11 "${xvfb[@]}" "${editor_session[@]}" bash -c \
       'source "$1"; shift; layerc_x11_exec 50 0.2 "$@"' _ "$source_dir/tools/linux-lib.sh" \
       ctest --test-dir "$build_dir" -L '^editor$' --output-on-failure --no-tests=error \
       --output-junit "$editor_junit"
@@ -389,7 +416,9 @@ else
     run_logged package-configure cmake -S "$source_dir" -B "$package_build" -G Ninja \
       -DCMAKE_BUILD_TYPE=Release -DLAYERC_BUILD_TESTS=OFF \
       -DCMAKE_INSTALL_PREFIX=/usr -DLAYERC_INSTALL_SYSTEMD_USER_UNIT=ON \
-      -DLAYERC_BUILD_EDITOR=ON -DLAYERC_REQUIRE_EDITOR=ON
+      -DLAYERC_BUILD_EDITOR=ON -DLAYERC_REQUIRE_EDITOR=ON \
+      -DLAYERC_EDITOR_X11_ONLY=OFF -DLAYERC_FLTK_FALLBACK=OFF
+    record_toolkit "$package_build/linux-editor-toolkit.txt" "$evidence_dir/package-editor-toolkit.txt"
     run_logged package-build cmake --build "$package_build" --parallel
     rm -rf -- "$package_build/cpack"
     run_logged package-deb cpack --config "$package_build/CPackConfig.cmake" \
@@ -401,7 +430,7 @@ else
     fi
     cp -- "${debs[0]}" "$package_out/"
     deb=$package_out/$(basename -- "${debs[0]}")
-    package_version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' "$package_build/CMakeCache.txt")
+    package_version=$(sed -n 's/^set(CPACK_PACKAGE_VERSION "\(.*\)")$/\1/p' "$package_build/CPackConfig.cmake")
     run_logged package-check python3 "$source_dir/tools/linux_package_check.py" "$deb" \
       --version "$package_version" --editor yes \
       --report "$evidence_dir/package-check.json"
@@ -412,12 +441,12 @@ else
         apt-get install -y --no-install-recommends "$deb"
       {
         dpkg -s layerc
-        apt-cache policy libatk-bridge2.0-0t64 libatspi2.0-0t64 libfltk1.4 2>/dev/null || true
+        apt-cache policy libsystemd0 libfltk1.4 2>/dev/null || true
       } >"$evidence_dir/package-installed.txt"
       run_logged package-headless-smoke env -u DISPLAY \
         bash "$source_dir/tools/linux-runtime-smoke.sh" headless \
         /usr/bin "$evidence_dir/package-headless" "$source_dir/examples/lctest.json"
-      run_logged package-x11-smoke xvfb-run -a \
+      run_logged package-x11-smoke "${xvfb[@]}" \
         bash "$source_dir/tools/linux-runtime-smoke.sh" x11 \
         /usr/bin "$evidence_dir/package-x11" \
         "$source_dir/examples/lctest.json" "$build_dir/layerc_linux_x11_smoke_fixture"
@@ -534,7 +563,7 @@ PY
     bash "$source_dir/tools/linux-runtime-smoke.sh" headless \
     "flatpak:$app_id" "$evidence_dir/flatpak-headless" \
     "$source_dir/examples/lctest.json"
-  run_logged flatpak-x11-smoke xvfb-run -a \
+  run_logged flatpak-x11-smoke "${xvfb[@]}" \
     bash "$source_dir/tools/linux-runtime-smoke.sh" x11 \
     "flatpak:$app_id" "$evidence_dir/flatpak-x11" \
     "$source_dir/examples/lctest.json" "$build_dir/layerc_linux_x11_smoke_fixture"

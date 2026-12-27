@@ -1,67 +1,84 @@
-# LayerC 2.7.2
+# LayerC 2.8.0-preview.1
 
-LayerC 2.7.2 is a patch release on 2.7.1. It adds the launcher update setting
-to the Windows editor. Linux packages carry the new version number and are
-otherwise unchanged. The 2.7.1 notes follow below; for typed overlay items and
-the Wayland preview, see the 2.7.0 release notes.
+This is a preview release. It replaces the Windows editor with a new one, built
+from the same code as the Linux editor. 2.7.2 remains the latest stable version.
 
-## Update setting in the Windows editor
+An opted-in launcher never installs a preview, so download the ZIP yourself. Exit
+LayerD if it is running, extract the ZIP to a new folder, and start `layerd.exe`
+from there. Do not start the ZIP's `layerc.exe`: it is the launcher for installed
+final releases and does not run this preview.
 
-- Tools > Options has a new **Install updates when LayerC starts** check box.
-  It turns the `layerc.exe` launcher's signed self-updates on or off, so you no
-  longer need to edit the registry.
-- The check box sets the same `HKCU\Software\LayerC\Updates` value as before.
-  If that value is unset or unreadable, it shows as off, matching the
-  launcher's default.
-- Updates remain **OFF by default**. The change applies the next time the
-  launcher starts LayerC. `layere` itself still never accesses the network.
+Keep all the extracted files together. The ZIP now includes the Microsoft Visual
+C++ runtime files the programs need, so you do not have to install them.
 
-## From 2.7.1: Signed launcher updates
+To go back, exit LayerD and LayerE and start 2.7.2 again. On the same PC it opens
+your existing profiles, so you do not need to export them. Back up
+`%LOCALAPPDATA%\LayerC\profiles` first; see "New in profiles" below.
 
-- The Windows ZIP now also contains the `layerc.exe` launcher. Starting LayerC
-  directly through `layerd.exe` still works as before.
-- Launcher self-updates remain **OFF by default**. With updates OFF, the
-  launcher makes no network requests and cannot download a first build.
-- After opting in, the launcher follows tagged releases. Each release
-  publishes an update feed signed with the release ECDSA P-256 key. The
-  launcher verifies the signature before it uses any file and never moves to
-  an older release.
-- `layerd`, `layere`, `layercal`, and `layerw` still never access the network.
+## New Windows editor
 
-## From 2.7.1: Accessible editor design system
+- `layere.exe` is now the new editor, and **Open editor** in LayerD's tray menu
+  opens it. The old editor is no longer included.
+- It uses your existing profiles.
+- Only one LayerC editor can be open at a time. Close the 2.7.2 editor before you
+  open this one.
+- Automation is under Tools > Automation...
+- Imports are reviewed on one screen, where you choose Copy or Replace for each
+  profile that already exists.
+- Capturing a key now waits for you to choose **Use chord**. It replaces only the
+  bindings from the same kind of device, so a new keyboard key keeps a gamepad
+  button.
 
-Both LayerE editors now follow design system v2:
+## New in profiles
 
-- Status marks are drawn shapes whose meaning comes from the operation's
-  outcome, not its wording. Status colors and a secondary accent meet contrast
-  floors on every theme preset.
-- Visual flashing is capped at 3 Hz in every renderer. Profiles keep their
-  stored rate.
-- **Windows:** consistent dialog layout and OK, Cancel, Apply button order; a
-  live contrast warning in Appearance; a Keyboard shortcuts dialog; full accent
-  focus outlines; and UI Automation names and descriptions on controls and
-  color swatches.
-- **Linux:** tokenized controls, accent focus rings, desktop text metrics with
-  app-local scaling, a Keyboard shortcuts dialog, and AT-SPI names, hints and
-  announcements.
+- An overlay item can have its own color. Set it in the item dialog.
+- `.layercprofile` bundles that contain schema-5 profiles can now be imported.
+- LayerC 2.7.2 keeps item colors but does not draw them, and it cannot import
+  schema-5 bundles.
+- To take such a profile to 2.7.2 on another PC, use File > Export JSON... and put
+  the file in that PC's `%LOCALAPPDATA%\LayerC\profiles` folder. The JSON holds
+  only the base profile: automation, visual triggers and companion settings are
+  left out. If that PC already has the profile, replace its file. Two files with
+  the same profile ID stop LayerC from loading profiles.
+
+## Linux
+
+- The Linux editor's main window no longer uses tabs, and automation has moved to
+  Tools > Automation... It runs on X11 or XWayland by default.
+- `FLTK_BACKEND=wayland layere` opens native Wayland windows as an opt-in preview.
+  In that mode, keyboard and gamepad capture is unavailable, and Detected Tasks,
+  placement and calibration still need XWayland. With libdecor's GTK plugin the
+  editor exceeds its memory ceilings. See `docs/Linux.md`.
+- As on Windows, a new or duplicated cooldown starts with an unused key, and each
+  profile in the list has a check box that turns it on or off without opening it.
+
+## Known limitations
+
+- Screen-reader support is tested automatically, not with Narrator, NVDA or Orca.
+- Not tested: typing through installed Japanese, Chinese or Korean input methods,
+  physical high-DPI or mixed-DPI monitors, real contrast themes, physical HID
+  devices, and visual calibration against a real capture source or GPU.
+- Key, mouse and controller capture for bindings, and placing panels with Position
+  on window, were tested automatically, not with physical devices or a running
+  game.
+- If you start the editor again in the last moment before it closes, no window may
+  stay open. Start it once more.
+- With "Hide the editor from screen capture" on, the Windows file dialog,
+  calibration window and input-method candidate windows can still be captured.
+- Native Wayland is not a supported platform; it was tested only on headless sway.
+  Native Wayland windows from the Flatpak were not tested. Gamescope remains
+  unsupported.
+- The Game Bar package is not part of this preview and has not been built with the
+  new editor. Its real-host checks, production signing and certification remain
+  pending.
+
+## Feedback
+
+Report problems at https://github.com/EnderKeera/LayerC/issues. Include the version
+shown in Help > About LayerC Editor, your Windows version or Linux distribution,
+display scaling, and the steps that led to the problem.
 
 ## Packages
 
-The release workflow publishes the Windows x64 ZIP, native Debian package,
-and editor Flatpak bundle that its package gates built and tested, plus
-`SHA256SUMS`. It does not substitute unchecked local packages.
-
-## Scope and known limitations
-
-- Windows and Linux X11/headless support boundaries are unchanged. Dated
-  automated and virtual-desktop evidence is not physical-desktop qualification.
-- Native Wayland is an **unqualified preview**. Global passive evdev input is
-  opt-in and requires the user's existing `input` group membership. Gamescope
-  remains unsupported.
-- Game Bar's real-host manual matrix, production signing, and certification
-  remain pending. Package generation does not close those requirements.
-- 2.7.2 is the first release that an opted-in 2.7.1 launcher can update to.
-  No opted-in update on a real machine has been recorded yet.
-- Profiles using typed items require schema-5 support. Move profiles between
-  platforms through validated JSON or `.layercprofile` bundles, not by copying
-  platform stores.
+Windows x64 ZIP, Debian package, editor Flatpak bundle and `SHA256SUMS`, built and
+checked by the release workflow.

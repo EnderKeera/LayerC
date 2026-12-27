@@ -25,7 +25,7 @@ class TokenSection(TypedDict):
 
 
 class SourceRules(unittest.TestCase):
-    def visual(self, text, path="src/editor/dialog.cpp"):
+    def visual(self, text, path="src/editor/fltk/dialog.cpp"):
         return rules.visual_violations(text, path)
 
     def test_colors_reject_literals_and_toolkit_colors(self):
@@ -56,16 +56,14 @@ class SourceRules(unittest.TestCase):
                 self.assertIn("square-chrome", [item[1] for item in self.visual(name + ";")])
 
     def test_only_actual_overlay_preview_can_round(self):
-        self.assertEqual([], self.visual("RoundRect();", "src/editor/linux/editor_preview.cpp"))
-        text = "void draw_bar_preview() { RoundRect(); }\nvoid draw_dialog() { RoundRect(); }"
-        found = self.visual(text, "src/editor/editor_draw.cpp")
-        self.assertEqual(1, len(found))
-        self.assertEqual(2, found[0][0])
-        self.assertEqual(2, len(self.visual(text)))
-        self.assertTrue(self.visual("auto fill = 0x123456;", "src/editor/linux/editor_preview.cpp"))
+        self.assertEqual([], self.visual("RoundRect();", "src/editor/fltk/editor_preview.cpp"))
+        # The exception is the preview's file, not a function's name.
+        self.assertEqual(2, len(self.visual("void draw_bar_preview() { RoundRect(); }\nvoid draw_dialog() { RoundRect(); }")))
+        self.assertTrue(self.visual("auto fill = 0x123456;", "src/editor/fltk/editor_preview.cpp"))
 
     def test_control_heights_reject_literals_in_single_line_controls(self):
-        for widget in ("Fl_Input", "Fl_Choice", "Fl_Button", "EditorChoice", "EditorField<Fl_Input>"):
+        for widget in ("Fl_Input", "Fl_Choice", "Fl_Button", "EditorChoice", "EditorField<Fl_Input>",
+                       "Fl_Round_Button", "Fl_Secret_Input", "Fl_Spinner", "Fl_Value_Input"):
             with self.subTest(widget=widget):
                 self.assertIn("control-height", [item[1] for item in self.visual(f"new {widget}(x, y, width, 28, label);")])
         for text in ('CreateWindowExW(0, L"EDIT", L"", style, x, y, w, 26, parent, 0, 0, 0);',
@@ -73,10 +71,26 @@ class SourceRules(unittest.TestCase):
                      "const int button_h = 26;"):
             self.assertIn("control-height", [item[1] for item in self.visual(text)])
 
+    def test_kit_controls_check_the_height_argument(self):
+        for widget in ("CheckBox", "kit::RadioButton", "layerc::editor::kit::ColorButton"):
+            with self.subTest(widget=widget):
+                self.assertIn("control-height", [item[1] for item in
+                              self.visual(f"new {widget}(x, y, w, 28, label);")])
+                self.assertEqual([], self.visual(
+                    f"new {widget}(x, y, w, kit::metric(Metric::control_height), label);"))
+        self.assertEqual([], self.visual("new kit::NumberField(x, y, w, 0, domain, hint);"))
+
+    def test_literal_height_in_check_button_factory_is_caught(self):
+        for construct in ('new Fl_Check_Button(x, y, w, 28, label)',
+                          'std::make_unique<EditorField<Fl_Check_Button>>(x, y, w, 28, label)'):
+            found = self.visual(f"auto check(int x, int y, int w, const char *label) {{ return {construct}; }}")
+            self.assertEqual([(1, "control-height", "use kit::metric, not a literal control height")], found)
+
     def test_control_heights_allow_metrics_multiline_and_windows(self):
-        text = "new Fl_Input(x, y, std::max(10, width), editor_input_height); new Fl_Multiline_Output(x, y, w, 120); new Fl_Double_Window(800, 600);"
+        text = ("new Fl_Input(x, y, std::max(10, width), kit::metric(Metric::control_height)); "
+                "new Fl_Multiline_Output(x, y, w, 120); new Fl_Double_Window(800, 600);")
         self.assertEqual([], self.visual(text))
-        self.assertEqual([], self.visual("const int button_h = 30;", "src/editor/linux/editor_style.hpp"))
+        self.assertEqual([], self.visual("const int button_h = 30;", rules.KIT_METRICS))
 
     def test_writing_resources_and_both_menu_formats(self):
         path = Path("menu.rc")
@@ -85,6 +99,12 @@ class SourceRules(unittest.TestCase):
         for text in ('auto item = "&File/Save Profile";', 'AppendMenuW(menu, 0, id, L"Save Profile");'):
             self.assertIn("sentence-case", [v.rule for v in check.check_source(Path("menu.cpp"), text)])
         self.assertEqual([], check.check_source(Path("menu.cpp"), 'auto item = "&File/Save profile";'))
+
+    def test_settings_have_one_menu_home(self):
+        for path in ("&View/&Text size", "&Tools/A&ppearance...", "&Tools/LayerD &status"):
+            self.assertIn("menu-home", [v.rule for v in check.check_source(Path("menu.cpp"), f'"{path}"')])
+        for path in ("&Tools/&Options...", "&Tools/Runtime &diagnostics..."):
+            self.assertEqual([], check.check_source(Path("menu.cpp"), f'"{path}"'))
 
     def test_each_writing_rule_fails_on_a_planted_violation(self):
         for text, rule in (("Open…", "ellipsis"), ("Couldn't save.", "could-not"),
@@ -120,9 +140,18 @@ class TokenRules(unittest.TestCase):
             "accent_2": dict(zip(("copper", "teal", "plum", "slate"), ("#60b0ff", "#b99bff", "#60b0ff", "#b99bff"), strict=False)),
             "linux-outline-background": "#6e6e6e", "linux-outline-panel": "#777777",
         })
-        size = {"win-control-height": "26px", "linux-input-height": "28px", "linux-button-height": "30px"}
+        size = {"win-control-height": "26px", "win-combo-height": "23px", "outline": "1px",
+                "focus-width": "2px", "accent-rail": "3px", "checkbox": "16px", "swatch": "16px",
+                "menu-item": "24px", "scrollbar-track": "12px", "scrollbar-thumb": "6px",
+                "tooltip-max": "360px", "key-chip": "20px", "key-chip-padding": "6px",
+                "button-min-width": "88px", "button-text-pad": "24px", "status-glyph": "12px",
+                "palette-swatch-width": "44px", "palette-swatch-height": "26px",
+                "color-sample-width": "200px", "color-sample-height": "44px",
+                "color-channel-width": "48px", "color-hex-width": "80px"}
+        spacing = {"win-gap-dialog": "8px", "swatch-inset": "8px", "list-text-inset": "10px",
+                   "palette-swatch-gap": "6px"}
         self.data: dict[str, TokenSection] = {section: {"tokens": [{"name": k, "value": v} for k, v in values.items()]}
-                     for section, values in (("color", colors), ("size", size), ("spacing", {}), ("radius", {}))}
+                     for section, values in (("color", colors), ("size", size), ("spacing", spacing), ("radius", {}))}
         self.write_spec()
         fields = "\n".join(f".{name} = 0x{value[1:]}," for name, value in fixed.items())
         presets = "\n".join(f"int {p}_accent = 0x{value[1:]};" for p, value in preset_values.items())
@@ -130,8 +159,10 @@ class TokenRules(unittest.TestCase):
         self.put(rules.NATIVE_THEME, source)
         self.put(rules.LINUX_THEME, source)
         self.put(rules.COLOR_MATH, "int accent_2_blue = 0x60b0ff; int accent_2_violet = 0xb99bff;\n")
-        self.put("src/editor/dialog_layout.hpp", "int native_control_height = 26;")
-        self.put("src/editor/linux/editor_style.hpp", "int editor_input_height = 28; int editor_button_height = 30;")
+        self.put(rules.NATIVE_METRICS, "int native_control_height = 26;")
+        self.kit_table = "\n".join(f"inline constexpr int {name.replace('-', '_')} = {value[:-2]};"
+                                   for name, value in (size | spacing).items())
+        self.put(rules.KIT_METRICS, self.kit_table)
 
     def put(self, relative, text):
         path = self.root / relative
@@ -194,8 +225,21 @@ class TokenRules(unittest.TestCase):
         self.write_spec()
         self.assertTrue(rules.token_violations(self.root))
 
-    def test_control_metric_mutation_is_caught(self):
-        self.put("src/editor/linux/editor_style.hpp", "int editor_input_height = 29; int editor_button_height = 30;")
+    def test_kit_base_metric_mutation_is_caught(self):
+        self.put(rules.KIT_METRICS, self.kit_table.replace("win_control_height = 26", "win_control_height = 29"))
+        self.assertEqual([(self.root / rules.KIT_METRICS, 1, "token-agreement",
+                           "win-control-height: found '29px'; expected '26px'")], rules.token_violations(self.root))
+
+    def test_kit_table_rejects_missing_and_unpublished_tokens(self):
+        self.put(rules.KIT_METRICS, self.kit_table.replace("win_gap_dialog", "win_gap_missing"))
+        self.assertEqual([(self.root / rules.KIT_METRICS, 1, "token-agreement", message) for message in (
+            "win-gap-dialog: found None; expected '8px'", "win-gap-missing: found '8px'; expected None",
+        )], rules.token_violations(self.root))
+
+    def test_native_control_height_mutation_is_caught(self):
+        self.put(rules.NATIVE_METRICS, "int native_control_height = 27;")
+        self.assertTrue(rules.token_violations(self.root))
+        (self.root / rules.NATIVE_METRICS).unlink()
         self.assertTrue(rules.token_violations(self.root))
 
     def test_missing_spec_fails_closed(self):
@@ -205,6 +249,22 @@ class TokenRules(unittest.TestCase):
     def test_cli_missing_path_fails_closed(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(1, check.main(["--root", str(self.root), "missing.cpp"]))
+
+
+
+class Coverage(unittest.TestCase):
+    """The default run must keep reaching every place chrome is written."""
+
+    def test_the_tree_scan_reaches_the_editor_and_calibration(self):
+        root = Path(__file__).resolve().parents[2]
+        files = {path.relative_to(root).as_posix() for path in check.editor_files(root)}
+        for relative in (*rules.SHARED_CHROME, rules.NATIVE_METRICS, rules.KIT_METRICS,
+                         rules.LINUX_THEME, "src/calibration/calibration_resources.rc"):
+            with self.subTest(relative=relative):
+                self.assertIn(relative, files)
+        calibration = {path.relative_to(root).as_posix() for path in (root / "src/calibration").iterdir()
+                       if path.suffix in check.SOURCE_SUFFIXES}
+        self.assertEqual({rules.CAPTURED_PIXELS}, calibration - files)
 
 
 if __name__ == "__main__":

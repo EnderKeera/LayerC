@@ -144,7 +144,8 @@ filtered_field_names(const std::array<FieldDescriptor, N> &fields) {
   X(variable, "variable", false, 5) \
   X(max, "max", false, 5) \
   X(display, "display", false, 5) \
-  X(flash_hz, "flashHz", false, 5)
+  X(flash_hz, "flashHz", false, 5) \
+  X(color, "color", false, 5)
 
 #define LAYERC_PROFILE_DECLARE_FIELD(identifier, wire, legacy, since) \
   inline constexpr std::string_view identifier = wire;

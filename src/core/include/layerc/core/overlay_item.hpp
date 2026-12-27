@@ -66,8 +66,10 @@ using OverlayItemContent = std::variant<CooldownItem, AutomationTimerItem,
     CooldownActiveTimerItem, CounterItem, IndicatorItem, OpaqueOverlayItem>;
 struct OverlayItem {
   std::string id;
-  std::optional<std::string> label;
+  std::optional<std::string> label{};
   OverlayItemContent content{CooldownItem{}};
+  // "#RRGGBB"; unset draws the panel's bar fill.
+  std::optional<std::uint32_t> color{};
   json::Value::Object extra_fields{};
   bool operator==(const OverlayItem &) const = default;
 };

@@ -24,6 +24,9 @@ was not rerun by later documentation edits:
 - CI used the `ci` preset with sccache and UNITY builds.
 
 These values remain evidence for that run, not a substitute for current CI.
+That package contained the Win32 `layere.exe`. Since 2.8.0-preview.1 the
+packaged `layere.exe` is the FLTK editor, and no Game Bar package has been
+built or tested with it.
 
 ## Mandatory pre-release widget gate
 

@@ -72,9 +72,6 @@ struct CommitOptions {
   // Prompt before a one-way legacy schema upgrade. When false, a required
   // upgrade fails the commit (autosave without explicit approval).
   bool prompt_upgrade = true;
-  // After a document commit, reload the profile list instead of syncing the
-  // current row only.
-  bool refresh_list = false;
   // New drafts must not overwrite a file created after the list scan.
   // Checked inside the recovered transaction's writer ownership.
   bool create_only = false;
@@ -159,7 +156,7 @@ public:
   [[nodiscard]] std::optional<CooldownRemovalError>
   cooldown_removal_error(std::string_view id) const;
   [[nodiscard]] std::optional<CooldownRemovalError>
-  remove_cooldown(std::string_view id);
+  remove_cooldown(std::string_view id, const core::CompanionProfile *companion = nullptr);
 
   // An invalid module without a parsed profile (see ProfileBundle).
   [[nodiscard]] bool has_unreadable_module() const noexcept {
@@ -190,10 +187,15 @@ public:
     if (retained_visual_) visit(retained_visual_->optional_profile());
   }
   // Recording variants: an accepted edit is exactly one history transaction.
+  // A fallible local effect (such as assigning a HID slot) runs only for a
+  // validated, changed candidate, before the document or history is changed.
+  // It must not reenter the document and must leave no effects on refusal.
+  using BeforeProfileAccept = std::function<std::optional<std::string>()>;
   ModuleEditOutcome edit_profile(
       const std::function<void(layerc::core::GameProfile &)> &edit,
       DocumentChangeKind kind,
-      const layerc::core::CompanionProfile *companion = nullptr);
+      const layerc::core::CompanionProfile *companion = nullptr,
+      const BeforeProfileAccept &before_accept = {});
   ModuleEditOutcome edit_visual(
       const std::function<std::optional<std::string>(
           std::optional<layerc::core::VisualProfile> &)> &edit,
@@ -205,13 +207,13 @@ public:
   ModuleEditOutcome edit_profile_and_automation(
       const std::function<std::optional<std::string>(
           core::GameProfile &, std::optional<core::AutomationProfile> &)> &edit,
-      DocumentChangeKind kind);
+      DocumentChangeKind kind, const core::CompanionProfile *companion = nullptr);
   // The only edit allowed to replace an unreadable visual module.
   ModuleEditOutcome
   replace_visual_from_calibration(layerc::core::VisualProfile visual);
   bool undo();
   bool redo();
-  void end_text_coalescing() noexcept { history_.end_text_coalescing(); }
+  void end_text_coalescing() { history_.end_text_coalescing(); }
 
   // The document as a commit input (the caller syncs controls first).
   [[nodiscard]] ProfileBundle bundle() const {
@@ -228,7 +230,8 @@ private:
   // candidate but never record history; the public overloads record once.
   [[nodiscard]] ModuleEditOutcome edit_profile_value(
       const std::function<void(layerc::core::GameProfile &)> &edit,
-      const layerc::core::CompanionProfile *companion);
+      const layerc::core::CompanionProfile *companion,
+      const BeforeProfileAccept &before_accept);
   [[nodiscard]] ModuleEditOutcome edit_visual_value(
       const std::function<std::optional<std::string>(
           std::optional<layerc::core::VisualProfile> &)> &edit);

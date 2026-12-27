@@ -25,17 +25,19 @@ published release.
 | Xbox Game Bar companion (V2.4) | Host, App Service, widgets, transport, and persistence implemented | Manual matrix, certification, and production signing remain; see [`docs/GameBarCompanion.audit.md`](docs/GameBarCompanion.audit.md) |
 | Linux portable runtime (V2.6.0) | Headless daemon, control CLI, XDG store, bundles, and packaging implemented | Container CI covers automated behavior |
 | Linux X11 input/overlay/capture (V2.6.1–V2.6.2) | Implemented with XI2, Shape, RandR, Composite, Damage, and XFixes | Physical GNOME Xorg/KDE X11 native and Flatpak evidence is pending; see [`docs/Linux.md`](docs/Linux.md) |
-| Linux editor (v2.6c feature set; package version `2.7.2`) | FLTK X11 `layere` with the first-release feature set, AT-SPI accessibility, automation editing, visual calibration, autosave and leased live drafts, runtime diagnostics, device capture, appearance, detected tasks and live placement; X11 limits in [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c) | Native `.deb` and Flatpak installed-editor gates and source-bound local rendered/resource/regression qualification pass; [36/36 required walkthrough cases](docs/LinuxEditorPlan.md#required-overlay-walkthrough-audit-repair-2026-10-21) include controlled-target focus/resize, actual click-through and cleanup; [evidence and scope](docs/LinuxEditorPlan.md#rendered-audit-repairs-and-current-local-qualification-2026-10-21); the release workflow publishes the gate-built `.deb` and Flatpak; physical evidence pending |
-| Typed overlay items (V2.7) | Cooldown, timer, counter, and indicator items in the shared core, both editors, Win32/X11 overlays, Wayland/GNOME frames, and Game Bar slots | Shared presentation in release packages; no expanded desktop/hardware support claim |
-| Wayland (V2.7 preview) | Native providers, explicit XWayland degradation, opt-in passive evdev, portal capture and GNOME extension implemented as a preview; the editor remains an XWayland client | Automated headless sway and private-bus fixtures only; no support claim or physical KWin/GNOME evidence; see [`docs/Wayland.md`](docs/Wayland.md) |
+| Linux editor (v2.6c feature set; package version `2.8.0-preview.1`) | FLTK X11 `layere` with the first-release feature set, AT-SPI accessibility, automation editing, visual calibration, autosave and leased live drafts, runtime diagnostics, device capture, appearance, detected tasks and live placement; X11 limits in [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c) | Native `.deb` and Flatpak installed-editor gates and source-bound local rendered/resource/regression qualification pass; [36/36 required walkthrough cases](docs/LinuxEditorPlan.md#required-overlay-walkthrough-audit-repair-2026-10-21) include controlled-target focus/resize, actual click-through and cleanup; [evidence and scope](docs/LinuxEditorPlan.md#rendered-audit-repairs-and-current-local-qualification-2026-10-21); the release workflow publishes the gate-built `.deb` and Flatpak; physical evidence pending |
+| Typed overlay items (V2.7) | Cooldown, timer, counter, and indicator items in the shared core, the editor, Win32/X11 overlays, Wayland/GNOME frames, and Game Bar slots | Shared presentation in release packages; no expanded desktop/hardware support claim |
+| Wayland (V2.7 preview) | Native providers, explicit XWayland degradation, opt-in passive evdev, portal capture and GNOME extension implemented as a preview; the editor runs on XWayland by default, with opt-in native windows | Automated headless sway and private-bus fixtures only; no support claim or physical KWin/GNOME evidence; see [`docs/Wayland.md`](docs/Wayland.md) |
 | Gamescope | Not supported | Out of scope |
 
-Package metadata reports **2.7.2**: the typed overlay items and Wayland preview
-of 2.7.0, the accessible editor design system and signed launcher updates of
-2.7.1, and the Windows editor's launcher update setting. The version-tag
+The tree declares **2.8.0-preview.1**, a preview that replaces the Windows
+editor with the one Linux uses. The latest final release is 2.7.2. The version-tag
 workflow publishes packages only after its Windows, Debian, and Flatpak gates
 pass. Publication does not expand the supported desktop matrix; dated evidence
 retains its stated scope.
+On Windows, click the LayerD notification icon once or activate it with the
+keyboard to open or raise LayerE. Right-click for the tray menu.
+
 Windows ZIP packaging starts LayerC via `layerd.exe` and also contains the
 `layerc.exe` launcher, whose self-updates remain OFF by default
 ([details](#windows-launcher-and-updates-v26b)). Physical Linux evidence and the
@@ -45,7 +47,22 @@ remain open.
 ## Non-negotiable guarantees
 
 - **Passive input only:** LayerC reads input events; it never blocks or
-  synthesizes them. XTest is linked only into a Linux test binary.
+  synthesizes them. XTest is linked only into a Linux test binary. The only
+  exceptions are two Windows editor modes that you start yourself. **Pick
+  window** captures the mouse until your next left click picks the window
+  under it; Esc or any other key except a modifier, a capture loss or the
+  end of the edit cancels it. A key other than Esc then reaches the
+  editor. **Direct drag** asks for consent first. Then,
+  during Position on window, LayerD's visible panels take the clicks that
+  land on them. Direct drag ends when you turn it off, press Esc in the
+  editor's own windows, menus and dialogs, start Pick window, lose pointer
+  capture during a drag, or end the edit.
+  The editor reports it off only once LayerD confirms every panel is
+  click-through again; if the request cannot be sent or LayerD does not
+  confirm within a second, the edit ends and the panels may take clicks
+  until LayerD responds. Pick window starts only once LayerD has confirmed
+  this, reconnected or exited. Neither mode installs hooks or synthesizes
+  input.
 - **No anti-cheat bypass:** no injection, hooks, game-memory reads, drivers, or
   administrator elevation.
 - **No telemetry or network:** exceptions are the optional same-package Game
@@ -54,6 +71,10 @@ remain open.
   release at launch, with user-disableable updates, then start `layerd` and exit.
   `layerd`, `layere`, `layercal`, and `layerw` never access the network or link
   an HTTP client.
+- **Screen capture privacy (Windows editor):** Hide the editor from screen
+  capture applies to the editor's own windows. The editor asks before opening
+  the Windows file dialog or calibration while the setting is on. Capture can
+  show those separate windows, File Explorer, and input-method candidate windows.
 - **Monotonic timing:** cooldowns and timers use monotonic clocks.
 - **Bounded work:** visual sampling and automation have explicit resource and
   execution caps.
@@ -94,8 +115,11 @@ $env:LAYERC_SETTINGS_KEY = 'Software\LayerC.Dev'
 
 Requirements: a C++20 compiler, CMake 3.28+, and Ninja or Make. X11 development
 libraries enable input, overlays, capture, and `layercal`; without them LayerC
-builds a headless store/control daemon. FLTK 1.4+ with `fltk-config` and
-ATK/AT-SPI 2.62+ additionally enable the Linux `layere` editor; see
+builds a headless store/control daemon. The Linux editor needs sd-bus and
+FLTK 1.4+ with X11 and Wayland backends (Cairo/Pango text), from the system
+with `fltk-config` or the pinned 1.4.5 fallback. Source builds can explicitly
+request `LAYERC_EDITOR_X11_ONLY`. `layere` runs on X11/XWayland by default;
+native Wayland windows are an opt-in preview; see
 [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c).
 
 ```sh
@@ -116,7 +140,7 @@ calibration, and hardware evidence are documented in [`docs/Linux.md`](docs/Linu
 | --- | ---: | ---: | --- |
 | `layerc` | yes | no | Per-user launcher with opt-in signed updates; starts the installed daemon and exits (v2.6b; in the Windows ZIP since 2.7.1) |
 | `layerd` | yes | yes | Overlay/automation daemon; background desktop app on Windows, foreground service on Linux |
-| `layere` | yes | X11 (v2.6c) | Full native editor on Windows; on Linux the X11 editor (v2.6c feature set, included since `v2.7.0`; limits in [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c)) |
+| `layere` | yes | X11 (v2.6c); opt-in Wayland preview | One FLTK editor for both platforms. Windows has the full feature set and uses this editor since `v2.8.0-preview.1`; on Linux it is the X11 editor (v2.6c feature set, included since `v2.7.0`; limits in [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c)) |
 | `layercal` | GUI | CLI on X11 | Visual calibration helper or bounded PPM/JSON snapshot tool |
 | `layerw` | yes | no | Demand-launched isolated WGC capture worker with a 256 MiB Job limit |
 | `layerctl` | no | yes | Status, reload, stop, and transactional profile/bundle import/export |
@@ -124,16 +148,20 @@ calibration, and hardware evidence are documented in [`docs/Linux.md`](docs/Linu
 
 ## Windows launcher and updates (v2.6b)
 
-The portable Windows ZIP starts LayerC via `layerd.exe`. It also contains
+The portable Windows ZIP starts LayerC via `layerd.exe` and carries the
+Microsoft Visual C++ runtime files its programs load. It also contains
 `layerc.exe` when `LAYERC_UPDATE_PUBLIC_KEY` is non-empty, which by default it
 is: CMake reads the committed release key from
 `packaging/windows/update-signing-key.hex`. The launcher and its tests are built
 either way.
 
 `layerc.exe` installs its launcher per user under
-`%LOCALAPPDATA%\Programs\LayerC`, registers Apps & Features and a Start menu
-shortcut, starts the already-installed `layerd`, and exits. Autostart is a
-separate opt-in (`--autostart=on|off`).
+`%LOCALAPPDATA%\Programs\LayerC`, with the runtime files that lie beside it,
+registers Apps & Features and a Start menu shortcut, starts the
+already-installed `layerd`, and exits. When an update brings a new launcher or
+runtime, they are replaced together. If the PC loses power in that moment,
+`layerc.exe` can be missing from the folder; running it from a new download puts
+it back. Autostart is a separate opt-in (`--autostart=on|off`).
 
 **Self-updates are OFF by default.** An unset, unreadable, or non-DWORD update
 preference stays OFF.
@@ -169,7 +197,8 @@ interruption before activation keeps the previous build selected. Same-build-ID
 repairs park the old directory until the replacement is committed and recover
 it on the next read if the replacement directory is absent.
 
-An opted-in launcher follows tagged releases only. Each `v*.*.*` tag's
+An opted-in launcher follows final tagged releases only; a `-preview.<n>`
+prerelease never reaches it. Each final `v*.*.*` tag's
 `release.yml` run signs the tested install tree with the ECDSA P-256 release
 key and publishes `manifest.json`, its detached DER `manifest.sig`, and the
 SHA-256-named file assets to the `rolling` release. The rolling `main` ZIP is
@@ -290,37 +319,74 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_core_tests` | Profiles, UTF-8, cooldowns, automation, live edit, visual-profile logic, and update manifests |
 | `layerc_launcher_tests` | Launcher update engine: signed manifest checks, delta downloads, atomic build switch, repair, and rollback (v2.6b) |
 | `layerc_runtime_tests` | Capability demand, lazy lifecycle, reconciliation, rollback, and stress |
-| `layerc_capture_tests` | Capture math, normalization, and Low/Balanced/Exact bounds |
+| `layerc_capture_tests` | Capture math, normalization, and Low/Balanced/Exact bounds; on Windows, a WGC start refused after item-factory acquisition releases its WinRT objects before runtime teardown, and a zero-size target is refused at the size check with a complete diagnostic. A case prints a `[skip]` note if its stage cannot be reached because a prerequisite is unavailable or, for the size check, item creation is refused |
 | `layerc_template_png_tests` | Shared template PNG codec (every color type, depth, and Adam7), deterministic canonical encoding, and bundle-import asset canonicalization |
 | `layerc_automation_persistence_tests` | Shared per-profile automation persistence: debounced checkpoints, retried write faults, state-load repair, and values that outlive sessions |
 | `layerc_automation_benchmark` | Automation evaluator budget (`<= 0.25 ms` average, `<= 2.0 ms` p99); runs serially in CTest; maximum is reported, not gated |
 | `layerc_benchmark_result_tests` | Benchmark result-writer contract (registered when PowerShell is available) |
 | `layerc_visual_asset_gc_contract_tests` | No automatic collection from production edit/calibration paths; recovered store ownership for offline maintenance |
 | `layerc_editor_document_tests` | Shared editor document: cooldown-removal dependencies, undo/redo, the commit pipeline, store round trip, sidecar recovery, and upgrade consent |
+| `layerc_editor_automation_tests` | Shared automation editor: presets and graph edits, JSON error locations, trace files and control messages, simulator replay, and panel item previews |
+| `layerc_editor_diagnostics_view_tests` | Runtime diagnostics text: connection and snapshot states, foreground session summary, Linux provider details, visual worker states, and error precedence |
+| `layerc_editor_visual_tests` | Visual assignment: calibration defaults and bounds, template cropping and masks, reference validation, shared observation updates and clones, invalid sidecar replacement, and observation limits |
+| `layerc_editor_color_tests` | Editor color math: contrast ratios, hue and accent selection, and overlay contrast warning text |
+| `layerc_editor_layout_rules_tests` | Main-window layout rules: slot widths, the wide-layout and button-wrapping boundaries, and the cooldown list's share of the height |
+| `layerc_editor_overlay_preview_tests` | Overlay preview painting (CTest label `editor`): Windows mirrors the daemon's GDI bar, card, charge and text painting; Linux takes geometry and paint operations from the shared display list |
+| `layerc_editor_accessibility_model_tests` | Toolkit-neutral editor accessibility model: validated atomic tree publication, text geometry checks, and value-copy boundaries |
+| `layerc_editor_accessibility_changes_tests` | Toolkit-neutral differences between two accessibility snapshots: additions, ordered structure, property and state changes, text/value spans, caret and selection, one focused node, window activation, announcements as occurrences, and silent geometry changes |
+| `layerc_fltk_accessibility_tree_tests` | FLTK widgets published to the toolkit-neutral accessibility tree (CTest label `editor`; on Linux under an X display): consistent snapshots, expansion and scroll state, actions, button roles, and field text equivalence, work bound and snapshots |
+| `layerc_fltk_kit_gallery_tests` | FLTK visual kit gallery (CTest label `editor`; on Linux under an X display): offscreen PNG capture and self-check of kit controls, states, dialogs, production popups, numeric refusals and overlay previews across themes and body sizes |
 
 ### Windows
 
 | Target | Coverage |
 | --- | --- |
-| `layerc_launcher_win_tests` | Windows launcher: CNG signature verification, default-OFF update preference and opt-in/out, per-user registration/autostart in disposable HKCU keys, and the Start menu shortcut (v2.6b) |
+| `layerc_launcher_win_tests` | Windows launcher: CNG signature verification, default-OFF update preference and opt-in/out, per-user registration/autostart in disposable HKCU keys, the Start menu shortcut, and copying the launcher together with its runtime files: in use, failed and interrupted (v2.6b) |
 | `layerc_capture_integration_tests` | Interactive WGC/DD integration; registered only with `LAYERC_ENABLE_INTERACTIVE_CAPTURE_TESTS=ON` |
-| `layerc_overlay_tests` | HWND attachment, GDI rendering, capture exclusion, and `lctest` matching |
-| `layerc_platform_tests` | Profile store, transaction recovery, named-pipe IPC, and peer authentication |
-| `layerc_daemon_runtime_tests` | Daemon maintenance/input demand plus independently composed Windows runtime owners: input dispatch, idle/quiesced resources, automation lifecycle/trace, and live-control startup/fault recovery |
+| `layerc_overlay_tests` | HWND attachment, GDI rendering, capture exclusion, `lctest` matching, and Direct drag: mouse-up completes one drag, capture loss ends the mode, and only the active mode makes the overlay a pointer target |
+| `layerc_platform_tests` | Profile store, transaction recovery, named-pipe IPC and peer authentication, with live-channel tests for dropping frames from a retired connection, refusing sends while disconnected, resetting the connection, and detecting the peer process exiting |
+| `layerc_daemon_runtime_tests` | Daemon maintenance/input demand and Windows runtime owners: input dispatch, idle/quiesced resources, automation lifecycle/trace and live-control fault recovery; a Direct drag off is acknowledged only after every panel is click-through, and an ended or expired edit hides its panels before replying. Live-edit tests also cover rejecting requests for an ended session, discarding the old connection's frames and ending its session on a coalesced reconnect, and advertising release proof |
 | `layerc_bundle_tests` | Deterministic bundle export/import and SHA-256 asset deduplication |
 | `layerc_isolated_visual_tests` | `layerw` protocol, bounds, authentication, and quarantine behavior |
 | `layerc_companion_tests` | Companion sidecars, snapshots, transport, and stale expiration |
-| `layerc_editor_tests` | Editor dialogs, v2 contrast/focus/glyph and contrast-theme seams, layout and accessibility contracts, schema helpers, and automation palette |
+| `layerc_editor_asset_tests` | Saved visual templates: undo and redo always find their images, and cleanup removes only images nothing refers to |
+| `layerc_native_theme_tests` | Native theme used by LayerC Calibration: token values, contrast floors in every preset, accent and selection blends, and the system colors a Windows contrast theme puts in place of the preset |
+| `layerc_appearance_contrast_tests` | Shared contrast refusals: wording and the floors each Appearance color must meet |
+| `layerc_editor_live_edit_tests` | Editor live-edit session: package authentication, target expiry and loss, anchor ordering/throttling, heartbeats and committed profiles; a Direct drag off needs the newest matching answer, and an unconfirmed or unsent off ends the edit without another heartbeat. A retired session's release obligation survives supersession, transport reset and session replacement; it settles only on a matching release reply, a fresh capable connection, or peer exit |
 | `layerc_calibration_tests` | Calibration window layout, behavior, and worker interaction |
+| `layerc_windows_fltk_accessibility_tests` | FLTK editor (`layere.exe`): a real `IUIAutomation` client reads a fixture window's names, roles, descriptions and reading order, edits and invokes through Value/Invoke, checks read-only refusal, text ranges, text/selection/value/focus events and status notifications, and sees providers disconnect on close |
+| `layerc_windows_fltk_notification_tests` | FLTK editor: a real UI Automation client receives child-list and accessible-name changes, but not announcements made before it connected |
+| `layerc_windows_fltk_patterns_tests` | FLTK editor: a real `IUIAutomation` client drives Toggle, RangeValue, Selection/SelectionItem, ExpandCollapse and Scroll, an idle client costs at most one tree walk per refresh interval, and app-side changes are published without a client request |
+| `layerc_windows_fltk_text_tests` | FLTK editor: a real client drives Text and TextPattern2 on single-line, multiline and scrolled fields: line and endpoint movement, search, single-selection and child-range contracts, text and selection events, insertion-point geometry, offscreen range refusal, and Windows system-caret position and lifetime |
+| `layerc_windows_fltk_binding_tests` | FLTK editor: focused keyboard and mouse events, background-dialog refusal, IME-message guards, XInput edge mapping, and HID dialog validation and undo with a fixture device |
+| `layerc_windows_fltk_model_tests` | FLTK editor model, from the shared model cases against a test daemon: validated edits and durable save/roundtrip, selection identity across a rescan, atomically refused invalid candidates, visible write and invalid-module failures, appearance persistence and contrast floors (the shared refusal wording, every preset, role overrides and the System theme), detected tasks and placement, status and announcement contracts, kit metric scaling and change notifications, and stable process identity; the POSIX folder launcher and headless X11 calibration cases do not run on Windows |
+| `layerc_windows_fltk_session_tests` | Toolkit-free editor session shared with Linux: drafts and history, mutation candidates with preserved data, save/delete failures, enablement and invalid modules, reviewed import/export and import races, automation and visual candidates with history and recovery, atomic template duplication, calibration assets and stale tokens, field parsing, and change listeners |
+| `layerc_windows_fltk_widget_tests` | FLTK editor widgets, from the shared widget, panel-item, dialog, visual-contract, diagnostics, review, command-registry and design-system paint cases: forms, dirty prompts, menus and shortcuts, kit control heights and overlap checks, Options form refits and side-label accessibility, Appearance's contrast refusal, offscreen painting, kit control painters and pointer states (including keyboard presses), check box and radio geometry and states, color button swatches, name agreement and dialog fit, disabled ink, painted hover contrast floors, the profiles-folder command through a launcher seam, calibration target cancellation, and Pick window refusing to start without a capture watch or capture, then releasing capture on Escape, a click, capture loss or main-window close (with a disposable-window hit test where the desktop permits it), cancelling a release that follows a not-yet-handled capture loss while an editor-thread successor keeps its capture, and passing a non-modifier key to the editor after ending the pick; AT-SPI, X11 focus-capture and in-process X11 calibration cases are printed as not applicable with the Windows suite that covers each; new cooldowns and copies with an unused key, stepped Max charges, untouched new profiles left without a prompt, profile check boxes, preview drags with one undo step and a minimum grab area, Recycle Bin deletes and the main window minimum width |
+| `layerc_windows_fltk_autosave_tests` | FLTK autosave: debounce, undo and offline save, first save of a draft, invalid-buffer, write-failure and refused-save recovery, no automatic upgrade prompt, modal suspension and flush on close, a locked target file saved on retry, and interrupted-import recovery |
+| `layerc_windows_fltk_ime_tests` | FLTK IME integration: IMM input contexts on the main window and dialogs, candidate-window placement at single-line and multiline carets, and `WM_IME_CHAR` text (CJK and a surrogate pair) reaching the field model and UI Automation; composition through an installed IME runs only when a Japanese, Chinese or Korean IMM layout is installed, otherwise the suite prints that it was not observed |
+| `layerc_windows_fltk_settings_tests` | FLTK editor settings in a disposable settings key: the shared appearance record and legacy migration, Options actions and descriptions, verified capture exclusion on existing and new windows, and refusal, partial coverage and recovery through an affinity seam; typed-path validation and inline replacement, explicit Alt+D consent when typing is refused, capture verdicts scoped to window lifetime, and unreadable appearance records preserved unless replacement is confirmed; text scale at startup, by shortcut and across DPI changes, contrast-theme mapping and desktop listener registration across multiple listeners (including recreation after the last closes), Appearance floors set aside under a contrast theme and painted hover refusal in the shared-record dialog, title-bar decoration, tooltips and menu keys, and stepped fields with preview nudging |
+| `layerc_windows_fltk_parity_tests` | FLTK editor window placement in a disposable settings key: the place and maximized state return on the next start, a window started minimized stays minimized and restores to the stored state, and missing, damaged or off-screen data leaves the window alone; the system line that About copies |
+| `layerc_windows_fltk_startup_tests` | FLTK editor startup: the guard name is the logon-session name that earlier releases' Win32 editor uses; two owners contend on a disposable mutex in one process; a fixture lookup restores a minimized window with an injected executable match, and does not wait for one that hangs; a start that finds the guard taken raises that editor, takes over when it closes or crashes, and otherwise reports that none was found; each of those outcomes ends or continues the start, and a smoke start never waits; the real start returns the window to its stored place, even partly off the screen; profile-recovery failure text, product line and window titles |
+| `layerc_windows_fltk_calibration_tests` | FLTK visual calibration with a disposable store and settings key: the FLTK pump runs timeouts and restores the owner window, hiding the owner ends the helper without quitting the editor, an unavailable owner is refused before target resolution or launch, each failure kind has its fixed title and message, and the platform service accepts and reports a result |
+| `layerc_windows_fltk_position_tests` | FLTK Position on window against a fixture edit service: begin, toggle and preview drag with Direct drag off by default, incoming anchors and accepted edits, ending Direct drag on capture loss, Escape or Pick window, and Escape still closing Options and menus. Ending or losing the edit, or switching profiles, cancels an armed Pick window and drops an anchor LayerD had not committed. A preview drag is one undo step. Pick is refused while Direct drag release is unproven, even after the edit ends and time passes, and allowed when release is confirmed |
+| `layerc_windows_fltk_on_window_tests` | On-window edit session over the daemon hub: authenticated begin and shutdown, the latest profile awaited before expiry or refusal, coalesced profiles with throttled anchors and Direct Drag, the target window closing during an edit, and peer events including Direct drag ending without ending the edit |
+| `layerc_windows_fltk_daemon_link_tests` | FLTK daemon hub against a fake LayerD on a private pipe: lazy startup, held connections for status/reload/trace/edit, deadlines, refusal and retry replies, trace subscriptions and edit heartbeats. Direct drag publication covers newly queued enables and matching off replies; an unsent off resets the pipe and stays unproven until a fresh capable handshake. The hub polls pending releases, carries them across session discard, reconnects without launching LayerD or settles on peer exit, and stops heartbeats even when waking the worker for an end fails |
+| `layerc_windows_fltk_trace_relay_tests` | Automation trace relay: one reset per fresh subscription, in-order roots, overflow that keeps the newest roots and reports a gap, packet budgets, reconnect gaps, failure after three attempts, invalid packets, replaced subscriptions, and whether `layerd` may still hold an unsubscribed one |
+| `layerc_windows_fltk_smoke` | `layere --smoke` with an isolated profile directory and settings key: takes the single-instance guard, recovers the store, opens the editor window and its UI Automation tree, then closes |
 
 ### Linux
 
 | Target | Coverage |
 | --- | --- |
 | `layerc_linux_profile_store_tests` | XDG roots, permissions, journaling, fault injection, and recovery |
+| `layerc_linux_visual_assets_tests` | Profile template assets: canonical PNG storage and import, retained references, unsafe destination refusal, atomic batch publication, writer contention, and interrupted-journal recovery |
 | `layerc_linux_profile_pack_tests` | Byte-deterministic bundle export and import roundtrip |
 | `layerc_linux_event_loop_tests` | Monotonic timerfd deadlines, signal shutdown, and zero idle wakeups |
 | `layerc_linux_display_adapters_tests` | Display selection, strict overrides, compositor hints, headless/provider reasons, and no-graphics builds |
+| `layerc_linux_display_types_tests` | Display geometry: DPI-scaled panel paint operations, byte-stable display list JSON, and monitor overlap and fallback |
+| `layerc_linux_session_engine_tests` | Provider-neutral session engine with fixtures: admission, capability demand, input and overlay dispatch, resource release, and automation checkpoint retry after provider loss |
+| `layerc_linux_display_route_tests` | Display route planning with fixture capabilities: provider priorities and fallbacks, degradation reasons, and stable provider names |
+| `layerc_linux_display_route_binding_tests` | Display route execution with fake providers: session admission, matching input, overlay and capture dispatch, XI2 fallback after evdev failure, and rebinding as window reports change |
 | `layerc_linux_display_x11_tests` | X11 orchestration/status compatibility and an idle blocking event loop (CTest label `x11`) |
 | `layerc_linux_wayland_connection_tests` | Optional Wayland transport: private failed/timeout sockets, bounded startup, descriptor cleanup |
 | `layerc_linux_wayland_registry_tests` | Optional test-only Wayland server: registry/removal, connection loss, and compositor selection |
@@ -328,22 +394,38 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_linux_wayland_keymap_tests` | Optional test-only Wayland server: seat keyboard keymap delivery, format/size bounds, capability loss, and seat removal |
 | `layerc_linux_wayland_paint_tests` | Layer-shell painter without a compositor: display-list operations on exact device pixels at integer buffer scales |
 | `layerc_linux_wayland_native_tests` | Wayland lane under headless sway (CTest label `wayland`): outputs, layer-shell panels, foreign toplevels, and the display seam end to end |
+| `layerc_linux_wayland_editor_tests` | Opt-in native Wayland editor under headless sway without XWayland (CTest label `wayland-editor`): accessibility geometry, popup menus and submenu placement, and visible reasons for X11-only services |
 | `layerc_linux_evdev_input_tests` | Passive evdev source over FIFO-backed synthetic devices: classification, read-only opens, key/button/wheel/hat mapping, `SYN_DROPPED` resync, and hotplug (CTest label `evdev`) |
 | `layerc_linux_evdev_keymap_tests`, `layerc_linux_evdev_us_keymap_tests` | evdev keycode translation with xkbcommon and with the built-in US table |
 | `layerc_linux_evdev_daemon_tests` | Opted-in evdev route in the daemon: no opens without the opt-in, demand-driven open/close on the event loop, cooldown triggers, hotplug registrations, and permission/missing-class reasons |
 | `layerc_linux_evdev_boundary` | Lexical check that evdev sources never grab, write, or open a device for writing |
 | `layerc_linux_control_channel_tests` | Unix-socket framing, peer UID, stale sockets, and `layerctl` commands |
 | `layerc_linux_control_ownership_tests` | Bind-failure cleanup, descriptor reuse, and preserved startup error (test-only linker fault simulation) |
+| `layerc_linux_live_draft_tests` | Live profile drafts: request and reply validation, in-memory replacement, revision and owner checks, monotonic renewal and expiry, and control dispatch |
+| `layerc_linux_lease_worker_tests` | Editor lease worker: submission wakeups, monotonic deadlines, stopping an idle worker and refusing further work, and bounded client identifiers |
 | `layerc_linux_editor_daemon_link_tests` | Editor status/reload: offline vs inspection faults, queue deadlines, live-socket preservation, refused and lost acknowledgements |
-| `layerc_linux_editor_model_tests` | Production editor session: validated profile edits and durable save/roundtrip with retained cooldown/panel/binding fields, selection identity across a rescan, atomically refused invalid candidates, honest offline reload, and appearance (preset contrast floors, status glyph classification, outlines, desktop text scaling and XSETTINGS parsing)/task/placement helpers |
+| `layerc_linux_editor_atspi_mapping_tests` | Display-free (CTest label `editor`) AT-SPI mapping of the editor accessibility model: role codes and names, refined text-field roles, state bits and state-event names, exposed interfaces, UTF-8/character offset translation and reading-unit boundaries |
+| `layerc_linux_atspi_adaptor_tests` | The editor's own sd-bus AT-SPI bridge on a private bus with fake `org.a11y.Bus`/registry services (CTest label `editor`): idle until a consumer listens, one embedded application, tree reads, protocol events and throttling, actions, values, selection, component geometry, character-offset text and edits through the field's own path, `NO_AT_BRIDGE`, and reported/recovered missing launcher, failed bus, refused embed and lost bus |
+| `layerc_linux_editor_platform_tests` | Editor platform services: stable process identity, folder launcher arguments and exit status, an idle missing launcher, and a visible calibration-unavailable fault |
+| `layerc_linux_editor_model_tests` | Production editor session: validated profile edits and durable save/roundtrip with retained cooldown/panel/binding fields, selection identity across a rescan, atomically refused invalid candidates, honest offline reload, and appearance (preset and override contrast floors with the shared refusal wording, status glyph classification, outlines, desktop text scaling and XSETTINGS parsing)/task/placement helpers, kit metric scaling and change notifications |
 | `layerc_linux_editor_session_tests` | Toolkit-free editor session: drafts and history, mutation candidates with preserved data, save/delete failures, enablement, reviewed import/export and import races, and field parsing |
-| `layerc_linux_editor_widget_tests` | FLTK editor under an X display (CTest label `editor`): drafts and history, cooldown/binding/panel forms, dirty prompts, binding capture, menus, measured shortcuts, small-window layout, AT-SPI semantics, and offscreen focus/tab/glyph painting |
+| `layerc_linux_editor_widget_tests` | FLTK editor under an X display (CTest label `editor`): drafts and history, cooldown/binding/panel forms, dirty prompts, binding capture, menus, measured shortcuts, Appearance's contrast refusal, small-window layout, kit control heights and overlap checks, Options form refits and side-label accessibility, AT-SPI semantics, offscreen focus/tab/glyph painting, kit control painters and pointer states (including keyboard presses), check box and radio geometry and states, color button swatches, name agreement and dialog fit, disabled ink, painted hover contrast and its shared modal probe, direct file-chooser routing, and monotonic timer faults: refused wakes, out-of-range descriptors, idle retries, status reporting and teardown; new cooldowns and copies with an unused key, stepped Max charges, untouched new profiles left without a prompt, profile check boxes, preview drags with one undo step and a minimum grab area, profile deletes and the main window minimum width |
+| `layerc_linux_editor_autosave_tests` | FLTK autosave under an X display (CTest label `editor`): debounced edits, undo and redo, offline save, first explicit save for new drafts, recovery from invalid fields and write failures, upgrade consent, modal suspension, and flush on close |
 | `layerc_linux_x11_tests` | X11 probes, EWMH tracking, and game matching |
 | `layerc_linux_x11_registry_tests` | Display-free session admission, automation health, checkpoint retry, and bounded status diagnostics |
 | `layerc_linux_x11_input_tests` | XI2 normalization, hotplug, mouse/wheel mapping, and session replay |
 | `layerc_linux_x11_overlay_tests` | Shape click-through, panel geometry, monitor scaling, and painted output |
 | `layerc_linux_x11_capture_tests` | Composite/Damage capture, bounded fallback, resources, faults, and `layercal` output |
 | `layerc_linux_x11_visual_tests` | Visual demand/session integration and transition behavior |
+| `layerc_linux_bus_model_tests` | Display- and bus-free KWin/GNOME window report and GNOME overlay frame schema and bounds parsing |
+| `layerc_linux_native_visual_tests` | Display- and bus-free native visual capture seam with a fake portal factory |
+| `layerc_linux_dbus_service_tests` | Private session bus (`dbus` label): `Shell1` name ownership and conflict, `ReportWindows` sender authentication, and KWin 6 / 5.27 script load, run and unload |
+| `layerc_linux_gnome_bridge_tests` | Private session bus (`dbus` label): GNOME overlay bridge owner verification, bounded frame replacement, and bounds recovery |
+| `layerc_linux_portal_screencast_tests` | Private session bus (`dbus` label): ScreenCast portal request sequence, restore-token persistence, denial, spoofed responses, owner loss, and cancellation of pending calls |
+| `layerc_linux_bus_providers_tests` | Private session bus (`dbus` label): daemon bus-provider precedence, integration, and idle quiescence (including PipeWire when built) |
+| `layerc_linux_pipewire_capture_tests` | Optional PipeWire suite (`dbus` label): private remote stream lifecycle, file-descriptor and thread counts, partially visible window sampling, and version/config faults |
+| `layerc_linux_kwin_script_tests` | GJS fixture (`gjs` label): embedded KWin 6 / 5.27 window-reporting script behavior |
+| `layerc_linux_gnome_extension_report_tests`, `layerc_linux_gnome_extension_overlay_tests`, `layerc_linux_gnome_extension_network_tests`, `layerc_linux_gnome_extension_shell_tests`, `layerc_linux_gnome_extension_install_tests` | GJS fixtures (`gjs` label): GNOME Shell extension report coalescing and bounds, overlay frame reconciliation and authorization, lexical no-network boundary, unmodified `extension.js` glue on a private bus, and disposable-prefix datadir install |
 
 ## CI and releases
 
@@ -442,7 +524,16 @@ as the ordered projection of known cooldown-kind items, not a second list to
 render. Unknown item kinds are preserved for round trips, skipped by rendering,
 and reported in diagnostics rather than deleted or guessed.
 
-Each known item has a stable `id`, a `kind`, and an optional `label`:
+Each known item has a stable `id`, a `kind`, an optional `label`, and an
+optional `color` (`"#RRGGBB"`) that replaces the panel's bar fill for that
+item; an automation color override still wins. Only a valid `"#RRGGBB"`
+string sets the color. Every other JSON value, including `null` and malformed
+strings, is preserved unchanged as an extension through edits and saves.
+
+Earlier schema-5 JSON readers such as v2.7.0 preserve even valid item colors
+as extensions. To transfer a schema-5 profile to a build whose pack importer
+only accepts profiles through schema 4, use validated JSON instead. That
+importer rejects even its own schema-5 `.layercprofile` exports.
 
 | Kind | Source and options |
 | --- | --- |
@@ -472,11 +563,11 @@ timers and variables are authored in the Automation editor. Missing sources or
 wrong variable types display an unavailable row instead of a fabricated zero.
 A declared automation timer that is not running is an ordinary stopped row;
 an undeclared or removed timer ID is unavailable and reports a shared overlay
-item diagnostic in both daemons and both editors. Declared variable defaults
+item diagnostic in both daemons and the editor. Declared variable defaults
 can be presented without starting automation.
 Typed profiles allow at most 64 panels and 1–32 items per typed panel.
 
-Both editors provide an ordered item list with add, edit, reorder, and remove,
+The editor provides an ordered item list with add, edit, reorder, and remove,
 a cooldown active-duration control, and an automation-timer preset. Preview and
 simulation use the same core presentation as the daemon. Native overlays,
 Wayland/GNOME frames, and Game Bar consume resolved values and flash phases;
@@ -507,7 +598,10 @@ interactive cleanup command.
 Each document has a narrow owner; open the one that matches the task instead of
 treating the list as a required reading stack.
 
+- [`docs/Architecture.md`](docs/Architecture.md) — whole-system map of processes, CMake libraries, daemon data flow, Linux display seam, storage, and delivery.
+- [`docs/DesignSystem.md`](docs/DesignSystem.md) — binding LayerE editor design system, tokens, geometry, components, and verification rules.
 - [`docs/Linux.md`](docs/Linux.md) — Linux support, commands, packaging, permissions, and evidence.
+- [`docs/Wayland.md`](docs/Wayland.md) — V2.7 Wayland preview architecture, provider contracts, and compositor evidence gaps.
 - [`docs/DesktopEvidence.md`](docs/DesktopEvidence.md) — submitting desktop and hardware test evidence to pull requests.
 - [`docs/GameBarCompanion.md`](docs/GameBarCompanion.md) — Game Bar architecture and invariants.
 - [`docs/GameBarCompanion.audit.md`](docs/GameBarCompanion.audit.md) — V2.4 release-evidence record.

@@ -8,56 +8,58 @@ macro(layerc_editor_unavailable reason)
     message(STATUS "Linux LayerE not built: ${reason}")
     return()
 endmacro()
+option(LAYERC_EDITOR_X11_ONLY
+    "Build the Linux editor against an X11-only FLTK (source builds without Wayland development files; never for release lanes)" OFF)
+if(LAYERC_EDITOR_X11_ONLY)
+    message(STATUS "Linux LayerE: X11-only toolkit by request (system FLTK may also support Wayland)")
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/LinuxEditorToolkit.cmake")
 set(LAYERC_EDITOR_SYSROOT "" CACHE PATH
     "Optional extracted dependency root for Linux editor development")
+# Native packages link the distribution's FLTK 1.4 (tools/linux_package_check.py
+# requires its runtime). A source build on a distribution without FLTK 1.4
+# (Ubuntu 24.04 ships 1.3) builds the pinned third_party/fltk instead.
+option(LAYERC_FLTK_FALLBACK
+    "Build the pinned third_party/fltk when the system lacks FLTK 1.4" ON)
 find_program(LAYERC_FLTK_CONFIG
     NAMES "${CMAKE_LIBRARY_ARCHITECTURE}-fltk-config" fltk-config)
+set(layerc_fltk_problem "")
 if(NOT LAYERC_FLTK_CONFIG)
-    layerc_editor_unavailable("FLTK 1.4 development files unavailable")
-endif()
-execute_process(COMMAND "${LAYERC_FLTK_CONFIG}" --version
-    OUTPUT_VARIABLE LAYERC_FLTK_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE
-    RESULT_VARIABLE layerc_fltk_result)
-if(NOT layerc_fltk_result EQUAL 0)
-    layerc_editor_unavailable("${LAYERC_FLTK_CONFIG} --version failed")
-endif()
-if(LAYERC_FLTK_VERSION VERSION_LESS 1.4)
-    layerc_editor_unavailable("FLTK 1.4 or later required")
-endif()
-# Screen-reader access is part of the editor, not an optional extra. ATK and
-# its AT-SPI adaptor before 2.62 crash during cleanup (at-spi2-core c4ddb104,
-# 8db3f580), so older development files leave LayerE unbuilt like FLTK does.
-find_package(PkgConfig QUIET)
-if(PkgConfig_FOUND)
-    set(layerc_pkg_config_path "$ENV{PKG_CONFIG_PATH}")
-    if(LAYERC_EDITOR_SYSROOT)
-        # The version gate must see the sysroot's packages, not the host's.
-        set(layerc_sysroot_lib "${LAYERC_EDITOR_SYSROOT}/usr/lib")
-        set(ENV{PKG_CONFIG_PATH} "${layerc_sysroot_lib}/${CMAKE_LIBRARY_ARCHITECTURE}/pkgconfig:${layerc_sysroot_lib}/pkgconfig:${LAYERC_EDITOR_SYSROOT}/usr/share/pkgconfig:${layerc_pkg_config_path}")
+    set(layerc_fltk_problem "FLTK 1.4 development files unavailable")
+else()
+    execute_process(COMMAND "${LAYERC_FLTK_CONFIG}" --version
+        OUTPUT_VARIABLE LAYERC_FLTK_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE layerc_fltk_result)
+    if(NOT layerc_fltk_result STREQUAL "0")
+        set(layerc_fltk_problem "${LAYERC_FLTK_CONFIG} --version failed")
+    elseif(LAYERC_FLTK_VERSION VERSION_LESS 1.4)
+        set(layerc_fltk_problem "FLTK 1.4 or later required")
     endif()
-    # FindPkgConfig caches a passed check; re-run it when the root changes.
-    if(NOT "${LAYERC_EDITOR_SYSROOT}" STREQUAL "${LAYERC_ATK_CHECKED_ROOT}")
-        unset(__pkg_config_checked_LAYERC_ATK CACHE)
-        set(LAYERC_ATK_CHECKED_ROOT "${LAYERC_EDITOR_SYSROOT}" CACHE INTERNAL "")
+endif()
+# Screen-reader access is part of the editor, not an optional extra.
+# The editor's own AT-SPI bridge speaks D-Bus directly, so it needs the sd-bus
+# lane the Wayland modules already probe. A build without it would ship the
+# editor without its accessibility connection, so it is unavailable.
+if(NOT LAYERC_HAVE_SDBUS)
+    layerc_editor_unavailable("sd-bus development files unavailable for the AT-SPI bridge")
+endif()
+set(LAYERC_FLTK_CXXFLAGS "")
+set(LAYERC_FLTK_LDFLAGS "")
+if(NOT layerc_fltk_problem)
+    execute_process(COMMAND "${LAYERC_FLTK_CONFIG}" --cxxflags
+        OUTPUT_VARIABLE LAYERC_FLTK_CXXFLAGS OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE layerc_fltk_cxx_result)
+    execute_process(COMMAND "${LAYERC_FLTK_CONFIG}" --ldflags
+        OUTPUT_VARIABLE LAYERC_FLTK_LDFLAGS OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE layerc_fltk_ld_result)
+    if(NOT layerc_fltk_cxx_result STREQUAL "0" OR NOT layerc_fltk_ld_result STREQUAL "0")
+        set(layerc_fltk_problem "${LAYERC_FLTK_CONFIG} did not report its build flags")
+    else()
+        separate_arguments(LAYERC_FLTK_CXXFLAGS UNIX_COMMAND "${LAYERC_FLTK_CXXFLAGS}")
+        separate_arguments(LAYERC_FLTK_LDFLAGS UNIX_COMMAND "${LAYERC_FLTK_LDFLAGS}")
     endif()
-    pkg_check_modules(LAYERC_ATK QUIET "atk>=2.62" "atk-bridge-2.0>=2.62" "atspi-2>=2.62")
-    set(ENV{PKG_CONFIG_PATH} "${layerc_pkg_config_path}")
 endif()
-if(NOT LAYERC_ATK_FOUND)
-    layerc_editor_unavailable("ATK/AT-SPI 2.62 or later development files unavailable")
-endif()
-execute_process(COMMAND "${LAYERC_FLTK_CONFIG}" --cxxflags
-    OUTPUT_VARIABLE LAYERC_FLTK_CXXFLAGS OUTPUT_STRIP_TRAILING_WHITESPACE
-    RESULT_VARIABLE layerc_fltk_cxx_result)
-execute_process(COMMAND "${LAYERC_FLTK_CONFIG}" --ldflags
-    OUTPUT_VARIABLE LAYERC_FLTK_LDFLAGS OUTPUT_STRIP_TRAILING_WHITESPACE
-    RESULT_VARIABLE layerc_fltk_ld_result)
-if(NOT layerc_fltk_cxx_result EQUAL 0 OR NOT layerc_fltk_ld_result EQUAL 0)
-    layerc_editor_unavailable("${LAYERC_FLTK_CONFIG} did not report its build flags")
-endif()
-separate_arguments(LAYERC_FLTK_CXXFLAGS UNIX_COMMAND "${LAYERC_FLTK_CXXFLAGS}")
-separate_arguments(LAYERC_FLTK_LDFLAGS UNIX_COMMAND "${LAYERC_FLTK_LDFLAGS}")
-if(LAYERC_EDITOR_SYSROOT)
+if(LAYERC_EDITOR_SYSROOT AND NOT layerc_fltk_problem)
     foreach(list_name LAYERC_FLTK_CXXFLAGS LAYERC_FLTK_LDFLAGS)
         set(relocated)
         foreach(flag IN LISTS ${list_name})
@@ -76,83 +78,100 @@ if(LAYERC_EDITOR_SYSROOT)
     list(PREPEND LAYERC_FLTK_LDFLAGS
         "-L${LAYERC_EDITOR_SYSROOT}/usr/lib/${CMAKE_LIBRARY_ARCHITECTURE}")
 endif()
-# GLib/ATK headers are system headers: project warnings must not apply.
-set(LAYERC_ATK_INCLUDES)
-foreach(dir IN LISTS LAYERC_ATK_INCLUDE_DIRS)
-    # A compiler default root (the Flatpak SDK's pkg-config reports
-    # /usr/include) must not be re-added: it would break #include_next.
-    cmake_path(NORMAL_PATH dir OUTPUT_VARIABLE layerc_atk_dir)
-    string(REGEX REPLACE "(.)/$" "\\1" layerc_atk_dir "${layerc_atk_dir}")
-    if(layerc_atk_dir IN_LIST CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES OR
-       "${LAYERC_EDITOR_SYSROOT}${layerc_atk_dir}" IN_LIST
-       CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES)
-        continue()
-    endif()
-    if(LAYERC_EDITOR_SYSROOT AND EXISTS "${LAYERC_EDITOR_SYSROOT}${dir}")
-        list(APPEND LAYERC_ATK_INCLUDES -isystem "${LAYERC_EDITOR_SYSROOT}${dir}")
-    elseif(EXISTS "${dir}")
-        # A sysroot may supply only ATK/AT-SPI; GLib then comes from the host.
-        list(APPEND LAYERC_ATK_INCLUDES -isystem "${dir}")
-    endif()
-endforeach()
-if(LAYERC_EDITOR_SYSROOT)
-    # The sysroot's own libraries resolve through its -L directory above.
-    set(LAYERC_ATK_LINK atk-bridge-2.0 atk-1.0 atspi gobject-2.0 glib-2.0)
-else()
-    # Full paths from the version-checked packages, including prefix installs.
-    set(LAYERC_ATK_LINK ${LAYERC_ATK_LINK_LIBRARIES})
+if(NOT layerc_fltk_problem)
+    layerc_system_fltk_capabilities()
 endif()
+if(layerc_fltk_problem)
+    if(NOT LAYERC_FLTK_FALLBACK)
+        layerc_editor_unavailable("${layerc_fltk_problem}")
+    endif()
+    layerc_fltk_missing_dependencies(missing)
+    if(missing)
+        layerc_editor_unavailable("${layerc_fltk_problem}; bundled FLTK missing: ${missing}")
+    endif()
+    message(STATUS "Linux LayerE uses the bundled FLTK 1.4.5: ${layerc_fltk_problem}")
+    set(LAYERC_FLTK_BUNDLED ON)
+    include("${CMAKE_CURRENT_LIST_DIR}/LayerCFLTKVendor.cmake")
+    set(LAYERC_FLTK_CXXFLAGS "")
+    set(LAYERC_FLTK_LDFLAGS layerc_fltk_vendor)
+    set(layerc_fltk_provider bundled)
+    set(layerc_fltk_config "${PROJECT_BINARY_DIR}/third_party/fltk/fltk-config")
+    set(LAYERC_FLTK_VERSION 1.4.5)
+else()
+    set(layerc_fltk_provider system)
+    set(layerc_fltk_config "${LAYERC_FLTK_CONFIG}")
+    set(layerc_fltk_system_libdecor n/a) # not a public FLTK feature macro
+endif()
+if(LAYERC_EDITOR_X11_ONLY)
+    set(layerc_x11_only 1)
+else()
+    set(layerc_x11_only 0)
+endif()
+file(WRITE "${CMAKE_BINARY_DIR}/linux-editor-toolkit.txt"
+    "provider=${layerc_fltk_provider}\nfltk-config=${layerc_fltk_config}\nversion=${LAYERC_FLTK_VERSION}\n"
+    "x11=${layerc_fltk_x11}\nwayland=${layerc_fltk_wayland}\ncairo=${layerc_fltk_cairo}\n"
+    "system_libdecor=${layerc_fltk_system_libdecor}\nx11_only_requested=${layerc_x11_only}\n")
+# The toolkit-side accessibility layer, shared with the Windows UIA adaptor;
+# it links neither the editor frontend nor its platform services.
+add_library(layerc_editor_fltk_a11y STATIC
+    ${LAYERC_EDITOR_FLTK_A11Y_SOURCES}
+    src/editor/fltk/steady_timeout.cpp
+    src/editor/fltk/platform/linux/steady_wake.cpp
+    src/editor/fltk/platform/linux/window_origin.cpp)
+if(LAYERC_EDITOR_SYSROOT AND NOT LAYERC_FLTK_BUNDLED)
+    target_include_directories(layerc_editor_fltk_a11y SYSTEM PUBLIC
+        "${LAYERC_EDITOR_SYSROOT}/usr/include")
+endif()
+target_compile_options(layerc_editor_fltk_a11y PUBLIC ${LAYERC_FLTK_CXXFLAGS})
+# FLTK's headers alone don't prove its library links, and a hybrid FLTK must
+# not reopen the backend an X11-only build opted out of.
+if(layerc_fltk_wayland AND NOT LAYERC_EDITOR_X11_ONLY)
+    target_compile_definitions(layerc_editor_fltk_a11y PUBLIC LAYERC_EDITOR_NATIVE_WAYLAND=1)
+endif()
+target_link_libraries(layerc_editor_fltk_a11y PUBLIC
+    layerc_editor_accessibility layerc_x11 ${LAYERC_FLTK_LDFLAGS})
+layerc_enable_warnings(layerc_editor_fltk_a11y)
 # The GUI-only library gives widget tests the real frontend without linking
 # any toolkit into shared core, the daemon, or CLI tools.
 add_library(layerc_editor_fltk STATIC
-    src/editor/linux/editor_accessibility.cpp
-    src/editor/linux/accessibility_semantics.cpp
-    src/editor/linux/accessibility_tree.cpp
-    src/editor/linux/editor_app.cpp
-    src/editor/linux/editor_style.cpp
-    src/editor/linux/editor_scroll.cpp
-    src/editor/linux/editor_popup.cpp
-    src/editor/linux/editor_color_chooser.cpp
-    src/editor/linux/editor_autosave.cpp
-    src/editor/linux/diagnostics_window.cpp
-    src/editor/linux/appearance_window.cpp
-    src/editor/linux/editor_tools.cpp
-    src/editor/linux/editor_placement.cpp
-    src/editor/linux/tasks_window.cpp
-    src/editor/linux/automation_editor.cpp
-    src/editor/linux/visual_editor.cpp
-    src/editor/linux/calibration_window.cpp
-    src/editor/linux/calibration_preview.cpp
-    src/editor/linux/editor_forms.cpp
-    src/editor/linux/editor_geometry.cpp
-    src/editor/linux/editor_import.cpp
-    src/editor/linux/cooldown_groups_window.cpp
-    src/editor/linux/export_selection_window.cpp
-    src/editor/linux/editor_commands.cpp
-    src/editor/linux/editor_pages.cpp
-    src/editor/linux/panel_item_dialog.cpp
-    src/editor/linux/panel_items_controls.cpp
-    src/editor/linux/editor_menus.cpp
-    src/editor/linux/editor_preview.cpp
-    src/editor/linux/binding_capture.cpp)
+    src/editor/fltk/a11y/atspi/adaptor.cpp
+    src/editor/fltk/a11y/atspi/events.cpp
+    src/editor/fltk/a11y/atspi/loop_bus.cpp
+    src/editor/fltk/a11y/atspi/mapping.cpp
+    src/editor/fltk/a11y/atspi/objects.cpp
+    src/editor/fltk/a11y/atspi/objects_accessible.cpp
+    src/editor/fltk/a11y/atspi/objects_action_value.cpp
+    src/editor/fltk/a11y/atspi/objects_component.cpp
+    src/editor/fltk/a11y/atspi/objects_editable.cpp
+    src/editor/fltk/a11y/atspi/objects_selection.cpp
+    src/editor/fltk/a11y/atspi/objects_services.cpp
+    src/editor/fltk/a11y/atspi/objects_text.cpp
+    src/editor/fltk/a11y/atspi/status.cpp
+    ${LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES}
+    src/editor/fltk/editor_accessibility.cpp
+    src/editor/fltk/platform/linux/tasks.cpp
+    src/editor/fltk/platform/linux/binding_events.cpp
+    src/editor/fltk/platform/linux/hid_binding_capture.cpp
+    src/editor/fltk/calibration_window.cpp
+    src/editor/fltk/calibration_preview.cpp
+    src/editor/fltk/platform/linux/calibration_source.cpp
+    src/editor/fltk/platform/linux/calibration_service.cpp
+    src/editor/fltk/platform/linux/desktop_font.cpp
+    src/editor/fltk/platform/linux/live_draft_watch.cpp
+    src/editor/fltk/platform/linux/on_window_edit.cpp
+    src/editor/fltk/platform/linux/overlay_preview.cpp)
 target_include_directories(layerc_editor_fltk PRIVATE src/platform/linux)
-if(LAYERC_EDITOR_SYSROOT)
+if(LAYERC_EDITOR_SYSROOT AND NOT LAYERC_FLTK_BUNDLED)
     # fltk-config omits /usr/include when it is the compiler's default root.
     target_include_directories(layerc_editor_fltk SYSTEM PUBLIC
         "${LAYERC_EDITOR_SYSROOT}/usr/include")
 endif()
 target_compile_options(layerc_editor_fltk PUBLIC ${LAYERC_FLTK_CXXFLAGS})
-# Only the adapter sees the GLib/ATK headers; it links only what it calls,
-# and the loader resolves their own dependencies such as D-Bus.
-set_source_files_properties(
-    src/editor/linux/editor_accessibility.cpp
-    src/editor/linux/accessibility_semantics.cpp
-    src/editor/linux/accessibility_tree.cpp PROPERTIES
-    COMPILE_OPTIONS "${LAYERC_ATK_INCLUDES};${LAYERC_ATK_CFLAGS_OTHER}")
 target_link_libraries(layerc_editor_fltk PUBLIC
-    layerc_editor_linux layerc_x11 ${LAYERC_FLTK_LDFLAGS} ${LAYERC_ATK_LINK})
+    layerc_editor_linux layerc_editor_fltk_a11y layerc_editor_accessibility layerc_x11
+    PkgConfig::LAYERC_SDBUS ${LAYERC_FLTK_LDFLAGS})
 layerc_enable_warnings(layerc_editor_fltk)
-add_executable(layere src/editor/linux/main.cpp)
+add_executable(layere src/editor/fltk/main.cpp)
 target_link_libraries(layere PRIVATE layerc_editor_fltk)
 layerc_enable_warnings(layere)
 

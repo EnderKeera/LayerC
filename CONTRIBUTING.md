@@ -8,9 +8,10 @@ owns each decision and describes the CI and release gates.
 | Change | Read |
 | --- | --- |
 | Setup, programs, supported surfaces, profile format, test targets | [`README.md`](README.md) |
-| Architecture, invariants, code conventions | [Project boundaries](#project-boundaries) |
+| Architecture, invariants, code conventions | [Project boundaries](#project-boundaries); system map in [`docs/Architecture.md`](docs/Architecture.md) |
 | Editor UI on either platform (binding design rules) | [`docs/DesignSystem.md`](docs/DesignSystem.md) |
 | Linux adapters, CLI, packaging, or physical evidence | [`docs/Linux.md`](docs/Linux.md) |
+| Wayland preview architecture, providers, and compositor evidence gaps | [`docs/Wayland.md`](docs/Wayland.md) |
 | Desktop/hardware evidence | [`docs/DesktopEvidence.md`](docs/DesktopEvidence.md) |
 | Game Bar transport, widgets, or MSIX | [`docs/GameBarCompanion.md`](docs/GameBarCompanion.md) |
 | Exact build graph or CI behavior | current `CMakeLists.txt` or affected workflow |
@@ -59,7 +60,10 @@ documentation and tests together.
 ### Product
 
 - Input is passive: never block, modify, or synthesize it. XTest is test-only and
-  must not link into `layerd`.
+  must not link into `layerd`. The only exceptions are the two Windows editor
+  modes named in the README guarantees, Pick window and Direct drag. Keep them
+  user-started and bounded: cancel, capture loss, turning the mode off, or the
+  end of the edit ends them. Do not add another mode that takes input.
 - No injection, hooks, game-memory reads, drivers, administrator elevation, or
   anti-cheat bypass.
 - No telemetry or network access, with two exceptions: the same-package Game
@@ -97,7 +101,8 @@ documentation and tests together.
 - Shared mutable data is mutex-protected with value-copy boundaries. The daemon
   owns one platform event/message loop.
 
-On Windows, overlays stay non-activating and click-through. Visual capture uses
+On Windows, overlays stay non-activating and click-through; only the user's
+Direct drag lets LayerD's visible panels take clicks. Visual capture uses
 WGC with Desktop Duplication fallback and explicit unavailable/fault
 diagnostics. The isolated worker remains authenticated, Job-bounded,
 kill-on-close, and demand-launched. Game Bar-specific limits and authority live
@@ -130,9 +135,10 @@ for exact contracts.
 CI, release, and evidence-comment automation use GitHub-hosted runners:
 `windows-2022` for Windows builds, `ubuntu-24.04` for Linux build and Flatpak
 jobs, and `ubuntu-latest` for workflow lint, publishing, and automation.
-GitHub-hosted jobs normally have a 10-minute timeout. The Windows CI and
-release build jobs allow 30 minutes; `windows-analyze` and `linux-flatpak`
-allow 60 minutes for cold builds, SDK setup, and analysis recovery retries.
+GitHub-hosted jobs normally have a 10-minute timeout. The Windows and Linux CI
+build jobs and the release `build` and `linux-deb` jobs allow 30 minutes;
+`windows-analyze` and `linux-flatpak` allow 60 minutes for cold builds, SDK
+setup, and analysis recovery retries.
 Pull requests, including forks, receive both Windows and Linux CI checks. There
 are no self-hosted runners; desktop/hardware checks arrive as advisory pull
 request evidence.
@@ -142,15 +148,15 @@ and manual dispatch; a newer push to a pull request cancels its older run.
 
 | Job | Gate |
 | --- | --- |
-| `workflow-lint` | `actionlint` over every workflow; design-system checker and planted-violation tests (`tools/check_design_system.py`, `tools/tests/test_design_system.py`) |
-| `windows-msvc` | [`build-package`](.github/actions/build-package/action.yml): `ci` preset (Ninja, sccache, unity), CTest with registration/JUnit policy, `benchmark_v22`, `benchmark_v23`, install, ZIP, artifacts |
+| `workflow-lint` | `actionlint` over every workflow; design-system checker and planted-violation tests (`tools/check_design_system.py`, `tools/tests/test_design_system.py`); editor file-chooser ownership validation (`tools/tests/test_editor_file_chooser.py`) |
+| `windows-msvc` | [`build-package`](.github/actions/build-package/action.yml): `ci` preset (Ninja, sccache, unity), CTest with registration/JUnit policy, `benchmark_v22`, `benchmark_v23`, install, ZIP, its exact program and runtime set and the libraries those files import ([`windows_package_check.py`](tools/windows_package_check.py)), artifacts |
 | `windows-analyze` | Non-unity Release build with MSVC `/analyze` for every LayerC target (compile-time only) |
-| `linux` | [`tools/ci-linux.sh`](tools/ci-linux.sh) in digest-pinned `debian:stable` and `ubuntu:24.04`: headless and required Xvfb suites, installed-binary smoke with private XDG roots, commit-bound evidence. `debian:stable` also requires the `editor` gate, installed-editor smoke and the `.deb` build/install/remove (`--editor required --package required`); `ubuntu:24.04` runs without the editor. Both require `--wayland required`: headless sway, private-bus and GJS fixtures, not physical compositor qualification |
-| `linux-flatpak` | 25.08 manifest (bundled FLTK and AT-SPI 2.62) with required daemon/control/X11 and editor smoke under Xvfb (`--flatpak-only`) |
+| `linux` | [`tools/ci-linux.sh`](tools/ci-linux.sh) in digest-pinned `debian:stable` and `ubuntu:24.04`: headless and required Xvfb suites, installed-binary smoke with private XDG roots, commit-bound evidence. `debian:stable` also requires the `editor` gate, installed-editor smoke and the `.deb` build/install/remove (`--editor required --package required`); `ubuntu:24.04` also requires the `editor` gate and installed-editor smoke with the pinned FLTK 1.4.5 (Ubuntu ships FLTK 1.3), without the `.deb` (`--editor required --package off`). Both record and require a hybrid X11/Wayland FLTK for the X11 editor gate. Separately, both require `--wayland required`: headless sway, private-bus and GJS fixtures, not physical compositor qualification |
+| `linux-flatpak` | 25.08 manifest (hybrid FLTK 1.4.5 with system libdecor) with required daemon/control/X11 and editor smoke under Xvfb (`--flatpak-only`) |
 | `publish-rolling` | `main` pushes only; needs all five jobs above and publishes the `rolling` prerelease |
 
 Every CTest gate (`windows-msvc` and the Linux
-`headless`, `x11`, `editor`, `wayland`, `dbus` and `gjs` stages) is validated by
+`headless`, `x11`, `editor`, `wayland`, `wayland-editor`, `dbus` and `gjs` stages) is validated by
 [`tools/linux_test_report.py`](tools/linux_test_report.py) against the suites
 that [`tools/test-gates.json`](tools/test-gates.json) names for it, not against
 whatever happened to be registered. A gate fails on empty runs, a required
@@ -169,18 +175,24 @@ fixtures; `tools/test-gates.json` is authoritative.
 same setup and `build-package` actions, so benchmark gating cannot drift.
 `main` puts only the Windows x64 ZIP on `rolling`; tags also add the signed
 launcher update feed there
-([Release signing](#release-signing-windows-updates)). A tag publishes a non-prerelease
-release with the Windows ZIP, the Debian 13 `.deb` that its own
+([Release signing](#release-signing-windows-updates)). A final tag publishes a normal
+release and a `-preview.<n>` tag a prerelease that is never marked latest and
+never touches the launcher feed. Both carry the Windows ZIP, the Debian 13 `.deb` that its own
 `debian:stable` gate (`--editor required --package required --wayland
 required`, the same image digest as `ci.yml`) built, installed and removed,
 the `layerc-<version>-x86_64.flatpak` bundle that its required Flatpak smoke
-installed, and `SHA256SUMS`. Its `version` job refuses a tag that differs from
-`project(LayerC VERSION ...)`, from either AppStream `<release>` entry, or from
-the `LayerC <version>` line of
+installed, and `SHA256SUMS`. Its `version` job runs
+[`tools/release_identity.py`](tools/release_identity.py): the tag must be
+`v<version>`, plus `-<prerelease>` when `LAYERC_PRERELEASE` in
+`CMakeLists.txt` is not empty; both AppStream `<release>` entries must name the
+version with type `stable`, or `development` for a preview; and
 [`packaging/release-notes.md`](packaging/release-notes.md), which is the
-release body. Bump the version, both metainfo release entries, the release
-notes and the README/`docs/Linux.md` status text in one change before tagging,
-and tag only a commit whose `ci.yml` run is green.
+release body, must start with `# LayerC <version>[-<prerelease>]`. The ZIP and
+Flatpak names carry the prerelease, and the `.deb` version spells it with `~`
+so that the final release upgrades a preview. Bump the version, prerelease,
+both metainfo release entries, the release notes and the README/`docs/Linux.md`
+status text in one change before tagging, and tag only a commit whose `ci.yml`
+run is green.
 
 [`tools/publish-rolling.sh`](tools/publish-rolling.sh) promotes `rolling` in
 one serialized job (`concurrency: publish-rolling`). It skips a commit older
@@ -300,9 +312,11 @@ into it only while `LAYERC_UPDATE_PUBLIC_KEY` is non-empty. A keyless launcher
 cannot bootstrap a first build, so it is then omitted from the ZIP while the
 launcher and its tests still build unconditionally.
 
-For every `v*.*.*` tag, `release.yml` publishes the update feed that launchers
-read from the release named by `LAYERC_UPDATE_CHANNEL` (`rolling`, embedded as
-`release_tag`):
+For every final `v*.*.*` tag, `release.yml` publishes the update feed that
+launchers read from the release named by `LAYERC_UPDATE_CHANNEL` (`rolling`,
+embedded as `release_tag`). A `-preview.<n>` tag skips `sign-update` and
+`publish-update`: it shares its sequence with the final release of that version,
+which the feed and installed launchers would then refuse.
 
 | Job | Update-feed role |
 | --- | --- |
@@ -311,7 +325,7 @@ read from the release named by `LAYERC_UPDATE_CHANNEL` (`rolling`, embedded as
 | `sign-update` | The only job that reads the secret; builds nothing. Runs `tests/update_release_tests.py` with disposable keys, signs the payload with `tools/prepare_update_release.py`, deletes its temporary key file, and checks the result with the launcher's CNG verifier |
 | `publish-update` | Runs only after the versioned release is published (`concurrency: update-feed`). Refuses a feed whose published sequence is higher, or equal for another commit; uploads only the hash-named assets `rolling` lacks, then replaces `manifest.sig` and `manifest.json` |
 
-Launchers therefore move only between tagged releases, never to an older one,
+Launchers therefore move only between final tagged releases, never to an older one,
 and `main` builds never change the feed: `publish-rolling.sh` replaces only
 `*.zip` and `*.staged` assets. Hash-named assets are never deleted, so a
 release owner who prunes them must keep every one the current manifest names.

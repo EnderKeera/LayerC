@@ -12,7 +12,7 @@ from walkthrough import Failure, Walk  # noqa: E402
 
 
 class SemanticRows(Walk):
-    def __init__(self, visible=(0, 1), target_after_scroll=2):
+    def __init__(self, visible=(0, 1), target_after_scroll: int | None = 2):
         self.visible = set(visible)
         self.target_after_scroll = target_after_scroll
         self.actions = []

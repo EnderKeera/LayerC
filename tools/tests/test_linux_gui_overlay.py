@@ -209,11 +209,9 @@ class IsolationWalk(OverlayWalk):
         assert name == "Profile name" and role == "entry"
         return self.draft_name
 
-    def find(self, *args):
-        return "Profile enabled"
-
-    def click(self, widget, label):
-        assert widget == "Profile enabled"
+    def menu_command(self, menu, name, mnemonic, label):
+        assert (menu, mnemonic) == ("alt+f", "o")
+        assert name == ("Turn off profile" if self.draft_enabled else "Turn on profile")
         self.draft_enabled = not self.draft_enabled
 
     def type_into(self, role, name, value, label):

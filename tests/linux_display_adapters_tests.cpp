@@ -9,6 +9,10 @@
 #include <string_view>
 #include <vector>
 
+#ifdef LAYERC_TEST_WAYLAND_TOPLEVELS
+namespace layerc::test { void toplevel_outputs_apply_on_done(); }
+#endif
+
 namespace {
 using namespace layerc::runtime;
 using layerc::test::expect;
@@ -42,6 +46,12 @@ void compositor_policy() {
          detect_compositor("", false, false, true, true) == DisplayCompositor::wlroots &&
          detect_compositor("", false, false, true, false) == DisplayCompositor::unknown,
          "owners, desktop hints and paired wlroots globals select the compositor");
+  expect(detect_compositor("KDE", false, true, false, false) == DisplayCompositor::gnome &&
+         detect_compositor("GNOME", true, false, false, false) == DisplayCompositor::kwin,
+         "a sole compositor owner overrides a conflicting desktop hint");
+  expect(detect_compositor("GNOME", true, true, false, false) == DisplayCompositor::gnome &&
+         detect_compositor("", true, true, false, false) == DisplayCompositor::kwin,
+         "two owners use the desktop hint, defaulting to KWin");
 }
 void headless_and_invalid_overrides() {
   const layerc::test::ScopedEnvironment no_x("DISPLAY", std::nullopt);
@@ -144,8 +154,15 @@ void headless_input_rows() {
 }
 } // namespace
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(selection_policy),
-                 LAYERC_TEST_CASE(compositor_policy),
-                 LAYERC_TEST_CASE(headless_and_invalid_overrides),
-                 LAYERC_TEST_CASE(input_selection_policy),
-                 LAYERC_TEST_CASE(headless_input_rows))
+int main() {
+  return layerc::test::run({
+      LAYERC_TEST_CASE(selection_policy),
+      LAYERC_TEST_CASE(compositor_policy),
+      LAYERC_TEST_CASE(headless_and_invalid_overrides),
+      LAYERC_TEST_CASE(input_selection_policy),
+      LAYERC_TEST_CASE(headless_input_rows),
+#ifdef LAYERC_TEST_WAYLAND_TOPLEVELS
+      LAYERC_TEST_CASE(layerc::test::toplevel_outputs_apply_on_done),
+#endif
+  });
+}

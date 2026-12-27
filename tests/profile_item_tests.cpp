@@ -141,6 +141,100 @@ bool serializer_throws(const GameProfile &profile) {
   }
   return false;
 }
+Object root_with(Object item) {
+  auto root = root_object(base_profile(profile_schema_version));
+  set_items(root, Array{item_value(std::move(item))});
+  return root;
+}
+void test_profile_item_color_compatibility() {
+  // Compatibility: a malformed color string on a known kind is not a
+  // typed color and not an error — it is preserved unchanged in
+  // extra_fields across parse, edit, serialize and reparse.
+  for (const auto *bad : {"60B0FF", "#60B0F", "#GGGGGG", ""}) {
+    auto colored = cooldown_item("colored");
+    put(colored, "color", Value(std::string(bad)));
+    const auto first = parse_root(root_with(std::move(colored)));
+    const auto *first_profile = std::get_if<GameProfile>(&first);
+    expect(first_profile &&
+               !first_profile->panels.front().items->front().color.has_value() &&
+               first_profile->panels.front().items->front().extra_fields.contains("color") &&
+               first_profile->panels.front().items->front().extra_fields.at("color") ==
+                   Value(std::string(bad)),
+           "a malformed item color string is preserved as an extension, not rejected");
+    if (!expect(first_profile != nullptr, "malformed color fixture parses for round-trip"))
+      continue;
+    auto edited = *first_profile;
+    edited.panels.front().items->front().label = "edited";
+    const auto second = parse_profile_json(serialize_profile_json(edited));
+    const auto *second_profile = std::get_if<GameProfile>(&second);
+    expect(second_profile &&
+               !second_profile->panels.front().items->front().color.has_value() &&
+               second_profile->panels.front().items->front().extra_fields.at("color") ==
+                   Value(std::string(bad)) &&
+               second_profile->panels.front().items->front().label == "edited",
+           "a malformed item color survives edit, serialize and reparse unchanged");
+  }
+  {
+    auto numeric_color = indicator_item("lit");
+    put(numeric_color, "color", Value(std::int64_t{0x60B0FF}));
+    const auto parsed = parse_root(root_with(std::move(numeric_color)));
+    const auto *profile = std::get_if<GameProfile>(&parsed);
+    expect(profile &&
+               !profile->panels.front().items->front().color.has_value() &&
+               profile->panels.front().items->front().extra_fields.at("color") ==
+                   Value(std::int64_t{0x60B0FF}),
+           "a numeric item color is preserved as an extension, not rejected");
+    if (expect(profile != nullptr, "numeric color fixture parses for round-trip")) {
+      auto edited = *profile;
+      edited.panels.front().items->front().label = "edited";
+      const auto reparsed = parse_profile_json(serialize_profile_json(edited));
+      const auto *reparsed_profile = std::get_if<GameProfile>(&reparsed);
+      expect(reparsed_profile &&
+                 !reparsed_profile->panels.front().items->front().color.has_value() &&
+                 reparsed_profile->panels.front().items->front().extra_fields.at("color") ==
+                     Value(std::int64_t{0x60B0FF}) &&
+                 reparsed_profile->panels.front().items->front().label == "edited",
+             "a numeric item color survives edit, serialize and reparse unchanged");
+    }
+  }
+  // Object, array, boolean and null colors preserve exactly the same way.
+  for (const auto &odd : {Value(Object{{"r", Value(std::int64_t{1})}}),
+                          Value(Array{Value(std::int64_t{1}), Value(true)}),
+                          Value(true), Value(nullptr)}) {
+    auto item = counter_item("odd");
+    put(item, "color", odd);
+    const auto first = parse_root(root_with(std::move(item)));
+    const auto *first_profile = std::get_if<GameProfile>(&first);
+    if (!expect(first_profile &&
+                    !first_profile->panels.front().items->front().color.has_value() &&
+                    first_profile->panels.front().items->front().extra_fields.at("color") == odd,
+                "a non-string item color is preserved as an extension"))
+      continue;
+    const auto second = parse_profile_json(serialize_profile_json(*first_profile));
+    const auto *second_profile = std::get_if<GameProfile>(&second);
+    expect(second_profile &&
+               second_profile->panels.front().items->front().extra_fields.at("color") == odd,
+           "a non-string item color survives serialize and reparse unchanged");
+  }
+  auto colored_timer = timer_item("colored-timer", "automation", "timerId", "t");
+  put(colored_timer, "color", Value(std::string("#112233")));
+  const auto colored_result = parse_root(root_with(std::move(colored_timer)));
+  const auto *colored_profile = std::get_if<GameProfile>(&colored_result);
+  expect(colored_profile &&
+             colored_profile->panels.front().items->front().color == 0x112233U &&
+             colored_profile->panels.front().items->front().extra_fields.empty(),
+         "every item kind accepts a color, parsed as a typed field");
+  {
+    auto lower = cooldown_item("lower");
+    put(lower, "color", Value(std::string("#a1b2c3")));
+    const auto lower_result = parse_root(root_with(std::move(lower)));
+    const auto *lower_profile = std::get_if<GameProfile>(&lower_result);
+    expect(lower_profile &&
+               lower_profile->panels.front().items->front().color == 0xA1B2C3U &&
+               lower_profile->panels.front().items->front().extra_fields.empty(),
+           "a lowercase #RRGGBB item color parses as the typed field");
+  }
+}
 
 } // namespace
 
@@ -162,6 +256,7 @@ void test_profile_items_round_trip() {
   Object counter = counter_item("stacks", "stackCount");
   put(counter, "max", Value(std::int64_t{5}));
   put(counter, "display", Value(std::string("pips")));
+  put(counter, "color", Value(std::string("#60B0FF")));
   Object indicator = indicator_item("warning", "lowHealth");
   put(indicator, "label", Value(std::string{}));
   put(indicator, "flashHz", Value(std::int64_t{0}));
@@ -194,6 +289,7 @@ void test_profile_items_round_trip() {
       make_item({}, OpaqueOverlayItem{opaque_value}),
   };
   expected.panels.front().cooldown_ids = {"ability", "ability"};
+  (*expected.panels.front().items)[4].color = 0x60B0FFU;
 
   const auto parsed = parse_root(std::move(root));
   const auto *profile = std::get_if<GameProfile>(&parsed);
@@ -236,11 +332,6 @@ void test_profile_items_round_trip() {
 void test_profile_items_validation() {
   constexpr std::string_view items_path = "$.panels[0].items";
   constexpr std::string_view item_path = "$.panels[0].items[0]";
-  auto root_with = [](Object item) {
-    auto root = root_object(base_profile(profile_schema_version));
-    set_items(root, Array{item_value(std::move(item))});
-    return root;
-  };
   expect_path(parse_root(root_with({{"id", Value(std::string("missing-kind"))}})),
               "$.panels[0].items[0].kind", "item kind is required");
   expect_path(parse_root(root_with({{"kind", Value(true)}})),
@@ -276,6 +367,8 @@ void test_profile_items_validation() {
                 std::string(item_path) + "." + std::string(test.field),
                 "recognized fields for another payload are rejected at that field");
   }
+
+  test_profile_item_color_compatibility();
 
   auto future = counter_item("counter", "missingVariable");
   put(future, "futurePayload", Value(Array{Value(std::int64_t{1}),
@@ -790,6 +883,9 @@ void test_profile_items_legacy_compatibility() {
          "the single item registry defines current and pre-v5 classifications");
   Object declared;
   for (const auto name : item_names) declared.emplace(std::string(name), Value(nullptr));
+  // The declared typed form of `color` is a #RRGGBB string; every other
+  // JSON value under that name classifies as a preserved extension.
+  declared["color"] = Value(std::string("#112233"));
   declared.emplace("futureUnrecognized", Value(true));
   const auto opaque = detail::unknown_profile_fields(Value(std::move(declared)),
                                                       detail::ProfileObject::item);
@@ -821,12 +917,39 @@ void test_profile_items_legacy_compatibility() {
       .id = "known", .content = CooldownItem{"ability"}}};
   for (const auto name : profile_keys::item::names) {
     auto collision = item_extensions;
-    collision.panels.front().items->front().extra_fields.emplace(
-        std::string(name), Value(nullptr));
+    auto &colliding_item = collision.panels.front().items->front();
+    // Compatibility: a null extension color alone merely preserves, so
+    // the color case pairs it with a typed color — the pair still
+    // collides at .color in validation and serialization, exactly like
+    // every other declared item field.
+    if (name == profile_keys::item::color) colliding_item.color = 0x112233U;
+    colliding_item.extra_fields.emplace(std::string(name), Value(nullptr));
     expect(validation_path(collision) == std::optional<std::string>{
                "$.panels[0].items[0]." + std::string(name)} &&
                serializer_throws(collision),
            "known item extensions collide with every declared item field");
+  }
+
+  // An extension carrying a valid #RRGGBB color collides even without a
+  // typed color; a non-string extension color alone validates and
+  // serializes unchanged (preservation, no silent override either way).
+  {
+    auto extension_only = item_extensions;
+    extension_only.panels.front().items->front().extra_fields.emplace(
+        "color", Value(std::string("#112233")));
+    expect(validation_path(extension_only) ==
+               std::optional<std::string>{"$.panels[0].items[0].color"} &&
+               serializer_throws(extension_only),
+           "an extension-only valid RGB color collides at .color");
+  }
+  {
+    auto preserved = item_extensions;
+    preserved.panels.front().items->front().extra_fields.emplace(
+        "color", Value(Object{{"r", Value(std::int64_t{1})}}));
+    const auto *preserved_item = &preserved.panels.front().items->front();
+    expect(!validation_path(preserved) && !serializer_throws(preserved) &&
+               preserved_item->extra_fields.contains("color"),
+           "a non-string extension color validates and serializes unchanged");
   }
 
   auto invalid_opaque = base_profile();
@@ -854,6 +977,60 @@ void test_profile_items_legacy_compatibility() {
   expect(validation_path(invalid_opaque) == std::optional<std::string>{
              "$.panels[0].items[0].id"},
          "opaque variants reject accidental typed common members");
+  {
+    // R9: a typed color accidentally set on an opaque variant is
+    // refused at .color, exactly like typed id/label.
+    invalid_opaque.panels.front().items->front().id.clear();
+    invalid_opaque.panels.front().items->front().color = 0x112233U;
+    expect(validation_path(invalid_opaque) ==
+               std::optional<std::string>{"$.panels[0].items[0].color"},
+           "R9: opaque variants reject accidental typed color");
+  }
+  {
+    // R9 positive: raw id/color inside the opaque object itself are
+    // legal preserved data and round trip without becoming typed.
+    auto legal_opaque = base_profile();
+    const Value raw_object{Object{
+        {"kind", Value(std::string("future"))},
+        {"id", Value(std::string("vendor-id"))},
+        {"color", Value(std::string("#112233"))}}};
+    legal_opaque.panels.front().items =
+        std::vector<OverlayItem>{OverlayItem{.content =
+                                                 OpaqueOverlayItem{raw_object}}};
+    expect(!validation_path(legal_opaque) &&
+               !serializer_throws(legal_opaque),
+           "R9: raw id/color inside an opaque object remain legal "
+           "preserved data");
+    const auto serialized = root_object(legal_opaque);
+    const auto item_object = serialized.at("panels")
+                                 .as_array()
+                                 .at(0)
+                                 .as_object()
+                                 .at("items")
+                                 .as_array()
+                                 .at(0)
+                                 .as_object();
+    expect(item_object.at("id").as_string() == "vendor-id" &&
+               item_object.at("color").as_string() == "#112233" &&
+               item_object.at("kind").as_string() == "future",
+           "R9: legal raw id/color serialize unchanged");
+    const auto reparsed = parse_root(root_object(legal_opaque));
+    const auto *reparsed_profile = std::get_if<GameProfile>(&reparsed);
+    const auto *reparsed_item =
+        reparsed_profile && reparsed_profile->panels.front().items &&
+                !reparsed_profile->panels.front().items->empty()
+            ? &reparsed_profile->panels.front().items->front()
+            : nullptr;
+    const auto *reparsed_opaque =
+        reparsed_item ? std::get_if<OpaqueOverlayItem>(
+                            &reparsed_item->content)
+                      : nullptr;
+    expect(reparsed_opaque && reparsed_opaque->value == raw_object &&
+               reparsed_item->id.empty() &&
+               !reparsed_item->color.has_value(),
+           "R9: legal raw id/color round trip as opaque data without "
+           "typed members");
+  }
 }
 
 } // namespace layerc::test

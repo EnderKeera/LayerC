@@ -27,7 +27,8 @@ namespace layerc::calibration {
 
 class CalibrationWindow {
 public:
-  explicit CalibrationWindow(layerc::core::CalibrationRequest request);
+  explicit CalibrationWindow(layerc::core::CalibrationRequest request,
+                             DWORD editor_process = 0);
   int run(HINSTANCE instance, int show_command);
   [[nodiscard]] const layerc::core::CalibrationResponse &response() const {
     return response_;
@@ -35,6 +36,7 @@ public:
 
 private:
   friend struct CalibrationWindowTestAccess;
+  friend struct CalibrationLayoutTestAccess;
 
   struct Palette {
     COLORREF background{};
@@ -55,7 +57,10 @@ private:
   LRESULT handle_preview(HWND, UINT, WPARAM, LPARAM);
 
   bool initialize(HWND);
-  void initialize_palette();
+  // Closes the dialog for the user and lets LayerE come to the front.
+  void close_dialog(INT_PTR result);
+  void apply_palette(
+      const layerc::platform::EditorAppearanceSettings &appearance);
   void initialize_controls();
   void update_control_enablement();
   void update_capture();
@@ -83,14 +88,35 @@ private:
 
   [[nodiscard]] int integer_control(int id, int fallback, int minimum,
                                     int maximum) const;
-  void set_control_text(int id, std::wstring_view text) const;
+  void set_control_text(int id, std::wstring_view text);
   [[nodiscard]] RECT preview_image_rect() const;
   // The one adapter between the dialog and the shared model's controls.
   void write_controls(const layerc::editor::CalibrationControls &controls);
+
+  // Layout and scroll viewport (calibration_layout.cpp /
+  // calibration_scroll.cpp): content controls live in body() once the
+  // viewport exists; Apply/Cancel stay direct dialog children.
+  [[nodiscard]] HWND body() const;
+  void layout_dialog(std::optional<SIZE> work_area_cap = std::nullopt);
+  void update_scrollbars();
+  void reveal_control(HWND control);
+  void set_scroll(int scroll_x, int scroll_y);
+  [[nodiscard]] bool ensure_viewport();
+  void refresh_native_font(int dpi);
+  static LRESULT CALLBACK viewport_proc(HWND window, UINT message,
+                                        WPARAM wparam, LPARAM lparam,
+                                        UINT_PTR subclass_id,
+                                        DWORD_PTR reference);
+  static LRESULT CALLBACK control_subclass_proc(HWND window, UINT message,
+                                                WPARAM wparam, LPARAM lparam,
+                                                UINT_PTR subclass_id,
+                                                DWORD_PTR reference);
   [[nodiscard]] layerc::editor::CalibrationControls controls() const;
   [[nodiscard]] CalibrationMode mode() const;
 
   layerc::core::CalibrationRequest request_;
+  // The LayerE that started this window; 0 when it is not known.
+  DWORD editor_process_{};
   layerc::core::CalibrationResponse response_;
   layerc::core::GameProfile profile_;
   std::optional<layerc::core::VisualProfile> existing_visual_;
@@ -101,10 +127,20 @@ private:
 
   HINSTANCE instance_{};
   HWND dialog_{};
+  HWND viewport_{};
+  HWND inner_{};
+  int scroll_x_{};
+  int scroll_y_{};
+  int content_w_{};
+  int content_h_{};
+  bool template_visible_{};
+  int wheel_remainder_{};
+  bool initializing_{};
   CapturePreview preview_;
   HWND target_window_{};
   Palette palette_{};
   layerc::platform::NativeThemeColors button_colors_{};
+  layerc::platform::NativeThemeColors checkbox_colors_{};
   HBRUSH background_brush_{};
   HBRUSH panel_brush_{};
   HBRUSH input_brush_{};

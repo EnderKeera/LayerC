@@ -15,6 +15,12 @@ namespace layerc::editor {
 // The profile a new editor draft starts from.
 [[nodiscard]] layerc::core::GameProfile make_new_profile();
 
+// Appearance for bars the editor itself creates (a new draft or an
+// auto-created panel): readable Gray fill with Ice white text on the
+// shared window backdrop, default border. Loaded profiles and parser
+// defaults are never rewritten to this.
+[[nodiscard]] layerc::core::BarAppearance new_bar_appearance();
+
 // "name — app.exe (off)" in UTF-8: the list text every frontend shows.
 [[nodiscard]] std::string
 profile_list_text(std::string_view name, std::string_view executable_name,
@@ -36,6 +42,13 @@ template <typename IsUsed>
 unique_panel_id(std::string_view base,
                 const std::vector<layerc::core::Panel> &existing,
                 const std::vector<layerc::core::Panel> *generated = nullptr);
+
+// True when a bar panel holds more than one cooldown entry and can split
+// into one bar per entry: the legacy cooldown vector, or a typed item
+// list holding only CooldownItems (typed items are authoritative; any
+// stale legacy vector is ignored). Mixed or opaque typed panels never
+// split.
+[[nodiscard]] bool can_split_grouped_bar(const layerc::core::Panel &panel);
 
 // Splits every bar panel shared by several cooldowns into one bar per
 // cooldown, stacked around the shared anchor. `target_height` is the game

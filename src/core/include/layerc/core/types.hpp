@@ -165,7 +165,7 @@ struct CooldownState {
   Milliseconds recharge_duration{};
   // The public ID's own active window: armed by each accepted trigger, never
   // shared through a pool and never persisted. Absent once expired.
-  std::optional<TimePoint> active_until;
+  std::optional<TimePoint> active_until{};
   Milliseconds active_duration{};
 };
 
@@ -268,8 +268,23 @@ struct OverlayMetrics {
   int bar_text_inset_h{8};
   int bar_text_inset_v{2};
   int card_text_inset{3};
+  // Edit-mode selection outline width (DesignSystem, edit-mode outline).
+  int edit_selection_width{2};
 };
 inline constexpr OverlayMetrics overlay_metrics{};
+
+// Shared overlay colors (0xRRGGBB) with the same single owner: card panels
+// always paint the card palette, bar panels their BarAppearance colors. The
+// Windows overlay window shows its backdrop behind cards and grouped bars.
+struct OverlayPalette {
+  std::uint32_t card_background{0x272D35};
+  std::uint32_t card_border{0x50BAC8};
+  std::uint32_t card_text{0xE4E8EC};
+  std::uint32_t window_backdrop{0x151A20};
+  // Edit-mode selection outline colour (DesignSystem, edit-mode outline).
+  std::uint32_t edit_selection{0xE0A15A};
+};
+inline constexpr OverlayPalette overlay_palette{};
 
 struct OverlayGridExtent {
   std::size_t columns{};
@@ -319,7 +334,7 @@ struct Panel {
   std::string name;
   PanelLayout layout{PanelLayout::row};
   PanelStyle style{PanelStyle::card};
-  BarAppearance bar;
+  BarAppearance bar{};
   double anchor_x{0.5};
   double anchor_y{0.5};
   std::vector<std::string> cooldown_ids;

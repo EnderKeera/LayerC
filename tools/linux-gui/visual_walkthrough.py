@@ -1,6 +1,7 @@
 """Visual calibration cases: real X input on runner-owned windows only."""
 import re
 import time
+from functools import wraps
 from typing import Any
 
 from automation_walkthrough import require
@@ -21,6 +22,34 @@ NOTICE = "I acknowledge passive capture of the selected game window"
 OUTCOME = "Capture / live match status"
 
 
+# Keep an exposed strip for the 400x300 fixture on uncomposited Xvfb.
+FIXTURE_STRIP = 424
+
+
+def capture_layout(case):
+    """Make room before the calibration dialog centers on its owner."""
+    @wraps(case)
+    def arranged(self):
+        owner = self.window("LayerE")
+        left, right, top, _ = owner["frame"] or (0, 0, 0, 0)
+        width = self.shot["screen"][0] - FIXTURE_STRIP - left - right - 24
+        require(width > 0, "display cannot fit the editor beside the capture fixture")
+        original = {"window": owner["id"], "x": max(0, owner["x"] - left),
+                    "y": max(0, owner["y"] - top), "width": owner["width"], "height": owner["height"]}
+        if original["x"] + original["width"] <= width:
+            return case(self)
+        try:
+            self.act("set_geometry", "capture-owner-left",
+                     **{**original, "x": 0, "width": min(width, owner["width"])})
+            moved = self.window("LayerE")
+            require(moved["x"] + moved["width"] <= left + width,
+                    f"display cannot fit the editor's minimum width beside the capture fixture: {moved}")
+            return case(self)
+        finally:
+            self.act("set_geometry", "capture-owner-restored", **original)
+    return arranged
+
+
 class VisualWalk:
     def visual_module(self: Any, stem="fixture"):
         module = self.state()["modules"].get(f"{stem}/visual.json")
@@ -35,7 +64,7 @@ class VisualWalk:
                 state["assets"])
 
     def calibrate(self: Any, label):
-        self.click(self.find("button", "Calibrate visual..."), label)
+        self.click(self.reveal("button", "Calibrate...", label), label)
         self.until(lambda _: self.dialog(), "calibration modal did not open")
 
     def visual_status(self: Any):
@@ -63,10 +92,10 @@ class VisualWalk:
         # client exposed, and restore the 400x300 area the fixture paints.
         fixture = self.window("LayerC Automation Fixture")
         screen_width, screen_height = self.shot["screen"]
-        require(screen_width >= 424 and screen_height >= 380,
+        require(screen_width >= FIXTURE_STRIP and screen_height >= 380,
                 "display cannot expose the controlled capture fixture")
         self.act("set_geometry", label + "-fixture-exposed", window=fixture["id"],
-                 x=screen_width - 424, y=40, width=400, height=300)
+                 x=screen_width - FIXTURE_STRIP, y=40, width=400, height=300)
         fixture = self.window("LayerC Automation Fixture")
         require(fixture["width"] == 400 and fixture["height"] == 300,
                 "window manager did not restore the controlled capture area")
@@ -77,7 +106,14 @@ class VisualWalk:
         require(fx >= 0 and fx + fw <= screen_width and
                 fy >= 0 and fy + fh <= screen_height and
                 (fx >= mx + mw or fx + fw <= mx or fy >= my + mh or fy + fh <= my),
-                "direct capture fixture is clipped or obscured by calibration")
+                f"direct capture fixture is clipped or obscured by calibration: {fixture}, {modal[0]['extents']}")
+        for window in self.shot["windows"]:
+            if not window["name"].startswith("LayerE"):
+                continue
+            left, right, top, bottom = window["frame"] or (0, 0, 0, 0)
+            require(fx >= window["x"] + window["width"] + right or fx + fw <= window["x"] - left
+                    or fy >= window["y"] + window["height"] + bottom or fy + fh <= window["y"] - top,
+                    f"direct capture fixture obscured by editor frame: {fixture}, {window}")
 
     def visual_start(self: Any, label):
         self.visual_prepare_fixture(label)
@@ -97,11 +133,12 @@ class VisualWalk:
 
     def visual_apply(self: Any, label):
         self.click(self.find("button", "Apply calibration"), label)
-        self.until(lambda _: self.dialog() is None, "calibration did not close after Apply")
+        self.until(lambda _: self.dialog() is None, "calibration did not close after Apply calibration")
         outcome = self.text("Save / reload outcome")
         require("acknowledged" in outcome, f"calibration was not durably applied/reloaded: {outcome!r}")
         return outcome
 
+    @capture_layout
     def case_visual_pixel_calibration(self: Any):
         self.select_fixture("visual-fixture")
         self.key("ctrl+6", "visual-page")
@@ -152,11 +189,12 @@ class VisualWalk:
         self.base_hash = self.profile()[0]["sha256"]
         return f"acknowledged X11 capture and drag; {captured}; {outcome}"
 
+    @capture_layout
     def case_visual_template_calibration(self: Any):
         before = self.visual_durable()
         self.calibrate("template-cancel-open")
         self.visual_import("reference-0.png", "template-cancel-import")
-        self.click(self.find("button", "Cancel calibration"), "template-cancelled")
+        self.click(self.find("button", "Cancel"), "template-cancelled")
         require(self.visual_durable() == before, "cancel published a template/module/base profile")
         self.calibrate("template-open")
         self.visual_start("template")
@@ -218,6 +256,7 @@ class VisualWalk:
         self.base_hash = self.profile()[0]["sha256"]
         return f"real reference capture, PNG bounds, alpha-mask paint, four canonical assets; {outcome}"
 
+    @capture_layout
     def case_visual_shared_preservation(self: Any):
         self.row(self.row_of("Shared calibration fixture"), "shared-profile")
         self.key("ctrl+6", "shared-visual-page")
@@ -256,10 +295,10 @@ class VisualWalk:
                     "sibling": original_triggers["sibling"]}
                 and next(o for o in visual["observations"] if o["id"] == "shared-observation") == shared_observation,
                 "clone changed the shared sibling observation or trigger settings")
-        self.click(self.find("button", "Remove visual assignment"), "shared-remove-cancel")
+        self.click(self.find("button", "Remove trigger"), "shared-remove-cancel")
         self.press("Cancel", "shared-remove-cancelled")
-        self.click(self.find("button", "Remove visual assignment"), "shared-remove-open")
-        self.press("Remove assignment", "shared-removed")
+        self.click(self.find("button", "Remove trigger"), "shared-remove-open")
+        self.press("Remove trigger", "shared-removed")
         self.key("ctrl+z", "shared-remove-undo")
         require("No visual trigger" not in self.text("Visual assignment"), "remove was not undoable")
         self.key("ctrl+y", "shared-remove-redo")
@@ -273,12 +312,13 @@ class VisualWalk:
 
     def case_visual_lifecycle(self: Any):
         self.key("ctrl+6", "visual-lifecycle-page")
-        self.click(self.find("check box", "Isolated visual runtime"), "visual-isolated")
+        self.click(self.find("check box", "Isolate capture"), "visual-isolated")
+        self.press("Isolate capture", "visual-isolated-confirmed")
         require("Windows-only" in self.text("Visual availability / preservation"),
                 "isolated runtime did not retain its unavailable reason")
         self.save("visual-isolated-saved")
         require(self.profile()[0]["json"].get("visualRuntime") == "isolated", "isolated choice was lost")
-        self.click(self.find("check box", "Isolated visual runtime"), "visual-inline")
+        self.click(self.find("check box", "Isolate capture"), "visual-inline")
         self.save("visual-inline-saved")
         before = self.visual_durable()
         self.calibrate("visual-stopped-open")
@@ -289,7 +329,7 @@ class VisualWalk:
         status = self.visual_status()
         time.sleep(1.0)
         require(self.visual_status() == status, "refused capture retained a polling timer")
-        self.click(self.find("button", "Cancel calibration"), "visual-stopped-close")
+        self.click(self.find("button", "Cancel"), "visual-stopped-close")
         require(self.visual_durable() == before, "lifecycle checks changed durable visual data")
         self.base_hash = self.profile()[0]["sha256"]
         return "unavailable isolated setting preserved, capture refusal visible; stopped view idle sample"

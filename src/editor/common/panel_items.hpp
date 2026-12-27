@@ -4,6 +4,7 @@
 #include "layerc/core/profile.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -42,7 +43,8 @@ struct TimerPresetResult { std::string timer_id; std::string automation_id; std:
 [[nodiscard]] std::variant<TimerPresetResult, ItemEditError> add_automation_timer_preset(
     core::GameProfile &, std::optional<core::AutomationProfile> &, std::size_t panel,
     std::string_view cooldown_id, core::Milliseconds interval,
-    std::optional<std::string> label, const ItemIdSource &ids = make_uuid_item_id);
+    std::optional<std::string> label, const ItemIdSource &ids = make_uuid_item_id,
+    std::optional<std::uint32_t> color = std::nullopt);
 // Only removed/renamed variable IDs are checked: unrelated edits never reject
 // an already unavailable item. Disabled rules/items keep their dependencies.
 [[nodiscard]] std::optional<std::string> item_variable_removal_error(

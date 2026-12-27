@@ -25,6 +25,9 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.8.0" type="development" date="2026-12-23">
+      <description><p>Preview. The editor has a new main window without tabs, item colors and an Automation window. Native Wayland windows are an opt-in, unqualified preview.</p></description>
+    </release>
     <release version="2.7.2" type="stable" date="2026-11-14">
       <description><p>Adds a launcher update setting to the Windows editor. The Linux daemon and editor are unchanged from 2.7.1.</p></description>
     </release>

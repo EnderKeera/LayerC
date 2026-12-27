@@ -284,7 +284,9 @@ class DesktopEvidenceTests(unittest.TestCase):
 class ConfigTests(unittest.TestCase):
     def test_real_configuration_loads(self):
         config = subject.load_config(Path(__file__).parents[2] / ".github/desktop-evidence.json")
-        self.assertEqual(3, len(config["harnesses"]))
+        self.assertEqual(5, len(config["harnesses"]))
+        self.assertIn("layerc-linux-wayland-native", config["harnesses"])
+        self.assertIn("layerc-linux-wayland-flatpak", config["harnesses"])
 
     def test_invalid_configuration(self):
         original = subject.load_config(FIXTURES / "config.json")

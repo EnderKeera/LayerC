@@ -1,0 +1,207 @@
+// Detected Tasks and live placement against a game window. The preview takes
+// the target window's shape. On Windows LayerD's on-window edit session
+// mirrors it on the game (editor_on_window.cpp). LayerD has no such channel
+// on Linux: every drag is published through the live draft, which moves the
+// click-through overlay. Direct Drag would need an input-accepting overlay,
+// which X11 overlays never are.
+#include "daemon_link.hpp"
+#include "editor_app.hpp"
+#include "platform/product_text.hpp"
+#include "tasks_window.hpp"
+
+#include <FL/Fl_Button.H>
+
+#include <algorithm>
+#include <utility>
+
+namespace layerc::editor {
+
+void EditorApp::show_tasks(const std::string &reason, const TaskRequest request) {
+  if (!tasks_window) {
+    tasks_window = std::make_unique<TasksWindow>(TasksWindow::Actions{
+        .use = [this](const TaskCandidate &task, bool exact_path) { use_task(task, exact_path); },
+        .position = [this](const TaskCandidate &task) { position_on(task); },
+        .calibrate = [this](const TaskCandidate &task) { visual->calibrate_task(task); },
+        .pick_owner = main_window(),
+        .a11y = accessibility.get(),
+        .report = [this](StatusKind kind, const std::string &text) { report(kind, text); },
+        .game_match = [this]() -> std::optional<core::GameMatch> {
+          if (!session.has_document()) return std::nullopt;
+          return session.document().profile().game;
+        },
+        .scan = {},
+        .scanned = [this](const std::vector<TaskCandidate> &tasks) { remember_scan(tasks); },
+        .pick_starting = [this]() -> std::optional<std::string> {
+          (void)cancel_direct_drag();
+          if (direct_drag_settled()) return std::nullopt;
+          return "Pick window unavailable — LayerD has not confirmed its panels are "
+                 "click-through. Choose the window from the list, or try again.";
+        },
+        .watch_capture = {},
+    });
+  }
+  tasks_window->show(reason, request);
+}
+
+bool EditorApp::hide_tasks() {
+  if (!tasks_window || !tasks_window->shown()) return false;
+  tasks_window->hide();
+  return true;
+}
+
+void EditorApp::restore_tasks() { show_tasks(); }
+
+void EditorApp::use_task(const TaskCandidate &task, const bool exact_path) {
+  if (!session.has_document()) { report(StatusKind::failure, "Open or create a profile first."); return; }
+  TaskApplied applied;
+  if (can_apply_task(task, exact_path)) {
+    // The task replaces the Application field, even a cleared or
+    // incomplete one; every other buffer is still validated.
+    const auto error = edit_fields([&](auto &profile) {
+      applied = apply_task(profile, task, exact_path, session.is_draft());
+    }, true);
+    changed(error);
+    if (error) return;
+    remember_tasks({task});
+  } else {
+    applied = {StatusKind::failure, false,
+               "Could not read the requested executable. Choose another application or browse to it."};
+  }
+  report(applied.kind, applied.status);
+  if (tasks_window) tasks_window->set_message(applied.status);
+}
+
+bool EditorApp::placement_active() const {
+  return placement_ && session.has_document() &&
+         session.document().profile().id == placement_profile_;
+}
+
+void EditorApp::remember_tasks(std::vector<TaskCandidate> tasks) {
+  known_tasks_ = std::move(tasks);
+  preview->redraw();
+}
+
+void EditorApp::remember_scan(std::vector<TaskCandidate> tasks) {
+  // A game may also own helper windows, hidden or without a title. Only the
+  // user's own choice may give the preview the shape of one of those.
+  std::erase_if(tasks, [](const TaskCandidate &task) { return task.hidden || task.title.empty(); });
+  remember_tasks(std::move(tasks));
+}
+
+const TaskCandidate *EditorApp::preview_target() const {
+  if (placement_active()) return &*placement_;
+  if (!session.has_document()) return nullptr;
+  const auto &game = session.document().profile().game;
+  if (game.global) return nullptr;
+  const auto found = std::ranges::find_if(known_tasks_, [&](const TaskCandidate &task) {
+    return task.width > 0 && task.height > 0 && task_matches(task, game);
+  });
+  return found == known_tasks_.end() ? nullptr : &*found;
+}
+
+void EditorApp::position_command() {
+  // A live session ends even if its identity drifted; End never starts another.
+  if (placement_active() || placement_ || on_window_live_) {
+    end_placement(StatusKind::information, "Positioning on the window ended.");
+    return;
+  }
+  if (!session.has_document()) return;
+  if (session.is_draft()) {
+    report(StatusKind::failure, "Save this new profile once before positioning it on a window.");
+    return;
+  }
+  if (!apply_fields()) return;
+  if (const auto target = window_target(TaskRequest::position)) position_on(*target);
+}
+
+std::optional<TaskCandidate> EditorApp::window_target(const TaskRequest request) {
+  std::string error;
+  const auto tasks = scan_tasks(error);
+  if (!error.empty() && tasks.empty()) {
+    report(StatusKind::failure, "Window discovery failed: " + error);
+    // The outcome line can be scrolled out of view; the chooser's own scan
+    // names the same fault in front of the user and offers Refresh.
+    show_tasks({}, request);
+    return std::nullopt;
+  }
+  remember_scan(tasks);
+  auto game = session.document().profile().game;
+  std::size_t matches = 0;
+  for (const auto &task : tasks)
+    if (task_matches(task, game)) ++matches;
+  const auto *selected = tasks_window && tasks_window->shown() ? tasks_window->selected() : nullptr;
+  if (selected && task_matches(*selected, game)) return *selected;
+  if (matches == 1) {
+    if (const auto target = matching_task(tasks, game)) return target;
+  }
+  const char *action = request == TaskRequest::calibrate ? "Calibrate visual" : "Position on window";
+  const std::string reason = matches == 0
+      ? "No running window matches this profile. Start the game, or check the profile's "
+        "Application, then press Refresh."
+      : "Several windows match — select one, then " + std::string(action) + ".";
+  report(StatusKind::information, matches == 0 ? "No automatic match — select an eligible window in Detected tasks."
+                      : "Multiple windows match — select one in Detected tasks.");
+  show_tasks(reason, request);
+  return std::nullopt;
+}
+
+void EditorApp::report_task_mismatch() {
+  const std::string text = "That window does not match this profile. Use selected task first "
+                           "to change the profile's Application.";
+  report(StatusKind::failure, text);
+  if (tasks_window && tasks_window->shown()) tasks_window->selection_error(text);
+}
+
+void EditorApp::position_on(const TaskCandidate &task) {
+  if (!session.has_document() || session.is_draft()) {
+    report(StatusKind::failure, "Save this new profile once before positioning it on a window.");
+    return;
+  }
+  if (!task_matches(task, session.document().profile().game)) {
+    report_task_mismatch();
+    return;
+  }
+  if (task.width <= 0 || task.height <= 0) {
+    report(StatusKind::failure, "That window has no visible size to position against.");
+    return;
+  }
+  if (on_window_edit_sessions() && !begin_on_window(task)) return;
+  placement_ = task;
+  placement_profile_ = session.document().profile().id;
+  remember_tasks({task});
+  if (tasks_window) tasks_window->hide();
+  update_position_button();
+  preview->redraw();
+  std::string text =
+      "Positioning on " + (task.title.empty() ? std::string("the window") : "\"" + task.title + "\"") +
+      " (" + std::to_string(task.width) + "x" + std::to_string(task.height) +
+      "): " + placement_drag_note();
+  // On Wayland the geometry is the XWayland window's; the note names the
+  // degraded path and LayerD's own window provider.
+  if (const auto note = wayland_scope_note(query_daemon_status(), wayland_environment());
+      !note.empty())
+    text += " " + note;
+  report(StatusKind::information, text);
+}
+
+void EditorApp::end_placement(const StatusKind kind, const std::string &status) {
+  end_on_window(true);
+  placement_.reset();
+  placement_profile_.clear();
+  update_position_button();
+  preview->redraw();
+  if (!status.empty()) report(kind, status);
+}
+
+void EditorApp::update_position_button() {
+  // Another or no profile: the edit session ends with the placement.
+  if ((placement_ || on_window_live_) && !placement_active()) {
+    if (on_window_live_) end_on_window(true);
+    placement_.reset();
+    placement_profile_.clear();
+  }
+  if (panel_page_) panel_page_->show_position(placement_active());
+  if (preview) preview->sync_position_description();
+}
+
+} // namespace layerc::editor

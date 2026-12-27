@@ -313,10 +313,12 @@ SettingsCommitResult write_options_settings(const OptionsSettings &settings) {
                  flag(settings.visual_recognition)},
       DwordEntry{bool_value_name(BoolSetting::launcher_updates),
                  flag(settings.launcher_updates)},
-      DwordEntry{editor_text_scale_value, settings.editor_text_scale},
+      DwordEntry{editor_text_scale_value, settings.editor_text_scale.value_or(0)},
   };
-  RegistryDwordStore store(key.get(), entries);
-  return commit_settings(store, entries.size());
+  std::span<const DwordEntry> selected = entries;
+  if (!settings.editor_text_scale) selected = selected.first(selected.size() - 1);
+  RegistryDwordStore store(key.get(), selected);
+  return commit_settings(store, selected.size());
 }
 
 } // namespace layerc::platform
