@@ -562,7 +562,7 @@ sandbox permissions, modifying `input` group membership, or enabling host
 extensions or user units:
 
 ```sh
-# Flatpak (recommended across distros; add --install-runtime if Platform 25.08 is absent):
+# Flatpak (recommended across distros; add --install-runtime if Platform 26.08 is absent):
 bash tools/deploy-linux-test.sh deploy --pr 123 --mode flatpak --smoke headless
 
 # Debian package (requires explicit --install-deb opt-in for sudo apt-get install):

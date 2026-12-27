@@ -487,10 +487,10 @@ if [[ $flatpak_policy == off ]]; then
   flatpak_reason='disabled by policy; no Flatpak coverage was claimed'
 elif ! command -v flatpak >/dev/null || ! command -v flatpak-builder >/dev/null; then
   flatpak_reason='flatpak or flatpak-builder is unavailable'
-elif ! flatpak --system info org.freedesktop.Platform//25.08 >/dev/null 2>&1 ||
-     ! flatpak --system info org.freedesktop.Sdk//25.08 >/dev/null 2>&1; then
+elif ! flatpak --system info org.freedesktop.Platform//26.08 >/dev/null 2>&1 ||
+     ! flatpak --system info org.freedesktop.Sdk//26.08 >/dev/null 2>&1; then
   # The build uses a private user installation, so only system runtimes count.
-  flatpak_reason='org.freedesktop Platform/SDK 25.08 is not installed system-wide'
+  flatpak_reason='org.freedesktop Platform/SDK 26.08 is not installed system-wide'
 else
   run_flatpak=true
 fi
@@ -506,8 +506,8 @@ if [[ $run_flatpak == false ]]; then
 else
   manifest="$source_dir/packaging/flatpak/io.github.EnderKeera.LayerC.json"
   {
-    flatpak --system info org.freedesktop.Platform//25.08
-    flatpak --system info org.freedesktop.Sdk//25.08
+    flatpak --system info org.freedesktop.Platform//26.08
+    flatpak --system info org.freedesktop.Sdk//26.08
   } >"$evidence_dir/flatpak-runtime-refs.txt"
   python3 - "$manifest" >"$evidence_dir/flatpak-permissions.json" <<'PY'
 import json
@@ -521,7 +521,7 @@ expected = [
     "--socket=x11",
     "--socket=wayland",
     "--talk-name=org.kde.KWin",
-    "--talk-name=org.gnome.Shell",
+    "--metadata=Session Bus Policy=org.gnome.Shell=see",
     "--talk-name=io.github.EnderKeera.LayerC.GnomeShell",
     "--filesystem=xdg-documents",
     "--filesystem=xdg-download",

@@ -84,7 +84,7 @@ and `LAYERC_REQUIRE_AUTOMATION=1` (building and installing the Flatpak with
 rapidly deploy the commit's verified CI `.flatpak` or `.deb` artifact via
 `tools/deploy-linux-test.sh` instead of compiling locally (`--install-deb` is
 required for `native` `.deb` installs; `--install-runtime` opts into installing
-Flatpak runtime 25.08). Reports from `--from-ci` use `"source": "ci-artifact"`
+Flatpak runtime 26.08). Reports from `--from-ci` use `"source": "ci-artifact"`
 bound to the downloaded `layerc-linux-build-identity.json` (and verified PR
 merge-commit parents when applicable); `"machines"` remains `["physical"]`, so
 cloud VMs are never accepted as physical qualification.

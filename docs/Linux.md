@@ -771,9 +771,9 @@ disposable workers and performs the following:
   a required editor; with `--editor off`, `--package auto` records the package
   as unavailable;
 - builds, installs, and runtime-smokes the Flatpak when `flatpak-builder` and
-  the 25.08 Platform/SDK are installed. The runner redirects its user install
+  the 26.08 Platform/SDK are installed. The runner redirects its user install
   and HOME/XDG paths; this is best-effort on a shared host, so use a disposable
-  user or CI worker for Flatpak evidence. Only a system-wide 25.08 runtime
+  user or CI worker for Flatpak evidence. Only a system-wide 26.08 runtime
   counts, because the build uses a private user installation. Flatpak staging
   lives beside the build directory (`<build-dir>-flatpak.*`; inside the
   checkout only under `build/`, which the manifest does not copy) and is
@@ -939,7 +939,7 @@ and `UMask=0077`. Direct launch remains the baseline and behaves equivalently.
 ## Flatpak
 
 Manifest: `packaging/flatpak/io.github.EnderKeera.LayerC.json`
-(runtime `org.freedesktop.Platform` 25.08). The runtime has no FLTK, so the
+(runtime `org.freedesktop.Platform` 26.08). The runtime has no FLTK, so the
 manifest builds hybrid FLTK 1.4.5 (static base library, system libdecor;
 the same release archive vendored in
 `third_party/fltk`) from a checksum-pinned upstream archive before LayerC;
@@ -951,22 +951,24 @@ statically linked miniz and for FLTK under `share/licenses/LayerC/`
 `fltk/COPYING`, `fltk/UPSTREAM.md`, `fltk/libdecor/LICENSE`); the automated gate fails if the native or
 Flatpak install tree lacks them.
 
-The metainfo uses `LicenseRef-proprietary` because the repository has no
-project-level license; replace it only with an owner-approved SPDX license.
-Authenticated repository access confirms control of the `EnderKeera/LayerC`
-namespace, but the code-hosting URL must also be publicly reachable before a
-Flathub submission. The manifest has not been submitted and builds its
+The metainfo declares `GPL-3.0-or-later`, the project licence. The
+manifest has not been submitted and builds its
 bundled FLTK from source, so it is for local or self-hosted Flatpak
 repositories until a publishing channel accepts it.
 
 The manifest grants `--socket=x11` for XI2, Shape, RandR, EWMH and the
 editor, plus `--socket=wayland` for the in-development V2.7 daemon providers.
 It retains `--filesystem=xdg-documents` and `--filesystem=xdg-download` for
-import/export. Its filtered session bus permits only the named compositor
-services `org.kde.KWin`, `org.gnome.Shell` and
-`io.github.EnderKeera.LayerC.GnomeShell` in addition to Flatpak's implicit
-portal/accessibility access and app-ID name ownership. ScreenCast returns the
-PipeWire fd; no broad PipeWire socket or session-bus grant is needed.
+import/export, because FLTK's file chooser opens those folders directly instead
+of asking a portal. Its filtered session bus lets LayerC call only
+`org.kde.KWin`, to load its window script, and its own GNOME extension,
+`io.github.EnderKeera.LayerC.GnomeShell`. For `org.gnome.Shell` it gets only
+"see" access, enough to detect GNOME and authenticate that extension. The
+extension shares the Shell's bus connection, so while it is installed, access to
+it also reaches that connection; without it, LayerC cannot call the Shell.
+Flatpak's implicit portal/accessibility access and app-ID name ownership remain.
+ScreenCast returns the PipeWire fd; no broad PipeWire socket or session-bus grant
+is needed.
 
 It grants **no** network, device, home/host filesystem, unfiltered session bus,
 IPC-share or background access. evdev stays unavailable in the default sandbox;

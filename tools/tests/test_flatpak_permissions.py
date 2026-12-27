@@ -18,7 +18,7 @@ class FlatpakPermissionsTests(unittest.TestCase):
             "--socket=x11",
             "--socket=wayland",
             "--talk-name=org.kde.KWin",
-            "--talk-name=org.gnome.Shell",
+            "--metadata=Session Bus Policy=org.gnome.Shell=see",
             "--talk-name=io.github.EnderKeera.LayerC.GnomeShell",
             "--filesystem=xdg-documents",
             "--filesystem=xdg-download",

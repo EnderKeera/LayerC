@@ -5,7 +5,7 @@ tools_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$tools_dir/linux-lib.sh"
 
 APP_ID=io.github.EnderKeera.LayerC
-FLATPAK_RUNTIME=org.freedesktop.Platform//25.08
+FLATPAK_RUNTIME=org.freedesktop.Platform//26.08
 FLATHUB_URL=https://dl.flathub.org/repo/flathub.flatpakrepo
 PYTHON=${PYTHON:-python3}
 
@@ -32,7 +32,7 @@ Options:
   --repo OWNER/REPO       GitHub repository (default: detected via gh or EnderKeera/LayerC)
   --stage-dir DIR         Staging directory for downloads and identity files
   --download-only         Download and verify only; do not install
-  --install-runtime       Allow adding Flathub (--user) and installing runtime 25.08
+  --install-runtime       Allow adding Flathub (--user) and installing runtime 26.08
   --install-deb           Required opt-in to run sudo apt-get install for .deb mode
   --smoke MODE            Run post-deploy smoke: headless, x11, wayland, or current
   --bin-dir DIR           Binary directory for `smoke --mode native` (default: /usr/bin)

@@ -202,7 +202,7 @@ jobs:
           sudo flatpak remote-add --system --if-not-exists flathub \
             https://flathub.org/repo/flathub.flatpakrepo
           sudo flatpak install --system -y flathub \
-            org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08
+            org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
       - name: Run required Flatpak smoke
         shell: bash
         run: >-

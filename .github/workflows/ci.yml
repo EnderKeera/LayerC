@@ -216,7 +216,7 @@ jobs:
           sudo flatpak remote-add --system --if-not-exists flathub \
             https://flathub.org/repo/flathub.flatpakrepo
           sudo flatpak install --system -y flathub \
-            org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08
+            org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
 
       # The linux matrix already builds and tests natively; this job builds
       # only the smoke fixture natively before the Flatpak stages, which
