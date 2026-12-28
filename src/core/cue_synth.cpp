@@ -79,6 +79,7 @@ CueMixer::Voice *CueMixer::make_room() noexcept {
           (rank(voice) == rank(*victim) && voice.order < victim->order))
         victim = &voice;
     }
+    if (victim == nullptr) return nullptr;
     // Without a slot to fade in, the newest start is the one to lose.
     if (std::ranges::none_of(
             voices_, [](const Voice &voice) { return voice.phase == Voice::Phase::empty; }) &&

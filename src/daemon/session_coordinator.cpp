@@ -248,8 +248,9 @@ SessionCoordinator::attach_session(const std::string_view profile_key,
     return AttachError::invalid_request;
   const auto source =
       std::ranges::find(session_registry_.sources, profile_key, &ProfileSource::key);
-  const auto *profile = source == session_registry_.sources.end() ? nullptr : &source->profile;
-  if (const auto refused = layerc::core::attach_profile_error(profile)) return refused;
+  if (source == session_registry_.sources.end()) return AttachError::unknown_profile;
+  const auto &profile = source->profile;
+  if (const auto refused = layerc::core::attach_profile_error(&profile)) return refused;
   const auto window = window_handle(target);
   // A minimized window has no client area to describe, but it can be chosen.
   if (!IsWindow(window) || GetAncestor(window, GA_ROOT) != window)
@@ -260,7 +261,7 @@ SessionCoordinator::attach_session(const std::string_view profile_key,
     return AttachError::own_window;
   if (!IsIconic(window) && !layerc::platform::describe_attachable_window(window))
     return AttachError::window_not_found;
-  session_registry_.attachments.attach(source->key, profile->id, target);
+  session_registry_.attachments.attach(source->key, profile.id, target);
   refresh_game_windows();
   return std::nullopt;
 }

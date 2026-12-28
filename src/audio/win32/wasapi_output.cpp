@@ -157,12 +157,11 @@ public:
   }
 
   AudioEvent wait(const core::Milliseconds timeout) noexcept override {
-    std::array<HANDLE, 2> handles{wake_.get(), nullptr};
-    DWORD count = 1;
-    if (activation_)
-      handles[count++] = activation_->completed();
-    else if (client_)
-      handles[count++] = buffer_ready_.get();
+    const HANDLE stream_event = activation_ ? activation_->completed()
+                                : client_   ? buffer_ready_.get()
+                                            : nullptr;
+    const std::array<HANDLE, 2> handles{wake_.get(), stream_event};
+    const DWORD count = stream_event == nullptr ? 1 : 2;
     const auto limit = std::clamp<core::Milliseconds::rep>(timeout.count(), 0, INFINITE - 1);
     const auto signaled =
         WaitForMultipleObjects(count, handles.data(), FALSE, static_cast<DWORD>(limit));
