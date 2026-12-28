@@ -30,7 +30,9 @@ void cue_tracker_skips_unchanged_state();
 
 void cue_synth_edges_have_no_steps();
 void cue_synth_places_starts_and_anchors_by_frame();
-void cue_synth_ramps_and_pulses();
+void cue_synth_ends_fixed_voices_by_length();
+void cue_synth_ramps_pitch_and_gain();
+void cue_synth_pulses_without_steps();
 void cue_synth_retargets_and_stops_without_a_step();
 void cue_synth_makes_room_from_fixed_voices_first();
 void cue_synth_keeps_the_mix_in_range();

@@ -165,8 +165,8 @@ void live_messages_round_trip() {
   const auto unknown =
       decode_live_message_json(R"({"protocolVersion":5,"type":"fromTheFuture","revision":"9"})");
   const auto *error = std::get_if<LiveProtocolError>(&unknown);
-  expect(live_protocol_version == 5 && error != nullptr &&
-             error->message == live_unknown_message_type,
+  static_assert(live_protocol_version == 5);
+  expect(error != nullptr && error->message == live_unknown_message_type,
          "a type this build does not know is one readable error");
 }
 

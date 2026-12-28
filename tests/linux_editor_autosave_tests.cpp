@@ -368,7 +368,7 @@ void modal_suspends_commit_and_close_flushes() {
 
 // A refused manual Save reports one prefix, keeps the buffer, history and the
 // durable bytes, and does not change its text between repeated attempts.
-void refused_save_and_presentation_only_report() {
+void refused_save_keeps_the_buffer_and_the_text() {
   Fixture fixture;
   fixture.store();
   editor::EditorApp app;
@@ -392,7 +392,9 @@ void refused_save_and_presentation_only_report() {
   expect(app.session.edit_generation() == steps && layerc::test::read_file(fixture.path) == durable,
          "a refused Save changes neither history nor durable bytes");
   editor::EditorAppTestAccess::window(app).hide();
+}
 
+void reports_are_presentation_only() {
   Fixture report_fixture;
   report_fixture.store();
   editor::EditorApp quiet;
@@ -425,7 +427,9 @@ void refused_save_and_presentation_only_report() {
              layerc::test::read_file(report_fixture.path) == quiet_durable,
          "report() is presentational: no autosave timeout, no live publish, no write");
   editor::EditorAppTestAccess::window(quiet).hide();
+}
 
+void the_listener_schedules_autosave() {
   Fixture listener_fixture;
   listener_fixture.store();
   editor::EditorApp app_with_listener;
@@ -456,4 +460,6 @@ LAYERC_TEST_MAIN(LAYERC_WINDOWS_RECOVERY_CASES LAYERC_TEST_CASE(debounce_undo_an
                  LAYERC_TEST_CASE(upgrade_never_prompts_automatically),
                  LAYERC_TEST_CASE(autosave_items_upgrade_reason),
                  LAYERC_TEST_CASE(modal_suspends_commit_and_close_flushes),
-                 LAYERC_TEST_CASE(refused_save_and_presentation_only_report))
+                 LAYERC_TEST_CASE(refused_save_keeps_the_buffer_and_the_text),
+                 LAYERC_TEST_CASE(reports_are_presentation_only),
+                 LAYERC_TEST_CASE(the_listener_schedules_autosave))

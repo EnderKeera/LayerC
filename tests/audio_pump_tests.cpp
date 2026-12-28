@@ -316,7 +316,9 @@ void audio_pump_gives_up_on_a_permanent_fault() {
   expect(rig.pump.wait_time(rig.now) == audio_closed_wait, "an unavailable output does not spin");
 }
 
-void audio_pump_notices_a_device_that_stops_asking() {
+// A rig is large, so cases with several are split to bound the stack of each
+// function under /analyze (C6262).
+void audio_pump_gives_up_on_a_device_that_never_streams() {
   Rig opening;
   opening.mailbox.start(start_at(1, opening.now + 1h), nullptr);
   (void)opening.step(AudioEvent::none);
@@ -328,7 +330,9 @@ void audio_pump_notices_a_device_that_stops_asking() {
   expect(opening.pump.status() == PumpStatus{AudioState::fault, "audio_not_streaming"} &&
              opening.output.closes == 1,
          "a device that never streams is given up");
+}
 
+void audio_pump_notices_a_device_that_stops_asking() {
   Rig stalled;
   stalled.open_with_cue();
   stalled.now += audio_stream_timeout;
@@ -401,7 +405,9 @@ void audio_pump_fades_out_before_stopping() {
     step = std::max(step, std::abs(rig.output.heard[index] - rig.output.heard[index - 1]));
   expect(!rig.output.heard.empty() && rig.output.heard.back() == 0.0F && step < 0.15F,
          "the voice fades to silence without a click");
+}
 
+void audio_pump_stops_without_a_running_stream() {
   Rig stuck;
   stuck.open_with_cue();
   stuck.mailbox.request_stop();

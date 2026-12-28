@@ -115,6 +115,8 @@ void cue_synth_edges_have_no_steps() {
   }
 }
 
+// An output is large, so cases with several are split to bound the stack of
+// each function under /analyze (C6262).
 void cue_synth_places_starts_and_anchors_by_frame() {
   Output out;
   CueShape shape;
@@ -125,7 +127,11 @@ void cue_synth_places_starts_and_anchors_by_frame() {
   expect(out.first_sound() >= 700 && out.first_sound() <= 703, "a voice starts at its frame");
   expect(out.last_sound() <= 5'000 + 482 && out.last_sound() >= 5'000 + 440 && out.mixer.idle(),
          "a sustained voice releases at its anchor without being told");
+}
 
+void cue_synth_ends_fixed_voices_by_length() {
+  CueShape shape;
+  shape.release = 10ms;
   Output length;
   (void)length.mixer.start(fixed(1, zero, 100ms, shape));
   length.render(200ms);
@@ -141,7 +147,7 @@ void cue_synth_places_starts_and_anchors_by_frame() {
          "a built-in sound without length or anchor plays 200 ms");
 }
 
-void cue_synth_ramps_and_pulses() {
+void cue_synth_ramps_pitch_and_gain() {
   CueShape rising;
   rising.pitch_hz = 400.0;
   rising.pitch_end_hz = 800.0;
@@ -160,7 +166,9 @@ void cue_synth_ramps_and_pulses() {
   const auto middle = crossings(joined.frames, 4'800, 9'600);
   expect(middle >= 65 && middle <= 67, "a tone joined late is where it would have been");
   expect(joined.largest_step() <= sine_step(800.0), "and joins without a step");
+}
 
+void cue_synth_pulses_without_steps() {
   CueShape beeping;
   beeping.pulse_hz = 10.0;
   // Not a whole number of turns per pulse, so it switches away from zero.

@@ -96,6 +96,7 @@ std::string prompt_text(const Fl_Group &group) {
   std::string text;
   for (int i = 0; i < group.children(); ++i) {
     const auto *child = group.child(i);
+    if (child == nullptr) continue;
     if (const auto *nested = child->as_group())
       text += prompt_text(*nested);
     else if (child->label() && !dynamic_cast<const Fl_Button *>(child))
