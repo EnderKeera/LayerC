@@ -19,13 +19,15 @@ PANEL = "main"
 ACTIVE = "Active duration (seconds; 0 = off)"
 MAXIMUM = "Counter maximum (optional)"
 STATUS = "Save / reload outcome"
+# Positions in the item dialog's "Item type" list.
 ITEM_KINDS = {
     "cooldown": 0,
     "automation_timer": 1,
     "active_timer": 2,
     "counter": 3,
     "indicator": 4,
-    "preset": 5,
+    "input": 5,
+    "preset": 6,
 }
 
 EXPECTED = {

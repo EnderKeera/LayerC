@@ -1,5 +1,6 @@
 """Pure typed-item walkthrough recipe/selection tests; no display/store access."""
 
+import re
 import sys
 import unittest
 from copy import deepcopy
@@ -14,6 +15,7 @@ from items_walkthrough import (  # noqa: E402
     COUNT,
     EXPECTED,
     FLAG,
+    ITEM_KINDS,
     ItemsWalk,
     ordered_rows,
     probe_graph,
@@ -194,9 +196,27 @@ class ItemControlContractTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "missing/ambiguous"):
             ItemsWalk.items_choose_source(walk, COUNT, "ambiguous")
 
-    def test_semantic_kinds_select_the_real_six_choice_item_dialog(self):
+    def test_kind_positions_match_the_item_dialog(self):
+        root = Path(__file__).parents[2]
+        source = (root / "src/editor/fltk/panel_item_dialog.cpp").read_text(encoding="utf-8")
+        rows = "|".join(re.findall(r'kind_->add\("([^"]+)"\)', source)).split("|")
+        labels = {
+            "cooldown": "Cooldown",
+            "automation_timer": "Automation timer",
+            "active_timer": "Active-duration timer",
+            "counter": "Counter",
+            "indicator": "Indicator",
+            "input": "Key or button",
+            "preset": "Timer preset",
+        }
+        self.assertEqual(
+            {labels[kind]: at for kind, at in ITEM_KINDS.items()},
+            {label: at for at, label in enumerate(rows)},
+        )
+
+    def test_semantic_kinds_select_their_row_in_the_item_dialog(self):
         calls = []
-        for kind, index in (("counter", 3), ("indicator", 4), ("active_timer", 2), ("preset", 5)):
+        for kind, index in (("counter", 3), ("indicator", 4), ("active_timer", 2), ("preset", 6)):
             with self.subTest(kind=kind):
                 calls.clear()
                 walk = SimpleNamespace(
