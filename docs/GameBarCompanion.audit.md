@@ -276,25 +276,41 @@ retroactive pass or general hardware qualification follows from this probe.
 
 ## Native overlay presentation probes — 2026-12-28
 
-Windows MSVC Release at `c876d50703127b06c0fb86952a1580a9898d1996`.
+Windows MSVC Release, first at `c876d50703127b06c0fb86952a1580a9898d1996` and
+again at `24f613d09954ad6263debb5f29238b7b3ebcc2a6`.
 These were **LayerD tests, not widget tests**. The companion was not installed.
 Each API ran windowed, borderless and with fullscreen requested at a desktop
-setting of 1920 × 1080, 144 Hz. Runs without foreground focus were repeated.
+setting of 1920 × 1080, 144 Hz.
 
-| Fixture | Fullscreen request |
-| --- | --- |
-| D3D11 | DXGI reported `Windowed=0`; this does not prove physical display ownership. |
-| D3D12 | `SetFullscreenState` returned `0x887A0022` (not currently available). The popup stayed windowed, so this was another borderless observation. |
-| OpenGL | The fullscreen display-mode request succeeded at the existing resolution and refresh rate. Exclusive ownership was not measured. |
+**The first run could not test visibility.** LayerD excludes its overlay from
+screen capture by default, and that run kept the default, so no screenshot
+could show the overlay. A control pair confirmed this: with the exclusion on,
+the overlay window reported affinity `0x11` and its area held only the
+fixture's color; with it off, the same setup showed the overlay. The second run
+turned the exclusion off in a disposable settings key.
 
-In all nine runs the fixture retained focus, capture ran and all three window
-checks found the native overlay with layered and transparent styles. These
-styles are consistent with click-through, not a physical click test. **No
-screenshot established overlay visibility**: the D3D11 fullscreen image was
-black and the others did not show the overlay over the fixture. The desktop
-mode was unchanged after the probes. No Vulkan SDK or suitable installed
-offline game was available. Vulkan, real games and comparison with a pinned
-Game Bar widget remain unverified.
+| Fixture | Windowed and borderless | Fullscreen requested |
+| --- | --- | --- |
+| D3D11 | Overlay visible over the fixture | DXGI reported fullscreen. Overlay visible, fixture surface black. |
+| D3D12 | Overlay visible over the fixture | DXGI reported fullscreen. Overlay visible, fixture surface black. |
+| OpenGL | Overlay visible over the fixture | The display-mode request succeeded at the existing resolution and refresh rate. Overlay visible over the fixture. Exclusive ownership was not measured. |
+
+- D3D12 failed with `0x887A0022` in the first run because the fixture asked for
+  fullscreen before it had focus. Once it waited for focus, the request
+  succeeded.
+- The D3D12 fullscreen screenshot was black throughout, and a first Desktop
+  Duplication attempt returned no new frame. The result above comes from a later
+  attempt that started before the mode change and was recreated after it.
+- The D3D11 and D3D12 fullscreen captures show the overlay but not the fixture's
+  own image. They show what Windows composed for capture, not what the physical
+  display showed.
+- In every run the fixture kept focus and the overlay had layered and transparent
+  styles. These are consistent with click-through, not a physical click test.
+  Visual capture was confirmed only in the first run.
+
+The desktop mode was unchanged after the probes. No Vulkan SDK or suitable
+installed offline game was available. Vulkan, real games and comparison with a
+pinned Game Bar widget remain unverified.
 
 ## Outstanding manual and certification evidence
 

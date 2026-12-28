@@ -115,9 +115,9 @@ Report security issues privately as described in `SECURITY.md`.
   item text it changes can show that on screen.
 - Physical Linux desktop testing remains outstanding. On KDE Wayland, if a
   session attachment ends when KWin starts reporting windows, attach again.
-- D3D11, D3D12 and OpenGL test windows kept focus, but screenshots did not
-  establish overlay visibility. D3D12 did not enter exclusive fullscreen.
-  Vulkan and real fullscreen games remain unverified.
+- The overlay appeared in screen captures of D3D11, D3D12 and OpenGL test
+  windows in windowed, borderless and fullscreen modes. Real fullscreen games,
+  Vulkan and the picture on a physical display in fullscreen were not checked.
 - Visual capture met the 35 MiB private-memory limit on the tested AMD adapter.
   A separate NVIDIA RTX 4050 probe used about 51 MiB creating the D3D device
   alone. The limit is unchanged.
