@@ -511,8 +511,8 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
         self.document.hide();
         return;
       }
-      const auto labels = {"&Add...", "&Edit...", "Au&tomate...", "Move u&p", "Move &down",
-                           "Remo&ve..."};
+      const auto labels = {"&Add...",  "&Edit...",   "Au&tomate...",
+                           "Move u&p", "Move &down", "Remo&ve..."};
       // FLTK includes the null terminator in size().
       bool ordered = owner->size() == static_cast<int>(labels.size()) + 1;
       int index = 0;
