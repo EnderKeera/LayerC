@@ -414,6 +414,38 @@ void add_item_field_layout(const core::GameProfile &profile) {
   add_item.hide();
 }
 
+void input_item_descriptions(core::GameProfile profile) {
+  const auto &id = profile.cooldowns.front().id;
+  core::OverlayItem current;
+  current.id = "input-row";
+  current.content = core::InputItem{id};
+  const auto check = [&](const char *notice) {
+    editor::PanelItemDialog dialog(profile, std::nullopt, current,
+                                   [](const auto &) { return std::nullopt; });
+    dialog.show();
+    Fl::check();
+    auto *kind = control<Fl_Choice>(dialog, "Item type");
+    expect(kind && kind->text() && std::string_view(kind->text()) == "Key or button",
+           "the input row opens as Key or button");
+    for (const auto *name : {"Item type", "Source", "Show"}) {
+      auto *field = control<Fl_Choice>(dialog, name);
+      expect(field && field->visible_r() &&
+                 editor::accessibility::accessible_description(*field).find(notice) !=
+                     std::string::npos,
+             std::string(name) + " exposes the input notice to UIA and AT-SPI");
+    }
+    dialog.hide();
+  };
+  profile.game.global = false;
+  profile.bindings.clear();
+  check("No key or button is bound");
+  const core::InputToken key{core::InputDevice::keyboard, 0x12, 0};
+  profile.bindings.push_back({.cooldown_id = id, .chord = {{key}}});
+  check("screen or stream");
+  profile.game.global = true;
+  check("A global profile cannot show");
+}
+
 void preserved_color_edit_refusal(const core::GameProfile &profile) {
   const std::function<Fl_Input *(Fl_Group &)> find_hex = [&](Fl_Group &group) -> Fl_Input * {
     Fl_Input *found = nullptr;
@@ -583,6 +615,7 @@ void fltk_kit_item_geometry() {
   item_preview_framing(profile);
   item_dialog_opens_centred(profile);
   add_item_field_layout(profile);
+  input_item_descriptions(profile);
   edit_item_refusal(profile);
   preserved_color_edit_refusal(profile);
 }
