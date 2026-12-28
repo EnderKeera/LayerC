@@ -129,14 +129,14 @@ jobs:
           -DLAYERC_MSVC_ANALYZE=ON
 
       # Keep going so one run reports every analysis finding. /analyze runs
-      # at compile time; windows-msvc already runs the test suites. Two
-      # /analyze compilers can exhaust the runner's memory (C1060) under
-      # load, so a failed pass is finished with one compiler;
+      # at compile time; windows-msvc already runs the test suites. Three
+      # compilers leave one of the runner's four cores free. Should they
+      # exhaust its memory (C1060), one compiler finishes the failed pass;
       # Ninja rebuilds only what failed, and real findings fail both passes.
       - name: Build with MSVC analysis
         shell: pwsh
         run: |
-          cmake --build build/analyze --parallel 2 -- -k 0
+          cmake --build build/analyze --parallel 3 -- -k 0
           if ($LASTEXITCODE -ne 0) {
             Write-Host 'Retrying the failed analysis units with one compiler.'
             cmake --build build/analyze --parallel 1 -- -k 0
