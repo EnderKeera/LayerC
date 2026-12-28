@@ -293,6 +293,9 @@ private:
   }
   bool error(const std::string &message, Fl_Widget *field = nullptr) {
     message_prompt(this, title_, message, StatusKind::failure);
+    // Closed under the message. Without an EWMH window manager, FLTK gives a
+    // window the focus by showing it, which would open the dialog again.
+    if (!shown()) return false;
     if (field) field->take_focus();
     if (auto *input = dynamic_cast<Fl_Input *>(field)) input->insert_position(input->size(), 0);
     return false;
