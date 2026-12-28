@@ -107,6 +107,8 @@ Report security issues privately as described in `SECURITY.md`.
   Native Wayland windows from the Flatpak were not tested. Gamescope remains
   unsupported.
 - Sound cues were not tested on a physical Linux audio device.
+- Matching a Wine or Proton game by its Windows program was tested with sample
+  process data, not with a running Wine or Proton game.
 - In the Flatpak, matching by program name, path or folder can fail because the
   sandbox hides other programs' paths. Match by window class or title there.
 - An advanced automation rule without a chosen input runs on every key, and an
