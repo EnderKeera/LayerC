@@ -110,7 +110,8 @@ void OverlayCollection::render_for(const HWND target,
   frames_.clear();
   frames_.reserve(windows_.size());
   for (auto &overlay : windows_) {
-    auto &presentation = frames_.emplace_back(overlay->present(session_, states, now, automation, epoch, input_rows_, held_));
+    auto &presentation = frames_.emplace_back(
+        overlay->present(session_, states, now, automation, epoch, input_rows_, held_));
     if (!presentation.visible) {
       overlay->hide();
       continue;
@@ -129,7 +130,8 @@ void OverlayCollection::render_on_rect(const RECT &target,
   frames_.clear();
   frames_.reserve(windows_.size());
   for (auto &overlay : windows_) {
-    auto &presentation = frames_.emplace_back(overlay->present(session_, states, now, automation, epoch, input_rows_, held_));
+    auto &presentation = frames_.emplace_back(
+        overlay->present(session_, states, now, automation, epoch, input_rows_, held_));
     if (!presentation.visible) {
       overlay->hide();
       continue;

@@ -36,9 +36,7 @@ public:
 
   // The session is locked, or logind has not yet said that it is not. A locker
   // may never report the unlock; ask_again() is the way out.
-  [[nodiscard]] bool locked() const noexcept {
-    return locked_ || (asking_ && bus_.connected());
-  }
+  [[nodiscard]] bool locked() const noexcept { return locked_ || (asking_ && bus_.connected()); }
   // The user acted, so the session is not locked now; logind is asked again.
   void ask_again();
   // True once after a lock, an unlock, or either end of a sleep.

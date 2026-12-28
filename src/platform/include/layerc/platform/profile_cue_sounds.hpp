@@ -51,9 +51,9 @@ struct ProfileCueSounds {
 // them and max_profile_cue_sound_bytes together. A sound that is missing,
 // damaged or over a limit becomes a fault. `owned` holds sounds of an unsaved
 // draft and is searched before the store.
-[[nodiscard]] ProfileCueSounds
-load_profile_cue_sounds(const std::filesystem::path &profile_path, const core::GameProfile &profile,
-                        std::span<const EncodedCueSound> owned = {});
+[[nodiscard]] ProfileCueSounds load_profile_cue_sounds(const std::filesystem::path &profile_path,
+                                                       const core::GameProfile &profile,
+                                                       std::span<const EncodedCueSound> owned = {});
 
 using CueSoundImport = std::variant<EncodedCueSound, core::CueSoundError>;
 
@@ -63,8 +63,9 @@ using CueSoundImport = std::variant<EncodedCueSound, core::CueSoundError>;
 
 // Adds the sounds to a profile transaction. Refuses bytes that are not
 // canonical or do not match their digest.
-[[nodiscard]] ProfileWriteResult plan_profile_cue_sounds(const std::filesystem::path &profile_path,
-                                                         std::span<const EncodedCueSound> sounds,
-                                                         std::vector<ProfileFileMutation> &mutations);
+[[nodiscard]] ProfileWriteResult
+plan_profile_cue_sounds(const std::filesystem::path &profile_path,
+                        std::span<const EncodedCueSound> sounds,
+                        std::vector<ProfileFileMutation> &mutations);
 
 } // namespace layerc::platform

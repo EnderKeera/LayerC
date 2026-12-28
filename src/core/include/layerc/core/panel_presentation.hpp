@@ -135,10 +135,12 @@ struct PanelPresentationOverrides {
 // panel shows, even with no rows. `states` follow `definitions` by position
 // (engine snapshot order). `automation == nullptr` means no automation
 // module is available, so automation-bound items are unavailable.
-[[nodiscard]] PanelPresentation
-present_panel(SessionKind session, const Panel &panel, std::span<const CooldownDefinition> definitions,
-              std::span<const CooldownState> states, const AutomationRuntimeSnapshot *automation,
-              const PanelPresentationOverrides &overrides, TimePoint now);
+[[nodiscard]] PanelPresentation present_panel(SessionKind session, const Panel &panel,
+                                              std::span<const CooldownDefinition> definitions,
+                                              std::span<const CooldownState> states,
+                                              const AutomationRuntimeSnapshot *automation,
+                                              const PanelPresentationOverrides &overrides,
+                                              TimePoint now);
 // Without automation data: automation-bound items report unavailable.
 [[nodiscard]] PanelPresentation present_panel(SessionKind session, const Panel &panel,
                                               std::span<const CooldownDefinition> definitions,

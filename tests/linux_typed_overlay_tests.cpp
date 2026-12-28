@@ -137,7 +137,8 @@ void paint_contracts() {
   values.variables.emplace("maximum", AutomationValue(std::numeric_limits<std::int64_t>::max()));
   layerc::core::PanelPresentationOverrides overrides;
   overrides.items.push_back({.item_id = "low", .color = 0U});
-  const auto presentation = layerc::core::present_panel(layerc::core::SessionKind::window, panel, std::span<const layerc::core::CooldownDefinition>{},
+  const auto presentation = layerc::core::present_panel(
+      layerc::core::SessionKind::window, panel, std::span<const layerc::core::CooldownDefinition>{},
       std::span<const layerc::core::CooldownState>{}, &values, overrides, TimePoint{});
   expect(presentation.items.size() == 3,
          "mixed typed rows retain source order including unavailable rows");

@@ -169,8 +169,8 @@ StagedItemPreview stage_item_preview(const core::GameProfile &profile,
   }
   overrides.input_rows = input_rows;
   const auto presentation = core::present_panel(
-      core::session_kind(profile), staged.panel, definitions, states, automation_snapshot ? &*automation_snapshot : nullptr,
-      overrides, present_now);
+      core::session_kind(profile), staged.panel, definitions, states,
+      automation_snapshot ? &*automation_snapshot : nullptr, overrides, present_now);
   staged.items = presentation.items;
   staged.next_wakeup = presentation.next_wakeup;
   staged.epoch = effective_epoch;

@@ -58,8 +58,7 @@ void require_min_args(const int argc, const int minimum) {
 void print_import_notices(const layerc::core::GameProfile &profile,
                           const layerc::core::AutomationProfile *automation,
                           const std::size_t missing_sounds = 0) {
-  for (const auto &notice :
-       layerc::core::import_notices(profile, automation, missing_sounds))
+  for (const auto &notice : layerc::core::import_notices(profile, automation, missing_sounds))
     std::fprintf(stderr, "layerctl: profile '%s': %s\n", profile.id.c_str(), notice.c_str());
 }
 

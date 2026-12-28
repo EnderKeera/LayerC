@@ -75,8 +75,9 @@ layerc::core::GameProfile display_profile(const bool shown = true) {
 
 struct DisplayFixture {
   OwnerFixture owners;
-  InputRuntime input{owners.sessions, owners.window,   owners.hid, owners.automation,
-                     owners.overlays, owners,          ScriptedKeys::platform()};
+  InputRuntime input{owners.sessions,         owners.window,   owners.hid,
+                     owners.automation,       owners.overlays, owners,
+                     ScriptedKeys::platform()};
   Session *session{};
 
   explicit DisplayFixture(layerc::core::GameProfile profile = display_profile()) {

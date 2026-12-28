@@ -44,9 +44,9 @@ struct FakeLogin {
         SD_BUS_VTABLE_START(0),
         SD_BUS_METHOD("GetSession", "s", "o", get_session, SD_BUS_VTABLE_UNPRIVILEGED),
         SD_BUS_VTABLE_END};
-    static const sd_bus_vtable user[] = {
-        SD_BUS_VTABLE_START(0), SD_BUS_PROPERTY("Display", "(so)", display, 0, 0),
-        SD_BUS_VTABLE_END};
+    static const sd_bus_vtable user[] = {SD_BUS_VTABLE_START(0),
+                                         SD_BUS_PROPERTY("Display", "(so)", display, 0, 0),
+                                         SD_BUS_VTABLE_END};
     static const sd_bus_vtable session[] = {
         SD_BUS_VTABLE_START(0),
         SD_BUS_PROPERTY("LockedHint", "b", hint, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),

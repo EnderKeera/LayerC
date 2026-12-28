@@ -56,7 +56,8 @@ PanelPresentation present_one(const OverlayItem &source,
                               const AutomationRuntimeSnapshot *automation, const TimePoint now,
                               const PanelPresentationOverrides &overrides = {}) {
   const std::vector<CooldownDefinition> none;
-  return present_panel(SessionKind::window, typed_panel({source}), none, {}, automation, overrides, now);
+  return present_panel(SessionKind::window, typed_panel({source}), none, {}, automation, overrides,
+                       now);
 }
 } // namespace
 
@@ -90,7 +91,8 @@ void test_panel_item_presentation_rows() {
   PanelPresentationOverrides overrides;
   overrides.items = {{.item_id = "hidden", .visible = false},
                      {.item_id = "quiet", .text = std::string("Q!"), .color = 0xABCDEFU}};
-  auto shown = present_panel(SessionKind::window, panel, definitions, states, nullptr, overrides, start + 1s);
+  auto shown = present_panel(SessionKind::window, panel, definitions, states, nullptr, overrides,
+                             start + 1s);
   expect(shown.items.size() == 3 && shown.items[0].item_id == "cd" &&
              shown.items[1].item_id == "up" && shown.items[2].item_id == "quiet",
          "rows keep authored order without opaque or hidden items");
@@ -111,11 +113,13 @@ void test_panel_item_presentation_rows() {
   expect(shown.next_wakeup == start + 2s, "the active window expiry is the next wakeup");
 
   overrides.text = std::string("Panel");
-  shown = present_panel(SessionKind::window, panel, definitions, states, nullptr, overrides, start + 1s);
+  shown = present_panel(SessionKind::window, panel, definitions, states, nullptr, overrides,
+                        start + 1s);
   expect(row(shown, "cd")->label == "Panel" && row(shown, "quiet")->label == "Q!",
          "item text beats panel text, which beats the computed label");
 
-  auto empty_label = present_panel(SessionKind::window, typed_panel({item("q", CooldownItem{"blink"}, std::string())}),
+  auto empty_label = present_panel(SessionKind::window,
+                                   typed_panel({item("q", CooldownItem{"blink"}, std::string())}),
                                    definitions, states, nullptr, {}, start + 1s);
   expect(empty_label.items.front().label == "READY" && !empty_label.visible,
          "an empty label shows the value alone; an idle bar panel hides");
@@ -144,7 +148,8 @@ void test_panel_item_presentation_rows() {
   legacy.cooldown_ids = {"dash", "missing", "blink"};
   PanelPresentationOverrides legacy_overrides;
   legacy_overrides.items = {{.item_id = "@legacy:2", .color = 0x010203U}};
-  shown = present_panel(SessionKind::window, legacy, definitions, states, nullptr, legacy_overrides, start + 1s);
+  shown = present_panel(SessionKind::window, legacy, definitions, states, nullptr, legacy_overrides,
+                        start + 1s);
   expect(shown.items.size() == 2 && shown.items[0].item_id == "@legacy:0" &&
              shown.items[1].item_id == "@legacy:2" && shown.items[1].color == 0x010203U &&
              shown.items[0].label == "Dash  3.0s  [1]" && shown.items[1].label == "Blink  READY",
@@ -206,7 +211,8 @@ void test_panel_item_presentation_rows() {
   std::string opaque_after;
   json::append_value(opaque_after,
                      std::get<OpaqueOverlayItem>((*profile.panels.front().items)[2].content).value);
-  expect(row(present_panel(SessionKind::window, profile.panels.front(), definitions, states, &timers, {}, start + 1s),
+  expect(row(present_panel(SessionKind::window, profile.panels.front(), definitions, states,
+                           &timers, {}, start + 1s),
              "future") == nullptr &&
              opaque_before == opaque_after,
          "the opaque row is absent from presentation and preserved byte-for-byte");

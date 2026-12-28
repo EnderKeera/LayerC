@@ -117,9 +117,9 @@ void OverlayRuntime::arm_shown_input(const layerc::core::TimePoint now) {
   for (const auto &session : sessions_.sessions)
     next = layerc::core::earliest_deadline(next, session->held.next_deadline());
   if (next && window_ != nullptr) {
-    const auto delay = std::clamp<std::int64_t>(
-        std::chrono::ceil<layerc::core::Milliseconds>(*next - now).count(), USER_TIMER_MINIMUM,
-        layerc::core::min_input_lit_time.count());
+    const auto delay =
+        std::clamp<std::int64_t>(std::chrono::ceil<layerc::core::Milliseconds>(*next - now).count(),
+                                 USER_TIMER_MINIMUM, layerc::core::min_input_lit_time.count());
     shown_input_timer_running_ =
         SetTimer(window_, shown_input_timer, static_cast<UINT>(delay), nullptr) != 0;
   } else if (shown_input_timer_running_) {

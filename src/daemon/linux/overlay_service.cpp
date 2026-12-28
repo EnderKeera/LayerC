@@ -69,7 +69,8 @@ apply_automation_overrides(layerc::platform::OverlayFrame &frame, bool &overridd
                                                 const core::AutomationRuntimeSnapshot *snapshot,
                                                 const core::TimePoint now,
                                                 const PanelOverrides &overrides) {
-  auto shown = core::present_panel(core::session_kind(session.automation.profile()), frame.panel, session.automation.profile().cooldowns,
+  auto shown = core::present_panel(core::session_kind(session.automation.profile()), frame.panel,
+                                   session.automation.profile().cooldowns,
                                    session.automation.snapshot_buffer(), snapshot,
                                    {.visible = overrides.visible,
                                     .text = overrides.text,

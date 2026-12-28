@@ -186,9 +186,9 @@ private:
 
   // A screen reader hears the notice with the check box that accepts it.
   static void describe(const Row &row, const std::string &state) {
-    accessibility::set_accessible_description(
-        *row.include, state.empty() || row.notice_text.empty() ? state + row.notice_text
-                                                               : state + " " + row.notice_text);
+    accessibility::set_accessible_description(*row.include, state.empty() || row.notice_text.empty()
+                                                                ? state + row.notice_text
+                                                                : state + " " + row.notice_text);
   }
 
   static int longest_word(std::string_view remaining) {
@@ -246,8 +246,7 @@ private:
       if (row.notice) {
         const int glyph = metric(Metric::status_glyph);
         const int left = check_inset() + glyph + gap;
-        const int height =
-            std::max(glyph, kit::wrapped_height(row.notice_text.c_str(), w - left));
+        const int height = std::max(glyph, kit::wrapped_height(row.notice_text.c_str(), w - left));
         size(*row.notice_mark, check_inset(), glyph, glyph);
         size(*row.notice, left, w - left, height);
         top += height;

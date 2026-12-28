@@ -296,7 +296,8 @@ void audio_pump_forgives_a_healthy_stream() {
     (void)rig.step(AudioEvent::none);
     return rig.pump.wait_time(rig.now);
   };
-  expect(pause_after(1s) == audio_first_retry * 2, "a stream that breaks at once keeps backing off");
+  expect(pause_after(1s) == audio_first_retry * 2,
+         "a stream that breaks at once keeps backing off");
   expect(pause_after(audio_healthy_after) == audio_first_retry,
          "a stream that lasted starts over with a short pause");
 }

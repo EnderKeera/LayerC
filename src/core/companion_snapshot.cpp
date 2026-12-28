@@ -75,8 +75,8 @@ void build_panel_snapshots(CompanionSessionSnapshot &snapshot, const std::span<c
     CompanionPanelSnapshot panel_snapshot;
     panel_snapshot.panel_id = panel.id;
     panel_snapshot.slot_index = mapping->slot_index;
-    const auto presentation = present_panel(SessionKind::global, without_input_items(panel), definitions,
-                                            states, {}, now);
+    const auto presentation = present_panel(SessionKind::global, without_input_items(panel),
+                                            definitions, states, {}, now);
     for (const auto &bar : presentation.items) {
       // The version-1 wire carries cooldown rows only.
       if (bar.kind != OverlayItemKind::cooldown) continue;
@@ -139,9 +139,8 @@ void build_typed_panel_snapshots(CompanionSessionSnapshot &snapshot,
     options.text = resolved.text;
     options.presentation_epoch = presentation.presentation_epoch;
     options.items = resolved.items;
-    const auto shown =
-        present_panel(SessionKind::global, without_input_items(resolved.panel), definitions,
-                      states, presentation.automation, options, now);
+    const auto shown = present_panel(SessionKind::global, without_input_items(resolved.panel),
+                                     definitions, states, presentation.automation, options, now);
     panel_snapshot.visible = shown.visible;
     for (const auto &row : shown.items) {
       if (panel_snapshot.typed_items.size() >= max_companion_snapshot_items) {

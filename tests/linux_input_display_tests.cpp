@@ -83,7 +83,8 @@ core::GameProfile display_profile(const bool shown) {
   profile.id = "display";
   profile.name = "Display";
   profile.game.executable_name = "game";
-  profile.cooldowns.push_back({.id = "spell", .name = "Spell", .duration = core::Milliseconds{1000}});
+  profile.cooldowns.push_back(
+      {.id = "spell", .name = "Spell", .duration = core::Milliseconds{1000}});
   profile.bindings.push_back({.cooldown_id = "spell", .chord = {{key_a}}});
   core::Panel panel;
   panel.id = "keys";
@@ -244,9 +245,14 @@ void status_and_demand_never_tell() {
     std::vector<std::uint64_t> demand;
     for (std::size_t index = 0; index < runtime::capability_count; ++index)
       demand.push_back(fixture.kernel.demand().consumers(static_cast<runtime::Capability>(index)));
-    return std::tuple{rows,          fixture.status.capabilities, fixture.status.overlay_faults,
-                      needs.keyboard, needs.mouse,                needs.gamepad,
-                      demand,        fixture.display.panels.size()};
+    return std::tuple{rows,
+                      fixture.status.capabilities,
+                      fixture.status.overlay_faults,
+                      needs.keyboard,
+                      needs.mouse,
+                      needs.gamepad,
+                      demand,
+                      fixture.display.panels.size()};
   };
   const auto with = run(true, true);
   expect(with == run(false, true),

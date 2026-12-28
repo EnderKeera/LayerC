@@ -113,7 +113,8 @@ std::string chord_label(const InputChord &chord, const GameProfile &profile, con
   return label.empty() ? "(empty)" : label;
 }
 
-std::string bindings_label(const GameProfile &profile, const std::string_view cooldown_id, const KeyNames names) {
+std::string bindings_label(const GameProfile &profile, const std::string_view cooldown_id,
+                           const KeyNames names) {
   std::string label;
   for (const auto &binding : profile.bindings) {
     if (binding.cooldown_id != cooldown_id) continue;

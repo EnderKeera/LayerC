@@ -199,9 +199,9 @@ public:
       return std::nullopt;
     }
     const auto queued = std::chrono::nanoseconds(1'000'000'000LL * padding / rate_);
-    return AudioSpace{.frames = std::span(mono_).first(pending_),
-                      .first = now + std::chrono::duration_cast<core::TimePoint::duration>(
-                                         queued + latency_)};
+    return AudioSpace{
+        .frames = std::span(mono_).first(pending_),
+        .first = now + std::chrono::duration_cast<core::TimePoint::duration>(queued + latency_)};
   }
 
   bool submit() noexcept override {
@@ -265,8 +265,7 @@ private:
     format.nBlockAlign = static_cast<WORD>(channels * sizeof(float));
     format.nAvgBytesPerSec = rate_ * format.nBlockAlign;
     // Windows converts to whatever layout the device uses.
-    constexpr DWORD flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK |
-                            AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
+    constexpr DWORD flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
                             AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
     auto result =
         client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, buffer_time, 0, &format, nullptr);
@@ -285,8 +284,7 @@ private:
     // Silence first, or the device starts on an empty buffer.
     BYTE *silence{};
     result = render_->GetBuffer(capacity_, &silence);
-    if (SUCCEEDED(result))
-      result = render_->ReleaseBuffer(capacity_, AUDCLNT_BUFFERFLAGS_SILENT);
+    if (SUCCEEDED(result)) result = render_->ReleaseBuffer(capacity_, AUDCLNT_BUFFERFLAGS_SILENT);
     if (SUCCEEDED(result)) result = client->Start();
     if (SUCCEEDED(result)) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     return result;

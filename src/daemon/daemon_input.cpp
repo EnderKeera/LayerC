@@ -281,7 +281,9 @@ void InputRuntime::emit_input(const layerc::core::InputEvent &event) {
 
 void InputRuntime::observe_released_input(Session &session) {
   if (!session.held.tracking() || !platform_.on_input_desktop()) return;
-  const auto up = [&](const int key) { return key != 0 && (platform_.key_state(key) & 0x8000) == 0; };
+  const auto up = [&](const int key) {
+    return key != 0 && (platform_.key_state(key) & 0x8000) == 0;
+  };
   for (const auto &token : session.held.waiting()) {
     bool released{};
     if (token.device == layerc::core::InputDevice::keyboard) {
@@ -291,10 +293,10 @@ void InputRuntime::observe_released_input(Session &session) {
         std::uint16_t code;
         int digit;
       };
-      constexpr KeypadKey keypad[] = {
-          {0x47, VK_NUMPAD7}, {0x48, VK_NUMPAD8}, {0x49, VK_NUMPAD9}, {0x4B, VK_NUMPAD4},
-          {0x4C, VK_NUMPAD5}, {0x4D, VK_NUMPAD6}, {0x4F, VK_NUMPAD1}, {0x50, VK_NUMPAD2},
-          {0x51, VK_NUMPAD3}, {0x52, VK_NUMPAD0}, {0x53, VK_DECIMAL}};
+      constexpr KeypadKey keypad[] = {{0x47, VK_NUMPAD7}, {0x48, VK_NUMPAD8}, {0x49, VK_NUMPAD9},
+                                      {0x4B, VK_NUMPAD4}, {0x4C, VK_NUMPAD5}, {0x4D, VK_NUMPAD6},
+                                      {0x4F, VK_NUMPAD1}, {0x50, VK_NUMPAD2}, {0x51, VK_NUMPAD3},
+                                      {0x52, VK_NUMPAD0}, {0x53, VK_DECIMAL}};
       const auto digit = std::ranges::find(keypad, token.code, &KeypadKey::code);
       released = up(static_cast<int>(MapVirtualKeyW(token.code, MAPVK_VSC_TO_VK_EX))) &&
                  (digit == std::end(keypad) || up(digit->digit));
@@ -304,7 +306,7 @@ void InputRuntime::observe_released_input(Session &session) {
       constexpr int buttons[] = {0, VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
       released = token.code < std::size(buttons) && up(buttons[token.code]);
     } else if (token.device == layerc::core::InputDevice::controller &&
-             token.controller_index < XUSER_MAX_COUNT) {
+               token.controller_index < XUSER_MAX_COUNT) {
       XINPUT_STATE state{};
       if (platform_.controller_state(token.controller_index, &state) == ERROR_SUCCESS) {
         const auto down = platform::xinput_digital_controls(state.Gamepad);

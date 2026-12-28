@@ -23,7 +23,8 @@ bool OverlayWindow::assign_rows(const std::span<const layerc::core::CooldownDefi
   seed.edit_mode = true;
   seed.visible = true;
   seed.items.clear();
-  return sync_rows(layerc::core::present_panel(layerc::core::SessionKind::global, panel_, cooldowns_, {}, nullptr, seed, {}));
+  return sync_rows(layerc::core::present_panel(layerc::core::SessionKind::global, panel_,
+                                               cooldowns_, {}, nullptr, seed, {}));
 }
 
 bool OverlayWindow::sync_rows(const layerc::core::PanelPresentation &presentation) {
@@ -265,14 +266,12 @@ void OverlayWindow::show_on_rect(const RECT &target) {
   visible_ = true;
 }
 
-layerc::core::PanelPresentation
-OverlayWindow::present(const layerc::core::SessionKind session,
-                       const std::span<const layerc::core::CooldownState> states,
-                       const layerc::core::TimePoint now,
-                       const layerc::core::AutomationRuntimeSnapshot *automation,
-                       const layerc::core::TimePoint epoch,
-                       const std::span<const layerc::core::InputRow> input_rows,
-                       const layerc::core::HeldBindings *const held) const {
+layerc::core::PanelPresentation OverlayWindow::present(
+    const layerc::core::SessionKind session,
+    const std::span<const layerc::core::CooldownState> states, const layerc::core::TimePoint now,
+    const layerc::core::AutomationRuntimeSnapshot *automation, const layerc::core::TimePoint epoch,
+    const std::span<const layerc::core::InputRow> input_rows,
+    const layerc::core::HeldBindings *const held) const {
   auto options = overrides_;
   options.presentation_epoch = epoch;
   options.input_rows = input_rows;

@@ -122,9 +122,8 @@ void chords_light_as_a_whole() {
   auto shared = shown_profile({InputChord{{key_e}}});
   shared.bindings.push_back({.cooldown_id = "c0", .chord = InputChord{{key_f}}});
   auto either = ready(shared);
-  expect(press(either, key_e) && !press(either, key_f) &&
-             !release(either, key_e, start + 1s) && either.lit("c0") &&
-             release(either, key_f, start + 1s),
+  expect(press(either, key_e) && !press(either, key_f) && !release(either, key_e, start + 1s) &&
+             either.lit("c0") && release(either, key_f, start + 1s),
          "several bindings share one lit row that does not tell them apart");
   expect(shown(shared, &either).items.front().label == "E or F", "the label names every binding");
 }
@@ -201,8 +200,8 @@ void rows_without_a_key_are_unavailable() {
   missing.cooldowns.front().id = "renamed";
   expect(reason(missing) == ItemUnavailableReason::missing_source,
          "a missing cooldown is an unavailable row");
-  const auto bare = present_panel(SessionKind::window, profile.panels.front(), profile.cooldowns,
-                                  {}, {}, start);
+  const auto bare =
+      present_panel(SessionKind::window, profile.panels.front(), profile.cooldowns, {}, {}, start);
   expect(bare.items.front().unavailable, "a caller that resolves no rows gets none");
   expect(!shown(profile, nullptr).items.front().active &&
              !shown(profile, nullptr).items.front().unavailable,
@@ -369,13 +368,13 @@ void imports_warn_first() {
   automation.automations.front().rules.front().source_filter.clear();
   automation.automations.front().enabled = false;
   expect(!automation_reads_every_key(automation), "nor is a disabled automation");
-  expect(import_notices(plain, nullptr, 1) ==
-                 std::vector<std::string>{
-                     "1 sound is missing; its cue will use the default sound."} &&
-             import_notices(plain, nullptr, 2) ==
-                 std::vector<std::string>{
-                     "2 sounds are missing; their cues will use the default sound."},
-         "missing cue sounds are counted");
+  expect(
+      import_notices(plain, nullptr, 1) ==
+              std::vector<std::string>{"1 sound is missing; its cue will use the default sound."} &&
+          import_notices(plain, nullptr, 2) ==
+              std::vector<std::string>{
+                  "2 sounds are missing; their cues will use the default sound."},
+      "missing cue sounds are counted");
 }
 
 } // namespace

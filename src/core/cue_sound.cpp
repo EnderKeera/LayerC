@@ -136,8 +136,8 @@ CueClipResult decode_cue_wav(const std::span<const std::byte> bytes) {
   for (std::size_t frame{}; frame < count; ++frame) {
     double sum{};
     for (std::uint32_t channel{}; channel < format->channels; ++channel)
-      sum += read_sample(*data, frame * block + std::size_t{channel} * format->sample_bytes,
-                         *format);
+      sum +=
+          read_sample(*data, frame * block + std::size_t{channel} * format->sample_bytes, *format);
     if (!std::isfinite(sum)) return fail("the WAV file contains invalid samples");
     const auto scaled = std::round(sum / format->channels * sample_scale);
     clip.frames.push_back(

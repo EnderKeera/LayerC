@@ -40,8 +40,7 @@ struct PumpStatus {
 
 class CuePump {
 public:
-  CuePump(AudioOutput &output, CueMailbox &mailbox) noexcept
-      : output_(output), mailbox_(mailbox) {}
+  CuePump(AudioOutput &output, CueMailbox &mailbox) noexcept : output_(output), mailbox_(mailbox) {}
 
   // Handles what the last wait returned. False once stopped and closed.
   [[nodiscard]] bool step(AudioEvent event, core::TimePoint now);

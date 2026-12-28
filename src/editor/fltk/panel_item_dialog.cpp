@@ -279,16 +279,14 @@ int PanelItemDialog::Content::place(const int x, const int y, const int width, c
   const int status_w = std::max(0, left_w - glyph - gap);
   const std::string pips_probe = "Pip display requires an integer maximum from 1 to " +
                                  std::to_string(core::max_counter_pips) + ".";
-  const int status_h =
-      std::max({glyph, kit::wrapped_height(item_help, status_w),
-                kit::wrapped_height(input_help, status_w),
-                kit::wrapped_height(input_global, status_w),
-                kit::wrapped_height(input_unbound, status_w),
-                kit::wrapped_height("No compatible source. Configure a cooldown, timer action "
-                                    "or variable first.",
-                                    status_w),
-                kit::wrapped_height(pips_probe.c_str(), status_w),
-                kit::wrapped_height("Flashes at 3 Hz; faster flashing is capped.", status_w)});
+  const int status_h = std::max(
+      {glyph, kit::wrapped_height(item_help, status_w), kit::wrapped_height(input_help, status_w),
+       kit::wrapped_height(input_global, status_w), kit::wrapped_height(input_unbound, status_w),
+       kit::wrapped_height("No compatible source. Configure a cooldown, timer action "
+                           "or variable first.",
+                           status_w),
+       kit::wrapped_height(pips_probe.c_str(), status_w),
+       kit::wrapped_height("Flashes at 3 Hz; faster flashing is capped.", status_w)});
   if (apply) {
     dialog_.status_mark_->show();
     dialog_.status_mark_->resize(x, cy, glyph, glyph);
@@ -631,9 +629,9 @@ void PanelItemDialog::update_fields() {
                          : nullptr;
     if (profile_.game.global)
       set_status(input_global, StatusKind::warning);
-    else if (id != nullptr && std::ranges::find(profile_.bindings, *id,
-                                                &core::InputBinding::cooldown_id) ==
-                                  profile_.bindings.end())
+    else if (id != nullptr &&
+             std::ranges::find(profile_.bindings, *id, &core::InputBinding::cooldown_id) ==
+                 profile_.bindings.end())
       set_status(input_unbound, StatusKind::warning);
     else
       set_status(input_help, StatusKind::none);

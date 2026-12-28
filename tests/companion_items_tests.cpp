@@ -705,8 +705,8 @@ void test_companion_legacy_item_overrides() {
     options.text = resolved.text;
     options.items = resolved.items;
     options.presentation_epoch = start;
-    const auto native =
-        present_panel(SessionKind::window, resolved.panel, definitions, states, &automation, options, now);
+    const auto native = present_panel(SessionKind::window, resolved.panel, definitions, states,
+                                      &automation, options, now);
     expect(shown.visible == native.visible && shown.typed_items.size() == native.items.size(),
            "Game Bar preserves native legacy item visibility: " + test.property);
     if (test.property == "visible") {
