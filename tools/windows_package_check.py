@@ -56,6 +56,7 @@ SYSTEM_DLLS = frozenset(
         "uxtheme.dll",
         "winhttp.dll",
         "ws2_32.dll",
+        "wtsapi32.dll",
         "xinput9_1_0.dll",
     )
 )
