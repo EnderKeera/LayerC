@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cue_service.hpp"
 #include "daemon_state.hpp"
 #include "session_coordinator.hpp"
 
@@ -41,6 +42,7 @@ private:
   void run_maintenance();
   void run_refused_timers();
   void scan_games();
+  void update_cues();
   void watch_session();
   void unwatch_session() noexcept;
   void launch_editor();
@@ -96,6 +98,7 @@ private:
   bool maintaining_{};
   bool shutting_down_{};
   std::optional<ULONGLONG> tray_activated_; // GetTickCount64 of the last one that counted
+  CueService cues_;
   layerc::runtime::DaemonKernel runtime_kernel_;
 };
 

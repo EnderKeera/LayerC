@@ -1,0 +1,51 @@
+#pragma once
+
+#include "layerc/audio/cue_player.hpp"
+#include "layerc/core/automation_session.hpp"
+#include "layerc/platform/cue_audio_settings.hpp"
+#include "layerc/platform/profile_cue_sounds.hpp"
+#include "layerc/runtime/runtime_services.hpp"
+
+#include <memory>
+
+namespace layerc::daemon {
+
+// A session can move in a vector or be replaced at the same address. Keep a
+// distinct identity for each engine configuration, without retaining the game.
+struct CueSource {
+  struct Identity {};
+  std::shared_ptr<const Identity> identity;
+
+  void configure(const core::GameProfile &profile);
+};
+
+class CueService final : public runtime::IRuntimeService {
+public:
+  runtime::ServiceReconcileResult reconcile(const runtime::CapabilityDemand &) override;
+  void quiesce() noexcept override;
+  [[nodiscard]] runtime::RuntimeResourceStats resources() const noexcept override;
+  void reload_settings();
+  [[nodiscard]] bool active() const noexcept { return player_ != nullptr; }
+  [[nodiscard]] std::string fault() const;
+  [[nodiscard]] std::optional<core::TimePoint> next_deadline() const noexcept { return next_; }
+
+  // One pass on the daemon loop. Omitted sources lose all voices at finish.
+  void visit(const CueSource &source, core::AutomationSession &session,
+             const std::filesystem::path &path, core::TimePoint now);
+  void finish(core::TimePoint now);
+
+private:
+  struct Track {
+    std::shared_ptr<const CueSource::Identity> identity;
+    core::CueTracker tracker;
+    platform::ProfileCueSounds sounds;
+    bool seen{};
+  };
+  std::unique_ptr<audio::CuePlayer> player_;
+  std::vector<Track> tracks_;
+  std::uint32_t voice_space_{};
+  std::optional<core::TimePoint> next_;
+  platform::CueAudioSettingsRead settings_;
+};
+
+} // namespace layerc::daemon

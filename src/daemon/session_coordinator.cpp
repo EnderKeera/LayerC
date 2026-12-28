@@ -497,6 +497,7 @@ layerc::runtime::CapabilityDemand SessionCoordinator::runtime_demand() {
             session->automation.profile().visual_runtime == layerc::core::VisualRuntime::isolated,
         .automation = session->has_enabled_automations(),
         .companion = std::ranges::find(companion, session) != companion.end(),
+        .sound = session->cues.identity != nullptr,
         .profile_id = session->automation.profile().id,
     });
   }

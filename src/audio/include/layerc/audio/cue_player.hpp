@@ -68,10 +68,11 @@ public:
   void release_all();
 
   [[nodiscard]] AudioStatus status() const;
+  [[nodiscard]] bool has_thread() const noexcept { return thread_ != nullptr; }
 
   // Fades out, closes the device and joins the thread. False when the thread
-  // did not finish in time: it is then left alone and frees everything itself.
-  // Everything after the first call does nothing.
+  // did not finish in time. The player retains ownership and can retry the
+  // join; destruction always joins before releasing the device.
   [[nodiscard]] bool shutdown(core::Milliseconds bound = audio_shutdown_bound);
 
 private:

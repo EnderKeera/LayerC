@@ -17,8 +17,11 @@
 namespace layerc::daemon {
 
 SessionInit ProfileSource::to_session_init(const bool visual_enabled) const {
-  return {
-      .profile = profile, .source_key = key, .modules = modules, .visual_enabled = visual_enabled};
+  return {.profile = profile,
+          .source_key = key,
+          .modules = modules,
+          .visual_enabled = visual_enabled,
+          .source_path = path};
 }
 
 template <typename Module>
@@ -42,8 +45,10 @@ void Session::configure_module(const bool visual_enabled) {
 }
 
 Session::Session(SessionInit init)
-    : automation(std::move(init.profile)), source_key(std::move(init.source_key)),
-      input(automation.profile().bindings), modules(std::move(init.modules)) {
+    : automation(std::move(init.profile)), source_path(std::move(init.source_path)),
+      source_key(std::move(init.source_key)), input(automation.profile().bindings),
+      modules(std::move(init.modules)) {
+  cues.configure(automation.profile());
   modules.for_each(
       [&](auto module, auto &) { configure_module<decltype(module)>(init.visual_enabled); });
   rebuild_input_configuration();
@@ -126,6 +131,7 @@ void Session::apply_profile(const layerc::core::GameProfile &updated, const bool
                             const layerc::core::TimePoint now) {
   const auto plan = layerc::core::plan_session_reconciliation(automation.profile(), updated);
   automation.reconfigure_profile(updated, plan.reset_cooldown_ids, now);
+  cues.configure(automation.profile());
   if (plan.rebuild_input_matcher) {
     input.replace_bindings(automation.profile().bindings);
     rebuild_input_configuration();

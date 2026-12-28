@@ -50,6 +50,7 @@ struct CapabilityReasons {
   std::span<const std::string> overlay;
   std::span<const std::string> automation;
   std::span<const std::string> visual;
+  std::span<const std::string> sound{};
   // A native (Wayland layer-shell) overlay backend replaces X11 Shape/RandR.
   bool native_overlay{};
   // The opted-in evdev source replaces XI2 (and needs no X11 window ids).

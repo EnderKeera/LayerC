@@ -24,6 +24,20 @@ struct SessionEngine::Impl {
   AutomationService automation{sessions};
   OverlayService overlay;
   VisualService visual;
+  CueService cues;
+
+  void update_cues(const core::TimePoint now) {
+    if (!cues.active()) return;
+    for (auto &session : sessions.sessions())
+      if (session.active && !session.shown_input_suspended)
+        cues.visit(session.cues, session.automation, session.source_path, now);
+    cues.finish(now);
+  }
+
+  [[nodiscard]] std::vector<std::string> sound_faults() const {
+    if (const auto reason = cues.fault(); !reason.empty()) return {reason};
+    return {};
+  }
   DisplayRoute route;
 
   [[nodiscard]] std::vector<std::string> overlay_faults() const {
@@ -52,6 +66,7 @@ layerc::runtime::RuntimeServiceRegistry SessionEngine::runtime_services() noexce
   result[static_cast<std::size_t>(layerc::runtime::Capability::automation)] = &impl_->automation;
   result[static_cast<std::size_t>(layerc::runtime::Capability::overlay)] = &impl_->overlay;
   result[static_cast<std::size_t>(layerc::runtime::Capability::visual)] = &impl_->visual;
+  result[static_cast<std::size_t>(runtime::Capability::sound)] = &impl_->cues;
   return result;
 }
 
@@ -90,7 +105,9 @@ void SessionEngine::refresh(const std::span<const layerc::platform::StoredProfil
   // route: every session is offered and an unpollable target reports itself.
   impl_->visual.refresh(impl_->sessions.sessions(), demand, configuration_changed,
                         impl_->sessions.visual_configurations());
+  if (configuration_changed) impl_->cues.reload_settings();
   (void)kernel.reconcile(demand);
+  impl_->update_cues(core::MonotonicClock::now());
 
   const auto input_unavailable = impl_->input.unavailable();
   const auto overlay_unavailable = impl_->overlay.unavailable();
@@ -98,11 +115,13 @@ void SessionEngine::refresh(const std::span<const layerc::platform::StoredProfil
   auto visual_unavailable = impl_->visual.unavailable();
   visual_unavailable.insert(visual_unavailable.end(), impl_->sessions.visual_diagnostics().begin(),
                             impl_->sessions.visual_diagnostics().end());
+  const auto sound = impl_->sound_faults();
   derive_capability_status(status, demand,
                            {.input = input_unavailable,
                             .overlay = overlay_unavailable,
                             .automation = automation_unavailable,
                             .visual = visual_unavailable,
+                            .sound = sound,
                             .native_overlay = route.native_overlay,
                             .native_input = impl_->native_input});
   for (const auto &reason : input_unavailable) diagnostics.push_back("input " + reason);
@@ -121,11 +140,13 @@ void SessionEngine::refresh_status(const layerc::runtime::DaemonKernel &kernel,
   auto visual_unavailable = impl_->visual.unavailable();
   visual_unavailable.insert(visual_unavailable.end(), impl_->sessions.visual_diagnostics().begin(),
                             impl_->sessions.visual_diagnostics().end());
+  const auto sound = impl_->sound_faults();
   derive_capability_status(status, kernel.demand(),
                            {.input = impl_->input.unavailable(),
                             .overlay = impl_->overlay.unavailable(),
                             .automation = impl_->sessions.automation_diagnostics(),
                             .visual = visual_unavailable,
+                            .sound = sound,
                             .native_overlay = route.native_overlay,
                             .native_input = impl_->native_input});
   status.overlay_faults = impl_->overlay_faults();
@@ -155,6 +176,7 @@ bool SessionEngine::render(const layerc::core::TimePoint now) {
   // capability-demand change, so its flag is ignored here.
   (void)impl_->trace.expire(now, impl_->sessions.sessions());
   const bool demand_changed = impl_->sessions.poll_automation(now);
+  impl_->update_cues(now);
   impl_->overlay.render(impl_->sessions.sessions(), now);
   return demand_changed;
 }
@@ -165,7 +187,8 @@ void SessionEngine::stop_sessions(const layerc::core::TimePoint now) {
 
 std::optional<layerc::core::TimePoint>
 SessionEngine::next_deadline(const layerc::core::TimePoint now) const {
-  auto next = impl_->overlay.next_render_deadline(now);
+  auto next = core::earliest_deadline(impl_->overlay.next_render_deadline(now),
+                                      impl_->cues.next_deadline());
   next = layerc::core::earliest_deadline(next, impl_->sessions.next_automation_deadline(now));
   next = layerc::core::earliest_deadline(next, impl_->trace.next_deadline());
   next = layerc::core::earliest_deadline(next, impl_->sessions.next_shown_input_deadline());

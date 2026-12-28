@@ -35,7 +35,8 @@ struct Device {
   std::vector<std::thread::id> callers;
   std::atomic<bool> destroyed{};
 
-  template <typename Predicate> [[nodiscard]] bool reaches(Predicate predicate) {
+  template <typename Predicate>
+  [[nodiscard]] bool reaches(Predicate predicate) {
     std::unique_lock lock(mutex);
     return changed.wait_for(lock, 10s, predicate);
   }
@@ -197,17 +198,15 @@ void audio_player_reports_a_missed_shutdown() {
     const auto asked = std::chrono::steady_clock::now();
     expect(!player.shutdown(50ms), "a stuck device is reported");
     expect(std::chrono::steady_clock::now() - asked < 5s, "and does not hold up the caller");
+    expect(player.has_thread() && !device->destroyed, "the player still owns its thread");
+    {
+      const std::scoped_lock lock(device->mutex);
+      device->let_go = true;
+      device->changed.notify_all();
+    }
+    expect(player.shutdown(10s) && !player.has_thread(), "the owner joins after recovery");
   }
-  expect(!device->destroyed, "the stuck thread keeps what it uses");
-  {
-    const std::scoped_lock lock(device->mutex);
-    device->let_go = true;
-    device->changed.notify_all();
-  }
-  const auto deadline = std::chrono::steady_clock::now() + 10s;
-  while (!device->destroyed && std::chrono::steady_clock::now() < deadline)
-    std::this_thread::sleep_for(1ms);
-  expect(device->destroyed && !device->is_open, "it cleans up by itself once it can");
+  expect(device->destroyed && !device->is_open, "the joined player releases the device");
 }
 
 void audio_player_looks_up_only_file_sounds() {

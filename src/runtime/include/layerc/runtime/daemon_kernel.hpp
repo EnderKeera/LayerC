@@ -27,6 +27,7 @@ struct SessionCapabilityRequest {
   bool isolated_visual{};
   bool automation{};
   bool companion{};
+  bool sound{};
   std::string profile_id;
 };
 

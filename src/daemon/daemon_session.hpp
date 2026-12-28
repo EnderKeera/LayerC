@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cue_service.hpp"
 #include "overlay_collection.hpp"
 
 #include "layerc/core/automation.hpp"
@@ -31,6 +32,7 @@ struct SessionInit {
   std::string source_key;
   ProfileModules modules;
   bool visual_enabled{};
+  std::filesystem::path source_path{};
 };
 
 struct ProfileSource {
@@ -51,6 +53,8 @@ struct ProfileSource {
 
 struct Session {
   layerc::core::AutomationSession automation;
+  CueSource cues;
+  std::filesystem::path source_path;
   struct PolledKeyState {
     layerc::core::InputToken token;
     // Resolved once at seed time; nonzero (unmappable keys are not polled).

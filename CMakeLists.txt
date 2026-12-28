@@ -570,6 +570,7 @@ if(NOT WIN32)
 
     if(LAYERC_BUILD_DAEMON OR LAYERC_BUILD_TESTS)
         add_library(layerc_daemon_linux STATIC
+            src/daemon/cue_service.cpp
             src/daemon/linux/daemon_host.cpp
             src/daemon/linux/live_draft.cpp
             src/daemon/linux/display_adapters.cpp
@@ -589,7 +590,7 @@ if(NOT WIN32)
         # The native visual seam (native_capture.hpp) is shared by every
         # provider build, including those without X11.
         target_link_libraries(layerc_daemon_linux PUBLIC
-            layerc_runtime layerc_linux layerc_capture_common layerc_evdev)
+            layerc_runtime layerc_linux layerc_capture_common layerc_evdev layerc_audio)
         if(LAYERC_HAVE_X11)
             target_sources(layerc_daemon_linux PRIVATE src/daemon/linux/x11_provider.cpp)
             target_link_libraries(layerc_daemon_linux PUBLIC layerc_x11)
@@ -693,6 +694,7 @@ endif()
 # by both layerd and its direct-owner tests.
 if(WIN32 AND (LAYERC_BUILD_DAEMON OR LAYERC_BUILD_TESTS))
     add_library(layerc_daemon_windows STATIC
+        src/daemon/cue_service.cpp
         src/daemon/daemon_state.cpp
         src/daemon/daemon_automation.cpp
         src/daemon/daemon_sessions.cpp
@@ -708,7 +710,7 @@ if(WIN32 AND (LAYERC_BUILD_DAEMON OR LAYERC_BUILD_TESTS))
     target_include_directories(layerc_daemon_windows PUBLIC src/daemon)
     target_link_libraries(layerc_daemon_windows PUBLIC
         layerc_core layerc_runtime layerc_windows layerc_capture
-        layerc_overlay layerc_isolated layerc_gamebar
+        layerc_overlay layerc_isolated layerc_gamebar layerc_audio
         user32 gdi32 xinput9_1_0 psapi hid bcrypt)
     layerc_win32(layerc_daemon_windows)
 endif()

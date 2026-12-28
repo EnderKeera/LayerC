@@ -68,6 +68,12 @@ std::string DaemonApp::runtime_diagnostics_json() const {
   };
   const auto services = runtime_kernel_.services().all_stats();
   diagnostics.services.assign(services.begin(), services.end());
+  if (!cues_.active())
+    std::erase_if(diagnostics.services,
+                  [](const auto &row) { return row.capability == runtime::Capability::sound; });
+  else
+    diagnostics.services[static_cast<std::size_t>(runtime::Capability::sound)].last_error =
+        cues_.fault();
   // The owner knows its current state: a refused timer or registration can
   // recover between reconciles, or outlast the last consumer.
   diagnostics.services[static_cast<std::size_t>(layerc::runtime::Capability::input)].last_error =

@@ -42,6 +42,7 @@ layerc::runtime::RuntimeServiceRegistry DaemonApp::runtime_services() noexcept {
   serve(Capability::isolated_visual, isolated_visual_service_);
   serve(Capability::automation, automation_runtime_host_);
   serve(Capability::gamebar, companion_host_);
+  serve(Capability::sound, cues_);
   return services;
 }
 

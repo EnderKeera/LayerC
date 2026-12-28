@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../cue_service.hpp"
 #include "daemon_host.hpp"
 #include "display_providers.hpp"
 
@@ -69,6 +70,7 @@ struct ConfiguredProfile {
 // outlives the session.
 struct InputSession {
   layerc::core::AutomationSession automation;
+  CueSource cues;
   std::filesystem::path source_path;
   std::uint64_t window{};
   std::uint64_t trace_generation{}; // registry-owned runtime identity, preserved on moves

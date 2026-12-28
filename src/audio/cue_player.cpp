@@ -73,7 +73,9 @@ CuePlayer::CuePlayer(std::unique_ptr<AudioOutput> output, std::function<void()> 
                      reason.empty() ? std::string_view("audio_output_missing") : reason};
 }
 
-CuePlayer::~CuePlayer() { (void)shutdown(); }
+CuePlayer::~CuePlayer() {
+  if (!shutdown()) thread_->thread.join();
+}
 
 void CuePlayer::apply(const core::CueUpdate &update, const ClipLookup &clip) {
   if (!shared_->output || update.empty()) return;
@@ -81,8 +83,7 @@ void CuePlayer::apply(const core::CueUpdate &update, const ClipLookup &clip) {
   for (const auto voice : update.stops) mailbox.stop(voice);
   for (const auto &retarget : update.retargets) mailbox.retarget(retarget);
   for (const auto &start : update.starts)
-    mailbox.start(start,
-                  clip && start.shape.sound == core::CueSound::file ? clip(start) : nullptr);
+    mailbox.start(start, clip && start.shape.sound == core::CueSound::file ? clip(start) : nullptr);
   ensure_thread();
   shared_->output->wake();
 }
@@ -137,12 +138,10 @@ bool CuePlayer::shutdown(const core::Milliseconds bound) {
     std::unique_lock lock(shared_->mutex);
     in_time = shared_->finished.wait_for(lock, bound, [&] { return shared_->done; });
   }
-  if (in_time)
-    thread_->thread.join();
-  else
-    thread_->thread.detach();
+  if (!in_time) return false;
+  thread_->thread.join();
   thread_.reset();
-  return in_time;
+  return true;
 }
 
 } // namespace layerc::audio

@@ -21,6 +21,7 @@ calculate_capability_demand(const std::span<const SessionCapabilityRequest> sess
     if (session.automation) demand.add(Capability::automation);
     if (session.companion) demand.add(Capability::gamebar);
     if (!session.active) continue;
+    if (session.sound) demand.add(Capability::sound);
     if (session.input) demand.add(Capability::input);
     if (session.overlay) demand.add(Capability::overlay);
     if (session.generic_hid) demand.add(Capability::generic_hid);

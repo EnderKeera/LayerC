@@ -189,6 +189,7 @@ InputSession::InputSession(const ConfiguredProfile &bundle, const std::uint64_t 
       global(bundle.source.profile.game.global), matcher(automation.profile().bindings),
       modules(bundle.modules), presentation_defaults(bundle.presentation_defaults),
       invalid_automation_sidecar(bundle.invalid_automation()), persistence(&owner) {
+  cues.configure(automation.profile());
   rebuild_shown_input();
   automation.set_invalid_visual_sidecar(bundle.invalid_visual());
   automation.configure_visual(visual_profile());
@@ -506,6 +507,7 @@ std::vector<layerc::runtime::SessionCapabilityRequest> SessionRegistry::session_
                                                     layerc::core::VisualRuntime::isolated;
     request.automation =
         session.automation.runtime() != nullptr || session.invalid_automation_sidecar;
+    request.sound = session.cues.identity != nullptr;
     request.profile_id = session.automation.profile().id;
     requests.push_back(request);
   }

@@ -23,6 +23,7 @@ enum class Capability : std::uint8_t {
   isolated_visual,
   automation,
   gamebar,
+  sound,
   count,
 };
 
@@ -36,6 +37,7 @@ inline constexpr std::array capability_wire{
     core::EnumWireEntry{Capability::isolated_visual, "isolatedVisual"},
     core::EnumWireEntry{Capability::automation, "automation"},
     core::EnumWireEntry{Capability::gamebar, "gamebar"},
+    core::EnumWireEntry{Capability::sound, "sound"},
 };
 static_assert(capability_wire.size() == capability_count);
 

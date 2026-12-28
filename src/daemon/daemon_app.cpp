@@ -81,6 +81,7 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
   while (running) {
     // Flush here for work done outside window messages (loop-level polls,
     // WinEvent callbacks); handle_message flushes for modal-loop dispatch.
+    update_cues();
     overlay_runtime_.flush();
     std::array<HANDLE, 5> live_handles{};
     const auto live_handle_count =
@@ -101,6 +102,11 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
       interval = layerc::core::Milliseconds{1'000};
     const auto before = layerc::core::MonotonicClock::now();
     auto wait = maintenance.wait_for(before, interval);
+    if (const auto due = cues_.next_deadline()) {
+      const auto remaining = std::max(core::Milliseconds::zero(),
+                                      std::chrono::ceil<core::Milliseconds>(*due - before));
+      if (!wait || remaining < *wait) wait = remaining;
+    }
     for (const auto refused :
          {scan_timer_.fallback_wait(before), input_runtime_.poll_timer().fallback_wait(before)})
       if (refused && (!wait || *refused < *wait)) wait = refused;
@@ -171,7 +177,18 @@ void DaemonApp::run_refused_timers() {
   if (input_runtime_.poll_timer().take_fallback(now)) input_runtime_.poll_input_devices();
 }
 
+void DaemonApp::update_cues() {
+  if (!cues_.active() || shutting_down_) return;
+  const auto now = core::MonotonicClock::now();
+  if (!session_registry_.shown_input_suspended) {
+    for (auto *session : session_registry_.active_inputs)
+      cues_.visit(session->cues, session->automation, session->source_path, now);
+  }
+  cues_.finish(now);
+}
+
 void DaemonApp::scan_games() {
+  cues_.reload_settings();
   companion_host_.publish_snapshot(layerc::core::MonotonicClock::now());
   ensure_tray_icon();
   input_runtime_.maintain();
@@ -302,6 +319,7 @@ LRESULT CALLBACK DaemonApp::window_proc(const HWND window, const UINT message, c
 LRESULT DaemonApp::handle_message(const HWND window, const UINT message, const WPARAM wparam,
                                   const LPARAM lparam) {
   const LRESULT result = dispatch_message(window, message, wparam, lparam);
+  update_cues();
   overlay_runtime_.flush();
   return result;
 }
@@ -390,6 +408,7 @@ void DaemonApp::on_overlay_event(const DWORD event, const HWND window) {
     session_coordinator_.refresh_game_windows();
   else if (event == EVENT_OBJECT_LOCATIONCHANGE)
     overlay_runtime_.sync_location(window);
+  update_cues();
   // WinEvents also arrive inside modal loops, bypassing the run-loop flush.
   overlay_runtime_.flush();
 }

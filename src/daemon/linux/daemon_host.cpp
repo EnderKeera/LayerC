@@ -108,6 +108,14 @@ void derive_capability_status(LinuxStatusSnapshot &linux,
                               const CapabilityReasons unavailable) {
   using layerc::runtime::Capability;
   resolve_availability(linux, demand,
+                       {.capability = Capability::sound,
+                        .platform_available = true,
+                        .session_errors = unavailable.sound,
+                        .session_reason = "session_error",
+                        .secondary_available = true,
+                        .secondary_reason = "platform_unsupported",
+                        .platform_first = true});
+  resolve_availability(linux, demand,
                        {.capability = Capability::input,
                         .platform_available = linux.x11.xi2.available || unavailable.native_input,
                         .session_errors = unavailable.input,
@@ -208,7 +216,14 @@ std::string status_payload_json(const layerc::runtime::DaemonKernel &kernel,
     if (status.capability == layerc::runtime::Capability::automation)
       diagnostics.automation_faults = status.diagnostics;
   diagnostics.overlay_faults = linux.overlay_faults;
-  return layerc::runtime::serialize_linux_status_json(diagnostics, linux);
+  if (kernel.demand().required(runtime::Capability::sound))
+    return runtime::serialize_linux_status_json(diagnostics, linux);
+  // Preserve the previous wire representation for profiles without sound.
+  const auto sound = [](const auto &row) { return row.capability == runtime::Capability::sound; };
+  std::erase_if(diagnostics.services, sound);
+  auto visible = linux;
+  std::erase_if(visible.capabilities, sound);
+  return runtime::serialize_linux_status_json(diagnostics, visible);
 }
 
 layerc::platform::ProfileDirectoryScan load_profiles(std::string &warning) {

@@ -208,6 +208,11 @@ void demand_matrix_is_explicit() {
   };
 
   expect(calculate({}).empty(), "no game should demand no service");
+  expect(calculate({{.window = {1}, .active = true, .sound = true, .profile_id = "cues"}})
+                 .required(Capability::sound) &&
+             !calculate({{.window = {1}, .active = false, .sound = true, .profile_id = "cues"}})
+                  .required(Capability::sound),
+         "only a foreground game can demand sound");
   expect(calculate({{.window = {1}, .active = false, .profile_id = "idle"}}).empty(),
          "a background non-global game should demand no service");
   auto background = calculate({{.window = {1},
