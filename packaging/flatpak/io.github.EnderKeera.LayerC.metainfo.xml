@@ -25,8 +25,8 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="2.8.0" type="development" date="2026-12-28">
-      <description><p>Preview. The editor has a new main window without tabs, item colors and an Automation window. Native Wayland windows are an opt-in, unqualified preview.</p></description>
+    <release version="2.8.0" type="stable" date="2026-12-28">
+      <description><p>Match games by folder, attach a profile to a window for one session and show bound keys on a panel. The editor adds simple automation rules and item colors. Native Wayland windows remain an opt-in preview.</p></description>
     </release>
     <release version="2.7.2" type="stable" date="2026-11-14">
       <description><p>Adds a launcher update setting to the Windows editor. The Linux daemon and editor are unchanged from 2.7.1.</p></description>

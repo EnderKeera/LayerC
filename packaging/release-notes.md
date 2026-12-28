@@ -1,12 +1,12 @@
-# LayerC 2.8.0-preview.2
+# LayerC 2.8.0
 
-This is a preview release. It replaces the Windows editor with a new one, built
-from the same code as the Linux editor. 2.7.2 remains the latest stable version.
+Windows and Linux now use the same editor. You can match games by folder,
+attach a profile to one window for a session, and try simple automation rules
+before saving them.
 
-An opted-in launcher never installs a preview, so download the ZIP yourself. Exit
-LayerD if it is running, extract the ZIP to a new folder, and start `layerd.exe`
-from there. Do not start the ZIP's `layerc.exe`: it is the launcher for installed
-final releases and does not run this preview.
+On Windows, launchers with self-updates enabled can install this release once
+it reaches the update feed. To install manually, exit LayerD, extract the ZIP
+to a new folder and start `layerd.exe` there.
 
 Keep all the extracted files together. The ZIP now includes the Microsoft Visual
 C++ runtime files the programs need, so you do not have to install them.
@@ -15,7 +15,27 @@ To go back, exit LayerD and LayerE and start 2.7.2 again. On the same PC it open
 your existing profiles, so you do not need to export them. Back up
 `%LOCALAPPDATA%\LayerC\profiles` first; see "New in profiles" below.
 
-## Fixed since preview.1
+## New controls
+
+- **Folder matching:** Match whole folder names as well as the program name.
+  Linux also looks for the Windows executable run by Wine or Proton. Older
+  versions ignore the folder filter and may match more windows.
+- **Session-only attach:** In Tools > Detected tasks, attach a profile without
+  saving the window to it. Close the window, detach or exit LayerD to stop.
+- **Automation:** Edit common rules as sentences and use **Try it** to simulate
+  them. Advanced rules remain available. Holding a key no longer runs a press
+  rule repeatedly. On Linux, recapture any evdev bindings written by hand with
+  Windows virtual-key codes instead of scan codes.
+- **Sound cues:** Choose Edit > Sound cues to add tones or WAV sounds before
+  or at a cooldown event. Cues are off by default and silent in the background.
+  Linux playback needs PipeWire and is not included in the Flatpak.
+- **Key or button:** Add a panel item to show presses of a cooldown's bound
+  keys or buttons. Global profiles never display presses. Anyone watching your
+  screen or stream can see these presses, including while you type in game chat.
+  Older versions do not play cues or display these rows. Back up custom sounds
+  and profiles before editing them in an older version.
+
+## Fixes since preview.1
 
 - **Profile storage and automation state:** Finished profile transactions are retired before cleanup so recovery never replays them, Windows writers lock a file in the store instead of a session-local mutex, automation state is tied to its owning profile ID and cleared when a profile is deleted and recreated, profile deletion runs as one transaction with a complete Recycle Bin copy, pack exports take one locked snapshot and validate before writing, and held `.stage` files remain tracked until recovery can remove them.
 - **Launcher and uninstall:** Self-updates no longer park or overwrite the installed `layerc.exe` (launches hand over to the active build's launcher, keeping a working entry point across interruptions). Uninstall reports each step accurately, keeps the program registered if anything remains, holds the installation mutex while moving the program folder, avoids blocking on missing-helper error dialogs, and retires the helper folder. Windows package builds now always run the disposable-key signing suite.
@@ -60,6 +80,16 @@ your existing profiles, so you do not need to export them. Back up
 - As on Windows, a new or duplicated cooldown starts with an unused key, and each
   profile in the list has a check box that turns it on or off without opening it.
 
+- The Flatpak uses the Freedesktop 26.08 runtime and no longer has permission
+  to call GNOME Shell directly.
+
+## Licence and downloads
+
+LayerC is licensed under GPL-3.0-or-later with an additional permission for the
+Xbox Game Bar SDK. See the licence files in the package. To check a package's
+build provenance, run `gh attestation verify <package> -R EnderKeera/LayerC`.
+Report security issues privately as described in `SECURITY.md`.
+
 ## Known limitations
 
 - Screen-reader support is tested automatically, not with Narrator, NVDA or Orca.
@@ -76,9 +106,16 @@ your existing profiles, so you do not need to export them. Back up
 - Native Wayland is not a supported platform; it was tested only on headless sway.
   Native Wayland windows from the Flatpak were not tested. Gamescope remains
   unsupported.
-- The Game Bar package is not part of this preview and has not been built with the
-  new editor. Its real-host checks, production signing and certification remain
-  pending.
+- Physical Linux desktop testing remains outstanding. On KDE Wayland, if a
+  session attachment ends when KWin starts reporting windows, attach again.
+- D3D11, D3D12 and OpenGL test windows kept focus, but screenshots did not
+  establish overlay visibility. D3D12 did not enter exclusive fullscreen.
+  Vulkan and real fullscreen games remain unverified.
+- Visual capture met the 35 MiB private-memory limit on the tested AMD adapter.
+  A separate NVIDIA RTX 4050 probe used about 51 MiB creating the D3D device
+  alone. The limit is unchanged.
+- The Game Bar package is not included. Real-host comparison, production signing
+  and certification remain pending.
 
 ## Feedback
 

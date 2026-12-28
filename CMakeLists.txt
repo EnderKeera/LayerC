@@ -5,7 +5,7 @@ project(LayerC VERSION 2.8.0 LANGUAGES C CXX)
 # diagnostics carry it;
 # release.yml publishes only the tag v<version>[-<prerelease>]
 # (tools/release_identity.py).
-set(LAYERC_PRERELEASE "preview.2")
+set(LAYERC_PRERELEASE "")
 set(LAYERC_RELEASE_NAME "${PROJECT_VERSION}")
 if(LAYERC_PRERELEASE)
     string(APPEND LAYERC_RELEASE_NAME "-${LAYERC_PRERELEASE}")

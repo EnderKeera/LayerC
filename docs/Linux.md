@@ -39,7 +39,7 @@ platforms uses the shared deterministic fold (ASCII plus the cased Latin-1
 supplement rows; all other codepoints compare byte-exact), replacing the
 former Windows `LCMapStringEx` invariant mapping so Windows and Linux agree.
 
-The package version is **2.8.0-preview.2**. Typed overlay items and the Wayland preview
+The package version is **2.8.0**. Typed overlay items and the Wayland preview
 are included; support remains X11/headless. Publication does not expand the
 supported desktop matrix, and historical V2.6 evidence does not qualify
 additional desktop/compositor combinations.
@@ -284,7 +284,7 @@ do not broaden device, host, or network access:
 flatpak info --show-commit io.github.EnderKeera.LayerC > "$run/flatpak-commit.txt"
 flatpak info io.github.EnderKeera.LayerC > "$run/flatpak-info.txt"
 flatpak info --show-permissions io.github.EnderKeera.LayerC > "$run/flatpak-permissions.txt"
-sha256sum /path/to/layerc-2.8.0-preview.2-x86_64.flatpak > "$run/flatpak-bundle.sha256"
+sha256sum /path/to/layerc-2.8.0-x86_64.flatpak > "$run/flatpak-bundle.sha256"
 ```
 
 For native X11, launch only an installed build whose binary hashes were
@@ -907,9 +907,9 @@ Flathub. A preview's published `.deb` has `-` before `preview`; a local
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-sudo apt install ./layerc_2.8.0-preview.2-1_amd64.deb
+sudo apt install ./layerc_2.8.0-1_amd64.deb
 # or
-flatpak install --user ./layerc-2.8.0-preview.2-x86_64.flatpak
+flatpak install --user ./layerc-2.8.0-x86_64.flatpak
 flatpak run io.github.EnderKeera.LayerC          # layere
 ```
 
