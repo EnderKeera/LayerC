@@ -36,7 +36,7 @@ struct ScriptedKeys {
     return down.contains(key) ? static_cast<SHORT>(0x8000) : SHORT{0};
   }
   static bool on_input_desktop() { return input_desktop; }
-  static DWORD WINAPI controller(const DWORD index, XINPUT_STATE *state) {
+  static DWORD WINAPI controller(const DWORD index, XINPUT_STATE *state) noexcept {
     if (index != 0 || !pad_connected) return ERROR_DEVICE_NOT_CONNECTED;
     *state = {};
     state->Gamepad.wButtons = pad_buttons;
