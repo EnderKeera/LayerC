@@ -31,8 +31,8 @@ function(layerc_add_fltk_vendor)
     foreach(option IN LISTS disabled)
         set(${option} OFF CACHE BOOL "Disabled in LayerC's pinned FLTK build" FORCE)
     endforeach()
-    # Upstream sources are not written for unity builds (the CI preset turns
-    # them on); this function-scoped value keeps them as separate units.
+    # Upstream sources are not written for unity builds; this function-scoped
+    # value keeps them as separate units if a build turns unity on.
     set(CMAKE_UNITY_BUILD OFF)
     # SYSTEM makes upstream includes external to MSVC/MinGW diagnostics.
     # EXCLUDE_FROM_ALL keeps upstream tools and install rules out of LayerC.
