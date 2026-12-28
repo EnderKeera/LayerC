@@ -319,7 +319,8 @@ void linux_editor_command_registry_contracts() {
     if (spec.command == EditorCommand::capture_hid_binding &&
         layerc::editor::hid_binding_capture_available()) {
       expect(spec.menu_path &&
-                 std::string_view(spec.menu_path) == "&Edit/Bindin&gs/&HID binding..." && row == 29,
+                 std::string_view(spec.menu_path) == "&Edit/Bindin&gs/&HID binding..." && row > 0 &&
+                 menu_path_baseline[row - 1] == "&Edit/Bindin&gs/&Capture key...",
              "Windows offers HID capture after focused chord capture");
       continue;
     }

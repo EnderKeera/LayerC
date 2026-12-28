@@ -300,7 +300,7 @@ std::string sentence_text(const core::GameProfile &profile, const Graph &graph,
 std::variant<ItemSentence, std::string> item_sentence(const core::GameProfile &profile,
                                                       const Graph &graph, const core::Panel &panel,
                                                       const core::OverlayItem &item) {
-  ItemSentence result{.form = {}, .name = item_display_name(profile, item)};
+  SimpleForm form;
   if (std::holds_alternative<core::CounterItem>(item.content)) {
     const auto found = counter_variable(graph, item);
     if (const auto *refusal = std::get_if<std::string>(&found)) return *refusal;
@@ -309,14 +309,14 @@ std::variant<ItemSentence, std::string> item_sentence(const core::GameProfile &p
       return "This counter reads \"" + counter.id +
              "\", which an automation cannot use as a name. Choose another variable for the "
              "counter.";
-    result.form.action = AddToVariableAction{counter.id};
+    form.action = AddToVariableAction{counter.id};
   } else if (const auto *timer = std::get_if<core::AutomationTimerItem>(&item.content)) {
-    result.form.action = StartTimerAction{timer->timer_id, 5s, false};
+    form.action = StartTimerAction{timer->timer_id, 5s, false};
   } else if (const auto *indicator = std::get_if<core::IndicatorItem>(&item.content)) {
     if (variable(graph, indicator->variable) == nullptr)
       return "This indicator reads \"" + indicator->variable +
              "\", which no automation declares. Choose another variable for the indicator.";
-    result.form.action = set_action(graph, indicator->variable, AutomationValue(true));
+    form.action = set_action(graph, indicator->variable, AutomationValue(true));
   } else if (std::holds_alternative<core::InputItem>(item.content)) {
     return std::string("A key or button item shows what you press. Automations cannot change it.");
   } else {
@@ -324,11 +324,11 @@ std::variant<ItemSentence, std::string> item_sentence(const core::GameProfile &p
     const auto *active = std::get_if<core::CooldownActiveTimerItem>(&item.content);
     if (cooldown == nullptr && active == nullptr)
       return std::string("This item kind is kept as it is and cannot be automated here.");
-    result.form.trigger =
+    form.trigger =
         CooldownReadyTrigger{cooldown != nullptr ? cooldown->cooldown_id : active->cooldown_id};
-    result.form.action = ShowPanelAction{panel.id, true, 2s};
+    form.action = ShowPanelAction{panel.id, true, 2s};
   }
-  return result;
+  return ItemSentence{.form = std::move(form), .name = item_display_name(profile, item)};
 }
 
 int sentence_home(const Graph &graph, const SimpleForm &form) {

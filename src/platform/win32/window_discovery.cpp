@@ -123,6 +123,7 @@ bool profile_matches_window(const WindowCandidate &candidate,
     return false;
   const std::vector<layerc::core::MatchCandidate> fields{{.executable_name = *executable_name,
                                                           .executable_path = *executable_path,
+                                                          .program_path = {},
                                                           .class_name = *window_class,
                                                           .title = *title,
                                                           .active = false}};

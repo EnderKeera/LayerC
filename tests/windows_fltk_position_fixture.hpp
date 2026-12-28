@@ -118,6 +118,7 @@ public:
                                    .class_name = {},
                                    .executable_name = "fixture.exe",
                                    .executable_path = {},
+                                   .program_path = {},
                                    .pid = {},
                                    .width = 800,
                                    .height = 600};
