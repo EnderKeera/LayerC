@@ -112,15 +112,19 @@ function Measure-Version([string]$BuildDirectory, [Diagnostics.Process]$Game, [s
             }
             $values.Add($clock.Elapsed.TotalMilliseconds)
         }
-        return [ordered]@{
-            samples = $values.Count
-            medianMs = [Math]::Round((Percentile $values.ToArray() 0.5), 3)
-            p95Ms = [Math]::Round((Percentile $values.ToArray() 0.95), 3)
-            minimumMs = [Math]::Round(($values | Measure-Object -Minimum).Minimum, 3)
-            maximumMs = [Math]::Round(($values | Measure-Object -Maximum).Maximum, 3)
-        }
+        return $values.ToArray()
     } finally {
         Stop-LayerCBenchmarkProcess -Process $daemon
+    }
+}
+
+function Get-Summary([double[]]$Values) {
+    return [ordered]@{
+        samples = $Values.Count
+        medianMs = [Math]::Round((Percentile $Values 0.5), 3)
+        p95Ms = [Math]::Round((Percentile $Values 0.95), 3)
+        minimumMs = [Math]::Round(($Values | Measure-Object -Minimum).Minimum, 3)
+        maximumMs = [Math]::Round(($Values | Measure-Object -Maximum).Maximum, 3)
     }
 }
 
@@ -148,8 +152,34 @@ $profile = @'
     {"device":"keyboard","code":42},{"device":"keyboard","code":18}]}]
 }
 '@
-[IO.File]::WriteAllText((Join-Path $profiles 'latency.json'), $profile,
-    (New-Object Text.UTF8Encoding($false)))
+# Keep the baseline and ordinary candidate profiles byte-identical. Only the
+# withInput legs have a bound-input panel.
+$withInput = $profile | ConvertFrom-Json
+$withInput.schemaVersion = 5
+# Schema 5 rejects a profile without these collections.
+foreach ($name in 'modules', 'hidBindings', 'cooldownGroups') {
+    $withInput | Add-Member -NotePropertyName $name -NotePropertyValue @()
+}
+$withInput.cooldowns[0] | Add-Member -NotePropertyName recovery -NotePropertyValue 'single'
+$withInput.panels += @([ordered]@{
+    id = 'keys'; name = 'Bound keys'; style = 'bar'
+    anchorX = 0.5; anchorY = 0.25
+    bar = $withInput.panels[0].bar
+    cooldowns = @()
+    items = @([ordered]@{ id = 'pressed'; kind = 'input'; cooldownId = 'pulse' })
+})
+$inputProfile = $withInput | ConvertTo-Json -Depth 10
+
+# The second round mirrors the first, so a steady drift in the machine or the
+# shared lctest window affects every version equally instead of the later one.
+$order = @('baseline', 'candidate')
+if ($IncludeInputDisplay) { $order += 'withInput' }
+$mirrored = @($order)
+[Array]::Reverse($mirrored)
+$legs = $order + $mirrored
+$pooled = @{}
+foreach ($name in $order) { $pooled[$name] = [Collections.Generic.List[double]]::new() }
+$legResults = [Collections.Generic.List[object]]::new()
 $oldProfiles = [Environment]::GetEnvironmentVariable('LAYERC_PROFILE_DIR', 'Process')
 $game = $null
 try {
@@ -161,48 +191,41 @@ try {
         if ($game.MainWindowHandle -ne 0) { break }
     }
     if ($game.MainWindowHandle -eq 0) { throw 'lctest did not create its window.' }
-    $baseline = Measure-Version $BaselineBuildDirectory $game
-    Start-Sleep -Milliseconds 500
-    $candidate = Measure-Version $CandidateBuildDirectory $game
+    foreach ($leg in $legs) {
+        $display = $leg -eq 'withInput'
+        $text = if ($display) { $inputProfile } else { $profile }
+        [IO.File]::WriteAllText((Join-Path $profiles 'latency.json'), $text,
+            (New-Object Text.UTF8Encoding($false)))
+        Start-Sleep -Milliseconds 500
+        $build = if ($leg -eq 'baseline') { $BaselineBuildDirectory } else { $CandidateBuildDirectory }
+        [double[]]$values = Measure-Version $build $game -WithInput:$display
+        $pooled[$leg].AddRange($values)
+        $legResults.Add([ordered]@{ version = $leg; result = Get-Summary $values })
+    }
+    $baseline = Get-Summary $pooled['baseline'].ToArray()
+    $candidate = Get-Summary $pooled['candidate'].ToArray()
     $medianRegression = $candidate.medianMs - $baseline.medianMs
     $p95Regression = $candidate.p95Ms - $baseline.p95Ms
     $thresholds = [ordered]@{ maximumAllowedRegressionMs = 1.0 }
     $passed = $medianRegression -le $thresholds.maximumAllowedRegressionMs -and
         $p95Regression -le $thresholds.maximumAllowedRegressionMs
     $data = [ordered]@{
-        samplesPerVersion = $Samples
+        samplesPerVersion = $baseline.samples
+        samplesPerLeg = $Samples
         baselineBuild = $BaselineBuildDirectory
         candidateBuild = $CandidateBuildDirectory
         baseline = $baseline
         candidate = $candidate
         medianRegressionMs = [Math]::Round($medianRegression, 3)
         p95RegressionMs = [Math]::Round($p95Regression, 3)
-        note = 'Same-machine A/B through the real Raw Input chord and hidden-to-visible overlay transition.'
+        legs = $legResults.ToArray()
+        note = 'Same-machine A/B in mirrored order through the real Raw Input chord and hidden-to-visible overlay transition.'
     }
     if ($IncludeInputDisplay) {
-        # Keep the baseline and ordinary candidate profiles byte-identical.
-        # Only the last candidate run has a bound-input panel.
-        $withInput = $profile | ConvertFrom-Json
-        $withInput.schemaVersion = 5
-        # Schema 5 rejects a profile without these collections.
-        foreach ($name in 'modules', 'hidBindings', 'cooldownGroups') {
-            $withInput | Add-Member -NotePropertyName $name -NotePropertyValue @()
-        }
-        $withInput.cooldowns[0] | Add-Member -NotePropertyName recovery -NotePropertyValue 'single'
-        $withInput.panels += @([ordered]@{
-            id = 'keys'; name = 'Bound keys'; style = 'bar'
-            anchorX = 0.5; anchorY = 0.25
-            bar = $withInput.panels[0].bar
-            cooldowns = @()
-            items = @([ordered]@{ id = 'pressed'; kind = 'input'; cooldownId = 'pulse' })
-        })
-        [IO.File]::WriteAllText((Join-Path $profiles 'latency.json'),
-            ($withInput | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding($false)))
-        Start-Sleep -Milliseconds 500
-        $display = Measure-Version $CandidateBuildDirectory $game -WithInput
-        $data['candidateWithInput'] = $display
-        $data['inputMedianRegressionMs'] = [Math]::Round($display.medianMs - $baseline.medianMs, 3)
-        $data['inputP95RegressionMs'] = [Math]::Round($display.p95Ms - $baseline.p95Ms, 3)
+        $shown = Get-Summary $pooled['withInput'].ToArray()
+        $data['candidateWithInput'] = $shown
+        $data['inputMedianRegressionMs'] = [Math]::Round($shown.medianMs - $baseline.medianMs, 3)
+        $data['inputP95RegressionMs'] = [Math]::Round($shown.p95Ms - $baseline.p95Ms, 3)
         $passed = $passed -and
             $data.inputMedianRegressionMs -le $thresholds.maximumAllowedRegressionMs -and
             $data.inputP95RegressionMs -le $thresholds.maximumAllowedRegressionMs
