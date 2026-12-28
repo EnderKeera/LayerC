@@ -37,6 +37,8 @@ void cue_synth_retargets_and_stops_without_a_step();
 void cue_synth_makes_room_from_fixed_voices_first();
 void cue_synth_keeps_the_mix_in_range();
 void cue_synth_plays_decoded_files();
+void cue_synth_cuts_files_at_their_anchor();
+void cue_synth_plays_tiny_files_without_a_step();
 void cue_synth_drops_late_starts();
 
 } // namespace layerc::test

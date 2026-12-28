@@ -261,18 +261,35 @@ void cue_synth_keeps_the_mix_in_range() {
   expect(peak > 0.49F && peak < 0.51F, "a single voice is not limited");
 }
 
-void cue_synth_plays_decoded_files() {
-  // 100 ms of 441 Hz at its own rate, ending abruptly at full level.
+namespace {
+
+// 100 ms of 441 Hz at its own rate, ending abruptly at full level.
+std::vector<std::int16_t> file_samples() {
   std::vector<std::int16_t> samples(4'410);
   for (std::size_t i{}; i < samples.size(); ++i)
     samples[i] = static_cast<std::int16_t>(
         32'000.0 * std::cos(2.0 * std::numbers::pi * 441.0 * static_cast<double>(i) / 44'100.0));
-  const CueSamples decoded{.frames = samples, .sample_rate = 44'100};
+  return samples;
+}
+
+CueShape file_shape() {
   CueShape shape;
   shape.sound = CueSound::file;
-  auto command = fixed(1, zero, 20ms, shape);
-  command.length.reset();
+  return shape;
+}
 
+auto whole_file() {
+  auto command = fixed(1, zero, 20ms, file_shape());
+  command.length.reset();
+  return command;
+}
+
+} // namespace
+
+void cue_synth_plays_decoded_files() {
+  const auto samples = file_samples();
+  const CueSamples decoded{.frames = samples, .sample_rate = 44'100};
+  const auto command = whole_file();
   Output whole;
   (void)whole.mixer.start(command, decoded);
   whole.render(300ms);
@@ -282,6 +299,17 @@ void cue_synth_plays_decoded_files() {
          "it plays once and does not loop");
   expect(whole.largest_step() <= sine_step(441.0), "and its end has no step");
 
+  Output missing;
+  (void)missing.mixer.start(command);
+  missing.render(300ms);
+  const auto sine = crossings(missing.frames, 480, 5'280);
+  expect(sine >= 87 && sine <= 89, "a missing file plays the sine instead");
+}
+
+void cue_synth_cuts_files_at_their_anchor() {
+  const auto samples = file_samples();
+  const CueSamples decoded{.frames = samples, .sample_rate = 44'100};
+  const auto shape = file_shape();
   Output cut;
   (void)cut.mixer.start(sustained(1, zero, zero + 50ms, shape), decoded);
   cut.render(200ms);
@@ -290,7 +318,11 @@ void cue_synth_plays_decoded_files() {
   (void)shorter.mixer.start(sustained(1, zero, zero + 1s, shape), decoded);
   shorter.render(300ms);
   expect(shorter.last_sound() <= 4'802 && shorter.mixer.idle(), "before an anchor it plays once");
+}
 
+void cue_synth_plays_tiny_files_without_a_step() {
+  const auto samples = file_samples();
+  const auto command = whole_file();
   for (const std::size_t size : {std::size_t{1}, std::size_t{40}}) {
     Output tiny;
     (void)tiny.mixer.start(command,
@@ -299,12 +331,6 @@ void cue_synth_plays_decoded_files() {
     expect(tiny.mixer.idle() && tiny.largest_step() <= sine_step(441.0),
            "a file shorter than its edges has no step either");
   }
-
-  Output missing;
-  (void)missing.mixer.start(command);
-  missing.render(300ms);
-  const auto sine = crossings(missing.frames, 480, 5'280);
-  expect(sine >= 87 && sine <= 89, "a missing file plays the sine instead");
 }
 
 void cue_synth_drops_late_starts() {

@@ -35,4 +35,6 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(cue_engine_counts_recoveries_that_a_trigger_hi
                  LAYERC_TEST_CASE(cue_synth_makes_room_from_fixed_voices_first),
                  LAYERC_TEST_CASE(cue_synth_keeps_the_mix_in_range),
                  LAYERC_TEST_CASE(cue_synth_plays_decoded_files),
+                 LAYERC_TEST_CASE(cue_synth_cuts_files_at_their_anchor),
+                 LAYERC_TEST_CASE(cue_synth_plays_tiny_files_without_a_step),
                  LAYERC_TEST_CASE(cue_synth_drops_late_starts))
