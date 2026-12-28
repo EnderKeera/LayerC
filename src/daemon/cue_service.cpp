@@ -83,7 +83,6 @@ void CueService::finish(const core::TimePoint now) {
       continue;
     }
     next_ = core::earliest_deadline(next_, track.tracker.next_deadline());
-    return false;
   }
   std::erase_if(tracks_, [](const Track &track) { return !track.seen; });
   for (auto &track : tracks_) track.seen = false;
