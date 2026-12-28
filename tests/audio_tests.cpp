@@ -26,4 +26,5 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(audio_mailbox_keeps_stops_when_full),
                  LAYERC_TEST_CASE(audio_player_reports_status_changes),
                  LAYERC_TEST_CASE(audio_player_shuts_down_in_bounds),
                  LAYERC_TEST_CASE(audio_player_reports_a_missed_shutdown),
+                 LAYERC_TEST_CASE(audio_player_leaves_a_stuck_thread_behind),
                  LAYERC_TEST_CASE(audio_player_looks_up_only_file_sounds))

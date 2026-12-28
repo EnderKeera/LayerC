@@ -26,6 +26,7 @@ void audio_player_reports_a_missing_output();
 void audio_player_reports_status_changes();
 void audio_player_shuts_down_in_bounds();
 void audio_player_reports_a_missed_shutdown();
+void audio_player_leaves_a_stuck_thread_behind();
 void audio_player_looks_up_only_file_sounds();
 
 } // namespace layerc::test

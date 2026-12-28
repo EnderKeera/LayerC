@@ -321,6 +321,8 @@ void SessionRegistry::refresh(const layerc::platform::WindowScan &scan, const Ti
   std::vector<InputSession> next;
   visual_diagnostics_.clear();
   matched_automation_diagnostics_.clear();
+  layerc_in_front_ = std::ranges::any_of(
+      scan.windows, [](const auto &window) { return window.active && layerc_window(window); });
   attachments_.end_closed([&](const layerc::core::AttachWindow &target) {
     return window_exists(scan, target, display);
   });

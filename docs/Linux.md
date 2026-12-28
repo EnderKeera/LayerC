@@ -48,9 +48,11 @@ additional desktop/compositor combinations.
 
 Native builds with PipeWire development headers and `LAYERC_SOUND_CUES=ON`
 can play [cooldown sounds](../README.md#sound-cues). Playback uses the
-default PipeWire output. It does not request a microphone or a screen-capture
-portal session. Without a playback backend the editor can still edit and
-preserve cues. The Flatpak build disables playback.
+default PipeWire output and needs PipeWire 1.0 or later at run time. A system
+that runs only PulseAudio, without a PipeWire server, plays no cues. Playback
+does not request a microphone or a screen-capture portal session. Without a
+playback backend the editor can still edit and preserve cues. The Flatpak build
+disables playback.
 
 LayerE saves volume and mute in `sound-settings.json` in the LayerC configuration
 directory. These settings stay on this computer. Save and export a profile pack

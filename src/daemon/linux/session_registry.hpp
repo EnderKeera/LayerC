@@ -168,6 +168,8 @@ public:
   void stop_sessions(layerc::core::TimePoint now);
 
   [[nodiscard]] std::size_t session_count() const noexcept { return sessions_.size(); }
+  // Cues of a global profile are silent then, as on Windows.
+  [[nodiscard]] bool layerc_in_front() const noexcept { return layerc_in_front_; }
   [[nodiscard]] std::span<InputSession> sessions() noexcept { return sessions_; }
   [[nodiscard]] std::span<const InputSession> sessions() const noexcept { return sessions_; }
   [[nodiscard]] std::span<const VisualConfiguration> visual_configurations() const noexcept {
@@ -207,6 +209,7 @@ private:
   std::vector<std::string> visual_diagnostics_;
   bool configuration_changed_{};
   bool shown_input_suspended_{};
+  bool layerc_in_front_{};
 };
 
 [[nodiscard]] InputDeviceNeeds needed_devices(std::span<const InputSession> sessions);

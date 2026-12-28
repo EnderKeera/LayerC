@@ -78,6 +78,12 @@ std::string DaemonApp::runtime_diagnostics_json() const {
   // recover between reconciles, or outlast the last consumer.
   diagnostics.services[static_cast<std::size_t>(layerc::runtime::Capability::input)].last_error =
       input_runtime_.fault();
+  if (session_state_unknown_ && !session_notification_) {
+    auto &error =
+        diagnostics.services[static_cast<std::size_t>(runtime::Capability::input)].last_error;
+    if (!error.empty()) error += "; ";
+    error += "Windows refused lock notifications, so key and button rows stay unlit; retrying";
+  }
   diagnostics.gamebar = {
       .connected = companion_host_.connected(),
       .last_error = layerc::platform::wide_to_utf8(companion_host_.last_error()),

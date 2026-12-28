@@ -30,10 +30,13 @@ public:
   explicit CueService(OutputFactory output) : output_(std::move(output)) {}
 
   runtime::ServiceReconcileResult reconcile(const runtime::CapabilityDemand &) override;
+  // Never waits for the device: demand ends whenever the game loses focus. The
+  // stopping player stays owned, and no second one starts, until its thread ended.
   void quiesce() noexcept override;
   [[nodiscard]] runtime::RuntimeResourceStats resources() const noexcept override;
   void reload_settings();
-  [[nodiscard]] bool active() const noexcept { return player_ != nullptr; }
+  // Whether the daemon loop has to make passes.
+  [[nodiscard]] bool active() const noexcept { return wanted_ || stopping_ != nullptr; }
   [[nodiscard]] std::string fault() const;
   [[nodiscard]] std::optional<core::TimePoint> next_deadline() const noexcept { return next_; }
 
@@ -49,8 +52,15 @@ private:
     platform::ProfileCueSounds sounds;
     bool seen{};
   };
+  [[nodiscard]] bool start_player(core::TimePoint now);
+  [[nodiscard]] bool finish_stopping(core::TimePoint now);
+
   OutputFactory output_;
+  bool wanted_{};
   std::unique_ptr<audio::CuePlayer> player_;
+  std::unique_ptr<audio::CuePlayer> stopping_;
+  core::TimePoint stop_by_{};
+  core::TimePoint check_at_{};
   std::vector<Track> tracks_;
   std::uint32_t voice_space_{};
   std::optional<core::TimePoint> next_;

@@ -29,7 +29,8 @@ struct SessionEngine::Impl {
   void update_cues(const core::TimePoint now) {
     if (!cues.active()) return;
     for (auto &session : sessions.sessions())
-      if (session.active && !session.shown_input_suspended)
+      if (session.active && !session.shown_input_suspended &&
+          !(session.global && sessions.layerc_in_front()))
         cues.visit(session.cues, session.automation, session.source_path, now);
     cues.finish(now);
   }

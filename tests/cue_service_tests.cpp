@@ -13,6 +13,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -71,6 +72,7 @@ struct Device {
   bool woken{};
   bool is_open{};
   bool destroyed{};
+  bool hang_on_open{};
   int created{};
   int opens{};
   int sounding_blocks{};
@@ -104,10 +106,11 @@ public:
     device_->changed.notify_all();
   }
   std::optional<audio::AudioFault> open() noexcept override {
-    const std::scoped_lock lock(device_->mutex);
+    std::unique_lock lock(device_->mutex);
     ++device_->opens;
     device_->is_open = true;
     device_->changed.notify_all();
+    device_->changed.wait(lock, [&] { return !device_->hang_on_open; });
     return std::nullopt;
   }
   audio::AudioEvent wait(const core::Milliseconds timeout) noexcept override {
@@ -167,6 +170,18 @@ struct Session {
   CueSource source;
 };
 
+// The passes the daemon loop makes at the service's deadlines.
+template <typename Predicate>
+[[nodiscard]] bool passes_until(CueService &service, Predicate done) {
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (!done()) {
+    if (std::chrono::steady_clock::now() > deadline) return false;
+    std::this_thread::sleep_for(1ms);
+    service.finish(core::MonotonicClock::now());
+  }
+  return true;
+}
+
 void a_profile_without_cues_costs_nothing() {
   const SettingsSandbox sandbox;
   const auto device = std::make_shared<Device>();
@@ -221,7 +236,8 @@ void a_cooldown_sounds_when_it_is_ready() {
   expect(service.resources().threads == 1, "a sounding service owns one thread");
 
   service.quiesce();
-  expect(!service.active() && !service.next_deadline() && service.resources().threads == 0,
+  expect(passes_until(service, [&] { return !service.active(); }), "the service stops");
+  expect(!service.next_deadline() && service.resources().threads == 0 && service.fault().empty(),
          "stopping leaves nothing behind");
   const std::scoped_lock lock(device->mutex);
   expect(!device->is_open && device->destroyed, "stopping closes and releases the device");
@@ -325,10 +341,53 @@ void faults_reach_the_diagnostics() {
          "a system without audio output is reported");
 }
 
+void a_hung_device_holds_up_neither_the_daemon_nor_a_restart() {
+  const SettingsSandbox sandbox;
+  const auto device = std::make_shared<Device>();
+  device->hang_on_open = true;
+  CueService service(output_of(device));
+  Session session(profile_with(300ms, {ready_cue()}));
+  expect(service.reconcile({}).status == ServiceReconcileStatus::ok, "the service starts");
+  const auto begin = core::MonotonicClock::now();
+  service.visit(session.source, session.automation, sandbox.profile(), begin);
+  expect(session.automation.cooldowns().trigger("dash", begin), "start the cooldown");
+  service.visit(session.source, session.automation, sandbox.profile(), begin);
+  service.finish(begin);
+  expect(device->reaches([&] { return device->opens == 1; }), "the device is asked to open");
+
+  const auto asked = std::chrono::steady_clock::now();
+  service.quiesce();
+  expect(std::chrono::steady_clock::now() - asked < 1s, "losing focus does not wait for it");
+  expect(service.active() && service.next_deadline() && service.resources().threads == 1,
+         "the stopping thread stays owned and is checked again");
+  expect(service.reconcile({}).status == ServiceReconcileStatus::ok && device->created == 1,
+         "no second player starts next to it");
+  expect(passes_until(service, [&] { return !service.fault().empty(); }),
+         "a missed stop is reported");
+  expect(service.reconcile({}).status == ServiceReconcileStatus::degraded &&
+             service.next_deadline() > core::MonotonicClock::now() - 1s,
+         "the service says so and keeps a deadline");
+
+  {
+    const std::scoped_lock lock(device->mutex);
+    device->hang_on_open = false;
+    device->changed.notify_all();
+  }
+  const auto created = [&] {
+    const std::scoped_lock lock(device->mutex);
+    return device->created;
+  };
+  expect(passes_until(service, [&] { return created() == 2; }),
+         "a new player starts once the device let go");
+  expect(service.fault().empty() && service.reconcile({}).status == ServiceReconcileStatus::ok,
+         "and the report ends");
+}
+
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(a_profile_without_cues_costs_nothing),
                  LAYERC_TEST_CASE(a_cooldown_sounds_when_it_is_ready),
                  LAYERC_TEST_CASE(muting_silences_the_daemon_and_unmuting_plays_no_backlog),
                  LAYERC_TEST_CASE(sessions_come_and_go),
-                 LAYERC_TEST_CASE(faults_reach_the_diagnostics))
+                 LAYERC_TEST_CASE(faults_reach_the_diagnostics),
+                 LAYERC_TEST_CASE(a_hung_device_holds_up_neither_the_daemon_nor_a_restart))

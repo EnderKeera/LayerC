@@ -44,6 +44,7 @@ private:
   void scan_games();
   void update_cues();
   void watch_session();
+  void resolve_session_state();
   void unwatch_session() noexcept;
   void launch_editor();
   [[nodiscard]] bool reload_profiles_if_requested();
@@ -94,6 +95,9 @@ private:
   WindowTimer scan_timer_{game_scan_timer, layerc::core::Milliseconds{1000}};
   HPOWERNOTIFY suspend_notification_{};
   bool session_notification_{};
+  // Until lock notifications are registered and this desktop was seen in front.
+  bool session_state_unknown_{};
+  bool session_locked_{};
   bool menu_open_{};
   bool maintaining_{};
   bool shutting_down_{};

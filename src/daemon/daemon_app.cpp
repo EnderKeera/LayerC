@@ -180,7 +180,7 @@ void DaemonApp::run_refused_timers() {
 void DaemonApp::update_cues() {
   if (!cues_.active() || shutting_down_) return;
   const auto now = core::MonotonicClock::now();
-  if (!session_registry_.shown_input_suspended) {
+  if (!session_locked_) {
     for (auto *session : session_registry_.active_inputs)
       cues_.visit(session->cues, session->automation, session->source_path, now);
   }
@@ -192,8 +192,9 @@ void DaemonApp::scan_games() {
   companion_host_.publish_snapshot(layerc::core::MonotonicClock::now());
   ensure_tray_icon();
   input_runtime_.maintain();
+  resolve_session_state();
   // UAC can put a different desktop in front without a session lock. A release
-  // there never reaches this window. Use the existing scan, not an input hook.
+  // there never reaches this window. Covers a refused desktop-switch event.
   if (!session_registry_.active_inputs.empty() && !thread_on_input_desktop())
     input_runtime_.interrupt_input();
   // Covers a refused shown-input timer: no row outlives its time by more than a scan.
@@ -206,9 +207,22 @@ void DaemonApp::scan_games() {
 // A message-only window gets no broadcasts; both notifications are addressed to
 // the window itself. Fail closed for the display if lock notifications are unavailable.
 void DaemonApp::watch_session() {
-  session_notification_ = WTSRegisterSessionNotification(window_, NOTIFY_FOR_THIS_SESSION) != FALSE;
-  session_registry_.shown_input_suspended = !session_notification_;
+  session_state_unknown_ = true;
+  session_registry_.shown_input_suspended = true;
+  resolve_session_state();
   suspend_notification_ = RegisterSuspendResumeNotification(window_, DEVICE_NOTIFY_WINDOW_HANDLE);
+}
+
+// Windows can refuse the registration, for example early after sign-in. The scan
+// tries again. A lock before it succeeded was never announced.
+void DaemonApp::resolve_session_state() {
+  if (!session_state_unknown_) return;
+  if (!session_notification_)
+    session_notification_ =
+        WTSRegisterSessionNotification(window_, NOTIFY_FOR_THIS_SESSION) != FALSE;
+  if (!session_notification_ || !thread_on_input_desktop()) return;
+  session_state_unknown_ = false;
+  session_registry_.shown_input_suspended = false;
 }
 
 void DaemonApp::unwatch_session() noexcept {
@@ -335,9 +349,11 @@ LRESULT DaemonApp::dispatch_message(const HWND window, const UINT message, const
     input_runtime_.clear_shown_input();
     return 0;
   case WM_WTSSESSION_CHANGE:
-    if (wparam == WTS_SESSION_LOCK) session_registry_.shown_input_suspended = true;
-    if (wparam == WTS_SESSION_UNLOCK && session_notification_)
-      session_registry_.shown_input_suspended = false;
+    if (wparam == WTS_SESSION_LOCK || wparam == WTS_SESSION_UNLOCK) {
+      session_state_unknown_ = false;
+      session_locked_ = wparam == WTS_SESSION_LOCK;
+      session_registry_.shown_input_suspended = session_locked_;
+    }
     input_runtime_.interrupt_input();
     return 0;
   case WM_POWERBROADCAST:
@@ -408,6 +424,8 @@ void DaemonApp::on_overlay_event(const DWORD event, const HWND window) {
     session_coordinator_.refresh_game_windows();
   else if (event == EVENT_OBJECT_LOCATIONCHANGE)
     overlay_runtime_.sync_location(window);
+  else if (event == EVENT_SYSTEM_DESKTOPSWITCH)
+    input_runtime_.interrupt_input();
   update_cues();
   // WinEvents also arrive inside modal loops, bypassing the run-loop flush.
   overlay_runtime_.flush();

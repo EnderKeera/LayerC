@@ -76,7 +76,8 @@ struct SessionRegistry final {
   Sessions sessions;
   ActiveInputs active_inputs;
   HWND input_foreground{};
-  // Between a session lock and its unlock no press may light a row.
+  // Between a session lock and its unlock, and while that is unknown, no press
+  // may light a row.
   bool shown_input_suspended{};
 };
 
@@ -314,6 +315,7 @@ private:
   VisualCaptureRuntime &captures_;
   HWINEVENTHOOK foreground_hook_{};
   HWINEVENTHOOK location_hook_{};
+  HWINEVENTHOOK desktop_hook_{};
   bool dirty_{};
   bool shown_input_dirty_{};
   bool shown_input_timer_running_{};

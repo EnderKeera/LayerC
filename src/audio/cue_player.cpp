@@ -74,7 +74,9 @@ CuePlayer::CuePlayer(std::unique_ptr<AudioOutput> output, std::function<void()> 
 }
 
 CuePlayer::~CuePlayer() {
-  if (!shutdown()) thread_->thread.join();
+  // A join without a bound could freeze the owner's loop, or its exit, for as
+  // long as an audio driver hangs. The thread shares ownership of its state.
+  if (!shutdown()) thread_->thread.detach();
 }
 
 void CuePlayer::apply(const core::CueUpdate &update, const ClipLookup &clip) {
@@ -125,14 +127,18 @@ void CuePlayer::ensure_thread() {
   }
 }
 
-bool CuePlayer::shutdown(const core::Milliseconds bound) {
+void CuePlayer::begin_stop() {
   {
     const std::scoped_lock lock(shared_->changed_mutex);
     shared_->changed = nullptr;
   }
   shared_->mailbox.request_stop();
+  if (thread_) shared_->output->wake();
+}
+
+bool CuePlayer::shutdown(const core::Milliseconds bound) {
+  begin_stop();
   if (!thread_) return true;
-  shared_->output->wake();
   bool in_time{};
   {
     std::unique_lock lock(shared_->mutex);

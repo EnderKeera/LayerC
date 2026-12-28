@@ -209,6 +209,30 @@ void audio_player_reports_a_missed_shutdown() {
   expect(device->destroyed && !device->is_open, "the joined player releases the device");
 }
 
+void audio_player_leaves_a_stuck_thread_behind() {
+  const auto device = std::make_shared<Device>();
+  device->hang_on_open = true;
+  const auto asked = std::chrono::steady_clock::now();
+  {
+    CuePlayer player(std::make_unique<ThreadedOutput>(device));
+    player.apply(one_cue());
+    expect(device->reaches([&] { return device->is_open; }), "the device is asked to open");
+    player.begin_stop();
+    expect(player.has_thread(), "asking to stop does not wait");
+  }
+  expect(std::chrono::steady_clock::now() - asked < 9s, "a hung driver cannot hold the owner");
+  expect(!device->destroyed, "the stuck thread keeps the output it uses");
+  {
+    const std::scoped_lock lock(device->mutex);
+    device->let_go = true;
+    device->changed.notify_all();
+  }
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (!device->destroyed && std::chrono::steady_clock::now() < deadline)
+    std::this_thread::sleep_for(1ms);
+  expect(device->destroyed && !device->is_open, "and releases it once the call returns");
+}
+
 void audio_player_looks_up_only_file_sounds() {
   CuePlayer player(std::make_unique<ThreadedOutput>(std::make_shared<Device>()));
   int lookups{};

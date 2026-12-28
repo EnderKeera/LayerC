@@ -125,7 +125,11 @@ void OverlayRuntime::start() {
   // keep non-activating overlays aligned without waiting for the scan timer.
   location_hook_ = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, nullptr,
                                    &OverlayRuntime::event_proc, 0, 0, WINEVENT_OUTOFCONTEXT);
-  if (foreground_hook_ == nullptr && location_hook_ == nullptr) callback_target_ = nullptr;
+  // UAC and the lock screen. A key released there is never seen here.
+  desktop_hook_ = SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, nullptr,
+                                  &OverlayRuntime::event_proc, 0, 0, WINEVENT_OUTOFCONTEXT);
+  if (foreground_hook_ == nullptr && location_hook_ == nullptr && desktop_hook_ == nullptr)
+    callback_target_ = nullptr;
 }
 
 void OverlayRuntime::stop() noexcept {
@@ -137,6 +141,10 @@ void OverlayRuntime::stop() noexcept {
   if (location_hook_ != nullptr) {
     UnhookWinEvent(location_hook_);
     location_hook_ = nullptr;
+  }
+  if (desktop_hook_ != nullptr) {
+    UnhookWinEvent(desktop_hook_);
+    desktop_hook_ = nullptr;
   }
 }
 
@@ -161,7 +169,7 @@ void CALLBACK OverlayRuntime::event_proc(const HWINEVENTHOOK hook, const DWORD e
   (void)event_time;
   auto *const target = callback_target_;
   if (target == nullptr) return;
-  if (event == EVENT_SYSTEM_FOREGROUND ||
+  if (event == EVENT_SYSTEM_FOREGROUND || event == EVENT_SYSTEM_DESKTOPSWITCH ||
       ((event == EVENT_OBJECT_DESTROY || event == EVENT_OBJECT_LOCATIONCHANGE) &&
        object_id == OBJID_WINDOW)) {
     target->events_.on_overlay_event(event, window);

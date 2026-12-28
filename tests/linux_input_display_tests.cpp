@@ -19,6 +19,8 @@
 #include <utility>
 #include <vector>
 
+#include <unistd.h>
+
 namespace {
 
 namespace core = layerc::core;
@@ -261,10 +263,32 @@ void status_and_demand_never_tell() {
   expect(with == run(true, false), "and they are the same whether the row is lit or not");
 }
 
+void a_layerc_window_in_front_is_noticed() {
+  daemon::SessionRegistry registry;
+  platform::WindowScan scan{.authoritative = true};
+  platform::WindowSnapshot window;
+  window.window = 9;
+  window.pid = static_cast<std::uint32_t>(::getpid());
+  window.active = true;
+  scan.windows.push_back(window);
+  registry.refresh(scan, core::MonotonicClock::now(), nullptr);
+  expect(registry.layerc_in_front(), "a LayerC window with the focus counts");
+  scan.windows.front().active = false;
+  registry.refresh(scan, core::MonotonicClock::now(), nullptr);
+  expect(!registry.layerc_in_front(), "one in the background does not");
+  scan.windows.front().active = true;
+  scan.windows.front().pid.reset();
+  scan.windows.front().executable_name = "layere";
+  scan.windows.front().executable_path = "/elsewhere/layere";
+  registry.refresh(scan, core::MonotonicClock::now(), nullptr);
+  expect(!registry.layerc_in_front(), "another program of the same name does not");
+}
+
 } // namespace
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(only_a_seen_press_lights_a_row),
                  LAYERC_TEST_CASE(interruptions_clear_the_display),
                  LAYERC_TEST_CASE(nothing_lights_while_locked),
                  LAYERC_TEST_CASE(global_sessions_have_no_input_display),
-                 LAYERC_TEST_CASE(status_and_demand_never_tell))
+                 LAYERC_TEST_CASE(status_and_demand_never_tell),
+                 LAYERC_TEST_CASE(a_layerc_window_in_front_is_noticed))

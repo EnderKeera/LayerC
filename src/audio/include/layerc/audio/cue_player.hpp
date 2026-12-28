@@ -49,7 +49,7 @@ public:
 
   // `changed` runs on the audio thread when the status changed. It may only
   // wake its owner's loop: no locks that loop holds, no calls into the player.
-  // It is never called after shutdown() returned.
+  // It is never called after begin_stop() or shutdown() returned.
   explicit CuePlayer(std::unique_ptr<AudioOutput> output = make_audio_output(),
                      std::function<void()> changed = {});
   ~CuePlayer();
@@ -70,9 +70,12 @@ public:
   [[nodiscard]] AudioStatus status() const;
   [[nodiscard]] bool has_thread() const noexcept { return thread_ != nullptr; }
 
-  // Fades out, closes the device and joins the thread. False when the thread
-  // did not finish in time. The player retains ownership and can retry the
-  // join; destruction always joins before releasing the device.
+  // Asks the thread to fade out, close the device and end, without waiting.
+  void begin_stop();
+  // The same, then joins the thread. False when the thread did not finish in
+  // time; the player still owns it and the join can be retried. Destruction
+  // waits for the default bound at most. A thread stuck in a device call after
+  // that keeps the output and everything else it uses until the call returns.
   [[nodiscard]] bool shutdown(core::Milliseconds bound = audio_shutdown_bound);
 
 private:

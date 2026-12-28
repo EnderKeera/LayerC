@@ -31,18 +31,22 @@ native provider is missing, and are always reported as `degraded`.
   session registry exactly like XI2 raw events on X11 (which are also global);
   nothing beyond the existing `last_input_match` diagnostic is retained or
   logged.
-- **No network.** The session D-Bus bus and PipeWire are local IPC. `layerd`
+- **No network.** D-Bus and PipeWire are local IPC. On the session bus `layerd`
   talks only to `org.freedesktop.portal.Desktop` (ScreenCast),
-  `org.kde.KWin` (Scripting), and the LayerC GNOME Shell extension.
-- **Demand-driven, idle-blocking, owned, no threads.** The Wayland connection
+  `org.kde.KWin` (Scripting), and the LayerC GNOME Shell extension. On the
+  system bus it talks only to `org.freedesktop.login1`, to notice a locked
+  session and sleep.
+- **Demand-driven, idle-blocking, owned, no adapter threads.** The Wayland connection
   opens at start like the X11 connection. The session bus opens only when a
   provider needs it; the KWin script is loaded only while window tracking is
   needed; evdev devices open only while input is demanded; layer surfaces exist
   only while overlay is demanded; a portal session and PipeWire stream exist
   only while visual capture is demanded. The `wl_display`, sd-bus, `pw_loop`,
   evdev, and inotify descriptors all go through the one `EventLoop`; sd-bus
-  timeouts and PipeWire timers feed `next_deadline`. No adapter starts a thread
-  (`pw_thread_loop` is not used).
+  timeouts and PipeWire timers feed `next_deadline`. No display, input or
+  capture adapter starts a thread. Sound cues are separate from these adapters:
+  they own one audio thread from the first expected cue until cue demand ends,
+  and a `pw_thread_loop` while the device is open.
 - Cooldowns, retries, and debounce use monotonic clocks.
 
 ## Seam
