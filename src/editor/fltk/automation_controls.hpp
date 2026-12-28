@@ -3,8 +3,10 @@
 #include "accessible_widgets.hpp"
 #include "editor_style.hpp"
 #include "empty_state_list.hpp"
+#include "kit/field_error.hpp"
 #include "kit/keyed_list_browser.hpp"
 #include "kit/layout.hpp"
+#include "kit/number_field.hpp"
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
@@ -61,6 +63,20 @@ struct AutomationControls {
   Fl_Button *reset{}, *step{}, *play{}, *event_add{}, *load_trace{}, *save_trace{}, *trace_replay{};
   // Why New automation, Add node and Validate / Apply JSON are disabled.
   Fl_Box *create_reason{}, *add_reason{}, *json_reason{};
+  // The selected rule as a sentence, in place of `properties`
+  // (automation_editor_sentence.cpp).
+  Fl_Group *sentence{};
+  Fl_Box *sentence_words{};
+  Fl_Choice *when{}, *when_input{}, *when_cooldown{}, *when_timer{};
+  Fl_Choice *then{}, *then_counter{}, *then_variable{}, *then_cooldown{}, *then_panel{},
+      *then_timer{};
+  kit::TextField *amount{}, *set_number{};
+  Fl_Choice *set_state{}, *panel_state{};
+  kit::NumberField *set_time{}, *panel_time{}, *timer_time{};
+  Fl_Check_Button *timer_repeats{}, *as_fields{};
+  Fl_Button *capture_input{}, *try_it{}, *wiring_go{};
+  Fl_Box *panel_time_hint{}, *try_text{}, *try_note{}, *wiring_text{}, *fields_reason{};
+  EditorStatusMark *try_mark{}, *wiring_mark{};
   struct KeyedLabel {
     kit::RowLabel *label;
     Fl_Widget *field;
@@ -80,6 +96,8 @@ struct AutomationControls {
 private:
   Extent place_basic(int x, int y, int width, bool commit) const;
   void place_basic_fields(RowFlow &flow, int x, bool with_view, bool commit) const;
+  void place_sentence(RowFlow &flow) const;
+  void place_basic_end(RowFlow &flow) const;
   void basic_columns(RowFlow &flow, bool with_view) const;
   [[nodiscard]] bool basic_splits(int width) const;
   Extent place_advanced(int x, int y, int width, bool commit) const;

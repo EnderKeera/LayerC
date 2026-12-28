@@ -7,6 +7,9 @@
 
 #include <FL/Fl_Group.H>
 
+#include <cstdint>
+#include <initializer_list>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -115,8 +118,102 @@ void LinuxAutomationEditor::Impl::build_basic() {
   repeating = check(0, 0, 170, "Repeatin&g timer");
   action_fields->end();
   properties->end();
+  build_sentence();
   apply = button(0, 0, 245, "Appl&y properties");
   basic->end();
+}
+
+void LinuxAutomationEditor::Impl::build_sentence() {
+  const auto wrapped = [](Fl_Box *box) {
+    box->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
+    return box;
+  };
+  const auto labelled = [this](Fl_Choice *&blank, const char *name, const char *text,
+                               const char *description) {
+    blank = choice(0, 0, 245, name);
+    key_label(*blank, text);
+    accessibility::describe_with_tooltip(*blank, description);
+  };
+  const auto fixed = [](Fl_Choice &blank, const std::span<const std::string_view> labels) {
+    for (const auto label : labels) append_choice(blank, label);
+  };
+  const auto number = [this](kit::TextField *&blank, const char *name, const char *text,
+                             const char *description) {
+    blank = new kit::TextField(0, 0, 245, name);
+    blank->when(FL_WHEN_CHANGED);
+    bind(*blank);
+    blank->add_error_line();
+    key_label(*blank, text);
+    accessibility::describe_with_tooltip(*blank, description);
+  };
+  const auto seconds = [this](kit::NumberField *&blank, const char *name, const char *text,
+                              const std::int64_t minimum, const char *description) {
+    blank = new kit::NumberField(
+        0, 0, 245, name, {minimum, max_simple_duration.count(), 100, minimum, true}, description);
+    blank->when(FL_WHEN_CHANGED);
+    bind(*blank);
+    blank->add_error_line();
+    key_label(*blank, text);
+  };
+
+  fields_reason = make_disabled_reason(0, 0, 0, 0);
+  sentence = new Fl_Group(0, 0, 0, 0);
+  sentence->begin();
+  sentence_words = wrapped(new kit::WrappedText(0, 0, 0, 0));
+  labelled(when, "When", "W&hen", "What starts this rule");
+  fixed(*when, simple_trigger_labels);
+  labelled(when_input, "Input", "Inp&ut", "The key or button that starts this rule");
+  capture_input = button(0, 0, 0, "&Capture input...");
+  accessibility::describe_with_tooltip(*capture_input,
+                                       "Press the input instead of choosing it from the list");
+  labelled(when_cooldown, "Cooldown", "&Cooldown",
+           "The cooldown that starts this rule when it is ready");
+  labelled(when_timer, "Fired timer", "&Fired timer", "The timer that starts this rule");
+  labelled(then, "Then", "Th&en", "What this rule does");
+  fixed(*then, simple_action_labels);
+  labelled(then_counter, "Target counter", "Tar&get counter", "The counter this rule adds to");
+  labelled(then_variable, "Target variable", "Tar&get variable", "The variable this rule sets");
+  labelled(then_cooldown, "Target cooldown", "Tar&get cooldown",
+           "The cooldown this rule triggers or resets");
+  labelled(then_panel, "Target panel", "Tar&get panel", "The panel this rule shows or hides");
+  labelled(then_timer, "Target timer", "Tar&get timer",
+           "The timer this rule starts, or starts again");
+  number(amount, "Amount", "Am&ount", "The number to add, e.g. 1 or -1");
+  number(set_number, "Set number to", "Set number t&o", "The number the variable gets");
+  labelled(set_state, "Set on or off", "Set on &or off", "What the variable becomes");
+  constexpr std::string_view states[]{"On", "Off"};
+  fixed(*set_state, states);
+  seconds(set_time, "Set time to (s)", "Set time t&o (s)", 0,
+          "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)");
+  labelled(panel_state, "Show or hide", "Show &or hide", "What happens to the panel");
+  constexpr std::string_view panel_states[]{"Show panel", "Hide panel"};
+  fixed(*panel_state, panel_states);
+  seconds(panel_time, "For (s)", "For (&s)", 0,
+          "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s). 0 = until changed");
+  panel_time_hint = make_disabled_reason(0, 0, 0, 0);
+  panel_time_hint->copy_label("0 = until changed");
+  seconds(timer_time, "Lasts (s)", "La&sts (s)", min_simple_timer.count(),
+          "Up / Down or the mouse wheel step 0.1 s (Shift: 1 s)");
+  timer_repeats = check(0, 0, 0, "Repeat until st&opped");
+  accessibility::describe_with_tooltip(*timer_repeats, "The timer starts again each time it fires");
+  try_it = button(0, 0, 0, "Try &it");
+  try_mark = new EditorStatusMark(0, 0, 0, 0);
+  try_text = wrapped(new kit::WrappedText(0, 0, 0, 0));
+  try_note = make_disabled_reason(0, 0, 0, 0);
+  try_note->copy_label("A simulation with default values. It reads no input and needs no LayerD.");
+  try_note->show();
+  accessibility::describe_with_tooltip(*try_it, try_note->label());
+  sentence->end();
+  wiring_mark = new EditorStatusMark(0, 0, 0, 0);
+  wiring_mark->kind(StatusKind::warning);
+  wiring_text = wrapped(new kit::WrappedText(0, 0, 0, 0));
+  wiring_go = button(0, 0, 0, "&Jump to rule");
+  as_fields = check(0, 0, 0, "Edit as te&xt fields");
+  accessibility::describe_with_tooltip(
+      *as_fields, "Shows the rule's id, priority and other fields instead of the sentence");
+  for (Fl_Widget *hidden : std::initializer_list<Fl_Widget *>{
+           sentence, try_mark, try_text, wiring_mark, wiring_text, wiring_go, as_fields})
+    hidden->hide();
 }
 
 void LinuxAutomationEditor::Impl::build_advanced() {

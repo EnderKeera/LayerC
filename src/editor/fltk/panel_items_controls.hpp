@@ -14,6 +14,7 @@ class Fl_Widget;
 
 namespace layerc::editor {
 class EditorApp;
+struct ItemSentence;
 struct EditorCommandRegistry;
 enum class EditorCommand;
 namespace kit {
@@ -39,7 +40,7 @@ public:
   bool sync_cooldown_view();
   [[nodiscard]] int minimum_height(int width, bool with_reason = true) const;
   [[nodiscard]] bool owns(const Fl_Widget *widget) const;
-  // Why Add, Edit or Remove is disabled, or nothing.
+  // Why Add, Edit, Automate or Remove is disabled, or nothing.
   [[nodiscard]] std::string action_reason(EditorCommand command) const;
 
 private:
@@ -47,6 +48,9 @@ private:
   // The Edit menu group dispatches through this class's own handlers.
   friend struct EditorCommandRegistry;
   void edit(bool adding);
+  // The sentence that Automation starts for the selected item. Nothing when a
+  // field is invalid or the item cannot be automated.
+  [[nodiscard]] std::optional<ItemSentence> automate();
   void remove();
   void move(int direction);
   // False when the pending fields refuse the selection change (the previous
@@ -55,6 +59,7 @@ private:
   bool select();
   struct Limits {
     bool full{}, opaque{}, last{};
+    std::string automate; // why this item cannot be automated
   };
   [[nodiscard]] Limits limits() const;
   void update_reasons();
@@ -64,7 +69,7 @@ private:
   Fl_Group *group_{};
   kit::KeyedListBrowser *items_{};
   Fl_Box *heading_{}, *reason_{};
-  Fl_Button *add_{}, *edit_{}, *remove_{}, *up_{}, *down_{};
+  Fl_Button *add_{}, *edit_{}, *remove_{}, *up_{}, *down_{}, *automate_{};
 };
 
 } // namespace layerc::editor

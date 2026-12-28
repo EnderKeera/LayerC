@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <string>
 #include <utility>
+#include <variant>
 
 namespace layerc::editor {
 namespace {
@@ -74,10 +75,12 @@ bool LinuxAutomationEditor::Impl::update_availability() {
                                     : blocked;
   const bool edit = basic_lock.empty();
   // Pending fields stay readable when their automation or rule has gone.
-  const auto edited = pending == Pending::basic ? pending_base.selection : selection;
+  const auto edited = pending == Pending::basic || adding() ? pending_base.selection : selection;
   for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{automations, nodes, palette})
     enable(*widget, edit);
-  enable(*apply, edit && edited.automation >= 0);
+  enable(*apply, edit && (adding() || edited.automation >= 0));
+  enable(*sentence, edit);
+  enable(*as_fields, edit);
   enable(*name, edit && edited.automation >= 0);
   enable(*enabled, edit && edited.automation >= 0);
   enable(*properties, edit && edited.rule >= 0);
@@ -88,8 +91,9 @@ bool LinuxAutomationEditor::Impl::update_availability() {
   enable(*json, json_lock.empty());
   enable(*json_validate, json_lock.empty());
   for (auto *locked : {remove, erase}) accessibility::describe_with_tooltip(*locked, basic_lock);
-  accessibility::describe_with_tooltip(
-      *apply, edit && edited.automation < 0 ? "Create an automation first." : basic_lock);
+  accessibility::describe_with_tooltip(*apply, edit && !adding() && edited.automation < 0
+                                                   ? "Create an automation first."
+                                                   : basic_lock);
   accessibility::describe_with_tooltip(*json_validate, json_lock);
   for (const auto &[label, field] : keyed_labels) enable(*label, field->active() != 0);
 
@@ -106,6 +110,7 @@ bool LinuxAutomationEditor::Impl::update_availability() {
                       .value_or("");
   bool changed = explain(*create, *create_reason, create_refusal);
   changed = explain(*add, *add_reason, add_refusal) || changed;
+  changed = show_wiring() || changed;
   return explain(*json_apply, *json_reason, json_lock) || changed;
 }
 
@@ -136,6 +141,41 @@ void LinuxAutomationEditor::Impl::apply_empty_state(AutomationList &list,
   list.set_empty_state(copy != nullptr && list.size() == 0 ? copy : nullptr);
 }
 
+void LinuxAutomationEditor::Impl::show_rule(const std::optional<core::AutomationProfile> &graph) {
+  if (adding()) {
+    // A new sentence is not in the graph; only its lists follow the profile.
+    fill_node({});
+    fields_reason->hide();
+    as_fields->hide();
+    render_sentence();
+    show_sentence(true);
+    return;
+  }
+  fill_node(graph ? automation_node_fields(*graph, selection) : AutomationNodeFields{});
+  std::optional<SimpleFormResult> recognized;
+  if (selection.rule >= 0)
+    recognized =
+        recognize_simple_rule(graph->automations[static_cast<std::size_t>(selection.automation)]
+                                  .rules[static_cast<std::size_t>(selection.rule)]);
+  const auto *simple = recognized ? std::get_if<SimpleForm>(&*recognized) : nullptr;
+  const auto *reason = recognized ? std::get_if<NotSimple>(&*recognized) : nullptr;
+  if (reason != nullptr) {
+    fields_reason->copy_label(std::string(not_simple_text(*reason)).c_str());
+    fields_reason->show();
+  } else {
+    fields_reason->hide();
+  }
+  for (auto &[blank, options] : blanks)
+    if (!options.empty() && options.front().id.empty()) options.clear(); // refill without it
+  if (simple != nullptr) {
+    as_fields->show();
+    load_sentence(*simple);
+  } else {
+    as_fields->hide();
+  }
+  show_sentence(simple != nullptr && !as_fields->value());
+}
+
 void LinuxAutomationEditor::Impl::refresh() {
   stop();
   last_json_error = {};
@@ -162,12 +202,18 @@ void LinuxAutomationEditor::Impl::refresh() {
     profile_id = document.profile().id;
     selection = {};
     clear_simulator();
+    if (pending == Pending::none) drop_pending(); // an untouched sentence for the old profile
   }
   const auto &graph = document.automation();
   // Pending fields belong to one rule, wherever a newer change moved it.
-  selection = pending == Pending::basic ? locate_pending(pending_base, graph)
-                                        : clamp_selection(graph, selection);
-  if (pending != Pending::basic && selection.automation < 0 && graph && !graph->automations.empty())
+  selection = pending == Pending::basic || adding() ? locate_pending(pending_base, graph)
+                                                    : clamp_selection(graph, selection);
+  if (adding() && pending == Pending::none) {
+    pending_base.graph = graph;
+    pending_base.selection = selection;
+  }
+  if (pending != Pending::basic && !adding() && selection.automation < 0 && graph &&
+      !graph->automations.empty())
     selection = {0, -1, -1};
   automations->clear();
   nodes->clear();
@@ -204,13 +250,14 @@ void LinuxAutomationEditor::Impl::refresh() {
   if (pending != Pending::basic) {
     fill(*name, name_text);
     enabled->value(enabled_value);
-    fill_node(graph ? automation_node_fields(*graph, selection) : AutomationNodeFields{});
+    show_rule(graph);
   } else {
     // These two need no Apply, so they must show what counts now.
     auto typed = typed_fields();
     follow_automation_fields(pending_base, typed, graph);
     if (typed.name != name->value()) fill(*name, typed.name);
     enabled->value(typed.enabled);
+    if (as_sentence) render_sentence(); // its lists follow the profile
   }
   if (pending != Pending::json) fill(*json, display_lines(current_graph_json()));
   if (pending != Pending::none)

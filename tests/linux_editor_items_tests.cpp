@@ -363,7 +363,8 @@ void panel_items_fit_their_fields() {
       expect(matches(1.0F), "the original scale is restored on every screen");
     }
   };
-  constexpr std::array action_labels{"Add...", "Edit...", "Remove", "Move up", "Move down"};
+  constexpr std::array action_labels{"Add...",  "Edit...",   "Remove",
+                                     "Move up", "Move down", "Automate..."};
   for (const auto &metrics : passes) {
     const std::string at = " at text size " + std::to_string(metrics.normal_size) + " and scale " +
                            std::to_string(metrics.scale);

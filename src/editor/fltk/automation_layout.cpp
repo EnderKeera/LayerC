@@ -4,6 +4,7 @@
 #include "main_layout.hpp"
 
 #include <algorithm>
+#include <iterator>
 
 namespace layerc::editor {
 namespace {
@@ -12,6 +13,21 @@ void place_reason(RowFlow &flow, Fl_Box *reason) {
   if (!reason->visible()) return;
   const int height = wrapped_widget_text_height(reason, flow.width());
   if (flow.commit()) reason->resize(flow.x(), flow.y(), flow.width(), height);
+  flow.skip(height + kit::metric(kit::Metric::gap_dialog));
+}
+
+// A status line: its glyph beside the first line of the wrapped text.
+void place_status(RowFlow &flow, EditorStatusMark *mark, Fl_Box *text) {
+  if (!text->visible()) return;
+  const int glyph = kit::metric(kit::Metric::status_glyph);
+  const int indent = glyph + kit::metric(kit::Metric::gap_dialog);
+  const int width = std::max(1, flow.width() - indent);
+  const int height = kit::wrapped_height(text->label(), width);
+  if (flow.commit()) {
+    const int line = kit::wrapped_height("X", width);
+    mark->resize(flow.x(), flow.y() + (line - glyph) / 2, glyph, glyph);
+    text->resize(flow.x() + indent, flow.y(), width, height);
+  }
   flow.skip(height + kit::metric(kit::Metric::gap_dialog));
 }
 } // namespace
@@ -97,6 +113,18 @@ bool AutomationControls::basic_splits(const int width) const {
 // Every row of one column shares its label widths, so the fields line up. The
 // view's own two rows join them where nothing stands between.
 void AutomationControls::basic_columns(RowFlow &flow, const bool with_view) const {
+  if (sentence->visible()) {
+    // Hidden blanks take no part, so the column fits the sentence on screen.
+    if (with_view)
+      flow.label_column({view, preset, name, palette, when, when_input, then, amount, set_number,
+                         set_state, set_time, panel_state, timer_time});
+    else
+      flow.label_column({name, palette, when, when_input, then, amount, set_number, set_state,
+                         set_time, panel_state, timer_time});
+    flow.right_labels({when_cooldown, when_timer, then_counter, then_variable, then_cooldown,
+                       then_panel, then_timer, panel_time});
+    return;
+  }
   if (with_view)
     flow.label_column({view, preset, name, palette, rule_id, source, action, value});
   else
@@ -111,6 +139,17 @@ void AutomationControls::place_basic_fields(RowFlow &flow, const int x, const bo
   flow.row_with_buttons(palette, {{add, 0}, {erase, 0}});
   place_reason(flow, add_reason);
   flow.block(nodes, kit::scaled(110));
+  place_reason(flow, fields_reason);
+  if (sentence->visible()) {
+    // Resizing the group moves its children, so it is sized from a dry run first.
+    RowFlow measure(x, flow.y(), flow.width(), false);
+    basic_columns(measure, with_view);
+    place_sentence(measure);
+    if (commit) sentence->resize(x, flow.y(), flow.width(), measure.y() - flow.y());
+    place_sentence(flow);
+    place_basic_end(flow);
+    return;
+  }
   const int props_y = flow.y();
   const int props_w = flow.width();
   // Measure the nested groups first: resizing a group after its children
@@ -139,6 +178,42 @@ void AutomationControls::place_basic_fields(RowFlow &flow, const int x, const bo
   fields.pair(action, target);
   fields.pair(value, repeating);
   flow.skip(measure.y() - props_y);
+  place_basic_end(flow);
+}
+
+void AutomationControls::place_sentence(RowFlow &flow) const {
+  const int gap = kit::metric(kit::Metric::gap_dialog);
+  const int words = kit::wrapped_height(sentence_words->label(), flow.width());
+  flow.place(sentence_words, flow.x(), flow.y(), flow.width(), words);
+  flow.skip(words + gap);
+  // Exactly one source and one target show; a hidden half takes no room.
+  if (when_input->visible()) {
+    flow.row(when);
+    flow.row_with_buttons(when_input, {{capture_input, 0}});
+  } else {
+    flow.pair(when, when_cooldown->visible() ? when_cooldown : when_timer);
+  }
+  Fl_Widget *const targets[]{then_counter, then_variable, then_cooldown, then_panel, then_timer};
+  const auto target =
+      std::ranges::find_if(targets, [](const auto *blank) { return blank->visible() != 0; });
+  flow.pair(then, target == std::end(targets) ? nullptr : *target);
+  flow.row(amount);
+  flow.row(set_number);
+  flow.row(set_state);
+  flow.row(set_time);
+  flow.pair(panel_state, panel_time);
+  place_reason(flow, panel_time_hint);
+  flow.pair(timer_time, timer_repeats);
+  flow.button_row({try_it});
+  place_status(flow, try_mark, try_text);
+  place_reason(flow, try_note);
+}
+
+// What the sentence and the fields share under them.
+void AutomationControls::place_basic_end(RowFlow &flow) const {
+  place_status(flow, wiring_mark, wiring_text);
+  flow.button_row({wiring_go});
+  flow.plain(as_fields);
   flow.plain(apply, kit::scaled(245));
 }
 

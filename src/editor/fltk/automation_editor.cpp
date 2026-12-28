@@ -144,6 +144,10 @@ void LinuxAutomationEditor::show() {
   window_->refit(); // decorations can become measurable only after show
   if (!Fl::focus() || Fl::focus()->window() != window_.get()) window_->close_button().take_focus();
 }
+void LinuxAutomationEditor::automate(const ItemSentence &item) {
+  show();
+  if (impl_ && shown()) impl_->automate(item);
+}
 void LinuxAutomationEditor::close() {
   if (impl_ && !impl_->settle_pending()) return;
   hide();

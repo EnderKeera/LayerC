@@ -44,11 +44,13 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
     src/editor/fltk/automation_editor_commands.cpp
     src/editor/fltk/automation_editor_controls.cpp
     src/editor/fltk/automation_editor_pending.cpp
+    src/editor/fltk/automation_editor_sentence.cpp
     src/editor/fltk/automation_editor_simulator.cpp
     src/editor/fltk/automation_editor_trace.cpp
     src/editor/fltk/automation_editor_view.cpp
     src/editor/fltk/automation_layout.cpp
     src/editor/fltk/automation_pending.cpp
+    src/editor/fltk/automation_sentence.cpp
     src/editor/fltk/visual_editor.cpp
     src/editor/fltk/editor_forms.cpp
     src/editor/fltk/editor_geometry.cpp

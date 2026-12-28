@@ -1333,6 +1333,7 @@ void editor_dialog_parity_tests();
 void editor_match_tests();
 void editor_list_keys_tests();
 void editor_automation_pending_tests();
+void automation_sentence_contracts();
 void editor_selection_parity_tests();
 void fltk_kit_main_control_geometry();
 void fltk_kit_dialog_control_geometry();
@@ -1369,6 +1370,8 @@ int main() {
        LAYERC_TEST_CASE(editor_match_tests),
        LAYERC_TEST_CASE(editor_list_keys_tests),
        LAYERC_TEST_CASE(editor_automation_pending_tests),
+       LAYERC_TEST_CASE(automation_sentence_contracts),
+       LAYERC_TEST_CASE(editor_automation_sentence_tests),
        LAYERC_TEST_CASE(editor_selection_parity_tests),
        LAYERC_TEST_CASE(fltk_kit_main_control_geometry),
        LAYERC_TEST_CASE(fltk_kit_dialog_control_geometry),

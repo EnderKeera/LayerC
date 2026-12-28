@@ -41,7 +41,7 @@ constexpr unsigned panel_items = layerc::editor::context_bit(EditorMenuContext::
 // The menu bar item paths in bar order: the four-menu map (File, Edit with
 // nested Bindings/Panels, Tools, Help). The Windows HID row joins
 // after Capture key... and is not part of this baseline.
-constexpr std::array<std::string_view, 39> menu_path_baseline{"&File/&New profile",
+constexpr std::array<std::string_view, 40> menu_path_baseline{"&File/&New profile",
                                                               "&File/&Duplicate profile",
                                                               "&File/&Rename profile",
                                                               "&File/Turn &on profile",
@@ -62,6 +62,7 @@ constexpr std::array<std::string_view, 39> menu_path_baseline{"&File/&New profil
                                                               "&Edit/Edit gr&oups...",
                                                               "&Edit/Add &item...",
                                                               "&Edit/&Edit item...",
+                                                              "&Edit/Au&tomate item...",
                                                               "&Edit/Move u&p",
                                                               "&Edit/Move &down",
                                                               "&Edit/Remo&ve item...",
@@ -83,7 +84,7 @@ constexpr std::array<std::string_view, 39> menu_path_baseline{"&File/&New profil
 
 // contexts and target contexts per command, in table order (the HID row is
 // skipped by the check, matching the menu baseline).
-constexpr std::array<std::pair<unsigned, unsigned>, 46> context_baseline{{
+constexpr std::array<std::pair<unsigned, unsigned>, 47> context_baseline{{
     {profiles, 0},
     {profiles, profiles},
     {profiles, profiles},
@@ -105,6 +106,7 @@ constexpr std::array<std::pair<unsigned, unsigned>, 46> context_baseline{{
     {cooldowns, cooldowns},
     {cooldowns, 0},
     {panel_items, 0},
+    {panel_items, panel_items},
     {panel_items, panel_items},
     {panel_items, panel_items},
     {panel_items, panel_items},
@@ -315,7 +317,7 @@ void linux_editor_command_registry_contracts() {
     if (spec.command == EditorCommand::capture_hid_binding &&
         layerc::editor::hid_binding_capture_available()) {
       expect(spec.menu_path &&
-                 std::string_view(spec.menu_path) == "&Edit/Bindin&gs/&HID binding..." && row == 28,
+                 std::string_view(spec.menu_path) == "&Edit/Bindin&gs/&HID binding..." && row == 29,
              "Windows offers HID capture after focused chord capture");
       continue;
     }
@@ -349,7 +351,7 @@ void linux_editor_command_registry_contracts() {
          "context menus offer and target exactly the four-menu commands");
   expect(layerc::editor::command_spec(EditorCommand::redo).alternate_shortcut == (FL_CTRL | 'y'),
          "Ctrl+Y stays the alternate redo shortcut");
-  // The five panel-item commands keep their Edit bar paths and gain short
+  // The six panel-item commands keep their Edit bar paths and gain short
   // context labels with no new binding; Add needs no target, the rest
   // target the selected row.
   const auto panel_item = [&](const EditorCommand command, const char *path, const unsigned targets,
@@ -361,6 +363,8 @@ void linux_editor_command_registry_contracts() {
   };
   expect(panel_item(EditorCommand::add_item, "&Edit/Add &item...", 0, "&Add...") &&
              panel_item(EditorCommand::edit_item, "&Edit/&Edit item...", panel_items, "&Edit...") &&
+             panel_item(EditorCommand::automate_item, "&Edit/Au&tomate item...", panel_items,
+                        "Au&tomate...") &&
              panel_item(EditorCommand::move_item_up, "&Edit/Move u&p", panel_items, "Move u&p") &&
              panel_item(EditorCommand::move_item_down, "&Edit/Move &down", panel_items,
                         "Move &down") &&

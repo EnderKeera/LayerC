@@ -1,9 +1,11 @@
 #include "automation_simple.hpp"
 
+#include "panel_items.hpp"
 #include "profile_edit.hpp"
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <system_error>
 #include <utility>
@@ -272,6 +274,17 @@ void apply_action(core::AutomationAction &action, const SimpleAction &before,
              after);
 }
 
+// The label of the first item that shows a variable or a timer, else its id.
+template <typename Matches>
+std::string item_name(const core::GameProfile &profile, const std::string &id, Matches &&matches) {
+  for (const auto &panel : profile.panels)
+    if (panel.items)
+      for (const auto &item : *panel.items)
+        if (item.label && !item.label->empty() && matches(item))
+          return item_display_name(profile, item);
+  return id;
+}
+
 struct VariableUse {
   const std::string *id{};
   AutomationValue *value{};
@@ -323,6 +336,40 @@ std::optional<std::string> settle_variable(core::AutomationProfile &graph, Simpl
   return std::nullopt;
 }
 } // namespace
+
+std::string automation_variable_name(const core::GameProfile &profile, const std::string &id) {
+  return item_name(profile, id, [&](const core::OverlayItem &item) {
+    const auto *counter = std::get_if<core::CounterItem>(&item.content);
+    const auto *indicator = std::get_if<core::IndicatorItem>(&item.content);
+    return (counter != nullptr && counter->variable == id) ||
+           (indicator != nullptr && indicator->variable == id);
+  });
+}
+
+std::string automation_timer_name(const core::GameProfile &profile, const std::string &id) {
+  return item_name(profile, id, [&](const core::OverlayItem &item) {
+    const auto *timer = std::get_if<core::AutomationTimerItem>(&item.content);
+    return timer != nullptr && timer->timer_id == id;
+  });
+}
+
+std::string automation_seconds_text(const core::Milliseconds duration) {
+  return core::automation_value_json(
+             core::AutomationValue(std::chrono::duration<double>(duration).count())) +
+         " s";
+}
+
+std::string automation_value_text(const core::AutomationValue &value) {
+  if (const auto *on = std::get_if<bool>(&value.storage)) return *on ? "on" : "off";
+  if (const auto *duration = std::get_if<core::DurationValue>(&value.storage))
+    return automation_seconds_text(duration->value);
+  return core::automation_value_json(value);
+}
+
+std::string automation_panel_name(const core::GameProfile &profile, const std::string &id) {
+  const auto found = std::ranges::find(profile.panels, id, &core::Panel::id);
+  return (found == profile.panels.end() || found->name.empty() ? id : found->name) + " panel";
+}
 
 std::string_view not_simple_text(const NotSimple reason) noexcept {
   switch (reason) {

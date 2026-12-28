@@ -99,6 +99,17 @@ enum class NotSimple : std::uint8_t {
 using SimpleFormResult = std::variant<SimpleForm, NotSimple>;
 [[nodiscard]] SimpleFormResult recognize_simple_rule(const layerc::core::AutomationRule &rule);
 
+// Names and values as the sentence, its lists and Try it write them. A variable
+// or a timer takes the label of an item that shows it, else its id.
+[[nodiscard]] std::string automation_variable_name(const layerc::core::GameProfile &profile,
+                                                   const std::string &id);
+[[nodiscard]] std::string automation_timer_name(const layerc::core::GameProfile &profile,
+                                                const std::string &id);
+[[nodiscard]] std::string automation_panel_name(const layerc::core::GameProfile &profile,
+                                                const std::string &id);
+[[nodiscard]] std::string automation_seconds_text(layerc::core::Milliseconds duration);
+[[nodiscard]] std::string automation_value_text(const layerc::core::AutomationValue &value);
+
 // The input an inputPressed source names; none for an axis or a text no input
 // produces.
 [[nodiscard]] std::optional<layerc::core::InputToken> input_source_token(std::string_view source);

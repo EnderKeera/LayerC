@@ -9,6 +9,8 @@ set(editor_widget_sources
     tests/linux_editor_widget_layout_tests.cpp
     tests/linux_editor_parity_tests.cpp
     tests/linux_editor_widget_automation_tests.cpp
+    tests/linux_editor_widget_sentence_tests.cpp
+    tests/automation_sentence_tests.cpp
     tests/linux_editor_draft_prompt_tests.cpp
     tests/linux_editor_widget_visual_tests.cpp
     tests/linux_editor_dialog_tasks_tests.cpp

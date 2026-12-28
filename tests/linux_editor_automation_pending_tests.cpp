@@ -50,8 +50,8 @@ bool contains(const std::string_view text, const std::string_view part) {
 bool open_with_rule(editor::EditorApp &app) {
   show(app);
   app.command(Command::automation);
-  automation_control<Fl_Choice>(app, "Starter preset").value(1);
-  press(app, "New automation");
+  add_input_rule(app);
+  show_text_fields(app);
   const auto &graph = app.session.document().automation();
   return expect(graph && graph->automations.size() == 1 &&
                     graph->automations[0].rules.size() == 1 && priority_of(app).active_r() &&
@@ -661,6 +661,7 @@ void unavailable_buttons_say_why() {
   palette.do_callback();
   expect(add.active_r() && !find_control(group, needs_rule), "with a rule the action can be added");
 
+  show_text_fields(app);
   type(priority_of(app), "1");
   select_view(app, 2);
   auto &json_apply = automation_control<Fl_Button>(app, "Validate / Apply JSON");

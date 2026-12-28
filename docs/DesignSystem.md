@@ -6,7 +6,7 @@ program that follows the same rules with its own painters. This document owns
 the look of both; source owns exact behavior. Behavior, support claims and
 evidence stay in [`README.md`](../README.md) and [`Linux.md`](Linux.md).
 
-**Version:** v2.4.0 (2026-12-27), shared Options and compact layouts.
+**Version:** v2.5.0 (2026-12-28), one-sentence automation rules.
 v2 is in the code at `design-v2-accessible`; see
 [Not yet in the code](#not-yet-in-the-code) for remaining screen changes.
 **Previous look:** v1, tagged `design-v1-square-native`; before it
@@ -23,6 +23,16 @@ overlays), whose shape follows each profile's own `corner_radius`
 ([Overlay](#overlay) sets only its readability rules); the editor preview of
 that overlay (it must stay faithful to the profile); and the Game Bar XAML
 widgets.
+
+## Changes from v2.4.0
+
+- **Automation sentence** ([Dialog](#dialog)): a simple rule reads and edits
+  as one sentence with labelled blanks, Try it and wiring warnings. Rules that
+  need more keep their text fields, with the reason, so nothing is hidden.
+- **Automate...** joins the panel item buttons, the Edit menu and the item
+  context menu, and opens that sentence for the selected item.
+- The capture dialog also serves rules: it keeps one input and names the ones
+  it drops before Use input.
 
 ## Changes from v2.3.3
 
@@ -484,7 +494,8 @@ the File menu, Undo and Redo in the Edit menu.
 - **Headings** name every region: Profiles, Panel items, Cooldowns, Preview,
   Timing and key, Visual trigger for Dash, Bindings and Overlay bar.
 - **Sidebar:** the profile list over +, − and ..., then the panel items over
-  Add..., Edit..., Remove, Move up and Move down. The two lists share the
+  Add..., Edit..., Remove, Move up, Move down and Automate..., which takes a
+  row of its own where three buttons do not fit. The two lists share the
   visible height their buttons leave, so both show without scrolling and stay
   put when the settings beside them get taller or shorter.
 - **Notices:** a module fault, a capture or timer warning, or unavailable
@@ -995,6 +1006,15 @@ margins and `win-row-pitch` rows, and one row of buttons along the bottom.
 - **Automation:** Close, Esc and the title-bar button ask "These automation
   changes are not applied yet." (Apply changes · Discard · Cancel) while typed
   text is unapplied. The caption ends in "live trace on" while it records.
+- **Automation sentence:** a rule with one trigger, one action and plain values
+  shows as a sentence ("When E is pressed, add 1 to Attempts.") over labelled
+  rows, one blank each. An empty blank reads "…" in the sentence and "Choose an
+  input" in its list; ids and key codes never show. Any other rule keeps its
+  text fields under a `subtext` line that says why ("This rule has a
+  condition."), and Edit as text fields shows them for a sentence too. Below
+  come Try it, its result as a [StatusText](#statustext) line, and a `subtext`
+  line that calls it a simulation; then a wiring warning as a `warning` line
+  with Jump to binding or Jump to rule. A warning never blocks Apply.
 
 The consumer supplies the caption, the content and which kind of dialog it is.
 The preview is the real Options dialog laid out by these rules.
@@ -1206,10 +1226,11 @@ group for the row you clicked.
   folder · Exit.
 - **Edit:** Undo (Ctrl+Z), Redo (Ctrl+Shift+Z or Ctrl+Y) · Add cooldown,
   Duplicate cooldown, Rename cooldown, Remove cooldown..., Edit groups... ·
-  Add item..., Edit item..., Move up, Move down, Remove item... · Split
-  grouped bars · Bindings and Panels. Bindings contains Add key, Add mouse,
-  Capture key..., HID binding... (Windows only) and Remove binding. Panels
-  contains Add panel, Remove panel..., Choose colors... and Position on window.
+  Add item..., Edit item..., Automate item..., Move up, Move down, Remove
+  item... · Split grouped bars · Bindings and Panels. Bindings contains Add key,
+  Add mouse, Capture key..., HID binding... (Windows only) and Remove binding.
+  Panels contains Add panel, Remove panel..., Choose colors... and Position on
+  window.
 - **Tools:** Options... (Ctrl+,), Automation... · Detected tasks...,
   Runtime diagnostics....
 - **Help:** Keyboard shortcuts (F1) · About LayerC Editor.

@@ -4,6 +4,7 @@
 #include "automation_editor.hpp"
 #include "automation_graph.hpp"
 #include "automation_pending.hpp"
+#include "automation_sentence.hpp"
 #include "automation_simulator.hpp"
 #include "automation_trace_client.hpp"
 #include "editor_app.hpp"
@@ -12,6 +13,7 @@
 #include "steady_timeout.hpp"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -54,6 +56,17 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
     std::string typed;
     std::optional<std::string> stored;
   } accepted;
+  // The sentence on screen. Its choices are in form; the typed numbers stay in
+  // their fields until typed_form() reads them.
+  SimpleForm form;
+  bool as_sentence{};
+  std::map<const Fl_Choice *, SentenceOptions> blanks;
+  // Where the button under a wiring warning goes.
+  struct WiringTarget {
+    std::optional<std::size_t> binding;
+    AutomationSelection rule;
+  };
+  std::optional<WiringTarget> wiring_target;
   bool asking{}; // about the pending text, which must stay as it is meanwhile
   bool playing{};
   SteadyTimeout playback_timer;
@@ -65,6 +78,7 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
 
   // Construction (automation_editor_controls.cpp). Each view has its own builder.
   void build_basic();
+  void build_sentence();
   void build_advanced();
   void build_simulation();
   void build_live_view();
@@ -89,12 +103,46 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
   bool update_availability();
   void fill(Fl_Input &field, const std::string &text);
   void fill_node(const AutomationNodeFields &fields);
+  // Fills the selected rule's fields and chooses between them and the sentence.
+  void show_rule(const std::optional<core::AutomationProfile> &graph);
   // Empty copy plus its accessible description apply only while the list
   // is empty; any other state clears both so nothing stale survives.
   void apply_empty_state(AutomationList &list, const EditorEmptyState *copy);
   void refresh();
   void message(StatusKind kind, const std::string &text,
                StatusVoice voice = StatusVoice::announced);
+
+  // The rule as a sentence, Try it and the wiring warnings
+  // (automation_editor_sentence.cpp).
+  [[nodiscard]] bool adding() const { return pending_base.added.has_value(); }
+  void show_sentence(bool on);
+  void load_sentence(const SimpleForm &loaded);
+  void render_sentence();
+  void fill_blank(Fl_Choice &choice, SentenceOptions options, const std::string &id,
+                  const char *placeholder);
+  // The form with the typed numbers in it. A number that is not one leaves the
+  // form's own and says why.
+  [[nodiscard]] SimpleForm typed_form(std::optional<std::string> &problem) const;
+  void show_typed_form();
+  // Starts a new rule for the automation at home, or for a new one without it.
+  // Nothing enters the document before Apply or Save.
+  void start_sentence(const SimpleForm &started, std::string name, int home);
+  void automate(const ItemSentence &item);
+  // The graph with the text on screen in it, and where its rule is.
+  struct Draft {
+    std::optional<core::AutomationProfile> graph;
+    AutomationSelection rule;
+    std::optional<std::string> refusal;
+  };
+  [[nodiscard]] Draft draft() const;
+  void try_sentence();
+  void clear_try();
+  // Returns whether the lines changed and the window needs a new layout.
+  bool show_wiring();
+  void go_to_wiring();
+  void capture_rule_input();
+  // False when the widget is no part of the sentence.
+  bool handle_sentence(Fl_Widget *widget);
 
   // Unapplied text, its validation and its way into the document
   // (automation_editor_pending.cpp).
@@ -106,6 +154,11 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
   compose_pending(const core::GameProfile &profile, std::optional<core::AutomationProfile> &graph,
                   JsonErrorLocation &json_error) const;
   [[nodiscard]] AutomationPendingFields typed_fields() const;
+  // Brings the typed fields or the new sentence into graph; `where` gets the
+  // rule's place in it.
+  [[nodiscard]] std::optional<std::string>
+  merge_typed(const core::GameProfile &profile, std::optional<core::AutomationProfile> &graph,
+              AutomationSelection *where = nullptr) const;
   // The name and Automation enabled need no Apply: the check box counts at once,
   // the name when its field loses the focus. The rows stay in place, because the
   // click that took the focus may be on one of them.
@@ -120,7 +173,8 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
   [[nodiscard]] bool apply_requested();
   void discard();
   // Asked before anything here that would lose the pending text: closing,
-  // another row, or a command that changes the graph. False keeps editing.
+  // another row, or a command that changes the graph. False keeps editing. A new
+  // sentence that nobody touched goes without a question.
   [[nodiscard]] bool settle_pending();
   void accept_pending();
   void validate_json();

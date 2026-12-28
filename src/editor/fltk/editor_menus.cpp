@@ -79,6 +79,7 @@ std::string disabled_reason(const EditorApp &app, EditorCommand command) {
                                                     : "Select a cooldown first.";
   case EditorCommand::add_item:
   case EditorCommand::edit_item:
+  case EditorCommand::automate_item:
   case EditorCommand::remove_item:
     return app.item_action_reason(command);
   default:

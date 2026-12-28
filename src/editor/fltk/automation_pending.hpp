@@ -1,6 +1,7 @@
 #pragma once
 
 #include "automation_graph.hpp"
+#include "automation_simple.hpp"
 
 #include <optional>
 #include <string>
@@ -15,6 +16,9 @@ namespace layerc::editor {
 struct AutomationPendingBase {
   std::optional<layerc::core::AutomationProfile> graph;
   AutomationSelection selection;
+  // The sentence is a new rule: for the selected automation, or without one for
+  // a new automation of this name.
+  std::optional<std::string> added;
 };
 
 // The Basic view's fields as they read now.
@@ -22,6 +26,10 @@ struct AutomationPendingFields {
   std::string name;
   bool enabled{};
   AutomationNodeFields node;
+  // The sentence, when the view shows the rule as one; node then holds only the
+  // fields that no blank edits.
+  std::optional<SimpleForm> sentence;
+  std::optional<std::string> sentence_problem; // its number is not one
 };
 
 // Where the automation, rule and action of the base are in graph now; -1 for
@@ -53,6 +61,13 @@ void follow_automation_fields(AutomationPendingBase &base, AutomationPendingFiel
 [[nodiscard]] std::optional<std::string>
 merge_pending_fields(std::optional<layerc::core::AutomationProfile> &graph,
                      const AutomationPendingBase &base, const AutomationPendingFields &typed);
+
+// Adds the sentence of a base that adds a rule, and the automation's own typed
+// fields. Returns the new rule or the refusal.
+[[nodiscard]] AutomationEditResult
+add_pending_rule(std::optional<layerc::core::AutomationProfile> &graph,
+                 const AutomationPendingBase &base, const layerc::core::GameProfile &profile,
+                 const AutomationPendingFields &typed);
 
 // Replaces graph with the parsed text, unless graph changed since the base:
 // the text holds the whole graph and would undo that change. A parse error

@@ -1,7 +1,6 @@
 #include "automation_try.hpp"
 
 #include "automation_simulator.hpp"
-#include "panel_items.hpp"
 
 #include "layerc/core/panel_presentation.hpp"
 
@@ -23,46 +22,6 @@ template <typename Items>
 std::string name_of(const Items &items, const std::string_view id) {
   const auto found = std::ranges::find_if(items, [&](const auto &item) { return item.id == id; });
   return found == items.end() || found->name.empty() ? std::string(id) : found->name;
-}
-
-// The label of the first item that shows a variable or a timer, else its id.
-template <typename Matches>
-std::string item_name(const core::GameProfile &profile, const std::string &id, Matches &&matches) {
-  for (const auto &panel : profile.panels)
-    if (panel.items)
-      for (const auto &item : *panel.items)
-        if (item.label && !item.label->empty() && matches(item))
-          return item_display_name(profile, item);
-  return id;
-}
-
-std::string variable_name(const core::GameProfile &profile, const std::string &id) {
-  return item_name(profile, id, [&](const core::OverlayItem &item) {
-    const auto *counter = std::get_if<core::CounterItem>(&item.content);
-    const auto *indicator = std::get_if<core::IndicatorItem>(&item.content);
-    return (counter != nullptr && counter->variable == id) ||
-           (indicator != nullptr && indicator->variable == id);
-  });
-}
-
-std::string timer_name(const core::GameProfile &profile, const std::string &id) {
-  return item_name(profile, id, [&](const core::OverlayItem &item) {
-    const auto *timer = std::get_if<core::AutomationTimerItem>(&item.content);
-    return timer != nullptr && timer->timer_id == id;
-  });
-}
-
-std::string seconds_text(const core::Milliseconds duration) {
-  return core::automation_value_json(
-             core::AutomationValue(std::chrono::duration<double>(duration).count())) +
-         " s";
-}
-
-std::string value_text(const core::AutomationValue &value) {
-  if (const auto *on = std::get_if<bool>(&value.storage)) return *on ? "on" : "off";
-  if (const auto *duration = std::get_if<core::DurationValue>(&value.storage))
-    return seconds_text(duration->value);
-  return core::automation_value_json(value);
 }
 
 // The target of the action between two simulator steps; one member is used.
@@ -118,10 +77,10 @@ void describe_variable(TryResult &result, const std::string &name, const Reading
   if (!before.variable || !after.variable) return;
   result.change = TriedVariable{*before.variable, *after.variable};
   if (*before.variable == *after.variable)
-    unchanged(result, name + " is still " + value_text(*after.variable) + ".");
+    unchanged(result, name + " is still " + automation_value_text(*after.variable) + ".");
   else
-    changed(result, name + ": " + value_text(*before.variable) + std::string(arrow) +
-                        value_text(*after.variable));
+    changed(result, name + ": " + automation_value_text(*before.variable) + std::string(arrow) +
+                        automation_value_text(*after.variable));
 }
 
 std::string_view readiness(const core::CooldownState &state) {
@@ -149,12 +108,12 @@ void describe_cooldown(TryResult &result, const std::string &name, const Reading
 void describe_panel(TryResult &result, const core::GameProfile &profile,
                     const ShowPanelAction &show, const Reading &before, const Reading &after) {
   result.change = TriedPanel{before.panel_visible, after.panel_visible};
-  const auto name = name_of(profile.panels, show.panel_id) + " panel";
+  const auto name = automation_panel_name(profile, show.panel_id);
   const std::string state = show.visible ? "shown" : "hidden";
   if (after.panel_visible != show.visible)
     unchanged(result, "another rule keeps " + name + (show.visible ? " hidden." : " shown."));
   else if (show.duration)
-    changed(result, name + ": " + state + " for " + seconds_text(*show.duration));
+    changed(result, name + ": " + state + " for " + automation_seconds_text(*show.duration));
   else if (before.panel_visible == after.panel_visible)
     unchanged(result, name + " is already " + state + ".");
   else
@@ -167,7 +126,7 @@ void describe_timer(TryResult &result, const std::string &name, const Reading &b
   result.change = TriedTimer{before.timer, after.timer};
   changed(result, name + (before.timer ? ": restarted, fires " : ": started, fires ") +
                       (after.timer->repeating ? "every " : "in ") +
-                      seconds_text(after.timer->interval));
+                      automation_seconds_text(after.timer->interval));
 }
 
 // Why this automation failed, from its last error in the trace.
@@ -256,9 +215,9 @@ TryResult try_simple_rule(const core::GameProfile &profile,
   }
   unchanged(result, "a later step undid it."); // unless the target is there to compare
   if (const auto *add = std::get_if<AddToVariableAction>(&form.action))
-    describe_variable(result, variable_name(profile, add->variable_id), before, after);
+    describe_variable(result, automation_variable_name(profile, add->variable_id), before, after);
   else if (const auto *set = std::get_if<SetVariableAction>(&form.action))
-    describe_variable(result, variable_name(profile, set->variable_id), before, after);
+    describe_variable(result, automation_variable_name(profile, set->variable_id), before, after);
   else if (const auto *trigger = std::get_if<TriggerCooldownAction>(&form.action))
     describe_cooldown(result, name_of(profile.cooldowns, trigger->cooldown_id), before, after);
   else if (const auto *reset = std::get_if<ResetCooldownAction>(&form.action))
@@ -266,7 +225,7 @@ TryResult try_simple_rule(const core::GameProfile &profile,
   else if (const auto *show = std::get_if<ShowPanelAction>(&form.action))
     describe_panel(result, profile, *show, before, after);
   else if (const auto *start = std::get_if<StartTimerAction>(&form.action))
-    describe_timer(result, timer_name(profile, start->timer_id), before, after);
+    describe_timer(result, automation_timer_name(profile, start->timer_id), before, after);
   return result;
 }
 

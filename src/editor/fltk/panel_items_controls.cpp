@@ -1,5 +1,6 @@
 #include "panel_items_controls.hpp"
 #include "accessible_widgets.hpp"
+#include "automation_sentence.hpp"
 #include "editor_menus.hpp"
 #include "kit/access_keys.hpp"
 #include "editor_pages.hpp"
@@ -41,7 +42,8 @@ constexpr std::string_view opaque_reason =
 constexpr std::string_view last_reason = "A panel needs at least one item.";
 
 // The line under the list: each disabled action's reason, in action order.
-std::string reason_line(const bool full, const bool opaque, const bool last) {
+std::string reason_line(const bool full, const bool opaque, const std::string_view automate,
+                        const bool last) {
   std::string line;
   const auto add = [&](const bool shown, const std::string_view reason) {
     if (!shown) return;
@@ -51,6 +53,7 @@ std::string reason_line(const bool full, const bool opaque, const bool last) {
   add(full,
       "A panel holds at most " + std::to_string(core::max_overlay_items_per_panel) + " items.");
   add(opaque, opaque_reason);
+  add(!opaque && !automate.empty(), automate);
   add(last, last_reason);
   return line;
 }
@@ -167,6 +170,7 @@ void PanelItemsControls::build() {
   remove_ = button("Remove", "Remove item...");
   up_ = button("Move up");
   down_ = button("Move down");
+  automate_ = button("Automate...", "Automate item...");
   add_->callback(
       [](Fl_Widget *, void *data) { static_cast<PanelItemsControls *>(data)->edit(true); }, this);
   edit_->callback(
@@ -177,6 +181,11 @@ void PanelItemsControls::build() {
                 this);
   down_->callback([](Fl_Widget *, void *data) { static_cast<PanelItemsControls *>(data)->move(1); },
                   this);
+  automate_->callback(
+      [](Fl_Widget *, void *data) {
+        run_command(static_cast<PanelItemsControls *>(data)->app_, EditorCommand::automate_item);
+      },
+      this);
   group_->end();
 }
 
@@ -202,7 +211,8 @@ int reason_height(const Fl_Box &reason, const int width) {
 int PanelItemsControls::minimum_height(const int width, const bool with_reason) const {
   if (items_ == nullptr) return kit::scaled(84);
   Fl_Button *const top_row[3] = {add_, edit_, remove_};
-  const int rows = thirds_fit(width, top_row) ? 2 : 3;
+  Fl_Button *const last_row[3] = {up_, down_, automate_};
+  const int rows = (thirds_fit(width, top_row) ? 1 : 2) + (thirds_fit(width, last_row) ? 1 : 2);
   return kit::metric(kit::Metric::heading_pitch) + kit::scaled(84) +
          kit::metric(kit::Metric::gap_dialog) + (rows - 1) * kit::metric(kit::Metric::row_pitch) +
          kit::metric(kit::Metric::control_height) +
@@ -218,13 +228,15 @@ void PanelItemsControls::place(const int x, const int y, const int width, const 
   const int ch = kit::metric(kit::Metric::control_height);
   const int reason_h = reason_height(*reason_, width);
   Fl_Button *const top_row[3] = {add_, edit_, remove_};
+  Fl_Button *const last_row[3] = {up_, down_, automate_};
   const bool thirds = thirds_fit(width, top_row);
-  const int rows = thirds ? 2 : 3;
+  const bool last_thirds = thirds_fit(width, last_row);
+  const int rows = (thirds ? 1 : 2) + (last_thirds ? 1 : 2);
   const int buttons_bottom = bottom - reason_h;
   const int first_row_y = buttons_bottom - ch - (rows - 1) * pitch;
   const int half = (width - gap) / 2;
+  const int third = (width - 2 * gap) / 3;
   if (thirds) {
-    const int third = (width - 2 * gap) / 3;
     add_->resize(x, first_row_y, third, ch);
     edit_->resize(x + third + gap, first_row_y, third, ch);
     remove_->resize(x + 2 * (third + gap), first_row_y, width - 2 * (third + gap), ch);
@@ -233,9 +245,16 @@ void PanelItemsControls::place(const int x, const int y, const int width, const 
     edit_->resize(x + half + gap, first_row_y, width - half - gap, ch);
     remove_->resize(x, first_row_y + pitch, width, ch);
   }
-  const int move_y = first_row_y + (rows - 1) * pitch;
-  up_->resize(x, move_y, half, ch);
-  down_->resize(x + half + gap, move_y, width - half - gap, ch);
+  const int move_y = first_row_y + (thirds ? 1 : 2) * pitch;
+  if (last_thirds) {
+    up_->resize(x, move_y, third, ch);
+    down_->resize(x + third + gap, move_y, third, ch);
+    automate_->resize(x + 2 * (third + gap), move_y, width - 2 * (third + gap), ch);
+  } else {
+    up_->resize(x, move_y, half, ch);
+    down_->resize(x + half + gap, move_y, width - half - gap, ch);
+    automate_->resize(x, move_y + pitch, width, ch);
+  }
   const int reason_y = std::min(bottom, buttons_bottom + kit::scaled(4));
   reason_->resize(x, reason_y, width, bottom - reason_y);
   heading_->resize(x, y, width, kit::scaled(20));
@@ -268,11 +287,12 @@ void PanelItemsControls::clear() {
   const bool had_reason = reason_->visible() != 0;
   reason_->copy_label("");
   reason_->hide();
-  for (auto *button : {add_, edit_, remove_}) accessibility::describe_with_tooltip(*button, "");
+  for (auto *button : {add_, edit_, remove_, automate_})
+    accessibility::describe_with_tooltip(*button, "");
   // The list lives in the sidebar, outside the deactivated panel page, so it
   // is deactivated here (each control too, matching the page's own walk).
-  for (Fl_Widget *widget :
-       std::initializer_list<Fl_Widget *>{group_, items_, add_, edit_, remove_, up_, down_})
+  for (Fl_Widget *widget : std::initializer_list<Fl_Widget *>{group_, items_, add_, edit_, remove_,
+                                                              up_, down_, automate_})
     widget->deactivate();
   if (had_reason) app_.relayout_main();
 }
@@ -324,20 +344,30 @@ PanelItemsControls::Limits PanelItemsControls::limits() const {
   const auto row = selected();
   const auto count = row_count(panel);
   const bool has_row = row && *row < count;
-  return {.full = count >= core::max_overlay_items_per_panel,
-          .opaque = has_row && !core::overlay_item_kind(row_item(panel, *row)),
-          .last = has_row && count == 1};
+  Limits result{.full = count >= core::max_overlay_items_per_panel,
+                .opaque = has_row && !core::overlay_item_kind(row_item(panel, *row)),
+                .last = has_row && count == 1,
+                .automate = {}};
+  if (has_row && !result.opaque) {
+    const auto &document = app_.session.document();
+    const auto sentence =
+        item_sentence(document.profile(), document.automation(), panel, row_item(panel, *row));
+    if (const auto *refusal = std::get_if<std::string>(&sentence)) result.automate = *refusal;
+  }
+  return result;
 }
 
 std::string PanelItemsControls::action_reason(const EditorCommand command) const {
-  const auto [full, opaque, last] = limits();
+  const auto [full, opaque, last, automate] = limits();
   switch (command) {
   case EditorCommand::add_item:
-    return reason_line(full, false, false);
+    return reason_line(full, false, {}, false);
   case EditorCommand::edit_item:
-    return reason_line(false, opaque, false);
+    return reason_line(false, opaque, {}, false);
+  case EditorCommand::automate_item:
+    return reason_line(false, opaque, automate, false);
   case EditorCommand::remove_item:
-    return reason_line(false, false, last);
+    return reason_line(false, false, {}, last);
   default:
     return {};
   }
@@ -349,7 +379,7 @@ void PanelItemsControls::update_reasons() {
   const auto row = selected();
   const auto count = panel ? row_count(*panel) : 0;
   const bool has_row = panel && row && *row < count;
-  const auto [full, opaque, last] = limits();
+  const auto [full, opaque, last, automate] = limits();
   const auto active = [](Fl_Widget *widget, const bool enabled) {
     if (enabled)
       widget->activate();
@@ -363,9 +393,11 @@ void PanelItemsControls::update_reasons() {
   action(add_, panel && !full, action_reason(EditorCommand::add_item));
   action(edit_, has_row && !opaque, action_reason(EditorCommand::edit_item));
   action(remove_, has_row && !last, action_reason(EditorCommand::remove_item));
+  action(automate_, has_row && !opaque && automate.empty(),
+         action_reason(EditorCommand::automate_item));
   active(up_, has_row && *row > 0);
   active(down_, has_row && *row + 1 < count);
-  const auto line = reason_line(full, opaque, last);
+  const auto line = reason_line(full, opaque, automate, last);
   const bool changed = line != (reason_->label() ? reason_->label() : "");
   reason_->copy_label(line.c_str());
   if (line.empty())
@@ -426,6 +458,19 @@ void PanelItemsControls::edit(const bool adding) {
       });
   dialog.show();
   while (dialog.shown()) Fl::wait();
+}
+
+std::optional<ItemSentence> PanelItemsControls::automate() {
+  if (!app_.apply_fields()) return std::nullopt;
+  const auto index = app_.panel_index(), row = selected();
+  if (!index || !row) return std::nullopt;
+  const auto &document = app_.session.document();
+  const auto &panel = document.profile().panels[*index];
+  if (*row >= row_count(panel)) return std::nullopt;
+  auto sentence =
+      item_sentence(document.profile(), document.automation(), panel, row_item(panel, *row));
+  auto *item = std::get_if<ItemSentence>(&sentence);
+  return item == nullptr ? std::nullopt : std::optional(std::move(*item));
 }
 
 void PanelItemsControls::remove() {
@@ -491,7 +536,7 @@ void PanelItemsControls::move(const int direction) {
 
 bool PanelItemsControls::owns(const Fl_Widget *widget) const {
   return widget && (widget == group_ || widget == items_ || widget == add_ || widget == edit_ ||
-                    widget == remove_ || widget == up_ || widget == down_);
+                    widget == remove_ || widget == up_ || widget == down_ || widget == automate_);
 }
 
 } // namespace layerc::editor

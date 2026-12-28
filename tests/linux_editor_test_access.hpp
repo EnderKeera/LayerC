@@ -221,6 +221,8 @@ struct EditorAppTestAccess {
   static Fl_Button *add_item(EditorApp &app) {
     return app.panel_page_ ? app.panel_page_->items_.add_ : nullptr;
   }
+  static int binding_index(const EditorApp &app) { return app.binding_index_; }
+  static const std::string &selected_cooldown(const EditorApp &app) { return app.cooldown_id_; }
   static Fl_Button *edit_item(EditorApp &app) {
     return app.panel_page_ ? app.panel_page_->items_.edit_ : nullptr;
   }

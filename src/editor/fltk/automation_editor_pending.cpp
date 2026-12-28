@@ -15,7 +15,9 @@ namespace core = layerc::core;
 
 void LinuxAutomationEditor::Impl::set_pending(const Pending next) {
   stop();
-  if (pending == Pending::none) pending_base = {app.session.document().automation(), selection};
+  if (pending == Pending::none)
+    pending_base = {app.session.document().automation(), selection,
+                    next == Pending::basic ? std::move(pending_base.added) : std::nullopt};
   pending = next;
   app.module_fields_changed(true);
   show_pending_validation();
@@ -35,23 +37,43 @@ LinuxAutomationEditor::Impl::compose_pending(const core::GameProfile &profile,
   if (pending == Pending::none) return std::nullopt;
   if (pending == Pending::json)
     return replace_with_pending_json(graph, pending_base, profile, json->value(), json_error);
-  if (auto refusal = merge_pending_fields(graph, pending_base, typed_fields())) return refusal;
+  if (auto refusal = merge_typed(profile, graph)) return refusal;
   if (auto error = validate_automation_graph(*graph, profile); !error.empty()) return error;
   return std::nullopt;
 }
 
+std::optional<std::string>
+LinuxAutomationEditor::Impl::merge_typed(const core::GameProfile &profile,
+                                         std::optional<core::AutomationProfile> &graph,
+                                         AutomationSelection *where) const {
+  if (adding()) {
+    auto added = add_pending_rule(graph, pending_base, profile, typed_fields());
+    if (auto *refusal = std::get_if<std::string>(&added)) return std::move(*refusal);
+    if (where != nullptr) *where = std::get<AutomationSelection>(added);
+    return std::nullopt;
+  }
+  auto refusal = merge_pending_fields(graph, pending_base, typed_fields());
+  if (where != nullptr) *where = locate_pending(pending_base, graph);
+  return refusal;
+}
+
 AutomationPendingFields LinuxAutomationEditor::Impl::typed_fields() const {
-  return {.name = name->value(),
-          .enabled = enabled->value() != 0,
-          .node = {.rule_id = rule_id->value(),
-                   .event_index = event->value(),
-                   .source_filter = source->value(),
-                   .priority = priority->value(),
-                   .action_kind_index = action->value(),
-                   .target = target->value(),
-                   .value = value->value(),
-                   .repeating = repeating->value() != 0,
-                   .advanced_value = std::string_view(value->value()) == advanced_expression_text}};
+  AutomationPendingFields typed{
+      .name = name->value(),
+      .enabled = enabled->value() != 0,
+      .node = {.rule_id = rule_id->value(),
+               .event_index = event->value(),
+               .source_filter = source->value(),
+               .priority = priority->value(),
+               .action_kind_index = action->value(),
+               .target = target->value(),
+               .value = value->value(),
+               .repeating = repeating->value() != 0,
+               .advanced_value = std::string_view(value->value()) == advanced_expression_text},
+      .sentence = std::nullopt,
+      .sentence_problem = std::nullopt};
+  if (as_sentence) typed.sentence = typed_form(typed.sentence_problem);
+  return typed;
 }
 
 void LinuxAutomationEditor::Impl::commit_automation_fields() {
@@ -78,7 +100,8 @@ void LinuxAutomationEditor::Impl::commit_automation_fields() {
   if (!node_pending) {
     drop_pending();
     // An Undo meanwhile may have changed what these fields show.
-    if (node_fields_pending({graph, now}, typed)) fill_node(automation_node_fields(*graph, now));
+    selection = now;
+    if (node_fields_pending({graph, now, std::nullopt}, typed)) show_rule(graph);
   }
   fill(*json, display_lines(current_graph_json()));
   app.module_fields_changed(node_pending);
@@ -140,7 +163,10 @@ void LinuxAutomationEditor::Impl::discard() {
 }
 
 bool LinuxAutomationEditor::Impl::settle_pending() {
-  if (pending == Pending::none) return true;
+  if (pending == Pending::none) {
+    if (adding()) drop_pending();
+    return true;
+  }
   PromptRequest request;
   request.owner = page->window();
   request.title = "Unapplied changes";
@@ -160,9 +186,18 @@ bool LinuxAutomationEditor::Impl::settle_pending() {
 }
 
 void LinuxAutomationEditor::Impl::accept_pending() {
+  if (adding()) { // the new rule is its automation's last one
+    const auto &graph = app.session.document().automation();
+    selection = locate_pending(pending_base, graph);
+    if (selection.automation < 0)
+      selection.automation = static_cast<int>(graph->automations.size()) - 1;
+    const auto &home = graph->automations[static_cast<std::size_t>(selection.automation)];
+    selection.rule = static_cast<int>(home.rules.size()) - 1;
+  }
   drop_pending();
   for (auto *field :
-       {name, rule_id, source, priority, target, value, static_cast<Fl_Input *>(json)})
+       std::initializer_list<Fl_Input *>{name, rule_id, source, priority, target, value, json,
+                                         amount, set_number, set_time, panel_time, timer_time})
     if (Fl::focus() == field) accepted = {field, field->value(), std::nullopt};
 }
 

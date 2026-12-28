@@ -37,6 +37,7 @@ enum class EditorCommand {
   cooldown_groups,
   add_item,
   edit_item,
+  automate_item,
   move_item_up,
   move_item_down,
   remove_item,

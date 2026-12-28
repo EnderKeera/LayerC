@@ -182,6 +182,22 @@ Widget &automation_control(editor::EditorApp &app, const std::string_view text) 
     throw std::runtime_error("the automation page has no control named " + std::string(text));
   return *widget;
 }
+// Presses New automation for the Input cooldown preset, which is a sentence
+// until its input is chosen, picks the profile's first bound input and applies.
+inline void add_input_rule(editor::EditorApp &app) {
+  automation_control<Fl_Choice>(app, "Starter preset").value(1);
+  automation_control<Fl_Button>(app, "New automation").do_callback();
+  auto &input = automation_control<Fl_Choice>(app, "Input");
+  input.value(1);
+  input.do_callback();
+  automation_control<Fl_Button>(app, "Apply properties").do_callback();
+}
+// The rule's text fields instead of its sentence.
+inline void show_text_fields(editor::EditorApp &app) {
+  auto &fields = automation_control<Fl_Check_Button>(app, "Edit as text fields");
+  fields.value(1);
+  fields.do_callback();
+}
 template <typename Widget>
 Widget &visual_control(editor::EditorApp &app, const std::string_view label) {
   auto *widget =
@@ -259,6 +275,7 @@ void automation_long_report_opens_at_its_caption();
 void automation_json_and_simulator_lifetime();
 void automation_autosave_keeps_the_typed_text();
 void automation_trace_disconnect();
+void editor_automation_sentence_tests();
 void editor_file_chooser_routing();
 void calibration_confirms_separate_window_only_when_exclusion_requested();
 void visual_page_history_and_cancel();

@@ -89,6 +89,18 @@ void LinuxAutomationEditor::Impl::handle(Fl_Widget *widget) {
     }
     return;
   }
+  if (handle_sentence(widget)) return;
+  if (widget == create &&
+      static_cast<AutomationPreset>(preset->value()) == AutomationPreset::input_cooldown) {
+    // The key is the user's to choose, so this preset is a sentence to finish.
+    if (!settle_pending()) return;
+    const auto &cooldowns = app.session.document().profile().cooldowns;
+    start_sentence(
+        {InputPressedTrigger{},
+         TriggerCooldownAction{cooldowns.empty() ? std::string{} : cooldowns.front().id}},
+        "Input cooldown", -1);
+    return;
+  }
   if (widget == create) {
     (void)edit_graph([&](auto &graph) {
       return add_automation_preset(app.session.document().profile(), graph,
@@ -136,6 +148,7 @@ void LinuxAutomationEditor::Impl::handle(Fl_Widget *widget) {
           nodes->value(static_cast<int>(i + 1));
       return;
     }
+    if (adding()) drop_pending(); // a new sentence that nobody touched
     if (widget == automations)
       selection = {chosen, -1, -1};
     else if (chosen >= 0 && static_cast<std::size_t>(chosen) < rows.size()) {
@@ -162,6 +175,7 @@ void LinuxAutomationEditor::Impl::handle(Fl_Widget *widget) {
     return;
   }
   if (widget == apply || widget == json_apply) {
+    if (widget == apply && adding() && pending == Pending::none) set_pending(Pending::basic);
     if (apply_requested()) message(StatusKind::success, "Automation applied. " + app.edit_status());
     return;
   }

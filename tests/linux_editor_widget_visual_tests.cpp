@@ -775,8 +775,7 @@ void calibration_unavailable_and_owned_capture() {
            "point the open profile at the private target");
     app.refresh();
     app.command(editor::EditorCommand::automation);
-    automation_control<Fl_Choice>(app, "Starter preset").value(1);
-    automation_control<Fl_Button>(app, "New automation").do_callback();
+    add_input_rule(app);
     expect(app.save(), "save the profile and its automation");
     auto &priority = automation_control<Fl_Input>(app, "Priority");
     priority.value("7");

@@ -10,7 +10,7 @@ import time
 from typing import Any
 
 EXPECTED = {
-    "automation-rules-json": "Create a preset and variable, rename with Unicode, answer the "
+    "automation-rules-json": "Finish a preset's sentence, add a variable, rename with Unicode, answer the "
     "question about an unapplied rule property, cancel and "
     "confirm removal, reject malformed JSON without a write, "
     "apply a valid rule property, undo/redo and save.",
@@ -130,10 +130,23 @@ class AutomationWalk:
         self.open_automation("automation-open")
         self.automation_choice("Starter preset", 1, "automation-input-preset")
         self.click(self.find("button", "New automation"), "automation-created")
+        # The preset is a sentence: no rule exists until its input is chosen.
+        self.reveal("combo box", "Input", "automation-input-blank")
+        self.automation_choice("Input", 1, "automation-input-chosen")
+        self.click(
+            self.reveal("button", "Apply properties", "automation-sentence"),
+            "automation-sentence-applied",
+        )
+        self.click(
+            self.reveal("check box", "Edit as text fields", "automation-text-fields", 16),
+            "automation-text-fields-shown",
+        )
+        self.reveal("entry", "Automation name", "automation-name", 20)
         self.type_into("entry", "Automation name", "Native λ automation", "automation-renamed")
         self.automation_choice("Node palette", 5, "automation-variable-palette")
         # Leaving its field kept the name. A rule property waits for Apply, so
         # the next command asks about it.
+        self.reveal("entry", "Priority", "automation-priority", 12)
         self.type_into("entry", "Priority", "3", "automation-priority-typed")
         self.click(self.find("button", "Add node"), "automation-variable-asked")
         self.press("Apply changes", "automation-variable-added")

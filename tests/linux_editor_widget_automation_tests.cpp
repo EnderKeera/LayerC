@@ -42,6 +42,7 @@ void automation_closes_from_the_keyboard(editor::EditorApp &app) {
   app.command(editor::EditorCommand::automation);
   automation_control<Fl_Choice>(app, "Node palette").value(0);
   automation_control<Fl_Button>(app, "Add node").do_callback();
+  show_text_fields(app);
   const auto accepted = editor::automation_graph_json(app.session.document().automation());
   const auto asks = [&](Fl_Input &field, const char *text) {
     auto &window = *editor::EditorAppTestAccess::automation_window(app);
@@ -199,8 +200,8 @@ std::string active_access_keys(const Fl_Group &group) {
 void automation_access_keys_are_unique(editor::EditorApp &app) {
   auto &window = *editor::EditorAppTestAccess::automation_window(app);
   // Select an action: only then is every Basic control active.
-  automation_control<Fl_Choice>(app, "Starter preset").value(1);
-  automation_control<Fl_Button>(app, "New automation").do_callback();
+  add_input_rule(app);
+  show_text_fields(app);
   auto &nodes = automation_control<Fl_Hold_Browser>(app, "Rules and actions");
   const auto &target = automation_control<Fl_Input>(app, "Action target");
   for (int row = 1; row <= nodes.size() && !target.active_r(); ++row) {
@@ -209,7 +210,7 @@ void automation_access_keys_are_unique(editor::EditorApp &app) {
   }
   expect(target.active_r() != 0, "the preset has an action to select");
 
-  constexpr std::pair<const char *, const char *> views[]{{"Basic", "abcdegiklmnoprstuvwy"},
+  constexpr std::pair<const char *, const char *> views[]{{"Basic", "abcdegiklmnoprstuvwxy"},
                                                           {"Simulator", "defikmoprstuvwy"},
                                                           {"Advanced JSON", "djmopvwy"},
                                                           {"Live trace", "cmoprvw"}};
@@ -387,6 +388,7 @@ void automation_history_and_invalid_properties() {
   auto &palette = automation_control<Fl_Choice>(app, "Node palette");
   palette.value(0);
   automation_control<Fl_Button>(app, "Add node").do_callback();
+  show_text_fields(app);
   expect(app.session.document().automation()->automations.front().rules.size() == 1,
          "the node palette adds a validated input rule");
   const auto graph_before = editor::automation_graph_json(app.session.document().automation());
@@ -656,10 +658,8 @@ void automation_autosave_keeps_the_typed_text() {
   show(app);
   app.command(editor::EditorCommand::automation);
   auto &view = automation_control<Fl_Choice>(app, "Automation view");
-  auto &preset = automation_control<Fl_Choice>(app, "Starter preset");
   auto &json = automation_control<Fl_Multiline_Input>(app, "Advanced automation JSON");
-  preset.value(1);
-  automation_control<Fl_Button>(app, "New automation").do_callback();
+  add_input_rule(app);
   // No preset holds a plain number, and stored numbers are written differently
   // from how people type them: 1.0 becomes 1.
   const auto seeded = app.session.edit_automation([](auto &graph) -> std::optional<std::string> {

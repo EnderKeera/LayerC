@@ -13,6 +13,7 @@ class Fl_Window;
 namespace layerc::editor {
 class EditorApp;
 class AutomationWindow;
+struct ItemSentence;
 
 // The controls for the shared graph and deterministic simulator, hosted in
 // the modeless Tools > Automation... tool window. FLTK owns the widgets; this
@@ -26,6 +27,9 @@ public:
   [[nodiscard]] Fl_Group *group() const;
   // Builds the controls on first use, then shows and raises the tool window.
   void show();
+  // Opens the window on a new sentence for a panel item. Text that is still
+  // pending is asked about first.
+  void automate(const ItemSentence &item);
   // Close, Esc and the window's close box: asks what to do with pending text.
   // Discard always closes, however invalid the text is.
   void close();

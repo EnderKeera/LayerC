@@ -7,6 +7,45 @@
 
 namespace layerc::editor {
 namespace core = layerc::core;
+namespace {
+const core::AutomationRule *selected_rule(const std::optional<core::AutomationProfile> &graph,
+                                          const AutomationSelection selection) {
+  return !graph || selection.rule < 0
+             ? nullptr
+             : &graph->automations[static_cast<std::size_t>(selection.automation)]
+                    .rules[static_cast<std::size_t>(selection.rule)];
+}
+
+bool sentence_pending(const AutomationPendingBase &base, const AutomationSelection was,
+                      const AutomationPendingFields &typed) {
+  if (typed.sentence_problem) return true;
+  const auto *rule = selected_rule(base.graph, was);
+  return typed.sentence && rule != nullptr &&
+         recognize_simple_rule(*rule) != SimpleFormResult(*typed.sentence);
+}
+
+// Takes the half of the sentence that was typed; a newer change to the other
+// half stays.
+std::optional<std::string> merge_sentence(std::optional<core::AutomationProfile> &graph,
+                                          const AutomationPendingBase &base,
+                                          const AutomationSelection was,
+                                          const AutomationSelection now,
+                                          const AutomationPendingFields &typed) {
+  if (typed.sentence_problem) return typed.sentence_problem;
+  const auto before = recognize_simple_rule(*selected_rule(base.graph, was));
+  const auto current = recognize_simple_rule(*selected_rule(graph, now));
+  const auto *old = std::get_if<SimpleForm>(&before);
+  const auto *newer = std::get_if<SimpleForm>(&current);
+  if (old == nullptr || newer == nullptr)
+    return "The rule or action these changes were typed for was changed or removed.";
+  auto form = *newer;
+  if (typed.sentence->trigger != old->trigger) form.trigger = typed.sentence->trigger;
+  if (typed.sentence->action != old->action) form.action = typed.sentence->action;
+  const auto result = edit_simple_rule(graph, now, form);
+  const auto *refusal = std::get_if<std::string>(&result);
+  return refusal == nullptr ? std::nullopt : std::optional(*refusal);
+}
+} // namespace
 
 AutomationSelection locate_pending(const AutomationPendingBase &base,
                                    const std::optional<core::AutomationProfile> &graph) {
@@ -48,8 +87,10 @@ bool automation_fields_pending(const AutomationPendingBase &base,
 }
 
 bool node_fields_pending(const AutomationPendingBase &base, const AutomationPendingFields &typed) {
+  if (base.added) return true;
   const auto was = clamp_selection(base.graph, base.selection);
   if (was.rule < 0) return false;
+  if (sentence_pending(base, was, typed)) return true;
   const auto old = automation_node_fields(*base.graph, was);
   const auto &now = typed.node;
   return now.rule_id != old.rule_id || now.event_index != old.event_index ||
@@ -103,6 +144,16 @@ std::optional<std::string> merge_pending_fields(std::optional<core::AutomationPr
 
   if (now.rule < 0) return std::nullopt;
 
+  if (typed.sentence || typed.sentence_problem) {
+    if (sentence_pending(base, was, typed))
+      if (auto refusal = merge_sentence(graph, base, was, now, typed)) return refusal;
+    // The fields below would write the action's value again in their own form.
+    auto fields_only = typed;
+    fields_only.sentence.reset();
+    fields_only.sentence_problem.reset();
+    if (!node_fields_pending(base, fields_only)) return std::nullopt;
+  }
+
   const auto old = automation_node_fields(*base.graph, was);
   auto fields = automation_node_fields(*graph, now);
   const auto take = [](auto &current, const auto &text, const auto &original) {
@@ -118,6 +169,23 @@ std::optional<std::string> merge_pending_fields(std::optional<core::AutomationPr
   take(fields.repeating, typed.node.repeating, old.repeating);
   return apply_automation_node_fields(*graph, now, fields,
                                       fields.value == advanced_expression_text);
+}
+
+AutomationEditResult add_pending_rule(std::optional<core::AutomationProfile> &graph,
+                                      const AutomationPendingBase &base,
+                                      const core::GameProfile &profile,
+                                      const AutomationPendingFields &typed) {
+  AutomationSelection home;
+  if (clamp_selection(base.graph, base.selection).automation >= 0) {
+    if (auto refusal = merge_automation_fields(graph, base, typed)) return *std::move(refusal);
+    home = locate_pending(base, graph);
+  }
+  if (typed.sentence_problem) return *typed.sentence_problem;
+  auto added = add_simple_rule(profile, graph, home, typed.sentence.value_or(SimpleForm{}));
+  if (const auto *rule = std::get_if<AutomationSelection>(&added);
+      rule != nullptr && home.automation < 0)
+    graph->automations[static_cast<std::size_t>(rule->automation)].name = base.added.value_or("");
+  return added;
 }
 
 std::optional<std::string> replace_with_pending_json(std::optional<core::AutomationProfile> &graph,

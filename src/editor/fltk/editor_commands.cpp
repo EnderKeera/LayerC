@@ -1,4 +1,5 @@
 #include "editor_commands.hpp"
+#include "automation_sentence.hpp"
 #include "binding_capture.hpp"
 #include "cooldown_groups_window.hpp"
 #include "diagnostics_window.hpp"
@@ -465,6 +466,13 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
        &item_action_enabled<&PanelItemsControls::edit_>,
        +[](EditorApp &app) {
          if (app.panel_page_) app.panel_page_->items().edit(false);
+       }},
+      {EditorCommand::automate_item, "&Edit/Au&tomate item...", "Au&tomate...", 0, 0, 0,
+       context_bit(EditorMenuContext::panel_items), context_bit(EditorMenuContext::panel_items),
+       &item_action_enabled<&PanelItemsControls::automate_>,
+       +[](EditorApp &app) {
+         if (!app.panel_page_ || !app.automation) return;
+         if (const auto item = app.panel_page_->items().automate()) app.automation->automate(*item);
        }},
       {EditorCommand::move_item_up, "&Edit/Move u&p", "Move u&p", 0, 0, 0,
        context_bit(EditorMenuContext::panel_items), context_bit(EditorMenuContext::panel_items),
