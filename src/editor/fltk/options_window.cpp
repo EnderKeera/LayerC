@@ -83,6 +83,15 @@ public:
     view_ = new kit::Form;
     advanced = check(*view_, "&Show advanced settings");
     view_->hint(*advanced, "Ctrl+Shift+A also shows or hides advanced settings.");
+    if (owner.saved_options_.cue_audio) {
+      volume = new EditorChoice(0, 0, 0, metric(Metric::combo_height));
+      for (unsigned i = 0; i <= platform::CueAudioSettings::max_volume_percent; ++i)
+        volume->add((std::to_string(i) + " %").c_str());
+      view_->field_row("Sound vo&lume", *volume);
+      volume->callback(changed, &owner);
+      mute = check(*view_, "&Mute sound cues");
+      view_->hint(*mute, "Applies to all profiles on this computer.");
+    }
     view_->end();
     if (behavior) {
       behavior_heading_ = new kit::Heading;
@@ -162,11 +171,21 @@ public:
   // A winget copy shows updates as off but keeps the stored choice, which an
   // installed copy of the same user shares.
   [[nodiscard]] EditorOptions options(const EditorOptions &saved) const {
-    return {visual->value() != 0, overlays->value() != 0, editor->value() != 0,
-            updates->active() ? updates->value() != 0 : saved.launcher_updates};
+    auto result = saved;
+    if (visual) {
+      result.visual_recognition = visual->value() != 0;
+      result.overlay_capture_exclusion = overlays->value() != 0;
+      result.editor_capture_exclusion = editor->value() != 0;
+      if (updates->active()) result.launcher_updates = updates->value() != 0;
+    }
+    if (volume)
+      result.cue_audio = platform::CueAudioSettings{static_cast<std::uint32_t>(volume->value()),
+                                                    mute->value() != 0};
+    return result;
   }
 
-  EditorChoice *scale{}, *theme{};
+  EditorChoice *scale{}, *theme{}, *volume{};
+  Fl_Check_Button *mute{};
   Fl_Check_Button *advanced{}, *visual{}, *overlays{}, *editor{}, *updates{};
   Fl_Box *capture_hint_line{};
 
@@ -249,6 +268,10 @@ void OptionsWindow::reset_draft() {
   content_->scale->value(static_cast<int>(std::ranges::find(text_scale_choices, saved_scale_) -
                                           text_scale_choices.begin()));
   content_->advanced->value(saved_advanced_);
+  if (content_->volume) {
+    content_->volume->value(static_cast<int>(saved_options_.cue_audio->volume_percent));
+    content_->mute->value(saved_options_.cue_audio->muted);
+  }
   if (content_->visual) {
     content_->visual->value(saved_options_.visual_recognition);
     content_->overlays->value(saved_options_.overlay_capture_exclusion);
@@ -262,7 +285,7 @@ void OptionsWindow::changed_option() {
   draft_.theme = themes[static_cast<std::size_t>(content_->theme->value())];
   if (draft_ != saved_appearance_ || saved_scale_ != content_->percent() ||
       saved_advanced_ != (content_->advanced->value() != 0) ||
-      (content_->visual && saved_options_ != content_->options(saved_options_)))
+      saved_options_ != content_->options(saved_options_))
     apply_->activate();
   else
     apply_->deactivate();
@@ -283,7 +306,7 @@ bool OptionsWindow::apply() {
   if (!apply_->active()) return true;
   const bool advanced = content_->advanced->value() != 0;
   const int scale = content_->percent();
-  const auto options = content_->visual ? content_->options(saved_options_) : saved_options_;
+  const auto options = content_->options(saved_options_);
   const bool colors = draft_ != saved_appearance_;
   const bool replace = colors && app_ && !app_->appearance_error_.empty();
   if (replace &&
@@ -362,8 +385,12 @@ bool OptionsWindow::apply() {
 
 void show_options_dialog(EditorApp &app) {
   const bool behavior = editor_options_supported();
-  const auto loaded =
+  auto loaded =
       behavior ? load_editor_options(editor_capture_exclusion_requested()) : EditorOptionsLoad{};
+#ifdef LAYERC_EDITOR_SOUND_CUES
+  const auto audio = platform::read_cue_audio_settings();
+  if (audio.fault.empty()) loaded.options.cue_audio = audio.value;
+#endif
   auto &owner = *app.main_window();
   int x = 0, y = 0, w = 0, h = 0;
   Fl::screen_work_area(x, y, w, h, owner.screen_num());
@@ -383,6 +410,11 @@ void show_options_dialog(EditorApp &app) {
   dialog.show();
   if (!loaded.warning.empty())
     message_prompt(&dialog, title, std::string(loaded.warning), StatusKind::warning);
+#ifdef LAYERC_EDITOR_SOUND_CUES
+  if (!audio.fault.empty())
+    message_prompt(&dialog, title, "Sound controls are unavailable because " + audio.fault + ".",
+                   StatusKind::warning);
+#endif
   while (dialog.shown()) {
     Fl::wait();
     dialog.refresh_capture_warning();

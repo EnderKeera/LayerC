@@ -201,6 +201,7 @@ std::optional<std::string_view> commit_editor_options(const EditorOptions &optio
       .editor_capture_exclusion = options.editor_capture_exclusion,
       .visual_recognition = options.visual_recognition,
       .launcher_updates = options.launcher_updates,
+      .cue_audio = options.cue_audio,
   });
   if (const auto error = options_commit_error(written.state)) return error;
   reload();

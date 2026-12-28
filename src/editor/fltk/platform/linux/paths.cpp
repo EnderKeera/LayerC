@@ -6,6 +6,7 @@
 #include "platform/services.hpp"
 #include "platform/window_chrome.hpp"
 #include "layerc/platform/profile_store_linux.hpp"
+#include "layerc/platform/profile_store.hpp"
 
 #include <cstdlib>
 #include <unistd.h>
@@ -68,9 +69,15 @@ bool editor_updated_by_winget() { return false; }
 
 EditorOptionsLoad load_editor_options(bool) { return {}; }
 
-void notify_editor_options_reload() {}
+void notify_editor_options_reload() { (void)platform::signal_profile_reload(); }
 
-std::optional<std::string_view> commit_editor_options(const EditorOptions &, void (*)()) {
+std::optional<std::string_view> commit_editor_options(const EditorOptions &options,
+                                                      void (*reload)()) {
+  if (options.cue_audio) {
+    if (!platform::write_cue_audio_settings(*options.cue_audio))
+      return "Could not save the sound settings. Check the configuration folder and try again.";
+    reload();
+  }
   return std::nullopt;
 }
 

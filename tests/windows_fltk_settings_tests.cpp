@@ -222,7 +222,7 @@ void options_dialog_actions_and_descriptions() {
   unsigned commits = 0, applied = 0, failures = 0;
   bool refuse = true;
   editor::OptionsWindow dialog(
-      {}, {}, 640,
+      {.cue_audio = platform::CueAudioSettings{42, false}}, {}, 640,
       [&](const editor::EditorOptions &options) -> std::optional<std::string_view> {
         ++commits;
         if (refuse) return editor::options_commit_error(platform::SettingsCommitState::unchanged);
@@ -248,7 +248,16 @@ void options_dialog_actions_and_descriptions() {
   auto *ok = child(dialog, "OK");
   auto *cancel = child(dialog, "Cancel");
   if (!expect(visual && apply && ok && cancel, "dialog has the check box and all actions")) return;
+  auto *mute = dynamic_cast<Fl_Check_Button *>(child(dialog, "&Mute sound cues"));
+  if (!expect(mute && !mute->value() &&
+                  editor::accessibility::accessible_description(*mute) ==
+                      "Applies to all profiles on this computer.",
+              "mute explains its scope"))
+    return;
   expect(!apply->active(), "Apply starts disabled");
+  mute->value(1);
+  mute->do_callback();
+  expect(apply->active(), "changing mute alone enables Apply");
   visual->value(0);
   visual->do_callback();
   expect(apply->active(), "changing a row enables Apply");
@@ -256,8 +265,11 @@ void options_dialog_actions_and_descriptions() {
   ok->do_callback();
   expect(dialog.shown() && apply->active() && failures == 1 && applied == 0,
          "OK stays open and Apply stays enabled when the commit fails");
+  expect(!platform::read_cue_audio_settings().value.muted, "failed apply leaves sound alone");
   refuse = false;
   apply->do_callback();
+  expect(platform::read_cue_audio_settings().value == platform::CueAudioSettings{42, true},
+         "retry saves mute without rounding the selected volume");
   expect(dialog.shown() && !apply->active() && commits == 2 && applied == 1 &&
              platform::read_bool_setting(platform::BoolSetting::visual_recognition).value == false,
          "Apply commits and disables itself without closing");

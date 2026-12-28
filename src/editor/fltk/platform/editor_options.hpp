@@ -1,6 +1,7 @@
 #pragma once
 
 #include "editor_text_scale.hpp"
+#include "layerc/platform/cue_audio_settings.hpp"
 
 #include <optional>
 #include <string_view>
@@ -12,6 +13,8 @@ struct EditorOptions {
   bool overlay_capture_exclusion{true};
   bool editor_capture_exclusion{};
   bool launcher_updates{};
+  // Absent in builds without playback and when stored settings cannot be read.
+  std::optional<platform::CueAudioSettings> cue_audio{};
   bool operator==(const EditorOptions &) const = default;
 };
 
