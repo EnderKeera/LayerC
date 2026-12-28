@@ -44,6 +44,18 @@ are included; support remains X11/headless. Publication does not expand the
 supported desktop matrix, and historical V2.6 evidence does not qualify
 additional desktop/compositor combinations.
 
+## Sound cues
+
+Native builds with PipeWire development headers and `LAYERC_SOUND_CUES=ON`
+can play [cooldown sounds](../README.md#sound-cues). Playback uses the
+default PipeWire output. It does not request a microphone or a screen-capture
+portal session. Without a playback backend the editor can still edit and
+preserve cues. The Flatpak build disables playback.
+
+LayerE saves volume and mute in `sound-settings.json` in the LayerC configuration
+directory. These settings stay on this computer. Save and export a profile pack
+to transfer the profile's custom sounds.
+
 ## Linux editor resource targets
 
 **These are approved implementation targets, not release acceptance claims.** The

@@ -340,7 +340,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_cue_tests` | Sound cues without audio: cooldown event history, cue JSON and limits, one sound for each event, silence on load, reload and mute, and rendered sound without steps or clipping |
 | `layerc_cue_storage_tests` | Canonical WAV round trips, truncation, draft and stored sounds, missing files and digest mismatches |
 | `layerc_input_display_tests` | Bound chords, release and tap timing, global suppression, profile round trips and import notices |
-| `layerc_audio_tests` | Sound playback with a fake device: opening on demand and closing when idle, retries, a full queue, muting, sleep, and a bounded shutdown |
+| `layerc_audio_tests` | Sound playback with a fake device: opening on demand and closing when idle, retries, a full queue, muting, sleep, and a timed shutdown followed by an owned join |
 | `layerc_launcher_tests` | Launcher update engine: signed manifest checks, delta downloads, atomic build switch, repair, keeping the build its launcher runs from, and rollback (v2.6b) |
 | `layerc_runtime_tests` | Capability demand, lazy lifecycle, reconciliation, rollback, and stress |
 | `layerc_session_attach_tests` | Session-only attach rules shared by both daemons: refusals, one window for each profile, what ends an attachment, wire formats, and the optional status rows |
@@ -584,6 +584,38 @@ example requires the empty `modules`, `cooldownGroups`, and `hidBindings`
 arrays; older schemas (1 and 2) are migrated when loaded. Existing canonical
 legacy serialization is unchanged. `layerctl profile import-json` names the
 first field it rejects.
+
+### Sound cues
+
+Select a cooldown and choose **Edit > Sound cues**. A new cooldown is silent.
+Choose **Add cue** for a ready tone, **Add rising tone** for a half-second
+ramp, or **Add warning and chime** for two separate sounds. Edit each row,
+then choose **OK** to update the draft. **Cancel** discards the whole dialog.
+Save the profile to keep the changes.
+
+- Choose **Ready**, **Triggered**, or **Active time ends**. Offset `0` plays
+  at the event. Use `-1250` for 1.25 seconds before ready or `250` for a
+  quarter second after a trigger. Offsets are limited to ten minutes. Ready
+  normally means the cooldown becomes usable. For multiple charges, you can
+  play a cue for each recovered charge instead.
+- Leave length blank to sustain a tone until the upcoming event. At or after
+  an event the default is 200 ms or the whole file. An explicit length is
+  20–5,000 ms. Set different start and end pitches (60–8,000 Hz) or volumes
+  (0–100 %) to make a ramp. Pulse rate 0 is continuous; the maximum is 30 Hz.
+  Fade in and fade out each accept 0–2,000 ms.
+- **Preview** plays the selected sound immediately. **Tools > Options** controls
+  volume and mute across profiles on this computer. During play, cues follow
+  the foreground game. Loading a profile or unmuting does not replay past
+  events. Automation that triggers or resets a cooldown uses its cue timeline.
+- Each cooldown accepts up to eight cues. For a custom sound, choose a WAV
+  file (16- or 24-bit PCM or 32-bit float, 44.1 or 48 kHz, up to five seconds).
+  LayerE stores a mono copy when you save. A profile can use 16 distinct
+  sounds totaling at most 4 MiB. Use a profile pack to move sounds to another
+  computer; JSON alone holds only their identifiers.
+
+Playback uses WASAPI on Windows and PipeWire on native Linux. Flatpak builds
+preserve cue settings but do not play sounds. The audio device opens on demand
+and closes when idle.
 
 ### Overlay items (V2.7, in development)
 
