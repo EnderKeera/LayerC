@@ -264,6 +264,7 @@ package installs it without enabling it. The Debian package
 - Typed, versioned UTF-8 JSON profiles and sidecars.
 - Ordered cooldown, timer, counter, and indicator panel items with shared
   presentation and item-scoped automation overrides; see [overlay items](#overlay-items-v27-in-development).
+  [Key or button](#key-or-button) items show bound inputs without automation overrides.
 - Cooldown state machines with charges, ignore/restart retrigger policies, and
   optional standalone active-duration windows.
 - Demand-driven `DaemonKernel`, `CapabilityDemand`, and runtime-service lifecycle.
@@ -337,6 +338,8 @@ tests skip with code 77 when a display or required extension is unavailable.
 | Target | Coverage |
 | --- | --- |
 | `layerc_core_tests` | Profiles, UTF-8, cooldowns, automation, live edit, visual-profile logic, and update manifests |
+| `layerc_input_display_tests` | Bound chords, focus and release handling, row limits and presentation privacy |
+| `layerc_linux_input_display_tests` | Linux session focus, lock, device changes and reloads for bound input rows |
 | `layerc_cue_tests` | Sound cues without audio: cooldown event history, cue JSON and limits, one sound for each event, silence on load, reload and mute, and rendered sound without steps or clipping |
 | `layerc_cue_storage_tests` | Canonical WAV round trips, truncation, draft and stored sounds, missing files and digest mismatches |
 | `layerc_input_display_tests` | Bound chords, release and tap timing, global suppression, profile round trips and import notices |
@@ -584,6 +587,25 @@ example requires the empty `modules`, `cooldownGroups`, and `hidBindings`
 arrays; older schemas (1 and 2) are migrated when loaded. Existing canonical
 legacy serialization is unchanged. `layerctl profile import-json` names the
 first field it rejects.
+
+### Key or button
+
+Add a **Key or button** item to a panel and select a cooldown. While the game
+has focus, the row lights when you hold any complete binding for that cooldown.
+A quick tap stays visible for 80 ms. Losing focus or reloading the profile clears
+it immediately. If LayerD cannot tell whether a key was already down, release
+it before pressing it again.
+
+Only the active game profile's bound keys and buttons can light rows. Global
+profiles never show presses. A missing or unbound cooldown makes the item
+unavailable. A profile can show up to 16 such rows. Editor previews use sample
+states, not live input. The Game Bar companion does not receive these rows.
+
+**Anyone who sees your screen or stream can see when you press those keys**, even
+when typing in game chat. Check imported bindings before use. Linux cannot hide
+the overlay from screen capture. LayerD clears rows on lock notifications, but
+some Linux screen lockers do not notify logind. The Wayland preview still
+requires opt-in passive evdev access.
 
 ### Sound cues
 
