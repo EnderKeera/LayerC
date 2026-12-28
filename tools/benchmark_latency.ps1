@@ -5,7 +5,8 @@ param(
     [string]$CandidateBuildDirectory = '',
     [ValidateRange(10, 200)]
     [int]$Samples = 40,
-    [string]$OutputPath = ''
+    [string]$OutputPath = '',
+    [switch]$IncludeInputDisplay
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,7 +40,29 @@ function Percentile([double[]]$Values, [double]$P) {
     return $ordered[[Math]::Max(0, [Math]::Min($ordered.Count - 1, $index))]
 }
 
-function Measure-Version([string]$BuildDirectory, [Diagnostics.Process]$Game) {
+# The input panel stays visible at rest. Timestamp the same cooldown HWND
+# in all three legs, never the first window in Z order.
+function Find-HiddenPulse([int]$DaemonId) {
+    $after = [IntPtr]::Zero
+    $hidden = [IntPtr]::Zero
+    $count = 0
+    $visible = 0
+    for ($i = 0; $i -lt 16; ++$i) {
+        $after = [LayerCBenchmarkNative]::FindWindowEx(
+            [IntPtr]::Zero, $after, 'LayerDOverlayWindow', 'LayerD Overlay')
+        if ($after -eq [IntPtr]::Zero) { break }
+        [uint32]$owner = 0
+        [void][LayerCBenchmarkNative]::GetWindowThreadProcessId($after, [ref]$owner)
+        if ($owner -ne $DaemonId) { continue }
+        ++$count
+        if ([LayerCBenchmarkNative]::IsWindowVisible($after)) { ++$visible }
+        else { $hidden = $after }
+    }
+    if ($count -eq 2 -and $visible -eq 1) { return $hidden }
+    return [IntPtr]::Zero
+}
+
+function Measure-Version([string]$BuildDirectory, [Diagnostics.Process]$Game, [switch]$WithInput) {
     $daemon = $null
     $activator = New-Object -ComObject WScript.Shell
     try {
@@ -56,7 +79,11 @@ function Measure-Version([string]$BuildDirectory, [Diagnostics.Process]$Game) {
                     ($attempt % 5) -eq 0) {
                 Send-TriggerChord
             }
-            $overlay = [LayerCBenchmarkNative]::FindWindow('LayerDOverlayWindow', 'LayerD Overlay')
+            if ($WithInput) {
+                if ($attempt -gt 10) { $overlay = Find-HiddenPulse $daemon.Id }
+            } else {
+                $overlay = [LayerCBenchmarkNative]::FindWindow('LayerDOverlayWindow', 'LayerD Overlay')
+            }
             if ($overlay -ne [IntPtr]::Zero) { break }
             Start-Sleep -Milliseconds 100
         }
@@ -151,6 +178,30 @@ try {
         medianRegressionMs = [Math]::Round($medianRegression, 3)
         p95RegressionMs = [Math]::Round($p95Regression, 3)
         note = 'Same-machine A/B through the real Raw Input chord and hidden-to-visible overlay transition.'
+    }
+    if ($IncludeInputDisplay) {
+        # Keep the baseline and ordinary candidate profiles byte-identical.
+        # Only the last candidate run has a bound-input panel.
+        $withInput = $profile | ConvertFrom-Json
+        $withInput.schemaVersion = 5
+        $withInput.cooldowns[0] | Add-Member -NotePropertyName recovery -NotePropertyValue 'single'
+        $withInput.panels += @([ordered]@{
+            id = 'keys'; name = 'Bound keys'; style = 'bar'
+            anchorX = 0.5; anchorY = 0.25
+            bar = $withInput.panels[0].bar
+            cooldowns = @()
+            items = @([ordered]@{ id = 'pressed'; kind = 'input'; cooldownId = 'pulse' })
+        })
+        [IO.File]::WriteAllText((Join-Path $profiles 'latency.json'),
+            ($withInput | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding($false)))
+        Start-Sleep -Milliseconds 500
+        $display = Measure-Version $CandidateBuildDirectory $game -WithInput
+        $data['candidateWithInput'] = $display
+        $data['inputMedianRegressionMs'] = [Math]::Round($display.medianMs - $baseline.medianMs, 3)
+        $data['inputP95RegressionMs'] = [Math]::Round($display.p95Ms - $baseline.p95Ms, 3)
+        $passed = $passed -and
+            $data.inputMedianRegressionMs -le $thresholds.maximumAllowedRegressionMs -and
+            $data.inputP95RegressionMs -le $thresholds.maximumAllowedRegressionMs
     }
     $result = New-LayerCBenchmarkResult -OutputPath $OutputPath `
         -BuildDirectory $CandidateBuildDirectory -Data $data `
