@@ -151,7 +151,7 @@ are no self-hosted runners; desktop/hardware checks arrive as advisory pull
 request evidence.
 
 [`ci.yml`](.github/workflows/ci.yml) runs on pushes to `main`, pull requests,
-and manual dispatch; a newer push to a pull request cancels its older run.
+weekly, and manual dispatch; a newer push to a pull request cancels its older run.
 
 | Job | Gate |
 | --- | --- |
@@ -428,9 +428,10 @@ After a final release is published, the `winget` job of `release.yml` writes the
 manifests with [`tools/winget_manifest.py`](tools/winget_manifest.py) from the
 published ZIP and opens the `microsoft/winget-pkgs` pull request with a pinned
 `komac`. The manifests list only `layerd` and `layere`. They set
-`ArchiveBinariesDependOnPath`, because the programs find each other beside their
-own path, which a winget symlink would hide; that puts the package folder on
-`PATH`, `layerc.exe` included, and that copy only starts `layerd`.
+`ArchiveBinariesDependOnPath`, so the programs run from the folder that holds
+their DLLs and each other instead of through a winget symlink. That puts the
+package folder on `PATH`, `layerc.exe` included, and that copy only starts
+`layerd`. A real `winget install` has not been tested yet; step 2 covers it.
 
 The job ends with a notice while the package is not in winget-pkgs. To set it
 up, the release owner must:

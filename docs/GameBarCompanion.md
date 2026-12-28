@@ -1,4 +1,4 @@
-# LayerC Game Bar Companion (V2.7, in development)
+# LayerC Game Bar Companion (in development)
 
 ## Overview
 
@@ -38,6 +38,7 @@ an optional full MSIX package, not part of the portable ZIP.
   `snapshotVersion: 2`. Foreign-panel and out-of-range item targets never
   change the version. `CompanionTypedItem` carries `itemId`, known `kind`, separate `label`/`valueText`, resolved `fill` in $[0,1]$, `hasProgress`, pip counts (at most eight), 24-bit `color`, `active`, `flashOn`, and `unavailable`. Panels also carry `visible` and `omittedItems`.
 - Shared `present_panel` resolves automation values, item overrides, unavailable states, and the session's monotonic flash epoch before publication. Whole-row text overrides do not retain a second stale value. The widget never reevaluates these inputs.
+- Key or button items are left out: the companion never receives which inputs are held.
 - Unknown profile item kinds remain preserved in the profile and are omitted from presentation with diagnostics. Unknown wire kinds/versions, duplicate IDs, and invalid wire bounds reject the incoming snapshot instead of guessing a rendering.
 
 ---

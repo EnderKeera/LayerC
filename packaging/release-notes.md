@@ -35,7 +35,7 @@ your existing profiles, so you do not need to export them. Back up
   Older versions do not play cues or display these rows. Back up custom sounds
   and profiles before editing them in an older version.
 
-## Fixes since preview.1
+## Other fixes
 
 - **Profile storage and automation state:** Finished profile transactions are retired before cleanup so recovery never replays them, Windows writers lock a file in the store instead of a session-local mutex, automation state is tied to its owning profile ID and cleared when a profile is deleted and recreated, profile deletion runs as one transaction with a complete Recycle Bin copy, pack exports take one locked snapshot and validate before writing, and held `.stage` files remain tracked until recovery can remove them.
 - **Launcher and uninstall:** Self-updates no longer park or overwrite the installed `layerc.exe` (launches hand over to the active build's launcher, keeping a working entry point across interruptions). Uninstall reports each step accurately, keeps the program registered if anything remains, holds the installation mutex while moving the program folder, avoids blocking on missing-helper error dialogs, and retires the helper folder. Windows package builds now always run the disposable-key signing suite.
@@ -106,6 +106,11 @@ Report security issues privately as described in `SECURITY.md`.
 - Native Wayland is not a supported platform; it was tested only on headless sway.
   Native Wayland windows from the Flatpak were not tested. Gamescope remains
   unsupported.
+- Sound cues were not tested on a physical Linux audio device.
+- In the Flatpak, matching by program name, path or folder can fail because the
+  sandbox hides other programs' paths. Match by window class or title there.
+- An advanced automation rule without a chosen input runs on every key, and an
+  item text it changes can show that on screen.
 - Physical Linux desktop testing remains outstanding. On KDE Wayland, if a
   session attachment ends when KWin starts reporting windows, attach again.
 - D3D11, D3D12 and OpenGL test windows kept focus, but screenshots did not

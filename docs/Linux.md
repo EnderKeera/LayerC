@@ -1,4 +1,4 @@
-# LayerC on Linux (V2.6 support; V2.7 in development)
+# LayerC on Linux
 
 This document owns Linux behavior, commands, packaging, permissions, and
 physical evidence. Use [`../README.md`](../README.md) for the project-wide
@@ -214,7 +214,7 @@ presets, numeric/pip counters, and indicators with flashing off or 0.5–3 Hz
 (stored rates above 3 up to 4 Hz remain in the profile and flash at 3 Hz).
 Preview and simulation use the same typed presentation. Existing legacy
 cooldown-only profiles retain their `cooldowns` representation; schema 5 is
-used for new typed features. See the [profile/item format](../README.md#overlay-items-v27-in-development).
+used for new typed features. See the [profile/item format](../README.md#overlay-items).
 These controls do not add Wayland editor support or physical-desktop evidence.
 
 Smoke test on a headless box:
@@ -926,7 +926,7 @@ The bundle is unsigned (it is not served from a GPG-signed repository), so
 cmake -S . -B build-deb -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr -DLAYERC_REQUIRE_EDITOR=ON -DLAYERC_FLTK_FALLBACK=OFF
 cmake --build build-deb --parallel
-cpack --config build-deb/CPackConfig.cmake -B build-deb/cpack   # layerc_2.8.0~preview.2-1_amd64.deb
+cpack --config build-deb/CPackConfig.cmake -B build-deb/cpack   # layerc_2.8.0-1_amd64.deb
 ```
 
 CPack derives the library dependencies with `dpkg-shlibdeps` (needs
@@ -935,7 +935,7 @@ CPack derives the library dependencies with `dpkg-shlibdeps` (needs
 `at-spi2-core` for the accessibility bus that screen readers use:
 
 ```sh
-sudo apt install ./layerc_2.8.0~preview.2-1_amd64.deb
+sudo apt install ./layerc_2.8.0-1_amd64.deb
 ```
 
 One `layerc` package carries the daemon, CLIs and editor. It also installs
@@ -964,9 +964,10 @@ the same release archive vendored in
 `third_party/fltk`) from a checksum-pinned upstream archive before LayerC;
 the editor's own AT-SPI bridge uses the runtime's sd-bus. The editor is
 required there. Its default command is `layere`, and it installs the desktop
-entry, icons and desktop-application metainfo. Every Linux install, including the Flatpak, carries the notices for the
-statically linked miniz and for FLTK under `share/licenses/LayerC/`
-(`THIRD_PARTY_NOTICES.md`, `miniz/LICENSE`, `miniz/UPSTREAM.md`,
+entry, icons and desktop-application metainfo. Every Linux install, including the
+Flatpak, carries LayerC's licence and the notices for the statically linked miniz
+and for FLTK under `share/licenses/LayerC/`
+(`LICENSE`, `LICENSE-EXCEPTION.txt`, `THIRD_PARTY_NOTICES.md`, `miniz/LICENSE`, `miniz/UPSTREAM.md`,
 `fltk/COPYING`, `fltk/UPSTREAM.md`, `fltk/libdecor/LICENSE`); the automated gate fails if the native or
 Flatpak install tree lacks them.
 

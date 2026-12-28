@@ -263,7 +263,7 @@ package installs it without enabling it. The Debian package
 
 - Typed, versioned UTF-8 JSON profiles and sidecars.
 - Ordered cooldown, timer, counter, and indicator panel items with shared
-  presentation and item-scoped automation overrides; see [overlay items](#overlay-items-v27-in-development).
+  presentation and item-scoped automation overrides; see [overlay items](#overlay-items).
   [Key or button](#key-or-button) items show bound inputs without automation overrides.
 - Cooldown state machines with charges, ignore/restart retrigger policies, and
   optional standalone active-duration windows.
@@ -462,7 +462,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 
 ## CI and releases
 
-CI runs on pushes to `main`, pull requests, and manual dispatch: workflow
+CI runs on pushes to `main`, pull requests, weekly, and manual dispatch: workflow
 lint, Windows MSVC build/test/benchmarks/package, MSVC `/analyze`, Linux
 containers, and Flatpak smoke. Green `main` publishes the `rolling`
 prerelease; `v*.*.*` tags publish a release. Package contents and their gates
@@ -606,6 +606,10 @@ the overlay from screen capture. LayerD clears rows on lock notifications, but
 some Linux screen lockers do not notify logind. The Wayland preview still
 requires opt-in passive evdev access.
 
+An advanced automation rule without a chosen input is different: it runs on every
+key, and an item text it changes can show that. LayerE warns about such rules when
+you import a profile.
+
 ### Sound cues
 
 Select a cooldown and choose **Edit > Sound cues**. A new cooldown is silent.
@@ -639,10 +643,29 @@ Playback uses WASAPI on Windows and PipeWire on native Linux. Flatpak builds
 preserve cue settings but do not play sounds. The audio device opens on demand
 and closes when idle.
 
+In the profile, a cooldown holds its cues in an optional `cues` array. Omitted
+fields use their defaults, and versions before 2.8.0 keep the array but do not
+play it:
+
+| Field | Values |
+| --- | --- |
+| `anchor` | `ready` (default), `triggered` or `activeEnd` |
+| `offsetMs` | 0 (default); down to -600000 for `ready` and `activeEnd`, up to 600000 for `triggered` |
+| `lengthMs` | 20–5000; omit it for the automatic length described above |
+| `sound` | `sine` (default), `triangle`, `square`, `noise` or `file` |
+| `asset` | SHA-256 of the stored sound, for `file` |
+| `pitchHz`, `pitchEndHz` | 60–8000; the start defaults to 880 and the end to the start |
+| `gain`, `gainEnd` | 0–100; the start defaults to 100 and the end to the start |
+| `pulseHz` | 0 (default) to 30 |
+| `attackMs`, `releaseMs` | 0–2000; default 5 and 30 |
+| `eachCharge` | `false` (default) or `true`, for `ready` |
+
+A cue with an unknown `anchor` or `sound` is kept unchanged and does not play.
+
 If the computer sleeps during a cooldown, Windows counts the time asleep and
 Linux does not. A cue that came due during sleep is not played afterwards.
 
-### Overlay items (V2.7, in development)
+### Overlay items
 
 Schema 5 adds optional cooldown `activeDurationMs` and a panel's ordered `items`
 array. Unchanged legacy cooldown-only panels keep writing `cooldowns`; using
@@ -669,6 +692,7 @@ importer rejects even its own schema-5 `.layercprofile` exports.
 | `timer` | `source: "automation"` with `timerId`, or `source: "cooldownActive"` with `cooldownId` |
 | `counter` | Numeric `variable`; optional positive finite `max`; `display: "number"` or `"pips"` (pips require an integer `max` from 1 to 8) |
 | `indicator` | Boolean, integer, or number `variable` (active when true or nonzero); `flashHz` is 0 (off), or 0.5–3 Hz in the editor (stored values up to 4 Hz load and save unchanged and flash at 3 Hz) |
+| `input` | `cooldownId`; lights while one of that cooldown's bindings is held, see [Key or button](#key-or-button) |
 
 For example, the following is a schema-5 panel's item list, not a complete
 profile:

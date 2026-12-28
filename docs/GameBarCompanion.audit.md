@@ -328,6 +328,8 @@ recorded:
    35.3–35.8 MiB private-byte result against the 35.0 MiB gate.
 9. **Production signing/certification:** sign the final MSIX with the externally
    supplied certificate and record the applicable store/certification result.
+10. **Licence files:** `StageGameBarPackage.ps1` stages them, but no MSIX has been
+    built since; confirm that a built package contains them.
 
 ## Completion boundary
 

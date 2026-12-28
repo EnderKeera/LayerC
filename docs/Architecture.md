@@ -24,7 +24,7 @@ flowchart LR
   end
   subgraph Linux
     CTL[layerctl] <-->|control protocol 1<br/>AF_UNIX + SO_PEERCRED| LDL[layerd]
-    EDL[layere FLTK<br/>X11 / XWayland client<br/>opt-in native Wayland] <-->|control socket:<br/>status, reload, live drafts, trace leases| LDL
+    EDL[layere FLTK<br/>X11 / XWayland client<br/>opt-in native Wayland] <-->|control socket:<br/>status, reload, live drafts, trace leases, attach| LDL
     LCALL[layercal CLI] -->|PPM/JSON snapshots| X[(X11 server)]
     LDL --> X
     LDL -.->|V2.7 preview| WL[(Wayland compositor)]
@@ -58,6 +58,7 @@ flowchart TB
   durable[layerc_durable<br/>no dependencies]
   runtime[layerc_runtime<br/>DaemonKernel, CapabilityDemand,<br/>RuntimeServiceHost, diagnostics]
   capc[layerc_capture_common]
+  aud[layerc_audio<br/>cue player, WASAPI / PipeWire output]
   bundle[layerc_bundle + layerc_miniz]
   launch[layerc_launcher_core / _win]
 
@@ -86,6 +87,7 @@ flowchart TB
 
   runtime --> core
   capc --> core
+  aud --> core
   bundle --> core
   launch --> core & durable
   win --> core & durable
@@ -93,13 +95,13 @@ flowchart TB
   ovl --> core & win
   iso --> core & win & cap
   gbar --> core & win
-  dwin --> runtime & cap & ovl & iso & gbar
+  dwin --> runtime & cap & ovl & iso & gbar & aud
   lin --> core & durable
   x11 --> lin & capc & runtime
   evd --> core & runtime
   wl --> lin & runtime
   bus --> lin & capc
-  dlin --> runtime & lin & capc & evd
+  dlin --> runtime & lin & capc & evd & aud
   dlin -.optional.-> x11 & wl & bus
   edc --> runtime
   edc -.platform.-> win & lin
@@ -137,7 +139,7 @@ Each daemon runs one platform event or message loop.
 ```mermaid
 flowchart LR
   IN[Passive input<br/>Raw Input / XInput / HID<br/>XI2 / evdev] --> M[input_matcher<br/>chords, HID bindings]
-  M --> SES[Session per matched game window<br/>game_match: name/path/class/title]
+  M --> SES[Session per matched game window<br/>game_match: name/path/folder/class/title,<br/>or attached until the window closes]
   VIS[Capture: WGC / Desktop Duplication,<br/>Composite / Damage, PipeWire] --> VT[visual_trigger_engine<br/>Low 64 / Balanced 256 px grids,<br/>PNG templates + alpha]
   VT --> AUTO
   SES --> CD[cooldown_engine + cooldown_groups<br/>charges, retrigger, monotonic]
@@ -146,6 +148,8 @@ flowchart LR
   AUTO -->|item overrides| PRES
   AUTO -->|persistent variables| ST[(transactional _state)]
   CD --> PRES[present_panel → PanelPresentation]
+  M -->|this profile's bound inputs only,<br/>never global profiles| PRES
+  CD --> CUE[CueService: foreground sessions<br/>→ cue player → WASAPI / PipeWire]
   PRES --> R1[Win32 GDI overlay]
   PRES --> R2[X11 Shape overlay]
   PRES --> R3[Wayland layer-shell / GNOME extension]
@@ -156,8 +160,8 @@ flowchart LR
   the one seam every renderer, the editor preview and the Game Bar snapshot
   consume. New item behavior extends this seam, not the renderers.
 - Demand drives services: `CapabilityDemand` feeds `DaemonKernel` and
-  `RuntimeServiceHost`, which start and stop input, overlay, visual and
-  companion services so that idle capabilities cost nothing. An unavailable
+  `RuntimeServiceHost`, which start and stop input, overlay, visual, sound
+  and companion services so that idle capabilities cost nothing. An unavailable
   capability keeps a visible fault reason.
 - The limits shown are the current constants: automation in
   `src/core/include/layerc/core/automation.hpp`, sampling grids in
@@ -219,7 +223,8 @@ flowchart LR
   PUSH[push / pull request to main] --> CI[ci.yml: workflow-lint, windows-msvc,<br/>windows-analyze, linux ×2, linux-flatpak]
   CI -->|green main push| ROLL[publish-rolling<br/>Windows ZIP prerelease]
   CI -->|green commit| TAG[tag vX.Y.Z]
-  TAG --> REL[release.yml: version gate,<br/>Windows ZIP, Debian .deb,<br/>Flatpak, SHA256SUMS]
+  TAG --> REL[release.yml: version gate,<br/>Windows ZIP, Debian .deb,<br/>Flatpak, SHA256SUMS,<br/>build attestations]
+  REL -->|final releases| FEED[signed update feed<br/>and winget pull request]
   PR[pull request comment report] --> DE[desktop-evidence.yml<br/>advisory check]
 ```
 
