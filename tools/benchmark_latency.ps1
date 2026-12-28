@@ -184,6 +184,10 @@ try {
         # Only the last candidate run has a bound-input panel.
         $withInput = $profile | ConvertFrom-Json
         $withInput.schemaVersion = 5
+        # Schema 5 rejects a profile without these collections.
+        foreach ($name in 'modules', 'hidBindings', 'cooldownGroups') {
+            $withInput | Add-Member -NotePropertyName $name -NotePropertyValue @()
+        }
         $withInput.cooldowns[0] | Add-Member -NotePropertyName recovery -NotePropertyValue 'single'
         $withInput.panels += @([ordered]@{
             id = 'keys'; name = 'Bound keys'; style = 'bar'
