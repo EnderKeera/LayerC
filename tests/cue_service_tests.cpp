@@ -4,6 +4,9 @@
 #include "cue_service.hpp"
 #include "cue_test_support.hpp"
 #include "test_support.hpp"
+#ifndef _WIN32
+#include "display_adapters.hpp"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -383,9 +386,56 @@ void a_hung_device_holds_up_neither_the_daemon_nor_a_restart() {
          "and the report ends");
 }
 
+// Windows has no daemon without a display.
+void a_player_that_outlives_the_display_does_not_spin_the_loop() {
+#ifndef _WIN32
+  const SettingsSandbox sandbox;
+  const auto device = std::make_shared<Device>();
+  device->hang_on_open = true;
+  // Never started, so no display is connected.
+  daemon::DisplayAdapters adapters(output_of(device));
+  auto *service = dynamic_cast<CueService *>(
+      adapters.runtime_services()[static_cast<std::size_t>(runtime::Capability::sound)]);
+  if (!expect(service != nullptr, "the adapters own the cue service")) return;
+  Session session(profile_with(300ms, {ready_cue()}));
+  expect(service->reconcile({}).status == ServiceReconcileStatus::ok, "the service starts");
+  const auto begin = core::MonotonicClock::now();
+  service->visit(session.source, session.automation, sandbox.profile(), begin);
+  expect(session.automation.cooldowns().trigger("dash", begin), "start the cooldown");
+  service->visit(session.source, session.automation, sandbox.profile(), begin);
+  service->finish(begin);
+  expect(device->reaches([&] { return device->opens == 1; }), "the device is asked to open");
+
+  service->quiesce();
+  for (int pass = 0; pass < 3; ++pass) {
+    const auto due = adapters.next_deadline(core::MonotonicClock::now());
+    if (!expect(due.has_value(), "the stopping player is due again")) break;
+    std::this_thread::sleep_until(*due);
+    const auto now = core::MonotonicClock::now();
+    expect(!adapters.render(now), "polling it changes no demand");
+    const auto next = adapters.next_deadline(now);
+    expect(next && *next > now, "a served deadline moves into the future");
+  }
+
+  {
+    const std::scoped_lock lock(device->mutex);
+    device->hang_on_open = false;
+    device->changed.notify_all();
+  }
+  const auto limit = std::chrono::steady_clock::now() + 10s;
+  while (service->active() && std::chrono::steady_clock::now() < limit) {
+    std::this_thread::sleep_for(5ms);
+    (void)adapters.render(core::MonotonicClock::now());
+  }
+  expect(!service->active() && !adapters.next_deadline(core::MonotonicClock::now()),
+         "the daemon blocks again once the thread ended");
+#endif
+}
+
 } // namespace
 
-LAYERC_TEST_MAIN(LAYERC_TEST_CASE(a_profile_without_cues_costs_nothing),
+LAYERC_TEST_MAIN(LAYERC_TEST_CASE(a_player_that_outlives_the_display_does_not_spin_the_loop),
+                 LAYERC_TEST_CASE(a_profile_without_cues_costs_nothing),
                  LAYERC_TEST_CASE(a_cooldown_sounds_when_it_is_ready),
                  LAYERC_TEST_CASE(muting_silences_the_daemon_and_unmuting_plays_no_backlog),
                  LAYERC_TEST_CASE(sessions_come_and_go),

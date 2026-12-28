@@ -87,6 +87,8 @@ runtime::DisplayProviderStatus evdev_provider(const InputRouteStatus &route,
 } // namespace
 
 struct DisplayAdapters::Impl {
+  explicit Impl(CueService::OutputFactory sound) : engine(std::move(sound)) {}
+
 #ifdef LAYERC_HAVE_X11
   X11Provider x11;
 #endif
@@ -400,7 +402,8 @@ struct DisplayAdapters::Impl {
   }
 };
 
-DisplayAdapters::DisplayAdapters() : impl_(std::make_unique<Impl>()) {}
+DisplayAdapters::DisplayAdapters(CueService::OutputFactory sound)
+    : impl_(std::make_unique<Impl>(std::move(sound))) {}
 DisplayAdapters::~DisplayAdapters() = default;
 layerc::runtime::RuntimeServiceRegistry DisplayAdapters::runtime_services() noexcept {
   return impl_->engine.runtime_services();
@@ -551,8 +554,11 @@ DisplayDispatch DisplayAdapters::dispatch_pending() {
   return result;
 }
 bool DisplayAdapters::render(layerc::core::TimePoint now) {
-  const bool changed =
-      impl_->selected() != runtime::DisplaySession::none && impl_->engine.render(now);
+  const bool connected = impl_->selected() != runtime::DisplaySession::none;
+  // A lost display stops the cue player, whose thread may end later. Its
+  // deadline must be served, or the loop would wake for it again and again.
+  if (!connected) impl_->engine.poll_sound(now);
+  const bool changed = connected && impl_->engine.render(now);
 #ifdef LAYERC_HAVE_BUS_PROVIDERS
   if (impl_->bus) impl_->bus->present();
 #endif

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../cue_service.hpp"
 #include "daemon_host.hpp"
 #include "display_dispatch.hpp"
 #include "display_selection.hpp"
@@ -12,7 +13,8 @@ namespace layerc::daemon {
 // providers are owned here; the host never branches on the selected backend.
 class DisplayAdapters {
 public:
-  DisplayAdapters();
+  // Tests supply an audio device of their own.
+  explicit DisplayAdapters(CueService::OutputFactory sound = audio::make_audio_output);
   ~DisplayAdapters();
   DisplayAdapters(const DisplayAdapters &) = delete;
   DisplayAdapters &operator=(const DisplayAdapters &) = delete;

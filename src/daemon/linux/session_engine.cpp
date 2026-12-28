@@ -17,6 +17,8 @@
 namespace layerc::daemon {
 
 struct SessionEngine::Impl {
+  explicit Impl(CueService::OutputFactory sound) : cues(std::move(sound)) {}
+
   SessionRegistry sessions;
   bool native_input{};
   TraceLeaseHost trace;
@@ -58,7 +60,8 @@ struct SessionEngine::Impl {
   }
 };
 
-SessionEngine::SessionEngine() : impl_(std::make_unique<Impl>()) {}
+SessionEngine::SessionEngine(CueService::OutputFactory sound)
+    : impl_(std::make_unique<Impl>(std::move(sound))) {}
 SessionEngine::~SessionEngine() = default;
 
 layerc::runtime::RuntimeServiceRegistry SessionEngine::runtime_services() noexcept {
@@ -181,6 +184,8 @@ bool SessionEngine::render(const layerc::core::TimePoint now) {
   impl_->overlay.render(impl_->sessions.sessions(), now);
   return demand_changed;
 }
+
+void SessionEngine::poll_sound(const layerc::core::TimePoint now) { impl_->update_cues(now); }
 
 void SessionEngine::stop_sessions(const layerc::core::TimePoint now) {
   impl_->sessions.stop_sessions(now);

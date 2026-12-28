@@ -84,7 +84,7 @@ std::string CueService::fault() const {
     if (!track.sounds.faults.empty()) return track.sounds.faults.front().message;
   }
   if (status.dropped != 0)
-    return "sound cues skipped because the audio device was not ready in time: " +
+    return "sound cues skipped because the audio device was late or too many played at once: " +
            std::to_string(status.dropped);
   return {};
 }

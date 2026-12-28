@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../cue_service.hpp"
 #include "capture_route.hpp"
 #include "daemon_host.hpp"
 #include "display_providers.hpp"
@@ -33,7 +34,8 @@ struct DisplayRoute {
 // Backend-neutral owner of sessions and demand-driven runtime services.
 class SessionEngine {
 public:
-  SessionEngine();
+  // Tests supply an audio device of their own.
+  explicit SessionEngine(CueService::OutputFactory sound = audio::make_audio_output);
   ~SessionEngine();
   SessionEngine(const SessionEngine &) = delete;
   SessionEngine &operator=(const SessionEngine &) = delete;
@@ -60,6 +62,9 @@ public:
   [[nodiscard]] bool shows_input() const noexcept;
   // True when a completed retired checkpoint changes automation demand.
   [[nodiscard]] bool render(layerc::core::TimePoint now);
+  // The part of render() that is due without a display too: a stopping cue
+  // player is polled until its thread ended.
+  void poll_sound(layerc::core::TimePoint now);
   void stop_sessions(layerc::core::TimePoint now);
   [[nodiscard]] std::optional<layerc::core::TimePoint>
   next_deadline(layerc::core::TimePoint now) const;
