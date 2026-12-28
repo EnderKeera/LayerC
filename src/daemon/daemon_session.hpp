@@ -5,6 +5,7 @@
 #include "layerc/core/automation.hpp"
 #include "layerc/core/cooldown_engine.hpp"
 #include "layerc/core/hid.hpp"
+#include "layerc/core/input_display.hpp"
 #include "layerc/core/input_matcher.hpp"
 #include "layerc/core/live_edit.hpp"
 #include "layerc/core/pixel_engine.hpp"
@@ -59,7 +60,14 @@ struct Session {
 
   explicit Session(SessionInit init);
 
+  // Also ends the input display and forgets the last match.
   void clear_input_state();
+  // Only the input display and the last match: for moments when the matcher may
+  // keep its keys, so that a held key does not trigger its cooldown again.
+  // True when a shown row went dark.
+  bool clear_shown_input();
+  // Rebuilds the input display from the profile, dark and waiting for releases.
+  void rebuild_shown_input();
   void rebuild_input_configuration();
   void set_capture_exclusion(bool enabled);
   void apply_profile(const layerc::core::GameProfile &updated, bool capture_exclusion,
@@ -77,6 +85,9 @@ struct Session {
   std::string source_key;
   OverlayCollection overlays;
   layerc::core::InputMatcher input;
+  // What the input rows show. Its only reader is the overlay renderer.
+  layerc::core::HeldBindings held;
+  std::vector<layerc::core::InputRow> input_rows;
   ProfileModules modules;
   // The source automation_revision the runtime was created or last
   // reconfigured against; reconcile compares this instead of deep-comparing
@@ -107,6 +118,8 @@ struct EditSession {
   bool direct_drag{};
   layerc::core::TimePoint last_heartbeat{};
   std::vector<layerc::core::CooldownState> preview_states;
+  // Labels only: an edited panel never shows what is pressed.
+  std::vector<layerc::core::InputRow> input_rows;
   OverlayCollection overlays;
 };
 

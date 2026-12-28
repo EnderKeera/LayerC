@@ -266,8 +266,11 @@ AutomationSimulator::panel_preview(const std::string_view panel_id) const {
   overrides.text = resolved.text;
   overrides.edit_mode = true;
   overrides.items = resolved.items;
+  // Labels only: a replay never lights an input row.
+  const auto input_rows = core::input_rows(*base_profile_);
+  overrides.input_rows = input_rows;
   return SimulatorPanelPreview{resolved.panel,
-                               core::present_panel(resolved.panel, base_profile_->cooldowns,
+                               core::present_panel(core::session_kind(*base_profile_), resolved.panel, base_profile_->cooldowns,
                                                    cooldown_states_, &snapshot, overrides,
                                                    presentation_time_)};
 }

@@ -260,9 +260,8 @@ OverlayDisplayList build_overlay_display_list(const OverlayFrame &frame) {
                             0});
       }
     } else {
-      const bool indicator_on = typed->kind == OverlayItemKind::indicator && !typed->unavailable &&
-                                typed->active && typed->flash_on;
-      const bool fill_visible = !typed->unavailable && (typed->has_progress || indicator_on);
+      const bool lit = row_lit(*typed);
+      const bool fill_visible = !typed->unavailable && (typed->has_progress || lit);
       if (bar_style) {
         const auto shape = bar_geometry(panel, index, frame.bars.size(),
                                         typed->has_progress ? typed->remaining : 1.0);
@@ -270,7 +269,7 @@ OverlayDisplayList build_overlay_display_list(const OverlayFrame &frame) {
         push_rect(OverlayOpKind::stroke_rect, shape.outline, border);
         text_area = shape.text;
       } else {
-        if (indicator_on) push_rect(OverlayOpKind::fill_rect, geometry.items[index], typed->color);
+        if (lit) push_rect(OverlayOpKind::fill_rect, geometry.items[index], typed->color);
         push_rect(OverlayOpKind::stroke_rect, geometry.items[index], border);
         text_area = inset_panel_rect(geometry.items[index], overlay_metrics.card_text_inset);
       }

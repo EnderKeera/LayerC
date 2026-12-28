@@ -50,6 +50,8 @@ struct PackProfile {
   // One optional payload per core::ProfileModuleTable entry.
   layerc::core::ProfileModuleTable::each<PackModuleSlot> modules;
   std::vector<std::string> asset_sha256;
+  // The user sounds of its cues that the pack carries.
+  std::vector<std::string> sound_sha256{};
 
   template <typename Module>
   [[nodiscard]] PackModuleSlot<Module> &module() noexcept {
@@ -65,6 +67,8 @@ struct ValidatedPack {
   std::string producer_version;
   std::vector<PackProfile> profiles;
   std::map<std::string, PackAsset, std::less<>> assets;
+  // Canonical cue sounds. Only a pack that carries one has manifest version 2.
+  std::map<std::string, PackAsset, std::less<>> sounds{};
 };
 
 using PackValidationResult = std::variant<ValidatedPack, PackError>;
@@ -115,6 +119,9 @@ struct ResolvedImportEntry {
   std::filesystem::path target;
   bool collides{};
   bool skipped{};
+  // User sounds of the profile's cues that neither the pack nor the target
+  // store has. The import succeeds; those cues play the default sine.
+  std::vector<std::string> missing_sounds{};
 };
 
 struct ImportPreview {

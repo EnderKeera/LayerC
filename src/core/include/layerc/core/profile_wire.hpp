@@ -49,6 +49,7 @@ inline constexpr std::array overlay_item_kind{
     EnumWireEntry{OverlayItemKind::timer, "timer"},
     EnumWireEntry{OverlayItemKind::counter, "counter"},
     EnumWireEntry{OverlayItemKind::indicator, "indicator"},
+    EnumWireEntry{OverlayItemKind::input, "input"},
 };
 inline constexpr std::array overlay_timer_source{
     EnumWireEntry{OverlayTimerSource::automation, "automation"},

@@ -5,6 +5,7 @@
 #include "profile_document.hpp"
 #include "profile_edit.hpp"
 #include "layerc/core/hid.hpp"
+#include "layerc/core/input_names.hpp"
 
 #include <algorithm>
 #include <array>
@@ -27,83 +28,6 @@ core::Panel *find_panel(core::GameProfile &profile, const std::string_view id) {
   const auto found = std::ranges::find_if(profile.panels,
                                           [&](const core::Panel &panel) { return panel.id == id; });
   return found == profile.panels.end() ? nullptr : &*found;
-}
-
-// Readable names for the Windows scan-code set used by profile bindings (the
-// X11 backend translates XKB physical key names into the same codes).
-struct KeyName {
-  std::uint16_t code;
-  const char *name;
-};
-constexpr std::array key_names{
-    KeyName{0x01, "Esc"},
-    KeyName{0x0E, "Backspace"},
-    KeyName{0x0F, "Tab"},
-    KeyName{0x1C, "Enter"},
-    KeyName{0x1D, "Left Ctrl"},
-    KeyName{0x2A, "Left Shift"},
-    KeyName{0x36, "Right Shift"},
-    KeyName{0x38, "Left Alt"},
-    KeyName{0x39, "Space"},
-    KeyName{0x3A, "Caps Lock"},
-    KeyName{0x0C, "-"},
-    KeyName{0x0D, "="},
-    KeyName{0x1A, "["},
-    KeyName{0x1B, "]"},
-    KeyName{0x27, ";"},
-    KeyName{0x28, "'"},
-    KeyName{0x29, "`"},
-    KeyName{0x2B, "\\"},
-    KeyName{0x33, ","},
-    KeyName{0x34, "."},
-    KeyName{0x35, "/"},
-    KeyName{0xE01D, "Right Ctrl"},
-    KeyName{0xE038, "Right Alt"},
-    KeyName{0xE05B, "Left Super"},
-    KeyName{0xE05C, "Right Super"},
-    KeyName{0xE048, "Up"},
-    KeyName{0xE050, "Down"},
-    KeyName{0xE04B, "Left"},
-    KeyName{0xE04D, "Right"},
-    KeyName{0xE047, "Home"},
-    KeyName{0xE04F, "End"},
-    KeyName{0xE049, "Page Up"},
-    KeyName{0xE051, "Page Down"},
-    KeyName{0xE052, "Insert"},
-    KeyName{0xE053, "Delete"},
-    KeyName{0xE01C, "Keypad Enter"},
-    KeyName{0x47, "Keypad 7"},
-    KeyName{0x48, "Keypad 8"},
-    KeyName{0x49, "Keypad 9"},
-    KeyName{0x4B, "Keypad 4"},
-    KeyName{0x4C, "Keypad 5"},
-    KeyName{0x4D, "Keypad 6"},
-    KeyName{0x4F, "Keypad 1"},
-    KeyName{0x50, "Keypad 2"},
-    KeyName{0x51, "Keypad 3"},
-    KeyName{0x52, "Keypad 0"},
-    KeyName{0x53, "Keypad ."},
-    KeyName{0x4E, "Keypad +"},
-    KeyName{0x4A, "Keypad -"},
-    KeyName{0x37, "Keypad *"},
-    KeyName{0xE035, "Keypad /"},
-};
-
-std::string scan_code_label(const std::uint16_t code) {
-  if (auto name = keyboard_key_name(code); !name.empty()) return name;
-  for (const auto &entry : key_names)
-    if (entry.code == code) return entry.name;
-  // Letter and digit rows of the scan-code set 1 layout.
-  constexpr std::string_view row_q = "QWERTYUIOP", row_a = "ASDFGHJKL", row_z = "ZXCVBNM";
-  if (code >= 0x10 && code < 0x10 + row_q.size()) return std::string(1, row_q[code - 0x10]);
-  if (code >= 0x1E && code < 0x1E + row_a.size()) return std::string(1, row_a[code - 0x1E]);
-  if (code >= 0x2C && code < 0x2C + row_z.size()) return std::string(1, row_z[code - 0x2C]);
-  if (code >= 0x02 && code <= 0x0B) return std::string(1, "1234567890"[code - 0x02]);
-  if (code >= 0x3B && code <= 0x44) return "F" + std::to_string(code - 0x3B + 1);
-  if (code == 0x57 || code == 0x58) return "F" + std::to_string(code - 0x57 + 11);
-  char buffer[16];
-  std::snprintf(buffer, sizeof buffer, "Key 0x%X", static_cast<unsigned>(code));
-  return buffer;
 }
 
 // The first keyboard scan code no binding uses, letters before digits and F1/F2.
@@ -295,39 +219,15 @@ std::string format_rgb(const std::uint32_t color) {
 }
 
 std::string token_label(const core::InputToken &token, const core::GameProfile &profile) {
-  switch (token.device) {
-  case core::InputDevice::keyboard:
-    return scan_code_label(token.code);
-  case core::InputDevice::mouse:
-    return "Mouse button " + std::to_string(token.code);
-  case core::InputDevice::generic_hid:
-    if (token.code == 0 || token.code > profile.hid_bindings.size())
-      return "HID binding unavailable";
-    return "HID - " + profile.hid_bindings[token.code - 1U].id;
-  case core::InputDevice::controller:
-    break;
-  }
-  return "Controller " + std::to_string(token.controller_index + 1U) + ", input " +
-         std::to_string(token.code);
+  return core::token_label(token, profile, keyboard_key_name);
 }
 
 std::string chord_label(const core::InputChord &chord, const core::GameProfile &profile) {
-  std::string label;
-  for (const auto &token : chord.tokens) {
-    if (!label.empty()) label += " + ";
-    label += token_label(token, profile);
-  }
-  return label.empty() ? "(empty)" : label;
+  return core::chord_label(chord, profile, keyboard_key_name);
 }
 
 std::string bindings_label(const core::GameProfile &profile, const std::string_view cooldown_id) {
-  std::string label;
-  for (const auto &binding : profile.bindings) {
-    if (binding.cooldown_id != cooldown_id) continue;
-    if (!label.empty()) label += " or ";
-    label += chord_label(binding.chord, profile);
-  }
-  return label;
+  return core::bindings_label(profile, cooldown_id, keyboard_key_name);
 }
 
 std::string binding_codes_text(const core::GameProfile &profile,

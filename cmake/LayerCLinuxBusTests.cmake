@@ -43,6 +43,15 @@ if(TARGET layerc_bus)
     set_tests_properties(layerc_linux_portal_screencast_tests PROPERTIES
         TIMEOUT 30 SKIP_RETURN_CODE 77 LABELS "dbus")
     if(TARGET layerc_daemon_linux)
+        layerc_add_test(layerc_linux_session_watch_tests
+            SOURCES tests/linux_session_watch_tests.cpp
+            LINK layerc_daemon_linux layerc_bus NO_REGISTER)
+        add_test(NAME layerc_linux_session_watch_tests
+            COMMAND bash "${PROJECT_SOURCE_DIR}/tools/dbus-test-session.sh"
+                $<TARGET_FILE:layerc_linux_session_watch_tests>)
+        set_tests_properties(layerc_linux_session_watch_tests PROPERTIES
+            TIMEOUT 30 SKIP_RETURN_CODE 77 LABELS "dbus")
+
         layerc_add_test(layerc_linux_bus_providers_tests
             SOURCES tests/linux_bus_providers_tests.cpp
             LINK layerc_daemon_linux layerc_bus NO_REGISTER)

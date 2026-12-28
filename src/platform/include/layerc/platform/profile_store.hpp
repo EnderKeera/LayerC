@@ -50,6 +50,13 @@ unified_visual_asset_directory(const std::filesystem::path &profile_directory);
                                                       std::string_view sha256);
 [[nodiscard]] std::filesystem::path
 profile_visual_asset_path(const std::filesystem::path &profile_path, std::string_view sha256);
+// Where user sounds for cues live: shared by a unified store, per profile in a
+// split one, like visual assets.
+[[nodiscard]] std::filesystem::path
+profile_cue_sound_directory(const std::filesystem::path &profile_path);
+// `<directory>/<sha256>.wav`, or empty for an invalid hash.
+[[nodiscard]] std::filesystem::path
+profile_cue_sound_path(const std::filesystem::path &profile_path, std::string_view sha256);
 // `<data>/<name>.json` (split stores) or `_<name>/<profile file>` (unified).
 [[nodiscard]] std::filesystem::path module_sidecar_path(const std::filesystem::path &profile_path,
                                                         const core::ModuleDescriptor &module);

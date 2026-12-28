@@ -57,6 +57,7 @@
                 "-DLAYERC_REQUIRE_EDITOR=ON",
                 "-DLAYERC_FLTK_FALLBACK=OFF",
                 "-DLAYERC_BUILD_GAMEBAR_HOST=OFF",
+                "-DLAYERC_SOUND_CUES=OFF",
                 "-DLAYERC_INSTALL_SYSTEMD_USER_UNIT=OFF"
             ],
             "cleanup": [ "/include", "/lib" ],

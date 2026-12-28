@@ -2,6 +2,7 @@
 #include "daemon_state.hpp"
 #include "input_demand.hpp"
 #include "layerc/core/profile.hpp"
+#include "layerc/platform/key_names.hpp"
 #include "layerc/platform/text.hpp"
 
 #include <algorithm>
@@ -46,6 +47,7 @@ Session::Session(SessionInit init)
   modules.for_each(
       [&](auto module, auto &) { configure_module<decltype(module)>(init.visual_enabled); });
   rebuild_input_configuration();
+  rebuild_shown_input();
 }
 
 void Session::apply_modules(const ProfileModules &updated, const bool visual_enabled) {
@@ -134,8 +136,20 @@ void Session::apply_profile(const layerc::core::GameProfile &updated, const bool
 
 void Session::set_capture_exclusion(const bool enabled) { overlays.set_capture_exclusion(enabled); }
 
+bool Session::clear_shown_input() {
+  last_input_match.clear();
+  return held.clear();
+}
+
+void Session::rebuild_shown_input() {
+  last_input_match.clear();
+  held = layerc::core::HeldBindings(automation.profile());
+  input_rows = layerc::core::input_rows(automation.profile(), layerc::platform::keyboard_key_name);
+}
+
 void Session::clear_input_state() {
   input.clear();
+  (void)clear_shown_input();
   for (auto &key : global_keyboard) {
     key.pressed = false;
   }

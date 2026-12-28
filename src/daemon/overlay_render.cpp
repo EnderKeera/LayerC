@@ -165,9 +165,8 @@ void OverlayWindow::render(const layerc::core::PanelPresentation &presentation) 
       row.label = shown.label;
     }
     const HBRUSH brush = color_brush(shown.color);
-    const bool indicator_on = shown.kind == OverlayItemKind::indicator && !shown.unavailable &&
-                              shown.active && shown.flash_on;
-    const bool fill_visible = !shown.unavailable && (shown.has_progress || indicator_on);
+    const bool lit = row_lit(shown);
+    const bool fill_visible = !shown.unavailable && (shown.has_progress || lit);
     const double progress = shown.has_progress ? shown.remaining : 1.0;
     if (panel_.style == PanelStyle::bar) {
       const auto shape = bar_geometry(panel_, index, rows_.size(), progress);
@@ -201,7 +200,7 @@ void OverlayWindow::render(const layerc::core::PanelPresentation &presentation) 
     } else {
       const RECT item = scaled_rect(geometry.items[index]);
       draw_rounded_rectangle(buffer_dc_, item, std::max(1L, scaled(overlay_metrics.fill_radius)),
-                             indicator_on ? brush : panel_brush_, visible_border);
+                             lit ? brush : panel_brush_, visible_border);
       const auto layout = item_pip_layout(
           PanelStyle::card,
           inset_panel_rect(geometry.items[index], overlay_metrics.card_text_inset), shown.pips);

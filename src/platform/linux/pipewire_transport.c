@@ -1,11 +1,11 @@
 #include "pipewire_transport.h"
+#include "pipewire_library.h"
 
 #include <pipewire/pipewire.h>
 #include <pipewire/impl.h>
 #include <spa/param/video/format-utils.h>
 #include <spa/pod/builder.h>
 #include <spa/buffer/buffer.h>
-#include <spa/support/log-impl.h>
 
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -13,20 +13,10 @@
 
 #include <errno.h>
 #include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 #define MAX_BUFFER_BYTES (512u * 1024u * 1024u)
 #define MAX_DIMENSION 16384u
-
-// The default journal logger leaves libsystemd's process-global socket open
-// after pw_deinit. Keep library diagnostics on the already-owned stderr instead
-// of allowing demand to acquire a persistent journal/file logging descriptor.
-static struct layerc_pw_log {
-  struct spa_log log;
-  struct spa_log_methods methods;
-} layerc_log;
 
 struct layerc_pw_capture {
   struct pw_loop *loop;
@@ -178,37 +168,23 @@ static void process(void *data) {
 struct layerc_pw_capture *layerc_pw_capture_new(int fd, uint32_t node, void *userdata,
                                                 layerc_pw_error_cb error, layerc_pw_frame_cb frame,
                                                 const char **reason) {
-  unsigned major = 0, minor = 0;
-  if (sscanf(pw_get_library_version(), "%u.%u", &major, &minor) != 2 ||
-      (major == 0 || (major == 1 && minor < 2))) {
+  if (layerc_pw_library_acquire(1, 2, "pipewire_version_requires_1_2", reason) < 0) {
     if (fd >= 0) close(fd);
-    *reason = "pipewire_version_requires_1_2";
-    return NULL;
-  }
-  // Custom client configs may execute programs or enable data-loop threads.
-  // Refuse that override rather than changing the process-wide environment.
-  const char *config = getenv("PIPEWIRE_CONFIG_NAME");
-  if (config && strcmp(config, "null") != 0) {
-    if (fd >= 0) close(fd);
-    *reason = "pipewire_config_override";
     return NULL;
   }
   if (fd < 0 || node == SPA_ID_INVALID) {
     if (fd >= 0) close(fd);
+    layerc_pw_library_release();
     *reason = "pipewire_remote_invalid";
     return NULL;
   }
   struct layerc_pw_capture *self = calloc(1, sizeof(*self));
   if (!self) {
     close(fd);
+    layerc_pw_library_release();
     *reason = "pipewire_allocation_failed";
     return NULL;
   }
-  // PipeWire >=0.3.49 pairs each init/deinit. The library frees its
-  // global resources when the last demanded capture drops its lease.
-  layerc_log = (struct layerc_pw_log)SPA_LOG_IMPL_INIT(layerc_log);
-  pw_log_set(&layerc_log.log);
-  pw_init(NULL, NULL);
   self->userdata = userdata;
   self->error = error;
   self->frame = frame;
@@ -283,7 +259,7 @@ void layerc_pw_capture_destroy(struct layerc_pw_capture *self) {
     pw_loop_destroy(self->loop);
   }
   free(self);
-  pw_deinit();
+  layerc_pw_library_release();
 }
 
 int layerc_pw_capture_fd(struct layerc_pw_capture *self) {

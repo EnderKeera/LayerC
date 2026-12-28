@@ -8,12 +8,31 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 namespace layerc::daemon {
+
+bool thread_on_input_desktop() {
+  const auto name = [](const HDESK desktop) {
+    std::array<wchar_t, 256> text{};
+    DWORD bytes{};
+    return desktop != nullptr && GetUserObjectInformationW(desktop, UOI_NAME, text.data(),
+                                                           sizeof(text), &bytes) != FALSE
+               ? std::wstring(text.data())
+               : std::wstring{};
+  };
+  // UAC's and the lock screen's desktop refuse this process.
+  const HDESK input = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+  if (input == nullptr) return false;
+  const auto current = name(GetThreadDesktop(GetCurrentThreadId()));
+  const bool same = !current.empty() && name(input) == current;
+  CloseDesktop(input);
+  return same;
+}
 
 // Keyboard and mouse Raw Input register separately: a mouse sink receives
 // WM_INPUT for every movement, so it is registered only while something can
@@ -201,18 +220,19 @@ void InputRuntime::poll_global_keyboard(Session &session) {
 void InputRuntime::seed_controller_states() {
   for (DWORD index = 0; index < XUSER_MAX_COUNT; ++index) {
     XINPUT_STATE state{};
-    if (XInputGetState(index, &state) != ERROR_SUCCESS) {
-      state = {};
-    }
+    connected_[index] = platform_.controller_state(index, &state) == ERROR_SUCCESS;
+    if (!connected_[index]) state = {};
     controllers_[index] = state;
   }
 }
 void InputRuntime::poll_controllers() {
   for (DWORD index = 0; index < XUSER_MAX_COUNT; ++index) {
     XINPUT_STATE state{};
-    if (XInputGetState(index, &state) != ERROR_SUCCESS) {
-      state = {};
-    }
+    const bool connected = platform_.controller_state(index, &state) == ERROR_SUCCESS;
+    if (!connected) state = {};
+    // Before the edges below: a button held while its controller connects would
+    // otherwise look like a press.
+    if (std::exchange(connected_[index], connected) != connected) clear_shown_input();
     auto &previous_state = controllers_[index];
     const auto previous = platform::xinput_digital_controls(previous_state.Gamepad);
     const auto current = platform::xinput_digital_controls(state.Gamepad);
@@ -259,10 +279,68 @@ void InputRuntime::emit_input(const layerc::core::InputEvent &event) {
   for (auto *session : sessions_.active_inputs) process_input(*session, event);
 }
 
+void InputRuntime::observe_released_input(Session &session) {
+  if (!session.held.tracking() || !platform_.on_input_desktop()) return;
+  const auto up = [&](const int key) { return key != 0 && (platform_.key_state(key) & 0x8000) == 0; };
+  for (const auto &token : session.held.waiting()) {
+    bool released{};
+    if (token.device == layerc::core::InputDevice::keyboard) {
+      // With Num Lock on, a keypad key reports its digit instead of the
+      // navigation key that its scan code maps to.
+      struct KeypadKey {
+        std::uint16_t code;
+        int digit;
+      };
+      constexpr KeypadKey keypad[] = {
+          {0x47, VK_NUMPAD7}, {0x48, VK_NUMPAD8}, {0x49, VK_NUMPAD9}, {0x4B, VK_NUMPAD4},
+          {0x4C, VK_NUMPAD5}, {0x4D, VK_NUMPAD6}, {0x4F, VK_NUMPAD1}, {0x50, VK_NUMPAD2},
+          {0x51, VK_NUMPAD3}, {0x52, VK_NUMPAD0}, {0x53, VK_DECIMAL}};
+      const auto digit = std::ranges::find(keypad, token.code, &KeypadKey::code);
+      released = up(static_cast<int>(MapVirtualKeyW(token.code, MAPVK_VSC_TO_VK_EX))) &&
+                 (digit == std::end(keypad) || up(digit->digit));
+      // Pause and Num Lock share this code, and only one of them can be asked.
+      if (token.code == 0x45) released = up(VK_NUMLOCK) && up(VK_PAUSE);
+    } else if (token.device == layerc::core::InputDevice::mouse) {
+      constexpr int buttons[] = {0, VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
+      released = token.code < std::size(buttons) && up(buttons[token.code]);
+    } else if (token.device == layerc::core::InputDevice::controller &&
+             token.controller_index < XUSER_MAX_COUNT) {
+      XINPUT_STATE state{};
+      if (platform_.controller_state(token.controller_index, &state) == ERROR_SUCCESS) {
+        const auto down = platform::xinput_digital_controls(state.Gamepad);
+        for (unsigned bit = 0; bit < platform::xinput_digital_control_count; ++bit)
+          if (platform::xinput_control_token(bit, token.controller_index) == token)
+            released = (down & (std::uint32_t{1} << bit)) == 0;
+      }
+    }
+    // Other HID controls show their release only in their own reports.
+    if (released) session.held.observed_up(token);
+  }
+}
+
+void InputRuntime::interrupt_input() {
+  // The matcher forgets its keys too, or a release missed meanwhile would leave
+  // one stale "down".
+  for (auto &session : sessions_.sessions) session->clear_input_state();
+  for (auto *session : sessions_.active_inputs) observe_released_input(*session);
+  overlays_.mark_shown_input_dirty();
+}
+
+void InputRuntime::clear_shown_input() {
+  for (auto &session : sessions_.sessions)
+    if (session->clear_shown_input()) overlays_.mark_shown_input_dirty();
+  for (auto *session : sessions_.active_inputs) observe_released_input(*session);
+}
+
 void InputRuntime::process_input(Session &session, const layerc::core::InputEvent &event) {
   const auto now = layerc::core::MonotonicClock::now();
   const auto result = session.automation.feed_input(session.input, event, now);
   if (result.changed) overlays_.mark_dirty();
+  // Only a press that an active session sees here can light a row.
+  if (session.held.tracking() && !sessions_.shown_input_suspended &&
+      std::ranges::find(sessions_.active_inputs, &session) != sessions_.active_inputs.end() &&
+      session.held.feed(event, now))
+    overlays_.mark_shown_input_dirty();
   if (result.matched)
     session.last_input_match = std::string(layerc::core::input_device_label(event.token.device)) +
                                ":" + std::to_string(event.token.code) +

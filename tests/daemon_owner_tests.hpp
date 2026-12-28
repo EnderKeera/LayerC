@@ -18,4 +18,10 @@ void attachment_ends_with_its_profile();
 void unreadable_store_keeps_the_attachment();
 void attach_refusals_name_their_reason();
 void live_owner_answers_attach_requests();
+void input_display_lights_only_for_presses_it_saw();
+void input_display_clears_when_input_was_interrupted();
+void desktop_switch_forgets_a_missed_release();
+void input_display_waits_for_a_connecting_controller();
+void global_sessions_have_no_input_display();
+void input_display_reaches_no_other_surface();
 } // namespace layerc::test::daemon_owner

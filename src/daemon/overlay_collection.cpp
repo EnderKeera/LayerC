@@ -37,6 +37,7 @@ void OverlayCollection::rebuild(const layerc::core::GameProfile &profile,
                                 const bool capture_exclusion,
                                 const OverlayEditMode *const edit_mode) {
   cooldowns_ = profile.cooldowns;
+  session_ = layerc::core::session_kind(profile);
   std::vector<std::unique_ptr<OverlayWindow>> next;
   next.reserve(profile.panels.size());
   for (const auto &panel : profile.panels) {
@@ -109,7 +110,7 @@ void OverlayCollection::render_for(const HWND target,
   frames_.clear();
   frames_.reserve(windows_.size());
   for (auto &overlay : windows_) {
-    auto &presentation = frames_.emplace_back(overlay->present(states, now, automation, epoch));
+    auto &presentation = frames_.emplace_back(overlay->present(session_, states, now, automation, epoch, input_rows_, held_));
     if (!presentation.visible) {
       overlay->hide();
       continue;
@@ -128,7 +129,7 @@ void OverlayCollection::render_on_rect(const RECT &target,
   frames_.clear();
   frames_.reserve(windows_.size());
   for (auto &overlay : windows_) {
-    auto &presentation = frames_.emplace_back(overlay->present(states, now, automation, epoch));
+    auto &presentation = frames_.emplace_back(overlay->present(session_, states, now, automation, epoch, input_rows_, held_));
     if (!presentation.visible) {
       overlay->hide();
       continue;

@@ -5,6 +5,7 @@
 #include "layerc/platform/window_query.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <optional>
 #include <string>
 
@@ -84,18 +85,50 @@ void OverlayRuntime::quiesce() noexcept {
   if (timer_running_ && window_ != nullptr) KillTimer(window_, overlay_render_timer);
   timer_running_ = false;
   timer_delay_.reset();
+  if (shown_input_timer_running_ && window_ != nullptr) KillTimer(window_, shown_input_timer);
+  shown_input_timer_running_ = false;
   for (auto &session : sessions_.sessions) session->overlays.release();
 }
 
 void OverlayRuntime::flush() {
-  if (!std::exchange(dirty_, false)) return;
+  const bool dirty = std::exchange(dirty_, false);
+  const bool shown_input = std::exchange(shown_input_dirty_, false);
+  if (!dirty && !shown_input) return;
   const auto now = layerc::core::MonotonicClock::now();
-  companion_.publish_snapshot(now);
+  if (dirty) companion_.publish_snapshot(now);
   // A quiesced renderer never recreates its timer or native resources.
-  if (active_) render(now);
+  if (active_) render(now, !dirty);
 }
 
-void OverlayRuntime::render(const layerc::core::TimePoint now) {
+void OverlayRuntime::shown_input_elapsed() {
+  const auto now = layerc::core::MonotonicClock::now();
+  bool changed{};
+  for (auto &session : sessions_.sessions) changed = session->held.expire(now) || changed;
+  if (changed)
+    mark_shown_input_dirty();
+  else
+    arm_shown_input(now);
+}
+
+// Its own timer, not the presentation wakeup: that one publishes a Game Bar
+// snapshot each time it fires.
+void OverlayRuntime::arm_shown_input(const layerc::core::TimePoint now) {
+  std::optional<layerc::core::TimePoint> next;
+  for (const auto &session : sessions_.sessions)
+    next = layerc::core::earliest_deadline(next, session->held.next_deadline());
+  if (next && window_ != nullptr) {
+    const auto delay = std::clamp<std::int64_t>(
+        std::chrono::ceil<layerc::core::Milliseconds>(*next - now).count(), USER_TIMER_MINIMUM,
+        layerc::core::min_input_lit_time.count());
+    shown_input_timer_running_ =
+        SetTimer(window_, shown_input_timer, static_cast<UINT>(delay), nullptr) != 0;
+  } else if (shown_input_timer_running_) {
+    KillTimer(window_, shown_input_timer);
+    shown_input_timer_running_ = false;
+  }
+}
+
+void OverlayRuntime::render(const layerc::core::TimePoint now, const bool shown_input_only) {
   OverlayCadence cadence;
 
   for (auto &session : sessions_.sessions) {
@@ -121,6 +154,8 @@ void OverlayRuntime::render(const layerc::core::TimePoint now) {
       continue;
     }
 
+    (void)session->held.expire(now);
+    session->overlays.show_input(session->input_rows, &session->held);
     (void)session->automation.snapshot(now);
     const auto &states = session->automation.snapshot_buffer();
     const bool session_is_running =
@@ -140,6 +175,10 @@ void OverlayRuntime::render(const layerc::core::TimePoint now) {
       cadence.delay = demand.delay;
   }
 
+  arm_shown_input(now);
+  // The countdown timer keeps its phase, so that its snapshots do not shift with
+  // a key press.
+  if (shown_input_only) return;
   captures_.sync_exclusions();
 
   if (cadence.continuous) cadence.delay = layerc::core::Milliseconds{16};

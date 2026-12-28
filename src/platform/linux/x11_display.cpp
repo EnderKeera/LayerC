@@ -78,6 +78,9 @@ X11Extension query_xi2(Display *display) noexcept {
   int event{};
   int error{};
   if (XQueryExtension(display, "XInputExtension", &opcode, &event, &error) == False) return {};
+  // Exactly 2.0. A client that asks for 2.1 or later also gets raw events while
+  // another client holds the keyboard, so LayerD would read what is typed at a
+  // lock screen.
   int major = 2;
   int minor = 0;
   X11ErrorTrap trap{display};

@@ -235,6 +235,32 @@ void present_indicator(ItemPresentation &row, RowSources &sources, const Indicat
   sources.wake_at(sources.epoch + Milliseconds(edge));
 }
 
+// The label is the key text; the row lights while the chord is down.
+void present_input(ItemPresentation &row, const SessionKind session, const InputRow *const source,
+                   const HeldBindings *const held) {
+  row.kind = OverlayItemKind::input;
+  if (session != SessionKind::window)
+    return make_unavailable(row, ItemUnavailableReason::global_session);
+  if (source == nullptr) return make_unavailable(row, ItemUnavailableReason::missing_source);
+  switch (source->problem) {
+  case InputRowProblem::missing_cooldown:
+    return make_unavailable(row, ItemUnavailableReason::missing_source);
+  case InputRowProblem::unbound:
+    return make_unavailable(row, ItemUnavailableReason::unbound);
+  case InputRowProblem::over_limit:
+    return make_unavailable(row, ItemUnavailableReason::over_limit);
+  case InputRowProblem::none:
+    break;
+  }
+  row.has_progress = false;
+  row.remaining = 0.0;
+  row.available_charges = 0;
+  row.max_charges = 1;
+  row.active = held != nullptr && held->lit(source->cooldown_id);
+  row.ready = !row.active;
+  row.label = row.name;
+}
+
 [[nodiscard]] const ItemPresentationOverride *
 item_override(const PanelPresentationOverrides &overrides, const std::string_view item_id) {
   const auto found =
@@ -248,7 +274,8 @@ item_override(const PanelPresentationOverrides &overrides, const std::string_vie
       [&](const auto &content) -> std::string {
         using Content = std::decay_t<decltype(content)>;
         if constexpr (std::is_same_v<Content, CooldownItem> ||
-                      std::is_same_v<Content, CooldownActiveTimerItem>) {
+                      std::is_same_v<Content, CooldownActiveTimerItem> ||
+                      std::is_same_v<Content, InputItem>) {
           std::size_t index{};
           const auto *definition = sources.definition(content.cooldown_id, index);
           return definition != nullptr ? definition->name : content.cooldown_id;
@@ -265,7 +292,9 @@ item_override(const PanelPresentationOverrides &overrides, const std::string_vie
 }
 
 [[nodiscard]] bool needs_attention(const ItemPresentation &row) noexcept {
-  if (row.unavailable) return true;
+  // An input row always counts, lit or not, or a hide-when-ready panel and the
+  // number of overlay windows would show each press.
+  if (row.unavailable || row.kind == OverlayItemKind::input) return true;
   return row.kind == OverlayItemKind::cooldown ? !row.ready : row.active;
 }
 
@@ -276,6 +305,9 @@ void finish_row(ItemPresentation &row, const Panel &panel,
   // An automation override wins, then the item's own color, then the fill.
   row.color =
       item != nullptr && item->color ? *item->color : item_color.value_or(panel.bar.fill_color);
+  // Automation cannot reword an input row: the kind is outside every property's
+  // item_kinds.
+  if (row.kind == OverlayItemKind::input) return;
   if (item != nullptr && item->text)
     row.label = *item->text;
   else if (overrides.text)
@@ -302,13 +334,14 @@ std::optional<std::size_t> parse_legacy_item_index(const std::string_view item_i
 bool panel_item_targetable(const Panel &panel, const std::string_view item_id) noexcept {
   if (panel.items)
     return std::ranges::any_of(*panel.items, [&](const OverlayItem &item) {
-      return item.id == item_id && !std::holds_alternative<OpaqueOverlayItem>(item.content);
+      return item.id == item_id && !std::holds_alternative<OpaqueOverlayItem>(item.content) &&
+             !std::holds_alternative<InputItem>(item.content);
     });
   const auto index = parse_legacy_item_index(item_id);
   return index.has_value() && *index < panel.cooldown_ids.size();
 }
 
-PanelPresentation present_panel(const Panel &panel,
+PanelPresentation present_panel(const SessionKind session, const Panel &panel,
                                 const std::span<const CooldownDefinition> definitions,
                                 const std::span<const CooldownState> states,
                                 const AutomationRuntimeSnapshot *const automation,
@@ -348,12 +381,19 @@ PanelPresentation present_panel(const Panel &panel,
     for (const auto &source : *panel.items) {
       // Opaque entries are preserved data, never rows.
       if (std::holds_alternative<OpaqueOverlayItem>(source.content)) continue;
-      const auto *item = item_override(overrides, source.id);
+      const auto *input = std::get_if<InputItem>(&source.content);
+      const auto *item = input != nullptr ? nullptr : item_override(overrides, source.id);
       if (item != nullptr && item->visible == false) continue;
       ItemPresentation row;
       row.item_id = source.id;
       row.name = source_name(source, sources);
-      if (const auto *cooldown = std::get_if<CooldownItem>(&source.content)) {
+      if (input != nullptr) {
+        const auto *resolved = find_input_row(overrides.input_rows, panel.id, source.id);
+        row.cooldown_id = input->cooldown_id;
+        if (!source.label && resolved != nullptr && !resolved->keys.empty())
+          row.name = resolved->keys;
+        present_input(row, session, resolved, overrides.held);
+      } else if (const auto *cooldown = std::get_if<CooldownItem>(&source.content)) {
         std::size_t position{};
         const auto *definition = sources.definition(cooldown->cooldown_id, position);
         row.kind = OverlayItemKind::cooldown;
@@ -385,24 +425,29 @@ PanelPresentation present_panel(const Panel &panel,
   return result;
 }
 
-PanelPresentation present_panel(const Panel &panel,
+PanelPresentation present_panel(const SessionKind session, const Panel &panel,
                                 const std::span<const CooldownDefinition> definitions,
                                 const std::span<const CooldownState> states,
                                 const PanelPresentationOverrides &overrides, const TimePoint now) {
-  return present_panel(panel, definitions, states, nullptr, overrides, now);
+  return present_panel(session, panel, definitions, states, nullptr, overrides, now);
 }
 
 std::vector<std::string> overlay_item_diagnostics(const GameProfile &profile,
                                                   const AutomationRuntimeSnapshot *automation,
                                                   const TimePoint now) {
   std::vector<std::string> result;
+  // Never the held state: these lines leave the process.
+  const auto rows = input_rows(profile);
+  PanelPresentationOverrides options;
+  options.input_rows = rows;
   for (const auto &panel : profile.panels) {
     if (!panel.items) continue;
     const auto prefix = "profile " + profile.id + ", panel " + panel.id + ", item ";
     for (const auto &item : *panel.items)
       if (std::holds_alternative<OpaqueOverlayItem>(item.content))
         result.push_back(prefix + item.id + ": unsupported item kind (preserved; not rendered)");
-    const auto shown = present_panel(panel, profile.cooldowns, {}, automation, {}, now);
+    const auto shown = present_panel(session_kind(profile), panel, profile.cooldowns, {},
+                                     automation, options, now);
     for (const auto &row : shown.items) {
       if (!row.unavailable) continue;
       std::string_view reason;
@@ -418,6 +463,15 @@ std::vector<std::string> overlay_item_diagnostics(const GameProfile &profile,
         break;
       case ItemUnavailableReason::disabled_source:
         reason = "source is disabled";
+        break;
+      case ItemUnavailableReason::global_session:
+        reason = "a global profile cannot show key presses";
+        break;
+      case ItemUnavailableReason::unbound:
+        reason = "no key or button is bound to the cooldown";
+        break;
+      case ItemUnavailableReason::over_limit:
+        reason = "a profile shows at most 16 keys or buttons";
         break;
       case ItemUnavailableReason::none:
         continue;

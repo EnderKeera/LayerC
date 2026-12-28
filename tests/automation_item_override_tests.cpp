@@ -233,7 +233,7 @@ void test_automation_item_override_runtime() {
       resolve_panel_overrides(base.panels.front(), session.runtime()->snapshot().overlay_overrides)
           .items;
   const auto shown =
-      present_panel(base.panels.front(), base.cooldowns, session.snapshot(start + 900ms),
+      present_panel(SessionKind::window, base.panels.front(), base.cooldowns, session.snapshot(start + 900ms),
                     session.presentation_snapshot(), shown_overrides, start + 900ms);
   expect(shown.items.size() == 2 && shown.items[0].label == "High",
          "resolved item overrides feed presentation");

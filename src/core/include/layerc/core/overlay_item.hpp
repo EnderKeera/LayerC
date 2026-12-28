@@ -31,7 +31,7 @@ inline constexpr double max_shown_indicator_flash_hz = 3.0;
   return std::clamp(stored, min_indicator_flash_hz, max_shown_indicator_flash_hz);
 }
 
-enum class OverlayItemKind : std::uint8_t { cooldown, timer, counter, indicator };
+enum class OverlayItemKind : std::uint8_t { cooldown, timer, counter, indicator, input };
 enum class OverlayTimerSource : std::uint8_t { automation, cooldown_active };
 enum class CounterDisplay : std::uint8_t { number, pips };
 
@@ -58,12 +58,18 @@ struct IndicatorItem {
   double flash_hz{};
   bool operator==(const IndicatorItem &) const = default;
 };
+// Lights while a binding of the cooldown is down. It names the cooldown, never a
+// key: the keys come from the profile's bindings.
+struct InputItem {
+  std::string cooldown_id;
+  bool operator==(const InputItem &) const = default;
+};
 struct OpaqueOverlayItem {
   json::Value value;
   bool operator==(const OpaqueOverlayItem &) const = default;
 };
 using OverlayItemContent = std::variant<CooldownItem, AutomationTimerItem, CooldownActiveTimerItem,
-                                        CounterItem, IndicatorItem, OpaqueOverlayItem>;
+                                        CounterItem, IndicatorItem, OpaqueOverlayItem, InputItem>;
 struct OverlayItem {
   std::string id;
   std::optional<std::string> label{};
@@ -82,6 +88,7 @@ overlay_item_kind(const OverlayItem &item) noexcept {
     return OverlayItemKind::timer;
   if (std::holds_alternative<CounterItem>(item.content)) return OverlayItemKind::counter;
   if (std::holds_alternative<IndicatorItem>(item.content)) return OverlayItemKind::indicator;
+  if (std::holds_alternative<InputItem>(item.content)) return OverlayItemKind::input;
   return std::nullopt;
 }
 

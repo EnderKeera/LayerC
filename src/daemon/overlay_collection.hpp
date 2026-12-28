@@ -35,6 +35,13 @@ public:
   // overrides are always reconciled; unchanged panels do no native work.
   void apply_overrides(const layerc::core::GameProfile &profile,
                        std::span<const layerc::core::OverlayPropertyOverride> overrides);
+  // The session's input rows and held state for the next renders. Both are
+  // borrowed; a collection that is not told shows its input rows dark.
+  void show_input(std::span<const layerc::core::InputRow> rows,
+                  const layerc::core::HeldBindings *held) noexcept {
+    input_rows_ = rows;
+    held_ = held;
+  }
   [[nodiscard]] const OverlayWindow *find(std::string_view panel_id) const;
   void set_capture_exclusion(bool enabled);
   void hide() noexcept;
@@ -56,6 +63,9 @@ private:
   std::vector<layerc::core::CooldownDefinition> cooldowns_;
   std::vector<std::unique_ptr<OverlayWindow>> windows_;
   std::vector<layerc::core::PanelPresentation> frames_;
+  layerc::core::SessionKind session_{layerc::core::SessionKind::global};
+  std::span<const layerc::core::InputRow> input_rows_;
+  const layerc::core::HeldBindings *held_{};
 };
 
 } // namespace layerc::daemon

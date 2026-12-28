@@ -1,6 +1,7 @@
 #include "panel_items.hpp"
 
 #include "profile_edit.hpp"
+#include "layerc/core/input_display.hpp"
 
 #include <algorithm>
 #include <array>
@@ -35,8 +36,11 @@ bool timer_declared(const AutomationProfile &graph, const std::string_view id) {
 Error source_error(const GameProfile &profile, const Graph &graph, const OverlayItem &item) {
   const auto *cd = std::get_if<CooldownItem>(&item.content);
   const auto *active = std::get_if<CooldownActiveTimerItem>(&item.content);
-  if (cd || active) {
-    const auto *source = cooldown(profile, cd ? cd->cooldown_id : active->cooldown_id);
+  const auto *input = std::get_if<InputItem>(&item.content);
+  if (cd || active || input) {
+    const auto *source = cooldown(profile, cd       ? cd->cooldown_id
+                                           : active ? active->cooldown_id
+                                                    : input->cooldown_id);
     if (!source) return ItemEditError{"The selected cooldown no longer exists."};
     if (active && source->active_duration <= Milliseconds::zero())
       return ItemEditError{"Set Active duration on cooldown '" + source->name + "' first."};
@@ -67,6 +71,14 @@ Error source_error(const GameProfile &profile, const Graph &graph, const Overlay
     return ItemEditError{"An indicator needs a boolean, integer or number variable."};
   }
   return {};
+}
+// Rows past the limit would only show as unavailable.
+Error input_limit_error(const GameProfile &profile, const OverlayItem &item) {
+  if (!std::holds_alternative<InputItem>(item.content) ||
+      input_rows(profile).size() < max_input_rows_per_profile)
+    return {};
+  return ItemEditError{"A profile shows at most " + std::to_string(max_input_rows_per_profile) +
+                       " keys or buttons. Remove one first."};
 }
 Error new_id(const Panel &panel, const ItemIdSource &ids, std::string &out) {
   if (!ids) return ItemEditError{"No item ID source is available."};
@@ -171,8 +183,9 @@ std::string item_display_name(const core::GameProfile &profile, const core::Over
   if (item.label) return *item.label;
   const auto *cd = std::get_if<core::CooldownItem>(&item.content);
   const auto *active = std::get_if<core::CooldownActiveTimerItem>(&item.content);
-  if (cd || active) {
-    const auto &id = cd ? cd->cooldown_id : active->cooldown_id;
+  const auto *input = std::get_if<core::InputItem>(&item.content);
+  if (cd || active || input) {
+    const auto &id = cd ? cd->cooldown_id : active ? active->cooldown_id : input->cooldown_id;
     const auto *source = cooldown(profile, id);
     return source ? source->name : id;
   }
@@ -193,6 +206,8 @@ std::string item_kind_text(const core::OverlayItem &item) {
     return "Counter";
   case 4:
     return "Indicator";
+  case 6:
+    return "Key or button";
   default:
     return "Unsupported kind";
   }
@@ -207,6 +222,7 @@ std::optional<ItemEditError> add_panel_item(core::GameProfile &profile, Graph &g
   return edit_items(profile, graph, panel, ids,
                     [&](auto &base, auto &automation, auto &target) -> Error {
                       if (auto error = source_error(base, automation, item)) return error;
+                      if (auto error = input_limit_error(base, item)) return error;
                       if (auto error = new_id(target, ids, item.id)) return error;
                       target.items->push_back(std::move(item));
                       return {};
@@ -224,6 +240,8 @@ std::optional<ItemEditError> update_panel_item(core::GameProfile &profile, Graph
                         return ItemEditError{"Unsupported item kinds cannot be edited."};
                       if (old.content != item.content)
                         if (auto error = source_error(base, automation, item)) return error;
+                      if (!std::holds_alternative<core::InputItem>(old.content))
+                        if (auto error = input_limit_error(base, item)) return error;
                       item.id = old.id;
                       (*target.items)[index] = std::move(item);
                       return {};

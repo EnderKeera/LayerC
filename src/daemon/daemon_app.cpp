@@ -16,6 +16,9 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
+
+#include <wtsapi32.h>
 
 namespace layerc::daemon {
 namespace {
@@ -67,6 +70,7 @@ int DaemonApp::run(const HINSTANCE instance, const int show_command) {
   add_tray_icon();
   session_coordinator_.reload_profiles();
   overlay_runtime_.start();
+  watch_session();
   scan_timer_.start(window_, layerc::core::MonotonicClock::now());
   live_edit_host_.poll();
 
@@ -171,9 +175,29 @@ void DaemonApp::scan_games() {
   companion_host_.publish_snapshot(layerc::core::MonotonicClock::now());
   ensure_tray_icon();
   input_runtime_.maintain();
+  // UAC can put a different desktop in front without a session lock. A release
+  // there never reaches this window. Use the existing scan, not an input hook.
+  if (!session_registry_.active_inputs.empty() && !thread_on_input_desktop())
+    input_runtime_.interrupt_input();
+  // Covers a refused shown-input timer: no row outlives its time by more than a scan.
+  overlay_runtime_.shown_input_elapsed();
   const bool profiles_reloaded = reload_profiles_if_requested();
   const bool settings_reloaded = reload_settings_if_requested();
   if (!profiles_reloaded && !settings_reloaded) session_coordinator_.refresh_game_windows();
+}
+
+// A message-only window gets no broadcasts; both notifications are addressed to
+// the window itself. Fail closed for the display if lock notifications are unavailable.
+void DaemonApp::watch_session() {
+  session_notification_ = WTSRegisterSessionNotification(window_, NOTIFY_FOR_THIS_SESSION) != FALSE;
+  session_registry_.shown_input_suspended = !session_notification_;
+  suspend_notification_ = RegisterSuspendResumeNotification(window_, DEVICE_NOTIFY_WINDOW_HANDLE);
+}
+
+void DaemonApp::unwatch_session() noexcept {
+  if (std::exchange(session_notification_, false)) (void)WTSUnRegisterSessionNotification(window_);
+  if (auto *const registration = std::exchange(suspend_notification_, nullptr))
+    (void)UnregisterSuspendResumeNotification(registration);
 }
 
 bool DaemonApp::create_message_window(const HINSTANCE instance) {
@@ -290,7 +314,18 @@ LRESULT DaemonApp::dispatch_message(const HWND window, const UINT message, const
     return 0;
   case WM_INPUT_DEVICE_CHANGE:
     hid_runtime_.handle_device_change(reinterpret_cast<HANDLE>(lparam), wparam == GIDC_ARRIVAL);
+    input_runtime_.clear_shown_input();
     return 0;
+  case WM_WTSSESSION_CHANGE:
+    if (wparam == WTS_SESSION_LOCK) session_registry_.shown_input_suspended = true;
+    if (wparam == WTS_SESSION_UNLOCK && session_notification_)
+      session_registry_.shown_input_suspended = false;
+    input_runtime_.interrupt_input();
+    return 0;
+  case WM_POWERBROADCAST:
+    if (wparam == PBT_APMSUSPEND || wparam == PBT_APMRESUMEAUTOMATIC)
+      input_runtime_.interrupt_input();
+    return TRUE;
   case WM_TIMER:
     if (wparam == game_scan_timer) {
       scan_games();
@@ -301,6 +336,8 @@ LRESULT DaemonApp::dispatch_message(const HWND window, const UINT message, const
       run_refused_timers();
     } else if (wparam == input_poll_timer) {
       input_runtime_.poll_input_devices();
+    } else if (wparam == shown_input_timer) {
+      overlay_runtime_.shown_input_elapsed();
     } else if (wparam == overlay_render_timer) {
       overlay_runtime_.mark_dirty();
     } else if (wparam == automation_timer) {
@@ -335,6 +372,7 @@ LRESULT DaemonApp::dispatch_message(const HWND window, const UINT message, const
     }
     return 0;
   case WM_DESTROY:
+    unwatch_session();
     scan_timer_.stop();
     stop_runtime_services();
     PostQuitMessage(0);

@@ -20,6 +20,8 @@ constexpr const wchar_t *bool_setting_values[] = {
 static_assert(std::size(bool_setting_values) ==
               static_cast<std::size_t>(BoolSetting::launcher_updates) + 1U);
 constexpr wchar_t editor_text_scale_value[] = L"EditorTextScale";
+constexpr wchar_t cue_volume_value[] = L"SoundCueVolume";
+constexpr wchar_t cues_muted_value[] = L"SoundCuesMuted";
 
 constexpr const wchar_t *bool_value_name(const BoolSetting setting) noexcept {
   return bool_setting_values[static_cast<std::size_t>(setting)];
@@ -263,26 +265,58 @@ SettingWriteResult write_editor_text_scale(const std::uint32_t percent) {
   return write_layerc_registry_dword(editor_text_scale_value, percent);
 }
 
+CueAudioSettingsRead read_cue_audio_settings() {
+  CueAudioSettingsRead result;
+  const auto volume = read_layerc_registry_dword(cue_volume_value);
+  if (volume.value && *volume.value <= CueAudioSettings::max_volume_percent)
+    result.value.volume_percent = *volume.value;
+  else if (volume.value || volume.failed())
+    result.fault = "the stored sound volume is not between 0 and 100";
+  const auto muted = read_layerc_registry_dword(cues_muted_value);
+  if (muted.value)
+    result.value.muted = *muted.value != 0;
+  else if (muted.failed())
+    result.fault = "the stored sound mute setting could not be read";
+  return result;
+}
+
+bool write_cue_audio_settings(const CueAudioSettings &settings) {
+  if (settings.volume_percent > CueAudioSettings::max_volume_percent) return false;
+  const auto opened = open_layerc_key({}, KEY_QUERY_VALUE | KEY_SET_VALUE, true);
+  if (opened.key == nullptr) return false;
+  const UniqueHKey key(opened.key);
+  const std::array entries{DwordEntry{cue_volume_value, settings.volume_percent},
+                           DwordEntry{cues_muted_value, settings.muted ? 1U : 0U}};
+  RegistryDwordStore store(key.get(), entries);
+  return static_cast<bool>(commit_settings(store, entries.size()));
+}
+
 SettingsCommitResult write_options_settings(const OptionsSettings &settings) {
+  if (settings.cue_audio &&
+      settings.cue_audio->volume_percent > CueAudioSettings::max_volume_percent)
+    return {.state = SettingsCommitState::unchanged, .error = ERROR_INVALID_PARAMETER};
   const auto opened = open_layerc_key({}, KEY_QUERY_VALUE | KEY_SET_VALUE, true);
   if (opened.key == nullptr)
     return {.state = SettingsCommitState::unchanged,
             .error = static_cast<std::uint32_t>(opened.status)};
   const UniqueHKey key(opened.key);
   const auto flag = [](const bool value) -> DWORD { return value ? 1U : 0U; };
-  const std::array entries{
+  std::vector<DwordEntry> entries{
       DwordEntry{bool_value_name(BoolSetting::capture_exclusion), flag(settings.capture_exclusion)},
       DwordEntry{bool_value_name(BoolSetting::editor_capture_exclusion),
                  flag(settings.editor_capture_exclusion)},
       DwordEntry{bool_value_name(BoolSetting::visual_recognition),
                  flag(settings.visual_recognition)},
       DwordEntry{bool_value_name(BoolSetting::launcher_updates), flag(settings.launcher_updates)},
-      DwordEntry{editor_text_scale_value, settings.editor_text_scale.value_or(0)},
   };
-  std::span<const DwordEntry> selected = entries;
-  if (!settings.editor_text_scale) selected = selected.first(selected.size() - 1);
-  RegistryDwordStore store(key.get(), selected);
-  return commit_settings(store, selected.size());
+  if (settings.editor_text_scale)
+    entries.push_back({editor_text_scale_value, *settings.editor_text_scale});
+  if (settings.cue_audio) {
+    entries.push_back({cue_volume_value, settings.cue_audio->volume_percent});
+    entries.push_back({cues_muted_value, flag(settings.cue_audio->muted)});
+  }
+  RegistryDwordStore store(key.get(), entries);
+  return commit_settings(store, entries.size());
 }
 
 } // namespace layerc::platform

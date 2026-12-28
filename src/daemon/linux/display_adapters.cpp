@@ -8,6 +8,7 @@
 #endif
 #ifdef LAYERC_HAVE_BUS_PROVIDERS
 #include "bus_providers.hpp"
+#include "session_watch.hpp"
 #endif
 
 #include "layerc/core/utf8.hpp"
@@ -104,6 +105,8 @@ struct DisplayAdapters::Impl {
 #endif
 #ifdef LAYERC_HAVE_BUS_PROVIDERS
   std::unique_ptr<BusProviders> bus;
+  // Any display session: X11 lockers report to logind too.
+  std::unique_ptr<layerc::platform::SessionWatch> login;
 #endif
 
   // Borrowed by the engine's input service; declared first so the engine
@@ -187,6 +190,21 @@ struct DisplayAdapters::Impl {
     return false;
   }
 
+  // Before input is read, so that a key typed at the lock screen in the same wake
+  // finds the display already suspended. True when shown rows were cleared.
+  bool dispatch_login() {
+#ifdef LAYERC_HAVE_BUS_PROVIDERS
+    if (!login) return false;
+    const bool was_locked = login->locked();
+    (void)login->dispatch();
+    if (!login->take_interrupted() && login->locked() == was_locked) return false;
+    engine.interrupt_input(login->locked());
+    return true;
+#else
+    return false;
+#endif
+  }
+
   runtime::DisplaySession selected() const noexcept {
 #ifdef LAYERC_HAVE_WAYLAND_CONNECTION
     const bool connected = wayland.status().connected;
@@ -215,6 +233,7 @@ struct DisplayAdapters::Impl {
       result.windows_changed = result.windows_changed || poll.windows_changed;
       result.devices_changed = result.devices_changed || poll.devices_changed;
       result.repaint_requested = result.repaint_requested || poll.repaint_requested;
+      if (poll.devices_changed) engine.clear_shown_input();
     }
 #else
     (void)pending;
@@ -389,6 +408,9 @@ layerc::runtime::RuntimeServiceRegistry DisplayAdapters::runtime_services() noex
 void DisplayAdapters::start(layerc::platform::EventLoop &loop, LinuxStatusSnapshot &status,
                             std::vector<std::string> &diagnostics) {
   impl_->loop = &loop;
+#ifdef LAYERC_HAVE_BUS_PROVIDERS
+  impl_->login = std::make_unique<layerc::platform::SessionWatch>(loop);
+#endif
   impl_->evdev.attach(loop);
   auto &display = impl_->display;
   const auto *backend = std::getenv("LAYERC_DISPLAY_BACKEND");
@@ -467,6 +489,14 @@ void DisplayAdapters::refresh(std::span<const layerc::platform::StoredProfile> p
   }
 #ifdef LAYERC_HAVE_BUS_PROVIDERS
   if (impl_->bus) impl_->bus->want_overlay(kernel.demand().required(runtime::Capability::overlay));
+  // logind is asked only while a panel shows key presses. A reload is something
+  // the user did, so it also ends a lock whose unlock was never reported.
+  if (impl_->login) {
+    const auto *session_id = std::getenv("XDG_SESSION_ID");
+    impl_->login->want(impl_->engine.shows_input(), session_id ? session_id : "");
+    if (configuration_changed) impl_->login->ask_again();
+    impl_->engine.suspend_shown_input(impl_->login->locked());
+  }
 #endif
   impl_->publish(status);
 }
@@ -476,9 +506,11 @@ void DisplayAdapters::refresh_status(const layerc::runtime::DaemonKernel &kernel
   impl_->publish(status);
 }
 DisplayDispatch DisplayAdapters::dispatch(std::span<const int> ready) {
+  const bool interrupted = impl_->dispatch_login();
   const bool wayland_changed = impl_->dispatch_wayland();
   const bool changed = impl_->dispatch_bus(ready) || wayland_changed;
   auto result = impl_->dispatch_input(ready, false);
+  result.repaint_requested = result.repaint_requested || interrupted;
   result.windows_changed = result.windows_changed || changed;
   return result;
 }
@@ -502,13 +534,19 @@ bool DisplayAdapters::has_pending_events() {
     const auto deadline = impl_->bus->next_deadline();
     pending = pending || (deadline && *deadline <= layerc::core::MonotonicClock::now());
   }
+  if (impl_->login) {
+    const auto deadline = impl_->login->next_deadline();
+    pending = pending || (deadline && *deadline <= layerc::core::MonotonicClock::now());
+  }
 #endif
   return pending;
 }
 DisplayDispatch DisplayAdapters::dispatch_pending() {
+  const bool interrupted = impl_->dispatch_login();
   const bool wayland_changed = impl_->dispatch_wayland();
   const bool changed = impl_->dispatch_bus({}) || wayland_changed;
   auto result = impl_->dispatch_input({}, true);
+  result.repaint_requested = result.repaint_requested || interrupted;
   result.windows_changed = result.windows_changed || changed;
   return result;
 }
@@ -531,6 +569,7 @@ void DisplayAdapters::stop_sessions(layerc::core::TimePoint now) {
   impl_->engine.stop_sessions(now);
 #ifdef LAYERC_HAVE_BUS_PROVIDERS
   if (impl_->bus) impl_->bus->stop();
+  if (impl_->login) impl_->login->want(false, {});
 #endif
 }
 std::optional<layerc::core::TimePoint>
@@ -538,6 +577,7 @@ DisplayAdapters::next_deadline(layerc::core::TimePoint now) const {
   auto next = impl_->engine.next_deadline(now);
 #ifdef LAYERC_HAVE_BUS_PROVIDERS
   if (impl_->bus) next = layerc::core::earliest_deadline(next, impl_->bus->next_deadline());
+  if (impl_->login) next = layerc::core::earliest_deadline(next, impl_->login->next_deadline());
 #endif
   return next;
 }

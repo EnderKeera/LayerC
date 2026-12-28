@@ -5,6 +5,7 @@
       "label": "required",
       "required": [
         "layerc_appearance_contrast_tests",
+        "layerc_audio_tests",
         "layerc_automation_benchmark",
         "layerc_automation_persistence_tests",
         "layerc_benchmark_result_tests",
@@ -13,8 +14,10 @@
         "layerc_capture_tests",
         "layerc_companion_tests",
         "layerc_core_tests",
+        "layerc_cue_storage_tests",
         "layerc_cue_tests",
         "layerc_daemon_runtime_tests",
+        "layerc_input_display_tests",
         "layerc_editor_accessibility_changes_tests",
         "layerc_editor_accessibility_model_tests",
         "layerc_editor_document_tests",
@@ -70,10 +73,12 @@
       "description": "Display-free Linux suites (tools/run-linux-tests.sh, CTest label headless).",
       "label": "headless",
       "required": [
+        "layerc_audio_tests",
         "layerc_automation_benchmark",
         "layerc_automation_persistence_tests",
         "layerc_capture_tests",
         "layerc_core_tests",
+        "layerc_cue_storage_tests",
         "layerc_cue_tests",
         "layerc_editor_accessibility_changes_tests",
         "layerc_editor_accessibility_model_tests",
@@ -108,6 +113,8 @@
         "layerc_linux_evdev_daemon_tests",
         "layerc_linux_profile_store_tests",
         "layerc_linux_visual_assets_tests",
+        "layerc_input_display_tests",
+        "layerc_linux_input_display_tests",
         "layerc_linux_x11_registry_tests",
         "layerc_profile_transaction_tests",
         "layerc_runtime_tests",
@@ -172,6 +179,7 @@
         "layerc_linux_dbus_service_tests",
         "layerc_linux_gnome_bridge_tests",
         "layerc_linux_portal_screencast_tests",
+        "layerc_linux_session_watch_tests",
         "layerc_linux_bus_providers_tests"
       ],
       "optional": {
@@ -181,6 +189,7 @@
         "layerc_linux_dbus_service_tests": "dbus-run-session missing; unavailable fake-bus coverage, not a pass",
         "layerc_linux_gnome_bridge_tests": "dbus-run-session missing; unavailable fake-bus coverage, not a pass",
         "layerc_linux_portal_screencast_tests": "dbus-run-session missing; unavailable fake-bus coverage, not a pass",
+        "layerc_linux_session_watch_tests": "dbus-run-session missing; unavailable fake-bus coverage, not a pass",
         "layerc_linux_bus_providers_tests": "dbus-run-session missing; unavailable fake-bus coverage, not a pass"
       }
     },

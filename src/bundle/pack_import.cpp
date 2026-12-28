@@ -2,9 +2,11 @@
 // which rebuilds the plan only after acquiring recovered writer ownership.
 #include "layerc/bundle/profile_pack.hpp"
 
+#include "layerc/core/cue_sound.hpp"
 #include "layerc/core/hash.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/durable_file.hpp"
+#include "layerc/platform/profile_cue_sounds.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "layerc/platform/profile_transaction.hpp"
 #include "layerc/platform/text.hpp"
@@ -253,6 +255,21 @@ ImportPlanResult build_import_plan(const ValidatedPack &pack,
             required_assets.emplace(asset_path_for_profile(target, hash), hash);
       });
     }
+    std::vector<platform::EncodedCueSound> new_sounds;
+    for (auto &hash : core::cue_sound_assets(imported.profile)) {
+      const auto stored = detail::read_stored_cue_sound(target, hash);
+      const auto packed = pack.sounds.find(hash);
+      if (packed == pack.sounds.end()) {
+        if (!stored)
+          resolved_entries[static_cast<std::size_t>(ordered_choice - choices.data())]
+              .missing_sounds.push_back(std::move(hash));
+      } else if (!stored) {
+        // Also repairs a damaged stored copy.
+        new_sounds.push_back({.asset = std::move(hash), .bytes = packed->second.bytes});
+      }
+    }
+    if (platform::plan_profile_cue_sounds(target, new_sounds, mutations).failure)
+      return pack_error<ImportPlanResult>("a sound of the selected profile could not be planned");
     // The store's save policy owns base metadata, recovery copies, markers,
     // and tombstones; the batch adds only content-addressed assets.
     auto intents = std::apply(

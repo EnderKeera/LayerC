@@ -69,13 +69,15 @@ apply_automation_overrides(layerc::platform::OverlayFrame &frame, bool &overridd
                                                 const core::AutomationRuntimeSnapshot *snapshot,
                                                 const core::TimePoint now,
                                                 const PanelOverrides &overrides) {
-  auto shown = core::present_panel(frame.panel, session.automation.profile().cooldowns,
+  auto shown = core::present_panel(core::session_kind(session.automation.profile()), frame.panel, session.automation.profile().cooldowns,
                                    session.automation.snapshot_buffer(), snapshot,
                                    {.visible = overrides.visible,
                                     .text = overrides.text,
                                     .edit_mode = false,
                                     .presentation_epoch = session.presentation_epoch,
-                                    .items = overrides.items},
+                                    .items = overrides.items,
+                                    .input_rows = session.input_rows,
+                                    .held = &session.held},
                                    now);
   frame.bars.clear();
   frame.bars.reserve(shown.items.size());

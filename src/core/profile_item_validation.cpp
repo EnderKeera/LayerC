@@ -73,6 +73,10 @@ using Result = std::optional<ProfileError>;
       return error;
     if (find_cooldown(profile, cooldown_item->cooldown_id) == nullptr)
       return ProfileError{path + ".cooldownId", "unknown cooldown id"};
+  } else if (const auto *input = std::get_if<InputItem>(&item.content)) {
+    // A missing cooldown is an unavailable row: builds that only preserve this
+    // kind can delete the cooldown and leave the item behind.
+    if (auto error = text(path, keys::item::cooldown_id, input->cooldown_id, false)) return error;
   } else if (const auto *automation_timer = std::get_if<AutomationTimerItem>(&item.content)) {
     if (auto error = text(path, keys::item::timer_id, automation_timer->timer_id, false))
       return error;

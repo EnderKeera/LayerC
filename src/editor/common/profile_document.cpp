@@ -166,6 +166,8 @@ void sync_bar_panels(layerc::core::GameProfile &profile,
           return !exists(source->cooldown_id);
         if (const auto *source = std::get_if<CooldownActiveTimerItem>(&item.content))
           return !exists(source->cooldown_id);
+        if (const auto *source = std::get_if<InputItem>(&item.content))
+          return !exists(source->cooldown_id);
         return false;
       });
     } else {
@@ -240,7 +242,9 @@ ProfileDocument::cooldown_removal_error(const std::string_view id) const {
       for (const auto &item : *panel.items) {
         const auto *cd = std::get_if<CooldownItem>(&item.content);
         const auto *active = std::get_if<CooldownActiveTimerItem>(&item.content);
-        if ((cd && cd->cooldown_id == id) || (active && active->cooldown_id == id)) {
+        const auto *input = std::get_if<InputItem>(&item.content);
+        if ((cd && cd->cooldown_id == id) || (active && active->cooldown_id == id) ||
+            (input && input->cooldown_id == id)) {
           removed_items.emplace_back(panel.id, item.id);
           ++removed;
         }

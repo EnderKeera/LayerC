@@ -43,6 +43,25 @@ namespace {
 constexpr const char *item_help =
     "Select a source. Active-duration timers use the cooldown's active duration. "
     "Timer preset starts a one-shot automation timer on an accepted cooldown trigger.";
+constexpr const char *input_help =
+    "Lights while you press the cooldown's keys or buttons. This item shows only keys the "
+    "profile binds. Anyone who can see your screen or stream can see when you press them, also "
+    "while you type in the game's chat.";
+constexpr const char *input_global =
+    "A global profile cannot show key presses, so this item is unavailable. Match the profile to "
+    "one program first.";
+constexpr const char *input_unbound =
+    "No key or button is bound to this cooldown, so this item is unavailable. Bind one first.";
+
+// Rows of Item type. The first five are also the positions of the item contents;
+// Timer preset exists only while adding.
+constexpr int input_kind = 5;
+constexpr int preset_kind = 6;
+int kind_row(const core::OverlayItem &item) {
+  return std::holds_alternative<core::InputItem>(item.content)
+             ? input_kind
+             : static_cast<int>(item.content.index());
+}
 
 std::optional<double> number(const std::string_view text) {
   const auto parsed = core::json::parse(text, 1);
@@ -63,6 +82,7 @@ std::string number_text(const double value) {
     return "Active-duration timer";
   if (std::holds_alternative<core::CounterItem>(item.content)) return "Counter";
   if (std::holds_alternative<core::IndicatorItem>(item.content)) return "Indicator";
+  if (std::holds_alternative<core::InputItem>(item.content)) return "Key or button";
   return "Cooldown";
 }
 
@@ -254,13 +274,16 @@ int PanelItemDialog::Content::place(const int x, const int y, const int width, c
   row(dialog_.maximum_, dialog_.maximum_label_, control_h, kind == 3);
   row(dialog_.display_, dialog_.display_label_, combo_h, kind == 3);
   row(dialog_.flash_, dialog_.flash_label_, control_h, kind == 4);
-  row(dialog_.interval_, dialog_.interval_label_, control_h, kind == 5);
+  row(dialog_.interval_, dialog_.interval_label_, control_h, kind == preset_kind);
 
   const int status_w = std::max(0, left_w - glyph - gap);
   const std::string pips_probe = "Pip display requires an integer maximum from 1 to " +
                                  std::to_string(core::max_counter_pips) + ".";
   const int status_h =
       std::max({glyph, kit::wrapped_height(item_help, status_w),
+                kit::wrapped_height(input_help, status_w),
+                kit::wrapped_height(input_global, status_w),
+                kit::wrapped_height(input_unbound, status_w),
                 kit::wrapped_height("No compatible source. Configure a cooldown, timer action "
                                     "or variable first.",
                                     status_w),
@@ -357,9 +380,9 @@ PanelItemDialog::PanelItemDialog(const core::GameProfile &profile,
   };
   kind_ = new EditorChoice(0, 0, 1, kit::metric(kit::Metric::combo_height), "Item type");
   kind_label_ = side_label(*content_, kind_);
-  kind_->add("Cooldown|Automation timer|Active-duration timer|Counter|Indicator");
+  kind_->add("Cooldown|Automation timer|Active-duration timer|Counter|Indicator|Key or button");
   if (!current_) kind_->add("Timer preset");
-  kind_->value(current_ ? static_cast<int>(current_->content.index()) : 0);
+  kind_->value(current_ ? kind_row(*current_) : 0);
   source_ = new EditorChoice(0, 0, 1, kit::metric(kit::Metric::combo_height), "Source");
   source_label_ = side_label(*content_, source_);
   custom_label_ =
@@ -426,6 +449,9 @@ PanelItemDialog::PanelItemDialog(const core::GameProfile &profile,
         dialog.update_fields();
       },
       this);
+  // The source decides whether a key or button item can show anything.
+  source_->callback(
+      [](Fl_Widget *, void *data) { static_cast<PanelItemDialog *>(data)->update_fields(); }, this);
   custom_label_->callback(
       [](Fl_Widget *, void *data) { static_cast<PanelItemDialog *>(data)->update_fields(); }, this);
   label_->when(FL_WHEN_CHANGED);
@@ -479,6 +505,8 @@ PanelItemDialog::PanelItemDialog(const core::GameProfile &profile,
       source = item->timer_id;
     if (const auto *item = std::get_if<core::CooldownActiveTimerItem>(&current_->content))
       source = item->cooldown_id;
+    if (const auto *item = std::get_if<core::InputItem>(&current_->content))
+      source = item->cooldown_id;
     if (const auto *item = std::get_if<core::CounterItem>(&current_->content)) {
       source = item->variable;
       if (item->max) maximum_->value(number_text(*item->max).c_str());
@@ -521,7 +549,7 @@ void PanelItemDialog::fill_sources(const std::string &selected) {
     add_choice(*source_, name.empty() || name == id ? id : name + " — " + id);
   };
   const auto kind = kind_->value();
-  if (kind == 0 || kind == 2 || kind == 5) {
+  if (kind == 0 || kind == 2 || kind == input_kind || kind == preset_kind) {
     for (const auto &cooldown : profile_.cooldowns) add(cooldown.id, cooldown.name);
   } else if (automation_) {
     if (kind == 1) {
@@ -596,7 +624,20 @@ void PanelItemDialog::update_fields() {
   const auto rate = number(flash_->value());
   if (kind_->value() == 4 && rate && *rate > core::max_shown_indicator_flash_hz)
     set_status("Flashes at 3 Hz; faster flashing is capped.", StatusKind::warning);
-  else
+  else if (kind_->value() == input_kind) {
+    const auto row = source_->value();
+    const auto *id = row >= 0 && static_cast<std::size_t>(row) < source_ids_.size()
+                         ? &source_ids_[static_cast<std::size_t>(row)]
+                         : nullptr;
+    if (profile_.game.global)
+      set_status(input_global, StatusKind::warning);
+    else if (id != nullptr && std::ranges::find(profile_.bindings, *id,
+                                                &core::InputBinding::cooldown_id) ==
+                                  profile_.bindings.end())
+      set_status(input_unbound, StatusKind::warning);
+    else
+      set_status(input_help, StatusKind::none);
+  } else
     set_status(item_help, StatusKind::none);
   refresh_preview();
   if (frame_) frame_->refit();
@@ -638,6 +679,9 @@ core::OverlayItem PanelItemDialog::draft_item() const {
     item.content = core::IndicatorItem{id, rate ? *rate : 0.0};
     break;
   }
+  case input_kind:
+    item.content = core::InputItem{id};
+    break;
   default:
     item.content = core::CooldownItem{id};
     break;
@@ -659,6 +703,8 @@ void PanelItemDialog::rebuild_show_items(const bool keep_index) {
     show_->add("Lit|Lit flashing|Off|Unavailable");
   else if (kind == 1 || kind == 2)
     show_->add("Running|Stopped|Unavailable");
+  else if (kind == input_kind)
+    show_->add("Pressed|Not pressed|Unavailable");
   else
     show_->add("Ready|Cooling|Unavailable");
   show_->value(keep_index && selected >= 0 && selected < show_->size() ? selected : 0);
@@ -818,7 +864,10 @@ void PanelItemDialog::accept() {
     draft.item.content = core::IndicatorItem{id, *rate};
     break;
   }
-  case 5: {
+  case input_kind:
+    draft.item.content = core::InputItem{id};
+    break;
+  case preset_kind: {
     const auto interval = parse_duration_seconds(interval_->value());
     if (!interval || *interval < core::min_automation_timer_interval) {
       error("Preset seconds must be at least 0.05 and within the cooldown limit.", interval_);

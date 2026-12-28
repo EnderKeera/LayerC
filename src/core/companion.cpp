@@ -215,7 +215,9 @@ CompanionValidationResult validate_snapshot_item(const CompanionSnapshotItem &it
 CompanionValidationResult validate_typed_item(const CompanionTypedItem &item,
                                               const std::string &item_path) {
   if (auto error = bounded_text(item_path, "itemId", item.item_id, false)) return error;
-  if (!enum_wire_name(profile_wire::overlay_item_kind, item.kind))
+  // Input rows stay in LayerD's own overlay; no snapshot may carry one.
+  if (!enum_wire_name(profile_wire::overlay_item_kind, item.kind) ||
+      item.kind == OverlayItemKind::input)
     return CompanionError{item_path + ".kind", "kind must be a known item kind"};
   if (auto error = bounded_text(item_path, "label", item.label, true)) return error;
   if (auto error = bounded_text(item_path, "valueText", item.value_text, true)) return error;
@@ -441,7 +443,8 @@ bool parse_typed_item(json::Reader &reader, const json::Value &value, const std:
     return false;
   // Unlike opaque profile items, an unknown wire kind rejects the snapshot.
   const auto parsed = parse_enum_wire(profile_wire::overlay_item_kind, kind);
-  if (!parsed) return reader.fail(path + ".kind", "unknown item kind");
+  if (!parsed || *parsed == OverlayItemKind::input)
+    return reader.fail(path + ".kind", "unknown item kind");
   item.kind = *parsed;
   return read_text(reader, value, "label", path, item.label) &&
          read_text(reader, value, "valueText", path, item.value_text) &&

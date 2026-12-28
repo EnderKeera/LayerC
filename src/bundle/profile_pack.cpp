@@ -2,6 +2,7 @@
 // their store, then writes a byte-stable ZIP the importer accepts.
 #include "layerc/bundle/profile_pack.hpp"
 
+#include "layerc/core/cue_sound.hpp"
 #include "layerc/core/hash.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/durable_file.hpp"
@@ -48,6 +49,7 @@ std::optional<PackError> sidecar_export_error(const Sidecar &sidecar,
 struct ExportSnapshot {
   std::vector<PackProfile> profiles;
   std::map<std::string, PackAsset, std::less<>> assets;
+  std::map<std::string, PackAsset, std::less<>> sounds;
   std::set<std::string, std::less<>> ids;
   std::size_t bytes{};
   std::size_t entries{1U}; // manifest.json
@@ -110,6 +112,17 @@ std::optional<PackError> read_profile_for_export(const std::filesystem::path &pa
           return std::nullopt;
         });
     if (sidecar_error) return sidecar_error;
+  }
+  // A cue without its sound still plays, so a missing one stays out of the pack
+  // instead of failing the export. The importer reports it.
+  for (auto &hash : core::cue_sound_assets(*profile)) {
+    if (!snapshot.sounds.contains(hash)) {
+      auto bytes = detail::read_stored_cue_sound(path, hash);
+      if (!bytes) continue;
+      if (!snapshot.reserve_entry(bytes->size())) return PackError{detail::pack_limit_message()};
+      snapshot.sounds.try_emplace(hash, PackAsset{.sha256 = hash, .bytes = std::move(*bytes)});
+    }
+    item.sound_sha256.push_back(std::move(hash));
   }
   snapshot.profiles.push_back(std::move(item));
   return std::nullopt;
@@ -209,8 +222,11 @@ detail::export_profile_pack_observed(const std::filesystem::path &destination,
       });
     }
   }
-  for (const auto &[hash, asset] : assets) entries.emplace("assets/" + hash + ".png", asset.bytes);
-  const auto manifest = manifest_json(profiles, assets, base_paths, sidecar_paths);
+  for (const auto &[hash, asset] : assets)
+    entries.emplace(detail::asset_entry_path(hash), asset.bytes);
+  for (const auto &[hash, sound] : snapshot.sounds)
+    entries.emplace(detail::sound_entry_path(hash), sound.bytes);
+  const auto manifest = manifest_json(profiles, assets, snapshot.sounds, base_paths, sidecar_paths);
   if (manifest.size() > max_pack_bytes - snapshot.bytes)
     return pack_error<PackOperationResult>(
         "pack would exceed " + detail::size_limit_text(max_pack_bytes) + " uncompressed");

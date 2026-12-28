@@ -6,6 +6,8 @@
 #include "control_channel.hpp"
 
 #include "layerc/bundle/profile_pack.hpp"
+#include "layerc/core/automation.hpp"
+#include "layerc/core/input_display.hpp"
 #include "layerc/core/json.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/core/utf8.hpp"
@@ -50,6 +52,15 @@ void require_args(const int argc, const int expected) {
 
 void require_min_args(const int argc, const int minimum) {
   if (argc < minimum) usage();
+}
+
+// Printed before anything is written, on a dry run too.
+void print_import_notices(const layerc::core::GameProfile &profile,
+                          const layerc::core::AutomationProfile *automation,
+                          const std::size_t missing_sounds = 0) {
+  for (const auto &notice :
+       layerc::core::import_notices(profile, automation, missing_sounds))
+    std::fprintf(stderr, "layerctl: profile '%s': %s\n", profile.id.c_str(), notice.c_str());
 }
 
 // Progress verb for `bundle import`: dry runs describe the plan, otherwise
@@ -267,6 +278,7 @@ int profile_command(int argc, char **argv) {
     const auto scan = scan_or_die(roots);
     if (!scan.has_value()) return 1;
     const auto target = scan->path_for(roots.config_profiles, profile->id);
+    print_import_notices(*profile, nullptr);
     const auto written = platform::write_profile_bundle_create_only(target, *profile);
     if (const auto error = written.failure) {
       std::fprintf(stderr, "layerctl: profile import failed: %s\n",
@@ -363,6 +375,10 @@ int bundle_command(int argc, char **argv) {
       } else {
         const char *verb = import_verb(dry_run, entry.collides);
         std::fprintf(stderr, "layerctl: %s profile '%s'\n", verb, entry.id.c_str());
+        const auto &item = pack->profiles[entry.profile_index];
+        const auto &automation = item.module<layerc::core::AutomationModule>();
+        print_import_notices(item.profile, automation ? &automation->profile : nullptr,
+                             entry.missing_sounds.size());
       }
     }
     if (dry_run) {

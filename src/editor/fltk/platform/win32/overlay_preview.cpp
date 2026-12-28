@@ -80,9 +80,8 @@ OverlayPreviewPaint overlay_preview_paint(const core::Panel &panel,
   };
   for (std::size_t index = 0; index < items.size(); ++index) {
     const auto &shown = items[index];
-    const bool indicator_on = shown.kind == OverlayItemKind::indicator && !shown.unavailable &&
-                              shown.active && shown.flash_on;
-    const bool fill_visible = !shown.unavailable && (shown.has_progress || indicator_on);
+    const bool lit = row_lit(shown);
+    const bool fill_visible = !shown.unavailable && (shown.has_progress || lit);
     PanelRect text_area{};
     if (is_bar) {
       const auto shape =
@@ -101,7 +100,7 @@ OverlayPreviewPaint overlay_preview_paint(const core::Panel &panel,
     } else {
       const auto &item = geometry.items[index];
       painter.outlined(item, corner_radius(overlay_metrics.fill_radius),
-                       indicator_on ? shown.color : background, border);
+                       lit ? shown.color : background, border);
       const auto layout = item_pip_layout(
           PanelStyle::card, inset_panel_rect(item, overlay_metrics.card_text_inset), shown.pips);
       pips(layout, shown);

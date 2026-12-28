@@ -187,6 +187,8 @@ void HidRuntime::process_sample(Session &session, const std::size_t index,
                         binding.activation == layerc::core::HidActivationMode::relative_negative;
   if (!initialized && !relative) {
     session.input.seed(token, *edge);
+    // The device itself says that the control is up; down stays unlit.
+    if (!*edge) session.held.observed_up(token);
     return;
   }
   input_.process_input(session, {.token = token, .pressed = *edge});

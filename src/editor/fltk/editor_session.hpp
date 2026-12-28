@@ -46,6 +46,8 @@ struct ImportRow {
   // across subsequent reviews of its selected action.
   bool collides{};
   layerc::bundle::ImportAction action{layerc::bundle::ImportAction::copy};
+  // What to know before importing this profile, or empty.
+  std::string notice{};
 };
 struct ImportPlan {
   std::filesystem::path source;

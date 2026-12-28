@@ -252,6 +252,25 @@ layerc_add_test(layerc_cue_tests
     tests/cue_synth_tests.cpp
     LINK layerc_core TIMEOUT 30)
 
+layerc_add_test(layerc_input_display_tests
+    SOURCES tests/input_display_tests.cpp LINK layerc_core TIMEOUT 30)
+
+layerc_add_test(layerc_audio_tests
+    SOURCES tests/audio_tests.cpp
+    tests/audio_pump_tests.cpp
+    tests/audio_player_tests.cpp
+    LINK layerc_audio TIMEOUT 60)
+target_include_directories(layerc_audio_tests PRIVATE src/audio)
+
+layerc_add_test(layerc_cue_storage_tests
+    SOURCES tests/cue_storage_tests.cpp
+    LINK layerc_bundle layerc_miniz TIMEOUT 45)
+
+# Plays real sound, so it is run by hand and never registered.
+add_executable(layerc_audio_smoke tools/audio_smoke.cpp)
+target_link_libraries(layerc_audio_smoke PRIVATE layerc_audio)
+layerc_enable_warnings(layerc_audio_smoke)
+
 layerc_add_test(layerc_session_attach_tests
     SOURCES tests/session_attach_tests.cpp
     LINK layerc_runtime TIMEOUT 30)
@@ -457,6 +476,9 @@ if(NOT WIN32)
 
     # Registry admission and automation health use a synthetic scan;
     # keep this suite in the display-free headless gate.
+    layerc_add_test(layerc_linux_input_display_tests
+        SOURCES tests/linux_input_display_tests.cpp LINK layerc_daemon_linux
+        TIMEOUT 60)
     layerc_add_test(layerc_linux_x11_registry_tests
         SOURCES tests/linux_x11_registry_tests.cpp LINK layerc_daemon_linux
         TIMEOUT 60)
@@ -731,6 +753,7 @@ if(WIN32)
             tests/daemon_owner_tests.cpp
             tests/daemon_owner_lifecycle_tests.cpp
             tests/daemon_attach_tests.cpp
+            tests/daemon_input_display_tests.cpp
         LINK layerc_daemon_windows WIN32 TIMEOUT 30)
     target_include_directories(layerc_daemon_runtime_tests PRIVATE src/daemon)
 

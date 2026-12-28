@@ -56,6 +56,8 @@ private:
   // so that their own windows can stand in for a game.
   DWORD own_process_id_{};
   std::string settings_error_;
+  // A reload rebuilt the input displays of sessions that may be active.
+  bool reloaded_input_{};
 };
 
 } // namespace layerc::daemon

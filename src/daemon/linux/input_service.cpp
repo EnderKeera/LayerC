@@ -23,12 +23,12 @@ void InputService::use_sources(const std::span<PassiveInputSource *const> ordere
     }
   sources_ = std::move(next);
   if (released)
-    for (auto &session : registry_.sessions()) session.matcher.clear();
+    for (auto &session : registry_.sessions()) session.clear_input();
 }
 
 void InputService::release() noexcept {
   for (auto *source : sources_) source->close_input();
-  for (auto &session : registry_.sessions()) session.matcher.clear();
+  for (auto &session : registry_.sessions()) session.clear_input();
 }
 
 PassiveInputSource *InputService::attached() const noexcept {
@@ -45,6 +45,8 @@ DisplayDispatch InputService::poll(const std::span<const int> ready) {
   result.events = polled.events.size();
   result.devices_changed = polled.devices_changed;
   feed(polled.events, result);
+  // After the batch: a release may have gone with the device.
+  if (polled.devices_changed) registry_.clear_shown_input();
   return result;
 }
 

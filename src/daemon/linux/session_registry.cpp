@@ -189,6 +189,7 @@ InputSession::InputSession(const ConfiguredProfile &bundle, const std::uint64_t 
       global(bundle.source.profile.game.global), matcher(automation.profile().bindings),
       modules(bundle.modules), presentation_defaults(bundle.presentation_defaults),
       invalid_automation_sidecar(bundle.invalid_automation()), persistence(&owner) {
+  rebuild_shown_input();
   automation.set_invalid_visual_sidecar(bundle.invalid_visual());
   automation.configure_visual(visual_profile());
   if (const auto &automation = bundle.automation_profile()) {
@@ -210,10 +211,29 @@ std::vector<std::string> InputSession::feed(const layerc::core::InputEvent &inpu
                                             const TimePoint now) {
   InputSessionSink sink(*this);
   auto result = automation.feed_input(matcher, input, now, &sink);
+  // Only a press that an active session sees here can light a row. Every event
+  // batch is painted afterwards, so the change needs no flag of its own.
+  if (active && !shown_input_suspended) (void)held.feed(input, now);
   if (result.matched)
     last_input_match = std::string(layerc::core::input_device_label(input.token.device)) + ":" +
                        std::to_string(input.token.code) + (input.pressed ? ":press" : ":release");
   return std::move(result.triggered);
+}
+
+void InputSession::clear_input() {
+  matcher.clear();
+  clear_shown_input();
+}
+
+void InputSession::clear_shown_input() {
+  last_input_match.clear();
+  (void)held.clear();
+}
+
+void InputSession::rebuild_shown_input() {
+  last_input_match.clear();
+  held = layerc::core::HeldBindings(automation.profile());
+  input_rows = layerc::core::input_rows(automation.profile());
 }
 
 std::vector<std::string> InputSession::feed_measurements(
@@ -379,8 +399,11 @@ void SessionRegistry::refresh(const layerc::platform::WindowScan &scan, const Ti
     // platform capability currently consumes that module.
     next.back().modules = bundle.modules;
     next.back().presentation_defaults = bundle.presentation_defaults;
-    if (!active) next.back().matcher.clear();
+    // On every reload, whether or not this profile changed.
+    if (configuration_changed_) next.back().rebuild_shown_input();
+    if (!active) next.back().clear_input();
     next.back().active = active;
+    next.back().shown_input_suspended = shown_input_suspended_;
   }
   for (auto &session : previous) session.stop_automation(now);
   sessions_ = std::move(next);
@@ -389,6 +412,40 @@ void SessionRegistry::refresh(const layerc::platform::WindowScan &scan, const Ti
     if (session.automation.runtime()) live.push_back(session.source_path);
   persistence_.retain(live);
   configuration_changed_ = false;
+}
+
+void SessionRegistry::interrupt_input(const bool suspended) {
+  shown_input_suspended_ = suspended;
+  for (auto &session : sessions_) {
+    session.clear_input();
+    session.shown_input_suspended = suspended;
+  }
+}
+
+void SessionRegistry::suspend_shown_input(const bool suspended) {
+  if (suspended && !shown_input_suspended_) return interrupt_input(true);
+  shown_input_suspended_ = suspended;
+  for (auto &session : sessions_) session.shown_input_suspended = suspended;
+}
+
+void SessionRegistry::clear_shown_input() {
+  for (auto &session : sessions_) session.clear_shown_input();
+}
+
+bool SessionRegistry::shows_input() const noexcept {
+  return std::ranges::any_of(sessions_,
+                             [](const InputSession &session) { return session.held.tracking(); });
+}
+
+void SessionRegistry::expire_shown_input(const TimePoint now) {
+  for (auto &session : sessions_) (void)session.held.expire(now);
+}
+
+std::optional<TimePoint> SessionRegistry::next_shown_input_deadline() const noexcept {
+  std::optional<TimePoint> next;
+  for (const auto &session : sessions_)
+    next = layerc::core::earliest_deadline(next, session.held.next_deadline());
+  return next;
 }
 
 void SessionRegistry::acknowledge_saved(const std::span<const std::filesystem::path> saved) {

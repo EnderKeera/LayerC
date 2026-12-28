@@ -183,4 +183,10 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(layerc::test::daemon_owner::attachment_ends_with_its_profile),
     LAYERC_TEST_CASE(layerc::test::daemon_owner::unreadable_store_keeps_the_attachment),
     LAYERC_TEST_CASE(layerc::test::daemon_owner::attach_refusals_name_their_reason),
-    LAYERC_TEST_CASE(layerc::test::daemon_owner::live_owner_answers_attach_requests))
+    LAYERC_TEST_CASE(layerc::test::daemon_owner::live_owner_answers_attach_requests),
+    LAYERC_TEST_CASE(layerc::test::daemon_owner::input_display_lights_only_for_presses_it_saw),
+    LAYERC_TEST_CASE(layerc::test::daemon_owner::input_display_clears_when_input_was_interrupted),
+    LAYERC_TEST_CASE(layerc::test::daemon_owner::desktop_switch_forgets_a_missed_release),
+    LAYERC_TEST_CASE(layerc::test::daemon_owner::input_display_waits_for_a_connecting_controller),
+    LAYERC_TEST_CASE(layerc::test::daemon_owner::global_sessions_have_no_input_display),
+    LAYERC_TEST_CASE(layerc::test::daemon_owner::input_display_reaches_no_other_surface))

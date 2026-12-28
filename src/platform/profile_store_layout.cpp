@@ -62,6 +62,21 @@ std::filesystem::path profile_visual_asset_path(const std::filesystem::path &pro
   return visual_asset_file(profile_visual_asset_directory(profile_path), sha256);
 }
 
+std::filesystem::path profile_cue_sound_directory(const std::filesystem::path &profile_path) {
+  if (profile_path.empty()) return {};
+  if (profile_roots_unified_targets(profile_layout_roots(profile_path)))
+    return profile_path.parent_path() / "_sounds";
+  const auto data = profile_data_directory(profile_path);
+  return data.empty() ? data : data / "sounds";
+}
+
+std::filesystem::path profile_cue_sound_path(const std::filesystem::path &profile_path,
+                                             const std::string_view sha256) {
+  const auto directory = profile_cue_sound_directory(profile_path);
+  if (directory.empty() || !layerc::core::is_lowercase_sha256(sha256)) return {};
+  return directory / (std::string(sha256) + ".wav");
+}
+
 std::filesystem::path module_sidecar_path(const std::filesystem::path &profile_path,
                                           const core::ModuleDescriptor &module) {
   const std::string name(module.name);

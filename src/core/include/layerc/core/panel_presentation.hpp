@@ -5,6 +5,7 @@
 // companion snapshots all render from present_panel(), so visibility,
 // readiness, values and flash phase cannot drift between surfaces.
 
+#include "layerc/core/input_display.hpp"
 #include "layerc/core/types.hpp"
 
 #include <cstddef>
@@ -31,7 +32,8 @@ inline constexpr std::string_view legacy_item_id_prefix = "@legacy:";
 // Canonical decimal only: no sign, no leading zero except "0", not empty.
 [[nodiscard]] std::optional<std::size_t> parse_legacy_item_index(std::string_view item_id) noexcept;
 // Whether an item-scoped override may target `item_id` on `panel`: a known
-// typed item, or an existing legacy row. Opaque items are never targetable.
+// typed item, or an existing legacy row. Opaque and
+// input items are never targetable.
 [[nodiscard]] bool panel_item_targetable(const Panel &panel, std::string_view item_id) noexcept;
 
 enum class ItemUnavailableReason : std::uint8_t {
@@ -40,12 +42,22 @@ enum class ItemUnavailableReason : std::uint8_t {
   missing_source,
   wrong_type,
   disabled_source,
+  global_session,
+  unbound,
+  over_limit,
 };
+
+// Whose rows are presented. Every caller has to say: input rows exist only in a
+// session that is attached to one window.
+enum class SessionKind : std::uint8_t { global, window };
+[[nodiscard]] inline SessionKind session_kind(const GameProfile &profile) noexcept {
+  return profile.game.global ? SessionKind::global : SessionKind::window;
+}
 
 struct ItemPresentation {
   // Explicit typed ID, or "@legacy:<cooldowns index>".
   std::string item_id{};
-  // Cooldown and cooldown-active timer sources only.
+  // Cooldown, cooldown-active timer and input sources only.
   std::string cooldown_id{};
   // Explicit label (possibly empty), else the source name or ID.
   std::string name{};
@@ -102,21 +114,33 @@ struct PanelPresentationOverrides {
   // or a simulator's deterministic start. Phase zero is ON.
   TimePoint presentation_epoch{};
   std::vector<ItemPresentationOverride> items{};
+  // The profile's input_rows(). An input item without a row is unavailable.
+  std::span<const InputRow> input_rows{};
+  // Only an overlay renderer passes this; without it input rows stay dark. It
+  // must not reach a snapshot, diagnostics or anything else that leaves LayerD.
+  const HeldBindings *held{};
 };
+
+// Whether a row is drawn lit (filled) rather than as an outline.
+[[nodiscard]] inline bool row_lit(const ItemPresentation &row) noexcept {
+  return (row.kind == OverlayItemKind::indicator || row.kind == OverlayItemKind::input) &&
+         !row.unavailable && row.active && row.flash_on;
+}
 
 // Visibility: an automation visibility override wins; otherwise edit mode
 // shows the panel, and a hide-when-ready bar panel shows only while one of
 // its rows needs attention (a recovering cooldown, an active timer, a
-// nonzero counter, an active indicator or an unavailable item). Every other
+// nonzero counter, an active indicator, an unavailable item or any input row,
+// whether it is lit or not, so that visibility never tells). Every other
 // panel shows, even with no rows. `states` follow `definitions` by position
 // (engine snapshot order). `automation == nullptr` means no automation
 // module is available, so automation-bound items are unavailable.
 [[nodiscard]] PanelPresentation
-present_panel(const Panel &panel, std::span<const CooldownDefinition> definitions,
+present_panel(SessionKind session, const Panel &panel, std::span<const CooldownDefinition> definitions,
               std::span<const CooldownState> states, const AutomationRuntimeSnapshot *automation,
               const PanelPresentationOverrides &overrides, TimePoint now);
 // Without automation data: automation-bound items report unavailable.
-[[nodiscard]] PanelPresentation present_panel(const Panel &panel,
+[[nodiscard]] PanelPresentation present_panel(SessionKind session, const Panel &panel,
                                               std::span<const CooldownDefinition> definitions,
                                               std::span<const CooldownState> states,
                                               const PanelPresentationOverrides &overrides,

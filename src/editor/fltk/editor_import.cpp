@@ -83,8 +83,16 @@ public:
         accessibility::set_accessible_name(*row.action, "Action for " + row.name);
         accessibility::set_accessible_description(*row.action, "Existing profile collision.");
       }
+      if (!candidate.notice.empty()) {
+        row.notice_text = review_text(candidate.notice);
+        row.notice_mark = new EditorStatusMark(0, 0, 0, 0);
+        row.notice_mark->kind(StatusKind::warning);
+        row.notice = &review_line();
+        literal_label(*row.notice, row.notice_text);
+      }
       row.destination = &review_line();
       row.destination->hide();
+      describe(row, row.action ? "Existing profile collision." : "");
     }
     end();
   }
@@ -125,8 +133,7 @@ public:
       row.display.clear();
       literal_label(*row.destination, {});
       row.destination->hide();
-      accessibility::set_accessible_description(*row.include,
-                                                row.action ? "Existing profile collision." : "");
+      describe(row, row.action ? "Existing profile collision." : "");
       if (!row.action) continue;
       if (row.include->value())
         row.action->activate();
@@ -145,7 +152,7 @@ public:
           row.filename + (choice.action == ImportAction::replace ? " — replace" : " — copy");
       literal_label(*row.destination, row.display);
       row.destination->show();
-      accessibility::set_accessible_description(*row.include, row.display);
+      describe(row, row.display);
     }
     message(reviewed_hint, false);
   }
@@ -171,7 +178,18 @@ private:
     kit::CheckBox *include{};
     EditorChoice *action{};
     Fl_Box *action_label{}, *destination{};
+    // What to know before importing the profile; null when there is nothing.
+    std::string notice_text;
+    EditorStatusMark *notice_mark{};
+    Fl_Box *notice{};
   };
+
+  // A screen reader hears the notice with the check box that accepts it.
+  static void describe(const Row &row, const std::string &state) {
+    accessibility::set_accessible_description(
+        *row.include, state.empty() || row.notice_text.empty() ? state + row.notice_text
+                                                               : state + " " + row.notice_text);
+  }
 
   static int longest_word(std::string_view remaining) {
     int width = 0;
@@ -223,6 +241,15 @@ private:
         if (layout) row.action->textsize(kit::body());
         size(*row.action_label, check_inset(), action_inset() - check_inset() - gap, height);
         size(*row.action, action_inset(), action_width(), height);
+        top += height;
+      }
+      if (row.notice) {
+        const int glyph = metric(Metric::status_glyph);
+        const int left = check_inset() + glyph + gap;
+        const int height =
+            std::max(glyph, kit::wrapped_height(row.notice_text.c_str(), w - left));
+        size(*row.notice_mark, check_inset(), glyph, glyph);
+        size(*row.notice, left, w - left, height);
         top += height;
       }
       if (row.destination->visible()) {

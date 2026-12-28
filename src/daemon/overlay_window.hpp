@@ -48,9 +48,12 @@ public:
   [[nodiscard]] bool screen_bounds(RECT &bounds) const noexcept;
   // The shared core presentation of this panel for one frame.
   [[nodiscard]] layerc::core::PanelPresentation
-  present(std::span<const layerc::core::CooldownState> states, layerc::core::TimePoint now,
+  present(layerc::core::SessionKind session,
+          std::span<const layerc::core::CooldownState> states, layerc::core::TimePoint now,
           const layerc::core::AutomationRuntimeSnapshot *automation = nullptr,
-          layerc::core::TimePoint epoch = {}) const;
+          layerc::core::TimePoint epoch = {},
+          std::span<const layerc::core::InputRow> input_rows = {},
+          const layerc::core::HeldBindings *held = nullptr) const;
   void hide();
   void render(const layerc::core::PanelPresentation &presentation);
 

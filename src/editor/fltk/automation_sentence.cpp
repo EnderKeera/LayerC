@@ -317,6 +317,8 @@ std::variant<ItemSentence, std::string> item_sentence(const core::GameProfile &p
       return "This indicator reads \"" + indicator->variable +
              "\", which no automation declares. Choose another variable for the indicator.";
     result.form.action = set_action(graph, indicator->variable, AutomationValue(true));
+  } else if (std::holds_alternative<core::InputItem>(item.content)) {
+    return std::string("A key or button item shows what you press. Automations cannot change it.");
   } else {
     const auto *cooldown = std::get_if<core::CooldownItem>(&item.content);
     const auto *active = std::get_if<core::CooldownActiveTimerItem>(&item.content);

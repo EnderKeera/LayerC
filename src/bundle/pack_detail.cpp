@@ -69,6 +69,28 @@ void append_module(std::string &output, bool &first, const std::string_view kind
   output += "}";
 }
 
+void append_references(std::string &output, const std::vector<std::string> &hashes) {
+  for (std::size_t index = 0; index < hashes.size(); ++index) {
+    if (index != 0) output += ',';
+    core::json::append_quoted(output, hashes[index]);
+  }
+}
+
+void append_files(std::string &output, const std::map<std::string, PackAsset, std::less<>> &files,
+                  std::string (*path)(std::string_view hash)) {
+  std::size_t index{};
+  for (const auto &[hash, file] : files) {
+    output += "    {\"sha256\":";
+    core::json::append_quoted(output, hash);
+    output += ",\"path\":";
+    core::json::append_quoted(output, path(hash));
+    output += ",\"size\":";
+    core::json::append_unsigned(output, file.bytes.size());
+    output += "}";
+    output += ++index == files.size() ? "\n" : ",\n";
+  }
+}
+
 } // namespace
 
 namespace {
@@ -111,6 +133,14 @@ bool safe_entry_path(const std::string_view path) {
   return true;
 }
 
+std::string asset_entry_path(const std::string_view hash) {
+  return "assets/" + std::string(hash) + ".png";
+}
+
+std::string sound_entry_path(const std::string_view hash) {
+  return "sounds/" + std::string(hash) + ".wav";
+}
+
 std::filesystem::path asset_path_for_profile(const std::filesystem::path &profile_path,
                                              const std::string_view hash) {
   return platform::profile_visual_asset_path(profile_path, hash);
@@ -118,11 +148,15 @@ std::filesystem::path asset_path_for_profile(const std::filesystem::path &profil
 
 std::string manifest_json(const std::vector<PackProfile> &profiles,
                           const std::map<std::string, PackAsset, std::less<>> &assets,
+                          const std::map<std::string, PackAsset, std::less<>> &sounds,
                           const std::vector<std::string> &base_paths,
                           const SidecarPathLists &sidecar_paths) {
-  std::string output = "{\n  \"schemaVersion\": 1,\n  \"kind\": \"layerc-profile-pack\",\n  "
-                       "\"producerVersion\": \"" +
-                       std::string(core::product_version) + "\",\n  \"profiles\": [\n";
+  const bool carries_sounds = !sounds.empty();
+  std::string output = "{\n  \"schemaVersion\": ";
+  core::json::append_unsigned(output, carries_sounds ? sound_pack_schema_version
+                                                     : base_pack_schema_version);
+  output += ",\n  \"kind\": \"layerc-profile-pack\",\n  \"producerVersion\": \"" +
+            std::string(core::product_version) + "\",\n  \"profiles\": [\n";
   for (std::size_t index = 0; index < profiles.size(); ++index) {
     const auto &profile = profiles[index];
     output += "    {\"id\":";
@@ -140,24 +174,19 @@ std::string manifest_json(const std::vector<PackProfile> &profiles,
         append_module(output, first_module, desc.name, source.path, *source.json, source.schema);
     }
     output += "],\"assets\":[";
-    for (std::size_t asset = 0; asset < profile.asset_sha256.size(); ++asset) {
-      if (asset != 0) output += ',';
-      core::json::append_quoted(output, profile.asset_sha256[asset]);
+    append_references(output, profile.asset_sha256);
+    if (carries_sounds) {
+      output += "],\"sounds\":[";
+      append_references(output, profile.sound_sha256);
     }
     output += "]}";
     output += index + 1U == profiles.size() ? "\n" : ",\n";
   }
   output += "  ],\n  \"assets\": [\n";
-  std::size_t index{};
-  for (const auto &[hash, asset] : assets) {
-    output += "    {\"sha256\":";
-    core::json::append_quoted(output, hash);
-    output += ",\"path\":";
-    core::json::append_quoted(output, "assets/" + hash + ".png");
-    output += ",\"size\":";
-    core::json::append_unsigned(output, asset.bytes.size());
-    output += "}";
-    output += ++index == assets.size() ? "\n" : ",\n";
+  append_files(output, assets, asset_entry_path);
+  if (carries_sounds) {
+    output += "  ],\n  \"sounds\": [\n";
+    append_files(output, sounds, sound_entry_path);
   }
   output += "  ]\n}\n";
   return output;

@@ -21,7 +21,7 @@ inline constexpr std::size_t max_cue_voices = 16;
 inline constexpr Milliseconds min_cue_fade{3};
 
 // A decoded user sound: mono at its own rate, played at that rate whatever the
-// mixer's is. The owner keeps the frames alive until the mixer is idle.
+// mixer's is. The owner keeps the frames alive while the mixer uses() them.
 struct CueSamples {
   std::span<const std::int16_t> frames{};
   std::uint32_t sample_rate{};
@@ -50,6 +50,8 @@ public:
   // Voices waiting, sounding or fading out.
   [[nodiscard]] std::size_t active_voices() const noexcept;
   [[nodiscard]] bool idle() const noexcept { return active_voices() == 0; }
+  // Whether a voice still reads these frames, so their owner must keep them.
+  [[nodiscard]] bool uses(CueSamples samples) const noexcept;
 
 private:
   struct Voice {

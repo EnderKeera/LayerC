@@ -53,6 +53,8 @@ public:
   // the socket on `loop`. A failure keeps the connection closed with reason
   // `bus_unavailable`; there is no retry timer.
   [[nodiscard]] bool open(EventLoop &loop);
+  // The same for $DBUS_SYSTEM_BUS_ADDRESS or the system bus.
+  [[nodiscard]] bool open_system(EventLoop &loop);
   void close() noexcept;
   [[nodiscard]] bool connected() const noexcept { return bus_ != nullptr; }
   // Empty while connected or never opened; otherwise a stable token.
@@ -108,6 +110,7 @@ private:
     std::shared_ptr<const bool> done;
   };
 
+  [[nodiscard]] bool open(EventLoop &loop, int (*connect)(sd_bus **));
   // Drops answered calls and calls whose guard is gone. During dispatch the
   // slots are released after it finishes, never inside their own callback.
   void prune_calls() noexcept;

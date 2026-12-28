@@ -5,6 +5,7 @@
 
 #include "layerc/core/automation.hpp"
 #include "layerc/core/cooldown_engine.hpp"
+#include "layerc/core/input_display.hpp"
 #include "layerc/core/input_matcher.hpp"
 #include "layerc/core/pixel_engine.hpp"
 #include "layerc/core/automation_session.hpp"
@@ -74,6 +75,11 @@ struct InputSession {
   bool global{};
   bool active{};
   layerc::core::InputMatcher matcher;
+  // What the input rows show. Its only reader is the overlay service.
+  layerc::core::HeldBindings held;
+  std::vector<layerc::core::InputRow> input_rows;
+  // While the session is locked no press may light a row.
+  bool shown_input_suspended{};
   layerc::platform::ProfileModuleSidecars modules;
   std::optional<layerc::core::AutomationRuntimeSnapshot> presentation_defaults;
   layerc::core::TimePoint presentation_epoch{layerc::core::MonotonicClock::now()};
@@ -99,6 +105,11 @@ struct InputSession {
   [[nodiscard]] std::vector<std::string>
   feed_measurements(std::span<const layerc::core::ObservationMeasurement> measurements,
                     layerc::core::TimePoint now);
+  // Forgets every held key, shown or not, and the last match.
+  void clear_input();
+  // The same for the shown rows and the last match only.
+  void clear_shown_input();
+  void rebuild_shown_input();
   void poll_automation(layerc::core::TimePoint now);
   [[nodiscard]] std::optional<layerc::core::TimePoint>
   next_automation_deadline(layerc::core::TimePoint now);
@@ -138,6 +149,18 @@ public:
   [[nodiscard]] std::span<const layerc::core::SessionAttachment> attachments() const noexcept {
     return attachments_.all();
   }
+
+  // A lock, an unlock or a sleep: a release may have been missed and a press may
+  // belong to something else. Nothing lights while `suspended`.
+  void interrupt_input(bool suspended);
+  // Changes only whether rows may light. Starting to suspend also clears them.
+  void suspend_shown_input(bool suspended);
+  // A device came or went, so a release may have been lost with it.
+  void clear_shown_input();
+  // Some session has a row that can light.
+  [[nodiscard]] bool shows_input() const noexcept;
+  void expire_shown_input(layerc::core::TimePoint now);
+  [[nodiscard]] std::optional<layerc::core::TimePoint> next_shown_input_deadline() const noexcept;
 
   // Final shutdown runs session-stopping rules; capability release does not.
   void stop_sessions(layerc::core::TimePoint now);
@@ -181,6 +204,7 @@ private:
   std::vector<std::string> matched_automation_diagnostics_;
   std::vector<std::string> visual_diagnostics_;
   bool configuration_changed_{};
+  bool shown_input_suspended_{};
 };
 
 [[nodiscard]] InputDeviceNeeds needed_devices(std::span<const InputSession> sessions);

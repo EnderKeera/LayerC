@@ -1,6 +1,7 @@
 #include "daemon_state.hpp"
 
 #include "layerc/core/profile.hpp"
+#include "layerc/platform/key_names.hpp"
 #include "layerc/platform/text.hpp"
 
 #include <algorithm>
@@ -320,7 +321,10 @@ void LiveEditHost::rebuild_overlays() {
       .drag_callback = [this](const std::string_view id, const double x, const double y,
                               const bool final) { on_direct_anchor(id, x, y, final); },
       .direct_drag_lost = [this](std::string_view) { on_direct_drag_lost(); }};
+  session.input_rows =
+      layerc::core::input_rows(session.profile, layerc::platform::keyboard_key_name);
   session.overlays.rebuild(session.profile, overlays_.capture_exclusion(), &edit_mode);
+  session.overlays.show_input(session.input_rows, nullptr);
   update_overlays();
 }
 

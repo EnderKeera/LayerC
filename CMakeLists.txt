@@ -31,6 +31,8 @@ if(LAYERC_REQUIRE_EDITOR AND NOT LAYERC_BUILD_EDITOR)
     message(FATAL_ERROR "LAYERC_REQUIRE_EDITOR needs LAYERC_BUILD_EDITOR=ON")
 endif()
 option(LAYERC_BUILD_TESTS "Build LayerC tests" ON)
+option(LAYERC_SOUND_CUES
+    "Play sound cues; when off, cues in profiles still load and save unchanged" ON)
 option(LAYERC_INSTALL_SYSTEMD_USER_UNIT
     "Install the optional LayerC systemd user unit (Linux; never auto-enabled)" OFF)
 set(LAYERC_SYSTEMD_USER_UNIT_DIR "lib/systemd/user" CACHE STRING
@@ -124,10 +126,13 @@ add_library(layerc_core STATIC
     src/core/cooldown_engine.cpp
     src/core/cooldown_groups.cpp
     src/core/cue.cpp
+    src/core/cue_sound.cpp
     src/core/cue_synth.cpp
     src/core/cue_tracker.cpp
     src/core/panel_presentation.cpp
     src/core/input_matcher.cpp
+    src/core/input_names.cpp
+    src/core/input_display.cpp
     src/core/hid.cpp
     src/core/hash_portable.cpp
     src/core/base64.cpp
@@ -329,6 +334,7 @@ if(WIN32)
         src/platform/win32/native_theme.cpp
         src/platform/win32/native_controls.cpp
         src/platform/win32/window_discovery.cpp
+        src/platform/win32/key_names.cpp
         src/platform/text.cpp
         src/platform/win32/path_text.cpp
         src/platform/win32/profile_store.cpp
@@ -341,6 +347,7 @@ if(WIN32)
         src/platform/profile_deletion.cpp
         src/platform/win32/visual_assets.cpp
         src/platform/profile_visual_assets.cpp
+        src/platform/profile_cue_sounds.cpp
         src/platform/visual_asset_load.cpp
         src/platform/template_png.cpp
         src/platform/win32/live_channel.cpp
@@ -474,6 +481,10 @@ if(WIN32 AND (LAYERC_BUILD_EDITOR OR LAYERC_BUILD_TESTS))
     layerc_win32(layerc_calibration_ui)
 endif()
 
+if(WIN32)
+    include(cmake/LayerCAudio.cmake)
+endif()
+
 if(NOT WIN32)
     add_library(layerc_linux STATIC
         src/platform/linux/profile_store.cpp
@@ -488,6 +499,8 @@ if(NOT WIN32)
         src/platform/linux/path_text.cpp
         src/platform/linux/visual_assets.cpp
         src/platform/profile_visual_assets.cpp
+        src/platform/profile_cue_sounds.cpp
+        src/platform/linux/cue_audio_settings.cpp
         src/platform/visual_asset_load.cpp
         src/platform/template_png.cpp
         src/platform/linux/event_loop.cpp
@@ -553,6 +566,7 @@ if(NOT WIN32)
     foreach(layerc_linux_module IN LISTS layerc_linux_modules)
         include(cmake/${layerc_linux_module}.cmake OPTIONAL)
     endforeach()
+    include(cmake/LayerCAudio.cmake)
 
     if(LAYERC_BUILD_DAEMON OR LAYERC_BUILD_TESTS)
         add_library(layerc_daemon_linux STATIC
@@ -706,7 +720,7 @@ if(WIN32 AND LAYERC_BUILD_DAEMON)
         src/daemon/daemon_services.cpp
         src/daemon/daemon_diagnostics.cpp
         resources/windows/layerd.rc)
-    target_link_libraries(layerd PRIVATE layerc_daemon_windows shell32)
+    target_link_libraries(layerd PRIVATE layerc_daemon_windows shell32 wtsapi32)
     layerc_win32_exe(layerd)
     if(MSVC)
         target_link_libraries(layerd PRIVATE delayimp)

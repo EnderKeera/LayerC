@@ -3,6 +3,7 @@
 #include "platform/services.hpp"
 #include "profile_edit.hpp"
 #include "profile_mutations.hpp"
+#include "layerc/core/input_display.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/core/profile_modules.hpp"
 #include "layerc/core/utf8.hpp"
@@ -580,10 +581,18 @@ EditorSession::plan_import(const std::filesystem::path &source) {
   const auto preview = bundle::preview_profile_import(*pack, copies, directory_);
   if (preview.error) return pack_error_text("Import preview failed", *preview.error);
   ImportPlan plan{source, std::move(*pack), {}, preview.choices};
-  for (const auto &entry : preview.entries)
-    plan.rows.push_back({plan.pack.profiles[entry.profile_index].profile.name,
+  for (const auto &entry : preview.entries) {
+    const auto &item = plan.pack.profiles[entry.profile_index];
+    std::string notice;
+    const auto &automation = item.module<core::AutomationModule>();
+    for (const auto &line :
+         core::import_notices(item.profile, automation ? &automation->profile : nullptr,
+                              entry.missing_sounds.size()))
+      notice += (notice.empty() ? "" : " ") + line;
+    plan.rows.push_back({item.profile.name,
                          platform::path_to_utf8(entry.target.filename()).value_or("Profile file"),
-                         entry.collides, bundle::ImportAction::copy});
+                         entry.collides, bundle::ImportAction::copy, std::move(notice)});
+  }
   return plan;
 }
 

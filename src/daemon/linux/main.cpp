@@ -195,7 +195,9 @@ private:
       sessions_dirty_ = true;
       std::fprintf(stderr, "layerd: input devices changed\n");
     }
-    if (dispatch.events > 0 || dispatch.repaint_requested)
+    // After a window change the reload paints instead: it may find that these
+    // keys were typed in another window, and must clear them unseen.
+    if (!sessions_dirty_ && (dispatch.events > 0 || dispatch.repaint_requested))
       sessions_dirty_ = adapters_.render(MonotonicClock::now()) || sessions_dirty_;
   }
 

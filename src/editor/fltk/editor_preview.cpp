@@ -168,7 +168,9 @@ SimulatorPanelPreview PanelPreview::present(const core::Panel &panel, bool *simu
   core::PanelPresentationOverrides overrides;
   overrides.edit_mode = true;
   overrides.presentation_epoch = epoch_;
-  return {shown, core::present_panel(shown, profile.cooldowns, states,
+  const auto input_rows = core::input_rows(profile, keyboard_key_name);
+  overrides.input_rows = input_rows;
+  return {shown, core::present_panel(core::session_kind(profile), shown, profile.cooldowns, states,
                                      automation ? &*automation : nullptr, overrides, now)};
 }
 

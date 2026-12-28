@@ -23,9 +23,23 @@ if(PkgConfig_FOUND)
     set(LAYERC_HAVE_PIPEWIRE ${LAYERC_PIPEWIRE_FOUND})
 endif()
 
+# Owns PipeWire's process-wide state for capture and for sound cues. It needs
+# only the headers and no bus; the library is opened at run time.
+if(LAYERC_HAVE_PIPEWIRE)
+    add_library(layerc_pipewire_library STATIC src/platform/linux/pipewire_library.c)
+    target_include_directories(layerc_pipewire_library PUBLIC src/platform/linux)
+    target_include_directories(layerc_pipewire_library SYSTEM PRIVATE
+        ${LAYERC_PIPEWIRE_INCLUDE_DIRS})
+    target_compile_options(layerc_pipewire_library PRIVATE ${LAYERC_PIPEWIRE_CFLAGS_OTHER})
+    find_package(Threads REQUIRED)
+    target_link_libraries(layerc_pipewire_library PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    layerc_enable_warnings(layerc_pipewire_library)
+endif()
+
 if(LAYERC_HAVE_SDBUS)
     add_library(layerc_bus STATIC
         src/platform/linux/dbus_connection.cpp
+        src/platform/linux/session_watch.cpp
         src/platform/linux/dbus_shell_service.cpp
         src/platform/linux/kwin_script.cpp
         src/platform/linux/kwin_window_script.cpp
@@ -40,6 +54,7 @@ if(LAYERC_HAVE_SDBUS)
             src/platform/linux/pipewire_transport.c
             src/platform/linux/pipewire_capture.cpp)
         target_link_libraries(layerc_pipewire PUBLIC layerc_bus layerc_runtime PkgConfig::LAYERC_PIPEWIRE)
+        target_link_libraries(layerc_pipewire PRIVATE layerc_pipewire_library)
         target_compile_definitions(layerc_pipewire PUBLIC LAYERC_HAVE_PIPEWIRE)
         layerc_enable_warnings(layerc_pipewire)
     endif()

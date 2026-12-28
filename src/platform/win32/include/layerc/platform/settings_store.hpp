@@ -1,5 +1,7 @@
 #pragma once
 
+#include "layerc/platform/cue_audio_settings.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -96,16 +98,18 @@ template <typename Store>
   return {};
 }
 
-// Apply commits the four checkboxes together. Only a caller that also owns
-// text size includes it in the transaction.
+// Apply commits the four checkboxes together. Only a caller that also owns the
+// sound settings or text size includes them in the transaction.
 struct OptionsSettings {
   bool capture_exclusion{};
   bool editor_capture_exclusion{};
   bool visual_recognition{};
   bool launcher_updates{};
   std::optional<std::uint32_t> editor_text_scale{};
+  std::optional<CueAudioSettings> cue_audio{};
 };
 
+// Refuses a cue volume above CueAudioSettings::max_volume_percent.
 [[nodiscard]] SettingsCommitResult write_options_settings(const OptionsSettings &settings);
 
 // Registry primitives below share the single HKCU\Software\LayerC root (or the

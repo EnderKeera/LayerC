@@ -36,10 +36,18 @@ inline constexpr UINT_PTR overlay_render_timer = 3;
 inline constexpr UINT_PTR automation_timer = 4;
 inline constexpr UINT_PTR companion_snapshot_timer = 5;
 inline constexpr UINT_PTR modal_maintenance_timer = 6;
+inline constexpr UINT_PTR shown_input_timer = 7;
+
+[[nodiscard]] bool thread_on_input_desktop();
 
 // Native calls InputRuntime depends on; tests replace them to make one fail.
 struct InputPlatform {
   decltype(&::RegisterRawInputDevices) register_raw_input{&::RegisterRawInputDevices};
+  decltype(&::GetAsyncKeyState) key_state{&::GetAsyncKeyState};
+  decltype(&::XInputGetState) controller_state{&::XInputGetState};
+  // Whether this process sees the desktop that has the keyboard. On another one,
+  // such as UAC's, every key reads as up.
+  bool (*on_input_desktop)(){&thread_on_input_desktop};
   SetTimerFunction set_timer{&::SetTimer};
 };
 
@@ -68,6 +76,8 @@ struct SessionRegistry final {
   Sessions sessions;
   ActiveInputs active_inputs;
   HWND input_foreground{};
+  // Between a session lock and its unlock no press may light a row.
+  bool shown_input_suspended{};
 };
 
 // The authenticated editor connection and its optional edit session. An
@@ -176,6 +186,14 @@ public:
   void seed_controller_states();
   void reset_controllers() noexcept { controllers_ = {}; }
   void process_input(Session &session, const layerc::core::InputEvent &event);
+  // Keys that are up now need no release before they can light a row. Keys that
+  // are down, or that cannot be asked about, keep waiting for theirs.
+  void observe_released_input(Session &session);
+  // The desktop, the session or the machine's sleep interrupted input: a release
+  // may have been missed and a press may belong to something else.
+  void interrupt_input();
+  // A device came or went, so a release may have been lost with it.
+  void clear_shown_input();
 
 private:
   void set_raw_input(bool keyboard, bool mouse) noexcept;
@@ -190,6 +208,7 @@ private:
   OverlayRuntime &overlays_;
   RuntimeNotifications &notifications_;
   std::array<XINPUT_STATE, XUSER_MAX_COUNT> controllers_{};
+  std::array<bool, XUSER_MAX_COUNT> connected_{};
   InputPlatform platform_;
   // Ownership follows what Windows accepted, never what was asked for.
   struct RawInputUsage {
@@ -268,6 +287,11 @@ public:
   [[nodiscard]] layerc::runtime::RuntimeResourceStats resources() const noexcept override;
 
   void mark_dirty() noexcept { dirty_ = true; }
+  // A shown key changed. This redraws the overlays and nothing else: unlike
+  // mark_dirty() it must not publish a Game Bar snapshot, whose timestamp would
+  // tell when.
+  void mark_shown_input_dirty() noexcept { shown_input_dirty_ = true; }
+  void shown_input_elapsed();
   void flush();
   void sync_location(HWND changed_window);
   [[nodiscard]] bool capture_exclusion() const noexcept { return capture_exclusion_; }
@@ -278,7 +302,8 @@ private:
                                   LONG child_id, DWORD event_thread, DWORD event_time);
   static OverlayRuntime *callback_target_;
   [[nodiscard]] RECT target_rect() const;
-  void render(layerc::core::TimePoint now);
+  void render(layerc::core::TimePoint now, bool shown_input_only);
+  void arm_shown_input(layerc::core::TimePoint now);
 
   OverlayEventSink &events_;
   SessionRegistry &sessions_;
@@ -290,6 +315,8 @@ private:
   HWINEVENTHOOK foreground_hook_{};
   HWINEVENTHOOK location_hook_{};
   bool dirty_{};
+  bool shown_input_dirty_{};
+  bool shown_input_timer_running_{};
   bool active_{};
   bool timer_running_{};
   std::optional<layerc::core::Milliseconds> timer_delay_;

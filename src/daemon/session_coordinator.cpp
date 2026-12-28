@@ -191,6 +191,9 @@ void SessionCoordinator::reconcile_profile_sources(
     if (session->automation.profile() != source->profile)
       session->apply_profile(source->profile, overlay_runtime_.capture_exclusion(), reconcile_now);
     session->apply_modules(source->modules, visual_capture_runtime_.recognition_enabled());
+    // On every reload, whether or not this profile changed.
+    session->rebuild_shown_input();
+    reloaded_input_ = true;
     return false;
   });
   for (const auto &key : recreate_keys) session_registry_.instances.erase_profile(key);
@@ -361,7 +364,8 @@ void SessionCoordinator::sync_foreground_state() {
   const bool uses_controller =
       std::any_of(active_sessions.begin(), active_sessions.end(),
                   [](const Session *session) { return session->uses_controller; });
-  if (active_window != session_registry_.input_foreground) {
+  const bool window_changed = active_window != session_registry_.input_foreground;
+  if (window_changed) {
     for (auto &session : session_registry_.sessions) {
       session->clear_input_state();
     }
@@ -384,6 +388,14 @@ void SessionCoordinator::sync_foreground_state() {
       input_runtime_.reset_controllers();
     }
   }
+  // A session that starts to receive input, or whose display was just rebuilt,
+  // may light only keys that are up now or whose release it sees.
+  const bool refocused = std::exchange(reloaded_input_, false) || window_changed;
+  for (auto *session : active_sessions)
+    if (refocused || std::ranges::find(session_registry_.active_inputs, session) ==
+                         session_registry_.active_inputs.end())
+      input_runtime_.observe_released_input(*session);
+  if (refocused) overlay_runtime_.mark_shown_input_dirty();
   session_registry_.active_inputs = std::move(active_sessions);
   assert(session_registry_.invariant_holds());
 

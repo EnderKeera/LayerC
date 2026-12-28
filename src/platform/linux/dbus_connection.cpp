@@ -53,10 +53,14 @@ constexpr int dispatch_budget = 1024;
 
 BusConnection::~BusConnection() { close(); }
 
-bool BusConnection::open(EventLoop &loop) {
+bool BusConnection::open(EventLoop &loop) { return open(loop, sd_bus_open_user); }
+
+bool BusConnection::open_system(EventLoop &loop) { return open(loop, sd_bus_open_system); }
+
+bool BusConnection::open(EventLoop &loop, int (*const connect)(sd_bus **)) {
   if (bus_ != nullptr) return true;
   sd_bus *bus{};
-  if (sd_bus_open_user(&bus) < 0 || bus == nullptr) {
+  if (connect(&bus) < 0 || bus == nullptr) {
     reason_ = "bus_unavailable";
     return false;
   }

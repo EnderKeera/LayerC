@@ -51,6 +51,13 @@ public:
   void refresh_status(const layerc::runtime::DaemonKernel &kernel,
                       LinuxStatusSnapshot &status) const;
   void feed_input(std::span<const layerc::core::InputEvent> events, DisplayDispatch &result);
+  // See SessionRegistry. The input display's interruptions come from whoever
+  // knows about devices and the login session.
+  void interrupt_input(bool suspended);
+  void clear_shown_input();
+  // Changes only whether rows may light, for a refresh that interrupted nothing.
+  void suspend_shown_input(bool suspended);
+  [[nodiscard]] bool shows_input() const noexcept;
   // True when a completed retired checkpoint changes automation demand.
   [[nodiscard]] bool render(layerc::core::TimePoint now);
   void stop_sessions(layerc::core::TimePoint now);

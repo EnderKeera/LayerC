@@ -1,11 +1,14 @@
 // Profile-pack validation: archive safety, manifest descriptors, and documents.
 #include "layerc/bundle/profile_pack.hpp"
 
+#include "layerc/core/cue.hpp"
+#include "layerc/core/cue_sound.hpp"
 #include "layerc/core/hash.hpp"
 #include "layerc/core/json.hpp"
 #include "layerc/core/json_reader.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/platform/durable_file.hpp"
+#include "layerc/platform/profile_store.hpp"
 #include "layerc/platform/template_png.hpp"
 #include "layerc/platform/text.hpp"
 #include "pack_detail.hpp"
@@ -101,6 +104,30 @@ const std::vector<std::byte> *verified_entry(const EntryMap &entries, const std:
   return &found->second;
 }
 
+struct FileDescriptor {
+  std::string hash;
+  std::string path;
+  std::uint64_t size{};
+};
+
+// One `{sha256, path, size}` element of the manifest's `assets` or `sounds`.
+std::optional<FileDescriptor> read_file_descriptor(const json::Value &value,
+                                                   const std::string &descriptor_path,
+                                                   std::string (*entry_path)(std::string_view),
+                                                   json::Reader &fields) {
+  if (!fields.exact_fields(value, {"sha256", "path", "size"}, descriptor_path)) return std::nullopt;
+  auto hash = fields.string(value, "sha256", descriptor_path, json::Required::yes,
+                            json::EmptyString::allow);
+  auto path =
+      fields.string(value, "path", descriptor_path, json::Required::yes, json::EmptyString::allow);
+  const auto size =
+      fields.unsigned_integer(value, "size", descriptor_path, UINT64_MAX, json::Required::yes);
+  if (!hash || !core::is_lowercase_sha256(*hash) || !path || !size ||
+      *size > max_pack_asset_bytes || *path != entry_path(*hash))
+    return std::nullopt;
+  return FileDescriptor{.hash = std::move(*hash), .path = std::move(*path), .size = *size};
+}
+
 // Read-side mirror of detail::append_source_fields for base and module
 // descriptors.
 struct SourceDocument {
@@ -149,19 +176,26 @@ SourceResult read_source_descriptor(const json::Value &value, const std::string 
 
 PackValidationResult
 validate_profile_descriptors(const core::json::Value &profile_values, const EntryMap &entries,
-                             ValidatedPack pack,
-                             std::set<std::string, std::less<>> declared_paths) {
+                             const std::uint64_t manifest_schema, ValidatedPack pack,
+                             std::set<std::string, std::less<>> declared_paths,
+                             const std::set<std::string, std::less<>> &declared_sounds) {
   json::Reader fields;
   const auto invalid = [&](std::string message) {
     if (!fields.ok()) message += ": " + fields.error().describe();
     return pack_error<PackValidationResult>(std::move(message));
   };
   std::set<std::string, std::less<>> profile_ids;
+  const bool has_sounds = manifest_schema == detail::sound_pack_schema_version;
   std::size_t profile_index{};
   for (const auto &value : profile_values.as_array()) {
     const auto descriptor_path = "$.profiles[" + std::to_string(profile_index++) + "]";
-    if (!fields.exact_fields(value, {"id", "suggestedFilename", "base", "modules", "assets"},
-                             descriptor_path))
+    if (!fields.exact_fields(
+            value,
+            has_sounds ? std::initializer_list<std::string_view>{"id", "suggestedFilename", "base",
+                                                                 "modules", "assets", "sounds"}
+                       : std::initializer_list<std::string_view>{"id", "suggestedFilename", "base",
+                                                                 "modules", "assets"},
+            descriptor_path))
       return invalid("profile descriptor has unknown or missing fields");
     const auto id =
         fields.string(value, "id", descriptor_path, json::Required::yes, json::EmptyString::allow);
@@ -269,6 +303,21 @@ validate_profile_descriptors(const core::json::Value &profile_values, const Entr
             : std::vector<std::string>{};
     if (actual_references != item.asset_sha256)
       return pack_error<PackValidationResult>("manifest assets do not match visual references");
+    if (has_sounds) {
+      const auto *sounds = fields.field(value, "sounds", descriptor_path, json::Required::yes);
+      if (sounds == nullptr || !sounds->is_array())
+        return invalid("profile sound references are invalid");
+      const auto used = core::cue_sound_assets(*profile);
+      std::set<std::string, std::less<>> seen;
+      for (const auto &reference : sounds->as_array()) {
+        if (!reference.is_string() || !declared_sounds.contains(reference.as_string()) ||
+            std::ranges::find(used, reference.as_string()) == used.end() ||
+            !seen.insert(reference.as_string()).second)
+          return pack_error<PackValidationResult>("profile contains an invalid sound reference");
+        if (pack.sounds.contains(reference.as_string()))
+          item.sound_sha256.push_back(reference.as_string());
+      }
+    }
     pack.profiles.push_back(std::move(item));
   }
 
@@ -317,6 +366,49 @@ PackValidationResult detail::canonicalize_pack_assets(ValidatedPack pack) {
   return pack;
 }
 
+std::optional<std::vector<std::byte>>
+detail::read_stored_cue_sound(const std::filesystem::path &profile_path,
+                              const std::string_view hash) {
+  auto bytes = platform::read_durable_file(platform::profile_cue_sound_path(profile_path, hash),
+                                           core::max_cue_sound_bytes);
+  if (!bytes.has_value() || core::sha256(*bytes) != hash ||
+      !core::read_canonical_cue_wav(*bytes).has_value())
+    return std::nullopt;
+  return std::move(*bytes);
+}
+
+PackValidationResult detail::canonicalize_pack_sounds(ValidatedPack pack) {
+  std::map<std::string, std::string, std::less<>> renamed;
+  std::map<std::string, PackAsset, std::less<>> sounds;
+  for (const auto &[hash, sound] : pack.sounds) {
+    const auto decoded = core::decode_cue_wav(sound.bytes);
+    if (const auto *error = std::get_if<core::CueSoundError>(&decoded))
+      return pack_error<PackValidationResult>("sound is not a usable WAV file (" + error->message +
+                                              "): " + hash);
+    auto stored = core::encode_cue_wav(std::get<core::CueClip>(decoded));
+    auto digest = core::sha256(stored);
+    if (digest != hash) renamed.emplace(hash, digest);
+    sounds.insert_or_assign(digest, PackAsset{.sha256 = digest, .bytes = std::move(stored)});
+  }
+  pack.sounds = std::move(sounds);
+  if (renamed.empty()) return pack;
+  for (auto &item : pack.profiles) {
+    bool changed = false;
+    for (auto &cooldown : item.profile.cooldowns)
+      for (auto &cue : cooldown.cues)
+        if (const auto found = renamed.find(core::cue_asset(cue)); found != renamed.end()) {
+          cue.asset = found->second;
+          changed = true;
+        }
+    if (!changed) continue;
+    item.base_json = core::serialize_profile_json(item.profile);
+    item.sound_sha256.clear();
+    for (auto &hash : core::cue_sound_assets(item.profile))
+      if (pack.sounds.contains(hash)) item.sound_sha256.push_back(std::move(hash));
+  }
+  return pack;
+}
+
 PackValidationResult validate_profile_pack(const std::filesystem::path &source) {
   const auto archive = platform::read_durable_file(source, max_pack_bytes);
   if (!archive.has_value())
@@ -343,21 +435,32 @@ PackValidationResult detail::validate_pack_archive(const std::span<const std::by
   const auto manifest_source = as_text(manifest_entry->second);
   const auto parsed_manifest = core::json::parse(manifest_source);
   const auto *manifest = std::get_if<core::json::Value>(&parsed_manifest);
-  if (manifest == nullptr || !manifest->is_object() ||
-      !fields.exact_fields(*manifest,
-                           {"schemaVersion", "kind", "producerVersion", "profiles", "assets"}, "$"))
+  if (manifest == nullptr || !manifest->is_object())
     return invalid("manifest root is invalid or has unknown fields");
   const auto manifest_schema =
       fields.unsigned_integer(*manifest, "schemaVersion", "$", UINT64_MAX, json::Required::yes);
+  const bool has_sounds = manifest_schema == detail::sound_pack_schema_version;
+  if (!fields.exact_fields(
+          *manifest,
+          has_sounds
+              ? std::initializer_list<std::string_view>{"schemaVersion", "kind", "producerVersion",
+                                                        "profiles", "assets", "sounds"}
+              : std::initializer_list<std::string_view>{"schemaVersion", "kind", "producerVersion",
+                                                        "profiles", "assets"},
+          "$"))
+    return invalid("manifest root is invalid or has unknown fields");
   const auto kind =
       fields.string(*manifest, "kind", "$", json::Required::yes, json::EmptyString::allow);
   const auto producer = fields.string(*manifest, "producerVersion", "$", json::Required::yes,
                                       json::EmptyString::allow);
   const auto *profile_values = fields.field(*manifest, "profiles", "$", json::Required::yes);
   const auto *asset_values = fields.field(*manifest, "assets", "$", json::Required::yes);
-  if (manifest_schema != 1U || kind != "layerc-profile-pack" || !producer.has_value() ||
-      profile_values == nullptr || !profile_values->is_array() || asset_values == nullptr ||
-      !asset_values->is_array())
+  const auto *sound_values =
+      has_sounds ? fields.field(*manifest, "sounds", "$", json::Required::yes) : nullptr;
+  if ((manifest_schema != detail::base_pack_schema_version && !has_sounds) ||
+      (has_sounds && (sound_values == nullptr || !sound_values->is_array())) ||
+      kind != "layerc-profile-pack" || !producer.has_value() || profile_values == nullptr ||
+      !profile_values->is_array() || asset_values == nullptr || !asset_values->is_array())
     return invalid("manifest identity or collection fields are invalid");
   if (profile_values->as_array().empty() || profile_values->as_array().size() > max_pack_profiles)
     return invalid("manifest must declare between 1 and " + std::to_string(max_pack_profiles) +
@@ -368,29 +471,42 @@ PackValidationResult detail::validate_pack_archive(const std::span<const std::by
   std::set<std::string, std::less<>> declared_paths{"manifest.json"};
   std::size_t asset_index{};
   for (const auto &value : asset_values->as_array()) {
-    const auto descriptor_path = "$.assets[" + std::to_string(asset_index++) + "]";
-    if (!fields.exact_fields(value, {"sha256", "path", "size"}, descriptor_path))
-      return invalid("asset descriptor has unknown or missing fields");
-    const auto hash = fields.string(value, "sha256", descriptor_path, json::Required::yes,
-                                    json::EmptyString::allow);
-    const auto path = fields.string(value, "path", descriptor_path, json::Required::yes,
-                                    json::EmptyString::allow);
-    const auto size =
-        fields.unsigned_integer(value, "size", descriptor_path, UINT64_MAX, json::Required::yes);
-    if (!hash.has_value() || !core::is_lowercase_sha256(*hash) || !path.has_value() ||
-        !size.has_value() || *size > max_pack_asset_bytes || *path != "assets/" + *hash + ".png")
-      return invalid("asset descriptor is invalid");
-    const auto *entry = verified_entry(entries, *path, *size, *hash);
-    if (entry == nullptr) return invalid("asset size or SHA-256 mismatch: " + *hash);
-    if (!declared_paths.insert(*path).second ||
-        !pack.assets.emplace(*hash, PackAsset{.sha256 = *hash, .bytes = *entry}).second)
-      return invalid("duplicate asset declaration: " + *hash);
+    const auto file = read_file_descriptor(value, "$.assets[" + std::to_string(asset_index++) + "]",
+                                           detail::asset_entry_path, fields);
+    if (!file) return invalid("asset descriptor is invalid");
+    const auto *entry = verified_entry(entries, file->path, file->size, file->hash);
+    if (entry == nullptr) return invalid("asset size or SHA-256 mismatch: " + file->hash);
+    if (!declared_paths.insert(file->path).second ||
+        !pack.assets.emplace(file->hash, PackAsset{.sha256 = file->hash, .bytes = *entry}).second)
+      return invalid("duplicate asset declaration: " + file->hash);
   }
 
-  auto validated = validate_profile_descriptors(*profile_values, entries, std::move(pack),
-                                                std::move(declared_paths));
-  if (auto *checked = std::get_if<ValidatedPack>(&validated))
-    return detail::canonicalize_pack_assets(std::move(*checked));
+  std::set<std::string, std::less<>> declared_sounds;
+  if (has_sounds) {
+    std::size_t sound_index{};
+    for (const auto &value : sound_values->as_array()) {
+      const auto file =
+          read_file_descriptor(value, "$.sounds[" + std::to_string(sound_index++) + "]",
+                               detail::sound_entry_path, fields);
+      if (!file) return invalid("sound descriptor is invalid");
+      if (!declared_sounds.insert(file->hash).second)
+        return invalid("duplicate sound declaration: " + file->hash);
+      // A sound the pack lost warns at import, like one it never had.
+      if (!entries.contains(file->path)) continue;
+      const auto *entry = verified_entry(entries, file->path, file->size, file->hash);
+      if (entry == nullptr) return invalid("sound size or SHA-256 mismatch: " + file->hash);
+      declared_paths.insert(file->path);
+      pack.sounds.emplace(file->hash, PackAsset{.sha256 = file->hash, .bytes = *entry});
+    }
+  }
+
+  auto validated =
+      validate_profile_descriptors(*profile_values, entries, *manifest_schema, std::move(pack),
+                                   std::move(declared_paths), declared_sounds);
+  if (std::holds_alternative<ValidatedPack>(validated))
+    validated = detail::canonicalize_pack_assets(std::get<ValidatedPack>(std::move(validated)));
+  if (std::holds_alternative<ValidatedPack>(validated))
+    validated = detail::canonicalize_pack_sounds(std::get<ValidatedPack>(std::move(validated)));
   return validated;
 }
 

@@ -606,6 +606,9 @@ inline constexpr std::uint8_t overlay_scope_item = 2U;
 [[nodiscard]] constexpr std::uint8_t overlay_item_kind_bit(const OverlayItemKind kind) noexcept {
   return static_cast<std::uint8_t>(1U << static_cast<unsigned>(kind));
 }
+// The kinds whose rows automation may override. Input rows are not among them:
+// they show what the user does, and builds before the kind reject a module that
+// targets one.
 inline constexpr std::uint8_t overlay_all_item_kinds =
     overlay_item_kind_bit(OverlayItemKind::cooldown) |
     overlay_item_kind_bit(OverlayItemKind::timer) |

@@ -136,7 +136,20 @@ void SessionEngine::feed_input(const std::span<const layerc::core::InputEvent> e
   impl_->input.feed(events, result);
 }
 
+void SessionEngine::interrupt_input(const bool suspended) {
+  impl_->sessions.interrupt_input(suspended);
+}
+
+void SessionEngine::clear_shown_input() { impl_->sessions.clear_shown_input(); }
+
+void SessionEngine::suspend_shown_input(const bool suspended) {
+  impl_->sessions.suspend_shown_input(suspended);
+}
+
+bool SessionEngine::shows_input() const noexcept { return impl_->sessions.shows_input(); }
+
 bool SessionEngine::render(const layerc::core::TimePoint now) {
+  impl_->sessions.expire_shown_input(now);
   (void)impl_->visual.poll(impl_->sessions.sessions(), now);
   // Trace leases keep the engine's timer honest; a trace expiry is not itself a
   // capability-demand change, so its flag is ignored here.
@@ -155,6 +168,7 @@ SessionEngine::next_deadline(const layerc::core::TimePoint now) const {
   auto next = impl_->overlay.next_render_deadline(now);
   next = layerc::core::earliest_deadline(next, impl_->sessions.next_automation_deadline(now));
   next = layerc::core::earliest_deadline(next, impl_->trace.next_deadline());
+  next = layerc::core::earliest_deadline(next, impl_->sessions.next_shown_input_deadline());
   return layerc::core::earliest_deadline(next, impl_->visual.next_deadline(now));
 }
 

@@ -1,5 +1,6 @@
 #include "panel_item_preview_state.hpp"
 
+#include "platform/services.hpp"
 #include "layerc/core/cooldown_engine.hpp"
 #include "layerc/core/panel_geometry.hpp"
 
@@ -22,6 +23,8 @@ namespace {
     return row.value_text;
   case core::OverlayItemKind::indicator:
     return row.active ? "Lit" : "Off";
+  case core::OverlayItemKind::input:
+    return row.active ? "Pressed" : "Not pressed";
   }
   return row.value_text;
 }
@@ -62,6 +65,7 @@ StagedItemPreview stage_item_preview(const core::GameProfile &profile,
   const auto *timer = std::get_if<core::AutomationTimerItem>(&draft.content);
   const auto *counter = std::get_if<core::CounterItem>(&draft.content);
   const auto *indicator = std::get_if<core::IndicatorItem>(&draft.content);
+  const auto *input = std::get_if<core::InputItem>(&draft.content);
 
   std::vector<core::CooldownDefinition> definitions = profile.cooldowns;
   if ((cooldown || active) && show == 2) {
@@ -142,8 +146,30 @@ StagedItemPreview stage_item_preview(const core::GameProfile &profile,
   core::PanelPresentationOverrides overrides;
   overrides.edit_mode = true;
   overrides.presentation_epoch = moving && indicator && show == 1 ? effective_epoch : now;
+  // The draft as part of its profile, so that its keys and limits are real.
+  auto shown_profile = profile;
+  const auto own = std::ranges::find(shown_profile.panels, staged.panel.id, &core::Panel::id);
+  if (own == shown_profile.panels.end())
+    shown_profile.panels.push_back(staged.panel);
+  else
+    *own = staged.panel;
+  auto input_rows = core::input_rows(shown_profile, keyboard_key_name);
+  core::HeldBindings held(shown_profile);
+  if (input && show == 2)
+    for (auto &row : input_rows)
+      if (row.panel_id == staged.panel.id && row.item_id == draft.id)
+        row.problem = core::InputRowProblem::missing_cooldown;
+  if (input && show == 0) {
+    for (const auto &token : held.waiting()) held.observed_up(token);
+    const auto binding = std::ranges::find(shown_profile.bindings, input->cooldown_id,
+                                           &core::InputBinding::cooldown_id);
+    if (binding != shown_profile.bindings.end())
+      for (const auto &token : binding->chord.tokens) (void)held.feed({token, true}, now);
+    overrides.held = &held;
+  }
+  overrides.input_rows = input_rows;
   const auto presentation = core::present_panel(
-      staged.panel, definitions, states, automation_snapshot ? &*automation_snapshot : nullptr,
+      core::session_kind(profile), staged.panel, definitions, states, automation_snapshot ? &*automation_snapshot : nullptr,
       overrides, present_now);
   staged.items = presentation.items;
   staged.next_wakeup = presentation.next_wakeup;

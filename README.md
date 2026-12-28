@@ -338,6 +338,9 @@ tests skip with code 77 when a display or required extension is unavailable.
 | --- | --- |
 | `layerc_core_tests` | Profiles, UTF-8, cooldowns, automation, live edit, visual-profile logic, and update manifests |
 | `layerc_cue_tests` | Sound cues without audio: cooldown event history, cue JSON and limits, one sound for each event, silence on load, reload and mute, and rendered sound without steps or clipping |
+| `layerc_cue_storage_tests` | Canonical WAV round trips, truncation, draft and stored sounds, missing files and digest mismatches |
+| `layerc_input_display_tests` | Bound chords, release and tap timing, global suppression, profile round trips and import notices |
+| `layerc_audio_tests` | Sound playback with a fake device: opening on demand and closing when idle, retries, a full queue, muting, sleep, and a bounded shutdown |
 | `layerc_launcher_tests` | Launcher update engine: signed manifest checks, delta downloads, atomic build switch, repair, keeping the build its launcher runs from, and rollback (v2.6b) |
 | `layerc_runtime_tests` | Capability demand, lazy lifecycle, reconciliation, rollback, and stress |
 | `layerc_session_attach_tests` | Session-only attach rules shared by both daemons: refusals, one window for each profile, what ends an attachment, wire formats, and the optional status rows |
@@ -438,6 +441,8 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_linux_editor_widget_tests` | FLTK editor under an X display (CTest label `editor`): drafts and history, cooldown/binding/panel forms, dirty prompts, binding capture, menus, measured shortcuts, Appearance's contrast refusal, small-window layout, kit control heights and overlap checks, Options form refits and side-label accessibility, AT-SPI semantics, offscreen focus/tab/glyph painting, kit control painters and pointer states (including keyboard presses), check box and radio geometry and states, color button swatches, name agreement and dialog fit, disabled ink, painted hover contrast and its shared modal probe, direct file-chooser routing, and monotonic timer faults: refused wakes, out-of-range descriptors, idle retries, status reporting and teardown; new cooldowns and copies with an unused key, stepped Max charges, untouched new profiles left without a prompt, profile check boxes, preview drags with one undo step and a minimum grab area, profile deletes and the main window minimum width; one-sentence automation rules: Automate... to a saved rule, pending text, warnings, Try it and one-input capture |
 | `layerc_linux_editor_autosave_tests` | FLTK autosave under an X display (CTest label `editor`): debounced edits, undo and redo, offline save, first explicit save for new drafts, recovery from invalid fields and write failures, failures and unapplied saves announced once until recovery, upgrade consent, modal suspension, and flush on close |
 | `layerc_linux_x11_tests` | X11 probes, EWMH tracking, and game matching |
+| `layerc_linux_input_display_tests` | Active sessions, interruption, lock and global suppression, status and input demand |
+| `layerc_linux_session_watch_tests` | Lock and sleep events from a fake login service on a private bus |
 | `layerc_linux_x11_registry_tests` | Display-free session admission, automation health, checkpoint retry, and bounded status diagnostics |
 | `layerc_linux_x11_input_tests` | XI2 normalization, hotplug, mouse/wheel mapping, and session replay |
 | `layerc_linux_x11_overlay_tests` | Shape click-through, panel geometry, monitor scaling, and painted output |

@@ -89,6 +89,7 @@ bool ProfileReader::read_item(const json::Value &value, const std::string &path,
   std::span<const std::string_view> allowed;
   switch (*parsed_kind) {
   case OverlayItemKind::cooldown:
+  case OverlayItemKind::input:
     allowed = cooldown_fields;
     break;
   case OverlayItemKind::timer:
@@ -124,12 +125,16 @@ bool ProfileReader::read_item(const json::Value &value, const std::string &path,
   }
 
   switch (*parsed_kind) {
-  case OverlayItemKind::cooldown: {
+  case OverlayItemKind::cooldown:
+  case OverlayItemKind::input: {
     std::string cooldown_id;
     if (!fields_.string(value, keys::item::cooldown_id, path, cooldown_id, json::Required::yes,
                         json::EmptyString::allow))
       return false;
-    item.content = CooldownItem{std::move(cooldown_id)};
+    if (*parsed_kind == OverlayItemKind::input)
+      item.content = InputItem{std::move(cooldown_id)};
+    else
+      item.content = CooldownItem{std::move(cooldown_id)};
     break;
   }
   case OverlayItemKind::timer:
@@ -201,6 +206,8 @@ Value serialize_overlay_item(const OverlayItem &item) {
 
   if (const auto *cooldown = std::get_if<CooldownItem>(&item.content)) {
     fields.emplace(keys::item::cooldown_id, text(cooldown->cooldown_id));
+  } else if (const auto *input = std::get_if<InputItem>(&item.content)) {
+    fields.emplace(keys::item::cooldown_id, text(input->cooldown_id));
   } else if (const auto *automation_timer = std::get_if<AutomationTimerItem>(&item.content)) {
     fields.emplace(keys::item::source, text(enum_wire_name(profile_wire::overlay_timer_source,
                                                            OverlayTimerSource::automation)

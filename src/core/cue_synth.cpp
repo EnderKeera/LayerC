@@ -150,6 +150,13 @@ std::size_t CueMixer::active_voices() const noexcept {
       voices_, [](const Voice &v) { return v.phase != Voice::Phase::empty; }));
 }
 
+bool CueMixer::uses(const CueSamples samples) const noexcept {
+  return std::ranges::any_of(voices_, [&](const Voice &voice) {
+    return voice.phase != Voice::Phase::empty && !voice.samples.frames.empty() &&
+           voice.samples.frames.data() == samples.frames.data();
+  });
+}
+
 void CueMixer::begin_release(Voice &voice, const Milliseconds fade) noexcept {
   if (voice.phase == Voice::Phase::empty) return;
   if (voice.phase == Voice::Phase::waiting) {
