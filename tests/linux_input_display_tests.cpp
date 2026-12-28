@@ -265,7 +265,8 @@ void status_and_demand_never_tell() {
 
 void a_layerc_window_in_front_is_noticed() {
   daemon::SessionRegistry registry;
-  platform::WindowScan scan{.authoritative = true};
+  platform::WindowScan scan;
+  scan.authoritative = true;
   platform::WindowSnapshot window;
   window.window = 9;
   window.pid = static_cast<std::uint32_t>(::getpid());

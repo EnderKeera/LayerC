@@ -357,6 +357,7 @@ void warning_lines() {
   auto graph = fixture_graph(profile);
   graph->automations = {
       {.id = "waits",
+       .name = "",
        .rules = {build_simple_rule(
            "fired", {TimerFiredTrigger{"buff"}, TriggerCooldownAction{"dash"}}, graph)}},
       {.id = "starts",

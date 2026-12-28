@@ -69,14 +69,15 @@ private:
   int idle_{};
 };
 
-// A control by its own label or by the label beside it.
+// A control by its own label or by the label beside it, never that label itself.
 template <class Widget>
 Widget *cue_control(Fl_Group &group, const std::string_view name) {
   for (int i = 0; i < group.children(); ++i) {
     auto *child = group.child(i);
     const auto *side = editor::accessibility::accessible_label(*child);
     const char *label = side ? side->label() : child->label();
-    if (auto *control = dynamic_cast<Widget *>(child); control && label && name == label)
+    if (auto *control = dynamic_cast<Widget *>(child);
+        control && !dynamic_cast<Fl_Box *>(child) && label && name == label)
       return control;
     if (auto *nested = child->as_group())
       if (auto *control = cue_control<Widget>(*nested, name)) return control;
@@ -481,7 +482,7 @@ void cue_preview_fault_wakes_the_dialog(editor::EditorApp &app, editor::EditorSe
       self.late = true;
       while (auto *modal = Fl::modal()) modal->hide();
     }
-    // Runs whenever the loop turns, so it adds no wake of its own.
+    // Runs whenever the loop turns, so it adds no wake before the message.
     static void check(void *data) {
       auto &self = *static_cast<Watch *>(data);
       auto *modal = Fl::modal();
@@ -489,6 +490,9 @@ void cue_preview_fault_wakes_the_dialog(editor::EditorApp &app, editor::EditorSe
       self.text = prompt_text(*modal);
       modal->hide();
       self.dialog->hide();
+      // The message was seen. A check runs before the loop sleeps, so wake it to
+      // notice that both windows are gone.
+      Fl::awake();
     }
   } watch;
   Fl::add_timeout(0.01, Watch::start, &watch);
