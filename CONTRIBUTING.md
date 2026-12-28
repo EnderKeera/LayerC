@@ -365,35 +365,38 @@ To provision a key, which was done once for **EnderKeera/LayerC** and is
 repeated only for a fork or a deliberate rotation, the release owner must:
 
 1. Generate a P-256 key pair in a protected directory **outside the checkout**.
-   Never commit or print the private key. Example in PowerShell 7 with OpenSSL
-   (create and secure `$keyDir` first):
+   Never commit or print the private key. Example on Linux with OpenSSL:
 
-   ```powershell
-   $keyDir = 'C:\secure\LayerC-release'
-   openssl ecparam -name prime256v1 -genkey -noout -out "$keyDir\update-signing.pem"
-   openssl ec -in "$keyDir\update-signing.pem" -pubout -outform DER -out "$keyDir\update-signing-public.der"
+   ```bash
+   key_dir="$HOME/.local/share/layerc-release"
+   install -d -m 700 "$key_dir"
+   (umask 077 && openssl ecparam -name prime256v1 -genkey -noout \
+     -out "$key_dir/update-signing.pem")
+   openssl ec -in "$key_dir/update-signing.pem" -pubout -outform DER \
+     -out "$key_dir/update-signing-public.der"
    ```
 
 2. Extract the last 65 bytes of the DER public key: the uncompressed SEC1
    point `04 || X || Y`. Commit **only** its 130 hexadecimal characters, not
    the DER wrapper or PEM private key:
 
-   ```powershell
-   $der = [IO.File]::ReadAllBytes("$keyDir\update-signing-public.der")
-   $point = [byte[]]($der[($der.Length - 65)..($der.Length - 1)])
-   if ($point.Length -ne 65 -or $point[0] -ne 4) { throw 'Expected an uncompressed P-256 public point.' }
-   $publicKey = [Convert]::ToHexString($point).ToLowerInvariant()
-   New-Item -ItemType Directory -Force .\packaging\windows | Out-Null
-   [IO.File]::WriteAllText((Join-Path $PWD 'packaging\windows\update-signing-key.hex'), $publicKey)
-   # Explicit -D also replaces an older cached key (including an empty one).
-   cmake --preset vs2026 "-DLAYERC_UPDATE_PUBLIC_KEY=$publicKey"
-   cmake --build --preset vs2026-release
+   ```bash
+   public_key="$(python3 -c '
+   import pathlib, sys
+   point = pathlib.Path(sys.argv[1]).read_bytes()[-65:]
+   assert len(point) == 65 and point[0] == 4, "Expected an uncompressed P-256 public point."
+   print(point.hex(), end="")
+   ' "$key_dir/update-signing-public.der")"
+   mkdir -p packaging/windows
+   printf '%s' "$public_key" > packaging/windows/update-signing-key.hex
    ```
 
-   Alternatively, supply the same hex string with `-DLAYERC_UPDATE_PUBLIC_KEY`
-   without committing a public-key file. A fresh CMake configure reads the
-   file automatically. Keep the matching private key securely backed up;
-   shipped launchers trust only their compiled-in key.
+   Alternatively, supply the same hex string with
+   `-DLAYERC_UPDATE_PUBLIC_KEY=<hex>` when configuring the Windows build
+   (which also replaces an older cached key, including an empty one) without
+   committing a public-key file. A fresh CMake configure reads the file
+   automatically. Keep the matching private key securely backed up; shipped
+   launchers trust only their compiled-in key.
 
 3. In the repository settings, create the environment **`release-signing`**
    with the release owner as required reviewer, self-review allowed, and
@@ -405,9 +408,9 @@ repeated only for a fork or a deliberate rotation, the release owner must:
    on standard input without echoing it or placing its value in command
    arguments:
 
-   ```powershell
-   Get-Content -LiteralPath "$keyDir\update-signing.pem" -Raw |
-     gh secret set LAYERC_UPDATE_SIGNING_KEY -R EnderKeera/LayerC --env release-signing
+   ```bash
+   gh secret set LAYERC_UPDATE_SIGNING_KEY -R EnderKeera/LayerC \
+     --env release-signing < "$key_dir/update-signing.pem"
    ```
 
    Then delete any repository-level secret of the same name. A workflow job
