@@ -274,6 +274,28 @@ frame allocation. This is consistent with the historical failures but
 cannot establish which adapter those processes used. No threshold change,
 retroactive pass or general hardware qualification follows from this probe.
 
+## Native overlay presentation probes — 2026-12-28
+
+Windows MSVC Release at `c876d50703127b06c0fb86952a1580a9898d1996`.
+These were **LayerD tests, not widget tests**. The companion was not installed.
+Each API ran windowed, borderless and with fullscreen requested at a desktop
+setting of 1920 × 1080, 144 Hz. Runs without foreground focus were repeated.
+
+| Fixture | Fullscreen request |
+| --- | --- |
+| D3D11 | DXGI reported `Windowed=0`; this does not prove physical display ownership. |
+| D3D12 | `SetFullscreenState` returned `0x887A0022` (not currently available). The popup stayed windowed, so this was another borderless observation. |
+| OpenGL | The fullscreen display-mode request succeeded at the existing resolution and refresh rate. Exclusive ownership was not measured. |
+
+In all nine runs the fixture retained focus, capture ran and all three window
+checks found the native overlay with layered and transparent styles. These
+styles are consistent with click-through, not a physical click test. **No
+screenshot established overlay visibility**: the D3D11 fullscreen image was
+black and the others did not show the overlay over the fixture. The desktop
+mode was unchanged after the probes. No Vulkan SDK or suitable installed
+offline game was available. Vulkan, real games and comparison with a pinned
+Game Bar widget remain unverified.
+
 ## Outstanding manual and certification evidence
 
 Instrumented callback/deadline timing and dispatcher fault isolation were
